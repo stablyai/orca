@@ -77,7 +77,7 @@ const HOME_SCENARIO = {
     }
     const openFromMore = async (name, shown) => {
       await tab(words('home.tabs.more')).click()
-      await visible(page.getByRole('button', { name: words('common.done'), exact: true })).waitFor()
+      await text(words('common.done')).waitFor()
       await settle()
       await text(name).click()
       await visible(page.getByText(shown)).waitFor()

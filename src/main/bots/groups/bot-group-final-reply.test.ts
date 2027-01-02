@@ -54,6 +54,11 @@ function room() {
     db.close()
     rmSync(directory, { recursive: true, force: true })
   })
+  const bots = [
+    { id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude', hostId: 'local', paused: false },
+    { id: 'bot-1', name: 'Bob', avatar: null, agent: 'claude', hostId: 'local', paused: false },
+    { id: 'bot-2', name: 'Eve', avatar: null, agent: 'claude', hostId: 'local', paused: false }
+  ]
   const runtime = {
     parts: {
       bots: {
@@ -61,11 +66,7 @@ function room() {
         records: {
           assertEnabled: () => {},
           enabled: () => true,
-          list: () => [
-            { id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude', hostId: 'local' },
-            { id: 'bot-1', name: 'Bob', avatar: null, agent: 'claude', hostId: 'local' },
-            { id: 'bot-2', name: 'Eve', avatar: null, agent: 'claude', hostId: 'local' }
-          ]
+          list: () => bots
         }
       },
       orchestration: {
@@ -108,7 +109,7 @@ function room() {
     db = new OrchestrationDb(path)
     return runtimeBotGroups(groups.runtime)
   }
-  return { groups, store, groupId, append, restart }
+  return { groups, store, groupId, bots, append, restart }
 }
 
 it('replays an ordinary reply below what came since and hands it off once on veto', async () => {
@@ -232,7 +233,7 @@ type PeerCall = { name: string; messageId: string; to: string; body: string }
 
 /** The room with Atlas on a paired computer, whose calls are recorded and answered here. */
 function pairedRoom() {
-  const { groups, store, groupId } = room()
+  const { groups, store, groupId, bots, restart } = room()
   const delivered: PeerCall[] = []
   const uploaded: string[] = []
   const reached = vi.fn()
@@ -307,14 +308,27 @@ function pairedRoom() {
     })
     remoteRoomMailArrived(groups, groupId)
   }
-  const handOffs = () =>
-    store.messages(groupId).flatMap((line) => (line.mentioned ? [line.text] : []))
-  const settled = () =>
-    vi.waitFor(() => expect([groups.queues.size, groups.deliveries.size]).toEqual([0, 0]))
+  const askAtlas = (requestId: string) =>
+    store.append({
+      id: 'original',
+      groupId,
+      author: { kind: 'owner' },
+      text: 'Ship it',
+      createdAt: 0,
+      turns: [],
+      remoteAsks: [{ ...ATLAS, requestId, state: 'sent' }]
+    })
+  const handOffs = (target = groups) =>
+    target.store.messages(groupId).flatMap((line) => (line.mentioned ? [line.text] : []))
+  const settled = (target = groups) =>
+    vi.waitFor(() => expect([target.queues.size, target.deliveries.size]).toEqual([0, 0]))
   return {
     groups,
     store,
     groupId,
+    bots,
+    restart,
+    askAtlas,
     delivered,
     uploaded,
     reached,
@@ -448,4 +462,48 @@ it('keeps posts to a member on another computer in order while a file is copied'
   await vi.waitFor(() => expect(delivered).toHaveLength(2))
   const asked = (id: string) => store.message(id)?.remoteAsks?.[0].requestId
   expect(delivered.map(({ messageId }) => messageId)).toEqual([asked('first'), asked('second')])
+})
+
+it('recovers interrupted remote handoffs once after restart, including late >64 KB answers', async () => {
+  const { groups, store, groupId, askAtlas, answer, restart, handOffs, settled } = pairedRoom()
+  askAtlas('q-1')
+  const lock = Promise.withResolvers<void>()
+  groups.queues.set(groupId, lock.promise)
+  answer('q-1', '@Bob build is green')
+  answer('q-1', `${'x'.repeat(65_000)} @Eve check the tail`)
+  const db = groups.runtime.parts.orchestration.getOrchestrationDb()
+  expect(db.inbox.getUnreadMessages(botGroupRoomMailAddress(groupId))).toEqual([])
+  expect(store.pendingRemoteHandOffs(0)).toHaveLength(2)
+  expect(handOffs()).toEqual([])
+
+  const restored = restart()
+  lock.resolve()
+  await resumeBotGroupReplies(restored, () => true)
+  await resumeBotGroupReplies(restored, () => true)
+  await settled(restored)
+  expect(handOffs(restored)).toEqual(['Atlas asked Bob', 'Atlas asked Eve'])
+  expect(restored.store.pendingRemoteHandOffs(0)).toEqual([])
+})
+
+it('defers a remote handoff across quit veto and never wakes a paused target after unpause', async () => {
+  const { groups, store, bots, askAtlas, answer, handOffs, settled } = pairedRoom()
+  await resumeBotGroupReplies(groups, () => true)
+  askAtlas('q-1')
+  markHostQuitPending()
+  onTestFinished(clearHostQuitPending)
+  answer('q-1', '@Bob build is green')
+  expect(store.pendingRemoteHandOffs(0)).toHaveLength(1)
+  expect(handOffs()).toEqual([])
+  clearHostQuitPending()
+  await vi.waitFor(() => expect(handOffs()).toEqual(['Atlas asked Bob']))
+  await settled()
+  expect(store.pendingRemoteHandOffs(0)).toEqual([])
+
+  bots[2].paused = true
+  answer('q-1', '@Eve one more check')
+  await vi.waitFor(() => expect(store.pendingRemoteHandOffs(0)).toEqual([]))
+  await settled()
+  bots[2].paused = false
+  await resumeBotGroupReplies(groups, () => true)
+  expect(handOffs()).toEqual(['Atlas asked Bob'])
 })
