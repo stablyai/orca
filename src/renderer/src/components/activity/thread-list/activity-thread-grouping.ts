@@ -13,6 +13,7 @@ import {
 } from '#shared/quick-open/quick-open-path-search'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import {
+  activityStatusLabel,
   activityThreadPlainMessagePreview,
   activityThreadStatusId,
   agentMeta,
@@ -20,12 +21,15 @@ import {
   agentTitle,
   threadAgentStateLabel
 } from '../threads/activity-thread-presentation'
-import { AGENT_LIST_STATUS_RANK } from '#shared/agent-status/presentation/agent-list-status'
+import {
+  AGENT_LIST_STATUS_RANK,
+  agentListHeadingStatus
+} from '#shared/agent-status/presentation/agent-list-status'
 import type { ActivityGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivityThreadGroup, AgentPaneThread } from '../threads/activity-thread-types'
 
 function activityStatusRank(thread: AgentPaneThread): number {
-  return AGENT_LIST_STATUS_RANK[activityThreadStatusId(thread)]
+  return AGENT_LIST_STATUS_RANK[agentListHeadingStatus(activityThreadStatusId(thread))]
 }
 
 export function getActivityThreadGroup(
@@ -37,9 +41,8 @@ export function getActivityThreadGroup(
     return { key: 'all', label: '' }
   }
   if (groupBy === 'status') {
-    // The key is the glyph every row in the group draws, so it heads the group too.
-    const status = activityThreadStatusId(thread)
-    return { key: status, label: threadAgentStateLabel(thread, t), state: status }
+    const status = agentListHeadingStatus(activityThreadStatusId(thread))
+    return { key: status, label: activityStatusLabel(status, t), state: status }
   }
   if (groupBy === 'project') {
     return thread.repo
