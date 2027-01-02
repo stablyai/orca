@@ -67,6 +67,7 @@ color: red;
       '.icon {\ncolor: red;\n}',
       // One brace too many or too few colors the rest of the file wrong.
       ...(id === 'css' ? ['@supports (display: grid) {\n.icon {\ncolor: red;\n}\n}'] : []),
+      ...(id === 'css' ? ['content:"', '[data-x='] : []),
       // A Less string can go on below.
       ...(id === 'less' ? [] : ['content:\n"abc;']),
       ...(id === 'scss' ? ['@error "Unknown size: #{$size}";', '@error "Unknown size'] : []),

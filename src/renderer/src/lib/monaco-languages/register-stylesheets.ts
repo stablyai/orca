@@ -41,12 +41,15 @@ function withRulesInBlocks(language: MonarchLanguage): MonarchLanguage {
     ...language,
     tokenizer: {
       ...language.tokenizer,
+      strings: [cssValue[0], ...language.tokenizer.strings],
       selectorbody: [
         // Neither `(min-width: 40em)` nor the `hover:` of `@apply hover:flex;` is a declaration.
         [/(\(\s*)([\w-]+\s*:)/, ['', 'tag']],
         [/[@]apply\b/, 'keyword', '@declarationbody'],
         ...language.tokenizer.selectorbody,
         [/&/, 'tag'],
+        // An unclosed `[` ends with its line too.
+        [/\[(?=[^\]]*$)/, 'delimiter.bracket'],
         { include: '@selector' }
       ]
     }
