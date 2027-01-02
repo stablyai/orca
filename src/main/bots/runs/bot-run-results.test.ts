@@ -8,6 +8,7 @@ import {
   createBotAutomationDispatcher,
   type BotAutomationSessions
 } from '../../automations/bot-automation-launch'
+import { watchAndDeliverBotRun } from '../../automations/bot-run-watch-delivery'
 import { createAutomationLaunchGate } from '../../automations/launch/automation-launch-gate'
 import type { Automation } from '#shared/automations/automation-definition'
 import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -243,6 +244,51 @@ describe('deliverBotRunResult status table', () => {
       expect(answers()).toBe(status === 'completed' ? 1 : 0)
     }
   )
+
+  it('wakes no bot for a run made for its thread when the rule was edited before a restart', async () => {
+    const turnsStarted: string[] = []
+    const h = harness({
+      sendToChat: async (_bot, _home, text) => {
+        turnsStarted.push(text)
+      }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer and the delivery read only these automation fields.
+    const automation = {
+      id: 'auto-1',
+      name: 'Deploys',
+      dtstart: 1,
+      bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'none', letBotReact: true }
+    } as Automation
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer and the delivery read only these run fields.
+    const run = {
+      id: 'run-1',
+      trigger: 'event',
+      event: {
+        triggerId: 't',
+        source: 'github',
+        event: 'deploy_finished',
+        key: 'k',
+        occurredAt: 1
+      },
+      resultsTo: 'thread'
+    } as AutomationRun
+    const completion = await watchAndDeliverBotRun({
+      turns: {
+        next: async () => ({ outcome: 'success', message: 'Deployed fine.' }),
+        dispose: () => {}
+      },
+      send: { sessionId: 's-1', clientMessageId: 'm-1', fingerprint: 'f' },
+      results: { deliver: (result) => deliverBotRunResult(h.deps, result) },
+      sessions: { release: async () => {} },
+      automation,
+      run,
+      bot: BOT,
+      ...resolveReattachedBotRunDeliveryTarget(automation, run, BOT, 's-1')
+    })
+    expect(completion.status).toBe('completed')
+    expect(turnsStarted).toEqual([])
+    expect(h.notes.map((note) => note.result)).toEqual(['Deployed fine.'])
+  })
 
   it('sends Chat results with a valid run-derived operation id for idempotent retries', async () => {
     const messageIds: string[] = []
