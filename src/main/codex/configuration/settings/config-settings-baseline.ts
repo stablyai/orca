@@ -343,7 +343,8 @@ export function editStoredCodexBaseline(
   if (serialized === null || serialized === existing) {
     return true
   }
-  if (oversized) {
+  // The guard compares bytes, which text decoded from damaged UTF-8 never matches.
+  if (oversized || existing?.includes('\uFFFD')) {
     writeFileAtomically(baselinePath, serialized, { mode: 0o600 })
     return true
   }
