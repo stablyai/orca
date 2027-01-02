@@ -15,6 +15,7 @@ import {
   NOTIFICATION_CARD_STACK_HEIGHT_VAR
 } from '@/lib/notifications/notification-card-stack-height'
 import { useNotificationCardLayoutVarReader } from '@/lib/notifications/notification-card-layout-vars'
+import { useHoveredToastCloseShortcut } from '@/lib/notifications/hovered-toast-close'
 import { useToasterModalLayer } from './toaster-modal-layer'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -68,6 +69,7 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
   const theme = useAppStoreKey('settings', (settings) => settings?.theme) || 'system'
   const wrapperRef = useRef<HTMLDivElement>(null)
   useNotificationCardLayoutVarReader(wrapperRef)
+  useHoveredToastCloseShortcut()
   const { raised, trackActionOverModal } = useToasterModalLayer(wrapperRef)
   // Lowered behind a modal, toasts keep #32065's close-only gate; raised, their actions run.
   const gateModalToastInteraction = (event: SyntheticEvent): void => {
