@@ -46,11 +46,18 @@ declare module 'monaco-editor/esm/external/vscode-json-languageservice/lib/esm/s
 }
 
 declare module 'monaco-editor/esm/vs/common/initialize.js' {
+  import type { TypeScriptWorker } from 'monaco-editor/esm/vs/language/typescript/tsWorker.js'
   import type {
     JsonWorkerContext,
     JsonWorkerCreateData
   } from 'monaco-editor/esm/vs/language/json/jsonWorker.js'
   export function initialize(
     callback: (ctx: JsonWorkerContext, createData: JsonWorkerCreateData) => object
+  ): void
+  export function initialize(
+    callback: (
+      context: ConstructorParameters<typeof TypeScriptWorker>[0],
+      createData: ConstructorParameters<typeof TypeScriptWorker>[1]
+    ) => object
   ): void
 }

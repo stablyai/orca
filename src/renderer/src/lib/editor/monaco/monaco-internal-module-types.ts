@@ -199,3 +199,17 @@ declare module 'monaco-editor/esm/vs/editor/browser/widget/diffEditor/utils/edit
 declare module 'monaco-editor/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js' {
   export class ReferenceWidget {}
 }
+
+declare module 'monaco-editor/esm/external/vscode-html-languageservice/lib/esm/htmlLanguageService.js' {
+  type HtmlText = {
+    languageId: string
+    getText(): string
+    offsetAt(position: unknown): number
+  }
+  type HtmlNode = { tag?: string; endTagStart?: number; parent?: HtmlNode }
+  type HtmlDocument = { findNodeBefore(offset: number): HtmlNode }
+  export function getLanguageService(): {
+    parseHTMLDocument(document: HtmlText): HtmlDocument
+    doTagComplete(document: HtmlText, position: unknown, htmlDocument: HtmlDocument): string | null
+  }
+}
