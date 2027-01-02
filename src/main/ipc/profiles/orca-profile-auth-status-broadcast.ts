@@ -7,6 +7,7 @@ import {
 } from '#shared/orca-profiles/orca-profiles'
 import {
   getActiveAgentCliPolicy,
+  getActiveCloudFlags,
   getActiveManagedAuthGate,
   getActiveManagedOfflineGraceExpiryAt,
   getActiveTeamCapabilities,
@@ -27,7 +28,8 @@ export function broadcastTeamPolicyChanges(): () => void {
       getActiveAgentCliPolicy(),
       allowsPublicFeed(),
       team?.teamPolicy,
-      team?.flags,
+      // A personal account's too: a renewed sign-in can change them, and nothing else tells the windows.
+      getActiveCloudFlags(),
       team?.receivedAt,
       team?.refreshedAtSource,
       gate?.blocked,

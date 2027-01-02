@@ -74,15 +74,20 @@ export function getActiveTeamCapabilities(): OrcaCloudCapabilities | undefined {
   return getGoverningTeamCapabilities(getActiveCloudSession()?.capabilities)
 }
 
+/** What the signed-in account's own session says, also without a governing team. */
+export function getActiveCloudFlags(): OrcaCloudCapabilities['flags'] | undefined {
+  return getActiveCloudSession()?.capabilities?.flags
+}
+
 /** A flag of the signed-in account's own session (not only a governing team's). */
 export function isActiveCloudFlagOn(flag: string): boolean {
-  const flags = getActiveCloudSession()?.capabilities?.flags
+  const flags = getActiveCloudFlags()
   return flags !== undefined && flags !== null && Object.hasOwn(flags, flag) && flags[flag] === true
 }
 
 /** True only while the signed-in account's own session sends the flag as false. */
 export function isActiveCloudFlagOff(flag: string): boolean {
-  const flags = getActiveCloudSession()?.capabilities?.flags
+  const flags = getActiveCloudFlags()
   return (
     flags !== undefined && flags !== null && Object.hasOwn(flags, flag) && flags[flag] === false
   )

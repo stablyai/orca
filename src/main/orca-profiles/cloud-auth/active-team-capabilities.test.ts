@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { setAllWindowBroadcaster } from '../../host/full-window-broadcast-port'
 import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
+import { broadcastTeamPolicyChanges } from '../../ipc/profiles/orca-profile-auth-status-broadcast'
 import {
   captureAgentCliPolicy,
   checkTeamPolicyExpiry,
@@ -49,4 +51,31 @@ it('fences a rapid policy reversal synchronously but keeps an unchanged fresh re
   expect(getActiveAgentCliPolicy()).toBe('pending')
   observeActiveTeamProfile('/scope', createDefaultLocalOrcaProfile(1))
   expect(getActiveAgentCliPolicy()).toBe('member')
+})
+
+// Nothing else tells the windows: an account that was switched off would keep what it may no longer use.
+it("tells the windows once when a renewed sign-in changes a personal account's flag", async () => {
+  const cloud = { userId: 'p', cloudProfileId: 'c', email: 'p@example.test', linkedAt: 1 }
+  const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
+  initializeActiveTeamProfile('/personal', profile)
+  const renew = async (isOn: boolean, refreshedAt: number) => {
+    observeActiveTeamSession('/personal', profile.id, {
+      identity: cloud,
+      capabilities: { flags: { 'any.flag': isOn }, refreshedAt }
+    })
+    await Promise.resolve()
+  }
+  await renew(true, 1)
+  const told = vi.fn()
+  setAllWindowBroadcaster(told)
+  const stop = broadcastTeamPolicyChanges()
+  try {
+    await renew(true, 2)
+    expect(told).toHaveBeenCalledTimes(0)
+    await renew(false, 3)
+    expect(told).toHaveBeenCalledTimes(1)
+  } finally {
+    stop()
+    setAllWindowBroadcaster(null)
+  }
 })
