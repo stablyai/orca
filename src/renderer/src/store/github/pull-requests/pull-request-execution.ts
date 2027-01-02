@@ -174,22 +174,24 @@ function cacheLookedUpPR(
       return s
     }
     const updates = setGitHubPRResultCaches(s, {
-      prCacheKey: cacheKey,
-      repoPath: lookup.repoPath,
-      branch: lookup.branch,
+      alias: {
+        cacheKey,
+        repoPath: lookup.repoPath,
+        branch: lookup.branch,
+        repoId: lookup.repoId,
+        connectionId: repo?.connectionId,
+        executionHostId: repo?.executionHostId,
+        worktreeId: options?.worktreeId,
+        linkedPRNumber,
+        fallbackPRNumber: lookup.fallbackPRNumber,
+        fallbackPRSource: lookup.fallbackPRSource,
+        currentHeadOid: start.headOid
+      },
       settings: lookup.requestSettings,
-      repoId: lookup.repoId,
-      connectionId: repo?.connectionId,
-      executionHostId: repo?.executionHostId,
       hasRepoOwner: repo !== undefined,
       outcome,
       checkContract,
       overlayChecks,
-      fetchedHeadOid: start.headOid,
-      worktreeId: options?.worktreeId,
-      linkedPRNumber,
-      fallbackPRNumber: lookup.fallbackPRNumber,
-      fallbackPRSource: lookup.fallbackPRSource,
       requestStartedAt: lookup.requestStartedAt,
       requestStartedEntry: lookup.requestStartedHostedReviewEntry
     })
