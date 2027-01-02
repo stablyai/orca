@@ -1,5 +1,6 @@
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
+  automaticSwitchMoveClientMessageId,
   automaticSwitchNoteClientMessageId,
   readAutomaticSwitchMove
 } from '#shared/agent-session/journal/automatic-switch-note'
@@ -123,9 +124,9 @@ function movesWritten(state: JournalSqlStatusContext, last: string, turnItemId: 
     })
 }
 
-/** The first free note id under the stopped turn. */
+/** The first free move-note id under the stopped turn, disjoint from stay-put reason ids. */
 function freeNoteId(state: JournalSqlStatusContext, stoppedTurnId: string): string | undefined {
-  const base = automaticSwitchNoteClientMessageId(stoppedTurnId)
+  const base = automaticSwitchMoveClientMessageId(stoppedTurnId)
   for (let hop = 0; hop <= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT + 1; hop++) {
     const name = hop ? `${base}:${hop}` : base
     if (!state.displayed(agentJournalSubmissionKey(name))) {

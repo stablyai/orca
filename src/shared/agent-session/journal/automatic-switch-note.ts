@@ -4,10 +4,15 @@ import { parseAgentJournalItemKey } from './agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from './agent-session-journal-types'
 
 const AUTOMATIC_SWITCH_NOTE_PREFIX = 'automatic-switch:'
+const AUTOMATIC_SWITCH_MOVE_PREFIX = 'automatic-switch:moved:'
 const MOVED_TO_PREFIX = 'Moved to '
 
 export function automaticSwitchNoteClientMessageId(turnItemId: string): string {
   return `${AUTOMATIC_SWITCH_NOTE_PREFIX}${turnItemId}`
+}
+
+export function automaticSwitchMoveClientMessageId(turnItemId: string): string {
+  return `${AUTOMATIC_SWITCH_MOVE_PREFIX}${turnItemId}`
 }
 
 export function automaticSwitchMovedToSentence(accountLabel: string): string {
@@ -40,7 +45,10 @@ export function readAutomaticSwitchNote(itemId: string | undefined, text: string
     return null
   }
   // An onward hop follows a whole turn key. A Codex ordinal is part of the key itself.
-  const named = identity.clientMessageId.slice(AUTOMATIC_SWITCH_NOTE_PREFIX.length)
+  const moved = identity.clientMessageId.startsWith(AUTOMATIC_SWITCH_MOVE_PREFIX)
+  const named = identity.clientMessageId.slice(
+    moved ? AUTOMATIC_SWITCH_MOVE_PREFIX.length : AUTOMATIC_SWITCH_NOTE_PREFIX.length
+  )
   const base = named.replace(/:[1-9]\d*$/, '')
   const onward = named !== base && parseAgentJournalItemKey(base) !== null
   return { turnItemId: onward ? base : named, onward, move: readMove(text) }

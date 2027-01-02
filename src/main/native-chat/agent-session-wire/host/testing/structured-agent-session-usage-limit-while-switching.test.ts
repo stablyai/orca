@@ -7,7 +7,10 @@ import {
   NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE,
   automaticSwitchMovedTurnItemIds
 } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { automaticSwitchNoteClientMessageId } from '#shared/agent-session/journal/automatic-switch-note'
+import {
+  automaticSwitchMoveClientMessageId,
+  automaticSwitchNoteClientMessageId
+} from '#shared/agent-session/journal/automatic-switch-note'
 import { manualPickChat } from './structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
 import { expect, it, vi } from 'vitest'
 import {
@@ -338,7 +341,7 @@ it.each([
     const note = (name: string) =>
       journal.reads.item(
         agentJournalSubmissionKey(
-          automaticSwitchNoteClientMessageId(agentJournalSubmissionKey(name))
+          automaticSwitchMoveClientMessageId(agentJournalSubmissionKey(name))
         )
       )
     await appendReports(journal, chat.fence(), 'report-a', reports)
@@ -410,7 +413,7 @@ it('recovers a missing move after a restart and leaves a committed move alone', 
   const note = () =>
     journal.reads.item(
       agentJournalSubmissionKey(
-        automaticSwitchNoteClientMessageId(agentJournalSubmissionKey('usage-limited'))
+        automaticSwitchMoveClientMessageId(agentJournalSubmissionKey('usage-limited'))
       )
     )
   expect(await note()).toBeFalsy()
@@ -458,7 +461,7 @@ it.each(['Continue', 'new message', 'held message'] as const)(
     )
     const note = () =>
       journal.reads.item(
-        agentJournalSubmissionKey(automaticSwitchNoteClientMessageId(cut.turnItemId))
+        agentJournalSubmissionKey(automaticSwitchMoveClientMessageId(cut.turnItemId))
       )
     expect(await note()).toBeFalsy()
     let id = hostTestOperationId()
@@ -743,5 +746,79 @@ it('folds a refused retry when only the turns after the limited one are loaded',
   expect(anchors.has('orca:usage-limited')).toBe(false)
   expect([...automaticSwitchMovedTurnItemIds(page, submissions, anchors, null)]).toContain(
     'orca:second'
+  )
+})
+
+it('keeps Moved to when an onward stay-put reason follows an earlier stay-put reason on the same cut', async () => {
+  const chat = await manualPickChat({ switchingOn: true })
+  const journal = await chat.journal()
+  const cut = (await journal.reads.usageLimitCut())!
+  const home = chat.current.store.getRecord(SESSION)!.accountHome
+  const writer = createAutomaticSwitchNoteWriter(
+    chat.host,
+    () => true,
+    (error) => {
+      throw error
+    }
+  )
+  // 1. Every account is out of usage first (takes the base reason id, hop 0).
+  await writer.writeResult(
+    {
+      reasons: [
+        {
+          cut: { id: SESSION, cut: { ...cut, turnEndedAt: NOW }, home },
+          reason: 'all-cooling-down'
+        }
+      ]
+    },
+    'Codex',
+    () => true
+  )
+  // 2. Chat moves to B and B does some work ("Moved to B.").
+  const b = await continueOn(chat, 'b', 1_000)
+  await appendRunningTurn(journal, {
+    name: 'second',
+    fence: chat.fence(),
+    userItemId: agentJournalSubmissionKey(b),
+    at: NOW + 25_000
+  })
+  await chat.current.settleAccepted(b, 'second')
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: 'reply-b' },
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Working' }] },
+    {
+      fence: chat.fence(),
+      turnScope: { kind: 'turn', turnItemId: agentJournalSubmissionKey('second') }
+    }
+  )
+  await eventually(async () => expect(await moveTexts(journal)).toEqual(['Moved to B.']))
+  // 3. B is signed out in that same turn with no account left (hop 1 reason line).
+  await writer.writeResult(
+    {
+      reasons: [
+        {
+          cut: {
+            id: SESSION,
+            cut: { ...cut, turnEndedAt: NOW },
+            home,
+            onward: { accountId: 'b', signedOutAt: NOW + 30_000, cause: 'signed-out' }
+          },
+          reason: 'no-other-account',
+          onwardFrom: 'B',
+          hop: 1
+        }
+      ]
+    },
+    'Codex',
+    () => true
+  )
+  const { items } = await readTestJournalSnapshot(journal)
+  const texts = items.flatMap((item) => (item.body.kind === 'status' ? [item.body.text] : []))
+  expect(texts).toContain(
+    'All saved Codex accounts are out of usage. This chat will continue once one resets.'
+  )
+  expect(texts).toContain('Moved to B.')
+  expect(texts).toContain(
+    'B is signed out, and no other Codex account is ready. Sign in to B to continue.'
   )
 })
