@@ -26444,11 +26444,13 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Linear の連携を解除できませんでした。",
-        "updateHostToChange": "ここから Linear アクセスを変更するには、{{host}} の Orca を更新してください。"
+        "updateHostToChange": "ここから Linear アクセスを変更するには、{{host}} の Orca を更新してください。",
+        "savedListUnread": "保存済みの Linear ワークスペースを読み取れませんでした。"
       },
       "jira": {
         "disconnectFailed": "Jira の連携を解除できませんでした。",
-        "updateHostToChange": "ここから Jira アクセスを変更するには、{{host}} の Orca を更新してください。"
+        "updateHostToChange": "ここから Jira アクセスを変更するには、{{host}} の Orca を更新してください。",
+        "savedListUnread": "保存済みの Jira サイトを読み取れませんでした。"
       },
       "statusUnavailable": "利用不可",
       "bitbucket": {

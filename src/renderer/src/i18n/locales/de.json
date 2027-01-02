@@ -27783,11 +27783,13 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Linear konnte nicht getrennt werden.",
-        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Linear-Zugriff von hier aus zu ändern."
+        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Linear-Zugriff von hier aus zu ändern.",
+        "savedListUnread": "Gespeicherte Linear-Workspaces konnten nicht gelesen werden."
       },
       "jira": {
         "disconnectFailed": "Jira konnte nicht getrennt werden.",
-        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Jira-Zugriff von hier aus zu ändern."
+        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Jira-Zugriff von hier aus zu ändern.",
+        "savedListUnread": "Gespeicherte Jira-Sites konnten nicht gelesen werden."
       },
       "statusUnavailable": "Nicht verfügbar",
       "bitbucket": {

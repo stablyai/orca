@@ -106,7 +106,9 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
       { host }
     ),
   hostUnreachable: (t, host) =>
-    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}.", { host })
+    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}.", { host }),
+  savedListUnread: (t) =>
+    t('components.integrations.linear.savedListUnread', "Couldn't read saved Linear workspaces.")
 }
 
 const JIRA_ADAPTER: HostIntegrationAdapter<
@@ -142,7 +144,9 @@ const JIRA_ADAPTER: HostIntegrationAdapter<
       { host }
     ),
   hostUnreachable: (t, host) =>
-    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}.", { host })
+    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}.", { host }),
+  savedListUnread: (t) =>
+    t('components.integrations.jira.savedListUnread', "Couldn't read saved Jira sites.")
 }
 
 /** Linear access on the host the Settings picker names. */

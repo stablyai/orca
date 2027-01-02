@@ -26895,11 +26895,13 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "No se pudo desconectar Linear.",
-        "updateHostToChange": "Actualiza Orca en {{host}} para cambiar su acceso a Linear desde aquí."
+        "updateHostToChange": "Actualiza Orca en {{host}} para cambiar su acceso a Linear desde aquí.",
+        "savedListUnread": "No se pudieron leer los espacios de trabajo de Linear guardados."
       },
       "jira": {
         "disconnectFailed": "No se pudo desconectar Jira.",
-        "updateHostToChange": "Actualiza Orca en {{host}} para cambiar su acceso a Jira desde aquí."
+        "updateHostToChange": "Actualiza Orca en {{host}} para cambiar su acceso a Jira desde aquí.",
+        "savedListUnread": "No se pudieron leer los sitios de Jira guardados."
       },
       "statusUnavailable": "No disponible",
       "bitbucket": {

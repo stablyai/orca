@@ -26452,11 +26452,13 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "无法断开与 Linear 的连接。",
-        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Linear 访问权限。"
+        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Linear 访问权限。",
+        "savedListUnread": "无法读取已保存的 Linear 工作区。"
       },
       "jira": {
         "disconnectFailed": "无法断开与 Jira 的连接。",
-        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Jira 访问权限。"
+        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Jira 访问权限。",
+        "savedListUnread": "无法读取已保存的 Jira 站点。"
       },
       "statusUnavailable": "不可用",
       "bitbucket": {
