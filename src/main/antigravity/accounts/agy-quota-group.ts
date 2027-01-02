@@ -103,10 +103,14 @@ export function readAgySwitchBackups(
   vault: AntigravityAccountVault,
   parse: (credentials: StoredAntigravityAccount['credentials']) => AntigravityNativeCredential,
   paused: ReadonlySet<string>,
-  now: number
+  now: number,
+  fallbackAccountId?: string | null
 ) {
-  const source = vault.accounts.find((account) => account.id === vault.selectedAccountId)
-  if (!source || !vault.selectedAccountId) {
+  const effectiveId = vault.selectedAccountId ?? fallbackAccountId ?? null
+  const source = effectiveId
+    ? vault.accounts.find((account) => account.id === effectiveId)
+    : undefined
+  if (!source || !effectiveId) {
     return undefined
   }
   let sourceGrant: string | undefined
@@ -118,7 +122,7 @@ export function readAgySwitchBackups(
   const backups: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential }[] = []
   const flags = { paused: false, notSignedIn: false }
   const ordered = normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)
-  for (const account of order.accountsAfterInOrder(ordered, vault.selectedAccountId)) {
+  for (const account of order.accountsAfterInOrder(ordered, effectiveId)) {
     if (source.subject && source.subject === account.subject) {
       continue
     }
@@ -142,7 +146,8 @@ export function readAgySwitchBackups(
     }
   }
   return {
-    selectedAccountId: vault.selectedAccountId,
+    selectedAccountId: effectiveId,
+    explicitSelection: vault.selectedAccountId !== null,
     selected: source,
     accountCount: vault.accounts.length,
     accountIds: new Set(vault.accounts.map((account) => account.id)),
@@ -177,10 +182,14 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
     cutId: string
     isCurrent: (cut: T) => boolean
     source: string | undefined
+    unselected?: boolean
     sameHome: boolean
   }
 ) {
   const { cut, record, subject, onward } = trigger
+  const unselected =
+    !onward && record !== undefined && deps.unselected === true && deps.source === ''
+  const source = unselected ? '' : deps.source
   const handledOk = onward
     ? isOnwardSwitchCutEligible(handled, deps.cutId, onward.accountId, undefined, {
         maxHops: Infinity
@@ -192,7 +201,8 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
     cut.turnEndedAt > now ||
     (!onward && !cut.switchOnly && cutCooldownResetAt(cut, now) <= now && !trigger.spentHost) ||
     !handledOk ||
-    !deps.source ||
+    source === undefined ||
+    (!unselected && !source) ||
     !deps.sameHome ||
     !deps.isCurrent(trigger)
   ) {
@@ -203,7 +213,8 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
       ? {
           trigger,
           cutId: deps.cutId,
-          source: deps.source,
+          source,
+          unselected: false,
           handle: undefined,
           group: agyQuotaGroup(subject.model)
         }
@@ -220,7 +231,8 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
     ? {
         trigger,
         cutId: deps.cutId,
-        source: deps.source,
+        source,
+        unselected,
         handle,
         group: agyQuotaGroup(backend.model)
       }

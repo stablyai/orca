@@ -555,3 +555,71 @@ describe('Antigravity usage reads and guarded automatic selection', () => {
     }
   })
 })
+
+describe('unselected pending automatic selection reconciliation', () => {
+  const oauthA = credential('a', 1)
+  const oauthB = credential('b', 2)
+  const oauthC = credential('c', 3)
+  const twoAccounts = () => [
+    savedAccount('a', 'a', 'consumer', oauthA),
+    savedAccount('b', 'b', 'consumer', oauthB)
+  ]
+
+  it('recovers a pre-write crash when selectedAccountId is null and completes the switch', async () => {
+    const h = createServiceHarness(
+      { accounts: twoAccounts(), selectedAccountId: null, pendingAutomaticSelection: 'b' },
+      oauthA
+    )
+
+    const state = await h.service.selectAccount('b', undefined, {
+      source: 'a',
+      prepare: async () => () => {}
+    })
+
+    expect(state.selectedAccountId).toBe('b')
+    expect(h.getVault().selectedAccountId).toBe('b')
+    expect(h.getVault().pendingAutomaticSelection).toBeUndefined()
+    expect(h.getNative()).toBe(oauthB)
+  })
+
+  it('promotes a post-write crash when selectedAccountId is null and aborts a reverse switch', async () => {
+    const h = createServiceHarness(
+      { accounts: twoAccounts(), selectedAccountId: null, pendingAutomaticSelection: 'b' },
+      oauthB
+    )
+    const prepare = vi.fn(async () => () => {})
+
+    await expect(
+      h.service.selectAccount('a', undefined, { source: 'b', prepare })
+    ).rejects.toBeInstanceOf(AntigravitySelectionSuperseded)
+
+    expect(prepare).not.toHaveBeenCalled()
+    expect(h.backend.write).not.toHaveBeenCalled()
+    expect(h.getVault().selectedAccountId).toBe('b')
+    expect(h.getVault().pendingAutomaticSelection).toBeUndefined()
+    expect(h.getNative()).toBe(oauthB)
+  })
+
+  it.each([
+    ['signed-out native', null],
+    ['unmatched native', oauthC]
+  ] as const)(
+    'fails closed on %s without clearing pendingAutomaticSelection',
+    async (_, native) => {
+      const h = createServiceHarness(
+        { accounts: twoAccounts(), selectedAccountId: null, pendingAutomaticSelection: 'b' },
+        native
+      )
+      const prepare = vi.fn(async () => () => {})
+
+      await expect(
+        h.service.selectAccount('b', undefined, { source: 'a', prepare })
+      ).rejects.toBeInstanceOf(AntigravitySelectionSuperseded)
+
+      expect(prepare).not.toHaveBeenCalled()
+      expect(h.backend.write).not.toHaveBeenCalled()
+      expect(h.getVault().selectedAccountId).toBeNull()
+      expect(h.getVault().pendingAutomaticSelection).toBe('b')
+    }
+  )
+})

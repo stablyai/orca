@@ -25,10 +25,18 @@ import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
+import {
+  antigravityBillingAccountId,
+  normalizeAntigravityHitAccountId
+} from '../../antigravity/accounts/agy-usage-limit-accounts'
+import { isUnnamedAgyLogin } from '../../antigravity/login/agy-login-key'
 import { savedChatAuthIsPersonal } from '../../antigravity/chat/antigravity-chat-route'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'
 import type { AntigravityAccountService } from '../../antigravity/accounts/native-account-service'
-import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import {
+  sameAccountHome,
+  usageLimitCutLaunch
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   automaticSwitchCutIdentity,
   type AccountSwitchSettings,
@@ -48,6 +56,26 @@ export { agyCutAccount }
 export const agyCutId = ({ id, cut }: AutomaticAccountSwitchCut) =>
   automaticSwitchCutIdentity(id, cut)
 
+function isUnselectedPersonalAgyCut(
+  trigger: AutomaticAccountSwitchCut,
+  settings: AccountSwitchSettings
+): boolean {
+  if (trigger.onward || !trigger.record || !savedChatAuthIsPersonal(settings.antigravityChatAuth)) {
+    return false
+  }
+  const launch = usageLimitCutLaunch(trigger.record, trigger.cut.fence, trigger.cut.launchAccount)
+  if (
+    launch.relaunched ||
+    launch.route !== 'unknown' ||
+    !launch.accountId ||
+    isUnnamedAgyLogin('antigravity', launch.accountId)
+  ) {
+    return false
+  }
+  const expected = antigravityBillingAccountId(settings.antigravityChatAuth, '', true)
+  return expected !== undefined && normalizeAntigravityHitAccountId(launch.accountId) === expected
+}
+
 export function readAgySwitchCuts(
   input: HostAutomaticAccountSwitchRequest,
   settings: AccountSwitchSettings,
@@ -66,10 +94,13 @@ export function readAgySwitchCuts(
     if (!trigger.record && trigger.subject?.kind !== 'terminal') {
       return []
     }
+    const directSource = trigger.onward?.accountId ?? agyCutAccount(trigger)
+    const unselected = directSource === undefined && isUnselectedPersonalAgyCut(trigger, settings)
     const parsed = parseEligibleAgySwitchCut(trigger, after, now, handled, {
       cutId: agyCutId(trigger),
       isCurrent: input.isCurrent,
-      source: trigger.onward?.accountId ?? agyCutAccount(trigger),
+      source: unselected ? '' : directSource,
+      unselected,
       sameHome: !trigger.record || sameAccountHome(trigger.home, trigger.record.accountHome)
     })
     return parsed ? [parsed] : []
@@ -113,7 +144,8 @@ export function queuedAgyChanges(
   home: AutomaticAccountSwitchCut['home'],
   settings: AccountSwitchSettings,
   now: number,
-  scanned: Set<QueuedCuts>
+  scanned: Set<QueuedCuts>,
+  allowUnselected = false
 ) {
   const walkUpdates: string[] = []
   const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
@@ -126,9 +158,10 @@ export function queuedAgyChanges(
     }
     scanned.add(request)
     const { cuts, isCurrent } = request
-    for (const { trigger, source: account, group, cutId } of cuts) {
+    for (const { trigger, source: account, unselected, group, cutId } of cuts) {
+      const matchesSource = account === source || (allowUnselected && unselected && account === '')
       if (
-        account !== source ||
+        !matchesSource ||
         !(trigger.cut.turnEndedAt > after && trigger.cut.turnEndedAt <= now) ||
         !sameAccountHome(home, trigger.home) ||
         !isCurrent(trigger) ||

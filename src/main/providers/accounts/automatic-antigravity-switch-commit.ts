@@ -52,13 +52,22 @@ export function collectAgyGroupResets(
     accountCount: number
     triggerHop: number | undefined
     candidateAccountId: string
+    allowUnselected?: boolean
   }
 ) {
   const handledHops = new Map([[cutId, deps.triggerHop]])
   const departed = new Set([cutId])
   const skipped = new Set(deps.reasons.map((r) => r.cut))
-  for (const { trigger: other, source: account, group: otherGroup, cutId: otherId } of cuts) {
-    if (account !== source || !deps.isCurrent(other)) {
+  for (const {
+    trigger: other,
+    source: account,
+    unselected,
+    group: otherGroup,
+    cutId: otherId
+  } of cuts) {
+    const matchesSource =
+      account === source || (deps.allowUnselected === true && unselected && account === '')
+    if (!matchesSource || !deps.isCurrent(other)) {
       continue
     }
     const root = readHandledSwitchRoot(deps.handled, otherId)
@@ -150,6 +159,7 @@ export function commitAgySwitchSelection(args: {
   onwardMeta: { label?: string; hop?: number } | undefined
   scanned: Set<quotaCuts.QueuedCuts>
   waiting: Parameters<typeof quotaCuts.queuedAgyChanges>[0]
+  allowUnselected?: boolean
   homePath: string
   entryDeadlineAt: number
   current: () => boolean
@@ -226,7 +236,8 @@ export function commitAgySwitchSelection(args: {
               home,
               beforeState,
               at,
-              args.scanned
+              args.scanned,
+              args.allowUnselected
             )
             walk = quotaCuts.agyWalkBatch([...queued.walkUpdates, ...args.walkIds], source)
             recorded = nextManagedSwitchState(beforeState, 'antigravity', queued.cooldowns, [], at)
