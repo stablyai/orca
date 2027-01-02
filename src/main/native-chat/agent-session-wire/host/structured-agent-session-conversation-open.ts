@@ -96,8 +96,12 @@ export async function openStructuredAgentSessionConversation(
     return null
   }
   const open = context.sessions.get(sessionId)
-  if (open) {
+  if (open && !open.journal.isClosed) {
     return open
+  }
+  // A failed close can leave the indexed handle behind. Never send through a closed journal.
+  if (open) {
+    context.sessions.delete(sessionId)
   }
   const record = context.deps.store.getConversation(sessionId)
   if (!record) {

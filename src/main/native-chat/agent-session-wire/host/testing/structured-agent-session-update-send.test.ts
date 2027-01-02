@@ -78,3 +78,18 @@ it('counts a chat before registration and leaves its fenced opening message retr
     await rig.dispose()
   }
 })
+
+it('reopens a closed indexed journal before a follow-up send', async () => {
+  const rig = await createQueuedMessageTestRig()
+  try {
+    const closed = rig.journal()
+    await closed.close()
+    expect(closed.isClosed).toBe(true)
+
+    const sent = rig.send('continue after a failed turn')
+    expect(await sent.result).toMatchObject({ ok: true, replayed: false })
+    expect(rig.journal()).not.toBe(closed)
+  } finally {
+    await rig.dispose()
+  }
+})
