@@ -78,12 +78,9 @@ function useMemberSearch(
   return { search, seen, retry: () => setAttempt((count) => count + 1) }
 }
 
-const matches = (name: string, words: readonly ComposedSearchQuery[]): boolean => {
-  if (words.length === 0) {
-    return true
-  }
-  const folded = foldSearchText(name)
-  return words.every((word) => includesComposedSearchText(folded, word))
+const matches = (name: string, searchWords: readonly ComposedSearchQuery[]): boolean => {
+  const text = foldSearchText(name)
+  return searchWords.every((word) => includesComposedSearchText(text, word))
 }
 
 function PersonLabel({
@@ -183,7 +180,7 @@ export function BotWhoCanAskPicker({
   const [query, setQuery] = useState('')
   const [pressed, setPressed] = useState<BotMemberTicks>(new Map())
   const { search, seen, retry } = useMemberSearch(service, query)
-  const words = toSearchWords(memberSearchText(query))
+  const searchWords = toSearchWords(memberSearchText(query))
   const listed = service.listed(bot.members)
   const [opened] = useState(listed)
   const ticks = openMemberTicks(pressed, listed)
@@ -206,7 +203,7 @@ export function BotWhoCanAskPicker({
     ticks,
     found,
     isOwner: (id) => id === service.ownerId || (service.otherOwnerIds?.includes(id) ?? false),
-    matches: (member) => matches(member.name || member.id, words)
+    matches: (member) => matches(member.name || member.id, searchWords)
   })
   const shown = [...rows.first, ...rows.found.map((person) => foundAsMember(person, service.stamp))]
   const groups = [
@@ -262,7 +259,7 @@ export function BotWhoCanAskPicker({
 
   const searchError = searchErrorOf(search, service)
   const note = (): React.JSX.Element | null => {
-    if (words.length === 0 && service.idleHint) {
+    if (searchWords.length === 0 && service.idleHint) {
       return <PickerNote {...service.idleHint} />
     }
     if (search.status === 'loading') {
@@ -284,7 +281,7 @@ export function BotWhoCanAskPicker({
       return null
     }
     const { title, detail } = service.noMatch(query.trim(), findsColleagues)
-    return <PickerNote title={words.length === 0 ? undefined : title} detail={detail} />
+    return <PickerNote title={searchWords.length === 0 ? undefined : title} detail={detail} />
   }
 
   return (
