@@ -32,8 +32,7 @@ import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-
 import { shouldDeleteWorkspaceBranch } from '../should-delete-workspace-branch'
 import {
   assertCompanionMembersCleanForRemoval,
-  cleanupCompanionMembersForWorktree,
-  ensureCompanionsDeletable
+  cleanupCompanionMembersForWorktree
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 
 export async function removeFolderWorkspace(
@@ -75,7 +74,6 @@ export async function removeFolderWorkspace(
     allowFailure: args.allowFailedArchiveHook === true,
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo)
   })
-  await ensureCompanionsDeletable(existingMeta)
   // When skipped, check for a configured archive script without starting a stopped WSL distro.
   const archiveSkipped =
     args.skipArchive === true &&
