@@ -100,9 +100,7 @@ function hasPayloadLauncher(rootPath: string): boolean {
   }
 }
 
-export function isAppImageExtractionComplete(
-  root: Pick<AppImageExtractedRoot, 'rootPath'>
-): boolean {
+export function isAppImageExtractionComplete(root: AppImageExtractedRoot): boolean {
   return hasPayloadLauncher(root.rootPath)
 }
 

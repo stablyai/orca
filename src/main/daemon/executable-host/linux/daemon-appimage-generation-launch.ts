@@ -1,10 +1,12 @@
 // Prefer an extracted generation: FUSE teardown cannot invalidate its mapped daemon pages.
 import { existsSync, readFileSync } from 'node:fs'
+import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from '#shared/desktop-distribution/appimage/appimage-node-runtime'
 import { ORCA_APP_RESOURCES_PATH_ENV } from '#shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
+import { hasPayloadLauncherAsync } from '../../../cli/appimage/appimage-extract-runner'
 import { keepAppImageForProviderSpawn } from '../../../cli/appimage/appimage-extraction-pruning'
 import { runningAppImageCopy } from '../../../cli/appimage/appimage-running-copy'
 import { openAppImageRuntimeIdentity } from '../../../cli/appimage/appimage-runtime-identity'
@@ -38,17 +40,16 @@ type ResolveInput = {
   cacheRootPath?: string
 }
 
-type AppImageGenerationResolution =
-  | { launch: AppImageGenerationDaemonLaunch; generationRoot: string }
-  | { fallback: AppImageGenerationFallback; generationRoot?: string }
-
 /** Null outside validated AppImages; fallback reasons identify unavailable generation launches. */
 export function resolveAppImageGenerationDaemonLaunch({
   entryPath,
   appVersion,
   environment = process.env,
   cacheRootPath
-}: ResolveInput): AppImageGenerationResolution | null {
+}: ResolveInput):
+  | { launch: AppImageGenerationDaemonLaunch; generationRoot: string }
+  | { fallback: AppImageGenerationFallback; generationRoot?: string }
+  | null {
   const appDir = environment.APPDIR
   const entryPathInAppDir = appDir ? relativePathInsideRoot(appDir, entryPath) : null
   if (!entryPathInAppDir) {
@@ -71,12 +72,27 @@ export function resolveAppImageGenerationDaemonLaunch({
     ) {
       return { fallback: 'no-extracted-copy', generationRoot: root?.rootPath }
     }
-    return launchFromCopy(
-      root.rootPath,
-      entryPathInAppDir,
-      join(identity.appImagePath, entryPathInAppDir),
-      appVersion
-    )
+    const nodePath = join(root.rootPath, 'resources', ...APPIMAGE_NODE_RUNTIME_SEGMENTS)
+    if (!existsSync(nodePath)) {
+      return { fallback: 'no-bundled-node', generationRoot: root.rootPath }
+    }
+    const generationEntryPath = join(root.rootPath, entryPathInAppDir)
+    if (!existsSync(generationEntryPath)) {
+      return { fallback: 'no-daemon-entry', generationRoot: root.rootPath }
+    }
+    // Updates can replace the file at APPIMAGE before this launch resolves its extracted generation.
+    if (readStampedVersion(join(generationEntryPath, '..', '..', 'package.json')) !== appVersion) {
+      return { fallback: 'version-mismatch', generationRoot: root.rootPath }
+    }
+    return {
+      launch: {
+        generationRoot: root.rootPath,
+        nodePath,
+        entryPath: generationEntryPath,
+        identityPath: join(identity.appImagePath, entryPathInAppDir)
+      },
+      generationRoot: root.rootPath
+    }
   } finally {
     identity.descriptor.close()
   }
@@ -87,57 +103,56 @@ export async function resolveRunningCopyDaemonLaunch({
   entryPath,
   appVersion,
   environment = process.env
-}: Omit<ResolveInput, 'cacheRootPath'>): Promise<AppImageGenerationResolution | null> {
+}: Omit<ResolveInput, 'cacheRootPath'>): Promise<{
+  launch: AppImageGenerationDaemonLaunch
+  generationRoot: string
+} | null> {
   const { APPDIR: appDir, APPIMAGE: appImagePath } = environment
   const entryPathInAppDir = appDir ? relativePathInsideRoot(appDir, entryPath) : null
   if (!entryPathInAppDir || !appImagePath) {
     return null
   }
   try {
-    const root = await runningAppImageCopy()
-    if (!root || !isAppImageExtractionComplete({ rootPath: root })) {
+    const generationRoot = await runningAppImageCopy()
+    if (!generationRoot || !(await hasPayloadLauncherAsync(generationRoot))) {
       return null
     }
-    const identityPath = join(appImagePath, entryPathInAppDir)
-    const resolved = launchFromCopy(root, entryPathInAppDir, identityPath, appVersion)
-    if ('fallback' in resolved) {
+    const nodePath = join(generationRoot, 'resources', ...APPIMAGE_NODE_RUNTIME_SEGMENTS)
+    const copiedEntryPath = join(generationRoot, entryPathInAppDir)
+    const [packageJson] = await Promise.all([
+      readFile(join(copiedEntryPath, '..', '..', 'package.json'), 'utf8'),
+      access(nodePath),
+      access(copiedEntryPath)
+    ])
+    if (parseStampedVersion(packageJson) !== appVersion) {
       return null
     }
     // This window's lease can end before the daemon holds its own.
-    await keepAppImageForProviderSpawn(root)
+    await keepAppImageForProviderSpawn(generationRoot)
     console.log(
       "[daemon] AppImage changed while Orca runs: starting the daemon from this build's copy"
     )
-    return resolved
+    const identityPath = join(appImagePath, entryPathInAppDir)
+    return {
+      launch: { generationRoot, nodePath, entryPath: copiedEntryPath, identityPath },
+      generationRoot
+    }
   } catch {
     return null
   }
 }
 
-function launchFromCopy(
-  generationRoot: string,
-  entryPathInAppDir: string,
-  identityPath: string,
-  appVersion: string
-): AppImageGenerationResolution {
-  const nodePath = join(generationRoot, 'resources', ...APPIMAGE_NODE_RUNTIME_SEGMENTS)
-  if (!existsSync(nodePath)) {
-    return { fallback: 'no-bundled-node', generationRoot }
-  }
-  const entryPath = join(generationRoot, entryPathInAppDir)
-  if (!existsSync(entryPath)) {
-    return { fallback: 'no-daemon-entry', generationRoot }
-  }
-  // Updates can replace the file at APPIMAGE before this launch resolves its extracted generation.
-  if (readStampedVersion(join(entryPath, '..', '..', 'package.json')) !== appVersion) {
-    return { fallback: 'version-mismatch', generationRoot }
-  }
-  return { launch: { generationRoot, nodePath, entryPath, identityPath }, generationRoot }
-}
-
 function readStampedVersion(packageJsonPath: string): string | null {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(packageJsonPath, 'utf8'))
+    return parseStampedVersion(readFileSync(packageJsonPath, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+function parseStampedVersion(packageJson: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(packageJson)
     return typeof parsed === 'object' &&
       parsed !== null &&
       'version' in parsed &&
