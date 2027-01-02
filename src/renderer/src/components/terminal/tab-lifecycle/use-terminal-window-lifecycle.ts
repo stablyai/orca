@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '../../../store/index'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isIntentionalAppRestartInProgress } from '@/app-shell/updates/updater-beforeunload'
 import { preventUnloadAndScheduleShutdownCheckpointReset } from '@/app-shell/shutdown/shutdown-checkpoint-guard'
 import { setWindowCloseRequestHandler } from '../../../app-shell/shutdown/window-close-request-coordinator'
@@ -40,7 +41,8 @@ export function useTerminalWindowLifecycle(
   } = controller
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent): void => {
-      if (isIntentionalAppRestartInProgress()) {
+      // A browser can't restore unsaved text, so there even a planned reload asks.
+      if (isIntentionalAppRestartInProgress() && !isWebClientLocation()) {
         return
       }
       if (filesToAskAboutOnClose(useAppStore.getState()).length > 0) {
