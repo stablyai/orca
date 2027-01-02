@@ -1,6 +1,10 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { formatEnvironment, formatEnvironmentList } from './environment-format'
+import {
+  formatEnvironment,
+  formatEnvironmentAdd,
+  formatEnvironmentList
+} from './environment-format'
 import { formatHostList, formatHostName, type HostNameResult } from './host-format'
 import { printResult } from '../output/command-result-output'
 import { parseHostFlag } from './execution-host-flag'
@@ -87,14 +91,14 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
           })
         : saved
     )
-    printResult(
-      localSuccess({ environment, ...(updatedExisting ? { updatedExisting: true as const } : {}) }),
-      json,
-      (result: EnvironmentAddResult) =>
-        result.updatedExisting
-          ? `This server is already paired as "${result.environment.name}"; updated its connection.`
-          : `Saved environment ${result.environment.name} (${result.environment.id}).`
-    )
+    const result: EnvironmentAddResult = { environment }
+    if (updatedExisting) {
+      result.updatedExisting = true
+    }
+    if (!probe) {
+      result.unconfirmed = true
+    }
+    printResult(localSuccess(result), json, formatEnvironmentAdd)
   },
   'host list': async ({ client, flags, json }) => {
     rejectLocalPairingStoreRetargeting(
