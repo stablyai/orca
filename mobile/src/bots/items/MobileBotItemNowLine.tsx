@@ -10,6 +10,7 @@ import {
 } from '#shared/bots/items/bot-item-now'
 import type { BotItem } from '#shared/bots/items/bot-items'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
+import { AgentStateDot } from '../../agents/presentation/AgentStateDot'
 import { AgentWorkingSpinner } from '../../agents/presentation/AgentWorkingSpinner'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useSharedNow } from '../../hooks/use-now'
@@ -74,11 +75,7 @@ export function MobileBotItemNowLine({ line }: { line: BotItemNow }): React.JSX.
   return (
     <LastLine
       icon={
-        line.live ? (
-          <AgentWorkingSpinner size={ICON} />
-        ) : (
-          <MobileBotItemStatusIcon status="working" />
-        )
+        line.live ? <AgentWorkingSpinner size={ICON} /> : <AgentStateDot state="idle" decorative />
       }
     >
       {line.text}
