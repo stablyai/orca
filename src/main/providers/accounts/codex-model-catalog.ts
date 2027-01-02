@@ -68,10 +68,7 @@ async function missingModels(
   const current = currentHome ? await readCatalog(currentHome, cache, now) : null
   const known = new Set(current?.slugs)
   for (const account of accounts) {
-    if (
-      norm(account.managedHomePath) !== norm(home) &&
-      switchDestinationBlock(account, EMPTY) !== 'other-runtime'
-    ) {
+    if (switchDestinationBlock(account, EMPTY) !== 'other-runtime') {
       const other = await readCatalog(account.managedHomePath, cache, now)
       other?.slugs.forEach((model) => known.add(model))
     }
@@ -85,7 +82,7 @@ async function missingModels(
 }
 
 const subjectModel = (subject: RecoveryHistorySubject) =>
-  text(subject.record?.options?.model ?? ('model' in subject ? subject.model : undefined))
+  text(('model' in subject ? subject.model : undefined) ?? subject.record?.options?.model)
 
 export function codexModelRanking(input: Parameters<typeof resolveNextHostAccount>[0]) {
   const { provider, affectedChats, activeAccount, settings, now, codexModelCache } = input

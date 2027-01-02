@@ -73,7 +73,7 @@ async function joinOrRunTerminalSwitch(
   const terminal = adapter.terminal!
   const agy = provider === 'antigravity'
   const shared = agy ? undefined : inFlightMap
-  const codexModel = provider === 'codex' ? args.row.model?.trim() || undefined : undefined
+  const codexModel = provider === 'codex' ? args.row.model : undefined
   const spent = (id: string | null, now: number) =>
     isTerminalAccountSpent(adapter, id, deps.readCooldowns(provider, now), now, limit.group)
   const needsSwitch = (now: number) =>

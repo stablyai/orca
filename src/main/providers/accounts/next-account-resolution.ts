@@ -199,7 +199,7 @@ export async function resolveNextHostAccount(input: {
   const flags: Record<Exclude<SkippedAccountCandidate['reason'], 'couldNotCheck'>, boolean> &
     Partial<Record<SkippedAccountCandidate['reason'], boolean>> = {
     historyBlocked: false,
-    missingModel: input.activeMissingModel ?? false,
+    missingModel: Boolean(input.activeMissingModel),
     coolingDown: false,
     notSignedIn: false,
     paused: false

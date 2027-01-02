@@ -81,6 +81,20 @@ function savedAccountScope(
   }
 }
 
+const stoppedModel = (record: AgentSessionRecord, cut: HostUsageLimitCut) =>
+  cut.model ?? record.options?.model
+
+const modelSource = (
+  record: AgentSessionRecord,
+  hit: { home?: AgentSessionAccountHome | null; accountId?: string | null }
+) => ({
+  home: agentSessionAccountHomePath(hit.home ?? record.accountHome) ?? undefined,
+  accountId: hit.accountId
+})
+
+const holdsStoppedModel = (cut: HostUsageLimitCut, renewed?: boolean) =>
+  !renewed && !cut.signedOut && !cut.switchOnly
+
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
   private readonly scopes = new Map<string, UsageLimitAccountScope | undefined>()
@@ -206,20 +220,11 @@ export class UsageLimitAccountHolds {
             auto?.savedAntigravityUsage
           )
         }
-        if (
-          adapter?.modelHold &&
-          movedTo &&
-          !savedMove?.renewed &&
-          !limited.signedOut &&
-          !limited.switchOnly
-        ) {
+        if (movedTo && adapter?.modelHold && holdsStoppedModel(limited, savedMove?.renewed)) {
           missingModel = await adapter.modelHold(
             selected,
-            record.options?.model,
-            {
-              home: agentSessionAccountHomePath(hit.home ?? record.accountHome) ?? undefined,
-              accountId: hit.route === 'system' ? null : hitAccountId
-            },
+            stoppedModel(record, limited),
+            modelSource(record, hit),
             now,
             this.modelCache
           )
