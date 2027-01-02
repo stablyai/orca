@@ -14,6 +14,7 @@ export type RegisteredTerminalTab = {
   getContainer: () => HTMLDivElement | null
   getPtyIdForPane: (paneId: number) => string | null
   getTabWideAgentHintLeafId: () => string | null
+  hasUndeliveredInput: () => boolean
 }
 
 type RegisteredTerminalTabKey = string
@@ -76,6 +77,11 @@ export function findRegisteredTerminalTab(
     match = { key, tab }
   }
   return match
+}
+
+/** Unmounting the tab now would drop typing its host has not taken; parking restarts its clock meanwhile. */
+export function hasUndeliveredTerminalInput(tabId: string, worktreeId: string): boolean {
+  return findRegisteredTerminalTab(tabId, worktreeId)?.tab.hasUndeliveredInput() === true
 }
 
 /** True while the target TerminalPane is mounted (lifecycle effect ran). */

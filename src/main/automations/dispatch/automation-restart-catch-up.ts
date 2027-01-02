@@ -123,7 +123,8 @@ export function holdRestartCatchUp(
   }
 }
 
-/** Grace gives a run Orca stopped before launching one more try, like an occurrence missed while off. */
+/** Grace gives a run Orca stopped before launching one more try, like an occurrence missed while off.
+ *  Returns what waits for a later pass: nothing starts for a bot that is being moved. */
 export async function settleRestartCatchUp(
   catchUp: RestartCatchUp | null,
   pass: {
@@ -132,13 +133,18 @@ export async function settleRestartCatchUp(
     captureTarget: (listed: Automation) => Automation
     alert: (automation: Automation) => void
   }
-): Promise<void> {
+): Promise<RestartCatchUp | null> {
   const { ctx } = pass
+  const waiting: RestartCatchUp['held'] = new Map()
   const find = (id: string) => ctx.store.listAutomations().find((entry) => entry.id === id)
   // One notice per automation, however many of its rows the restart failed.
   const alerted = new Set(catchUp?.stranded)
   for (const [automationId, heldRun] of catchUp?.held ?? []) {
     const listed = find(automationId)
+    if (listed && ctx.store.parts.automations.leavesWithBot(listed)) {
+      waiting.set(automationId, heldRun)
+      continue
+    }
     const run = ctx.store.listAutomationRuns(automationId).find((entry) => entry.id === heldRun.id)
     try {
       const decision = heldRunDecision(listed, run, pass)
@@ -170,6 +176,7 @@ export async function settleRestartCatchUp(
       pass.alert(automation)
     }
   }
+  return waiting.size > 0 ? { held: waiting, stranded: new Set() } : null
 }
 
 /** A schedule this build cannot evaluate strands its own row and never stops the others' recovery. */

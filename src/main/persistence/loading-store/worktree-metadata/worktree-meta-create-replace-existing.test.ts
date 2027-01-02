@@ -4,7 +4,10 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
-import { CLEARED_HOSTED_REVIEW_LINK_UPDATES } from '#shared/worktree/hosted-review/hosted-review-links'
+import {
+  CLEARED_HOSTED_REVIEW_LINK_UPDATES,
+  CLEARED_HOSTED_REVIEW_SELECTION_UPDATES
+} from '#shared/worktree/hosted-review/hosted-review-links'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { WorkspaceAttachment } from '#shared/worktree/types'
 import { buildCreatedWorktreeMeta } from '../../../workspaces/creation/worktree-create-meta'
@@ -69,6 +72,7 @@ it('remembers the branch of a review a create names only as an attachment', () =
     taskFolder: null,
     baseRef: 'main',
     branchName: 'task',
+    createdBranch: 'refs/heads/task',
     checkoutExistingBranch: false,
     pushTarget: undefined,
     sparseDirectories: [],
@@ -113,4 +117,26 @@ it('never reselects the review of a branch the workspace has left', () => {
   const unlinked = edit({ ...relinked, pushTarget }, [oldReview])
   expect(unlinked.linkedPR).toBeNull()
   expect(unlinked.pushTarget).toBeUndefined()
+})
+
+// A target left from the previous review sends the next push into that pull request.
+it.each([
+  ['drops', 'another pull request', { linkedPR: 99 }, undefined],
+  ['drops', 'no pull request', { linkedPR: null }, undefined],
+  ['drops', 'a review on another provider', { linkedGitLabMR: 12 }, undefined],
+  ['keeps', 'the same pull request', { linkedPR: 12 }, 'old-review'],
+  ['keeps', 'an issue beside the pull request', { linkedIssue: 5 }, 'old-review'],
+  ['keeps', 'a branch switch', CLEARED_HOSTED_REVIEW_SELECTION_UPDATES, 'old-review'],
+  [
+    'replaces',
+    'another pull request and its target',
+    { linkedPR: 99, pushTarget: { remoteName: 'origin', branchName: 'new-review' } },
+    'new-review'
+  ]
+])('%s the saved push target on a write naming %s', (_verb, _case, updates, branchName) => {
+  const linked = mergeWorktreeMetaForWrite(undefined, {
+    linkedPR: 12,
+    pushTarget: { remoteName: 'origin', branchName: 'old-review' }
+  })
+  expect(mergeWorktreeMetaForWrite(linked, updates).pushTarget?.branchName).toBe(branchName)
 })

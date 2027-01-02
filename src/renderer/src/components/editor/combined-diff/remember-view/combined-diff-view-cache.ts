@@ -1,7 +1,11 @@
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import type { EditorPathMutationTarget, SavedFileText } from '@/lib/editor/autosave/editor-autosave'
 import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
-import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
+import {
+  hasUnsavedEdit,
+  withTextSavedElsewhere
+} from '../load-sections/combined-diff-section-load-state'
 import {
   inheritClosedDiffView,
   type CombinedDiffViewSuccession,
@@ -257,14 +261,19 @@ function trimInactiveDiffBodies(): void {
 // Dirty cached edits survive until their guarded save or conflict action handles disk changes.
 function invalidateCleanSections(
   view: CachedCombinedDiffViewState,
-  isStale: (section: DiffSection) => boolean
+  isStale: (section: DiffSection) => boolean,
+  saved?: SavedFileText
 ): CachedCombinedDiffViewState {
   let changed = false
   const sections = view.sections.map((section) => {
     if (!isReloadableSection(section) || !isStale(section)) {
       return section
     }
-    changed = true
+    const updated = saved ? withTextSavedElsewhere(section, saved) : null
+    changed ||= updated !== section
+    if (updated) {
+      return updated
+    }
     return {
       ...section,
       originalContent: '',
@@ -282,29 +291,35 @@ function invalidateCleanSections(
   return {
     ...view,
     sections,
-    loadedIndices: view.loadedIndices.filter((index) => sections[index] === view.sections[index])
+    loadedIndices: view.loadedIndices.filter((index) => !sections[index]?.loading)
   }
 }
 
 function invalidateCachedViews(
   matches: (memory: CombinedDiffViewMemory) => boolean,
-  isStale: (section: DiffSection) => boolean
+  isStale: (section: DiffSection) => boolean,
+  saved?: SavedFileText
 ): void {
   for (const [viewKey, memory] of memoryByViewKey) {
     if (!memory.view || !matches(memory)) {
       continue
     }
-    const view = invalidateCleanSections(memory.view, isStale)
+    const view = invalidateCleanSections(memory.view, isStale, saved)
     if (view !== memory.view) {
       memoryByViewKey.set(viewKey, { ...memory, view })
     }
   }
 }
 
-export function forgetCombinedDiffViewsShowingPath(relativePath: string): void {
+export function forgetCombinedDiffViewsShowingPath({
+  relativePath,
+  saved,
+  worktreeId
+}: EditorPathMutationTarget): void {
   invalidateCachedViews(
-    () => true,
-    (section) => section.path === relativePath
+    (memory) => !saved || memory.worktreeId === worktreeId,
+    (section) => section.path === relativePath,
+    saved
   )
 }
 

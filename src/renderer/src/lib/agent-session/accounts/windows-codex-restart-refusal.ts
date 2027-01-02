@@ -1,3 +1,7 @@
+// upward-import-ok: types only, so that a renamed pane field is a compile error here.
+import type { ConnectPanePtySession } from '@/components/terminal-pane/pty-connection/connect-pane-pty-session'
+// upward-import-ok: types only, as above.
+import type { ColdRestoreAgentResumeStartup } from '@/components/terminal-pane/pty-connection/startup/fresh-spawn-types'
 import { useAppStore } from '@/store/index'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
@@ -11,26 +15,34 @@ export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_r
 export const CODEX_WINDOWS_RESTART_KEPT_RUNNING = `${CODEX_WINDOWS_RESTART_UNAVAILABLE}:kept`
 
 const RESTART_TOAST_ID = 'codex-restart-shared-windows-history'
-const RESTART_STARTUP_KEYS = (
-  'command commandDelivery startupCommandDelivery launchConfig resumeProviderSession ' +
-  'resumeOrigin launchToken launchAgent agentLaunch freshAgentLaunch'
-).split(' ')
+const RESTART_STARTUP_KEYS = [
+  'command',
+  'commandDelivery',
+  'startupCommandDelivery',
+  'launchConfig',
+  'resumeProviderSession',
+  'resumeOrigin',
+  'launchToken',
+  'launchAgent',
+  'agentLaunch',
+  'freshAgentLaunch'
+] satisfies (keyof ConnectPanePtySession['transportOptions'])[]
 
-type KeptCodexRestartSession = {
-  userRestart?: boolean
-  disposed?: boolean
-  transportStreamGeneration?: number
-  paneStartup?: unknown
-  pendingStartupCommand?: unknown
+type KeptCodexRestartSession = Pick<
+  ConnectPanePtySession,
+  | 'userRestart'
+  | 'disposed'
+  | 'transportStreamGeneration'
+  | 'paneStartup'
+  | 'pendingStartupCommand'
+  | 'tabGeneration'
+  | 'transportOptions'
+> & {
   pane: { leafId: string }
-  tabGeneration?: number
-  transportOptions?: Record<string, unknown>
-  deps: {
-    worktreeId: string
-    tabId: string
-    consumeSuppressedPtyExit: (ptyId: string) => boolean
-    updateTabPtyId: (tabId: string, ptyId: string) => void
-  }
+  deps: Pick<
+    ConnectPanePtySession['deps'],
+    'worktreeId' | 'tabId' | 'consumeSuppressedPtyExit' | 'updateTabPtyId'
+  >
 }
 
 function isPtyOpenInStore(ptyId: string): boolean {
@@ -117,8 +129,12 @@ export async function notifyWindowsCodexRestartKeptOldAccount(
 export function notifyKeptOldAccount(
   ptyId: string,
   replacedPtyId: string | null,
-  startup: { command?: string; agent?: unknown; launchAgent?: unknown } | null | undefined,
-  transportOptions?: { launchAgent?: unknown }
+  startup:
+    | (Pick<NonNullable<ConnectPanePtySession['paneStartup']>, 'command' | 'launchAgent'> &
+        Partial<Pick<ColdRestoreAgentResumeStartup, 'agent'>>)
+    | null
+    | undefined,
+  transportOptions?: Pick<ConnectPanePtySession['transportOptions'], 'launchAgent'>
 ): Promise<boolean> {
   return notifyWindowsCodexRestartKeptOldAccount(
     ptyId,

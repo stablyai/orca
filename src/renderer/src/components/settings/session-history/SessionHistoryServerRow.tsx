@@ -30,6 +30,7 @@ export function SessionHistoryServerRow({
   details,
   connection,
   refresh = 0,
+  collapsed,
   onError,
   onStateChange
 }: {
@@ -40,10 +41,16 @@ export function SessionHistoryServerRow({
   connection?: { state: RuntimeHostConnectionState; offlineStatus: string }
   /** Bumped by the pane after it changes this host from outside the row. */
   refresh?: number
+  /** Behind "Show more": asked once for "Enable everywhere", never drawn. */
+  collapsed: boolean
   onError: (message: string | null) => void
   /** Lets the pane count and order computers it does not itself poll. */
-  onStateChange?: (environmentId: string, state: SessionSearchComputerState) => void
-}): React.JSX.Element {
+  onStateChange: (
+    environmentId: string,
+    state: SessionSearchComputerState,
+    collapsed: boolean
+  ) => void
+}): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const hostId = toRuntimeExecutionHostId(environment.id)
@@ -57,7 +64,8 @@ export function SessionHistoryServerRow({
   const { status, failed, hostTooOld, adopt } = useSessionSearchStatus({
     executionHostId: hostId,
     active: connected && !tooOldOnSet,
-    refresh
+    refresh,
+    once: collapsed
   })
   // A status read or a set call can each prove the server predates session search.
   const tooOld = tooOldOnSet || hostTooOld
@@ -71,8 +79,8 @@ export function SessionHistoryServerRow({
   })
 
   useEffect(() => {
-    onStateChange?.(environment.id, state)
-  }, [environment.id, onStateChange, state])
+    onStateChange(environment.id, state, collapsed)
+  }, [collapsed, environment.id, onStateChange, state])
 
   async function setEnabled(next: boolean): Promise<void> {
     setBusy(true)
@@ -111,6 +119,9 @@ export function SessionHistoryServerRow({
     openSettingsTarget({ pane: 'servers', repoId: null, sectionId: environment.id })
   }
 
+  if (collapsed) {
+    return null
+  }
   const row = {
     kind: 'server' as const,
     name,

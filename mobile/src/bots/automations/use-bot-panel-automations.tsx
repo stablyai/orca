@@ -55,6 +55,10 @@ export function useBotPanelAutomations(
           client={props.client}
           hostKey={props.hostKey}
           automationId={automationId}
+          changedAt={
+            activity?.automations?.find(({ automation }) => automation.id === automationId)
+              ?.automation.updatedAt
+          }
           bots={hostBots?.bots ?? [bot]}
           threadReplies={hostBots?.threadReplies ?? false}
           online={props.online}
