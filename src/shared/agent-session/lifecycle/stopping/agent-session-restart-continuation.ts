@@ -29,13 +29,13 @@ export function restartContinuationMessage(
     : AGENT_SESSION_RESTART_CONTINUATION_MESSAGE
 }
 
-/** A prompt Orca wrote to continue a chat, not a person; a host may have cut it short. */
+/** A prompt Orca wrote to continue an agent, not a person's own words; a host may have cut it short. */
 export function isRestartContinuationMessage(prompt: string): boolean {
   return [
     AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
     AGENT_SESSION_TERMINAL_RESTART_CONTINUATION_MESSAGE,
     AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE
-  ].some((message) => prompt.startsWith(message.slice(0, 30)))
+  ].some((message) => prompt.startsWith(message.slice(0, 60)))
 }
 
 /** Attribute the send in our journal, not provider params: Codex allowlists them, older servers cannot be verified, and a Codex-only field would break provider parity. */

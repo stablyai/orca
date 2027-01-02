@@ -348,5 +348,9 @@ describe('TerminalWorkerRestartResume', () => {
       expect(isRestartContinuationMessage(text)).toBe(true)
       expect(isRestartContinuationMessage(text.slice(0, 200))).toBe(true)
     }
+    // A person's own words about a restart are not Orca's prompt.
+    expect(
+      isRestartContinuationMessage('Your terminal was restarted, so run the tests again.')
+    ).toBe(false)
   })
 })
