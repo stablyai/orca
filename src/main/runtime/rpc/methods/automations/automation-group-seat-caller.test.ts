@@ -1,3 +1,4 @@
+import { NO_MOVING_BOTS } from '../../../../bots/move/no-moving-bots.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { UNSET_BOT_SESSION_HOOKS } from '../../../../bots/chats/bot-session-hooks-unset'
 import type { AutomationEventTrigger } from '#shared/automation-event-triggers'
@@ -141,6 +142,7 @@ describe('group room seat automation caller authorization', () => {
       lookAround,
       botSessions: UNSET_BOT_SESSION_HOOKS,
       records: {
+        departures: NO_MOVING_BOTS,
         enabled: () => true,
         list: () => [BOT_A, BOT_B],
         shareRoles: { hasMembers: () => false, mayHaveMembers: () => false }

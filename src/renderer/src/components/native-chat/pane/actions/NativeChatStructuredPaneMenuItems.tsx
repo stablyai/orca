@@ -56,7 +56,10 @@ export function NativeChatStructuredPaneMenuItems({
               <NativeChatProviderSessionIdMenuItem sessionId={providerSessionId} />
             ) : null}
             {resolveOrcaSessionId ? (
-              <NativeChatCopyOrcaSessionIdMenuItem resolveOrcaSessionId={resolveOrcaSessionId} />
+              <NativeChatCopyOrcaSessionIdMenuItem
+                inCopyIdSubmenu
+                resolveOrcaSessionId={resolveOrcaSessionId}
+              />
             ) : null}
           </CopyIdSubmenu>
         </>
