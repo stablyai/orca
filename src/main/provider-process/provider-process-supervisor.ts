@@ -1,3 +1,4 @@
+import { collectExplicitEnvKeys } from '../storage-admission'
 import { resolveProviderChildEnv, type ProviderProcessLaunch } from './provider-process-launch'
 import { PROVIDER_SPAWN_FAILURE_MARKER } from './provider-spawn-failure-report'
 import { isBunAotExecutable, isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
@@ -320,6 +321,16 @@ export function createProviderSpawnSpec(
   }
   const owner = (): string =>
     scriptOwner ? process.execPath : (ownerExecutable ?? resolveProviderExecPath(platform))
+  const deletedKeySet =
+    launch.envToDelete && launch.envToDelete.length > 0
+      ? new Set(launch.envToDelete.map((key) => (platform === 'win32' ? key.toUpperCase() : key)))
+      : null
+  const explicitEnvKeys =
+    launch.explicitEnvKeys !== undefined
+      ? launch.explicitEnvKeys.filter(
+          (key) => !deletedKeySet?.has(platform === 'win32' ? key.toUpperCase() : key)
+        )
+      : collectExplicitEnvKeys(launch.env, launch.envToDelete, platform)
   return {
     program: supervised ? owner() : launch.command,
     args: supervised
@@ -336,6 +347,7 @@ export function createProviderSpawnSpec(
       : launch.args,
     command: launch.command,
     env,
+    explicitEnvKeys: explicitEnvKeys as readonly string[],
     cwd: launch.cwd ?? process.cwd(),
     detached: supervised,
     supervised,
@@ -347,4 +359,10 @@ export function createProviderSpawnSpec(
   }
 }
 
-export type ProviderSpawnSpec = ReturnType<typeof createProviderSpawnSpec>
+export type ProviderSpawnSpec = Omit<
+  ReturnType<typeof createProviderSpawnSpec>,
+  'explicitEnvKeys'
+> & {
+  /** Keys explicitly supplied on `launch.env` (excludes ambient inherited host env). */
+  explicitEnvKeys?: readonly string[]
+}

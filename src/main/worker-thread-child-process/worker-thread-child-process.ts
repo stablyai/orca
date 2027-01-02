@@ -4,6 +4,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { LazyWorkerThreadHost } from '../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import { createChildProcessHost, isHelper, replaceWhenStalled } from './child-process-helper'
+import { postProviderOwnerRequest } from './worker-thread-provider-owner-request'
 import type {
   DiscoveryQuery,
   DiscoveryResult,
@@ -144,26 +145,30 @@ export class WorkerThreadChildProcessHost {
     return child
   }
 
-  spawnProviderOwner(spec: WorkerThreadProviderOwnerSpec): Promise<{ pid: number }> {
+  spawnProviderOwner(
+    spec: WorkerThreadProviderOwnerSpec,
+    signal?: AbortSignal
+  ): Promise<{ pid: number }> {
     const id = this.nextId++
     if (!this.ensureWorker()) {
       return Promise.reject(new Error('Child process worker is unavailable'))
     }
     this.host.clearIdleTimer()
-    return new Promise<{ pid: number }>((resolve, reject) => {
-      this.providerOwners.set(id, { resolve, reject })
-      const worker = this.host.current
-      try {
-        if (!worker) {
-          throw new Error('Child process worker is unavailable')
-        }
-        worker.postMessage({ type: 'spawn-provider-owner', id, spec })
-      } catch (error) {
+    return postProviderOwnerRequest(
+      id,
+      spec,
+      signal,
+      () => this.host.current,
+      (resolve, reject, cleanup) =>
+        this.providerOwners.set(id, {
+          resolve: (value) => (cleanup(), resolve(value)),
+          reject: (error) => (cleanup(), reject(error))
+        }),
+      () => {
         this.providerOwners.delete(id)
         this.scheduleIdleIfEmpty()
-        reject(error instanceof Error ? error : new Error(String(error)))
       }
-    })
+    )
   }
 
   discover(query: DiscoveryQuery, signal?: AbortSignal): Promise<DiscoveryResult> {
@@ -340,9 +345,10 @@ export function spawnWorkerReadyNow(host?: WorkerThreadChildProcessHost): boolea
 }
 
 export function spawnProviderOwnerOnWorkerThread(
-  spec: WorkerThreadProviderOwnerSpec
+  spec: WorkerThreadProviderOwnerSpec,
+  signal?: AbortSignal
 ): Promise<{ pid: number }> {
-  return shared().spawnProviderOwner(spec)
+  return shared().spawnProviderOwner(spec, signal)
 }
 
 /** True when a spawn now would reach a live worker; callers that must not fail can spawn locally instead. */

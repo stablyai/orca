@@ -11,7 +11,11 @@ import { DirectProviderChild } from './direct-provider-child'
 import { providerWriterExitObserved } from './provider-writer-exit-proof'
 import { registerAgentProcess } from '../memory/agent-process-registry'
 import { noteRuntimeReleaseUser } from '../node-runtime/managed-runtime-release-users'
-import { spawnProviderProcess, type ProviderProcessSpawner } from './provider-process-spawn'
+import {
+  spawnProviderProcess,
+  type ProviderProcessSpawner,
+  type ProviderSpawnStorageAdmissionOptions
+} from './provider-process-spawn'
 import { RetryableProcessExitProof } from '@orca/process-host/retryable-process-exit-proof'
 import type { ProviderProcessLaunch } from './provider-process-launch'
 import { processEnvWithoutAgentSession } from '../../shared/agent-launch/startup/parent-agent-session-env'
@@ -82,6 +86,8 @@ type ManagedProviderProcessOptions = {
   onStderrLine?: (line: string, cut: boolean) => boolean
   /** Classification prefix cap; independent of the retained stderr tail size. */
   stderrLineMaxChars?: number
+  /** Already-evaluated host-local storage admission context to avoid re-evaluating on relay spawn. */
+  storageAdmission?: ProviderSpawnStorageAdmissionOptions
 }
 
 export type ManagedProviderProcess = {
@@ -151,7 +157,8 @@ export function spawnManagedProviderProcess(
     spec,
     options.spawnImpl,
     options.allowHost,
-    options.useOwnerScope
+    options.useOwnerScope,
+    options.storageAdmission
   )
   const listeners = new Set<(exit: ProviderProcessExit) => void>()
   let observed: ProviderProcessExit | null = null

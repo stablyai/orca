@@ -20,7 +20,8 @@ import { observeProviderRelaySpawn } from './provider-relay-spawn-outcome'
 import * as directory from './provider-relay-directory'
 import { ProviderRelayWindowsJobs } from './provider-relay-windows-jobs'
 import { readProviderRelayAckFlags } from './provider-relay-ack-flags'
-import { providerRelayProcessOptions } from './provider-relay-process-options'
+import { buildProviderRelaySpawnArgs } from './provider-relay-process-options'
+import { admitProviderRelaySpec } from '../../storage-admission'
 
 const MAX_CHAT_KEY_CHARS = 1024
 /** Relay cleanup is disk work; shutdown waits for it only this long. */
@@ -128,6 +129,7 @@ export class ProviderRelayHost {
     ) {
       throw new Error('Invalid relay launch')
     }
+    const storageAdmission = await admitProviderRelaySpec(spec, chatKey, agent)
     const { directory, spawn, reaper } = await this.prepare()
     // Asked again with nothing awaited before this relay registers below, so of two spawns racing
     // for one chat the second always sees the first, even one whose agent has not started yet.
@@ -140,17 +142,13 @@ export class ProviderRelayHost {
     }
     const relayId = `r-${process.pid}-${randomUUID()}`
     const managed = spawn(
-      { command: spec.command, args: spec.args, cwd: spec.cwd, env: spec.env },
-      {
-        site: 'daemon-provider-relay',
-        allowHost: false,
-        platform: this.platform,
-        inheritedEnv: {},
-        ownerExecutable: spec.ownerExecutable,
-        useOwnerScope,
-        ...providerRelayProcessOptions(this.platform),
-        ...(job ? { spawnImpl: job.spawn } : {})
-      }
+      ...buildProviderRelaySpawnArgs(
+        spec,
+        this.platform,
+        job?.spawn,
+        storageAdmission,
+        useOwnerScope
+      )
     )
     const finishSpawn = observeProviderRelaySpawn(managed, () => this.windowsJobs.owns(relayId))
     const relay = new ProviderRelay({

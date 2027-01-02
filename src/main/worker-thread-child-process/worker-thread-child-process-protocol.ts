@@ -38,6 +38,14 @@ export type WorkerThreadChildSpec = {
   treeRoot?: { id?: number; pid: number; creationTimeMs?: number | null; createdBefore?: number }
 }
 
+export type WorkerThreadProviderOwnerAdmission = {
+  attemptId: string
+  deadlineAtEpochMs: number
+  /** Shared process-wide monotonic deadline (`process.hrtime.bigint()`) as a canonical decimal string. */
+  deadlineHrtimeNs?: string
+  canonicalCwd: string
+}
+
 export type WorkerThreadProviderOwnerSpec = {
   nonce: string
   path: string
@@ -45,6 +53,7 @@ export type WorkerThreadProviderOwnerSpec = {
   args: string[]
   cwd: string
   env: Record<string, string>
+  storageAdmission?: WorkerThreadProviderOwnerAdmission
 }
 
 export type WorkerThreadChildRequest =
@@ -52,6 +61,7 @@ export type WorkerThreadChildRequest =
   | { type: 'cancel-discover'; id: number }
   | { type: 'spawn'; id: number; spec: WorkerThreadChildSpec }
   | { type: 'spawn-provider-owner'; id: number; spec: WorkerThreadProviderOwnerSpec }
+  | { type: 'cancel-provider-owner'; id: number }
   | { type: 'stdin-write'; id: number; data: string | Uint8Array }
   | { type: 'stdin-end'; id: number }
   | { type: 'output-consumed'; id: number; bytes: number }

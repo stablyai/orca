@@ -80,7 +80,16 @@ export async function spawnAndPublishSession(
       terminalWindowsPowerShellImplementation: opts.terminalWindowsPowerShellImplementation,
       isCanceled: opts.isCanceled,
       assertCreateAllowed: deps.assertCreateAllowed,
-      ...(opts.cancelSignal ? { cancelSignal: opts.cancelSignal } : {})
+      ...(opts.cancelSignal ? { cancelSignal: opts.cancelSignal } : {}),
+      ...(typeof opts.isManagedWorkspace === 'boolean'
+        ? { isManagedWorkspace: opts.isManagedWorkspace }
+        : {}),
+      ...(typeof opts.isResumeOrRestore === 'boolean'
+        ? { isResumeOrRestore: opts.isResumeOrRestore }
+        : {}),
+      ...(typeof opts.trustedRecoveryShell === 'boolean'
+        ? { trustedRecoveryShell: opts.trustedRecoveryShell }
+        : {})
     })
     // External implementations returning a handle have transferred an actual resource.
     physical = observeReturnedTerminalProcess(subprocess, opts.sessionId, deps.spawnGate)

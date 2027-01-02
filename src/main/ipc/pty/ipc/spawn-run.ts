@@ -25,6 +25,12 @@ import {
 } from '../../../pty/host-env/codex-restart-runtime'
 import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { PreparedCodexResumeHome } from '../../../pty/host-env/codex-resume'
+import { isRestoreSpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import {
+  admitPtyLaunchOptions,
+  collectExplicitEnvKeys,
+  hasExecutionShellArgs
+} from '../../../storage-admission'
 
 async function replacePty(
   ctx: ReturnType<typeof createPtyIpcSpawnState>,
@@ -123,6 +129,48 @@ export async function runPtyIpcSpawn(
       await assemblePtyIpcSpawnEnv(ctx)
       await preparePtyIpcQoderCommand(ctx)
       await buildPtyIpcSpawnOptions(ctx, validateRestore)
+      const launchCommand = ctx.spawnOptions.command ?? ctx.launchCommand ?? ctx.args.command
+      const isResumeOrRestore =
+        isRestoreSpawnIntent(ctx.args.spawnIntent) ||
+        normalizeAgentProviderSession(ctx.args.resumeProviderSession) !== null
+      const isManagedWorkspace = Boolean(ctx.args.worktreeId)
+      const shellArgs = ctx.spawnOptions.terminalShellArgs
+      const trustedRecoveryShell =
+        !ctx.args.launchAgent &&
+        !launchCommand?.trim() &&
+        !isResumeOrRestore &&
+        !isManagedWorkspace &&
+        !hasExecutionShellArgs(shellArgs)
+      ctx.spawnOptions = {
+        ...ctx.spawnOptions,
+        isManagedWorkspace,
+        isResumeOrRestore,
+        trustedRecoveryShell
+      }
+      if (!ctx.args.connectionId) {
+        const admitted = await admitPtyLaunchOptions({
+          route: 'pty-ipc',
+          sessionId: ctx.effectiveSessionId ?? ctx.args.sessionId,
+          launchAgent: ctx.args.launchAgent,
+          command: launchCommand,
+          ...(shellArgs ? { shellArgs } : {}),
+          isResumeOrRestore,
+          isManagedWorkspace,
+          trustedRecoveryShell,
+          cwd: ctx.spawnOptions.cwd ?? ctx.cwd ?? '',
+          env: ctx.spawnOptions.env ?? {},
+          explicitEnvKeys: collectExplicitEnvKeys(ctx.args.env, ctx.combinedEnvToDelete)
+        })
+        if (admitted.decision?.status === 'admitted') {
+          ctx.cwd = admitted.cwd
+          ctx.spawnOptions = {
+            ...ctx.spawnOptions,
+            cwd: admitted.cwd,
+            env: admitted.env
+          }
+          ctx.spawnEnv = ctx.spawnOptions.env
+        }
+      }
     },
     facts: () => ({
       validateDispatch: () => {
