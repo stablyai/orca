@@ -69,12 +69,14 @@ export class TerminalMailDelivery {
   deliverForPty(ptyId: string, reservedByMailbox?: Reserved): void {
     // A PTY edge (title/exit-disproof) retries parked mail without lifting its parked reservations.
     const reserved = reservedByMailbox ?? this.recheck.getReserved(ptyId)
+    if (this.recheck.waitsForLock(ptyId)) {
+      return
+    }
     try {
       this.offerToPty(ptyId, reserved)
     } catch (error) {
       // Terminal output and timers lead here, where an uncaught error would end Orca.
-      console.warn('[orchestration] offering a terminal its mail failed', ptyId, error)
-      this.recheck.arm(ptyId, reserved, true)
+      this.recheck.retryFailedWrite(ptyId, error)
     }
   }
 

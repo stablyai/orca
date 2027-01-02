@@ -24,6 +24,12 @@ import {
 import { stageOrchestrationMailboxPointer } from './mailbox-pointer-stage'
 import { OrchestrationMailboxPointerHolds } from './mailbox-pointer-holds'
 
+type MailboxOffer = {
+  mailboxHandle: string
+  reservedTypes?: ReadonlySet<string>
+  skipTerminalProbe?: boolean
+}
+
 export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMessageWaiter> {
   private readonly state = new OrchestrationMailboxPointerState()
   private readonly staleFlightContext: StaleDeferredFlightReleaseContext
@@ -53,22 +59,22 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       if (mailboxHandle) {
         this.deliver(terminal, { mailboxHandle, reservedTypes })
       }
-    } catch {
-      // Persisted mail remains available to explicit check, and an idle agent is offered it again.
+    } catch (error) {
       if (terminal) {
-        this.deps.armDeliveryRecheck(terminal.ptyId, true)
+        this.deps.retryFailedWrite(terminal.ptyId, error)
       }
     }
   }
 
-  deliver(
-    terminal: OrchestrationMailboxTerminal,
-    options: {
-      mailboxHandle: string
-      reservedTypes?: ReadonlySet<string>
-      skipTerminalProbe?: boolean
+  deliver(terminal: OrchestrationMailboxTerminal, options: MailboxOffer): void {
+    try {
+      this.offer(terminal, options)
+    } catch (error) {
+      this.deps.retryFailedWrite(terminal.ptyId, error)
     }
-  ): void {
+  }
+
+  private offer(terminal: OrchestrationMailboxTerminal, options: MailboxOffer): void {
     const db = this.deps.getDb()
     const mailboxHandle = options.mailboxHandle
     const isOwnDirectMailbox = mailboxHandle === terminal.handle

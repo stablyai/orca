@@ -33,7 +33,9 @@ export function pointerTerminalAccess(
     canResumeDeferredEnter: (ptyId) => input.terminalInputHolds.canResumeDeferredEnter(ptyId),
     readTypedInputRevision: (ptyId) => records.terminalRunFacts.readTypedInputRevision(ptyId),
     noteTypedNotice: (ptyId, notice) => records.terminalRunFacts.noteTypedMailNotice(ptyId, notice),
-    armDeliveryRecheck: (ptyId, writeFailed) => recheck().arm(ptyId, undefined, writeFailed),
+    armDeliveryRecheck: (ptyId) => recheck().arm(ptyId),
+    retryFailedWrite: (ptyId, error) => recheck().retryFailedWrite(ptyId, error),
+    waitsForLock: (ptyId) => recheck().waitsForLock(ptyId),
     armSubmitCheck: (handle, ptyId, pointer, isCurrent) =>
       input.heldPromptRetries.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),
     reportHeldNotice: (terminal, messageIds) => {

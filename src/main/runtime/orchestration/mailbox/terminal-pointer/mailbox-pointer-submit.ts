@@ -45,7 +45,9 @@ type PointerSubmitDependencies = {
   canResumeDeferredEnter: (ptyId: string) => boolean
   readTypedInputRevision: (ptyId: string) => number
   verifyDeferredPointerInComposer: (ptyId: string, pointer: string) => DeferredPointerComposerState
-  armDeliveryRecheck: (ptyId: string, writeFailed?: boolean) => void
+  armDeliveryRecheck: (ptyId: string) => void
+  retryFailedWrite: (ptyId: string, error: unknown) => void
+  waitsForLock: (ptyId: string) => boolean
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
   readSubmitInput: (ptyId: string) => Promise<string>
   settle: (
@@ -248,7 +250,18 @@ function deferEnter(
   deps: PointerSubmitDependencies,
   input: PointerSubmitInput,
   outcome: PointerSubmitOutcome,
-  { unreadableResumes = input.unreadableResumes ?? 0, writeFailed = false } = {}
+  unreadableResumes = input.unreadableResumes ?? 0
+): void {
+  holdEnter(deps, input, outcome, unreadableResumes)
+  deps.armDeliveryRecheck(input.ptyId)
+}
+
+/** Keeps the flight, so the next offer to this terminal decides its Enter again. */
+function holdEnter(
+  deps: PointerSubmitDependencies,
+  input: PointerSubmitInput,
+  outcome: PointerSubmitOutcome,
+  unreadableResumes = input.unreadableResumes
 ): void {
   deps.state.deferFlightUntilIdle(input.ptyId)
   input.flight.submitEnter = () =>
@@ -258,7 +271,6 @@ function deferEnter(
       unreadableResumes
     })
   outcome.deferredUntilIdle = true
-  deps.armDeliveryRecheck(input.ptyId, writeFailed)
 }
 
 function deferUnreadableEnter(
@@ -272,7 +284,7 @@ function deferUnreadableEnter(
     outcome.clear = 'without-redrive'
     return
   }
-  deferEnter(deps, input, outcome, { unreadableResumes: nextUnreadableResumes })
+  deferEnter(deps, input, outcome, nextUnreadableResumes)
 }
 
 /** Records the coming Enter before it is pressed; false when it must not be. */
@@ -281,6 +293,10 @@ function claimEnter(
   input: PointerSubmitInput,
   outcome: PointerSubmitOutcome
 ): boolean {
+  if (deps.waitsForLock(input.ptyId)) {
+    holdEnter(deps, input, outcome)
+    return false
+  }
   const db = deps.getDb()
   const messageIds = messageIdsOf(input)
   let recorded: boolean | undefined
@@ -289,9 +305,9 @@ function claimEnter(
       messageIds,
       reservationTargetOf(input)
     )
-  } catch {
-    // Not recorded, so not pressed: the notice waits in the box until it can be.
-    deferEnter(deps, input, outcome, { writeFailed: true })
+  } catch (error) {
+    holdEnter(deps, input, outcome)
+    deps.retryFailedWrite(input.ptyId, error)
     return false
   }
   outcome.preserveAmbiguousDelivery = true
@@ -313,9 +329,10 @@ function finishPointerSubmit(
   }
   const { mailboxHandle, ptyId, flight } = input
   let released = false
-  let rollbackPersisted = true
   if (outcome.finalizeReservation) {
-    rollbackPersisted = settleReservation(deps, input, outcome)
+    if (!settleReservation(deps, input, outcome)) {
+      return
+    }
     if (outcome.submitted && !outcome.releaseWithoutRedrive) {
       deps.holds.take(
         ptyId,
@@ -331,17 +348,12 @@ function finishPointerSubmit(
         : deps.state.deactivateWatermark(mailboxHandle, input.newestSequence, ptyId, flight)
   }
   deps.settle(ptyId, flight, outcome.clear === 'without-redrive' ? mailboxHandle : undefined)
-  if (
-    released &&
-    rollbackPersisted &&
-    !outcome.releaseWithoutRedrive &&
-    outcome.clear !== 'without-redrive'
-  ) {
+  if (released && !outcome.releaseWithoutRedrive && outcome.clear !== 'without-redrive') {
     deps.redrive(mailboxHandle, outcome.clear === 'redrive')
   }
 }
 
-/** False when a release could not be saved, so the mail must not be offered again yet. */
+/** False when a release could not be saved: settled now, the mail would count as shown. */
 function settleReservation(
   deps: PointerSubmitDependencies,
   input: PointerSubmitInput,
@@ -357,8 +369,11 @@ function settleReservation(
           reservationTargetOf(input),
           [expectedPhase]
         )
-    } catch {
-      // Runtime teardown can close the DB while this delayed submit is settling.
+    } catch (error) {
+      if (deps.state.isCurrentFlight(input.ptyId, input.flight)) {
+        holdEnter(deps, input, outcome)
+        deps.retryFailedWrite(input.ptyId, error)
+      }
       return false
     }
   } else if (submitted || releaseWithoutRedrive) {

@@ -46,6 +46,8 @@ async function deliverToCodex(options: {
   refusedWrites?: string
   /** A turn begins and ends in those 40 s. */
   worksMeanwhile?: true
+  /** The user deletes the notice in those 40 s. */
+  clearsMeanwhile?: true
 }) {
   vi.useFakeTimers()
   const db = createDatabase('orca-notice-submit-')
@@ -93,6 +95,9 @@ async function deliverToCodex(options: {
         runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;Codex working\x07', sequence++)
         await driveToLiveIdle(runtime)
       }
+      if (options.clearsMeanwhile) {
+        paint('')
+      }
       await vi.advanceTimersByTimeAsync(20_000)
       db.db.exec('DROP TRIGGER full_disk')
       await vi.advanceTimersByTimeAsync(30_000)
@@ -139,6 +144,15 @@ it.each([
 ])('types and submits one notice though a full disk refused to %s', async (_step, full) => {
   expect(await deliverToCodex({ takesEnter: 1, ...full })).toEqual({
     pointers: 1,
+    enters: 1,
+    reported: 0
+  })
+})
+
+it('types a notice again that the user deleted while a full disk kept it from its Enter', async () => {
+  const refusedWrites = `${NOTICE_STEP} (3, 0)`
+  expect(await deliverToCodex({ takesEnter: 1, refusedWrites, clearsMeanwhile: true })).toEqual({
+    pointers: 2,
     enters: 1,
     reported: 0
   })

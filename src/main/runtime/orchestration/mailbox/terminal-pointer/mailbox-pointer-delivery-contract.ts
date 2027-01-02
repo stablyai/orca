@@ -70,5 +70,9 @@ export type OrchestrationPointerPty = {
   /** Remembers the notice about to be typed, which a delivery that ends with no Enter leaves behind. */
   noteTypedNotice: (ptyId: string, notice: string) => void
   /** Re-arms delivery recheck when Enter is deferred so title-silent panes cannot strand a flight. */
-  armDeliveryRecheck: (ptyId: string, writeFailed?: boolean) => void
+  armDeliveryRecheck: (ptyId: string) => void
+  /** Offers the terminal its mail again once the database may take the write it refused. */
+  retryFailedWrite: (ptyId: string, error: unknown) => void
+  /** True when the database was just found locked: the terminal is offered its mail again later. */
+  waitsForLock: (ptyId: string) => boolean
 } & OrchestrationPointerSubmitCheck

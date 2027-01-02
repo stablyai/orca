@@ -2,13 +2,14 @@ import {
   mergeDeferredReservedTypesByMailbox,
   type DeferredReservedTypesByMailbox
 } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
+import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
 import { StatuslessAgentDiscoveryRetries } from './statusless-agent-mail-readiness'
 import type { PtyDeliveryHold } from './terminal-delivery-hold'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 
 const DIALOG_HOLD_RECHECK_MS = 2000
-// Nothing announces that a full disk has room again, and each try at a locked database blocks for seconds.
-const FAILED_WRITE_RECHECK_MS = 30_000
+// Nothing announces that a full disk has room again, or that a locked database is free.
+const FAILED_WRITE_RETRY_MS = 30_000
 type Reserved = DeferredReservedTypesByMailbox
 
 type TerminalDeliveryRecheckHost = {
@@ -27,6 +28,9 @@ export class TerminalDeliveryRecheck {
   private readonly timersByPtyId = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly reservedByPtyId = new Map<string, Reserved | undefined>()
   private readonly textWatchesByPtyId = new Map<string, () => void>()
+  private readonly failedWritePtyIds = new Set<string>()
+  private failedWriteTimer: ReturnType<typeof setTimeout> | undefined
+  private databaseLocked = false
   readonly discoveryRetries = new StatuslessAgentDiscoveryRetries()
 
   constructor(private readonly host: TerminalDeliveryRecheckHost) {}
@@ -93,11 +97,33 @@ export class TerminalDeliveryRecheck {
     }
   }
 
-  /** `writeFailed`: the terminal took the offer, but the database could not record it. */
-  arm(ptyId: string, reserved?: Reserved, writeFailed = false): void {
+  /** Offers this terminal its mail again after the database could not record an offer. */
+  retryFailedWrite(ptyId: string, error: unknown): void {
+    console.warn('[orchestration] could not record mail for a terminal', ptyId, error)
+    this.failedWritePtyIds.add(ptyId)
+    this.databaseLocked ||= isTransientSqliteContention(error)
+    this.failedWriteTimer ??= setTimeout(() => {
+      this.failedWriteTimer = undefined
+      this.databaseLocked = false
+      const ptyIds = [...this.failedWritePtyIds]
+      this.failedWritePtyIds.clear()
+      ptyIds.forEach((ptyId) => this.host.deliver(ptyId))
+    }, FAILED_WRITE_RETRY_MS)
+    this.failedWriteTimer.unref?.()
+  }
+
+  /** Each write to a locked database blocks for seconds, so one failure puts off every terminal's. */
+  waitsForLock(ptyId: string): boolean {
+    if (this.databaseLocked) {
+      this.failedWritePtyIds.add(ptyId)
+    }
+    return this.databaseLocked
+  }
+
+  arm(ptyId: string, reserved?: Reserved): void {
     const armed = this.timersByPtyId.has(ptyId)
     // Refusal can lift without another edge (hook deadlines, foreground recognition), but only waiting work needs the retry.
-    if (!armed && !writeFailed && !this.host.hasDeliverableMail(ptyId, reserved)) {
+    if (!armed && !this.host.hasDeliverableMail(ptyId, reserved)) {
       return
     }
     const prior = this.reservedByPtyId.get(ptyId)
@@ -105,19 +131,16 @@ export class TerminalDeliveryRecheck {
     if (armed) {
       return
     }
-    if (!writeFailed) {
-      // As a tui-idle wait does: a reattached idle agent prints nothing, so ask for the paint that settles it.
-      this.host.requestRepaint(ptyId)
-      this.host.requestProviderScreen(ptyId, () => this.host.deliver(ptyId))
-    }
+    // As a tui-idle wait does: a reattached idle agent prints nothing, so ask for the paint that settles it.
+    this.host.requestRepaint(ptyId)
+    this.host.requestProviderScreen(ptyId, () => this.host.deliver(ptyId))
     // Schedule just beyond the quiet window and re-arm from fresher output if still streaming.
     const outputAt = this.host.readOutputClockAt(ptyId)
     const quietRemainingMs =
       outputAt === null ? 0 : TUI_IDLE_QUIESCENCE_MS - (Date.now() - outputAt)
     // A dialog or draft lifts only when the user acts, so poll it slowly rather than at 20 Hz.
-    const delay = writeFailed
-      ? FAILED_WRITE_RECHECK_MS
-      : this.host.getHold(ptyId) !== null || quietRemainingMs <= 0
+    const delay =
+      this.host.getHold(ptyId) !== null || quietRemainingMs <= 0
         ? DIALOG_HOLD_RECHECK_MS
         : quietRemainingMs + 50
     const timer = setTimeout(() => {
