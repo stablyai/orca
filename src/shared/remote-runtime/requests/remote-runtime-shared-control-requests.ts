@@ -9,6 +9,7 @@ import {
   releaseRemoteRuntimePreparedRequest,
   type RemoteRuntimePreparedRequest
 } from './remote-runtime-prepared-request-admission'
+import { captureRpcDispatchObserver } from './remote-runtime-dispatch-observation'
 import { remoteRuntimeTimeoutError } from './remote-runtime-request-frames'
 import { withRemoteRuntimeRequestUnsent } from '../remote-runtime-client-error'
 import type {
@@ -52,6 +53,7 @@ export function requestSharedControl<TResult>(args: {
   if (args.signal?.aborted) {
     return Promise.reject(abortSignalReason(args.signal))
   }
+  const noteDispatched = captureRpcDispatchObserver()
   const requestId = randomUUID()
   let preparedRequest: RemoteRuntimePreparedRequest
   try {
@@ -173,6 +175,7 @@ export function requestSharedControl<TResult>(args: {
         // Set first: a failed write may still have left.
         dispatched = true
         if (send(requestId)) {
+          noteDispatched?.(args.method, requestId)
           args.onDispatched?.()
         }
         break

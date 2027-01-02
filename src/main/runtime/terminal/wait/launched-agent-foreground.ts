@@ -16,7 +16,12 @@ import type { LaunchedAgentForeground } from './launched-agent-foreground-verdic
 
 /** What the read's own fresh, fenced observation saw: `named` is exactly the agent asked about,
  *  `launched` also the program its launch wraps (Agent Teams runs `claude`). */
-export type ExactAgentName = { named: boolean; launched?: boolean; foregroundPgid?: number }
+export type ExactAgentName = {
+  named: boolean
+  launched?: boolean
+  foregroundPgid?: number
+  tty?: string
+}
 
 export type LaunchedAgentHost = {
   remote: boolean
@@ -134,6 +139,7 @@ export async function readLaunchedAgentForeground(
           exact.named = agent !== null && recognizeAgentProcess(processName)?.agent === agent
           exact.launched = processName !== null && isLaunchedAgent(processName, agent)
           exact.foregroundPgid = observation.foregroundPgid
+          exact.tty = observation.tty
         }
         // Local policy has always admitted any non-shell, including user wrappers.
         if (!host.remote) {

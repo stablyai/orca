@@ -149,9 +149,12 @@ export function toConnectorEvent(
 /** An answer's words as this cloud takes them: within the older cap, said to be cut, for one that
  *  doesn't list `answers.long`. */
 export function answerTextFor(text: string, cloudFeatures: ReadonlySet<string>): string {
-  return cloudFeatures.has(CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE)
-    ? text
-    : capAnswer(text, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
+  return capAnswer(
+    text,
+    cloudFeatures.has(CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE)
+      ? CONNECTOR_LONG_ANSWER_BYTES
+      : CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes
+  )
 }
 
 /**

@@ -111,12 +111,12 @@ export function LanguagePickerView(props: LanguagePickerViewProps): React.JSX.El
             {props.pluginsDisabled && (
               <p className={notice}>
                 <Info aria-hidden="true" className="size-3.5 shrink-0" />
-                {props.community.length > 0
+                {props.community.length + props.official.length > 0
                   ? t(
                       'languages.pluginsDisabledCount',
                       '{{count}} community translations need plugins turned on.',
                       {
-                        count: props.community.length,
+                        count: props.community.length + props.official.length,
                         defaultValue_one: '{{count}} community translation needs plugins turned on.'
                       }
                     )

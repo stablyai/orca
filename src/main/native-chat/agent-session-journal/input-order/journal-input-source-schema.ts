@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
-  AgentJournalProducerLinkageFields,
+  agentJournalProducerLinkageFields,
   AgentJournalTurnScopeSchema
 } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
 import { AgentSessionExecutionOptionsSchema } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
@@ -30,7 +30,7 @@ const journalSubmissionSource = lazyZodSchema(() =>
     ts: number,
     recovered: z.literal(true).optional(),
     turnScope: AgentJournalTurnScopeSchema.optional(),
-    ...AgentJournalProducerLinkageFields,
+    ...agentJournalProducerLinkageFields(),
     clientMessageId: z.string(),
     payloadFingerprint: z.string(),
     providerHandle: storedProviderHandle,

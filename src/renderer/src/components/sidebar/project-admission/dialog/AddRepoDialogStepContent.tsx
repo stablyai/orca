@@ -23,7 +23,7 @@ type AddRepoDialogStepContentProps = {
   nestedScanInProgress: boolean
   nestedScanId: string | null
   serverPath: string
-  /** The path came from Windows' picker or an Explorer drop, so the host's browser is skipped. */
+  /** A drop or an accepted WSL host offer already supplied the path. */
   serverPathPrefilled?: boolean
   directEntry?: boolean
   isAddingServerPath: boolean

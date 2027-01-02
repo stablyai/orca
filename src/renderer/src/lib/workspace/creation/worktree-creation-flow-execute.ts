@@ -1,4 +1,5 @@
 import { prepareWorktreeCreationHooks, setupCreateArgs } from './worktree-creation-hook-preparation'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import {
@@ -37,7 +38,12 @@ import {
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isDirectUserPairedRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { dispatchWorktreeCreationInOwnerWindow } from '@/lib/workspace/creation/worktree-creation-cross-window-launch'
+import { whenOrcaIsHere } from '@/runtime/orca-away/orca-away-status'
 import { launchCreatedWorktreeInWindow } from '@/lib/workspace/creation/worktree-creation-flow-launch'
+import {
+  finishSetupBeforeChat,
+  keepsWorkspaceForChat
+} from '@/lib/workspace/creation/worktree-creation-setup-before-chat'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 
 export async function executeWorktreeCreation(
@@ -45,6 +51,12 @@ export async function executeWorktreeCreation(
   request: WorktreeCreationRequest,
   originView: UISlice['activeView'] = 'terminal'
 ): Promise<void> {
+  await new Promise<void>((resolve) => {
+    whenOrcaIsHere(resolve)
+  })
+  if (!useAppStore.getState().pendingWorktreeCreations[creationId]) {
+    return
+  }
   const trustedRequest = request.hookPreparation
     ? await prepareWorktreeCreationHooks(creationId, request)
     : request
@@ -76,7 +88,7 @@ export async function executeWorktreeCreation(
       linkedIssue: preparedRequest.linkedIssue,
       linkedPR: preparedRequest.linkedPR,
       pushTarget: preparedRequest.pushTarget,
-      createdWithAgent: preparedRequest.agent ?? undefined,
+      createdWithAgent: isTuiAgent(preparedRequest.agent) ? preparedRequest.agent : undefined,
       linkedLinearIssue: preparedRequest.linkedLinearIssue,
       branchNameOverride: preparedRequest.branchNameOverride,
       workspaceStatus: preparedRequest.workspaceStatus,
@@ -154,15 +166,16 @@ export async function executeWorktreeCreation(
     }
     return
   }
+  appStoreActions.updatePendingWorktreeCreation(creationId, { workspaceCreated: true })
   // The VM's checkout is now this workspace (or its project), so the sidebar may list it.
   releaseVmCreateCheckout(creationId)
   await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)
 
   // Remote/paired-server creates bypass local IPC claiming; claim into this workspace window before checking owner.
   let claimedIntoThisWorkspaceWindow = false
+  const resolvedHostId =
+    normalizeExecutionHostId(worktree.hostId ?? creationHostId) ?? LOCAL_EXECUTION_HOST_ID
   if (isSecondarySidebarWindow() && result.ownerWindowKey !== currentWindowKey()) {
-    const resolvedHostId =
-      normalizeExecutionHostId(worktree.hostId ?? creationHostId) ?? LOCAL_EXECUTION_HOST_ID
     claimedIntoThisWorkspaceWindow = await claimCreatedWorkspaceInCurrentWindow({
       hostId: resolvedHostId,
       workspaceKey: worktree.id,
@@ -182,6 +195,12 @@ export async function executeWorktreeCreation(
     })
   }
   const structuredLaunch = launchRequest.agentLaunchRoute === 'structured-native-chat'
+  if (structuredLaunch) {
+    result = await finishSetupBeforeChat(result, creationHostId)
+    if (!(await keepsWorkspaceForChat(creationId, worktree.id, resolvedHostId))) {
+      return
+    }
+  }
   const otherOwner = claimedIntoThisWorkspaceWindow
     ? null
     : resolveCreatedWorkspaceOtherOwner(result, creationHostId, {

@@ -47,21 +47,35 @@ export async function checkoutBranch(
   const args =
     creation?.kind === 'new'
       ? ['checkout', '--no-track', '-b', branch, '--']
-      : creation?.kind === 'remote'
-        ? [...switchArgs, '--track', '-b', branch, creation.startPoint, '--']
-        : [
-            ...switchArgs,
-            ...(options.detached ? ['--detach', `${branch}^{commit}`] : [branch]),
-            '--'
-          ]
+      : [...switchArgs, ...(options.detached ? ['--detach', `${branch}^{commit}`] : [branch]), '--']
+  const run = (argv: string[]) =>
+    // A locked file must fail the checkout, not open a prompt while the switch lock is held.
+    gitExecFileAsync(argv, { ...gitOptions, ...gitEnvWithoutYesNoPrompt() })
   const { stderr } = await runWithGitReadCacheInvalidation(() =>
-    gitExecFileAsync(args, {
-      ...gitOptions,
-      // A locked file must fail the checkout, not open a prompt while the switch lock is held.
-      ...gitEnvWithoutYesNoPrompt()
-    })
+    creation?.kind === 'remote'
+      ? withNewTrackingBranch(run, branch, creation.startPoint, () => run(args))
+      : run(args)
   )
   return { skippedPaths: parseCheckoutSkippedPaths(stderr) }
+}
+
+/** `checkout --track -b` writes the files first, so a branch or a config file that Git cannot write
+ *  leaves the other branch's files staged on the current one. Here the files come last. */
+async function withNewTrackingBranch<T>(
+  run: (argv: string[]) => Promise<unknown>,
+  branch: string,
+  startPoint: string,
+  checkout: () => Promise<T>
+): Promise<T> {
+  await run(['branch', '--no-track', branch, startPoint])
+  try {
+    await run(['branch', `--set-upstream-to=${startPoint}`, branch])
+    return await checkout()
+  } catch (error) {
+    // Git keeps the branch when the checkout landed after all, such as with a failing hook.
+    await run(['branch', '-D', branch]).catch(() => {})
+    throw error
+  }
 }
 
 /** Current checkout state stays request-specific while the shared branch population is reused. */

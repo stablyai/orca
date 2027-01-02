@@ -213,9 +213,13 @@ export function eventViewOf(event: BotItemEventRecord): BotItemEvent {
   }
 }
 
+export function isRelativeFileLinkRef(ref: string): boolean {
+  return !/^(?:[a-zA-Z]:[\\/]|[/\\]|~(?:[\\/]|$))/.test(ref)
+}
+
 export function relativeFileLinkResolutions(links: readonly BotItemLinkRecord[], folder: string) {
   return links
-    .filter((l) => l.kind === 'file' && !/^(?:[a-zA-Z]:[\\/]|[/\\]|~(?:[\\/]|$))/.test(l.ref))
+    .filter((l) => l.kind === 'file' && isRelativeFileLinkRef(l.ref))
     .map((l) => ({ oldRef: l.ref, nextRef: resolve(folder, l.ref), addedEvent: l.addedEvent }))
 }
 

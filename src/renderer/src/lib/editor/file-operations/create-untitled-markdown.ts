@@ -27,6 +27,7 @@ export type UntitledMarkdownFileInfo = {
   language: string
   isUntitled: true
   deleteUntouchedOnClose?: boolean
+  newlyCreatedUntitled?: true
   mode: 'edit'
   operationProvenance?: EditorFileOperationProvenance
 }
@@ -137,16 +138,16 @@ export async function createUntitledMarkdownFile(
         }
       }
 
+      const hasInitialContent =
+        recovered?.content !== undefined || templateContent !== null || Boolean(newFile?.content)
       return {
         filePath,
         relativePath: fileName,
         worktreeId,
         language: detectLanguage(fileName),
         isUntitled: true,
-        deleteUntouchedOnClose:
-          recovered?.content !== undefined || templateContent !== null || newFile?.content
-            ? false
-            : undefined,
+        deleteUntouchedOnClose: hasInitialContent ? false : undefined,
+        ...(recovered || hasInitialContent ? {} : { newlyCreatedUntitled: true as const }),
         operationProvenance: options.operationProvenance,
         mode: 'edit'
       }
@@ -209,6 +210,13 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
     assertOperationCurrent,
     isCurrentRequest
   })
+}
+
+const GENERATED_UNTITLED_MARKDOWN_NAME = /^untitled(?:-\d+)?\.md$/i
+
+/** Whether `filePath` has a generated `untitled.md` / `untitled-N.md` basename (excluding recovered or named files). */
+export function isGeneratedUntitledMarkdownPath(filePath: string): boolean {
+  return GENERATED_UNTITLED_MARKDOWN_NAME.test(basename(filePath))
 }
 
 function untitledFileNameWith(extension: string): (attempt: number) => string {

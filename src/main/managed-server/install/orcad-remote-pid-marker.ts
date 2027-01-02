@@ -15,18 +15,21 @@ import {
   posixProcessAliveShellFunction,
   posixProcessArgsShellFunction
 } from './orcad-remote-host-support'
-import { posixCurrentBootIdentityAssignment } from './remote-install-lock-boot-identity'
+import { posixCurrentBootIdentityAssignment } from './install-lock/remote-install-lock-boot-identity'
 import {
   posixEndedPidNamespaceShellFunction,
   posixReclaimEndedHolderShellFunction
-} from './orcad-ended-pid-namespace-shell'
-import { openPosixLockDescriptor } from './posix-lock-descriptor'
-import { posixLaunchMutexOwnerGoneFunction } from './orcad-launch-mutex-owner'
+} from './launch/orcad-ended-pid-namespace-shell'
+import { openPosixLockDescriptor } from './install-lock/posix-lock-descriptor'
+import { posixLaunchMutexOwnerGoneFunction } from './launch/orcad-launch-mutex-owner'
 import {
   ORCAD_LAUNCH_BLOCKED_FOLDER_KEY,
   runOwnerProbeCommand
-} from './orcad-loopback-owner-gone-script'
-import { ORCAD_PROBE_ANSWERS, posixRelaunchProbeVerdictCases } from './orcad-relaunch-probe-verdict'
+} from './launch/orcad-loopback-owner-gone-script'
+import {
+  ORCAD_PROBE_ANSWERS,
+  posixRelaunchProbeVerdictCases
+} from './launch/orcad-relaunch-probe-verdict'
 
 // A slot's PID marker can be empty or garbled after a crash; these shell pieces write it safely and judge it fail-closed (#51014).
 

@@ -115,7 +115,12 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       sshHolds: z.unknown().optional(),
       windowRestore: BackendWindowRestoreSchema.optional(),
       desktopLaunchId: z.string().uuid().optional(),
+      heldBrowserServers: z
+        .array(z.object({ environmentId: z.string(), viewHost: z.string().optional() }))
+        .optional(),
+      browserHostClientId: z.string().min(1).max(256).optional(),
       backendRestarted: z.boolean().optional(),
+      coreReadyAt: z.number().int().optional(),
       restartElevatedTerminals: z.boolean().optional(),
       preferredSystemLanguages: z.array(z.string().max(64)).max(32).optional(),
       // Runtime role: main's resolved WSL hosts gate, so the backend core never re-reads the disk.
@@ -124,6 +129,13 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
           state: z.enum(['open', 'serve-only', 'closed']),
           policy: z.enum(['allow', 'block', 'missing']).nullable(),
           movedProjects: z.enum(['keep', 'bring-back']),
+          autoMove: z
+            .object({
+              atLaunch: z.number().min(0).max(100),
+              confirmed: z.boolean(),
+              liveCap: z.number().min(0).max(100).nullable()
+            })
+            .optional(),
           bridgeOffline: z.boolean().optional()
         })
         .optional(),

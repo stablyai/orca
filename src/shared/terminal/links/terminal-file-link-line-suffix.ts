@@ -1,7 +1,8 @@
-import { parseLineColumn } from '../../file-links/file-link-location'
+import { oneBasedColumnDigits, parseLineColumn } from '../../file-links/file-link-location'
 import { isPositiveSafeInteger } from '../../validation/positive-safe-integer'
 import type { ParsedTerminalFileLink } from './terminal-links'
 import { withFileLabelLocation } from './terminal-file-link-file-label-location'
+import { createLineEndLocationReader } from './terminal-file-link-line-end-location'
 import { withoutRspecExampleId } from './terminal-rspec-example-id'
 
 // Python `File "path", line 42` (tracemalloc `lineno 42`); PyYAML `in "path", line 12, column 5`;
@@ -17,17 +18,15 @@ const QUOTED_LINE_SUFFIX_REGEX =
 const JSON_KEY_OPEN_PREFIX_REGEX = /(?<=[{,]\s*)/y
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
-function oneBasedColumnDigits(zeroBasedDigits: string | undefined): string | undefined {
-  return zeroBasedDigits === undefined ? undefined : String(Number(zeroBasedDigits) + 1)
-}
-
 // Apache httpd prints `Syntax error on line 12 of path` and gfortran runtime prints `At line 12 of file path`,
 // naming the line before the path. Octave prints `near line 12 of file path` or
 // `near line 12, column 5 in file path`, single-quoting the path in some warnings (`in file 'path'`).
+// SQLite .read reports `Parse error near line 2 of query.sql`, `Runtime error near ...` or `Error near ...`,
+// and macOS awk `syntax error at source line 3 source file a.awk` (`3 in function foo source file` inside one).
 // BibTeX warns `--line 12 of file path` (errors `---line`).
 // Why sticky lookbehind: it reads only the text just before the link, not the whole line prefix per link.
 const LINE_BEFORE_PATH_PREFIX_REGEX =
-  /(?<=Syntax error on line (\d+) of |(?:At |near |--)line (\d+) of file '?|near line (\d+), column (\d+) in file '?)/y
+  /(?<=(?:Syntax error on |(?:Parse error|Runtime error|Error) near )line (\d+) of |(?:At |near |--)line (\d+) of file '?|near line (\d+), column (\d+) in file '?|at source line (\d+)(?: in function \w+)? source file )/y
 
 function withLineBeforePath(
   link: ParsedTerminalFileLink,
@@ -38,7 +37,7 @@ function withLineBeforePath(
   }
   LINE_BEFORE_PATH_PREFIX_REGEX.lastIndex = link.startIndex
   const match = LINE_BEFORE_PATH_PREFIX_REGEX.exec(lineText)
-  const location = parseLineColumn(match?.[1] ?? match?.[2] ?? match?.[3], match?.[4])
+  const location = parseLineColumn(match?.[1] ?? match?.[2] ?? match?.[3] ?? match?.[5], match?.[4])
   return location.line === null ? link : { ...link, ...location }
 }
 
@@ -241,53 +240,6 @@ function withEnclosedLineSuffix(
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
 
-// Babel prints `SyntaxError: path: <message> (<line>:<col>)` with a 0-based column; Prettier prints
-// `path: SyntaxError: <message> (<line>:<col>)` with a 1-based one. Only a location ending the line counts, so
-// prose that merely mentions a range is not read as one.
-const LINE_END_LOCATION_REGEX = /\((\d+):(\d+)\)\s*$/
-const MESSAGE_SEPARATOR = ': '
-const PRETTIER_MESSAGE_SEPARATOR = ': SyntaxError: '
-
-type LineEndLocation = {
-  lineStartIndex: number
-  lineDigits: string
-  columnDigits: string
-}
-
-// Why once per line: rescanning to the line end for every link is quadratic on long lines of `path: ` pairs.
-function readLineEndLocation(lineText: string): LineEndLocation | null {
-  const match = LINE_END_LOCATION_REGEX.exec(lineText)
-  if (!match) {
-    return null
-  }
-  return {
-    lineStartIndex: lineText.lastIndexOf('\n', match.index) + 1,
-    lineDigits: match[1],
-    columnDigits: match[2]
-  }
-}
-
-function withMessageLocationSuffix(
-  link: ParsedTerminalFileLink,
-  lineText: string,
-  lineEnd: LineEndLocation | null
-): ParsedTerminalFileLink {
-  if (
-    link.line !== null ||
-    !lineEnd ||
-    link.endIndex < lineEnd.lineStartIndex ||
-    !lineText.startsWith(MESSAGE_SEPARATOR, link.endIndex)
-  ) {
-    return link
-  }
-  const isPrettierError = lineText.startsWith(PRETTIER_MESSAGE_SEPARATOR, link.endIndex)
-  const location = parseLineColumn(
-    lineEnd.lineDigits,
-    isPrettierError ? lineEnd.columnDigits : oneBasedColumnDigits(lineEnd.columnDigits)
-  )
-  return location.line === null ? link : { ...link, ...location }
-}
-
 // rustdoc names a doc test `path - Item::path (line 12)`, or `path - (line 12)` for crate docs, and strips spaces from
 // the item path; libtest prints the name in `test NAME ... FAILED`, the failures list and `---- NAME stdout ----`.
 const RUST_DOCTEST_LINE_SUFFIX_REGEX = / - (?:\S+ )?\(line (\d+)\)/y
@@ -420,7 +372,7 @@ function isWrittenAsFolder(
 export function createTerminalLineSuffixReader(
   lineText: string
 ): (link: ParsedTerminalFileLink) => ParsedTerminalFileLink {
-  const lineEnd = readLineEndLocation(lineText)
+  const withLineEndLocation = createLineEndLocationReader(lineText)
   return (link) => {
     if (isWrittenAsFolder(link, lineText)) {
       return link
@@ -461,7 +413,7 @@ export function createTerminalLineSuffixReader(
     )
     resolved = withToolLineSuffix(resolved, lineText)
     resolved = withFileLabelLocation(resolved, lineText)
-    resolved = withMessageLocationSuffix(resolved, lineText, lineEnd)
+    resolved = withLineEndLocation(resolved)
     resolved = withRustDoctestLine(resolved, lineText)
     resolved = withFortranLine(resolved, lineText)
     resolved = withRSourceReferenceLine(resolved, lineText)

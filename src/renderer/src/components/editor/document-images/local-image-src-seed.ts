@@ -9,7 +9,7 @@ export function seedCommittedAttachmentImageBlob(args: {
   storedPath: string
   blob: Blob
   environmentId: string
-  pairingRevision: number
+  pairingRevision: number | undefined
 }): boolean {
   const { storedPath, blob, environmentId, pairingRevision } = args
   if (!isCommittedAgentSessionAttachmentPath(storedPath) || blob.size === 0) {

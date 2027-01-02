@@ -22,6 +22,7 @@ import type {
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-labels'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
@@ -97,6 +98,20 @@ function antigravityDriftNotes(state: AntigravityAccountState | null): {
       : null
   const changed = moved && (!state.currentAccount || state.activeAccountId === null)
   return { launchesUse, changed }
+}
+
+/** agy has no login: there is no account to name, and refreshing can't bring its usage. */
+function isAgySignedOut(
+  state: AntigravityAccountState | null,
+  limits: ProviderRateLimits
+): boolean {
+  return (
+    state?.currentAccount === null &&
+    !state.agyAdcAuth &&
+    !limits.usageMetadata?.chatBilledMethod &&
+    !limits.usageMetadata?.unverifiableOwner &&
+    !hasUsageData(limits)
+  )
 }
 
 export function AntigravitySwitcherMenu(props: AntigravitySwitcherProps): React.JSX.Element {
@@ -378,7 +393,7 @@ function AntigravitySwitcherForOwner({
       <AccountSwitchSection
         readings={[antigravity, ...rows.map((row) => (row === liveRow ? null : row.cachedUsage))]}
         unlisted={
-          liveRow ? null : (
+          liveRow || (rows.length > 0 && isAgySignedOut(state, antigravity)) ? null : (
             <UnlistedAccountUsage
               limits={antigravity}
               label={unlistedLabel}

@@ -6,6 +6,7 @@ import {
 } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
+  getOrcadSshDeployment,
   getPreferredPairingOffer,
   isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
@@ -16,7 +17,7 @@ import {
 } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import { prepareManagedRuntimeRequest } from '../managed-orcad/runtime-environment-managed-tunnel'
-import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
+import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/connecting/wsl-host-phone-reach'
 import { isWslHostIdleStopped } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import {
   getWslHostService,
@@ -177,6 +178,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       }
       return {
         environmentId,
+        sshTargetId: getOrcadSshDeployment(environment)?.sshTargetId,
         fence: relayHostFence(environment),
         pairingRevision: pairingRevision(environment),
         ...(wokenByOpening ? { wokenByOpening: true as const } : {}),

@@ -8,6 +8,7 @@ import { readOperationInProgress } from '../../../git/source-control/mutations/g
 import type { GitPushLease, GitPushTarget } from '../../../../shared/worktree/types'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
+import { assertBranchOwnsPushTarget } from '../../../git/remotes/worktree-push-target-ownership'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import {
   extractDestinationBranch,
@@ -221,6 +222,9 @@ export async function pushFoundCompanionMember(
     await assertMemberIdentity(member)
     if ((await readOperationInProgress(member.checkoutPath, gitOptions)) === 'git am') {
       throw new Error('Finish or abort the git am in progress before pushing.')
+    }
+    if (pushTarget) {
+      await assertBranchOwnsPushTarget(member.checkoutPath, pushTarget, gitOptions)
     }
     return headOid
   }

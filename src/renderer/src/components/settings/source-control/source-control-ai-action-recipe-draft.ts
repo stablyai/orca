@@ -7,6 +7,8 @@ import type { SourceControlAiModelEdits } from '#shared/source-control/ai/settin
 import {
   DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES,
   SOURCE_CONTROL_ACTION_IDS,
+  SOURCE_CONTROL_LAUNCH_ACTION_IDS,
+  SOURCE_CONTROL_TEXT_ACTION_IDS,
   type SourceControlActionLaunchPreferences,
   type SourceControlActionRecipe,
   type SourceControlActionId
@@ -27,7 +29,56 @@ export type ActionRecipeDraftState = {
   baseValues: Record<SourceControlActionId, ActionRecipeDraftValue>
 }
 
-function readActionRecipeInputValue(
+export function textActionRecipeDraftPatch(
+  draft: ActionRecipeDraftValue,
+  base: ActionRecipeDraftValue
+): Pick<SourceControlActionRecipe, 'commandInputTemplate' | 'agentArgs'> {
+  const { commandInputTemplate } = draft
+  return {
+    ...(commandInputTemplate !== base.commandInputTemplate ? { commandInputTemplate } : {}),
+    ...((draft.agentArgs ?? '') === (base.agentArgs ?? '') ? {} : { agentArgs: draft.agentArgs })
+  }
+}
+
+/** Fields the draft changed since `base` stay; the rest follow `saved`. */
+export function rebaseTextActionRecipeDraft(
+  draft: ActionRecipeDraftValue,
+  base: ActionRecipeDraftValue,
+  saved: ActionRecipeDraftValue
+): ActionRecipeDraftValue {
+  return {
+    ...saved,
+    ...textActionRecipeDraftPatch(draft, base),
+    ...(draft.modelEdits?.length && draft.modelEdits !== base.modelEdits
+      ? { modelChoice: draft.modelChoice, modelEdits: draft.modelEdits }
+      : {})
+  }
+}
+
+export function followPersistedRecipeValues(
+  current: ActionRecipeDraftState,
+  persisted: ActionRecipeDraftState['values']
+): ActionRecipeDraftState {
+  const values = { ...persisted }
+  for (const id of SOURCE_CONTROL_TEXT_ACTION_IDS) {
+    const draft = current.values[id]
+    const base = current.baseValues[id]
+    if (draft !== base) {
+      values[id] = rebaseTextActionRecipeDraft(draft, base, persisted[id])
+    }
+  }
+  // Launch choice offsets refer to the exact argument string in the same document.
+  for (const id of SOURCE_CONTROL_LAUNCH_ACTION_IDS) {
+    const draft = current.values[id]
+    const base = current.baseValues[id]
+    if (draft !== base && JSON.stringify(draft) !== JSON.stringify(base)) {
+      values[id] = draft
+    }
+  }
+  return { values, baseValues: persisted }
+}
+
+export function readActionRecipeInputValue(
   config: SourceControlAiSettings,
   actionId: SourceControlActionId
 ): ActionRecipeDraftValue {

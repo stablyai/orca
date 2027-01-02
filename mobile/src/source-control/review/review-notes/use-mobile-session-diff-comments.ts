@@ -4,7 +4,10 @@ import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { translate } from '../../../i18n/mobile-i18n'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
-import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
+import type {
+  SendRequestOptions,
+  UnvalidatedRpcRequestPort
+} from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { sessionWorktreeRecordRead } from '../../../worktree/catalog/session-worktree-record-operations'
 import { sessionWorktreeNotesWrite } from './mobile-review-notes-operations'
 import { triggerSelection, triggerError } from '../../../platform/haptics/haptics'
@@ -15,11 +18,17 @@ import {
   saveNewMobileDiffComment,
   sendableMobileDiffComments
 } from './mobile-diff-comments'
-import { mergeDiffCommentMutation } from '#shared/file-review/diff-comment-mutation'
 import {
+  createDeliveredDiffCommentMatcher,
+  mergeDiffCommentMutation,
+  type DiffCommentDeliverySnapshot
+} from '#shared/file-review/diff-comment-mutation'
+import {
+  clearDeliveredReviewNotes,
   createReviewNotesSync,
   enqueueReviewNotesRequest,
   reviewNotesView,
+  type PendingReviewNotesChange,
   type ReviewNotesSync
 } from './mobile-review-notes-sync'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
@@ -28,11 +37,119 @@ import { useReviewNoteAnnouncement } from './use-review-note-announcement'
 import { recomputeOn } from '../../../hooks/recompute-on'
 import { loadErrorLine } from '../../../components/feedback/load-error-description'
 import { lostWriteText, offlineRefusal } from '../../../query/offline-refusal'
+import { isRecord } from '#shared/validation/record'
 
 // Why: a queued request must not wait untimed for a reconnect and stall the notes behind it.
 const NOTES_REQUEST_OPTIONS: SendRequestOptions = { failWhenDisconnected: true }
 // Why: delivered notes must still clear after a reconnect, or they could be sent again.
 const DELIVERED_CLEANUP_REQUEST_OPTIONS: SendRequestOptions = {}
+
+function rawDiffCommentDeliverySnapshots(
+  comments: readonly unknown[]
+): DiffCommentDeliverySnapshot[] {
+  return comments.flatMap((entry): DiffCommentDeliverySnapshot[] => {
+    if (
+      !isRecord(entry) ||
+      typeof entry.id !== 'string' ||
+      typeof entry.body !== 'string' ||
+      typeof entry.filePath !== 'string' ||
+      typeof entry.lineNumber !== 'number' ||
+      !Number.isInteger(entry.lineNumber) ||
+      entry.lineNumber < 0
+    ) {
+      return []
+    }
+    if (
+      entry.startLine !== undefined &&
+      (typeof entry.startLine !== 'number' ||
+        !Number.isInteger(entry.startLine) ||
+        entry.startLine <= 0)
+    ) {
+      return []
+    }
+    if (entry.selectedText !== undefined && typeof entry.selectedText !== 'string') {
+      return []
+    }
+    if (entry.source !== undefined && entry.source !== 'diff' && entry.source !== 'markdown') {
+      return []
+    }
+    if (
+      entry.updatedAt !== undefined &&
+      (typeof entry.updatedAt !== 'number' || !Number.isFinite(entry.updatedAt))
+    ) {
+      return []
+    }
+    return [
+      {
+        id: entry.id,
+        body: entry.body,
+        filePath: entry.filePath,
+        lineNumber: entry.lineNumber,
+        ...(entry.startLine !== undefined ? { startLine: entry.startLine } : {}),
+        ...(entry.selectedText !== undefined ? { selectedText: entry.selectedText } : {}),
+        ...(entry.source !== undefined ? { source: entry.source } : {}),
+        ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {})
+      }
+    ]
+  })
+}
+
+async function clearDeliveredWorktreeNotes(
+  client: UnvalidatedRpcRequestPort,
+  worktreeId: string,
+  snapshots: readonly DiffCommentDeliverySnapshot[],
+  options: SendRequestOptions,
+  onHostComments: (comments: DiffComment[]) => void
+): Promise<DiffComment[] | undefined> {
+  const errorFallback = translate(
+    'session.useDiffComments.saveNotesFailed',
+    'Failed to save review notes'
+  )
+  // Send only delivered snapshots so the host checks each note atomically and keeps concurrent edits.
+  const response = await sessionWorktreeNotesWrite.request(
+    client,
+    {
+      worktree: `id:${worktreeId}`,
+      deliveredDiffCommentSnapshots: [...snapshots]
+    },
+    options
+  )
+  const saved = interpretOrThrowRefusalMessage(
+    () => sessionWorktreeNotesWrite.interpret(response),
+    errorFallback
+  )
+  if (!saved || !Array.isArray(saved.diffComments)) {
+    return undefined
+  }
+  const hostComments = normalizeMobileDiffComments(saved.diffComments, worktreeId)
+  // Match raw host entries before normalization so whitespace-only differences on a new host cannot trigger a fallback delete.
+  if (
+    !rawDiffCommentDeliverySnapshots(saved.diffComments).some(
+      createDeliveredDiffCommentMatcher(snapshots)
+    )
+  ) {
+    return hostComments
+  }
+  onHostComments(hostComments)
+  const next = removeDeliveredMobileDiffComments(hostComments, snapshots)
+  const fallbackResponse = await sessionWorktreeNotesWrite.request(
+    client,
+    {
+      worktree: `id:${worktreeId}`,
+      diffComments: next,
+      diffCommentsBase: hostComments
+    },
+    // Never replay a stale base delete across a disconnect while desktop may have edited the note.
+    { ...options, failWhenDisconnected: true }
+  )
+  const fallbackSaved = interpretOrThrowRefusalMessage(
+    () => sessionWorktreeNotesWrite.interpret(fallbackResponse),
+    errorFallback
+  )
+  return Array.isArray(fallbackSaved?.diffComments)
+    ? normalizeMobileDiffComments(fallbackSaved.diffComments, worktreeId)
+    : next
+}
 
 export function useMobileSessionDiffComments(
   scope: Pick<MobileSessionGroups, 'route' | 'connection' | 'tabState' | 'diffNotes' | 'feedback'>
@@ -100,12 +217,13 @@ export function useMobileSessionDiffComments(
 
   // Shows `next` at once, then the host's merged list, which it resolves with; on failure drops only this change.
   const saveDiffComments = useCallback(
-    async (
-      next: DiffComment[],
-      options: SendRequestOptions = NOTES_REQUEST_OPTIONS
-    ): Promise<DiffComment[]> => {
+    async (next: DiffComment[]): Promise<DiffComment[]> => {
       const sync = notesSync
-      const save = { base: diffCommentsRef.current, next }
+      const save: PendingReviewNotesChange = {
+        kind: 'mutation',
+        base: diffCommentsRef.current,
+        next
+      }
       sync.pending = [...sync.pending, save]
       showDiffComments(sync)
       try {
@@ -123,7 +241,7 @@ export function useMobileSessionDiffComments(
               diffComments: [...rebased],
               diffCommentsBase: [...base]
             },
-            options
+            NOTES_REQUEST_OPTIONS
           )
           const saved = interpretOrThrowRefusalMessage(
             () => sessionWorktreeNotesWrite.interpret(response),
@@ -146,12 +264,31 @@ export function useMobileSessionDiffComments(
     [client, connState, worktreeId, diffCommentsRef, notesSync, showDiffComments]
   )
 
+  const withBusy = useCallback(
+    async <T>(sync: ReviewNotesSync, run: () => Promise<T>): Promise<T> => {
+      sync.busyCount += 1
+      if (sync.active) {
+        setDiffCommentBusy(true)
+      }
+      try {
+        return await run()
+      } finally {
+        sync.busyCount = Math.max(0, sync.busyCount - 1)
+        if (sync.active) {
+          setDiffCommentBusy(sync.busyCount > 0)
+        }
+      }
+    },
+    [setDiffCommentBusy]
+  )
+
   useEffect(() => {
     notesSync.active = true
+    setDiffCommentBusy(notesSync.busyCount > 0)
     return () => {
       notesSync.active = false
     }
-  }, [notesSync])
+  }, [notesSync, setDiffCommentBusy])
 
   useEffect(() => {
     // Catch at the fire-and-forget mount caller; the loader itself still rejects.
@@ -159,46 +296,54 @@ export function useMobileSessionDiffComments(
   }, [loadDiffComments])
 
   const addDiffCommentForFile = useCallback(
-    async (note: Parameters<DiffCommentActions['onAdd']>[0]): Promise<boolean> => {
+    async (...[note, readLine]: Parameters<DiffCommentActions['onAdd']>): Promise<boolean> => {
       if (diffCommentBusy) {
         return false
       }
       const sync = notesSync
       const sourceTab = activeSessionTabIdRef.current
-      setDiffCommentBusy(true)
-      triggerSelection()
-      try {
-        const saved = await saveNewMobileDiffComment(
-          diffCommentsRef.current,
-          { ...note, worktreeId, createdAt: Date.now() },
-          (next) => saveDiffComments(next)
-        )
-        if (!saved) {
+      return withBusy(sync, async () => {
+        triggerSelection()
+        try {
+          if (connState !== 'connected') {
+            throw new Error(offlineRefusal())
+          }
+          const lineNumber = await readLine()
+          if (lineNumber === null) {
+            return false
+          }
+          const saved = await saveNewMobileDiffComment(
+            diffCommentsRef.current,
+            { ...note, lineNumber, worktreeId, createdAt: Date.now() },
+            (next) => saveDiffComments(next)
+          )
+          if (!saved) {
+            return false
+          }
+          announceNoteAdded(sourceTab, () => sync.active)
+          return true
+        } catch (err) {
+          triggerError()
+          showToast(
+            lostWriteText(err) ??
+              (err instanceof Error
+                ? loadErrorLine(err, translate)
+                : translate('session.useDiffComments.saveNoteFailed', 'Failed to save note')),
+            1600
+          )
           return false
         }
-        announceNoteAdded(sourceTab, () => sync.active)
-        return true
-      } catch (err) {
-        triggerError()
-        showToast(
-          lostWriteText(err) ??
-            (err instanceof Error
-              ? loadErrorLine(err, translate)
-              : translate('session.useDiffComments.saveNoteFailed', 'Failed to save note')),
-          1600
-        )
-        return false
-      } finally {
-        setDiffCommentBusy(false)
-      }
+      })
     },
     [
       activeSessionTabIdRef,
       announceNoteAdded,
+      connState,
       diffCommentBusy,
       notesSync,
       saveDiffComments,
       showToast,
+      withBusy,
       worktreeId
     ]
   )
@@ -213,24 +358,24 @@ export function useMobileSessionDiffComments(
       if (next.length === previous.length) {
         return
       }
-      setDiffCommentBusy(true)
-      triggerSelection()
-      try {
-        await saveDiffComments(next)
-      } catch (err) {
-        triggerError()
-        showToast(
-          lostWriteText(err) ??
-            (err instanceof Error
-              ? loadErrorLine(err, translate)
-              : translate('session.useDiffComments.deleteNoteFailed', 'Failed to delete note')),
-          1600
-        )
-      } finally {
-        setDiffCommentBusy(false)
-      }
+      const sync = notesSync
+      await withBusy(sync, async () => {
+        triggerSelection()
+        try {
+          await saveDiffComments(next)
+        } catch (err) {
+          triggerError()
+          showToast(
+            lostWriteText(err) ??
+              (err instanceof Error
+                ? loadErrorLine(err, translate)
+                : translate('session.useDiffComments.deleteNoteFailed', 'Failed to delete note')),
+            1600
+          )
+        }
+      })
     },
-    [diffCommentBusy, saveDiffComments, showToast]
+    [diffCommentBusy, notesSync, saveDiffComments, showToast, withBusy]
   )
 
   const copyDiffCommentsToClipboard = useCallback(async (): Promise<boolean> => {
@@ -288,21 +433,35 @@ export function useMobileSessionDiffComments(
 
   const clearDeliveredDiffComments = useCallback(
     async (delivered: readonly DiffComment[]): Promise<void> => {
-      const previous = diffCommentsRef.current
-      const next = removeDeliveredMobileDiffComments(previous, delivered)
-      if (next.length === previous.length) {
+      if (!worktreeId || isFloatingWorkspaceRoute || delivered.length === 0) {
         return
       }
-      setDiffCommentBusy(true)
+      const sync = notesSync
       try {
-        await saveDiffComments(next, DELIVERED_CLEANUP_REQUEST_OPTIONS)
+        await clearDeliveredReviewNotes({
+          sync,
+          delivered,
+          currentComments: () => reviewNotesView(sync),
+          show: () => showDiffComments(sync),
+          clearOnHost: (snapshots, onHostComments) =>
+            withBusy(sync, () => {
+              if (!client) {
+                throw new Error(offlineRefusal())
+              }
+              return clearDeliveredWorktreeNotes(
+                client,
+                worktreeId,
+                snapshots,
+                DELIVERED_CLEANUP_REQUEST_OPTIONS,
+                onHostComments
+              )
+            })
+        })
       } catch {
-        // saveDiffComments already restored the delivered notes.
-      } finally {
-        setDiffCommentBusy(false)
+        // clearDeliveredReviewNotes already restored the delivered notes.
       }
     },
-    [saveDiffComments]
+    [client, isFloatingWorkspaceRoute, notesSync, showDiffComments, withBusy, worktreeId]
   )
   return {
     loadDiffComments,

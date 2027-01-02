@@ -1,5 +1,6 @@
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
@@ -7,6 +8,7 @@ import {
   claudeStructuredLaunchPart,
   type ClaudeStructuredLaunchPartDeps
 } from './claude-structured-launch-resolution'
+import { withClaudeWorkspaceTrust } from './claude-structured-workspace-trust'
 
 /** Resolve a Claude launch for `record` in `cwd` with inert launch inputs; `deps` overrides the defaults. */
 export function resolveClaudeLaunchPartFixture(
@@ -16,15 +18,17 @@ export function resolveClaudeLaunchPartFixture(
     providerHandle: AgentSessionJournalIdentity['providerHandle']
     readOnly?: ReadOnlySessionMode | null
     tools?: SessionMcpTools
+    workspaceTrust?: StructuredChatWorkspaceTrust
   },
   deps: Partial<ClaudeStructuredLaunchPartDeps> = {}
 ) {
-  return claudeStructuredLaunchPart({
+  const part = claudeStructuredLaunchPart({
     resolveLaunchArgs: () => [],
     resolveCommand: () => ({ command: '/usr/bin/claude', prefixArgs: [] }),
     resolveAuthPolicy: () => ({ account: 'system', env: {} }),
     ...deps
-  })(
+  })
+  return withClaudeWorkspaceTrust(part, launch.workspaceTrust)(
     {
       record,
       launchDirectory: async () => launch.cwd,

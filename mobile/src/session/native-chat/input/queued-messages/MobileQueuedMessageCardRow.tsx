@@ -20,6 +20,7 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { MobileQueuedMessageComposer } from './MobileQueuedMessageComposer'
 import { MobileQueuedCardText } from './MobileQueuedCardText'
@@ -41,7 +42,7 @@ import {
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { useMobileAgentMessageView } from '../../transcript/agent-messages/mobile-agent-message-context'
-import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
@@ -74,6 +75,7 @@ export function useQueuedCommandStopSheet(
     open: boolean
     answer: () => boolean
   } | null>(null)
+  const agentLabel = useMobileTuiAgentLabels()
   const offer = question?.open ? cards?.find((card) => card.stopCommands)?.stopCommands : undefined
   // A changed or lost offer closes its question for good: a later offer is a new consent.
   const visible = question?.open === true && question.consent === offer?.consent
@@ -89,7 +91,7 @@ export function useQueuedCommandStopSheet(
       return undefined
     }
     const { consent } = card.stopCommands
-    const agent = mobileTuiAgentLabel(card.switchesTo)
+    const agent = agentLabel(card.switchesTo)
     return {
       id: 'stopCommands',
       label: t(
@@ -110,7 +112,7 @@ export function useQueuedCommandStopSheet(
       title={t(
         'chat.queuedMessages.stopCommandsTitle',
         'Stop all {{from}} background commands so this chat can switch harness to {{agent}}?',
-        { from: mobileTuiAgentLabel('codex'), agent: question.agent }
+        { from: agentLabel('codex'), agent: question.agent }
       )}
       message={t(
         'chat.queuedMessages.stopCommandsWarning',
@@ -205,7 +207,8 @@ function QueuedMessageCardContents({
   const returned = card.state === 'returned'
   const typist = usePhoneOtherPersonTypist(card.typist)
   // A card that needs attention offers its retry unless sending now would cancel the running turn.
-  const busy = busyControl !== undefined
+  // The host has no card to act on until it answers a send.
+  const busy = busyControl !== undefined || card.hold === 'sending'
   const sendNow = queuedMessageCardSendNowAction(
     card,
     agentWorking && (steerInterrupts || card.interruptsTurn || !card.needsAttention),
@@ -294,7 +297,7 @@ function QueuedMessageCardContents({
             )
           ) : null}
         </View>
-        <View style={styles.iconColumns}>
+        <ReadFirst style={styles.iconColumns}>
           {sendInMenuOnly || !queuedMessageCardOffersSend(card, agentWorking) ? null : (
             <MobilePendingButton
               label={
@@ -355,7 +358,7 @@ function QueuedMessageCardContents({
             disabled={busy}
             onPress={onMore}
           />
-        </View>
+        </ReadFirst>
       </View>
       {stopCommands ? (
         <MobilePendingButton

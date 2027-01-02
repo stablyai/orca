@@ -42,6 +42,7 @@ import type { MobileNativeChatRewindUnavailable } from '../transcript/message-ac
 import type { MobileNativeChatUsageLimit } from '../status/use-mobile-native-chat-usage-limit'
 import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
+import type { MobileStreamedReply } from '../transcript/ingestion/mobile-streamed-reply'
 import type { MobileChatAttentionRead } from '../status/use-mobile-chat-attention-read'
 import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-async-questions'
 
@@ -103,6 +104,8 @@ export type StructuredMobileSession = Omit<
     holdUnconfirmed: MobileStructuredSends['holdUnconfirmed']
     cancel: () => void
     receipts: ReadonlyMap<string, NativeChatResolvedPrompt>
+    /** Reply text past `session.messages` and `turnJournal`; null where those follow every frame. */
+    streamedReply: MobileStreamedReply | null
     /** Undefined from a host too old to say. */
     actionablePromptIds: readonly string[] | undefined
     permission: MobileChatPermission | null
@@ -128,6 +131,8 @@ export type StructuredMobileSession = Omit<
     usageLimit: MobileNativeChatUsageLimit | null
     /** Rows whose failure no later successful turn resolved. */
     unresolvedFailureRows: ReadonlySet<string>
+    /** The failed start the composer says until the agent runs again. */
+    startFailureId: string | null
     /** The agent's suggested next message for an empty, idle composer; null when unavailable. */
     promptSuggestion: string | null
     preWorkAgent: string | null
@@ -164,4 +169,6 @@ export type MobileStructuredAgentSessionArgs = {
   onActionResolved?: () => void
   /** This surface shows next-message prompt suggestions in its composer. */
   showsPromptSuggestions?: boolean
+  /** This surface draws `streamedReply`, so the session may stay still while a reply only grows. */
+  holdsStreamedReply?: boolean
 }

@@ -134,6 +134,24 @@ export const packageBuildPlugin = {
           'react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js'
         )
     }
+    // CI installs two copies. Resolve shared imports from mobile only for identical, exact pins.
+    const sharedDir = join(mobileDir, '..', 'src', 'shared') + sep
+    const mobileDeps = mobileRequire('./package.json').dependencies
+    const rootDeps = mobileRequire('../package.json').devDependencies
+    build.onResolve(
+      { filter: /^(diff|entities\/lib\/decode\.js)$/ },
+      ({ path, importer, kind }) => {
+        const name = path.split('/')[0]
+        const pin = mobileDeps[name]
+        if (
+          importer.startsWith(sharedDir) &&
+          pin === rootDeps[name] &&
+          /^\d+\.\d+\.\d+$/.test(pin)
+        ) {
+          return build.resolve(path, { kind, resolveDir: mobileDir })
+        }
+      }
+    )
     const filter = new RegExp(
       `^(?:${PACKAGE_BUILD_REDIRECTS.map(({ from }) => escapeRegExp(from)).join('|')})$`
     )
