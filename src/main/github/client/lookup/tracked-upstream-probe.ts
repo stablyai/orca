@@ -10,6 +10,7 @@ import { getConnectionExecutionHostId } from '#shared/execution-host/execution-h
 import { withRepositoryGitCause } from '../../../git/repository-git-cause'
 import { isNonGitHostDirectory } from '../../repositories/local-git-config-signature'
 import {
+  SIGNED_TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS,
   TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS,
   getTrackedUpstreamRoute,
   parseRawTrackedUpstreamBranches,
@@ -106,14 +107,19 @@ export async function probeTrackedUpstreamSnapshot(
     : undefined
   const torn = startingGitConfigSignature !== endingGitConfigSignature
   const coherent = routeIsCurrent() && !torn
+  const hasSignedConfig = !torn && Boolean(endingGitConfigSignature)
   return {
     // Joined callers and the published entry share the deadline from probe completion.
-    expiresAt: Date.now() + TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS,
+    expiresAt:
+      Date.now() +
+      (hasSignedConfig
+        ? SIGNED_TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS
+        : TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS),
     // Do not cache failed or incoherent snapshots; later lookups must be able to retry.
     cacheable: coherent && !probeFailed,
     coherent,
     probeFailed,
-    ...(!torn && endingGitConfigSignature ? { gitConfigSignature: endingGitConfigSignature } : {}),
+    ...(hasSignedConfig ? { gitConfigSignature: endingGitConfigSignature } : {}),
     upstreamsByBranchName: EMPTY_UPSTREAMS_MAP,
     rawUpstreamsByBranchName,
     ...(reviewSourceResolver ? { reviewSourceResolver } : {})

@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as GitExecFile from '../../../git/command-runner/git-exec-file'
 import type { GitExecOptions } from '../../../git/command-runner/git-exec-options'
@@ -24,6 +25,7 @@ vi.mock('../../../git/command-runner/git-exec-file', async (importOriginal) => {
   }
 })
 
+import { secondaryHeadReaders } from './branch-review-heads'
 import { getReviewBranchSource, getTrackedUpstreamBranch } from './tracked-upstream-branch'
 import {
   trackedUpstreamSnapshotCache,
@@ -124,4 +126,68 @@ describe('tracked upstream lookups follow each linked worktree’s effective con
       await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(expected)
     }
   )
+
+  it('invalidates cached review sources immediately when global gitconfig changes', async () => {
+    const { repoPath, globalConfigPath } = fixture
+    await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(mainSource)
+
+    await writeFile(globalConfigPath, '[push]\n\tdefault = nothing\n')
+    await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual({
+      ...mainSource,
+      pushBranchName: null
+    })
+  })
+
+  it('resolves untracked fork heads across loose, packed, origin, and symref refs', async () => {
+    const { repoPath } = fixture
+    fixtureGit(repoPath, 'remote', 'set-url', 'origin', 'https://github.com/acme/app.git')
+    fixtureGit(repoPath, 'remote', 'set-url', 'fork', 'https://github.com/fork/app.git')
+    fixtureGit(repoPath, 'remote', 'add', 'other', 'https://github.com/other/app.git')
+    fixtureGit(repoPath, 'config', 'commit.gpgsign', 'false')
+    fixtureGit(repoPath, 'config', 'tag.gpgsign', 'false')
+    fixtureGit(repoPath, 'checkout', '--quiet', '-b', 'untracked-topic')
+    const initialTip = fixtureGit(repoPath, 'rev-parse', 'HEAD')
+    fixtureGit(repoPath, 'update-ref', 'refs/remotes/fork/untracked-topic', initialTip)
+    fixtureGit(repoPath, 'tag', '-a', 'v1', '-m', 'annotated tag for peeled line')
+
+    const originRepo = { owner: 'acme', repo: 'app' }
+    const readUntrackedHead = (branch: string) =>
+      secondaryHeadReaders([repoPath, branch, null, {}], originRepo, false)[2]()
+
+    await expect(readUntrackedHead('untracked-topic')).resolves.toEqual({
+      branch: { remoteName: 'fork', branchName: 'untracked-topic' },
+      headRepo: { owner: 'fork', repo: 'app', host: 'github.com' }
+    })
+
+    fixtureGit(repoPath, 'pack-refs', '--all')
+    await expect(readUntrackedHead('untracked-topic')).resolves.toEqual({
+      branch: { remoteName: 'fork', branchName: 'untracked-topic' },
+      headRepo: { owner: 'fork', repo: 'app', host: 'github.com' }
+    })
+
+    fixtureGit(repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'advance branch')
+    const advancedTip = fixtureGit(repoPath, 'rev-parse', 'HEAD')
+    fixtureGit(repoPath, 'update-ref', 'refs/remotes/fork/untracked-topic', advancedTip)
+    fixtureGit(repoPath, 'pack-refs', '--all')
+    await expect(readUntrackedHead('untracked-topic')).resolves.toEqual({
+      branch: { remoteName: 'fork', branchName: 'untracked-topic' },
+      headRepo: { owner: 'fork', repo: 'app', host: 'github.com' }
+    })
+
+    fixtureGit(repoPath, 'update-ref', 'refs/remotes/origin/untracked-topic', advancedTip)
+    await expect(readUntrackedHead('untracked-topic')).resolves.toBeNull()
+
+    fixtureGit(repoPath, 'update-ref', '-d', 'refs/remotes/origin/untracked-topic')
+    fixtureGit(repoPath, 'branch', 'sym-topic', advancedTip)
+    fixtureGit(
+      repoPath,
+      'symbolic-ref',
+      'refs/remotes/fork/sym-topic',
+      'refs/remotes/fork/untracked-topic'
+    )
+    await expect(readUntrackedHead('sym-topic')).resolves.toEqual({
+      branch: { remoteName: 'fork', branchName: 'sym-topic' },
+      headRepo: { owner: 'fork', repo: 'app', host: 'github.com' }
+    })
+  })
 })

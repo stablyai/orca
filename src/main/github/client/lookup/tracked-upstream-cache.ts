@@ -1,7 +1,7 @@
 import type { GitReviewBranchSourceResolver } from '#shared/git/remotes/git-review-branch-source'
 import { splitRemoteBranchName } from '#shared/git/remotes/git-remote-branch-name'
 import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
-import { readLocalGitConfigSignature } from '../../repositories/local-git-config-signature'
+import { readEffectiveLocalGitConfigSignature } from '../../../git/remotes/effective-git-config-signature'
 import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { predictLocalGitRunsIn } from '../../../git/command-runner/host-routing/git-runs-in'
 import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
@@ -11,6 +11,7 @@ export type TrackedUpstreamBranch = {
 }
 
 export const TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS = 30_000
+export const SIGNED_TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS = 5 * 60_000
 
 // Keyed per worktree route: linked worktrees can differ in effective config (config.worktree, onbranch includes).
 const TRACKED_UPSTREAM_SNAPSHOT_CACHE_MAX_ENTRIES = 512
@@ -170,11 +171,11 @@ export function readTrackedUpstreamConfigSignature(
   route: TrackedUpstreamRoute
 ): Promise<string | undefined> {
   return route.signed
-    ? readLocalGitConfigSignature({ repoPath, connectionId: null })
+    ? readEffectiveLocalGitConfigSignature({ repoPath, connectionId: null })
     : Promise.resolve(undefined)
 }
 
-/** Signatures cover the caller's own common config, config.worktree, includes and onbranch HEAD. */
+/** Signatures cover common config, config.worktree, global/system config, includes and onbranch HEAD. */
 export async function doesTrackedUpstreamCacheConfigSignatureMatch(
   cached: Pick<TrackedUpstreamSnapshotCacheEntry, 'gitConfigSignature'>,
   repoPath: string,

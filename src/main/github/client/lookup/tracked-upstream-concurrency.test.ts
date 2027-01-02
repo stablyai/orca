@@ -29,8 +29,8 @@ vi.mock('../../../git/command-runner/git-exec-file', () => ({
     })
 }))
 
-vi.mock('../../repositories/local-git-config-signature', () => ({
-  readLocalGitConfigSignature: () =>
+vi.mock('../../../git/remotes/effective-git-config-signature', () => ({
+  readEffectiveLocalGitConfigSignature: () =>
     h.holdSignatures
       ? new Promise<string | undefined>((resolve) => h.signatureGates.push(resolve))
       : Promise.resolve(h.signature)
