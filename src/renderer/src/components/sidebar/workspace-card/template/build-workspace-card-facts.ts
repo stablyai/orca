@@ -89,7 +89,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
             branch: card.remoteBranchConflict.branchName
           }
         : null,
-      cacheTimerActive: card.cacheStartedAt != null
+      cacheTimerActive: card.cacheExpiresAt != null
     },
     review: hoverReview
       ? {

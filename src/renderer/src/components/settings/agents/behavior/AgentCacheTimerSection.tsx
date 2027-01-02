@@ -76,7 +76,7 @@ export function AgentCacheTimerSection({
           title={t('auto.components.settings.AgentCacheTimerSection.eec81ddfee', 'Timer duration')}
           description={t(
             'auto.components.settings.AgentCacheTimerSection.80c454e8a6',
-            "Match this to your provider's cache TTL."
+            "Used when a session doesn't report its cache TTL."
           )}
           keywords={getAgentCacheTimerDurationSearchEntry().keywords}
           className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 sm:pl-7"
@@ -88,7 +88,7 @@ export function AgentCacheTimerSection({
             <p className="text-xs text-muted-foreground">
               {t(
                 'auto.components.settings.AgentCacheTimerSection.8b9e202e0a',
-                'Match your provider’s cache duration. Defaults to 5 minutes.'
+                'Used only when a session doesn’t report its own cache duration. Defaults to 5 minutes.'
               )}
             </p>
           </div>

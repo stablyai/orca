@@ -443,7 +443,7 @@ export const CARD_IDENTITY_PARTS = {
   ConflictBadge: part([], (_props, _children, { conflictOperation }) =>
     conflictOperation ? <WorktreeCardConflictBadge operation={conflictOperation} /> : null
   ),
-  CacheTimer: part([], (_props, _children, { cacheStartedAt, cacheTtlMs }) =>
-    cacheStartedAt != null ? <CacheTimer startedAt={cacheStartedAt} ttlMs={cacheTtlMs} /> : null
+  CacheTimer: part([], (_props, _children, { cacheExpiresAt }) =>
+    cacheExpiresAt != null ? <CacheTimer expiresAt={cacheExpiresAt} /> : null
   )
 }

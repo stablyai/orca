@@ -11627,11 +11627,11 @@
         "AgentCacheTimerSection": {
           "05de84a104": "1 saat",
           "54395ecd7c": "5 dakika",
-          "8b9e202e0a": "Sağlayıcınızın önbellek süresiyle eşleştirin. Varsayılan 5 dakikadır.",
+          "8b9e202e0a": "Yalnızca bir oturum önbellek süresini bildirmediğinde kullanılır. Varsayılan 5 dakikadır.",
           "487b176240": "Claude boşta kaldığında kenar çubuğunda geri sayım gösterin.",
           "9c20253679": "Bir Claude ajanı boşta kaldıktan sonra geri sayım gösterin.",
           "fe590653c1": "Claude'un önbelleğinin süresi dolduğunda sonraki mesajınız tüm konuşmayı yeniden gönderir ve daha pahalı olabilir.",
-          "80c454e8a6": "Bunu sağlayıcınızın önbellek TTL süresiyle eşleştirin.",
+          "80c454e8a6": "Bir oturum önbellek TTL süresini bildirmediğinde kullanılır.",
           "915265188a": "İstem Önbelleği Zamanlayıcısı",
           "988e060497": "Önbellek Zamanlayıcısı",
           "eec81ddfee": "Zamanlayıcı Süresi"

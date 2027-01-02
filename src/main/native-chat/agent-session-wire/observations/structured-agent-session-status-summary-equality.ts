@@ -22,6 +22,7 @@ const PLAIN_FIELDS = [
   'personSentAt',
   'latestPrompt',
   'model',
+  'promptCacheTtlMs',
   'fallbackModel',
   'steering',
   'permissionMode',

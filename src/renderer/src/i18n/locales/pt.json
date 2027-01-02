@@ -11959,11 +11959,11 @@
         "AgentCacheTimerSection": {
           "05de84a104": "1 hora",
           "54395ecd7c": "5 minutos",
-          "8b9e202e0a": "Use a duração de cache do seu provedor. O padrão é 5 minutos.",
+          "8b9e202e0a": "Usado apenas quando uma sessão não informa a duração do cache. O padrão é 5 minutos.",
           "487b176240": "Mostre uma contagem regressiva na barra lateral quando o Claude ficar ocioso.",
           "9c20253679": "Mostra uma contagem regressiva depois que um agente Claude fica inativo.",
           "fe590653c1": "Após o cache do Claude expirar, sua próxima mensagem reenvia toda a conversa e pode custar mais.",
-          "80c454e8a6": "Ajuste isso ao TTL de cache do seu provedor.",
+          "80c454e8a6": "Usado quando uma sessão não informa o TTL do cache.",
           "915265188a": "Cronômetro do Cache de Prompt",
           "988e060497": "Cronômetro de Cache",
           "eec81ddfee": "Duração do Cronômetro"

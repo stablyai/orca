@@ -12,7 +12,7 @@ import { Timer } from 'lucide-react'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { usePromptCacheRemainingMs } from './prompt-cache-countdown-clock'
 import {
-  getMostUrgentPromptCacheStartedAt,
+  getMostUrgentPromptCacheExpiresAt,
   getRowPromptCacheStartedAt
 } from './prompt-cache-timer-selection'
 import { useTranslate } from '@/i18n/use-translate'
@@ -37,8 +37,9 @@ function subscribeWorktreePromptCache(
 }
 
 /** Resolve the soonest-expiring Claude cache once for both row visibility and countdown rendering. */
-export function usePromptCacheCountdownStartedAt(worktreeId: string, active = true): number | null {
-  const enabled = useAppStoreKeyWhen(active, 'settings', selectTimerTtlMs, 0) > 0
+export function usePromptCacheCountdownExpiresAt(worktreeId: string, active = true): number | null {
+  const settingTtlMs = useAppStoreKeyWhen(active, 'settings', selectTimerTtlMs, 0)
+  const enabled = settingTtlMs > 0
   const store = useAppStateView()
   const subscribe = useCallback(
     (listener: () => void) =>
@@ -50,18 +51,16 @@ export function usePromptCacheCountdownStartedAt(worktreeId: string, active = tr
       return null
     }
     const { agentStatusByPaneKey, cacheTimerByKey } = store.getState()
-    return getMostUrgentPromptCacheStartedAt(
+    return getMostUrgentPromptCacheExpiresAt(
       agentStatusByPaneKey.projection.list(worktreeId),
-      cacheTimerByKey
+      cacheTimerByKey,
+      settingTtlMs
     )
-  }, [store, worktreeId, enabled])
+  }, [store, worktreeId, enabled, settingTtlMs])
   return useAppViewExternalStore(subscribe, read)
 }
 
-export function usePromptCacheCountdownForPane(
-  paneKey: string,
-  active = true
-): { startedAt: number; ttlMs: number } | null {
+export function usePromptCacheCountdownForPane(paneKey: string, active = true): number | null {
   const ttlMs = useAppStoreKeyWhen(active, 'settings', selectTimerTtlMs, 0)
   const titleStartedAt = useAppStoreKeyWhen(
     ttlMs > 0,
@@ -73,20 +72,18 @@ export function usePromptCacheCountdownForPane(
     ttlMs > 0 ? paneKey : null,
     getRowPromptCacheStartedAt
   )
+  const rowTtlMs = useAgentStatusSelector(
+    ttlMs > 0 ? paneKey : null,
+    (entry) => entry?.promptCacheTtlMs
+  )
   const startedAt = rowStartedAt === undefined ? titleStartedAt : rowStartedAt
-  return startedAt === null ? null : { startedAt, ttlMs }
+  return startedAt === null ? null : startedAt + (rowTtlMs ?? ttlMs)
 }
 
 /** Expose cache expiry so users can resume before uncached conversation input increases cost. */
-export default function CacheTimer({
-  startedAt,
-  ttlMs
-}: {
-  startedAt: number
-  ttlMs: number
-}): React.JSX.Element {
+export default function CacheTimer({ expiresAt }: { expiresAt: number }): React.JSX.Element {
   const t = useTranslate()
-  const remainingMs = usePromptCacheRemainingMs(startedAt + ttlMs)
+  const remainingMs = usePromptCacheRemainingMs(expiresAt)
 
   const totalSeconds = Math.ceil(remainingMs / 1000)
   const minutes = Math.floor(totalSeconds / 60)

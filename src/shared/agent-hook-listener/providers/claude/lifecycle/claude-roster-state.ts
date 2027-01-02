@@ -65,7 +65,20 @@ export function voidClaimsOfReplacedClaudeSession(
   }
   const previousOwner = state.claudeSessionOwnerByPaneKey.get(paneKey)
   state.claudeSessionOwnerByPaneKey.set(paneKey, sessionId)
-  if (previousOwner === undefined || previousOwner === sessionId) {
+  if (previousOwner === sessionId) {
+    return
+  }
+  // The replacement writes its own cache; the setting applies until it reports a lifetime. A restart
+  // forgets the owner but restores the lifetime, so a SessionStart drops it there too.
+  const lead = state.claudeLeadStateByPaneKey.get(paneKey)
+  if (
+    lead?.promptCacheTtlMs !== undefined &&
+    (previousOwner !== undefined || eventName === 'SessionStart')
+  ) {
+    const { promptCacheTtlMs: _replaced, ...rest } = lead
+    state.claudeLeadStateByPaneKey.set(paneKey, rest)
+  }
+  if (previousOwner === undefined) {
     return
   }
   // Compact restarts stay in-turn. If more compact-capable owner events are added, give them equivalent guards.
@@ -130,6 +143,17 @@ export function retainClaudeLeadModel(
   }
 }
 
+export function retainClaudeLeadPromptCacheTtl(
+  state: HookListenerState,
+  paneKey: string,
+  promptCacheTtlMs: number
+): void {
+  const lead = state.claudeLeadStateByPaneKey.get(paneKey)
+  if (lead && lead.promptCacheTtlMs !== promptCacheTtlMs) {
+    state.claudeLeadStateByPaneKey.set(paneKey, { ...lead, promptCacheTtlMs })
+  }
+}
+
 /** Keep same-state lead clocks continuous; explicit restored stash times take precedence. */
 export function setClaudeMainAgentTurnState(
   state: HookListenerState,
@@ -148,7 +172,8 @@ export function setClaudeMainAgentTurnState(
       { state: nextState, outcome, failure, stateStartedAt },
       now
     ),
-    ...(retainedModel ? { model: retainedModel } : {})
+    ...(retainedModel ? { model: retainedModel } : {}),
+    ...(previous?.promptCacheTtlMs ? { promptCacheTtlMs: previous.promptCacheTtlMs } : {})
   }
   state.claudeLeadStateByPaneKey.set(paneKey, record)
   return record
@@ -285,6 +310,9 @@ export function seedClaudeLeadTurnFromPersistedStatus(
       stateStartedAt: mainAgent.stateStartedAt,
       ...(status.payload.turnCompletedAt !== undefined
         ? { turnCompletedAt: status.payload.turnCompletedAt }
+        : {}),
+      ...(status.payload.promptCacheTtlMs !== undefined
+        ? { promptCacheTtlMs: status.payload.promptCacheTtlMs }
         : {})
     })
     if (status.payload.prompt) {

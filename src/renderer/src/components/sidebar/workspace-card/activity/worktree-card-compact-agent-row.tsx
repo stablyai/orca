@@ -234,7 +234,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     : undefined
   const model = agent.entry.model?.trim() ?? ''
   const at = agentRowTimeAt(agent)
-  const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
+  const cacheExpiresAt = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
 
   const handleActivate = useCallback(
     (e?: React.MouseEvent) => {
@@ -319,7 +319,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           +{childAgentCount}
         </span>
       )}
-      {cacheTimer && <CacheTimer startedAt={cacheTimer.startedAt} ttlMs={cacheTimer.ttlMs} />}
+      {cacheExpiresAt !== null && <CacheTimer expiresAt={cacheExpiresAt} />}
     </>
   )
 

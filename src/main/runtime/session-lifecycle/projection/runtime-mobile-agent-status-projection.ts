@@ -100,6 +100,7 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
       ? {}
       : {
           ...(status.model ? { model: status.model } : {}),
+          ...(status.promptCacheTtlMs ? { promptCacheTtlMs: status.promptCacheTtlMs } : {}),
           ...(status.modelSwitchCommand ? { modelSwitchCommand: status.modelSwitchCommand } : {})
         }),
     ...(status.terminalHandle ? { terminalHandle: status.terminalHandle } : {}),

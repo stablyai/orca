@@ -30,7 +30,7 @@ export const getAgentCacheTimerDurationSearchEntry = createLocalizedCatalog(
     ),
     description: translate(
       'auto.components.settings.AgentCacheTimerSection.80c454e8a6',
-      "Match this to your provider's cache TTL."
+      "Used when a session doesn't report its cache TTL."
     ),
     keywords: searchKeywords([
       ['auto.components.settings.general.search.b2601a778c', 'cache'],

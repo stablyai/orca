@@ -58,7 +58,7 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
       'getConversation' | 'replacedRuntime' | 'listConversations' | 'isSessionTabRetired'
     >
     logger: StructuredAgentSessionLogger
-    adapter?: Pick<StructuredAgentSessionAdapter, 'runningPermissionMode'>
+    adapter?: Pick<StructuredAgentSessionAdapter, 'runningPermissionMode' | 'promptCacheClock'>
     onSessionStatusChanged?: StructuredAgentSessionStatusFeedDeps['onStatusChanged']
     statusSink?: StructuredAgentSessionStatusSink
     conversationNaming?: StructuredAgentSessionConversationNaming
@@ -190,6 +190,7 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     readUsageLimitContinue: args.readUsageLimitContinue,
     switchHoldsEnd: args.switchHoldsEnd,
     runningPermissionMode: (sessionId) => args.deps().adapter?.runningPermissionMode?.(sessionId),
+    promptCacheTtlMs: (sessionId) => args.deps().adapter?.promptCacheClock?.(sessionId)?.ttlMs,
     onPublished: args.onPublished,
     getConversation: (sessionId) => args.deps().store.getConversation(sessionId),
     listConversations: () => args.deps().store.listConversations(),

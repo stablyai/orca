@@ -28,6 +28,8 @@ export type ClaudeLeadTurnState = {
   unclassifiedTurnCompletedAt?: number
   /** Claude hook model. Later events that omit it keep the last reported value. */
   model?: string
+  /** From the statusline only; hooks never name it. */
+  promptCacheTtlMs?: number
   /** Restore the lead state displaced by a child wait; inventing working cannot later fold back to done. */
   stateBeforeWait?: Pick<
     ClaudeLeadTurnState,

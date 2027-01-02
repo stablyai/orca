@@ -321,7 +321,7 @@ export function ThreadAgentRow({
   const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const { name, forked } = useAgentRowConversationNaming(agent)
   const now = useNow(30_000)
-  const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, true)
+  const cacheExpiresAt = usePromptCacheCountdownForPane(agent.paneKey, true)
   const open = (): void => {
     onActivate(agent.tab.id, agent.activationPaneKey ?? agent.paneKey)
     void viewClaudeAgentFromRow(agent)
@@ -384,9 +384,7 @@ export function ThreadAgentRow({
             />
           </span>
           {message ? <span className="min-w-0 flex-1 truncate leading-3.5">{message}</span> : null}
-          {cacheTimer ? (
-            <CacheTimer startedAt={cacheTimer.startedAt} ttlMs={cacheTimer.ttlMs} />
-          ) : null}
+          {cacheExpiresAt !== null ? <CacheTimer expiresAt={cacheExpiresAt} /> : null}
           {model ? (
             <span className="min-w-0 max-w-24 truncate font-mono text-3xs" title={model}>
               {model}

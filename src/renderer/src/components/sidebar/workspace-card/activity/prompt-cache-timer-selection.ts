@@ -29,20 +29,27 @@ export function getRowPromptCacheStartedAt(
   return mainAgentDoneAt(entry) ?? null
 }
 
-export function getMostUrgentPromptCacheStartedAt(
+/** The soonest expiry among a workspace's rows. Sessions differ in lifetime, so the oldest start is
+ * not always the first to expire. `fallbackTtlMs` covers sessions that report none. */
+export function getMostUrgentPromptCacheExpiresAt(
   rows: readonly Pick<DashboardAgentRow, 'entry' | 'rowSource'>[],
-  cacheTimerByKey: Record<string, number | null>
+  cacheTimerByKey: Record<string, number | null>,
+  fallbackTtlMs: number
 ): number | null {
-  let oldest: number | null = null
+  let soonest: number | null = null
   for (const { entry, rowSource } of rows) {
     if (rowSource === 'subagent') {
       continue
     }
     const rowStartedAt = getRowPromptCacheStartedAt(entry)
     const startedAt = rowStartedAt === undefined ? cacheTimerByKey[entry.paneKey] : rowStartedAt
-    if (startedAt != null && (oldest === null || startedAt < oldest)) {
-      oldest = startedAt
+    if (startedAt == null) {
+      continue
+    }
+    const expiresAt = startedAt + (entry.promptCacheTtlMs ?? fallbackTtlMs)
+    if (soonest === null || expiresAt < soonest) {
+      soonest = expiresAt
     }
   }
-  return oldest
+  return soonest
 }

@@ -11624,11 +11624,11 @@
         "AgentCacheTimerSection": {
           "05de84a104": "1 Stunde",
           "54395ecd7c": "5 Minuten",
-          "8b9e202e0a": "An die Cache-Dauer deines Anbieters anpassen. Standard: 5 Minuten.",
+          "8b9e202e0a": "Gilt nur, wenn eine Sitzung ihre Cache-Dauer nicht meldet. Standard: 5 Minuten.",
           "487b176240": "Einen Countdown in der Seitenleiste anzeigen, wenn Claude inaktiv wird.",
           "9c20253679": "Eine Restzeitanzeige einblenden, sobald ein Claude-Agent inaktiv wird.",
           "fe590653c1": "Nach Ablauf des Claude-Caches sendet deine nächste Nachricht die gesamte Unterhaltung erneut und kann mehr kosten.",
-          "80c454e8a6": "Auf die Cache-TTL des Anbieters abstimmen.",
+          "80c454e8a6": "Gilt, wenn eine Sitzung ihre Cache-TTL nicht meldet.",
           "915265188a": "Prompt-Cache-Timer",
           "988e060497": "Cache-Timer",
           "eec81ddfee": "Timer-Dauer"

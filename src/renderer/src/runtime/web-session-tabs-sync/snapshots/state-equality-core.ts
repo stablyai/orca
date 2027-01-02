@@ -65,6 +65,7 @@ export function agentStatusEntryEqual(
     a.turnEndedAt === b.turnEndedAt &&
     a.turnEndDisposition === b.turnEndDisposition &&
     a.agentType === b.agentType &&
+    a.promptCacheTtlMs === b.promptCacheTtlMs &&
     a.paneKey === b.paneKey &&
     a.worktreeId === b.worktreeId &&
     a.tabId === b.tabId &&

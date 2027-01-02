@@ -53,6 +53,7 @@ export function buildClaudeStatusPayload(
     }),
     agentType: 'claude',
     model: mainAgentRecord?.model,
+    promptCacheTtlMs: mainAgentRecord?.promptCacheTtlMs,
     toolName: snapshot.toolName,
     toolInput: snapshot.toolInput,
     interactivePrompt: snapshot.interactivePrompt,
