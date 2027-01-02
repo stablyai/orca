@@ -2190,7 +2190,7 @@
       },
       "codexAppVisibility": {
         "title": "在 ChatGPT 應用程式中隱藏 Codex 聊天",
-        "description": "新的 Codex 聊天不會出現在 Codex 和 ChatGPT 應用程式的聊天清單中，機器人和 worker 聊天已是如此。需要 Codex 0.169 或更新版本"
+        "description": "新的 Codex 聊天不會出現在 Codex 和 ChatGPT 應用程式的聊天清單中，bot 聊天和工作者聊天已是如此。需要 Codex 0.169 或更新版本"
       },
       "codexHistorySharing": {
         "title": "在帳戶之間共用 Codex 歷史記錄",
