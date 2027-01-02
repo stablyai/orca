@@ -24,12 +24,12 @@ const PAGE_BYTES = 2 * 1024 * 1024
 
 const bounded = (text: string) => sliceAtCodeUnitLimit(text, BLOCK_TEXT_LIMIT)
 
-function textParts(content: unknown): string[] {
+function textParts(content: unknown, mode: 'display' | 'tool-status' = 'display'): string[] {
   const parts = Array.isArray(content) ? content : [content]
   return parts.flatMap((part): string[] => {
     // Inline images are base64 a transcript can't carry; mark where they were.
     if (asRecord(part)?.type === 'image_url') {
-      return ['[image]']
+      return mode === 'display' ? ['[image]'] : []
     }
     const text =
       typeof part === 'string'
@@ -37,7 +37,9 @@ function textParts(content: unknown): string[] {
         : asRecord(part)?.type === 'text'
           ? asRecord(part)?.text
           : null
-    return typeof text === 'string' && text.trim() ? [bounded(text)] : []
+    return typeof text === 'string' && text.trim()
+      ? [mode === 'display' ? bounded(text) : text]
+      : []
   })
 }
 
@@ -93,6 +95,10 @@ function hermesChatMessages(
   const base = { id: baseId, timestamp: row.timestamp * 1000 }
   const content = decodedContent(row)
   if (row.role === 'tool') {
+    // The exit code can follow a long log. Image placeholders would invalidate the JSON.
+    const failed =
+      row.tool_error === 1 ||
+      (Array.isArray(content) && looksLikeToolError(textParts(content, 'tool-status').join('\n')))
     const output = bounded(
       Array.isArray(content)
         ? textParts(content).join('\n')
@@ -109,9 +115,7 @@ function hermesChatMessages(
             {
               type: 'tool-result',
               output,
-              ...(row.tool_error === 1 || (Array.isArray(content) && looksLikeToolError(output))
-                ? { isError: true }
-                : {}),
+              ...(failed ? { isError: true } : {}),
               ...(row.tool_call_id ? { callId: row.tool_call_id } : {})
             }
           ],
@@ -208,6 +212,7 @@ function readHermesRows(args: {
       for (const row of readMessageBodies(db, schema, remaining, {
         full: true,
         tools: true,
+        toolErrors: true,
         textChars: BLOCK_TEXT_LIMIT
       })) {
         const identity = identityByRowId.get(row.id)

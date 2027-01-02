@@ -248,10 +248,9 @@ function steerColumn(schema: HermesSchema, words: string): string {
     : 'NULL'
 }
 
-function bodyColumns(
-  schema: HermesSchema,
-  options: { full: boolean; tools: boolean; textChars?: number }
-): string {
+type BodyOptions = { full: boolean; tools: boolean; textChars?: number; toolErrors?: boolean }
+
+function bodyColumns(schema: HermesSchema, options: BodyOptions): string {
   const { full, tools, textChars } = options
   const has = (column: string) => schema.messages.has(column)
   const reasoning = ['reasoning_content', 'reasoning'].filter(has).map((column) => `m.${column}`)
@@ -291,7 +290,7 @@ function bodyColumns(
       ? '0 AS content_truncated'
       : `NOT (${MULTIMODAL_ARRAY}) AND length(CAST(${text} AS BLOB)) > ${PREVIEW_CONTENT_BYTES} AS content_truncated`,
     tools && has('tool_calls') ? 'm.tool_calls' : 'NULL AS tool_calls',
-    tools ? `${SQL_TOOL_ERROR} AS tool_error` : '0 AS tool_error',
+    options.toolErrors ? `${SQL_TOOL_ERROR} AS tool_error` : '0 AS tool_error',
     tools && has('tool_call_id') ? 'm.tool_call_id' : 'NULL AS tool_call_id',
     `${textChars && reasoning.length > 0 ? `substr(${reasoningColumn}, 1, ${textChars})` : reasoningColumn} AS reasoning`
   ].join(', ')
@@ -326,7 +325,7 @@ export function* readMessageBodies(
   db: SyncDatabase,
   schema: HermesSchema,
   rows: readonly MessageIdentity[],
-  options: { full: boolean; tools: boolean; textChars?: number }
+  options: BodyOptions
 ): Generator<MessageRow> {
   for (let start = 0; start < rows.length; start += BODY_BATCH) {
     const batch = rows.slice(start, start + BODY_BATCH)

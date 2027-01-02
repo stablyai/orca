@@ -517,12 +517,16 @@ describe('Hermes at-rest history refresh', () => {
     const results = [
       { output: 'x'.repeat(70000), exit_code: 7 },
       { exit_code: 0, returncode: 1 },
-      { ok: false }
+      { ok: false },
+      [
+        { type: 'image_url' },
+        { type: 'text', text: JSON.stringify({ output: 'x'.repeat(70000), exit_code: 7 }) }
+      ]
     ]
     results.forEach((result, i) => {
       tool.run(
         chat.providerSessionId,
-        JSON.stringify(result),
+        (Array.isArray(result) ? '\u0000json:' : '') + JSON.stringify(result),
         `call-${i}`,
         BASE_TS + i + 2,
         i + 2,
@@ -537,6 +541,7 @@ describe('Hermes at-rest history refresh', () => {
     expect(blocks.map((block) => block.type === 'tool-result' && !!block.isError)).toEqual([
       true,
       false,
+      true,
       true
     ])
   })
