@@ -42,7 +42,8 @@ const ORCA_OWNED_PROVENANCE_META_KEYS = [
   'cliProvenance',
   'orchestrationProvenance',
   'creatorProvenance',
-  'botOwner'
+  'botOwner',
+  'formerPushTargets'
 ] as const
 type UnregisteredOrcaCleanupMeta = Pick<
   WorktreeMeta,

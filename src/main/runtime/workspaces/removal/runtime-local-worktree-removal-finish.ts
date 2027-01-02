@@ -244,7 +244,8 @@ async function runFinishRuntimeLocalWorktreeRemoval(
         // Awaited so the removal result lands only after the host-state purge (and
         // the Codex pretrust deletion inside it) has finished.
         await args.finishRemoval(removalResult, true, refreshed.head)
-        if (removalResult?.preservedBranch && !args.removedPushTarget) {
+        const { pushTarget, formerPushTargets } = args.savedPushTargets
+        if (removalResult?.preservedBranch && !pushTarget && !formerPushTargets) {
           removalResult = { ...removalResult, preservedBranchRefOnly: true }
         }
       }

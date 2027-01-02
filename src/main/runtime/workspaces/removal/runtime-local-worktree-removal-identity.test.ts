@@ -151,7 +151,7 @@ it('keeps another repo checkout recreated at the path instead of recovering into
       {
         repo: { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 },
         target: { id: 'repo::feature' },
-        removedPushTarget: undefined,
+        savedPushTargets: {},
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusal throws before any store read.
         store: {} as RuntimeStore,
         localOptions: {},
@@ -658,7 +658,7 @@ it('does not purge metadata or emit removed when a replacement checkout is regis
       {
         repo: { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 },
         target: { id: 'repo::checkout' },
-        removedPushTarget: undefined,
+        savedPushTargets: {},
         store: testRuntimeStore(repoPath),
         localOptions: {},
         force: true,

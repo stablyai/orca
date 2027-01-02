@@ -1,5 +1,6 @@
 import { worktreeRemovalLifetime } from '../../../workspaces/removal/worktree-removal-lifetime'
-import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { SavedPushTargets } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windows-worktree-removal'
 import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
@@ -83,7 +84,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   target: RuntimeWorktreeRemovalTarget
   registeredWorktree: GitWorktreeInfo
   prelistedWorktrees?: readonly GitWorktreeInfo[]
-  removedPushTarget: GitPushTarget | undefined
+  savedPushTargets: SavedPushTargets
   store: RuntimeStore
   localOptions: LocalProjectWorktreeGitOptions
   hasLocalOptions: boolean
@@ -342,7 +343,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   Parameters<typeof acceptRuntimeRegisteredLocalWorktreeRemoval>[0],
   | 'repo'
-  | 'removedPushTarget'
+  | 'savedPushTargets'
   | 'store'
   | 'localOptions'
   | 'force'

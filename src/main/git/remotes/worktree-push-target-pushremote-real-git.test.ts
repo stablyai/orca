@@ -15,7 +15,10 @@ import {
   type GitRemoteExec
 } from './worktree-push-target-cleanup'
 import { materializeWorktreePushTargetRemote } from './worktree-push-target-materialization'
-import { reconcileOrphanedPrRemotesWithExec } from './worktree-push-target-reconciliation'
+import {
+  cleanupUnusedWorktreePushTargetRemote,
+  reconcileOrphanedPrRemotesWithExec
+} from './worktree-push-target-reconciliation'
 import { migrateForkRemoteRefspecsWithExec } from './worktree-push-target-refspec-migration'
 import {
   configureCreatedWorktreePushTargetWithExec,
@@ -120,6 +123,78 @@ it('keeps the default push remote after its last review worktree is removed', as
 
   const { stdout } = await execGit(['remote'], repoPath)
   expect(stdout.trim()).toBe('pr-alice')
+})
+
+const forkTarget = (owner: string) => ({
+  remoteName: `pr-${owner}`,
+  branchName: 'fix',
+  remoteUrl: `https://github.com/${owner}/orca.git`,
+  remoteCreated: true
+})
+
+/** A saved workspace that pushed to alice's fork, and its deletion. */
+function createForkWorkspace() {
+  const { repoPath, git, execGit } = createRealGitRepo('orca-former-target-')
+  for (const owner of ['alice', 'bob']) {
+    const { remoteName, remoteUrl } = forkTarget(owner)
+    git('remote', 'add', remoteName, remoteUrl)
+    git('config', `remote.${remoteName}.orca-created`, 'true')
+  }
+  const store = new Store({ serializedState: '{}' })
+  const row = (folder: string) =>
+    hostWorktreeTarget({ id: composeWorktreeId('repo', join(repoPath, folder)), hostId: 'local' })
+  store.setWorktreeMeta(row('slot'), { linkedPR: 12, pushTarget: forkTarget('alice') })
+  return {
+    git,
+    store,
+    row,
+    remotesAfterDelete: async () => {
+      const { id } = row('slot')
+      await cleanupUnusedWorktreePushTargetRemote(
+        repoPath,
+        id,
+        store.getAllWorktreeMeta()[id],
+        store
+      )
+      return (await execGit(['remote'], repoPath)).stdout.trim().split('\n')
+    }
+  }
+}
+
+it.each([
+  ['unlinked', [{ linkedPR: null }], ['pr-bob']],
+  ['replaced', [{ linkedPR: 99 }], ['pr-bob']],
+  ['replaced by another fork', [{ linkedPR: 99 }, { pushTarget: forkTarget('bob') }], ['']]
+])(
+  'removes the remote with its workspace after its pull request is %s',
+  async (_name, updates, left) => {
+    const { store, row, remotesAfterDelete } = createForkWorkspace()
+    for (const update of updates) {
+      const { pushTarget } = store.setWorktreeMeta(row('slot'), update)
+      expect(pushTarget?.remoteName).not.toBe('pr-alice')
+    }
+
+    expect(await remotesAfterDelete()).toEqual(left)
+  }
+)
+
+it.each<[string, (workspace: ReturnType<typeof createForkWorkspace>) => void]>([
+  [
+    'another workspace pushes to it',
+    ({ store, row }) => store.setWorktreeMeta(row('other'), { pushTarget: forkTarget('alice') })
+  ],
+  ['a branch tracks it', ({ git }) => git('config', 'branch.kept.remote', 'pr-alice')],
+  [
+    'its address changed',
+    ({ git }) => git('remote', 'set-url', 'pr-alice', 'https://github.com/carol/orca.git')
+  ],
+  ['the user made it', ({ git }) => git('config', '--unset', 'remote.pr-alice.orca-created')]
+])('keeps the remote of an unlinked pull request when %s', async (_name, arrange) => {
+  const workspace = createForkWorkspace()
+  workspace.store.setWorktreeMeta(workspace.row('slot'), { linkedPR: null })
+  arrange(workspace)
+
+  expect(await workspace.remotesAfterDelete()).toContain('pr-alice')
 })
 
 it('narrows a reused fork remote only when Orca created it', async () => {

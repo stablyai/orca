@@ -3,7 +3,8 @@ import type {
   ForceDeleteWorktreeBranchResult,
   RemoveWorktreeResult
 } from '#shared/worktree/create-types'
-import type { GitPushTarget, GitWorktreeInfo } from '#shared/worktree/types'
+import type { SavedPushTargets } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   canOfferPreservedBranchCleanup,
   preservedBranchCleanupScopeKey
@@ -32,7 +33,7 @@ export class RuntimePreservedBranchCleanup {
     hostId: ExecutionHostId | undefined,
     result: RemoveWorktreeResult | undefined,
     fallbackHead: string | undefined,
-    pushTarget: GitPushTarget | undefined
+    savedPushTargets: SavedPushTargets | undefined
   ): void {
     if (canOfferPreservedBranchCleanup(result)) {
       const head = result.preservedBranch.head ?? fallbackHead
@@ -50,7 +51,7 @@ export class RuntimePreservedBranchCleanup {
         branchName: result.preservedBranch.branchName,
         cleanupId,
         head,
-        ...(pushTarget ? { pushTarget } : {})
+        ...savedPushTargets
       })
       return
     }

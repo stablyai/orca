@@ -103,6 +103,10 @@ export async function removeRegisteredLocalWorktree({
       ? (refreshed) => assertNestedWorktreeRemovalApproval([refreshed], [expectedCheckout])
       : undefined
   })
+  const savedPushTargets = {
+    pushTarget: removedMeta?.pushTarget,
+    formerPushTargets: removedMeta?.formerPushTargets
+  }
   const cleanupPushTarget = () =>
     cleanupUnusedWorktreePushTargetRemote(
       repo.path,
@@ -143,7 +147,7 @@ export async function removeRegisteredLocalWorktree({
       removalHostId,
       result,
       registeredWorktree.head,
-      removedMeta?.pushTarget
+      savedPushTargets
     )
     await purgeRemoved(true)
     context.runtime.parts.workspaceRemoval.publishWorktreeRemovalChange(repoId)
@@ -288,7 +292,7 @@ export async function removeRegisteredLocalWorktree({
           removalHostId,
           removalResult,
           refreshedRegisteredWorktree.head,
-          removedMeta?.pushTarget
+          savedPushTargets
         )
         await purgeRemoved(true)
       }

@@ -143,7 +143,10 @@ export class ManagedWorktreeRemoval {
           cleanupHostId!,
           repoOwner.kind === 'resolved' ? repoOwner.ownerCount : undefined
         )
-        const removedPushTarget = removedMeta?.pushTarget ?? removalTarget.pushTarget
+        const savedPushTargets = {
+          pushTarget: removedMeta?.pushTarget ?? removalTarget.pushTarget,
+          formerPushTargets: removedMeta?.formerPushTargets
+        }
         const registeredWorktree = await mods.findRegisteredWorktreeReleasingDiedAddLock(
           repo!.path,
           removalTarget.path,
@@ -191,7 +194,7 @@ export class ManagedWorktreeRemoval {
             target: removalTarget,
             registeredWorktrees,
             removedMeta,
-            removedPushTarget,
+            savedPushTargets,
             ...removalPolicy,
             requireMissingCheckout: options.requireMissingCheckout,
             route,
@@ -208,7 +211,7 @@ export class ManagedWorktreeRemoval {
           })
         }
         const remember = (result: RemoveWorktreeResult | undefined, head?: string) =>
-          branches.remember(removalTarget.id, cleanupHostId, result, head, removedPushTarget)
+          branches.remember(removalTarget.id, cleanupHostId, result, head, savedPushTargets)
         const deleteBranch = options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true
         const verifyRefusal = cleanup?.onRefusal(registeredWorktree, async () => {
           const { registeredWorktrees: rows, localWorktreeGitOptions: git } =
@@ -224,7 +227,7 @@ export class ManagedWorktreeRemoval {
           registeredWorktree,
           removedMeta,
           localWorktreeGitOptions,
-          removedPushTarget,
+          savedPushTargets,
           removalHostId: cleanupHostId!,
           deleteBranch,
           ...removalPolicy,
@@ -255,7 +258,7 @@ export class ManagedWorktreeRemoval {
           target: removalTarget,
           registeredWorktree,
           prelistedWorktrees: canReusePrelisted ? registeredWorktrees : undefined,
-          removedPushTarget,
+          savedPushTargets,
           store,
           localOptions: localWorktreeGitOptions,
           hasLocalOptions: Object.keys(localWorktreeGitOptions).length > 0,

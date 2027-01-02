@@ -86,7 +86,10 @@ export function interruptedLocalWorktreeRemovalJob(
             LOCAL_EXECUTION_HOST_ID,
             result,
             fallbackHead,
-            removedMeta?.pushTarget
+            {
+              pushTarget: removedMeta?.pushTarget,
+              formerPushTargets: removedMeta?.formerPushTargets
+            }
           )
           await host.purge(record)
         }
@@ -185,7 +188,10 @@ async function finishInterruptedLocalWorktreeRemoval(
   }
   const finishArgs: RuntimeLocalWorktreeRemovalFinishArgs = {
     store,
-    removedPushTarget: args.removedMeta?.pushTarget,
+    savedPushTargets: {
+      pushTarget: args.removedMeta?.pushTarget,
+      formerPushTargets: args.removedMeta?.formerPushTargets
+    },
     closeWatchers: args.closeWatchers,
     preserveBranchHead: args.preserveBranchHead,
     finishRemoval: args.finishRemoval,

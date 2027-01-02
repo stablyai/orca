@@ -6,10 +6,10 @@ import {
   cleanupCompanionMembersForWorktree
 } from '../task-folder/project-worktree-companion-cleanup'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import type { GitPushTarget, GitWorktreeInfo } from '#shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import type { Repo } from '#shared/repository/repo-types'
-import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { SavedPushTargets, WorktreeMeta } from '#shared/worktree/meta-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   resolveWorktreeRemovalHome,
@@ -49,7 +49,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   target: RuntimeWorktreeRemovalTarget
   registeredWorktrees: readonly GitWorktreeInfo[]
   removedMeta: WorktreeMeta | undefined
-  removedPushTarget: GitPushTarget | undefined
+  savedPushTargets: SavedPushTargets
   force: boolean
   allowUnverifiedPtyStop: boolean
   keepCompanionChanges?: boolean
@@ -255,7 +255,7 @@ async function cleanupPushTarget(
     args.repo.path,
     args.target.id,
     {
-      pushTarget: args.removedPushTarget,
+      ...args.savedPushTargets,
       instanceId: args.target.instanceId ?? args.removedMeta?.instanceId
     },
     args.store,

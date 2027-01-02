@@ -89,7 +89,7 @@ function deleteThroughRuntime(
     repo: repo(),
     target: { id: `repo::${worktreePath}`, repoId: 'repo', path: worktreePath },
     registeredWorktree,
-    removedPushTarget: undefined,
+    savedPushTargets: {},
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no push target, so cleanup never reads the store.
     store: {} as RuntimeStore,
     localOptions: {},

@@ -1,18 +1,17 @@
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import type { GitPushTarget } from '#shared/worktree/types'
+import type { SavedPushTargets } from '#shared/worktree/meta-types'
 import {
   canOfferPreservedBranchCleanup,
   preservedBranchCleanupScopeKey
 } from '#shared/git/branches/preserved-branch-cleanup'
 import { notPendingMessage } from '#shared/git/branches/preserved-branch-force-delete-refusal'
 
-export type PreservedBranchCleanupTarget = {
+export type PreservedBranchCleanupTarget = SavedPushTargets & {
   worktreeId: string
   hostId: ExecutionHostId
   branchName: string
   head: string
-  pushTarget?: GitPushTarget
 }
 
 export const preservedBranchCleanupByScope = new Map<string, PreservedBranchCleanupTarget>()
@@ -22,7 +21,7 @@ export function rememberPreservedBranchCleanupTarget(
   hostId: ExecutionHostId,
   result: RemoveWorktreeResult | undefined,
   fallbackHead: string | undefined,
-  pushTarget: GitPushTarget | undefined
+  savedPushTargets: SavedPushTargets | undefined
 ): void {
   if (canOfferPreservedBranchCleanup(result)) {
     const head = result.preservedBranch.head ?? fallbackHead
@@ -36,7 +35,7 @@ export function rememberPreservedBranchCleanupTarget(
       hostId,
       branchName: result.preservedBranch.branchName,
       head,
-      ...(pushTarget ? { pushTarget } : {})
+      ...savedPushTargets
     })
     return
   }
