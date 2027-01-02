@@ -43,6 +43,15 @@ type FocusedField = {
   focusedAt: number
 }
 
+function isClickTargetingInput(event: Event, input: HTMLInputElement): boolean {
+  const path = event.composedPath()
+  if (path.includes(input)) {
+    return true
+  }
+  const labels = input.labels
+  return labels !== null && Array.from(labels).some((label) => path.includes(label))
+}
+
 export function createBrowserPasswordFocusTracker(
   context: FocusTrackerContext
 ): BrowserPasswordFocusTracker {
@@ -96,6 +105,7 @@ export function createBrowserPasswordFocusTracker(
     const role = input && form ? fieldRoleOf(form, input) : null
     // Saved logins would be the wrong offer on a form that creates an account.
     if (!input || !form || !role || form.parsed.kind === 'signup') {
+      clear()
       return
     }
     if (focused && focused.input !== input) {
@@ -126,8 +136,19 @@ export function createBrowserPasswordFocusTracker(
       }
     },
     onClick(event) {
-      if (event.isTrusted && filled && inputFromEvent(event) === filled) {
+      if (!event.isTrusted) {
+        return
+      }
+      if (filled && inputFromEvent(event) === filled) {
         reportFocus(filled)
+        return
+      }
+      if (
+        focused &&
+        !Number.isFinite(focused.focusedAt) &&
+        !isClickTargetingInput(event, focused.input)
+      ) {
+        clear()
       }
     },
     onFocusOut(event) {
