@@ -14,16 +14,16 @@ import {
   savePinnedWebsiteIdentity
 } from './pinned-websites'
 import { openWebsitePage } from './website-page-access'
-import { profileIdForNewWebsite } from '@/store/pinned-website-browsers'
+import { resolveVerifiedProfileIdForNewWebsite } from '@/store/pinned-website-browsers'
 
-const defaultsFor = (url: string): Omit<PinnedWebsite, 'id'> => ({
+const defaultsFor = (url: string, profileId: string | null): Omit<PinnedWebsite, 'id'> => ({
   url,
   name: pinnedWebsiteNameFromUrl(url),
   icon: 'site',
   iconUrl: null,
   customIconUrl: null,
   color: pinnedWebsiteColor(url),
-  profileId: profileIdForNewWebsite(),
+  profileId,
   links: 'orca'
 })
 
@@ -38,7 +38,9 @@ async function pinAddress(url: string, known: Partial<PinnedWebsite> = {}): Prom
   if (existing) {
     return existing
   }
-  const pinned = await pinWebsite({ ...defaultsFor(url), ...known })
+  const profileId =
+    known.profileId !== undefined ? known.profileId : await resolveVerifiedProfileIdForNewWebsite()
+  const pinned = await pinWebsite({ ...defaultsFor(url, profileId), ...known, profileId })
   void loadPinnedWebsiteIdentity(url).then((identity) =>
     savePinnedWebsiteIdentity(pinned, identity, known.name === undefined)
   )
