@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { parse as parseToml } from 'smol-toml'
+import { parse as parseToml, stringify as stringifyToml } from 'smol-toml'
 import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { parseTomlKeyPath, parseTomlTableHeaderPath } from '../toml/config-toml-key-path'
@@ -9,7 +9,7 @@ import {
   isTomlStructuralLine,
   updateTomlLineScanState
 } from '../toml/config-toml-line-scan'
-import { getTomlSections, joinTomlBlocks } from '../toml/config-toml-runtime-owned-sections'
+import { joinTomlBlocks } from '../toml/config-toml-runtime-owned-sections'
 
 // Codex saves "don't ask again" for a tool as `approval_mode = "approve"` in
 // [mcp_servers.<server>.tools.<tool>] or [apps.<connector>.tools.<tool>].
@@ -93,22 +93,75 @@ export function carryToolApprovals(
       ])
 }
 
-/** For seeding an empty `~/.codex` from a managed home: its approvals must not reach other homes. */
+/**
+ * For seeding an empty `~/.codex` from a managed home: its approvals must not reach other homes.
+ * Other settings stay as written, except that an inline table around an approval becomes a table.
+ */
 export function withoutToolApprovals(config: string): string {
-  const sections = getTomlSections(config)
-  const isApproval = sections.map(({ table, block }) => {
-    const parsed = table?.segments[2] === 'tools' && !table.isArray ? parseConfig(block) : null
-    const [approval] = parsed ? listToolApprovals(parsed) : []
-    return !!approval && isPlainApproval(toolsOf(parsed, approval)[approval.tool])
-  })
-  return isApproval.includes(true)
-    ? joinTomlBlocks([
-        config.split('\n').slice(0, sections[0]?.start).join('\n'),
-        ...sections.map((section, index) =>
-          isApproval[index] ? section.trailingTrivia : section.block
+  const parsed = mayHoldToolApproval(config) ? parseConfig(config) : null
+  const approvals = parsed ? listToolApprovals(parsed) : []
+  if (approvals.length === 0) {
+    return config
+  }
+  // Path prefixes of the approvals; a statement at one of them holds an approval.
+  const holders = new Set<string>()
+  const emptiedTables = new Set<string>()
+  for (const approval of approvals) {
+    const tools = toolsOf(parsed, approval)
+    const tool = childRecord(tools, approval.tool)
+    delete tool.approval_mode
+    if (Object.keys(tool).length === 0) {
+      delete tools[approval.tool]
+      emptiedTables.add(approvalPathKey(approval, 4))
+    }
+    for (const length of [1, 2, 3, 4, 5]) {
+      holders.add(approvalPathKey(approval, length))
+    }
+  }
+  const lines = withoutByteOrderMark(config).split('\n')
+  const kept: string[] = []
+  const rewritten: string[] = []
+  let table: string[] = []
+  let state = createTomlLineScanState()
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? ''
+    const structural = isTomlStructuralLine(state)
+    const header = structural ? getTomlTableHeader(line) : null
+    const key = structural && !header ? parseTomlKeyPath(line) : null
+    if (header) {
+      table = parseTomlTableHeaderPath(header)?.segments ?? []
+      if (emptiedTables.has(JSON.stringify(table))) {
+        continue
+      }
+    } else if (key && line[key.end] === '=') {
+      const path = [...table, ...key.segments]
+      if (holders.has(JSON.stringify(path))) {
+        // An inline table may span lines; the added newline completes a CRLF.
+        const start = index
+        while (
+          index < lines.length &&
+          !parseConfig(`${lines.slice(start, index + 1).join('\n')}\n`)
+        ) {
+          index += 1
+        }
+        const rest = path.reduce<unknown>(
+          (value, segment) => (isPlainRecord(value) ? value[segment] : undefined),
+          parsed
         )
-      ])
-    : config
+        if (isPlainRecord(rest) && Object.keys(rest).length > 0) {
+          rewritten.push(
+            stringifyToml(
+              path.reduceRight<unknown>((value, segment) => ({ [segment]: value }), rest)
+            )
+          )
+        }
+        continue
+      }
+    }
+    kept.push(line)
+    state = updateTomlLineScanState(state, line)
+  }
+  return [kept.join('\n'), ...rewritten].join('\n')
 }
 
 function systemAllowsApproval(
@@ -201,7 +254,7 @@ function readAssignedPaths(config: string): ReadonlySet<string> {
 }
 
 function approvalPathKey({ root, owner, tool }: ToolApproval, length: number): string {
-  return JSON.stringify([root, owner, 'tools', tool].slice(0, length))
+  return JSON.stringify([root, owner, 'tools', tool, 'approval_mode'].slice(0, length))
 }
 
 function formatTomlKey(key: string): string {

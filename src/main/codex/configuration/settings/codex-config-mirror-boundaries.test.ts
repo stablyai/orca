@@ -257,15 +257,33 @@ it('keeps an approval saved in the account, but not one ~/.codex withdrew or for
   expect(sync()).not.toContain('mcp_servers')
 })
 
-it('does not copy an account approval into an emptied ~/.codex', () => {
-  const { system, account, sync } = createSyncedAccount('[mcp_servers.notes]\ncommand = "notes"\n')
+it('restores an emptied ~/.codex without the tool approvals, but with every other tool setting', () => {
+  const config = `[mcp_servers.notes]
+command = "notes"
+tools.find.approval_mode = "approve"
+tools.edit = { approval_mode = "approve", output_token_limit = 9 }
+
+[apps.calendar.tools]
+list = { approval_mode = "approve" }
+delete = { enabled = false }
+`
+  const { system, account, sync } = createSyncedAccount(config.replaceAll('\n', '\r\n'))
   writeFileSync(account, readFileSync(account, 'utf8') + approval('own'))
   sync()
   writeFileSync(system, '')
   writeFileSync(account, `model_reasoning_effort = "high"\n${readFileSync(account, 'utf8')}`)
 
   expect(sync()).toContain(approval('own'))
-  const restored = readFileSync(system, 'utf8')
-  expect(restored).toContain('[mcp_servers.notes]')
-  expect(restored).not.toContain('approval_mode')
+  expect(readFileSync(system, 'utf8').replaceAll('\r\n', '\n'))
+    .toBe(`model_reasoning_effort = "high"
+
+[mcp_servers.notes]
+command = "notes"
+
+[apps.calendar.tools]
+delete = { enabled = false }
+
+[mcp_servers.notes.tools.edit]
+output_token_limit = 9
+`)
 })
