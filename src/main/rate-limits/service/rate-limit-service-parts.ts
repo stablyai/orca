@@ -22,6 +22,7 @@ import { FullUsageCycle } from './service-full-cycle-application'
 import { FullCyclePreparation } from './service-full-cycle-preparation'
 import { createInactiveClaudeCoord } from './service-inactive-claude-coordination'
 import { runMuseUsageCycle, type MuseUsageAccount } from './service-muse-usage-fetch'
+import { runRadiusUsageCycle } from './service-radius-usage-fetch'
 import { applyStalePolicy, withFetchingStatus } from './service-result-policy'
 import { SharedFetchQueue } from './shared-fetch-queue'
 import { CursorSignInRefresh } from './sibling-providers/cursor-sign-in-refresh'
@@ -140,7 +141,8 @@ export function createRateLimitServiceParts(host: {
       openCodeGo: (...args) => siblings.openCodeGo.runCycle(...args),
       zcode: (...args) => siblings.zcode.runCycle(...args),
       deepSeek: (...args) => siblings.deepSeek.runCycle(...args),
-      muse: (signal) => runMuseUsageCycle({ signal, gate, readings, backoff, muse })
+      muse: (signal) => runMuseUsageCycle({ signal, gate, readings, backoff, muse }),
+      radius: (signal) => runRadiusUsageCycle({ signal, gate, readings, backoff })
     },
     claudeScope: claude.queueScope,
     isWatched: () => polling.isWatched(),

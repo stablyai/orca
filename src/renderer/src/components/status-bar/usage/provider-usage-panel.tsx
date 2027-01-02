@@ -313,6 +313,15 @@ export function ProviderPanel({
         />
       ))}
 
+      {!compact && p.provider === 'radius' && p.usageMetadata?.radiusPlanOverflow === false ? (
+        <div className={faintClass}>
+          {t(
+            'auto.components.status.bar.provider.extra.usage.section.radiusOverflowOff',
+            'Pay-as-you-go overflow is off, so the budget is a hard stop'
+          )}
+        </div>
+      ) : null}
+
       {p.extraUsage ? (
         <ProviderExtraUsageSection
           balance={p.extraUsage}

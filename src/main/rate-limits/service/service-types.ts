@@ -162,6 +162,7 @@ export type InternalRateLimitState = {
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
   mistralVibe: ProviderRateLimits | null
+  radius: ProviderRateLimits | null
 }
 
 export function normalizePollingInterval(ms: number): number {

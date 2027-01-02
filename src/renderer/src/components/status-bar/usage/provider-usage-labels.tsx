@@ -95,6 +95,9 @@ export function ProviderIcon({
   if (provider === 'deepseek') {
     return <AgentIcon agent="dsh" size={size} />
   }
+  if (provider === 'radius') {
+    return <AgentIcon agent="pi" size={size} />
+  }
   const agent = AGENT_ICON_PROVIDERS.find((entry) => entry === provider)
   if (agent) {
     return <AgentIcon agent={agent} size={size} />

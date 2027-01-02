@@ -84,6 +84,9 @@ export function resolveProviderUsagePolicy(
     case 'minimax':
     case 'deepseek':
       return usageSurfaceShown ? 'enabled' : 'disabled'
+    case 'radius':
+      // Radius spends Pi's login; either Pi or a visible Radius reading asks for it.
+      return isTuiAgentEnabled('pi', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
     case 'zcode':
       if (isTuiAgentEnabled('zcode', disabled)) {
         return 'enabled'

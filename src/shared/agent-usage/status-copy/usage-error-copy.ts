@@ -117,6 +117,9 @@ export function getProviderUsageStatusLabel(
   if (p.usageMetadata?.failureKind === 'keychain-permission-needed') {
     return t('auto.components.status.bar.tooltip.cursor.permission.label', 'Not read yet')
   }
+  if (p.provider === 'radius' && p.usageMetadata?.failureKind === 'missing-credentials') {
+    return t('auto.components.status.bar.tooltip.radius.signIn.label', 'Sign in to Radius in Pi')
+  }
   if (p.provider === 'claude') {
     switch (p.usageMetadata?.failureKind) {
       // Why: only an older host, which still defers a refresh for a live session, reports this.
@@ -162,7 +165,8 @@ export function getProviderUsageStatusLabel(
     (p.provider === 'minimax' ||
       p.provider === 'deepseek' ||
       p.provider === 'mistral-vibe' ||
-      p.provider === 'opencode-go') &&
+      p.provider === 'opencode-go' ||
+      p.provider === 'radius') &&
     p.usageMetadata?.failureKind === 'stale-token'
   ) {
     return t('auto.components.status.bar.tooltip.minimax.expired.label', 'Sign-in expired')
@@ -317,6 +321,16 @@ export function getProviderUsageErrorMessage(
     return t(
       'auto.components.status.bar.tooltip.deepseek.expired.apiKey',
       'DeepSeek API key was rejected. Replace it in Settings.'
+    )
+  }
+  if (
+    p.provider === 'radius' &&
+    (p.usageMetadata?.failureKind === 'missing-credentials' ||
+      p.usageMetadata?.failureKind === 'stale-token')
+  ) {
+    return t(
+      'auto.components.status.bar.tooltip.radius.signIn.message',
+      'Sign in to Radius in Pi with pi /login radius, then refresh usage. Orca reads Pi’s saved login and never refreshes it.'
     )
   }
   if (p.provider === 'minimax' && p.usageMetadata?.failureKind === 'stale-token') {

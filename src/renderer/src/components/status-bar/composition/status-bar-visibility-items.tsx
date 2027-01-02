@@ -113,6 +113,12 @@ export function statusBarVisibilityItems(
       feature: 'usage-tracking'
     },
     {
+      id: 'radius',
+      icon: <AgentIcon agent="pi" size={14} />,
+      label: t('auto.components.status.bar.StatusBar.radiusUsageMenu', 'Radius Balance'),
+      feature: 'usage-tracking'
+    },
+    {
       id: 'ssh',
       icon: <Server className="size-3.5" />,
       label: t('auto.components.status.bar.StatusBar.24ac89df1a', 'Remote Hosts'),

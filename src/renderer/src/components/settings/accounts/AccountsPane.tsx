@@ -77,6 +77,7 @@ export function AccountsPane({
   const codexRateLimitTarget = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.codexTarget)
   const miniMaxRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.minimax)
   const deepSeekRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.deepseek)
+  const radiusRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.radius)
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const recordedOpenCodeSettingEditsRef = useRef<Set<'cookie' | 'workspaceId' | 'apiKey'>>(
     new Set()
@@ -438,6 +439,9 @@ export function AccountsPane({
       deepSeekRateLimits: isRemoteAccountScope
         ? (remoteRateLimits?.deepseek ?? null)
         : deepSeekRateLimits,
+      radiusRateLimits: isRemoteAccountScope
+        ? (remoteRateLimits?.radius ?? null)
+        : radiusRateLimits,
       recordFeatureInteraction
     })
   ]

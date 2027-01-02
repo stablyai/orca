@@ -89,7 +89,9 @@ export function ProviderExtraUsageSection({
     return (
       <div className="space-y-1">
         <div className={`font-medium ${textClass}`}>
-          {t('auto.components.status.bar.tooltip.7f7f208060', 'Monthly')}
+          {provider === 'radius'
+            ? t('auto.components.status.bar.tooltip.radiusMonthToDate', 'Month to date')
+            : t('auto.components.status.bar.tooltip.7f7f208060', 'Monthly')}
         </div>
         <div className={mutedClass}>{formatCompactExtraUsage(balance, t)}</div>
       </div>

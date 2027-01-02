@@ -18,7 +18,8 @@ export const STATUS_BAR_USAGE_PROVIDERS: ReadonlySet<string> = new Set<StatusBar
   'zcode',
   'muse',
   'deepseek',
-  'mistral-vibe'
+  'mistral-vibe',
+  'radius'
 ])
 
 /** User-defined footer usage text. Empty `template` means Orca's built-in rendering. */
