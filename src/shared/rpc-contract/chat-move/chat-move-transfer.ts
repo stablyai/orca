@@ -42,8 +42,17 @@ export const ChatMoveTransferParams = lazyZodSchema(() =>
         project: z.string().min(1),
         repoId: z.string()
       }),
-      /** The bot's home as one file, sent as a chat's is. */
-      z.strictObject({ action: z.literal('pack-bot'), botId: z.uuid() }),
+      /** The bot's home and records as one file, sent as a chat's is. */
+      z.strictObject({
+        action: z.literal('pack-bot'),
+        botId: z.uuid(),
+        /** Its chats that come along. */
+        sessionIds: z.array(z.string()),
+        moveId: z.string(),
+        copy: z.number().int().positive(),
+        /** The last copy the new computer has: then only what changed since is sent. */
+        since: z.number().int().positive().optional()
+      }),
       z.strictObject({
         action: z.literal('unpack-bot'),
         file: ChatMoveFile,

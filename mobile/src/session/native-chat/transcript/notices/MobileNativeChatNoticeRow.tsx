@@ -37,7 +37,7 @@ import {
   mobileNativeChatDividerStylesSheet
 } from '../MobileNativeChatDivider'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import type { MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
@@ -99,6 +99,7 @@ export function MobileNativeChatNoticeRow({
   const toolStyles = useThemedStyles(toolStylesSheet)
   const mobileNativeChatDividerStyles = useThemedStyles(mobileNativeChatDividerStylesSheet)
   const t = useMobileTranslation()
+  const agentLabel = useMobileTuiAgentLabels()
   const [expanded, setExpanded] = useState(false)
   const detailId = useId()
   const copy = nativeChatNoticeCopy(t)
@@ -358,9 +359,7 @@ export function MobileNativeChatNoticeRow({
         return (
           <MobileNativeChatSessionDivider
             kind={session}
-            agentName={
-              writer?.provider === 'legacy' ? mobileTuiAgentLabel(writer.agent) : names.agentName
-            }
+            agentName={writer?.provider === 'legacy' ? agentLabel(writer.agent) : names.agentName}
             sentence={lineText}
             timestamp={timestamp}
             fontScale={fontScale}

@@ -14,6 +14,7 @@ import {
   BOT_GITHUB_DIR_ENV,
   GITHUB_ADDRESSES_OVER_HTTPS,
   NEVER_PERSON_GIT_PARAMETERS,
+  neverAskingSshEnv,
   neverPersonSshEnv
 } from '#shared/bots/connectors/bot-github-stand-in-env'
 
@@ -42,7 +43,7 @@ async function putInPlace(path: string, contents: string, mode: number): Promise
 }
 
 /** What the session's environment gains, over `env`; the files are written first. `neverPerson`: its
- *  person's own way to GitHub, as their SSH key, is not for this bot; otherwise that goes on as it is. */
+ *  person's own way to GitHub, as their SSH key, is not for this bot; otherwise that goes on, without asking them anything. */
 export async function prepareBotGitHubStandIn(
   root: string,
   env: Env,
@@ -68,7 +69,7 @@ export async function prepareBotGitHubStandIn(
     PATH: [bin, ...path].join(delimiter),
     [BOT_GITHUB_DIR_ENV]: root,
     GIT_CONFIG_PARAMETERS: parameters,
-    ...(neverPerson ? neverPersonSshEnv(env) : {}),
+    ...(neverPerson ? neverPersonSshEnv(env) : neverAskingSshEnv(env)),
     ...(settingsFile ? { GIT_CONFIG_SYSTEM: settingsFile } : {})
   }
 }

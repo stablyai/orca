@@ -11,6 +11,7 @@ import {
 } from '#shared/browser/passwords/browser-passwords-types'
 import {
   recordEdit,
+  recordEditedDiscard,
   recordSubmission,
   reportOnDeparture,
   type LoginEdits
@@ -177,7 +178,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
       }
     },
     onEditedDiscarded(reason) {
-      edits.invalidated = reason === 'sticky' ? 'sticky' : (edits.invalidated ?? 'retry')
+      recordEditedDiscard(edits, reason)
     },
     flushTyped,
     onNavigate: () => {

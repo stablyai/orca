@@ -21,7 +21,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { packBotFolder, unpackBotFolder } from './bot-move-folder'
+import { packBotFolder, unpackBotFolder, type PackedHome } from './bot-move-folder'
 
 let root: string
 let home: string
@@ -46,28 +46,31 @@ const ID = '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01'
 
 const sumOf = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 const packedAt = () => join(root, 'packed')
-const pack = () => packBotFolder(home, packedAt())
+const pack = () => packBotFolder(home, packedAt(), { items: 'of Scout' })
+const records = () => join(root, 'records')
 
 async function move() {
-  const { leftOut, ...file } = await pack()
+  const { leftOut, packed: _, ...file } = await pack()
   const bytes = readFileSync(packedAt())
   expect(file).toEqual({
     byteLength: bytes.length,
     sha256: sumOf(bytes)
   })
-  const notHere = await unpackBotFolder(packedAt(), { id: ID, ...file }, there)
+  const notHere = await unpackBotFolder(packedAt(), { id: ID, ...file }, there, records())
   return { leftOut, notHere }
 }
 
 /** A package as another computer could have made it. */
 async function unpack(index: Record<string, unknown>, bytes = '') {
-  const text = Buffer.from(JSON.stringify({ folders: [], files: [], links: [], ...index }))
+  const text = Buffer.from(
+    JSON.stringify({ folders: [], files: [], links: [], records: null, ...index })
+  )
   const length = Buffer.alloc(4)
   length.writeUInt32LE(text.length)
   const all = Buffer.concat([Buffer.from(bytes), text, length])
   writeFileSync(packedAt(), all)
   const file = { id: ID, byteLength: all.length, sha256: sumOf(all) }
-  return unpackBotFolder(packedAt(), file, there)
+  return unpackBotFolder(packedAt(), file, there, records())
 }
 const fileOf = (path: string, size = 1) => ({ path, size, mtime: 0, mode: 0o644 })
 
@@ -85,6 +88,7 @@ describe("a bot's folder on its way to another computer", () => {
     utimesSync(join(home, 'memory', 'places.md'), 1_700_000_000, 1_700_000_000)
 
     expect(await move()).toEqual({ leftOut: [], notHere: [] })
+    expect(JSON.parse(readFileSync(records(), 'utf8'))).toEqual({ items: 'of Scout' })
     const all = (path: string) => readdirSync(path, { recursive: true }).map(String).sort()
     expect(all(there)).toEqual(all(home))
     expect(readFileSync(join(there, 'files', 'large.bin')).equals(large)).toBe(true)
@@ -281,5 +285,87 @@ describe("a bot's folder on its way to another computer", () => {
     }
     await expect(pack()).rejects.toMatchObject({ reason: 'size', path: 'big' })
     expect(existsSync(packedAt())).toBe(false)
+  })
+})
+
+// Sent as unchanged when it isn't, a file the bot wrote in between is lost.
+describe('a second copy of the folder', () => {
+  const kept = (path: string) => readFileSync(join(there, path), 'utf8')
+
+  /** The first copy is at `first`; the second packs what changed since and lands at `there`. */
+  async function twice(change: () => void, sure = true) {
+    const first = join(root, 'first')
+    const { leftOut: _, packed, ...file } = await pack()
+    await unpackBotFolder(packedAt(), { id: ID, ...file }, first, records())
+    // As if the files had rested for a while when they were listed.
+    const base: PackedHome = { ...packed, copy: 1, at: packed.at + (sure ? 60_000 : 0) }
+    change()
+    rmSync(packedAt())
+    rmSync(records())
+    const second = await packBotFolder(home, packedAt(), { items: 'newer' }, base)
+    const again = { id: ID, byteLength: second.byteLength, sha256: second.sha256 }
+    const land = (copy = 1, room?: Parameters<typeof unpackBotFolder>[5]) =>
+      unpackBotFolder(packedAt(), again, there, records(), { copy, home: first }, room)
+    return { first, land, sent: second.byteLength }
+  }
+
+  it('sends what changed, also where size and date are the same, and keeps the rest', async () => {
+    const large = Buffer.alloc(2_500_000, 7)
+    write('files/large.bin', large)
+    chmodSync(write('files/run.sh', 'echo'), 0o755)
+    write('memory/gone.md', 'forget me')
+    const same = write('memory/same.md', 'tea ')
+    utimesSync(same, 1_700_000_000, 1_700_000_000)
+    utimesSync(join(home, 'files', 'large.bin'), 1_600_000_000, 1_600_000_000)
+    const { land, sent } = await twice(() => {
+      writeFileSync(same, 'milk')
+      utimesSync(same, 1_700_000_000, 1_700_000_000)
+      rmSync(join(home, 'memory', 'gone.md'))
+      write('memory/new.md', 'new')
+      renameSync(write('swap', '# Nemory'), join(home, 'MEMORY.md'))
+    })
+    expect(sent).toBeLessThan(5_000)
+    const noRoom = async ([need]: { path: string; bytes: number }[]) => {
+      expect(need!.bytes).toBeGreaterThan(large.length)
+      throw new Error('disk')
+    }
+    await expect(land(1, noRoom)).rejects.toThrow('disk')
+    expect(existsSync(there)).toBe(false)
+    expect(await land()).toEqual([])
+    expect(readFileSync(join(there, 'files', 'large.bin')).equals(large)).toBe(true)
+    expect(lstatSync(join(there, 'files', 'large.bin')).mtimeMs).toBe(1_600_000_000_000)
+    expect(lstatSync(join(there, 'files', 'run.sh')).mode & 0o777).toBe(0o755)
+    expect(['memory/same.md', 'memory/new.md', 'MEMORY.md', 'SOUL.md'].map(kept)).toEqual([
+      'milk',
+      'new',
+      '# Nemory',
+      'I am Scout'
+    ])
+    expect(existsSync(join(there, 'memory', 'gone.md'))).toBe(false)
+    expect(JSON.parse(readFileSync(records(), 'utf8'))).toEqual({ items: 'newer' })
+  })
+
+  it('sends a file again that was written just before it was listed', async () => {
+    const large = Buffer.alloc(100_000, 7)
+    write('large.bin', large)
+    const { sent } = await twice(() => {}, false)
+    expect(sent).toBeGreaterThan(large.length)
+  })
+
+  it('asks for a whole copy where the earlier one is another or was changed', async () => {
+    const { first, land } = await twice(() => {})
+    await expect(land(2)).rejects.toThrow('changed')
+    writeFileSync(join(first, 'SOUL.md'), 'I am Robin')
+    await expect(land()).rejects.toThrow('changed')
+  })
+
+  it('takes no other file for one that is the same but for its bytes', async () => {
+    const at = (path: string) => utimesSync(path, 1_700_000_000, 1_700_000_000)
+    at(write('files/a', 'four'))
+    const { first, land } = await twice(() => {})
+    // As where two names are one: the other file's words, of the same length and date.
+    writeFileSync(join(first, 'files', 'a'), 'FOUR')
+    at(join(first, 'files', 'a'))
+    await expect(land()).rejects.toMatchObject({ reason: 'changed', path: 'files/a' })
   })
 })
