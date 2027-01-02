@@ -271,11 +271,15 @@ test('a slow open says so once, fills the pane and lands in one step', async ({ 
   const frames = await playHistory(page, 'slowOpen', { reducedMotion: 'no-preference' })
   // #93959: nothing said the newest messages were still loading.
   expect.soft(changes(frames.map(({ latest }) => latest))).toEqual([false, true, false])
+  const waiting = frames.filter(({ phase }) => phase !== 'landed')
+  expect.soft(changes(waiting.map(({ latest }) => latest))).toEqual([false, true])
   // #97901: a second loading text flashed above it.
   expect(frames.filter(({ latest, older }) => latest && older)).toEqual([])
   // #97901: the cached page stayed mostly blank. Once filled, only the end room and live line are bare.
   const blank = frames.filter(
-    ({ phase, barePx }, at) => barePx > 90 && (phase !== 'cached' || at === frames.length - 1)
+    ({ phase, rows, barePx }, at) =>
+      barePx > 90 &&
+      (phase !== 'cached' || Object.keys(rows).length === 0 || at === frames.length - 1)
   )
   expect(blank).toEqual([])
   // #93959: the landed message glided in from below the end.
