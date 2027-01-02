@@ -89,6 +89,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'groups', 'bot-group-limit-line.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-comment-wait.ts'),
       path.join('src', 'shared', 'connectors', 'connector-message-asker-view.ts'),
+      path.join('src', 'shared', 'connectors', 'connector-turn-activity-line.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-status-name.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-edit-lines.ts'),
       BOT_WISH_COPY,
