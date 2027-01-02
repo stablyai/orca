@@ -88,20 +88,9 @@ export function NewThreadButton({ busy, launch }: Pick<Props, 'busy' | 'launch'>
   )
 }
 
-let cachedSearch = ''
-let cachedSearchWords: ReturnType<typeof toSearchWords> = []
-
-function getSearchWords(search: string) {
-  if (search !== cachedSearch) {
-    cachedSearch = search
-    cachedSearchWords = toSearchWords(search)
-  }
-  return cachedSearchWords
-}
-
 /** Matches words, not scattered letters; the row's name is its first keyword. */
 export function matchDestination(_id: string, search: string, keywords: string[] = []) {
-  const [name = '', ...context] = keywords
+  const [name = ''] = keywords
   const query = foldSearchText(search.trim().normalize())
   const normalized = foldSearchText(name.normalize())
   if (normalized === query) {
@@ -116,18 +105,9 @@ export function matchDestination(_id: string, search: string, keywords: string[]
   if (normalized.includes(query)) {
     return 0.8
   }
-  if (context.some((field) => foldSearchText(field.normalize()).includes(query))) {
+  const fields = foldSearchText(keywords.join('\n'))
+  if (toSearchWords(search).every((word) => includesComposedSearchText(fields, word))) {
     return 0.6
-  }
-  const searchWords = getSearchWords(search)
-  if (searchWords.length > 1) {
-    if (searchWords.every((word) => includesComposedSearchText(normalized, word))) {
-      return 0.7
-    }
-    const allFields = foldSearchText([name, ...context].filter(Boolean).join('\n'))
-    if (searchWords.every((word) => includesComposedSearchText(allFields, word))) {
-      return 0.6
-    }
   }
   const rawScore = composedCommandFilter(name, query)
   // Raw scoring keeps baseline cmdk ranking when folding changes nothing beyond lowercase.
