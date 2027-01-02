@@ -37,6 +37,13 @@ it('sorts scientific notation with a Unicode minus in the coefficient or exponen
   ])
 })
 
+it('sorts Swedish scientific readings with a multiplication sign and power of ten', () => {
+  const rows = [['reading'], ['−2,5×10^−4'], ['1×10^−5'], ['−5×10^−3'], ['2×10^−3']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' }, 'sv-SE', ';')).toEqual([
+    3, 1, 2, 4
+  ])
+})
+
 it('sorts Swiss franc amounts with straight and curly thousands separators by value', () => {
   const rows = [['price'], ["CHF\u00a01'250.500"], ['CHF 99.000'], ['CHF 5.250'], ['CHF 1’000.250']]
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([3, 2, 4, 1])

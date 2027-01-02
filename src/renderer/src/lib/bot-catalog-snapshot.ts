@@ -16,7 +16,7 @@ import {
   type BotWorkIntro,
   type BotWorkTopic
 } from '#shared/bots/settings/bot-work-intro'
-import type { BotWorkChoicesEdit } from '#shared/bots/settings/bot-work-choices'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
 import {
   botHostEntryFacts,
@@ -218,16 +218,23 @@ function withBotFields(
 
 let workSaves: ReadonlySet<string> = new Set()
 
-export const botWorkSaveKey = (bot: BotRef, topic: BotWorkTopic): string =>
+export const botWorkSaveKey = (bot: BotRef, topic: BotWorkTopic | 'project'): string =>
   `${botHostKey(bot.hostId, bot.id)} ${topic}`
 
 /** The work choices whose shown answer isn't saved yet, by `botWorkSaveKey`; a new set per change. */
 export const readBotWorkSaves = (): ReadonlySet<string> => workSaves
 
-export function markBotWorkSaves(bot: BotRef, updates: BotWorkChoicesEdit, saving: boolean): void {
+export function markBotWorkSaves(
+  bot: BotRef,
+  updates: BotUpdateParams['updates'],
+  saving: boolean
+): void {
   const keys = BOT_WORK_TOPICS.filter((topic) => updates[topic] !== undefined).map((topic) =>
     botWorkSaveKey(bot, topic)
   )
+  if (updates.projectId !== undefined || updates.projectSecretGrants !== undefined) {
+    keys.push(botWorkSaveKey(bot, 'project'))
+  }
   if (keys.length > 0) {
     const others = [...workSaves].filter((key) => !keys.includes(key))
     workSaves = new Set(saving ? [...others, ...keys] : others)

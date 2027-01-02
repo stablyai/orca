@@ -38,6 +38,7 @@ type HostBot = Bot &
     | 'githubEvents2'
     | 'githubWorkflows'
     | 'githubCiFinished'
+    | 'githubReleases'
     | 'teamsEvents'
   > & {
     threadReplies: boolean | undefined
@@ -60,6 +61,7 @@ export async function findBot(
     githubEvents2: result.githubEvents2 === true,
     githubWorkflows: result.githubWorkflows === true,
     githubCiFinished: result.githubCiFinished === true,
+    githubReleases: result.githubReleases === true,
     teamsEvents: result.teamsEvents === true,
     cloudSignedOut: orcaCloudNeedsSignIn(result.connectorStatus),
     ...(result.signInServer !== undefined ? { signInServer: result.signInServer } : {})

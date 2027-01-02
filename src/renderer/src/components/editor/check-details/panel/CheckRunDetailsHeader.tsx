@@ -71,7 +71,7 @@ export function CheckRunDetailsHeader({
 
   return (
     <div className="border-b border-border px-5 py-4">
-      <div className="flex min-w-0 items-start gap-3">
+      <div className="flex min-w-0 items-center gap-3">
         <h1 className="min-w-0 flex-1 truncate text-base font-medium text-foreground">
           {check.name}
         </h1>
@@ -160,7 +160,7 @@ export function CheckRunDetailsHeader({
           )}
         </div>
       </div>
-      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span>
           {t('auto.components.editor.CheckRunDetailsPanel.a54ae21c6f', 'Status:')}{' '}
           {getCheckStatusLabel(statusCheck, t)}

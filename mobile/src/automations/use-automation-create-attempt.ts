@@ -64,6 +64,8 @@ type SubmittedAutomationCreate = {
   priorDrafts: AutomationDraft[]
   /** Earlier sent history was trimmed to fit device storage. */
   historyTrimmed?: boolean
+  /** Fields that differed from `untouched` in trimmed sent forms. */
+  trimmedFields?: string[]
   replyId?: string
 }
 
@@ -115,7 +117,8 @@ function resolvePendingCreate(
       ? submitted.priorDrafts
       : [...(sent?.firstForm ? [sent.firstForm] : []), ...(sent?.priorForms ?? [])],
     edits,
-    trimmed: Boolean(submitted?.historyTrimmed || sent?.trimmed)
+    trimmed: Boolean(submitted?.historyTrimmed || sent?.trimmed),
+    trimmedFields: submitted?.trimmedFields ?? sent?.trimmedFields
   })
   return {
     submitted,
@@ -204,6 +207,9 @@ function buildSubmittedCreate(options: {
   existingKey: string | undefined
 }): SubmittedAutomationCreate {
   const { refused, kept, prepared, draft, targets, capabilities, existingKey } = options
+  const trimmedFields = [
+    ...new Set([...(refused?.trimmedFields ?? []), ...(kept?.trimmedFields ?? [])])
+  ].sort()
   return {
     params: automationCreateParams(
       prepared,
@@ -218,7 +224,8 @@ function buildSubmittedCreate(options: {
     resumed: refused?.resumed ?? kept !== undefined,
     firstDraft: refused?.firstDraft ?? kept?.firstForm ?? kept?.form ?? { ...draft },
     priorDrafts: priorDraftsForRetry(refused, kept, draft),
-    historyTrimmed: Boolean(refused?.historyTrimmed || kept?.trimmed)
+    historyTrimmed: Boolean(refused?.historyTrimmed || kept?.trimmed),
+    ...(trimmedFields.length > 0 ? { trimmedFields } : {})
   }
 }
 
@@ -280,6 +287,7 @@ async function submitAutomationCreate(
       firstForm: submitted.firstDraft,
       priorForms: submitted.priorDrafts,
       ...(submitted.historyTrimmed ? { trimmed: true } : {}),
+      ...(submitted.trimmedFields ? { trimmedFields: submitted.trimmedFields } : {}),
       untouched: { ...untouched }
     })
     if (!stillUnsent()) {
