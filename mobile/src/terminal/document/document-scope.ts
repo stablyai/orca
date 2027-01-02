@@ -120,6 +120,12 @@ type TerminalDocumentState = {
   longPressOrigin: TerminalDocumentTouchOrigin | null
   interactionActive: boolean
   tapCandidate: TerminalDocumentTapCandidate | null
+  pendingTap: {
+    x: number
+    y: number
+    timer: ReturnType<typeof setTimeout>
+    fire: (() => void) | undefined
+  } | null
   bottomRowBackdrop: string
   container: HTMLElement | null
   surface: HTMLElement | null
@@ -165,7 +171,11 @@ export type TerminalDocumentSelection = {
 
 type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
 
-type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & { t: number }
+type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & {
+  t: number
+  firstTap?: { x: number; y: number; fire: (() => void) | undefined }
+  dismissOnly?: boolean
+}
 
 export type TerminalDocumentModes = {
   bracketedPasteMode: boolean
@@ -254,6 +264,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     longPressOrigin: null,
     interactionActive: true,
     tapCandidate: null,
+    pendingTap: null,
     wheelAccumDeltaY: 0,
     bottomRowBackdrop: '',
     container: null,
@@ -284,7 +295,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
       mode: 'idle',
       touchId: null,
       touchIds: null,
-      longPressFingerInsideOverlay: false
+      handleGrab: null
     },
     scheduledFrames: [],
     framesStopped: false,

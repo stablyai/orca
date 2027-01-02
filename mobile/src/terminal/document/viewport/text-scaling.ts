@@ -1,5 +1,5 @@
 import { getCellHeight, getCellWidth } from './cell-metrics'
-import { elementInRoot } from '../document-host-seams'
+import { elementInRoot, isIOSWebView } from '../document-host-seams'
 import { terminalFontPxForScale } from '../../preferences/terminal-text-scales'
 import type { TerminalDocumentScope } from '../document-scope'
 import { scheduleDocumentFrame } from '../document-frame-registry'
@@ -21,12 +21,6 @@ import {
 
 // Pinch zoom is transient CSS; release commits a real font preset so the grid reflows and native resizes the PTY.
 
-function isIOSWebView() {
-  if (/iP(ad|hone|od)/.test(navigator.userAgent)) {
-    return true
-  }
-  return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1
-}
 // Wait one frame after changing fontSize for cell metrics, then fit the new grid before native PTY reflow.
 export function applyTextScale(scope: TerminalDocumentScope, scale: number) {
   scope.currentTextScale = scale

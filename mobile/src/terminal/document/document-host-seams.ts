@@ -104,6 +104,16 @@ export function createEngineUnicode11Addon() {
     : null
 }
 
+export function isIOSWebView() {
+  if (typeof navigator === 'undefined') {
+    return false
+  }
+  if (/iP(ad|hone|od)/.test(navigator.userAgent)) {
+    return true
+  }
+  return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1
+}
+
 // Android WebView's WebGL2 atlas clips glyph rows and inflates RSS; keep iOS WKWebView and desktop on WebGL.
 export function shouldSkipWebglRenderer() {
   if (typeof window !== 'undefined' && typeof window.__orcaTerminalWebgl === 'boolean') {

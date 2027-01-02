@@ -1,7 +1,7 @@
 import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { resetSmoothScrollOffset } from '../viewport/normal-buffer-smooth-scroll'
 import { stopSurfaceTouchGestures } from '../surface-input/surface-touch-gesture-stop'
-import { clearLongPress } from '../surface-input/tap-dispatch'
+import { resetTapDispatch } from '../surface-input/tap-dispatch'
 import { emitKeyboardAvoidanceMetrics } from '../viewport/keyboard-avoidance-metrics'
 import { MOBILE_TERMINAL_CARET_OPTIONS } from '../../terminal-webview-html/theme'
 import { ESC } from '../surface-input/escape-introducers'
@@ -114,8 +114,7 @@ export function init(
   // Replay replaces the scroll target; retire momentum and pending drags belonging to the old one.
   stopSurfaceTouchGestures(scope)
   resetSmoothScrollOffset(scope)
-  clearLongPress(scope)
-  scope.tapCandidate = null
+  resetTapDispatch(scope)
   if (typeof nextFontScale === 'number' && nextFontScale > 0) {
     scope.currentTextScale = nextFontScale
   }

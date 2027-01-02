@@ -25,12 +25,17 @@ export function cancelSelect(scope: TerminalDocumentScope) {
   notify(scope, { type: 'set-select-mode', enabled: false })
 }
 
-export function enterSelect(scope: TerminalDocumentScope, col: number, absRow: number) {
+export function enterSelect(
+  scope: TerminalDocumentScope,
+  col: number,
+  absRow: number,
+  gesture: 'long-press' | 'double-tap' = 'long-press'
+) {
   resetDocumentPredictiveEcho(scope)
   stopSurfaceTouchGestures(scope)
   resetSmoothScrollOffset(scope)
   scope.selMode = 'select'
-  seedWordSelection(scope, col, absRow)
+  seedWordSelection(scope, col, absRow, gesture)
   scope.selectionOverlay!.classList.add('active')
   notify(scope, { type: 'set-select-mode', enabled: true })
   notify(scope, { type: 'haptic', kind: 'selection' })
