@@ -13,6 +13,7 @@ import {
   type NativeChatTurnStatus
 } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import { isAgentSessionReplyBoundary } from '#shared/agent-session/journal/agent-session-reply-boundary'
+import { urlApprovalProgress } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { nativeChatTurnBarRows } from '#shared/native-chat/transcript/turns/native-chat-turn-grouping'
 import {
@@ -148,6 +149,14 @@ export type NativeChatMessageSlot = {
 } & BotChatSlotFields
 
 const NO_SUBAGENT_HEADS: readonly NativeChatSubagentHead[] = []
+
+function keepsReceiptWhenFolded(receipt: NativeChatResolvedPrompt | undefined): boolean {
+  return (
+    receipt?.kind !== 'approval' ||
+    receipt.resolution.state === 'pending' ||
+    urlApprovalProgress(receipt)?.finished === false
+  )
+}
 
 export function buildNativeChatTranscriptSlots(
   input: NativeChatTranscriptSlotsInput,
@@ -293,7 +302,6 @@ export function buildNativeChatTranscript(
     if (isAgentSessionReplyBoundary(message)) {
       markNativeChatReplyBlockEnd(slots.at(-1), turnKey)
     }
-    const receipt = receipts.get(message.id)
     const bar = turnKey === undefined || turnKey === introTurn ? undefined : bars.get(turnKey)
     // A turn's bar draws at its first row, so a message folded into it (a steer) carries none.
     const status =
@@ -307,6 +315,11 @@ export function buildNativeChatTranscript(
     const openedPullRequests = endsTurn ? openedPullRequestsByTurn?.get(turnKey) : undefined
     // An undrawn answer draws only its bar, as a folded row does.
     const folded = undrawn.rows.has(index) || (!input.unfoldBotUpdates && foldedRows.has(index))
+    const rowReceipt = receipts.get(message.id)
+    const receipt =
+      input.foldResolvedApprovals && folded && !keepsReceiptWhenFolded(rowReceipt)
+        ? undefined
+        : rowReceipt
     // Exclude nondrawing folded rows so virtualized estimates cannot leave empty gaps.
     const drawsRow =
       receipt !== undefined ||
