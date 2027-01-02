@@ -1,3 +1,7 @@
+import { BrowserClientAutomationMethod } from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import type { HostedAutomation } from './backend-browser-commands'
+import { hostedAutomationId } from '../runtime/browser/client-pages/hosted-automation-id'
+import { HOSTED_BROWSER } from '#shared/backend/backend-hosted-browser'
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
 import {
@@ -22,6 +26,7 @@ import {
   type BackendDocumentBinding
 } from '#shared/backend/backend-service-contract'
 import {
+  BACKEND_BROWSER_VIEWER,
   BACKEND_BROWSER_HOST,
   BACKEND_BROWSER_ROWS,
   BACKEND_RUNTIME_CALL_METHOD,
@@ -50,6 +55,7 @@ import type { BackendDocumentSenderLifecycle } from './backend-document-sender-l
 import { readBackendJiraImage } from './backend-jira-bridge'
 import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
+import { receiveBrowserViewerMessage } from './backend-browser-screencast'
 import { answerBrowserHostQuestion } from './backend-browser-host'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import type { BackendTelemetryHost } from './backend-telemetry-host'
@@ -66,7 +72,8 @@ export function createBackendRuntimeControl(args: {
   documentLifecycle: BackendDocumentSenderLifecycle
   dispatcher: RpcDispatcher
   upkeep: { start: () => void }
-  updateBrowserRows: (params: unknown) => null
+  hostedBrowser: { invoke: (params: unknown, signal: AbortSignal) => Promise<unknown> }
+  updateBrowserRows: (params: unknown) => Promise<null>
   browserHost?: RuntimeBrowserCommandHost
   backendTelemetry?: BackendTelemetryHost
 }): {
@@ -95,6 +102,27 @@ export function createBackendRuntimeControl(args: {
 
   return {
     async invokeControl(method, params, signal, binding, ports) {
+      if (method === HOSTED_BROWSER) {
+        if (params && typeof params === 'object' && 'op' in params && params.op === 'automation') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the desktop control port submits the caller and page selected by the automation runtime.
+          const { id, method, args, caller } = params as HostedAutomation
+          return hostedAutomationId.run(id, () =>
+            dispatcher.dispatch(
+              {
+                id,
+                method: BrowserClientAutomationMethod.parse(method),
+                params: args,
+                authToken: 'local-browser-client-automation'
+              },
+              { signal, caller }
+            )
+          )
+        }
+        return args.hostedBrowser.invoke(params, signal)
+      }
+      if (method === BACKEND_BROWSER_VIEWER) {
+        return receiveBrowserViewerMessage(params)
+      }
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)
       }

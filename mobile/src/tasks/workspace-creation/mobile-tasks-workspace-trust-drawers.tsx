@@ -267,6 +267,7 @@ export function renderMobileTasksOrcaYamlTrustDrawer(model: WorkspaceCreationShe
         (orcaYamlTrustPrompt.approving === true ||
           (!orcaYamlTrustPrompt.created && creatingKey === orcaYamlTrustPrompt.request.item.key))
       }
+      holdWhileBusy
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
       onRunOnce={() => approve(false)}
       onAlwaysTrust={() => approve(true)}

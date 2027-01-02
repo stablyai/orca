@@ -7,10 +7,13 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { selectProactiveSurfaceBusy } from '@/store/onboarding/onboarding-settled-gate'
+import { cornerCardTurnFree } from '@/lib/notifications/corner-card-turns'
 
 // Leave a quiet window after completion so prompts cannot interrupt follow-up typing or status churn.
 const QUIET_WINDOW_MS = 1200
 const CHECK_DELAY_MS = 1200
+/** How often an earned ask looks for a free corner; sending it sooner would spend it in line. */
+const TURN_RECHECK_MS = 60_000
 const NON_TYPING_MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift'])
 
 type AgentValueMomentPreparation = Awaited<ReturnType<typeof window.api.starNag.agentValueMoment>>
@@ -55,7 +58,11 @@ function isSurfaceOrAgentBusy(): boolean {
 
 // Busy agents, typing, or a tour/modal on screen mean retry later rather than spend the one-time ask.
 function isQuietMoment(lastActivityAt: number): boolean {
-  return !isSurfaceOrAgentBusy() && Date.now() - lastActivityAt >= QUIET_WINDOW_MS
+  return (
+    !isSurfaceOrAgentBusy() &&
+    cornerCardTurnFree('star-nag') &&
+    Date.now() - lastActivityAt >= QUIET_WINDOW_MS
+  )
 }
 
 function isTypingKeyEvent(event: KeyboardEvent): boolean {
@@ -139,6 +146,14 @@ function scheduleValueMomentCheck(state: ValueMomentObserverState): void {
   }
   if (state.timer) {
     clearTimeout(state.timer)
+  }
+  // Runs are still recorded meanwhile; only the prepared ask waits.
+  if (state.preparation && !cornerCardTurnFree('star-nag')) {
+    state.timer = setTimeout(() => {
+      state.timer = null
+      scheduleValueMomentCheck(state)
+    }, TURN_RECHECK_MS)
+    return
   }
   const quietRemaining = Math.max(0, QUIET_WINDOW_MS - (Date.now() - state.lastActivityAt))
   state.timer = setTimeout(

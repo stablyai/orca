@@ -1,3 +1,12 @@
+import { BrowserClientHostPlacementPreparationRequest } from '#shared/browser/client-hosting/browser-client-host-placement'
+import { toBrowserClientHostPrepareIpcError } from '#shared/browser/client-hosting/browser-client-host-prepare-error-code'
+import { isTeammateViewSelector } from '../bots/team-share/teammate-view-caller'
+import { prepareTeammateViewBrowserPlacement } from '../runtime/environments/teammate-view/teammate-view-browser-host'
+import {
+  prepareRuntimeEnvironmentBrowserPlacement,
+  type PlacementHost
+} from '../runtime/environments/browser-hosting/prepare-browser-placement'
+import { registerBackendWslHosts } from './backend-wsl-ipc-registration'
 import { BackendServerPreview } from './backend-server-preview'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { backendWindowKeys } from './backend-window-host'
@@ -18,13 +27,6 @@ import { setDesktopAppProcessCheck } from '../browser/network/tunnels/remote-bro
 import { hasLiveFullWindowOrFallback } from '../host/full-window-broadcast-port'
 import { quitTeardownStartGate } from '../host/quit-teardown-start-gate'
 import { retryConnectionsNow } from '../ipc/runtime-environments/connectivity/runtime-environment-retry'
-import { registerSshBrowseHandler } from '../ipc/ssh/ssh-browse'
-import {
-  installSshBridgeBeforeReady,
-  registerSshTerminalHandlers
-} from '../ipc/ssh/ssh-connect-flow'
-import { submitCredential } from '../ipc/ssh/ssh-passphrase'
-import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { setNodeDistMirrorSettingReader } from '../node-runtime/node-dist-mirror-setting'
 import { stopOrcadAutomationScheduler } from '../orcad/host-runtime/orcad-automations'
 import { installDesktopServerLayouts } from '../startup/runtime-startup/desktop-server-layouts'
@@ -37,8 +39,11 @@ import { registerSavedServerCalls } from '../ipc/runtime-environments/connectivi
 import { resolveBackendSenderWindow } from './backend-core-ipc-host'
 import { RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL } from '#shared/remote-runtime/host-catalog/runtime-environment-catalog-channel'
 import { onSystemResume } from '../power/system-power-lifecycle'
-import { startSshApplication } from '../ssh/application/ssh-application'
-import { connectionManager } from '../ssh/application/ssh-application-context'
+import {
+  connectionManager,
+  registerSshShutdownHandler,
+  runRegisteredSshShutdown
+} from '../ssh/application/ssh-application-context'
 import { setSshDesktopHost } from '../ssh/application/ssh-desktop-host'
 import type { RegisterBackendIpcRowsOptions } from './backend-ipc-rows'
 import { sendBackendHostPush } from './backend-window-broadcast'
@@ -47,6 +52,7 @@ type BackendSshOptions = Pick<
   RegisterBackendIpcRowsOptions,
   'runtime' | 'store' | 'registerCleanup' | 'userDataPath' | 'coreIpcHost' | 'hostSend' | 'callHost'
 > & {
+  placementHost: PlacementHost
   pages: BackendDocumentSenderLifecycle
   onLaunchHoldsReady: () => void
   abortSignal: AbortSignal
@@ -130,10 +136,24 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       quitTeardownStartGate.start()
       stopOrcadAutomationScheduler()
       stopResume?.()
-      awaitAfterProfileSave(beginSshShutdown().then(() => {}))
+      awaitAfterProfileSave(runRegisteredSshShutdown().then(() => {}))
     },
     { once: true }
   )
+  const [
+    { registerSshBrowseHandler },
+    { installSshBridgeBeforeReady, registerSshTerminalHandlers },
+    { submitCredential },
+    { beginSshShutdown },
+    { startSshApplication }
+  ] = await Promise.all([
+    import('../ipc/ssh/ssh-browse'),
+    import('../ipc/ssh/ssh-connect-flow'),
+    import('../ipc/ssh/ssh-passphrase'),
+    import('../ipc/ssh/ssh-shutdown-drain'),
+    import('../ssh/application/ssh-application')
+  ])
+  registerSshShutdownHandler(beginSshShutdown)
   registrar.handle(
     'ssh:submitCredential',
     (_event, args: { requestId: string; value: string | null }) => submitCredential(args)
@@ -153,10 +173,30 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     process.parentPort ? (id) => options.pages.fullDelivery(id) : undefined
   )
   registrar.handle('runtimeEnvironments:retryConnectionsNow', retryConnectionsNow)
-  // #90610 replaces server placement with desktop hosting in the core.
-  registrar.handle('runtimeEnvironments:prepareBrowserClientHostPlacement', () => ({
-    kind: 'server'
-  }))
+  registrar.handle(
+    'runtimeEnvironments:prepareBrowserClientHostPlacement',
+    async (event, input: unknown) => {
+      try {
+        const args = {
+          ...BrowserClientHostPlacementPreparationRequest.parse(input),
+          enabled: store.getSettings().browserClientHostedRemoteEnabled !== false
+        }
+        return await (isTeammateViewSelector(args.selector)
+          ? prepareTeammateViewBrowserPlacement(
+              args,
+              resolveBackendSenderWindow(event.sender) !== null,
+              options.placementHost
+            )
+          : prepareRuntimeEnvironmentBrowserPlacement(
+              options.userDataPath,
+              args,
+              async () => options.placementHost
+            ))
+      } catch (error) {
+        throw toBrowserClientHostPrepareIpcError(error)
+      }
+    }
+  )
   setRemovedServerStorageRetirement((environmentId, retiring) => {
     void retiring
       .catch(() => {})
@@ -169,10 +209,16 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     store,
     {
       ipc: registrar,
-      isHostWindowDocument: (event) => resolveBackendSenderWindow(event.sender) !== null
+      isHostWindowDocument: (event) => resolveBackendSenderWindow(event.sender) !== null,
+      // Calls carry a sender window only for full app windows.
+      isFullTrustDocument: (event) => resolveBackendSenderWindow(event.sender) !== null,
+      // Companion windows are known only to Electron main, which has to check them before forwarding (#98034).
+      isAppWindowDocument: () => true
     },
     () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null
   )
+  const hostInitialization = started.then(() => abortSignal.throwIfAborted())
+  registerBackendWslHosts(options, hostInitialization)
   await Promise.all([
     started,
     startSavedRuntimeEnvironments(
@@ -180,7 +226,7 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       () => {
         void sendBackendHostPush(hostSend, null, RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL, [])
       },
-      started.then(() => abortSignal.throwIfAborted())
+      hostInitialization
     )
   ])
 }

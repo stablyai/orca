@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { isTelemetryEnabled, onTelemetryAvailable, track } from '../../../telemetry/client'
+import {
+  isTelemetryEnabled,
+  onTelemetryAvailable,
+  trackLegacyJournalRetirement
+} from '../../../telemetry/client'
 import { hasTelemetrySessionBudget, reserveBurstToken } from '../../../telemetry/burst-cap'
 import {
   legacyJournalRetirementSchema,
@@ -37,8 +41,13 @@ function acceptClaim(event: unknown, hostAppVersion: unknown, canCapture: () => 
     runtime: 'remote',
     ...(hostAppVersion !== undefined ? { host_app_version: hostAppVersion } : {})
   })
+  if (!parsed.success) {
+    return false
+  }
   try {
-    return parsed.success && track('legacy_journal_retirement', parsed.data)
+    const outcome = trackLegacyJournalRetirement(parsed.data)
+    // Deliberately skipped routine reports are still consumed so the remote host commits and never retries.
+    return outcome === 'tracked' || outcome === 'routine_skipped'
   } catch {
     return false
   }

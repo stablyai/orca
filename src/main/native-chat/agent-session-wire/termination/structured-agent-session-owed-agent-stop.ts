@@ -1,6 +1,6 @@
-import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { watchProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
 import {
+  keptRelayedRun,
   settleKeptAgentTurnIfEnded,
   stopKeptAgentTurn
 } from './structured-agent-session-kept-agent-stop'
@@ -22,16 +22,8 @@ const RETRY_MAX_MS = 5 * 60_000
 /** Closed chats whose agent may still run because its terminal host didn't answer the close. */
 const owedStops = new Map<string, OwedStop>()
 
-function keptRun({ deps }: OwedStopContext, sessionId: string) {
-  const record = deps.store.getRecord(sessionId)
-  const placement = record && agentSessionRunPlacement(record)
-  return placement?.kind === 'relayed'
-    ? {
-        instance: placement.daemon.instance,
-        id: `${placement.daemon.instance}:${placement.relayId}:${placement.fence}`
-      }
-    : null
-}
+const keptRun = ({ deps }: OwedStopContext, sessionId: string) =>
+  keptRelayedRun(deps.store.getRecord(sessionId))
 
 /** Remembers, until Orca quits, to end the closed chat's agent; true when it already was. */
 export function oweKeptAgentStop(
@@ -85,7 +77,18 @@ export function oweKeptAgentStop(
       }
       return
     }
-    await stopKeptAgentTurn(context, sessionId)
+    const stillShouldStop = (): boolean =>
+      owedStops.get(sessionId) === owed &&
+      keptRun(context, sessionId)?.id === run.id &&
+      context.deps.store.isSessionExplicitlyClosed(sessionId)
+    if (!(await stopKeptAgentTurn(context, sessionId, stillShouldStop))) {
+      if (!context.deps.store.isSessionExplicitlyClosed(sessionId)) {
+        owed.reopened = true
+      } else {
+        owed.cancel()
+      }
+      return
+    }
     owed.cancel()
     if (owed.byUser) {
       context.deps.onUserClosedProvider?.({

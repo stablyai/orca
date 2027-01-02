@@ -1,4 +1,13 @@
 const PROMPT_SUGGESTION_NO_PREDICTION = 'NO_PREDICTION'
+// Models punctuate, decorate or explain the sentinel, so match how the reply starts.
+const NO_PREDICTION_REPLY_RE = new RegExp(
+  `^[^\\p{L}\\p{N}]*${PROMPT_SUGGESTION_NO_PREDICTION}(?!_*[\\p{L}\\p{N}])`,
+  'iu'
+)
+
+export function isNoPredictionReply(reply: string): boolean {
+  return NO_PREDICTION_REPLY_RE.test(reply)
+}
 
 const MAX_SUGGESTION_CHARS = 220
 const MAX_SUGGESTION_WORDS = 28
@@ -151,7 +160,7 @@ export function sanitizeSidecarPromptSuggestion(
   const cleaned = unwrapDecorations(raw)
   if (
     !cleaned ||
-    cleaned.toUpperCase() === PROMPT_SUGGESTION_NO_PREDICTION ||
+    isNoPredictionReply(cleaned) ||
     /[\p{Cc}]/u.test(cleaned.replaceAll(/[\t\n\r]/g, '')) ||
     /^`{3,}/.test(cleaned) ||
     isJsonPayload(cleaned) ||

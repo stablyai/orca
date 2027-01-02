@@ -1,3 +1,8 @@
+import {
+  conversationAgentOf,
+  customAgentKeepsOwnClaudeLogin,
+  launchConfigNamedByStatus
+} from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -27,6 +32,8 @@ import type {
 } from '../../../../shared/agent-accounts/managed-account-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
+type ClaudeSwitchPolicy = NonNullable<ClaudeHostSelectionChange['runningSessions']>
+
 export type ClaudeRunningPaneMovesHost = {
   getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
   getAccounts(): ClaudeRateLimitAccountsState
@@ -48,6 +55,8 @@ export class ClaudeRunningPaneMoves {
   private askedMove: AskedClaudeMove | undefined
   /** Counts the switches that moved the host's account: a plan from before the latest opens no Ask. */
   private hostSwitches = 0
+  /** Whether the latest host switch chose Keep, so waiting and mid-restart panes stay put. */
+  private latestHostSwitchKeeps = false
 
   constructor(
     private readonly panes: RunningAgentPanes,
@@ -69,15 +78,19 @@ export class ClaudeRunningPaneMoves {
     }
     this.selectionEpoch += 1
     const move = answered?.change ?? change
+    // The switching client's choice wins: this host's own setting is one no paired desktop edits.
+    const policy: ClaudeSwitchPolicy =
+      move.runningSessions ?? this.host.getSettings()?.claudeAccountSwitchRunningSessions ?? 'ask'
     // A selection that moves nothing on the host (the same account again, a WSL lane) leaves the Ask open.
     if (answered || claudeHostAccountSwitch(change).movesHost) {
       this.askedMove = undefined
       this.hostSwitches += 1
+      this.latestHostSwitchKeeps = policy === 'keep'
     }
     const hostSwitch = this.hostSwitches
     // The switch is already saved: a failed plan must not fail its reply.
     const planned = this.plans
-      .then(() => this.planMove(move, hostSwitch, heldPtyIds, answered?.ptyIds))
+      .then(() => this.planMove(move, policy, hostSwitch, heldPtyIds, answered?.ptyIds))
       .catch((error: unknown) => {
         console.warn('[runtime] could not plan moving running Claude terminals', error)
         return undefined
@@ -98,6 +111,7 @@ export class ClaudeRunningPaneMoves {
 
   private async planMove(
     change: ClaudeHostSelectionChange,
+    policy: ClaudeSwitchPolicy,
     hostSwitch: number,
     heldPtyIds: ReadonlySet<string>,
     onlyPtyIds?: ReadonlySet<string>
@@ -110,8 +124,6 @@ export class ClaudeRunningPaneMoves {
   > {
     const settings = this.host.getSettings()
     const { fromAccountId, movesHost } = claudeHostAccountSwitch(change)
-    // The switching client's choice wins: this host's own setting is one no paired desktop edits.
-    const policy = change.runningSessions ?? settings?.claudeAccountSwitchRunningSessions ?? 'ask'
     if (!movesHost || policy === 'keep') {
       return undefined
     }
@@ -213,11 +225,20 @@ export class ClaudeRunningPaneMoves {
     }
     const row = this.panes
       .statusRowsOf(recorded)
-      .find((candidate) => candidate.agentType === 'claude')
+      .find((candidate) => conversationAgentOf(candidate.agentType, candidate.harness) === 'claude')
     if (row?.structuredHost) {
       return null
     }
     const record = this.panes.savedSessionOf(pty, recorded)
+    const launch = pty.launchConfig ?? record?.launchConfig
+    if (
+      customAgentKeepsOwnClaudeLogin(
+        launchConfigNamedByStatus(launch, row?.agentType, row?.harness),
+        row?.harness
+      )
+    ) {
+      return null
+    }
     const savedSession = record?.agent === 'claude' ? record.providerSession : undefined
     const rowSession = normalizeAgentProviderSession(row?.providerSession)
     // A launch-seeded row repeats the resumed session's old transcript; only a hook names the new folder.
@@ -266,6 +287,9 @@ export class ClaudeRunningPaneMoves {
     session: AgentProviderSessionMetadata,
     justRestarted: boolean
   ): Promise<boolean> {
+    if (this.latestHostSwitchKeeps) {
+      return false
+    }
     const pty = this.panes.ptys.get(ptyId)
     const pane = pty?.connected ? this.paneOf(pty) : null
     if (!pane || pane.session?.id !== session.id || this.panes.isAgentTeamsLead(ptyId)) {
@@ -309,12 +333,15 @@ export class ClaudeRunningPaneMoves {
           return moves && !heldForUnsentText
         },
         () => {
+          if (this.latestHostSwitchKeeps) {
+            return false
+          }
           heldForUnsentText = keepsUnsentText && this.restarts.composerHoldsUnsentText(restarting)
           return !heldForUnsentText
         }
       )
       if (!result.ok) {
-        if (heldForUnsentText) {
+        if (heldForUnsentText || result.reason === 'unsent_input') {
           this.host.tellWindowPaneHeld(restarting, pane.pty.worktreeId)
         }
         // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.

@@ -45,7 +45,7 @@ export async function assertNoUnshownChanges(
         : undefined
     )
   } catch (error) {
-    throw removalPreflightError(error, check.path, false)
+    throw removalPreflightError(error, check.path, { force: false, beforeArchiveHook: true })
   }
 }
 

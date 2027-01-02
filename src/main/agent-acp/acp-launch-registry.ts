@@ -250,6 +250,10 @@ export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {
   return ACP_LAUNCH_SPECS.find((spec) => spec.agent === agent) ?? customAcpLaunchSpecFor(agent)
 }
 
+/** Whether its chats' commands all run in one process, with one environment. */
+export const sharesToolProcess = (agent: string): boolean =>
+  acpLaunchSpecFor(agent)?.sharedToolProcess !== undefined
+
 /** True when the CLI meets the agent's launch floor and failed only Auto's higher version gate. */
 export function acpAutoVersionFallbackAllowed(
   agent: string,

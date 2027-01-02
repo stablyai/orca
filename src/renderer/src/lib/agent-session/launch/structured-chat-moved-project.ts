@@ -130,13 +130,12 @@ export function movedProjectChatAction(
   { workspaceKey, hostId }: MovedProjectChat,
   { agent, sessionId }: { agent: string; sessionId: string },
   t: Translate = translate
-): { label: string; primary: true; onClick: () => void } | undefined {
+): { label: string; onClick: () => void } | undefined {
   if (!workspaceKey || !hostId || !isTuiAgent(agent)) {
     return undefined
   }
   return {
     label: t('components.native-chat.movedProjectChat.open', 'New chat there'),
-    primary: true,
     onClick: () => void openMovedProjectChat({ workspaceKey, hostId, agent, sessionId })
   }
 }

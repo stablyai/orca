@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { MotionView } from '../../components/motion/css-transition'
 import { ChevronRight, X } from 'lucide-react-native'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
@@ -71,20 +72,23 @@ export function SidebarRow({
         >
           {children}
           {onClose ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={closeLabel}
-              style={({ pressed: closePressed }) => [
-                sidebarRowStyles.close,
-                closePressed && sidebarRowStyles.closePressed
-              ]}
-              onPress={(event) => {
-                event.stopPropagation()
-                onClose()
-              }}
-            >
-              {closeIcon}
-            </Pressable>
+            // Another row's comes under the finger when a tab closes on the computer.
+            <ReadFirst>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={closeLabel}
+                style={({ pressed: closePressed }) => [
+                  sidebarRowStyles.close,
+                  closePressed && sidebarRowStyles.closePressed
+                ]}
+                onPress={(event) => {
+                  event.stopPropagation()
+                  onClose()
+                }}
+              >
+                {closeIcon}
+              </Pressable>
+            </ReadFirst>
           ) : opensPage ? (
             <View style={sidebarRowStyles.close}>
               <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />

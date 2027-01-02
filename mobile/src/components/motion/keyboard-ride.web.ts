@@ -76,6 +76,8 @@ function createKeyboardRide(
   let aimed = 0
   let way = 0
   let watching: number | null = null
+  /** How far the list is drawn past its own edge, for what comes up from under it. */
+  let past = 0
 
   const announce = () => scroller.dispatchEvent(new Event(KEYBOARD_RIDE_LAID, { bubbles: true }))
   const writePadding = () => {
@@ -94,6 +96,12 @@ function createKeyboardRide(
     }
     announce()
   }
+  const drawPast = (px: number) => {
+    if (px !== past) {
+      past = px
+      scroller.style.marginBottom = px > 0 ? `${-px}px` : ''
+    }
+  }
   const stop = () => {
     motions.forEach((motion) => motion.cancel())
     motions = []
@@ -104,6 +112,7 @@ function createKeyboardRide(
       watching = null
     }
     body.style.overflow = scroller.style.top = ''
+    drawPast(0)
   }
   const settle = () => {
     stop()
@@ -154,6 +163,7 @@ function createKeyboardRide(
     const now = laidTop()
     const { scrollTop } = scroller
     const { paddingBottom: padding } = column.style
+    const wasPast = past
     const tryOut = (bottom: string, scrollTo: number) => {
       column.style.paddingBottom = bottom
       if (!isFollowing) {
@@ -161,9 +171,14 @@ function createKeyboardRide(
       }
       scroller.dispatchEvent(new Event(KEYBOARD_RIDE_FIT, { bubbles: true }))
     }
+    drawPast(0)
     tryOut(paddingBottom(target.pad, target.floor, target.below), scrollTop + target.pad - laid)
     const end = laidTop()
     tryOut(padding, scrollTop)
+    drawPast(wasPast)
+    if (scroller.scrollTop !== scrollTop) {
+      scroller.scrollTop = scrollTop
+    }
     return end - now
   }
   /** The box can grow on the way, as it does when tapped, and use up room the ride had counted on. */
@@ -229,6 +244,8 @@ function createKeyboardRide(
       // A chat under glass runs on past its box, where this clip would cut it at the composer.
       const inside = scroller !== body && scroller.offsetHeight <= body.offsetHeight
       body.style.overflow = inside ? 'hidden' : ''
+      // Only a list goes further than the keys, for a field that opened out of sight.
+      drawPast(Math.max(0, Math.floor(-scrollerTo)))
       slide(scroller, scrollerFrom, scrollerTo, timing)
     }
     slide(column, from, lift, timing)

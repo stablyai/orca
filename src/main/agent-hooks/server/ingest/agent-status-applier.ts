@@ -11,6 +11,10 @@ import {
   readHookProcessVerdict
 } from '#shared/agent-hook-listener/presence/agent-hook-owner-presence'
 import { previewHookPresence } from '#shared/agent-hook-listener/presence/agent-hook-presence-transition'
+import {
+  reportsOnlyClaudeModel,
+  withReportedClaudeModel
+} from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-model-switch'
 import { reconcileCodexStatusEvent } from '#shared/agent-hook-listener/providers/codex/codex-session-start'
 import { reportsOnlyComposerDraft } from '#shared/agent-hook-listener/providers/pi-family/reported-composer-draft'
 import { resolveCancelVerdictLatch } from '#shared/agent-hook-listener/state/agent-hook-cancel-verdict-latch'
@@ -128,6 +132,14 @@ export class AgentStatusApplier {
     application: StatusApplication = {},
     restatement?: Restatement
   ): Row | undefined {
+    if (reportsOnlyClaudeModel(incoming)) {
+      const previous = this.parts.rows.get(incoming.paneKey)
+      if (!previous) {
+        return undefined
+      }
+      const next = withReportedClaudeModel(previous, incoming)
+      return next === previous ? previous : this.parts.writer.writeSessionSettings(next, previous)
+    }
     const applied = this.applyEvent(incoming, application, restatement)
     // Claude can still block the prompt after this hook, and its idle may already have landed.
     if (

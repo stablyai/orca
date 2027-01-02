@@ -3,11 +3,7 @@ import { GitPullRequest, Lock } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  chipStyle,
-  labelChipColors,
-  singleSelectChipColors
-} from '../cells/project-cell-chip-colors'
+import { chipStyle, labelChipColors, singleSelectChipColors } from '../../github/github-chip-colors'
 import { formatRoadmapSpan } from './roadmap-tick-format'
 import type { RoadmapSpan } from '#shared/github/projects/project-roadmap-timeline'
 import type { GitHubProjectRow } from '#shared/github/projects/project-types'

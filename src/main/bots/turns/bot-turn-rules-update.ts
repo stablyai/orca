@@ -4,6 +4,7 @@
 
 import type { BotAgent } from '../../../shared/bot-types'
 import {
+  BOT_RULES_IN_OPENING,
   formatBotRulesText,
   formatBotRulesUpdate
 } from '../../../shared/bots/turns/bot-rules-update-text'
@@ -101,7 +102,9 @@ export function withBotRulesUpdate(
    *  open set it), it is what the agent's context holds. */
   held: string | null | undefined,
   plan: StructuredAgentSessionTurnContextPlan | null,
-  keep: (rules: BotTurnRules, sent?: boolean) => void
+  keep: (rules: BotTurnRules, sent?: boolean) => void,
+  /** The key of the rules a compaction just brought back with the opening instructions. */
+  broughtBack?: string
 ): StructuredAgentSessionTurnContextPlan | null {
   const moved = held !== undefined && held !== known.recorded
   const rules = moved ? { ...known, held, recorded: held } : known
@@ -113,14 +116,19 @@ export function withBotRulesUpdate(
   if (!send && rules.recorded === key) {
     return plan
   }
-  const withRules = (text?: string) =>
-    [send ? formatBotRulesUpdate(rules) : null, text].filter(Boolean).join('\n\n')
+  const codex = rules.agent === 'codex'
+  const inOpening = codex && rules.held === null && broughtBack === key
+  const update = send ? (inOpening ? BOT_RULES_IN_OPENING : formatBotRulesUpdate(rules)) : null
+  const withRules = (text?: string) => [update, text].filter(Boolean).join('\n\n')
+  // Codex keeps every message through a compaction, but only the last standing instructions.
+  const standing =
+    codex && update
+      ? { rest: plan?.text ?? '', ...plan?.standing, rules: update }
+      : plan?.standing && { ...plan.standing, rest: withRules(plan.standing.rest) }
   return {
     ...plan,
     text: withRules(plan?.text),
-    ...(plan?.standing
-      ? { standing: { ...plan.standing, rest: withRules(plan.standing.rest) } }
-      : {}),
+    ...(standing ? { standing } : {}),
     instructionsKey: key,
     given: (receipt) => {
       plan?.given(receipt)

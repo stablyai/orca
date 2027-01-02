@@ -71,6 +71,9 @@ export function createAgentStatusEventApplicator(
     if (!payload) {
       return 'dropped'
     }
+    if (data.mainAgent?.limitSwitchRegistered && payload.mainAgent?.outcome === 'failure') {
+      payload.mainAgent.limitSwitchRegistered = true
+    }
     // Why null: main stitches the pane's current facet and mark onto every publish, so absence means cleared.
     const facets = {
       programStatus: normalizeProgramStatusFacet(data.programStatus) ?? null,

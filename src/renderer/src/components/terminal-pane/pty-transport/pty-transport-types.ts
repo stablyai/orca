@@ -34,6 +34,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { TerminalPanePlacement } from '#shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { PtyDataMeta } from './delivery/pty-dispatcher'
+import type { EarlyPasteQueue } from '../input/paste/early-paste-queue'
 import type {
   RemoteRuntimeSnapshotOutcome,
   RemoteRuntimeSnapshotRequestOptions
@@ -296,6 +297,8 @@ export type PtyTransport = {
   ownsRecovery?: () => boolean
   /** Typed input the host has not applied yet, which a remount would discard. */
   hasUndeliveredInput?: () => boolean
+  /** Set on a pane's transport: input held until its new shell says how to take a paste. */
+  earlyPaste?: EarlyPasteQueue
   /** Input sent now is held and delivered to this pane's terminal once it connects. */
   isHoldingInput?: () => boolean
   /** Input sent now goes out, even while a reattach still waits for its snapshot to be connected. */
@@ -359,8 +362,8 @@ export type IpcPtyTransportOptions = {
   onTerminalReplaced?: () => void
   /** Seed a fresh transport with input handed off from a remounted deferred split. */
   preconnectInput?: readonly PtyPreconnectInputEntry[]
-  /** Records newly retained input against a remount-safe deferred split handoff. */
-  onPreconnectInput?: (input: PtyPreconnectInputEntry) => void
+  /** Records newly retained input against a remount-safe deferred split handoff. False when it is full. */
+  onPreconnectInput?: (input: PtyPreconnectInputEntry) => boolean
   onDiscardPreconnectInput?: () => void
   env?: Record<string, string>
   envToDelete?: string[]

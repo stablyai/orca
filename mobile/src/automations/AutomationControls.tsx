@@ -9,17 +9,29 @@ import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { ListGroup } from '../components/list/ListGroup'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
+import { foldListButton, type OwnListBeside } from '../layout/list-beside'
 import { useThemedStyles } from '../theme/themed-styles'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 
 export type AutomationHeaderBar = {
-  /** On an automation's page: its name, next run and the way back to the list, in place of the tabs. */
-  page?: { title: string; subtitle?: string; onBack: () => void }
+  /** On an automation's page: its name, next run and the way back to the list, in place of the tabs; none while the list stands beside it. */
+  page?: { title: string; subtitle?: string; onBack: (() => void) | null }
   trailing?: ReactNode
+  /** New automation. */
+  create?: ReactNode
 }
 
-/** The list's bar button that starts a new automation. */
-export function AutomationNewButton(props: { disabled: boolean; onPress: () => void }) {
+/** The list's bar: New, or beside a page folding the list away. */
+export const automationListBar = (
+  { own, pageBeside }: { own: OwnListBeside; pageBeside: boolean },
+  disabled: boolean,
+  onNew: () => void
+): AutomationHeaderBar => ({
+  trailing: foldListButton(own, pageBeside),
+  create: own.beside ? undefined : <AutomationNewButton disabled={disabled} onPress={onNew} />
+})
+
+function AutomationNewButton(props: { disabled: boolean; onPress: () => void }) {
   const t = useMobileTranslation()
   return (
     <NavBarButton

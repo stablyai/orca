@@ -24,7 +24,9 @@ export const CLAUDE_HOOK_EVENT_FIRST_VERSIONS = {
   ElicitationResult: '2.1.63',
   PostCompact: '2.1.76',
   StopFailure: '2.1.78',
-  PostToolBatch: '2.1.118'
+  PostToolBatch: '2.1.118',
+  // Claude's changelog names 2.1.251; 2.1.346 is the oldest build checked.
+  PostModelSwitch: '2.1.346'
 } as const
 
 // Older CLIs reject the whole settings file on an unknown top-level key.

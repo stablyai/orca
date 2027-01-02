@@ -1,3 +1,4 @@
+import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
@@ -49,7 +50,7 @@ export class HeldClaudeStops {
     if (hookEventName === undefined || !this.landings.has(paneKey)) {
       return undefined
     }
-    if (payload.agentType === 'claude') {
+    if (statusHarnessOf(payload) === 'claude') {
       // An agent run by a Stop hook reports its own tools, which only restate the ended turn.
       if (toolAgentId !== undefined && payload.state === 'done') {
         return 'held'
@@ -94,13 +95,14 @@ export class HeldClaudeStops {
       hookEventName === 'Stop' &&
       toolAgentId === undefined &&
       isReplay !== true &&
-      payload.agentType === 'claude' &&
+      payload.agentType !== undefined &&
+      statusHarnessOf(payload) === 'claude' &&
       payload.state === 'done' &&
       payload.mainAgent?.outcome !== 'cancellation' &&
       previous?.providerSessionOnly !== true &&
-      previous?.payload.agentType === 'claude' &&
+      previous?.payload.agentType === payload.agentType &&
       previous.payload.state === 'working' &&
-      this.facets.reportsWorking(paneKey, 'claude')
+      this.facets.reportsWorking(paneKey, payload.agentType)
     )
   }
 }

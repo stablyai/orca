@@ -223,6 +223,9 @@ async function pressOnce(ctx, name, method) {
   const sent = []
   const note = (params) => sent.push(params)
   ctx.calls.on(method, note)
+  // An answer counts once it has lain in sight for 400 ms, which a slow machine reaches late.
+  await button(ctx.page, name).click({ trial: true })
+  await ctx.page.waitForTimeout(800)
   await button(ctx.page, name).dblclick()
   await ctx.settle(100)
   ctx.calls.off(method, note)

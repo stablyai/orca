@@ -1,6 +1,9 @@
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { RuntimeSyncedTab } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type {
+  RuntimeWorktreePsSummary,
+  RuntimeWorktreeStatus
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { Repo } from '#shared/repository/repo-types'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
@@ -32,7 +35,7 @@ import {
 } from './runtime-worktree-status-projection'
 import { worktreeIdsEqual } from '#shared/worktree/id'
 import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tail-state'
-import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
+import type { PtyPane, PtyPaneOf } from '../../terminal/surface/pty-pane-query'
 
 /** A live terminal whose title reads working or needs-permission, kept per pane so agent rows can suppress it. */
 export type RuntimeTerminalTitleEvidence = {
@@ -56,27 +59,12 @@ export function applyRuntimeWorktreePsTerminalActivity(args: {
   getSummary: RuntimeWorktreePsSummaryLookup
 }): Map<RuntimeWorktreePsSummary, RuntimeTerminalTitleEvidence[]> {
   const titleEvidence = new Map<RuntimeWorktreePsSummary, RuntimeTerminalTitleEvidence[]>()
-  const savedTabOwnerById = new Map<string, { worktreeId: string; title: string }>()
-  for (const [worktreeId, tabs] of Object.entries(args.session?.tabsByWorktree ?? {})) {
-    for (const tab of tabs) {
-      savedTabOwnerById.set(tab.id, { worktreeId, title: tab.title })
-    }
-  }
-  const savedLayoutTabIdByPtyId = new Map<string, string>()
-  for (const [tabId, layout] of Object.entries(args.session?.terminalLayoutsByTabId ?? {})) {
-    for (const ptyId of Object.values(layout?.ptyIdsByLeafId ?? {})) {
-      if (ptyId) {
-        savedLayoutTabIdByPtyId.set(ptyId, tabId)
-      }
-    }
-  }
+  const saved = indexSavedTabs(args.session)
+  const isLive = (ptyId: string): boolean =>
+    args.freshPtyLiveness === null || args.freshPtyLiveness.has(ptyId)
   const countedPtyIds = args.countedPtyIds
   for (const leaf of args.leaves) {
-    if (
-      !leaf.ptyId ||
-      !leaf.connected ||
-      (args.freshPtyLiveness !== null && !args.freshPtyLiveness.has(leaf.ptyId))
-    ) {
+    if (!leaf.ptyId || !leaf.connected || !isLive(leaf.ptyId)) {
       continue
     }
     const freshOwner = args.ptysById.get(leaf.ptyId)
@@ -92,11 +80,7 @@ export function applyRuntimeWorktreePsTerminalActivity(args: {
       continue
     }
     countedPtyIds.add(leaf.ptyId)
-    summary.hasHostSidebarActivity = true
-    const previousLastOutputAt = summary.lastOutputAt
-    summary.liveTerminalCount += 1
-    summary.hasAttachedPty = true
-    summary.lastOutputAt = maxTimestamp(summary.lastOutputAt, leaf.lastOutputAt)
+    const isLatest = countLiveTerminal(summary, leaf)
     const leafStatus = getLeafWorktreeStatus(
       getLeafDisplayRecord(leaf, args.getTitleDisplayClear(leaf.ptyId)),
       args.tabs.get(leaf.tabId)?.title ?? null
@@ -109,44 +93,25 @@ export function applyRuntimeWorktreePsTerminalActivity(args: {
         tabId: leaf.tabId
       })
     }
-    mergeWorktreeSummaryStatus(summary, leafStatus)
-    if (summary.preview.length === 0 || (leaf.lastOutputAt ?? -1) >= (previousLastOutputAt ?? -1)) {
-      summary.preview = readTerminalTailPreview(leaf) || summary.preview
-    }
+    showTerminalState(summary, leaf, leafStatus, isLatest)
   }
   for (const pty of args.ptysById.values()) {
-    if (
-      !pty.connected ||
-      countedPtyIds.has(pty.ptyId) ||
-      (args.freshPtyLiveness !== null && !args.freshPtyLiveness.has(pty.ptyId))
-    ) {
+    if (!pty.connected || countedPtyIds.has(pty.ptyId) || !isLive(pty.ptyId)) {
       continue
     }
-    const persistedTabId = savedLayoutTabIdByPtyId.get(pty.ptyId)
+    const savedTabId = saved.tabIdByPtyId.get(pty.ptyId)
     const displayTitle = getLatestPtyTitle(
       getPtyDisplayRecord(pty, args.getTitleDisplayClear(pty.ptyId))
     )
-    let owner = persistedTabId ? savedTabOwnerById.get(persistedTabId) : undefined
-    if (args.freshPtyLiveness !== null) {
-      owner = { worktreeId: pty.worktreeId, title: owner?.title ?? displayTitle ?? '' }
-    }
     const recorded = args.paneOf(pty)
-    if (!owner && persistedTabId && recorded.tabId === persistedTabId) {
-      owner = { worktreeId: pty.worktreeId, title: displayTitle ?? '' }
-    }
-    const pane = parsePaneKey(recorded.paneKey ?? '')
-    const hasExplicitOwner =
-      recorded.tabId !== null && pane?.tabId === recorded.tabId && pane.leafId.length > 0
-    const savedOwner = recorded.tabId ? savedTabOwnerById.get(recorded.tabId) : undefined
-    const hasSavedLayout =
-      recorded.tabId !== null &&
-      Object.hasOwn(args.session?.terminalLayoutsByTabId ?? {}, recorded.tabId)
-    if (!owner && hasExplicitOwner && !hasSavedLayout) {
-      owner = {
-        worktreeId: savedOwner?.worktreeId ?? pty.worktreeId,
-        title: savedOwner?.title ?? displayTitle ?? ''
-      }
-    }
+    const owner = unmountedPtyOwner(
+      pty,
+      recorded,
+      savedTabId,
+      displayTitle,
+      args.freshPtyLiveness !== null,
+      saved
+    )
     if (!owner) {
       continue
     }
@@ -155,26 +120,103 @@ export function applyRuntimeWorktreePsTerminalActivity(args: {
       continue
     }
     countedPtyIds.add(pty.ptyId)
-    const previousLastOutputAt = summary.lastOutputAt
-    summary.liveTerminalCount += 1
-    summary.hasAttachedPty = true
-    summary.hasHostSidebarActivity = true
-    summary.lastOutputAt = maxTimestamp(summary.lastOutputAt, pty.lastOutputAt)
+    const isLatest = countLiveTerminal(summary, pty)
     const ptyStatus = getSavedTabWorktreeStatus(owner.title, true)
     if (ptyStatus === 'working' || ptyStatus === 'permission') {
       addTerminalTitleEvidence(titleEvidence, summary, {
         status: ptyStatus,
         paneKey: recorded.paneKey,
         ptyId: pty.ptyId,
-        tabId: recorded.tabId ?? persistedTabId ?? null
+        tabId: recorded.tabId ?? savedTabId ?? null
       })
     }
-    mergeWorktreeSummaryStatus(summary, ptyStatus)
-    if (summary.preview.length === 0 || (pty.lastOutputAt ?? -1) >= (previousLastOutputAt ?? -1)) {
-      summary.preview = readTerminalTailPreview(pty) || summary.preview
-    }
+    showTerminalState(summary, pty, ptyStatus, isLatest)
   }
   return titleEvidence
+}
+
+type TabOwner = { worktreeId: string; title: string }
+
+/** What a saved session says about its tabs: who owns each, and which one held a PTY. */
+type SavedTabs = {
+  ownerByTabId: ReadonlyMap<string, TabOwner>
+  tabIdByPtyId: ReadonlyMap<string, string>
+  hasLayout: (tabId: string) => boolean
+}
+
+function indexSavedTabs(session: WorkspaceSessionState | null | undefined): SavedTabs {
+  const ownerByTabId = new Map<string, TabOwner>()
+  for (const [worktreeId, tabs] of Object.entries(session?.tabsByWorktree ?? {})) {
+    for (const tab of tabs) {
+      ownerByTabId.set(tab.id, { worktreeId, title: tab.title })
+    }
+  }
+  const layouts = session?.terminalLayoutsByTabId ?? {}
+  const tabIdByPtyId = new Map<string, string>()
+  for (const [tabId, layout] of Object.entries(layouts)) {
+    for (const ptyId of Object.values(layout?.ptyIdsByLeafId ?? {})) {
+      if (ptyId) {
+        tabIdByPtyId.set(ptyId, tabId)
+      }
+    }
+  }
+  return { ownerByTabId, tabIdByPtyId, hasLayout: (tabId) => Object.hasOwn(layouts, tabId) }
+}
+
+/** The worktree that a live PTY with no mounted pane counts for; null when nothing places it. */
+function unmountedPtyOwner(
+  pty: RuntimePtyWorktreeRecord,
+  pane: PtyPane,
+  savedTabId: string | undefined,
+  displayTitle: string | null,
+  livenessProven: boolean,
+  saved: SavedTabs
+): TabOwner | null {
+  const parsedPane = parsePaneKey(pane.paneKey ?? '')
+  const savedOwner = savedTabId ? saved.ownerByTabId.get(savedTabId) : undefined
+  if (livenessProven) {
+    return { worktreeId: pty.worktreeId, title: savedOwner?.title ?? displayTitle ?? '' }
+  }
+  if (savedOwner) {
+    return savedOwner
+  }
+  if (savedTabId && pane.tabId === savedTabId) {
+    return { worktreeId: pty.worktreeId, title: displayTitle ?? '' }
+  }
+  // A saved layout that does not name this PTY outranks the pane its record names.
+  if (pane.tabId === null || saved.hasLayout(pane.tabId) || parsedPane?.tabId !== pane.tabId) {
+    return null
+  }
+  const paneOwner = saved.ownerByTabId.get(pane.tabId)
+  return {
+    worktreeId: paneOwner?.worktreeId ?? pty.worktreeId,
+    title: paneOwner?.title ?? displayTitle ?? ''
+  }
+}
+
+/** True when the terminal has the latest output of its worktree so far. */
+function countLiveTerminal(
+  summary: RuntimeWorktreePsSummary,
+  terminal: RuntimeLeafRecord | RuntimePtyWorktreeRecord
+): boolean {
+  const previousLastOutputAt = summary.lastOutputAt
+  summary.liveTerminalCount += 1
+  summary.hasAttachedPty = true
+  summary.hasHostSidebarActivity = true
+  summary.lastOutputAt = maxTimestamp(summary.lastOutputAt, terminal.lastOutputAt)
+  return (terminal.lastOutputAt ?? -1) >= (previousLastOutputAt ?? -1)
+}
+
+function showTerminalState(
+  summary: RuntimeWorktreePsSummary,
+  terminal: RuntimeLeafRecord | RuntimePtyWorktreeRecord,
+  status: RuntimeWorktreeStatus,
+  isLatest: boolean
+): void {
+  mergeWorktreeSummaryStatus(summary, status)
+  if (summary.preview.length === 0 || isLatest) {
+    summary.preview = readTerminalTailPreview(terminal) || summary.preview
+  }
 }
 
 function addTerminalTitleEvidence(

@@ -110,7 +110,7 @@ jobs:
       github.event_name == 'push' ||
       (github.event_name == 'pull_request' && github.event.pull_request.draft != true)
     runs-on: ubuntu-slim
-    timeout-minutes: 5
+    timeout-minutes: 8
     outputs:
       should_run: ${{ steps.scope.outputs.should_run || steps.graph.outputs.should_run }}
       qualification: ${{ steps.scope.outputs.qualification || steps.graph.outputs.qualification }}
@@ -161,7 +161,7 @@ jobs:
       # The first pass only needs the two trees. Tracing imports needs the full working copy.
       - name: Complete checkout for the headless import graph
         if: steps.scope.outputs.graph_required == 'true' && github.event_name == 'pull_request' && !github.event.repository.private
-        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh 1 2
       - uses: ./.github/actions/prepare-headless-compiler
         id: compiler
         if: steps.scope.outputs.graph_required == 'true'
@@ -510,6 +510,18 @@ jobs:
           ORCA_BUN_ORCAD_SLOT: ${{ steps.bun-orcad.outputs.slot }}
           BUN_EXECUTABLE: ${{ steps.bun-orcad.outputs.executable }}
       - wait: windows-security
+      # No other job runs these files' macOS-only cases. Release builds skip them.
+      - name: Test macOS-only cases
+        if: matrix.os == 'macos-15' && !inputs.build_template && inputs.ref == ''
+        run: >-
+          node node_modules/vitest/vitest.mjs run --config config/vitest.config.ts
+          src/main/agent-hooks/installation/scripts/hook-token-argv-isolation.test.ts
+          src/main/browser/network/tunnels/darwin-socket-owner-helper.test.ts
+          src/main/filesystem/open-file-check.test.ts
+          src/main/provider-process/provider-exec-tree-teardown.integration.test.ts
+          src/main/runtime/agent-session/ownership/agent-session-process-identity-probe.test.ts
+          src/main/updater/serve-update-handoff.test.ts
+          src/main/workspaces/removal/execution/dead-worktree-removal.test.ts
       - name: Save cached Bun orcad for the cross-runtime tests
         if: >-
           success() && !inputs.disable_cache && runner.os == 'Linux' &&
