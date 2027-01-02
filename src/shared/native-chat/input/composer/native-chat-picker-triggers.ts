@@ -8,9 +8,24 @@ import {
 // `/` is the composer's trigger for every agent. A draft-leading slash is the one
 // that can dispatch; elsewhere it opens after whitespace, or CJK plus an ASCII letter/digit, and
 // allows native `skill:` namespaces while ordinary file paths stay prose.
+const CJK_SLASH_PRECEDING_SOURCE = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u30fc\uff0c\u3002\uff01\uff1f\u3001\uff1a\uff1b\uff08\uff09\u3010\u3011\u300a\u300b\u300c\u300d\u300e\u300f\u201c\u201d\u2018\u2019\u2026\u2014]`
+const SLASH_TOKEN_BOUNDARY_BEFORE = new RegExp(
+  String.raw`(?:\s|${CJK_SLASH_PRECEDING_SOURCE})$`,
+  'u'
+)
 export const LEADING_SLASH_TRIGGER = /^\/(\S*)$/
-export const MID_PROMPT_SLASH_TRIGGER =
-  /\/((?<=\s\/)(?:skill:\S*|[^\s/]*)|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u30fc\uff0c\u3002\uff01\uff1f\u3001\uff1a\uff1b\uff08\uff09\u3010\u3011\u300a\u300b\u300c\u300d\u300e\u300f\u201c\u201d\u2018\u2019\u2026\u2014]\/)(?:skill:[A-Za-z0-9_.:/-]{0,194}|[A-Za-z0-9][A-Za-z0-9_:-]{0,199}))$/u
+export const MID_PROMPT_SLASH_TRIGGER = new RegExp(
+  String.raw`\/((?<=\s\/)(?:skill:\S*|[^\s/]*)|(?<=${CJK_SLASH_PRECEDING_SOURCE}\/)(?:skill:[A-Za-z0-9_.:/-]{0,194}|[A-Za-z0-9][A-Za-z0-9_:-]{0,199}))$`,
+  'u'
+)
+
+/** True when `/` at `slashIndex` begins a slash token (start, after whitespace, or after CJK). */
+export function isSlashTokenBoundaryBefore(text: string, slashIndex: number): boolean {
+  return (
+    slashIndex === 0 ||
+    SLASH_TOKEN_BOUNDARY_BEFORE.test(text.slice(Math.max(0, slashIndex - 2), slashIndex))
+  )
+}
 // An agent whose skills carry their own sigil (Codex `$`) also opens its skills alone on it.
 const SKILL_SIGIL_TRIGGER = /(?:^|\s)\$(\S*)$/
 const COMMON_ENV_VARS = new Set(

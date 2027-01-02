@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import type { JSONContent } from '@tiptap/react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { FILE_REFERENCE_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
+import {
+  FILE_REFERENCE_NODE,
+  SKILL_NODE
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
+import { returnBotItemHeldAnswer } from '@/components/bots/items/questions/bot-item-held-answers'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import { returnMessageToComposer } from './structured-agent-session-message-hand-back'
@@ -51,6 +55,31 @@ describe('returnMessageToComposer file chip restoration', () => {
     expect(paragraphs[4]?.content).toEqual([
       { type: 'text', text: '`@/tmp/inline.pdf` ' },
       { type: FILE_REFERENCE_NODE, attrs: { token: '@/tmp/inline.pdf', path: '/tmp/inline.pdf' } }
+    ])
+  })
+
+  it('re-seeds held-answer slash pills after CJK while leaving ASCII paths plain', () => {
+    const review = { name: 'review', path: '/skills/review/SKILL.md' }
+    const cjk = { name: '审查', path: '/skills/cjk/SKILL.md' }
+    const words = '请看src/review，帮我/review，𠮷/review，助けて/审查確認'
+    expect(
+      returnBotItemHeldAnswer('bot-item-comment:held-cjk-skill', {
+        words,
+        images: [],
+        skills: [review, cjk]
+      })
+    ).toBe(true)
+
+    const draft = readNativeChatComposerDraft('bot-item-comment:held-cjk-skill')
+    expect(draft.text).toBe(words)
+    expect(draft.document?.content?.[0]?.content).toEqual([
+      { type: 'text', text: '请看src/review，帮我' },
+      { type: SKILL_NODE, attrs: { token: '/review', path: review.path } },
+      { type: 'text', text: '，𠮷' },
+      { type: SKILL_NODE, attrs: { token: '/review', path: review.path } },
+      { type: 'text', text: '，助けて' },
+      { type: SKILL_NODE, attrs: { token: '/审查', path: cjk.path } },
+      { type: 'text', text: '確認' }
     ])
   })
 })
