@@ -17,6 +17,8 @@ type SessionWorkerStatusGroup = 'needsYou' | 'working' | 'idle' | 'failed'
 export type SessionWorkerLook = {
   status: WorktreeStatus
   group: SessionWorkerStatusGroup
+  /** The Dispatch's transitional lifecycle phase while open (`starting` or `stopping`). */
+  phase?: OrchestrationSessionWorker['phase']
   /** Resting on its coordinator's answer: an idle worker with a reason, never one needing you. */
   asksCoordinator: boolean
   /** Its turn is over and it waits on background tasks it started. */
@@ -79,31 +81,47 @@ function workerStatusGroup(status: WorktreeStatus): SessionWorkerStatusGroup {
 export function sessionWorkerLook(
   worker: Pick<
     OrchestrationSessionWorker,
-    'state' | 'activity' | 'pendingQuestion' | 'backgroundWait'
+    'state' | 'phase' | 'activity' | 'pendingQuestion' | 'backgroundWait'
   >
 ): SessionWorkerLook {
   const open = sessionWorkerIsRunning(worker)
+  const agentState = open ? sessionWorkerAgentState(worker) : 'done'
+  const needsYou =
+    open &&
+    worker.state === 'working' &&
+    worker.phase !== 'stopping' &&
+    (agentState === 'blocked' || agentState === 'waiting')
+  const phase = open && !needsYou ? worker.phase : undefined
   const status = workerPartyStatus({
     // What the host verdict knows that an agent state cannot: lost contact, or an exit before it reported.
     dot:
-      worker.state === 'unverifiable'
-        ? 'unverifiable'
-        : worker.state === 'stopped'
-          ? 'interrupted'
-          : undefined,
-    status: open ? sessionWorkerAgentState(worker) : 'done',
+      phase !== undefined
+        ? 'working'
+        : worker.state === 'unverifiable'
+          ? 'unverifiable'
+          : worker.state === 'stopped'
+            ? 'interrupted'
+            : undefined,
+    status: agentState,
     taskFailed: worker.state === 'failed'
   })
   return {
     status,
     group: workerStatusGroup(status),
-    asksCoordinator: sessionWorkerAsksCoordinator(worker),
-    waitsOnBackground: open && worker.backgroundWait !== undefined
+    ...(phase ? { phase } : {}),
+    asksCoordinator: !phase && sessionWorkerAsksCoordinator(worker),
+    waitsOnBackground: open && !phase && worker.backgroundWait !== undefined
   }
 }
 
 /** Words for a worker that is not mid-turn, in place of its ticking time. */
 export function sessionWorkerRestingLabel(look: SessionWorkerLook, coordinator: string): string {
+  if (look.phase === 'starting') {
+    return translate('components.native-chat.workerDock.starting', 'Starting')
+  }
+  if (look.phase === 'stopping') {
+    return translate('components.native-chat.workerDock.stopping', 'Stopping…')
+  }
   if (look.asksCoordinator) {
     return translate('bots.activity.askedCoordinator', 'Asked {{name}} a question', {
       name: coordinator
@@ -111,6 +129,9 @@ export function sessionWorkerRestingLabel(look: SessionWorkerLook, coordinator: 
   }
   if (look.waitsOnBackground && look.group === 'idle') {
     return translate('bots.activity.waitsOnBackground', 'Waiting on its background task')
+  }
+  if (look.status === 'unconfirmed') {
+    return getWorktreeStatusLabel('unconfirmed')
   }
   switch (look.group) {
     case 'needsYou':

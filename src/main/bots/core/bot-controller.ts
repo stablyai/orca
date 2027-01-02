@@ -32,6 +32,7 @@ import {
   type BotCreateParams,
   type BotDeleteParams
 } from '../../../shared/rpc-contract/bots-params'
+import type { ChatMoveCreateParams } from '#shared/rpc-contract/chat-move/chat-move-params'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from '../requests/bot-offer-creation'
 import { botArrivals } from '../move/bot-arrival'
@@ -57,6 +58,7 @@ import { withoutBotHandover } from '../runs/bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
 import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
@@ -77,6 +79,16 @@ export type BotControllerDependencies = {
   botAgentChanged?: (bot: Bot) => void
   /** Writes down that its chat app logins go; while the bot is being deleted, no new one is let in. */
   forgetLogins?: (botId: string) => Promise<void>
+  /** Writes what a bot that moves here has in Orca's own files. Safe to repeat. */
+  writeMovedRecords?: (
+    move: BotMoveIdentity,
+    path: string,
+    moved: Readonly<Record<string, string>>
+  ) => Promise<void>
+  /** Opens a moved bot's question cards here, once it is saved. Safe to repeat. */
+  openMovedCards?: (botId: string) => Promise<void>
+  /** Installs a chat of a bot that moved here from its kept file. */
+  installArrivedChat?: (chat: ChatMoveCreateParams, file: string, worktree: string) => Promise<void>
   /** Takes the bot out of every group room, as removing it from each would. */
   leaveBotGroups?: (botId: string) => Promise<void>
   botsRoot: () => string

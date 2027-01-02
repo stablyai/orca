@@ -104,6 +104,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   queueing?: readonly MobileQueueingSend[]
   queuePause: AgentSessionQueuePause | null
   submissions: readonly AgentJournalSubmission[]
+  fence: number | null
   agentWorking?: boolean
   mutate: MobileStructuredAgentMutate
   // Without a live composer or a successful copy, Edit must refuse.
