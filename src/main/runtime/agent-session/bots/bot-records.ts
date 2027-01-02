@@ -1,3 +1,4 @@
+import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { join } from 'node:path'
 import { deleteAutomationsOfBot } from '../../../bots/automations/bot-automations-removal'
@@ -6,6 +7,7 @@ import { BotController, type BotControllerDependencies } from '../../../bots/cor
 import { botsRootFolder, localBotHomeFilesystem } from '../../../bots/workspaces/bot-home'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { profileAccountUserId } from '../../../orca-profiles/profile-account-user-id'
+import { outsideActiveRpcCall } from '../../rpc/callers/active-call'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
 
 /** The bots' saved records, whose changes also reach their home workspaces and automations. */
@@ -32,7 +34,10 @@ export function createBotRecords(
         allowBotHome: true
       }),
     deleteBotAutomations: (botId) =>
-      deleteAutomationsOfBot(listAutomations(), botId, (id) => commands().automations.delete(id)),
+      // They go with the bot, whose own end is what a team's audit log is told.
+      outsideActiveRpcCall(() =>
+        deleteAutomationsOfBot(listAutomations(), botId, (id) => commands().automations.delete(id))
+      ),
     botAgentChanged: (bot) =>
       void syncBotAutomationAgents(listAutomations(), bot, (entries) =>
         commands().automations.updateMany(entries)
@@ -60,6 +65,7 @@ export function createBotRecords(
         .then(({ releaseHeldBotMail }) => releaseHeldBotMail(host.service, { id }))
         .catch((error: unknown) => console.warn('[bots] could not resume a bot that stays', error)),
     connectorCloud: () => host.service.parts.bots.getConnectorCloud(),
+    sharingOn: teamSharingOn,
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')
       await openMovedCards(host.service.parts.bots.botItems, botId)

@@ -10,7 +10,7 @@ const IMAGE_DROP_EXTENSIONS = new Set(
 )
 // Why: an ASCII space is unsafe because Codex shlex-splits a raw spaced path into several tokens.
 const POSIX_RAW_IMAGE_DROP_UNSAFE_RE = /[ "'`$;&|<>(){}[\]*?!#\\]/
-const WINDOWS_RAW_IMAGE_DROP_UNSAFE_RE = /[ "'`$;&|<>(){}[\]*?!#^%]/
+const WINDOWS_RAW_IMAGE_DROP_UNSAFE_RE = /[ "'`$;&|<>(){}[\]*?!#^%\u2018-\u201E]/
 
 /** Match image extensions case-insensitively within POSIX/Windows basenames; dots in parent directories do not count. */
 export function isImageDropPath(path: string): boolean {
@@ -33,8 +33,12 @@ export function isTerminalDropWindowsPathLike(path: string): boolean {
 }
 
 function canPasteImageDropPathRaw(path: string, targetShell: TerminalTargetShell): boolean {
-  // Bash reads an unquoted backslash as an escape.
-  if (hasControlByte(path) || targetShell === 'git-bash') {
+  // Bash reads an unquoted backslash as an escape; leading `@` is PowerShell splatting.
+  if (
+    hasControlByte(path) ||
+    targetShell === 'git-bash' ||
+    (targetShell !== 'posix' && path.startsWith('@'))
+  ) {
     return false
   }
   const unsafeRe =

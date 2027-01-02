@@ -15,6 +15,7 @@ import {
 } from './native-chat-bot-kickoff-view'
 import { nativeChatStructuredStopControls } from './session/structured/writes/native-chat-structured-stop-controls'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatComposerNotice } from './composer/controls/native-chat-composer-notice'
 import type { BotChatHome } from '@/lib/bots/workspaces/bot-workspace'
 import type { NativeChatStructuredComposerTransport } from './composer/submit/native-chat-structured-composer-transport'
 
@@ -50,10 +51,12 @@ export function useNativeChatBotHome(
  *  for the transcript, which stays mounted underneath and fades in once the greeting lands. */
 export function NativeChatBotHomeScope({
   kickoff,
+  startFailure,
   isVisible,
   children
 }: {
   kickoff: NativeChatBotKickoffView | undefined
+  startFailure: NativeChatComposerNotice | null
   isVisible: boolean
   children: React.ReactNode
 }): React.JSX.Element {
@@ -90,7 +93,7 @@ export function NativeChatBotHomeScope({
           // Setup takes the room the waiting mail leaves, so the mail never covers its controls.
           <div className="absolute inset-0 flex flex-col">
             <div className="relative min-h-0 flex-1">
-              <BotFirstScreen firstScreen={firstScreen} isVisible={isVisible} />
+              <BotFirstScreen {...{ firstScreen, startFailure, isVisible }} />
             </div>
             {mail ? <NativeChatSetupWaitingMail shown={mail.length > 0} /> : null}
           </div>

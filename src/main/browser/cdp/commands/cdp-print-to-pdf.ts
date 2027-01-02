@@ -1,10 +1,97 @@
 import { randomUUID } from 'node:crypto'
-import type { PrintToPDFOptions } from 'electron'
+import type { PrintToPDFOptions, WebContents } from 'electron'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
+import {
+  crossSiteFrameTargets,
+  readRecord,
+  readString,
+  type GuestSessionCdpSender
+} from '../input/guest-frame-input-sessions'
 
 const PDF_DEFAULT_MARGIN_INCHES = 1 / 2.54
 const PDF_STREAM_CHUNK_BYTES = 1024 * 1024
 const PDF_STREAM_HANDLE_PREFIX = 'orca-pdf-'
 const PDF_STREAM_TTL_MS = 5 * 60 * 1000
+
+const PRINT_OBJECT_GROUP = 'orca-print'
+/** Runs on a frame's element, in its own document or shadow root; returns the undo. The layer outranks the page's own !important. */
+const HIDE_IN_PRINT_FUNCTION = `function () {
+  const root = this.getRootNode();
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync('@media print { @layer { [data-orca-unprintable] { visibility: hidden !important } } }');
+  root.adoptedStyleSheets.push(sheet);
+  this.setAttribute('data-orca-unprintable', '');
+  return () => {
+    this.removeAttribute('data-orca-unprintable');
+    root.adoptedStyleSheets = root.adoptedStyleSheets.filter((other) => other !== sheet);
+  };
+}`
+
+function hasOtherProcessFrame({ mainFrame }: WebContents): boolean {
+  try {
+    return mainFrame.framesInSubtree.some((frame) => frame.processId !== mainFrame.processId)
+  } catch {
+    // Reading a crashed frame's process throws.
+    return true
+  }
+}
+
+async function hideFrameInPrint(
+  send: GuestSessionCdpSender,
+  frameId: string
+): Promise<string | null> {
+  try {
+    const owner = await send('DOM.getFrameOwner', { frameId })
+    const element = await send('DOM.resolveNode', {
+      backendNodeId: isPlainRecord(owner) ? owner.backendNodeId : undefined,
+      objectGroup: PRINT_OBJECT_GROUP
+    })
+    const undo = await send('Runtime.callFunctionOn', {
+      objectId: readString(readRecord(element, 'object'), 'objectId'),
+      functionDeclaration: HIDE_IN_PRINT_FUNCTION,
+      objectGroup: PRINT_OBJECT_GROUP
+    })
+    return readString(readRecord(undo, 'result'), 'objectId')
+  } catch {
+    // The frame is another page's, or sits inside a frame that is already left out.
+    return null
+  }
+}
+
+/** Chromium sends a <webview>'s other-process frames to the embedder's print, so the guest's never ends; leave only those out. */
+export async function printPageToPdf(
+  webContents: WebContents,
+  options: PrintToPDFOptions
+): Promise<Buffer> {
+  if (webContents.getType() !== 'webview' || !hasOtherProcessFrame(webContents)) {
+    return webContents.printToPDF(options)
+  }
+  const { release } = acquireElectronDebugger(webContents)
+  const send: GuestSessionCdpSender = (method, params, sessionId) =>
+    webContents.debugger.sendCommand(method, params, sessionId)
+  try {
+    const frames = await crossSiteFrameTargets(webContents, send, { refresh: true })
+    const undos = await Promise.all([...frames.keys()].map((id) => hideFrameInPrint(send, id)))
+    try {
+      return await webContents.printToPDF(options)
+    } finally {
+      await Promise.allSettled(
+        undos
+          .filter((objectId) => objectId !== null)
+          .map((objectId) =>
+            send('Runtime.callFunctionOn', {
+              objectId,
+              functionDeclaration: 'function () { this() }'
+            })
+          )
+      )
+      await send('Runtime.releaseObjectGroup', { objectGroup: PRINT_OBJECT_GROUP }).catch(() => {})
+    }
+  } finally {
+    release()
+  }
+}
 
 function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null

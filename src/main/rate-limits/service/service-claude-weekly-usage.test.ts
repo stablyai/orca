@@ -3,6 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { evaluatePayerDemand } from '#shared/agent-accounts/next-account-in-order'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
+import {
+  getBlockedUsageWindows,
+  rateLimitShowsRoom
+} from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   buildUsageReadingSeriesKey,
@@ -507,4 +512,30 @@ it('hydrates sub-100 persisted Claude readings as 99% rather than spent after re
       staleMs: STALE_THRESHOLD_MS
     })
   ).toEqual({ status: 'unknown' })
+})
+
+it('does not mark hydrated Claude windows as blocked until a live reading confirms extra usage', () => {
+  const win = (usedPercent: number, windowMinutes: number, resetOffsetMs: number) => ({
+    usedPercent,
+    windowMinutes,
+    resetsAt: START + resetOffsetMs,
+    resetDescription: null
+  })
+  const session = win(30, 300, 7_200_000)
+  const weekly = win(100, 10080, 172_800_000)
+  const reading = (usageMetadata: ProviderRateLimits['usageMetadata']): ProviderRateLimits => ({
+    provider: 'claude',
+    session,
+    weekly,
+    updatedAt: START - 300_000,
+    error: null,
+    status: 'ok',
+    usageMetadata
+  })
+  const hydrated = usageAfterReset(reading({ hydrated: true }), START)
+  expect(getBlockedUsageWindows(hydrated).size).toBe(0)
+  expect(rateLimitShowsRoom(hydrated)).toBe(false)
+
+  const live = usageAfterReset(reading({ source: 'oauth' }), START)
+  expect(getBlockedUsageWindows(live).get(session)).toBe(weekly)
 })

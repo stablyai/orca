@@ -70,6 +70,7 @@ const ALLOWED = [
   'bots.chatTree',
   'bots.list',
   'bots.session.start',
+  'bots.teamShares.levelsSeen',
   'pairing.getEndpoints',
   'pairing.provisionRelay',
   'pairing.renewPhonePass',

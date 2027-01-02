@@ -29,6 +29,7 @@ import type { BotShareDownloadPolicy } from '../../bots/sharing/bot-share-receiv
 import type { BotShareService } from '../../bots/sharing/bot-share-service'
 import type { BotInviteCloudCall } from '../../bots/team-share/bot-invite-email'
 import type { BotTeamEveryone } from '../../bots/team-share/bot-team-everyone'
+import { BotWorkReports } from '../../bots/team-audit/bot-work-reports'
 import { TeamBotReports } from '../../bots/team-audit/team-bot-reports'
 import { teamSharingOn } from '../../bots/team-share/team-sharing-switch'
 import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
@@ -77,7 +78,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<
     ConnectorGitHubInstallations,
-    'track' | 'ids' | 'firstAnswer' | 'appUser'
+    'track' | 'ids' | 'firstAnswer' | 'appUser' | 'latest'
   > | null = null
   /** Null until Telegram is configured or its setup starts. */
   telegramHost: TelegramHostService | null = null
@@ -96,6 +97,8 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     on: () => teamSharingOn() && isBotLevelsReleased(),
     cloud: () => this.getConnectorCloud()
   })
+  /** What else of a team's bot its audit log is told. */
+  readonly workReports: BotWorkReports
   readonly unsettledBotSessions = new UnsettledBotSessions()
   readonly lookAround: BotLookAroundStore
   readonly pairedBotRosters: RuntimeBots['pairedBotRosters']
@@ -162,8 +165,15 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     this.botWork = this.work.botWork
     this.botItems = this.work.botItems
     this.botItemDispatchHolds = this.work.dispatchHolds
-    this.botWishes = runtimeBotWishes(host.service, this.records, (botId) =>
-      this.notifyBotsChanged({ botIds: [botId], kinds: ['access'] })
+    this.workReports = new BotWorkReports(async (sessionId) => {
+      const { runningTurnOf } = await import('../../bots/turns/bot-turn-for')
+      return runningTurnOf(host.service, sessionId)
+    }, this.records)
+    this.botWishes = runtimeBotWishes(
+      host.service,
+      this.records,
+      (botId) => this.notifyBotsChanged({ botIds: [botId], kinds: ['access'] }),
+      this.workReports.wishDecided
     )
     // Every window's and phone's settings rows re-read on what changes them from outside their settings.
     watchBotSettingsChangeSources((botId) =>
@@ -171,7 +181,10 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     )
     this.workspaces = new BotWorkspaces(deps, this.records, () => this.botChatTreeIndex)
     this.botGroupHomeIds = this.workspaces.groupHomeIds
-    this.connectorCloud = new ConnectorCloudLink(() => commands().automationController)
+    this.connectorCloud = new ConnectorCloudLink(
+      () => commands().automationController,
+      async () => (await this.connectorGitHubInstallations?.latest()) ?? null
+    )
     this.questions = new AgentQuestionChecks(deps)
     this.externalConversations = deferredExternalConversations(host.store, host.service)
     this.markBotThreadSeen = this.externalConversations.threadSeen
