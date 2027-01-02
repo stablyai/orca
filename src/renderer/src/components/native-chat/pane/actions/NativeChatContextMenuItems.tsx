@@ -20,7 +20,7 @@ import type { LinkAction } from '@/components/link-actions/link-action-request'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatKeybindingList } from '#shared/keybindings/formatting'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { copySelectionFromMenu } from '@/lib/clipboard/copy-clipboard-text'
 import {
   toCodeClipboardText,
   withoutRenderedCodeNewline
@@ -32,7 +32,7 @@ export function NativeChatSelectionCopyMenuItem({ text }: { text: string }): Rea
   const t = useTranslate()
   const failureMessage = t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy')
   return (
-    <DropdownMenuItem onSelect={() => void copyClipboardText({ text, failureMessage })}>
+    <DropdownMenuItem onSelect={() => void copySelectionFromMenu({ text, failureMessage })}>
       <Copy />
       {t('auto.components.nativeChat.contextMenu.copy', 'Copy')}
       <DropdownMenuShortcut>

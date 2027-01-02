@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { describeClipboardWriteFailure } from './clipboard-write-failure'
 import { beginAsyncClipboardCopy, currentClipboardCopy } from './clipboard-copy-order'
+import { selectedTableCells } from '#shared/markdown/table-cell-selection'
 
 export { beginAsyncClipboardCopy }
 
@@ -28,4 +29,17 @@ export async function copyClipboardText(args: {
     toast.success(args.successMessage)
   }
   return true
+}
+
+/** A menu's Copy. Selected table cells go through the copy event, which adds them as a table too. */
+export async function copySelectionFromMenu(args: {
+  text: string
+  failureMessage: string
+}): Promise<void> {
+  const copied =
+    selectedTableCells(window.getSelection()) !== null &&
+    (await window.api.ui.performNativeSelectionAction('copy'))
+  if (!copied) {
+    await copyClipboardText(args)
+  }
 }

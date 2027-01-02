@@ -2,7 +2,8 @@ import React from 'react'
 import { createPortal } from 'react-dom'
 import { Copy } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { copySelectionFromMenu } from '@/lib/clipboard/copy-clipboard-text'
+import { selectedTableCellsText } from '#shared/markdown/table-cell-selection'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
@@ -37,7 +38,7 @@ function getSelectionTextInside(container: HTMLElement): string {
     return ''
   }
 
-  return selection.toString().trim()
+  return selectedTableCellsText(selection) ?? selection.toString().trim()
 }
 
 export function SelectedTextCopyMenu({
@@ -99,7 +100,7 @@ export function SelectedTextCopyMenu({
     if (!menu) {
       return
     }
-    void copyClipboardText({
+    void copySelectionFromMenu({
       text: menu.text,
       failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
     })

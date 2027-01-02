@@ -24,6 +24,7 @@ import {
   MarkdownListItem,
   markdownNodeDirection
 } from './markdown-text-direction'
+import { MARKDOWN_TABLE_CELL_SELECTION_PROPS } from './markdown-table-cell-selection'
 
 // Set by surfaces whose Markdown lets an alert name its own title, such as GitLab.
 function calloutTitle(
@@ -255,6 +256,7 @@ function createCompactCommentMarkdownComponents(
     table: ({ node, children }) => (
       <div className="my-1 max-w-full overflow-x-auto">
         <table
+          {...MARKDOWN_TABLE_CELL_SELECTION_PROPS}
           dir={markdownNodeDirection(node)}
           className="text-[10px] border-collapse [&_td]:border [&_td]:border-border/40 [&_td]:px-1 [&_td]:py-0.5 [&_th]:border [&_th]:border-border/40 [&_th]:px-1 [&_th]:py-0.5 [&_th]:font-semibold [&_th]:text-start"
         >
@@ -364,6 +366,7 @@ export function createDocumentCommentMarkdownComponents(
     table: ({ node, children }) => (
       <div className="my-3 max-w-full overflow-x-auto rounded-md border border-border/60">
         <table
+          {...MARKDOWN_TABLE_CELL_SELECTION_PROPS}
           dir={markdownNodeDirection(node)}
           className="min-w-full border-collapse text-[13px] [&_td]:border [&_td]:border-border/50 [&_td]:px-2 [&_td]:py-1.5 [&_th]:border [&_th]:border-border/50 [&_th]:bg-muted/60 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-start [&_th]:font-semibold"
         >
