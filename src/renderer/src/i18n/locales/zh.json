@@ -30431,13 +30431,15 @@
       "kind": {
         "tag": "Unicode 标签字符",
         "zeroWidth": "零宽字符",
-        "direction": "文本方向控制符",
+        "direction": "可能改变文字顺序的标记",
         "variationSelector": "游离的变体选择符",
         "control": "控制字符",
         "other": "其他不可见字符"
       },
       "removedOne": "已移除 1 个隐藏字符（{{kinds}}）。隐藏字符可能包含你看不到的指令。",
       "removedMany": "已移除 {{count}} 个隐藏字符（{{kinds}}）。隐藏字符可能包含你看不到的指令。",
+      "directionRemovedOne": "已移除 1 个可能改变文字显示顺序的不可见标记。请检查文字的阅读顺序是否仍然正确。",
+      "directionRemovedMany": "已移除 {{count}} 个可能改变文字显示顺序的不可见标记。请检查文字的阅读顺序是否仍然正确。",
       "listSeparator": "、"
     },
     "attachments": {

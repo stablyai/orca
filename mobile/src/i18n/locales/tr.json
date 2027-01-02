@@ -10781,13 +10781,15 @@
       "kind": {
         "tag": "Unicode etiketleri",
         "zeroWidth": "sıfır genişlikli karakterler",
-        "direction": "metin yönü denetimleri",
+        "direction": "metin sırasını değiştirebilen işaretler",
         "variationSelector": "başıboş varyasyon seçicileri",
         "control": "denetim karakterleri",
         "other": "diğer görünmez karakterler"
       },
       "removedOne": "1 gizli karakter kaldırıldı ({{kinds}}). Gizli karakterler göremediğiniz talimatlar içerebilir.",
       "removedMany": "{{count}} gizli karakter kaldırıldı ({{kinds}}). Gizli karakterler göremediğiniz talimatlar içerebilir.",
+      "directionRemovedOne": "Metnin görünme sırasını değiştirebilen 1 görünmez işaret kaldırıldı. Metnin hâlâ doğru sırada okunup okunmadığını kontrol edin.",
+      "directionRemovedMany": "Metnin görünme sırasını değiştirebilen {{count}} görünmez işaret kaldırıldı. Metnin hâlâ doğru sırada okunup okunmadığını kontrol edin.",
       "listSeparator": ", "
     }
   },

@@ -11068,13 +11068,15 @@
       "kind": {
         "tag": "etiquetas Unicode",
         "zeroWidth": "caracteres de ancho cero",
-        "direction": "controles de dirección de texto",
+        "direction": "marcas que pueden cambiar el orden del texto",
         "variationSelector": "selectores de variación sueltos",
         "control": "caracteres de control",
         "other": "otros caracteres invisibles"
       },
       "removedOne": "Se eliminó 1 carácter oculto ({{kinds}}). Los caracteres ocultos pueden contener instrucciones que no ves.",
       "removedMany": "Se eliminaron {{count}} caracteres ocultos ({{kinds}}). Los caracteres ocultos pueden contener instrucciones que no ves.",
+      "directionRemovedOne": "Se eliminó 1 marca invisible que puede cambiar el orden en que aparece el texto. Comprueba que el texto se siga leyendo en el orden correcto.",
+      "directionRemovedMany": "Se eliminaron {{count}} marcas invisibles que pueden cambiar el orden en que aparece el texto. Comprueba que el texto se siga leyendo en el orden correcto.",
       "listSeparator": ", "
     }
   },

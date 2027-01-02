@@ -11068,13 +11068,15 @@
       "kind": {
         "tag": "balises Unicode",
         "zeroWidth": "caractères de largeur nulle",
-        "direction": "contrôles de direction du texte",
+        "direction": "marques pouvant changer l’ordre du texte",
         "variationSelector": "sélecteurs de variation isolés",
         "control": "caractères de contrôle",
         "other": "autres caractères invisibles"
       },
       "removedOne": "1 caractère masqué supprimé ({{kinds}}). Les caractères masqués peuvent contenir des instructions invisibles.",
       "removedMany": "{{count}} caractères masqués supprimés ({{kinds}}). Les caractères masqués peuvent contenir des instructions invisibles.",
+      "directionRemovedOne": "1 marque invisible pouvant changer l’ordre d’affichage du texte a été supprimée. Vérifiez que le texte se lit toujours dans le bon ordre.",
+      "directionRemovedMany": "{{count}} marques invisibles pouvant changer l’ordre d’affichage du texte ont été supprimées. Vérifiez que le texte se lit toujours dans le bon ordre.",
       "listSeparator": ", "
     }
   },

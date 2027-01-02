@@ -10779,13 +10779,15 @@
       "kind": {
         "tag": "Unicode tags",
         "zeroWidth": "zero-width characters",
-        "direction": "text direction controls",
+        "direction": "marks that can change text order",
         "variationSelector": "stray variation selectors",
         "control": "control characters",
         "other": "other invisible characters"
       },
       "removedOne": "1 hidden character removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
       "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
+      "directionRemovedOne": "Removed 1 invisible mark that can change the order text appears in. Check that the text still reads in the right order.",
+      "directionRemovedMany": "Removed {{count}} invisible marks that can change the order text appears in. Check that the text still reads in the right order.",
       "listSeparator": ", "
     }
   },

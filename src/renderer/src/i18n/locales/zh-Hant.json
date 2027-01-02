@@ -30431,13 +30431,15 @@
       "kind": {
         "tag": "Unicode 標籤",
         "zeroWidth": "零寬度字元",
-        "direction": "文字方向控制字元",
+        "direction": "可能改變文字順序的標記",
         "variationSelector": "多餘的變體選擇器",
         "control": "控制字元",
         "other": "其他不可見字元"
       },
       "removedOne": "已移除 1 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
       "removedMany": "已移除 {{count}} 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
+      "directionRemovedOne": "已移除 1 個可能改變文字顯示順序的不可見標記。請檢查文字的閱讀順序是否仍然正確。",
+      "directionRemovedMany": "已移除 {{count}} 個可能改變文字顯示順序的不可見標記。請檢查文字的閱讀順序是否仍然正確。",
       "listSeparator": "、"
     },
     "attachments": {

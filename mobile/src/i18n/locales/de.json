@@ -10853,13 +10853,15 @@
       "kind": {
         "tag": "Unicode-Tags",
         "zeroWidth": "Zeichen mit Breite Null",
-        "direction": "Textrichtungs-Steuerzeichen",
+        "direction": "Zeichen zur Änderung der Textreihenfolge",
         "variationSelector": "einzelne Varianten-Selektoren",
         "control": "Steuerzeichen",
         "other": "andere unsichtbare Zeichen"
       },
       "removedOne": "1 verstecktes Zeichen entfernt ({{kinds}}). Versteckte Zeichen können unsichtbare Anweisungen enthalten.",
       "removedMany": "{{count}} versteckte Zeichen entfernt ({{kinds}}). Versteckte Zeichen können unsichtbare Anweisungen enthalten.",
+      "directionRemovedOne": "1 unsichtbares Zeichen entfernt, das die angezeigte Reihenfolge des Textes ändern kann. Prüfe, ob der Text noch in der richtigen Reihenfolge steht.",
+      "directionRemovedMany": "{{count}} unsichtbare Zeichen entfernt, die die angezeigte Reihenfolge des Textes ändern können. Prüfe, ob der Text noch in der richtigen Reihenfolge steht.",
       "listSeparator": ", "
     }
   },
