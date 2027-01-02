@@ -42,7 +42,7 @@ export function useMobileSessionStartup(
   } = scope.tabState
   const { readLastSessionTabs, watchLastSessionTabs, ensureSessionTabs } = scope.tabReconciliation
   const { setMarkdownDocs, setFileDocs } = scope.documents
-  const { terminalGestureInputQueuesRef, terminalGestureInputInFlightRef } = scope.gestureQueues
+  const { gestureQueues } = scope
   const { initializedHandlesRef, terminalDiagnosticsRef } = scope.streams
   const { terminalResume, clearTerminalCache } = scope.subscriptions
   const {
@@ -72,13 +72,7 @@ export function useMobileSessionStartup(
     terminalDiagnosticsRef.current.resetRoute()
     appliedSnapshotMarkerRef.current = { epoch: null, version: -1 }
     closedTabTombstonesRef.current.clear()
-    for (const queued of terminalGestureInputQueuesRef.current.values()) {
-      if (queued.timer) {
-        clearTimeout(queued.timer)
-      }
-    }
-    terminalGestureInputQueuesRef.current.clear()
-    terminalGestureInputInFlightRef.current.clear()
+    gestureQueues.clear()
     setActiveHandle(null)
     setTerminals([])
     terminalsRef.current = []

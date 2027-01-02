@@ -1,7 +1,14 @@
 import type { useTerminalHostSettings } from '../terminal/preferences/use-terminal-host-settings'
 import type { useMobileSessionFoundation } from './use-mobile-session-foundation'
 import type { useMobileSessionScreenState } from './use-mobile-session-screen-state'
-import type { useMobileSessionTerminalRuntime } from '../terminal/session/use-mobile-session-terminal-runtime'
+import type { useSessionConnectionRefs } from './use-session-connection-refs'
+import type { useSessionHostDetails } from './use-session-host-details'
+import type { useSessionSelection } from './tabs/use-session-selection'
+import type { useTerminalPanes } from '../terminal/session/pane-layout/use-terminal-panes'
+import type { useTerminalStreamRecords } from '../terminal/session/streaming/use-terminal-stream-records'
+import type { TerminalGestureQueues } from '../terminal/session/input-controls/terminal-gesture-queues'
+import type { useSessionLiveInput } from '../terminal/session/input-controls/use-session-live-input'
+import type { useMobileTerminalInventoryRecoveryBridge } from '../terminal/session/inventory/use-mobile-terminal-inventory-recovery'
 import type { useMobileSessionFeedbackCapabilities } from './use-mobile-session-feedback-capabilities'
 import type { useMobileSessionNativeChatDictation } from './use-mobile-session-native-chat-dictation'
 import type { useMobileSessionTerminalSubscriptionFoundation } from '../terminal/session/streaming/use-mobile-session-terminal-subscription-foundation'
@@ -35,7 +42,6 @@ import type { useMobileSessionBot } from './use-mobile-session-bot'
 
 type Foundation = ReturnType<typeof useMobileSessionFoundation>
 type ScreenState = ReturnType<typeof useMobileSessionScreenState>
-type TerminalRuntime = ReturnType<typeof useMobileSessionTerminalRuntime>
 type FeedbackCapabilities = ReturnType<typeof useMobileSessionFeedbackCapabilities>
 type NativeChatDictation = ReturnType<typeof useMobileSessionNativeChatDictation>
 
@@ -56,17 +62,14 @@ export type MobileSessionStateGroups = {
   dictationSettings: ScreenState['dictationSettings']
   toastState: ScreenState['toastState']
   liveInputDraft: ScreenState['liveInputDraft']
-  hostDetails: TerminalRuntime['hostDetails']
-  connectionRefs: TerminalRuntime['connectionRefs']
-  panes: TerminalRuntime['panes']
+  connectionRefs: ReturnType<typeof useSessionConnectionRefs>
+  panes: ReturnType<typeof useTerminalPanes>
   visiblePanes: NativeChatDictation['visiblePanes']
-  streams: TerminalRuntime['streams']
-  gestureQueues: TerminalRuntime['gestureQueues']
-  selection: TerminalRuntime['selection']
-  liveInput: TerminalRuntime['liveInput']
-  inventoryRecovery: TerminalRuntime['inventoryRecovery']
-  markdownSaves: TerminalRuntime['markdownSaves']
-  deferredActions: TerminalRuntime['deferredActions']
+  streams: ReturnType<typeof useTerminalStreamRecords>
+  gestureQueues: TerminalGestureQueues
+  selection: ReturnType<typeof useSessionSelection>
+  liveInput: ReturnType<typeof useSessionLiveInput>
+  inventoryRecovery: ReturnType<typeof useMobileTerminalInventoryRecoveryBridge>
   hostFeatures: FeedbackCapabilities['hostFeatures']
   feedback: FeedbackCapabilities['feedback']
   dictationControls: NativeChatDictation['dictationControls']
@@ -83,6 +86,7 @@ export type MobileSessionTabGroups = {
   diffNoteActions: ReturnType<typeof useMobileSessionDiffComments>
   markdownActions: ReturnType<typeof useMobileSessionMarkdownActions>
   tabReconciliation: ReturnType<typeof useMobileSessionTabReconciliation>
+  hostDetails: ReturnType<typeof useSessionHostDetails>
   lifecycle: ReturnType<typeof useMobileSessionLifecycle>
   keyboardState: ReturnType<typeof useMobileSessionKeyboardState>
   preferenceFocus: ReturnType<typeof useMobileSessionPreferenceFocus>

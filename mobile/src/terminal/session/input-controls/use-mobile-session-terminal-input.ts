@@ -19,7 +19,7 @@ import {
   TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS,
   TERMINAL_GESTURE_INPUT_REFILL_PER_SECOND
 } from './terminal-gesture-input-policy'
-import type { TerminalGestureInputQueue } from '../mobile-terminal-model'
+import type { TerminalGestureInputQueue } from './terminal-gesture-queues'
 import type { TerminalRecord as Terminal } from '../inventory/mobile-terminal-records'
 import type { TerminalPointerInput } from '../../webview/terminal-webview-contract'
 import { failToast } from '../../../components/feedback/fail-toast'
@@ -43,11 +43,7 @@ export function useMobileSessionTerminalInput(
   const { client, connState } = scope.connection
   const { sendTerminalOrderedInput } = scope.terminalWebview
   const { ptyModesRef, terminalRefs, terminalUnsubsRef } = scope.streams
-  const {
-    terminalGestureInputBucketsRef,
-    terminalGestureInputQueuesRef,
-    terminalGestureInputInFlightRef
-  } = scope.gestureQueues
+  const { gestureQueues } = scope
   const { deviceTokenRef, clientRef, connStateRef } = scope.connectionRefs
   const { activeHandleRef, activeSessionTabTypeRef, activeSessionTab } = scope.selection
   const agent = currentMobileTerminalAgentStatus(activeSessionTab)?.agentType
@@ -65,7 +61,7 @@ export function useMobileSessionTerminalInput(
   const allowTerminalGestureInput = useCallback(
     (handle: string, sequenceCount: number): boolean => {
       const now = Date.now()
-      const current = terminalGestureInputBucketsRef.current.get(handle) ?? {
+      const current = gestureQueues.buckets.get(handle) ?? {
         tokens: TERMINAL_GESTURE_INPUT_BUCKET_CAPACITY,
         lastRefillMs: now
       }
@@ -77,11 +73,11 @@ export function useMobileSessionTerminalInput(
 
       // Rate-limit control sequences, not WebView messages; one gesture can batch many reports.
       if (tokens < sequenceCount) {
-        terminalGestureInputBucketsRef.current.set(handle, { tokens, lastRefillMs: now })
+        gestureQueues.buckets.set(handle, { tokens, lastRefillMs: now })
         return false
       }
 
-      terminalGestureInputBucketsRef.current.set(handle, {
+      gestureQueues.buckets.set(handle, {
         tokens: tokens - sequenceCount,
         lastRefillMs: now
       })
@@ -92,7 +88,7 @@ export function useMobileSessionTerminalInput(
 
   const flushTerminalGestureInput = useCallback(
     async (handle: string) => {
-      const queued = terminalGestureInputQueuesRef.current.get(handle)
+      const queued = gestureQueues.queues.get(handle)
       if (!queued) {
         return
       }
@@ -100,11 +96,11 @@ export function useMobileSessionTerminalInput(
         clearTimeout(queued.timer)
         queued.timer = null
       }
-      if (terminalGestureInputInFlightRef.current.has(handle)) {
+      if (gestureQueues.inFlight.has(handle)) {
         return
       }
 
-      terminalGestureInputQueuesRef.current.delete(handle)
+      gestureQueues.queues.delete(handle)
       const isActive =
         handle === activeHandleRef.current && activeSessionTabTypeRef.current === 'terminal'
       const isFresh = Date.now() - queued.lastUpdatedMs <= TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS
@@ -113,15 +109,15 @@ export function useMobileSessionTerminalInput(
         return
       }
 
-      terminalGestureInputInFlightRef.current.add(handle)
+      gestureQueues.inFlight.add(handle)
       let admitted = false
       const advance = () => {
         if (admitted) {
           return
         }
         admitted = true
-        terminalGestureInputInFlightRef.current.delete(handle)
-        if (terminalGestureInputQueuesRef.current.has(handle)) {
+        gestureQueues.inFlight.delete(handle)
+        if (gestureQueues.queues.has(handle)) {
           void flushTerminalGestureInput(handle)
         }
       }
@@ -151,14 +147,14 @@ export function useMobileSessionTerminalInput(
         // Transient failure
       } finally {
         if (!admitted) {
-          terminalGestureInputInFlightRef.current.delete(handle)
-          const next = terminalGestureInputQueuesRef.current.get(handle)
+          gestureQueues.inFlight.delete(handle)
+          const next = gestureQueues.queues.get(handle)
           if (next) {
             if (Date.now() - next.lastUpdatedMs > TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS) {
               if (next.timer) {
                 clearTimeout(next.timer)
               }
-              terminalGestureInputQueuesRef.current.delete(handle)
+              gestureQueues.queues.delete(handle)
             } else {
               void flushTerminalGestureInput(handle)
             }
@@ -172,7 +168,7 @@ export function useMobileSessionTerminalInput(
   const enqueueTerminalGestureInput = useCallback(
     (handle: string, bytes: string, sequenceCount: number) => {
       const now = Date.now()
-      const current = terminalGestureInputQueuesRef.current.get(handle)
+      const current = gestureQueues.queues.get(handle)
       if (
         current &&
         current.sequenceCount + sequenceCount <= TERMINAL_GESTURE_INPUT_MAX_PENDING_SEQUENCES
@@ -180,7 +176,7 @@ export function useMobileSessionTerminalInput(
         current.bytes += bytes
         current.sequenceCount += sequenceCount
         current.lastUpdatedMs = now
-        if (!terminalGestureInputInFlightRef.current.has(handle)) {
+        if (!gestureQueues.inFlight.has(handle)) {
           void flushTerminalGestureInput(handle)
         }
         return
@@ -190,7 +186,7 @@ export function useMobileSessionTerminalInput(
         if (current.timer) {
           clearTimeout(current.timer)
         }
-        if (!terminalGestureInputInFlightRef.current.has(handle)) {
+        if (!gestureQueues.inFlight.has(handle)) {
           void flushTerminalGestureInput(handle)
         } else {
           // Merge beyond the soft cap rather than losing bytes; the in-flight flush drains the appended queue.
@@ -207,8 +203,8 @@ export function useMobileSessionTerminalInput(
         timer: null,
         lastUpdatedMs: now
       }
-      terminalGestureInputQueuesRef.current.set(handle, queued)
-      if (!terminalGestureInputInFlightRef.current.has(handle)) {
+      gestureQueues.queues.set(handle, queued)
+      if (!gestureQueues.inFlight.has(handle)) {
         void flushTerminalGestureInput(handle)
       }
     },

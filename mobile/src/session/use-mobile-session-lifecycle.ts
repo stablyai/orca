@@ -7,7 +7,6 @@ import { recomputeOn } from '../hooks/recompute-on'
 import { AppState, type AppStateStatus, Platform } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { currentAppStateStatus } from '../platform/app-state-status'
-import { loadHosts } from '../host-catalog/host-store'
 import { loadTerminalAccessoryLayout } from '../terminal/key-input/terminal-accessory-layout'
 import {
   createIosBackgroundResumeTracker,
@@ -21,10 +20,8 @@ import {
 export function useMobileSessionLifecycle(
   scope: Pick<
     MobileSessionGroups,
-    | 'route'
     | 'connection'
     | 'keyPreferences'
-    | 'hostDetails'
     | 'connectionRefs'
     | 'panes'
     | 'streams'
@@ -38,7 +35,6 @@ export function useMobileSessionLifecycle(
   const padAvailable = useDirectionPadAvailable()
   const [customKeysLoaded, setCustomKeysLoaded] = useState(false)
   const [accessoryLayoutLoaded, setAccessoryLayoutLoaded] = useState(false)
-  const { hostId } = scope.route
   const { connState } = scope.connection
   const {
     customKeys,
@@ -48,7 +44,6 @@ export function useMobileSessionLifecycle(
     setSmartRailEnabled,
     setToolbarItemIds
   } = scope.keyPreferences
-  const { setHostEndpoint, setHostName } = scope.hostDetails
   const { connStateRef } = scope.connectionRefs
   const { terminalRefs, initializedHandlesRef } = scope.streams
   const { terminalResume, unsubscribeTerminal } = scope.subscriptions
@@ -56,27 +51,6 @@ export function useMobileSessionLifecycle(
   const { visibleTerminalHandlesRef } = scope.panes
   const { scheduleDelayedAction } = scope.feedback
   const { subscribeToTerminal } = scope.terminalSubscriber
-  // Shared-client authentication owns identity; this host read supplies only connection hints.
-  useEffect(() => {
-    if (!hostId) {
-      return
-    }
-    let stale = false
-    void loadHosts().then((hosts) => {
-      if (stale) {
-        return
-      }
-      const host = hosts.find((h) => h.id === hostId)
-      if (host) {
-        setHostEndpoint(host.endpoint)
-        setHostName(host.name)
-      }
-    })
-    return () => {
-      stale = true
-    }
-  }, [hostId])
-
   const customKeysRef = useRef(customKeys)
   useEffect(() => {
     customKeysRef.current = customKeys

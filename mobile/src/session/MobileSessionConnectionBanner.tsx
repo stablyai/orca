@@ -16,13 +16,13 @@ const styles = StyleSheet.create({
 
 export type MobileSessionConnectionBannerController = Pick<
   MobileSessionGroups,
-  'nativeChat' | 'presentation' | 'streams' | 'tabReconciliation' | 'tabState'
+  'nativeChat' | 'presentation' | 'liveInput' | 'tabReconciliation' | 'tabState'
 >
 
 /** Overlaid below the session header, for what its status line doesn't say: the way on from a refused pairing, a
  *  stalled read, or how old a stored terminal is. */
 export const MobileSessionConnectionBanner = memo(function MobileSessionConnectionBanner({
-  controller: { nativeChat, presentation, streams, tabReconciliation, tabState },
+  controller: { liveInput, nativeChat, presentation, tabReconciliation, tabState },
   connectionIssue
 }: {
   controller: MobileSessionConnectionBannerController
@@ -32,7 +32,7 @@ export const MobileSessionConnectionBanner = memo(function MobileSessionConnecti
   const locale = useMobileUiLocale()
   const router = useRouteHandoff()
   const stalled = !connectionIssue && presentation.hostRequestStalled
-  const savedAt = streams.showsLastRows
+  const savedAt = liveInput.showsLastRows
     ? tabReconciliation.terminalLastRows.find((rows) => rows.handle === tabState.activeHandle)
         ?.savedAt
     : null

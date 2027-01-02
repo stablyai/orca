@@ -44,7 +44,6 @@ export function useMobileSessionNativeChatDictation(
     | 'hostFeatures'
     | 'feedback'
   >,
-  paneTerminalHandles: readonly string[],
   sendLiveTerminalInput: (handle: string, bytes: string) => Promise<boolean>,
   itemLink?: MobileSessionItemLink
 ) {
@@ -189,7 +188,7 @@ export function useMobileSessionNativeChatDictation(
     showNativeChatRef
   }
   const routeShown = useRouteShown()
-  const visibleTerminalHandles = visibleSessionTerminals(paneTerminalHandles, {
+  const visibleTerminalHandles = visibleSessionTerminals(scope.panes.paneTerminalHandles, {
     showNativeChat,
     activeHandle,
     routeShown

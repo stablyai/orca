@@ -48,7 +48,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
   } = scope.tabApplication
   const { setMarkdownDocs } = scope.documents
   const { setShowQuickCommands } = scope.sheets
-  const { terminalGestureInputQueuesRef, terminalGestureInputInFlightRef } = scope.gestureQueues
+  const { gestureQueues } = scope
   const { terminalDiagnosticsRef } = scope.streams
   const { pendingBrowserFocusPageIdRef, pendingSelectionRef, switchSessionTabRef } = scope.selection
   const { openingLinkPageId } = scope.creation
@@ -227,13 +227,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
     if (connState === 'connected') {
       return
     }
-    for (const queued of terminalGestureInputQueuesRef.current.values()) {
-      if (queued.timer) {
-        clearTimeout(queued.timer)
-      }
-    }
-    terminalGestureInputQueuesRef.current.clear()
-    terminalGestureInputInFlightRef.current.clear()
+    gestureQueues.clear()
   }, [connState])
 
   useEffect(() => {

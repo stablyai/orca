@@ -13,7 +13,14 @@ type MobileTerminalInventoryRecoveryAction = {
   scope: string
 }
 
-export function useMobileTerminalInventoryRecoveryBridge(scopeKey: string) {
+export function useMobileTerminalInventoryRecoveryBridge({
+  hostId,
+  worktreeId
+}: {
+  hostId: string
+  worktreeId: string
+}) {
+  const scopeKey = JSON.stringify([hostId, worktreeId])
   const committedScopeRef = useRef<string | null>(null)
   const actionRef = useRef<MobileTerminalInventoryRecoveryAction | null>(null)
   const pendingSignalScopeRef = useRef<string | null>(null)
@@ -59,6 +66,7 @@ export function useMobileTerminalInventoryRecoveryBridge(scopeKey: string) {
   )
 
   return {
+    terminalInventoryRecoveryScope: scopeKey,
     registerTerminalInventoryRecoveryAction,
     signalTerminalInventoryRecovery
   }
