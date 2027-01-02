@@ -19,6 +19,11 @@
   const copies = () => { try { const e = b('node:module').createRequire(process.resourcesPath + '/x.js')('electron'), d = process.env.LOCALAPPDATA + '\\Orca\\daemon-host-profiles\\' + crypto.createHash('sha256').update(b('node:path').win32.resolve(e.app.getPath('userData')).toLowerCase()).digest('hex').slice(0, 16) + '\\' + e.app.getVersion() + '\\bun-aot'; return fs.readdirSync(d).filter((f) => f.endsWith('.exe')).map((f) => d + '\\' + f) } catch (e) { L.copiesError = e.message; return [] } }
   const both = () => { for (const p of [process.resourcesPath + '\\runtime\\bun-aot\\orca-runtime.exe', ...copies()]) offThread(p) }
   if (mode === 'early') { const t = setInterval(() => { try { if (!process.mainModule) return; const { app } = process.mainModule.require('electron'); clearInterval(t); app.whenReady().then(() => { L.early = now(); both() }) } catch (e) { L.earlyError = e.message } }, 20) }
+  // When the window exists, has loaded and has drawn; asked of every arm, so a check that slows the app shows up here.
+  { const t = setInterval(() => { try { if (!process.mainModule) return; const { app } = process.mainModule.require('electron'); clearInterval(t)
+    app.whenReady().then(() => mark('electronReady'))
+    app.on('browser-window-created', (_, w) => { mark('window'); w.webContents.once('dom-ready', () => mark('dom')); w.webContents.once('did-finish-load', () => mark('loaded')); w.once('ready-to-show', () => mark('shown')) })
+  } catch (e) { L.windowError = e.message } }, 20) }
   const read = fs.createReadStream
   fs.createReadStream = function (p, ...a) {
     if (!ours(p) || a[0]?.start) return read.call(this, p, ...a)

@@ -47,6 +47,50 @@ const oneStart = async (o, arm, step, memo) => {
   need((await o.stopDaemons()) >= 1, 'no daemon to stop')
   return reads
 }
+// Starts as people have them: several terminals come back by themselves, or none and the first is asked for at once.
+const realStart = async (o, arm, step, count) => {
+  await o.openTimed(HOOK.replace('MEMO', 'null').replace('MODE', () => JSON.stringify(/^bun(big|worker|par|early)$/.exec(arm)?.[1] ?? '')))
+  const shells = []
+  if (step === 'nothing open') { const t = await o.create('cmd.exe', 120000); shells.push(t.askedAt + t.promptMs - o.runningAt) } else {
+    // An answer, not a prompt: the text of a restored terminal already holds its old prompt.
+    const seen = new Map(), n = Math.floor(Math.random() * 1e6), end = Date.now() + 120000
+    while (seen.size < count && Date.now() < end) {
+      const all = await o.rpc('terminal.list', {}).then((r) => r.terminals, () => [])
+      await Promise.all(all.filter((x) => !seen.has(x.handle)).map(async (x) => {
+        const t = new Term(o, x.handle, 'cmd.exe')
+        if ((await t.text().catch(() => '')).includes(`M42${n}x`)) return seen.set(x.handle, Date.now() - o.runningAt)
+        await t.send(L.MARK['cmd.exe'](n)).catch(() => {})
+      }))
+      await sleep(40)
+    }
+    need(seen.size >= count, `${seen.size} of ${count} terminals came back`)
+    shells.push(...[...seen.values()].toSorted((a, b) => a - b))
+  }
+  const { marks, reads } = await o.ev('globalThis.__lab'), at = Object.fromEntries(marks.toReversed().map(([n, k]) => [k, Math.round(n - o.runningAt)]))
+  right(o, arm)
+  const v = { arm, step, defender: DEFENDER, runner: ROUND, first: shells[0], last: shells.at(-1), shells, marks: at, answers: o.answersAt - o.runningAt, big: reads.filter((r) => /orca-runtime.*\.(exe|tmp)/i.test(r.p)).map((r) => ({ what: r.how ?? (/Programs/i.test(r.p) ? 'installed' : 'copy'), at: Math.round(r.at - o.runningAt), ms: Math.round(r.end - r.at), busy: r.busy, thread: r.thread })) }
+  keep('real', v); say(j(v, 2500))
+}
+const real = async () => {
+  const ARMS = (process.env.ARMS ?? 'node bun bunpar bunearly node2').split(' '), N = TRIAL ? 1 : 5, COUNT = 5
+  need(protection() === (DEFENDER ? 'True' : 'False'), 'Defender is not in the wanted state')
+  for (let i = 0; i < N; i++) for (const arm of rotate(ARMS, i + ROUND)) {
+    const o = new Orca(newProfile(kindOf(arm), { terminalWindowsShell: 'cmd.exe' }))
+    await check(`real ${i} ${arm}`, async () => {
+      await o.open(); for (let k = 0; k < COUNT; k++) await o.create('cmd.exe', 120000)
+      await sleep(2000); await o.quit(); await o.stopDaemons()
+      for (const step of ['several come back', 'several come back', 'after a restart']) {
+        if (step === 'after a restart') script('purge.ps1')
+        await realStart(o, arm, step, COUNT); await sleep(2000); need(!(await o.quit()).forced, 'the app had to be killed'); await o.stopDaemons()
+      }
+      await o.open(); for (const t of (await o.rpc('terminal.list', {})).terminals) await o.rpc('terminal.close', { terminal: t.handle })
+      await sleep(2000); await o.quit(); await o.stopDaemons().catch(() => {})
+      for (let k = 0; k < 2; k++) { await realStart(o, arm, 'nothing open'); for (const t of (await o.rpc('terminal.list', {})).terminals) await o.rpc('terminal.close', { terminal: t.handle }); await sleep(2000); await o.quit(); await o.stopDaemons().catch(() => {}) }
+    })
+    o.destroy(); await sleep(500)
+    for (const d of [profileDir(o), o.ud]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+  }
+}
 const start = async () => {
   const ARMS = ['node', 'bun', 'bunonce', 'node2'], N = TRIAL ? 1 : 5
   say('protection', protection())
@@ -395,6 +439,6 @@ const which = process.argv[2] === 'provoke' ? ((process.env.CASE = 'provoke'), '
 const r = L.install(process.env.SETUP)
 need(r.exit === 0, j(r))
 say('installed', j(r), 'runtime', fs.statSync(RUNTIME).size, L.sha(RUNTIME), j([L.signature(L.EXE), L.signature(RUNTIME)]))
-await check(`${which} ran to its end`, () => ({ start, why, memory, typing, stall, hunt, disk, trace })[which]())
+await check(`${which} ran to its end`, () => ({ start, why, real, memory, typing, stall, hunt, disk, trace })[which]())
 say(`RESULT ${which} good=${L.tally.good} bad=${L.tally.bad}`)
 process.exit(L.tally.bad ? 1 : 0)
