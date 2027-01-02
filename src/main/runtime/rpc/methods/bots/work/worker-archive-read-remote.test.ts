@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotChatTreeHost } from '../../../../../bots/chat-tree/bot-chat-tree-host'
+import { classifyBotWorkerArchiveError } from '#shared/bots/work/bot-worker-archive'
 import type { Bot } from '#shared/bot-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -489,7 +490,52 @@ describe('bots.workerArchiveRead remote and federation (#88729)', () => {
     await expect(
       readArchive!.handler({ dispatchId: 'disp-peer-live' }, ctxFor('fp-owner-ok'))
     ).rejects.toMatchObject({ code: 'archive_unavailable' })
+    const livePeerErr = await readArchive!
+      .handler({ dispatchId: 'disp-peer-live' }, ctxFor('fp-owner-ok'))
+      .catch((error: unknown) => error)
+    expect(
+      livePeerErr instanceof Error
+        ? classifyBotWorkerArchiveError('archive_unavailable', livePeerErr.message)
+        : null
+    ).toBe('still_active')
     expect(readTerminal).not.toHaveBeenCalled()
+
+    // Attachment branch: unsettled/live attachment with no archive must classify as still_active; released keeps no_archive.
+    f.db.db
+      .prepare(
+        `INSERT INTO remote_dispatch_attachments (
+          home_run_id, dispatch_id, task_id, home_peer_fingerprint, protocol_version,
+          runtime_epoch, pane_key, process_incarnation, state, stage, worktree_id, terminal_handle,
+          setup_state, created_at, updated_at
+        ) VALUES (
+          'home-run-att', 'disp-att-live', 'task-att-live', 'fp-owner-ok', 1,
+          'epoch-1', 'pane_att_live', 'pty_att:1', 'ready', 'attached', 'repo::/peer/att', 'term_att_live',
+          'ready', datetime('now'), datetime('now')
+        )`
+      )
+      .run()
+    const liveAttErr = await readArchive!
+      .handler({ dispatchId: 'disp-att-live' }, ctxFor('fp-owner-ok'))
+      .catch((error: unknown) => error)
+    expect(
+      liveAttErr instanceof Error
+        ? classifyBotWorkerArchiveError('archive_unavailable', liveAttErr.message)
+        : null
+    ).toBe('still_active')
+
+    f.db.db
+      .prepare(
+        `UPDATE remote_dispatch_attachments SET stage = 'released', state = 'succeeded' WHERE dispatch_id = ?`
+      )
+      .run('disp-att-live')
+    const releasedAttErr = await readArchive!
+      .handler({ dispatchId: 'disp-att-live' }, ctxFor('fp-owner-ok'))
+      .catch((error: unknown) => error)
+    expect(
+      releasedAttErr instanceof Error
+        ? classifyBotWorkerArchiveError('archive_unavailable', releasedAttErr.message)
+        : null
+    ).toBe('no_archive')
   })
 
   it('fails closed with zero content when DeletedChats tombstone store fails to load or throws', async () => {

@@ -25,6 +25,7 @@ import { assertArchiveSessionsNotDeleted } from '../../rpc/methods/orchestration
 import { orchestrationReader } from '../db/reader-worker/orchestration-reader-client'
 import { WORKER_SETTLED_STATE_SET } from '../terminal-authority/release/worker-terminal-ownership'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
+import { inspectWorkerTerminal } from '../../rpc/methods/orchestration/worker/observation/worker-observation'
 import { readWorkerModelWaitStall } from '../workers/turn-stops/worker-model-wait-stalls'
 import {
   FederationArchiveReadParams,
@@ -42,6 +43,15 @@ type FleetObservation =
 type FleetAdds<Field extends keyof FleetObservation> = AddedReplyField<FleetObservation, Field>
 type ShowObservation = RpcResultByMethod['orchestration.federationShow']['observation']
 type ShowAdds<Field extends keyof ShowObservation> = AddedReplyField<ShowObservation, Field>
+
+function archiveUnavailableError(dispatchId: string, active: boolean): OrchestrationError {
+  return new OrchestrationError(
+    'archive_unavailable',
+    active
+      ? `Dispatch ${dispatchId} is still active and has no preserved output archive.`
+      : `Dispatch ${dispatchId} was released without a preserved output archive.`
+  )
+}
 
 export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
   defineOrchestrationMethod({
@@ -253,10 +263,11 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           prefetchedStructuredIdentity: snapshot.structuredIdentity
         })
         if (!output || output.archived !== true) {
-          throw new OrchestrationError(
-            'archive_unavailable',
-            `Dispatch ${params.dispatchId} was released without a preserved output archive.`
-          )
+          const active =
+            !['releasing', 'unknown', 'released'].includes(snapshot.attachment.stage) &&
+            (!WORKER_SETTLED_STATE_SET.has(snapshot.attachment.state) ||
+              (await observeRemoteAttachmentLiveness(runtime, params.dispatchId)).status === 'live')
+          throw archiveUnavailableError(params.dispatchId, active)
         }
         return {
           dispatchId: params.dispatchId,
@@ -282,6 +293,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         prefetchedStructuredIdentity: snapshot.structuredIdentity
       }
       let output = null
+      let settledTerminalLive = false
       if (snapshot.isPriorOwner) {
         // Prior-owner reads use only this dispatch's frozen archive, never the follow-up's live state or resume_session.
         if (resource && snapshot.archive) {
@@ -305,18 +317,22 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           ...readCommon,
           liveness: resource.release_state === 'released' ? 'exited' : 'unverifiable'
         })
-      } else if (
-        resource &&
-        WORKER_SETTLED_STATE_SET.has(workerState) &&
-        runtime.parts.records.getLiveTerminalPaneKey(resource.terminal_handle) === null
-      ) {
-        output = await readSettledMissingWorkerOutput({ db, resource, ...readCommon })
+      } else if (resource && WORKER_SETTLED_STATE_SET.has(workerState)) {
+        if (runtime.parts.records.getLiveTerminalPaneKey(resource.terminal_handle) === null) {
+          output = await readSettledMissingWorkerOutput({ db, resource, ...readCommon })
+        } else {
+          const observation = await inspectWorkerTerminal(runtime, db, params.dispatchId)
+          settledTerminalLive = observation.exact && observation.status !== 'exited'
+        }
       }
       if (!output || output.archived !== true) {
-        throw new OrchestrationError(
-          'archive_unavailable',
-          `Dispatch ${params.dispatchId} was released without a preserved output archive.`
-        )
+        const releasingOrReleased =
+          resource !== null && ['releasing', 'unknown', 'released'].includes(resource.release_state)
+        const active =
+          !snapshot.isPriorOwner &&
+          !releasingOrReleased &&
+          (!WORKER_SETTLED_STATE_SET.has(workerState) || settledTerminalLive)
+        throw archiveUnavailableError(params.dispatchId, active)
       }
       return {
         dispatchId: params.dispatchId,

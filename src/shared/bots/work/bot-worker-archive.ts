@@ -202,6 +202,9 @@ export function classifyBotWorkerArchiveError(
       return 'unavailable'
     case 'archive_unavailable': {
       const lower = rawMessage.toLowerCase()
+      if (lower.includes('still active and has no preserved output archive')) {
+        return 'still_active'
+      }
       if (lower.includes('released without a preserved output archive')) {
         return 'no_archive'
       }
