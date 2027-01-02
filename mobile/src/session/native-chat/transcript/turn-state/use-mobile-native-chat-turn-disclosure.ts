@@ -66,7 +66,6 @@ export function useMobileNativeChatTurnDisclosure({
   showsTurnDiffs = true
 }: MobileNativeChatTurnDisclosureInput): MobileNativeChatTurnDisclosureResult {
   const {
-    ordered,
     rows: sourceRows,
     turnKeys,
     liveTurnKey,
@@ -80,11 +79,11 @@ export function useMobileNativeChatTurnDisclosure({
     const ordered = membership
       ? nativeChatRowsInDrawOrder(messages, membership.drawOrder)
       : messages
-    noteMobileNativeChatSetupRowsSubset(ordered, messages)
     const folded = foldBotTurnNotes(ordered, rawTurnKeys)
     const reordered = orderBotTurnAsks(folded, rawTurnKeys)
+    // Link directly to messages so the no-setup-card fast path keeps its existing hop depth.
+    noteMobileNativeChatSetupRowsSubset(reordered.rows, messages)
     return {
-      ordered,
       rows: reordered.rows,
       turnKeys: reordered.turnKeys,
       liveTurnKey: membership?.liveTurnKey,
@@ -215,7 +214,7 @@ export function useMobileNativeChatTurnDisclosure({
   )
   const liveReasoningId = line?.reasoning?.message.id
   const { effectProps, drawn } = useMobileNativeChatTurnEffects(
-    { rows, setupRows: ordered, turnKeys, inLiveWorkingTurn, isWorking },
+    { rows, setupRows: sourceRows, turnKeys, inLiveWorkingTurn, isWorking },
     answers.undrawnRows,
     quiet?.ids,
     receipts

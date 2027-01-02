@@ -2,6 +2,10 @@ import { expect, it } from 'vitest'
 import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import type { BotItemNoteView } from '#shared/bots/items/bot-item-note'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import {
+  mobileNativeChatEarlierSetupRows,
+  noteMobileNativeChatSetupRowsSubset
+} from '../bot-cards/mobile-native-chat-setup-run'
 import { mobileBotUpdateGroups } from './mobile-bot-update-groups'
 import type { MobileNativeChatTurnRow } from './use-mobile-native-chat-row-props'
 import {
@@ -139,6 +143,36 @@ it('orders waiting ask cards after same-segment prose and isolates post-mail clo
   ])
   expect(ordered.rows[3]).toBe(ask)
   expect(ordered.turnKeys).toEqual(sharedKeys)
+  noteMobileNativeChatSetupRowsSubset(ordered.rows, rows)
+  expect(mobileNativeChatEarlierSetupRows(ordered.rows).size).toBe(0)
+
+  // Earlier Google setup card indices must be computed after ask reordering so the reply stays visible.
+  const setupCard = (id: string): NativeChatMessage =>
+    msg(id, 'system', {
+      blocks: [
+        { type: 'text', text: '', googleSetup: { botId: 'b1', runId: 'r1', card: 'progress' } }
+      ]
+    })
+  const withSetup = [
+    msg('n_setup_ask', 'system', { botItemNote: askNote('w20', 'i1') }),
+    setupCard('s_old'),
+    msg('a_reply', 'assistant', { blocks: [{ type: 'text', text: 'Please confirm.' }] }),
+    setupCard('s_new')
+  ]
+  const setupKeys = ['u1', 'u1', 'u1', 'u1']
+  const reorderedSetup = orderBotTurnAsks(foldBotTurnNotes(withSetup, setupKeys), setupKeys)
+  noteMobileNativeChatSetupRowsSubset(reorderedSetup.rows, withSetup)
+  expect(reorderedSetup.rows.map((row) => row.id)).toEqual([
+    's_old',
+    'a_reply',
+    'n_setup_ask',
+    's_new'
+  ])
+  expect(
+    [...mobileNativeChatEarlierSetupRows(reorderedSetup.rows)].map(
+      (index) => reorderedSetup.rows[index]?.id
+    )
+  ).toEqual(['s_old'])
 })
 
 const answersFor = (...entries: [uid: string, questionId: string, eventIds: string[]][]) =>
