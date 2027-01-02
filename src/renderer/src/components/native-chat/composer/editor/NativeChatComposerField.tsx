@@ -423,6 +423,7 @@ export function NativeChatComposerField({
                           : // Unified sidebar only: taller at rest, yet a short pane still takes it back down to 3rem.
                             'min-h-12 pointer-coarse:min-h-14 [[data-unified-sidebar]_&]:min-h-[min(4rem,max(3rem,calc(60cqh-var(--spacing)*25)))]'),
                     'overflow-y-auto scrollbar-sleek',
+                    sendPending && 'opacity-50',
                     // Why: the editor is a contenteditable, which `:disabled` never matches.
                     '[&[contenteditable=false]]:cursor-not-allowed [&[contenteditable=false]]:opacity-50'
                   )}

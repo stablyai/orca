@@ -141,17 +141,20 @@ const ime = { isComposing: () => false, ownsKeyDown: () => false, reset: noop, s
 /** The real message box, so row edges are measured against what a chat draws. */
 export function RealComposer({
   escapeStopArmed = false,
-  notices = noNotices
+  notices = noNotices,
+  sentDraft = ''
 }: {
   escapeStopArmed?: boolean
   notices?: NativeChatComposerNotice[]
+  /** A side question whose Send is still going out. */
+  sentDraft?: string
 }) {
   return (
     <div data-native-chat-composer-scope="fixture:dock-alignment">
       <NativeChatComposerField
         draftScopeKey="fixture:dock-alignment"
         textareaRef={{ current: null }}
-        draft=""
+        draft={sentDraft}
         disabled={false}
         hasPty
         canSend
@@ -160,7 +163,8 @@ export function RealComposer({
         activeSuggestion={0}
         notices={notices}
         imageAttachments={[]}
-        sendButtonDisabled={false}
+        sendButtonDisabled={sentDraft !== ''}
+        sendPending={sentDraft !== ''}
         isWorking={escapeStopArmed}
         escapeStopArmed={escapeStopArmed}
         hasDraft={false}

@@ -1,8 +1,9 @@
-import { useCallback, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useMemo, type Dispatch, type SetStateAction } from 'react'
 import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { selectedNativeChatChoice } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { mayHoldAgentReferences } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import type { NativeChatPickerItem } from '#shared/native-chat/input/composer/native-chat-picker-items'
 import type { SlashCommandSuggestion } from '#shared/native-chat/input/commands/native-chat-slash-commands'
@@ -13,6 +14,8 @@ import {
   withNativeChatSideChatCommands
 } from '#shared/native-chat/input/commands/native-chat-side-chat-command'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
+import type { NativeChatComposerNotice } from '../controls/native-chat-composer-notice'
+import { useDeferredPending } from '../../mcp/use-deferred-pending'
 import type { NativeChatPickerState } from './use-native-chat-picker-state'
 import { nativeChatPendingAttachmentSnapshot } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { NATIVE_CHAT_PASTED_TEXT_TOKEN } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
@@ -52,6 +55,29 @@ type NativeChatSideChatCommand = {
   interceptPick: <TItem extends NativeChatPickerItem>(
     pick: (item: TItem) => void
   ) => (item: TItem) => void
+}
+
+/** The composer's notices, and one saying a fork is opening while a side question waits on it. */
+export function useNativeChatSideChatNotices(
+  notices: readonly NativeChatComposerNotice[],
+  opening: boolean
+): readonly NativeChatComposerNotice[] {
+  const t = useTranslate()
+  const shown = useDeferredPending(opening) && opening
+  return useMemo(
+    () =>
+      shown
+        ? [
+            ...notices,
+            {
+              key: 'side-chat-opening',
+              kind: 'progress',
+              text: t('components.native-chat.fork.pending', 'Forking this chat…')
+            }
+          ]
+        : notices,
+    [notices, shown, t]
+  )
 }
 
 /** In a structured chat that can fork, `/btw question` asks it in a fork beside the chat and never
@@ -104,6 +130,10 @@ export function useNativeChatSideChatCommand(args: {
       if (!structuredTransport || !sideChat || !command || isPickedSkill(draft)) {
         return false
       }
+      // The composer already says the fork is opening; a repeat Send is no error.
+      if (sideChat.opening) {
+        return true
+      }
       const { onError, sessionId, harnessSwitch } = structuredTransport
       const draftScopeKey = structuredAgentSessionDraftScopeKey(sessionId)
       const submitted = readNativeChatComposerDraft(draftScopeKey)
@@ -140,7 +170,7 @@ export function useNativeChatSideChatCommand(args: {
         return true
       }
       const isCurrent = structuredTransport.capturePresentation()
-      // A Send refused now (a fork already opening) never marks the draft as the one going out.
+      // A Send refused now (no reply to fork yet) never marks the draft as the one going out.
       const own = sideChat.notReadyReason === null ? { draft } : null
       if (own) {
         setSentDraft(own)

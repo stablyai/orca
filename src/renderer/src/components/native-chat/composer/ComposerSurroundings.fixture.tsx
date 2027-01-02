@@ -39,6 +39,8 @@ type Scene = {
   escapeToast?: boolean
   /** Two chats taken back from this person, said on the composer. */
   endedShares?: boolean
+  /** A side question was sent and its fork is still opening. */
+  sideChatOpening?: boolean
   /** Chinese copy, whose times read in 24-hour form. */
   zh?: boolean | 'zh-Hant'
   /** Override which tray rows appear (for 1-row, 2-row, 4-row stack coverage). */
@@ -86,6 +88,10 @@ const endedShareNotices = ['Draft the launch email', 'Sort the guest list'].map(
   text: `“${title}” is no longer shared with you.`,
   onDismiss: () => {}
 }))
+
+const sideChatOpeningNotices = [
+  { key: 'side-chat-opening', kind: 'progress' as const, text: 'Forking this chat…' }
+]
 
 const pending = {
   state: 'pending',
@@ -174,6 +180,7 @@ function scene(
     held = false,
     escapeToast = false,
     endedShares = false,
+    sideChatOpening = false,
     zh = false,
     trayRows
   }: Scene
@@ -214,7 +221,14 @@ function scene(
                   composer: (
                     <RealComposer
                       escapeStopArmed={escapeToast}
-                      notices={endedShares ? endedShareNotices : undefined}
+                      notices={
+                        endedShares
+                          ? endedShareNotices
+                          : sideChatOpening
+                            ? sideChatOpeningNotices
+                            : undefined
+                      }
+                      sentDraft={sideChatOpening ? '/btw How long is the cache TTL?' : undefined}
                     />
                   ),
                   promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
@@ -286,6 +300,9 @@ export const endedSharesHeldQuestion390 = scene(390, {
   held: true,
   usage: back
 })
+export const sideChatOpening320 = scene(320, { sideChatOpening: true, usage: limitHit })
+export const sideChatOpening390 = scene(390, { sideChatOpening: true, usage: limitHit })
+export const sideChatOpening720 = scene(720, { sideChatOpening: true, bare: true, usage: back })
 export const zhLimit320 = scene(320, { usage: limitHit, zh: true })
 export const zhAuto390 = scene(390, { usage: autoOn, zh: true })
 export const zhBack720 = scene(720, { usage: back, zh: true })
