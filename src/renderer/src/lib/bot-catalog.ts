@@ -348,6 +348,40 @@ export async function createBot(
   return stampBotHost(listedHostId, bot)
 }
 
+type BotFallbackShown = Pick<Bot, 'fallbackMode' | 'fallbackAgents' | 'fallbackEntries'>
+
+const fallbackShown = (bot: Bot | undefined): BotFallbackShown => ({
+  fallbackMode: bot?.fallbackMode,
+  fallbackAgents: bot?.fallbackAgents,
+  fallbackEntries: bot?.fallbackEntries
+})
+
+/** Each bot's fallback edits still being saved, oldest first, over what its host last saved. */
+const fallbackEdits = new Map<string, { saved: BotFallbackShown; pending: BotFallbackShown[] }>()
+
+/** Notes the edit shown now. Call the result with the host's answer, or nothing once it refused: it
+ *  returns what to show then, the newest edit still being saved or else what is saved. */
+function trackFallbackEdit(
+  { hostId, id }: BotRef,
+  before: Bot | undefined
+): (answer?: Bot) => BotFallbackShown {
+  const key = `${hostId}\0${id}`
+  const edits = fallbackEdits.get(key) ?? { saved: fallbackShown(before), pending: [] }
+  const edit = fallbackShown(readHostBots(hostId).find((entry) => entry.id === id))
+  edits.pending.push(edit)
+  fallbackEdits.set(key, edits)
+  return (answer) => {
+    edits.pending.splice(edits.pending.indexOf(edit), 1)
+    if (answer) {
+      edits.saved = fallbackShown(answer)
+    }
+    if (edits.pending.length === 0) {
+      fallbackEdits.delete(key)
+    }
+    return edits.pending.at(-1) ?? edits.saved
+  }
+}
+
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
@@ -360,12 +394,16 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     hostId
   )
   markBotWorkSaves(target, updates, true)
+  const editsFallback =
+    (updates.fallbackMode ?? updates.fallbackAgents ?? updates.fallbackEntries) !== undefined
+  const settleFallback = editsFallback ? trackFallbackEdit(target, before) : undefined
   const endUpdate = beginBotHostUpdate(hostId)
   try {
     const { bot } = await callBotRpc(target, 'bots.update', {
       botId: target.id,
       updates
     })
+    settleFallback?.(bot)
     return stampBotHost(hostId, bot)
   } catch (error) {
     // The list isn't read again while its computer is away, so the refused answer would stay shown.
@@ -373,12 +411,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
       ...(updates.questions !== undefined && { questions: before?.questions }),
       ...(updates.paused !== undefined && before && { paused: before.paused }),
-      ...((updates.fallbackMode ?? updates.fallbackAgents ?? updates.fallbackEntries) !==
-        undefined && {
-        fallbackMode: before?.fallbackMode,
-        fallbackAgents: before?.fallbackAgents,
-        fallbackEntries: before?.fallbackEntries
-      })
+      ...settleFallback?.()
     }
     publish(
       readHostBots(hostId).map((entry) =>
