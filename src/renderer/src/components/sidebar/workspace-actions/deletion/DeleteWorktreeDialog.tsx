@@ -21,10 +21,9 @@ import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 import { persistDeleteWorktreeConfirmSkipPreference } from './delete-worktree-preference-toast'
 import {
   countFolderWorkspaceDeletes,
-  getDeleteWorktreeDialogCopy,
+  getDeleteQuestionCopies,
   getTaskDeletionReview,
   getDeleteWorktreeDialogTitle,
-  getDeleteWorktreeLineageDialogDescription,
   isFolderWorkspaceDelete as getIsFolderWorkspaceDelete
 } from './delete-worktree-dialog-copy'
 import { useTranslate } from '@/i18n/use-translate'
@@ -154,48 +153,36 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const cloudVms = useLostCloudVms(deleteTargets, isOpen, {
     knownLost: modalData.lostVmHosts instanceof Set ? modalData.lostVmHosts : undefined
   })
-  const allOnCloudVms = deleteTargets.every(
-    ({ hostId }) => hostId && cloudVms.atRisk.includes(hostId)
-  )
   const folderWorkspaceDeleteCount = useMemo(
     () => countFolderWorkspaceDeletes(repos, worktrees),
     [repos, worktrees]
   )
-  const hasTaskFolder = worktrees.some((target) => target.taskFolderRoot)
-  const lineageHasTaskFolder = lineageDelete.deleteAllTargets.some(
-    (target) => target.taskFolderRoot
+  const deleteCopies = getDeleteQuestionCopies(
+    {
+      isBatchDelete,
+      worktreeCount: worktrees.length,
+      folderWorkspaceDeleteCount,
+      isFolderWorkspaceDelete,
+      hasTaskFolder: worktrees.some((target) => target.taskFolderRoot)
+    },
+    canDeleteAllLineage
+      ? {
+          childWorkspaceCount,
+          keepChildren: preserveChildrenSelected,
+          isFolderWorkspaceDelete,
+          deleteTargetCount: lineageDelete.deleteAllTargets.length,
+          folderWorkspaceDeleteCount: lineageFolderWorkspaceDeleteCount,
+          hasTaskFolder: lineageDelete.deleteAllTargets.some((target) => target.taskFolderRoot)
+        }
+      : null,
+    {
+      vmCount: cloudVms.atRisk.length,
+      coversAllTargets: deleteTargets.every(
+        ({ hostId }) => hostId && cloudVms.atRisk.includes(hostId)
+      )
+    },
+    t
   )
-  // One copy for each number of cloud VMs that can go, from none to all.
-  const deleteCopies = [null, ...cloudVms.atRisk].map((_, vmCount, { length }) => {
-    const cloudVmLoss = { vmCount, coversAllTargets: allOnCloudVms && vmCount === length - 1 }
-    const copy = getDeleteWorktreeDialogCopy(
-      {
-        isBatchDelete,
-        worktreeCount: worktrees.length,
-        folderWorkspaceDeleteCount,
-        isFolderWorkspaceDelete,
-        hasTaskFolder,
-        cloudVmLoss
-      },
-      t
-    )
-    const lineageDescription = getDeleteWorktreeLineageDialogDescription(
-      {
-        childWorkspaceCount,
-        keepChildren: preserveChildrenSelected,
-        isFolderWorkspaceDelete,
-        deleteTargetCount: lineageDelete.deleteAllTargets.length,
-        folderWorkspaceDeleteCount: lineageFolderWorkspaceDeleteCount,
-        hasTaskFolder: lineageHasTaskFolder,
-        cloudVmLoss
-      },
-      t
-    )
-    return {
-      ...copy,
-      description: (canDeleteAllLineage && lineageDescription) || copy.description
-    }
-  })
   const [deleteCopy] = deleteCopies
   const mayAllowSkipConfirm =
     !isBatchDelete &&

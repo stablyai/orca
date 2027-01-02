@@ -138,7 +138,7 @@ function taskDeletionDescription(multiple: boolean, t: Translate): string {
       )
 }
 
-export function getDeleteWorktreeDialogCopy(
+function getDeleteWorktreeDialogCopy(
   args: {
     isBatchDelete: boolean
     worktreeCount: number
@@ -202,7 +202,7 @@ type LineageDeleteArgs = {
   folderWorkspaceDeleteCount: number
 }
 
-export function getDeleteWorktreeLineageDialogDescription(
+function getDeleteWorktreeLineageDialogDescription(
   args: LineageDeleteArgs & { cloudVmLoss: CloudVmLoss },
   t: Translate = translate
 ): string | null {
@@ -268,6 +268,28 @@ function getLineageDeleteDescription(args: LineageDeleteArgs, t: Translate): str
     'Also deletes {{count}} child workspaces.',
     { count, defaultValue_one: 'Also deletes {{count}} child workspace.' }
   )
+}
+
+type DeleteCopyArgs = Omit<Parameters<typeof getDeleteWorktreeDialogCopy>[0], 'cloudVmLoss'>
+
+/** One copy for each number of cloud VMs that can go, from none to all. */
+export function getDeleteQuestionCopies(
+  args: DeleteCopyArgs,
+  /** Null when the children aren't part of the question. */
+  lineage: LineageDeleteArgs | null,
+  atRisk: CloudVmLoss,
+  t: Translate
+): ReturnType<typeof getDeleteWorktreeDialogCopy>[] {
+  return Array.from({ length: atRisk.vmCount + 1 }, (_, vmCount) => {
+    const cloudVmLoss = {
+      vmCount,
+      coversAllTargets: atRisk.coversAllTargets && vmCount === atRisk.vmCount
+    }
+    const copy = getDeleteWorktreeDialogCopy({ ...args, cloudVmLoss }, t)
+    const lineageDescription =
+      lineage && getDeleteWorktreeLineageDialogDescription({ ...lineage, cloudVmLoss }, t)
+    return { ...copy, description: lineageDescription || copy.description }
+  })
 }
 
 export function getDeleteWorktreeDialogTitle(

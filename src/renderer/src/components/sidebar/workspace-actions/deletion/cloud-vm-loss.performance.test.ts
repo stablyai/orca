@@ -2,7 +2,7 @@
 // Guards #103559: with a cloud VM for each workspace, one delete question once counted every row again for
 // every sentence and every answer, 1,020,100 row visits for 100 workspaces.
 import { createElement } from 'react'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -12,7 +12,8 @@ import type * as DialogCopy from './delete-worktree-dialog-copy'
 import { runWorktreeBatchDelete } from './delete-worktree-flow'
 import { toWorktreeDeleteIdentities } from './worktree-delete-request'
 
-const work = vi.hoisted(() => ({ rowVisits: 0, sentences: 0, requests: 0 }))
+const work = vi.hoisted(() => ({ rowVisits: 0, sentences: 0 }))
+const machines = vi.hoisted((): (() => void)[] => [])
 vi.mock('./delete-worktree-dialog-copy', async (original) => {
   const copy = await original<typeof DialogCopy>()
   return {
@@ -21,20 +22,16 @@ vi.mock('./delete-worktree-dialog-copy', async (original) => {
       work.rowVisits += args[1].length
       return copy.countFolderWorkspaceDeletes(...args)
     },
-    getDeleteWorktreeDialogCopy: (...args: Parameters<typeof copy.getDeleteWorktreeDialogCopy>) => {
-      work.sentences += 1
-      return copy.getDeleteWorktreeDialogCopy(...args)
+    getDeleteQuestionCopies: (...args: Parameters<typeof copy.getDeleteQuestionCopies>) => {
+      const copies = copy.getDeleteQuestionCopies(...args)
+      work.sentences += copies.length
+      return copies
     }
   }
 })
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
   ...(await original<object>()),
-  callRuntimeRpc: async () => {
-    work.requests += 1
-    // One after the other, as machines do, so each answer could draw the question again.
-    await new Promise((resolve) => setTimeout(resolve, work.requests * 2))
-    return { worktrees: [] }
-  }
+  callRuntimeRpc: () => new Promise((resolve) => machines.push(() => resolve({ worktrees: [] })))
 }))
 // Their rows redraw the dialog on their own; only the cloud VMs' share is counted.
 vi.mock('./use-delete-worktree-status-hydration', () => {
@@ -48,7 +45,7 @@ vi.mock('./use-delete-worktree-at-risk-local-files', () => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-async function askAbout(count: number): Promise<typeof work> {
+async function askAbout(count: number): Promise<typeof work & { requests: number }> {
   const rows = Array.from({ length: count }, (_, index) =>
     makeWorktree({ id: `shop::/w/${index}`, repoId: 'shop', hostId: `runtime:vm-${index}` })
   )
@@ -63,12 +60,15 @@ async function askAbout(count: number): Promise<typeof work> {
     settings: getDefaultSettings('/home/me')
   })
   const { unmount } = render(createElement(DeleteWorktreeDialog))
-  Object.assign(work, { rowVisits: 0, sentences: 0, requests: 0 })
+  Object.assign(work, { rowVisits: 0, sentences: 0 })
+  machines.length = 0
   act(() => void runWorktreeBatchDelete(toWorktreeDeleteIdentities(rows)))
-  await waitFor(() =>
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Delete' }).disabled).toBe(false)
-  )
-  const counted = { ...work }
+  // One after the other, as machines do, so each answer could draw the question again.
+  for (const answer of machines) {
+    await act(async () => answer())
+  }
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Delete' }).disabled).toBe(false)
+  const counted = { ...work, requests: machines.length }
   unmount()
   return counted
 }
