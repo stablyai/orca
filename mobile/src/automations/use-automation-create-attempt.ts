@@ -11,7 +11,8 @@ import {
   automationCreateParams,
   automationDraftChanged,
   newAutomationDraft,
-  type AutomationDraft
+  type AutomationDraft,
+  type TrimmedSentForm
 } from './automation-draft'
 import type { AutomationTargets } from './automation-target-inventory'
 import {
@@ -21,16 +22,22 @@ import {
   loadAutomationEditorDraft,
   loadAutomationEditorDraftEdits,
   loadSentAutomation,
+  mergeTrimmedSentForms,
   readAutomationEditorDraft,
   readSentAutomation
 } from './automation-editor-draft-row'
+import type { TextStarts } from './automation-text-starts'
 import {
+  createDraftConflict,
   draftEditsConflict,
   existingEditsRelativeTo,
   mergeReconciledDraft,
   priorDraftsForRetry,
-  reconcileSentChanges
+  reconcileSentChanges,
+  type AutomationCreateDraftConflict
 } from './automation-create-reconcile'
+
+export type { AutomationCreateDraftConflict } from './automation-create-reconcile'
 
 const DEFINITIVE_CREATE_REFUSAL_CODES = new Set([
   'forbidden',
@@ -64,15 +71,11 @@ type SubmittedAutomationCreate = {
   priorDrafts: AutomationDraft[]
   /** Earlier sent history was trimmed to fit device storage. */
   historyTrimmed?: boolean
+  /** Bounded field-hash digests of trimmed or overflowed sent forms. */
+  trimmedForms?: TrimmedSentForm[]
+  /** Even trimmed form digests had to be dropped under the device-storage cap. */
+  digestsLost?: boolean
   replyId?: string
-}
-
-export type AutomationCreateDraftConflict = {
-  key: string
-  row: MobileAutomationRow
-  replace: () => void
-  keepExisting: () => void
-  dismiss: () => void
 }
 
 type PendingCreate = {
@@ -81,6 +84,7 @@ type PendingCreate = {
   saved: MobileAutomationRow
   baseline: AutomationDraft
   changes: Partial<AutomationDraft>
+  textStarts: TextStarts
   changed: boolean
 }
 
@@ -109,13 +113,15 @@ function resolvePendingCreate(
   const edits = readAutomationEditorDraft(formKey)
   // The saved edits, not the form on screen, which may not show them yet.
   const current = sent ? { ...sent.untouched, ...edits } : (latestDraft ?? submitted!.draft)
-  const changes = reconcileSentChanges(current, baseline, {
+  const { changes, textStarts } = reconcileSentChanges(current, baseline, {
     sentDraft: submitted?.draft ?? sent?.form,
     priors: submitted
       ? submitted.priorDrafts
       : [...(sent?.firstForm ? [sent.firstForm] : []), ...(sent?.priorForms ?? [])],
+    trimmedForms: submitted?.trimmedForms ?? sent?.trimmedForms,
     edits,
-    trimmed: Boolean(submitted?.historyTrimmed || sent?.trimmed)
+    trimmed: Boolean(submitted?.historyTrimmed || sent?.trimmed),
+    digestsLost: Boolean(submitted?.digestsLost || sent?.digestsLost)
   })
   return {
     submitted,
@@ -123,74 +129,8 @@ function resolvePendingCreate(
     saved,
     baseline,
     changes,
+    textStarts,
     changed: Object.keys(changes).length > 0
-  }
-}
-
-function createDraftConflict(
-  latest: PendingCreate,
-  conflictKey: string,
-  actions: {
-    resolvePending: () => PendingCreate | null
-    isCreating: () => boolean
-    draftKey: (automationId?: string) => string
-    onSettle: (target: PendingCreate, initialDraft?: AutomationDraft) => void
-    onKeepExisting: (row: MobileAutomationRow) => void
-    onDismiss: (key: string) => void
-  }
-): AutomationCreateDraftConflict {
-  let handled = false
-  return {
-    key: conflictKey,
-    row: latest.saved,
-    replace: () => {
-      if (handled) {
-        return
-      }
-      handled = true
-      const confirmed = actions.resolvePending()
-      if (!confirmed) {
-        actions.onDismiss('')
-        return
-      }
-      if (!confirmed.changed) {
-        actions.onSettle(confirmed, undefined)
-        return
-      }
-      const editKey = actions.draftKey(confirmed.saved.automation.id)
-      void loadAutomationEditorDraftEdits(editKey).then((existingEdits) => {
-        if (existingEdits === undefined || !actions.isCreating()) {
-          actions.onDismiss('')
-          return
-        }
-        const rechecked = actions.resolvePending()
-        if (!rechecked || rechecked.saved.automation.id !== confirmed.saved.automation.id) {
-          actions.onDismiss('')
-          return
-        }
-        const existing = existingEditsRelativeTo(editKey, rechecked.baseline, existingEdits)
-        actions.onSettle(
-          rechecked,
-          rechecked.changed
-            ? mergeReconciledDraft(rechecked.baseline, existing, rechecked.changes)
-            : undefined
-        )
-      })
-    },
-    keepExisting: () => {
-      if (handled) {
-        return
-      }
-      handled = true
-      actions.onKeepExisting(latest.saved)
-    },
-    dismiss: () => {
-      if (handled) {
-        return
-      }
-      handled = true
-      actions.onDismiss(conflictKey)
-    }
   }
 }
 
@@ -204,6 +144,14 @@ function buildSubmittedCreate(options: {
   existingKey: string | undefined
 }): SubmittedAutomationCreate {
   const { refused, kept, prepared, draft, targets, capabilities, existingKey } = options
+  const digestsLost = Boolean(
+    refused?.digestsLost ||
+    kept?.digestsLost ||
+    (kept?.trimmed && !kept.form && !kept.trimmedForms?.length)
+  )
+  const trimmedForms = digestsLost
+    ? undefined
+    : mergeTrimmedSentForms([...(refused?.trimmedForms ?? []), ...(kept?.trimmedForms ?? [])])
   return {
     params: automationCreateParams(
       prepared,
@@ -218,7 +166,9 @@ function buildSubmittedCreate(options: {
     resumed: refused?.resumed ?? kept !== undefined,
     firstDraft: refused?.firstDraft ?? kept?.firstForm ?? kept?.form ?? { ...draft },
     priorDrafts: priorDraftsForRetry(refused, kept, draft),
-    historyTrimmed: Boolean(refused?.historyTrimmed || kept?.trimmed)
+    historyTrimmed: Boolean(refused?.historyTrimmed || kept?.trimmed),
+    ...(trimmedForms ? { trimmedForms } : {}),
+    ...(digestsLost ? { digestsLost: true } : {})
   }
 }
 
@@ -280,6 +230,8 @@ async function submitAutomationCreate(
       firstForm: submitted.firstDraft,
       priorForms: submitted.priorDrafts,
       ...(submitted.historyTrimmed ? { trimmed: true } : {}),
+      ...(submitted.trimmedForms ? { trimmedForms: submitted.trimmedForms } : {}),
+      ...(submitted.digestsLost ? { digestsLost: true } : {}),
       untouched: { ...untouched }
     })
     if (!stillUnsent()) {
@@ -345,7 +297,8 @@ export function useAutomationCreateAttempt(
   onReconcile: (
     row: MobileAutomationRow,
     initialDraft?: AutomationDraft,
-    openExisting?: boolean
+    openExisting?: boolean,
+    initialTextStarts?: TextStarts
   ) => void,
   // The draft row key for New (omitted id) or an existing automation (id).
   draftKey: (automationId?: string) => string
@@ -380,7 +333,12 @@ export function useAutomationCreateAttempt(
     setConflict(null)
     discardAutomationEditorDraft(formKey)
     if (creating) {
-      onReconcile(target.saved, initialDraft)
+      onReconcile(
+        target.saved,
+        initialDraft,
+        undefined,
+        initialDraft && Object.keys(target.textStarts).length > 0 ? target.textStarts : undefined
+      )
     }
   })
   const isCreating = useEffectEvent(() => creating)

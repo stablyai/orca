@@ -88,7 +88,6 @@
 1 src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/RemoteRuntimeRecoveryCard.tsx
 1 src/renderer/src/diagnostics/crash-reporting/crash-diagnostics.ts
 1 src/renderer/src/lib/agent-session/hibernation/agent-hibernation-schedule.ts
-1 src/renderer/src/lib/pane-manager/render-health/terminal-render-desync-sentinel.ts
 1 src/renderer/src/lib/window-activity/use-now.ts
 1 src/renderer/src/lib/window-activity/window-visibility-interval.ts
 1 src/renderer/src/runtime/hosts/wsl/wsl-refused-read-watch.ts

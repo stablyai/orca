@@ -112,7 +112,10 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
 
   // Throws the host's message (bad token, bad site URL) for the setup sheet to show.
   const connectJiraAccount = useCallback(
-    async (args: { siteUrl: string; email: string; apiToken: string }) => {
+    async (
+      args: { siteUrl: string; email: string; apiToken: string },
+      onSaved?: (activeConnection: boolean) => void
+    ) => {
       if (!client || connState !== 'connected') {
         throw new Error('Not connected to this host')
       }
@@ -124,6 +127,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
         throw new TrackerAccountDestinationError('changed', true)
       }
       return saveJiraAccount(target, args, async () => {
+        onSaved?.(clientRef.current === client)
         if (clientRef.current === client) {
           await refreshJiraConnection(target)
         }

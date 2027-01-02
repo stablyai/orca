@@ -50,6 +50,7 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
     return undefined
   }
   const result = await runHook('archive', hookCwd, repo, repo.path, args.runtimeTarget(), {
+    requireStoppedOnTimeout: args.allowFailure,
     identity: {
       worktreeId: args.worktreeId,
       displayName: args.displayName,

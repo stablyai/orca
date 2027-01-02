@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -164,6 +164,38 @@ it.each(['daemon', 'local'])(
     }
   }
 )
+
+it.skipIf(process.platform === 'win32').each([
+  { shell: 'teamsh', path: 'tools:/usr/bin:/bin' },
+  { shell: 'sh', path: '' }
+])('keeps the Unix shell and its arguments with PATH="$path"', ({ shell, path }) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'orca-shell-path-'))
+  try {
+    const teamsh = join(cwd, 'tools', 'teamsh')
+    if (shell === 'teamsh') {
+      mkdirSync(join(cwd, 'tools'))
+      writeFileSync(teamsh, '#!/bin/sh\n', { mode: 0o755 })
+    }
+    const env = { PATH: path }
+    const plan = createPtyShellLaunchPlan(
+      {
+        sessionId: 'test',
+        cols: 80,
+        rows: 24,
+        cwd,
+        shellOverride: shell,
+        terminalShellArgs: ['--team']
+      },
+      env
+    )
+    expect(plan.shellPath).toEqual(
+      shell === 'teamsh' ? teamsh : expect.stringMatching(/^\/(usr\/)?bin\/sh$/)
+    )
+    expect(plan.shellArgs).toEqual(['--team'])
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
 
 it('reuses a pending credit after reload under another spelling', () => {
   const scope = { target, accountId: 'a', accountRevision: 1, offerRevision: 'v1:test' }

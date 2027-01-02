@@ -124,7 +124,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
       // One whose login is lost stays with its owner until somebody removes it.
       const kept = new Set(all.map(listedId))
       const lost = (bot ? botPluginAccounts(bot) : []).filter(({ id }) => !kept.has(id))
-      await this.deps.listAccounts(botId, [
+      const listed = [
         ...rows.flatMap((row) => {
           const { pluginKey, app, appName = app, owner } = row
           const id = listedId(row)
@@ -134,7 +134,12 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
             : []
         }),
         ...lost
-      ])
+      ]
+      const ids = new Set(listed.map(({ id }) => id))
+      const isLess = bot && botPluginAccounts(bot).some(({ id }) => !ids.has(id))
+      const save = () => this.deps.listAccounts(botId, listed)
+      // An account's loop still runs as whoever connected it, who need not be who removed one.
+      await (isLess ? outsideActiveRpcCall(save) : save())
     }
   }
 

@@ -63,6 +63,8 @@ function sameBotRowLine(a: BotRowLine | null, b: BotRowLine | null): boolean {
     return false
   }
   switch (a.kind) {
+    case 'moving':
+      return b.kind === 'moving' && a.text === b.text
     case 'paused':
     case 'permissionNeeded':
     case 'reading':

@@ -48,7 +48,7 @@ export default function globalSetup(): void {
   } else {
     // Use E2E mode to expose window.__store; retain the env flag for older local overrides.
     console.error('[e2e] Building Electron app with electron-vite build --mode e2e...')
-    execSync('node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --mode e2e', {
+    execSync('pnpm run build:electron-vite --mode e2e', {
       env: { ...process.env, VITE_EXPOSE_STORE: 'true' },
       cwd: root,
       stdio: 'inherit',
