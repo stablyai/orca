@@ -5310,7 +5310,6 @@
         "48565a32bc": "다운로드 다시 시도",
         "933c6fdf5b": "활성화 및 다시 시작",
         "1339b82cee": "HTTP/2 다운로드가 차단됨",
-        "7274ef6e59": "도움말 닫기",
         "a726967bd3": "닫기",
         "e944c2de43": "업데이트 확인이 차단됨",
         "5b309b19f3": "업데이트가 설치되지 않음",
@@ -27771,8 +27770,7 @@
         "backTitle": "언제든지 다시 전환할 수 있습니다",
         "settingPath": "설정 › 실험 기능 › 통합 사이드바",
         "close": "닫기",
-        "failed": "새 사이드바를 저장하지 못했습니다. 다시 시도하세요.",
-        "laterTitle": "언제든지 스레드 보기를 사용해 보세요"
+        "failed": "새 사이드바를 저장하지 못했습니다. 다시 시도하세요."
       }
     },
     "agentElsewhere": "{{workspace}}에서"
@@ -27950,6 +27948,7 @@
       "cta": "세션 검색 켜기"
     },
     "eyebrowNew": "새 기능",
+    "showMe": "살펴보기",
     "eyebrowTip": "팁",
     "orcaCli": {
       "title": "Orca CLI로 에이전트가 Orca를 제어하게 하세요",
@@ -28462,6 +28461,10 @@
     "stalledDetail": "Orca는 충돌 후 창을 다시 로드했지만 로드가 완료되지 않았습니다.",
     "crashLoopDetail": "Orca는 {{recoveryCount}}회 연속 복구를 시도했지만 성공하지 못했습니다.",
     "driverFallback": "그래도 도움이 되지 않으면 일반적으로 원인은 그래픽 드라이버입니다.",
+    "childrenEndedDetail": "보안 소프트웨어나 Orca를 연 앱이 Orca 프로세스를 종료하고 있을 수 있습니다.",
+    "childrenEndedRestart": "Orca를 다시 시작하세요. 그래도 해결되지 않으면 Orca를 종료하고 시작 메뉴에서 여세요. 다시 시작하면 모든 Orca 창이 닫힙니다.",
+    "childrenEndedRestartFailed": "Orca를 다시 시작하지 못했습니다. Orca를 종료한 다음 시작 메뉴에서 여세요.",
+    "childrenEndedReopen": "Orca를 종료한 다음 시작 메뉴에서 여세요.",
     "genericDetail": "이는 종종 그래픽 드라이버 또는 설치 문제입니다. 새로고침하여 다시 시도하거나 Orca를 종료하고 다시 시작하세요.",
     "title": "Orca가 계속 로드되지 않습니다.",
     "stalledMessage": "충돌 후 다시 로드하는 동안 앱 창이 응답을 멈췄습니다.",

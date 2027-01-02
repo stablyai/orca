@@ -350,7 +350,11 @@ export async function createBot(
 }
 
 /** Shown at once, so a second change made before the first lands builds on it. */
-export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+export async function updateBot(
+  target: BotRef,
+  updates: BotUpdateParams['updates'],
+  forProjectId?: string | null
+): Promise<Bot> {
   const { hostId } = target
   const before = readHostBots(hostId).find((entry) => entry.id === target.id)
   publish(
@@ -365,6 +369,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
   try {
     const { bot } = await callBotRpc(target, 'bots.update', {
       botId: target.id,
+      ...(forProjectId !== undefined ? { forProjectId } : {}),
       updates
     })
     return stampBotHost(hostId, bot)
@@ -373,7 +378,10 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     const refused = {
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
       ...(updates.questions !== undefined && { questions: before?.questions }),
-      ...(updates.paused !== undefined && before && { paused: before.paused })
+      ...(updates.paused !== undefined && before && { paused: before.paused }),
+      ...(updates.projectId !== undefined && { projectId: before?.projectId }),
+      ...(updates.projectSecretGrants && { projectSecretGrants: before?.projectSecretGrants }),
+      ...(updates.skillProjects && { skillProjects: before?.skillProjects })
     }
     publish(
       readHostBots(hostId).map((entry) =>
