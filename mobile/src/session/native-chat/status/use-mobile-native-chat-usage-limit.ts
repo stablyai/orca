@@ -8,7 +8,8 @@ import {
   usageLimitContinueAtForCut,
   usageLimitLimitedAccountForCut,
   usageLimitContinueResetForCut,
-  usageLimitContinueStateForCut,
+  usageLimitAutoStateForCut,
+  usageLimitPickForTurn,
   usageLimitSwitchResetAtForCut,
   type NativeChatUsageLimitAutoContinueKind
 } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
@@ -42,6 +43,9 @@ export type MobileNativeChatUsageLimit = {
   switchAt: number | undefined
   /** The account the chat moved to, itself out of quota until `continueAt`. */
   limitedAccount: string | undefined
+  /** The person picked another account with no known room: Continue tries it now, and `autoAt` is
+   *  when the host tries by itself, if it will. */
+  picked: { autoAt: number | undefined } | null
   /** Turns the host's automatic continue for this cut on or off; null when the host takes neither
    *  from a phone now (an older host after a cancel, or a cut it could not schedule). Resolves false
    *  when the host refused or did not answer. */
@@ -98,10 +102,14 @@ export function useUsageLimitTimePassed(at: number | undefined, live: boolean): 
 
 /** Which times the card names and acts on; only the current limit's card has `actions`. */
 export function useLimitTimes(
-  actions: Pick<MobileNativeChatUsageLimit, 'continueAt' | 'limitedAccount' | 'switchAt'> | null,
+  actions: Pick<
+    MobileNativeChatUsageLimit,
+    'continueAt' | 'limitedAccount' | 'picked' | 'switchAt'
+  > | null,
   resetsAt: number | undefined
 ) {
   const live = actions !== null
+  const picked = actions?.picked ?? null
   // Continue applies at the cut's own reset, or earlier once the host says the chat moved accounts;
   // a move onto an account itself out of quota waits for that account, even past this reset.
   const movedOutOfQuota = actions?.limitedAccount !== undefined
@@ -111,15 +119,28 @@ export function useLimitTimes(
         ? actions.continueAt
         : Math.min(resetsAt, actions.continueAt)
       : (resetsAt ?? actions?.continueAt)
-  const resetPassed = useUsageLimitTimePassed(resetAt, live)
+  const resetPassed = useUsageLimitTimePassed(picked ? undefined : resetAt, live)
   // The card names the time the host waits for.
   const shownAt = actions?.continueAt ?? resetsAt
   const sameTime = shownAt === resetAt
-  const shownLaterPassed = useUsageLimitTimePassed(sameTime ? undefined : shownAt, live)
+  const shownLaterPassed = useUsageLimitTimePassed(picked || sameTime ? undefined : shownAt, live)
   const shownPassed = sameTime ? resetPassed : shownLaterPassed
   // Continue can apply before this limit's own reset; only past both has the limit reset.
-  const ownResetPassed = useUsageLimitTimePassed(shownAt === resetsAt ? undefined : resetsAt, live)
-  const switchPassed = useUsageLimitTimePassed(actions?.switchAt, live)
+  const ownResetPassed = useUsageLimitTimePassed(
+    picked || shownAt === resetsAt ? undefined : resetsAt,
+    live
+  )
+  const pickedTryDue = useUsageLimitTimePassed(picked?.autoAt, live)
+  const switchPassed = useUsageLimitTimePassed(picked ? undefined : actions?.switchAt, live)
+  if (picked) {
+    return {
+      resetPassed: true,
+      shownAt: pickedTryDue ? undefined : picked.autoAt,
+      shownPassed: false,
+      switchAt: undefined,
+      hasReset: false
+    }
+  }
   return {
     resetPassed,
     shownAt,
@@ -131,7 +152,10 @@ export function useLimitTimes(
 
 /** Whether a limit stands in the chat's way: not one it goes on from by itself, nor one that reset. */
 export function useMobileNativeChatLimitReached(limit: MobileNativeChatUsageLimit | null): boolean {
-  const passed = useUsageLimitTimePassed(limit?.continueAt, limit !== null)
+  const passed = useUsageLimitTimePassed(
+    limit?.picked ? undefined : limit?.continueAt,
+    limit !== null
+  )
   const continues = limit?.autoContinuePending ?? limit?.autoContinue === 'scheduled'
   return limit !== null && !continues && !passed
 }
@@ -190,7 +214,7 @@ export function useMobileNativeChatUsageLimit(
   const readState = useCallback(
     () =>
       feed && sessionId
-        ? usageLimitContinueStateForCut(feed.getSnapshot().get(sessionId)?.usageLimitContinue, cut)
+        ? usageLimitAutoStateForCut(feed.getSnapshot().get(sessionId), cut)
         : undefined,
     [feed, sessionId, cut]
   )
@@ -219,6 +243,16 @@ export function useMobileNativeChatUsageLimit(
     [feed, sessionId, cut]
   )
   const limitedAccount = useSyncExternalStore(subscribe, readLimitedAccount, readLimitedAccount)
+  const readPick = useCallback(
+    () =>
+      feed && sessionId
+        ? usageLimitPickForTurn(feed.getSnapshot().get(sessionId), turnItemId)
+        : undefined,
+    [feed, sessionId, turnItemId]
+  )
+  const pick = useSyncExternalStore(subscribe, readPick, readPick)
+  const isPicked = pick !== undefined
+  const pickedAutoAt = pick?.autoAt
   // The host publishes no state for a cut it can't schedule and republishes one that ages out.
   const kind = nativeChatUsageLimitAutoContinueKind(state, { schedulable: true, localHost: false })
   // The chat's last options answer predates the cut (the host says no until one exists), so ask
@@ -337,6 +371,7 @@ export function useMobileNativeChatUsageLimit(
       waitsUntil: state === undefined ? undefined : continueAt,
       switchAt: state === 'scheduled' ? switchAt : undefined,
       limitedAccount,
+      picked: isPicked ? { autoAt: pickedAutoAt } : null,
       setAutoContinue:
         (state === 'scheduled' && canCancel) || (state === 'cancelled' && canResume)
           ? setAutoContinue
@@ -358,6 +393,8 @@ export function useMobileNativeChatUsageLimit(
     continueAt,
     switchAt,
     limitedAccount,
+    isPicked,
+    pickedAutoAt,
     canCancel,
     canResume,
     setAutoContinue,

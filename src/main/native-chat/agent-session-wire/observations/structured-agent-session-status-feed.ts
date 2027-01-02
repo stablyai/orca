@@ -234,9 +234,8 @@ export class StructuredAgentSessionStatusFeed {
     const switchCut = projection.signedOutContinue ?? projection.usageLimitCut
     const switchHold = this.deps.switchHoldsEnd?.(sessionId, switchCut) ?? false
     const pendingSwitch = switchHold !== false && switchHold !== 'moved'
-    const usageLimitContinue = pendingSwitch
-      ? undefined
-      : this.deps.readUsageLimitContinue?.(sessionId, switchCut)
+    const { usageLimitContinue, usageLimitPick } =
+      (!pendingSwitch && this.deps.readUsageLimitContinue?.(sessionId, switchCut)) || {}
     const switchHeld =
       pendingSwitch ||
       (switchHold === 'moved' &&
@@ -245,7 +244,7 @@ export class StructuredAgentSessionStatusFeed {
           (usageLimitContinue?.state === 'scheduled' &&
             usageLimitContinue.limitedAccount === undefined &&
             (usageLimitContinue.continueAt ?? usageLimitContinue.resetsAt) <= this.deps.now())))
-    const rawSummary = structuredAgentSessionStatusSummary({
+    const sessionSummary = structuredAgentSessionStatusSummary({
       sessionId,
       session,
       starting: this.deps.starting?.(sessionId),
@@ -262,6 +261,8 @@ export class StructuredAgentSessionStatusFeed {
       namingFailure: this.deps.namingFailure?.(sessionId),
       now: this.deps.now
     })
+    const rawSummary =
+      usageLimitPick && !switchHeld ? { ...sessionSummary, usageLimitPick } : sessionSummary
     const cut = switchCut
     const { held, summary } = heldStatusSummaries(rawSummary, switchHeld, switchHold, cut)
     notifyStructuredStatusPublication(this.deps, held)

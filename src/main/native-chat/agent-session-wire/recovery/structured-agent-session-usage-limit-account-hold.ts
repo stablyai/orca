@@ -384,6 +384,49 @@ export class UsageLimitAccountHolds {
     )
   }
 
+  /** The account the chat moved to, when it is spent or its usage can't be read. */
+  movedWithoutRoom(id: string, cut: HostUsageLimitCut, now: number) {
+    const move = this.movesAccount(id, cut) ? this.movedSince.get(id) : undefined
+    const provider = this.providers.get(id)
+    const scope = this.scopes.get(id)
+    if (
+      !move ||
+      !provider ||
+      scope?.nonSubscription ||
+      scope?.account?.read()?.usageMetadata?.apiKeyBilling === true
+    ) {
+      return undefined
+    }
+    // `limitedUntil` is another chat's refusal on the same saved account.
+    const spent =
+      (move.limitedUntil ?? 0) > now ||
+      move.targetHold?.(now) !== undefined ||
+      this.readsSpent(id, now)
+    if (spent) {
+      move.roomSeen = false
+    } else if (move.roomSeen || this.readsRoom(id, now)) {
+      move.roomSeen = true
+      return undefined
+    }
+    const picked =
+      provider === 'antigravity' && !spent
+        ? this.auto?.pickedAccount?.(provider, move.account, this.demands.get(id), now)
+        : undefined
+    if (picked?.room) {
+      move.roomSeen = true
+      return undefined
+    }
+    const saved = move.account ? this.auto?.accountLabel?.(provider, move.account) : undefined
+    return {
+      label:
+        saved?.label ??
+        (picked ?? this.auto?.pickedAccount?.(provider, move.account, this.demands.get(id), now))
+          ?.label,
+      method: saved?.method,
+      spent: move.roomSeen === false
+    }
+  }
+
   schedulable = (
     id: string,
     cut: NativeChatUsageLimitCut & SwitchReset,

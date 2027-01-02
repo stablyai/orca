@@ -38,6 +38,7 @@ import {
   isUsageLimitChatOpen,
   readCleanupUsageLimitWaitForController,
   readUsageLimitCutDispositionForController,
+  resolveUsageLimitPick,
   usageLimitCutContinuable,
   waitingForManualContinue,
   wholeAccountStillSpent,
@@ -282,6 +283,15 @@ export class StructuredAgentSessionUsageLimitContinue {
       eligible: this.eligible
     })
   }
+
+  readPick = (id: string, read: HostUsageLimitCut | null) =>
+    resolveUsageLimitPick({
+      deps: this.deps,
+      holds: this.holds,
+      attempts: this.attempts,
+      id,
+      active: this.activeCut(id, read)
+    })
 
   isSessionCachedOrLoaded = (id: string): boolean => this.deps.sessions.has(id) || this.cold.has(id)
 

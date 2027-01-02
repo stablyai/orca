@@ -7,6 +7,7 @@ import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
@@ -28,7 +29,10 @@ import {
   nativeChatUsageLimitReached,
   nativeChatUsageLimitText
 } from './native-chat-usage-limit-copy'
-import { useLimitTimes } from '../../status/use-mobile-native-chat-usage-limit'
+import {
+  useLimitTimes,
+  type MobileNativeChatUsageLimit
+} from '../../status/use-mobile-native-chat-usage-limit'
 import { MobileNativeChatStateContext } from '../../status/mobile-native-chat-state'
 import { mobileNativeChatStateSentence } from '../../status/mobile-native-chat-state-sentence'
 import {
@@ -38,6 +42,25 @@ import {
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
 import { failToast } from '../../../../components/feedback/fail-toast'
 import { triggerError } from '../../../../platform/haptics/haptics'
+
+/** The card's muted line. A picked account's card names only a try the host has planned. */
+function usageLimitCardMeta(
+  card: {
+    picked: Pick<MobileNativeChatUsageLimit, 'autoContinue' | 'autoContinuePending'> | null
+    clock: string | null
+    status: Parameters<typeof nativeChatUsageLimitMeta>[0]
+  },
+  t: Translate,
+  locale: string
+): string | null {
+  if (card.picked) {
+    const on = card.picked.autoContinuePending ?? card.picked.autoContinue === 'scheduled'
+    return on && card.clock
+      ? t('chat.usageLimit.continuesAt', 'Continues at {{time}}', { time: card.clock })
+      : null
+  }
+  return nativeChatUsageLimitMeta(card.status, t, locale)
+}
 
 /** What a usage stop can offer now; `waits` while going on is up to the person. */
 function useLimitOffer(notice: NativeChatTextBlock | null) {
@@ -116,11 +139,6 @@ function useLimit(notice: NativeChatTextBlock) {
   const shared = useContext(LimitDetailsContext)
   const offer = useLimitOffer(notice)
   const { limit, actions, shownAt, shownPassed, switchAt, auto, autoOn } = offer
-  const meta = nativeChatUsageLimitMeta(
-    { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount },
-    t,
-    locale
-  )
   const setAuto = auto?.setAutoContinue ?? null
   const failedText = t(
     'chat.usageLimit.autoContinueFailed',
@@ -140,11 +158,21 @@ function useLimit(notice: NativeChatTextBlock) {
     })
   }
   const clockAt = autoOn ? (switchAt ?? shownAt) : shownAt
+  const clock = clockAt === undefined ? null : nativeChatUsageLimitClock(clockAt, locale)
+  const meta = usageLimitCardMeta(
+    {
+      picked: actions?.picked ? actions : null,
+      clock,
+      status: { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount }
+    },
+    t,
+    locale
+  )
   return {
     ...offer,
     title: nativeChatUsageLimitReached(limit, t),
     meta,
-    clock: clockAt === undefined ? null : nativeChatUsageLimitClock(clockAt, locale),
+    clock,
     settable: auto !== null && setAuto !== null && auto.autoContinuePending === null,
     flip,
     // Views without a toast (a shared agent's chat) say a refused change in the card instead.

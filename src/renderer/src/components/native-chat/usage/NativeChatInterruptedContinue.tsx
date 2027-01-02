@@ -122,6 +122,7 @@ export function useNativeChatInterruptedContinuation(input: {
     unavailable: usageLimitAutoContinueUnavailable,
     continueAt: usageLimitContinueAt,
     limitedAccount: usageLimitLimitedAccount,
+    pick: usageLimitPick,
     switchHold
   } = useNativeChatUsageLimitAutoContinue(target, sessionId, unresolvedUsageLimitCut)
   const queueLimited = useMemo(
@@ -244,6 +245,7 @@ export function useNativeChatInterruptedContinuation(input: {
       usageLimitContinueAt,
       queueUsageLimitContinueAt,
       usageLimitLimitedAccount,
+      usageLimitPick,
       usageLimitContinueDisabled: usageCapability === 'unknown',
       continueUsageLimit
     }),
@@ -264,6 +266,7 @@ export function useNativeChatInterruptedContinuation(input: {
       usageLimitContinueAt,
       queueUsageLimitContinueAt,
       usageLimitLimitedAccount,
+      usageLimitPick,
       usageCapability,
       continueUsageLimit
     ]
@@ -297,34 +300,39 @@ export function NativeChatInterruptedContinueButton({
   disabled?: boolean
   label?: string
   size?: 'xs' | 'toolbar'
-  /** What Continue does here, when it is not picking up a reply Orca's stop cut off. */
-  explanation?: string
+  /** What Continue does here, when it is not picking up a reply Orca's stop cut off; null says nothing. */
+  explanation?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const explanationId = useId()
   const explanation =
-    shownExplanation ??
-    t(
-      'components.native-chat.interruptedContinue.explanation',
-      'Continue, and the agent first checks whether its last step finished.'
-    )
+    shownExplanation === undefined
+      ? t(
+          'components.native-chat.interruptedContinue.explanation',
+          'Continue, and the agent first checks whether its last step finished.'
+        )
+      : shownExplanation
+  const button = (
+    <Button
+      type="button"
+      size={size}
+      aria-describedby={explanation === null ? undefined : explanationId}
+      onClick={(event) =>
+        onContinue(event.currentTarget === event.currentTarget.ownerDocument.activeElement)
+      }
+      disabled={disabled}
+    >
+      <Play className={size === 'toolbar' ? 'size-3.5' : undefined} />
+      {label ?? t('components.native-chat.interruptedContinue.continue', 'Continue')}
+    </Button>
+  )
+  if (explanation === null) {
+    return button
+  }
   return (
     <>
       <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            size={size}
-            aria-describedby={explanationId}
-            onClick={(event) =>
-              onContinue(event.currentTarget === event.currentTarget.ownerDocument.activeElement)
-            }
-            disabled={disabled}
-          >
-            <Play className={size === 'toolbar' ? 'size-3.5' : undefined} />
-            {label ?? t('components.native-chat.interruptedContinue.continue', 'Continue')}
-          </Button>
-        </TooltipTrigger>
+        <TooltipTrigger asChild>{button}</TooltipTrigger>
         <TooltipContent side="top" sideOffset={4}>
           {explanation}
         </TooltipContent>

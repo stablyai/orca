@@ -16,7 +16,10 @@ import {
   usageLimitModelFamily
 } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
-import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
+import {
+  useNativeChatOrcaStopView,
+  type NativeChatOrcaStopView
+} from '../messages/notices/native-chat-orca-stop-context'
 import { ProviderFrameRow } from '../messages/diagnostics/NativeChatProviderDetails'
 import { NativeChatInterruptedContinueButton } from './NativeChatInterruptedContinue'
 import { useNativeChatUsageLimitActions } from './native-chat-usage-limit-actions-context'
@@ -34,6 +37,8 @@ import {
   UsageLimitAutoContinueTool,
   UsageLimitFocusSlot,
   UsageLimitMoreMenu,
+  usePickedAccountSwitcher,
+  usePickedResumeItems,
   type UsageLimitMoreItem,
   type UsageLimitPendingFocus
 } from './NativeChatUsageLimitRowControls'
@@ -81,6 +86,56 @@ type UsageLimitCardProps = {
   portalOwnerId?: string
 }
 
+/** What the card stands for now, and which of its times still say something. */
+function useUsageLimitCardPhase(
+  view: Pick<NativeChatOrcaStopView, 'usageLimitPick' | 'usageLimitLimitedAccount'>,
+  manualAt: number | undefined,
+  passed: boolean,
+  scheduled: ScheduledAutoContinue | null,
+  secondaryWakeAt: number | undefined,
+  resetPassedAlone: boolean
+) {
+  const pick = view.usageLimitPick ?? null
+  const pickAt = pick ? scheduled?.resetsAt : undefined
+  const reuseManual = pickAt !== undefined && pickAt === manualAt
+  const reuseSecondary = !reuseManual && pickAt !== undefined && pickAt === secondaryWakeAt
+  // A picked account's try that is due goes out any moment, so its time is no longer news.
+  const pickClockPassed = useUsageLimitContinueClock(
+    reuseManual || reuseSecondary ? undefined : pickAt
+  )
+  const pickedTryDue = reuseManual ? passed : reuseSecondary ? resetPassedAlone : pickClockPassed
+  const timed: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
+  const phase: UsageLimitPhase = pick ? 'picked' : timed
+  return {
+    pick,
+    phase,
+    limitedAccount: pick ? undefined : view.usageLimitLimitedAccount,
+    timedAuto: pickedTryDue ? null : scheduled,
+    showsDay: phase === 'waiting' || (phase !== 'ready' && scheduled !== null)
+  }
+}
+
+/** Whether More names the time it cancels; a waiting card's own clock may already do that. */
+const cancelsAtTime = (phase: UsageLimitPhase, timed: boolean, clockDoesNot: boolean): boolean =>
+  (phase === 'picked' && timed) || (phase === 'waiting' && clockDoesNot)
+
+function continueExplanation(
+  pick: NativeChatOrcaStopView['usageLimitPick'],
+  t: Translate
+): string | null {
+  if (!pick) {
+    return t(
+      'components.native-chat.interruptedContinue.usageLimitExplanation',
+      'Asks the agent to continue where it left off. Use it once the limit resets.'
+    )
+  }
+  return pick.account
+    ? t('components.native-chat.interruptedContinue.continuesWith', 'Continues with {{account}}', {
+        account: pick.account
+      })
+    : null
+}
+
 /** The usage-limit card: one row on top of the dock's last box. */
 export function NativeChatUsageLimitCard({
   block,
@@ -117,10 +172,16 @@ export function NativeChatUsageLimitCard({
     : localSetting
       ? (auto ?? AUTO_CONTINUE_OFF)
       : null
-  const phase: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
-  const limitedAccount = view.usageLimitLimitedAccount
-  // Only a waiting card, or an unknown reset with a schedule, shows a day-relative time.
-  useUsageLimitLocalDay(phase === 'waiting' || (phase === 'unknown' && scheduled !== null))
+  const { pick, phase, limitedAccount, timedAuto, showsDay } = useUsageLimitCardPhase(
+    view,
+    manualAt,
+    passed,
+    scheduled,
+    secondaryWakeAt,
+    resetPassedAlone
+  )
+  // Only a waiting card, or a schedule without a known reset, shows a day-relative time.
+  useUsageLimitLocalDay(showsDay)
   const autoToday = scheduled ? isUsageLimitResetToday(scheduled.resetsAt) : true
   const manualToday = manualAt === undefined ? true : isUsageLimitResetToday(manualAt)
   const autoCopyKey = autoToday
@@ -129,8 +190,8 @@ export function NativeChatUsageLimitCard({
   const manualCopyKey = manualToday
     ? 'components.native-chat.usageLimitActions.backAt'
     : 'components.native-chat.usageLimitActions.backOn'
-  const autoTime = scheduled ? formatCardClock(scheduled.resetsAt, autoCopyKey, true) : null
-  const autoTooltipTime = scheduled ? formatCardClock(scheduled.resetsAt, autoCopyKey) : null
+  const autoTime = timedAuto ? formatCardClock(timedAuto.resetsAt, autoCopyKey, true) : null
+  const autoTooltipTime = timedAuto ? formatCardClock(timedAuto.resetsAt, autoCopyKey) : null
   const cancelAutoTime = scheduled
     ? formatCardClock(scheduled.resetsAt, 'components.native-chat.usageLimitActions.cancelAt')
     : null
@@ -185,14 +246,14 @@ export function NativeChatUsageLimitCard({
   const moreRef = useRef<HTMLButtonElement>(null)
   const slotRef = useRef<HTMLDivElement>(null)
   const pendingFocus = useRef<UsageLimitPendingFocus>(null)
-  const slotKey = phase === 'ready' ? 'continue' : 'tools'
+  const slotKey = phase === 'ready' || pick ? 'continue' : 'tools'
   useLayoutEffect(() => {
     const pending = pendingFocus.current
     pendingFocus.current = null
     if (pending !== null) {
       restoreUsageLimitFocus(pending === 'slot' ? slotRef.current : null, moreRef.current)
     }
-  }, [slotKey, detailsShown])
+  }, [slotKey, detailsShown, pick?.spent])
 
   const shownClockAuto =
     phase === 'waiting' ? clockAuto : phase === 'unknown' && scheduled ? scheduled : null
@@ -201,7 +262,15 @@ export function NativeChatUsageLimitCard({
   const autoSwitchButton = canAutoSwitch && actions?.showAutoSwitchLabel === true
   const showResumeMenu = canAutoSwitch && !autoSwitchButton
 
+  const { switcherRef, onMoreOpen, items: switcherItems } = usePickedAccountSwitcher()
+  const resumeItems = usePickedResumeItems(auto, {
+    agent: actions?.agent,
+    // Without a first reset Orca has no time to go back to.
+    shown: phase === 'picked' && localSetting && resetAt !== undefined,
+    disabled: !actionable
+  })
   const moreItems: UsageLimitMoreItem[] = [
+    ...switcherItems,
     ...(actions?.handOff
       ? [
           {
@@ -234,7 +303,7 @@ export function NativeChatUsageLimitCard({
       onSelect: () => void copyUsageLimitError(block, words.summary, detail, t)
     },
     // Ready hides the clock/time; when an auto-continue is still scheduled, More offers Cancel without a time.
-    ...(scheduled && phase === 'ready'
+    ...(scheduled && (phase === 'ready' || !timedAuto)
       ? [
           {
             key: 'cancel',
@@ -250,7 +319,8 @@ export function NativeChatUsageLimitCard({
     // In waiting, the pressed clock cancels when both times agree; otherwise More names the later one.
     // When the clock opens the switch-or-reset menu, cancel lives inside that menu instead; with
     // Auto-switch in the clock's place, More always carries it.
-    ...(scheduled && phase === 'waiting' && (!sameTime || autoSwitchButton) && !showResumeMenu
+    ...(scheduled &&
+    cancelsAtTime(phase, timedAuto !== null, (!sameTime || autoSwitchButton) && !showResumeMenu)
       ? [
           {
             key: 'cancel',
@@ -264,7 +334,8 @@ export function NativeChatUsageLimitCard({
           }
         ]
       : []),
-    ...(localSetting && (phase === 'waiting' || phase === 'ready')
+    ...resumeItems,
+    ...(localSetting && phase !== 'unknown'
       ? [
           {
             key: 'settings',
@@ -306,7 +377,7 @@ export function NativeChatUsageLimitCard({
               <TooltipTrigger asChild>
                 <span
                   className={
-                    limitedAccount === undefined
+                    limitedAccount === undefined && !pick
                       ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
                       : 'min-w-0 text-chat-foreground-faint tabular-nums'
                   }
@@ -353,19 +424,30 @@ export function NativeChatUsageLimitCard({
                 ) : null}
               </>
             ) : (
-              <NativeChatInterruptedContinueButton
-                onContinue={view.continueUsageLimit}
-                disabled={!actionable || view.usageLimitContinueDisabled}
-                explanation={t(
-                  'components.native-chat.interruptedContinue.usageLimitExplanation',
-                  'Asks the agent to continue where it left off. Use it once the limit resets.'
-                )}
-              />
+              <>
+                {/* A full account may still be swapped for a third one from here. */}
+                {pick?.spent && actions?.account ? (
+                  <UsageLimitFocusSlot pendingFocus={pendingFocus}>
+                    <span
+                      ref={switcherRef}
+                      className="flex @max-[360px]:not-has-[:focus-visible]:sr-only"
+                    >
+                      {actions.account}
+                    </span>
+                  </UsageLimitFocusSlot>
+                ) : null}
+                <NativeChatInterruptedContinueButton
+                  onContinue={view.continueUsageLimit}
+                  disabled={!actionable || view.usageLimitContinueDisabled}
+                  explanation={continueExplanation(pick, t)}
+                />
+              </>
             )}
           </UsageLimitFocusSlot>
           <UsageLimitMoreMenu
             triggerRef={moreRef}
             items={moreItems}
+            onOpen={onMoreOpen}
             closing={closing}
             portalOwnerId={portalOwnerId}
           />

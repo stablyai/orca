@@ -64,6 +64,14 @@ const USAGE_LIMIT_CONTINUE_FIELDS = [
   'limitedAccountMethod'
 ] as const
 
+const USAGE_LIMIT_PICK_FIELDS = [
+  'turnItemId',
+  'account',
+  'accountMethod',
+  'spent',
+  'autoAt'
+] as const
+
 export function structuredStatusSummariesEqual(
   a: AgentSessionStatusSummary,
   b: AgentSessionStatusSummary
@@ -74,6 +82,7 @@ export function structuredStatusSummariesEqual(
     a.startingMcpServers?.join('\n') === b.startingMcpServers?.join('\n') &&
     a.replyItemEvents?.join() === b.replyItemEvents?.join() &&
     fieldsEqual(a.usageLimitContinue, b.usageLimitContinue, USAGE_LIMIT_CONTINUE_FIELDS) &&
+    fieldsEqual(a.usageLimitPick, b.usageLimitPick, USAGE_LIMIT_PICK_FIELDS) &&
     fieldsEqual(a.usageLimitSwitch, b.usageLimitSwitch, ['turnItemId']) &&
     fieldsEqual(a.restartResume, b.restartResume, ['phase']) &&
     runtimePermissionsEqual(a.runtimePermission, b.runtimePermission) &&

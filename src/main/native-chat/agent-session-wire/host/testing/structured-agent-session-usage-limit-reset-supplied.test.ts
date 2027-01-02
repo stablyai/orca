@@ -262,3 +262,129 @@ it('publishes the move of a limit that names no reset only while the new account
   const resetsAt = usageLimitContinueResetForCut(published(), { turnItemId })
   expect(usageLimitContinueAtForCut(published(), { turnItemId, resetsAt })).toBe(NOW + 40_000)
 })
+
+const spentWithoutDate = (now: number) => {
+  const limits = reading(100, now)
+  limits.weekly!.resetsAt = null
+  return limits
+}
+
+it.each([
+  ['unreadable', 48 * HOUR, null, 48 * HOUR],
+  [
+    'full until before the first reset',
+    48 * HOUR,
+    reading(100, NOW + 3_000, NOW + HOUR),
+    48 * HOUR
+  ],
+  [
+    'full until after the first reset',
+    48 * HOUR,
+    reading(100, NOW + 3_000, NOW + 60 * HOUR),
+    60 * HOUR
+  ],
+  ['full without a date', 48 * HOUR, spentWithoutDate(NOW + 3_000), undefined],
+  ['unreadable, with no reset on the first', null, null, undefined]
+] as const)(
+  'never says a picked account can continue when it is %s',
+  async (_name, reset, limits, autoIn) => {
+    const chat = await manualPickChat({ reset: reset === null ? null : NOW + reset })
+    await chat.pickB(2_000)
+    await chat.pass(3_000, limits)
+    const pick = {
+      turnItemId: expect.any(String),
+      account: 'b@example.com',
+      ...(limits === null ? {} : { spent: true }),
+      ...(autoIn === undefined ? {} : { autoAt: NOW + autoIn })
+    }
+    await eventually(() =>
+      expect(chat.host.readStatusSummary(SESSION)?.usageLimitPick).toEqual(pick)
+    )
+    // The promised time is the time it sends, across a restart of the agent.
+    if (autoIn !== undefined && limits === null) {
+      await chat.rest()
+      expect(await chat.pass(autoIn - MINUTE, null)).toEqual([])
+      expect(await chat.pass(autoIn + 3 * MINUTE, null)).toHaveLength(1)
+    }
+  }
+)
+
+it('says nothing special once the picked account shows room', async () => {
+  const chat = await manualPickChat({ reset: NOW + 48 * HOUR })
+  await chat.pickB(2_000)
+  await chat.pass(3_000, null)
+  await eventually(() => expect(chat.host.readStatusSummary(SESSION)?.usageLimitPick).toBeDefined())
+  await chat.pass(4_000, reading(10, NOW + 4_000, NOW + 90 * HOUR))
+  await eventually(() =>
+    expect(chat.host.readStatusSummary(SESSION)?.usageLimitPick).toBeUndefined()
+  )
+})
+
+it.each(['turned off', 'cancelled'] as const)(
+  'names no time for a picked account when automatic continue is %s',
+  async (how) => {
+    const chat = await manualPickChat({
+      reset: NOW + 48 * HOUR,
+      continueOn: how === 'cancelled'
+    })
+    await chat.pickB(2_000)
+    await chat.pass(3_000, null)
+    const shown = () => chat.host.readStatusSummary(SESSION)?.usageLimitPick
+    await eventually(() => expect(shown()).toBeDefined())
+    if (how === 'cancelled') {
+      const { turnItemId } = shown()!
+      await chat.host.usageLimitContinue.cancel({
+        sessionId: SESSION,
+        turnItemId,
+        resetsAt: NOW + 48 * HOUR
+      })
+    }
+    await eventually(() =>
+      expect(shown()).toEqual({ turnItemId: expect.any(String), account: 'b@example.com' })
+    )
+  }
+)
+
+it('keeps a picked account ready when a later usage refresh fails or grows old, until it is spent', async () => {
+  const chat = await manualPickChat({ reset: NOW + 48 * HOUR })
+  await chat.pickB(2_000)
+  const room = reading(10, NOW + 3_000, NOW + 90 * HOUR)
+  const shown = () => chat.host.readStatusSummary(SESSION)?.usageLimitPick
+  await chat.pass(3_000, room)
+  await chat.pass(20_000, { ...room, status: 'error', error: 'failed' })
+  expect(shown()).toBeUndefined()
+  await chat.pass(40 * MINUTE, room)
+  expect(shown()).toBeUndefined()
+  await chat.pass(41 * MINUTE, reading(100, NOW + 41 * MINUTE, NOW + 90 * HOUR))
+  await eventually(() => expect(shown()).toBeDefined())
+})
+
+it('goes back to the same planned time when automatic continue is turned on again', async () => {
+  const chat = await manualPickChat({ reset: NOW + 48 * HOUR, switchingOn: true })
+  await chat.pickB(2_000)
+  await chat.pass(3_000, null)
+  const shown = () => chat.host.readStatusSummary(SESSION)?.usageLimitPick
+  await eventually(() => expect(shown()?.autoAt).toBe(NOW + 48 * HOUR))
+  const cut = { sessionId: SESSION, turnItemId: shown()!.turnItemId, resetsAt: NOW + 48 * HOUR }
+  await chat.host.usageLimitContinue.cancel(cut)
+  await eventually(() => expect(shown()?.autoAt).toBeUndefined())
+  await chat.host.usageLimitContinue.resume(cut)
+  await eventually(() => expect(shown()?.autoAt).toBe(NOW + 48 * HOUR))
+  expect(await chat.pass(HOUR, null)).toEqual([])
+})
+
+it.each(['leaving', 'unavailable'] as const)(
+  'names no time for a picked account while its chat is %s',
+  async (pause) => {
+    const chat = await manualPickChat({ reset: NOW + 48 * HOUR })
+    chat.host.deps.chatPaused = () => pause
+    await chat.pickB(2_000)
+    await chat.pass(3_000, null)
+    await eventually(() =>
+      expect(chat.host.readStatusSummary(SESSION)?.usageLimitPick).toEqual({
+        turnItemId: expect.any(String),
+        account: 'b@example.com'
+      })
+    )
+  }
+)

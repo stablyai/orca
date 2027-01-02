@@ -109,8 +109,12 @@ export async function manualPickChat({
       isAutomaticAccountSwitchingOn: () => autoSwitch,
       isAccountSwitchingEnabled: () => autoSwitch,
       launchAccountId: () => selected,
+      pickedAccount: () => ({ label: `${selected}@example.com` }),
       moveAccountLabel: (_, id) => id.toUpperCase(),
       manualSwitchAt: () => floor,
+      allowSwitchForCut: () => {
+        floor = 0
+      },
       isWorkspaceAsleep: () => waits.asleep,
       subscribe: () => () => {},
       ...sources,

@@ -142,6 +142,17 @@ export function usageLimitAsleep(
   )
 }
 
+/** A person picked an account after this cut's turn ended. */
+export function pickedAfterCut(
+  { store, usageLimitAutoContinue: auto }: UsageLimitContinueDeps['host'],
+  id: string,
+  cut: Pick<HostUsageLimitCut, 'turnEndedAt'>
+): boolean {
+  const provider = store.getRecord(id)?.provider
+  const floor = provider && auto?.manualSwitchAt?.(provider)
+  return !!floor && !!cut.turnEndedAt && cut.turnEndedAt <= floor
+}
+
 // A manual pick does not grant consent to run the independent reset timer early.
 export function waitingForManualContinue(
   deps: Pick<UsageLimitContinueDeps, 'host' | 'now'>,
@@ -149,12 +160,8 @@ export function waitingForManualContinue(
   id: string,
   cut: HostUsageLimitCut & SwitchReset
 ) {
-  const record = deps.host.store.getRecord(id)
-  const floor = record && deps.host.usageLimitAutoContinue?.manualSwitchAt?.(record.provider)
   return (
-    floor &&
-    cut.turnEndedAt &&
-    cut.turnEndedAt <= floor &&
+    pickedAfterCut(deps.host, id, cut) &&
     (cut.resetFromSwitch || (cut.resetsAt ?? Infinity) > deps.now()) &&
     holds.movesAccount(id, cut)
   )
@@ -292,6 +299,56 @@ export function resolvePublishedUsageLimitState(args: {
     earlier < (published!.continueAt ?? published!.resetsAt)
     ? { ...published!, switchResetAt: earlier }
     : published
+}
+
+/** Clients never call a picked account ready unless it shows room. Its time is the one the sweep
+ *  waits for: the first reset, or the picked account's own when that comes later. */
+export function resolveUsageLimitPick(args: {
+  deps: Pick<UsageLimitContinueDeps, 'host' | 'now'>
+  holds: UsageLimitAccountHolds
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
+  id: string
+  active: HostUsageLimitCut | null
+}): AgentSessionStatusSummary['usageLimitPick'] {
+  const { deps, holds, attempts, id, active } = args
+  const { host } = deps
+  if (
+    !active ||
+    active.signedOut ||
+    active.switchOnly ||
+    host.ephemeralSession?.(id) === true ||
+    !pickedAfterCut(host, id, active)
+  ) {
+    return undefined
+  }
+  const now = deps.now()
+  const cut = holds.withSwitchReset(id, active)
+  const account = holds.movedWithoutRoom(id, cut, now)
+  if (!account) {
+    return undefined
+  }
+  const planned =
+    !cut.resetFromSwitch &&
+    // Before usageLimitCutContinuable, so a cancelled chat never scans sleeping worktrees.
+    !cancelsCut(host.store.getRecord(id)?.usageLimitContinueCancel, cut) &&
+    usageLimitCutContinuable(host, id, cut) &&
+    !isUsageLimitAttemptExhausted(cut, attempts.get(id)) &&
+    !host.chatPaused?.(id) &&
+    holds.schedulable(id, cut, now)
+      ? {
+          at: cut.resetsAt,
+          hold: holds.verdict(id, { ...cut, chain: Math.max(cut.chain, 1) }, now)
+        }
+      : undefined
+  return {
+    turnItemId: cut.turnItemId,
+    ...(account.label ? { account: account.label } : {}),
+    ...(account.method ? { accountMethod: account.method } : {}),
+    ...(account.spent ? { spent: true as const } : {}),
+    ...(planned && !planned.hold.unknownReset
+      ? { autoAt: Math.max(planned.at, planned.hold.resetsAt) }
+      : {})
+  }
 }
 
 export function usageLimitCutStanding(
