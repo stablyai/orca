@@ -279,6 +279,41 @@ describe('external v2 file boundaries', () => {
       ).toBe('ok')
     }
   )
+
+  it('reports unsupported-rules reason and Settings hint when custom provider rules block a Coding Plan', async () => {
+    install('bigmodel')
+    legacy()
+    const path = join(dir, '.zcode', 'v2', 'provider_config.json')
+    const config = JSON.parse(readFileSync(path, 'utf8'))
+    config.config.providerConfigRules.providerRules = [
+      { providerId: 'custom:my-proxy', config: { api: { baseUrl: 'https://proxy.example' } } }
+    ]
+    writeFileSync(path, JSON.stringify(config))
+    rmSync(join(dir, '.zcode', 'v2', 'credentials.json'))
+
+    expect(readZcodeV2PlanCredential(host)).toEqual({
+      status: 'unavailable',
+      reason: 'unsupported-rules'
+    })
+    expect(readZcodeUsageCredentials({ credentialHost: host })).toEqual({
+      status: 'unavailable',
+      reason: 'unsupported-rules'
+    })
+    const blocked = await fetchZcodeRateLimits({ credentialHost: host })
+    expect(blocked.status).toBe('unavailable')
+    expect(blocked.error).toBe(
+      'Custom rules in ZCode keep Orca from reading your plan. Save the plan API key below.'
+    )
+    expect(fetch).not.toHaveBeenCalled()
+
+    // Non-Coding-Plan selections with custom rules keep the generic unavailable result.
+    config.config.defaultModelSelection.providerId = 'custom:my-proxy'
+    writeFileSync(path, JSON.stringify(config))
+    expect(readZcodeV2PlanCredential(host)).toEqual({ status: 'unavailable' })
+    expect((await fetchZcodeRateLimits({ credentialHost: host })).error).toBe(
+      'ZCode Coding Plan credentials are not configured'
+    )
+  })
 })
 
 function sealV2(value: string, source: 'env' | 'os', secret: string): string {

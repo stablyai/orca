@@ -4051,7 +4051,8 @@
           "antigravityCliTooOld": "El uso de Antigravity requiere agy {{minVersion}} o posterior (versión detectada: {{detectedVersion}}). Actualiza la CLI de agy para mostrar la cuota en la barra de estado.",
           "antigravityCliVersionUnreadable": "El uso de Antigravity no está disponible porque no se pudo leer la versión de la CLI de agy. Actualiza agy a {{minVersion}} o posterior.",
           "antigravityUnifiedSessionCliTooOld": "El uso de Antigravity requiere agy {{minVersion}} o posterior para la sesión unificada activa (versión detectada: {{detectedVersion}}). Ejecuta `agy update` para mostrar la cuota exacta.",
-          "zcodeAccountChanged": "La cuenta de ZCode Coding Plan cambió durante la actualización"
+          "zcodeAccountChanged": "La cuenta de ZCode Coding Plan cambió durante la actualización",
+          "zcodeUnsupportedRules": "Las reglas personalizadas en ZCode impiden que Orca lea tu plan. Guarda la clave de API del plan abajo."
         }
       },
       "clientCreationActionPolicy": {
@@ -28307,10 +28308,11 @@
       "chatFailed": "No se pudo iniciar sesión. Inténtalo de nuevo.",
       "chatReadFailed": "No se pudo comprobar el inicio de sesión en {{host}}.",
       "retry": "Reintentar",
-      "remove": "Eliminar",
       "changed": "La cuenta nativa cambió. Selecciona de nuevo una cuenta guardada antes de iniciar agy.",
       "refresh": "Actualizar cuentas",
       "saved": "Cuenta de Google guardada",
+      "removeTitle": "¿Quitar cuenta de Antigravity?",
+      "removeDescription": "Orca elimina el inicio de sesión que guardó para esta cuenta en {{host}}. Tu inicio de sesión de Antigravity CLI se conserva. Si esta cuenta está seleccionada, la próxima vez que inicies Antigravity con una cuenta de Google se usará el inicio de sesión de Antigravity CLI.",
       "searchDescription": "Guarda y selecciona cuentas nativas de Google de agy en el host de ejecución.",
       "title": "Antigravity",
       "keyword": {
@@ -39066,6 +39068,8 @@
     "couldNotLoadChanges": "No se pudieron cargar los archivos modificados",
     "couldNotLoadChecks": "No se pudieron cargar los checks",
     "couldNotLoadDescription": "No se pudo cargar la descripción",
+    "couldNotLoadLabels": "No se pudieron cargar las etiquetas",
+    "couldNotUpdateLabels": "No se pudieron actualizar las etiquetas",
     "hiddenLines_one": "{{lines}} línea oculta",
     "hiddenLines_other": "{{lines}} líneas ocultas",
     "hiddenLines_many": "{{lines}} líneas ocultas",
@@ -39099,7 +39103,19 @@
     "linkCopied": "Enlace copiado",
     "notLinked": "Este {{review}} no está vinculado a este espacio de trabajo.",
     "openedAt": "Abierto el {{date}}",
-    "refreshing": "Actualizando…"
+    "refreshing": "Actualizando…",
+    "searchLabels": "Buscar etiquetas",
+    "couldNotLoadReviewers": "No se pudieron cargar los revisores",
+    "couldNotUpdateReviewers": "No se pudieron actualizar los revisores",
+    "editReviewers": "Editar revisores",
+    "noReviewers": "Sin revisores",
+    "reviewRequested": "Revisión solicitada a {{login}}",
+    "reviewerApproved": "{{login}} aprobó",
+    "reviewerAskedChanges": "{{login}} solicitó cambios",
+    "reviewerCommented": "{{login}} comentó",
+    "reviewerDismissed": "Revisión de {{login}} descartada",
+    "searchReviewers": "Buscar revisores",
+    "someReviewersNotListed": "Algunos revisores no aparecen en la lista"
   },
   "announcements": {
     "dismiss": "Descartar",
@@ -39174,6 +39190,7 @@
     "unpinned": "{{name}} desanclado",
     "undo": "Deshacer",
     "openedInTab": "Se abrió {{host}} en una pestaña del navegador",
+    "openInOrcaNeedsLocalWorkspace": "Selecciona un espacio de trabajo local para abrir esto en una pestaña del navegador.",
     "rename": "Renombrar"
   }
 }

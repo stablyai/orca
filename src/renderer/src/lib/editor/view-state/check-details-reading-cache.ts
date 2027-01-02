@@ -110,6 +110,82 @@ function seedJobs(owner: string, details: PRCheckRunDetails, isCurrent: () => bo
   }
 }
 
+/** Forgets the tab's earlier check run and opens the new one's failed logs, now or with its first payload. */
+function startCheckRunReading(
+  tabId: string,
+  previous: OpenCheckRunDetailsState | undefined,
+  next: OpenCheckRunDetailsState,
+  isCurrent: () => boolean
+): void {
+  const unclaimed = checkDetailsReadingKey(tabId, null, next.contextKey)
+  const staleKeys = [...scrollTopCache.keys()].filter((key) =>
+    previous
+      ? cacheOwner(key, tabId, previous.contextKey)
+      : key.startsWith(`${tabId}::check-details::`)
+  )
+  for (const key of staleKeys) {
+    if (!isCurrent()) {
+      return
+    }
+    scrollTopCache.delete(key)
+  }
+  if (!isCurrent()) {
+    return
+  }
+  if (next.details) {
+    seedJobs(unclaimed, next.details, isCurrent)
+  } else {
+    setWithLRU(scrollTopCache, firstPayloadKey(unclaimed), -1)
+  }
+}
+
+/** Drops every pane's wish to open a job's log. False once the payload is no longer current. */
+function dropJobIntents(
+  tabId: string,
+  context: string,
+  identity: string,
+  isCurrent: () => boolean
+): boolean {
+  const intentSuffix = `::intent:${encodeURIComponent(identity)}`
+  for (const key of scrollTopCache.keys()) {
+    if (!isCurrent()) {
+      return false
+    }
+    if (key.endsWith(intentSuffix) && cacheOwner(key, tabId, context)) {
+      scrollTopCache.delete(key)
+    }
+  }
+  return true
+}
+
+/** Carries each pane's place in a log over to its new text. False once the payload is no longer current. */
+function moveLogReadingPositions(
+  tabId: string,
+  context: string,
+  log: { identity: string; oldText: string; newText: string | null | undefined },
+  isCurrent: () => boolean
+): boolean {
+  const { identity, oldText, newText } = log
+  const oldSuffix = `::log:${encodeURIComponent(identity)}:${checkLogDigest(oldText)}`
+  const newDigest = newText ? checkLogDigest(newText) : null
+  const entries = [...scrollTopCache]
+  for (const [key, position] of entries) {
+    if (!isCurrent()) {
+      return false
+    }
+    const owner = cacheOwner(key, tabId, context)
+    if (!owner || !key.endsWith(oldSuffix)) {
+      continue
+    }
+    scrollTopCache.delete(key)
+    const newKey = newDigest ? checkReadingLogKey(owner, identity, newDigest) : null
+    if (isCurrent() && newKey && !scrollTopCache.has(newKey)) {
+      setWithLRU(scrollTopCache, newKey, position)
+    }
+  }
+  return true
+}
+
 export function reconcileCheckDetailsReadingCache(
   tabId: string,
   previous: OpenCheckRunDetailsState | undefined,
@@ -120,30 +196,14 @@ export function reconcileCheckDetailsReadingCache(
     return
   }
   const context = next.contextKey
-  const unclaimed = checkDetailsReadingKey(tabId, null, context)
   if (!previous || previous.contextKey !== context) {
-    const owners = [...scrollTopCache.keys()]
-      .filter((key) => !previous || cacheOwner(key, tabId, previous.contextKey))
-      .filter((key) => key.startsWith(`${tabId}::check-details::`))
-    for (const key of owners) {
-      if (!isCurrent()) {
-        return
-      }
-      scrollTopCache.delete(key)
-    }
-    if (!isCurrent()) {
-      return
-    }
-    if (next.details) {
-      seedJobs(unclaimed, next.details, isCurrent)
-    } else {
-      setWithLRU(scrollTopCache, firstPayloadKey(unclaimed), -1)
-    }
+    startCheckRunReading(tabId, previous, next, isCurrent)
     return
   }
   if (previous.details === next.details || !next.details) {
     return
   }
+  const unclaimed = checkDetailsReadingKey(tabId, null, context)
   if (scrollTopCache.get(firstPayloadKey(unclaimed)) === -1) {
     scrollTopCache.delete(firstPayloadKey(unclaimed))
     if (isCurrent()) {
@@ -155,37 +215,18 @@ export function reconcileCheckDetailsReadingCache(
   )
   for (const { job, identity } of checkJobIdentities(previous.details?.jobs ?? [])) {
     const nextJob = nextJobs.get(identity)
-    const text = nextJob?.logTail
-    if (!text && (job.logTail || job.logState === 'error') && nextJob?.logState !== 'error') {
-      const intentSuffix = `::intent:${encodeURIComponent(identity)}`
-      for (const key of scrollTopCache.keys()) {
-        if (!isCurrent()) {
-          return
-        }
-        if (key.endsWith(intentSuffix) && cacheOwner(key, tabId, context)) {
-          scrollTopCache.delete(key)
-        }
-      }
+    const newText = nextJob?.logTail
+    const hadLogToOpen = Boolean(job.logTail) || job.logState === 'error'
+    const hasLogToOpen = Boolean(newText) || nextJob?.logState === 'error'
+    if (hadLogToOpen && !hasLogToOpen && !dropJobIntents(tabId, context, identity, isCurrent)) {
+      return
     }
-    if (!job.logTail || job.logTail === text) {
+    if (!job.logTail || job.logTail === newText) {
       continue
     }
-    const oldSuffix = `::log:${encodeURIComponent(identity)}:${checkLogDigest(job.logTail)}`
-    const digest = text ? checkLogDigest(text) : null
-    const entries = [...scrollTopCache]
-    for (const [key, value] of entries) {
-      if (!isCurrent()) {
-        return
-      }
-      const owner = cacheOwner(key, tabId, context)
-      if (!owner || !key.endsWith(oldSuffix)) {
-        continue
-      }
-      scrollTopCache.delete(key)
-      const destination = digest ? checkReadingLogKey(owner, identity, digest) : null
-      if (isCurrent() && destination && !scrollTopCache.has(destination)) {
-        setWithLRU(scrollTopCache, destination, value)
-      }
+    const log = { identity, oldText: job.logTail, newText }
+    if (!moveLogReadingPositions(tabId, context, log, isCurrent)) {
+      return
     }
   }
 }

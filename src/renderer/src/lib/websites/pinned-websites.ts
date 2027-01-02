@@ -2,14 +2,22 @@ import { create } from 'zustand'
 import { toast } from 'sonner'
 import {
   MAX_PINNED_WEBSITES,
+  isSamePinnedWebsiteDocument,
   normalizePinnedWebsites,
   pinnedWebsiteHost,
   websitePageKey,
   type PinnedWebsite
 } from '#shared/browser/pinned-websites'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { translate } from '@/i18n/i18n'
+import { cachedBrowserGuestMetadata } from '@/lib/browser/guest/browser-guest-metadata-cache'
+import { failedBrowserPageAttachments } from '@/lib/browser/guest/browser-page-deferred-attach'
 import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
+import {
+  getLiveBrowserUrl,
+  requestParkedBrowserPageNavigation
+} from '@/lib/browser/navigation/live-browser-url-registry'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { selectOpenPluginPage } from '@/store/open-plugin-page'
@@ -89,6 +97,33 @@ export async function pinWebsite(site: Omit<PinnedWebsite, 'id'>): Promise<Pinne
 
 type WebsitePatch = Partial<Omit<PinnedWebsite, 'id'>>
 
+function isParkedWebviewUnsettledAttach(pageId: string, webview: Electron.WebviewTag): boolean {
+  return (
+    Boolean(webview.dataset.orcaAttachMarker) ||
+    Boolean(webview.dataset.orcaAttachWaiting) ||
+    Boolean(webview.dataset.orcaAttachPending) ||
+    failedBrowserPageAttachments.get(pageId)?.partition === webview.getAttribute('partition')
+  )
+}
+
+function canNavigateParkedWebsiteInPlace(page: BrowserPage, nextUrl: string): boolean {
+  const webview = webviewRegistry.get(page.id)
+  if (webview && isParkedWebviewUnsettledAttach(page.id, webview)) {
+    return false
+  }
+  const metadata = webview ? cachedBrowserGuestMetadata(webview) : undefined
+  if (
+    page.loadError ||
+    metadata?.errorPage ||
+    metadata?.loadError ||
+    metadata?.hasCertificateFailure
+  ) {
+    return false
+  }
+  const currentUrl = metadata?.url || getLiveBrowserUrl(page.id) || page.url
+  return isSamePinnedWebsiteDocument(currentUrl, nextUrl)
+}
+
 /** A function decides from the entry as it is at its turn; null leaves it alone. */
 export async function updatePinnedWebsite(
   websiteId: string,
@@ -116,8 +151,15 @@ export async function updatePinnedWebsite(
   const page = websiteBrowserPage(websiteId)
   if (page && after.url !== before.url && page.url !== after.url) {
     if (selectOpenPluginPage(useAppStore.getState())?.tabKey !== websitePageKey(websiteId)) {
-      // Off screen, its page would come back as it was left. Opening the site loads the new address.
-      closeWebsiteBrowser(websiteId)
+      if (!canNavigateParkedWebsiteInPlace(page, after.url)) {
+        // Off screen, a different document closes the parked page so opening the site loads the new address.
+        closeWebsiteBrowser(websiteId)
+        return
+      }
+      if (webviewRegistry.has(page.id)) {
+        requestParkedBrowserPageNavigation(page.id, after.url)
+      }
+      showPinnedAddress(after)
       return
     }
     // The page keeps its icon until the new one loads, which would be saved as the new site's.

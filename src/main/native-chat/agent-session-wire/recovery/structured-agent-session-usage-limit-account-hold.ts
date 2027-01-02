@@ -11,7 +11,10 @@ import {
 } from '../../../../shared/agent-accounts/next-account-in-order'
 import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
-import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import {
+  NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
+  type NativeChatUsageLimitCut
+} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -98,7 +101,8 @@ export class UsageLimitAccountHolds {
 
   constructor(
     private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
-    private isMoved?: (id: string, cut: Parameters<typeof cutRefForMovedCheck>[0]) => boolean
+    private isMoved?: (id: string, cut: Parameters<typeof cutRefForMovedCheck>[0]) => boolean,
+    private readonly startedAt = Number.NEGATIVE_INFINITY
   ) {}
 
   beginPass(now = Date.now()): void {
@@ -122,7 +126,7 @@ export class UsageLimitAccountHolds {
     const hit = usageLimitCutLaunch(
       record,
       signedOutCutFence(record, limited),
-      limited.signedOut ? undefined : limited.launchAccount
+      (limited.signedOut ?? limited).launchAccount
     )
     const auto = host.usageLimitAutoContinue
     this.auto = auto
@@ -225,7 +229,9 @@ export class UsageLimitAccountHolds {
     noteAccountMove(this.movedSince, id, {
       cut,
       to: movedTo,
-      now: Math.max(now, limited.turnEndedAt ?? now),
+      now:
+        this.staleAfterRestart(limited, record?.provider) ??
+        Math.max(now, limited.turnEndedAt ?? now),
       savedMove,
       selected,
       group: demand ?? group,
@@ -268,6 +274,21 @@ export class UsageLimitAccountHolds {
       this.relaunched.forget(id)
     }
     return holds
+  }
+  staleAfterRestart(
+    cut: Pick<HostUsageLimitCut, 'resetsAt' | 'turnEndedAt' | 'signedOut'>,
+    provider?: AgentSessionRecord['provider']
+  ): number | undefined {
+    if (cut.resetsAt !== undefined || cut.signedOut?.resetsAt !== undefined) {
+      return undefined
+    }
+    const endedAt = Math.max(cut.turnEndedAt ?? 0, cut.signedOut?.at ?? 0)
+    const manual = provider ? (this.auto?.manualSwitchAt?.(provider) ?? 0) : 0
+    return endedAt > 0 &&
+      manual < this.startedAt &&
+      this.startedAt - endedAt > NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
+      ? endedAt
+      : undefined
   }
   private caches(): Map<string, unknown>[] {
     const { holds, scopes, bindings, providers, demands, movedSince } = this
