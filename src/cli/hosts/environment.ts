@@ -102,14 +102,16 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       '`orca host list`. It answers from this machine\u2019s own pairing store, so a routed answer would name servers paired with a different machine.',
       'Run `orca host list` on that machine to see the SSH targets registered there.'
     )
-    const listed = await fetchSshTargetSummaries(client).catch((error: unknown) => {
-      // An older running Orca must say so instead of seeming to have no SSH hosts.
-      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_153)) {
-        throw error
-      }
-      return null
-    })
-    const sshTargets = (listed?.targets ?? []).map((target) => ({
+    const targets = await fetchSshTargetSummaries(client)
+      .then((listed) => (Array.isArray(listed.targets) ? listed.targets : null))
+      .catch((error: unknown) => {
+        // An older running Orca must say so instead of seeming to have no SSH hosts.
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_153)) {
+          throw error
+        }
+        return null
+      })
+    const sshTargets = (targets ?? []).map((target) => ({
       kind: 'ssh' as const,
       name: target.label,
       id: target.id,
@@ -147,7 +149,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     ]
     const relayedWslUnknown =
       relayed.unknown.length > 0 ? { relayedWslUnknown: relayed.unknown } : {}
-    const sshTargetsUnknown = listed ? {} : { sshTargetsUnknown: true }
+    const sshTargetsUnknown = targets ? {} : { sshTargetsUnknown: true }
     printResult(
       localSuccess({ hosts, ...sshTargetsUnknown, ...relayedWslUnknown }),
       json,
