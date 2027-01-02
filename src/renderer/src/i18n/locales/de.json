@@ -23097,6 +23097,7 @@
       "ZoomOverlay": {
         "uiZoom": "Oberflächenzoom",
         "editorZoom": "Editorzoom",
+        "chatZoom": "Chatzoom",
         "terminalZoom": "Terminalzoom"
       },
       "issueCopy": {

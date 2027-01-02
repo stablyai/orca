@@ -22095,6 +22095,7 @@
       "ZoomOverlay": {
         "uiZoom": "Zoom de la interfaz",
         "editorZoom": "Zoom del editor",
+        "chatZoom": "Zoom del chat",
         "terminalZoom": "Zoom del terminal"
       },
       "issueCopy": {
