@@ -30,6 +30,7 @@ export type MessageIdentity = {
   compacted: number
   display_order: number | null
   message_uid: string | null
+  tool_call_id: string | null
   session_id: string
   /** A correction whose content repeats the turn's prompt; only its sidecar has these words. */
   sidecar_steer: string | null
@@ -118,6 +119,7 @@ export function readMessageIdentities(
       ${has('compacted') ? 'm.compacted' : '0 AS compacted'},
       ${has('display_order') ? 'm.display_order' : 'NULL AS display_order'},
       ${has('message_uid') ? 'm.message_uid' : 'NULL AS message_uid'},
+      ${has('tool_call_id') ? 'm.tool_call_id' : 'NULL AS tool_call_id'},
       ${steerColumn(schema, `CASE WHEN ${steerContentWords(schema)} IS NULL THEN ${steerSidecarWords(schema)} END`)} AS sidecar_steer
     FROM messages m
     WHERE m.session_id = ? AND m.role IN ('user', 'assistant', 'tool') ${modelOnlyClause(schema)}
@@ -171,9 +173,9 @@ export function displayedMessages(
       ...(slot !== null ? [slot] : []),
       ...(row.message_uid ? [`uid:${row.message_uid}`] : [])
     ]
-    // Stores from before display identities: a carried copy keeps its role and timestamp.
+    // Stores from before display identities: a carried copy keeps its role, timestamp and call id.
     if (keys.length === 0) {
-      keys.push(`copy:${row.role}:${row.timestamp}`)
+      keys.push(`copy:${row.role}:${row.timestamp}:${row.tool_call_id ?? ''}`)
     }
     let index = keys.map((key) => groupOf.get(key)).find((found) => found !== undefined)
     if (index === undefined) {
