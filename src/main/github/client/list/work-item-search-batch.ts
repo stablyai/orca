@@ -72,6 +72,7 @@ const responses = new BoundedMap<string, { at: number; value: unknown }>({
 export function forgetWorkItemSearches(): void {
   responses.clear()
   inFlight.clear()
+  countCarriers.clear()
 }
 
 let evictExpired: NodeJS.Timeout | undefined
