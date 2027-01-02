@@ -143,11 +143,13 @@ export function useCombinedDiffViewRestore({
         : undefined,
       readSectionChangeCheck(worktreeId, isAllMode)
     )
+    lease.setSections = setSections
     memoryLeaseRef.current = lease
     return () => releaseCombinedDiffView(lease)
   }, [
     isAllMode,
     isSuccessionScopeOpen,
+    setSections,
     successionContentKey,
     successionScopeId,
     viewStateKey,

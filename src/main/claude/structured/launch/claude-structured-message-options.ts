@@ -326,6 +326,8 @@ export async function dispatchClaudeMessage(
       ranOptions = claudeExecutionObservations(session)
       if (messageOptions?.model && ranOptions.model !== messageOptions.model) {
         delete ranOptions.model
+        // A `/model` message's init still names the model it replaces.
+        session.turnModelOwed = command === null
       }
       return { moveWork: steers ? moveWork : undefined, ...(modelCommand ? { modelCommand } : {}) }
     } catch (error) {
