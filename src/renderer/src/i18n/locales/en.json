@@ -29060,6 +29060,9 @@
     "addTypedPathCode": "Add <path/>"
   },
   "accounts": {
+    "openCodeGo": {
+      "usageAndModelSetup": "These settings only track usage. For Go models, run /connect in OpenCode, then refresh Orca’s model list."
+    },
     "heldForUnsentText": {
       "title": "{{agent}} wasn't moved to the new account",
       "description": "Its prompt in {{workspace}} may have unsent text.",

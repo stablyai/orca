@@ -30,8 +30,8 @@ export function renderOpenCodeAccountsSection(
         </span>
       }
       description={t(
-        'auto.components.settings.AccountsPane.ea631977b5',
-        'Configure OpenCode Go provider settings.'
+        'accounts.openCodeGo.usageAndModelSetup',
+        'These settings only track usage. For Go models, run /connect in OpenCode, then refresh Orca’s model list.'
       )}
     >
       <OpenCodeGoCredentials onSaved={() => recordOpenCodeSettingEdit('apiKey')} />
