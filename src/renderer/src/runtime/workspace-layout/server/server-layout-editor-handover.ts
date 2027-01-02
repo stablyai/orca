@@ -18,7 +18,10 @@ import { serverEditorOpen } from './server-layout-apply'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
-import { hasUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import {
+  hasLocalUnsavedEdits,
+  hasUnsavedEdits
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { restoredEditorReowns } from './server-layout-restored-editors'
 import { migrateRestoredEditorFileOwner } from '@/lib/editor/file-operations/migrate-restored-editor-file-owner'
 
@@ -110,7 +113,7 @@ function desktopOnlyEditorOpens(
       return []
     }
     const file = state.openFiles.find((open) => open.id === tab.entityId && open.worktreeId === key)
-    if (!file || file.mirroredFromRuntimeSession === true) {
+    if (!file || (file.mirroredFromRuntimeSession === true && !hasLocalUnsavedEdits(state, file))) {
       return []
     }
     // The server had this tab and lists it no more: another client closed it. Unsaved edits keep it.

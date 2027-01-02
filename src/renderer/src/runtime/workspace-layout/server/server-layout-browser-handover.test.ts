@@ -13,6 +13,10 @@ import {
   markEditsDropped,
   unmarkDroppedEdits
 } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import {
+  bytesDocumentBoxes,
+  bytesEditingViews
+} from '@/store/slices/editor/buffers/editor-bytes-document-boxes'
 import { textOfClosedTab } from '@/store/slices/editor/hydration/moved-project-edits'
 import { createServerEditorHandover } from './server-layout-editor-handover'
 import {
@@ -293,6 +297,99 @@ describe('desktop-only browser tab handover', () => {
       expect(textOfClosedTab(store.getState(), dirtyDiff)).toBe('edited diff')
       expect(textOfClosedTab(store.getState(), cleanDiff)).toBeUndefined()
     } finally {
+      unmarkDroppedEdits([droppedId])
+    }
+  })
+
+  it('offers restored or mirrored tabs only when this window holds their text or bytes', async () => {
+    const store = createTestStore()
+    const idFor = (name: string) =>
+      `editor:${encodeURIComponent(WT)}:${ENV}:${encodeURIComponent(`/srv/${name}`)}`
+    const pdfDraftId = idFor('restored.pdf')
+    const pdfViewId = idFor('editing.pdf')
+    const textDraftId = idFor('restored.txt')
+    const hostDirtyId = idFor('host-only.txt')
+    const cleanId = idFor('clean.txt')
+    const droppedId = idFor('dropped.txt')
+    const entries = [
+      ['t-pdf-draft', pdfDraftId, 'restored.pdf', true],
+      ['t-pdf-view', pdfViewId, 'editing.pdf', true],
+      ['t-text-draft', textDraftId, 'restored.txt', true],
+      ['t-host-dirty', hostDirtyId, 'host-only.txt', true],
+      ['t-clean', cleanId, 'clean.txt', false],
+      ['t-dropped', droppedId, 'dropped.txt', true]
+    ] as const
+    store.setState({
+      openFiles: entries.map(([, id, relativePath, isDirty]) => ({
+        id,
+        filePath: `/srv/${relativePath}`,
+        relativePath,
+        worktreeId: WT,
+        language: 'plaintext',
+        isDirty,
+        mode: 'edit',
+        mirroredFromRuntimeSession: true,
+        runtimeEnvironmentId: ENV
+      })),
+      editorDrafts: { [textDraftId]: 'local text', [droppedId]: 'discarded text' },
+      unifiedTabsByWorktree: {
+        [WT]: entries.map(([id, entityId], sortOrder) => ({
+          id,
+          entityId,
+          serverEntityId: entityId,
+          worktreeId: WT,
+          contentType: 'editor' as const,
+          groupId: HOST_GROUP,
+          label: id,
+          customLabel: null,
+          color: null,
+          sortOrder,
+          createdAt: NOW + sortOrder
+        }))
+      },
+      groupsByWorktree: {
+        [WT]: [
+          {
+            id: HOST_GROUP,
+            worktreeId: WT,
+            tabOrder: entries.map(([id]) => id),
+            activeTabId: 't-pdf-draft'
+          }
+        ]
+      }
+    })
+    const draftBytes = new Uint8Array([1, 2, 3])
+    bytesDocumentBoxes.set(pdfDraftId, {
+      current: {
+        saved: { bytes: new Uint8Array([0]), fileType: 'pdf' },
+        savedSha256: 'abc',
+        draft: { bytes: draftBytes, fileType: 'pdf' }
+      },
+      edits: 1
+    })
+    bytesEditingViews.set(pdfViewId, Symbol('pdf-view'))
+    markEditsDropped([droppedId])
+    try {
+      const empty = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')])
+      let answered = false
+      const handover = createServerEditorHandover({
+        environmentId: ENV,
+        getState: () => store.getState(),
+        serverLayout: (key) => (key === WT ? empty : undefined),
+        onAnswered: () => {
+          answered = true
+        }
+      })
+      expect(handover.admits(WT)).toBe(false)
+      await vi.waitFor(() => expect(answered).toBe(true))
+      expect(sent).toMatchObject([
+        { type: 'openEditorTab', tabId: 't-pdf-draft', file: { relativePath: 'restored.pdf' } },
+        { type: 'openEditorTab', tabId: 't-pdf-view', file: { relativePath: 'editing.pdf' } },
+        { type: 'openEditorTab', tabId: 't-text-draft', file: { relativePath: 'restored.txt' } }
+      ])
+    } finally {
+      bytesDocumentBoxes.delete(pdfDraftId)
+      bytesEditingViews.delete(pdfViewId)
       unmarkDroppedEdits([droppedId])
     }
   })
