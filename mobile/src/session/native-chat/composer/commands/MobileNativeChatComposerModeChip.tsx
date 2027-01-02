@@ -56,7 +56,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    paddingHorizontal: 5,
+    paddingHorizontal: spacing.sm,
     borderRadius: radii.pill,
     backgroundColor: colors.translucentFill,
     flexShrink: 0
