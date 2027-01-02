@@ -599,6 +599,12 @@ it('sends the last message whole when a tool call and a background task follow i
   const [notice] = worker.escalations()
   expect(notice?.body).toContain('alpha beta '.repeat(1_090).trim())
   expect(notice?.body).not.toContain('dcap_')
+
+  // A bot's own quiet marker is not part of its answer.
+  await finishTurn('t2', 'The answer is 4.\n\nNO_REPLY')
+  expect(await worker.host.reads.lastAssistantMessage(SESSION)).toBe('The answer is 4.')
+  await finishTurn('t3', 'NO_REPLY')
+  expect(await worker.host.reads.lastAssistantMessage(SESSION)).toBe('')
 })
 
 it('still sends the chat notice with the preview when reading the last message fails, and keeps terminal workers as on main', async () => {
