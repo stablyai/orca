@@ -3652,7 +3652,8 @@
       "useAppHostList": "このホストは Orca アプリのホスト一覧から削除してください。"
     },
     "routeNotice": {
-      "worktreeMissing": "そのワークスペースはこのホスト上にもう存在しません。"
+      "worktreeMissing": "そのワークスペースはこのホスト上にもう存在しません。",
+      "botMoved": "このボットは現在、別のコンピュータにあります。"
     }
   },
   "hostScreen": {
@@ -9155,6 +9156,14 @@
       "toolsNone": "MCP サーバーはまだありません",
       "toolsOne": "MCP サーバー 1 件: {{names}}",
       "toolsMany": "MCP サーバー {{count}} 件: {{names}}"
+    },
+    "move": {
+      "row": {
+        "moving": "{{computer}} に移動中…"
+      },
+      "phone": {
+        "moving": "{{name}} を {{computer}} に移動しています。まもなく、移動先でこのボットにメッセージを送れるようになります。"
+      }
     },
     "accessRequest": {
       "review": "レビュー"

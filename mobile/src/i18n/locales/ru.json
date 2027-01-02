@@ -3759,7 +3759,8 @@
       "useAppHostList": "Удалите этот компьютер из списка компьютеров в приложении Orca."
     },
     "routeNotice": {
-      "worktreeMissing": "Это рабочее пространство больше не существует на этом хосте."
+      "worktreeMissing": "Это рабочее пространство больше не существует на этом хосте.",
+      "botMoved": "Этот бот теперь на другом компьютере."
     }
   },
   "hostScreen": {
@@ -9236,6 +9237,14 @@
       "toolsOne": "1 MCP-сервер: {{names}}",
       "toolsMany": "MCP-серверов: {{count}} — {{names}}",
       "startAgent": "Запустить {{agent}}"
+    },
+    "move": {
+      "row": {
+        "moving": "Переносится на {{computer}}…"
+      },
+      "phone": {
+        "moving": "{{name}} переносится на {{computer}}. Скоро вы сможете написать боту там."
+      }
     },
     "accessRequest": {
       "review": "Проверка"

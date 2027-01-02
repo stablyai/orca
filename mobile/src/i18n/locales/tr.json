@@ -3587,7 +3587,8 @@
       "useAppHostList": "Bu ana makineyi Orca uygulamasındaki ana makine listesinden kaldırın."
     },
     "routeNotice": {
-      "worktreeMissing": "Bu çalışma alanı artık bu ana makinede mevcut değil."
+      "worktreeMissing": "Bu çalışma alanı artık bu ana makinede mevcut değil.",
+      "botMoved": "Bu bot artık başka bir bilgisayarda."
     }
   },
   "hostScreen": {
@@ -9534,6 +9535,14 @@
       "toolsOne": "1 MCP sunucusu: {{names}}",
       "toolsMany": "{{count}} MCP sunucusu: {{names}}",
       "startAgent": "{{agent}} ajanını başlat"
+    },
+    "move": {
+      "row": {
+        "moving": "{{computer}} üzerine taşınıyor…"
+      },
+      "phone": {
+        "moving": "{{name}}, {{computer}} üzerine taşınıyor. Birazdan bota orada yazabilirsiniz."
+      }
     },
     "accessRequest": {
       "review": "İncele"

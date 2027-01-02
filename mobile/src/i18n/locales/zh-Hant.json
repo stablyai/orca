@@ -3583,7 +3583,8 @@
       "useAppHostList": "請在 Orca 應用程式的主機清單中移除此主機。"
     },
     "routeNotice": {
-      "worktreeMissing": "此主機上已找不到該工作區。"
+      "worktreeMissing": "此主機上已找不到該工作區。",
+      "botMoved": "這個 bot 現在位於另一台電腦上。"
     }
   },
   "hostScreen": {
@@ -9176,6 +9177,14 @@
       "toolsOne": "1 個 MCP 伺服器：{{names}}",
       "toolsMany": "{{count}} 個 MCP 伺服器：{{names}}",
       "startAgent": "啟動 {{agent}}"
+    },
+    "move": {
+      "row": {
+        "moving": "正在移至 {{computer}}…"
+      },
+      "phone": {
+        "moving": "{{name}} 正在移至 {{computer}}。你稍後就能在那裡傳訊息給它。"
+      }
     },
     "accessRequest": {
       "review": "檢視"

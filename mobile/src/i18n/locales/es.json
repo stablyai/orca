@@ -3745,7 +3745,8 @@
       "useAppHostList": "Elimina este host desde la lista de hosts en la aplicación de Orca."
     },
     "routeNotice": {
-      "worktreeMissing": "Ese espacio de trabajo ya no existe en este host."
+      "worktreeMissing": "Ese espacio de trabajo ya no existe en este host.",
+      "botMoved": "Este bot ahora está en otro equipo."
     }
   },
   "hostScreen": {
@@ -9364,6 +9365,14 @@
       "toolsOne": "1 servidor MCP: {{names}}",
       "toolsMany": "{{count}} servidores MCP: {{names}}",
       "startAgent": "Iniciar {{agent}}"
+    },
+    "move": {
+      "row": {
+        "moving": "Moviendo a {{computer}}…"
+      },
+      "phone": {
+        "moving": "{{name}} se está moviendo a {{computer}}. Podrás escribirle allí en un momento."
+      }
     },
     "accessRequest": {
       "review": "Revisar"
