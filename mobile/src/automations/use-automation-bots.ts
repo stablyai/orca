@@ -7,16 +7,18 @@ import { useListedHostBots } from '../bots/core/host-bot-store'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
 import { botListSource, hostBotsKey, readHostBots } from '../bots/core/host-bots-read'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { useAutomationsAgentNames } from './automation-agent-reads'
 import { POLL_OPTIONS } from './automation-read-tap'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
-/** Names each automation's bot, and says when that bot is paused, by what this connection's host answered. */
+/** Names each automation's bot and custom agent, and says when that bot is paused, by what this connection's host answered. */
 export function useRowsWithBots(
   hostId: string,
   client: RpcClient | null,
   rows: MobileAutomationRow[],
   executionHost?: ExecutionHostId
 ): MobileAutomationRow[] {
+  useAutomationsAgentNames(client, rows)
   const key = hostBotsKey(hostId, executionHost)
   const anyBot = rows.some((row) => row.automation.bot)
   const source = useMemo(() => (client ? botListSource(client) : undefined), [client])
