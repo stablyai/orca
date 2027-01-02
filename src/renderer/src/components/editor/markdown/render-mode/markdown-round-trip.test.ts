@@ -71,6 +71,13 @@ describe('rich markdown round trip', () => {
     ).toBe('Before\n\n[\\[RFC\\] Auth \\[v2\\]: login](https://x.dev/12)\n\nAfter')
   })
 
+  it.each(['- ', '1. '])('keeps a table in a %j item that has no text', (marker) => {
+    const indent = ' '.repeat(marker.length)
+    const table = '| A   | B   |\n| --- | --- |\n| 1   | 2   |'.replace(/^/gm, indent)
+    const markdown = `${marker}\n${table}`
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
   it('keeps a file out of rich mode when a backtick in a definition label pairs past its colon', () => {
     // The encoder drops this line, so a rich edit would delete it.
     const markdown = 'Before\n\n[`a]: b`\n\nAfter'
@@ -192,13 +199,6 @@ describe('rich markdown round trip', () => {
     expect(markdownAfterTextReplace(edited, '<div>', '<span>')).toBe(
       section('error_log.txt &lsqb;x&rsqb; &lt;span&gt;', 'Body')
     )
-  })
-
-  it('keeps a table in a bullet that has no text', () => {
-    const table = '  | A   | B   |\n  | --- | --- |\n  | 1   | 2   |'
-    const saved = roundTripMarkdown(`- first\n- \n${table}\n- last`)
-    expect(saved).toBe(`- first\n- \n${table}\n  \n- last`)
-    expect(roundTripMarkdown(saved)).toBe(saved)
   })
 
   it('preserves an image in a details summary across an edit', () => {
