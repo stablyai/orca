@@ -1,5 +1,6 @@
 import {
   type AgentSessionHistoryDirection,
+  type AgentSessionHistoryPage,
   type AgentSessionSubagentRosterEntry,
   AGENT_SESSION_HISTORY_DEFAULT_LIMIT,
   AGENT_SESSION_HISTORY_MAX_LIMIT
@@ -136,4 +137,5 @@ export type HistoryPageInput = {
   nextCursor: AgentJournalCursor | undefined
   fence?: number
   subagentRoster?: AgentSessionSubagentRosterEntry[]
+  askers?: AgentSessionHistoryPage['askers']
 }

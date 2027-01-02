@@ -8,9 +8,9 @@ export const PALETTE_SECTION_EXPAND_STEP = 20
 export const TYPED_QUERY_LEADING_PREVIEW = 6
 
 /** Min rows for the non-leading primary section (tabs ↔ worktrees) in the first screen. */
-export const TYPED_QUERY_TRAILING_FLOOR = 3
+const TYPED_QUERY_TRAILING_FLOOR = 3
 
-export type CappedPaletteSection<T> = {
+type CappedPaletteSection<T> = {
   visible: readonly T[]
   overflowCount: number
 }
@@ -51,10 +51,13 @@ function softSplitPaletteSection<T>(
   items: readonly T[],
   previewCount: number,
   hardCap: number = PALETTE_SECTION_RENDER_CAP,
-  retain?: (item: T) => boolean
+  retain?: (item: T) => boolean,
+  showsLoneRow = false
 ): SoftSplitSection<T> {
   const capped = capPaletteSection(items, hardCap, retain)
-  const previewSize = Math.max(0, Math.min(previewCount, capped.visible.length))
+  // A lone row left over takes no more room than its "1 more" hint.
+  const wanted = showsLoneRow && items.length === previewCount + 1 ? items.length : previewCount
+  const previewSize = Math.max(0, Math.min(wanted, capped.visible.length))
   return {
     preview: capped.visible.slice(0, previewSize),
     rest: capped.visible.slice(previewSize),
@@ -83,7 +86,8 @@ export function layoutMultiPrimaryPaletteSections<T>({
   leadingHardCap = hardCap ?? PALETTE_SECTION_RENDER_CAP,
   trailingHardCap = hardCap ?? PALETTE_SECTION_RENDER_CAP,
   leadingRetain,
-  trailingRetain
+  trailingRetain,
+  showsLoneRow
 }: {
   leadingItems: readonly T[]
   trailingItems: readonly T[]
@@ -94,18 +98,21 @@ export function layoutMultiPrimaryPaletteSections<T>({
   trailingHardCap?: number
   leadingRetain?: (item: T) => boolean
   trailingRetain?: (item: T) => boolean
+  showsLoneRow?: boolean
 }): MultiPrimarySectionLayout<T> {
   const leading = softSplitPaletteSection(
     leadingItems,
     leadingPreviewCount,
     leadingHardCap,
-    leadingRetain
+    leadingRetain,
+    showsLoneRow
   )
   const trailing = softSplitPaletteSection(
     trailingItems,
     trailingFloorCount,
     trailingHardCap,
-    trailingRetain
+    trailingRetain,
+    showsLoneRow
   )
   return {
     leadingPreview: leading.preview,

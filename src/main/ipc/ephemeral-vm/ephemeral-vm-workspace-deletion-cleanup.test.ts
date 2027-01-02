@@ -5,20 +5,24 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import {
   listEphemeralVmRuntimes,
   upsertEphemeralVmRuntime
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import type {
   EphemeralVmCleanupOwner,
   EphemeralVmRuntimeRecord,
   EphemeralVmWorkspaceDeletion
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import { addManagedOrcadEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { addManagedOrcadEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   closeEnvironmentStore,
   useInlineEnvironmentStoreForCli
-} from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
-import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
+} from '#shared/remote-runtime/host-store/runtime-environment-store-worker-client'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
+import { vmCommitsOnRemotes } from '../../ephemeral-vm/vm-commit-reachability'
+import { recipeWorkspaceRemovalRouting } from '../../ephemeral-vm/workspace-removal'
+import { git } from '../../git/worktrees/catalog/core-worktree-repo.test-fixture'
 import { Store } from '../../persistence/loading-store/store'
 import {
   closeTestStores,
@@ -30,13 +34,11 @@ import { registerEphemeralVmRuntimeHandlers } from './ephemeral-vm-runtime-handl
 
 const environment = vi.hoisted(() => ({
   userDataPath: '',
-  list: vi.fn<() => Promise<RuntimeRpcResponse<unknown>>>()
+  list: vi.fn<(root: string, selector: string) => Promise<RuntimeRpcResponse<unknown>>>()
 }))
 
-vi.mock('electron', () => ({
-  app: { getPath: () => environment.userDataPath },
-  BrowserWindow: { getAllWindows: () => [] },
-  ipcMain: {}
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
+  getAppEnvironment: () => ({ getPath: () => environment.userDataPath })
 }))
 vi.mock('../../runtime/environments/requests/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: environment.list
@@ -96,12 +98,13 @@ function seedVm(
   })
 }
 
-function vmLists(ids: string[], truncated = false): void {
+function vmLists(ids: string[], { truncated = false, commitsOnRemotes = true } = {}): void {
   environment.list.mockResolvedValueOnce({
     id: '1',
     ok: true,
     result: {
       truncated,
+      ...(commitsOnRemotes && { vmCommitsOnRemotes: true }),
       worktrees: [{ id: 'repo::/workspace', isMainWorktree: true }, ...ids.map((id) => ({ id }))]
     },
     _meta: { runtimeId: 'env' }
@@ -123,6 +126,70 @@ it('destroys a VM only when its last workspace is deleted, whichever created it'
   expect(await cleanup({ workspaceId: A })).toEqual({ destroyed: false, owner: B })
   vmLists([])
   expect(await cleanup({ workspaceId: B })).toMatchObject({ destroyed: true })
+})
+
+it('keeps a recovery commit discovered during another deletion and on retry', async () => {
+  seedVm()
+  environment.list.mockImplementationOnce(async () => {
+    await cleanup({ workspaceId: A, keepForCommitRecovery: true })
+    return {
+      id: '1',
+      ok: true,
+      result: {
+        vmCommitsOnRemotes: true,
+        worktrees: [{ id: 'repo::/workspace', isMainWorktree: true }]
+      },
+      _meta: { runtimeId: 'env' }
+    }
+  })
+  expect(await cleanup({ workspaceId: A })).toMatchObject({ destroyed: false })
+  vmLists([])
+  expect(await cleanup({ workspaceId: A })).toMatchObject({ destroyed: false })
+  expect(await cleanup()).toMatchObject({ destroyed: true })
+})
+
+it('keeps the VM until a branch left by an earlier deletion is on a remote', async () => {
+  seedVm()
+  const repo = makeRepo({ id: 'repo', path: root })
+  const checkout = join(root, 'topic')
+  git(root, ['init', '-q'])
+  git(root, ['commit', '--allow-empty', '-m', 'base'])
+  git(root, ['update-ref', 'refs/remotes/origin/main', 'HEAD'])
+  git(root, ['worktree', 'add', '-q', '-b', 'topic', checkout])
+  git(checkout, ['commit', '--allow-empty', '-m', 'local only'])
+  git(root, ['worktree', 'remove', checkout])
+  vmLists([B])
+  expect(await cleanup({ workspaceId: A })).toEqual({ destroyed: false, owner: B })
+
+  const deleteLast = async () => {
+    vmLists([], { commitsOnRemotes: await vmCommitsOnRemotes([repo], repo.id) })
+    return cleanup({ workspaceId: B })
+  }
+  expect(await deleteLast()).toMatchObject({ destroyed: false })
+  // A tag can be the sole holder of a detached commit after worktree removal.
+  git(root, ['tag', 'saved', 'topic'])
+  git(root, ['update-ref', 'refs/heads/topic', 'HEAD'])
+  expect(await deleteLast()).toMatchObject({ destroyed: false })
+  git(root, ['update-ref', 'refs/remotes/origin/topic', 'refs/tags/saved'])
+  expect(await deleteLast()).toMatchObject({ destroyed: true })
+})
+
+it('allows a downloaded release off every branch but protects a local tag at the same name', async () => {
+  git(root, ['init', '-q'])
+  git(root, ['commit', '--allow-empty', '-m', 'base'])
+  const release = git(root, ['commit-tree', 'HEAD^{tree}', '-m', 'release'])
+  git(root, ['tag', '-a', 'v1', release, '-m', 'release'])
+  const clone = join(root, 'clone')
+  git(root, ['clone', '-q', '--no-local', root, clone])
+  const repo = makeRepo({ id: 'repo', path: clone })
+  const review = git(clone, ['commit-tree', 'HEAD^{tree}', '-m', 'review'])
+  git(clone, ['update-ref', 'refs/orca/pull/origin/1', review])
+  git(clone, ['update-ref', 'refs/orca/merge-requests/origin/2', review])
+  expect(git(clone, ['rev-parse', 'refs/tags/v1^{}'])).toBe(release)
+  expect(await vmCommitsOnRemotes([repo], repo.id)).toBe(true)
+
+  git(clone, ['update-ref', 'refs/tags/v1', review])
+  expect(await vmCommitsOnRemotes([repo], repo.id)).toBe(false)
 })
 
 it('asks the managed server of a VM recorded only by its SSH target', async () => {
@@ -147,7 +214,16 @@ it('asks the managed server of a VM recorded only by its SSH target', async () =
   expect(await cleanup({ workspaceId: A })).toEqual({ destroyed: false, owner: B })
   expect(listEphemeralVmRuntimes(environment.userDataPath)[0]?.runtimeEnvironmentId).toBe('managed')
   seedVm('worktree', { sshTargetId: 'runtime-ssh-vm' })
-  vmLists([])
+  // Fails like the real call when the selector names no saved server, which kept a paid VM running.
+  environment.list.mockImplementationOnce(async (_root, selector) => ({
+    id: '1',
+    ok: true,
+    result: {
+      worktrees: [{ id: 'repo::/workspace', isMainWorktree: true }],
+      vmCommitsOnRemotes: true
+    },
+    _meta: { runtimeId: (await resolveEnvironment(environment.userDataPath, selector)).id }
+  }))
   expect(await cleanup({ workspaceId: A })).toMatchObject({ destroyed: true })
 })
 
@@ -166,7 +242,11 @@ it.each([
     list: () => environment.list.mockRejectedValueOnce(new Error('unreachable')),
     pairingRevision: 1
   },
-  { cause: 'lists them incompletely', list: () => vmLists([], true), pairingRevision: 1 },
+  {
+    cause: 'lists them incompletely',
+    list: () => vmLists([], { truncated: true }),
+    pairingRevision: 1
+  },
   { cause: 'was paired again', list: () => vmLists([]), pairingRevision: null }
 ])('keeps a VM that $cause when no other workspace is known', async ({ list, pairingRevision }) => {
   seedVm()
@@ -184,8 +264,12 @@ it.each([
     checkout: 'provisioned-root' as const,
     deletion: { workspaceId: A, lastSeenWorkspaceId: B }
   }
-])('destroys without asking the VM for $cause', async ({ checkout, deletion }) => {
+])('destroys despite a pending sibling removal for $cause', async ({ checkout, deletion }) => {
   seedVm(checkout)
-  expect(await cleanup(deletion)).toMatchObject({ destroyed: true })
-  expect(environment.list).not.toHaveBeenCalled()
+  const finish = recipeWorkspaceRemovalRouting(() => environment.userDataPath).trackRelayed('env')
+  try {
+    expect(await cleanup(deletion)).toMatchObject({ destroyed: true })
+  } finally {
+    finish({ ok: true, result: { removed: true } })
+  }
 })

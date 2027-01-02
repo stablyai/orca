@@ -47,6 +47,38 @@ Buttons inside `DialogFooter` get an outline on hover, a solid `ring` outline on
 
 If you find yourself styling around a primitive (`<Popover>` to act like a `<Dialog>`, or vice versa), stop and reconsider — the focus-management semantics differ and a future contributor will be misled by the mismatch.
 
+## Corner cards
+
+One optional card shows at a time in the bottom-right stack. Before adding one, check that a card is needed at all: a `Badge`, an empty state or a line in Settings interrupts nobody.
+
+Take the first row that fits. If two seem to fit, or none does, it is a `promo`.
+
+| Ask                                                                                       | Kind                 | When it shows                                                                      |
+| ----------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------- |
+| Is something broken, running now, required, or the answer to what the user just did?      | none, skips the line | At once, beside any other card                                                     |
+| Is there a new version of Orca?                                                           | none, skips the line | At once, until closed; an open `update` or `promo` steps aside and returns later   |
+| Did Orca already change how the user's own setup behaves, and might they want to undo it? | `notice`             | First in line; replaces an open `update` or `promo`                                |
+| Is there a newer version of something else, such as an agent CLI?                         | `update`             | After notices                                                                      |
+| Is it a new feature, a tip, a request or feedback?                                        | `promo`              | 24 hours after the last one was closed, once Orca has gone 3 minutes without input |
+
+"We shipped something new" is a `promo`, however important it feels. It is a `notice` only if the user's setup works differently without them choosing it.
+
+Nothing may wait forever. After a day:
+
+- a card nobody closed goes behind the others, and still comes back;
+- a `promo` kept waiting only for a 3-minute break takes a 30-second one;
+- an `update` or `promo` kept waiting by an open Orca update card may show beside it.
+
+Any card also waits 10 minutes after another one closes. The sidebar's card style chooser predates the line and is the one exception.
+
+To add one:
+
+1. Add its id and kind to `CORNER_CARDS` in `src/renderer/src/lib/notifications/corner-card-turns.ts`. Its place within the kind is its place in line; a new feature goes at the top of the promos.
+2. Render it inside `NotificationCardStack` only while `useCornerCardTurn(id, due)` is true. It is the only way in: no dialog or toast opens unasked. A card that needs more room opens its dialog from a button.
+3. Keep `due` true until the user answers, and save "seen" on that answer, not when the card shows. The card can step aside or outlive a restart, and must come back.
+4. Closing a card ends it: no follow-up card or toast.
+5. Count a `promo` with `promo_card_action` (`lib/notifications/promo-card-telemetry.ts`): `shown` once per profile, then `accepted` or `dismissed`. Add its id to the event's schema.
+
 ## Tooltips
 
 Tooltips exist to _name_ a control whose meaning isn't obvious from its appearance. They are not the place to teach, persuade, or warn — anything users need to read while acting belongs in the visible UI.
@@ -105,7 +137,7 @@ Where shortcuts surface in the UI:
 
 ## Form anatomy
 
-The pattern in `src/renderer/src/components/settings/SettingsFormControls.tsx` is the house style for any label + control + helper text. Match it for new forms:
+The pattern in `src/renderer/src/components/settings/form-controls/SettingsFormControls.tsx` is the house style for any label + control + helper text. Match it for new forms:
 
 - **Outer stack:** `space-y-3` for full-section forms (`ThemePicker`); `space-y-2` for compact single-control fields (`ColorField`, `NumberField`). Pick by density, not preference.
 - **Label group:** `space-y-1` containing `<Label>` and a description in `text-xs text-muted-foreground`.
@@ -120,4 +152,4 @@ Three scrollbar classes are defined globally in `main.css`. Apply one of these t
 
 - **`.scrollbar-sleek`** — the default thin, neutral scrollbar for sidebars, lists, popovers. Pair with `.scrollbar-sleek-parent` on a hover-target ancestor if you want the thumb to fade in only on parent hover.
 - **`.scrollbar-editor`** — slightly heavier, used inside Monaco-adjacent surfaces.
-- **`.worktree-sidebar-scrollbar`** — a fixed 8px custom lane, reserved whether or not the list overflows, so rows keep the same width at rest, on hover and as the list grows. Both standard scrollbar properties stay `auto` (even when combined with `.scrollbar-sleek`, hover included), because Chromium ignores `::-webkit-scrollbar` while either is set. The thumb stays visible at rest whenever the list overflows (and hides during section drag via `data-sidebar-drag-active`). Used only in the worktree sidebar.
+- **`.worktree-sidebar-scrollbar`** — a fixed 8px custom lane, reserved whether or not the list overflows, so rows keep the same width at rest, on hover and as the list grows. Both standard scrollbar properties stay `auto` (even when combined with `.scrollbar-sleek`, hover included), because Chromium ignores `::-webkit-scrollbar` while either is set. The thumb stays visible at rest whenever the list overflows (and hides during section drag via `data-sidebar-drag-active`). In the right sidebar, use it only where the lane replaces an 8px right inset; full-width rows would look lopsided.

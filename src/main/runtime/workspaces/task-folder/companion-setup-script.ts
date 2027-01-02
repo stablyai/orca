@@ -30,9 +30,11 @@ import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-
 import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
 import { parseOrcaYaml } from '#shared/workspace-setup/orca-yaml'
 import { getSetupPathEnv } from '../../../workspace-hooks/setup-hook-env-vars'
+import { getCommittedStoreTrustedOrcaHooks } from '../../client/mutate-trusted-orca-hooks'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hashOrcaHookTrustContent } from '../../../workspace-hooks/created-worktree-setup-trust'
 
-export type CompanionSetupStep = {
+type CompanionSetupStep = {
   memberId: string
   displayName: string
   sourcePath: string
@@ -168,6 +170,37 @@ export async function resolveTrustedCompanionSetupSteps(args: {
   }
 
   return { steps, unapprovedMembers, ...(skippedByPolicy.length ? { skippedByPolicy } : {}) }
+}
+
+const MAX_NAMED_COMPANIONS = 3
+
+/** Names the linked repositories whose setup a server create left out. Reads their orca.yaml and runs nothing. */
+export async function companionSetupNotRunWarning(
+  args: Omit<
+    Parameters<typeof resolveTrustedCompanionSetupSteps>[0],
+    'approvals' | 'getCommittedTrust'
+  > & { store: RuntimeStore }
+): Promise<string | undefined> {
+  const { store, ...create } = args
+  const hostId = getRepoExecutionHostId(args.anchorRepo)
+  const {
+    steps,
+    unapprovedMembers = [],
+    skippedByPolicy = []
+  } = await resolveTrustedCompanionSetupSteps({
+    ...create,
+    getCommittedTrust: () => ({
+      repos: store.getRepos().filter((repo) => getRepoExecutionHostId(repo) === hostId),
+      trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store)
+    })
+  })
+  const names = [...steps.map((step) => step.displayName), ...unapprovedMembers, ...skippedByPolicy]
+  const shown =
+    names.length > MAX_NAMED_COMPANIONS ? names.slice(0, MAX_NAMED_COMPANIONS - 1) : names
+  const more = names.length - shown.length
+  return names.length > 0
+    ? `Setup did not run for ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}. Run it in each linked repository if needed.`
+    : undefined
 }
 
 /** Chain the repos' setup scripts in one runner, each in its own scope so `exit 0` ends only its repo. */

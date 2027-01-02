@@ -15,6 +15,8 @@ const SAVE_DEBOUNCE_MS = 250
 export type DurableDraftRowBackend = {
   // Only stores that apply writes in call order can start another before the first reply.
   startEarlyWrite?: PageDeviceStore['startEarlyWrite']
+  // Set where other pages write the same row, so it is read again before each save and as they leave.
+  followOtherPages?: PageDeviceStore['followOtherPages']
   read: () => Promise<{ readonly ok: true; readonly value: unknown } | { readonly ok: false }>
   write: (value: unknown, signal?: AbortSignal) => Promise<boolean>
 }
@@ -29,15 +31,20 @@ export type DurableDraftRowOwner = {
   readFailed?: () => void
   // Hands back what the row held; the owner puts it back only where the input is still untouched.
   restore: (saved: unknown) => void
+  // Another page changed the row from `before`: take what it saved wherever this page still holds `before`.
+  adopt?: (saved: unknown, before: unknown) => void
 }
 
 export type DurableDraftRow = {
   readonly key: string
   readonly state: () => 'pending' | 'loaded'
   /** Reads the row once per page; later calls wait for every earlier read and write. */
-  load: () => Promise<void>
+  load: (mode?: 'retry') => Promise<void>
   save: (timing: 'immediate' | 'deferred', edited?: boolean) => void
   tryEarlySave: () => void
+  /** Re-read a shared row on reopen only when no local edit is outstanding. */
+  refreshIfIdle: () => boolean
+  persisted: (value: unknown, allowMemoryOnly?: boolean) => boolean
 }
 
 type Row = {
@@ -50,6 +57,17 @@ type Row = {
   retryReadAt: number
   // Concurrent writes of the same snapshot need just one acknowledgment.
   latestSnapshot: string | undefined
+  // What the store is known to hold: a write that failed is in `latestSnapshot` alone.
+  confirmed: string
+  // Hashes of saves nobody confirmed. One the store turns out to hold is this page's own, not another's.
+  unconfirmed: Set<string>
+  // The last read failed, so the row is not written: it could hold another page's text.
+  behind: boolean
+  // Another page may be writing the row now.
+  shared: boolean
+  // Called once it no longer is.
+  returns: (() => void)[]
+  unfollow: (() => void) | undefined
   // The last write didn't land, so the store may still hold what it was replacing.
   writeFailed: boolean
   writeVersion: number
@@ -62,6 +80,7 @@ type Row = {
   steps: number
   // The one read queued or running, which every load joins.
   loading: Promise<void> | null
+  loadingIsRetry: boolean
   // Set when the row's owner closed it; runs when the row is dropped.
   onReleased: (() => void) | null
   handle: DurableDraftRow
@@ -99,14 +118,29 @@ export function draftTextHash(text: string): string {
   return `${fnv1a(text, 0x811c9dc5)}${fnv1a(text, 0x01000193)}`
 }
 
-/** `draft:<namespace>:<worktree or ''>:<id>`; the shell binds the host. */
-export function durableDraftRowKey(namespace: string, worktreeId: string, id: string): string {
+/** `draft:<namespace>:<worktree or ''>:<id>`, as it is in one computer's store. */
+export function draftStoreKey(namespace: string, worktreeId: string, id: string): string {
   const key = `draft:${namespace}:${worktreeId}:${id}`
   if (key.length <= MAX_KEY_LENGTH) {
     return key
   }
   const rest = `${worktreeId}:${id}`
   return `draft:${namespace}:#${draftTextHash(rest)}`
+}
+
+/** `<computer>\0<its store's key>`: two computers can hold the same key, so a row is never named by it alone. */
+export function durableDraftRowKey(
+  hostId: string,
+  namespace: string,
+  worktreeId: string,
+  id: string
+): string {
+  return `${hostId}\0${draftStoreKey(namespace, worktreeId, id)}`
+}
+
+export function splitDraftRowKey(key: string): { hostId: string; storeKey: string } {
+  const at = key.indexOf('\0')
+  return { hostId: key.slice(0, Math.max(0, at)), storeKey: key.slice(at + 1) }
 }
 
 /** The host and remote runtime a worktree lives on, so two hosts' same-named worktrees never share a draft. */
@@ -118,19 +152,23 @@ export function workspaceDraftRowKey(
   id: string
 ): string {
   return durableDraftRowKey(
+    scope.hostId,
     namespace,
     scope.worktreeId,
     `${scope.hostId}:${scope.executionHost ?? ''}:${id}`
   )
 }
 
-/** `clearOverCap`: write a value past the store's cap as a clear, encoding it once, for owners that don't pre-fit. */
+type DeviceStoreDraftOptions = { shrinkOverCap?: (value: unknown) => unknown }
+
+/** `shrinkOverCap`: what to store instead of a value past the store's cap (null clears), for owners that don't pre-fit. */
 export function deviceStoreDraftBackend(
   store: PageDeviceStore,
   key: string,
-  options: { clearOverCap?: boolean } = {}
+  options: DeviceStoreDraftOptions = {}
 ): DurableDraftRowBackend {
   return {
+    followOtherPages: store.followOtherPages,
     read: async () => {
       const read = await store.read('draft', [key])
       if (read.status !== 'ok') {
@@ -146,10 +184,14 @@ export function deviceStoreDraftBackend(
       return { ok: true, value }
     },
     write: async (value, signal) => {
-      const encoded = value === null ? null : encodeDeviceStoreValue(value)
-      // A value past the cap is refused and would leave an older one behind, so it is cleared instead.
-      const clear = options.clearOverCap && (encoded?.length ?? 0) > DEVICE_STORE_MAX_VALUE_LENGTH
-      return (await store.write('draft', [{ key, value: clear ? null : encoded }], signal)).written
+      let kept = value
+      let encoded = kept === null ? null : encodeDeviceStoreValue(kept)
+      // A value past the cap is refused and would leave an older one behind, so it is shrunk or cleared instead.
+      while (options.shrinkOverCap && (encoded?.length ?? 0) > DEVICE_STORE_MAX_VALUE_LENGTH) {
+        kept = options.shrinkOverCap(kept)
+        encoded = kept === null ? null : encodeDeviceStoreValue(kept)
+      }
+      return (await store.write('draft', [{ key, value: encoded }], signal)).written
     }
   }
 }
@@ -163,10 +205,11 @@ const MEMORY_BACKEND: DurableDraftRowBackend = {
 /** The device store when the shell grants it, else memory only, as before the store existed. */
 export function pageDraftRowBackend(
   key: string,
-  options: { clearOverCap?: boolean } = {}
+  options: DeviceStoreDraftOptions = {}
 ): DurableDraftRowBackend {
-  const store = readPageDeviceStore()
-  return store?.available() ? deviceStoreDraftBackend(store, key, options) : MEMORY_BACKEND
+  const { hostId, storeKey } = splitDraftRowKey(key)
+  const store = readPageDeviceStore(hostId)
+  return store?.available() ? deviceStoreDraftBackend(store, storeKey, options) : MEMORY_BACKEND
 }
 
 function enqueue(row: Row, step: () => Promise<void>): Promise<void> {
@@ -194,12 +237,53 @@ function releaseIfIdle(row: Row): void {
   ) {
     const onReleased = row.onReleased
     row.onReleased = null
+    row.unfollow?.()
     rows.delete(row.handle.key)
     onReleased()
   }
 }
 
+/** Another page may have saved the row since; only what this page changed too stays its own. */
+async function adoptOtherPages(row: Row): Promise<void> {
+  const tried = [...row.unconfirmed]
+  const read = await row.backend?.read()
+  row.behind = !read?.ok
+  if (!read?.ok) {
+    row.owner.readFailed?.()
+    return
+  }
+  const saved = JSON.stringify(read.value ?? null)
+  if (saved !== row.confirmed) {
+    if (!tried.includes(draftTextHash(saved))) {
+      row.owner.adopt?.(read.value ?? null, JSON.parse(row.confirmed))
+    }
+    row.confirmed = saved
+    row.latestSnapshot = saved
+  }
+  // The store runs calls in order, so every save made before this read has landed or never will.
+  tried.forEach((hash) => row.unconfirmed.delete(hash))
+}
+
+function followOtherPages(row: Row): void {
+  row.unfollow?.()
+  row.unfollow = row.backend?.followOtherPages?.((writing) => {
+    if (writing && !row.shared) {
+      flushPendingDraftRow(row.handle.key)
+    }
+    row.shared = writing
+    // Not joined to a read already on its way, which may be from before the other page's save.
+    void enqueue(row, () => load(row))
+    if (!writing) {
+      flushPendingDraftRow(row.handle.key)
+      row.returns.splice(0).forEach((resolve) => resolve())
+    }
+  })
+}
+
 async function load(row: Row, ignoreRetryWait = false): Promise<void> {
+  if (row.state === 'loaded' && row.backend?.followOtherPages) {
+    return adoptOtherPages(row)
+  }
   if (row.state !== 'pending' || (!ignoreRetryWait && Date.now() < row.retryReadAt)) {
     return
   }
@@ -214,6 +298,9 @@ async function load(row: Row, ignoreRetryWait = false): Promise<void> {
   }
   row.state = 'loaded'
   row.latestSnapshot = JSON.stringify(read.value ?? null)
+  row.confirmed = row.latestSnapshot
+  row.behind = false
+  followOtherPages(row)
   if (read.value !== null && read.value !== undefined) {
     row.owner.restore(read.value)
   }
@@ -243,8 +330,14 @@ async function write(row: Row, claim?: () => AbortSignal): Promise<void> {
   row.latestSnapshot = serialized
   row.writeFailed = true
   const version = changed ? ++row.writeVersion : row.writeVersion
+  const hash = row.backend.followOtherPages ? draftTextHash(serialized) : ''
+  if (hash) {
+    row.unconfirmed.add(hash)
+  }
   if ((await row.backend.write(value, claim?.())) && row.writeVersion === version) {
     row.writeFailed = false
+    row.confirmed = serialized
+    row.unconfirmed.delete(hash)
     if (!row.editedSinceWrite) {
       row.owner.saved?.()
     }
@@ -266,7 +359,18 @@ function flush(row: Row, hiding = false): void {
     const queuedHiding = row.hidingQueued
     row.writeQueued = false
     row.hidingQueued = false
-    await load(row, queuedHiding)
+    // Going away may leave no time for a read and its reply before the write.
+    if (!queuedHiding || row.state !== 'loaded' || row.behind || row.shared) {
+      await load(row, queuedHiding)
+    }
+    // The other page doesn't read before it saves, so a save beside its own could undo either.
+    if (row.behind || (row.shared && !queuedHiding)) {
+      row.writeFailed = true
+      if (row.behind) {
+        row.timer ??= setTimeout(() => flush(row), READ_RETRY_MS)
+      }
+      return
+    }
     await write(row)
   })
 }
@@ -276,11 +380,45 @@ function flushPendingOnHide(): void {
   if (document.visibilityState !== 'hidden') {
     return
   }
-  for (const row of rows.values()) {
-    if (row.timer !== null || row.writeFailed) {
-      // Possibly the last chance before a kill, so a read waiting to be retried is tried now.
-      flush(row, true)
+  for (const key of rows.keys()) {
+    flushPendingDraftRow(key)
+  }
+}
+
+/** Whether this page holds a row other pages write too: what it holds is saved over anything written past it. */
+export function holdsSharedDraftRow(key: string): boolean {
+  return rows.get(key)?.backend?.followOtherPages !== undefined
+}
+
+/** Settles once no other page writes the row and this one has read it; undefined for a row only it writes. */
+export function catchUpSharedDraftRow(
+  key: string,
+  isWanted: () => boolean
+): Promise<void> | undefined {
+  const row = rows.get(key)
+  if (!row?.backend?.followOtherPages) {
+    return undefined
+  }
+  const catchUp = async (): Promise<void> => {
+    if (row.shared) {
+      await new Promise<void>((resolve) => row.returns.push(resolve))
     }
+    await enqueue(row, () => load(row))
+    if (row.behind) {
+      await new Promise((resolve) => setTimeout(resolve, READ_RETRY_MS))
+    }
+    if ((row.shared || row.behind) && isWanted()) {
+      await catchUp()
+    }
+  }
+  return catchUp()
+}
+
+export function flushPendingDraftRow(key: string): void {
+  const row = rows.get(key)
+  if (row && (row.timer !== null || row.writeFailed)) {
+    // Possibly the last chance before a kill, so a read waiting to be retried is tried now.
+    flush(row, true)
   }
 }
 
@@ -303,6 +441,12 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
     state: 'pending',
     retryReadAt: 0,
     latestSnapshot: undefined,
+    confirmed: 'null',
+    unconfirmed: new Set(),
+    behind: false,
+    shared: false,
+    returns: [],
+    unfollow: undefined,
     writeFailed: false,
     writeVersion: 0,
     editedSinceWrite: false,
@@ -311,26 +455,63 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
     hidingQueued: false,
     steps: 0,
     loading: null,
+    loadingIsRetry: false,
     onReleased: null,
     handle: {
       key,
       state: () => row.state,
       // Why join: an editor asks again on every keystroke while a read is stalled. A joining call
       // waits for the queue's tail, so it still settles after writes queued since that read.
-      load: () => {
-        if (row.loading) {
+      load: (mode) => {
+        const retry = mode === 'retry'
+        if (
+          row.loading &&
+          (!retry || row.loadingIsRetry || row.state !== 'pending' || Date.now() >= row.retryReadAt)
+        ) {
           return row.chain
         }
-        row.loading = enqueue(row, () => load(row)).finally(() => {
-          row.loading = null
+        const joined = row.loading !== null
+        row.loadingIsRetry = retry
+        const loading = enqueue(row, () =>
+          joined && row.state !== 'pending' ? Promise.resolve() : load(row, retry)
+        ).finally(() => {
+          if (row.loading === loading) {
+            row.loading = null
+            row.loadingIsRetry = false
+          }
         })
-        return row.loading
+        row.loading = loading
+        return loading
+      },
+      persisted: (value, allowMemoryOnly = false) =>
+        row.state === 'loaded' &&
+        (row.backend !== MEMORY_BACKEND || value === null || allowMemoryOnly) &&
+        !row.writeFailed &&
+        !row.behind &&
+        row.latestSnapshot === JSON.stringify(value),
+      refreshIfIdle: () => {
+        if (
+          row.state !== 'loaded' ||
+          row.loading ||
+          row.steps ||
+          row.timer !== null ||
+          row.writeFailed ||
+          row.backend === MEMORY_BACKEND
+        ) {
+          return false
+        }
+        row.state = 'pending'
+        row.backend = null
+        row.retryReadAt = 0
+        return true
       },
       tryEarlySave: () => {
         // An oversized draft can still block a reload without needing another snapshot.
-        if (!row.steps && (row.timer !== null || row.writeFailed)) {
+        if (!row.steps && !row.behind && !row.shared && (row.timer !== null || row.writeFailed)) {
           // A lost early reply must not block the scheduled save or next edit.
-          row.backend?.startEarlyWrite?.(key, (claim) => write(row, claim))
+          row.backend?.startEarlyWrite?.(splitDraftRowKey(key).storeKey, (claim) =>
+            write(row, claim)
+          )
         }
       },
       save: (timing, edited) => {

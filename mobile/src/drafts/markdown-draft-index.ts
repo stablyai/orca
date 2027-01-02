@@ -4,19 +4,48 @@ import { readPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/pag
 import {
   fitsDeviceStore,
   pageDraftRowBackend,
+  splitDraftRowKey,
   workspaceDraftRowKey,
   type DurableDraftRowBackend,
   type WorkspaceDraftScope
 } from './durable-draft-rows'
 
-/** Unsaved edits to a file or Markdown tab, with the hash of the host's version they were made against. */
-export type DocumentEditDraft = { content: string; baseHash: string; savedAt: number }
-
-export const documentEditDraftSchema = z.object({
+const singleEditDraftSchema = z.object({
   content: z.string(),
   baseHash: z.string(),
   savedAt: z.number()
 })
+type SingleEditDraft = z.infer<typeof singleEditDraftSchema>
+
+/**
+ * Unsaved edits to a file or Markdown tab, with the hash of the host's version they were made against.
+ * `older` is the draft that was still on offer when these edits were typed; only that one is kept.
+ */
+export type DocumentEditDraft = SingleEditDraft & { older?: SingleEditDraft }
+
+export const documentEditDraftSchema = singleEditDraftSchema.extend({
+  older: singleEditDraftSchema.optional().catch(undefined)
+})
+
+export const withOlderEditDraft = (
+  { content, baseHash, savedAt }: DocumentEditDraft,
+  older: DocumentEditDraft | null
+): DocumentEditDraft => ({
+  content,
+  baseHash,
+  savedAt,
+  ...(older ? { older: withOlderEditDraft(older, null) } : {})
+})
+
+/** What to store of a draft past the store's cap: the newest edits alone, else the older draft, else nothing. */
+export function shrinkDocumentEditDraft(value: unknown): DocumentEditDraft | null {
+  const parsed = documentEditDraftSchema.safeParse(value)
+  if (!parsed.success || !parsed.data.older) {
+    return null
+  }
+  const newest = withOlderEditDraft(parsed.data, null)
+  return fitsDeviceStore(newest) ? newest : parsed.data.older
+}
 
 const entrySchema = z.object({
   tabId: z.string(),
@@ -40,7 +69,7 @@ export type MarkdownDraftLocation = Omit<MarkdownDraftIndexEntry, 'refreshedAt'>
 export type PersistedMarkdownDraft = MarkdownDraftIndexEntry & DocumentEditDraft
 
 // Coalesce repeated index refreshes during active typing bursts while keeping index TTL close to its drafts.
-export const MARKDOWN_DRAFT_INDEX_REFRESH_MS = 60 * 1000
+const MARKDOWN_DRAFT_INDEX_REFRESH_MS = 60 * 1000
 
 export const sameWorkspaceDraftScope = (a: WorkspaceDraftScope, b: WorkspaceDraftScope): boolean =>
   a.hostId === b.hostId && a.worktreeId === b.worktreeId && a.executionHost === b.executionHost
@@ -81,7 +110,7 @@ const withWorkspaceIndex = <T>(
 ): Promise<T> => serializeByKey(pendingByWorkspace, key, () => op(pageDraftRowBackend(key)))
 
 /** Returns the index entry's stored `refreshedAt` on success, or `null` if the read/write failed. */
-export function registerMarkdownDraftLocation(
+function registerMarkdownDraftLocation(
   location: MarkdownDraftLocation,
   options?: { refresh?: boolean }
 ): Promise<number | null> {
@@ -175,13 +204,13 @@ export async function loadOrphanedMarkdownDrafts(
   let batch: MarkdownDraftIndexEntry[] = []
   while (batch.length > 0 || fromMemory.length > 0) {
     if (batch.length > 0) {
-      const store = readPageDeviceStore()
+      const store = readPageDeviceStore(scope.hostId)
       if (!store?.available()) {
         return undefined
       }
       const read = await store.read(
         'draft',
-        batch.map((entry) => markdownTabDraftKey(scope, entry.tabId))
+        batch.map((entry) => splitDraftRowKey(markdownTabDraftKey(scope, entry.tabId)).storeKey)
       )
       if (read.status !== 'ok') {
         return undefined
@@ -281,6 +310,7 @@ export function wrapMarkdownDraftBackend(
 ): DurableDraftRowBackend {
   slot.backend = draft
   return {
+    followOtherPages: draft.followOtherPages,
     async read() {
       const result = await draft.read()
       if (result.ok && slot.markdown && documentEditDraftSchema.safeParse(result.value).success) {
@@ -297,7 +327,13 @@ export function wrapMarkdownDraftBackend(
       if (!target) {
         return true
       }
-      if (value === null || !fitsDeviceStore(value)) {
+      const older = documentEditDraftSchema.safeParse(value).data?.older
+      // A row keeps whichever of its two drafts fits alone, so one that fits keeps the entry.
+      const stored =
+        value !== null &&
+        ((older !== undefined && fitsDeviceStore(older)) ||
+          fitsDeviceStore(shrinkDocumentEditDraft(value) ?? value))
+      if (!stored) {
         slot.indexSeq += 1
         slot.indexedMeta = null
         slot.indexedAt = null

@@ -1,3 +1,4 @@
+import { isMemberRefusalSentence } from '@/runtime/rpc/calls/bot-member-refusal'
 import { returnToLinkSourceOnClose } from '../navigation/browser-link-source-return'
 import { createBrowserLinkHostMatcher } from '../navigation/browser-link-owner'
 import {
@@ -115,7 +116,9 @@ function assertManagedBrowserEnabled(
   presentation: { error: string }
 ): asserts availability is Extract<ClientCreationActionAvailability, { state: 'enabled' }> {
   if (availability.state !== 'enabled') {
-    throw routeFailure(presentation.error, availability.reason, 'browser_unavailable')
+    const { reason } = availability
+    const error = isMemberRefusalSentence(reason) ? reason : presentation.error
+    throw routeFailure(error, reason, 'browser_unavailable')
   }
 }
 

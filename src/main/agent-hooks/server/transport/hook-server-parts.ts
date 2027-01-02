@@ -58,6 +58,7 @@ export function createHookServerParts(
     localHookIngest,
     transcriptPrefetch,
     spool,
+    openDialogs,
     claudeStatusLine
   } = ingestParts
   const runtimeEnv = new HookServerRuntimeEnv({
@@ -88,6 +89,7 @@ export function createHookServerParts(
     persistence,
     restored,
     modelWaits,
+    openDialogs,
     launchAuthority,
     runtimeEnv,
     aliases,
@@ -167,6 +169,7 @@ export function createHookServerParts(
     programStatus.clear()
     pendingReads.cancelAllTranscriptWork()
     childWorkExpiry.clear()
+    openDialogs.stop()
     runtimeEnv.reset()
     identities.setStatusFilePath(null)
     persistence.close()

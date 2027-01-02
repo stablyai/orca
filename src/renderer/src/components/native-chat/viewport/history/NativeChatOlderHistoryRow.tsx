@@ -1,35 +1,31 @@
-import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useNativeChatDelayedFlag } from '../use-native-chat-delayed-flag'
 import type { NativeChatOlderHistoryAutoload } from './use-native-chat-older-history-autoload'
 
 /** Pages that land quickly (local reads) should not flash a label. */
 const LOADING_LABEL_DELAY_MS = 200
-
-function DelayedLoadingLabel(): React.JSX.Element | null {
-  const t = useTranslate()
-  const [visible, setVisible] = useState(false)
-  useEffect(() => {
-    const timer = window.setTimeout(() => setVisible(true), LOADING_LABEL_DELAY_MS)
-    return () => window.clearTimeout(timer)
-  }, [])
-  return visible ? (
-    <>{t('components.native-chat.loadingEarlierMessages', 'Loading earlier messages…')}</>
-  ) : null
-}
+/** One label spans the pages of a fill instead of blinking between them. */
+const LOADING_LABEL_LINGER_MS = 300
 
 /** Keep the sentinel directly under the positioned scroller; offer manual loading only after auto-loading stops. */
 export function NativeChatOlderHistoryRow({
   olderHistory,
-  loadingEarlier
+  loadingEarlier,
+  quiet = false
 }: {
   olderHistory: Pick<
     NativeChatOlderHistoryAutoload,
     'sentinelRef' | 'isAutoLoadEnabled' | 'loadFailed' | 'loadEarlierManually'
   >
   loadingEarlier: boolean
+  /** The newest-messages line shows; only one wait shows at a time. */
+  quiet?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const showsLabel = useNativeChatDelayedFlag(loadingEarlier && !quiet, LOADING_LABEL_DELAY_MS, {
+    lingerMs: LOADING_LABEL_LINGER_MS
+  })
   const { sentinelRef, loadFailed, loadEarlierManually, isAutoLoadEnabled } = olderHistory
   return (
     // Stay out of flow so adding or removing the history row cannot shift the transcript.
@@ -49,7 +45,9 @@ export function NativeChatOlderHistoryRow({
         </span>
       ) : isAutoLoadEnabled ? (
         <span role="status" aria-live="polite" className="text-xs text-chat-foreground-faint">
-          {loadingEarlier ? <DelayedLoadingLabel /> : null}
+          {showsLabel && !quiet
+            ? t('components.native-chat.loadingEarlierMessages', 'Loading earlier messages…')
+            : null}
         </span>
       ) : (
         <Button variant="ghost" size="xs" onClick={loadEarlierManually} disabled={loadingEarlier}>

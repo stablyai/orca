@@ -1,9 +1,9 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { openOwnedRemoteLoopback } from '@/runtime/mcp-servers/remote-oauth-loopback'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import type { GoogleSignInPrompt } from '../../../../../shared/google/google-connect-types'
-import type { OauthLoopbackOutcome } from '../../../../../shared/oauth-loopback-ipc'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '#shared/errors/error-message'
+import type { GoogleSignInPrompt } from '#shared/google/google-connect-types'
+import type { OauthLoopbackOutcome } from '#shared/oauth-loopback-ipc'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export async function openGoogleLoopback(target: RuntimeClientTarget) {
   const handle =

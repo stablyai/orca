@@ -72,7 +72,7 @@ async function requestRemoteAttachmentRelease(
 > {
   const { runtime, attachment } = args
   const { dispatch_id: dispatchId } = attachment
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   let storedArchive
   try {
     storedArchive = db.terminalArchives.getWorkerTerminalArchive(dispatchId)
@@ -147,7 +147,7 @@ async function completeRemoteAttachmentRelease(
 ): Promise<RemoteReleaseReceipt> {
   const { runtime, attachment, observation } = args
   const { dispatch_id: dispatchId } = attachment
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const { terminalArchives: archives } = db
   if (!observation.exact || !observation.terminal) {
     if (args.mode !== 'recovery') {

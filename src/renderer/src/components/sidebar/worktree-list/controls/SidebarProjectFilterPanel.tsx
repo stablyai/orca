@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Server, X } from 'lucide-react'
+import { Minus, Server, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -11,14 +11,16 @@ import {
 } from '@/components/ui/command'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import {
-  indexOfRepoSearchText,
-  searchRepos,
+  repoSearchScore,
   toRepoSearchQuery,
   type RepoSearchQuery
 } from '@/lib/workspace/catalog/repo-search'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { getRepoDisplayLabelKey } from '../../../../../../shared/repository/appearance/repo-display-labels'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  projectFilterEntrySelection,
+  type ProjectFilterEntry
+} from '#shared/sidebar-list/sections/project-filter-entries'
+import { searchProjectEntries } from './project-filter-search'
 
 // cmdk calls the filter once per row with the same search; prepare the query once per search string.
 let lastSearch: { search: string; query: RepoSearchQuery } | null = null
@@ -36,45 +38,35 @@ function projectCommandFilter(_value: string, search: string, keywords?: string[
     return 1
   }
 
-  const [displayName = '', path = ''] = keywords ?? []
-  const displayNameIndex = indexOfRepoSearchText(displayName, query)
-  if (displayNameIndex !== -1) {
-    return 2 + 1 / (displayNameIndex + 1)
-  }
-
-  const pathIndex = indexOfRepoSearchText(path, query)
-  if (pathIndex !== -1) {
-    return 1 + 1 / (pathIndex + 1)
-  }
-
-  return 0
+  const [names = '', ...paths] = keywords ?? []
+  const score = repoSearchScore({ names: names.split('\n'), paths }, query)
+  return score === null ? 0 : 1 / (score + 1)
 }
 
 type SidebarProjectFilterPanelProps = {
-  availableRepos: Repo[]
-  selectedRepos: Repo[]
-  /** Same-named projects carry their parent folder here (getRepoDisplayLabelsByPath). */
-  repoLabels: ReadonlyMap<string, string>
+  availableEntries: readonly ProjectFilterEntry[]
+  selectedEntries: readonly ProjectFilterEntry[]
+  selectedRepoIds: ReadonlySet<string>
   hasRepoFilter: boolean
-  filterRepoIds: readonly string[]
-  setFilterRepoIds: (ids: string[]) => void
+  onSelectEntry: (entry: ProjectFilterEntry) => void
+  onRemoveEntry: (entry: ProjectFilterEntry) => void
 }
 
 /** Mount search state with the submenu so reopening cannot inherit a stale query. */
 export function SidebarProjectFilterPanel({
-  availableRepos,
-  selectedRepos,
-  repoLabels,
+  availableEntries,
+  selectedEntries,
+  selectedRepoIds,
   hasRepoFilter,
-  filterRepoIds,
-  setFilterRepoIds
+  onSelectEntry,
+  onRemoveEntry
 }: SidebarProjectFilterPanelProps): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const [highlightedRepoId, setHighlightedRepoId] = useState('')
+  const [highlightedKey, setHighlightedKey] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const searchLabel =
-    selectedRepos.length > 0
+    selectedEntries.length > 0
       ? t('auto.components.sidebar.SidebarRepositoryFilterSection.5a273fbfce', 'Add project...')
       : t('auto.components.sidebar.SidebarRepositoryFilterSection.83a820fa71', 'Filter projects...')
 
@@ -84,43 +76,27 @@ export function SidebarProjectFilterPanel({
     return () => cancelAnimationFrame(frame)
   }, [])
 
-  const handleSelectRepo = useCallback(
-    (repoId: string) => {
-      if (!filterRepoIds.includes(repoId)) {
-        setFilterRepoIds([...filterRepoIds, repoId])
-      }
-      setQuery('')
-    },
-    [filterRepoIds, setFilterRepoIds]
-  )
-
-  const handleRemoveProject = useCallback(
-    (repoId: string) => {
-      setFilterRepoIds(filterRepoIds.filter((id) => id !== repoId))
-    },
-    [filterRepoIds, setFilterRepoIds]
-  )
-
   const handleInputKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
       // Keep search typing out of Radix menu typeahead.
-      if (event.key === 'Backspace' && query === '' && selectedRepos.length > 0) {
-        const lastRepo = selectedRepos.at(-1)
-        if (lastRepo) {
+      if (event.key === 'Backspace' && query === '' && selectedEntries.length > 0) {
+        const lastEntry = selectedEntries.at(-1)
+        if (lastEntry) {
           event.preventDefault()
           event.stopPropagation()
-          handleRemoveProject(lastRepo.id)
+          onRemoveEntry(lastEntry)
         }
         return
       }
 
       if (event.key === 'Enter') {
-        const highlightedRepo = availableRepos.find((repo) => repo.id === highlightedRepoId)
-        const repo = highlightedRepo ?? searchRepos(availableRepos, query)[0]
-        if (repo) {
+        const highlightedEntry = availableEntries.find((entry) => entry.key === highlightedKey)
+        const entry = highlightedEntry ?? searchProjectEntries(availableEntries, query)[0]
+        if (entry) {
           event.preventDefault()
           event.stopPropagation()
-          handleSelectRepo(repo.id)
+          onSelectEntry(entry)
+          setQuery('')
         }
         return
       }
@@ -139,20 +115,17 @@ export function SidebarProjectFilterPanel({
         event.stopPropagation()
       }
     },
-    [availableRepos, handleRemoveProject, handleSelectRepo, highlightedRepoId, query, selectedRepos]
+    [availableEntries, highlightedKey, onRemoveEntry, onSelectEntry, query, selectedEntries]
   )
 
   return (
     <Command
       filter={projectCommandFilter}
-      onValueChange={setHighlightedRepoId}
+      value={highlightedKey}
+      onValueChange={setHighlightedKey}
       className="bg-transparent"
     >
-      <SelectedProjectPills
-        selectedRepos={selectedRepos}
-        repoLabels={repoLabels}
-        onRemoveProject={handleRemoveProject}
-      />
+      <SelectedProjectPills selectedEntries={selectedEntries} onRemoveEntry={onRemoveEntry} />
       <CommandInput
         ref={inputRef}
         placeholder={searchLabel}
@@ -175,61 +148,71 @@ export function SidebarProjectFilterPanel({
                 'No projects match'
               )}
         </CommandEmpty>
-        {availableRepos.map((repo) => (
-          <CommandItem
-            key={repo.id}
-            value={repo.id}
-            keywords={[repo.displayName, repo.path]}
-            onSelect={() => handleSelectRepo(repo.id)}
-            className="mx-1 my-0.5 items-center gap-2 rounded-[7px] px-2 py-1 text-[12px] leading-5 font-medium data-[selected=true]:bg-black/8 dark:data-[selected=true]:bg-white/14"
-          >
-            <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
-              <RepoBadgeLabel
-                name={repoLabels.get(getRepoDisplayLabelKey(repo)) ?? repo.displayName}
-                color={repo.badgeColor}
-                repo={repo}
-                className="max-w-full"
-              />
-              {repo.connectionId && (
-                <span className="shrink-0 inline-flex items-center gap-0.5 rounded bg-muted px-1 py-0.5 text-[9px] font-medium leading-none text-muted-foreground">
-                  <Server className="size-2.5" />
-                  {t('auto.components.sidebar.SidebarRepositoryFilterSection.2656053db4', 'SSH')}
-                </span>
+        {availableEntries.map((entry) => {
+          const selection = projectFilterEntrySelection(entry, selectedRepoIds)
+          return (
+            <CommandItem
+              key={entry.key}
+              value={entry.key}
+              // The names share the first keyword, so the filter can rank them above paths.
+              keywords={[[entry.label, ...entry.names].join('\n'), ...entry.paths]}
+              aria-checked={selection.partial ? 'mixed' : false}
+              onSelect={() => {
+                onSelectEntry(entry)
+                setQuery('')
+              }}
+              className="mx-1 my-0.5 items-center gap-2 rounded-[7px] px-2 py-1 text-[12px] leading-5 font-medium data-[selected=true]:bg-black/8 dark:data-[selected=true]:bg-white/14"
+            >
+              <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
+                <RepoBadgeLabel
+                  name={entry.label}
+                  color={entry.repo.badgeColor}
+                  repo={entry.repo}
+                  className="max-w-full"
+                />
+                {entry.allRemote && (
+                  <span className="shrink-0 inline-flex items-center gap-0.5 rounded bg-muted px-1 py-0.5 text-[9px] font-medium leading-none text-muted-foreground">
+                    <Server className="size-2.5" />
+                    {t('auto.components.sidebar.SidebarRepositoryFilterSection.2656053db4', 'SSH')}
+                  </span>
+                )}
+              </span>
+              {/* A per-host filter selected part of this project; picking the row completes it. */}
+              {selection.partial && (
+                <Minus className="size-3 shrink-0 text-primary" strokeWidth={3} />
               )}
-            </span>
-          </CommandItem>
-        ))}
+            </CommandItem>
+          )
+        })}
       </CommandList>
     </Command>
   )
 }
 
 function SelectedProjectPills({
-  selectedRepos,
-  repoLabels,
-  onRemoveProject
+  selectedEntries,
+  onRemoveEntry
 }: {
-  selectedRepos: Repo[]
-  repoLabels: ReadonlyMap<string, string>
-  onRemoveProject: (repoId: string) => void
+  selectedEntries: readonly ProjectFilterEntry[]
+  onRemoveEntry: (entry: ProjectFilterEntry) => void
 }) {
   const t = useTranslate()
-  if (selectedRepos.length === 0) {
+  if (selectedEntries.length === 0) {
     return null
   }
 
   return (
     <div className="scrollbar-sleek mx-1 mb-1 flex max-h-16 flex-wrap gap-1 overflow-y-auto rounded-[7px] border border-border/70 bg-muted/25 p-1">
-      {selectedRepos.map((repo) => (
+      {selectedEntries.map((entry) => (
         <Badge
-          key={repo.id}
+          key={entry.key}
           variant="outline"
           className="h-5 max-w-full gap-1 border-border/70 bg-background px-1.5 py-0 text-[11px] font-medium"
         >
           <RepoBadgeLabel
-            name={repoLabels.get(getRepoDisplayLabelKey(repo)) ?? repo.displayName}
-            color={repo.badgeColor}
-            repo={repo}
+            name={entry.label}
+            color={entry.repo.badgeColor}
+            repo={entry.repo}
             className="max-w-[8rem]"
           />
           <Button
@@ -239,11 +222,11 @@ function SelectedProjectPills({
             aria-label={t(
               'auto.components.sidebar.SidebarRepositoryFilterSection.f10ca29601',
               'Remove {{value0}} filter',
-              { value0: repoLabels.get(getRepoDisplayLabelKey(repo)) ?? repo.displayName }
+              { value0: entry.label }
             )}
             className="-mr-1 size-4 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => onRemoveProject(repo.id)}
+            onClick={() => onRemoveEntry(entry)}
           >
             <X className="size-2.5" strokeWidth={2.5} />
           </Button>

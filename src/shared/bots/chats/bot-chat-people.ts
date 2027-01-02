@@ -4,6 +4,7 @@ import type { BotItem } from '../items/bot-items'
 import type { BotChatPerson, BotChatTreeChat, BotChatWhose } from '../chat-tree/bot-chat-tree'
 import { botSharePersonName } from './bot-home-of'
 import { botShareUsable } from '../sharing/bot-team-shares'
+import { isBotChatSharingReleased } from '../sharing/bot-chat-sharing-release'
 
 /** A teammate as the owner's lists name them: the one name lookup for whose chat or item it is. */
 export function botChatPerson(bot: Pick<Bot, 'shares'>, accountId: string): BotChatPerson {
@@ -25,7 +26,7 @@ export type BotChatPersonPick =
   | { kind: 'person'; person: BotChatPerson }
 
 /** Whose a chat is, as its host stamped it; a chat from an older host is a teammate's or the owner's. */
-export function botChatWhose(chat: Pick<BotChatTreeChat, 'person'>): BotChatWhose {
+function botChatWhose(chat: Pick<BotChatTreeChat, 'person'>): BotChatWhose {
   return chat.person ?? 'owner'
 }
 
@@ -40,13 +41,24 @@ function pickHas(pick: BotChatPersonPick, whose: BotChatWhose): boolean {
   }
 }
 
+/** Shared with a person, a chat is one of theirs, with all its workers, once sharing is released. */
+function isSharedWithPick(pick: BotChatPersonPick, { sharedWith }: BotChatTreeChat): boolean {
+  return (
+    isBotChatSharingReleased() &&
+    pick.kind === 'person' &&
+    sharedWith !== undefined &&
+    (sharedWith.everyone === true ||
+      sharedWith.people.some((person) => person.accountId === pick.person.accountId))
+  )
+}
+
 /** The chat as the pick shows it: only the pick's workers (each by its own Run's starter), under the
  *  chat when the chat or any of its workers, sent or not (`workPeople`), is the pick's; null when none is. */
 export function botChatOfPick(
   pick: BotChatPersonPick,
   chat: BotChatTreeChat
 ): BotChatTreeChat | null {
-  if (pick.kind === 'everyone') {
+  if (pick.kind === 'everyone' || isSharedWithPick(pick, chat)) {
     return chat
   }
   const whose = botChatWhose(chat)
@@ -86,7 +98,7 @@ export function botChatPickOfParam(person: string | null | undefined): BotChatPe
 }
 
 /** One person the pick offers, the viewer ("you") first; `name` null when the host doesn't know it. */
-export type BotPeopleEntry = { pick: BotChatPersonPick; name: string | null }
+type BotPeopleEntry = { pick: BotChatPersonPick; name: string | null }
 
 /** Whom an agent's Chats and Items filters offer, as its viewer sees them: the viewer first, then the owner (on
  *  a teammate's copy) and the teammates; null for an agent shared with no one. The owner's own copy

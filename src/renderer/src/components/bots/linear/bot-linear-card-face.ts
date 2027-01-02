@@ -1,8 +1,8 @@
 import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
 import { translate } from '@/i18n/i18n'
-import type { BotLinearView } from '@/lib/bot-linear-state'
-import type { BotLinear } from '../../../../../shared/bot-types'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
+import type { BotLinearView } from '@/lib/bots/connectors/bot-linear-state'
+import type { BotLinear } from '#shared/bot-types'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import { signedOutConnectorFace } from '../connectors/orca-cloud-sign-in'
 import { botLinearErrorMessage, linearWorkspaceLabel } from './bot-linear-copy'
 

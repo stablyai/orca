@@ -86,8 +86,9 @@ async function openBackend(
     store,
     callHost,
     runtime: {
-      ensureStructuredAgentSessionHost: async () => {},
       parts: {
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        host: { accounts: { getCommitMessageAgentEnvironment: () => undefined } },
         workspaces: { beforeEditorSave: opts?.beforeEditorSave ?? (async () => null) }
       }
     }

@@ -42,7 +42,7 @@ Toggle: [Settings → Terminal → Allow clipboard writes (OSC 52)](/docs/settin
 
 ## Predictive typing on remote terminals
 
-For a slow SSH or remote Orca Server connection, open **Settings → Terminal → Remote predictive local echo**. It is **Off** by default. Choose **Auto** to predict typing on high-latency connections or **Always** to predict once the prompt confirms echo. Orca shows predicted characters before the host confirms them; passwords and hidden-cursor screens stay hidden. You can apply the mode to all remote hosts or override it for a host, and choose **Underline**, **Dim**, or **None** for the predicted text style. See [Settings](/docs/settings#terminal).
+For a slow SSH or remote Orca Server connection, open **Settings → Terminal → Terminal interaction → Predict typing in remote terminals**. It is **Off** by default. Choose **Auto** to predict typing on high-latency connections or **Always** to predict once the prompt confirms echo. Orca shows predicted characters before the host confirms them; passwords and hidden-cursor screens stay hidden. You can apply the mode to all remote hosts or override it for a host, and choose **Underline**, **Dim**, or **None** for the predicted text style. See [Settings](/docs/settings#terminal).
 
 ## Search
 
@@ -54,11 +54,11 @@ Hover over an HTTP or HTTPS link in terminal output to preview it. GitHub pull r
 
 A plain click on a terminal link (HTTP/OSC 8 URL, file path, workspace, terminal, or task handle) opens a compact action popover instead of navigating immediately. Local web links and links owned by a capability-verified paired runtime offer **Orca Browser** and **System Browser**; links from older runtimes stay system-only. SSH links whose host is routed follow [link routing](/docs/browser/overview#link-routing). When the host's SSH browsing is set to **This device**, they open in an Orca tab that browses from this device only while links open in Orca; otherwise they stay system-browser only. Web links also get **Copy link**, which copies the resolved URL (including hidden OSC 8 destinations) without closing the popover — file and workspace destinations stay unchanged. `Cmd`-click (macOS) / `Ctrl`-click (Windows / Linux) still opens directly, and `Shift+Cmd` / `Shift+Ctrl`-click still uses the [link-routing](/docs/browser/overview#link-routing) alternate.
 
-Under [Settings → Browser & computer use → Terminal URL clicks](/docs/settings), choose whether a plain URL click opens the action menu, opens directly, or waits for a modifier. Set the middle-click URL behavior separately. Modifier-clicks remain available for one-off alternate routing.
+Under [Settings → Browser & computer use → File and URL link clicks](/docs/settings), choose whether a plain URL click opens the action menu, opens directly, or waits for a modifier. Set the middle-click URL behavior separately. Modifier-clicks remain available for one-off alternate routing.
 
 Previewable HTML file links can open in Orca from local, SSH, and paired-runtime workspaces; remote file rows also offer **Download & open with default app**. If a linked file is already open in a sibling workspace tab, Orca activates that tab instead of opening a duplicate. See [HTML viewers](/docs/editing/viewers#html).
 
-Turn the popover off under [Settings → Browser & computer use → Show terminal link actions](/docs/settings). With it off, opening a link requires the modifier-click.
+To turn the popover off, open [Settings → Browser & computer use → File and URL link clicks](/docs/settings) and set **Plain click** to **Require ⌘-click for files** on macOS (or **Require Ctrl-click for files** on Windows and Linux). Opening a link then requires the modifier-click.
 
 ## Copy terminal context
 
@@ -96,7 +96,7 @@ If you use Ghostty, Orca can import its theme, font, and cursor config on first 
 
 ## Warp theme import
 
-If you've collected themes in Warp, click **Import themes from Warp** in the terminal-theme picker under [Settings → Terminal](/docs/settings) to bring them in as Orca terminal themes. Orca scans Warp's theme directory for the current OS (`~/.warp/themes` on macOS, `$XDG_DATA_HOME/warp-terminal/themes` on Linux, `%APPDATA%\warp\Warp\data\themes` on Windows) and lets you pick which YAML themes to import. The button next to it, **Import from YAML**, takes the same picker and points it at any folder of Warp-format `.yaml`/`.yml` files — useful when you store themes outside the default location.
+If you've collected themes in Warp, click **Import from Warp** in the **Terminal themes** section under [Settings → Terminal](/docs/settings) to bring them in as Orca terminal themes. Orca scans Warp's theme directory for the current OS (`~/.warp/themes` on macOS, `$XDG_DATA_HOME/warp-terminal/themes` on Linux, `%APPDATA%\warp\Warp\data\themes` on Windows) and lets you pick which YAML themes to import. The button next to it, **Import from YAML**, takes the same picker and points it at any folder of Warp-format `.yaml`/`.yml` files — useful when you store themes outside the default location.
 
 Imported themes appear alongside Orca's built-ins in the theme dropdown.
 
@@ -132,7 +132,7 @@ By default, local terminal panes on macOS and Linux open your system shell (`$SH
 
 When Orca uses its bash integration wrapper, it starts bash with `--rcfile` instead of `-l`. The wrapper sources the same login files without separately sourcing `~/.bashrc`; bash itself is not in login mode.
 
-To open a different shell, choose **Custom shell** under [Settings → Terminal → Default shell](/docs/settings). Under **Advanced → Shell arguments / Custom args**, keep **-l (default)** for a login shell or enter replacement arguments one per line (for example, `--rcfile` and its path on separate lines) for ordinary local panes. An empty list requests no arguments: unwrapped interactive bash then reads `~/.bashrc` instead of the login files. When the terminal daemon is unavailable, Orca's bash or zsh integration can override custom arguments and retain login startup. Agent launches, startup commands, and one-off shell choices do not use this argument setting.
+To open a different shell, choose **Custom shell** under [Settings → Terminal → Terminal shell](/docs/settings). Under **Advanced → Shell arguments / Custom args**, keep **-l (default)** for a login shell or enter replacement arguments one per line (for example, `--rcfile` and its path on separate lines) for ordinary local panes. An empty list requests no arguments: unwrapped interactive bash then reads `~/.bashrc` instead of the login files. When the terminal daemon is unavailable, Orca's bash or zsh integration can override custom arguments and retain login startup. Agent launches, startup commands, and one-off shell choices do not use this argument setting.
 
 ## Shell history
 
@@ -140,7 +140,7 @@ To use your shell's usual history in new terminals instead of workspace-specific
 
 ## Windows shell
 
-The default shell on Windows is configurable between PowerShell, Command Prompt, and WSL under [Settings → Terminal](/docs/settings). WSL is offered automatically when `wsl.exe --status` succeeds. The setting affects new local panes; existing panes and SSH shells keep their current behavior. The **+** dropdown on the tab bar also shows a submenu so you can open a one-off tab in any shell without changing your default.
+The default shell on Windows is configurable between PowerShell, Command Prompt, and Git Bash (when installed) under [Settings → Terminal](/docs/settings). WSL is offered only when it is already the default. The setting affects new local panes; existing panes and SSH shells keep their current behavior. The **+** dropdown on the tab bar also shows a submenu so you can open a one-off tab in any shell without changing your default.
 
 For repos on a WSL filesystem (`\\wsl.localhost\...`), Orca launches through `wsl.exe -d <distro>`. For Windows-path repos opened in WSL, Orca translates the cwd to `/mnt/<drive>/...` and drops you into a login bash.
 
@@ -166,9 +166,9 @@ permissions and retains its terminal sessions.
 For a manual launch, finish your local terminal work and exit Orca. Find Orca in
 the Windows Start menu, right-click it, and choose **Run as administrator**.
 If new terminals still have ordinary permissions, use **Settings → Terminal →
-Manage Sessions → Restart daemon**. This ends terminals on the current local
+Manage sessions → Restart daemon**. This ends terminals on the current local
 host; newly opened local shells inherit the administrator app’s permissions.
-The setting’s manual instructions include a direct link to Manage Sessions.
+The setting’s manual instructions include a direct link to Manage sessions.
 
 To check a PowerShell terminal’s own permissions, run:
 
@@ -209,7 +209,7 @@ For Japanese JIS keyboards on macOS, enable **Settings → Terminal → JIS Yen 
 
 ## Floating terminal
 
-The floating terminal is a global shell surface that's always one chord away, regardless of which worktree or tab you're on. It's on by default for new installs.
+The floating terminal is a global shell surface that's always one chord away, regardless of which worktree or tab you're on.
 
 - Toggle it with `Cmd+Option+A` (macOS) / `Ctrl+Alt+A` (Linux/Windows). The same chord focuses the panel if it's already open and dismisses it if it's already focused.
 - Click the floating button on the edge of the window, or move the trigger to the status bar under [Settings → Workspaces & input → Floating workspace](/docs/settings).

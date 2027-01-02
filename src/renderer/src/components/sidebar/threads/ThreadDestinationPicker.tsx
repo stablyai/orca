@@ -26,15 +26,17 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
-import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { findIndexedProjectGroupOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import {
   type ExecutionHostId,
   getRepoExecutionHostId,
   parseRoutableExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { isActiveSidebarWorkspace } from '#shared/sidebar-list/selection/active-workspace'
+import type { Worktree } from '#shared/worktree/types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 import {
   selectWorktreesByRepo,
@@ -82,10 +84,11 @@ export function NewThreadButton({ busy, launch }: Pick<Props, 'busy' | 'launch'>
   )
 }
 
-function matchDestination(_id: string, search: string, keywords: string[] = []) {
+/** Matches words, not scattered letters; the row's name is its first keyword. */
+export function matchDestination(_id: string, search: string, keywords: string[] = []) {
   const [name = '', ...context] = keywords
-  const query = search.trim().normalize().toLowerCase()
-  const normalized = name.normalize().toLowerCase()
+  const query = foldSearchText(search.trim().normalize())
+  const normalized = foldSearchText(name.normalize())
   if (normalized === query) {
     return 1
   }
@@ -98,10 +101,15 @@ function matchDestination(_id: string, search: string, keywords: string[] = []) 
   if (normalized.includes(query)) {
     return 0.8
   }
-  if (context.some((field) => field.normalize().toLowerCase().includes(query))) {
+  if (context.some((field) => foldSearchText(field.normalize()).includes(query))) {
     return 0.6
   }
-  return composedCommandFilter(name, query) * 0.5
+  const rawScore = composedCommandFilter(name, query)
+  // Raw scoring keeps baseline cmdk ranking when folding changes nothing beyond lowercase.
+  const folded = foldSearchText(name)
+  const foldedScore =
+    folded === name.toLowerCase() ? rawScore : composedCommandFilter(folded, query)
+  return Math.max(rawScore, foldedScore) * 0.5
 }
 
 /** The live stamp tables are written in place, so holding the order still takes a copy. */
@@ -190,7 +198,14 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
         hostName,
         repo,
         title,
-        current: workspace.id === current && (!currentHost || hostId === currentHost)
+        current: isActiveSidebarWorkspace(
+          {
+            id: workspace.id,
+            hostId,
+            runtimeOwnerEnvironmentId: workspace.runtimeOwnerEnvironmentId
+          },
+          { worktreeId: current, hostId: currentHost }
+        )
       })
     }
     destinations.sort(

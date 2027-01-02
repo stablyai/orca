@@ -12,12 +12,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   BrowserPasswordFieldFocusEvent,
   BrowserPasswordSuggestion
-} from '../../../../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 import {
   clearBrowserPasswordFocusedField,
   isBrowserPasswordFillClickAllowed,
   useBrowserPasswordPageState
 } from './browser-password-page-store'
+import { returnFocusFromBody } from '@/components/languages/focus-return'
 import { useGuestEscape } from '../host-guest/input/use-guest-escape'
 
 function hostOf(origin: string): string {
@@ -86,6 +87,7 @@ export function BrowserPasswordFillDropdown({
       shownAt={focusedFieldShownAt}
       anchor={style}
       onEscape={() => webviewRef.current?.focus()}
+      onFilled={() => returnFocusFromBody(webviewRef.current)}
     />
   )
 }
@@ -95,13 +97,15 @@ function BrowserPasswordFillList({
   field,
   shownAt,
   anchor,
-  onEscape
+  onEscape,
+  onFilled
 }: {
   browserPageId: string
   field: BrowserPasswordFieldFocusEvent
   shownAt: number
   anchor: React.CSSProperties
   onEscape: () => void
+  onFilled: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [selectedEntryId, setSelectedEntryId] = useState(field.suggestions[0]?.entryId ?? '')
@@ -121,11 +125,13 @@ function BrowserPasswordFillList({
       return
     }
     clearBrowserPasswordFocusedField(browserPageId)
-    void window.api.browserPasswords.fillLogin({
-      browserPageId,
-      fieldToken: field.fieldToken,
-      entryId: suggestion.entryId
-    })
+    void window.api.browserPasswords
+      .fillLogin({
+        browserPageId,
+        fieldToken: field.fieldToken,
+        entryId: suggestion.entryId
+      })
+      .then(onFilled)
   }
 
   const renderRow = (suggestion: BrowserPasswordSuggestion): React.JSX.Element => (
@@ -187,9 +193,11 @@ function BrowserPasswordFillList({
         >
           <CommandInput ref={focusPicker} readOnly wrapperClassName="sr-only" />
           <CommandList>
-            <CommandGroup heading={t('browser.passwords.fill.title', 'Saved logins')}>
-              {exact.map(renderRow)}
-            </CommandGroup>
+            {exact.length > 0 ? (
+              <CommandGroup heading={t('browser.passwords.fill.title', 'Saved logins')}>
+                {exact.map(renderRow)}
+              </CommandGroup>
+            ) : null}
             {sameSite.length > 0 ? (
               <CommandGroup
                 heading={t('browser.passwords.fill.otherLogins', 'Other logins on this site')}

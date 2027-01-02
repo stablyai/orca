@@ -80,6 +80,97 @@ it('says when an ended terminal no longer has the lines a cursor asks for', asyn
   expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject({ truncated: true })
 })
 
+it('marks a line whose start the 4,000-character partial cap cut as truncated, before and after exit', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', 'z'.repeat(17_000), 2)
+  runtime.parts.ingestion.onPtyData('pty-1', 'z'.repeat(23_000), 3)
+  runtime.parts.ingestion.onPtyData('pty-1', `${'z'.repeat(20_000)}\n`, 4)
+
+  const live = await runtime.parts.queries.readTerminal(handle, { cursor: 0 })
+  expect(live).toMatchObject({ truncated: true, limited: false, nextCursor: '1' })
+  expect(live.tail).toEqual(['z'.repeat(24_000)])
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+    tail: [],
+    truncated: false,
+    nextCursor: '1'
+  })
+
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
+  const ended = await runtime.parts.queries.readTerminal(handle, { cursor: 0 })
+  expect(ended).toMatchObject({ truncated: true, nextCursor: '1' })
+  expect(ended.tail).toEqual(['z'.repeat(24_000)])
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+    tail: [],
+    truncated: false,
+    nextCursor: '1'
+  })
+})
+
+it('reports cursor truncation only for the page that contains a cut line', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', 'a'.repeat(6_000), 2)
+  runtime.parts.ingestion.onPtyData('pty-1', '\nok\n', 3)
+  runtime.parts.ingestion.onPtyData('pty-1', 'b'.repeat(7_000), 4)
+  runtime.parts.ingestion.onPtyData('pty-1', '\ndone\n', 5)
+
+  const readLine = (cursor: number) =>
+    runtime.parts.queries.readTerminal(handle, { cursor, limit: 1 })
+  expect(await readLine(0)).toMatchObject({
+    tail: ['a'.repeat(4_000)],
+    truncated: true
+  })
+  expect(await readLine(1)).toMatchObject({ tail: ['ok'], truncated: false })
+  expect(await readLine(2)).toMatchObject({
+    tail: ['b'.repeat(4_000)],
+    truncated: true
+  })
+  expect(await readLine(3)).toMatchObject({ tail: ['done'], truncated: false })
+})
+
+it('marks only the cut line when a later chunk also redraws by moving the cursor up', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', 'a'.repeat(6_000), 2)
+  runtime.parts.ingestion.onPtyData('pty-1', '\nstep 1\n\x1b[1A\x1b[2Kstep 2\ndone\n', 3)
+
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: ['a'.repeat(4_000), 'step 1', 'step 2', 'done'],
+    truncated: true
+  })
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+    tail: ['step 1', 'step 2', 'done'],
+    truncated: false
+  })
+
+  const redrawn = await terminalThatPrinted('')
+  redrawn.runtime.parts.ingestion.onPtyData('pty-1', 'a'.repeat(6_000), 2)
+  redrawn.runtime.parts.ingestion.onPtyData('pty-1', '\rwhole\x1b[K\x1b[1A\x1b[1B\n', 3)
+  expect(
+    await redrawn.runtime.parts.queries.readTerminal(redrawn.handle, { cursor: 0 })
+  ).toMatchObject({ tail: ['whole'], truncated: false })
+})
+
+it('keeps the end of an oversized completed line and marks it truncated after exit', async () => {
+  const line = 'a'.repeat(27_232) + 'z'.repeat(32_768)
+  const { runtime, handle } = await terminalThatPrinted(`${line}\n`)
+
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: [line],
+    truncated: false
+  })
+
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: ['z'.repeat(32_768)],
+    truncated: true,
+    nextCursor: '1'
+  })
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+    tail: [],
+    truncated: false,
+    nextCursor: '1'
+  })
+})
+
 it.each(['is closed', 'loses its workspace'])(
   'forgets the output once an ended terminal %s',
   async (event) => {
@@ -107,7 +198,7 @@ it.each(['restartPane', 'terminal.create'])(
     }
     await runtime.parts.launches.splitTerminal(handle, { direction: 'horizontal' })
     await showInWindow(tabId)
-    runtime.noteTerminalSpawnCommit({ id: 'pty-1' })
+    runtime.parts.records.noteTerminalSpawnCommit({ id: 'pty-1' })
     runtime.parts.ingestion.onPtyData('pty-1', 'hello-out\r\n', 1)
     await runtime.parts.exits.onPtyExit('pty-1', 3, undefined, { hostExitConfirmed: true })
     const { terminals: listed } = await runtime.parts.queries.listTerminals(`id:${WORKTREE_ID}`)

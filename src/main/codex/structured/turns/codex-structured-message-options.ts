@@ -1,14 +1,26 @@
+import {
+  MAX_INPUT_PREPARATION_PASSES,
+  refuseUnstableInput
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { codexAcquireCatalogListing } from '../catalog/codex-structured-catalog-entry'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { codexRunningOrOpeningTurn } from './codex-structured-turn-open-wait'
 import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  OutgoingAgentMessage
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+import { codexTurnContext } from './codex-turn-context-input'
+import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
+  commitInputDecision,
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -65,7 +77,8 @@ export function readCodexMessageSteeringInputs(
       active: { ...session.appliedTurnOptions },
       activeInput: { ...session.appliedTurnInputOptions }
     },
-    ...(session.writingAnswer ? { writingAnswer: true as const } : {})
+    ...(session.writingAnswer ? { writingAnswer: true as const } : {}),
+    sleepingUntil: session.sleepingUntil
   }
 }
 
@@ -81,31 +94,39 @@ function withPickedSkillRefresh(
   let budget = 3_000
   let attempted: number | undefined
   return async (enqueue, signal, kind) => {
-    for (;;) {
+    for (let attempt = 0; attempt < MAX_INPUT_PREPARATION_PASSES; attempt += 1) {
       let refresh = false
       const write: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (mode, inherit, body) => {
         const picks = (body ?? input.body).skills
-        const generation = skillReport.pendingGeneration(picks)
-        if (
-          budget > 0 &&
-          generation !== undefined &&
-          generation > 0 &&
-          generation !== attempted &&
-          picks?.length
-        ) {
+        if (!picks?.length || budget <= 0) {
+          return enqueue(mode, inherit, body)
+        }
+        const skillsReady = () => {
+          const generation = skillReport.pendingGeneration(picks)
+          if (!generation || generation === attempted) {
+            return true
+          }
           refresh = true
           attempted = generation
+          return false
+        }
+        if (!skillsReady()) {
           return { kind: 'prepare' }
         }
-        return enqueue(mode, inherit, body)
+        const decision = enqueue(mode, inherit, body)
+        return decision.kind === 'write'
+          ? { ...decision, canWrite: () => skillsReady() && decision.canWrite?.() !== false }
+          : decision
       }
       const admission = input.admitFreshInput
         ? await input.admitFreshInput(write, signal, kind)
-        : write(
-            (kind === 'steer' ? session.permissions?.appliedMode : undefined) ??
-              session.permissions?.acquiredMode ??
-              'ask',
-            false
+        : commitInputDecision(
+            write(
+              (kind === 'steer' ? session.permissions?.appliedMode : undefined) ??
+                session.permissions?.acquiredMode ??
+                'ask',
+              false
+            )
           )
       if (!refresh || admission.kind !== 'prepare') {
         return admission
@@ -118,6 +139,7 @@ function withPickedSkillRefresh(
       )
       budget -= performance.now() - start
     }
+    refuseUnstableInput()
   }
 }
 
@@ -161,7 +183,72 @@ export async function prepareCodexMessageDispatch(
   }
 }
 
-export function turnInputFor(
+// Codex 0.175.0 keeps such a value whole up to 10,000 tokens of 4 bytes, and cuts a longer one.
+const STANDING = { minVersion: '0.175.0', maxBytes: 39_900 } as const
+const STANDING_IN_MESSAGE =
+  '[Your SOUL.md was updated. It is too long for this note, so the newest one is in the message sent with it. It replaces all your earlier standing instructions.]'
+
+/** Codex ranks a message below its opening instructions, so changed ones sent there are ignored. As
+ *  application context they count, replace the last ones, and outlive a compaction. */
+export function codexTurnParams(
+  host: CodexTurnHost,
+  { standing, ...body }: OutgoingAgentMessage,
+  mcpAppContext?: string
+) {
+  const version = host.launchedCli?.runningVersion
+  const mail = codexTurnContext(host, body)
+  const apart = version && hasReachedAppVersion(version, STANDING.minVersion) ? standing : undefined
+  const fits = apart && Buffer.byteLength(apart.text ?? '') <= STANDING.maxBytes
+  const earlier =
+    host.sentStanding?.threadId === host.threadId ? host.sentStanding.entries : undefined
+  if (apart) {
+    // Codex skips a repeat, but a compaction may have put older opening instructions after the last one.
+    const entry = (text: string) =>
+      ({ value: `${text}\n\n[Sent ${new Date().toISOString()}]`, kind: 'application' }) as const
+    host.sentStanding = {
+      threadId: host.threadId,
+      entries: {
+        ...earlier,
+        ...(apart.text ? { orca_soul: entry(fits ? apart.text : STANDING_IN_MESSAGE) } : {}),
+        ...(apart.rules ? { orca_rules: entry(apart.rules) } : {})
+      }
+    }
+  }
+  const words = (mail && body.beside?.blocks) ?? apart?.blocks ?? body.blocks
+  const blocks =
+    apart && !fits ? [{ type: 'text' as const, text: apart.text ?? '' }, ...words] : words
+  // A set replaces the last one, so each carries the last standing entries along; Codex skips a repeat.
+  const kept = apart ? host.sentStanding?.entries : earlier
+  const additionalContext: typeof mail = apart || mail ? { ...mail, ...kept } : null
+  return {
+    input: turnInputFor(host, { ...body, blocks }, mcpAppContext),
+    ...(additionalContext ? { additionalContext } : {})
+  }
+}
+
+/** Writes the turn. A standing entry Codex refused is forgotten, so later mail never carries it along. */
+export async function requestCodexTurn(
+  host: CodexTurnHost,
+  method: 'turn/start' | 'turn/steer',
+  message: { body: OutgoingAgentMessage; mcpAppContext?: string },
+  params: Record<string, unknown>,
+  options: Parameters<CodexTurnHost['connection']['request']>[2]
+): Promise<unknown> {
+  const before = host.sentStanding
+  const turn = codexTurnParams(host, message.body, message.mcpAppContext)
+  const { sentStanding } = host
+  try {
+    return await host.connection.request(method, { ...params, ...turn }, options)
+  } catch (error) {
+    const refused = isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)
+    if (refused && host.sentStanding === sentStanding) {
+      host.sentStanding = before
+    }
+    throw error
+  }
+}
+
+function turnInputFor(
   host: CodexTurnHost,
   body: AgentJournalMessageItem,
   /** Leads the person's words, as the first text Codex reads. */

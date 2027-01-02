@@ -7,19 +7,16 @@ import {
   getActiveAgentCliPolicy,
   captureAgentCliPolicy
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { effectiveAgentCliUpdateMode } from '../../shared/updater/agent-cli-update-mode'
+import { effectiveAgentCliUpdateMode } from '#shared/updater/agent-cli-update-mode'
 import {
   isAgentCliUpdateAgent,
   LEGACY_AGENT_CLI_UPDATE_AGENTS,
   type AgentCliUpdateAgent,
   type AgentCliUpdateCheckResult,
   type AgentCliUpdateRunResult
-} from '../../shared/agent-launch/installation/agent-cli-update'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../shared/app-lifecycle/identity/app-version'
-import { isTuiAgentEnabled } from '../../shared/agent-launch/catalog/tui-agent-selection'
+} from '#shared/agent-launch/installation/agent-cli-update'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
   findOwnAgentCli,
@@ -42,12 +39,12 @@ import {
   type AgentCliUpdateCheckWaitOptions
 } from './agent-cli-update-gate'
 import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { manualUpdateResult } from './agent-cli-updater-output'
 import { agentCliUpdateCommand, agentCliUpdaterLaunch } from './agent-cli-updater-environment'
 import { cleanupNpmRunLogs, watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
-import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
-import { errorMessage } from '../../shared/errors/error-message'
+import { AGENT_CLI_UPDATES_AT_ONCE } from '#shared/agent-launch/installation/agent-cli-update-runs'
+import { errorMessage } from '#shared/errors/error-message'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
 
 export { onAgentCliUpdateFinished } from './agent-cli-update-events'
@@ -162,10 +159,15 @@ export async function checkAgentCliUpdates(
       return { updates: [], current: [] }
     }
     const channelLags = reads.flatMap((read) => (read?.channelLag ? [read.channelLag] : []))
+    // A read from before a running update can't say its CLI is current.
+    const current = agents.flatMap((agent, index) => {
+      const read = reads[index]
+      return read?.current === true && !runs.has(agent) ? [{ agent, version: read.version }] : []
+    })
     return {
       updates: reads.flatMap((read) => (read?.update ? [read.update] : [])),
-      // A read from before a running update can't say its CLI is current.
-      current: agents.filter((agent, index) => reads[index]?.current === true && !runs.has(agent)),
+      current: current.map(({ agent }) => agent),
+      installed: Object.fromEntries(current.map(({ agent, version }) => [agent, version])),
       ...(channelLags.length > 0 ? { channelLags } : {})
     }
   } finally {
@@ -269,10 +271,11 @@ async function updateAgentCli(
       if (!after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0) {
         return { ok: false, output: "Couldn't verify update", command }
       }
-      return { ok: true }
+      return { ok: true, version: after }
     }
     const latest = after ? await latestReleaseFor(agent, updated, after, true) : null
-    return await manualUpdateResult(agent, updated, after, latest, result, command, npm)
+    const answer = await manualUpdateResult(agent, updated, after, latest, result, command, npm)
+    return answer.ok && after ? { ...answer, version: after } : answer
   } finally {
     await cleanupNpmRunLogs(npm)
   }

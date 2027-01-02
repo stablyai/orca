@@ -1,4 +1,4 @@
-import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
+import { handlePaletteButtonKeyDown } from '@/lib/keyboard/palette-button-keydown'
 import { ShortcutKeyCombo } from '../ui/ShortcutKeyCombo'
 import { WorktreeJumpPaletteTaskSearchStatus } from './tasks/worktree-jump-palette-task-search-status'
 import { useRef } from 'react'
@@ -22,11 +22,8 @@ import type { WorktreeJumpPaletteController } from './use-worktree-jump-palette-
 import { PaletteList, WorktreeJumpPaletteEntry } from './rows/worktree-jump-palette-entry'
 import { WorktreeJumpPaletteLoadingSkeleton } from './rows/worktree-jump-palette-loading-skeleton'
 import { usePaletteKeyboardSelectionReveal } from './selection/use-palette-keyboard-selection-reveal'
-import {
-  FooterKey,
-  PaletteRetryButton,
-  PaletteState
-} from './rows/worktree-jump-palette-row-content'
+import { FooterKeyHint } from '@/components/ui/footer-key-hint'
+import { PaletteRetryButton, PaletteState } from './rows/worktree-jump-palette-row-content'
 import {
   getWorktreeJumpPaletteEmptyState,
   getWorktreeJumpPaletteResultCount
@@ -55,10 +52,13 @@ export function WorktreeJumpPaletteSurface({
   const modKey = navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl'
   const emptyState = getWorktreeJumpPaletteEmptyState(controller, t)
   const resultCount = getWorktreeJumpPaletteResultCount(controller)
-  const noLocalResults = controller.selectableItems.length === 0 && !controller.showCreateAction
+  const noLocalResults =
+    !controller.showCreateAction &&
+    controller.listEntries.every((entry) => entry.type === 'section-header')
   const showLoadingSkeleton = !resultsReady || (controller.isLoading && noLocalResults)
   // Task sources may still answer: say so now instead of implying nothing matched.
   const awaitingTaskResults = resultCount === 0 && controller.taskSearchPending
+  const awaitingChats = resultCount === 0 && controller.messageSearch.searching
   const { scoped, botsEnabled } = controller.botScope
   const scopeHintId = 'worktree-jump-palette-bot-scope-hint'
   const placeholder = scoped
@@ -238,7 +238,7 @@ export function WorktreeJumpPaletteSurface({
         {/* The opening frame paints input + skeleton; results glide in once ready. */}
         {showLoadingSkeleton ? (
           <WorktreeJumpPaletteLoadingSkeleton />
-        ) : noLocalResults && awaitingTaskResults ? null : noLocalResults ? (
+        ) : noLocalResults && (awaitingTaskResults || awaitingChats) ? null : noLocalResults ? (
           <CommandEmpty className="py-0">
             <PaletteState title={emptyState.title} subtitle={emptyState.subtitle} />
           </CommandEmpty>
@@ -262,6 +262,7 @@ export function WorktreeJumpPaletteSurface({
         {!showLoadingSkeleton && (
           <WorktreeJumpPaletteTaskSearchStatus
             loading={controller.taskSearchLoading || awaitingTaskResults}
+            searchingChats={awaitingChats}
             failures={controller.taskSearchFailures}
             wslRefusals={controller.taskSearchWslRefusals}
             onRetry={() => {
@@ -298,6 +299,14 @@ export function WorktreeJumpPaletteSurface({
         data-slot="palette-footer"
         className="flex items-center justify-end border-t border-border/60 py-2.5 pl-[25px] pr-[calc(25px+var(--palette-scrollbar-gutter,0px))] text-[10px] text-muted-foreground/82"
       >
+        {controller.messageSearch.slow && !awaitingChats ? (
+          // It gets the room the keys leave, and wraps out of sight where that is too little.
+          <div className="hidden h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden before:h-full before:content-[''] @[480px]/palette:flex">
+            <span role="status" className="shrink-0 whitespace-nowrap pr-3">
+              {t('worktreeJumpPalette.messageSearchSlow', 'Searching messages…')}
+            </span>
+          </div>
+        ) : null}
         {/* Wraps on narrow windows and long translations instead of clipping its first keys. */}
         <div className="flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1">
           {pendingEnter.selectedTask ? (
@@ -310,37 +319,39 @@ export function WorktreeJumpPaletteSurface({
             </span>
           ) : null}
           <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-            <FooterKey compact>
+            <FooterKeyHint compact>
               {t('auto.components.WorktreeJumpPalette.f65d992a11', 'Enter')}
-            </FooterKey>
+            </FooterKeyHint>
             <span>{t('auto.components.WorktreeJumpPalette.45def60329', 'Open')}</span>
           </span>
           <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-            <FooterKey compact>
+            <FooterKeyHint compact>
               {t('auto.components.WorktreeJumpPalette.66b5a67bee', 'Esc')}
-            </FooterKey>
+            </FooterKeyHint>
             <span>{t('auto.components.WorktreeJumpPalette.75499e01d9', 'Close')}</span>
           </span>
           <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-            <FooterKey compact>↑↓</FooterKey>
+            <FooterKeyHint compact>↑↓</FooterKeyHint>
             <span>{t('auto.components.WorktreeJumpPalette.ac037cfac2', 'Move')}</span>
           </span>
           {scoped ? (
             <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-              <FooterKey compact>⌫</FooterKey>
+              <FooterKeyHint compact>⌫</FooterKeyHint>
               <span>{t('bots.palette.showEverything', 'Show everything')}</span>
             </span>
           ) : (
             <>
               {hasPaletteFilterChoices(controller.filterModel) ? (
                 <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-                  <FooterKey compact>{t('worktreeJumpPalette.filter.tabKey', 'Tab')}</FooterKey>
+                  <FooterKeyHint compact>
+                    {t('worktreeJumpPalette.filter.tabKey', 'Tab')}
+                  </FooterKeyHint>
                   <span>{t('worktreeJumpPalette.filter.label', 'Filter')}</span>
                 </span>
               ) : null}
               {botsEnabled ? (
                 <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-                  <FooterKey compact>@</FooterKey>
+                  <FooterKeyHint compact>@</FooterKeyHint>
                   <span>{t('bots.palette.footerBots', 'Bots')}</span>
                 </span>
               ) : null}
@@ -366,7 +377,7 @@ export function WorktreeJumpPaletteSurface({
                 })} `
               : ''}
             {/* The task status row announces the search while results may still come. */}
-            {scoped || awaitingTaskResults
+            {scoped || awaitingTaskResults || awaitingChats
               ? null
               : controller.deferredQuery.trim()
                 ? t(

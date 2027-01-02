@@ -18,6 +18,7 @@ export {
   empty as AddToChatPointMenuHost,
   empty as ManagedSignInGate,
   empty as ManagedSignInGateHost,
+  empty as MemberRefusalLine,
   empty as TitleBarOverlaySync,
   empty as ActivityTitlebarControls,
   empty as isWebClientLocation,
@@ -33,6 +34,7 @@ export {
   empty as useWindowVisibilityEffects,
   empty as runWslMoveRendererStoreRewrites,
   empty as runWslDriveUncRendererStoreRewrites,
+  empty as useOptionalShortcutLabel,
   empty as useShortcutLabel,
   empty as canGoBackWorktreeHistory,
   empty as canGoForwardWorktreeHistory,
@@ -48,6 +50,7 @@ export {
 export function startNativeChatDraftLoad() {}
 export function installActiveWorktreeRemovalSuccessor() {}
 export function recordRendererCrashBreadcrumb() {}
+export const useShortcutKeyComboDetails = () => []
 export const useFloatingWorkspacePanel = () => ({})
 export const useOnboardingAndFeatureTips = () => ({})
 const state = { activePendingCreationId: null, pendingWorktreeCreations: {} }

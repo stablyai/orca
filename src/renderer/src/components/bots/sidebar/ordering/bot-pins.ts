@@ -143,7 +143,9 @@ export function arrangePins<T extends { id: string; kind: string }>(
   const own = new Set(listed)
   const pinned = listed.map((key) => byId.get(key)!)
   // Each bot and group once, whether pinned, in a pinned folder, or both.
-  const reached = new Set(pinned.flatMap((row) => (isFolder(row) ? row.members : [row])))
+  const reached = new Set(
+    pinned.flatMap((row) => (isFolder(row) ? row.members.filter(({ id }) => !own.has(id)) : [row]))
+  )
   const lifted = new Set([...own, ...[...reached].map(({ id }) => id)])
   const top = (folded ? [] : pinned).flatMap((row) =>
     isFolder(row) && !row.folder.folded

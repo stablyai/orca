@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { cn } from '@/lib/class-names'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -21,8 +22,8 @@ import {
   writeJiraBoardIssueDragData
 } from '@/lib/work-items/jira/jira-board-drag-payload'
 import type { JiraBoardIssueDragRef } from '@/lib/work-items/jira/jira-board-drag-payload'
-import type { JiraIssue, JiraProjectStatusOrder } from '../../../../../../shared/jira/jira-types'
-import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
+import type { JiraIssue, JiraProjectStatusOrder } from '#shared/jira/jira-types'
+import { avatarInitialFor } from '#shared/text/avatar-initial'
 import {
   buildJiraBoardSections,
   type TaskPageJiraBoardSection
@@ -44,7 +45,6 @@ function matchesDragRef(issue: JiraIssue, ref: JiraBoardIssueDragRef): boolean {
 type TaskPageJiraBoardProps = {
   /** Identifies the board whose saved lane order applies. */
   columnOrderScopeKey: string
-  formatUpdatedAt: (updatedAt: string) => string
   getStatusTone?: (categoryKey: string) => string
   issues: JiraIssue[]
   onMoveIssue: (issue: JiraIssue, section: TaskPageJiraBoardSection) => Promise<void>
@@ -66,7 +66,6 @@ function isSelectedIssue(issue: JiraIssue, selectedIssue: JiraIssue | null): boo
 
 export function TaskPageJiraBoard({
   columnOrderScopeKey,
-  formatUpdatedAt,
   issues,
   onMoveIssue,
   onOpenIssue,
@@ -317,7 +316,9 @@ export function TaskPageJiraBoard({
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <span className="max-w-[120px] truncate text-3xs">{contextLabel}</span>
-                        <span>{formatUpdatedAt(issue.updatedAt)}</span>
+                        <span>
+                          <RelativeTimeLabel at={issue.updatedAt} />
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -348,32 +349,32 @@ function JiraCardActions({
   hasReachableBot: boolean
   t: ReturnType<typeof useTranslate>
 }): React.JSX.Element {
+  const otherSections = sections.filter((target) => target.key !== sectionKey)
   return (
     // The arrow hangs into the space beside the title, so titles wrap as they did.
     <div
       className={cn(
-        'flex shrink-0 items-center gap-1 md:opacity-0 md:transition-opacity md:group-hover/card:opacity-100 md:group-focus-within/card:opacity-100',
-        hasReachableBot && '-ml-4 md:has-[[data-state=open]]:opacity-100'
+        'flex shrink-0 items-center gap-1 md:opacity-0 md:transition-opacity md:group-hover/card:opacity-100 md:group-focus-within/card:opacity-100 md:has-[[data-state=open]]:opacity-100',
+        hasReachableBot && '-ml-4'
       )}
     >
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            disabled={updating}
-            aria-label={t('jira.board.moveIssue', 'Move {{key}}', {
-              key: issue.key
-            })}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <MoveRight className="size-3.5" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          {sections
-            .filter((target) => target.key !== sectionKey)
-            .map((target) => (
+      {otherSections.length > 0 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              disabled={updating}
+              aria-label={t('jira.board.moveIssue', 'Move {{key}}', {
+                key: issue.key
+              })}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <MoveRight className="size-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            {otherSections.map((target) => (
               <DropdownMenuItem
                 key={target.key}
                 onClick={(event) => {
@@ -384,8 +385,9 @@ function JiraCardActions({
                 {target.label}
               </DropdownMenuItem>
             ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
       <IconTaskStartSplit
         menu={
           hasReachableBot ? <SendToBotMenuItem target={jiraSendTarget(issue, 'board')} /> : null

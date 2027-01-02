@@ -9,7 +9,7 @@ import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtim
 import { handleSharedControlRefusal } from '../pairing/runtime-environment-pairing-refusal-registry'
 import { traceSharedControlSocketClose } from '../status/runtime-environment-control-socket-close-trace'
 import { prepareRecipeVmServerSleepCheck } from '../../../ephemeral-vm/recipe-vm-asleep'
-import { isWslOrcadEnvironmentId } from '../../../wsl/orcad/wsl-orcad-environment-id'
+import { isWslOrcadEnvironmentId } from '#shared/remote-runtime/wsl-hosts/wsl-host-environment-id'
 import {
   isWslHostIdleStopped,
   noteWslHostIdleStop
@@ -50,7 +50,7 @@ export function sharedControlEnvironmentPolicy(
     ...(isWslOrcadEnvironmentId(environmentId)
       ? {
           isIdleStopped: () => isWslHostIdleStopped(environmentId),
-          onIdleStop: () => noteWslHostIdleStop(environmentId)
+          onIdleStop: (terminalsGone) => noteWslHostIdleStop(environmentId, terminalsGone)
         }
       : {}),
     prepareSleepCheck: () => prepareRecipeVmServerSleepCheck(environmentId),

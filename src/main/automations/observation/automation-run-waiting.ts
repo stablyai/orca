@@ -10,6 +10,7 @@ import type {
   RuntimeTerminalInteractiveWait,
   RuntimeTerminalWaitBlockedReason
 } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { WORKER_MODEL_WAIT_MS } from '../../runtime/orchestration/workers/turn-stops/worker-model-wait-report'
@@ -25,7 +26,7 @@ const TERMINAL_PERMISSION_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason>
   'codex-hooks-review-prompt'
 ])
 
-export type AutomationRunWaitingChatHost = {
+type AutomationRunWaitingChatHost = {
   currentWork(
     sessionId: string,
     options?: { signal?: AbortSignal }
@@ -39,9 +40,9 @@ export type AutomationRunWaitingChatHost = {
   ): Pick<AgentSessionStatusSummary, 'updatedAt' | 'backgroundTasks' | 'children'> | undefined
 }
 
-export type AutomationRunWaitingTerminals = {
-  getTerminalHandleForPaneKey(paneKey: string): string | null
+type AutomationRunWaitingTerminals = {
   parts: {
+    records: { getTerminalHandleForPaneKey(paneKey: string): string | null }
     input: {
       getTerminalInteractiveWait(
         handle: string
@@ -50,7 +51,7 @@ export type AutomationRunWaitingTerminals = {
   }
 }
 
-export type AutomationRunWaitingDeps = {
+type AutomationRunWaitingDeps = {
   terminals?: AutomationRunWaitingTerminals
   getChatHost?: () => AutomationRunWaitingChatHost | null
   now?: () => number
@@ -152,7 +153,7 @@ async function deriveTerminalRunWaiting(
   if (!run.terminalPaneKey || !deps.terminals) {
     return undefined
   }
-  const handle = deps.terminals.getTerminalHandleForPaneKey(run.terminalPaneKey)
+  const handle = deps.terminals.parts.records.getTerminalHandleForPaneKey(run.terminalPaneKey)
   if (!handle) {
     return undefined
   }
@@ -169,7 +170,7 @@ async function deriveTerminalRunWaiting(
 }
 
 /** Derive live wait state for a non-final run; read-only and never fails the listing. */
-export async function deriveAutomationRunWaiting(
+async function deriveAutomationRunWaiting(
   run: ReadonlyAutomationRun,
   deps: AutomationRunWaitingDeps = {}
 ): Promise<AutomationRunWaiting | undefined> {
@@ -193,7 +194,9 @@ export async function attachAutomationRunWaiting(
     return run
   }
   const waiting = await deriveAutomationRunWaiting(run, deps)
-  return waiting ? { ...run, waiting } : run
+  return waiting
+    ? ({ ...run, waiting } satisfies AddedReplyField<ReadonlyAutomationRun, 'waiting'>)
+    : run
 }
 
 export async function attachAutomationRunsWaiting(

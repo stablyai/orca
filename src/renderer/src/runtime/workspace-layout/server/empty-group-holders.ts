@@ -1,9 +1,10 @@
 // Which main holds a workspace's empty split groups: local main does, and a paired server only with
-// LAYOUT_EMPTY_GROUPS_CAPABILITY. Against an older server they stay the window's own, as today.
+// LAYOUT_EMPTY_GROUPS_CAPABILITY. Against an older server they stay the window's own.
 
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
-import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isLoneEmptyRootGroup } from '@/store/slices/tabs/tab-group-state'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { serverLayoutApplyRoute } from './server-layout-apply-routes'
 
@@ -17,16 +18,20 @@ export function mainHoldsEmptyGroups(
   )
 }
 
-/** The window's own empty groups where its main does not hold them: frames keep them as drawn. */
+/** The window's own empty groups where its main does not hold them: frames keep them as drawn.
+ *  No main holds an empty workspace's root, so it stays while the frame draws no group there. */
 export function heldWithLocalEmptyGroups(
   state: WorktreeOperationRouteState & { groupsByWorktree: Record<string, TabGroup[]> },
   keys: readonly string[],
-  held: HeldDrawnTabs
+  held: HeldDrawnTabs,
+  drawsNoGroup: (key: string) => boolean
 ): HeldDrawnTabs {
   const local = new Map<string, ReadonlySet<string>>()
   for (const key of keys) {
-    const empty = (state.groupsByWorktree[key] ?? []).filter((group) => !group.tabOrder.length)
-    if (empty.length > 0 && !mainHoldsEmptyGroups(state, key)) {
+    const groups = state.groupsByWorktree[key] ?? []
+    const empty = groups.filter((group) => !group.tabOrder.length)
+    const isLoneRoot = isLoneEmptyRootGroup(groups, key) && drawsNoGroup(key)
+    if (isLoneRoot || (empty.length > 0 && !mainHoldsEmptyGroups(state, key))) {
       local.set(key, new Set(empty.map((group) => group.id)))
     }
   }

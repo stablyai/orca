@@ -1,14 +1,14 @@
 import type React from 'react'
 import type { Translate } from '@/i18n/use-translate'
-import type { Worktree } from '../../../../shared/worktree/types'
-import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
-import type { PaletteResultQualityClass } from '../../../../shared/palette-match/match-quality'
+import type { Worktree } from '#shared/worktree/types'
+import type { MatchRange } from '#shared/palette-match/normalized-text'
+import type { PaletteResultQualityClass } from '#shared/palette-match/match-quality'
 import {
   buildPaletteDocument,
   type PaletteDocumentRank
-} from '../../../../shared/palette-match/palette-document'
-import { matchPaletteDocument } from '../../../../shared/palette-match/match-document'
-import { preparePaletteQuery } from '../../../../shared/palette-match/palette-query'
+} from '#shared/palette-match/palette-document'
+import { matchPaletteDocument } from '#shared/palette-match/match-document'
+import { preparePaletteQuery } from '#shared/palette-match/palette-query'
 
 /** One row a non-workspace source contributes to Cmd+J. */
 export type PaletteExtraResult = {
@@ -30,6 +30,8 @@ export type PaletteExtraResult = {
   line?: React.ReactNode
   /** Right side, where workspace rows show their host and repo chips. */
   trailing?: React.ReactNode
+  /** The chat or room this row opens now, so Chat history does not list it a second time. */
+  opensChat?: () => string | null
   onSelect: () => void
 }
 
@@ -46,7 +48,7 @@ export type PaletteExtraSource = {
   /** Empty query: above Recent Chats & Terminals, or after Recent Workspaces (default). The default selection stays on the first row below a 'first' section. */
   emptyQueryPlacement?: 'first' | 'last'
   /** Typed queries: where the section sits when it does not lead the list. */
-  typedPlacement: 'before-workspaces' | 'after-workspaces'
+  typedPlacement: 'before-workspaces' | 'after-workspaces' | 'after-tabs'
   /** Lead the list when its best match equals the best workspace or tab match, not only when it beats it. */
   leadsOnTie: boolean
   /** Typed: matching rows only. Empty query: every row, unranked. */
@@ -55,7 +57,7 @@ export type PaletteExtraSource = {
   hidesWorkspace?: (worktree: Worktree) => boolean
 }
 
-export type PaletteExtraMatch = {
+type PaletteExtraMatch = {
   rank: PaletteDocumentRank
   qualityClass: PaletteResultQualityClass
   rangesByField: ReadonlyMap<string, readonly MatchRange[]>

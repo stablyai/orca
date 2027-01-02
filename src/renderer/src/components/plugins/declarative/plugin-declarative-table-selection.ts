@@ -1,5 +1,5 @@
 /** How a click, a modified click or Space changes a Table's selection. */
-export type PluginDeclarativeSelectionMode = 'none' | 'single' | 'multiple'
+type PluginDeclarativeSelectionMode = 'none' | 'single' | 'multiple'
 
 export function nextTableSelection(options: {
   mode: PluginDeclarativeSelectionMode

@@ -217,11 +217,9 @@ function applyMutation(
     return true
   }
   const existing = registry.panes[ptyId]
-  if (recordsEqual(existing, record)) {
-    return false
-  }
+  // Stored also when equal: the new object tells a running reconciliation that the pane was opened again.
   registry.panes[ptyId] = record
-  return true
+  return !recordsEqual(existing, record)
 }
 
 function recordsEqual(
@@ -231,7 +229,8 @@ function recordsEqual(
   return (
     left?.selectionKey === right.selectionKey &&
     left.accountId === right.accountId &&
-    left.homeRoute === right.homeRoute
+    left.homeRoute === right.homeRoute &&
+    left.fromLaunchEnv === right.fromLaunchEnv
   )
 }
 

@@ -1,5 +1,6 @@
-import { awaitSshStartupReady } from './ssh-startup-ready'
+import { installSshBridgeBeforeReady, registerSshTerminalHandlers } from './ssh-connect-flow'
 import { ipcMain, type BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type { SshConnectionStore } from '../../ssh/targets/ssh-connection-store'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
@@ -7,22 +8,13 @@ import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry
 import { registerSshBrowseHandler } from './ssh-browse'
 import { submitCredential } from './ssh-passphrase'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { connectInFlight } from '../../ssh/connection/ssh-connect-attempt-registry'
-import { registerPlainSshTerminalHandlers } from './plain-ssh-terminal-handlers'
-import { connectionManager } from '../../ssh/application/ssh-application-context'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { registerLegacyRelayBridgeIpc } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-ipc'
-import { installLegacyRelayBridgeApplication } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-application'
 import {
-  onLastBridgedTerminalExit,
-  retryMoveAfterLastBridgedExit
-} from '../../ssh/legacy-relay/bridge/legacy-relay-move-retry'
-import {
-  getSshHostServerStatus,
-  isSshHostKeptForBridgedTerminals
-} from '../../ssh/host-server/ssh-host-server-status'
-import { connectTarget } from './ssh-connect-flow'
-import { SSH_APPLICATION_REQUESTS } from '../../ssh/application/ssh-application-requests'
+  connectionManager,
+  registerSshShutdownHandler
+} from '../../ssh/application/ssh-application-context'
+import { beginSshShutdown } from './ssh-shutdown-drain'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { SSH_APPLICATION_REQUESTS } from '#shared/backend/backend-ssh-ipc-channels'
 import { startSshApplication } from '../../ssh/application/ssh-application'
 import { setSshDesktopHost } from '../../ssh/application/ssh-desktop-host'
 import { createElectronSshDesktopHost } from './ssh-electron-desktop-host'
@@ -34,55 +26,45 @@ export async function registerSshHandlers(
   store: Store,
   getMainWindow: () => BrowserWindow | null,
   runtime?: OrcaRuntimeService,
-  hostInitialization?: Promise<void>
+  hostInitialization?: Promise<void>,
+  registrar?: IpcHandleRegistrar
 ): Promise<{ connectionManager: SshConnectionManager; sshStore: SshConnectionStore }> {
-  // macOS window recreation re-registers handlers; remove old channels to avoid duplicate registration.
-  for (const ch of SSH_APPLICATION_REQUESTS) {
-    ipcMain.removeHandler(ch)
+  const handle = registrar
+    ? registrar.handle.bind(registrar)
+    : (channel: string, listener: Parameters<typeof ipcMain.handle>[1]) => {
+        ipcMain.removeHandler(channel)
+        ipcMain.handle(channel, listener)
+      }
+  if (!registrar) {
+    // macOS window recreation re-registers handlers; remove old channels to avoid duplicate registration.
+    for (const ch of SSH_APPLICATION_REQUESTS) {
+      ipcMain.removeHandler(ch)
+    }
   }
   currentGetMainWindow = getMainWindow
   const getCurrentMainWindow = (): BrowserWindow | null => currentGetMainWindow()
+  registerSshShutdownHandler(beginSshShutdown)
   setSshDesktopHost(createElectronSshDesktopHost(getCurrentMainWindow))
-  ipcMain.removeHandler('ssh:submitCredential')
-  ipcMain.handle(
-    'ssh:submitCredential',
-    (_event, args: { requestId: string; value: string | null }) => submitCredential(args)
+  handle('ssh:submitCredential', (_event, args: { requestId: string; value: string | null }) =>
+    submitCredential(args)
   )
   const started = startSshApplication({
     store,
     runtime,
     hostInitialization,
-    register: (channel, operation) =>
-      ipcMain.handle(channel, (_event, args: unknown) => operation(args)),
-    beforeReady: () => {
-      // COMPAT(legacy-relay-bridge): terminals an older Orca's relay still runs.
-      installLegacyRelayBridgeApplication({
-        store,
-        connection: (targetId) => connectionManager?.getConnection(targetId) ?? null,
-        runtime: () => runtime ?? null
-      })
-      // COMPAT(legacy-relay-bridge): the move waited only on those terminals; finish it (#29626).
-      onLastBridgedTerminalExit(
-        (targetId) =>
-          void retryMoveAfterLastBridgedExit(targetId, {
-            waitingOnBridgedTerminals: (id) =>
-              connectionManager?.getState(id)?.status === 'connected' &&
-              isSshHostKeptForBridgedTerminals(getSshHostServerStatus(id)),
-            connectInFlight: (id) => connectInFlight.get(id)?.promise,
-            connect: (id) => connectTarget(id, { quiet: true })
-          })
-      )
-    }
+    beforeReady: () => installSshBridgeBeforeReady(store, runtime),
+    register: (channel, operation) => handle(channel, (_event, args: unknown) => operation(args))
   })
-  registerSshBrowseHandler(() => connectionManager)
-  registerPlainSshTerminalHandlers((channel, listener) =>
-    ipcMain.handle(channel, async (...args) => {
-      await awaitSshStartupReady()
-      return listener(...args)
-    })
-  )
-  // COMPAT(legacy-relay-bridge): terminals an older Orca's relay still runs.
-  registerLegacyRelayBridgeIpc({ runtime: () => runtime ?? null })
+  const ipcAdapter = {
+    handle,
+    on: ipcMain.on.bind(ipcMain),
+    removeListener: ipcMain.removeListener.bind(ipcMain),
+    // Window recreation re-registers the terminal listeners; without this each keystroke is sent twice.
+    removeAllListeners: ipcMain.removeAllListeners.bind(ipcMain),
+    removeHandler: registrar ? () => {} : ipcMain.removeHandler.bind(ipcMain)
+  }
+  registerSshBrowseHandler(ipcAdapter, () => connectionManager)
+  registerSshTerminalHandlers(ipcAdapter, runtime)
 
   const result = await started
   if (runtime) {

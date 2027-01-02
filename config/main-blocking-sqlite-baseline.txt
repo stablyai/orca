@@ -10,7 +10,7 @@
 8 src/main/bots/items/bot-items-edits.ts
 2 src/main/bots/items/bot-items-linked-worker-print-reads.ts
 2 src/main/bots/items/bot-items-linked-worker-prints.ts
-17 src/main/bots/requests/bot-replaced-home-requests.ts
+15 src/main/bots/requests/bot-replaced-home-requests.ts
 13 src/main/bots/runs/bot-side-chat-active-runs.ts
 2 src/main/bots/work/bot-work-server-owned-worker-rows.ts
 5 src/main/browser-passwords/browser-password-chromium-import.ts
@@ -20,7 +20,7 @@
 14 src/main/github/pr-watch/pr-pending-actions.ts
 16 src/main/github/pr-watch/pr-watch-tables.ts
 7 src/main/managed-data-accounts/credential-capture.ts
-19 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
+17 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
 4 src/main/native-chat/agent-session-journal/database/journal-checkpoint-owner.ts
 1 src/main/native-chat/agent-session-journal/database/journal-database-saved-chats.ts # moved from journal-database.ts with journalDatabaseHoldsAgentSessions
 17 src/main/native-chat/agent-session-journal/database/journal-database.ts
@@ -81,6 +81,7 @@
 2 src/main/runtime/orchestration/db/bot-groups/bot-group-records-db.ts
 25 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
 29 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
+10 src/main/runtime/orchestration/db/bot-requests/bot-chat-share-store.ts # one small table, read by primary key, or whole when teammates change; written only when somebody shares a chat
 8 src/main/runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store.ts
 7 src/main/runtime/orchestration/db/bot-requests/bot-request-open-index.ts # one-shot schema and trigger installation after migrations when orchestration.sqlite opens; later updates run inside existing synchronous request/message writes
 22 src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts
@@ -95,7 +96,7 @@
 20 src/main/runtime/orchestration/db/dispatch-context/batch-worker-lineage.ts
 6 src/main/runtime/orchestration/db/dispatch-context/dispatch-brief.ts
 14 src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts
-22 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts
+24 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts # +2 one lookup each time a bot delete is planned, up to three per delete
 2 src/main/runtime/orchestration/db/dispatch-context/dispatch-links-by-id.ts
 12 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
 4 src/main/runtime/orchestration/db/dispatch-context/dispatch-presentation.ts
@@ -173,7 +174,7 @@
 2 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-progress.ts
 34 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
 4 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
-22 src/main/runtime/orchestration/db/remote-owned/remote-placement-hold.ts
+20 src/main/runtime/orchestration/db/remote-owned/remote-placement-hold.ts
 12 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
 26 src/main/runtime/orchestration/db/remote-owned/remote-run-links.ts
 2 src/main/runtime/orchestration/db/remote-owned/remote-start-answer.ts
@@ -256,7 +257,7 @@
 4 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-pane-resources.ts
 6 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-prior-owner-index.ts
 10 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-attempt.ts
-16 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-request.ts
+15 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-request.ts
 8 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release.ts
 24 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-resource-store.ts
 6 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-retain.ts

@@ -12,7 +12,14 @@ import {
 } from '../../shared/agent-accounts/provider-account-order'
 import { SettingsUpdate } from '../../shared/rpc-contract/client-ui/client-settings-params'
 import { buildRuntimeClientSettingsPatch } from '../runtime/client/settings/runtime-client-settings-shape'
-import { projectHostOwnedSettings } from '../../shared/settings/host-owned-settings'
+import {
+  continuesAfterUsageLimit,
+  lowerSwitchFloorForCut
+} from '#shared/native-chat/settings/native-chat-usage-limit-auto-continue'
+import {
+  automaticAccountSwitchAfter,
+  projectHostOwnedSettings
+} from '../../shared/settings/host-owned-settings'
 import { closeTestStores, createStore, testState, writeDataFile } from './persistence-test-harness'
 
 vi.mock('electron', () => ({
@@ -126,6 +133,72 @@ describe('provider account order', () => {
     expect(SettingsUpdate.safeParse({ providerAccountOrder: { future: ['other'] } }).success).toBe(
       false
     )
+  })
+
+  it('merges edits from different windows and dismisses only stops for the disabled provider', () => {
+    const store = createStore()
+    store.updateSettings({
+      automaticAccountSwitching: true,
+      automaticAccountSwitchFloors: { claude: 11 }
+    })
+    const write = (choices: unknown) => {
+      const params = SettingsUpdate.parse({ automaticAccountSwitchingByProvider: choices })
+      return store.updateSettings(
+        buildRuntimeClientSettingsPatch(store.getSettings(), params, process.platform)
+      )
+    }
+    const first = write({ codex: false })
+    const floor = first.automaticAccountSwitchFloors?.codex
+    expect(floor).toBeGreaterThan(11)
+    expect(first.automaticAccountSwitchFloors).toEqual({ claude: 11, codex: floor })
+    expect(automaticAccountSwitchAfter(first, 'codex')).toBe(Infinity)
+    write({ devin: false })
+    expect(write({ codex: false }).automaticAccountSwitchFloors?.codex).toBe(floor)
+    const next = write({ codex: true })
+    expect(next.automaticAccountSwitchingByProvider).toEqual({ devin: false })
+    expect(automaticAccountSwitchAfter(next, 'codex')).toBe(floor)
+    expect(automaticAccountSwitchAfter(next, 'devin')).toBe(Infinity)
+    expect(automaticAccountSwitchAfter(next, 'claude')).toBe(11)
+    const both = write({ antigravity: false, claude: false })
+    expect(automaticAccountSwitchAfter(both, 'antigravity')).toBe(Infinity)
+    expect(automaticAccountSwitchAfter(both, 'claude')).toBe(Infinity)
+    expect(automaticAccountSwitchAfter(both, 'codex')).toBe(floor)
+    expect(() => write({ future: false })).toThrow()
+    expect(() => write({ claude: 'false' })).toThrow()
+  })
+
+  it('keeps provider choices through a legacy opt-out and restart, sharing the OpenCode reset preference', async () => {
+    writeDataFile({
+      schemaVersion: 1,
+      settings: {
+        automaticAccountSwitching: true,
+        automaticAccountSwitchingByProvider: { opencode: false, claude: 'false', future: false },
+        nativeChatAutoContinueAfterUsageLimitDefaultedOn: true,
+        nativeChatAutoContinueAfterUsageLimit: false
+      }
+    })
+    const store = createStore()
+    const off = SettingsUpdate.parse({ experimentalAccountSwitching: false })
+    store.updateSettings(
+      buildRuntimeClientSettingsPatch(store.getSettings(), off, process.platform)
+    )
+    store.updateSettings({ automaticAccountSwitching: true })
+    await store.flushAsync()
+    await closeTestStores()
+    const saved = createStore().getSettings()
+    expect(projectHostOwnedSettings(saved).automaticAccountSwitchingByProvider).toEqual({
+      opencode: false
+    })
+    expect(automaticAccountSwitchAfter(saved, 'opencode')).toBe(Infinity)
+    expect(continuesAfterUsageLimit(saved, 'opencode2')).toBe(false)
+    expect(continuesAfterUsageLimit(saved, 'claude')).toBe(true)
+    expect(lowerSwitchFloorForCut('opencode2', saved, 10)).toBeUndefined()
+    expect(
+      continuesAfterUsageLimit(
+        { ...saved, nativeChatAutoContinueAfterUsageLimit: true },
+        'opencode2'
+      )
+    ).toBe(true)
   })
 
   it('migrates retired experiment and legacy accept records on load without activating opted-out profiles', async () => {

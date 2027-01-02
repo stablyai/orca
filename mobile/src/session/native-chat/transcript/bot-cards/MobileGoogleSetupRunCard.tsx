@@ -53,6 +53,7 @@ import {
   type MobileGoogleSetupScope
 } from './MobileGoogleSetupCardParts'
 import { useMobileGoogleSetupBlocker } from './use-mobile-google-setup-blocker'
+import { useMobileGoogleSetupGrant } from './use-mobile-google-setup-grant'
 
 type FaceCard = Omit<MobileNativeChatCardProps, 'icon' | 'later' | 'fontScale'> & {
   sheet?: {
@@ -83,6 +84,7 @@ export function MobileGoogleSetupRunCard({
   const sheet = useMobileNativeChatDetailsSheet()
   const signIn = useMobileGoogleSetupSignIn(scope)
   const face = mobileGoogleSetupFace(run, blocker, card, changing)
+  const { google, grantCard } = useMobileGoogleSetupGrant(scope, face.kind, signIn)
   const stuck = useMobileGoogleSetupBlocker(scope, 'blocker' in face ? face.blocker : null, signIn)
   const send = (which: GoogleSetupCard, values: string[]) => (): void =>
     void answer(which, values).then((took) => took && setChanging(null))
@@ -164,6 +166,9 @@ export function MobileGoogleSetupRunCard({
   }
 
   const faceCard = (): FaceCard | null => {
+    if (grantCard) {
+      return grantCard
+    }
     switch (face.kind) {
       case 'connected':
       case 'stopped':
@@ -388,7 +393,7 @@ export function MobileGoogleSetupRunCard({
         onOpen={hasSheet ? sheet.show : undefined}
         settled={
           shown ? null : face.kind === 'connected' ? (
-            <MobileGoogleSetupConnected scope={scope} />
+            <MobileGoogleSetupConnected scope={scope} status={google} />
           ) : (
             <MobileNativeChatSettledLine
               icon={GOOGLE_LINE_MARK}

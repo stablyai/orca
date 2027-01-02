@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS } from '../../quick-open/quick-open-path-search'
 import { RUNTIME_NAVIGATION_TARGETS } from '../../remote-runtime/session-graph/runtime-navigation'
+import { AttachmentTextReadParams } from '../structured-agent-session/agent-session-attachment-params'
 import { FileOpen, ReadForSave, WorktreeSelector } from './files-target-params'
 
 export const FilePathsExist = lazyZodSchema(() =>
@@ -31,13 +32,17 @@ export const FilePathSearch = lazyZodSchema(() =>
     limit: z.number().int().positive().max(32).default(16),
     excludePaths: z.array(z.string()).optional(),
     mode: z.literal('quick-open').optional(),
+    hideDotfiles: z.boolean().optional(),
     /** Root-relative folder to search, applied before `limit`. */
     scopePath: z.string().max(4096).optional()
   })
 )
 
 export const ChatImageRead = lazyZodSchema(() =>
-  WorktreeSelector.extend({ path: z.string().min(1).max(4096) })
+  WorktreeSelector.extend({
+    path: z.string().min(1).max(4096),
+    range: AttachmentTextReadParams.omit({ path: true }).optional()
+  })
 )
 
 export const ResolveTerminalPath = lazyZodSchema(() =>

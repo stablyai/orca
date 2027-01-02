@@ -1,7 +1,7 @@
 import { FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
-import { ImagePreviewTooltipContent } from '@/components/editor/document-images/ImagePreviewTooltipContent'
+import { ImagePreviewTooltipContent } from '@/components/ui/ImagePreviewTooltipContent'
 import {
   DropdownMenu,
   DropdownMenuContent,

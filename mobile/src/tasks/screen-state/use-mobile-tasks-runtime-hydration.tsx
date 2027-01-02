@@ -3,6 +3,9 @@ import { reconcileJiraConnection } from '../providers/jira/jira-mobile-connectio
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
 import { connectionHostStatus } from '../../query/host-status-query'
 import type { ClientSettingsActionsModel } from './use-mobile-tasks-client-settings-actions'
+import type { OpenTaskItem } from '../item-detail/use-open-task-item'
+import type { OpenProjectRow } from '../project-board/use-open-project-row'
+import type { ProjectBoardState } from '../project-board/use-project-board-state'
 import type { WorkspaceCreationState } from '../workspace-creation/use-workspace-creation-state'
 import { normalizeLinearFilter } from '../item-detail/mobile-tasks-item-mapping'
 import { taskRuntimeStatusRead } from './mobile-task-runtime-operations'
@@ -16,12 +19,14 @@ import {
 } from './task-queries'
 import { MOBILE_TASKS_CAPABILITY } from './mobile-tasks-capability'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { isJiraAccessRefused } from '#shared/jira/jira-site-access'
 import {
   filterAvailableTaskProviders,
   normalizeVisibleTaskProviders
-} from '../../../../src/shared/work-items/task-providers'
+} from '#shared/work-items/task-providers'
 
 import { translate } from '../../i18n/mobile-i18n'
+import { failedWithConnection } from '../../transport/rpc/lost-reply'
 import { EMPTY_GITHUB_PROJECT_SETTINGS } from '../task-list/mobile-tasks-options'
 
 export function useMobileTasksRuntimeHydration(
@@ -29,8 +34,25 @@ export function useMobileTasksRuntimeHydration(
   workspaceCreation: Pick<
     WorkspaceCreationState,
     'closeOrcaYamlTrustPrompt' | 'closeWorkspaceCreation'
-  >
+  >,
+  board: Pick<
+    ProjectBoardState,
+    | 'closeBoardPickers'
+    | 'setGithubProjectHiddenFieldIdsByView'
+    | 'setGithubProjectSettings'
+    | 'setGithubProjectTable'
+  >,
+  openRow: Pick<OpenProjectRow, 'closeProjectRow' | 'setProjectRepoNotInOrca'>,
+  openItem: Pick<OpenTaskItem, 'setActionItem'>
 ) {
+  const { setActionItem } = openItem
+  const { closeProjectRow, setProjectRepoNotInOrca } = openRow
+  const {
+    closeBoardPickers,
+    setGithubProjectHiddenFieldIdsByView,
+    setGithubProjectSettings,
+    setGithubProjectTable
+  } = board
   const { closeOrcaYamlTrustPrompt, closeWorkspaceCreation } = workspaceCreation
   const {
     client,
@@ -38,15 +60,12 @@ export function useMobileTasksRuntimeHydration(
     defaultLinearTeamSelectionRef,
     hostId,
     resetGitHubItemsState,
-    setActionItem,
-    setDetailPayload,
     setError,
+    setGithubMissing,
     setGitlabMissing,
-    setGithubProjectHiddenFieldIdsByView,
-    setGithubProjectSettings,
-    setGithubProjectTable,
     setItems,
     setLinearConnected,
+    setLinearNeedsReconnect,
     setLinearApiKeyDraft,
     setLinearConnectError,
     setLinearConnectState,
@@ -58,22 +77,14 @@ export function useMobileTasksRuntimeHydration(
     setLinearStatusPickerItem,
     setLinearTeams,
     setLinearWorkspaces,
-    setMergeMethodProjectRow,
     setMergeMethodTaskItem,
-    setPendingGitHubProjectViewSelection,
     setPendingHostedMerge,
     setPendingHostedStateChange,
-    setPendingProjectGitHubMerge,
-    setProjectRepoNotInOrca,
-    setProjectRowDetail,
-    setProjectRowItem,
     setRuntimeTaskSettings,
     setSelectedLinearTeamIds,
     setSelectedLinearWorkspaceId,
     setShowCreateTargetPicker,
     setShowCreateTask,
-    setShowGitHubProjectPicker,
-    setShowGitHubProjectViewPicker,
     setShowJiraConnect,
     setShowLinearConnect,
     setSelectedRepoIds,
@@ -107,6 +118,7 @@ export function useMobileTasksRuntimeHydration(
         ? [...availableProviders, 'linear' as const]
         : availableProviders
     setLinearConnected(linearIsConnected)
+    setLinearNeedsReconnect(hydration.linearNeedsReconnect === true)
     if (!linearIsConnected) {
       setLinearWorkspaces([])
       setLinearTeams([])
@@ -114,10 +126,14 @@ export function useMobileTasksRuntimeHydration(
       setSelectedLinearWorkspaceId(null)
     } else if (hydration.linearWorkspaceId !== undefined) {
       setSelectedLinearWorkspaceId(hydration.linearWorkspaceId)
+      setSelectedLinearTeamIds((current) =>
+        current.size > 0 ? current : new Set(hydration.linearTeamIds)
+      )
     }
     setSelectedRepoIds(new Set(settings.defaultRepoSelection ?? []))
     defaultLinearTeamSelectionRef.current = settings.defaultLinearTeamSelection ?? null
     setVisibleProviders(nextVisibleProviders)
+    setGithubMissing(hydration.ghMissing === true)
     setGitlabMissing(preferredProviders.includes('gitlab') && !hydration.glabInstalled)
     setLinearFilter(normalizeLinearFilter(resume.linearPreset))
     setGithubProjectSettings(settings.githubProjects ?? EMPTY_GITHUB_PROJECT_SETTINGS)
@@ -131,6 +147,21 @@ export function useMobileTasksRuntimeHydration(
       }
       applyView(kept.hydration)
     }
+  }
+
+  function closeLinearSetup(): void {
+    setShowLinearConnect(false)
+    setLinearApiKeyDraft('')
+    setLinearConnectState('idle')
+    setLinearConnectError('')
+  }
+
+  function clearPendingTrackerSetup(): void {
+    jiraAccountBindingRef.current = null
+    linearAccountBindingRef.current = null
+    setShowJiraConnect(false)
+    closeLinearSetup()
+    setShowFilterSheet(false)
   }
 
   // A screen opened in a document that booted on another route reads its stored view now.
@@ -148,25 +179,22 @@ export function useMobileTasksRuntimeHydration(
     }
   }, [hostId, queryClient])
 
-  // Open items, the create sheet and the workspace form outlive reconnects so typed drafts survive; their drawers hide until Tasks is ready again.
+  // Another paired host's setup must not keep the token typed for this one.
+  useLayoutEffect(() => clearPendingTrackerSetup, [hostId])
+
+  // Open items, Filter and every sheet that is typed in outlive reconnects; their actions wait until Tasks is ready again.
   // A layout effect, so a revisit opens on the kept hydration before the first frame.
   useLayoutEffect(() => {
-    function clearPendingTrackerSetup(): void {
-      jiraAccountBindingRef.current = null
-      linearAccountBindingRef.current = null
-      setShowJiraConnect(false)
-      setShowLinearConnect(false)
-      setLinearApiKeyDraft('')
-      setLinearConnectState('idle')
-      setLinearConnectError('')
-    }
-
     // A read from this document: Tasks acts on it (launch settings, hook trust, resume writes).
     function applyHydration(hydration: TaskHydration): void {
       setRuntimeTaskSettings(hydration.settings)
       setTrustedOrcaHooks(hydration.ui?.trustedOrcaHooks ?? {})
       taskResumeRef.current = hydration.ui?.taskResumeState ?? {}
       applyView(hydration)
+      // The connect whose answer was lost did go through; a login still refused or unreadable proves nothing.
+      if (hydration.linearConnected && !hydration.linearNeedsReconnect) {
+        closeLinearSetup()
+      }
       setTaskStateHydrated(true)
     }
 
@@ -176,24 +204,15 @@ export function useMobileTasksRuntimeHydration(
       setTrustedOrcaHooks({})
       // The form and its other sheets stay open for the reconnect.
       closeOrcaYamlTrustPrompt()
-      setGithubProjectHiddenFieldIdsByView({})
       setTaskStateHydrated(false)
       setTasksSupportState({ kind: 'unknown', client: null })
-      clearPendingTrackerSetup()
-      setShowFilterSheet(false)
-      setShowGitHubProjectPicker(false)
-      setShowGitHubProjectViewPicker(false)
-      setPendingGitHubProjectViewSelection(null)
+      closeBoardPickers()
       setProjectRepoNotInOrca(null)
-      setDetailPayload(null)
-      setProjectRowDetail(null)
       setShowCreateTargetPicker(false)
       setLinearStatusPickerItem(null)
       setPendingHostedMerge(null)
-      setPendingProjectGitHubMerge(null)
       setPendingHostedStateChange(null)
       setMergeMethodTaskItem(null)
-      setMergeMethodProjectRow(null)
       applyKeptView(readKeptTaskHydration(queryClient, hostId))
       return
     }
@@ -201,21 +220,13 @@ export function useMobileTasksRuntimeHydration(
     let stale = false
     setTaskStateHydrated(false)
     setTasksSupportState({ kind: 'unknown', client })
-    clearPendingTrackerSetup()
-    setShowFilterSheet(false)
-    setShowGitHubProjectPicker(false)
-    setShowGitHubProjectViewPicker(false)
-    setPendingGitHubProjectViewSelection(null)
+    closeBoardPickers()
     setProjectRepoNotInOrca(null)
-    setDetailPayload(null)
-    setProjectRowDetail(null)
     setShowCreateTargetPicker(false)
     setLinearStatusPickerItem(null)
     setPendingHostedMerge(null)
-    setPendingProjectGitHubMerge(null)
     setPendingHostedStateChange(null)
     setMergeMethodTaskItem(null)
-    setMergeMethodProjectRow(null)
 
     // A revisit opens on the hydration this document last read for the host; the reads below confirm or correct it.
     const kept = readKeptTaskHydration(queryClient, hostId)
@@ -251,23 +262,16 @@ export function useMobileTasksRuntimeHydration(
         resetGitHubItemsState()
         setGithubProjectTable(null)
         clearPendingTrackerSetup()
-        setShowFilterSheet(false)
-        setShowGitHubProjectPicker(false)
-        setShowGitHubProjectViewPicker(false)
-        setPendingGitHubProjectViewSelection(null)
+        closeBoardPickers()
         setActionItem(null)
-        setProjectRowItem(null)
+        closeProjectRow()
         setProjectRepoNotInOrca(null)
-        setDetailPayload(null)
-        setProjectRowDetail(null)
         setShowCreateTask(false)
         setShowCreateTargetPicker(false)
         setLinearStatusPickerItem(null)
         setPendingHostedMerge(null)
-        setPendingProjectGitHubMerge(null)
         setPendingHostedStateChange(null)
         setMergeMethodTaskItem(null)
-        setMergeMethodProjectRow(null)
         closeWorkspaceCreation()
         setTaskStateHydrated(false)
         return
@@ -279,6 +283,13 @@ export function useMobileTasksRuntimeHydration(
       void readTaskJiraStatus(queryClient, hostId, client)
         .then((connection) => {
           if (!stale && jiraStatusRequestIdRef.current === jiraRequestId) {
+            // A refused login leaves the form open, so a token being typed to replace it stays.
+            if (
+              connection.connected &&
+              !isJiraAccessRefused(connection.sites, connection.selection)
+            ) {
+              setShowJiraConnect(false)
+            }
             // Unchanged keeps its identity, so the list read it feeds is not restarted.
             setJiraConnection((current) =>
               replaceEqualDeep(
@@ -305,11 +316,10 @@ export function useMobileTasksRuntimeHydration(
       applyHydration(fresh)
     }
 
-    void hydrateTaskState().catch((err) => {
-      if (stale) {
+    void hydrateTaskState().catch(async (err) => {
+      if ((await failedWithConnection(client)) || stale) {
         return
       }
-      clearPendingTrackerSetup()
       setError(
         err instanceof Error
           ? err.message

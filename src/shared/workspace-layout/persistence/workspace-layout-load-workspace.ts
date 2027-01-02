@@ -42,8 +42,8 @@ type WorkspaceReadArgs = WorkspaceLoadArgs & {
 }
 
 /**
- * A row saved before pane layouts existed becomes a one-pane tab bound to the row's terminal,
- * as today's window restores it; the pane reuses the leaf the records name, else a new one.
+ * A row saved before pane layouts existed becomes a one-pane tab bound to the row's terminal;
+ * the pane reuses the leaf the records name, else a new one.
  */
 function legacyLayout(row: TerminalTab, args: WorkspaceReadArgs): TerminalLayoutSnapshot {
   const leafId = args.recordedLeafId(row.id) ?? args.context.mintLeafId(`leaf:${row.id}`)
