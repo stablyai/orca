@@ -4,7 +4,7 @@ import { shellEscapePath, type TerminalTargetShell } from '../../shell/launch/sh
 import { isWslUncPath } from '../../file-access/wsl-paths'
 
 // Terminal TUIs recognize bracketed file-path pastes as image attachments, matching clipboard screenshots (#2842).
-// Why: Claude does not take .jfif as an image paste, so its unseparated paste frames would glue paths together.
+// Why: Claude does not take .jfif as an image paste, so it is typed like any other file.
 const IMAGE_DROP_EXTENSIONS = new Set(
   IMAGE_FILE_EXTENSIONS.filter((extension) => extension !== '.jfif')
 )
