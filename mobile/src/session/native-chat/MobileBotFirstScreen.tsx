@@ -16,7 +16,7 @@ import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '#shared/agent-sess
 import { BOT_HERO_FACE, MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { botKickoffRetry } from '../../bots/core/bot-sheet-operations'
 import { useHostBotById } from '../../bots/core/host-bot-store'
-import { botAgentLabel } from '../../bots/core/mobile-bot-sheet-copy'
+import { useBotAgentLabel } from '../../bots/core/mobile-bot-sheet-copy'
 import { MobileStateButton, MobileStateDetails } from '../../components/feedback/MobileStateView'
 import { ShimmerText } from '../../components/text/ShimmerText'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -38,7 +38,7 @@ import { mobileAgentSessionFailureSay } from './agent-session/agent-session-fail
 import { antigravityVerificationAction } from './transcript/notices/antigravity-verification-action'
 import { nativeChatHostDetailText } from './transcript/notices/native-chat-host-detail-text'
 import { noticeLineText } from './transcript/notices/native-chat-notice-line-text'
-import { agentSessionSignInCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { mobileBuiltInSignInCommand } from './transcript/notices/native-chat-notice-sign-in'
 
 /** A new bot's Home Chat while Orca's kickoff turn runs, or after it failed without a word; null
  *  otherwise. Only from a confirmed read of a host that reports its turns (`turnJournal` null until
@@ -94,6 +94,7 @@ export function MobileBotFirstScreen({
   const area = useMemo(() => firstLookArea(firstScreen.turn), [firstScreen.turn])
   const [asking, setAsking] = useState(false)
   const [retryFailedFor, setRetryFailedFor] = useState<string | null>(null)
+  const agent = useBotAgentLabel(bot?.agent ?? 'claude')
   if (!identity?.botId || !bot) {
     return null
   }
@@ -104,7 +105,7 @@ export function MobileBotFirstScreen({
     agentReady,
     refused: firstScreen.refused
   })
-  const line = botSetupLine(status, area, botAgentLabel(bot.agent), t)
+  const line = botSetupLine(status, area, agent, t)
   // A sign-in the failure owes, as the transcript's own failure row offers it: in a host terminal.
   const owed = nativeChatFirstScreenSignIn(firstScreen)
   const started = startFailure?.blocks.find((block) => block.type === 'text')
@@ -120,9 +121,7 @@ export function MobileBotFirstScreen({
   const limited = readWholeAgentSessionFailureFact(notice?.failure)?.kind === 'usageLimitReached'
   const runInTerminal = notices.onRunInTerminal
   const signInCommand =
-    owed && runInTerminal
-      ? agentSessionSignInCommand(notices.agentName, { account: owed.account, remote: true })
-      : null
+    owed && runInTerminal ? mobileBuiltInSignInCommand(notices.agent, owed.account) : null
   const verify = notice
     ? antigravityVerificationAction(notice, 'error', notices.agentName, t)?.action
     : null

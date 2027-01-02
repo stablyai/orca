@@ -317,7 +317,7 @@
       "more": "Daha fazla",
       "trackers": "Takip araçları",
       "details": "Ayrıntılar",
-      "issues": "Issue'lar",
+      "issues": "Sorunlar",
       "projectIcon": "Proje simgesi",
       "branch": "Branch",
       "status": "Durum",
@@ -22843,22 +22843,14 @@
         "expires": "Bağlantının süresi {{when}} doluyor",
         "ArtifactPublishButton": {
           "a4a49da6af": "Artifact olarak paylaş",
-          "confirmTitle": "Artifact olarak paylaş",
-          "confirmDescription": "Bu, geçerli dosyayı URL'ye sahip herkesin görüntüleyebileceği bir bağlantıda yayınlar.",
-          "accountTitle": "Orca hesabı",
-          "accountDescription": "Bu bağlantıyı oluşturmak ve yönetmek için oturum açın.",
-          "signInAgain": "Yeniden oturum aç",
-          "signIn": "Oturum aç",
           "publishingOffTitle": "Artifact paylaşımı kapalı",
           "publishingOffDescription": "Herkese açık bağlantılar hakkında bilgi alın ve Ayarlar bölümünde paylaşımı etkinleştirin.",
           "openSettings": "Artifact'ler ayarlarını aç",
-          "sharing": "Paylaşılıyor…",
-          "sharePublicLink": "Bağlantı oluştur",
           "shareAnyway": "Yine de paylaş",
-          "publishedDescription": "Bu bağlantıya sahip olan herkes paylaşılan dosyayı görüntüleyebilir.",
           "checkingLink": "Mevcut bir bağlantı kontrol ediliyor…",
           "checkFailed": "Mevcut bir bağlantı kontrol edilemedi.",
-          "tryAgain": "Yeniden dene"
+          "tryAgain": "Yeniden dene",
+          "shareAndCopy": "Artifact olarak paylaş ve herkese açık bağlantıyı kopyala"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "Artifact paylaşımı kullanılamıyor",
@@ -22874,10 +22866,17 @@
           "29a406be09": "Artifact'ler metin içermelidir."
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "Bağlantıyı kopyala",
           "openLink": "Bağlantıyı aç",
-          "updating": "Güncelleniyor…",
-          "update": "Paylaşılan içeriği güncelle"
+          "copied": "Kopyalandı",
+          "updateAndCopy": "Güncelle ve bağlantıyı kopyala",
+          "manage": "Artifact'leri yönet",
+          "publishing": "Yayınlanıyor…",
+          "shared": "Bu dosya paylaşılıyor",
+          "live": "Bağlantınız yayında",
+          "updated": "Bağlantınız güncel",
+          "copiedDescription": "Kopyalandı. Bağlantıya sahip herkes görüntüleyebilir.",
+          "publicDescription": "Bağlantıya sahip herkes görüntüleyebilir.",
+          "copy": "Kopyala"
         },
         "ArtifactDetailDrawer": {
           "description": "Bu paylaşılan artifact'i önizleyin ve yönetin."
@@ -22920,6 +22919,16 @@
           "clear": "Temizle",
           "selected_one": "{{count}} seçili",
           "selected_other": "{{count}} seçili"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "Paylaşımı aç ve bağlantıyı al",
+          "getLink": "Bağlantıyı al",
+          "signInAndGet": "Oturum aç ve bağlantıyı al",
+          "noticeTitle": "Bazı görseller dahil edilmeyecek",
+          "title": "Bu dosyayı bir bağlantıyla paylaşın",
+          "description": "Bağlantıya sahip herkes tarayıcıda açabilir. Orca hesabı gerekmez.",
+          "signInStep": "Tarayıcınızda oturum açın. Bağlantınızı almak için bunu açık bırakın.",
+          "turnOnStep": "Bu cihazda paylaşımı açar. Ajanlar ve orca CLI da herkese açık bağlantılar yayınlayabilir. Bağlantılar, Artifact'ler bölümünden silinene kadar herkese açık kalır."
         }
       },
       "native": {
@@ -26505,8 +26514,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "Terminal bölmelerinde animasyon kullan",
-        "animateSplitsDescription": "Bir terminali böldüğünüzde veya kapattığınızda bölmeleri yumuşakça yeniden boyutlandırır.",
+        "animateSplits": "Bölme değişikliklerini canlandır",
+        "animateSplitsDescription": "Bölmeleri ayırırken, genişletirken, geri yüklerken veya bir terminali kapatırken boyutları akıcı bir şekilde değiştirir.",
         "equalizeSplits": "Terminal bölmelerini eşitle",
         "equalizeSplitsDescription": "Bir bölmeyi böldüğünüzde veya kapattığınızda alanı bir satır veya sütunda eşit olarak paylaştırır.",
         "balance": "dengele",
@@ -31080,7 +31089,7 @@
       "exportIncompletePreview": "Bu projelerdeki bazı kaydedilmiş veriler henüz taşınamıyor:",
       "tooLarge": "Bu projelerde tek seferde taşınamayacak kadar çok kaydedilmiş veri var. Bir seferde daha az proje taşıyın.",
       "pauseFailed": "Orca bu projelerdeki terminalleri duraklatamadığı için hiçbir şey taşınmadı. Duraklatılan terminaller onları açtığınızda yeniden başlar. Tekrar deneyin.",
-      "terminalsStillOpen": "Şu terminaller proje klasörlerinde hâlâ açık olduğu için hiçbir şey taşınmadı: {{names}}. Bunları kapatıp yeniden deneyin.",
+      "terminalsStillOpen": "Açık olan şu terminaller projelere ait olduğu veya proje klasörlerinde bulunduğu için hiçbir şey taşınmadı: {{names}}. Bunlardaki çalışmanızı bitirin veya kaydedin, terminalleri kapatın ve ardından yeniden deneyin.",
       "unknownTerminalsNamed": "Orca şu terminallerin hangi klasörde olduğunu belirleyemediği için hiçbir şey taşınmadı: {{names}}. Bunları kapatıp yeniden deneyin.",
       "unknownTerminals": "Orca bazı açık terminallerin hangi klasörde olduğunu belirleyemediği için hiçbir şey taşınmadı. Kayan, kurulum ve oturum açma terminallerini kapatıp yeniden deneyin.",
       "outsideTerminalsNamed": "Orca şu terminallerin hangi klasörde olduğunu belirleyemediği için hiçbir şey taşınmadı: {{names}}. Bunları kapatın veya kapatmak için Orca'yı yeniden başlatın, ardından yeniden deneyin.",
@@ -31219,7 +31228,7 @@
         "hostUpdate": "ana makinenin önce güncellenmesi gerekiyor",
         "attemptsExhausted": "birkaç denemeden sonra tamamlanamadı"
       },
-      "openAtLastTry": "Son denemede şu terminaller projelerin klasörlerinde açıktı: {{names}}. Hâlâ açık olanları kapatın, ardından yeniden deneyin.",
+      "openAtLastTry": "Son denemede açık olan şu terminaller projelere aitti veya daha önce proje klasörlerinde bulunmuştu: {{names}}. Hâlâ açık olanlardaki çalışmanızı bitirin veya kaydedin, bu terminalleri kapatın ve ardından yeniden deneyin.",
       "finishPending": "{{distro}} ana makinesine yapılan önceki bir taşıma orada tamamlandı. Orca bu taşımayı burada yeniden başladığında ya da şimdi Yeniden kontrol et ile tamamlar.",
       "pathConflict": "Projelerin {{distro}} ana makinesine taşınması duraklatıldı: {{path}} ana makinede zaten farklı bir proje olarak bulunuyor. Bunlardan birini kaldırın, ardından Yeniden kontrol et seçeneğini seçin.",
       "pathConflictUnnamed": "Projelerin {{distro}} ana makinesine taşınması duraklatıldı: bir proje ana makinede zaten farklı bir proje olarak bulunuyor. Bunlardan birini kaldırın, ardından Yeniden kontrol et seçeneğini seçin.",
@@ -31667,6 +31676,7 @@
         "autoMergeAlreadyMergeable": "Bu pull request zaten merge edilebilir. Otomatik merge yerine Merge kullanın.",
         "noFailedChecks": "Yeniden çalıştırılacak başarısız GitHub Actions kontrolü yok.",
         "noRerunnableChecks": "Yeniden çalıştırılabilir kontrol bulunamadı.",
+        "checksHeadChanged": "Pull request daha yeni bir commit ile güncellendi. Yeniden çalıştırmadan önce en son kontrolleri inceleyin.",
         "stackMergeInvalidResponse": "GitHub geçersiz bir yığın merge yanıtı döndürdü.",
         "stackMergePending": "GitHub hâlâ bu yığını merge ediyor. Durumunu kontrol etmek için yenileyin.",
         "rateLimited": "GitHub istek sınırına ulaşıldı. Birkaç dakika sonra tekrar deneyin.",
@@ -35637,7 +35647,8 @@
         "stillTeam": "{{firstName}}, {{agent}} ajanını ekip üzerinden yeniden alabilir.",
         "title": "{{name}} adlı kişinin erişimi kaldırılsın mı?",
         "body": "{{firstName}} artık {{agent}} ajanına erişemeyecek ve cihazlarının bağlantısı kesilecek. Bilgisayarınızdaki çalışma alanı terminalleriyle birlikte kapanacak ve bu kişi için oluşturulan otomasyonlar duraklatılacak. Sohbetleri kalacak.",
-        "confirm": "Erişimi kaldır"
+        "confirm": "Erişimi kaldır",
+        "bodyOf": "{{firstName}} artık {{agent}} ajanına erişemeyecek ve cihazlarının bağlantısı kesilecek. Sahibinin ({{owner}}) bilgisayarındaki çalışma alanı terminalleriyle birlikte kapanacak ve bu kişi için oluşturulan otomasyonlar duraklatılacak. Sohbetleri kalacak."
       },
       "addPlaceholderOrca": "E-posta veya Orca hesabı",
       "namesAnd": " ve ",
@@ -35652,7 +35663,19 @@
         "titleOne": "Bilgisayarınızdaki {{name}} için {{person}} adlı kişiye erişim verilsin mi?",
         "titleMany": "Bilgisayarınızdaki {{name}} için {{count}} kişiye erişim verilsin mi?",
         "confirm": "Erişim ver",
-        "warning": "Bu bilgisayarda sizinle aynı erişime sahip olacaklar."
+        "warning": "Bu bilgisayarda sizinle aynı erişime sahip olacaklar.",
+        "titleAdmin": "{{person}}, {{name}} için yönetici yapılsın mı?",
+        "confirmAdmin": "Yönetici yap",
+        "memberFiles": "Komut çalıştırabilen ve dosyalarınızı değiştirebilen {{name}} adlı bota sorabilir",
+        "memberAccounts": "GitHub ve Google gibi hesaplarınızla hazırlanan yanıtlar alabilir",
+        "memberChats": "Yalnızca kendi sohbetlerini görebilir",
+        "memberWarning": "{{name}} adlı botu üye olarak kullanacaklar. Yalnızca bu bilgisayarı emanet edebileceğiniz kişilerle paylaşın.",
+        "memberChatsShared": "Kendi sohbetlerini ve onlarla paylaşılan sohbetleri görebilir",
+        "titleOneOf": "{{name}} için {{person}} adlı kişiye erişim verilsin mi?",
+        "titleManyOf": "{{name}} için {{count}} kişiye erişim verilsin mi?",
+        "memberFilesOf": "Komut çalıştırabilen ve sahibinin ({{owner}}) dosyalarını değiştirebilen {{name}} adlı bota sorabilir",
+        "memberAccountsOf": "Sahibinin ({{owner}}) GitHub ve Google gibi hesaplarıyla hazırlanan yanıtlar alabilir",
+        "memberWarningOf": "{{name}} adlı botu üye olarak kullanacaklar. Yalnızca sahibinin ({{owner}}) bilgisayarını emanet edebileceğiniz kişilerle paylaşın."
       },
       "teammate": "Ekip arkadaşı",
       "everyone": {
@@ -35666,9 +35689,23 @@
         "unreadable": "Orca şu anda {{agent}} ajanına ekip üzerinden kimlerin sahip olduğunu okuyamıyor.",
         "leftOutOne": "{{team}} ekibinden 1 kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
         "leftOutMany": "{{team}} ekibinden {{people}} kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
-        "what": "{{team}} üyeleri {{agent}} botunu kullanabilir. Yöneticileri botu değiştirebilir ve ana makineyi ({{host}}) de kullanabilir."
+        "what": "{{team}} üyeleri {{agent}} botunu kullanabilir. Yöneticileri botu değiştirebilir ve ana makineyi ({{host}}) de kullanabilir.",
+        "titleIn": "{{team}} ekibindeki herkes",
+        "whoOne": "1 kişi ve sonradan katılanlar",
+        "whoMany": "{{count}} kişi ve sonradan katılanlar"
       },
-      "member": "Üye"
+      "member": "Üye",
+      "level": {
+        "memberLine": "{{agent}} ile kendi sohbetleri.",
+        "adminLine": "{{agent}} adlı botu değiştirir ve tüm sohbetleri görür.",
+        "none": "Erişim yok",
+        "admin": "Yönetici",
+        "memberLineShared": "{{agent}} ile kendi sohbetleri ve onlarla paylaşılan sohbetler."
+      },
+      "accessWarningLevels": "{{name}} her zaman sizin planınızı, dosyalarınızı ve hesaplarınızı kullanır.",
+      "addedBy": "Ekleyen: {{name}}",
+      "theOwner": "bot sahibi",
+      "accessWarningOf": "{{name}} her zaman sahibinin ({{owner}}) planını, dosyalarını ve hesaplarını kullanır."
     },
     "sharingPage": {
       "teammates": "Ekip arkadaşları",
@@ -38108,6 +38145,9 @@
     "baseBranchLookupFailedHelp": "Yeniden deneyin veya Seçenekler bölümünde başlanacak başka bir branch seçin.",
     "missingBaseBranchHelp": "İlk commit'i oluşturun (örneğin main üzerinde) veya Seçenekler bölümünde başlanacak başka bir branch seçip yeniden deneyin.",
     "moreProjects": "+{{count}} tane daha",
+    "pinnedProjects": "Sabitlenenler",
+    "pinProject": "Projeyi sabitle",
+    "unpinProject": "Projenin sabitlemesini kaldır",
     "projectOrFolder": "Proje veya klasör",
     "clearProject": "Proje olmadan çalış",
     "startFrom": "Şuradan başla",

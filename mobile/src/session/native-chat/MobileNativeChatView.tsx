@@ -27,9 +27,9 @@ import { stylesSheet } from './mobile-native-chat-view-styles'
 import { MobileNativeChatRidingColumn } from './composer/menus/MobileNativeChatRidingColumn'
 import * as Install from './install/MobileNativeChatInstall'
 import { MobileNativeChatEmptyStateView } from './transcript/viewport/MobileNativeChatEmptyStateView'
-import { mobileNativeChatListFooter } from './transcript/viewport/mobile-native-chat-list-footer'
+import { useMobileNativeChatListFooter } from './transcript/viewport/mobile-native-chat-list-footer'
 import { mobileNativeChatListHeader } from './transcript/viewport/mobile-native-chat-list-header'
-import { mobileNativeChatEmptyState } from './transcript/projection/mobile-native-chat-render-data'
+import { useChatEmptyState } from './transcript/projection/mobile-native-chat-render-data'
 import { useMobileNativeChatTransientData } from './transcript/projection/use-mobile-native-chat-transient-data'
 import { useMobileNativeChatRowKeys } from './transcript/projection/mobile-native-chat-row-keys'
 import { useMobileNativeChatPinchGesture } from './transcript/viewport/mobile-native-chat-pinch-zoom'
@@ -345,7 +345,7 @@ export function MobileNativeChatView({
     () => (attentionRead ? <MobileNativeChatReadMark read={attentionRead} /> : null),
     [attentionRead]
   )
-  const footer = mobileNativeChatListFooter({
+  const footer = useMobileNativeChatListFooter({
     readMark,
     awaitingInput,
     liveLine: turns.liveLine,
@@ -361,7 +361,7 @@ export function MobileNativeChatView({
   const offlineKeys = offlineQueue.sends.flatMap(({ id, sending }) => (sending ? [] : [id]))
   const dockKey = [promptCardKey, queueKey, ...offlineKeys].join('\0')
   const emptyAgent = pickedTargetSelection?.agent ?? agent
-  const emptyState = mobileNativeChatEmptyState(status, emptyAgent, t, error, sessionLive, clearing)
+  const emptyState = useChatEmptyState(status, emptyAgent, t, error, sessionLive, clearing)
 
   const composerPlaceholder = mobileNativeChatComposerPlaceholder(
     offlineQueue.lockReason,

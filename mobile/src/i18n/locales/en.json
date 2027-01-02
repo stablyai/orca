@@ -6421,7 +6421,8 @@
       "connectLinear": "Connect Linear",
       "source": "Create in",
       "linearTeamsFailed": "Couldn't load Linear teams.",
-      "linearTeamsEmpty": "No Linear teams found. Check the Linear connection on your computer."
+      "linearTeamsEmpty": "No Linear teams found. Check the Linear connection on your computer.",
+      "draftLoadFailed": "Couldn’t load your draft"
     },
     "filterPickers": {
       "switchWorkspaceFailed": "Failed to switch workspace",
@@ -7272,11 +7273,11 @@
       "items": {
         "emptyTitle": "No items from this group yet",
         "needsYouCount_one": "{{count}} needs you",
-        "needsYouCount_other": "{{count}} needs you",
+        "needsYouCount_other": "{{count}} need you",
         "workingCount_one": "{{count}} working",
         "workingCount_other": "{{count}} working",
         "filterBot": "Bot",
-        "needsYouCount": "{{count}} needs you",
+        "needsYouCount": "{{count}} need you",
         "workingCount": "{{count}} working",
         "filterShow": "Show items from",
         "filterEverywhere": "Everywhere",
@@ -7863,7 +7864,9 @@
       "moreRuns_other": "{{count}} more runs",
       "readFailedTitle": "Couldn’t load chats",
       "runningCount": "{{count}} running",
-      "needsYouCount": "{{count}} needs you",
+      "needsYouCount": "{{count}} need you",
+      "needsYouCount_one": "{{count}} needs you",
+      "needsYouCount_other": "{{count}} need you",
       "open": "Open",
       "delete": "Delete chat",
       "noMessages": "No messages yet",
@@ -9766,6 +9769,18 @@
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
       "agentCopies_other": "{{agents}} keep their own copies of the chats.",
       "copiesLeft": "Some chats may still be in {{agents}}."
+    },
+    "people": {
+      "title": "People",
+      "admin": "Admin",
+      "member": "Member",
+      "declined": "Declined",
+      "emailNotSent": "Email not sent",
+      "invited": "Invited"
+    },
+    "member": {
+      "askAdmin": "Only an Admin can do this. Ask {{names}}.",
+      "adminOnly": "Only an Admin can do this."
     }
   },
   "mobileWebShell": {

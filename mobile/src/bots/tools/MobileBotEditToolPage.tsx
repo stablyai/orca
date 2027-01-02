@@ -16,7 +16,7 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { toolChangeErrorText } from '../core/bot-failure-message'
-import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { useBotAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import { useBotDraftBack } from '../settings/use-bot-draft-back'
 import {
@@ -117,10 +117,11 @@ export function MobileBotEditToolPage(props: {
         setError(toolChangeErrorText(caught))
       })
   }
+  const agentName = useBotAgentLabel(bot.agent)
   const header = (
     <SheetHeader
       title={t('bots.tools.editTitle', 'Edit tool')}
-      subtitle={`${botAgentLabel(bot.agent)} · ${props.hostName}`}
+      subtitle={`${agentName} · ${props.hostName}`}
       leading={{
         label: t('common.cancel', 'Cancel'),
         symbol: 'close',
