@@ -8,6 +8,7 @@ import { AccountProvider } from '../account-provider'
 import { PrepaidBalanceDetails } from '../../../status-bar/usage/PrepaidBalanceDetails'
 import {
   ACCOUNTS_DEEPSEEK_SECTION_ID,
+  DEEPSEEK_ROW_SEARCH_KEYWORDS,
   getAccountsDeepSeekBalanceRowSearchEntry
 } from '../accounts-deepseek-search'
 import { DeepSeekApiKeyField } from './DeepSeekApiKeyField'
@@ -17,6 +18,8 @@ import { useDeepSeekCredentials } from './use-deepseek-credentials'
 import type { UsageCredentialHost } from './usage-credential-host'
 
 const DEEPSEEK_API_KEYS_URL = 'https://platform.deepseek.com/api_keys'
+
+const BALANCE_KEYWORDS = [...DEEPSEEK_ROW_SEARCH_KEYWORDS, 'prepaid balance', 'account balance']
 
 export function DeepSeekAccountsSection({
   host,
@@ -103,7 +106,11 @@ export function DeepSeekAccountsSection({
       />
 
       {balance ? (
-        <SearchableSetting {...getAccountsDeepSeekBalanceRowSearchEntry()} className="py-3 text-xs">
+        <SearchableSetting
+          {...getAccountsDeepSeekBalanceRowSearchEntry()}
+          keywords={BALANCE_KEYWORDS}
+          className="py-3 text-xs"
+        >
           <PrepaidBalanceDetails balance={balance} />
         </SearchableSetting>
       ) : null}
