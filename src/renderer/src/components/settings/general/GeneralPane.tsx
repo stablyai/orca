@@ -29,6 +29,7 @@ import { getDefaultWorktreeHostSearchEntry } from './default-worktree-host-searc
 import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-search'
 import { getGeneralProjectRuntimeSearchEntries } from './project-runtime/general-project-runtime-search'
 import { RecentTabOrderControl } from '../appearance/RecentTabOrderControl'
+import { PairedSplitLayoutSetting } from './PairedSplitLayoutSetting'
 import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
@@ -313,6 +314,7 @@ function GeneralRootSettings({
               }
             />
           </SearchableSetting>
+          <PairedSplitLayoutSetting settings={settings} updateSettings={updateSettings} />
         </SettingsGroup>
       ) : null}
       {showNavigation || matchesSettingsSearch(query, autoSaveEntries) ? (

@@ -263,25 +263,37 @@ export function placeContentTab(
   model: WorkspaceLayoutModel,
   key: string,
   tab: LayoutContentTab,
-  placement: TabPlacement & { dirtyTabIds?: string[] },
+  placement: TabPlacement & { dirtyTabIds?: string[]; replacePreviewTabId?: string | null },
   context: LayoutContext
 ): { model: WorkspaceLayoutModel; refused: RefusedClose[] } {
   const workspace = workspaceOrEmpty(model, key)
   // A host's open names no group; a window's names one from main's own frame.
   const group =
     workspace.groups.find((entry) => entry.id === placement.groupId) ?? workspace.groups[0]
+  const isReplaceablePreview = (entry: LayoutTab): boolean =>
+    Boolean(
+      entry.isPreview &&
+      !entry.isPinned &&
+      (!context.visibility || context.visibility.tab(entry)) &&
+      canReplacePreviewContentType(tab.kind, entry.kind) &&
+      !closeTabRefusal(workspace, entry, { dirtyTabIds: placement.dirtyTabIds })
+    )
   // A pinned preview awaits its promotion (a second round trip after the pin): never replace it.
-  const preview = tab.isPreview
-    ? workspace.tabs.find(
-        (entry) =>
-          entry.isPreview &&
-          !entry.isPinned &&
-          (!context.visibility || context.visibility.tab(entry)) &&
-          group?.tabOrder.includes(entry.id) &&
-          canReplacePreviewContentType(tab.kind, entry.kind) &&
-          !closeTabRefusal(workspace, entry, { dirtyTabIds: placement.dirtyTabIds })
-      )
-    : undefined
+  const preview = !tab.isPreview
+    ? undefined
+    : placement.replacePreviewTabId === null
+      ? undefined
+      : placement.replacePreviewTabId !== undefined
+        ? workspace.tabs.find(
+            (entry) => entry.id === placement.replacePreviewTabId && isReplaceablePreview(entry)
+          )
+        : workspace.tabs.find(
+            (entry) => group?.tabOrder.includes(entry.id) && isReplaceablePreview(entry)
+          )
+  const targetGroup =
+    !placement.groupId && preview
+      ? (workspace.groups.find((entry) => entry.tabOrder.includes(preview.id)) ?? group)
+      : group
   const placed = withWorkspace(
     model,
     key,
@@ -290,7 +302,7 @@ export function placeContentTab(
       key,
       tab,
       {
-        groupId: group?.id ?? placement.groupId,
+        groupId: targetGroup?.id ?? placement.groupId,
         afterTabId: placement.afterTabId,
         index: placement.index
       },

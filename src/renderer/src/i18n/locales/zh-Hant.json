@@ -3474,7 +3474,18 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "pairedSplitLayout": {
+        "title": "在這台電腦上單獨保留分割版面",
+        "description": "對於已配對伺服器上的工作區，僅在這台電腦本機保留分頁群組分割、大小與分頁位置。開啟或關閉分頁仍會在所有裝置間同步。",
+        "keywordSplitLayout": "分割版面",
+        "keywordTabGroups": "分頁群組",
+        "keywordPaired": "配對",
+        "keywordPairedComputer": "配對電腦",
+        "keywordSeparate": "單獨",
+        "keywordPerDevice": "依裝置",
+        "keywordRemote": "遠端"
+      }
     },
     "openInApp": {
       "preset": {

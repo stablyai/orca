@@ -1,6 +1,7 @@
 // Leaf ownership registry for store-free senders: only paired workspaces currently drawn by server-layout-frames take server intents.
 
 import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { GroupSide } from '#shared/workspace-layout/workspace-layout-command-types'
 
 /** A workspace a server's frames draw, as `layout.apply` reaches that server's main. */
 export type ServerLayoutApplyRoute = {
@@ -17,8 +18,21 @@ export type ServerLayoutApplyRoute = {
   guardsDrawnGroupRatios?: boolean
   movesPanesToTabs?: boolean
   movesTabsToWorkspaces?: boolean
+  /** The server's main honors openEditorTab's reuseTabId/replacePreviewTabId (LAYOUT_EDITOR_LIFECYCLE_TARGETS_CAPABILITY). */
+  supportsExplicitEditorLifecycleTargets?: boolean
   /** Latest server-native published layout for this workspace (used for server entityId lookup). */
   serverLayout?: () => PublishedWorkspaceLayout | undefined
+  /** Synchronously move a frame-drawn tab into a local split group when separate layout is active. */
+  moveLocalTabToGroup?: (
+    tabId: string,
+    groupId: string,
+    index?: number,
+    activate?: boolean
+  ) => boolean
+  /** Create an empty local split group before stripping `split` from a separate-layout open command. */
+  createLocalSplitGroup?: (groupId: string, besideGroupId: string, direction: GroupSide) => boolean
+  /** Close a newly created empty local split group if the server refuses the open command. */
+  closeLocalEmptyGroup?: (groupId: string) => boolean
 }
 
 /** Whose main answered a layout intent, and whose frames show the answer. */

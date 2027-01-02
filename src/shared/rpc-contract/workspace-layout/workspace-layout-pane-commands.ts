@@ -142,6 +142,10 @@ export function buildWorkspaceLayoutPaneCommands() {
     /** Editor tabs holding an unsaved draft: a preview among them is not replaced. An older main
      *  strips the unknown key and replaces as before. */
     dirtyTabIds: z.array(z.string().min(1)).max(256).optional(),
+    /** Explicit reuse target for separate-layout opens; omitted preserves default host-group reuse. */
+    reuseTabId: z.string().min(1).nullable().optional(),
+    /** Explicit preview to replace for separate-layout opens; omitted preserves default host-group replacement. */
+    replacePreviewTabId: z.string().min(1).nullable().optional(),
     createdAt: z.number().int().nonnegative().optional(),
     split: NewGroupSplit
   })

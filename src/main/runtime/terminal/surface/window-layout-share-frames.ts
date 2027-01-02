@@ -62,7 +62,12 @@ export function createWindowShareFrames(params: {
     const { key } = change
     const share = shareOf(key)
     if (share.kind === 'none' || change.change === 'removed') {
-      return drop(key) ? { key, change: 'removed' } : null
+      if (!drop(key)) {
+        return null
+      }
+      return change.change !== 'removed'
+        ? { key, change: 'removed', reason: 'window-transfer' }
+        : { key, change: 'removed' }
     }
     if (change.change === 'layout') {
       return { key, change: 'layout', layout: whole(key, share, change.layout) }

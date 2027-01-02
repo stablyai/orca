@@ -36,6 +36,12 @@ const DECLARED_SETTINGS = {
     settingsFile: 'diff.showFileTree',
     clients: 'no-access'
   },
+  /** Keep split tab-group layouts separate on this computer for paired-server workspaces. */
+  keepPairedSplitLayoutSeparate: {
+    byDefault: false,
+    settingsFile: 'tab.separatePairedSplitLayout',
+    clients: 'no-access'
+  },
   /** Why: Codex's shared server runs every tab's hooks with the first tab's env; off opts new terminals back into it. */
   codexTerminalServerIsolation: {
     byDefault: true,

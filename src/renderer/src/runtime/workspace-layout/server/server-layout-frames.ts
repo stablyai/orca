@@ -2,6 +2,13 @@
 // layout.remoteClient.v1 servers fan out from desktop main's single upstream stream, consume terminalHandle directly,
 // scope layout.reportView by windowKey, and keep cached layouts read-only across transient disconnects without handBack().
 
+import { isSeparatePairedSplitLayoutActiveForHost } from './paired-local-split-layout-pending'
+import {
+  bindPairedLocalRouteActions,
+  forgetPairedLocalSplitLayoutHost,
+  handleRemovedPairedLocalSplitWorkspace
+} from './paired-local-split-layout-controller'
+import { createPairedSeparateLayoutObserver } from './paired-local-split-layout-observer'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
@@ -16,6 +23,7 @@ import {
   createServerStreamReconciler,
   pairedDeviceIdOf,
   resyncReturnedServerWorkspaces,
+  syncPairedHostSeparateSplitSupportForEnvironment,
   syncPureClientMirrorGate,
   watchPairedServerOwnershipChanges,
   type ServerLayoutStreamHandle
@@ -55,6 +63,8 @@ import {
 } from '../../web-session-tabs-sync/state'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 
+const EMPTY_WORKSPACE_SET: ReadonlySet<string> = new Set()
+
 const needsClientHostedPlacementRefresh = (s: AppState, e: string, w: string, skip?: string) => {
   const rows: [string, boolean][] = []
   for (const t of s.browserTabsByWorktree[w] ?? []) {
@@ -75,6 +85,46 @@ const needsClientHostedPlacementRefresh = (s: AppState, e: string, w: string, sk
 /** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
 function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
   return (state) => (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
+}
+
+function createSeparateLayoutForStream(options: {
+  store: FramesStore
+  environmentId: string
+  isLive: () => boolean
+  getGated: () => ReadonlySet<string>
+  isApplyingFrame: () => boolean
+  onEnabled: () => void
+  onDisabled: () => void
+}) {
+  const draws = serverDraws(options.environmentId)
+  const syncSupport = (statuses?: RuntimeStatuses): void => {
+    const map = statuses ?? runtimeStatusSubscriptionsFor(options.store).readStatuses()
+    syncPairedHostSeparateSplitSupportForEnvironment(
+      options.environmentId,
+      map.get(options.environmentId)
+    )
+  }
+  syncSupport()
+  const observer = createPairedSeparateLayoutObserver({
+    environmentId: options.environmentId,
+    initialSeparate: isSeparatePairedSplitLayoutActiveForHost(
+      options.store.getState().settings,
+      options.environmentId
+    ),
+    isLive: options.isLive,
+    getGated: options.getGated,
+    isOwnedWorkspace: (worktreeId) => draws(options.store.getState())(worktreeId),
+    isApplyingFrame: options.isApplyingFrame,
+    onEnabled: options.onEnabled,
+    onDisabled: options.onDisabled
+  })
+  return {
+    isSeparate: observer.isSeparate,
+    onStoreChange: (state: AppState, previous: AppState, statuses?: RuntimeStatuses) => {
+      syncSupport(statuses)
+      observer.onStoreChange(state, previous)
+    }
+  }
 }
 
 function openServerFrames(
@@ -187,7 +237,7 @@ function openServerFrames(
   const viewReport = createPairedServerViewReport(environmentId, translator)
   /** The server may hold none of this window's reports: a new stream or control socket. */
   const reportCurrent = (): void => {
-    if (live) {
+    if (live && !separateLayout.isSeparate()) {
       viewReport.update(store.getState(), gated)
     }
   }
@@ -197,6 +247,15 @@ function openServerFrames(
   }
   const stopControlWatch = onServerControlConnected(environmentId, reportAgain)
   const frameStore = createServerFramesStore(store, environmentId, () => gated)
+  const separateLayout = createSeparateLayoutForStream({
+    store,
+    environmentId,
+    isLive: () => live,
+    getGated: () => gated,
+    isApplyingFrame: () => frameStore.isApplying(),
+    onEnabled: () => (viewReport.close(), viewReport.reset()),
+    onDisabled: () => void (live && (sync.redraw(gated), reportAgain()))
+  })
 
   const handleWaitTimer = followServerHandles(translator, (frame) => sync.receive(frame))
   const sync = openWorkspaceLayoutFrameSync(frameStore, {
@@ -218,9 +277,21 @@ function openServerFrames(
         checkedRev.clear()
       } else {
         const t = translated
-        const ws = t.type === 'records' ? t.workspaces : [{ key: t.key, change: t.type }]
+        const ws =
+          t.type === 'records'
+            ? t.workspaces
+            : [
+                {
+                  key: t.key,
+                  change: t.type,
+                  ...(t.type === 'removed' && t.reason ? { reason: t.reason } : {})
+                }
+              ]
         for (const c of ws) {
           const e = c.change === 'removed' ? (replayed.delete(c.key), null) : replayed.get(c.key)
+          if (c.change === 'removed') {
+            handleRemovedPairedLocalSplitWorkspace(environmentId, c.key, c.reason)
+          }
           const hit = c.change !== 'records' || Boolean(c.tabs || c.browserTabs)
           void (hit && (e && (e.dirty = true), checkedRev.delete(c.key)))
         }
@@ -307,9 +378,14 @@ function openServerFrames(
   // Late pairing can establish ownership after snapshot; gate then redraw when routing arrives.
   let routing: unknown[] = []
   const rebindMovedChats = createMovedChatRebinder(translator, store.getState().wslMovedProjects)
-  const stopRouting = subscribeStoreWithStatuses(store, (state, _previous, statuses) => {
+  const stopRouting = subscribeStoreWithStatuses(store, (state, previous, statuses) => {
+    separateLayout.onStoreChange(state, previous, statuses)
     if (live) {
-      viewReport.update(state, gated, frameStore.isApplying())
+      viewReport.update(
+        state,
+        separateLayout.isSeparate() ? EMPTY_WORKSPACE_SET : gated,
+        frameStore.isApplying()
+      )
       pureFreeze.onStoreChange(state, live)
     }
     // A workspace a route-less restored file holds asks again when that file closes or moves.
@@ -336,7 +412,8 @@ function openServerFrames(
           worktreeId,
           translator,
           redraw: () => sync.redraw([worktreeId]),
-          capabilities: serverCapabilities()
+          capabilities: serverCapabilities(),
+          ...bindPairedLocalRouteActions(store, worktreeId)
         })
       : null
   )
@@ -398,7 +475,10 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
     // After the reconcile: closing a removed server's stream notes its texts.
     if (state.removedRuntimeEnvironmentIds !== removedIds) {
       removedIds = state.removedRuntimeEnvironmentIds
-      removedIds.forEach(forgetTextsHadOf)
+      removedIds.forEach((id) => {
+        forgetTextsHadOf(id)
+        forgetPairedLocalSplitLayoutHost(id)
+      })
     }
   }
   reconcile(store.getState(), runtimeStatusSubscriptionsFor(store).readStatuses())

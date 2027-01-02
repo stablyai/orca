@@ -1,5 +1,19 @@
 // Route supported layout intents to paired main under its IDs only when frames draw the workspace and layout.intents.v1 is supported. Close/start/name RPCs retain server terminal-side effects. Editor opens preserve window-proposed IDs.
 
+import {
+  applyPairedLocalTabTargetAfterReply,
+  canUseSharedPairedLocalSplitLayout
+} from './paired-local-split-layout-controller'
+import { isSeparatePairedSplitLayoutActiveForHost } from './paired-local-split-layout-pending'
+import {
+  commitSeparatePairedSplitCommand,
+  isSeparatePairedSplitCommand,
+  rollbackSeparateLocalSplitForRefusal,
+  sanitizeCommandForSeparatePairedSplitLayout,
+  settleSeparateLocalSplitOnSuccess,
+  type SeparateCreatedLocalSplit,
+  type SeparatePendingTabTarget
+} from './paired-local-split-layout-commands'
 import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
@@ -99,14 +113,169 @@ function isServerRouted(
 type ServerLayoutApply = {
   route: ServerLayoutApplyRoute
   command: WindowLayoutCommand
+  worktreeId?: string
+  localTargetGroupId?: string
+  localTargetIndex?: number
+  pendingTabTargets?: readonly SeparatePendingTabTarget[]
+  createdLocalSplit?: SeparateCreatedLocalSplit
   /** Set when desktop main runs ownership routing (claim joining/quiesce) before forwarding to the server:
    *  the workspace named with its host, since a bare id reads as local there. */
   desktopMainWorkspace?: string
 }
 
 /** The window's drawn tabs, which place a routed move among the server's tabs. */
-export type ServerMoveDrawnTabs = Partial<Pick<AppState, 'groupsByWorktree'>> &
+export type ServerMoveDrawnTabs = Partial<
+  Pick<AppState, 'groupsByWorktree' | 'layoutByWorktree' | 'activeGroupIdByWorktree'>
+> &
   ServerRemoteClientDrawn
+
+function resolveServerLayoutApply(
+  environmentId: string,
+  worktreeId: string,
+  effectiveCommand: WindowLayoutCommand,
+  drawn: ServerMoveDrawnTabs,
+  route: ServerLayoutApplyRoute,
+  remoteClientRouted: boolean
+): ServerLayoutApply | null {
+  if (!route.holdsEmptyGroups && namesWindowEmptyGroup(effectiveCommand, drawn, worktreeId)) {
+    // An older server holds none of the window's empty groups and would refuse, redrawing the pane
+    // away: they stay the window's.
+    return null
+  }
+  if (routesSplitCommandThroughDesktopMain(environmentId, worktreeId, effectiveCommand)) {
+    const hostId = toRuntimeExecutionHostId(environmentId)
+    return {
+      route,
+      command: effectiveCommand,
+      desktopMainWorkspace: composeWorktreeHostIdentity(hostId, worktreeId)
+    }
+  }
+  if (remoteClientRouted) {
+    if (!isRemoteClientRoutedCommand(effectiveCommand, drawn, worktreeId)) {
+      return null
+    }
+    const translated = translateRemoteClientLayoutCommand(
+      effectiveCommand,
+      worktreeId,
+      route,
+      drawn
+    )
+    return translated ? { route, command: translated } : null
+  }
+  if (!isServerRouted(effectiveCommand, drawn, environmentId, worktreeId)) {
+    return null
+  }
+  if (effectiveCommand.type === 'setGroupRatios') {
+    if (!route.guardsDrawnGroupRatios) {
+      return { route, command: effectiveCommand }
+    }
+    return {
+      route,
+      command: translateDrawnGroupRatios(effectiveCommand, route.serverLayout?.(), {
+        worktreeId,
+        browserTabs: drawn.browserTabsByWorktree?.[worktreeId] ?? []
+      })
+    }
+  }
+  if (
+    effectiveCommand.type === 'createEmptyGroup' ||
+    effectiveCommand.type === 'closeEmptyGroup' ||
+    effectiveCommand.type === 'setDefaultTabsApplied' ||
+    effectiveCommand.type === 'openBrowserTab' ||
+    effectiveCommand.type === 'openBrowserPage' ||
+    effectiveCommand.type === 'closeBrowserPage' ||
+    effectiveCommand.type === 'openRoomTab'
+  ) {
+    // Group ids are the server's own: frames carry them unchanged; the mark names no tab; a browser tab keeps its ids.
+    return { route, command: effectiveCommand }
+  }
+  if (effectiveCommand.type === 'openEditorTab') {
+    // A new tab has no server id yet: editor tab ids are kept, so the proposed one is the server's.
+    const opened = serverEditorOpen(worktreeId, effectiveCommand)
+    // Draft-holding tabs under the server's ids; one it never held is no preview it could replace.
+    const dirtyTabIds = effectiveCommand.dirtyTabIds?.flatMap((id) => route.serverTabId(id) ?? [])
+    return { route, command: dirtyTabIds ? { ...opened, dirtyTabIds } : opened }
+  }
+  if (effectiveCommand.type === 'clearEditorFileUntitled') {
+    // Translate desktop's server-owned file id to the server's own (unowned) file id.
+    const parsed = parseOwnedEditorFileId(effectiveCommand.fileId)
+    const fileId =
+      parsed && parsed.worktreeId === worktreeId && parsed.runtimeKey === environmentId
+        ? ownedEditorFileId(parsed.filePath, worktreeId, undefined)
+        : effectiveCommand.fileId
+    return { route, command: { ...effectiveCommand, fileId } }
+  }
+  if (effectiveCommand.type === 'closeTabs') {
+    // A tab the server's frames never held is this desktop's alone to close.
+    const serverTabId = route.serverTabId(effectiveCommand.tabIds[0])
+    return serverTabId ? { route, command: { ...effectiveCommand, tabIds: [serverTabId] } } : null
+  }
+  const tabId = route.serverTabId(effectiveCommand.tabId)
+  if (!tabId) {
+    return null
+  }
+  if (effectiveCommand.type === 'movePaneToTab') {
+    const targetTabId = route.serverTabId(effectiveCommand.targetTabId)
+    const pane = route
+      .serverLayout?.()
+      ?.tabs.find((tab) => tab.id === tabId)
+      ?.terminal?.panes.find((p) => p.leafId === effectiveCommand.leafId)
+    if (
+      !route.movesPanesToTabs ||
+      !targetTabId ||
+      !pane?.ptyId ||
+      !pane.terminalHandle ||
+      pane.status ||
+      toRemoteRuntimePtyId(pane.terminalHandle, environmentId) !== effectiveCommand.expectedPtyId
+    ) {
+      return null
+    }
+    return {
+      route,
+      command: { ...effectiveCommand, tabId, targetTabId, expectedPtyId: pane.ptyId }
+    }
+  }
+  if (effectiveCommand.type === 'moveTab') {
+    const order = drawnGroupOrder(drawn, worktreeId, effectiveCommand.toGroupId)
+    return {
+      route,
+      command: order
+        ? serverMove(effectiveCommand, tabId, route, order)
+        : anchored(effectiveCommand, tabId, route)
+    }
+  }
+  if (
+    effectiveCommand.type === 'renameTab' &&
+    effectiveCommand.kind !== 'aiVault' &&
+    effectiveCommand.expected
+  ) {
+    // Paired servers store their own workspaces under 'local'; mismatched hosts fail closed to ''.
+    const routedHostId = toRuntimeExecutionHostId(environmentId)
+    const executionHostId =
+      canonicalExecutionHostId(effectiveCommand.expected.executionHostId) === routedHostId
+        ? LOCAL_EXECUTION_HOST_ID
+        : ''
+    return {
+      route,
+      command: {
+        ...effectiveCommand,
+        tabId,
+        expected: { ...effectiveCommand.expected, executionHostId }
+      }
+    }
+  }
+  // The desktop's terminal id is not the server's; that main names the moved terminal itself.
+  return effectiveCommand.type === 'movePaneToNewTab'
+    ? {
+        route,
+        command: {
+          ...effectiveCommand,
+          tabId,
+          windowDetach: { ...effectiveCommand.windowDetach, ptyId: null }
+        }
+      }
+    : { route, command: { ...effectiveCommand, tabId } }
+}
 
 /** Null when the change is not sent to the paired server, e.g. a command it does not take, a workspace no server frames draw, or a
  *  tab the server's frames do not hold. */
@@ -116,6 +285,12 @@ export function serverLayoutApplyFor(
   command: WindowLayoutCommand,
   drawn: ServerMoveDrawnTabs = {}
 ): ServerLayoutApply | null {
+  const separateSplits =
+    isSeparatePairedSplitLayoutActiveForHost(drawn.settings, environmentId, worktreeId) &&
+    canUseSharedPairedLocalSplitLayout(environmentId, worktreeId)
+  if (separateSplits && isSeparatePairedSplitCommand(command)) {
+    return null
+  }
   const baseRouted = isServerRouted(command, drawn, environmentId, worktreeId)
   const remoteClientRouted = !baseRouted && isRemoteClientRoutedCommand(command, drawn, worktreeId)
   if (!baseRouted && !remoteClientRouted) {
@@ -125,112 +300,33 @@ export function serverLayoutApplyFor(
   if (!route) {
     return null
   }
-  if (!route.holdsEmptyGroups && namesWindowEmptyGroup(command, drawn, worktreeId)) {
-    // An older server holds none of the window's empty groups and would refuse, redrawing the pane
-    // away: they stay the window's.
+  const sanitized = separateSplits
+    ? sanitizeCommandForSeparatePairedSplitLayout(environmentId, worktreeId, command, route, drawn)
+    : { command }
+  const resolved = resolveServerLayoutApply(
+    environmentId,
+    worktreeId,
+    sanitized.command,
+    drawn,
+    route,
+    remoteClientRouted
+  )
+  if (!resolved) {
     return null
   }
-  if (routesSplitCommandThroughDesktopMain(environmentId, worktreeId, command)) {
-    const hostId = toRuntimeExecutionHostId(environmentId)
-    return { route, command, desktopMainWorkspace: composeWorktreeHostIdentity(hostId, worktreeId) }
+  if (!separateSplits) {
+    return resolved
   }
-  if (remoteClientRouted) {
-    const translated = translateRemoteClientLayoutCommand(command, worktreeId, route, drawn)
-    return translated ? { route, command: translated } : null
-  }
-  if (command.type === 'setGroupRatios') {
-    if (!route.guardsDrawnGroupRatios) {
-      return { route, command }
-    }
-    return {
+  return {
+    ...resolved,
+    ...commitSeparatePairedSplitCommand({
+      environmentId,
+      worktreeId,
       route,
-      command: translateDrawnGroupRatios(command, route.serverLayout?.(), {
-        worktreeId,
-        browserTabs: drawn.browserTabsByWorktree?.[worktreeId] ?? []
-      })
-    }
+      sanitized,
+      drawn
+    })
   }
-  if (
-    command.type === 'createEmptyGroup' ||
-    command.type === 'closeEmptyGroup' ||
-    command.type === 'setDefaultTabsApplied' ||
-    command.type === 'openBrowserTab' ||
-    command.type === 'openBrowserPage' ||
-    command.type === 'closeBrowserPage' ||
-    command.type === 'openRoomTab'
-  ) {
-    // Group ids are the server's own: frames carry them unchanged; the mark names no tab; a browser tab keeps its ids.
-    return { route, command }
-  }
-  if (command.type === 'openEditorTab') {
-    // A new tab has no server id yet: editor tab ids are kept, so the proposed one is the server's.
-    const opened = serverEditorOpen(worktreeId, command)
-    // Draft-holding tabs under the server's ids; one it never held is no preview it could replace.
-    const dirtyTabIds = command.dirtyTabIds?.flatMap((id) => route.serverTabId(id) ?? [])
-    return { route, command: dirtyTabIds ? { ...opened, dirtyTabIds } : opened }
-  }
-  if (command.type === 'clearEditorFileUntitled') {
-    // Translate desktop's server-owned file id to the server's own (unowned) file id.
-    const parsed = parseOwnedEditorFileId(command.fileId)
-    const fileId =
-      parsed && parsed.worktreeId === worktreeId && parsed.runtimeKey === environmentId
-        ? ownedEditorFileId(parsed.filePath, worktreeId, undefined)
-        : command.fileId
-    return { route, command: { ...command, fileId } }
-  }
-  if (command.type === 'closeTabs') {
-    // A tab the server's frames never held is this desktop's alone to close.
-    const serverTabId = route.serverTabId(command.tabIds[0])
-    return serverTabId ? { route, command: { ...command, tabIds: [serverTabId] } } : null
-  }
-  const tabId = route.serverTabId(command.tabId)
-  if (!tabId) {
-    return null
-  }
-  if (command.type === 'movePaneToTab') {
-    const targetTabId = route.serverTabId(command.targetTabId)
-    const pane = route
-      .serverLayout?.()
-      ?.tabs.find((tab) => tab.id === tabId)
-      ?.terminal?.panes.find((p) => p.leafId === command.leafId)
-    if (
-      !route.movesPanesToTabs ||
-      !targetTabId ||
-      !pane?.ptyId ||
-      !pane.terminalHandle ||
-      pane.status ||
-      toRemoteRuntimePtyId(pane.terminalHandle, environmentId) !== command.expectedPtyId
-    ) {
-      return null
-    }
-    return { route, command: { ...command, tabId, targetTabId, expectedPtyId: pane.ptyId } }
-  }
-  if (command.type === 'moveTab') {
-    const order = drawnGroupOrder(drawn, worktreeId, command.toGroupId)
-    return {
-      route,
-      command: order ? serverMove(command, tabId, route, order) : anchored(command, tabId, route)
-    }
-  }
-  if (command.type === 'renameTab' && command.kind !== 'aiVault' && command.expected) {
-    // Paired servers store their own workspaces under 'local'; mismatched hosts fail closed to ''.
-    const routedHostId = toRuntimeExecutionHostId(environmentId)
-    const executionHostId =
-      canonicalExecutionHostId(command.expected.executionHostId) === routedHostId
-        ? LOCAL_EXECUTION_HOST_ID
-        : ''
-    return {
-      route,
-      command: { ...command, tabId, expected: { ...command.expected, executionHostId } }
-    }
-  }
-  // The desktop's terminal id is not the server's; that main names the moved terminal itself.
-  return command.type === 'movePaneToNewTab'
-    ? {
-        route,
-        command: { ...command, tabId, windowDetach: { ...command.windowDetach, ptyId: null } }
-      }
-    : { route, command: { ...command, tabId } }
 }
 
 function namesWindowEmptyGroup(
@@ -336,15 +432,36 @@ export function handleServerLayoutReply(
   handlers: LayoutApplyHandlers
 ): void {
   if (reply?.ok) {
+    if (server.createdLocalSplit) {
+      settleSeparateLocalSplitOnSuccess(server.route.environmentId, server.createdLocalSplit)
+    }
     const result = server.desktopMainWorkspace
       ? reply.result
       : desktopResultForServerCommand(reply.result, server.route, server.command)
+    if (server.localTargetGroupId && server.worktreeId && result.tabId) {
+      applyPairedLocalTabTargetAfterReply({
+        environmentId: server.route.environmentId,
+        worktreeId: server.worktreeId,
+        tabId: result.tabId,
+        targetGroupId: server.localTargetGroupId,
+        ...(server.localTargetIndex !== undefined ? { targetIndex: server.localTargetIndex } : {}),
+        moveLocalTabToGroup: server.route.moveLocalTabToGroup,
+        redraw: server.route.redraw
+      })
+    }
     handlers.apply(result, {
       framesKey: server.route.environmentId,
       routed: true
     })
     return
   }
+  rollbackSeparateLocalSplitForRefusal({
+    environmentId: server.route.environmentId,
+    worktreeId: server.worktreeId,
+    route: server.route,
+    pendingTabTargets: server.pendingTabTargets,
+    createdLocalSplit: server.createdLocalSplit
+  })
   const code = reply ? reply.code : 'call_failed'
   console.warn(`[layout-owner] ${type} refused by the server:`, code)
   server.route.redraw()

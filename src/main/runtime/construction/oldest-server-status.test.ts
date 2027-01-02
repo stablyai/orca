@@ -6,12 +6,14 @@ import { isRuntimeServerTooOld } from '#shared/execution-host/runtime-execution-
 import { verifyRemotePairingRuntimeStatus } from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import { evaluateRuntimeStatusCompat } from '#shared/remote-runtime/protocol/protocol-compat'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { LAYOUT_EDITOR_LIFECYCLE_TARGETS_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
 import { botShareScopedView } from '../../bots/team-share/bot-share-scoped-view'
 import {
   newSharedBotHostEntry,
   SharedBotHostStore
 } from '../../bots/shared-with-me/shared-bot-host-store'
 import { OrcaRuntimeService } from '../orca-runtime'
+import { darkSwitchRuntimeCapabilities } from './dark-switch-runtime-capabilities'
 import { partialRuntimeStore } from './test-context/runtime-store-partial-fixture'
 
 /** What v1.4.2 answers to status.get. */
@@ -76,6 +78,13 @@ const SIGN = 'agent-session.background-task-stop.v1'
 
 it('always sends the capability that tells apps it is v1.4.200 or newer', () => {
   expect(runtime().parts.host.getStatus().capabilities).toContain(SIGN)
+})
+
+it('advertises layout.editorLifecycleTargets.v1 for separate paired split layouts', () => {
+  expect(darkSwitchRuntimeCapabilities()).toContain(LAYOUT_EDITOR_LIFECYCLE_TARGETS_CAPABILITY)
+  expect(runtime().parts.host.getStatus().capabilities).toContain(
+    LAYOUT_EDITOR_LIFECYCLE_TARGETS_CAPABILITY
+  )
 })
 
 /** What each release answers to status.get, cut to the fields the check reads. */

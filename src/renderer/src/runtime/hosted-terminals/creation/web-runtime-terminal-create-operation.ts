@@ -1,3 +1,15 @@
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
+import {
+  applyPairedLocalTabTargetAfterReply,
+  canUseSharedPairedLocalSplitLayout
+} from '../../workspace-layout/server/paired-local-split-layout-controller'
+import { isSeparatePairedSplitLayoutActiveForHost } from '../../workspace-layout/server/paired-local-split-layout-pending'
+import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
+import {
+  runWithBatchPlacementRepair,
+  type TerminalCreateSelection
+} from '../placement/web-runtime-terminal-create-selection'
+import { useAppStore } from '../../../store/index'
 import { buildLegacyAgentCreateTerminalParams } from './web-runtime-legacy-agent-create-params'
 import { buildDefaultTerminalOptions } from '@/lib/pane-manager/pane-terminal-options'
 import { createAgentSessionTerminalOptions } from './agent-launch/agent-session-terminal-options'
@@ -100,6 +112,29 @@ async function moveCreatedAgentTabToTargetGroup(args: {
   return false
 }
 
+function placeSeparateCreatedTerminalInLocalGroup(options: {
+  environmentId: string
+  worktreeId: string
+  parentTabId: string
+  targetGroupId?: string
+  afterTabId?: string
+  selection: TerminalCreateSelection | undefined
+}): void {
+  const route = serverLayoutApplyRoute(options.environmentId, options.worktreeId)
+  runWithBatchPlacementRepair(options.selection, () => {
+    applyPairedLocalTabTargetAfterReply({
+      environmentId: options.environmentId,
+      worktreeId: options.worktreeId,
+      tabId: toWebTerminalSurfaceTabId(options.parentTabId),
+      ...(options.targetGroupId ? { targetGroupId: options.targetGroupId } : {}),
+      ...(options.afterTabId !== undefined ? { afterTabId: options.afterTabId } : {}),
+      activate: false,
+      moveLocalTabToGroup: route?.moveLocalTabToGroup,
+      redraw: route?.redraw
+    })
+  })
+}
+
 export async function createWebRuntimeSessionTerminalResult(
   args: CreateWebRuntimeSessionTerminalOnHostArgs
 ): Promise<CreatedWebRuntimeSessionTerminal> {
@@ -136,6 +171,15 @@ export async function createWebRuntimeSessionTerminalResult(
   let createdTabId: string | undefined
   let createdLeafId: string | undefined
   try {
+    const separateSplitLayout =
+      isSeparatePairedSplitLayoutActiveForHost(
+        useAppStore.getState().settings,
+        environmentId,
+        args.worktreeId
+      ) && canUseSharedPairedLocalSplitLayout(environmentId, args.worktreeId)
+    const serverCreateArgs = separateSplitLayout
+      ? { ...args, targetGroupId: undefined, afterTabId: undefined }
+      : args
     const agent = args.launchAgent ?? args.agent
     if (agent) {
       // Paired panes retain the default keyboard advertisement, including on Windows clients.
@@ -226,7 +270,7 @@ export async function createWebRuntimeSessionTerminalResult(
           const response = await callEnvironment({
             method: 'session.tabs.createTerminal',
             params: buildLegacyAgentCreateTerminalParams(
-              args,
+              serverCreateArgs,
               legacyAgentLaunch,
               args.trustWorktreeId ? await trustOptions(environmentId) : {}
             ),
@@ -255,6 +299,7 @@ export async function createWebRuntimeSessionTerminalResult(
         created.adopted ? undefined : createdLeafId
       )
       if (
+        !separateSplitLayout &&
         args.targetGroupId &&
         createdTabId &&
         !legacyAlreadyPlacedInGroup &&
@@ -271,7 +316,7 @@ export async function createWebRuntimeSessionTerminalResult(
     } else {
       const response = await callEnvironment({
         method: 'session.tabs.createTerminal',
-        params: await buildPlainCreateTerminalParams(environmentId, args),
+        params: await buildPlainCreateTerminalParams(environmentId, serverCreateArgs),
         timeoutMs: 15_000
       })
       const created = unwrapRuntimeRpcResult(
@@ -283,18 +328,31 @@ export async function createWebRuntimeSessionTerminalResult(
       publishCreatedTerminalSelectionTabId(selection, createdTabId, createdLeafId)
     }
     if (
-      args.targetGroupId &&
+      (args.targetGroupId || (separateSplitLayout && args.afterTabId)) &&
       createdTabId &&
       !placementTimedOutOnUserMove &&
       !hasUserMoved(createdTabId)
     ) {
-      // Host drops client-minted group IDs; client placement must land the mirrored tab in the requested pane.
-      recordWebSessionTerminalPlacement({
-        environmentId,
-        worktreeId: args.worktreeId,
-        hostTabId: webTerminalPlacementParentTabId(createdTabId),
-        groupId: args.targetGroupId
-      })
+      const parentTabId = webTerminalPlacementParentTabId(createdTabId)
+      if (separateSplitLayout) {
+        placeSeparateCreatedTerminalInLocalGroup({
+          environmentId,
+          worktreeId: args.worktreeId,
+          parentTabId,
+          ...(args.targetGroupId ? { targetGroupId: args.targetGroupId } : {}),
+          ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
+          selection
+        })
+      }
+      if (args.targetGroupId) {
+        // Host drops client-minted group IDs; client placement must land the mirrored tab in the requested pane.
+        recordWebSessionTerminalPlacement({
+          environmentId,
+          worktreeId: args.worktreeId,
+          hostTabId: parentTabId,
+          groupId: args.targetGroupId
+        })
+      }
     }
     if (args.activate !== false && createdTabId && matchesWebSessionIntentOwner(intentOwner)) {
       // Intent lets reconciliation focus this new terminal instead of sticky-keeping the previous tab.

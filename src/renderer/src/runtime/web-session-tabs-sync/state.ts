@@ -295,6 +295,7 @@ export type WebSessionTabsSyncState = Pick<
       | 'localOnlyScrollbackByTabId'
       | 'pendingStartupByTabId'
       | 'runtimePaneTitlesByTabId'
+      | 'settings'
       | 'sleepingAgentSessionsByPaneKey'
       | 'unverifiedPtyLossTabIds'
     >

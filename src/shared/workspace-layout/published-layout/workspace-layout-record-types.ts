@@ -83,8 +83,10 @@ export type WorkspaceLayoutRecordChanges = {
   [Kind in PublishedRecordKind]?: LayoutRecordChanges<PublishedRecordKinds[Kind]>
 }
 
+export type WorkspaceLayoutRemovedReason = 'window-transfer'
+
 export type WorkspaceLayoutRecordChange =
-  | { key: string; change: 'removed' }
+  | { key: string; change: 'removed'; reason?: WorkspaceLayoutRemovedReason }
   /** A workspace new to the stream, or one whose records repeat a key, goes whole. */
   | { key: string; change: 'layout'; layout: PublishedWorkspaceLayout }
   | ({ key: string; change: 'records' } & WorkspaceLayoutRecordChanges)

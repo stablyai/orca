@@ -162,6 +162,10 @@ export type LayoutCommand =
       preview?: boolean
       /** Editor tabs whose view reported an unsaved draft: a preview among them is not replaced. */
       dirtyTabIds?: string[]
+      /** Explicit reuse target for separate-layout opens: string reuses that tab, null skips host-group reuse, omitted uses host group. */
+      reuseTabId?: string | null
+      /** Explicit preview to replace for separate-layout opens: string replaces that tab, null skips host-group replacement, omitted uses host group. */
+      replacePreviewTabId?: string | null
       /** When the window drew the tab, so a later save of it matches main's copy. */
       createdAt?: number
       split?: NewGroupSplit

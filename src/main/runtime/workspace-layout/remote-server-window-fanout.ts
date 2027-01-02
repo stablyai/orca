@@ -234,7 +234,7 @@ export class RemoteServerWindowFanout {
             sub.shareFrames,
             key,
             share,
-            share.kind === 'none' ? undefined : this.cache.get(key),
+            this.cache.get(key),
             this.readOverlay
           )
         })
@@ -283,7 +283,13 @@ export class RemoteServerWindowFanout {
       const whole = sub.shareFrames.whole(key, share, layout)
       sub.emit({ type: 'workspace', key, layout: whole, seq: ++sub.localSeq, ...seqField })
     } else if (sub.shareFrames.drop(key)) {
-      sub.emit({ type: 'removed', key, seq: ++sub.localSeq, ...seqField })
+      sub.emit({
+        type: 'removed',
+        key,
+        ...(layout ? { reason: 'window-transfer' } : {}),
+        seq: ++sub.localSeq,
+        ...seqField
+      })
     }
   }
 

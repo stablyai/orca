@@ -4,13 +4,15 @@ import type { UnsentLeftTexts } from './pure-client-desktop-overlay-sync'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   isRuntimeHostContactRevoked,
-  lastVerifiedRuntimeStatus
+  lastVerifiedRuntimeStatus,
+  type RuntimeEnvironmentStatus
 } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import {
   LAYOUT_AUTOMATIC_RESTORE_CAPABILITY,
   LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY,
+  LAYOUT_EDITOR_LIFECYCLE_TARGETS_CAPABILITY,
   LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY,
   LAYOUT_MOVE_TAB_TO_WORKSPACE_CAPABILITY,
   LAYOUT_EMPTY_GROUPS_CAPABILITY,
@@ -36,12 +38,47 @@ import {
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { resyncMirroredServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces'
 import { diffWindowOwnershipArrivals } from '../frames/workspace-layout-frame-drawn-workspaces'
+import type { GroupSide } from '#shared/workspace-layout/workspace-layout-command-types'
 import { createServerViewReport, type ServerViewReport } from './server-layout-view-report'
 import type { ServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import type { ServerLayoutApplyRoute } from './server-layout-apply-routes'
+import {
+  prunePairedLocalSplitLayoutHostSupport,
+  setPairedLocalSplitLayoutHostSupported
+} from './paired-local-split-layout-pending'
 
 export type WantedServerStream = {
   readonly identity: string
+}
+
+/** Record whether one paired server advertises explicit editor-lifecycle targets for separate splits. */
+export function syncPairedHostSeparateSplitSupportForEnvironment(
+  environmentId: string,
+  entry: RuntimeEnvironmentStatus | undefined
+): void {
+  const status = lastVerifiedRuntimeStatus(entry)
+  const supported =
+    !isRuntimeHostContactRevoked(entry) &&
+    Boolean(status?.capabilities?.includes(LAYOUT_EDITOR_LIFECYCLE_TARGETS_CAPABILITY))
+  setPairedLocalSplitLayoutHostSupported(environmentId, supported)
+}
+
+function syncPairedHostSeparateSplitSupport(
+  environments: readonly PublicKnownRuntimeEnvironment[],
+  statuses: RuntimeStatuses
+): void {
+  const activeIds = new Set<string>()
+  for (const environment of environments) {
+    activeIds.add(environment.id)
+    syncPairedHostSeparateSplitSupportForEnvironment(environment.id, statuses.get(environment.id))
+  }
+  for (const [environmentId, entry] of statuses) {
+    if (!activeIds.has(environmentId)) {
+      activeIds.add(environmentId)
+      syncPairedHostSeparateSplitSupportForEnvironment(environmentId, entry)
+    }
+  }
+  prunePairedLocalSplitLayoutHostSupport(activeIds)
 }
 
 /** This desktop's own device id on a paired server, when known. */
@@ -160,8 +197,29 @@ export function createServerLayoutApplyRoute(options: {
   >
   readonly redraw: () => void
   readonly capabilities: readonly string[]
+  readonly moveLocalTabToGroup?: (
+    tabId: string,
+    groupId: string,
+    index?: number,
+    activate?: boolean
+  ) => boolean
+  readonly createLocalSplitGroup?: (
+    groupId: string,
+    besideGroupId: string,
+    direction: GroupSide
+  ) => boolean
+  readonly closeLocalEmptyGroup?: (groupId: string) => boolean
 }): ServerLayoutApplyRoute {
-  const { environmentId, worktreeId, translator, redraw, capabilities } = options
+  const {
+    environmentId,
+    worktreeId,
+    translator,
+    redraw,
+    capabilities,
+    moveLocalTabToGroup,
+    createLocalSplitGroup,
+    closeLocalEmptyGroup
+  } = options
   return {
     environmentId,
     serverTabId: (desktopTabId) => translator.serverTabId(worktreeId, desktopTabId),
@@ -172,7 +230,13 @@ export function createServerLayoutApplyRoute(options: {
     guardsDrawnGroupRatios: capabilities.includes(LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY),
     movesPanesToTabs: capabilities.includes(LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY),
     movesTabsToWorkspaces: capabilities.includes(LAYOUT_MOVE_TAB_TO_WORKSPACE_CAPABILITY),
-    serverLayout: () => translator.serverLayout(worktreeId)
+    supportsExplicitEditorLifecycleTargets: capabilities.includes(
+      LAYOUT_EDITOR_LIFECYCLE_TARGETS_CAPABILITY
+    ),
+    serverLayout: () => translator.serverLayout(worktreeId),
+    ...(moveLocalTabToGroup ? { moveLocalTabToGroup } : {}),
+    ...(createLocalSplitGroup ? { createLocalSplitGroup } : {}),
+    ...(closeLocalEmptyGroup ? { closeLocalEmptyGroup } : {})
   }
 }
 
@@ -206,6 +270,7 @@ export function createServerStreamReconciler(
     lastVerifiedRuntimeStatus(statuses.get(environmentId))?.runtimeId ?? ''
   return {
     reconcile: (environments, statuses) => {
+      syncPairedHostSeparateSplitSupport(environments, statuses)
       const wanted = resolveWantedServerStreams(environments, statuses)
       const retiring = recoveringTexts.size ? new Set(recoveringTexts.keys()) : null
       const uncertain = new Set<string>()
@@ -265,6 +330,7 @@ export function createServerStreamReconciler(
       held.clear()
       open.clear()
       refusedRuntimeByEnv.clear()
+      prunePairedLocalSplitLayoutHostSupport(new Set())
     }
   }
 }

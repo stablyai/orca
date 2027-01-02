@@ -68,9 +68,12 @@ export function openEditorTab(
   const group =
     target.workspaces[key]?.groups.find((entry) => entry.id === command.groupId) ??
     target.workspaces[key]?.groups[0]
-  const existing = workspace?.tabs.find(
-    (tab) => sameFile(tab) && group?.tabOrder.includes(tab.id) === true
-  )
+  const existing =
+    command.reuseTabId === null
+      ? undefined
+      : command.reuseTabId !== undefined
+        ? workspace?.tabs.find((tab) => tab.id === command.reuseTabId && sameFile(tab))
+        : workspace?.tabs.find((tab) => sameFile(tab) && group?.tabOrder.includes(tab.id) === true)
   if (existing) {
     const pinned =
       existing.isPreview && !command.preview

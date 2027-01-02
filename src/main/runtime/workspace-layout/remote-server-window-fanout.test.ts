@@ -348,4 +348,80 @@ describe('RemoteServerWindowFanout (ipc#8 and ipc#10)', () => {
       rmSync(profileDir, { recursive: true, force: true })
     }
   })
+
+  it('tags removed changes with reason window-transfer on ownership transfer but omits reason on true server deletion', () => {
+    const cache = new RemoteServerLayoutCache(ENV)
+    cache.applyFrame({
+      type: 'snapshot',
+      epoch: 'e-transfer',
+      seq: 1,
+      workspaces: [
+        {
+          key: WS_A,
+          layout: {
+            worktreeId: WS_A,
+            groups: [{ id: 'g-1', tabIds: ['tab-1'] }],
+            tabs: [
+              {
+                id: 'tab-1',
+                kind: 'editor',
+                entityId: '/ws-a/f1.ts',
+                executionHostId: 'local',
+                createdAt: 1,
+                customTitle: null,
+                color: null
+              }
+            ],
+            editorFiles: [],
+            browserTabs: []
+          }
+        }
+      ]
+    })
+    let shareA: WorkspaceShare = { kind: 'all' }
+    let shareB: WorkspaceShare = { kind: 'none' }
+    const fanout = new RemoteServerWindowFanout(
+      cache,
+      (w) => (w === MAIN_WINDOW_KEY ? shareA : shareB),
+      () => {}
+    )
+    const framesA: WorkspaceLayoutStreamFrame[] = []
+    const framesB: WorkspaceLayoutStreamFrame[] = []
+    fanout.subscribe({
+      subscriptionId: 'sa',
+      windowKey: MAIN_WINDOW_KEY,
+      emit: (f) => framesA.push(f)
+    })
+    fanout.subscribe({ subscriptionId: 'sb', windowKey: 'ws-win-2', emit: (f) => framesB.push(f) })
+
+    // Transfer ownership from main (A) to secondary window (B) while workspace stays on server.
+    shareA = { kind: 'none' }
+    shareB = { kind: 'all' }
+    fanout.publishOwnerChange([workspaceIdentityOf(HOST_ID, WS_A)])
+
+    const transferFrame = framesA.at(-1)
+    expect(transferFrame?.type).toBe('records')
+    if (transferFrame?.type === 'records') {
+      expect(transferFrame.workspaces).toEqual([
+        { key: WS_A, change: 'removed', reason: 'window-transfer' }
+      ])
+    }
+
+    // Now the server genuinely deletes WS_A while window B owns it -> removed has NO transfer reason.
+    const removedResult = cache.applyFrame({
+      type: 'records',
+      epoch: 'e-transfer',
+      seq: 2,
+      workspaces: [{ key: WS_A, change: 'removed' }]
+    })
+    expect(removedResult.kind).toBe('records')
+    if (removedResult.kind !== 'resync') {
+      fanout.fanout(removedResult)
+    }
+    const serverDeleteFrame = framesB.at(-1)
+    expect(serverDeleteFrame?.type).toBe('records')
+    if (serverDeleteFrame?.type === 'records') {
+      expect(serverDeleteFrame.workspaces).toEqual([{ key: WS_A, change: 'removed' }])
+    }
+  })
 })

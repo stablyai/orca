@@ -1,5 +1,10 @@
 import { translate } from '../../../i18n/i18n'
 import { useAppStore } from '../../../store/index'
+import { canUseSharedPairedLocalSplitLayout } from '../../workspace-layout/server/paired-local-split-layout-controller'
+import {
+  isSeparatePairedSplitLayoutActiveForHost,
+  recordPairedLocalPendingTabPlacement
+} from '../../workspace-layout/server/paired-local-split-layout-pending'
 import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { hasMaterializedWebRuntimeBrowserPage } from './web-runtime-browser-materialization'
@@ -46,6 +51,64 @@ import {
   navigateCreatedWebRuntimeBrowserTab
 } from './web-runtime-browser-created-tab-goto'
 import * as pendingInitialOpen from '@/lib/browser/navigation/remote-browser-initial-open'
+
+function resolveSeparateBrowserCreatePlacement(
+  environmentId: string,
+  context: Parameters<typeof frameDrawnCreatePlace>[0],
+  targetGroup: Parameters<typeof frameDrawnCreatePlace>[1]
+): {
+  serverPlacement: { targetGroupId?: string; afterTabId?: string }
+  recordCreatedPage: (pageId: string) => void
+} {
+  const { args } = context
+  const separate =
+    isSeparatePairedSplitLayoutActiveForHost(
+      useAppStore.getState().settings,
+      environmentId,
+      args.worktreeId
+    ) && canUseSharedPairedLocalSplitLayout(environmentId, args.worktreeId)
+  if (!separate) {
+    return {
+      serverPlacement: {
+        ...(args.targetGroupId ? { targetGroupId: args.targetGroupId } : {}),
+        ...frameDrawnCreatePlace(context, targetGroup)
+      },
+      recordCreatedPage: () => {}
+    }
+  }
+  const localGroupId =
+    (context.staged
+      ? resolveStagedWebRuntimeBrowserTabGroupId(context.staged, args.worktreeId)
+      : undefined) ?? resolveWebRuntimeBrowserClientTargetGroupId(args)
+  const pendingPlacement =
+    localGroupId || args.clientAfterTabId
+      ? {
+          ...(localGroupId ? { groupId: localGroupId } : {}),
+          ...(args.clientAfterTabId ? { afterTabId: args.clientAfterTabId } : {})
+        }
+      : null
+  if (pendingPlacement && context.hostSupportsKnownPageId) {
+    recordPairedLocalPendingTabPlacement(
+      environmentId,
+      args.worktreeId,
+      context.provisionalPageId,
+      pendingPlacement
+    )
+  }
+  return {
+    serverPlacement: {},
+    recordCreatedPage: (pageId) => {
+      if (pendingPlacement) {
+        recordPairedLocalPendingTabPlacement(
+          environmentId,
+          args.worktreeId,
+          pageId,
+          pendingPlacement
+        )
+      }
+    }
+  }
+}
 
 export async function createWebRuntimeSessionBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs
@@ -113,6 +176,11 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     context.createAttempted = true
     const navigateAfterCreate =
       args.waitForRegistration === true && args.url && args.url !== 'about:blank'
+    const browserPlacement = resolveSeparateBrowserCreatePlacement(
+      environmentId,
+      context,
+      targetGroup
+    )
     const created = readBrowserTabCreateResult(
       await context.callEnvironment({
         method: 'browser.tabCreate',
@@ -128,8 +196,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
           // today's behavior, which is also what keeps their targetGroupId placement working.
           navigation: 'caller',
           // Why: place the new browser in the clicked split group so the host snapshot is authoritative for it (no left-snap).
-          ...(args.targetGroupId ? { targetGroupId: args.targetGroupId } : {}),
-          ...frameDrawnCreatePlace(context, targetGroup),
+          ...browserPlacement.serverPlacement,
           // Why: web clients need the local tab now; waiting for host webview registration makes the workspace appear to close.
           waitForRegistration: args.waitForRegistration ?? false
         },
@@ -137,6 +204,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       })
     )
     context.createdPageId = created.browserPageId
+    browserPlacement.recordCreatedPage(created.browserPageId)
     assertCurrentNavigationRequest(args)
     if (navigateAfterCreate && !args.initialNavigationSignal) {
       void navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)

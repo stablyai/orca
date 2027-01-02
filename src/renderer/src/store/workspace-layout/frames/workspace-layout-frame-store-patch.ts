@@ -172,7 +172,11 @@ export function buildLayoutFrameStorePatch(
     field: K,
     fallback: HeldTabSelection[K]
   ) => (heldSelections.has(key) ? heldSelections.get(key)![field] : fallback)
-  keyed('layoutByWorktree', (key) => built.layoutByWorktree[key])
+  keyed('layoutByWorktree', (key) =>
+    sameJson(state.layoutByWorktree[key], built.layoutByWorktree[key])
+      ? state.layoutByWorktree[key]
+      : built.layoutByWorktree[key]
+  )
   keyed('activeGroupIdByWorktree', (key) => frameFocusedGroupId(state, built, key))
   keyed('activeTabIdByWorktree', (key) => heldOr(key, 'terminal', built.activeTabIdByWorktree[key]))
   const pendingEntities = withoutSupersededOpens(state, built, keys, pendingEditorEntityIds())

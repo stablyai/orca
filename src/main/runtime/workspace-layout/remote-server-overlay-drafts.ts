@@ -174,7 +174,12 @@ export function projectRemoteOwnerChange(
   readOverlay?: () => PureClientDesktopOverlay | null
 ): WorkspaceLayoutRecordChange[] {
   if (share.kind === 'none' || !layout) {
-    return shareFrames.drop(key) ? [{ key, change: 'removed' }] : []
+    if (!shareFrames.drop(key)) {
+      return []
+    }
+    return layout
+      ? [{ key, change: 'removed', reason: 'window-transfer' }]
+      : [{ key, change: 'removed' }]
   }
   const change = upgradesOverlayBrowserRecordChange(
     shareFrames,

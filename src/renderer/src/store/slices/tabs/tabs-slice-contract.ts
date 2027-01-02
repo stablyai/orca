@@ -176,12 +176,21 @@ export type TabsSlice = {
     options?: { freshId?: boolean }
   ) => string
   focusGroup: (worktreeId: string, groupId: string) => void
-  closeEmptyGroup: (worktreeId: string, groupId: string) => boolean
+  closeEmptyGroup: (
+    worktreeId: string,
+    groupId: string,
+    opts?: { layoutOwnerHandled?: boolean }
+  ) => boolean
   createEmptySplitGroup: (
     worktreeId: string,
     sourceGroupId: string,
     direction: TabSplitDirection,
-    opts?: { activate?: boolean; landing?: boolean }
+    opts?: {
+      activate?: boolean
+      landing?: boolean
+      groupId?: string
+      layoutOwnerHandled?: boolean
+    }
   ) => string | null
   moveUnifiedTabToGroup: (
     tabId: string,

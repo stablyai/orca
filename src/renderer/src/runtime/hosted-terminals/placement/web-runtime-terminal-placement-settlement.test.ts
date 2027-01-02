@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { RuntimeMobileSessionTerminalClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
@@ -15,6 +16,15 @@ import {
 import { takeMatchingHeldDragEnds } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { holdTabDropThroughLayoutOwner } from '@/runtime/workspace-layout/commands/tab-drag-layout-owner-hold'
 import { dropTabThroughLayoutOwner } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
+import {
+  capturePairedLocalSplitLayoutFromState,
+  movePairedLocalFrameTabToGroup,
+  pairedLocalSplitLayoutStore,
+  projectPairedServerLayoutWithLocalSplits,
+  resetPairedLocalSplitLayoutStateForTests
+} from '@/runtime/workspace-layout/server/paired-local-split-layout-controller'
+import { setPairedLocalSplitLayoutHostSupported } from '@/runtime/workspace-layout/server/paired-local-split-layout-pending'
+import { provideServerLayoutApplyRoutes } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
@@ -80,6 +90,7 @@ beforeEach(() => {
 afterEach(() => {
   _resetLayoutFramePositionForTests()
   resetWebSessionTabsSyncTestState()
+  resetPairedLocalSplitLayoutStateForTests()
   clearWebSessionTerminalPlacementsForWorktree(ENV, WT)
   setFrameDrawnServerWorkspaces(ENV, new Set())
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -481,4 +492,221 @@ it('preserves a committed move when an overlapping move is refused busy', async 
   claimReply.resolve(ok({ ok: true, windowKey: 'win-3' }))
   await Promise.all([claimPromise, settlePromise])
   expect(tabGroupOf(tNew)).toBe('G2')
+})
+
+it('relocates an already-drawn separate-layout terminal to targetGroupId without stealing focus', async () => {
+  const t0 = webTerminalMirroredTabId('t0')
+  const t1 = webTerminalMirroredTabId('t1')
+  const tNew = webTerminalMirroredTabId('t-new')
+  const tLate = webTerminalMirroredTabId('t-late')
+  const splitLayout = split(leaf('G0'), leaf('G1'))
+  const wt = makeWorktree({ id: WT, repoId: 'repo', path: '/worktree', hostId: HOST_ID })
+
+  useAppStore.setState({
+    worktreesByRepo: { repo: [wt] },
+    activeWorktreeId: WT,
+    settings: { ...getDefaultSettings('/home/dev'), keepPairedSplitLayoutSeparate: true }
+  })
+  setPairedLocalSplitLayoutHostSupported(ENV, true)
+  apply(
+    makeSnapshot([surface('t0', true), surface('t1')], {
+      activeGroupId: 'G0',
+      tabGroups: [group('G0', 't0'), group('G1', 't1')],
+      tabGroupLayout: splitLayout
+    })
+  )
+  capturePairedLocalSplitLayoutFromState(ENV, WT, useAppStore.getState())
+  setFrameDrawnServerWorkspaces(ENV, new Set([WT]))
+  const stopRoutes = provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+    worktreeId === WT
+      ? {
+          environmentId: ENV,
+          serverTabId: (id) => id,
+          desktopTabId: (id) => id,
+          redraw: () => {},
+          supportsExplicitEditorLifecycleTargets: true,
+          moveLocalTabToGroup: (tabId, groupId, index, activate) =>
+            movePairedLocalFrameTabToGroup(
+              useAppStore.getState(),
+              worktreeId,
+              tabId,
+              groupId,
+              index,
+              activate
+            )
+        }
+      : null
+  )
+
+  const projectFrame = (tabIds: string[]) =>
+    projectPairedServerLayoutWithLocalSplits(
+      ENV,
+      WT,
+      useAppStore.getState(),
+      {
+        worktreeId: WT,
+        groups: [{ id: 'r1', tabIds }],
+        groupLayout: leaf('r1'),
+        tabs: tabIds.map((id, idx) => ({
+          id,
+          kind: 'terminal' as const,
+          entityId: id,
+          executionHostId: HOST_ID,
+          createdAt: 100 + idx,
+          customTitle: null,
+          color: null
+        })),
+        editorFiles: [],
+        browserTabs: []
+      },
+      {
+        activeRepoId: null,
+        activeWorktreeId: WT,
+        activeTabId: t0,
+        activeTabIdByWorktree: {},
+        activeGroupIdByWorktree: {},
+        activeFileIdByWorktree: {},
+        activeBrowserTabIdByWorktree: {},
+        activeTabTypeByWorktree: {},
+        markdownFrontmatterVisible: {},
+        groups: {},
+        lastFocusedAt: {},
+        panes: {},
+        editorDrafts: {}
+      }
+    )
+
+  const drawFrameInStore = (snapshot: RuntimeMobileSessionTabsResult): void => {
+    // applyWebSessionTabsSnapshot skips frame-drawn workspaces; mirror a frame flush into useAppStore.
+    setFrameDrawnServerWorkspaces(ENV, new Set())
+    apply(snapshot)
+    setFrameDrawnServerWorkspaces(ENV, new Set([WT]))
+  }
+
+  try {
+    // Raced ordering: server frame draws t-new into active G0 BEFORE createTerminal RPC resolves.
+    Object.assign(window, {
+      api: {
+        ...window.api,
+        runtimeEnvironments: {
+          call: async ({ method }: RpcCall) => {
+            if (method === 'session.tabs.createTerminal') {
+              const projected = projectFrame([t0, t1, tNew])
+              expect(projected.layout.groups).toEqual([
+                { id: 'G0', tabIds: [t0, tNew] },
+                { id: 'G1', tabIds: [t1] }
+              ])
+              drawFrameInStore(
+                makeSnapshot([surface('t0', true), surface('t1'), surface('t-new')], {
+                  snapshotVersion: 2,
+                  activeGroupId: 'G0',
+                  tabGroups: [group('G0', 't0', 't-new'), group('G1', 't1')],
+                  tabGroupLayout: splitLayout
+                })
+              )
+              return ok({ tab: { id: 't-new', leafId: LEAF_ID } })
+            }
+            if (method === 'session.tabs.list') {
+              return ok(
+                makeSnapshot([surface('t0', true), surface('t1'), surface('t-new')], {
+                  snapshotVersion: 3,
+                  activeGroupId: 'G0',
+                  tabGroups: [group('G0', 't0', 't-new'), group('G1', 't1')],
+                  tabGroupLayout: splitLayout
+                })
+              )
+            }
+            return ok({ ok: true })
+          }
+        }
+      }
+    })
+
+    const raced = await createWebRuntimeSessionTerminalResult({
+      environmentId: ENV,
+      worktreeId: WT,
+      targetGroupId: 'G1',
+      activate: false,
+      selectWorktree: false
+    })
+    expect(raced.outcome.status).toBe('created')
+    expect(tabGroupOf(tNew)).toBe('G1')
+    expect(useAppStore.getState().activeGroupIdByWorktree[WT]).toBe('G0')
+    expect(
+      useAppStore.getState().groupsByWorktree[WT]?.find((g) => g.id === 'G1')?.activeTabId
+    ).toBe(t1)
+    expect(
+      pairedLocalSplitLayoutStore.get(HOST_ID, WT)?.groups.map((g) => ({
+        id: g.id,
+        tabIds: g.tabIds
+      }))
+    ).toEqual([
+      { id: 'G0', tabIds: [t0] },
+      { id: 'G1', tabIds: [t1, tNew] }
+    ])
+    expect(pairedLocalSplitLayoutStore.get(HOST_ID, WT)?.activeGroupId).toBe('G0')
+
+    // Subsequent remote frame preserves t-new in G1.
+    const nextFrame = projectFrame([t0, t1, tNew])
+    expect(nextFrame.layout.groups).toEqual([
+      { id: 'G0', tabIds: [t0] },
+      { id: 'G1', tabIds: [t1, tNew] }
+    ])
+
+    // Non-raced ordering: createTerminal resolves BEFORE frame arrives -> frame places t-late in G1.
+    Object.assign(window, {
+      api: {
+        ...window.api,
+        runtimeEnvironments: {
+          call: async ({ method }: RpcCall) => {
+            if (method === 'session.tabs.createTerminal') {
+              return ok({ tab: { id: 't-late', leafId: LEAF_ID } })
+            }
+            if (method === 'session.tabs.list') {
+              const projected = projectFrame([t0, t1, tNew, tLate])
+              expect(projected.layout.groups).toEqual([
+                { id: 'G0', tabIds: [t0] },
+                { id: 'G1', tabIds: [t1, tNew, tLate] }
+              ])
+              drawFrameInStore(
+                makeSnapshot(
+                  [surface('t0', true), surface('t1'), surface('t-new'), surface('t-late')],
+                  {
+                    snapshotVersion: 4,
+                    activeGroupId: 'G0',
+                    tabGroups: [group('G0', 't0'), group('G1', 't1', 't-new', 't-late')],
+                    tabGroupLayout: splitLayout
+                  }
+                )
+              )
+              return ok(
+                makeSnapshot(
+                  [surface('t0', true), surface('t1'), surface('t-new'), surface('t-late')],
+                  {
+                    snapshotVersion: 4,
+                    activeGroupId: 'G0',
+                    tabGroups: [group('G0', 't0'), group('G1', 't1', 't-new', 't-late')],
+                    tabGroupLayout: splitLayout
+                  }
+                )
+              )
+            }
+            return ok({ ok: true })
+          }
+        }
+      }
+    })
+    const nonRaced = await createWebRuntimeSessionTerminalResult({
+      environmentId: ENV,
+      worktreeId: WT,
+      targetGroupId: 'G1',
+      activate: false,
+      selectWorktree: false
+    })
+    expect(nonRaced.outcome.status).toBe('created')
+    expect(tabGroupOf(tLate)).toBe('G1')
+    expect(useAppStore.getState().activeGroupIdByWorktree[WT]).toBe('G0')
+  } finally {
+    stopRoutes()
+  }
 })

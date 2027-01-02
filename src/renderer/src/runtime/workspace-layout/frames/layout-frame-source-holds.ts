@@ -22,6 +22,8 @@ import { hostedTabsHiddenBy } from './other-desktop-browser-tabs'
 import type { DrawnFilesElsewhere } from './drawn-files-elsewhere'
 import { isFileGivenAway } from '@/runtime/window-ownership/files-given-away'
 import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import { projectPairedServerLayoutWithLocalSplits } from '../server/paired-local-split-layout-controller'
+import { isSeparatePairedSplitLayoutActiveForHost } from '../server/paired-local-split-layout-pending'
 import type { LayoutFrameSource } from './layout-frame-stream'
 import type { LayoutFrameBuildHolds } from './workspace-layout-frame-builds'
 
@@ -63,14 +65,25 @@ export function layoutFrameSourceHolds(
   rowFieldsTaken: Map<string, Partial<TerminalTab>>,
   drawnElsewhere?: DrawnFilesElsewhere
 ): LayoutFrameBuildHolds & { hostIdOf: (key: string) => ExecutionHostId | null } {
-  const isRemote = Boolean(environmentIdOf(source))
+  const environmentId = environmentIdOf(source)
+  const isRemote = Boolean(environmentId)
   const hostIdOf = (key: string) => frameHostId(source, state, key)
+  const separateSplits =
+    environmentId !== undefined &&
+    isSeparatePairedSplitLayoutActiveForHost(state.settings, environmentId)
+  const held = eitherHeld(WINDOW_HELD, source.heldTabs)
   return {
     keepsTerminalLayout: isTabPaneTreeHeld,
-    held: eitherHeld(WINDOW_HELD, source.heldTabs),
+    held,
     hidesHosted: isRemote ? 'desktopOnly' : hostedTabsHiddenBy(source.target),
     bindsRows: isRemote,
     draftsOnArrivalOnly: isRemote,
+    ...(separateSplits
+      ? {
+          projectRemoteLayout: (key, layout, view) =>
+            projectPairedServerLayoutWithLocalSplits(environmentId, key, state, layout, view, held)
+        }
+      : {}),
     arrivingFiles: source.arrivingFiles,
     isShownInAnotherWindow: (key, isFileElsewhere) =>
       isShownInAnotherWindow(key, hostIdOf(key), isFileElsewhere),
