@@ -312,5 +312,13 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     signIn: 'browser',
     category: 'sales',
     composio: ['intercom']
+  },
+  {
+    id: 'altworthy',
+    name: 'Altworthy',
+    line: 'Find software alternatives and compare products',
+    url: 'https://altworthy.com/mcp',
+    signIn: 'none',
+    category: 'docs'
   }
 ]
