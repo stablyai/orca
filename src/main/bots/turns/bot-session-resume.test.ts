@@ -1,6 +1,30 @@
-import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
+import { writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
+import { z } from 'zod'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
+import { acpLaunchInstructions } from '../../acp/launch/acp-instructions'
+import { acpInstructionsLaunchFields } from '../../acp/launch/acp-visuals-instructions'
+import { FakeAcpChild } from '../../acp/process/testing/acp-scripted-connection.test-fixture'
+import { AcpScriptedAgent } from '../../acp/process/testing/acp-scripted-agent.test-support'
+import { acpStructuredAgentDefinition } from '../../acp/session/acp-structured-agent-definitions'
+import { AcpStructuredSessionAdapter } from '../../acp/session/acp-structured-session-adapter'
+import { resolveAcpLaunchResume } from '../../acp/session/start/acp-session-reopen-failure'
+import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
+import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
+import { agentSessionInstructionsContext } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
+import { localBotHomeFilesystem } from '../workspaces/bot-home'
+import {
+  HOST_TEST_LOCATION,
+  HOST_TEST_SESSION as SESSION
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  type QueuedMessageTestRig
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
 import { botContextNoteOf } from '#shared/bots/turns/bot-context-note'
@@ -284,3 +308,199 @@ it('tells a compacted Codex bot its opening rules are current only when they are
   expect(await rules()).toEqual(expect.stringContaining('Your name is Nova.'))
   expect(await compacted()).toEqual(current)
 })
+
+it.each(['resume', 'replace', 'supersede', 'replacement without prompt'] as const)(
+  'sends edited Grok bot files once across a session %s',
+  async (mode) => {
+    let rig: QueuedMessageTestRig | undefined
+    const spec = acpLaunchSpecFor('grok')!
+    const definition = acpStructuredAgentDefinition(spec)
+    const location = {
+      ...HOST_TEST_LOCATION,
+      workspaceId: folderWorkspaceKey('home'),
+      workspaceKind: 'folder' as const
+    }
+    const turnContext = createBotTurnContext(localBotHomeFilesystem)
+    const bot = {
+      id: 'b1',
+      name: 'Pip',
+      agent: 'grok',
+      folderWorkspaceId: 'home',
+      choices: BOT_WORK_CHOICE_DEFAULTS
+    }
+    const agents: AcpScriptedAgent[] = []
+    let home = ''
+    const launch = async () => {
+      const record = rig?.store.getRecord(SESSION)
+      const providerHandleChain = record?.providerHandleChain ?? []
+      const text = await botSessionInstructions(
+        turnContext,
+        [bot],
+        {
+          ...(record ?? { sessionId: SESSION, provider: 'grok', location, providerHandleChain }),
+          instructionsEachStart: definition.instructionsEachStart
+        },
+        home
+      )
+      const instructions = await acpLaunchInstructions(spec, home, {
+        sessionId: SESSION,
+        text,
+        cwd: home,
+        env: {}
+      })
+      return {
+        spec,
+        command: spec.command,
+        prefixArgs: [],
+        args: [],
+        cwd: home,
+        env: {},
+        envToDelete: [],
+        fullAccess: false,
+        ...acpInstructionsLaunchFields(
+          mode === 'replacement without prompt' && providerHandleChain.length > 0
+            ? null
+            : instructions
+        ),
+        resume: await resolveAcpLaunchResume({
+          agent: 'grok',
+          sessionId: SESSION,
+          dialect: spec.dialect,
+          providerHandleChain,
+          savedSession: {
+            hasProviderTurn: (id, nativeId) => rig!.journal(id).reads.hasProviderTurn(nativeId)
+          }
+        })
+      }
+    }
+    const adapter = new AcpStructuredSessionAdapter({
+      spec,
+      resolveLaunch: launch,
+      readLaunch: launch,
+      dataDirectory: tmpdir(),
+      readProcessStartTime: async () => 1,
+      connect: (input, options) => {
+        const agent = new AcpScriptedAgent()
+        agents.push(agent)
+        agent.on('initialize', (frame) =>
+          agent.reply(frame, { protocolVersion: 1, agentCapabilities: { loadSession: true } })
+        )
+        for (const method of ['_x.ai/task/kill', '_x.ai/subagent/cancel']) {
+          agent.on(method, (frame) => agent.fail(frame, -32601, 'unsupported'))
+        }
+        agent.on('session/load', (frame) =>
+          mode === 'resume'
+            ? agent.reply(frame, {})
+            : agent.fail(frame, -32002, 'Session not found')
+        )
+        agent.on('session/new', (frame) =>
+          agent.reply(frame, { sessionId: `grok-${agents.length}` })
+        )
+        agent.on('session/prompt', (frame) => agent.reply(frame, { stopReason: 'end_turn' }))
+        return new FakeAcpChild(input, options, agent)
+      },
+      onEvent: (event) => rig?.host.handleAdapterEvent(event),
+      onDispatchSettledLate: (settlement) => rig?.host.mutations.settleLateDispatch(settlement)
+    })
+    const registry = new StructuredAgentRegistry([{ definition, adapter }])
+    const router = new StructuredAgentSessionAdapterRouter(registry, () => adapter.closeAll())
+    const write = (soul: string, memory: string) => {
+      writeFileSync(join(home, 'SOUL.md'), soul)
+      writeFileSync(join(home, 'MEMORY.md'), memory)
+    }
+    try {
+      rig = await createQueuedMessageTestRig({
+        location,
+        attach: {
+          provider: 'grok',
+          agent: 'grok',
+          providerHandle: undefined,
+          accountHome: { variable: 'GROK_HOME', path: join(tmpdir(), 'agent-account') }
+        },
+        hostDeps: { agents: registry, adapter: router, turnContext },
+        beforeAttach: (_host, root) => {
+          home = root
+          write('Be brief.', '- 2026-11-01 initial note')
+        }
+      })
+      const chat = rig
+      const send = async (words: string) => {
+        const fence = chat.store.getRecord(SESSION)!.lease.runtimeFence
+        const sent = chat.send(words, undefined, { fence })
+        expect(await sent.result).toMatchObject({ ok: true })
+        await eventually(async () => {
+          expect(await chat.submission(sent.id)).toMatchObject({ dispatchState: 'accepted' })
+          expect(chat.host.collaboratorsForTests().runtimeState.hasDeliveryWork(SESSION)).toBe(
+            false
+          )
+        })
+        const frame = agents.at(-1)!.frames.findLast((f) => f.method === 'session/prompt')
+        const { prompt } = z
+          .object({ prompt: z.array(z.object({ text: z.string() })) })
+          .parse(frame?.params)
+        const text = prompt.map((part) => part.text).join('\n')
+        expect(text).toContain(words)
+        return text
+      }
+      if (mode !== 'supersede') {
+        await send('First turn')
+      }
+      // An unsaved session has no first turn to wait for the handle to commit.
+      await eventually(() =>
+        expect(chat.store.getRecord(SESSION)!.providerHandleChain).toHaveLength(1)
+      )
+      await rig.host.close(SESSION, 'evict')
+      const memory = '- 2026-11-02 ship on Fridays'
+      write('Include the deploy SHA.', memory)
+      const next = await send('Back again')
+      const head = rig.store.getRecord(SESSION)!.providerHandleChain.at(-1)!
+      const frames = agents.at(-1)!.frames
+      expect(frames.find((f) => f.method === 'session/load')?.params).toMatchObject({
+        sessionId: 'grok-1'
+      })
+      if (mode === 'resume') {
+        expect(head.origin).toBe('resumed')
+        expect(next).toContain('deploy SHA')
+        expect(next).toContain('ship on Fridays')
+        return
+      }
+      expect(head).toMatchObject(
+        mode !== 'supersede'
+          ? { origin: 'created', replaces: { reason: 'restore-failed' } }
+          : { origin: 'created', supersedesKey: expect.any(String) }
+      )
+      const opened = frames.find((f) => f.method === 'session/new')
+      if (mode === 'replacement without prompt') {
+        expect(opened?.params).not.toHaveProperty('_meta.rules')
+        expect(next).toContain('deploy SHA')
+        expect(next).toContain('ship on Fridays')
+        return
+      }
+      const { _meta } = z.object({ _meta: z.object({ rules: z.string() }) }).parse(opened?.params)
+      expect(_meta.rules).toContain('deploy SHA')
+      expect(_meta.rules).toContain('ship on Fridays')
+      expect(next).toBe('Back again')
+      if (mode === 'supersede') {
+        turnContext.compacted?.(
+          SESSION,
+          undefined,
+          agentSessionInstructionsContext(rig.store.getRecord(SESSION)!)
+        )
+        const compacted = await send('After compaction')
+        expect(compacted).toContain('deploy SHA')
+        expect(compacted).toContain('ship on Fridays')
+        return
+      }
+      write('New instructions', `${memory}\n- 2026-11-03 also check staging`)
+      const edited = await send('After editing')
+      expect(edited).toContain('New instructions')
+      expect(edited).toContain('also check staging')
+      expect(edited).not.toContain('ship on Fridays')
+    } finally {
+      await rig?.host.close(SESSION, 'evict')
+      await router.closeAll()
+      await rig?.dispose()
+      agents.forEach((agent) => agent.close())
+    }
+  }
+)

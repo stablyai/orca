@@ -131,15 +131,22 @@ export async function recordStartedHandle(
       launched: context.deps.turnContext?.launchedInstructions?.(event.sessionId) ?? null
     })
     const source = event.promptAfterCompaction
+    const created = link.origin === 'created'
+    const replacement =
+      created &&
+      event.openingPromptSent === true &&
+      (link.replaces !== undefined || link.supersedesKey !== undefined)
     context.deps.turnContext?.openedInstructions?.(
       event.sessionId,
-      source && (link.origin === 'created' || link.origin === 'resumed')
+      source && (created || link.origin === 'resumed')
         ? {
             context: agentSessionInstructionsContext(committed),
             source,
-            created: link.origin === 'created'
+            created
           }
-        : null
+        : replacement
+          ? 'replacement'
+          : null
     )
     // Inherit only a committed new context; a resumed CLI keeps its own later title.
     if (event.newConversation ?? (link.origin === 'created' || link.origin === 'forked')) {
