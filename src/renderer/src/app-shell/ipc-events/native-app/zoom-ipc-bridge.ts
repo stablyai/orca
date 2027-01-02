@@ -7,6 +7,7 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { getKeybindingContext } from '@/lib/app-commands/app-command-input'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { pluginCommandMatchesChord } from '#shared/plugins/contributions/plugin-command-chord-match'
+import { isWorkspaceScopedPluginContext } from '#shared/plugins/contributions/plugin-command-contribution'
 import {
   collectActivePluginCommands,
   usePluginPanelsStore
@@ -145,7 +146,7 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
       ) {
         return
       }
-      const { keybindings, settings } = useAppStore.getState()
+      const { activeWorktreeId, keybindings, settings } = useAppStore.getState()
       const context = getKeybindingContext(event.target)
       const terminalShortcutPolicy = normalizeTerminalShortcutPolicy(
         settings?.terminalShortcutPolicy
@@ -159,8 +160,10 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
         // Leave the original chord with the plugin router, as in the main window.
         const commands = collectActivePluginCommands(usePluginPanelsStore.getState().plugins)
         if (
-          commands.some((command) =>
-            pluginCommandMatchesChord(command, event, shortcutPlatform, keybindings, options)
+          commands.some(
+            (command) =>
+              (Boolean(activeWorktreeId) || !isWorkspaceScopedPluginContext(command.context)) &&
+              pluginCommandMatchesChord(command, event, shortcutPlatform, keybindings, options)
           )
         ) {
           return

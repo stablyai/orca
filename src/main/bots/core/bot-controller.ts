@@ -273,7 +273,7 @@ export class BotController {
 
   /** Bots that go to another computer. */
   readonly departures = botDepartures(
-    () => this.deps,
+    () => ({ ...this.deps, shareRoles: this.shareRoles }),
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
   )
 

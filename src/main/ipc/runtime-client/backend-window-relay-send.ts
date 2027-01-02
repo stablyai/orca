@@ -3,6 +3,7 @@ import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-ru
 import { lookupWindowRelayChannel } from '#shared/backend/backend-window-relay-channels'
 import { windowOfSender } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
+import { noteMoveMessage } from './backend-wsl-move-windows'
 
 /** The reason a relay message could not reach its window; null once it was sent. */
 export function refusedWindowRelaySend(
@@ -28,5 +29,6 @@ export function refusedWindowRelaySend(
   if (!sendToSenderWindow(target, parsed.channel, ...parsed.args)) {
     return 'send-failed'
   }
+  noteMoveMessage(target, parsed.channel, parsed.args[0])
   return null
 }

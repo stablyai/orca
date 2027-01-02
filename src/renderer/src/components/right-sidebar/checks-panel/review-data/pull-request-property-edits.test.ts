@@ -115,6 +115,18 @@ describe('PullRequestPropertyEdits', () => {
     expect(scoped.writes).toHaveLength(2)
   })
 
+  it('retries a refused removal after another label of its scope was added', async () => {
+    const { edits, writes, retries, shown } = editsWith(gitLabLabelRules, 'priority::low')
+    edits.toggle(label('priority::low'))
+    edits.toggle(label('priority::high'))
+    await writes[0].refuse()
+    await writes[1].land()
+    retries[0]?.()
+    expect(writes[2]?.changes).toEqual({ add: [], remove: ['priority::low'] })
+    await writes[2].land()
+    expect(shown()).toEqual(['priority::high'])
+  })
+
   it('keeps one writer when the row leaves and returns during a save', async () => {
     const { edits, leave, openRow, writes, saves, shown } = editsFor('bug')
     edits.toggle(label('enhancement'))

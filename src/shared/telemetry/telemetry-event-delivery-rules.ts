@@ -49,7 +49,8 @@ export const eventDeliveryRules: Readonly<Partial<Record<EventName, EventDeliver
   promo_card_action: { mode: 'single', maxPerDay: 4 },
   slow_process_start: { mode: 'single', maxPerDay: 4 },
   appimage_copy_missing: { mode: 'single', maxPerDay: 1 },
-  model_catalog_relist: { mode: 'single', maxPerDay: 20 }
+  model_catalog_relist: { mode: 'single', maxPerDay: 20 },
+  profile_save_stuck: { mode: 'single', maxPerDay: 2 }
 }
 
 export function getEventDeliveryRule(

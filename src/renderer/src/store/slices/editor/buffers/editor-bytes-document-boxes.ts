@@ -1,4 +1,5 @@
-import type { CustomEditorBinaryDocument } from '../../plugin-editors/plugin-custom-editor-host-types'
+/** A binary editor's document; a new object means new bytes to send. */
+export type CustomEditorBinaryDocument = { bytes: Uint8Array<ArrayBuffer>; fileType: string }
 
 /**
  * A binary custom editor's bytes last read or saved, and the unsaved edit. Kept apart from the
@@ -16,6 +17,16 @@ export type BytesDocumentBox = { current: BytesDocument; edits: number }
 
 /** Per tab id. Its own module so the store's rename can move entries without importing the store. */
 export const bytesDocumentBoxes = new Map<string, BytesDocumentBox>()
+
+/** Per tab id: the mounted view holding edits it has not yet serialized into the draft. */
+export const bytesEditingViews = new Map<string, symbol>()
+
+/** Whether any of `viewIds` holds an unsaved bytes draft or unserialized view edits. */
+export function hasEditorBytesDraftInViews(viewIds: readonly string[]): boolean {
+  return viewIds.some((id) =>
+    Boolean(bytesDocumentBoxes.get(id)?.current.draft || bytesEditingViews.get(id))
+  )
+}
 
 /** A rename gives tabs new ids; their bytes, unsaved edits included, move with them. */
 export function rekeyEditorBytesDocuments(

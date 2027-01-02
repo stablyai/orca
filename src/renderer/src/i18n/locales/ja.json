@@ -2508,7 +2508,19 @@
         "targetHost": "ホスト上のバインディング",
         "checkShort": "確認",
         "emptyState": "シークレットはまだありません",
-        "hostUnsupported": "{{host}} でシークレットを管理するには、そのホストの Orca を更新してください。"
+        "hostUnsupported": "{{host}} でシークレットを管理するには、そのホストの Orca を更新してください。",
+        "saveAgain": "応答がありませんでした。念のため、シークレットをもう一度保存してください。",
+        "clearAgain": "応答がありませんでした。念のため、値をもう一度クリアしてください。",
+        "reconnectToRetry": "コンピューターを再接続してから、もう一度お試しください。",
+        "saveFailedHere": "このデバイスに {{name}} を保存できませんでした。",
+        "saveFailedOnHost": "{{host}} に {{name}} を保存できませんでした。",
+        "clearFailedHere": "このデバイスの {{name}} をクリアできませんでした。",
+        "clearFailedOnHost": "{{host}} の {{name}} をクリアできませんでした。",
+        "saveUnsureHere": "{{name}} はこのデバイスに保存されていない可能性があります。",
+        "saveUnsureOnHost": "{{name}} は {{host}} に保存されていない可能性があります。",
+        "clearUnsureHere": "{{name}} はこのデバイスにまだ保存されている可能性があります。",
+        "clearUnsureOnHost": "{{name}} は {{host}} にまだ保存されている可能性があります。",
+        "updateToRetry": "そのコンピューターの Orca を更新してから、もう一度お試しください。"
       },
       "hub": {
         "general": "一般",
@@ -33740,7 +33752,6 @@
     },
     "row": {
       "deleteTitle": "{{name}} を削除しますか？",
-      "deleteDescription": "フォルダーはソウルとメモリーとともに {{path}} に残ります。",
       "deleteConfirm": "ボットを削除",
       "rename": "名前を変更",
       "resume": "ボットを再開",
@@ -33765,8 +33776,7 @@
       "waitingForUntil": "{{label}} を待機中 · {{time}} まで",
       "connecting": "接続中…",
       "share": "共有…",
-      "permissionNeeded": "承認が必要",
-      "deleteDescriptionNoPath": "ソウルとメモリーを含むフォルダーは {{host}} に残ります。"
+      "permissionNeeded": "承認が必要"
     },
     "items": {
       "view": {
@@ -36814,7 +36824,8 @@
       "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
       "changed": "変更があったため、{{name}} はまだ削除されていません。",
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
-      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。"
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
+      "botOnly": "{{name}} が完全に削除されます。チャットとファイルは残ります。"
     },
     "move": {
       "cancel": "移動をキャンセル",
@@ -36847,6 +36858,7 @@
         "account": "{{name}} を移動できませんでした: {{from}} と {{to}} は異なる Orca アカウントにサインインしています。",
         "signedOut": "{{name}} を移動できませんでした: {{computer}} は Orca にサインインしていません。そのコンピュータでサインインしてから、もう一度お試しください。",
         "absent": "{{name}} を移動できませんでした: {{file}} が見つかりません。",
+        "unreadable": "{{name}} を移動できませんでした。Orca がファイル {{file}} を読み取れません。",
         "size": "{{name}} を移動できませんでした: フォルダーが 200 MB を超えています。",
         "update": "{{name}} を移動できませんでした: 先に {{computer}} の Orca を更新してください。",
         "offline": "{{name}} を移動できませんでした: {{computer}} から応答がありませんでした。",
@@ -38381,6 +38393,16 @@
     "iconUpload": "画像をアップロード…",
     "iconCustom": "自分の画像",
     "iconFailed": "その画像は使用できませんでした。10 MB 以下の PNG、JPEG、WebP、SVG、ICO ファイルをお試しください。",
+    "unpinFromRail": "アプリレールからピン留めを外す",
+    "pinToRail": "アプリレールにピン留め",
+    "pinHost": "{{host}} をアプリレールにピン留め",
+    "pinHostDescription": "どのワークスペースからでも開けます",
+    "searchDescription": "ピン留めした Web サイト · {{address}}",
+    "addWebsite": "Web サイト…",
+    "groupTitle": "Web サイト",
+    "pinned": "{{name}} をピン留めしました",
+    "open": "開く",
+    "editShort": "編集",
     "unpin": "Web サイトのピン留めを解除",
     "pinAction": "Web サイトをピン留め…",
     "saveFailed": "ピン留めした Web サイトを保存できませんでした。もう一度お試しください。",

@@ -3827,7 +3827,19 @@
         "targetHost": "Bindings on host",
         "checkShort": "Check",
         "emptyState": "No secrets yet",
-        "hostUnsupported": "Update Orca on {{host}} to manage secrets there."
+        "hostUnsupported": "Update Orca on {{host}} to manage secrets there.",
+        "saveAgain": "Orca got no answer. Save the secret again to be sure.",
+        "clearAgain": "Orca got no answer. Clear the value again to be sure.",
+        "reconnectToRetry": "Reconnect the computer, then try again.",
+        "saveFailedHere": "Couldn't save {{name}} on this device.",
+        "saveFailedOnHost": "Couldn't save {{name}} on {{host}}.",
+        "clearFailedHere": "Couldn't clear {{name}} on this device.",
+        "clearFailedOnHost": "Couldn't clear {{name}} on {{host}}.",
+        "saveUnsureHere": "{{name}} may not be saved on this device.",
+        "saveUnsureOnHost": "{{name}} may not be saved on {{host}}.",
+        "clearUnsureHere": "{{name}} may still be saved on this device.",
+        "clearUnsureOnHost": "{{name}} may still be saved on {{host}}.",
+        "updateToRetry": "Update Orca there, then try again."
       },
       "hub": {
         "general": "General",
@@ -32301,7 +32313,6 @@
     },
     "row": {
       "deleteTitle": "Delete {{name}}?",
-      "deleteDescription": "Its folder stays at {{path}}, with its soul and memory.",
       "deleteConfirm": "Delete bot",
       "rename": "Rename",
       "resume": "Resume bot",
@@ -32326,8 +32337,7 @@
       "connecting": "Connecting…",
       "runsOn": "Runs on {{host}}",
       "noLongerShared": "No longer shared",
-      "permissionNeeded": "Permission needed",
-      "deleteDescriptionNoPath": "Its folder stays on {{host}}, with its soul and memory."
+      "permissionNeeded": "Permission needed"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -36745,7 +36755,8 @@
       "notItsOwn": "Its folder stays, because something else may use it.",
       "changed": "Something changed, so {{name}} wasn't deleted yet.",
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
-      "agentCopies_other": "{{agents}} keep their own copies of the chats."
+      "agentCopies_other": "{{agents}} keep their own copies of the chats.",
+      "botOnly": "This permanently deletes {{name}}. Its chats and files stay."
     },
     "move": {
       "cancel": "Cancel move",
@@ -36782,7 +36793,8 @@
         "update": "{{name}} couldn’t move: update Orca on {{computer}} first.",
         "offline": "{{name}} couldn’t move: {{computer}} didn’t answer.",
         "other": "{{name}} couldn’t move: something went wrong.",
-        "notInstalled": "{{name}} couldn’t move: {{agent}} can’t run on {{computer}}. Install or update it there, then try again."
+        "notInstalled": "{{name}} couldn’t move: {{agent}} can’t run on {{computer}}. Install or update it there, then try again.",
+        "unreadable": "{{name}} couldn’t move. Orca can’t read the file {{file}}."
       },
       "done": {
         "leftOut": "Couldn’t come along: {{list}}.",
@@ -38355,12 +38367,14 @@
     "checksPassed": "{{count}} passed",
     "couldNotLoadChanges": "Couldn't load changed files",
     "couldNotLoadChecks": "Couldn't load checks",
+    "couldNotLoadDescription": "Couldn't load description",
     "couldNotLoadLabels": "Couldn't load labels",
     "couldNotUpdateLabels": "Couldn't update labels",
     "hiddenLines_one": "{{lines}} hidden line",
     "hiddenLines_other": "{{lines}} hidden lines",
     "loadingChangedFiles": "Loading changed files",
     "loadingChecks": "Loading checks",
+    "loadingDescription": "Loading description",
     "noChangedFiles": "No changed files",
     "noChecksYet": "No checks yet",
     "noTextChanges": "No text changes",
