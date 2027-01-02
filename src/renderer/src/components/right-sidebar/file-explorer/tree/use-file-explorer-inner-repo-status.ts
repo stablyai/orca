@@ -5,10 +5,12 @@ import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktre
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { getRuntimeGitSubmoduleStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { areGitStatusEntriesEqual } from '@/store/slices/editor/git/git-status-reconciliation'
 import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { Repo } from '#shared/repository/repo-types'
+import { GIT_SUBMODULE_WORKING_TREE_STATUS_RUNTIME_CAPABILITY } from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import { useGitStatusFileWatchRefresh } from '../../source-control/sync/git-status-file-watch-refresh'
 import { useGitStatusPushSignalRefresh } from '../../source-control/sync/git-status-push-signal-refresh'
 import {
@@ -38,6 +40,7 @@ type InnerRepoReader = {
 }
 
 const NO_STATUSES: InnerRepoStatuses = new Map()
+const NO_REPOS: ReturnType<typeof openInnerRepos> = new Map()
 
 /** Passes the signals for the workspace's own status on to every open repo. */
 function createSharedScheduler(
@@ -84,11 +87,25 @@ export function useFileExplorerInnerRepoStatus({
     getExecutionHostIdForWorktree(state, activeWorktreeId)
   )
   const ssh = useRepoSshGate(activeRepo ?? {})
-  const canRead = worktreePath !== null && (!ssh.connectionId || ssh.status === 'connected')
-  const open = useMemo(
+  const reported = useMemo(
     () => openInnerRepos(entries, ignoreCase, expanded, rowProjection, displayRoot),
     [entries, ignoreCase, expanded, rowProjection, displayRoot]
   )
+  const ownerTarget = useWorktreeGitOwnerTarget(
+    worktreePath !== null && reported.size > 0 ? activeWorktreeId : null,
+    hostId
+  )
+  const hostSupport = useStructuredAgentSessionHostCapabilityState(
+    ownerTarget,
+    GIT_SUBMODULE_WORKING_TREE_STATUS_RUNTIME_CAPABILITY,
+    true
+  )
+  // An older host would also name files that only differ between two submodule commits.
+  const open = hostSupport === 'unsupported' ? NO_REPOS : reported
+  const canRead =
+    worktreePath !== null &&
+    (hostSupport !== 'unknown' || reported.size === 0) &&
+    (!ssh.connectionId || ssh.status === 'connected')
   const isReading = canRead && open.size > 0
   const scope = `${hostId}\0${activeWorktreeId}`
   const [shown, setShown] = useState({ scope, statuses: NO_STATUSES })
@@ -184,13 +201,7 @@ export function useFileExplorerInnerRepoStatus({
     }
   }, [activeWorktreeId, canRead, hasShown, hostId, open, readers, scope, worktreePath])
 
-  useGitStatusTurnCompletion(
-    useWorktreeGitOwnerTarget(isReading ? activeWorktreeId : null, hostId),
-    hostId,
-    activeWorktreeId,
-    isReading,
-    schedulerRef
-  )
+  useGitStatusTurnCompletion(ownerTarget, hostId, activeWorktreeId, isReading, schedulerRef)
   useGitStatusPushSignalRefresh({
     activeExecutionHostId: hostId,
     activeRepoId: null,
@@ -230,7 +241,8 @@ export function useFileExplorerInnerRepoStatus({
   )
 
   return {
-    innerRepoStatuses: shown.scope === scope ? shown.statuses : NO_STATUSES,
+    innerRepoStatuses:
+      shown.scope === scope && hostSupport !== 'unsupported' ? shown.statuses : NO_STATUSES,
     refreshInnerRepos
   }
 }
