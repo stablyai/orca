@@ -3839,7 +3839,19 @@
         "targetHost": "Bindungen auf Host",
         "checkShort": "Prüfen",
         "emptyState": "Noch keine Secrets",
-        "hostUnsupported": "Aktualisiere Orca auf {{host}}, um dort Secrets zu verwalten."
+        "hostUnsupported": "Aktualisiere Orca auf {{host}}, um dort Secrets zu verwalten.",
+        "saveAgain": "Keine Antwort erhalten. Secret zur Sicherheit erneut speichern.",
+        "clearAgain": "Keine Antwort erhalten. Wert zur Sicherheit erneut löschen.",
+        "reconnectToRetry": "Computer verbinden, dann erneut versuchen.",
+        "saveFailedHere": "{{name}} konnte auf diesem Gerät nicht gespeichert werden.",
+        "saveFailedOnHost": "{{name}} konnte auf {{host}} nicht gespeichert werden.",
+        "clearFailedHere": "{{name}} konnte auf diesem Gerät nicht gelöscht werden.",
+        "clearFailedOnHost": "{{name}} konnte auf {{host}} nicht gelöscht werden.",
+        "saveUnsureHere": "{{name}} ist auf diesem Gerät vielleicht nicht gespeichert.",
+        "saveUnsureOnHost": "{{name}} ist auf {{host}} vielleicht nicht gespeichert.",
+        "clearUnsureHere": "{{name}} ist auf diesem Gerät vielleicht noch gespeichert.",
+        "clearUnsureOnHost": "{{name}} ist auf {{host}} vielleicht noch gespeichert.",
+        "updateToRetry": "Orca dort aktualisieren, dann erneut versuchen."
       },
       "hub": {
         "general": "Allgemein",
@@ -33442,7 +33454,6 @@
     },
     "row": {
       "deleteTitle": "{{name}} löschen?",
-      "deleteDescription": "Sein Ordner bleibt unter {{path}}, mit Seele und Gedächtnis.",
       "deleteConfirm": "Bot löschen",
       "rename": "Umbenennen",
       "resume": "Bot fortsetzen",
@@ -33467,8 +33478,7 @@
       "waitingForUntil": "Wartet auf {{label}} · bis {{time}}",
       "connecting": "Verbindung wird hergestellt…",
       "share": "Teilen…",
-      "permissionNeeded": "Berechtigung erforderlich",
-      "deleteDescriptionNoPath": "Sein Ordner bleibt auf {{host}}, mit Seele und Gedächtnis."
+      "permissionNeeded": "Berechtigung erforderlich"
     },
     "items": {
       "view": {
@@ -36633,7 +36643,8 @@
       "notItsOwn": "Sein Ordner bleibt, weil ihn vielleicht noch etwas anderes benutzt.",
       "changed": "Etwas hat sich geändert. {{name}} wurde noch nicht gelöscht.",
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
-      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats."
+      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
+      "botOnly": "{{name}} wird endgültig gelöscht. Chats und Dateien bleiben."
     },
     "move": {
       "cancel": "Verschieben abbrechen",

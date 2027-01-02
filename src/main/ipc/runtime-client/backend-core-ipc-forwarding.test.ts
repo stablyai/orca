@@ -342,6 +342,10 @@ describe('backend core IPC forwarding and host', () => {
       expect(isBackendOutcomeUnknown(await call('git:push').catch((error) => error))).toBe(false)
       expect(isBackendOutcomeUnknown(await call('git:push').catch((error) => error))).toBe(true)
     }
+    for (const channel of ['projects:setSecretBinding', 'projects:deleteSecretBinding']) {
+      replies.push(lost)
+      expect(isBackendOutcomeUnknown(await call(channel).catch((error) => error))).toBe(true)
+    }
     // One channel both reads and changes: only the change may have been done.
     replies.push(lost, lost)
     await expect(call('git:continueRebase', { action: 'inspect' })).rejects.toThrow(
