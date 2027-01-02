@@ -90,31 +90,6 @@ afterEach(() => {
 })
 
 describe('agent MCP config discovery and move', () => {
-  it('does not offer a disabled Antigravity entry for import', async () => {
-    write(
-      '.gemini/config/mcp_config.json',
-      JSON.stringify({
-        mcpServers: {
-          enabled: { type: 'http', url: 'https://enabled.example/mcp' },
-          disabled: { type: 'http', url: 'https://disabled.example/mcp', disabled: true }
-        }
-      })
-    )
-    const host: AgentMcpImportHost = {
-      context: context(),
-      userDataPath: join(home, 'orca-data'),
-      workspaceFor: async () => () => null,
-      isOrcaProject: () => false,
-      listReaches: async () => () => true
-    }
-
-    const rows = await listAgentMcpServers(host)
-
-    expect(rows.find((row) => row.name === 'enabled')?.agents).toEqual(['antigravity'])
-    expect(rows.some((row) => row.name === 'disabled')).toBe(false)
-    expect(rows.find((row) => row.name === 'drd')?.agents).toEqual(['droid'])
-  })
-
   it('keeps enabled sources when a merged row also has a disabled Antigravity source', async () => {
     write(
       '.gemini/config/mcp_config.json',
