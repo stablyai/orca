@@ -1,3 +1,6 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { getExecutionHostHealthLabel } from '@/runtime/hosts/display/runtime-host-copy'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type {
@@ -35,6 +38,24 @@ export function workspaceCardShowOptions(
   }
   showOptionsCache.set(cardProps, show)
   return show
+}
+
+function workerLineHostLabel(card: WorktreeCardController, runtimeHost: boolean): string | null {
+  const { lineOwnerHostId, worktree, repo } = card
+  if (!card.compactLine || !lineOwnerHostId || repo?.connectionId) {
+    return null
+  }
+  if (runtimeHost) {
+    return card.runtimeHostId !== lineOwnerHostId && !card.isRuntimeDisconnected
+      ? card.runtimeHostLabel
+      : null
+  }
+  // Missing host data does not establish that the worker runs on this desktop.
+  return lineOwnerHostId !== LOCAL_EXECUTION_HOST_ID &&
+    (worktree.hostId ?? card.parsedRepoHost?.id) === LOCAL_EXECUTION_HOST_ID &&
+    !isPairedWebClientWindow()
+    ? getExecutionHostHealthLabel('local')
+    : null
 }
 
 /** Projects the card controller into the documented fact model a template reads. */
@@ -138,14 +159,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       compactLine: card.compactLine,
       ...(card.threadRows ? { listsThreads: true } : {}),
       ...(card.tab ? { tab: true } : {}),
-      lineHostLabel:
-        card.compactLine &&
-        runtimeHost &&
-        card.lineOwnerHostId !== undefined &&
-        card.runtimeHostId !== card.lineOwnerHostId &&
-        !card.isRuntimeDisconnected
-          ? card.runtimeHostLabel
-          : null,
+      lineHostLabel: workerLineHostLabel(card, runtimeHost),
       windowMarkerLabel: card.windowMarkerLabel ?? card.windowMarkerOwnerKey ?? null
     },
     options: {
