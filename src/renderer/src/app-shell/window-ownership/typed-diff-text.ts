@@ -71,11 +71,19 @@ export function diffTextPlace(diff: OpenFile): TypedTextPlace {
   }
 }
 
+function unsavedSections(tabId: string): DiffSection[] {
+  return unsavedCombinedDiffSections().flatMap((entry) =>
+    entry.tabId === tabId ? entry.section : []
+  )
+}
+
+export function hasUnsavedViewAllText(tabId: string): boolean {
+  return unsavedSections(tabId).length > 0
+}
+
 /** One place for each file with unsaved text in the View all of this tab. */
 export function viewAllTextPlaces(diff: OpenFile, tabId: string): TypedTextPlace[] {
-  const unsaved = (): DiffSection[] =>
-    unsavedCombinedDiffSections().flatMap((entry) => (entry.tabId === tabId ? entry.section : []))
-  return unsaved().map(({ key, path }) => ({
+  return unsavedSections(tabId).map(({ key, path }) => ({
     diff,
     file: {
       filePath: joinGitFilePath(diff.filePath, path),
@@ -83,7 +91,7 @@ export function viewAllTextPlaces(diff: OpenFile, tabId: string): TypedTextPlace
       language: detectLanguage(path)
     },
     read: () => {
-      const typed = unsaved().find((section) => section.key === key)
+      const typed = unsavedSections(tabId).find((section) => section.key === key)
       return (
         typed && {
           text: typed.modifiedContent,

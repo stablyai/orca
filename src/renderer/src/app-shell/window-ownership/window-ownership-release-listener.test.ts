@@ -72,6 +72,7 @@ import {
   rememberCombinedDiffView,
   unsavedCombinedDiffSections
 } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
+import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
 import { setPureClientPartitionFrozen } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { installPureClientOverlaySavers } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
@@ -480,37 +481,39 @@ describe('window ownership release listener draft flush budget', () => {
   )
 
   it.each([
-    ['leaves', 'edit'],
-    ['stays after a refused move', 'View all']
-  ])('keeps text typed in View all when its tab %s: in %s', async (what, place) => {
+    ['leaves', ['edit: a.txt']],
+    ['stays after a refused move', ['View all: a.txt']],
+    ['gets text in another file meanwhile', ['edit: a.txt', 'View all: b.txt']]
+  ])('keeps text typed in View all when its tab %s', async (what, places) => {
+    const typedSection = (path: string): DiffSection => ({
+      key: `unstaged:${path}`,
+      path,
+      status: 'modified',
+      area: 'unstaged',
+      originalContent: '',
+      modifiedContent: path,
+      collapsed: false,
+      loading: false,
+      dirty: true,
+      diffResult: null,
+      largeDiffRenderLimit: null
+    })
+    const showViewAll = (sections: DiffSection[]): void =>
+      rememberCombinedDiffView(lease, {
+        view: {
+          entrySignature: '',
+          gitStatusSignature: '',
+          sectionHeights: {},
+          loadedIndices: [],
+          sections
+        }
+      })
     const lease = claimCombinedDiffView('view', 'repo::/w1', {
       contentKey: 'all',
       scopeId: 'tab-all',
       isScopeOpen: () => true
     })
-    rememberCombinedDiffView(lease, {
-      view: {
-        entrySignature: '',
-        gitStatusSignature: '',
-        sectionHeights: {},
-        loadedIndices: [0],
-        sections: [
-          {
-            key: 'unstaged:a.txt',
-            path: 'a.txt',
-            status: 'modified',
-            area: 'unstaged',
-            originalContent: '',
-            modifiedContent: 'typed in View all',
-            collapsed: false,
-            loading: false,
-            dirty: true,
-            diffResult: null,
-            largeDiffRenderLimit: null
-          }
-        ]
-      }
-    })
+    showViewAll([typedSection('a.txt')])
     const { store, close } = await releaseWithDiff(
       {
         worktreesByRepo: {
@@ -546,15 +549,22 @@ describe('window ownership release listener draft flush budget', () => {
         transferId: 'tx-all',
         workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')],
         tabIds: ['tab-all']
+      },
+      () => {
+        if (what === 'gets text in another file meanwhile') {
+          showViewAll([typedSection('a.txt'), typedSection('b.txt')])
+        }
       }
     )
-    if (what !== 'leaves') {
+    // Main refuses the move after such a reply.
+    expect(replies[0]?.flushIncomplete === true).toBe(places.length > 1)
+    if (what === 'stays after a refused move') {
       onReleaseAbortedHandler?.({ transferId: 'tx-all' })
     }
     expect([
-      ...dirtyTexts(store.getState()).map(([mode, , , text]) => [mode, text]),
-      ...unsavedCombinedDiffSections().map(({ section }) => ['View all', section.modifiedContent])
-    ]).toEqual([[place, 'typed in View all']])
+      ...dirtyTexts(store.getState()).map(([mode, , , text]) => `${mode}: ${text}`),
+      ...unsavedCombinedDiffSections().map(({ section }) => `View all: ${section.modifiedContent}`)
+    ]).toEqual(places)
     clearCombinedDiffViewMemory()
     close()
   })
