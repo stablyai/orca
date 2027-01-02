@@ -1,9 +1,11 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   ArtifactCloudOperation,
   ArtifactPublishResult,
   ArtifactWriteRequest
 } from '#shared/artifacts/artifacts'
+import { beginAsyncClipboardCopy } from '@/lib/clipboard/copy-clipboard-text'
 import { publishArtifactFromSurface } from './artifact-publish-flow'
 
 type Deferred<T> = { promise: Promise<T>; resolve: (v: T) => void; reject: (e: unknown) => void }
@@ -74,6 +76,21 @@ const freshState = (): HarnessState => ({
 })
 
 let state = freshState()
+let windowFocused = true
+let visibilityState: DocumentVisibilityState = 'visible'
+
+const blurWindow = (): void => {
+  windowFocused = false
+  window.dispatchEvent(new Event('blur'))
+}
+const focusWindow = (): void => {
+  windowFocused = true
+  window.dispatchEvent(new Event('focus'))
+}
+const setVisibility = (next: DocumentVisibilityState): void => {
+  visibilityState = next
+  document.dispatchEvent(new Event('visibilitychange'))
+}
 
 vi.mock('sonner', () => ({
   toast: {
@@ -84,9 +101,6 @@ vi.mock('sonner', () => ({
       state.toastSuccesses.push(msg)
     }
   }
-}))
-vi.mock('@/lib/clipboard/copy-clipboard-text', () => ({
-  beginAsyncClipboardCopy: () => () => true
 }))
 vi.mock('./artifact-link-actions', () => ({
   copyArtifactLink: async (url: string) => {
@@ -134,10 +148,14 @@ function startShare(
     isAbandoned?: () => boolean
     onUploadingChange?: (v: boolean) => void
     onPrepared?: () => void
+    prepare?: () => Promise<void>
   } = {}
 ): ReturnType<typeof publishArtifactFromSurface> {
   const run = publishArtifactFromSurface(
     async () => {
+      if (opts.prepare) {
+        await opts.prepare()
+      }
       opts.onPrepared?.()
       return {
         sourceKey: `/workspace/${fileName}`,
@@ -179,20 +197,24 @@ async function startSecondShareDuringRollback(isAbandoned: () => boolean) {
   return { share1, share2, rollback }
 }
 
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  state = freshState()
+  windowFocused = true
+  visibilityState = 'visible'
+  vi.spyOn(document, 'hasFocus').mockImplementation(() => windowFocused)
+  vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibilityState)
+})
+
+afterEach(async () => {
+  for (const settle of state.pendingSettle) {
+    settle()
+  }
+  await Promise.allSettled(state.pendingShares)
+  vi.restoreAllMocks()
+})
+
 describe('publishArtifactFromSurface abandonment and sharing rollback', () => {
-  beforeEach(() => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    state = freshState()
-  })
-
-  afterEach(async () => {
-    for (const settle of state.pendingSettle) {
-      settle()
-    }
-    await Promise.allSettled(state.pendingShares)
-    vi.restoreAllMocks()
-  })
-
   it('aborts without publishing or re-enabling when dismissed during a prior rollback', async () => {
     let file2Abandoned = false
     const { share1, share2, rollback } = await startSecondShareDuringRollback(() => file2Abandoned)
@@ -292,5 +314,106 @@ describe('publishArtifactFromSurface abandonment and sharing rollback', () => {
     signIn.resolve({ status: 'failed' })
     expect(await share1).toBeNull()
     expect(state.sharingEnabled).toBe(false)
+  })
+})
+
+describe('publishArtifactFromSurface clipboard focus guard', () => {
+  async function publishWhileInFlight(fileName: string, onInFlight: () => void) {
+    state.sharingEnabled = true
+    const started = deferred<void>()
+    const upload = deferred<PublishResult>()
+    state.pendingSettle.push(() => upload.resolve(okResult(fileName)))
+    state.onPublish = () => {
+      started.resolve()
+      return upload.promise
+    }
+    const share = startShare(fileName)
+    await started.promise
+    onInFlight()
+    upload.resolve(okResult(fileName))
+    return share
+  }
+
+  it('skips auto-copy on blur or hide during upload, even after focus returns', async () => {
+    const cases: [string, () => void][] = [
+      ['blurred.md', blurWindow],
+      [
+        'round-trip.md',
+        () => {
+          blurWindow()
+          focusWindow()
+        }
+      ],
+      [
+        'hidden.md',
+        () => {
+          setVisibility('hidden')
+          setVisibility('visible')
+        }
+      ]
+    ]
+    for (const [fileName, leave] of cases) {
+      windowFocused = true
+      visibilityState = 'visible'
+      const result = await publishWhileInFlight(fileName, leave)
+      expect(result).toMatchObject({
+        shareUrl: `https://share.example.invalid/a/${fileName}`,
+        copied: false
+      })
+    }
+    expect(state.copiedUrls).toEqual([])
+  })
+
+  it('skips auto-copy when focus leaves during preparation or reconnect sign-in', async () => {
+    state.sharingEnabled = true
+    const prepStarted = deferred<void>()
+    const prep = deferred<void>()
+    state.pendingSettle.push(() => prep.resolve())
+    const slowPrep = startShare('slow-prep.md', {
+      prepare: () => {
+        prepStarted.resolve()
+        return prep.promise
+      }
+    })
+    await prepStarted.promise
+    blurWindow()
+    focusWindow()
+    prep.resolve()
+    expect(await slowPrep).toMatchObject({ copied: false })
+
+    let attempt = 0
+    state.onPublish = async (req) => {
+      attempt += 1
+      return attempt === 1 ? { status: 'reconnect-required' } : okResult(req.fileName)
+    }
+    state.onConnect = async () => {
+      blurWindow()
+      focusWindow()
+      return { status: 'connected' }
+    }
+    expect(await startShare('reconnect.md')).toMatchObject({ copied: false })
+    expect(attempt).toBe(2)
+    expect(state.copiedUrls).toEqual([])
+  })
+
+  it('skips auto-copy when starting unfocused even if focus arrives mid-upload', async () => {
+    windowFocused = false
+    expect(await publishWhileInFlight('unfocused-start.md', focusWindow)).toMatchObject({
+      copied: false
+    })
+    expect(state.copiedUrls).toEqual([])
+  })
+
+  it('preserves focused auto-copy and blur-tolerant default beginAsyncClipboardCopy', async () => {
+    state.sharingEnabled = true
+    expect(await startShare('focused.md')).toMatchObject({
+      shareUrl: 'https://share.example.invalid/a/focused.md',
+      copied: true
+    })
+    expect(state.copiedUrls).toEqual(['https://share.example.invalid/a/focused.md'])
+
+    const explicitCopy = beginAsyncClipboardCopy()
+    blurWindow()
+    expect(explicitCopy()).toBe(true)
   })
 })

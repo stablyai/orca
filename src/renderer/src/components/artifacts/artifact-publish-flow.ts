@@ -108,6 +108,8 @@ export async function publishArtifactFromSurface(
   let uploadStarted = false
   const shouldTurnOnSharing =
     turnOnSharing || sharingTurnedOnForShare || pendingSharingRollback !== null
+  // Reserved before prep and sign-in with focus required so external copies are not overwritten.
+  const clipboardIsOurs = beginAsyncClipboardCopy({ requireWindowFocus: true })
   try {
     // Why first and once: the click captures what is shared; a sign-in or retry must not re-read it.
     const created = await createRequest()
@@ -129,7 +131,6 @@ export async function publishArtifactFromSurface(
       if (isAbandoned() || teamBlocksSharing()) {
         return null
       }
-      let clipboardIsOurs: () => boolean
       let result: ArtifactCloudOperation<ArtifactPublishResult>
       sharingHolders += 1
       try {
@@ -145,8 +146,6 @@ export async function publishArtifactFromSurface(
         }
         uploadStarted = true
         onUploadingChange(true)
-        // Reserved after sign-in, whose own link may be copied; a copy made during the upload wins.
-        clipboardIsOurs = beginAsyncClipboardCopy()
         result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.publish', request)
         if (result.status === 'ok') {
           sharingTurnedOnForShare = false
