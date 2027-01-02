@@ -1,6 +1,6 @@
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ExternalLink, LoaderCircle, Unlink } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { ExternalLink } from 'lucide-react'
 import { BitbucketIcon } from '../../icons/BitbucketIcon'
 import type {
   BitbucketConnectArgs,
@@ -24,11 +24,13 @@ import {
 } from './source-control-preflight-card-status'
 import { tokenProviderStatusLabel } from './token-source-control-status'
 import { BitbucketCredentialsDialog } from './bitbucket-credentials-dialog'
-import { BitbucketCardNote, BitbucketEnvHelp } from './bitbucket-card-note'
+import { BitbucketCardNote } from './bitbucket-card-note'
+import { BitbucketConnectedAccountRow } from './bitbucket-connected-account-row'
+import { bitbucketCredentialSummary } from './bitbucket-credential-summary'
+import { useStoredBitbucketConnection } from './use-stored-bitbucket-connection'
 import { RecheckButton } from './cli-source-control-integration-cards'
 import { useTranslate } from '@/i18n/use-translate'
 import {
-  bitbucketCredentialStatus,
   bitbucketDisconnect,
   BitbucketCredentialsHostOutdatedError
 } from '@/runtime/source-control/bitbucket/runtime-bitbucket-credentials-client'
@@ -39,7 +41,6 @@ import { useHostIntegrationConnection } from '../task-trackers/use-host-integrat
 import { BITBUCKET_ADAPTER } from './source-control-host-adapters'
 
 const API_TOKEN_DOCS_URL = 'https://support.atlassian.com/bitbucket-cloud/docs/using-api-tokens/'
-const DEFAULT_API_BASE_URL = 'https://api.bitbucket.org/2.0'
 
 export function BitbucketIntegrationCard({
   hostScope,
@@ -94,44 +95,9 @@ function StoreBitbucketIntegrationCard({
   card: PreflightCardStatuses
   hostScope?: SettingsHostScope
 }): React.JSX.Element {
-  const t = useTranslate()
   // The card's key pins the host whose preflight supplied its status.
   const [target] = useState(card.host?.target ?? null)
-  const mountedRef = useMountedRef()
-  const [connection, setConnection] = useState<BitbucketConnectionStatus | null>(null)
-  const [connectionLoadError, setConnectionLoadError] = useState<string | null>(null)
-  const connectionLoadGenerationRef = useRef(0)
-
-  // Read metadata only; mounting must not decrypt secrets or trigger keychain prompts.
-  const loadConnection = useCallback(async () => {
-    const generation = ++connectionLoadGenerationRef.current
-    if (!target) {
-      return
-    }
-    try {
-      const next = await bitbucketCredentialStatus(target)
-      if (mountedRef.current && generation === connectionLoadGenerationRef.current) {
-        setConnection(next)
-        setConnectionLoadError(null)
-      }
-    } catch (error) {
-      // Report unreadable state as unknown rather than indistinguishable from missing credentials.
-      if (mountedRef.current && generation === connectionLoadGenerationRef.current) {
-        setConnectionLoadError(
-          error instanceof BitbucketCredentialsHostOutdatedError
-            ? error.message
-            : t(
-                'auto.components.settings.bitbucket.integration.card.statusLoadFailed',
-                'Could not check for a saved Bitbucket credential.'
-              )
-        )
-      }
-    }
-  }, [mountedRef, target, t])
-
-  useEffect(() => {
-    void loadConnection()
-  }, [loadConnection])
+  const { connection, connectionLoadError, loadConnection } = useStoredBitbucketConnection(target)
 
   return (
     <BitbucketHostIntegrationCard
@@ -192,7 +158,6 @@ function BitbucketHostIntegrationCard({
         : statuses.bitbucketStatus
   const connected = status === 'connected'
   const mountedRef = useMountedRef()
-  const subordinateRowClass = useIntegrationSubordinateRowClass('flex items-center gap-3')
   const accountScopeRowClass = useIntegrationSubordinateRowClass('text-xs')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [disconnecting, setDisconnecting] = useState(false)
@@ -204,20 +169,7 @@ function BitbucketHostIntegrationCard({
   const envManaged = currentConnection?.source === 'environment'
   const storedCredential = currentConnection?.source === 'stored'
   const account = currentConnection?.account ?? statuses.bitbucketAccount
-  // Only surface a base URL the user actually overrode; the default is noise.
-  const baseUrlOverride =
-    currentConnection?.baseUrl && currentConnection.baseUrl !== DEFAULT_API_BASE_URL
-      ? currentConnection.baseUrl
-      : null
-  const authModeLabel = currentConnection?.authMode
-    ? currentConnection.authMode === 'token'
-      ? t('auto.components.settings.bitbucket.integration.card.authModeToken', 'Access token')
-      : t('auto.components.settings.bitbucket.integration.card.authModeBasic', 'Email & API token')
-    : null
-  const envLabel = envManaged
-    ? t('components.integrations.bitbucket.envSource', 'Environment variables')
-    : null
-  const credentialSummary = [authModeLabel, baseUrlOverride, envLabel].filter(Boolean).join(' · ')
+  const credentialSummary = bitbucketCredentialSummary(currentConnection, t)
 
   const reloadCardState = (): void => {
     void reloadConnection()
@@ -331,40 +283,13 @@ function BitbucketHostIntegrationCard({
               />
             ) : null}
             {connected ? (
-              <div className={subordinateRowClass}>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-foreground">
-                    {account ??
-                      t(
-                        'auto.components.settings.bitbucket.integration.card.accountUnknown',
-                        'Bitbucket Cloud'
-                      )}
-                  </p>
-                  {credentialSummary ? (
-                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <span className="truncate">{credentialSummary}</span>
-                      {envManaged ? <BitbucketEnvHelp /> : null}
-                    </p>
-                  ) : null}
-                </div>
-                {storedCredential && canManage ? (
-                  <button
-                    onClick={() => void handleDisconnect()}
-                    disabled={disconnecting}
-                    aria-label={t(
-                      'auto.components.settings.bitbucket.integration.card.disconnect',
-                      'Disconnect Bitbucket'
-                    )}
-                    className="rounded-md p-1 text-muted-foreground/50 transition-colors hover:text-destructive"
-                  >
-                    {disconnecting ? (
-                      <LoaderCircle className="size-3.5 animate-spin" />
-                    ) : (
-                      <Unlink className="size-3.5" />
-                    )}
-                  </button>
-                ) : null}
-              </div>
+              <BitbucketConnectedAccountRow
+                account={account}
+                credentialSummary={credentialSummary}
+                envManaged={envManaged}
+                disconnecting={disconnecting}
+                onDisconnect={storedCredential && canManage ? () => void handleDisconnect() : null}
+              />
             ) : null}
             {disconnectError ? <p className="text-xs text-destructive">{disconnectError}</p> : null}
             {connectionLoadFailed && !writeBlockedNote ? (

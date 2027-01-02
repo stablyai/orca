@@ -1,7 +1,7 @@
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Platform, Pressable, Text, View, type HostInstance, type ViewStyle } from 'react-native'
-import { layout, pressedStyle, radii, spacing, typography, type } from '../../theme/mobile-theme'
+import { layout, pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { RevealInDrawerContext } from '../bottom-drawer/bottom-drawer-modal-host-scope'
@@ -14,9 +14,9 @@ import {
 } from '../list/ListGroup'
 import { MobileSearchField } from '../controls/MobileSearchField'
 import { SheetHeader } from '../nav-bar/SheetHeader'
-import { SheetBarGround } from '../nav-bar/SheetBarGround'
 import { filterPickerOptions } from './picker-option-search'
 import { SettingsNote } from '../../settings/settings-screen-frame'
+import { MobileNoMatchState } from '../feedback/MobileStateView'
 import { WaitSpinner } from '../feedback/WaitSpinner'
 
 export type PickerOption<T extends string = string> = {
@@ -197,7 +197,6 @@ export function PickerModalContent<T extends string = string>({
   return (
     <View style={styles.content}>
       <View ref={header} style={styles.header}>
-        <SheetBarGround />
         <SheetHeader title={title} subtitle={subtitle || undefined} />
         {searchable ? (
           <MobileSearchField
@@ -215,6 +214,9 @@ export function PickerModalContent<T extends string = string>({
       </View>
       {loading ? <WaitSpinner style={styles.status} /> : null}
       {live ? null : failure}
+      {!live && !loading && !failure && options.length > 0 && visibleOptions.length === 0 ? (
+        <MobileNoMatchState onClear={() => setTyped('')} />
+      ) : null}
       {sections.map((section, index) => (
         <View key={section.key ?? section.options[0]?.value}>
           {section.title !== undefined && section.options.length > 0 ? (
@@ -280,6 +282,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
         position: 'sticky' as ViewStyle['position'],
         top: 0,
         zIndex: 1,
+        backgroundColor: colors.sheetSurface,
         // To the sheet's edges, so what passes under it is not cut off in a box.
         marginHorizontal: -layout.groupInset,
         paddingHorizontal: layout.groupInset,
@@ -295,12 +298,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
   errorBlock: { alignItems: 'flex-start', paddingHorizontal: spacing.lg },
   errorText: { color: colors.textMuted, fontSize: typography.metaSize },
   retryButton: {
-    marginTop: spacing.md,
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
-    borderRadius: radii.button,
-    backgroundColor: colors.translucentFill
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.control,
+    backgroundColor: colors.bgRaised
   },
-  retryText: { ...type.button, color: colors.textPrimary }
+  retryText: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' }
 }))

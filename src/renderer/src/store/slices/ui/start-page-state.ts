@@ -3,6 +3,7 @@ import { START_PAGE_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { AppState } from '../../types'
+import { selectOpenPluginPage } from '@/store/open-plugin-page'
 
 /** What the form reports about a draft. */
 export type StartPageDraft = {
@@ -33,6 +34,8 @@ export type StartPageState = {
   /** At most one page is shown; the others wait for New to bring them back. */
   shown: boolean
   returnTo: AppState['activeView']
+  /** The plugin page to go back to when `returnTo` is the Plugins view; its list without one. */
+  returnToPluginPage?: string
   /** The tab group it opened from: a new tab there comes to the front over the page. */
   groupId: string | null
   draft: StartPageDraft
@@ -62,7 +65,11 @@ export function startPageDraftScope(page: Pick<StartPageState, 'key'>): string {
 
 type StartPageOpening = Pick<
   AppState,
-  'activeView' | 'activeWorktreeId' | 'activeGroupIdByWorktree'
+  | 'activeView'
+  | 'activeWorktreeId'
+  | 'activeGroupIdByWorktree'
+  | 'worktreeNavHistory'
+  | 'worktreeNavHistoryIndex'
 >
 
 const shownByPages = new WeakMap<StartPages, StartPageState | null>()
@@ -88,6 +95,19 @@ export function selectOpenCreateFormData(
     return state.modalData
   }
   return (selectStartPageShown(state) && shownStartPage(state.startPages)?.data) || null
+}
+
+/** Where leaving goes: a page opened over another start page keeps that one's opener. */
+function startPageOpener(
+  shown: StartPageState | undefined,
+  state: StartPageOpening
+): Pick<StartPageState, 'returnTo' | 'returnToPluginPage'> {
+  return shown && state.activeView === 'terminal'
+    ? { returnTo: shown.returnTo, returnToPluginPage: shown.returnToPluginPage }
+    : {
+        returnTo: state.activeView,
+        returnToPluginPage: selectOpenPluginPage(state)?.tabKey
+      }
 }
 
 function focusedGroupId(state: StartPageOpening): string | null {
@@ -297,9 +317,8 @@ export function openStartPage(
   data: Record<string, unknown>,
   state: StartPageOpening & Pick<AppState, 'pendingWorktreeCreations'>
 ): StartPages {
-  const { activeView } = state
   const shown = shownStartPage(pages)
-  const returnTo = shown && activeView === 'terminal' ? shown.returnTo : activeView
+  const opener = startPageOpener(shown, state)
   if (
     shown &&
     !isStartPageHandingOver(shown, state.pendingWorktreeCreations) &&
@@ -309,7 +328,7 @@ export function openStartPage(
       page === shown
         ? {
             ...currentStartPage(page),
-            returnTo,
+            ...opener,
             projectStart: isSidebarProjectStart(data),
             opened: page.opened + 1
           }
@@ -329,7 +348,7 @@ export function openStartPage(
       openedAt: Date.now(),
       data,
       shown: true,
-      returnTo,
+      ...opener,
       groupId: focusedGroupId(state),
       draft: NO_DRAFT,
       projectStart: isSidebarProjectStart(data),
@@ -339,10 +358,9 @@ export function openStartPage(
 }
 
 export function showStartPage(pages: StartPages, id: number, state: StartPageOpening): StartPages {
-  const { activeView } = state
   const currentShown = shownStartPage(pages)
   const others = currentShown?.id === id ? pages : leaveStartPage(pages)
-  const returnTo = currentShown && activeView === 'terminal' ? currentShown.returnTo : activeView
+  const opener = startPageOpener(currentShown, state)
   const groupId = currentShown ? currentShown.groupId : focusedGroupId(state)
   return others.map((page) => {
     if (page.id !== id) {
@@ -354,7 +372,7 @@ export function showStartPage(pages: StartPages, id: number, state: StartPageOpe
       projectStart: awake.projectStart && awake.draft.text === '',
       shown: true,
       openedAt: Date.now(),
-      returnTo,
+      ...opener,
       groupId,
       opened: page.opened + 1
     }

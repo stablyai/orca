@@ -130,6 +130,7 @@ it('sends the paused online queue using host capability, membership and one retr
     queuedMessages: messages,
     queuePause: { reason: 'stopped' },
     submissions: [],
+    fence: 1,
     appendComposerText: undefined,
     onSendError: () => {},
     mutate: async (method, fingerprintMethod, fields: { batch?: unknown }, _show, operationId) => {
@@ -190,6 +191,7 @@ function liveArgs(sent: unknown[]): Args {
     queuedMessages: queue(2),
     queuePause: null,
     submissions: [],
+    fence: 1,
     appendComposerText: undefined,
     onSendError: () => {},
     batchCapable: true,

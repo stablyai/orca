@@ -2,7 +2,10 @@ import type {
   DiffComment,
   DiffReviewScope
 } from '../../../../../src/shared/file-review/diff-comment-types'
-import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/file-review/diff-comment-mutation'
+import {
+  createDeliveredDiffCommentMatcher,
+  type DiffCommentDeliverySnapshot
+} from '../../../../../src/shared/file-review/diff-comment-mutation'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
 import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { isRecord } from '../../../../../src/shared/validation/record'
@@ -31,6 +34,20 @@ export function newMobileDiffCommentId(): string {
   return `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 }
 
+// Keep the first-line rule in sync with comment-body-indent. Importing that module
+// here splits the PR composer into another web chunk beyond the released shell limit.
+const MARKDOWN_BLOCK_OPENING_PATTERN =
+  /\n|^(?: {0,3}(?:#{1,6}[ \t]|>|(?:[-+*]|\d{1,9}[.)])[ \t]|(?:-[ \t]*){3,}$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$)| {4}| {0,3}\t)/
+
+/** Trim a plain comment. Keep indentation that opens a Markdown block, such as a 4-space code line. */
+export function mobileDiffNoteBody(body: string): string {
+  const withoutLeadingBlankLines = body.replace(/^(?:[ \t]*\r?\n)+/, '')
+  const firstLine = withoutLeadingBlankLines.split(/\r?\n/, 1)[0]
+  return MARKDOWN_BLOCK_OPENING_PATTERN.test(firstLine)
+    ? withoutLeadingBlankLines.trimEnd()
+    : body.trim()
+}
+
 function normalizeScope(value: unknown): DiffReviewScope | undefined {
   return value === 'unstaged' || value === 'staged' || value === 'branch' ? value : undefined
 }
@@ -46,7 +63,7 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
     const id = typeof candidate.id === 'string' ? candidate.id : ''
     const filePath = typeof candidate.filePath === 'string' ? candidate.filePath : ''
     const lineNumber = typeof candidate.lineNumber === 'number' ? candidate.lineNumber : Number.NaN
-    const body = typeof candidate.body === 'string' ? candidate.body.trim() : ''
+    const body = typeof candidate.body === 'string' ? mobileDiffNoteBody(candidate.body) : ''
     const createdAt = typeof candidate.createdAt === 'number' ? candidate.createdAt : Date.now()
     if (!id || !filePath || !body) {
       return []
@@ -55,7 +72,10 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
       id,
       worktreeId: typeof candidate.worktreeId === 'string' ? candidate.worktreeId : worktreeId,
       filePath,
-      source: candidate.source === 'markdown' ? 'markdown' : 'diff',
+      source:
+        candidate.source === 'markdown' || candidate.source === 'diff'
+          ? candidate.source
+          : undefined,
       selectedText: typeof candidate.selectedText === 'string' ? candidate.selectedText : undefined,
       startLine: typeof candidate.startLine === 'number' ? candidate.startLine : undefined,
       lineNumber,
@@ -82,7 +102,7 @@ function hostAcceptedNote(comment: DiffComment): DiffComment[] {
 }
 
 function createMobileDiffComment(id: string, input: NewMobileDiffComment): DiffComment | null {
-  const body = input.body.trim()
+  const body = mobileDiffNoteBody(input.body)
   if (!body) {
     return null
   }
@@ -215,7 +235,7 @@ export function removeMobileDiffComments(
 
 export function removeDeliveredMobileDiffComments(
   comments: readonly DiffComment[],
-  delivered: readonly DiffComment[]
+  delivered: readonly DiffCommentDeliverySnapshot[]
 ): DiffComment[] {
   const wasDelivered = createDeliveredDiffCommentMatcher(delivered)
   return comments.filter((comment) => !wasDelivered(comment))

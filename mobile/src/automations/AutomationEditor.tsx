@@ -37,11 +37,12 @@ import {
 } from './automation-draft'
 import {
   SECTION_FIELDS,
+  TARGET_FIELDS,
   untouchedAutomationForm,
   useAutomationEditorDraft,
   type AutomationEditorSection
 } from './use-automation-editor-draft'
-import type { AutomationTextField } from './automation-text-starts'
+import type { AutomationTextField, TextStarts } from './automation-text-starts'
 import { useAutomationTargetDrafts } from './use-automation-target-drafts'
 import { useAutomationLeaveGuard, type AutomationLeaveSlot } from './AutomationEditorNavigation'
 import type { PresentAutomationSheet } from './AutomationSheets'
@@ -59,10 +60,13 @@ export function AutomationEditor(props: {
   client: RpcClient
   /** The automation as it was listed; read again before Save. Absent for a new one. */
   row?: MobileAutomationRow
+  /** The same one as the page lists it now: a save made elsewhere while this is open. */
+  listed?: MobileAutomationRow['automation']
   /** What the page already read; this reads it again. */
   held: Pick<HeldAutomationTargets, 'targets' | 'keep'>
   section?: AutomationEditorSection
   initialDraft?: AutomationDraft
+  initialTextStarts?: TextStarts
   /** Where unsaved edits are kept; they come back when this editor opens again, even after a kill. */
   draftKey: string
   onDraftChange: (draft: AutomationDraft) => void
@@ -87,7 +91,8 @@ export function AutomationEditor(props: {
   const form = useAutomationEditorDraft(
     props.draftKey,
     () => untouchedAutomationForm(row?.automation, targets),
-    props.initialDraft
+    props.initialDraft,
+    props.initialTextStarts
   )
   const { draft, setDraft, original } = form
   // Unsaved edits restored from outside the row's section open the whole editor, so none hide.
@@ -187,6 +192,15 @@ export function AutomationEditor(props: {
     }
   }, [props.client, props.connected, reload, inventoryLimit])
 
+  // What was typed stays; the notice under it says when Save would replace another text.
+  const { listed } = props
+  useEffect(() => {
+    if (settled && listed && current && listed.updatedAt > current.updatedAt) {
+      setFresh(listed)
+      form.rebase(untouchedAutomationForm(listed, targets))
+    }
+  }, [settled, listed])
+
   useEffect(() => {
     props.onDraftChange(draft)
   }, [draft, props.onDraftChange])
@@ -200,8 +214,7 @@ export function AutomationEditor(props: {
     clearError()
   }
   function changeTarget(patch: Partial<AutomationDraft>) {
-    // The project and workspace are one choice.
-    form.choose(['setupId', 'workspaceMode', 'workspaceId'])
+    form.choose(TARGET_FIELDS)
     setDraft((current) => selectTargetDraft(current, patch))
     clearError()
   }
@@ -266,13 +279,11 @@ export function AutomationEditor(props: {
         subtitle={section ? current?.name : undefined}
         leading={{
           label: t('automations.mobile.cancel', 'Cancel'),
-          symbol: 'close',
           onPress: () => leave(props.onClose),
           disabled: props.busy
         }}
         trailing={{
           label: row ? t('common.save', 'Save') : t('automations.mobile.add', 'Add'),
-          symbol: 'check',
           onPress: submit,
           disabled: !ready || !props.connected || (row !== undefined && !changed),
           busy: props.busy

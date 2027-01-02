@@ -1,4 +1,10 @@
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isJournalNeedsConversionError } from '../../agent-session-journal/journal-sql-failure'
+import {
+  journalSqlReads,
+  type JournalSqlReads
+} from '../../agent-session-journal/journal-sql-reads'
+import { workspaceConversationKeys } from '../../../runtime/agent-session/records/agent-session-conversation-key-index'
 import type { ChatMoveCut } from '#shared/native-chat/chat-move-reason'
 import * as usageLimit from '../recovery/structured-agent-session-host-background'
 import { createStructuredAgentSessionConversationReads } from './structured-agent-session-conversation-reads'
@@ -170,6 +176,7 @@ export class StructuredAgentSessionHost {
       deliveryActive: (id) => this.runtimeState.hasDeliveryWork(id),
       closeStatus: usageLimit.closeStatus(() => this.usageLimitContinue, this.tabs),
       childWorkOpen: this.clientDelivery.childWorkOpen,
+      tellTurnEnd: this.clientDelivery.reobserveTurnEnd,
       viewed: (sessionId) => this.clientDelivery.subscribers.subscriberCount(sessionId) > 0
     })
     this.continuationContext = contextReader(deps, this.lifetime.conversation)
@@ -274,11 +281,17 @@ export class StructuredAgentSessionHost {
   releaseIdleSession = (...a: [string, boolean?, string?]) => this.lifetime.idleSweep.release(...a)
 
   /** Ends the agents running in a local folder, also one that waits for its workers. Chats and queues
-   *  stay as they are: the next message starts an agent again. */
+   *  stay as they are: the next message starts an agent again. Waits for no chat of another folder. */
   endAgentsIn = async (workspaceId: string): Promise<void> => {
-    const ends = this.loadedSessionIds().map((id) =>
+    const { store } = this.deps
+    const ids = new Set([
+      ...store.conversationIdsKeyedBy(workspaceConversationKeys, workspaceId),
+      ...this.tasks.pendingMembers(workspaceId, LOCAL_EXECUTION_HOST_ID)
+    ])
+    const ends = [...ids].map((id) =>
       this.serialize(id, async () => {
-        const location = this.deps.store.getConversation(id)?.location
+        // Read again in its lane: it may have moved, or only now have been created here.
+        const location = store.getConversation(id)?.location
         if (
           location?.workspaceId === workspaceId &&
           location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
@@ -370,6 +383,28 @@ export class StructuredAgentSessionHost {
   savedContent = (sessionId: string) => this.background.savedContent(sessionId)
   /** A conversation's bounded journal reads, opened at rest. */
   journalReads = async (id: string) => (await this.conversation(id)).journal.reads
+  /** Bounded WAL reader-pool read without opening an unloaded chat; opens only to convert a legacy chat. */
+  readJournal = async <T>(
+    sessionId: string,
+    read: (reads: JournalSqlReads) => Promise<T>
+  ): Promise<T> => {
+    this.lifetime.signal.throwIfAborted()
+    const open = this.sessions.get(sessionId)
+    if (open) {
+      return read(open.journal.reads)
+    }
+    if (!this.deps.store.getConversation(sessionId)) {
+      return read(await this.journalReads(sessionId))
+    }
+    try {
+      return await read(journalSqlReads(this.deps.journalDatabase.readers, sessionId))
+    } catch (error) {
+      if (!isJournalNeedsConversionError(error)) {
+        throw error
+      }
+      return read(await this.journalReads(sessionId))
+    }
+  }
   historyItem = (id: string, itemId: string) => this.background.historyItem(id, itemId)
   conversationOutline = (sessionId: string) => this.background.conversationOutline(sessionId)
 

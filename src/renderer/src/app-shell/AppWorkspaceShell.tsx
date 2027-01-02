@@ -1,3 +1,4 @@
+import { usePromptHistoryOptOut } from '@/components/native-chat/prompt-history/use-prompt-history-opt-out'
 import { useSavedStartPages } from '@/components/start-page/saved-start-pages'
 import { StartPage } from '@/app-shell/workspace-creation/start-page-preload'
 import { startsNewWorkspaceByDefault } from '#shared/settings/unified-sidebar-view'
@@ -28,6 +29,7 @@ import { UnifiedThreads } from '../components/sidebar/threads/unified/sections'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { AppRail } from '../components/app-rail/AppRail'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
+import { PinnedWebsitesHost } from '../components/websites/PinnedWebsitesHost'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/trigger/FloatingTerminalToggleButton'
 import { TerminalWorkbenchContainer } from '../components/terminal/workbench/TerminalWorkbenchContainer'
 import type { VirtualizedScrollAnchor } from '../lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
@@ -178,6 +180,7 @@ function ActivePage({
     }
   }, [showLandingStartPage])
   useSavedStartPages(unifiedSidebar)
+  usePromptHistoryOptOut()
   return (
     <>
       {activeView === 'settings' ? <Settings /> : null}
@@ -406,6 +409,7 @@ export function AppWorkspaceShell(props: {
                         <ActivePage layout={layout} unifiedSidebar={unifiedSidebar} />
                       </RecoverableRenderErrorBoundary>
                     </Suspense>
+                    <PinnedWebsitesHost />
                     <SharedBotPendingPageHost />
                   </div>
                 </div>

@@ -32,4 +32,15 @@ describe('getProjectRemoteDisplay', () => {
       })?.webUrl
     ).toBe('https://gitlab.example.com/group/repo')
   })
+
+  it('links the repository behind an Azure DevOps limited-refs clone address', () => {
+    const repositoryUrl = 'https://dev.azure.com/contoso/Project/_git/Repo'
+    expect(webUrlFor('https://dev.azure.com/contoso/Project/_git/_full/Repo')).toBe(repositoryUrl)
+    expect(webUrlFor('git@ssh.dev.azure.com:v3/contoso/Project/_optimized/Repo')).toBe(
+      repositoryUrl
+    )
+    expect(webUrlFor('https://dev.azure.com/contoso/Project/_git/_full')).toBe(
+      'https://dev.azure.com/contoso/Project/_git/_full'
+    )
+  })
 })

@@ -1,13 +1,13 @@
 import { createContext } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { ChevronLeft, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { NavRailSlot } from '../../layout/nav-rail'
 import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { NavBarButton, NavBarButtonGroup } from './NavBarButton'
-import { RailMainAction } from './RailMainAction'
 import type { SheetHeaderProps } from './SheetHeader'
-import { HeaderAction, SHEET_SYMBOLS, type SheetTextAction } from './SheetHeaderAction'
+import { HeaderAction } from './SheetHeaderAction'
 
 /** Around whole pages that use a sheet's header, such as a bot's: their round buttons stand in the side strip. */
 export const SheetHeaderInRailContext = createContext(false)
@@ -31,25 +31,26 @@ export function RailSheetHeader({
 }: SheetHeaderProps) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const round = (action?: SheetTextAction) =>
-    action?.symbol && (
-      <NavBarButton
-        icon={SHEET_SYMBOLS[action.symbol]}
-        accessibilityLabel={action.label}
-        onPress={action.onPress}
-        disabled={action.disabled}
-      />
-    )
-  const first = round(leading ?? (onBack && { ...onBack, symbol: 'back' })) ?? leadingButton
+  const back = onBack ?? (leading?.takesBack ? leading : undefined)
+  const first = back ? (
+    <NavBarButton
+      icon={ChevronLeft}
+      accessibilityLabel={back.label}
+      onPress={back.onPress}
+      disabled={back.disabled}
+    />
+  ) : (
+    leadingButton
+  )
   const others =
     trailingButtons ??
-    round(
-      onClose && {
-        label: t('components.sheetHeader.close', 'Close'),
-        onPress: onClose,
-        symbol: 'close'
-      }
-    )
+    (onClose ? (
+      <NavBarButton
+        icon={X}
+        accessibilityLabel={t('components.sheetHeader.close', 'Close')}
+        onPress={onClose}
+      />
+    ) : null)
   return (
     <>
       {first ? (
@@ -62,11 +63,8 @@ export function RailSheetHeader({
           <NavBarButtonGroup rail>{others}</NavBarButtonGroup>
         </NavRailSlot>
       ) : null}
-      {trailing?.symbol ? (
-        <RailMainAction {...trailing} icon={SHEET_SYMBOLS[trailing.symbol]} />
-      ) : null}
       <View style={styles.header}>
-        {leading && !leading.symbol ? <HeaderAction action={leading} emphasis={false} /> : null}
+        {leading && !leading.takesBack ? <HeaderAction action={leading} emphasis={false} /> : null}
         <Pressable
           style={({ pressed }) => [styles.center, pressed && pressedStyle]}
           onPress={onTitlePress}
@@ -99,7 +97,7 @@ export function RailSheetHeader({
             </View>
           ) : null}
         </Pressable>
-        {trailing && !trailing.symbol ? <HeaderAction action={trailing} emphasis /> : null}
+        {trailing ? <HeaderAction action={trailing} emphasis /> : null}
       </View>
       {belowTitle}
     </>

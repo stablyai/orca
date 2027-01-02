@@ -33,6 +33,7 @@ import type {
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
+import { projectItemTypeLabel } from '../cells/project-item-type-label'
 
 const PROJECT_FROZEN_COLUMN_HEADER_SURFACE_CLASS =
   '[background:color-mix(in_srgb,var(--background)_95%,var(--muted))]'
@@ -78,6 +79,7 @@ export default function ProjectViewList({
   onOpenInBrowser,
   sourceTarget
 }: Props): React.JSX.Element {
+  const t = useTranslate()
   const hasReachableBot = useHasReachableBot(useBotsEnabled())
   // Include the project id so colliding view ids cannot share view-local preferences.
   const scopeKey = `${table.project.id}:${table.selectedView.id}`
@@ -166,28 +168,39 @@ export default function ProjectViewList({
   }, [table, fields, sortOverride])
 
   const groups = useMemo(() => {
-    // Sort before grouping because groupRows preserves input order within each bucket.
-    const sorted = sortRows(effectiveTable, effectiveTable.rows)
-    return groupRows(effectiveTable, sorted)
-  }, [effectiveTable])
-
-  const handleSortClick = (fieldId: string): void => {
-    if (sortOverride?.fieldId !== fieldId) {
-      setSortOverride({ fieldId, direction: 'ASC' })
-    } else {
-      setSortOverride(sortOverride.direction === 'ASC' ? { fieldId, direction: 'DESC' } : null)
+    const itemTypeNames = {
+      ISSUE: projectItemTypeLabel(t, 'ISSUE'),
+      PULL_REQUEST: projectItemTypeLabel(t, 'PULL_REQUEST'),
+      DRAFT_ISSUE: projectItemTypeLabel(t, 'DRAFT_ISSUE'),
+      REDACTED: projectItemTypeLabel(t, 'REDACTED')
     }
-  }
-
-  if (table.rows.length === 0) {
-    return <ProjectItemsEmptyState table={table} />
-  }
+    // Sort before grouping because groupRows preserves input order within each bucket.
+    const sorted = sortRows(effectiveTable, effectiveTable.rows, itemTypeNames)
+    return groupRows(effectiveTable, sorted)
+  }, [effectiveTable, t])
 
   // Read from the sorted table so a saved sort on a removed column does not hide the real one.
   const firstSort = effectiveTable.selectedView.sortByFields[0]
   const activeSort: SortOverride | null = firstSort
     ? { fieldId: firstSort.field.id, direction: firstSort.direction }
     : null
+
+  const handleSortClick = (fieldId: string): void => {
+    const viewSort = table.selectedView.sortByFields[0]
+    // Clearing the override already shows this order, so a separate DESC step would change nothing.
+    const viewDescends = viewSort?.field.id === fieldId && viewSort.direction === 'DESC'
+    if (activeSort?.fieldId !== fieldId || (viewDescends && activeSort.direction === 'DESC')) {
+      setSortOverride({ fieldId, direction: 'ASC' })
+    } else {
+      setSortOverride(
+        activeSort.direction === 'ASC' && !viewDescends ? { fieldId, direction: 'DESC' } : null
+      )
+    }
+  }
+
+  if (table.rows.length === 0) {
+    return <ProjectItemsEmptyState table={table} />
+  }
 
   return (
     <div

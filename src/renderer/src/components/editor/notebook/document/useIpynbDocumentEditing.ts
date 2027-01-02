@@ -1,12 +1,5 @@
 import type { EditorDiscardGeneration } from '../../save/flush/editor-discard-epoch'
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type MutableRefObject
-} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import {
   focusLeftView,
@@ -23,6 +16,7 @@ import {
   updateIpynbCellSources,
   type DeletedIpynbCell
 } from './ipynb-cell-mutations'
+import { cancelTrackedFrames, requestTrackedFrame } from '@/lib/dom/tracked-animation-frames'
 import { useIpynbDeletedCellUndo } from './useIpynbDeletedCellUndo'
 import { parseIpynb, type IpynbCellKind, type ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import {
@@ -37,31 +31,6 @@ export function hasIpynbSourceDraft(drafts: Record<string, string>, key: string)
   return Object.hasOwn(drafts, key)
 }
 
-function cancelStructuralFrames(frameIds: MutableRefObject<number[]>): void {
-  for (const frameId of frameIds.current) {
-    cancelAnimationFrame(frameId)
-  }
-  frameIds.current = []
-}
-
-function requestStructuralFrame(
-  frameIds: MutableRefObject<number[]>,
-  callback: FrameRequestCallback
-): void {
-  let completed = false
-  let frameId: number | undefined
-  frameId = requestAnimationFrame((timestamp) => {
-    completed = true
-    if (frameId !== undefined) {
-      frameIds.current = frameIds.current.filter((pendingFrameId) => pendingFrameId !== frameId)
-    }
-    callback(timestamp)
-  })
-  if (!completed) {
-    frameIds.current.push(frameId)
-  }
-}
-
 /** Null leaves the notebook as it is. */
 type StructuralChange = (latest: ParsedIpynb, changedSinceRequest: boolean) => string | null
 type CellChange = (latest: ParsedIpynb, index: number) => string
@@ -74,6 +43,8 @@ type UseIpynbDocumentEditingArgs = {
   onDirtyStateHint: (dirty: boolean) => void
   /** Null ends editing. */
   onEditCell: (cellKey: string | null) => void
+  /** The text changed outside this view. */
+  onReplacedOutside: (earlier: ParsedIpynb, latest: ParsedIpynb) => void
 }
 
 export function useIpynbDocumentEditing({
@@ -82,7 +53,8 @@ export function useIpynbDocumentEditing({
   notebook,
   onContentChange,
   onDirtyStateHint,
-  onEditCell
+  onEditCell,
+  onReplacedOutside
 }: UseIpynbDocumentEditingArgs) {
   const rootRef = useRef<HTMLDivElement>(null)
   const [sourceDrafts, setSourceDrafts] = useState<Record<string, string>>({})
@@ -101,12 +73,16 @@ export function useIpynbDocumentEditing({
     // Why: text from outside can still hold a deleted cell that has no id to recognize it by.
     if (content !== contentRef.current) {
       deletedCellsRef.current = deletedCellsRef.current.filter(({ id }) => id !== null)
+      if (notebookRef.current && notebook) {
+        onReplacedOutside(notebookRef.current, notebook)
+      }
     }
     contentRef.current = content
-    notebookRef.current = notebook
+    // Why: text that can't be read for a moment must not lose the cells to compare with.
+    notebookRef.current = notebook ?? notebookRef.current
     onContentChangeRef.current = onContentChange
     onDirtyStateHintRef.current = onDirtyStateHint
-  }, [content, notebook, onContentChange, onDirtyStateHint])
+  }, [content, notebook, onContentChange, onDirtyStateHint, onReplacedOutside])
 
   const latestNotebook = useCallback((): ParsedIpynb | null => {
     if (notebookRef.current?.sourceText === contentRef.current) {
@@ -153,10 +129,7 @@ export function useIpynbDocumentEditing({
       }
     }
     draftBasesRef.current = nextBases
-    const nextContent = updateIpynbCellSources(
-      latest ?? contentRef.current,
-      rebase.updates.filter(({ index, source }) => source !== cells[index]?.source)
-    )
+    const nextContent = updateIpynbCellSources(latest ?? contentRef.current, rebase.updates)
     // Why: unchanged text is republished only to recompute dirty after this view's own typing.
     if (hadTimer || rebase.dropped.length > 0 || nextContent !== contentRef.current) {
       contentRef.current = nextContent
@@ -215,7 +188,7 @@ export function useIpynbDocumentEditing({
         return
       }
       void flushSourceDrafts()
-      cancelStructuralFrames(structuralFrameIdsRef)
+      cancelTrackedFrames(structuralFrameIdsRef)
     },
     [flushSourceDrafts]
   )
@@ -266,7 +239,7 @@ export function useIpynbDocumentEditing({
     (getNextContent: StructuralChange): void => {
       const text = flushSourceDrafts()
       onEditCell(null)
-      requestStructuralFrame(structuralFrameIdsRef, () => {
+      requestTrackedFrame(structuralFrameIdsRef, () => {
         // Why: read in the frame, or this edit would overwrite an earlier one in the same frame.
         const latest = latestNotebook()
         const nextContent = latest && getNextContent(latest, latest.sourceText !== text)

@@ -118,6 +118,42 @@ it('holds Send now while the queue opens a turn, then requeues a mismatched stee
   await expectSentWithEffort(current, 'mismatched', 'high')
 })
 
+it('keeps a retried card of another effort for its own turn when the queue is opening one', async () => {
+  const current = await createQueuedMessageTestRig({ reportsEffort: 'xhigh', starting: true })
+  rig = current
+  await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  for (const [messageId, effort] of [
+    ['opener', 'xhigh'],
+    ['retried', 'high']
+  ]) {
+    await current.journal().queuedMessages.insert({
+      messageId,
+      body: hostTestMessage(messageId),
+      unattended: false,
+      deliveryMode: 'queue',
+      options: { effort },
+      optionsAgent: 'codex'
+    })
+  }
+  await eventually(async () =>
+    expect(await current.journal().queuedMessages.get('opener')).toMatchObject({
+      state: 'dispatched'
+    })
+  )
+  await current.journal().queuedMessages.returnStopped(['retried'])
+  expect(await current.sendNow('retried')).toMatchObject({ ok: true })
+
+  await current.proveStart()
+  await expectSentWithEffort(current, 'opener', 'xhigh')
+  const finish = await openTurnFor(current, await current.handoffId('opener'))
+  for (let look = 0; look < 5; look += 1) {
+    await current.host.serialize(SESSION, async () => {})
+  }
+  expect((await current.handoff('retried'))?.handedOverAt).toBeFalsy()
+  await finish()
+  await expectSentWithEffort(current, 'retried', 'high')
+})
+
 /** A card queued with `carried` while a gpt-6.1-sol turn runs. */
 async function queueDuringTurn(carried: Record<string, string>) {
   const running = { model: 'gpt-6.1-sol', effort: 'xhigh', interactionMode: 'default' } as const

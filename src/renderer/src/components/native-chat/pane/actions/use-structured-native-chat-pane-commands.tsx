@@ -22,7 +22,7 @@ export function useStructuredNativeChatPaneCommands({
   rewind
 }: {
   pane: Omit<NativeChatStructuredViewProps, 'mode'>
-  sessionContext: { messages: readonly NativeChatMessage[]; epoch: string | null }
+  sessionContext: { readMessages: () => readonly NativeChatMessage[]; epoch: string | null }
   ownerWorktreeId: string | null
   composerRef: React.RefObject<NativeChatComposerHandle | null>
   handOff: NativeChatSurfaceMenu['handOff']

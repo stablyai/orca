@@ -39,6 +39,7 @@ import { registerStylesheetLanguages } from '@/lib/monaco-languages/register-sty
 import { registerSvelteLanguage } from '../../monaco-languages/register-svelte'
 import { registerSwiftLanguage } from '../../monaco-languages/register-swift'
 import { registerSyntaxOverlays } from '../../monaco-languages/register-syntax-overlays'
+import { registerTomlLanguage } from '@/lib/monaco-languages/register-toml'
 import { registerTypstLanguage } from '../../monaco-languages/register-typst'
 import { registerVueLanguage } from '../../monaco-languages/register-vue'
 import { registerYamlLanguage } from '../../monaco-languages/register-yaml'
@@ -127,6 +128,7 @@ runMonacoSetupSteps([
   ['CUDA language registration', () => registerCudaLanguage(monaco)],
   ['Nim language registration', () => registerNimLanguage(monaco)],
   ['Lean language registration', () => registerLeanLanguage(monaco)],
+  ['TOML language registration', () => registerTomlLanguage(monaco)],
   ['Typst language registration', () => registerTypstLanguage(monaco)],
   ['Zig language registration', () => registerZigLanguage(monaco)],
   ['Groovy language registration', () => registerGroovyLanguage(monaco)],

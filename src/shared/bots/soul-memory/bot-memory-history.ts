@@ -24,6 +24,8 @@ const BotMemoryAuthorSchema = lazyZodSchema(() =>
     z.object({
       kind: z.literal('owner'),
       via: z.literal('cli').optional(),
+      /** Somebody with full access did it instead of the owner. */
+      name: z.string().optional(),
       /** Somebody's wish, and who said yes to it; null: a name Orca doesn't know, or the owner's. */
       approved: z.object({ by: z.string().nullable(), askedBy: z.string().nullable() }).optional()
     }),

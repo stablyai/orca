@@ -22,6 +22,7 @@ import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import {
   ManagedRuntimeStartError,
   RUNTIME_RELEASE_RECEIPT,
+  RUNTIME_REPAIR_SUFFIX,
   writeRuntimeReleaseReceipt,
   type ManagedRuntime,
   type ManagedRuntimeMember,
@@ -48,7 +49,7 @@ const EXTRACT_TIMEOUT_MS = 10 * 60_000
 
 type RuntimeReleaseInstall = {
   agent: string
-  runtime: Pick<ManagedRuntime, 'label' | 'validate' | 'prepare'>
+  runtime: Pick<ManagedRuntime, 'label' | 'validate' | 'prepare' | 'noteInstalled'>
   root: string
   pin: ManagedRuntimePin
   fetcher?: MainHttpClient['fetch']
@@ -73,7 +74,8 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
   const { label } = input.runtime
   const folder = join(root, pin.version)
   await mkdir(root, { recursive: true })
-  if (await pathExists(folder)) {
+  const replacing = await pathExists(folder)
+  if (replacing) {
     const receiptCurrent = async (): Promise<boolean> =>
       (await resolveInstalledRuntimeReleaseAsync(root, pin)).release?.current === true
     publish({ phase: 'verifying' })
@@ -168,6 +170,10 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
     await verifyMembers(release, pin, label, signal)
     await validate(input, release)
     await writeRuntimeReleaseReceipt(release, pin)
+    // Preserve the feed if the host exits between the two renames. Reclaim removes the marker.
+    if (replacing && input.runtime.noteInstalled) {
+      await mkdir(`${folder}${RUNTIME_REPAIR_SUFFIX}`, { recursive: true })
+    }
     await publishRuntimeRelease(release, folder, previous, signal)
     published = true
     input.commit()

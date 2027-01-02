@@ -74,7 +74,7 @@ export type WhoCanAskConnector = {
   /** The owner's own accounts there: found as the owner, never offered. */
   ownerIds: readonly string[]
   /** The account the bot works as on GitHub, where its host says. */
-  gitHubAs?: string
+  gitHubAs?: string | null
 }
 
 type LinkRead<T> = { value: T | null; checking: boolean }

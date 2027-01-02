@@ -103,7 +103,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         reminder: value.openQuestion,
         terminals: value.terminals,
         next: unobserved
-          ? `Task typed in but the worker hasn't been seen starting; don't resend or abandon it. End your turn; Orca wakes you when it reports. If nothing arrives, run ${renderOrchestrationArgv(['orca', 'orchestration', 'worker-show', '--dispatch', value.dispatchId])}.`
+          ? `Orca hasn't confirmed the worker started. Don't resend or abandon the task. End your turn; Orca wakes you when it reports. If nothing arrives, run ${renderOrchestrationArgv(['orca', 'orchestration', 'worker-show', '--dispatch', value.dispatchId])}.`
           : value.recovery
             ? value.recovery
             : value.next
@@ -129,7 +129,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
                 level: 'warning',
                 exitCode: 0,
                 code: 'turn_start_unobserved',
-                message: "task typed in; the worker may still be starting. Don't resend."
+                message: "The worker may still be starting. Don't resend."
               }
             : {
                 code: value.state === 'outcome_unknown' ? 'start_outcome_unknown' : 'start_failed',

@@ -54,7 +54,7 @@ export function ProjectEnvVarAddRow({
           onChange={(e) => onKeyChange(e.target.value)}
           onPaste={(e) => {
             const pasted = e.clipboardData.getData('text')
-            if (!isSaving && (pasted.includes('=') || pasted.includes('\n'))) {
+            if (!isSaving && (pasted.includes('=') || pasted.trim().includes('\n'))) {
               e.preventDefault()
               onPasteDotenv(pasted)
             }
