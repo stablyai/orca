@@ -156,12 +156,11 @@ export class RuntimeAutomationController {
     beforeWrite?.()
     const { on: rules, bot: botTarget } = await botAutomationCreateRules(this, bot, input)
     const chosen = destination ?? input.destination
-    let isRepeat = false
-    const made = await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
+    return await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
       assertAutomationBotAtWrite(store, botTarget, pendingOfferBotId)
       // Asked right at the write, which then returns the one a first try made.
       const { creationKey } = input
-      isRepeat = !!creationKey && this.list().some((one) => one.creationKey === creationKey)
+      const isRepeat = !!creationKey && this.list().some((one) => one.creationKey === creationKey)
       const automation = store.createAutomation(
         {
           creationKey: input.creationKey,
@@ -193,13 +192,13 @@ export class RuntimeAutomationController {
         },
         { destination: chosen, id, resolvedRepo: target.repo ?? undefined }
       )
+      // Before the flush: it stays made if that fails, and a retry only finds it.
+      if (!isRepeat) {
+        this.changed(null, automation)
+      }
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
       return automation
     })
-    if (!isRepeat) {
-      this.changed(null, made)
-    }
-    return made
   }
 
   async update(
@@ -277,19 +276,19 @@ export class RuntimeAutomationController {
       throw new Error('Session reuse requires an existing workspace target.')
     }
     const owner = current.bot ? { botId: current.bot.botId, current } : null
-    const saved = await this.webhooks.save(owner, patch.on, async (on) => {
+    return await this.webhooks.save(owner, patch.on, async (on) => {
       // Checked with the write, so a pass that read it earlier never overwrites a newer edit.
-      assertBotPlacesUnchanged(this.show(id), options?.unchangedSince)
+      const before = this.show(id)
+      assertBotPlacesUnchanged(before, options?.unchangedSince)
       assertAutomationBotAtWrite(store, updates.bot)
       const automation = store.updateAutomation(id, on ? { ...patch, on } : patch, {
         ...options,
         resolvedRepo
       })
+      this.changed(before, automation)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
       return automation
     })
-    this.changed(current, saved)
-    return saved
   }
 
   /** `update` for many automations with one store write and one flush; moves need `update`. */
