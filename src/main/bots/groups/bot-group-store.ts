@@ -1,12 +1,12 @@
-import type { LegacyBotGroup } from '../../../shared/bots/groups/bot-group-schema'
+import type { LegacyBotGroup } from '#shared/bots/groups/bot-group-schema'
 import Database from '../../sqlite/sync-database'
-import { botGroupRoom } from '../../../shared/bots/groups/bot-group'
+import { botGroupRoom } from '#shared/bots/groups/bot-group'
 import type {
   BotGroup,
   BotGroupLatest,
   BotGroupMember,
   BotGroupMessage
-} from '../../../shared/bots/groups/bot-group'
+} from '#shared/bots/groups/bot-group'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
   BotGroupDb,
@@ -86,6 +86,24 @@ export class BotGroupStore {
 
   deleteReplyIntent(order: number): void {
     this.backend.replyIntents.deleteBotGroupReplyIntent(order)
+  }
+
+  reserveRemoteHandOff(
+    ...args: Parameters<BotGroupDb['mail']['reserveBotGroupRemoteHandOff']>
+  ): void {
+    this.backend.mail.reserveBotGroupRemoteHandOff(...args)
+  }
+
+  hasRemoteHandOff(mailId: string): boolean {
+    return this.backend.mail.hasBotGroupRemoteHandOff(mailId)
+  }
+
+  pendingRemoteHandOffs(afterId: number) {
+    return this.backend.mail.listBotGroupRemoteHandOffs(afterId)
+  }
+
+  deleteRemoteHandOff(mailId: string): void {
+    this.backend.mail.deleteBotGroupRemoteHandOff(mailId)
   }
 
   /**

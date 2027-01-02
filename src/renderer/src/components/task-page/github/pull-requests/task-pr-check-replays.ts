@@ -19,7 +19,7 @@ type PRCheckReplay = {
   ttlMs: number
 }
 
-export type PRCheckReplays = Map<string, PRCheckReplay>
+type PRCheckReplays = Map<string, PRCheckReplay>
 
 function readCachedPRChecksObservedAt(
   repoPath: string,

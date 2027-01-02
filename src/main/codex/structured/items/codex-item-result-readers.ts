@@ -50,7 +50,7 @@ export function codexDynamicToolOutput(item: CodexThreadItem): string | null {
   return parts.length > 0 ? parts.join('\n') : null
 }
 
-export type CodexCappedOutputMeta = { head: string; byteLength: number; digest: string }
+type CodexCappedOutputMeta = { head: string; byteLength: number; digest: string }
 
 const CODEX_CAPPED_OUTPUT_META = Symbol('codexCappedOutputMeta')
 

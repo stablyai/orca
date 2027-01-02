@@ -85,7 +85,7 @@ export function hasInstalledAgentSkill(
   return hasInstalledAgentSkillNamed(skills, [skillName], options)
 }
 
-export function hasInstalledAgentSkillNamed(
+function hasInstalledAgentSkillNamed(
   skills: readonly DiscoveredSkill[],
   skillNames: readonly string[],
   options: InstalledAgentSkillMatchOptions = {}

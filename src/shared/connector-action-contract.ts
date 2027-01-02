@@ -1,7 +1,7 @@
 // Mirror of cloud/packages/connector-contract/src/action-messages.ts for the machine side.
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
-import { SlackCardSchema } from './connector-slack-card'
+import { SlackCardSchema } from './connectors/connector-slack-card'
 import {
   CONNECTOR_REPLY_CHOICE_MAX_CHARS,
   CONNECTOR_REPLY_MAX_CHOICES,
@@ -45,7 +45,7 @@ export type ConnectorActionVerb =
 
 // A file the CLI uploads itself: its name and exact size, which the source's upload slot is cut for.
 // No Orca cap; the source's own limits apply.
-export const ConnectorUpload = lazyZodSchema(() =>
+const ConnectorUpload = lazyZodSchema(() =>
   z
     .object({
       name: z.string().min(1).max(255),
@@ -53,11 +53,11 @@ export const ConnectorUpload = lazyZodSchema(() =>
     })
     .strict()
 )
-export type ConnectorUpload = z.infer<typeof ConnectorUpload>
+type ConnectorUpload = z.infer<typeof ConnectorUpload>
 
 const SEARCH_NAME = lazyZodSchema(() => z.string().trim().min(1).max(100))
 // state: a state's name, or `open` for any not done or canceled.
-export const ConnectorSearch = lazyZodSchema(() =>
+const ConnectorSearch = lazyZodSchema(() =>
   z
     .object({
       text: z.string().trim().min(1).max(200).optional(),
@@ -70,7 +70,7 @@ export const ConnectorSearch = lazyZodSchema(() =>
 
 // set: an issue's fields by the names a person uses; null clears one. Sent only to a cloud listing `set`.
 export const CONNECTOR_PRIORITIES = ['none', 'urgent', 'high', 'medium', 'low'] as const
-export const ConnectorFields = lazyZodSchema(() =>
+const ConnectorFields = lazyZodSchema(() =>
   z
     .object({
       state: SEARCH_NAME.optional(),
@@ -93,6 +93,8 @@ export const ConnectorActionArgs = lazyZodSchema(() =>
       before: z.string().min(1).max(2048).optional(),
       text: z.string().min(1).max(40_000).optional(),
       join: z.literal(true).optional(),
+      // post (Feishu / Lark): notify the whole group, with a tag Orca puts in front of the text.
+      everyone: z.literal(true).optional(),
       // Minted once by the CLI, so the host's retries post at most once.
       postId: z.string().min(1).max(128).optional(),
       // post: when to post it (epoch seconds); sent only to a cloud listing `post.schedule`.

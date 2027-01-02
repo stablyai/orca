@@ -1,7 +1,8 @@
+import type { Ref } from 'react'
 import type { TextInputInstance } from 'react-native'
-import type { NativeChatSendFollowUp } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import type { NativeChatSkillDiscoverySnapshot } from '../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
-import type { NativeChatContextUsageSummary } from '../../../../../src/shared/native-chat/native-chat-context-usage-summary'
+import type { NativeChatSendFollowUp } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import type { NativeChatSkillDiscoverySnapshot } from '#shared/native-chat/input/composer/native-chat-picker-items'
+import type { NativeChatContextUsageSummary } from '#shared/native-chat/native-chat-context-usage-summary'
 import type { ComposerRoomMention } from './menus/MobileNativeChatComposerMenu'
 import type { MobileNativeChatSessionOptionPickersProps } from '../input/session-options/MobileNativeChatSessionOptionPickers'
 import type { PendingNativeChatImage } from './attachments/mobile-native-chat-image-attachment'
@@ -30,6 +31,8 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   value: string
   onChangeText: (text: string) => void
   onSend: (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
+  /** Sends the message in the box from outside the composer. */
+  sendRef?: Ref<(intent?: MobileNativeChatSendIntent) => void>
   /** While the agent works on a host that queues: what a tap on Send does and whether holding it offers the other way; null otherwise. */
   sendFollowUp?: NativeChatSendFollowUp | null
   /** Cmd/Ctrl+Enter on an empty composer: steers the head queued card, or with no turn running sends it. */
@@ -53,6 +56,8 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   isAttaching?: boolean
   disabled?: boolean
   readOnly?: boolean
+  /** The field keeps its words but takes none; the agent picker still works. */
+  fieldLocked?: boolean
   /** The desktop is out: typing and Send (which queues) still work; attaching and dictation can't. */
   offline?: boolean
   /** Only Send is unavailable; typing, dictation and attachments still edit the draft. */

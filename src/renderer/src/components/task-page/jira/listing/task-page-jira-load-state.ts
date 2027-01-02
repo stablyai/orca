@@ -8,7 +8,7 @@ export type TaskPageJiraLoadError = {
   details: string | null
 }
 
-export type TaskPageJiraLoadFailureState = {
+type TaskPageJiraLoadFailureState = {
   issues: JiraIssue[]
   error: TaskPageJiraLoadError
 }

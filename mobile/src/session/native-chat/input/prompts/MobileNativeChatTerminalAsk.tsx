@@ -2,22 +2,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { pressedStyle, radii, spacing, typography, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
-import { nativeChatQuestionOptionLabel } from '../../../../../../src/shared/native-chat/input/questions/native-chat-question-option-label'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import { occurrenceEntries } from '#shared/native-chat/input/questions/occurrence-entries'
+import { nativeChatQuestionOptionLabel } from '#shared/native-chat/input/questions/native-chat-question-option-label'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
-
-function occurrenceEntries<T>(
-  items: readonly T[],
-  labelOf: (item: T) => string
-): { key: string; item: T }[] {
-  const seen = new Map<string, number>()
-  return items.map((item) => {
-    const label = labelOf(item)
-    const count = seen.get(label) ?? 0
-    seen.set(label, count + 1)
-    return { key: `${count}:${label}`, item }
-  })
-}
 
 /** OMP answers its asks in the terminal, so the card shows them as text with nothing to pick. */
 export function MobileNativeChatTerminalAsk({

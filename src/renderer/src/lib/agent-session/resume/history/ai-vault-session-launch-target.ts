@@ -45,7 +45,7 @@ export function resolveAiVaultTargetWorkspacePath(
   return findFirstIndexedWorktree(selectWorktreesByRepo(state), worktreeId)?.path ?? null
 }
 
-export type AiVaultSessionLaunchTarget =
+type AiVaultSessionLaunchTarget =
   | { status: 'missing' }
   | {
       status: 'unsupported'

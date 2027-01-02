@@ -73,7 +73,7 @@ export async function moveBranchToTarget(git: WindowsGitRunner, move: Move): Pro
   }
 }
 
-export type BranchPutBack = 'put-back' | 'kept-new-folder' | 'left'
+type BranchPutBack = 'put-back' | 'kept-new-folder' | 'left'
 
 /**
  * Undoes a move, finished or not. `put-back`: the old folder has its branch again.

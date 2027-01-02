@@ -1,8 +1,9 @@
-import { createSessionSearchClient } from '../../shared/ai-vault/search/ai-vault-search-client'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { createSessionSearchClient } from '#shared/ai-vault/search/ai-vault-search-client'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   formatSessionSearchResponse,
-  formatSessionSearchStatus
+  formatSessionSearchStatus,
+  withoutOldFolderCommands
 } from './agent-session-search-format'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
@@ -49,6 +50,8 @@ export const SEARCH_HANDLERS: Record<string, CommandHandler> = {
       request: command.request,
       serverFlag: followUpServerFlag(flags)
     }
-    printResult(envelope(response), json, (value) => formatSessionSearchResponse(value, invocation))
+    printResult(envelope(withoutOldFolderCommands(response)), json, (value) =>
+      formatSessionSearchResponse(value, invocation)
+    )
   }
 }

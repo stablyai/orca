@@ -7,10 +7,10 @@ import {
 } from '@/lib/text-input/paste/text-control-paste'
 
 export const MONACO_PASTE_DIRECT_MAX_BYTES = 64 * 1024
-export const MONACO_PASTE_CHUNK_MAX_BYTES = 16 * 1024
+const MONACO_PASTE_CHUNK_MAX_BYTES = 16 * 1024
 export const MONACO_PASTE_MAX_BYTES = 16 * 1024 * 1024
 
-export type MonacoLargeTextPasteResult =
+type MonacoLargeTextPasteResult =
   | { status: 'ignored'; reason: 'already-handled' | 'empty' | 'small' | 'read-only' | 'no-editor' }
   | { status: 'handled' }
   | {
@@ -32,7 +32,7 @@ export type MonacoLargeTextPasteResult =
       chunksWritten: number
     }
 
-export type MonacoLargeTextPasteOptions = {
+type MonacoLargeTextPasteOptions = {
   directMaxBytes?: number
   chunkMaxBytes?: number
   maxBytes?: number

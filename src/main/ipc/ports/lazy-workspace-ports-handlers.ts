@@ -8,7 +8,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import { advertisedUrlWatcher, type AdvertisedUrlWatcher } from '../../ports/advertised-url-watcher'
 import { registerLazyIpcGroup, type IpcHandleRegistrar } from '../lazy-ipc-group'
 
-export type LazyWorkspacePortRegistrar = IpcHandleRegistrar & {
+type LazyWorkspacePortRegistrar = IpcHandleRegistrar & {
   removeHandler?: (channel: string) => void
 }
 

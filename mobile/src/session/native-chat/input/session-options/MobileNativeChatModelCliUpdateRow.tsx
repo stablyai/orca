@@ -1,12 +1,12 @@
 import { useState, type ComponentProps } from 'react'
 import { ActivityIndicator } from 'react-native'
-import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
+import { AGENT_CLI_PRODUCT_NAMES } from '#shared/agent-launch/installation/agent-cli-product-names'
 import {
   modelCliSwitchTarget,
   modelCliUpdateAction,
   type ModelCliUpdateFacts,
   type ResolvedModelCliUpdatePrompt
-} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-model-cli-update'
+} from '#shared/native-chat/input/session-options/native-chat-model-cli-update'
 import { MobileBotTextButton } from '../../../../bots/core/MobileBotTextButton'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'

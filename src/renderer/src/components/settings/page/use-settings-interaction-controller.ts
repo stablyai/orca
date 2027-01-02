@@ -1,6 +1,6 @@
 import { isAgentSettingsRowId } from '../agents/agent-settings-navigation'
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { SourceControlAiSettingsPatch } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { useAppStore } from '../../../store/index'
 import { translate } from '@/i18n/i18n'
@@ -23,6 +23,7 @@ import {
   cancelPendingSettingsDeepLinkTargetWatch,
   cancelPendingSettingsSubsectionScrollFrame,
   getSettingsScrollTarget,
+  keepAgentSettingsRowInView,
   readSourceControlAiSettings,
   rescrollOpenedSettingsTarget,
   SETTINGS_TARGET_HIGHLIGHT_MS
@@ -31,7 +32,7 @@ import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-
 
 const RESOLVED_WRITE_QUEUE = Promise.resolve()
 
-export type SettingsInteractionModel = Pick<
+type SettingsInteractionModel = Pick<
   SettingsStoreModel,
   | 'activeSectionId'
   | 'closeSettingsPage'
@@ -194,6 +195,9 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     const highlighted = resolveSettingsHighlightElements(target)
     highlighted.forEach(highlightSettingsTarget)
     const stop = abortOnUserInput()
+    if (isAgentSettingsRowId(targetId)) {
+      keepAgentSettingsRowInView(targetId, contentScrollRef.current, stop.signal)
+    }
     // A section the jump just revealed grows over ~200ms; re-scroll once if the row is still cut off.
     const settle = window.setTimeout(() => {
       if (isAgentSettingsRowId(targetId)) {

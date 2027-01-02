@@ -4,19 +4,19 @@ import path from 'node:path'
 import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { expect } from '../electron-app/orca-app'
 import type { RuntimeClient } from '../../../src/cli/runtime/client'
-import { decodePairingOffer } from '../../../src/shared/remote-runtime/pairing/pairing'
-import { pairedRuntimeConnectionFromOffer } from '../../../src/shared/remote-runtime/pairing/paired-runtime-connection'
-import '../../../src/shared/remote-runtime/requests/remote-runtime-request-socket'
-import { subscribeRemoteRuntimeTransport } from '../../../src/shared/remote-runtime/requests/remote-runtime-subscription-transport'
-import type { RuntimeMobileSessionTabsResult } from '../../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
-import { isServeMintedPtySessionId } from '../../../src/shared/terminal/pty/lifecycle/pty-session-id-format'
+import { decodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import '#shared/remote-runtime/requests/remote-runtime-request-socket'
+import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isServeMintedPtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import type {
   RuntimeTerminalListResult,
   RuntimeTerminalRead
-} from '../../../src/shared/terminal/runtime/runtime-terminal-contracts'
-import type { TerminalPaneLayoutNode } from '../../../src/shared/workspace-layout/terminal-tab-types'
-import type { PublishedWorkspaceLayout } from '../../../src/shared/workspace-layout/published-layout/workspace-layout-published'
-import { readWorkspaceLayoutStreamFrame } from '../../../src/shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { readWorkspaceLayoutStreamFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 
 const BASELINE_FILE = path.join(
   process.cwd(),

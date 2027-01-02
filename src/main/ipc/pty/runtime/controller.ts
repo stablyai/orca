@@ -10,7 +10,7 @@ import {
   localTerminalLimit,
   resumeLocalAutomaticWork
 } from '../../../daemon/providers/lifecycle/daemon-automatic-work-resume'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   armRuntimeCodexAccountRestart,
   prepareWindowsCodexAccountRestart
@@ -47,6 +47,7 @@ import {
 } from './operations'
 import {
   canProvideAuthoritativeBufferSnapshotFromRuntimeController,
+  readProviderImagesFromRuntimeController,
   serializeProviderBufferFromRuntimeController,
   supportsVisibleProjectionSnapshotFromRuntimeController
 } from './provider-buffer-snapshot'
@@ -61,7 +62,7 @@ import { observeInProcessWorkerExits } from './in-process-exit-observer'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { keepsAbsentBindingForSwap } from '../spawn/spawn-absent-binding-swap'
 
 export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): void {
@@ -197,6 +198,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       return requestSerializedBuffer(ptyId, opts)
     },
     serializeProviderBuffer: serializeProviderBufferFromRuntimeController,
+    readProviderImages: readProviderImagesFromRuntimeController,
     supportsVisibleProjectionSnapshot: supportsVisibleProjectionSnapshotFromRuntimeController,
     canProvideAuthoritativeBufferSnapshot:
       canProvideAuthoritativeBufferSnapshotFromRuntimeController,

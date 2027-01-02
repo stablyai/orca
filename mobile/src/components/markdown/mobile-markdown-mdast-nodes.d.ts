@@ -1,5 +1,5 @@
 import type { BlockContent, DefinitionContent, Literal, Parent, PhrasingContent } from 'mdast'
-import type { GitHubCalloutKind } from '../../../../src/shared/github/markdown/github-callouts'
+import type { GitHubCalloutKind } from '#shared/github/markdown/github-callouts'
 
 // The node types MobileMarkdown adds to mdast, registered by declaration merging. Merging needs
 // interfaces, which React Doctor's root rules flag; mobile's lint config ignores this file because
@@ -40,6 +40,8 @@ declare module 'mdast' {
   interface Mention extends Literal {
     /** A Slack message's `@Name` or `#channel`, drawn as a mention. */
     type: 'mention'
+    /** A command or skill the message invokes, drawn in the composer's skill colours. */
+    invocation?: true
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface PhrasingContentMap {

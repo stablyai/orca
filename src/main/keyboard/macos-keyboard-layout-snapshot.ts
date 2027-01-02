@@ -34,7 +34,7 @@ function optionalString(value: unknown): string | null {
   return typeof value === 'string' ? value : null
 }
 
-export function parseKeyboardLayoutSnapshot(stdout: string): KeyboardLayoutSnapshot | null {
+function parseKeyboardLayoutSnapshot(stdout: string): KeyboardLayoutSnapshot | null {
   let parsed: unknown
   try {
     parsed = JSON.parse(stdout)
@@ -56,7 +56,9 @@ export function parseKeyboardLayoutSnapshot(stdout: string): KeyboardLayoutSnaps
     const characters = value as Record<string, unknown>
     keyCharacters[code] = {
       unmodified: optionalString(characters.unmodified),
-      shifted: optionalString(characters.shifted)
+      shifted: optionalString(characters.shifted),
+      command: optionalString(characters.command),
+      commandShifted: optionalString(characters.commandShifted)
     }
   }
   return {

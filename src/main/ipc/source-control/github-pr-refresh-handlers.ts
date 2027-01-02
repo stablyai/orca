@@ -21,6 +21,7 @@ import { pullRequestChangeObserver } from '../../github/pull-requests/refresh/pu
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
+import { countPR } from '../../stats/count-pr'
 import { recordFoundPRStats } from '../../stats/pr-refresh-stats-feed'
 import {
   applyRegisteredRepoToPRRefreshCandidate,
@@ -118,13 +119,8 @@ export function registerGitHubPRRefreshHandlers(
           ),
         { wake: args.wakeWslDistro === true }
       )
-      if (pr && !stats.hasCountedPR(pr.url)) {
-        stats.record({
-          type: 'pr_created',
-          at: Date.now(),
-          repoId: repo.id,
-          meta: { prNumber: pr.number, prUrl: pr.url }
-        })
+      if (pr) {
+        countPR(stats, repo.id, pr)
       }
       return pr
     }

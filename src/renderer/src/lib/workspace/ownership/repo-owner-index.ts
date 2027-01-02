@@ -21,7 +21,7 @@ const qualifiedRepoOwnerIndexCache = new WeakMap<
   readonly RepoOwnerRecord[],
   ReadonlyMap<string, IndexedRepoOwnerResolution>
 >()
-export type IndexedRepoOwnerResolution =
+type IndexedRepoOwnerResolution =
   | { kind: 'resolved'; owner: RepoOwnerRecord }
   | { kind: 'missing' }
   | { kind: 'ambiguous' }

@@ -70,7 +70,7 @@ export function openNodeDistMirrorSettings(): void {
   })
 }
 
-export type SaveNodeDistMirrorResult =
+type SaveNodeDistMirrorResult =
   | { outcome: 'retrying'; retry: Promise<unknown> }
   | { outcome: 'refused'; reason: NodeDistMirrorRefusal }
   | { outcome: 'save-failed'; message: string }

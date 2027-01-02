@@ -6,7 +6,7 @@ import {
 } from '../verdict/terminal-park-verdict-flip-telemetry'
 import { canWatcherCoverParkedTerminalTab } from '../output-watchers/parked-terminal-tab-coverage'
 
-export type WithheldTerminalTabParking = {
+type WithheldTerminalTabParking = {
   parkedTabIds: Set<string>
   parkVerdictPinUntilMsByTabId: Map<string, number>
 }

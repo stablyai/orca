@@ -11,7 +11,7 @@ import {
 } from '@/lib/workspace/ownership/worktree-operation-route'
 import { resolveSshWorkspaceForget } from '@/components/sidebar/workspace-actions/deletion/ssh-workspace-forget-resolution'
 
-export type WorkspaceCleanupForgetEligibilityState = WorktreeOperationRouteState & {
+type WorkspaceCleanupForgetEligibilityState = WorktreeOperationRouteState & {
   sshTargetLabels: ReadonlyMap<string, string>
 }
 

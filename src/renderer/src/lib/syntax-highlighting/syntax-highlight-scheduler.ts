@@ -1,7 +1,7 @@
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 
 /** Runs for at most `budgetMs`; true once its work is finished. */
-export type SyntaxHighlightJob = (budgetMs: number) => boolean
+type SyntaxHighlightJob = (budgetMs: number) => boolean
 
 // Tokenizing runs on the renderer thread, so every block together gets one slice shorter than a frame.
 const SLICE_BUDGET_MS = 6

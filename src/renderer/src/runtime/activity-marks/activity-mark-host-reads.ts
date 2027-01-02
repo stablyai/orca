@@ -6,18 +6,18 @@ import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   ACTIVITY_MARK_FIELDS,
   type ActivityMarkPatch
-} from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
+} from '#shared/agent-status/activity-marks/activity-mark-patch'
 import {
   AGENT_ACTIVITY_MARKS_METHOD,
   type AgentActivityMarksResult
-} from '../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
+} from '#shared/rpc-contract/agent-activity/agent-activity-marks-params'
 import { toClientPaneKey } from './activity-mark-client-pane-key'
-import { activityMarkSeedKey } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
-import { toHostSessionPaneKey } from '../../../../shared/workspace-layout/terminal-surface-id'
+import { activityMarkSeedKey } from '#shared/agent-status/activity-marks/activity-mark-seeds'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import {
   applyReceivedActivityMarks,
   flushHeldActivityMarks,
@@ -25,7 +25,7 @@ import {
   hasQueuedActivityMark,
   hostSupportsActivityMarks
 } from './activity-mark-host-sync'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export { toClientPaneKey }
 

@@ -23,7 +23,7 @@ export type PluginDeclarativePress = {
 }
 
 /** How an event came about: a press that may grant a gesture, or a numbered value edit. */
-export type PluginDeclarativeEmitOptions = { press?: PluginDeclarativePress; edit?: number }
+type PluginDeclarativeEmitOptions = { press?: PluginDeclarativePress; edit?: number }
 
 /** Fires a guest callback. */
 export type PluginDeclarativeEmit = (

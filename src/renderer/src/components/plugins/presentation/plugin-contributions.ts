@@ -1,12 +1,15 @@
-import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/plugin-catalog-release'
-import { PLUGIN_LANGUAGE_PACK_MIN_COVERAGE } from '../../../../../shared/plugins/languages/plugin-language-pack-usability'
-import type { PluginContributionSummaryItem } from '../../../../../shared/plugins/contributions/plugin-contribution-summary'
+import type { PluginCatalogType } from '#shared/plugins/catalog/plugin-catalog-release'
+import { PLUGIN_LANGUAGE_PACK_MIN_COVERAGE } from '#shared/plugins/languages/plugin-language-pack-usability'
+import {
+  PLUGIN_PAGE_SUMMARY_DETAIL,
+  type PluginContributionSummaryItem
+} from '#shared/plugins/contributions/plugin-contribution-summary'
 import {
   PLUGIN_CONTRIBUTION_POINT_POLICY,
   type PluginContributionPoint
-} from '../../../../../shared/plugins/contributions/plugin-contribution-points'
-import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
-import { pluginMcpServerListing } from '../../../../../shared/plugins/contributions/plugin-mcp-server-contribution'
+} from '#shared/plugins/contributions/plugin-contribution-points'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import { pluginMcpServerListing } from '#shared/plugins/contributions/plugin-mcp-server-contribution'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { languageDisplayName } from '@/i18n/ui-intl-formatters'
@@ -54,7 +57,7 @@ export type PluginContributionSource = {
   }[]
   /** Coverage is known only once a pack is installed. */
   languagePacks: readonly { locale: string; coverage?: number }[]
-  panels: readonly string[]
+  panels: readonly { title: string; placement?: 'sidebar' | 'page' }[]
   customEditors: readonly {
     title: string
     extensions: readonly string[]
@@ -110,7 +113,7 @@ export function manifestContributionSource(manifest: PluginManifest): PluginCont
     fonts: contributes.fonts.map((font) => font.family),
     syntaxes: contributes.syntaxes.map(titled),
     languagePacks: contributes.languagePacks,
-    panels: contributes.panels.map((panel) => panel.title),
+    panels: contributes.panels,
     // An omitted priority opens files by default.
     customEditors: contributes.customEditors.map((editor) => ({
       ...editor,
@@ -152,7 +155,10 @@ export function summaryContributionSource(
       filenames: []
     })),
     languagePacks: of('languagePacks').map((item) => ({ locale: item.name })),
-    panels: of('panels').map((item) => item.name),
+    panels: of('panels').map((item) => ({
+      title: item.name,
+      placement: item.detail === PLUGIN_PAGE_SUMMARY_DETAIL ? 'page' : 'sidebar'
+    })),
     customEditors: of('customEditors').map((item) => ({
       title: item.name,
       extensions: item.detail ? item.detail.split(', ') : [],
@@ -271,12 +277,15 @@ export function describePluginContributions(
       ...languageDetail(language.coverage, t)
     })
   }
-  for (const [index, title] of source.panels.entries()) {
+  for (const [index, { title, placement }] of source.panels.entries()) {
     rows.push({
       key: `panels:${index}`,
       kind: 'panels',
       title,
-      detail: t('auto.components.settings.PluginDetailSections.panel', 'Sidebar panel'),
+      detail:
+        placement === 'page'
+          ? t('auto.components.settings.PluginDetailSections.page', 'Full page')
+          : t('auto.components.settings.PluginDetailSections.panel', 'Sidebar panel'),
       tone: 'default'
     })
   }

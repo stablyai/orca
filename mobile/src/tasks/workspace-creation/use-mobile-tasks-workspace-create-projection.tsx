@@ -2,7 +2,7 @@ import type { WorkspaceCreationScreen } from './use-workspace-creation'
 import { CLOSED_WORKSPACE_FORM, type WorkspaceForm } from './workspace-form'
 import type { WorkspaceCreationState } from './use-workspace-creation-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { BaseRefSearchResult } from '../../../../src/shared/repository/repo-types'
+import type { BaseRefSearchResult } from '#shared/repository/repo-types'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import type { PickerOption } from '../../components/sheets/PickerModal'
 import {
@@ -11,11 +11,11 @@ import {
 } from '../../new-workspace/creation/workspace-agent-selection'
 import { deriveWorkspaceSshGate } from '../../new-workspace/creation/workspace-ssh-gate'
 import { parseSparsePresetDirectories } from '../../new-workspace/creation/sparse-preset-draft'
-import { readSparsePresetNameProblem } from '../../../../src/shared/worktree/creation/sparse-preset-draft-rules'
+import { readSparsePresetNameProblem } from '#shared/worktree/creation/sparse-preset-draft-rules'
 import { resolveComposerBranchSelection } from '../../new-workspace/source-selection/mobile-composer-branch-selection'
 import { useCallback, useMemo } from 'react'
 import { View } from 'react-native'
-import { listedAgentIds } from '../../../../src/shared/agent-launch/picker/agent-launch-picker-listing'
+import { listedAgentIds } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import {
   type ActionableTaskItem,
   workspaceAgentIconId
@@ -27,6 +27,7 @@ import {
   getTaskRepoDetail
 } from '../repositories/mobile-tasks-repository-presentation'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { taskItemResultKey } from '../item-detail/github-task-identity'
 import { taskWorkspaceSuggestedName } from '../task-list/mobile-tasks-options'
 
 const NO_BASE_BRANCH = {
@@ -47,6 +48,7 @@ export function useMobileTasksWorkspaceCreateProjection(
     repos,
     runtimeTaskSettings,
     setError,
+    clearItemFailure,
     setOrcaYamlTrustPrompt,
     setWorkspaceRepoPickerItem,
     updateForm,
@@ -167,8 +169,9 @@ export function useMobileTasksWorkspaceCreateProjection(
       })
       setOrcaYamlTrustPrompt(null)
       setError('')
+      clearItemFailure(taskItemResultKey(item), 'create')
     },
-    [jiraIssueKeyCasing]
+    [clearItemFailure, jiraIssueKeyCasing]
   )
   const startWorkspaceFor = useCallback(
     (item: ActionableTaskItem): void => {

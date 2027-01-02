@@ -9,7 +9,7 @@ import {
   type CorrelatedPane,
   type CorrelatedSession,
   type SessionOwnership
-} from '#shared/agent-hook-listener/opencode-session-correlation'
+} from '#shared/agent-hook-listener/providers/opencode-family/opencode-session-correlation'
 import type {
   BinderSessionRow,
   OpenCodeSessionCursor
@@ -29,7 +29,7 @@ export type BinderPaneSnapshot = {
   shellPid: number | null
 }
 
-export type BinderRoundDeps = {
+type BinderRoundDeps = {
   nowMs: number
   sessions: readonly BinderSessionRow[]
   panes: readonly BinderPaneSnapshot[]
@@ -38,7 +38,7 @@ export type BinderRoundDeps = {
   parentBySessionId: ReadonlyMap<string, string | null>
 }
 
-export type BinderRoundResult = {
+type BinderRoundResult = {
   ownerships: SessionOwnership[]
 }
 

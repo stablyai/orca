@@ -3,7 +3,7 @@ import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-
 import type { Repo } from '#shared/repository/repo-types'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
-export type AddProjectFromFolderModalData = {
+type AddProjectFromFolderModalData = {
   folderPath: string
   runtimeEnvironmentId: string | null
 }

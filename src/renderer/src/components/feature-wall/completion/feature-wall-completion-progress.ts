@@ -15,14 +15,14 @@ export const FEATURE_WALL_WORKBENCH_STEP_IDS: readonly WorkbenchStepId[] = [
 ]
 export const FEATURE_WALL_REVIEW_STEP_IDS: readonly ReviewStepId[] = ['notes', 'pr-view', 'ship']
 
-export type FeatureWallCompletionProgress = {
+type FeatureWallCompletionProgress = {
   workflowDone: Record<FeatureWallWorkflowId, boolean>
   agentStepDone: Record<AgentsStepId, boolean>
   workbenchStepDone: Record<WorkbenchStepId, boolean>
   reviewStepDone: Record<ReviewStepId, boolean>
 }
 
-export type FeatureWallCompletionProgressInput = {
+type FeatureWallCompletionProgressInput = {
   visitedWorkflows: ReadonlySet<FeatureWallWorkflowId>
   visitedAgentSteps: ReadonlySet<AgentsStepId>
   visitedWorkbenchSteps: ReadonlySet<WorkbenchStepId>

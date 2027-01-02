@@ -57,7 +57,8 @@ const LEAVE_ALTERNATE_SCREEN_KEEPING_NORMAL_CURSOR = `${SAVE_GROUNDED_CURSOR}\x1
 // UTF-8 and urxvt encodings RESET_MOUSE_REPORTING leaves out; xterm ignores them, other hosts may not.
 const RESET_LEGACY_MOUSE_ENCODINGS = '\x1b[?1005l\x1b[?1015l'
 
-const RESET_BRACKETED_PASTE = '\x1b[?2004l'
+// Also written before a snapshot replay, which restates this mode only when it is on.
+export const RESET_BRACKETED_PASTE = '\x1b[?2004l'
 const RESET_APPLICATION_CURSOR_AND_KEYPAD = '\x1b[?1l\x1b[?66l'
 
 /** Ground cold restores and proven process ends without ownership signals (OSC 133 or mode enables). Reset per-screen Kitty stacks around ?1049l.
@@ -77,7 +78,7 @@ export const RESET_AFTER_BYTE_GAP = `${ABORT_TRUNCATED_CONTROL_STRING}${RELEASE_
 // Keep G1–G3: snapshots never reassert them, and screen/tmux designate G1 once then use SO/SI for box drawing.
 const REPLAY_BASELINE_IN_PLACE_RESET = `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x0f\x1b(B\x1b[?7h\x1b[?45l\x1b[4l`
 // ?6l homes the cursor.
-const REPLAY_BASELINE_TERMINAL_RESET = `${REPLAY_BASELINE_IN_PLACE_RESET}${RESET_MOUSE_TRACKING}\x1b[?6l`
+const REPLAY_BASELINE_TERMINAL_RESET = `${REPLAY_BASELINE_IN_PLACE_RESET}${RESET_MOUSE_TRACKING}${RESET_BRACKETED_PASTE}\x1b[?6l`
 
 // Margins belong to the buffer; ?1049 carries none and clears them only on a real swap.
 const REPLAY_BASELINE_BUFFER_RESET = '\x1b[r'

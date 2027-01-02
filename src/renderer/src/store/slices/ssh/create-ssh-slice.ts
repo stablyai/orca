@@ -16,7 +16,7 @@ import {
 import { persistedUIValuesEqual as sshConnectionStatesEqual } from '#shared/collections/persisted-ui-equality'
 import { createBoundedGenerationMap } from '../../../lib/bounded-generation-map'
 
-export type SshCredentialRequest = {
+type SshCredentialRequest = {
   requestId: string
   targetId: string
   kind: 'passphrase' | 'password' | 'keyboard-interactive'

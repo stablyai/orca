@@ -12,6 +12,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { composerInputStylesSheet as stylesSheet } from './composer-input-styles'
 import { InputFocusBackdrop } from './InputFocusBackdrop'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useCaretAfterOpeningText } from '../../platform/text-input/text-input-caret'
 
 type TextFieldProps = Omit<TextInputProps, 'style' | 'placeholderTextColor' | 'selectionColor'> & {
   inputRef?: Ref<TextInputInstance>
@@ -39,6 +40,7 @@ export function TextField({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const ownInputRef = useRef<TextInputInstance>(null)
+  useCaretAfterOpeningText(ownInputRef, inputProps.autoFocus)
   const bindInputRef = useCallback(
     (node: TextInputInstance | null) => {
       ownInputRef.current = node

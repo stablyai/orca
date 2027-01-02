@@ -1,6 +1,6 @@
 import type { RuntimeGraphStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
-export type SessionTabsInventoryPublicationHost = {
+type SessionTabsInventoryPublicationHost = {
   getGraphStatus(): RuntimeGraphStatus
   getRendererGraphEpoch(): number
 }

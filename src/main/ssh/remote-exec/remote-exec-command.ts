@@ -16,7 +16,7 @@ import {
   redactRelayInstallMarkerTokens
 } from '../../managed-server/install/remote-install-marker'
 import type { SystemSshCommandChannel } from '../system-transport/system-ssh-command'
-import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
+import { buildPosixStdoutFence } from '#shared/shell/launch/posix-stdout-fence'
 import { lacksCommandDecoder, rememberLacksCommandDecoder } from './remote-command-decoder-memory'
 
 const EXEC_TIMEOUT_MS = 30_000
@@ -73,7 +73,11 @@ export function isUnconfirmedSshCommandTermination(
 }
 
 /** stdout excludes quoted command text so classifiers see host output only. */
-export type SshCommandExitError = Error & { exitCode: number; stdout: string }
+export type SshCommandExitError = Error & {
+  exitCode: number
+  stdout: string
+  stderr?: string
+}
 
 export function isSshCommandExitError(error: unknown): error is SshCommandExitError {
   return (
@@ -100,12 +104,14 @@ export function sshCommandExitError(
   command: string,
   code: number,
   stdout: string,
-  output = stdout.trim()
+  output = stdout.trim(),
+  stderr = ''
 ): SshCommandExitError {
   const message = `Command "${quotedCommandForError(command)}" failed (exit ${code}): ${redactRelayInstallMarkerTokens(output)}`
   return Object.assign(new Error(message), {
     exitCode: code,
-    stdout: redactRelayInstallMarkerTokens(stdout)
+    stdout: redactRelayInstallMarkerTokens(stdout),
+    ...(stderr ? { stderr: redactRelayInstallMarkerTokens(stderr) } : {})
   })
 }
 
@@ -331,7 +337,7 @@ async function execCommandOnce(
         // System SSH stderr is local client noise; prefer the remote command's merged stdout.
         const payload = readPayload(stdout)
         const output = [stderr.trim(), payload.trim()].filter(Boolean).join('\n')
-        settle(reject, sshCommandExitError(command, code, payload, output))
+        settle(reject, sshCommandExitError(command, code, payload, output, stderr))
       } else {
         if (stderr && onStderr) {
           onStderr(redactRelayInstallMarkerTokens(stderr))

@@ -7,9 +7,7 @@ import {
 } from '#shared/shell/launch/local-windows-terminal-runtime'
 import { getRendererAppPlatform } from '../../../app-shell/platform/renderer-app-platform'
 
-export type LocalPaneShellTarget =
-  | { runtime: 'host' }
-  | { runtime: 'wsl'; wslDistro: string | null }
+type LocalPaneShellTarget = { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string | null }
 
 /** Mirrors main's spawn: a WSL cwd picks its own distro whatever the project runtime or shell says. */
 export function resolveLocalPaneShellTarget(args: {

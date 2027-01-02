@@ -29,7 +29,7 @@ type TaskSourceFailure = {
   repoPath: string | undefined
 }
 
-export type TaskSourceFailureRow = {
+type TaskSourceFailureRow = {
   provider: string
   hostId: string
   distro: string | null
@@ -37,7 +37,7 @@ export type TaskSourceFailureRow = {
 }
 
 /** One row per provider, host and distro: a host's repos fail alike, and the row names no repo. */
-export function taskSourceFailureRows(
+function taskSourceFailureRows(
   failures: readonly TaskSourceFailure[],
   hostLabels: ReadonlyMap<string, string>
 ): TaskSourceFailureRow[] {

@@ -42,13 +42,13 @@ export function createWorktreeSweepTracker(): WorktreeSweepTracker {
   }
 }
 
-export type WorktreeSweepPromises = {
+type WorktreeSweepPromises = {
   runtime: Promise<{ stopped: number }>
   provider: Promise<number>
   registry: Promise<number>
 }
 
-export type ForcedSweepSettlement = {
+type ForcedSweepSettlement = {
   stopped: { runtimeStopped: number; providerStopped: number; registryStopped: number }
   /** A sweep failed outright, so no per-PTY verdict below it can be trusted. */
   incomplete: boolean

@@ -170,10 +170,7 @@ export function buildMirroredAgentTabs(
   })
 }
 
-export function isRuntimeTerminalTabForEnvironment(
-  tab: TerminalTab,
-  environmentId: string
-): boolean {
+function isRuntimeTerminalTabForEnvironment(tab: TerminalTab, environmentId: string): boolean {
   if (!tab.ptyId) {
     return false
   }

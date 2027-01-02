@@ -1,14 +1,14 @@
 import { useCallback, useMemo } from 'react'
-import type { AgentChildRowContext } from '../../../../../../src/shared/agent-status/presentation/agent-child-row-model'
-import type { AgentSessionCancelResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
-import { agentChildRowContextForSessionStream } from '../../../../../../src/shared/agent-status/presentation/agent-child-row-stream-context'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { AgentChildRowContext } from '#shared/agent-status/presentation/agent-child-row-model'
+import type { AgentSessionCancelResult } from '#shared/agent-session/agent-session-wire'
+import { agentChildRowContextForSessionStream } from '#shared/agent-status/presentation/agent-child-row-stream-context'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import {
   structuredSessionBackgroundTasksView,
   type StructuredSessionBackgroundTasksView
-} from '../../../../../../src/shared/agent-session/view/structured-session-background-tasks-view'
-import { structuredSessionForegroundCommands } from '../../../../../../src/shared/agent-session/view/structured-session-foreground-commands'
-import { rowsBesideStreamedText } from '../../../../../../src/shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/view/structured-session-background-tasks-view'
+import { structuredSessionForegroundCommands } from '#shared/agent-session/view/structured-session-foreground-commands'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import type { StructuredAgentSessionMutationResult } from '../../agent-session/mobile-structured-agent-session-rpc'
 import type { MobileStructuredAgentMutate } from '../../agent-session/use-mobile-structured-agent-mutation'
 import { mobileStructuredHostClockOffsetMs } from '../../agent-session/mobile-structured-host-clock-offset'

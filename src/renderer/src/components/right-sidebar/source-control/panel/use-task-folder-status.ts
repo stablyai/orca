@@ -24,7 +24,7 @@ import {
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
-export type TaskFolderStatusFailure = { kind: 'outdated-host' } | { kind: 'failed'; reason: string }
+type TaskFolderStatusFailure = { kind: 'outdated-host' } | { kind: 'failed'; reason: string }
 
 export function taskPathKey(path: string, platform: NodeJS.Platform | undefined): string {
   const host = platform ?? (isWindowsAbsolutePathLike(path) ? 'win32' : 'linux')

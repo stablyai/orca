@@ -16,7 +16,7 @@ export const REACT_COMMIT_CASCADE_BREADCRUMB = 'react_commit_cascade'
  * SyncLane | InputContinuousLane | DefaultLane. A root still holding any of
  * these after a commit is what React counts as a nested update.
  */
-export const REACT_CASCADING_LANES = 42
+const REACT_CASCADING_LANES = 42
 
 /** Headroom for the crumb to be built and sent before React throws above 50. */
 const REACT_COMMIT_CASCADE_NOTICE_HEADROOM = 10
@@ -27,11 +27,11 @@ export const REACT_COMMIT_CASCADE_NOTICE_LIMIT =
  * commits — the two deliberate oscillation loops are capped at 8 and 3 — and it
  * leaves 20 commits for the sampled writes to land inside the loop.
  */
-export const REACT_COMMIT_CASCADE_ARM_COMMITS = 20
+const REACT_COMMIT_CASCADE_ARM_COMMITS = 20
 /** Matches RENDERER_BREADCRUMB_COALESCE_MS; main drops anything faster anyway. */
-export const REACT_COMMIT_CASCADE_MIN_REPORT_INTERVAL_MS = 30_000
+const REACT_COMMIT_CASCADE_MIN_REPORT_INTERVAL_MS = 30_000
 
-export type ReactCommitCascadeState = {
+type ReactCommitCascadeState = {
   // Retain only the current root until the next noncascading commit; an unmounted mid-cascade decoration root can persist in this slot.
   cascadeRoot: unknown
   commits: number
@@ -42,7 +42,7 @@ export type ReactCommitCascadeState = {
   suppressed: number
 }
 
-export function createReactCommitCascadeState(): ReactCommitCascadeState {
+function createReactCommitCascadeState(): ReactCommitCascadeState {
   return {
     cascadeRoot: null,
     commits: 0,

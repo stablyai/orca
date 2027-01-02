@@ -1,15 +1,20 @@
 import type { StructuredAgentSessionLiveOptions } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { isCodexTurnOptionKey } from '../turns/codex-turn-option-keys'
 import { AgentSessionOptionRejectedError } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { codexFastServiceTier } from './codex-structured-service-tier'
-import { codexServiceTierForFastMode } from '../../../../shared/agent-session/options/codex-message-compiler'
+import { agentSessionEffortLevels } from '#shared/agent-session/options/model-catalog/agent-session-effort-levels'
+import {
+  codexEffortToRun,
+  codexServiceTierForFastMode
+} from '#shared/agent-session/options/codex-message-compiler'
 import {
   composeCodexSessionOptionCatalog,
   type CodexSessionOptionCatalog
 } from './codex-structured-model-catalog'
 import { codexSessionCapabilities } from './codex-structured-catalog-entry'
+import { codexThreadModel } from '../launch/codex-thread-model-selection'
 
 export function restoredCodexSessionOptions(
   options: Readonly<Record<string, string>> | undefined
@@ -34,11 +39,26 @@ export function reportedCodexSessionOptions(
   }
 }
 
+export function inheritedCodexEffort(
+  access: CodexSession['catalogAccess'],
+  model: string | undefined,
+  effort: string | undefined
+): string | undefined {
+  if (!model || !effort || effort === 'none' || effort === 'off') {
+    return effort
+  }
+  const discovery = access?.read?.(true)?.discovered
+  const row = discovery?.complete ? discovery.models.find((entry) => entry.id === model) : undefined
+  const levels = agentSessionEffortLevels(row)
+  return levels?.size ? codexEffortToRun(effort, [...levels], row?.defaultEffort) : effort
+}
+
 function composeLiveCodexCatalog(
   session: CodexSession,
   listing: ReturnType<typeof codexSessionCapabilities>
 ): CodexSessionOptionCatalog {
-  const { model, effort, serviceTier } = session.appliedTurnOptions ?? {}
+  const { model, effort: applied, serviceTier } = session.appliedTurnOptions ?? {}
+  const effort = inheritedCodexEffort(session.catalogAccess, model, applied)
   const catalog = composeCodexSessionOptionCatalog(listing, {
     current: {
       ...(model ? { model } : {}),
@@ -95,6 +115,9 @@ function applyValidatedCodexStructuredSessionOption(
           )
         )
       : requestedValue
+  if (key === 'model') {
+    codexThreadModel(value, session.selectedModelProvider)
+  }
   session.options.set(key, value)
   return Object.fromEntries(session.options)
 }

@@ -1,7 +1,7 @@
 import {
   createRawMarkdownCodeSpanScanner,
   type MarkdownCodeSpanScanner
-} from '../../../../../src/shared/markdown/markdown-code-span-runs'
+} from '#shared/markdown/markdown-code-span-runs'
 import { flanking } from './markdown-emphasis-boundaries'
 import { getDelimStream, type InlineDelimiterStream } from './markdown-inline-delimiters'
 import * as scan from './markdown-inline-scanners'

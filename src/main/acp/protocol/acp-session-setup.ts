@@ -1,10 +1,10 @@
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import type { z } from 'zod'
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
   AcpAuthRequiredError,
   AcpRpcError,
@@ -25,17 +25,17 @@ import { isStdioMcpServer } from '../launch/acp-mcp-server'
 
 const newSessionSchema = lazyZodSchema(() =>
   NewSessionResponseSchema.extend({
-    models: SessionModelStateSchema.optional()
+    models: SessionModelStateSchema.nullish()
   })
 )
 const loadSessionSchema = lazyZodSchema(() =>
   LoadSessionResponseSchema.extend({
-    models: SessionModelStateSchema.optional()
+    models: SessionModelStateSchema.nullish()
   })
 )
 const resumeSessionSchema = lazyZodSchema(() =>
   ResumeSessionResponseSchema.extend({
-    models: SessionModelStateSchema.optional()
+    models: SessionModelStateSchema.nullish()
   })
 )
 

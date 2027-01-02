@@ -36,16 +36,16 @@ export const WORKTREE_PALETTE_BRANCH_FIELD_ID = 'branch'
 export const WORKTREE_PALETTE_REPO_FIELD_ID = 'repo'
 export const WORKTREE_PALETTE_HOST_FIELD_ID = 'host'
 
-export type PRCacheEntry = { data?: { number: number; title: string } | null } | undefined
-export type IssueCacheEntry = { data?: { number: number; title: string } | null } | undefined
+type PRCacheEntry = { data?: { number: number; title: string } | null } | undefined
+type IssueCacheEntry = { data?: { number: number; title: string } | null } | undefined
 
 /**
  * `board` is the Kanban profile: cards may only be filtered by text printed on
  * them, so palette-only evidence such as ports and reviews is excluded.
  */
-export type WorktreePaletteEvidencePolicy = 'palette' | 'board'
+type WorktreePaletteEvidencePolicy = 'palette' | 'board'
 
-export type WorktreePaletteDocumentSources = {
+type WorktreePaletteDocumentSources = {
   repoMap: ReadonlyMap<string, Repo>
   repoMapByHostIdentity?: ReadonlyMap<string, Repo>
   prCache?: Record<string, PRCacheEntry> | null
@@ -156,7 +156,7 @@ function buildEvidence(
   return units.filter((unit): unit is PaletteComposedEvidence => unit !== null)
 }
 
-export function buildWorktreePaletteDocument(
+function buildWorktreePaletteDocument(
   worktree: Worktree,
   sources: WorktreePaletteDocumentSources
 ): PaletteDocument {

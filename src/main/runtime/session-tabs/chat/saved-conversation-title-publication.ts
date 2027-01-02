@@ -9,7 +9,7 @@ import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/se
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 
-export type SavedConversationTitlePublisherHost = {
+type SavedConversationTitlePublisherHost = {
   getStore(): RuntimeStore | null
   tryGetHostId(workspaceId: string): WorkspaceSessionPartitionId | null
   peekWorktrees(): readonly ResolvedWorktree[] | undefined

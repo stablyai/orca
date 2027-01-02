@@ -51,7 +51,7 @@ export function resetActionDraftLaunchPreferences(
   }
 }
 
-export function patchActionTextDraft(
+function patchActionTextDraft(
   current: Partial<Record<SourceControlActionId, ActionRecipeTextDraft>>,
   immediate: RepoSourceControlAiOverrides,
   actionId: SourceControlActionId,

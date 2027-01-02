@@ -22,7 +22,7 @@ export type BotShareSelection = {
   memory?: string[]
 }
 
-export type BotSharePublished = {
+type BotSharePublished = {
   share: { id: string; url: string; pinnedVersionId: string }
   version: { versionId: string; packageDigest: string }
 }

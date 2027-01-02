@@ -1,7 +1,7 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { BrowserWebAuthnAccountRequest } from '#shared/browser/prompts/browser-webauthn-account'
-import { appStoreActions } from '@/store/actions'
+import { useBrowserPromptQueue, type BrowserPromptSource } from './use-browser-prompt-queue'
 
 const BrowserWebAuthnAccountDialogSurface = lazy(() =>
   import('./browser-webauthn-account-dialog-surface').then((module) => ({
@@ -9,71 +9,25 @@ const BrowserWebAuthnAccountDialogSurface = lazy(() =>
   }))
 )
 
-export function BrowserWebAuthnAccountDialog(): React.JSX.Element | null {
-  const [requests, setRequests] = useState<BrowserWebAuthnAccountRequest[]>([])
-  const [respondingRequestId, setRespondingRequestId] = useState<string | null>(null)
-  const [hasOpened, setHasOpened] = useState(false)
-  const requestsRef = useRef(requests)
-  const setContextualToursBlockingSurfaceVisible =
-    appStoreActions.setContextualToursBlockingSurfaceVisible
-  const activeRequest = requests[0] ?? null
-
-  useEffect(() => {
-    requestsRef.current = requests
-  }, [requests])
-
-  const removeRequest = useCallback((requestId: string) => {
-    setRequests((current) => current.filter((request) => request.requestId !== requestId))
-    setRespondingRequestId((current) => (current === requestId ? null : current))
-  }, [])
-
-  useEffect(() => {
-    const stopRequests = window.api.browser.onWebAuthnAccountRequest((request) => {
-      setHasOpened(true)
-      setRequests((current) => [...current, request])
-    })
-    const stopClosures = window.api.browser.onWebAuthnAccountRequestClosed(({ requestId }) => {
-      removeRequest(requestId)
-    })
+const PASSKEY_ACCOUNT_PROMPTS: BrowserPromptSource<BrowserWebAuthnAccountRequest, string | null> = {
+  listen: (onRequest, onClosed) => {
+    const stopRequests = window.api.browser.onWebAuthnAccountRequest(onRequest)
+    const stopClosures = window.api.browser.onWebAuthnAccountRequestClosed(({ requestId }) =>
+      onClosed(requestId)
+    )
     return () => {
       stopRequests()
       stopClosures()
-      for (const request of requestsRef.current) {
-        void window.api.browser
-          .respondWebAuthnAccount({
-            requestId: request.requestId,
-            credentialId: null
-          })
-          .catch(() => {})
-      }
     }
-  }, [removeRequest])
+  },
+  send: ({ requestId }, credentialId) =>
+    window.api.browser.respondWebAuthnAccount({ requestId, credentialId }),
+  refusal: null
+}
 
-  useEffect(() => {
-    setContextualToursBlockingSurfaceVisible(activeRequest !== null)
-    return () => setContextualToursBlockingSurfaceVisible(false)
-  }, [activeRequest, setContextualToursBlockingSurfaceVisible])
-
-  const respond = useCallback(
-    (credentialId: string | null) => {
-      const request = requestsRef.current[0]
-      if (!request || respondingRequestId === request.requestId) {
-        return
-      }
-      setRespondingRequestId(request.requestId)
-      void window.api.browser
-        .respondWebAuthnAccount({ requestId: request.requestId, credentialId })
-        .then((accepted) => {
-          if (accepted) {
-            removeRequest(request.requestId)
-          } else {
-            setRespondingRequestId(null)
-          }
-        })
-        .catch(() => setRespondingRequestId(null))
-    },
-    [removeRequest, respondingRequestId]
-  )
+export function BrowserWebAuthnAccountDialog(): React.JSX.Element | null {
+  const { activeRequest, hasOpened, respondingRequestId, failed, respond } =
+    useBrowserPromptQueue(PASSKEY_ACCOUNT_PROMPTS)
 
   if (!activeRequest && !hasOpened) {
     return null
@@ -84,6 +38,7 @@ export function BrowserWebAuthnAccountDialog(): React.JSX.Element | null {
       <BrowserWebAuthnAccountDialogSurface
         activeRequest={activeRequest}
         respondingRequestId={respondingRequestId}
+        failed={failed}
         respond={respond}
       />
     </Suspense>

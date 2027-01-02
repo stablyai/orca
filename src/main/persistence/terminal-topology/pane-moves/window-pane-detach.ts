@@ -24,7 +24,7 @@ export type WindowPaneDetachCommand = CommandOf<'movePaneToNewTab'> & {
   windowDetach: WindowPaneDetach
 }
 
-export type ResolvedWindowPaneDetach =
+type ResolvedWindowPaneDetach =
   | {
       /** Share one new tab ID and terminal across all holders. */
       command: WindowPaneDetachCommand & { windowDetach: { tabId: string } }

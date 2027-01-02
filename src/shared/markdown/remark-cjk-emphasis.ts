@@ -1,11 +1,12 @@
+import { gfmStrikethroughCjkFriendly } from 'micromark-extension-cjk-friendly-gfm-strikethrough'
 import type { Event, Resolver, Token } from 'micromark-util-types'
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import type { Processor } from 'unified'
 
 const BATCH_SIZE = 1024
 
-// The CJK resolver walks back through the paragraph for each possible closer.
-function batchEmphasis(resolve: Resolver): Resolver {
+// The CJK resolvers walk back through the paragraph for each possible closer.
+function batchPairs(resolve: Resolver, marker: Token['type']): Resolver {
   return (events, context) => {
     if (events.length < 2 * BATCH_SIZE) {
       return resolve(events, context)
@@ -16,11 +17,7 @@ function batchEmphasis(resolve: Resolver): Resolver {
     let opener: Token | undefined
     for (let i = 0; i < events.length; i++) {
       const [kind, token] = events[i]
-      if (
-        kind !== 'exit' ||
-        token.type !== 'attentionSequence' ||
-        (!token._open && !token._close)
-      ) {
+      if (kind !== 'exit' || token.type !== marker || (!token._open && !token._close)) {
         continue
       }
       if (!opener) {
@@ -69,7 +66,23 @@ export function remarkCjkEmphasis(this: Processor): void {
     return
   }
   // The tokenizer is shared with other processors. Only wrap this processor's * and _ rules.
-  const batched = { ...attention, resolveAll: batchEmphasis(attention.resolveAll) }
+  const batched = {
+    ...attention,
+    resolveAll: batchPairs(attention.resolveAll, 'attentionSequence')
+  }
   text[42] = batched
   text[95] = batched
+}
+
+/** Lets `~~` open and close beside CJK punctuation, as `**` does. A lone `~` keeps GFM's rule, as it often marks a range. */
+export function remarkCjkStrikethrough(this: Processor): void {
+  const syntax = gfmStrikethroughCjkFriendly({ singleTilde: false })
+  const strikethrough = syntax.text?.[126]
+  if (strikethrough && !Array.isArray(strikethrough) && strikethrough.resolveAll) {
+    strikethrough.resolveAll = batchPairs(
+      strikethrough.resolveAll,
+      'strikethroughSequenceTemporary'
+    )
+  }
+  ;(this.data().micromarkExtensions ??= []).push(syntax)
 }

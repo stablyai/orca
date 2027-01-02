@@ -31,7 +31,7 @@ export function rejectedHostMessage(name: string, t: Translate = translate): str
   )
 }
 
-export type FailedSetupRepair = {
+type FailedSetupRepair = {
   /** rejected: offer Re-pair. repaired: offer Retry again. null: the failure is not a refusal. */
   state: 'rejected' | 'repaired' | null
   message: string | null

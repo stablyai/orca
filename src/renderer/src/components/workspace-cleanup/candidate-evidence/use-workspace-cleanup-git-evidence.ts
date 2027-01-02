@@ -19,7 +19,7 @@ import {
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-host-scan'
 import { appStoreActions } from '@/store/actions'
 
-export type WorkspaceCleanupGitEvidenceState = {
+type WorkspaceCleanupGitEvidenceState = {
   /** Focused re-scan results, keyed by host-qualified identity. */
   evidenceByIdentity: ReadonlyMap<string, WorkspaceCleanupCandidate>
   pendingWorktreeIds: ReadonlySet<string>

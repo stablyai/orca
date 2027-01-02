@@ -6,11 +6,7 @@ import { continuable, expired, type BotLookState } from './bot-look-around-state
 
 /** A continued look's turn finished: the look is done as of now, its failure gone, and like any
  *  finished look its suggestions replace the open list. Any other session changes nothing. */
-export function settleContinuedRun(
-  state: BotLookState,
-  sessionId: string,
-  now: number
-): BotLookState {
+function settleContinuedRun(state: BotLookState, sessionId: string, now: number): BotLookState {
   const run = state.runs.find((entry) => entry.sessionId === sessionId)
   if (!run || !continuable(state, run)) {
     return state
@@ -30,7 +26,7 @@ type ContinuedLookStore = Pick<BotLookAroundStore, 'botOfLook' | 'update'>
 
 /** Settles the look a successful turn continued; any other turn changes nothing. Returns the
  *  bot whose look it settled. */
-export function settleContinuedLook(
+function settleContinuedLook(
   store: ContinuedLookStore,
   event: AgentSessionTurnCompletionEvent,
   now: number

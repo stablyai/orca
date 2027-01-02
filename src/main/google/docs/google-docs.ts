@@ -17,6 +17,7 @@ import {
   findQuote,
   flatTabs,
   renderDocument,
+  unescapeCellPipes,
   VERTICAL_TAB,
   type GoogleDocument
 } from './google-docs-text'
@@ -97,6 +98,7 @@ export async function createDoc(
     {
       method: 'POST',
       url: url.toString(),
+      headers: folder?.headers,
       raw: multipart(
         {
           name: args.title,
@@ -115,7 +117,7 @@ export async function createDoc(
     title: file.name,
     link: file.webViewLink ?? docLink(file.id),
     done: 'Created',
-    ...(folder ? { folder } : {})
+    ...(folder ? { folder: { id: folder.id, name: folder.name } } : {})
   }
 }
 
@@ -214,14 +216,10 @@ export async function replaceInDoc(
   args: { ref: string; pairs: ReplacePair[]; suggest?: boolean; all?: boolean; matchCase?: boolean }
 ): Promise<DocsWriteView> {
   const doc = await getDocument(api, args.ref)
-  const preview = await createDocReplacementPreview(
-    // Outside a cell `docs read` shows a line break as a newline, so `<br>` there is only literal.
-    documentTexts(doc).map(({ text, inCell }) =>
-      inCell ? text : text.replaceAll(VERTICAL_TAB, '\n')
-    ),
-    args.matchCase === true
-  )
+  const matchCase = args.matchCase === true
+  const preview = await createDocReplacementPreview(documentTexts(doc), matchCase)
   const problems: string[] = []
+  const requests = []
   for (const [index, pair] of args.pairs.entries()) {
     const label =
       args.pairs.length > 1 ? `Pair ${index + 1} ("${short(pair.old)}")` : `"${short(pair.old)}"`
@@ -231,8 +229,19 @@ export async function replaceInDoc(
       continue
     }
     const notInDoc = `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
-    const { count, found } = await preview.find(pair.old)
-    const breaks = await preview.spansBreak(pair.old)
+    let target = pair
+    let match = await preview.find(pair.old)
+    if (match.count === 0 && pair.old.includes('\\|')) {
+      const cellPair = { old: unescapeCellPipes(pair.old), new: unescapeCellPipes(pair.new) }
+      const cellMatch = await preview.find(cellPair.old)
+      // Google replaces every match, so this form must occur only where `docs read` escapes it.
+      if (cellMatch.count > 0 && cellMatch.found.every(({ text }) => text.inCell)) {
+        target = cellPair
+        match = cellMatch
+      }
+    }
+    const { count, found } = match
+    const breaks = await preview.spansBreak(target.old)
     if (breaks && (count === 0 || !args.all)) {
       problems.push(spansBreak)
     } else if (count === 0) {
@@ -245,7 +254,7 @@ export async function replaceInDoc(
       // Suggest mode: how Google matches later pairs against pending suggestions is unverified.
       !args.suggest &&
       index < args.pairs.length - 1 &&
-      !(await preview.replace(found, pair.new))
+      !(await preview.replace(found, target.new))
     ) {
       // Later pairs can't be checked without this one.
       problems.push(
@@ -253,21 +262,14 @@ export async function replaceInDoc(
       )
       break
     }
+    requests.push({
+      replaceAllText: { containsText: { text: target.old, matchCase }, replaceText: target.new }
+    })
   }
   if (problems.length > 0) {
     throw new GoogleToolError(`Nothing changed. ${problems.join(' ')}`)
   }
-  const answer = await batchUpdate(
-    api,
-    doc,
-    args.pairs.map((pair) => ({
-      replaceAllText: {
-        containsText: { text: pair.old, matchCase: args.matchCase === true },
-        replaceText: pair.new
-      }
-    })),
-    args.suggest === true
-  )
+  const answer = await batchUpdate(api, doc, requests, args.suggest === true)
   const changed = answer.replies.reduce(
     (sum, reply) => sum + (reply.replaceAllText?.occurrencesChanged ?? 0),
     0

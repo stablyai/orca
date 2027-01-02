@@ -95,7 +95,7 @@ export function containsDrainableCursorRestore(data: string): boolean {
   )
 }
 
-export function containsFinalCursorPlacementBeforeSynchronizedEnd(data: string): boolean {
+function containsFinalCursorPlacementBeforeSynchronizedEnd(data: string): boolean {
   const synchronizedEndIndex = data.lastIndexOf(SYNCHRONIZED_OUTPUT_END_SEQUENCE)
   if (synchronizedEndIndex === -1) {
     return false

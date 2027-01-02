@@ -19,11 +19,11 @@ import {
 
 /** A session's stop: its agent, when it ends (Orca's continue, else the reset) and whether Orca
  *  continues it. */
-export type BotUsageLimitCut = { agent: string; at: number; auto: boolean }
+type BotUsageLimitCut = { agent: string; at: number; auto: boolean }
 
 /** What an item waits on when every live worker (by its session) is stopped; null when one isn't, or
  *  none is live. */
-export function botItemUsageLimitWaitText(
+function botItemUsageLimitWaitText(
   liveSessions: readonly (string | null)[],
   cuts: ReadonlyMap<string, BotUsageLimitCut>,
   locale?: string
@@ -49,7 +49,7 @@ export type BotItemUsageLimitStore = Pick<
   'workingDispatchItemUids' | 'viewRows' | 'usageLimitWait' | 'usageLimitWaitUids'
 >
 
-export type BotItemUsageLimitDeps = {
+type BotItemUsageLimitDeps = {
   /** The profile's items store, only once it has a file. */
   store: () => BotItemUsageLimitStore | null
   join: Pick<BotItemLinkJoin, 'readLinkedWorkers' | 'linkView'>
@@ -67,7 +67,7 @@ function waitNoteOf(event: BotItemEventRecord | undefined): string | null {
 
 /** Each In progress or Waiting item with workers waits or goes back as its workers' stops say.
  *  Report each move even if a later write fails. Return true if a concurrent edit needs a new pass. */
-export async function moveItemsOnUsageLimits(
+async function moveItemsOnUsageLimits(
   store: BotItemUsageLimitStore,
   join: BotItemUsageLimitDeps['join'],
   sessionOf: BotItemUsageLimitDeps['sessionOf'],
@@ -365,6 +365,10 @@ export class BotItemUsageLimitWaits {
       }
     })().finally(() => {
       this.running = null
+      // A trigger after the loop's last check starts the next pass.
+      if (this.again) {
+        this.run()
+      }
     })
   }
 }

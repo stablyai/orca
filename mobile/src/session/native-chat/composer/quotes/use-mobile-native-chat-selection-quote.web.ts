@@ -1,15 +1,22 @@
 import { useSyncExternalStore, type RefObject } from 'react'
-import { readNativeChatQuotableSelection } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
-import { clampRangeTo } from '../../../../../../src/shared/native-chat/input/quotes/selection-edge-walker'
+import {
+  nativeChatRangeText,
+  readNativeChatQuotableSelection
+} from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
+import type { MobileNativeChatSelectionQuote } from './use-mobile-native-chat-selection-quote'
 
 // Read only when the selection changes, not per render: the text depends on layout, and the tab's
 // own mount can squeeze the transcript to zero height, which blanks it and unmounts the tab again.
-let quote: string | null = null
+let quote: MobileNativeChatSelectionQuote | null = null
 let subscriberCount = 0
 
 function subscribe(onChange: () => void): () => void {
   const update = () => {
-    quote = readQuote()
+    const next = readQuote()
+    // The same passage keeps its snapshot, so a nudged handle redraws nothing.
+    if (next?.text !== quote?.text || next?.replyId !== quote?.replyId) {
+      quote = next
+    }
     onChange()
   }
   subscriberCount += 1
@@ -25,17 +32,35 @@ function subscribe(onChange: () => void): () => void {
   }
 }
 
-const readQuote = (): string | null => readNativeChatQuotableSelection(document.body)?.text ?? null
+function readQuote(): MobileNativeChatSelectionQuote | null {
+  const selected = readNativeChatQuotableSelection(document.body)
+  return (
+    selected && {
+      text: selected.text,
+      replyId: selected.source.getAttribute('data-native-chat-reply-id')
+    }
+  )
+}
 
 /** The agent-reply passage the page's selection holds, as desktop's Add to chat reads it; null otherwise. */
-export function useMobileNativeChatSelectionQuote(): string | null {
+export function useMobileNativeChatSelectionQuote(): MobileNativeChatSelectionQuote | null {
   return useSyncExternalStore(subscribe, () => quote)
 }
 
-/** What is selected inside `body`'s plain text. It reads only that text: a dragged handle fires this
- *  constantly, and the quotable reader above scans the whole page. */
-export function useMobileNativeChatSelectedTextIn(body: RefObject<unknown>): string | null {
-  return useSyncExternalStore(subscribeToSelection, () => selectedTextIn(body.current))
+/** Once a passage is acted on, its handles and the selection bar go. */
+export function clearMobileNativeChatSelection(): void {
+  document.getSelection()?.removeAllRanges()
+}
+
+/** Whether anything inside `body` is selected: only that, since a dragged handle fires this constantly. */
+export function useMobileNativeChatHasSelectionIn(body: RefObject<unknown>): boolean {
+  return useSyncExternalStore(subscribeToSelection, () => selectedRangeIn(body.current) !== null)
+}
+
+/** What is selected inside `body`, as a quote of a drawn reply reads. */
+export function readMobileNativeChatSelectionIn(body: unknown): string {
+  const range = selectedRangeIn(body)
+  return range && body instanceof Element ? nativeChatRangeText(range, body) : ''
 }
 
 function subscribeToSelection(onChange: () => void): () => void {
@@ -43,12 +68,11 @@ function subscribeToSelection(onChange: () => void): () => void {
   return () => document.removeEventListener('selectionchange', onChange)
 }
 
-function selectedTextIn(body: unknown): string | null {
+function selectedRangeIn(body: unknown): Range | null {
   const selection = document.getSelection()
   if (!(body instanceof Element) || !selection || selection.rangeCount === 0) {
     return null
   }
   const range = selection.getRangeAt(0)
-  // Handles can run past the text; only what is inside it was meant.
-  return range.intersectsNode(body) ? clampRangeTo(range, body).toString().trim() || null : null
+  return !range.collapsed && range.intersectsNode(body) ? range : null
 }

@@ -2,16 +2,13 @@ import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-
 import { capturePRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type {
-  PRCheckDetail,
-  PRCheckRunDetails
-} from '../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { withGitHubCheckDetailsTimeout } from '@/runtime/repository-github/github-check-details-timeout'
 import { normalizeCheckRunDetails } from '@/lib/source-control/checks/check-run-details-normalization'
 import { syncPRChecksStatus } from './github-checks'
 import { checkRunDetailsReadError } from './check-run-details-read-error'
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import {
@@ -23,13 +20,73 @@ import { isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
 import {
   inflightChecksRequests,
   nextProviderRequestId,
-  ownsInflightRequest
+  ownsInflightRequest,
+  type InflightChecks
 } from '../requests/request-coordination'
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
   getGitHubWorkItemRequestContext
 } from '../work-items/work-item-routing'
+
+type PRChecksRead = {
+  repoPath: string
+  repoId: string | undefined
+  prNumber: number
+  headSha: string | undefined
+  prRepo: Parameters<GitHubSlice['fetchPRChecks']>[4]
+  options: Parameters<GitHubSlice['fetchPRChecks']>[5]
+  noCache: boolean
+  userRefresh: boolean
+}
+
+/** Asks the host that owns the repo for the PR's checks. */
+function requestPRChecks(
+  target: ReturnType<typeof getGitHubWorkItemRequestContext>['target'],
+  { repoPath, repoId, prNumber, headSha, prRepo, options, noCache, userRefresh }: PRChecksRead
+): Promise<PRCheckDetail[]> {
+  return target.kind === 'environment'
+    ? callRuntimeRpc(
+        { kind: 'environment', environmentId: target.environmentId },
+        'github.prChecks',
+        {
+          repo: target.runtimeRepoId,
+          prNumber,
+          headSha,
+          prRepo: prRepo ?? null,
+          noCache,
+          ...(userRefresh ? { userRefresh: true } : {}),
+          // A timer tick is budgeted background work the host paces by its own cadence.
+          ...(options?.background && !noCache ? { reason: 'swr' } : {}),
+          // Refresh or a check action may start the host's stopped WSL distro; polls never.
+          ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
+        },
+        { timeoutMs: 30_000 }
+      )
+    : window.api.gh.prChecks({
+        repoPath,
+        repoId,
+        prNumber,
+        headSha,
+        prRepo: prRepo ?? null,
+        noCache,
+        ...hostedReviewOwnerIpcArgs(options),
+        sourceContext: options?.sourceContext,
+        ...(userRefresh ? { userRefresh: true } : {})
+      })
+}
+
+/** Whether a running read promises less than the caller asked for, so it cannot answer them. */
+function isWeakerChecksRead(
+  running: InflightChecks,
+  asked: { force: boolean; noCache: boolean; wakeWslDistro: boolean | undefined }
+): boolean {
+  return (
+    (asked.force && !running.force) ||
+    (asked.noCache && !running.noCache) ||
+    (asked.wakeWslDistro === true && !running.wakeWslDistro)
+  )
+}
 
 export const createCheckActions = (
   set: AppStoreSet,
@@ -55,28 +112,19 @@ export const createCheckActions = (
       getGitHubSourceTarget(get(), repo, options?.sourceContext)
     )
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-    const cacheKey = sourceScopedRepoCacheKey({
-      repoPath,
-      repoId,
-      suffix: prChecksCacheSuffix(prNumber, prRepo, headSha),
-      settings: requestSettings,
-      connectionId: repo?.connectionId,
-      executionHostId: repo?.executionHostId,
-      sourceContext: options?.sourceContext,
-      hasRepoOwner: repo !== undefined
-    })
-    const legacyCacheKey = headSha
-      ? sourceScopedRepoCacheKey({
-          repoPath,
-          repoId,
-          suffix: prChecksCacheSuffix(prNumber, prRepo),
-          settings: requestSettings,
-          connectionId: repo?.connectionId,
-          executionHostId: repo?.executionHostId,
-          sourceContext: options?.sourceContext,
-          hasRepoOwner: repo !== undefined
-        })
-      : cacheKey
+    const cacheKeyFor = (suffix: string): string =>
+      sourceScopedRepoCacheKey({
+        repoPath,
+        repoId,
+        suffix,
+        settings: requestSettings,
+        connectionId: repo?.connectionId,
+        executionHostId: repo?.executionHostId,
+        sourceContext: options?.sourceContext,
+        hasRepoOwner: repo !== undefined
+      })
+    const cacheKey = cacheKeyFor(prChecksCacheSuffix(prNumber, prRepo, headSha))
+    const legacyCacheKey = headSha ? cacheKeyFor(prChecksCacheSuffix(prNumber, prRepo)) : cacheKey
     const inflightKey = cacheKey
     const cached = get().checksCache[cacheKey] ?? get().checksCache[legacyCacheKey]
     const userRefresh = options?.userRefresh === true
@@ -98,9 +146,11 @@ export const createCheckActions = (
             hasRepoOwner: repo !== undefined
           })
         : null
+    const existingInflight = !userRefresh ? inflightChecksRequests.get(inflightKey) : undefined
     if (
       !force &&
       !noCache &&
+      !existingInflight &&
       isFresh(cached, getPRChecksCacheTtl(cached)) &&
       (!headSha || cached.headSha === headSha)
     ) {
@@ -133,11 +183,8 @@ export const createCheckActions = (
       if (!inflightRequest) {
         break
       }
-      const weakerThanRequested =
-        (force && !inflightRequest.force) ||
-        (noCache && !inflightRequest.noCache) ||
-        (options?.wakeWslDistro && !inflightRequest.wakeWslDistro)
-      if (!weakerThanRequested) {
+      const asked = { force, noCache, wakeWslDistro: options?.wakeWslDistro }
+      if (!isWeakerChecksRead(inflightRequest, asked)) {
         return inflightRequest.promise.catch(recoverChecks)
       }
       // Wait once for weaker requests so upgrades coalesce without starvation from repeated weak callers.
@@ -160,36 +207,16 @@ export const createCheckActions = (
         repoPath,
         options?.sourceContext
       )
-      reply =
-        requestContext.target.kind === 'environment'
-          ? callRuntimeRpc(
-              { kind: 'environment', environmentId: requestContext.target.environmentId },
-              'github.prChecks',
-              {
-                repo: requestContext.target.runtimeRepoId,
-                prNumber,
-                headSha,
-                prRepo: prRepo ?? null,
-                noCache,
-                ...(userRefresh ? { userRefresh: true } : {}),
-                // A timer tick is budgeted background work the host paces by its own cadence.
-                ...(options?.background && !noCache ? { reason: 'swr' } : {}),
-                // Refresh or a check action may start the host's stopped WSL distro; polls never.
-                ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
-              },
-              { timeoutMs: 30_000 }
-            )
-          : window.api.gh.prChecks({
-              repoPath,
-              repoId,
-              prNumber,
-              headSha,
-              prRepo: prRepo ?? null,
-              noCache,
-              ...hostedReviewOwnerIpcArgs(options),
-              sourceContext: options?.sourceContext,
-              ...(userRefresh ? { userRefresh: true } : {})
-            })
+      reply = requestPRChecks(requestContext.target, {
+        repoPath,
+        repoId,
+        prNumber,
+        headSha,
+        prRepo,
+        options,
+        noCache,
+        userRefresh
+      })
       // If this read fails, the read it replaced still lands its answer, which is newer than the cache.
       const checks = await reply.catch(async (err: unknown) => {
         if (!replaced?.reply) {

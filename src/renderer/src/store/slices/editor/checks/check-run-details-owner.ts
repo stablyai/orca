@@ -36,10 +36,7 @@ import type { AppState } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import type { OpenCheckRunDetailsState } from '#shared/editor/views/editor-tab-view-types'
 
-export type CheckRunDetailsOwnership = Pick<
-  OpenFile,
-  'runtimeEnvironmentId' | 'operationProvenance'
->
+type CheckRunDetailsOwnership = Pick<OpenFile, 'runtimeEnvironmentId' | 'operationProvenance'>
 
 type CheckRunDetailsOwnerFile = Pick<
   OpenFile,
@@ -189,7 +186,7 @@ function isTabOwnerRoute(tab: WorktreeOperationRoute, row: WorktreeOperationRout
 }
 
 /** Tracked and detected rows; rival owners, or none on a pinned tab's route, fail closed. */
-export function findCheckRunDetailsOwner(
+function findCheckRunDetailsOwner(
   state: AppState,
   file: CheckRunDetailsOwnerFile
 ): { worktree: WorktreeOperationOwnerRecord; repo: Repo } | null {

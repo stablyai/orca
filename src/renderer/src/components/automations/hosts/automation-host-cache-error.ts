@@ -14,9 +14,9 @@ import type {
   AutomationHostQueryErrorCode
 } from './automation-host-cache-types'
 
-export const AUTOMATION_HOST_RETRY_BASE_MS = 1_000
-export const AUTOMATION_HOST_RETRY_CAP_MS = 30_000
-export const AUTOMATION_HOST_MAX_ATTEMPTS = 3
+const AUTOMATION_HOST_RETRY_BASE_MS = 1_000
+const AUTOMATION_HOST_RETRY_CAP_MS = 30_000
+const AUTOMATION_HOST_MAX_ATTEMPTS = 3
 
 const UNAVAILABLE_RPC_CODES = [
   'runtime_unavailable',
@@ -94,10 +94,7 @@ export function classifyAutomationHostQueryError(
 }
 
 /** Full jitter: an authority that dropped every client must not get them back in lockstep. */
-export function automationHostRetryDelayMs(
-  attempt: number,
-  random: () => number = Math.random
-): number {
+function automationHostRetryDelayMs(attempt: number, random: () => number = Math.random): number {
   const ceiling = Math.min(
     AUTOMATION_HOST_RETRY_CAP_MS,
     AUTOMATION_HOST_RETRY_BASE_MS * 2 ** Math.max(0, attempt - 1)

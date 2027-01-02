@@ -35,7 +35,7 @@ function ensureDragLifecycleCleanupRegistered(): void {
   )
 }
 
-export function issueWorkspaceFileDragToken(): string {
+function issueWorkspaceFileDragToken(): string {
   ensureDragLifecycleCleanupRegistered()
   const token = createNonSecureContextUuid()
   activeWorkspaceFileDragToken = token
@@ -64,7 +64,7 @@ export function hasValidWorkspaceFileDragToken(
   return matchesActiveWorkspaceFileDragToken(dataTransfer.getData(WORKSPACE_FILE_DRAG_TOKEN_MIME))
 }
 
-export function encodeWorkspaceFilePaths(paths: readonly string[]): string {
+function encodeWorkspaceFilePaths(paths: readonly string[]): string {
   return paths.length === 1 ? paths[0] : JSON.stringify(paths)
 }
 

@@ -26,7 +26,7 @@ const MAX_HELD_LAUNCHES = 16
 const launchesWithoutOwnLogin = new Map<string, number>()
 
 /** Listing without the saved login, for a command that may sign in some other way. */
-export type ClaudeListingLogin = {
+type ClaudeListingLogin = {
   env: Record<string, string>
   /** Set while the saved login must stay unused. */
   deferred?: { error: AgentModelCatalogListingDeferredError; launch: string }

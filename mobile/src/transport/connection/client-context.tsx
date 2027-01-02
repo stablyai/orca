@@ -376,6 +376,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       releaseAndCloseIfUnused,
       closeIfUnused,
       forceReconnect,
+      redialsRefused: true,
       refreshHostClient,
       forgetHostClient,
       disconnectHostClient,

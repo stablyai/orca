@@ -11,7 +11,7 @@ import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 
 /** The owner's list, or null when its computer didn't answer with one. */
-export async function readSharedBotOwnerAgents(bot: Bot): Promise<BotNewChatAgent[] | null> {
+async function readSharedBotOwnerAgents(bot: Bot): Promise<BotNewChatAgent[] | null> {
   try {
     const { newChatAgents } = await callBotRpc<
       'bots.agentChoices',

@@ -1,7 +1,11 @@
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import { Blocks, FilePlus } from 'lucide-react'
-import { isWorkspaceScopedPluginContext } from '../../../../shared/plugins/contributions/plugin-command-contribution'
-import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { isWorkspaceScopedPluginContext } from '#shared/plugins/contributions/plugin-command-contribution'
+import type {
+  ActivePluginCommand,
+  ActivePluginPanel
+} from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { openPluginPage } from '@/components/plugins/pages/plugin-pages'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -36,6 +40,25 @@ export function buildPluginNewFileQuickActions(
       runWorkspaceAction(ctx, (groupId) =>
         useAppStore.getState().openNewPluginFileInActiveWorkspace(newFile, groupId)
       )
+  }))
+}
+
+export function buildPluginPageQuickActions(
+  pages: readonly ActivePluginPanel[],
+  t: Translate = translate
+): CmdJQuickAction[] {
+  return pages.map((page) => ({
+    id: `plugin-page:${page.tabKey}`,
+    kind: 'action',
+    title: page.title,
+    description: t('pluginPages.description', '{{name}} plugin page', { name: page.pluginName }),
+    icon: Blocks,
+    verbKeywords: [page.title, page.pluginName],
+    isAvailable: () => ({ available: true }),
+    run: async () => {
+      void openPluginPage(page.tabKey)
+      return { status: 'ok' }
+    }
   }))
 }
 

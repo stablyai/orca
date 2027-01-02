@@ -10,7 +10,7 @@ import { detectSparseCheckout } from './worktree-sparse-state'
 // Unwatched pattern/shared-config edits reconcile in the background after five minutes; flips notify and clear the repo.
 const SPARSE_CHECKOUT_CACHE_RECONCILE_INTERVAL_MS = 5 * 60_000
 // Fleet-scale repos can carry thousands of linked worktrees; 512 thrashed at 0% hit rate on every scan.
-export const MAX_SPARSE_CHECKOUT_CACHE_ENTRIES = 16_384
+const MAX_SPARSE_CHECKOUT_CACHE_ENTRIES = 16_384
 
 // Every probe option must join cacheKey: distro-less probes can resolve a different gitdir.
 type SparseCheckoutProbeOptions = Pick<GitRuntimeOptions, 'wslDistro'>
@@ -21,7 +21,7 @@ type SparseCheckoutCacheEntry = {
   revalidating?: Promise<void>
 }
 
-export type SparseCheckoutChangeListener = (
+type SparseCheckoutChangeListener = (
   repoPath: string,
   worktreePath: string,
   isSparse: boolean

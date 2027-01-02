@@ -15,7 +15,7 @@ import { resolveGitRouteForHost } from '../../providers/execution-host-provider-
 // Bound probes on hung network mounts or WSL; timeouts remain unavailable and retry later.
 const LOCAL_PROBE_TIMEOUT_MS = 5000
 
-export type GitRemoteIdentityProbeOptions = {
+type GitRemoteIdentityProbeOptions = {
   signal?: AbortSignal
   timeoutMs?: number
   /** The distro a local project's runtime runs Git in. */

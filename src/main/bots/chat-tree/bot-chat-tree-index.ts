@@ -36,7 +36,7 @@ import { BotHomeRecords, type RecordWorkspaceChange } from '../workspaces/bot-ho
 import { BotDispatchChanges } from '../work/bot-dispatch-changes'
 import { BotDispatchOwners } from '../work/bot-dispatch-owners'
 
-export type BotChatTreeIndexDeps = {
+type BotChatTreeIndexDeps = {
   bots: () => readonly Bot[]
   records: () => AgentSessionRecordReader | null
   db: () => OrchestrationDb

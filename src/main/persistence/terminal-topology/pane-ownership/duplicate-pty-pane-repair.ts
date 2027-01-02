@@ -35,7 +35,7 @@ function boundByOtherTab(session: WorkspaceSessionState, tabId: string, ptyId: s
   )
 }
 
-export function planDuplicatePtyPaneRepair(
+function planDuplicatePtyPaneRepair(
   session: WorkspaceSessionState,
   /** Paused WSL sessions must keep their stored trees. */
   isFrozen: (worktreeId: string) => boolean = () => false

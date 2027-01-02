@@ -29,7 +29,7 @@ import {
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 
 /** `files.write` params; the guarded method adds `diskPrecondition`. */
-export type RemoteFileWriteParams = {
+type RemoteFileWriteParams = {
   worktree: string
   relativePath: string
   content: string
