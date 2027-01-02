@@ -32,7 +32,7 @@ import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/pr
 import { claudeAndCodexDeclared } from '../../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { validate } from '../../telemetry/validator'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
-import { onwardAdapterMethods } from './automatic-switch-onward'
+import { onwardAdapterMethods, SWITCH_LOCAL_OP_TIMEOUT_MS } from './automatic-switch-onward'
 import { recordAgySourceCooldowns } from './automatic-switch-source-recording'
 import {
   DESTINATION,
@@ -124,7 +124,8 @@ async function runModelRefusalFallback(
       if (
         scenario === 'reset-during-prepare' &&
         !prepareFired &&
-        h.vault().selectedAccountId === 'b'
+        h.vault().selectedAccountId === 'b' &&
+        vaultReads > 0
       ) {
         prepareFired = true
         now = cutReset + 100
@@ -727,4 +728,93 @@ it('keeps burst Antigravity refusals under 60 s blocked through the recorder unt
     reasons: [expect.objectContaining({ reason: 'all-cooling-down' })]
   })
   expect(h.vault().selectedAccountId).toBe('b')
+})
+
+it('does not save handled switch marks before account selection commits, and records them on late or unknown outcomes', async () => {
+  // 1. Pre-pick kill: flushState before selectAccount writes must not persist handledCuts.
+  let flushedHandled: string[] | undefined
+  let abortBeforeSelect = true
+  const preKill = await createAgyHarness({
+    onFlushState: () => {
+      if (abortBeforeSelect) {
+        flushedHandled = structuredClone(
+          preKill.settings().automaticAccountSwitchHandledCuts?.antigravity
+        )
+        abortBeforeSelect = false
+        throw new Error('killed before account selection')
+      }
+    }
+  })
+  const cut = await preKill.makeCut('chat-pre-kill', 'a', MODEL)
+  await expect(preKill.runSwitch([cut])).rejects.toThrow('killed before account selection')
+  expect(flushedHandled ?? []).toEqual([])
+  expect(preKill.vault().selectedAccountId).toBe('a')
+  // After restart, the same cut still moves from a to b and then saves its walk mark.
+  expect(await preKill.runSwitch([cut])).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(preKill.vault().selectedAccountId).toBe('b')
+  expect(preKill.settings().automaticAccountSwitchHandledCuts?.antigravity).toEqual([
+    expect.stringContaining('chat-pre-kill')
+  ])
+
+  // 2. Unknown outcome after login write keeps the walk mark.
+  const unknown = await createAgyHarness({ keychainReadbackTimeout: true })
+  const cutUnknown = await unknown.makeCut('chat-unknown-outcome', 'a', MODEL)
+  await expect(unknown.runSwitch([cutUnknown])).rejects.toThrow()
+  expect(unknown.settings().automaticAccountSwitchHandledCuts?.antigravity).toEqual([
+    expect.stringContaining('chat-unknown-outcome')
+  ])
+
+  // 3. Timed-out pick that succeeds late saves the walk mark once selection resolves.
+  let now = NOW
+  let finishSelect!: () => void
+  const late = await createAgyHarness({ now: () => now })
+  const realSelect = late.service.selectAccount.bind(late.service)
+  vi.spyOn(late.service, 'selectAccount').mockImplementation((accountId, onWrote, guard) =>
+    realSelect(accountId, onWrote, {
+      ...guard!,
+      prepare: async () => {
+        const commit = await guard!.prepare()
+        return () => {
+          commit?.()
+          now += SWITCH_LOCAL_OP_TIMEOUT_MS + 1_000
+        }
+      }
+    }).then(
+      (res) =>
+        new Promise((resolve) => {
+          finishSelect = () => resolve(res)
+        })
+    )
+  )
+  const cutLate = await late.makeCut('chat-late-select', 'a', MODEL)
+  expect(await late.runSwitch([cutLate], now)).toBeUndefined()
+  expect(late.stops).toEqual(['timeout'])
+  expect(late.settings().automaticAccountSwitchHandledCuts?.antigravity ?? []).toEqual([])
+  finishSelect()
+  await eventually(() =>
+    expect(late.settings().automaticAccountSwitchHandledCuts?.antigravity).toEqual([
+      expect.stringContaining('chat-late-select')
+    ])
+  )
+})
+
+it('settles a leftover pendingAutomaticSelection on the next automatic pick without a startup read', async () => {
+  // 1. Killed before native write: native still holds source a; next automatic pick settles mark and moves to b.
+  const beforeWrite = await createAgyHarness({ selectedAccountId: 'a' })
+  beforeWrite.vault().pendingAutomaticSelection = 'b'
+  const cutA = await beforeWrite.makeCut('chat-pending-before', 'a', MODEL)
+  expect(await beforeWrite.runSwitch([cutA])).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(beforeWrite.vault().selectedAccountId).toBe('b')
+  expect(beforeWrite.vault().pendingAutomaticSelection).toBeUndefined()
+  expect(await beforeWrite.tokenContents()).toBe(DESTINATION)
+
+  // 2. Killed after native write: native already holds destination b; next automatic pick settles vault to b.
+  const afterWrite = await createAgyHarness({ selectedAccountId: 'b' })
+  afterWrite.vault().selectedAccountId = 'a'
+  afterWrite.vault().pendingAutomaticSelection = 'b'
+  const cutB = await afterWrite.makeCut('chat-pending-after', 'a', MODEL)
+  expect(await afterWrite.runSwitch([cutB])).toBeUndefined()
+  expect(afterWrite.vault().selectedAccountId).toBe('b')
+  expect(afterWrite.vault().pendingAutomaticSelection).toBeUndefined()
+  expect(await afterWrite.tokenContents()).toBe(DESTINATION)
 })
