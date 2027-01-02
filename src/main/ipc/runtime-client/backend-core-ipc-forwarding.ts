@@ -1,3 +1,6 @@
+import { WSL_HOST_HANDLER_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
+import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
+import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
 import { BUN_AOT_RUNTIME_PROGRESS_CHANNEL } from '#shared/runtime/bun-aot-runtime-contract'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
 import { admitResourceView } from './backend-resource-view'
@@ -26,8 +29,18 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { coreIpcError } from '#shared/backend/backend-document-ipc'
-import { isRepeatableRead } from './backend-repeatable-reads'
+import {
+  BACKEND_OUTCOME_UNKNOWN_MESSAGE,
+  coreIpcError,
+  lostAnswerReply
+} from '#shared/backend/backend-document-ipc'
+import {
+  answersLossAsValue,
+  canSendAgain,
+  isPersonsAct,
+  isRepeatableRead,
+  mayHaveBeenDone
+} from './backend-repeatable-reads'
 import {
   isFullAppWindowKind,
   mainWindowWebContents,
@@ -58,6 +71,7 @@ export type BackendCoreIpcForwarder = {
 
 const BUN_RUNTIME_PREFIX = 'app:bunAotRuntime:'
 const FULL_TRUST_IPC_CHANNELS = new Set<string>([
+  ...WSL_HOST_HANDLER_CHANNELS,
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
   ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
   ...BACKEND_CORE_IPC_INVOKE_CHANNELS.filter((channel) => channel.startsWith(BUN_RUNTIME_PREFIX))
@@ -237,6 +251,7 @@ export function createBackendCoreIpcForwarder(
       runtimeStatusOwner = options.getBackendIncarnation()
     }
     options.trackSender(event.sender)
+    const dispatch: BackendRpcDispatch = {}
     const controller = new AbortController()
     activeControllers.add(controller)
     const lifetime = surviveReload ? null : abortWhenRendererGone(event.sender)
@@ -261,7 +276,12 @@ export function createBackendCoreIpcForwarder(
           senderId: event.sender.id,
           ...(senderWindow && { senderWindow })
         },
-        controller.signal
+        controller.signal,
+        {
+          dispatch,
+          holdUntilBack: isPersonsAct(channel),
+          sendAgain: canSendAgain(channel)
+        }
       )
       if (
         channel === 'session:set' ||
@@ -281,6 +301,39 @@ export function createBackendCoreIpcForwarder(
     } catch (error) {
       if (resourceView) {
         return null
+      }
+      if (
+        dispatch.sent &&
+        (channel === 'fs:writeFile' || channel === 'fs:writeFileBytes') &&
+        isBackendUnavailable(error) &&
+        !('code' in error) &&
+        !controller.signal.aborted &&
+        isCurrentRenderer(event)
+      ) {
+        const { confirmInterruptedEditorSave } = await import('./backend-interrupted-editor-save')
+        if (await confirmInterruptedEditorSave(backend, channel, args[0], controller.signal)) {
+          return { ok: true }
+        }
+      }
+      if (
+        dispatch.sent &&
+        isBackendUnavailable(error) &&
+        !('code' in error) &&
+        mayHaveBeenDone(channel, args[0])
+      ) {
+        if (answersLossAsValue(channel)) {
+          return lostAnswerReply
+        }
+        throw new Error(BACKEND_OUTCOME_UNKNOWN_MESSAGE)
+      }
+      // Only a provision posted to the core may have allocated provider resources.
+      if (
+        channel === 'ephemeralVm:provision' &&
+        !dispatch.sent &&
+        isBackendUnavailable(error) &&
+        !('code' in error)
+      ) {
+        return { ok: false, error: error.message, stderr: '', stdout: '' }
       }
       throw coreIpcError(error)
     } finally {

@@ -79,6 +79,7 @@ export function NativeChatUserMessageBody({
                 path={path}
                 runtimeContext={runtimeContext}
                 stagedScope={stagedScope}
+                showFileType={false}
               />
             ) : null
           }
@@ -90,7 +91,7 @@ export function NativeChatUserMessageBody({
         markdown={markdown}
         onRefolded={onRefolded}
         // List numbers hang into the bubble's padding; clipping at the text edge cut them off.
-        className="-mx-3.5 px-3.5"
+        className="-mx-3.5 space-y-2 px-3.5"
       >
         <NativeChatTextAttachments
           content={content}
@@ -98,6 +99,7 @@ export function NativeChatUserMessageBody({
           structured={structuredAttachments}
           runtimeContext={runtimeContext}
           stagedScope={stagedScope}
+          showFileType={false}
           renderText={(text) => (
             <NativeChatMarkdown
               rowKey={messageId}
@@ -106,6 +108,7 @@ export function NativeChatUserMessageBody({
               imageCount={imageCount && text.includes('[Image #') ? imageCount : 0}
               variant="document"
               slackMentions={drawnMarkdown !== undefined}
+              chipInvocations
               className="text-sm"
               renderCodeBlock={NativeChatCodeBlock}
               linkifyFilePaths={text.length <= MAX_PATH_LINK_TEXT_LENGTH}

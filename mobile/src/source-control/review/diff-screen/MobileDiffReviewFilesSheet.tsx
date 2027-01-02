@@ -103,7 +103,7 @@ export function MobileDiffReviewFilesSheet({
       <SheetHeader
         title={t('components.diffReviewFilesSheet.title', 'Files')}
         subtitle={subtitle}
-        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
+        trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
       />
       <MobileSearchField
         value={query}
@@ -164,6 +164,7 @@ function FolderRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ expanded }}
+      aria-expanded={expanded}
       style={({ pressed }) => [
         styles.folderRow,
         { paddingLeft: spacing.lg + node.depth * INDENT },
@@ -208,6 +209,8 @@ function FileRow({
         // One path can be both staged and unstaged, so the label names which one this row opens.
         accessibilityLabel={`${item.filePath}, ${mobileDiffReviewItemSubtitle(item.scope, t)}`}
         accessibilityState={{ selected: current }}
+        // The page reads only the aria form.
+        aria-current={current || undefined}
         style={({ pressed }) => [styles.fileMain, pressed && pressedStyle]}
       >
         <Text style={[styles.status, { color: statusColor(item.status, colors) }]}>

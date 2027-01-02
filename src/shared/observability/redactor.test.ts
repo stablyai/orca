@@ -32,6 +32,12 @@ describe('redactor — labeled key-value', () => {
       text: 'denied Authorization: Basic c3ludGhldGlj next Authorization=Token synthetic-token next Bearer opaque~+/=; harness unavailable; token expired',
       secrets: ['c3ludGhldGlj', 'synthetic-token', 'opaque~+/='],
       keep: ['denied', 'harness unavailable', 'token expired']
+    },
+    {
+      name: 'AWS secret access keys and passphrases',
+      text: 'sts {"SecretAccessKey":"synthetic/aws+secret","Expiration":"soon"} then export AWS_SECRET_ACCESS_KEY="synthetic/exported" and gpg --passphrase=synthetic-phrase passphrase_file: /run/secrets/gpg key_passphrase: synthetic-yaml',
+      secrets: ['synthetic/aws+secret', 'synthetic/exported', 'synthetic-phrase', 'synthetic-yaml'],
+      keep: ['"Expiration":"soon"', 'then export', 'passphrase_file: /run/secrets/gpg']
     }
   ])('redacts $name without losing evidence', ({ text, secrets, keep }) => {
     const out = redactString(text)
@@ -252,6 +258,7 @@ describe('redactor — attribute-key blocklist', () => {
       DB_PASSWD: 'plain-db-passwd',
       MYSQL_PWD: 'plain-mysql-pwd',
       serverSecretKey: 'plain-server',
+      sshKeyPassphrase: 'plain-passphrase',
       keep: 'ok'
     })
     expect(out).not.toHaveProperty('ANTHROPIC_API_KEY')
@@ -271,6 +278,7 @@ describe('redactor — attribute-key blocklist', () => {
     expect(out).not.toHaveProperty('DB_PASSWD')
     expect(out).not.toHaveProperty('MYSQL_PWD')
     expect(out).not.toHaveProperty('serverSecretKey')
+    expect(out).not.toHaveProperty('sshKeyPassphrase')
     expect(out).toHaveProperty('keep', 'ok')
   })
 
@@ -414,6 +422,25 @@ describe('redactor — server-mode path redaction', () => {
         'read /Users/john Smith/My Docs/secret.txt now, C:\\Users\\john Smith\\My Docs\\secret.txt now, /Users/7up Smith/x.txt now, ~/My\\ Notes now',
       expected:
         'read [redacted:path] now, [redacted:path] now, [redacted:path] now, [redacted:path] now'
+    },
+    {
+      name: 'a lowercase word in a spaced profile name, but not lowercase prose after a bare profile folder',
+      input:
+        'read /Users/mary jane/app now, C:\\\\Users\\\\mary jane\\\\app now, /Users/John van Smith/My Docs/a now, /Users/mary and src/main.ts, C:\\Users\\bob and D:\\x now, /Users/bob is not a/b',
+      expected:
+        'read [redacted:path] now, [redacted:path] now, [redacted:path] now, [redacted:path] and src/main.ts, [redacted:path] and [redacted:path] now, [redacted:path] is not a/b'
+    },
+    {
+      name: 'error codes after a profile name, but not other words in capitals',
+      input:
+        'open /Users/bob gives EACCES/EPERM, /Users/mary jane ENOENT ERR_ACCESS_DENIED/EPERM: x, /Users/mary jane EMMA/EPERM x, /Users/mary jane EPERM/app x, /Users/anna de SMITH/ x',
+      expected:
+        'open [redacted:path] EACCES/EPERM, [redacted:path] ENOENT ERR_ACCESS_DENIED/EPERM: x, [redacted:path] x, [redacted:path] x, [redacted:path] x'
+    },
+    {
+      name: 'a flag at the end of such a path, whose value stays redacted',
+      input: 'run /Users/mary jane/--token abcdef1234567890ab x',
+      expected: 'run [redacted:path] jane/--token [redacted:labeled-kv] x'
     },
     {
       name: 'unquoted project folders with spaces',
@@ -587,6 +614,53 @@ describe('redactor — URL userinfo', () => {
       expect(redactProviderTokens(input)).toBe(expected)
     }
   )
+})
+
+describe('redactor — secret passed as its own argument', () => {
+  const key = 'abc123DEF456ghi7'
+  const mark = '[redacted:labeled-kv]'
+  // Each is one character or one kind of character away from a token.
+  const short = 'abc123DEF456ghi'
+  const noDigit = 'abcdefghijklmnop'
+  const noLetter = '1234567890123456'
+
+  it.each([
+    [
+      `mytool --token ${key} --api-key "${key}=="; (x --secret '${key}')`,
+      `mytool --token ${mark} --api-key "${mark}"; (x --secret '${mark}')`
+    ],
+    [
+      `--password ${short} --password ${noDigit} --password ${noLetter} --password ${key}`,
+      `--password ${short} --password ${noDigit} --password ${noLetter} --password ${mark}`
+    ],
+    [
+      `--no-token ${key} --with-token ${key} x--token ${key} --author ${key} --token ${key}`,
+      `--no-token ${key} --with-token ${key} x--token ${key} --author ${key} --token ${mark}`
+    ],
+    [
+      `--secret ${key}/a --secret ${key}:b --token ${key}"c --token "${key} d" --token ${key}`,
+      `--secret ${key}/a --secret ${key}:b --token ${key}"c --token "${key} d" --token ${mark}`
+    ],
+    [
+      `--token ${key}.x --token -${key} --token ~${key} --token "+${key}" --token "-${key}" --token "--${key}" --token _${key}`,
+      `--token ${key}.x --token -${key} --token ${mark} --token "${mark}" --token "${mark}" --token "--${key}" --token ${mark}`
+    ],
+    [
+      `sh -c 'tool --token ${key}' || echo "x --token ${key}": failed`,
+      `sh -c 'tool --token ${mark}' || echo "x --token ${mark}": failed`
+    ],
+    [
+      String.raw`"cmd":"x --token ${key}\" y" --token ${key}\path`,
+      String.raw`"cmd":"x --token ${mark}\" y" --token ${key}\path`
+    ],
+    [
+      String.raw`x --token \"${key}\" y --token '${key}'\''z'`,
+      String.raw`x --token \"${mark}\" y --token '${key}'\''z'`
+    ]
+  ])('hides only a whole token-shaped value after a credential flag %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+  })
 })
 
 describe('redactor — Slack tokens', () => {

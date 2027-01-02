@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef } from 'react'
 import { AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
@@ -13,12 +13,60 @@ import {
   type AutomationDraft
 } from './automation-draft'
 import type { AutomationTargets } from './automation-target-inventory'
+import {
+  discardAutomationEditorDraft,
+  isAutomationEditorDraftClosed,
+  keepSentAutomation,
+  loadAutomationEditorDraft,
+  loadSentAutomation,
+  readAutomationEditorDraft,
+  readSentAutomation
+} from './automation-editor-draft-row'
 
 type SubmittedAutomationCreate = {
   params: ReturnType<typeof automationCreateParams>
   draft: AutomationDraft
+  /** Under a key saved by an earlier attempt: the computer may have made the form as it was then. */
+  resumed: boolean
   affirmed?: boolean
+  /** Not made, as far as the computer said: the next send takes the form as it is then, under the same key. */
+  refused?: boolean
+  /** The form of the first send under this key. */
+  firstDraft: AutomationDraft
   replyId?: string
+}
+
+/** What the form holds that was neither sent nor is on the computer. */
+function editsSinceSent(
+  current: AutomationDraft,
+  sent: AutomationDraft,
+  first: AutomationDraft,
+  saved: AutomationDraft
+): Partial<AutomationDraft> {
+  const savedEntries = new Map(Object.entries(saved))
+  let sentEntries = new Map(Object.entries(sent))
+  // Saved although its answer was lost or refused it, the first send is what the computer has.
+  const firstEntries = Object.entries(first)
+  if (
+    firstEntries.some(
+      ([key, value]) => value !== sentEntries.get(key) && value === savedEntries.get(key)
+    )
+  ) {
+    sentEntries = new Map(firstEntries)
+  }
+  if (current.name.trim() === saved.name) {
+    // Saved without the spaces around it, which are no edit.
+    sentEntries.set('name', current.name)
+  }
+  return Object.fromEntries(
+    Object.entries(current).filter(
+      ([key, value]) =>
+        key !== 'targetEdited' &&
+        key !== 'setupDecisionEdited' &&
+        value !== sentEntries.get(key) &&
+        value !== savedEntries.get(key)
+    )
+  )
 }
 
 export function useAutomationCreateAttempt(
@@ -26,45 +74,64 @@ export function useAutomationCreateAttempt(
   creating: boolean,
   onReconcile: (row: MobileAutomationRow, initialDraft?: AutomationDraft) => void,
   isCurrentSnapshot: () => boolean,
-  // The host holds the create, so the form's saved copy must not bring it back for a second one.
-  onCreated: () => void
+  // The form's saved copy: once the host holds the create, it must not bring it back for a second one.
+  formKey: string
 ) {
   const attempt = useRef<SubmittedAutomationCreate | null>(null)
   const latestDraft = useRef<AutomationDraft | null>(null)
   const observeDraft = useCallback((draft: AutomationDraft) => {
     latestDraft.current = draft
   }, [])
-  useEffect(() => {
+  const reconcile = useEffectEvent(() => {
     const submitted = attempt.current
-    if (!submitted || !creating || !isCurrentSnapshot()) {
+    const sent = submitted ? undefined : readSentAutomation(formKey)
+    const sentDraft = submitted?.draft ?? sent?.form
+    if (!sentDraft || (submitted && !creating) || !isCurrentSnapshot()) {
       return
     }
+    const creationKey = (submitted?.params ?? sent)?.creationKey
     const saved = rows.find((entry) =>
-      submitted.params.creationKey
-        ? entry.automation.creationKey === submitted.params.creationKey
-        : entry.automation.id === submitted.replyId
+      creationKey
+        ? entry.automation.creationKey === creationKey
+        : entry.automation.id === submitted?.replyId
     )
     if (!saved) {
       return
     }
-    const current = latestDraft.current ?? submitted.draft
     const baseline = newAutomationDraft(saved.automation)
-    const changes: Partial<AutomationDraft> = {}
-    const submittedEntries = new Map(Object.entries(submitted.draft))
-    for (const [key, value] of Object.entries(current)) {
-      if (
-        key !== 'targetEdited' &&
-        key !== 'setupDecisionEdited' &&
-        value !== submittedEntries.get(key)
-      ) {
-        Object.assign(changes, { [key]: value })
-      }
+    // The saved edits, not the form on screen, which may not show them yet.
+    const current = sent
+      ? { ...sent.untouched, ...readAutomationEditorDraft(formKey) }
+      : (latestDraft.current ?? sentDraft)
+    const changes = editsSinceSent(current, sentDraft, submitted?.firstDraft ?? sentDraft, baseline)
+    const changed = Object.keys(changes).length > 0
+    // Edits made since stay in the closed form until it is opened.
+    if (!creating && changed) {
+      return
     }
-    submitted.affirmed = true
+    if (submitted) {
+      submitted.affirmed = true
+    }
     attempt.current = null
-    onCreated()
-    onReconcile(saved, Object.keys(changes).length ? { ...baseline, ...changes } : undefined)
-  }, [rows, creating, onReconcile, isCurrentSnapshot, onCreated])
+    discardAutomationEditorDraft(formKey)
+    if (creating) {
+      onReconcile(saved, changed ? { ...baseline, ...changes } : undefined)
+    }
+  })
+  useEffect(() => {
+    reconcile()
+  }, [rows, creating, onReconcile, isCurrentSnapshot])
+  useEffect(() => {
+    let shown = true
+    void loadAutomationEditorDraft(formKey).then(() => {
+      if (shown) {
+        reconcile()
+      }
+    })
+    return () => {
+      shown = false
+    }
+  }, [formKey])
   return {
     observeDraft,
     reset: () => {
@@ -74,6 +141,7 @@ export function useAutomationCreateAttempt(
     submit: async (
       client: RpcClient,
       draft: AutomationDraft,
+      untouched: AutomationDraft,
       targets: AutomationTargets,
       capabilities: readonly string[],
       current: () => boolean,
@@ -85,24 +153,50 @@ export function useAutomationCreateAttempt(
       if (attempt.current && !attempt.current.params.creationKey) {
         throw new Error(AUTOMATION_OUTCOME_UNKNOWN)
       }
-      const firstSubmission = attempt.current === null
+      const refused = attempt.current?.refused ? attempt.current : null
+      const firstSubmission = attempt.current === refused
       const generation = client.getGeneration?.()
       const sameAuthority = () => current() && generation === client.getGeneration?.()
+      // The list can settle the form while its saved copy is read or written.
+      const stillUnsent = () => sameAuthority() && !isAutomationEditorDraftClosed(formKey)
       const prepared = firstSubmission && prepare ? await prepare() : draft
-      if (!prepared || !sameAuthority()) {
+      const kept = attempt.current ? undefined : await loadSentAutomation(formKey)
+      if (!prepared || !stillUnsent()) {
         return
       }
-      const submitted: SubmittedAutomationCreate = attempt.current ?? {
+      const submitted: SubmittedAutomationCreate = (refused ? null : attempt.current) ?? {
         params: automationCreateParams(
           prepared,
           targets,
-          capabilities.includes(AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY)
-            ? randomV4Uuid()
-            : undefined
+          // The key of this form's last send: had that been made after all, this can't make a second.
+          refused?.params.creationKey ??
+            kept?.creationKey ??
+            (capabilities.includes(AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY)
+              ? randomV4Uuid()
+              : undefined)
         ),
-        draft: { ...draft }
+        draft: { ...draft },
+        resumed: refused?.resumed ?? kept !== undefined,
+        firstDraft: refused?.firstDraft ?? kept?.form ?? { ...draft }
+      }
+      if (submitted.params.creationKey) {
+        await keepSentAutomation(formKey, {
+          creationKey: submitted.params.creationKey,
+          form: submitted.firstDraft,
+          untouched: { ...untouched }
+        })
+        if (!stillUnsent()) {
+          return
+        }
       }
       attempt.current = submitted
+      const notMade = () => {
+        if (submitted.params.creationKey) {
+          submitted.refused = true
+        } else {
+          attempt.current = null
+        }
+      }
       const sameAttempt = () => attempt.current === submitted && sameAuthority()
       let response: RpcResponse
       try {
@@ -114,7 +208,7 @@ export function useAutomationCreateAttempt(
           return
         }
         if (firstSubmission && !isRpcDeliveryUnknown(failure) && sameAttempt()) {
-          attempt.current = null
+          notMade()
           throw failure
         }
         throw new Error(AUTOMATION_OUTCOME_UNKNOWN)
@@ -126,19 +220,20 @@ export function useAutomationCreateAttempt(
         return
       }
       if (
-        firstSubmission &&
         !response.ok &&
-        [
-          'forbidden',
-          'method_not_found',
-          'method_not_supported',
-          'invalid_argument',
-          'automation_destination_invalid',
-          'selector_not_found',
-          'selector_ambiguous'
-        ].includes(response.error.code)
+        // Without a key, only a refusal that can't come after the save is safe to send again.
+        (submitted.params.creationKey ||
+          [
+            'forbidden',
+            'method_not_found',
+            'method_not_supported',
+            'invalid_argument',
+            'automation_destination_invalid',
+            'selector_not_found',
+            'selector_ambiguous'
+          ].includes(response.error.code))
       ) {
-        attempt.current = null
+        notMade()
         automationCreateWrite.interpret(response)
       }
       try {
@@ -147,7 +242,10 @@ export function useAutomationCreateAttempt(
         throw new Error(AUTOMATION_OUTCOME_UNKNOWN)
       }
       submitted.affirmed = true
-      onCreated()
+      // A resumed form may hold edits the computer's answer lacks; the list settles it.
+      if (!submitted.resumed) {
+        discardAutomationEditorDraft(formKey)
+      }
     }
   }
 }

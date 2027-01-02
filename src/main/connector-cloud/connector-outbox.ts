@@ -6,7 +6,7 @@ const RETRY_MAX_MS = 30_000
 /** Random doubling from 1 s to 30 s (or maxMs); a cloud's Retry-After wins when longer, up to 10 minutes. */
 export function connectorRetryDelayMs(
   failures: number,
-  failure: ConnectorFailure,
+  failure: Pick<ConnectorFailure, 'retryAfterMs'>,
   random: () => number,
   maxMs = RETRY_MAX_MS
 ): number {
@@ -36,6 +36,8 @@ export class ConnectorOutbox<T> {
     private readonly options: {
       /** How many of the first items one request carries; at least one. */
       headSize: (items: readonly T[]) => number
+      /** The first item as it goes, chosen once per number: a retry sends the same. */
+      settleFirst?: (item: T) => T
       initial?: T[]
       /** Trims what is owed, never the first `sent` items, so everything owed stays within bounds. */
       bound?: (items: T[], sent: number) => T[]
@@ -80,9 +82,11 @@ export class ConnectorOutbox<T> {
   next(helloRev: number): ConnectorOutboxHead<T> | null {
     let stamp = this.stamp
     if (stamp?.helloRev !== helloRev || stamp.size === 0) {
-      if (this.items.length === 0) {
+      const [first] = this.items
+      if (first === undefined) {
         return null
       }
+      this.items[0] = this.options.settleFirst?.(first) ?? first
       stamp = this.stamp = {
         helloRev,
         seq: stamp?.helloRev === helloRev ? stamp.seq + 1 : 0,

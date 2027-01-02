@@ -30,12 +30,8 @@ import {
 } from '../orchestration/callers/orchestration-session-caller'
 import { admitOrchestrationPeerCall } from '../orchestration/callers/orchestration-peer-caller'
 import { waitForRestoredWorkerCallerIdentity } from '../orchestration/callers/worker-caller-identity-restore-wait'
-import {
-  BOT_MEMBER_REFUSED,
-  BOT_TEAM_PAUSED,
-  botMemberRefusalText
-} from '#shared/bots/sharing/bot-share-role'
-import { botMemberRefusal } from '../../../bots/team-share/bot-member-refusal'
+import { BOT_MEMBER_REFUSED, botMemberRefusalText } from '#shared/bots/sharing/bot-share-role'
+import { botMemberRefusal, botTeamPausedRefusal } from '../../../bots/team-share/bot-member-refusal'
 import {
   browserTarget,
   reachesHostWindow,
@@ -53,7 +49,6 @@ import {
 } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
 import { memberTurnRefuses } from '../methods/bots/access/member-turn'
-import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
 
 const HOST_WINDOW_REFUSAL =
   "A teammate's pages and navigation stay on their own computer, never on the host's window."
@@ -93,7 +88,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
         ...(method ? { method: method.name } : {})
       })
       if (callerScope.paused) {
-        const data = { reason: BOT_TEAM_PAUSED }
+        const data = botTeamPausedRefusal(runtime, callerScope.botId)
         return reject(errorResponse(rawRequest.id, meta, 'forbidden', denial, data))
       }
       if (callerScope.member && teammateMethodClass(rawRequest.method) !== 'refused') {
@@ -150,15 +145,19 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
         method.name,
         admitted.params,
         request.orchestrationCompatibilityEvidence?.agentSessionId ?? request.memberCheckChat,
-        options
+        options,
+        // Linear names its terminal only for whose name it uses there.
+        method.name.startsWith('linear.') ? undefined : request.orchestrationCompatibilityEvidence
       )
       // Names nobody: the bot may repeat it where people outside the team read.
       const data = { reason: BOT_MEMBER_REFUSED, admins: [] }
+      const refusal =
+        method.name === 'bots.memory.forget'
+          ? `${botMemberRefusalText([])} Ask for it with \`orca bot change memory --old '<its line>' --title '<2 to 4 words>' --why '<who wants it and what for>'\`.`
+          : botMemberRefusalText([])
       return refuses
         ? refuses.then((refused) =>
-            refused
-              ? reject(errorResponse(request.id, meta, 'forbidden', botMemberRefusalText([]), data))
-              : admitted
+            refused ? reject(errorResponse(request.id, meta, 'forbidden', refusal, data)) : admitted
           )
         : admitted
     }
@@ -210,6 +209,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
             const { message, data } = botMemberRefusal(runtime, callerScope.botId)
             return reject(errorResponse(request.id, meta, 'forbidden', message, data))
           }
+          if (answer.refusal === 'owner_connects') {
+            const message = 'Only the bot’s owner can connect this app.'
+            return reject(errorResponse(request.id, meta, 'forbidden', message))
+          }
           return reject(errorResponse(request.id, meta, 'not_found', answer.refusal))
         },
         (error) => reject(mapDispatcherError(request, meta, error))
@@ -222,7 +225,9 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       return method.name.startsWith('session.tabs.') &&
         callerScope.viewedBy === undefined &&
         !callerScope.viewsOwnerList
-        ? teammateHomeFirst(runtime, callerScope).then(() => admitTeammate(undefined, false))
+        ? import('../../../bots/team-share/teammate-home-first')
+            .then(({ teammateHomeFirst }) => teammateHomeFirst(runtime, callerScope))
+            .then(() => admitTeammate(undefined, false))
         : admitTeammate(undefined, false)
     }
     if (bucket === 'refused') {

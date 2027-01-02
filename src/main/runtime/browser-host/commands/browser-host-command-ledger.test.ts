@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { BrowserClientHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import {
+  BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
+  type BrowserClientAutomationResult as BrowserClientHostCommandResult
+} from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import { BrowserClientHostCommandDispatcher } from '../../../browser/client-hosts/commands/browser-client-host-command-dispatcher'
+import { BrowserHostLeaseRegistry } from '../leases/browser-host-lease-registry'
 import { BrowserHostCommandLedger } from './browser-host-command-ledger'
 
 const authority: BrowserClientHostLeaseAuthority = {
@@ -127,3 +132,82 @@ function resultParams(
     result
   }
 }
+
+it('keeps a restarted desktop when it quit after getting a queued close but before answering', async () => {
+  const { authorityRuntimeId, authorityEpoch, browserHostClientId } = authority
+  const registry = new BrowserHostLeaseRegistry({ authorityRuntimeId, authorityEpoch })
+  type AttachInput = Parameters<BrowserHostLeaseRegistry['attach']>[0]
+  const attach = (connectionId: string, pageInventory: AttachInput['pageInventory'] = []) =>
+    registry.attach({
+      browserHostClientId,
+      connectionId,
+      pairedDeviceId: 'device-a',
+      hostCapabilities: ['webview', BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY],
+      pageCommandProtocolVersion: 1,
+      pageInventoryProtocolVersion: 1,
+      pageReconciliationProtocolVersion: 1,
+      leaseReconnectProtocolVersion: 1,
+      pageInventory
+    })
+  const page = { browserPageId: 'page-a', browserProfileId: 'default', executionHostKey: 'host-a' }
+  const create = (browserPageId: string) =>
+    registry.createClientPage({
+      ...page,
+      browserPageId,
+      browserHostClientId,
+      pairedDeviceId: 'device-a'
+    })
+  // One desktop process: its real dispatcher answers, or refuses and would end the whole host.
+  const runDesktop = (lease: ReturnType<typeof attach>['lease']) => {
+    const dispatcher = new BrowserClientHostCommandDispatcher({
+      authority: { ...lease, pageCommandProtocolVersion: 1 },
+      handler: () => ({ status: 'completed' })
+    })
+    const refusals: unknown[] = []
+    const detach = registry.attachCommandDelivery(lease, (event) => {
+      try {
+        void dispatcher.dispatch(event).then((result) =>
+          registry.settleClientPageCommand(lease, {
+            ...resultParams(event, result),
+            pageReconciliationProtocolVersion: 1
+          })
+        )
+      } catch (error) {
+        refusals.push(error)
+      }
+    })
+    return { refusals, detach, dispatcher }
+  }
+
+  const first = attach('connection-1')
+  const desktop = runDesktop(first.lease)
+  const placement = await create('page-a')
+  desktop.detach()
+  first.disconnect()
+  await desktop.dispatcher.close()
+  expect(registry.queueAwayPageClose('page-a', placement)).toBe(true)
+
+  const { kind: _kind, ...placed } = placement
+  const returned = attach('connection-2', [
+    { authorityRuntimeId, authorityEpoch, ...placed, ...page, state: 'active' }
+  ])
+  const received: string[] = []
+  const detachReturned = registry.attachCommandDelivery(returned.lease, (event) => {
+    received.push(event.command.type)
+  })
+  expect(received).toEqual(['closePage'])
+  detachReturned()
+  returned.disconnect()
+
+  const last = attach('connection-3')
+  const restarted = runDesktop(last.lease)
+  try {
+    expect(restarted.refusals).toEqual([])
+    expect(registry.getPlacement('page-a')).toBeUndefined()
+    await expect(create('page-b')).resolves.toMatchObject({ kind: 'client' })
+  } finally {
+    restarted.detach()
+    await restarted.dispatcher.close()
+    last.release()
+  }
+})

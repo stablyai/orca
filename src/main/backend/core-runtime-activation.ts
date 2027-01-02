@@ -159,6 +159,9 @@ export async function activateBackendRuntime(
     createOrcadProfileStateStartup(runtimeUserDataPath, host)
   )
   profileShutdown.store = profileStore
+  if (host.desktopProfile) {
+    profileStore.parts.scheduling.saveUserChangesAtOnce()
+  }
   const updateWslHookSettings =
     host.desktopProfile && process.platform === 'win32'
       ? await (
@@ -277,10 +280,7 @@ export async function activateBackendRuntime(
           desktopHome = home
         }
       )
-    : {
-        accountLaunch: createAccounts(),
-        desktopTerminal: host.desktopTerminal
-      }
+    : { accountLaunch: createAccounts(), desktopTerminal: host.desktopTerminal }
   const { loadAgentSessionClaimSigner } =
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
   const { createOrcadPairedEnvironmentOptions } =
@@ -293,7 +293,13 @@ export async function activateBackendRuntime(
   await (await import('../runtime/construction/bot-subsystems-slot')).loadBotSubsystems()
   const getAdditionalCodexHomePaths = (): readonly string[] =>
     codexAccountHomes.listSessionHomes().concat(accountLaunch?.listCodexSessionHomes() ?? [])
+  const vmServices = isDesktop
+    ? await (
+        await import('./backend-ephemeral-vm-ipc-registration')
+      ).prepareDesktopWorkspaceVms(profileStore, () => runtimeUserDataPath)
+    : undefined
   const { runtime } = createSharedOrcaRuntime({
+    workspaceSleepPlatform: vmServices?.workspaceSleepPlatform,
     store: profileStore,
     stats,
     agentSessionClaimSigner: loadAgentSessionClaimSigner(runtimeUserDataPath, runtimeUserDataPath),
@@ -322,6 +328,7 @@ export async function activateBackendRuntime(
   })
   activeRuntime = runtime
   if (isDesktop) {
+    await vmServices?.wire(runtime)
     profileShutdown.finishDesktopRuntime = () => finishDesktopRuntime(runtime)
     bindFirstCliLaunch({ store: profileStore, sendToPty: runtime.parts.window.sendAgentHookNotice })
   }
@@ -334,7 +341,7 @@ export async function activateBackendRuntime(
     chatJournal.open
   )
   const { relay, orcaAccount } = await attachOrcadRuntimeServices({
-    openBrowser: host.openBrowser,
+    host,
     runtime,
     store: profileStore,
     userDataPath: runtimeUserDataPath,
@@ -370,7 +377,7 @@ export async function activateBackendRuntime(
     profileStore,
     accountLaunch?.prepareCodexSessionResume,
     desktopTerminal,
-    isDesktop
+    isDesktop ? { trustSavedRows: !host.windowRestoresTerminals } : undefined
   )
 
   // Recover browser/orchestration authority before clients attach to the runtime graph.
@@ -414,13 +421,24 @@ export async function activateBackendRuntime(
   pairedEnvironments.bindRpc(rpc)
   host.desktopPairing?.bindDesktopPairing(runtime, profileStore, rpc)
   runtime.parts.tabs.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
-  const plugins = host.desktopProfile
+  const callPluginDesktop = host.callPluginDesktop
+  const plugins = callPluginDesktop
     ? await import('./backend-plugins-ipc-registration')
         .then(({ startBackendPlugins }) =>
-          startBackendPlugins(runtime, profileStore, registerCleanup, host.pluginShortcuts)
+          startBackendPlugins(
+            runtime,
+            profileStore,
+            registerCleanup,
+            callPluginDesktop,
+            host.pluginShortcuts
+          )
         )
         .catch((error: unknown) => {
           console.warn('[plugins] failed to start plugins:', error)
+          void callPluginDesktop({
+            kind: 'snapshot',
+            snapshot: { approved: [], blocked: [], commands: [], runnable: [], languages: [] }
+          }).catch(() => {})
           return undefined
         })
     : undefined
@@ -468,7 +486,7 @@ export async function activateBackendRuntime(
     profileStore,
     usageClients,
     registerCleanup,
-    host.getAutomationTelemetryTick?.()
+    host
   )
   connector.connect()
   relay.start(rpc, host.relayNetwork?.(), host.publishRelayStatus)
@@ -507,24 +525,18 @@ export async function activateBackendRuntime(
   const { startOrcadUpdateSchedule } =
     await import('../orcad/host-runtime/orcad-update-schedule-host')
   startOrcadUpdateSchedule(runtime, profileStore, () => agentHookServer.getStatusSnapshot())
-  const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
-  const accountServices = accountLaunch?.services ?? null
-  const fenceCloudForRelaunch = (): void => {
-    stopQuitService('connector', connector.fence)
-    stopQuitService('phone relay', relay.stop)
-  }
-  const extra = {
+  host.exposeRuntime?.(runtime, profileStore, {
     orcaAccount,
     stats,
     automations,
     getAdditionalCodexHomePaths,
-    fenceCloudForRelaunch
-  }
-  host.exposeRuntime?.(runtime, profileStore, {
-    ...extra,
+    fenceCloudForRelaunch: () => {
+      stopQuitService('connector', connector.fence)
+      stopQuitService('phone relay', relay.stop)
+    },
     plugins,
-    codexRuntimeHome,
-    accountServices,
+    codexRuntimeHome: accountLaunch?.codexRuntimeHome ?? null,
+    accountServices: accountLaunch?.services ?? null,
     rpc
   })
   return { readiness }

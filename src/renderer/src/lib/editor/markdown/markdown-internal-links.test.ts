@@ -94,6 +94,12 @@ it.each([
     String.raw`\\nas@SSL\share\repo`,
     'file:///%2Fnas%40SSL/share/repo/docs/a.md'
   ],
+  [
+    '/docs/a.md',
+    String.raw`\\localhost\share\repo\README.md`,
+    String.raw`\\localhost\share\repo`,
+    'file:///%2Flocalhost/share/repo/docs/a.md'
+  ],
   // Already absolute, in another folder, on another host, or relative: the href keeps its meaning.
   ['/repo/docs/a.md', '/repo/x.md', '/repo', null],
   ['/C:/repo/docs/a.md', String.raw`C:\repo\x.md`, String.raw`C:\repo`, null],

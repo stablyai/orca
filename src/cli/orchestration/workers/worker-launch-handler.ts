@@ -24,7 +24,7 @@ import {
 } from '../agent-view'
 import { explainOlderRuntimeRunRequired } from '../recovery/older-runtime-run-binding'
 import { withResolvedNextCommands } from '../recovery/orchestration-mutation-recovery'
-import { readTextOrFileFlag } from '../../arguments/command-body-input'
+import { readTextOrFileFlag, refuseWhitespaceOnlyText } from '../../arguments/command-body-input'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
@@ -32,13 +32,15 @@ import { readWorkerStartWakeNote } from './worker-start-wake-note'
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
     const { flags, client, cwd, json } = ctx
+    // Before any RPC; --spec-file may block on stdin, so it is read after the wake note.
+    refuseWhitespaceOnlyText(flags, 'spec')
     // Read first, while the starting turn still runs, so a later turn this start wakes is told where
     // it came from.
     const wakeNote = await readWorkerStartWakeNote(client)
     await refuseAgentServerRoute('worker-start', ctx)
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
-    const model = getOptionalStringFlag(flags, 'model')
-    const effort = getOptionalStringFlag(flags, 'effort')
+    const model = getPresentNonBlankStringFlag(flags, 'model')
+    const effort = getPresentNonBlankStringFlag(flags, 'effort')
     if (model || effort) {
       const status = await client.call('status.get')
       if (
@@ -58,8 +60,9 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const deps = getPresentNonBlankStringFlag(flags, 'deps')
     // An empty --parent must fail: a dropped parent silently starts a root worker.
     const parent = getPresentStringFlag(flags, 'parent')
-    const item = getOptionalStringFlag(flags, 'item')
-    const forQuestion = getOptionalStringFlag(flags, 'for')
+    // An empty --item/--for must fail: a dropped link silently starts an unlinked worker.
+    const item = getPresentNonBlankStringFlag(flags, 'item')
+    const forQuestion = getPresentNonBlankStringFlag(flags, 'for')
     const on = getPresentStringFlag(flags, 'on')
     // With --on the terminal lives on that server, so this Orca's tabs cannot name it.
     const terminal = terminalFlag
@@ -80,13 +83,13 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       // An empty --on/--worktree/--repo must fail: a dropped selector silently places the worker here.
       on,
       worktree: getPresentStringFlag(flags, 'worktree'),
-      name: getOptionalStringFlag(flags, 'name'),
+      name: getPresentNonBlankStringFlag(flags, 'name'),
       repo: getPresentStringFlag(flags, 'repo'),
       baseBranch: getPresentNonBlankStringFlag(flags, 'base-branch'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
-      setup: getOptionalStringFlag(flags, 'setup'),
-      agent: getOptionalStringFlag(flags, 'agent'),
+      setup: getPresentNonBlankStringFlag(flags, 'setup'),
+      agent: getPresentNonBlankStringFlag(flags, 'agent'),
       model,
       effort,
       terminal,

@@ -1,3 +1,4 @@
+import { botOfTypedName } from '#shared/bot-roster'
 import type { Bot } from '#shared/bot-types'
 import type { BotConnectors } from '#shared/bot-event-sources'
 import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
@@ -48,10 +49,7 @@ export async function findBot(
   selector: string
 ): Promise<HostBot> {
   const { result } = await callBots(client, 'bots.list')
-  const key = selector.toLowerCase()
-  const bot =
-    result.bots.find((entry) => entry.id === selector) ??
-    result.bots.find((entry) => entry.name.toLowerCase() === key)
+  const bot = botOfTypedName(result.bots, selector)
   if (!bot) {
     throw new RuntimeClientError('invalid_argument', `No bot named ${selector}`)
   }

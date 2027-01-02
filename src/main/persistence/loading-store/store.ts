@@ -69,6 +69,7 @@ export class Store {
   readonly onSettingsChanged: Preferences['onSettingsChanged'] = (...args) =>
     this.parts.preferences.onSettingsChanged(...args)
   readonly getUI: Preferences['getUI'] = (...args) => this.parts.preferences.getUI(...args)
+  readonly getRawUI: Preferences['getRawUI'] = () => this.parts.preferences.getRawUI()
   readonly updateUI: Preferences['updateUI'] = (...args) => this.parts.preferences.updateUI(...args)
   readonly onUIChanged: Preferences['onUIChanged'] = (...args) =>
     this.parts.preferences.onUIChanged(...args)
@@ -241,6 +242,7 @@ export class Store {
   readonly getBots: Bots['getBots'] = (...args) => this.parts.bots.getBots(...args)
   readonly getBotsIncludingPending: Bots['getBotsIncludingPending'] = (...args) =>
     this.parts.bots.getBotsIncludingPending(...args)
+  readonly getBotsWithHome: Bots['getBotsWithHome'] = () => this.parts.bots.getBotsWithHome()
   readonly saveBot: Bots['saveBot'] = (...args) => this.parts.bots.saveBot(...args)
   readonly removeBot: Bots['removeBot'] = (...args) => this.parts.bots.removeBot(...args)
   readonly saveBotOfferDraft: Bots['saveBotOfferDraft'] = (...args) =>

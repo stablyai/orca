@@ -1,4 +1,3 @@
-import { GLASS_ON, glassSurface } from '../../../../components/glass/glass-surface'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 import {
@@ -31,15 +30,7 @@ export const mobileNativeChatComposerStylesSheet = themedStyleSheet((colors, sch
     paddingBottom: spacing.sm
   },
   // The box draws its look and holds its height; the content inside sets the padding.
-  bar: {
-    ...composerInputStylesSheet.resolve(scheme).box,
-    ...glassSurface('composer', scheme, {}),
-    padding: 0,
-    justifyContent: 'flex-end',
-    // Glass draws its own rim; the edge stays, since the eased height counts it.
-    borderWidth: COMPOSER_BOX_EDGE,
-    ...(GLASS_ON && { borderColor: 'transparent' })
-  },
+  bar: { ...composerInputStylesSheet.resolve(scheme).box, padding: 0, justifyContent: 'flex-end' },
   // The controls sit on the pill's inset in both states, so expanding moves only the field.
   barContent: {
     flexShrink: 0,
@@ -75,6 +66,8 @@ export const mobileNativeChatComposerStylesSheet = themedStyleSheet((colors, sch
     gap: spacing.sm
   },
   trailingControls: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // Send left for the side strip, so the mic ends the row alone.
+  trailingControlsBesideRail: { gap: 0 },
   leadingControls: {
     flex: 1,
     minWidth: 0,

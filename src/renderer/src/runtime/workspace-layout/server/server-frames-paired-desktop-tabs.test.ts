@@ -13,7 +13,7 @@ import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/worksp
 import { buildWorkspaceSessionKeyedWrite } from '@/lib/workspace/persistence/workspace-session-keyed-write'
 import { createUnifiedTabSessionCache } from '@/lib/workspace/persistence/workspace-session-unified-tabs'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
-import { browserPageNote } from '@/store/workspace-layout/frames/testing/browser-page-note.test-fixture'
+import { browserPageNote } from '#shared/browser/annotations/browser-page-note.test-fixture'
 import { buildMobileSessionTabSnapshots } from '../../sync-runtime-graph/mobile-session-snapshots'
 import { getBrowserPageRemoteOwnerEnvironmentId } from '../../browser/ownership/remote-browser-tab-ownership'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'

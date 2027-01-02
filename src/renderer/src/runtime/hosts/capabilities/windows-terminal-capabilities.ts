@@ -182,7 +182,7 @@ export function loadWindowsTerminalCapabilities(
   return nextPendingCapabilities
 }
 
-export function selectWindowsTerminalCapabilitiesForOwner(
+function selectWindowsTerminalCapabilitiesForOwner(
   state: WindowsTerminalCapabilityHookState,
   enabled: boolean,
   ownerKey: string

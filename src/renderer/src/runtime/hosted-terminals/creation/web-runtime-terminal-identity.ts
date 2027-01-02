@@ -9,6 +9,7 @@ export function createdTerminalLeafId(terminal: CreatedAgentTerminalIdentity): s
 /** Decode only the host terminal coordinates consumed by the paired renderer. */
 export function readCreatedAgentTerminalIdentity(value: unknown): {
   terminal: CreatedAgentTerminalIdentity
+  adopted?: true
 } {
   if (typeof value !== 'object' || value === null || !('terminal' in value)) {
     throw new Error('Host returned an invalid agent terminal result')
@@ -25,5 +26,6 @@ export function readCreatedAgentTerminalIdentity(value: unknown): {
   ) {
     throw new Error('Host returned invalid agent terminal coordinates')
   }
-  return { terminal: { tabId, paneKey } }
+  const adopted = 'disposition' in value && value.disposition === 'adopted'
+  return { terminal: { tabId, paneKey }, ...(adopted ? { adopted } : {}) }
 }

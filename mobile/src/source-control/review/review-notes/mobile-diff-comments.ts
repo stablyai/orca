@@ -2,14 +2,19 @@ import type {
   DiffComment,
   DiffReviewScope
 } from '../../../../../src/shared/file-review/diff-comment-types'
-import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/file-review/diff-comment-mutation'
+import {
+  createDeliveredDiffCommentMatcher,
+  type DiffCommentDeliverySnapshot
+} from '../../../../../src/shared/file-review/diff-comment-mutation'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
 import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { isRecord } from '../../../../../src/shared/validation/record'
-import type { LineRange } from '../diff-state/mobile-diff-line-moves'
+import type { LineRange } from '../diff-state/mobile-diff-line-changes'
 import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 
 export type NewMobileDiffComment = {
+  /** Stays the note's own through every try to save it, so changed words never leave a second copy. */
+  id: string
   worktreeId: string
   filePath: string
   oldPath?: string
@@ -23,6 +28,24 @@ export type NewMobileDiffComment = {
   scope?: DiffReviewScope
   diffIdentity?: string
   unstagedDiffContentId?: string
+}
+
+export function newMobileDiffCommentId(): string {
+  return `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+}
+
+// Keep the first-line rule in sync with comment-body-indent. Importing that module
+// here splits the PR composer into another web chunk beyond the released shell limit.
+const MARKDOWN_BLOCK_OPENING_PATTERN =
+  /\n|^(?: {0,3}(?:#{1,6}[ \t]|>|(?:[-+*]|\d{1,9}[.)])[ \t]|(?:-[ \t]*){3,}$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$)| {4}| {0,3}\t)/
+
+/** Trim a plain comment. Keep indentation that opens a Markdown block, such as a 4-space code line. */
+export function mobileDiffNoteBody(body: string): string {
+  const withoutLeadingBlankLines = body.replace(/^(?:[ \t]*\r?\n)+/, '')
+  const firstLine = withoutLeadingBlankLines.split(/\r?\n/, 1)[0]
+  return MARKDOWN_BLOCK_OPENING_PATTERN.test(firstLine)
+    ? withoutLeadingBlankLines.trimEnd()
+    : body.trim()
 }
 
 function normalizeScope(value: unknown): DiffReviewScope | undefined {
@@ -40,7 +63,7 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
     const id = typeof candidate.id === 'string' ? candidate.id : ''
     const filePath = typeof candidate.filePath === 'string' ? candidate.filePath : ''
     const lineNumber = typeof candidate.lineNumber === 'number' ? candidate.lineNumber : Number.NaN
-    const body = typeof candidate.body === 'string' ? candidate.body.trim() : ''
+    const body = typeof candidate.body === 'string' ? mobileDiffNoteBody(candidate.body) : ''
     const createdAt = typeof candidate.createdAt === 'number' ? candidate.createdAt : Date.now()
     if (!id || !filePath || !body) {
       return []
@@ -49,7 +72,10 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
       id,
       worktreeId: typeof candidate.worktreeId === 'string' ? candidate.worktreeId : worktreeId,
       filePath,
-      source: candidate.source === 'markdown' ? 'markdown' : 'diff',
+      source:
+        candidate.source === 'markdown' || candidate.source === 'diff'
+          ? candidate.source
+          : undefined,
       selectedText: typeof candidate.selectedText === 'string' ? candidate.selectedText : undefined,
       startLine: typeof candidate.startLine === 'number' ? candidate.startLine : undefined,
       lineNumber,
@@ -76,7 +102,7 @@ function hostAcceptedNote(comment: DiffComment): DiffComment[] {
 }
 
 function createMobileDiffComment(id: string, input: NewMobileDiffComment): DiffComment | null {
-  const body = input.body.trim()
+  const body = mobileDiffNoteBody(input.body)
   if (!body) {
     return null
   }
@@ -100,8 +126,8 @@ function createMobileDiffComment(id: string, input: NewMobileDiffComment): DiffC
   return comment ?? null
 }
 
-// New notes whose save lost its answer. The computer may hold them, so the same words on the same lines sent
-// again go under the same id and can't be there twice.
+// New notes whose save lost its answer: the id each try waits under, by its lines and words. The computer may hold
+// them, so the same words on the same lines picked again go under the same id and can't be there twice.
 const unanswered = new Map<string, string>()
 
 function unansweredKey(note: NewMobileDiffComment): string {
@@ -118,37 +144,73 @@ export function unansweredNoteId(input: NewMobileDiffComment): string | null {
   return unanswered.get(unansweredKey(input)) ?? null
 }
 
+/** Saves a changed note list; resolves with the list the computer answered, if it did. */
+export type SaveMobileDiffComments = (
+  comments: DiffComment[],
+  /** What the change was made to; the notes on screen unless given. */
+  base?: readonly DiffComment[]
+) => Promise<readonly DiffComment[] | undefined>
+
+/** The list with the new note, or with the copy an earlier save got through brought up to date. */
+function withNewNote(
+  comments: readonly DiffComment[],
+  fresh: DiffComment
+): { note: DiffComment; comments: DiffComment[] } {
+  const saved = comments.find((known) => known.id === fresh.id)
+  if (!saved) {
+    return { note: fresh, comments: [...comments, fresh] }
+  }
+  const { startLine, lineNumber, body, createdAt, diffIdentity, unstagedDiffContentId } = fresh
+  const note = {
+    ...saved,
+    startLine,
+    lineNumber,
+    diffIdentity,
+    unstagedDiffContentId,
+    ...(saved.body === body ? {} : { body, updatedAt: createdAt, sentAt: undefined })
+  }
+  return { note, comments: comments.map((known) => (known === saved ? note : known)) }
+}
+
 /** Adds a new note and saves the list; null when there is nothing to save. */
 export async function saveNewMobileDiffComment(
   comments: readonly DiffComment[],
   input: NewMobileDiffComment,
-  save: (comments: DiffComment[]) => Promise<void>
+  save: SaveMobileDiffComments
 ): Promise<DiffComment | null> {
-  const id =
-    unansweredNoteId(input) ??
-    `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-  const comment = createMobileDiffComment(id, input)
-  if (!comment) {
+  const key = unansweredKey(input)
+  const id = unanswered.get(key) ?? input.id
+  const fresh = createMobileDiffComment(id, input)
+  if (!fresh) {
     return null
   }
-  // Its first save got through: the note moves to where its lines are now.
-  const saved = comments.find((known) => known.id === id)
-  const { startLine, lineNumber, diffIdentity, unstagedDiffContentId } = comment
-  const note = saved
-    ? { ...saved, startLine, lineNumber, diffIdentity, unstagedDiffContentId }
-    : comment
+  let next = withNewNote(comments, fresh)
   try {
-    await save(
-      saved ? comments.map((known) => (known === saved ? note : known)) : [...comments, note]
-    )
+    const answered = await save(next.comments)
+    const held = answered?.find((known) => known.id === id)
+    // The computer had the note before this phone read it back, and a merge keeps the copy it has.
+    if (
+      answered &&
+      held &&
+      (held.body !== fresh.body ||
+        held.lineNumber !== fresh.lineNumber ||
+        held.startLine !== fresh.startLine)
+    ) {
+      next = withNewNote(answered, fresh)
+      await save(next.comments, answered)
+    }
   } catch (error) {
-    if (isRpcDeliveryUnknown(error)) {
-      unanswered.set(unansweredKey(input), id)
+    if (isRpcDeliveryUnknown(error) || [...unanswered.values()].includes(id)) {
+      unanswered.set(key, id)
     }
     throw error
   }
-  unanswered.delete(unansweredKey(input))
-  return note
+  for (const [tried, waiting] of unanswered) {
+    if (waiting === id) {
+      unanswered.delete(tried)
+    }
+  }
+  return next.note
 }
 
 /** Whether a note this save added is missing from the list the host answered with. */
@@ -173,7 +235,7 @@ export function removeMobileDiffComments(
 
 export function removeDeliveredMobileDiffComments(
   comments: readonly DiffComment[],
-  delivered: readonly DiffComment[]
+  delivered: readonly DiffCommentDeliverySnapshot[]
 ): DiffComment[] {
   const wasDelivered = createDeliveredDiffCommentMatcher(delivered)
   return comments.filter((comment) => !wasDelivered(comment))

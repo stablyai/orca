@@ -21,7 +21,7 @@ export class ConnectorActError extends Error {
   }
 }
 
-/** A local connector's chat takes `bot reply --text` only; null for any other chat. */
+/** A local connector's chat takes only some of `bot reply`; null for any other chat. */
 export function localConnectorTextOnly(
   runtime: {
     parts: {
@@ -37,9 +37,10 @@ export function localConnectorTextOnly(
 }
 
 export function localTextOnlyRefusal(source: ConnectorSource): ConnectorActError {
+  const isTelegram = source === 'telegram'
   return new ConnectorActError(
     'local_connector_text_only',
-    `Nothing was posted: in ${CONNECTOR_SOURCE_NAMES[source]}, \`orca bot reply\` takes --text and --file. Cards, buttons, reactions and line notes work in Slack, GitHub and Linear.`
+    `Nothing was posted: in ${CONNECTOR_SOURCE_NAMES[source]}, \`orca bot reply\` takes --text and --file${isTelegram ? ', or --text with --choice' : ''}. Cards, ${isTelegram ? '' : 'buttons, '}reactions and line notes work in Slack, GitHub and Linear.`
   )
 }
 

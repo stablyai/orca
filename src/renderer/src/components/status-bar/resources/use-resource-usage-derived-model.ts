@@ -106,14 +106,23 @@ export function useResourceUsageDerivedModel({
   // Why: runtime-hosted repos have no local samples or killable sessions; their rows come only from that server's own samples.
   const repoRuntimeHostIdById = useMemo(() => {
     const map = new Map<string, string>()
+    const repoIdsHere = new Set<string>()
     for (const repo of repos) {
       const parsed = parseExecutionHostId(getRepoExecutionHostId(repo))
       if (parsed?.kind === 'runtime') {
         map.set(repo.id, parsed.id)
+      } else {
+        repoIdsHere.add(repo.id)
+      }
+    }
+    // Why: a paired server can register the same repo id; this computer's samples belong to its own row.
+    if (!serverHostId) {
+      for (const repoId of repoIdsHere) {
+        map.delete(repoId)
       }
     }
     return map
-  }, [repos])
+  }, [repos, serverHostId])
 
   const worktreeById = useMemo(
     () => new Map(allWorktrees.map((worktree) => [worktree.id, worktree])),

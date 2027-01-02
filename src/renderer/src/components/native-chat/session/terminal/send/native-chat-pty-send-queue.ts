@@ -66,6 +66,8 @@ export function enqueueNativeChatPtySend(
   durationMs: number,
   start: (ctx: {
     isCancelled: () => boolean
+    /** Cancelled by a dialog that took the agent's input, not by Stop, a model change or an unmount. */
+    cutOffByDialog: () => boolean
     delay: (ms: number, fn: () => void) => void
     /** Call when Enter (or the terminal write that completes the send) fires. */
     markWriteStarted: () => void
@@ -82,6 +84,7 @@ export function enqueueNativeChatPtySend(
   state.depth += 1
 
   let cancelled = false
+  let cutOffByDialog = false
   let bodyStarted = false
   let finished = false
   let submitted = false
@@ -132,6 +135,7 @@ export function enqueueNativeChatPtySend(
       bodyStarted = true
       start({
         isCancelled: () => cancelled,
+        cutOffByDialog: () => cutOffByDialog,
         delay,
         markSubmitted,
         markWriteStarted: () => {
@@ -173,6 +177,7 @@ export function enqueueNativeChatPtySend(
         return
       }
       cancelled = true
+      cutOffByDialog = keepInput
       for (const timer of timers) {
         clearTimeout(timer)
       }

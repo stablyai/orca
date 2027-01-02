@@ -26,8 +26,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { worktreeOwnerMatchesHost } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import type { ComposerCardProps } from '@/hooks/useComposerState'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent, TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -164,7 +163,7 @@ export type StartPagePlacementArgs = {
   /** Images `prompt` points at, where a chat takes them. */
   promptImages: readonly NativeChatComposerDraftImage[]
   terminalCommand: string
-  agent: TuiAgent | null
+  agent: string | null
   choice: AgentLaunchChoice | undefined
   /** The model, effort and arguments picked with the agent, as its launch takes them. */
   readPickerInputs: () => ReturnType<typeof quickWorkspacePickerInputs>
@@ -287,6 +286,7 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
                   : {}),
                 // These agents read a prompt only once they have started.
                 promptDelivery:
+                  isTuiAgent(agent) &&
                   TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
                     ? 'submit-after-ready'
                     : 'auto-submit'
@@ -331,13 +331,14 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     choose: (next: Worktree | null) => setPlaces({ ...places, [projectKey]: next?.id ?? null }),
     startsThread: projectless || workspace !== null,
     start,
-    openQuickTab: (tab: StartPageQuickTab, target: ExecutionHostId) => {
+    openQuickTab: (tab: StartPageQuickTab, target: ExecutionHostId, chosen: Worktree | null) => {
       if (starting) {
         return
       }
-      // A projectless tab consumes nothing from the form. Park it once navigation succeeds.
+      const place = chosen && { id: chosen.id, hostId: target }
+      // A plain tab consumes nothing from the form. Park it once navigation succeeds.
       void whileStarting(setStarting, () =>
-        openThread(null, target, isCancelled, isInFront, onClose, {
+        openThread(place, target, isCancelled, isInFront, onClose, {
           projectlessPairing:
             target === projectlessHostId ? projectlessPairing : readComposerHostPairing(target),
           agent: null,

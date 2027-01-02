@@ -30,7 +30,7 @@ type Local = (
 ) => Promise<ChatMoveStepReply>
 type Checked = Extract<Awaited<ReturnType<typeof checkBothHosts>>, { source: unknown }>
 const queue = new Map<string, Promise<void>>()
-const moving = new Set<string>()
+const moving = new Map<string, Promise<ChatMoveResult>>()
 const failed = (reason: ChatMoveResult['reason']): ChatMoveResult => ({ state: 'failed', reason })
 
 export async function startMove(
@@ -44,10 +44,13 @@ export async function startMove(
     return failed('unsupported')
   }
   const key = JSON.stringify([from, sessionId])
-  if (moving.has(key)) {
-    return failed('busy')
+  const running = moving.get(key)
+  if (running) {
+    // Two windows asking where one chat is get one answer.
+    return params.action === 'start' ? failed('busy') : running
   }
-  moving.add(key)
+  const { promise, resolve } = Promise.withResolvers<ChatMoveResult>()
+  moving.set(key, promise)
   const attempt = { id: randomUUID(), working: false }
   try {
     const result = await runKeyedSerializedOperation(
@@ -84,9 +87,11 @@ export async function startMove(
         working: attempt.working
       })
     }
+    resolve(result)
     return result
   } finally {
     moving.delete(key)
+    resolve(failed('invalid'))
   }
 }
 
@@ -221,6 +226,10 @@ async function drive(
       })
       if ('state' in found && found.state === 'released') {
         return { state: 'released' }
+      }
+      // Only the whole bot's answer says where its chats are.
+      if ('identity' in found && found.identity.botMove) {
+        return uncertain('unsupported')
       }
       // The source checked the rest: a lock names the one computer it goes to.
       if (!('identity' in found) || found.identity.targetInstallationId !== (to ? remote : here)) {

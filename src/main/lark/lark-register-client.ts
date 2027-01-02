@@ -2,6 +2,7 @@
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import {
+  LARK_APP_ID_PATTERN,
   LARK_CALLBACKS,
   LARK_SETUP_TENANT_SCOPES,
   LARK_TENANT_EVENTS,
@@ -267,6 +268,9 @@ async function pollLarkRegistrationOnce(
     // The app secret goes to the server of this region next, so it has to be the one that answered.
     if (region !== session.pollRegion) {
       return { status: 'error', error: 'region_unclear' }
+    }
+    if (!LARK_APP_ID_PATTERN.test(clientId)) {
+      return { status: 'error', error: 'invalid_credentials' }
     }
     return {
       status: 'completed',

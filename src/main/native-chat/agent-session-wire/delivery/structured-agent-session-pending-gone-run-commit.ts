@@ -6,7 +6,7 @@ import { isRootAgentJournalItem as isRoot } from '#shared/agent-session/journal/
 import * as jt from '#shared/agent-session/journal/agent-session-journal-types'
 import * as turnRec from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isStructuredAgentSessionCommandTurnId as isCmdTurn } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
-import { currentPlacement } from '../../../provider-relay/provider-relay-placed-records'
+import { currentPlacementKey } from '../../../provider-relay/provider-relay-placed-records'
 import * as stopEnd from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
 import type { AgentSessionJournal as Journal } from '../../agent-session-journal/store/journal-store'
 import { isOwnerObservationAtRest } from '../host/structured-agent-session-at-rest-history-refresh'
@@ -58,7 +58,7 @@ export type PendingGoneRunCommitCtx = {
 }
 const authKey = (r: View, rep?: Rep) => {
   const h = activeProviderContext(r).head?.handle ?? null
-  return JSON.stringify([r.currentFence, r.provider, h, currentPlacement(r) ?? null, rep ?? null])
+  return JSON.stringify([r.currentFence, r.provider, h, currentPlacementKey(r), rep ?? null])
 }
 export const authorityMatchesPendingRepair = (r: View, ev: Ev, rep?: Rep) => {
   const ph = r.rewind?.phase

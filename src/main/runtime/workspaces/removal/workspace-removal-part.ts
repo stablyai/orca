@@ -69,7 +69,8 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
         requireStore: () => deps.host.requireStore(),
         resolveTarget: (...args) => deps.workspaces().resolveWorktreeRemovalTarget(...args),
         assertNoLiveChildWorker: (...args) => deps.workspaces().assertNoLiveChildWorker(...args),
-        purge: (...args) => this.purgeRemovedWorktree(...args),
+        purge: (store, worktreeId, repoId, hostId) =>
+          this.purgeRemovedWorktree(store, worktreeId, repoId, hostId, true),
         ptyStopFor: (...args) => deps.stops.removalPtys.stopFor(...args),
         registrations: deps.host.service,
         records: this,
@@ -140,6 +141,7 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
       dropAgentTrust?: boolean
       keepArchivedMeta?: boolean
       snapshotPruneBatchId?: string
+      unsavedTextUnasked?: boolean
     } = {}
   ): Promise<void> {
     const persistedHostId = store.getWorktreeMeta(worktreeId)?.hostId
@@ -154,7 +156,9 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
       this.deps.tabs.acceptedWindowSnapshots.get(worktreeId) ??
       this.deps.tabs.mobileSessionTabsByWorktree.get(worktreeId)
     if (!options.keepArchivedMeta) {
-      removeWorktreeMetaRow(store, worktreeId, hostId)
+      removeWorktreeMetaRow(store, worktreeId, hostId, {
+        unsavedTextUnasked: options.unsavedTextUnasked
+      })
     }
     // Retire only this host's panes even when a same-id owner survives.
     this.deps.host.inputs.dropAgentStatusForRemovedWorktree?.(worktreeId, hostId ?? persistedHostId)
@@ -186,7 +190,8 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
     store: RuntimeStore,
     worktreeId: string,
     repoId: string,
-    removalHostId?: ExecutionHostId
+    removalHostId?: ExecutionHostId,
+    unsavedTextUnasked = false
   ): Promise<void> {
     this.deps.workspaces().clearOptimisticReconcileToken(worktreeId)
     const meta = removalHostId
@@ -197,7 +202,11 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
       store,
       worktreeId,
       removalHostId,
-      { dropAgentTrust: true, keepArchivedMeta: Boolean(meta?.archivedCheckout) }
+      {
+        dropAgentTrust: true,
+        keepArchivedMeta: Boolean(meta?.archivedCheckout),
+        unsavedTextUnasked
+      }
     )
     this.deps.catalog.invalidateResolvedWorktreeCache()
     this.deps.catalog.invalidateWorktreeScanCacheForRepo(repoId)

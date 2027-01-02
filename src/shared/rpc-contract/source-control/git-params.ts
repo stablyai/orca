@@ -68,6 +68,7 @@ export const ResolvedSourceControlAiGenerationParams = lazyZodSchema(() =>
     model: z.string(),
     usesOrcaDefaultModel: z.boolean().optional(),
     thinkingLevel: z.string().optional(),
+    usesOrcaDefaultEffort: z.boolean().optional(),
     customPrompt: z.string().optional(),
     commandInputTemplate: z.string().optional(),
     agentArgs: z.string().optional(),

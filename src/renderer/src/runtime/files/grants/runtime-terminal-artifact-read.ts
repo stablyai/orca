@@ -4,6 +4,7 @@ import type { RendererRuntimeFilePreviewResult } from '../reads/runtime-paged-fi
 import { readRemoteChatImage, type ChatImageRead } from '../reads/runtime-chat-image-pieces'
 import type { RuntimeReadableFileContent } from '../runtime-file-client-types'
 import { readRemoteFileContent } from '../reads/runtime-remote-file-content'
+import { remoteWriteTooLargeError } from '../mutations/remote-write-request-limit'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { chatScratchFileAddress } from '../addressing/runtime-chat-scratch-file-address'
 import {
@@ -123,6 +124,8 @@ function grantCanSave(content: RuntimeReadableFileContent): boolean {
   return (
     !content.isBinary &&
     content.content.length <= TERMINAL_ARTIFACT_WRITE_MAX_BYTES &&
-    new TextEncoder().encode(content.content).byteLength <= TERMINAL_ARTIFACT_WRITE_MAX_BYTES
+    new TextEncoder().encode(content.content).byteLength <= TERMINAL_ARTIFACT_WRITE_MAX_BYTES &&
+    // Why: escaping can push smaller text past the one request a grant saves in.
+    remoteWriteTooLargeError(content.content) === null
   )
 }

@@ -82,15 +82,17 @@ export function BotItemView(
     listed?: BotItem
     /** Called once, when the item first shows. */
     onShown?: (item: BotItem) => void
+    /** Called with the item as of its newest activity shown. */
+    onRead?: (item: BotItem) => void
     onLoading?: () => (() => void) | undefined
     onGone?: (uid: string) => void
     onColdRestoreOutcome?: (result: BotItemRestoreResult) => void
   }
 ): React.JSX.Element {
-  const { bot, uid, listed, takeFocus, commentRef, nav, onShown, onLoading } = p
+  const { bot, uid, listed, takeFocus, commentRef, nav, onShown, onRead, onLoading } = p
   const raw = useBotItemView(bot, uid, listed)
   const view = useBotItemColdRestoreOutcome(bot.hostId, uid, raw, p.onGone, p.onColdRestoreOutcome)
-  const { deleted, item } = view
+  const { deleted, item, eventsRead } = view
   useFollowReassignedItem(bot, item?.owner.botId, uid)
   // Once per mount (the view is keyed by item), and once under a replayed effect too.
   const told = useRef(false)
@@ -101,6 +103,11 @@ export function BotItemView(
     }
     return !item && !view.failed && !deleted ? onLoading?.() : undefined
   }, [item, onShown, view.failed, deleted, onLoading])
+  useEffect(() => {
+    if (item && eventsRead) {
+      onRead?.(item)
+    }
+  }, [item, eventsRead, onRead])
   if (!item) {
     return (
       <BotItemUnread takeFocus={takeFocus} failed={view.failed} deleted={deleted} nav={nav}>
@@ -329,7 +336,7 @@ export function BotItemBody(
                             <BotItemCloseNote item={item} />
                           ) : null}
                           <fieldset disabled={offline} className="contents">
-                            <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
+                            <dl className="grid grid-cols-[minmax(84px,min-content)_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[minmax(72px,min-content)_minmax(0,1fr)]">
                               <BotItemAssigneeRow bot={bot} item={item} disabled={deleted} />
                               <dt className="leading-6 text-muted-foreground">
                                 {t('bots.items.field.chat', 'Chat')}

@@ -4,16 +4,14 @@ import {
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY
 } from '../../../../src/shared/bot-runtime-capabilities'
-import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../src/shared/worktree/removal/removal'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
-import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAvatarUpload, botDelete } from '../core/bot-sheet-operations'
+import { botAvatarUpload } from '../core/bot-sheet-operations'
 import { useBotSettingSaves } from './use-bot-setting-saves'
+import { useMobileBotDelete } from './use-mobile-bot-delete'
 import { phoneAccessHost } from '../access/bot-access-request-copy'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import type { RouteBot } from '../panel/use-route-bot'
@@ -21,7 +19,6 @@ import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import { readConnectionStatusProbe } from '../../transport/connection/runtime-status-probe'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { isHostNotConnectedError } from '../../query/host-query-errors'
 import {
   MobileBotSettingsRoot,
   MobileBotStalePage,
@@ -29,10 +26,12 @@ import {
   type SettingsFeature,
   type SettingsRootPage
 } from './MobileBotSettingsRoot'
+import { useMobileRegisteredAgent } from '../../session/native-chat/agent-session/use-mobile-registered-agent'
 import { MobileBotPermissionsPage } from './MobileBotPermissionsPage'
 import { MobileBotIdentityPage } from './MobileBotIdentityPage'
 import { MobileBotAgentPage } from './MobileBotAgentPage'
 import { MobileBotComputerPage } from './MobileBotComputerPage'
+import { useMobileBotPeopleSettings } from '../access/MobileBotPeople'
 import { MobileBotWhoCanAskPage } from '../access/MobileBotWhoCanAskPage'
 import { ensureBotHomeChat } from '../core/host-bots-read'
 import { useMobileBotConnectorSettings } from '../connectors/MobileBotConnectors'
@@ -89,24 +88,24 @@ export function MobileBotSettingsTab(props: {
   const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
   const accessBot = { ...bot, accessHost: phoneAccessHost(status, props.hostName) }
   const locked = saving || !props.online
+  const declaredModes = useMobileRegisteredAgent(props.client, true, bot.agent)?.permissionModes
   const connected = useContext(BotHostConnectedContext)
   const offlineBanner = (
     <RouteOfflineBanner host={{ name: props.hostName, client: props.client, online: connected }} />
   )
-  const [deleting, setDeleting] = useState(false)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
   const target = typeof props.initialPage === 'object' ? props.initialPage : undefined
   const pageOnly = props.pageOnly && target?.kind !== 'work-choice'
   const closePage = () => (pageOnly && props.onBack ? props.onBack.onPress() : setPage(null))
   // Every page's own Back closes it, so none can miss the way back to the chat.
   const showPage = (next: SettingsRootPage | null) => (next ? setPage(next) : closePage())
+  const goBack = page && !OWN_BACK.includes(page) ? closePage : null
   useBackClaim(
-    page && !OWN_BACK.includes(page)
-      ? () => {
-          closePage()
-          return true
-        }
-      : null
+    goBack &&
+      (() => {
+        goBack()
+        return true
+      })
   )
   const access = props.accessRequests
   const sharing = useMobileBotSharingSettings(drawn, offlineBanner)
@@ -169,9 +168,15 @@ export function MobileBotSettingsTab(props: {
         />
       ) : null
   }
-  // In the desktop's order within each group: Access is Connectors, Who can ask, Tools, then Skills.
+  const people = useMobileBotPeopleSettings(bot, {
+    banner: offlineBanner,
+    page,
+    setPage,
+    back: backToSettings
+  })
+  // In the desktop's order within each group: Access is People, Connectors, Who can ask, Tools, then Skills.
   const sharedFrom = useBotSharedFromSettings(drawn, { banner: offlineBanner, page, setPage })
-  const features = [sharedFrom, schedule, connectors, whoCanAsk, knows, sharing]
+  const features = [sharedFrom, schedule, people, connectors, whoCanAsk, knows, sharing]
 
   const upload = async (png: string): Promise<boolean> => {
     if (!props.client) {
@@ -193,61 +198,13 @@ export function MobileBotSettingsTab(props: {
     }
   }
 
-  const deleteBot = async (client: RpcClient) => {
-    setSaving(true)
-    try {
-      botDelete.interpret(
-        await botDelete.request(client, { botId: bot.id }, { failWhenDisconnected: true })
-      )
-      props.home.onDeleted()
-    } catch (error) {
-      triggerError()
-      props.showToast(
-        isHostNotConnectedError(error)
-          ? errorMessage(error)
-          : error instanceof Error && error.message === UNSAVED_DRAFTS_REMOVAL_REFUSAL
-            ? t(
-                'bots.settings.deleteUnsavedDrafts',
-                'Its folder has unsaved editor changes. Save or close them on {{host}}, then delete again.',
-                { host: props.hostName }
-              )
-            : t('bots.settings.deleteFailed', 'Something went wrong. Try again.'),
-        1800
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
-
   const featurePage = features.find((feature) => feature.page)?.page
+  // Each page slides in over the list, and back off it, as the pages the Items page pushes do.
+  const level = page ?? (featurePage ? 'feature' : null)
+  const deletion = useMobileBotDelete({ ...props, bot, setSaving, page: level })
   const levelNode = (): ReactNode => {
     if (featurePage) {
       return featurePage
-    }
-
-    if (deleting) {
-      return (
-        <ConfirmContent
-          title={t('bots.settings.deleteTitle', 'Delete {{name}}?', { name: bot.name })}
-          message={
-            props.home.folderPath
-              ? t(
-                  'bots.settings.deleteDetail',
-                  'Its folder stays at {{path}}, with its soul and memory.',
-                  { path: props.home.folderPath }
-                )
-              : t(
-                  'bots.settings.deleteDetailNoPath',
-                  'Its folder stays on {{host}}, with its soul and memory.',
-                  { host: props.hostName }
-                )
-          }
-          confirmLabel={t('bots.settings.deleteConfirm', 'Delete bot')}
-          destructive
-          onCancel={() => setDeleting(false)}
-          onConfirm={() => props.client && void deleteBot(props.client)}
-        />
-      )
     }
 
     if (page === 'identity') {
@@ -318,6 +275,7 @@ export function MobileBotSettingsTab(props: {
       return (
         <MobileBotPermissionsPage
           bot={bot}
+          declaredModes={declaredModes}
           disabled={!props.online}
           banner={offlineBanner}
           onBack={backToSettings}
@@ -331,6 +289,7 @@ export function MobileBotSettingsTab(props: {
     return (
       <MobileBotSettingsRoot
         bot={bot}
+        declaredModes={declaredModes}
         avatar={props.routeBot.avatar}
         hostName={props.hostName}
         online={props.online}
@@ -342,7 +301,7 @@ export function MobileBotSettingsTab(props: {
           void draw((saved) => ({ notifications: { ...saved.notifications, [key]: on } }))
         }
         setWorkChoice={(updates) => void save(updates)}
-        onDelete={() => setDeleting(true)}
+        onDelete={deletion.ask}
         rows={features.flatMap((feature) => feature.rows)}
         header={
           <>
@@ -355,11 +314,12 @@ export function MobileBotSettingsTab(props: {
       />
     )
   }
-  // Each page slides in over the list, and back off it, as the pages the Items page pushes do.
-  const level = page ?? (featurePage ? 'feature' : null)
   return (
-    <PushLevels level={level ?? 'list'} depth={level ? 1 : 0}>
-      {levelNode()}
-    </PushLevels>
+    <>
+      <PushLevels level={level ?? 'list'} depth={level ? 1 : 0}>
+        {levelNode()}
+      </PushLevels>
+      {deletion.question}
+    </>
   )
 }

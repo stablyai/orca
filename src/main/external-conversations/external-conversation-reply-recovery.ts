@@ -53,19 +53,32 @@ type Unfilled = JournalConnectorReplyRow
 
 export type SlackNotice = (
   id: string,
-  turn: string
+  turn: string,
+  hooks?: { onQuit: () => void; onHeld: () => void }
 ) => Promise<number | 'moved' | 'superseded' | 'unavailable' | undefined>
 
+type SlackWait = {
+  id: string
+  changed: PromiseWithResolvers<void>
+  onQuit?: () => void
+}
+
 export class ConnectorReplyRecovery {
-  private readonly notices = new Set<{ id: string; changed: PromiseWithResolvers<void> }>()
+  private readonly notices = new Set<SlackWait>()
+
+  readonly flushSlackHolds = () => {
+    for (const wait of this.notices) {
+      wait.onQuit?.()
+    }
+  }
 
   // Listen before reading so a switch settling during the read cannot strand a held notice.
-  readonly slackNotice: SlackNotice = async (id, turn) => {
+  readonly slackNotice: SlackNotice = async (id, turn, hooks) => {
     const limit = getStructuredAgentSessionHost()?.usageLimitContinue
     if (!limit) {
       return 'unavailable'
     }
-    const wait = { id, changed: Promise.withResolvers<void>() }
+    const wait: SlackWait = { id, onQuit: hooks?.onQuit, changed: Promise.withResolvers<void>() }
     this.notices.add(wait)
     let ended = false
     try {
@@ -81,6 +94,7 @@ export class ConnectorReplyRecovery {
         if (notice !== 'held') {
           return notice
         }
+        hooks?.onHeld()
         await wait.changed.promise
         wait.changed = Promise.withResolvers<void>()
         ended =
@@ -206,7 +220,9 @@ export class ConnectorReplyRecovery {
           console.warn('[connector] could not settle reply outbox rows', error)
         )
       } while (this.again.has(sessionId))
-    })().finally(() => this.settling.delete(sessionId))
+      // In the same step as the last check: a call after it starts a new pass.
+      this.settling.delete(sessionId)
+    })()
     this.settling.set(sessionId, pass)
     return pass
   }
@@ -298,7 +314,7 @@ export class ConnectorReplyRecovery {
         account: row.account,
         deliveryId: row.deliveryId,
         outcome: verdict.outcome,
-        answerDeliveryId: heads.get(row) ?? row.deliveryId,
+        answerDeliveryId: heads.get(row) ?? view.headOf(row),
         ...expectOf(row),
         ...(verdict.failure ? { failure: verdict.failure } : {}),
         ...(verdict.prose ? { prose: verdict.prose } : {}),

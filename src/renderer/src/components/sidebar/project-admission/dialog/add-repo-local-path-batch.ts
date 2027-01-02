@@ -71,7 +71,7 @@ export async function addLocalPathsForGeneration({
   const shouldDeferGitRepoReady = paths.length > 1
   let skippedCount = 0
   let sawFailure = false
-  for (const path of paths) {
+  for (const [index, path] of paths.entries()) {
     const result = await addLocalPathForGeneration(
       path,
       source,
@@ -84,6 +84,7 @@ export async function addLocalPathsForGeneration({
     }
     if (result.status === 'failed') {
       sawFailure = true
+      skippedCount += paths.length - index - 1
       break
     }
     if (result.status === 'cancelled') {

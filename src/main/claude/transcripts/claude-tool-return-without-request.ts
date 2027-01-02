@@ -9,7 +9,7 @@ import { isRecord } from '#shared/validation/record'
 const TAIL_BYTES = 512 * 1024
 
 /** When the newest tool result was written, if no request followed it; else null. */
-export function claudeToolReturnWithoutRequest(transcript: string): number | null {
+function claudeToolReturnWithoutRequest(transcript: string): number | null {
   // A row still being appended (a request's, say) may be the one this would say never came.
   if (!transcript.endsWith('\n')) {
     return null
@@ -97,7 +97,7 @@ export function claudeToolReturnWithoutRequest(transcript: string): number | nul
   return [...batch.uses].every((id) => batch.results.has(id)) ? lastResultAt : null
 }
 
-export type ClaudeToolReturnCheck = {
+type ClaudeToolReturnCheck = {
   transcriptPath: string
   quietMs: number
   /** False once the wait this check is for has ended: a queued check then reads nothing. */

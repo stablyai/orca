@@ -41,6 +41,9 @@ type EnqueueWriteOptions = {
 
 export class PrimaryStateWriteOperations {
   private readonly context: PrimaryStateWriteOperationsContext
+  /** See WriteSchedulingOperations.saveUserChangesAtOnce. */
+  savesUserChangesAtOnce = false
+  private scheduledSave: Promise<void> | undefined
 
   constructor(
     runtime: PrimaryStateWriteOperationsRuntime,
@@ -168,9 +171,20 @@ export class PrimaryStateWriteOperations {
     }
   }
 
-  /** The save a timer asked for: skipped when nothing is unsaved, retried when it fails. */
+  /** After a failed save, only its backoff or a later timer may try again. */
+  get maySaveAtOnce(): boolean {
+    return this.savesUserChangesAtOnce && !this.context.runtime.changes.lastSaveFailed
+  }
+
+  /** The save a timer or a person's change asked for: skipped when nothing is unsaved, retried when it fails. */
   flushScheduled(): void {
-    void this.enqueueWrite({ skipIfClean: true, background: true }).catch((error) => {
+    const save = this.enqueueWrite({ skipIfClean: true, background: true })
+    // A save it joined already has someone to retry it.
+    if (save === this.scheduledSave) {
+      return
+    }
+    this.scheduledSave = save
+    void save.catch((error) => {
       if (shouldRetryFailedWriteBehind(this.context, error)) {
         this.scheduleWriteBehind(true)
       }
@@ -188,11 +202,14 @@ export class PrimaryStateWriteOperations {
     const { signal } = options
     const wholeSessions = options.fullCheckpoint === true
     const joinable =
-      runtime.profileStateAuthority?.asynchronous === true && !options.fullCheckpoint && !signal
+      (runtime.profileStateAuthority?.asynchronous === true || this.savesUserChangesAtOnce) &&
+      !options.fullCheckpoint &&
+      !signal
     const completion = queue.enqueueSnapshot(
       {
         background: options.background === true,
         joinable,
+        joinsAnyWaiting: options.background === true && this.savesUserChangesAtOnce,
         skipIfClean: options.skipIfClean === true,
         allDomains: wholeSessions
       },
