@@ -25,6 +25,7 @@ export type HostedCall = { id: string } & (
       executionHost: BrowserNetworkExecutionHost
     } & HostedServer)
   | { op: 'sshRoute'; targetId: string }
+  | { op: 'bridge'; environmentId: string }
   | {
       op: 'request'
       membership?: HostedPage
@@ -42,3 +43,17 @@ export type HostedEvent = { id: string } & (
   | { op: 'closed'; code?: number; reason?: string }
   | { op: 'unavailable'; message: string }
 )
+
+export type HostedBridgeCandidate = {
+  environmentId: string
+  targetId: string
+  hostLabel: string
+}
+
+export type HostedBridgeQuery =
+  | { op: 'candidates' }
+  | { op: 'bridgeSupport'; environmentId: string }
+
+export type HostedBridgeEvent =
+  | { op: 'bridgeReconcile' }
+  | { op: 'bridgeReset'; environmentId: string }

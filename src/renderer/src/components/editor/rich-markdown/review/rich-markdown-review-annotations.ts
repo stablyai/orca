@@ -54,6 +54,18 @@ export function clampRichMarkdownAnnotationTarget(
   return { ...target, from: clampedFrom, to: clampedTo }
 }
 
+/** The same target with the place and lines of `range`. */
+export function getRichMarkdownTargetAt(
+  editor: Editor,
+  target: RichMarkdownAnnotationTarget,
+  { from, to }: RichMarkdownAnnotationHighlightRange
+): RichMarkdownAnnotationTarget {
+  const lines = getRichMarkdownLineRangeFromBlocks(
+    getRichMarkdownCommentBlocks(editor).filter((block) => from <= block.to && to >= block.from)
+  )
+  return lines ? { ...target, ...lines, from, to } : target
+}
+
 export function clearRichMarkdownNotePositions(
   setNotePositions: Dispatch<SetStateAction<RichMarkdownReviewNotePosition[]>>
 ): void {

@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
   held: vi.fn(),
   signIns: vi.fn()
 }))
-vi.mock('../../../bots/move/bot-move-sign-ins', () => ({
+vi.mock('./bot-move-sign-ins', () => ({
+  canKeepSignIns: () => true,
   signInKey: () => (mocks.signIns('key'), { key: 'k' }),
   sealSignIns: async () => (mocks.signIns('seal'), { sealed: '', isWhole: true }),
   keepSignIns: async () => (mocks.signIns('keep'), { kept: [], isWhole: true }),
@@ -197,7 +198,9 @@ it('touches sign-ins only for the move that the bot came or went with', async ()
   expect(await ask(key, {})).toEqual(busy)
   expect(await ask(key, { botArrival: { ...arrived, state: 'arriving' } })).toEqual(busy)
   expect(await ask(key, { botArrival: arrived }, 'bob')).toEqual(busy)
-  expect(await ask({ action: 'keep', move: incoming, sealed: '' }, {})).toEqual(busy)
+  expect(await ask({ action: 'keep', move: incoming, sealed: '', part: 0, of: 1 }, {})).toEqual(
+    busy
+  )
   expect(await ask(over, { botDeparture: gone }, 'bob')).toEqual(busy)
   const other = { ...move, targetInstallationId: 'f2c1f2a4-3d3c-4c55-9a5e-0e5d7f2b9c10' }
   const elsewhere = { botDeparture: { ...gone, move: { ...move, account: 'bob' } } }

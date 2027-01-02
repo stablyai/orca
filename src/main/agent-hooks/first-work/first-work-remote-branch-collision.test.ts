@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { useMacGitNames } from '../../git/mac-git-names.test-fixture'
 import { gitPush } from '../../git/remotes/remote'
 import { resolveUniqueBranchName } from '../../git/worktrees/checkout/branch-rename'
 import {
@@ -226,6 +227,20 @@ describe('first-work branch rename against fetched remote branches', () => {
     // Left behind, the next start would take the rename for a switch and unlink the review.
     expect(repo.saved.reviewLinkBranch).toBe('fix-login-redirect-2')
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps the review on the branch name macOS Git stored for a separate-accent prefix',
+    async () => {
+      const repo = await setUp({ branchPrefix: 'custom', branchPrefixCustom: 'cafe\u0301' })
+      await useMacGitNames(path.dirname(repo.user))
+      repo.saved.reviewLinkBranch = 'nautilus'
+
+      await repo.rename()
+
+      expect(repo.branch()).toBe('caf\u00e9/fix-login-redirect')
+      expect(repo.saved.reviewLinkBranch).toBe('caf\u00e9/fix-login-redirect')
+    }
+  )
 
   it('leaves the name alone when the branch is switched while a name is generated', async () => {
     const repo = await setUp()

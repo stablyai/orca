@@ -3659,7 +3659,8 @@
       "useAppHostList": "Entferne diesen Host über die Host-Liste in der Orca-App."
     },
     "routeNotice": {
-      "worktreeMissing": "Dieser Arbeitsbereich existiert auf diesem Host nicht mehr."
+      "worktreeMissing": "Dieser Arbeitsbereich existiert auf diesem Host nicht mehr.",
+      "botMoved": "Dieser Bot ist jetzt auf einem anderen Computer."
     }
   },
   "hostScreen": {
@@ -3836,6 +3837,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Archivierungsskript konnte nicht als vertrauenswürdig eingestuft werden.",
+      "archiveTimeoutKept": "Das Zeitlimit für das Archivierungsskript wurde überschritten. Orca konnte nicht bestätigen, dass das Skript beendet wurde. Der Arbeitsbereich wurde daher beibehalten. Prüfe die laufenden Prozesse und versuche es erneut.",
       "archiveUnreadable": "Archivierungsskript nicht ausgeführt: orca.yaml kann nicht gelesen werden. Der Arbeitsbereich wurde behalten. Korrigiere die Datei oder lösche erneut, um ohne das Skript zu löschen.",
       "keptUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher hat Orca den Arbeitsbereich behalten.",
       "keptListed": "Git listet an diesem Pfad einen Checkout auf, daher hat Orca den Arbeitsbereich behalten.",
@@ -9139,6 +9141,14 @@
       "tryAgain": "Erneut versuchen",
       "namesMore": "{{names}} und {{count}} weitere"
     },
+    "move": {
+      "row": {
+        "moving": "Wird nach {{computer}} verschoben…"
+      },
+      "phone": {
+        "moving": "{{name}} wird nach {{computer}} verschoben. Du kannst dem Bot dort gleich schreiben."
+      }
+    },
     "accessRequest": {
       "review": "Prüfen"
     },
@@ -10622,6 +10632,10 @@
       "invited": "Eingeladen"
     },
     "member": {
+      "sharedBotsNotice": "Geteilte Bots haben jetzt Berechtigungen. Du siehst jetzt nur noch deine eigenen Chats. Der Eigentümer des Bots kann dir mehr Zugriff geben.",
+      "otherChat": "Du kannst diesen Chat nicht öffnen",
+      "otherChatAsk": "Als Mitglied siehst du nur deine eigenen Chats mit {{bot}}. Wenn du etwas aus diesem brauchst, frag {{owner}}.",
+      "itsOwner": "den Eigentümer",
       "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
       "adminOnly": "Das kann nur ein Admin."
     }

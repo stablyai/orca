@@ -35,7 +35,7 @@ export class CdpPageCaptureCommands {
       return
     }
     try {
-      const pdf = await readRemoteCliAdmittedPage(this.webContents.id, () =>
+      const { data: pdf } = await readRemoteCliAdmittedPage(this.webContents.id, () =>
         printPageToPdf(this.webContents, buildPrintToPdfOptions(params))
       )
       // Printing can finish after disconnect; avoid orphaning a stream after client cleanup.
