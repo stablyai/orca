@@ -1,0 +1,146 @@
+# SCRATCH, never merged: two AppImages per chip from this commit, 1.4.900 and 1.4.901, kept as artifacts only.
+name: scratch own copy build async
+on:
+  push:
+    branches: [nwparker/scratch-own-copy-async]
+permissions: { contents: read, actions: read }
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: x64, platform: linux-x64, arm64_release: '' }
+          - { os: ubuntu-24.04-arm, arch: arm64, platform: linux-arm64, arm64_release: '1' }
+    name: build ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      LINUX_ARCH: ${{ matrix.arch }}
+      ORCA_LINUX_ARM64_RELEASE: ${{ matrix.arm64_release }}
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+
+      # Install AT-SPI runtime bindings for Linux provider verification and rpm for builder’s fpm backend; overlap with Node/dep install.
+      - name: Install Linux computer-use provider dependencies
+        id: linux-apt-deps
+        background: true
+        shell: bash
+        run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
+
+      # pnpm must be on PATH before setup-node so setup-node can locate the store.
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      # These wrappers only need Node and Cargo. Native build and packaging recheck their outputs.
+      - name: Prebuild desktop Rust helpers during dependency installation
+        id: desktop-rust
+        background: true
+        continue-on-error: true
+        shell: bash
+        run: |
+          for helper in orca-terminal-host orca-sidecar; do
+            script="config/scripts/native-build/build-$helper.mjs"
+            if [[ -f "$script" ]]; then node "$script"; fi
+          done
+
+      # Override non-executable pnpm node-gyp on Linux (run 25081763129).
+      - name: Use external node-gyp to avoid pnpm's bundled copy
+        shell: bash
+        run: |
+          npm install -g node-gyp@11.5.0
+          echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
+
+      # Electron and builder releases fix what this downloads; the lockfile churns far more often.
+      - name: Resolve electron-builder download versions
+        id: eb-versions
+        shell: bash
+        run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+
+      # Cache Electron/AppImage/fpm tools with release-cut’s key shape.
+      - name: Cache electron-builder downloads
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+          key: electron-builder-${{ matrix.platform }}-${{ steps.eb-versions.outputs.versions }}
+          restore-keys: |
+            electron-builder-${{ matrix.platform }}-
+
+      # Restore-keys bring back every older Electron zip; drop them so the next save keeps only this version.
+      - name: Prune stale Electron downloads
+        shell: bash
+        run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
+
+      # Older refs keep their original install and target selection.
+      - name: Install dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 20
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: |
+            if [ -f .github/scripts/install-desktop-dependencies.sh ]; then
+              bash .github/scripts/install-desktop-dependencies.sh
+            else
+              pnpm install --frozen-lockfile
+            fi
+
+      # Build required out/mobile-web from mobile’s React Native/Expo install.
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      # Validate packaging config after install, before the expensive build.
+      # The runtime builds from source and workspace packages, independently of the app output.
+      - name: Build Bun AOT runtime asset (Linux)
+        id: bun-aot
+        background: true
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
+      # Reuse validated Ubuntu 20.04 Wayland/provider/journal native helpers instead of rebuilding Docker toolchain (~3-6m).
+      - uses: ./.github/actions/prepare-wayland-clipboard
+        with:
+          save-cache: 'true'
+
+      - wait: [linux-apt-deps, desktop-rust]
+
+      - name: Build app
+        run: pnpm build:release
+
+      - wait: bun-aot
+
+      - name: Package both versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f .build/bun-aot-runtime/orca-runtime-linux-$LINUX_ARCH
+          for v in 1.4.900 1.4.901; do
+            node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+            ORCA_LOCAL_BUILD_VERSION=$v pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage --$LINUX_ARCH --publish never
+            mkdir -p $RUNNER_TEMP/kept/$v; mv dist/*.AppImage dist/latest-linux*.yml $RUNNER_TEMP/kept/$v/; cat $RUNNER_TEMP/kept/$v/*.yml
+          done; find $RUNNER_TEMP/kept -type f | xargs sha256sum
+        env:
+          ORCA_BUILD_COMMIT: ${{ github.sha }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: .build/bun-aot-runtime/orca-runtime-linux-${{ matrix.arch }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'owncopy-fix-${{ matrix.arch }}',
+            path: '${{ runner.temp }}/kept',
+            retention-days: 7,
+            compression-level: 0
+          }
