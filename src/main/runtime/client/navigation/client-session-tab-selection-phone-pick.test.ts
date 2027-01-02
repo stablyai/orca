@@ -855,4 +855,37 @@ describe('phone continuation selection state and boundaries', () => {
       selectedAt: 3000
     })
   })
+
+  it('keeps caller baseline across close-during-replacement and passive navigation (5116543840, 5116543847)', () => {
+    const store = new ClientSessionTabSelectionStore()
+    const snapshot = makeSnapshot()
+    const snapshotWithCOnly = makeSnapshot(
+      BOT_WORKTREE,
+      snapshot.tabs.filter((t) => t.id !== TAB_B)
+    )
+    const check = (snap: RuntimeMobileSessionTabsResult, callerDeviceId: string, active: string) =>
+      store.newestNewerPhoneChatPick({
+        worktreeId: BOT_WORKTREE,
+        snapshot: snap,
+        callerDeviceId,
+        currentActiveTabId: active,
+        isOwnerMobileDevice: (id) => id === 'phone-1'
+      })
+
+    store.activate(snapshot, 'phone-1', TAB_A, { selectedAt: 1000 })
+    store.activate(snapshot, 'desktop-1', TAB_B, { selectedAt: 2000 })
+    const moveDesktop = store.holdShownTab(BOT_WORKTREE, TAB_B)
+    store.forgetTabs(BOT_WORKTREE, [TAB_B])
+    expect(moveDesktop(TAB_C)).toBe(false)
+    store.project(snapshotWithCOnly, 'desktop-1')
+    expect(check(snapshotWithCOnly, 'desktop-1', TAB_C)).toBeNull()
+
+    store.activate(snapshot, 'desktop-1', TAB_A, { selectedAt: 5000 })
+    store.activate(snapshot, 'desktop-1', TAB_C)
+    store.activate(snapshot, 'phone-1', TAB_B, { selectedAt: 4000 })
+    expect(check(snapshot, 'desktop-1', TAB_C)).toBeNull()
+
+    store.activate(snapshot, 'phone-1', TAB_C)
+    expect(check(snapshot, 'desktop-2', TAB_A)).toBeNull()
+  })
 })

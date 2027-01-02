@@ -51,6 +51,24 @@ export function nextExplicitPickSeq(): number {
 
 type ExplicitPickMark = { selectedAt: number; seq?: number }
 
+function findWorktreeEntry<T>(
+  byClient: ReadonlyMap<string, ReadonlyMap<string, T>>,
+  clientId: string,
+  worktreeId: string
+): T | undefined {
+  const byWorktree = byClient.get(clientId)
+  const direct = byWorktree?.get(worktreeId)
+  if (direct !== undefined || !byWorktree) {
+    return direct
+  }
+  for (const [key, value] of byWorktree) {
+    if (worktreeIdsEqual(key, worktreeId)) {
+      return value
+    }
+  }
+  return undefined
+}
+
 /** A workspace's tab list: the host's (everyone's but teammates' in their own Home), or one teammate's. */
 export type SessionTabListName = 'host' | TeammateTabListKey
 
@@ -308,29 +326,18 @@ export class ClientSessionTabSelectionStore {
       currentActiveSessionId,
       isOwnerMobileDevice
     } = args
-    const findState = (deviceId: string): StoredClientSessionTabSelection | undefined => {
-      const byWorktree = this.statesByClient.get(deviceId)
-      if (!byWorktree) {
-        return undefined
-      }
-      const direct = byWorktree.get(worktreeId)
-      if (direct) {
-        return direct
-      }
-      for (const [key, state] of byWorktree) {
-        if (worktreeIdsEqual(key, worktreeId)) {
-          return state
-        }
-      }
-      return undefined
-    }
+    const findState = (deviceId: string): StoredClientSessionTabSelection | undefined =>
+      findWorktreeEntry(this.statesByClient, deviceId, worktreeId)
     const callerKey = callerDeviceId ?? HOST_DESKTOP_SELECTION_ID
     const callerState = findState(callerKey)
+    const rawCallerSelectedAt =
+      findWorktreeEntry(this.latestExplicitPickByClient, callerKey, worktreeId)?.selectedAt ??
+      callerState?.selection.selectedAt
     const callerSelectedAt =
-      typeof callerState?.selection.selectedAt === 'number' &&
-      Number.isFinite(callerState.selection.selectedAt) &&
-      callerState.selection.selectedAt > 0
-        ? callerState.selection.selectedAt
+      typeof rawCallerSelectedAt === 'number' &&
+      Number.isFinite(rawCallerSelectedAt) &&
+      rawCallerSelectedAt > 0
+        ? rawCallerSelectedAt
         : 0
     const excludeTabId = currentActiveTabId ?? callerState?.selection.activeTabId ?? null
     let best: {
