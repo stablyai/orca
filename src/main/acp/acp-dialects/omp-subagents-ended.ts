@@ -11,7 +11,7 @@ import {
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { getSystemAwakeClock } from '../../power/awake-clock'
 
-const TAIL_BYTES = 64 * 1024
+const TAIL_BYTES = 256 * 1024
 /** Outlasts what a transcript can't show yet: a woken subagent's first row, or its shutdown. */
 const QUIET_MS = 5 * 60_000
 /** What OMP keeps beside its subagents' transcripts (artifacts-dir-entries.ts). */
