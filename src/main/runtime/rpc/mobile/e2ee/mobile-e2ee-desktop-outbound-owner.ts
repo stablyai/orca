@@ -19,7 +19,7 @@ import {
 } from './mobile-e2ee-v2-desktop-outbound'
 import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
 import { REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
-import type { MobileE2EETransport } from '../../../../../shared/remote-runtime/e2ee/mobile-e2ee-v2-contract'
+import type { MobileE2EETransport } from '#shared/remote-runtime/e2ee/mobile-e2ee-v2-contract'
 import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import {
   createMobileE2EEOutboundMemoryBudget,
@@ -32,7 +32,7 @@ import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
 import {
   PACED_FRAMES_CLIENT_CAPABILITY,
   readPacedReceipt
-} from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-paced-frame'
+} from '#shared/remote-runtime/e2ee/paired-e2ee-paced-frame'
 import { loadPacedFramesRollout, pacedFramesEnabled } from './mobile-paced-frames-rollout'
 import { MobileE2EEDeliveryWindow } from './mobile-e2ee-delivery-window'
 

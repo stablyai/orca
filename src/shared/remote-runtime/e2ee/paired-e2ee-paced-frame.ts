@@ -57,7 +57,7 @@ export function readPacedReceipt(frame: Uint8Array): number | null {
     : null
 }
 
-export type PacedPart = {
+type PacedPart = {
   receipt: number
   /** The whole frame, once its final part is here. */
   complete: { kind: PayloadKind; bytes: Uint8Array } | null
