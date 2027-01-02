@@ -1,10 +1,14 @@
+import { MessageChannel, type MessagePort as WorkerMessagePort } from 'node:worker_threads'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE
 } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { handleBrowserCommand } from '../../backend-desktop/backend-browser-command-handler'
+import type { RuntimeBrowserCommands } from '../../runtime/browser/commands/browser-commands'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { executeDesktopBrowserBridgeRequest } from './desktop-browser-bridge-executor'
 import { DesktopBrowserBridgeHostFiles } from './desktop-browser-bridge-host-files'
@@ -168,5 +172,220 @@ describe('desktop browser bridge restricted dispatcher', () => {
       ok: false,
       error: { code: 'browser_tab_not_found', message: 'Browser page local-tab-uuid was not found' }
     })
+  })
+
+  it('refuses a late or revoked bridge command ID instead of running unrestricted', async () => {
+    const { dispatchHostedBridgeCommand } =
+      await import('../../backend-desktop/backend-bridge-commands')
+    const {
+      runInRemoteCliBrowserScope,
+      remoteCliBrowserScopeWorkspaceId,
+      remoteCliBrowserScopeController
+    } = await import('../../runtime/desktop-browser-bridge/remote-cli-browser-scope')
+    const wrap = (port: WorkerMessagePort): BackendPort => ({
+      postMessage: (message) => port.postMessage(message),
+      onMessage(listener) {
+        port.on('message', listener)
+        return () => port.off('message', listener)
+      },
+      onClose(listener) {
+        port.on('close', listener)
+        return () => port.off('close', listener)
+      },
+      close: () => port.close()
+    })
+    const { port1, port2 } = new MessageChannel()
+    const runs: (string | undefined)[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only browserEval runs in this test.
+    const commands = {
+      browserEval: async () =>
+        runs.push(
+          `${remoteCliBrowserScopeWorkspaceId()}:${remoteCliBrowserScopeController()?.targetId}`
+        )
+    } as unknown as RuntimeBrowserCommands
+    const main = new BackendPortRpc(wrap(port1), 'main', (_, request, signal, connection) =>
+      handleBrowserCommand(request, signal, connection, async () => commands)
+    )
+    let late: unknown
+    const core: BackendPortRpc = new BackendPortRpc(wrap(port2), 'core', async (_, call) => {
+      if (!call || typeof call !== 'object' || !('commandId' in call)) {
+        throw new Error('Missing scope')
+      }
+      late = {
+        command: 'browserEval',
+        args: [{ expression: '1' }],
+        bridgeCommandId: call.commandId
+      }
+      return core.call('command', late)
+    })
+    try {
+      await runInRemoteCliBrowserScope(
+        'ws-host-a',
+        () =>
+          dispatchHostedBridgeCommand(
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test stub returns the RPC response for bridgeDispatch.
+            (req, sig) => main.call('hosted', req, sig) as Promise<never>,
+            'browser.eval',
+            {}
+          ),
+        new AbortController().signal,
+        undefined,
+        undefined,
+        { targetId: 'target-a', environmentId: 'env-a', hostLabel: 'Host A' }
+      )
+      await expect(core.call('command', late)).resolves.toMatchObject({
+        ok: false,
+        code: DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE
+      })
+      expect(runs).toEqual(['ws-host-a:target-a'])
+    } finally {
+      main.close()
+      core.close()
+    }
+  })
+
+  it('compares bridgeAllowed per host stop revision and fences stale or older snapshots', async () => {
+    const {
+      allowDesktopBrowserBridgeHost,
+      copyDesktopBrowserBridgeStops,
+      desktopBrowserBridgeStopRevision,
+      desktopBrowserBridgeStops,
+      isDesktopBrowserBridgeHostStopped,
+      setDesktopBrowserBridgeHostStopped
+    } = await import('../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile')
+
+    setDesktopBrowserBridgeHostStopped('host-a', true)
+    const revA = desktopBrowserBridgeStopRevision('host-a')!
+    setDesktopBrowserBridgeHostStopped('host-b', true)
+    const revB = desktopBrowserBridgeStopRevision('host-b')!
+    expect(revB).toBeGreaterThan(revA)
+
+    allowDesktopBrowserBridgeHost('host-a', revA)
+    expect(isDesktopBrowserBridgeHostStopped('host-a')).toBe(false)
+    expect(isDesktopBrowserBridgeHostStopped('host-b')).toBe(true)
+
+    setDesktopBrowserBridgeHostStopped('host-b', true)
+    const revB2 = desktopBrowserBridgeStopRevision('host-b')!
+    expect(revB2).toBeGreaterThan(revB)
+    allowDesktopBrowserBridgeHost('host-b', revB)
+    expect(isDesktopBrowserBridgeHostStopped('host-b')).toBe(true)
+
+    const newer = desktopBrowserBridgeStops()
+    copyDesktopBrowserBridgeStops({ stopped: [], revision: newer.revision - 1 })
+    expect(isDesktopBrowserBridgeHostStopped('host-b')).toBe(true)
+    allowDesktopBrowserBridgeHost('host-b', revB2)
+    expect(isDesktopBrowserBridgeHostStopped('host-b')).toBe(false)
+  })
+
+  it('releases held input and withdraws queued bridged work on Stop even with live backend connection', async () => {
+    const { AgentPageCommands } = await import('../agent-browser/command-queue/agent-page-commands')
+    const { AgentPageQueues } = await import('../agent-browser/command-queue/agent-page-queues')
+    const { trackRemoteCliInput } =
+      await import('../routing/input-ownership/remote-cli-page-admission')
+    const { runInRemoteCliBrowserScope } =
+      await import('../../runtime/desktop-browser-bridge/remote-cli-browser-scope')
+    const { runWithBrowserRpcCall } = await import('../../runtime/rpc/callers/active-call')
+
+    const destroyed: string[] = []
+    const sentKeys: Record<string, unknown>[] = []
+    const entered = Promise.withResolvers<void>()
+    const releaseRun = Promise.withResolvers<void>()
+    const backendConn = new AbortController()
+    const hostStop = new AbortController()
+    const fakeWc = {
+      id: 42,
+      isDestroyed: () => false,
+      getType: () => 'window',
+      once: () => {},
+      off: () => {},
+      debugger: {
+        isAttached: () => true,
+        attach: () => {},
+        detach: () => {},
+        on: () => {},
+        once: () => {},
+        off: () => {},
+        sendCommand: async (_method: string, params: Record<string, unknown>) => {
+          sentKeys.push(params)
+          return {}
+        }
+      }
+    }
+    const fakeHost: ConstructorParameters<typeof AgentPageCommands>[0] = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only control/paintHolds hooks exercised by enqueueTargetedCommand are needed.
+      browserManager: {
+        control: {
+          beginAgentCommand: () => ({ agent: true, run: <T>(fn: () => T) => fn(), end: () => {} }),
+          runPageCommand: <T>(_pageId: string, _caller: unknown, fn: () => T) => fn(),
+          guardUserFocusForAgentInput: () => () => {}
+        },
+        getGuestWebContentsId: () => 42,
+        paintHolds: { holdGuestActive: () => () => {} }
+      } as unknown as ConstructorParameters<typeof AgentPageCommands>[0]['browserManager'],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Action effects are disabled when reportEffects is false.
+      effects: { hostFor: () => ({}) as never },
+      interceptRoutes: { deliverPageCommand: (_s, _t, _o, fn) => fn() },
+      pages: {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Stub exposes only debugger.sendCommand for keyUp release.
+        getWebContents: () => fakeWc as unknown as Electron.WebContents,
+        livePageUrls: () => ['https://example.test/']
+      },
+      queues: new AgentPageQueues(),
+      refPages: { assertElementTargets: () => {} },
+      sessions: {
+        assertCommandAdmission: () => {},
+        ensure: async () => {},
+        destroy: async (name) => {
+          destroyed.push(name)
+          releaseRun.reject(new Error('helper retired'))
+        }
+      },
+      targets: { resolveCommandTarget: () => ({ browserPageId: 'page-1', webContentsId: 42 }) }
+    }
+    const cmds = new AgentPageCommands(fakeHost)
+    const rpcCall = {
+      caller: { kind: 'local-cli' as const },
+      mobileFiles: false,
+      agentSessionId: undefined
+    }
+
+    const first = runWithBrowserRpcCall(rpcCall, backendConn.signal, () =>
+      runInRemoteCliBrowserScope(
+        'ws-1',
+        () =>
+          cmds.enqueueTargetedCommand('ws-1', 'page-1', async () => {
+            await trackRemoteCliInput(
+              42,
+              'Input.dispatchKeyEvent',
+              { type: 'keyDown', key: 'a', code: 'KeyA' },
+              async () => {}
+            )
+            entered.resolve()
+            await releaseRun.promise
+            return 'ok'
+          }),
+        hostStop.signal,
+        () => true,
+        hostStop.signal
+      )
+    )
+    await entered.promise
+    const queued = runWithBrowserRpcCall(rpcCall, backendConn.signal, () =>
+      runInRemoteCliBrowserScope(
+        'ws-1',
+        () => cmds.enqueueTargetedCommand('ws-1', 'page-1', async () => 'second'),
+        hostStop.signal,
+        () => true,
+        hostStop.signal
+      )
+    )
+
+    hostStop.abort()
+    await expect(queued).rejects.toMatchObject({ code: DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE })
+    await expect(first).rejects.toMatchObject({ code: DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE })
+    expect(destroyed).toContain('orca-tab-page-1')
+    expect(sentKeys).toContainEqual(
+      expect.objectContaining({ type: 'keyUp', key: 'a', code: 'KeyA' })
+    )
   })
 })

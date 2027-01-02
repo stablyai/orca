@@ -106,7 +106,7 @@ function applyPage(ids: Set<string> | undefined, { page, held }: HostedPage) {
 function isBridgeQuery(
   call: HostedCall | HostedBridgeQuery | HostedChange
 ): call is HostedBridgeQuery {
-  return call.op === 'candidates' || call.op === 'bridgeSupport'
+  return !('id' in call) && call.op !== 'change'
 }
 
 function subscriptionCallbacks(

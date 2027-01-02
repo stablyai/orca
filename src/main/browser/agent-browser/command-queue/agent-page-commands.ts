@@ -89,7 +89,8 @@ export class AgentPageCommands {
     const assertNotRevoked = captureRemoteCliBrowserRevocation()
     const origin = captureRemoteCliBrowserScope()
     const lifetime = browserCallLifetime()
-    const revocation = lifetime ? { revoked: lifetime, hostRevoked: lifetime } : origin
+    const revocation =
+      lifetime && !origin.bridged ? { revoked: lifetime, hostRevoked: lifetime } : origin
     assertNotRevoked()
     const { browserPageId: pageId, webContentsId } = this.host.targets.resolveCommandTarget(
       worktreeId,
@@ -212,13 +213,25 @@ export class AgentPageCommands {
           )
         })
       const withdraw = this.host.queues.add(sessionName, entry)
-      if (lifetime) {
+      const waitCancel =
+        lifetime && origin.revoked ? AbortSignal.any([lifetime, origin.revoked]) : lifetime
+      if (waitCancel) {
         const cancel = (): void => {
           withdraw()
-          reject(lifetime.reason)
+          try {
+            assertNotRevoked()
+          } catch (error) {
+            reject(error)
+            return
+          }
+          reject(waitCancel.reason)
         }
-        lifetime.addEventListener('abort', cancel, { once: true })
-        stopWaiting = () => lifetime.removeEventListener('abort', cancel)
+        if (waitCancel.aborted) {
+          cancel()
+        } else {
+          waitCancel.addEventListener('abort', cancel, { once: true })
+          stopWaiting = () => waitCancel.removeEventListener('abort', cancel)
+        }
       }
       stopWatching = watch(webContentsId)
       void this.host.queues.process(sessionName)

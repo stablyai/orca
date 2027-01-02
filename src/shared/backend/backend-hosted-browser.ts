@@ -48,12 +48,30 @@ export type HostedBridgeCandidate = {
   environmentId: string
   targetId: string
   hostLabel: string
+  canDisallow?: boolean
+}
+
+type HostedBridgeStopSnapshot = {
+  stopped: [string, number][]
+  revision: number
 }
 
 export type HostedBridgeQuery =
-  | { op: 'candidates' }
+  | ({ op: 'candidates' } & HostedBridgeStopSnapshot)
   | { op: 'bridgeSupport'; environmentId: string }
+  | {
+      op: 'bridgeDispatch'
+      commandId: string
+      workspaceId: string
+      controller: { environmentId: string; targetId: string; hostLabel: string }
+      method: string
+      params: Record<string, unknown>
+    }
+  | { op: 'bridgePage'; environmentId: string; targetId: string; page: string }
+  | { op: 'bridgeNotice'; targetId: string }
+  | { op: 'bridgeDisallow'; targetId: string }
 
 export type HostedBridgeEvent =
   | { op: 'bridgeReconcile' }
   | { op: 'bridgeReset'; environmentId: string }
+  | { op: 'bridgeAllowed'; targetId: string; revision: number }

@@ -3,6 +3,8 @@ type DesktopBrowserBridgeControl = {
   reconcile(): void
   resetEnvironment(environmentId: string): void
   onSharedControlReady?(environmentId: string): void
+  onAllowed?(targetId: string): void
+  onStopped?(targetId: string): void
   dispose?(): void
 }
 
@@ -46,22 +48,63 @@ export function disposeDesktopBrowserBridgeControl(): void {
   }
 }
 
-/** Hosts a person stopped for this app session; their persisted setting is untouched. */
-const stoppedTargetIds = new Set<string>()
+/** Hosts a person stopped for this app session and the revision at which each host was last stopped. */
+let stoppedTargetRevisions = new Map<string, number>()
+let revision = 0
+
+export function desktopBrowserBridgeStops(): {
+  stopped: [string, number][]
+  revision: number
+} {
+  return { stopped: [...stoppedTargetRevisions.entries()], revision }
+}
+
+export function desktopBrowserBridgeStopRevision(targetId: string): number | undefined {
+  return stoppedTargetRevisions.get(targetId)
+}
+
+export function copyDesktopBrowserBridgeStops(snapshot: {
+  stopped: [string, number][]
+  revision: number
+}): void {
+  if (snapshot.revision < revision) {
+    return
+  }
+  stoppedTargetRevisions = new Map(snapshot.stopped)
+  revision = snapshot.revision
+}
+
+export function allowDesktopBrowserBridgeHost(targetId: string, expectedRevision: number): void {
+  if (stoppedTargetRevisions.get(targetId) === expectedRevision) {
+    setDesktopBrowserBridgeHostStopped(targetId, false)
+  }
+}
 
 export function isDesktopBrowserBridgeHostStopped(targetId: string): boolean {
-  return stoppedTargetIds.has(targetId)
+  return stoppedTargetRevisions.has(targetId)
 }
 
 /** Stopping detaches the host now; saving the host with the setting on lifts it before a restart. */
 export function setDesktopBrowserBridgeHostStopped(targetId: string, stopped: boolean): void {
-  const changed = stopped ? !stoppedTargetIds.has(targetId) : stoppedTargetIds.has(targetId)
-  if (stopped) {
-    stoppedTargetIds.add(targetId)
-  } else {
-    stoppedTargetIds.delete(targetId)
+  if (!stopped && control?.onAllowed) {
+    control.onAllowed(targetId)
+    return
   }
-  if (changed) {
+  if (stopped) {
+    const changed = !stoppedTargetRevisions.has(targetId)
+    revision += 1
+    stoppedTargetRevisions.set(targetId, revision)
+    if (control?.onStopped) {
+      control.onStopped(targetId)
+      return
+    }
+    if (changed) {
+      requestDesktopBrowserBridgeReconcile()
+    }
+    return
+  }
+  if (stoppedTargetRevisions.delete(targetId)) {
+    revision += 1
     requestDesktopBrowserBridgeReconcile()
   }
 }

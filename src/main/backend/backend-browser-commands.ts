@@ -1,5 +1,9 @@
 import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
 import { hostedAutomationId } from '../runtime/browser/client-pages/hosted-automation-id'
+import {
+  checkedBrowserCommandSignal,
+  remoteCliBrowserCommandId
+} from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import type { BrowserClientHostViewer } from '#shared/browser/client-hosting/browser-client-host-placement'
 import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { BrowserClientHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
@@ -46,6 +50,7 @@ export type HostedAutomation = {
 }
 
 export type BrowserCommandRequest = {
+  bridgeCommandId?: string
   automationId?: string
   viewer?: { id: string; pairedDeviceId?: string; isBotShare?: boolean }
   snapshot?: BrowserHostSnapshot
@@ -183,6 +188,7 @@ export function backendBrowserCommands(
   livePages?: ReadonlyMap<string, unknown>
 ): RuntimeBrowserCommands {
   async function forward(command: BrowserCommandName, args: unknown[]): Promise<unknown> {
+    const bridgeCommandId = remoteCliBrowserCommandId()
     const kind = browserCommandArguments[command]
     let signal: AbortSignal | undefined
     let watch: Parameters<RuntimeBrowserCommands['browserGrabWatch']>[1] | undefined
@@ -260,12 +266,14 @@ export function backendBrowserCommands(
         ? BACKEND_BROWSER_ANSWER
         : BACKEND_BROWSER_COMMAND
     const request: BrowserCommandRequest = {
+      bridgeCommandId,
       command,
       args,
       caller: currentRpcCallRecord(),
       automationId: hostedAutomationId.getStore()
     }
-    const lifetime = signal ? AbortSignal.any([shutdown, signal]) : shutdown
+    const bridgeSignal = bridgeCommandId ? checkedBrowserCommandSignal(signal) : signal
+    const lifetime = bridgeSignal ? AbortSignal.any([shutdown, bridgeSignal]) : shutdown
     if (host) {
       throwIfSignalAborted(lifetime)
       request.snapshot = await readBrowserHostSnapshot(

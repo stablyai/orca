@@ -8,8 +8,10 @@ import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/activ
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isTeamBrowserExtensionsBlocked,
+  isTeamBrowserUseBlocked,
   setAgentBrowserUseEnabledResolver
 } from '../browser/browser-team-policy'
+import type { DesktopBrowserBridgeManager } from '../browser/desktop-browser-bridge/desktop-browser-bridge-manager'
 import {
   getConfiguredBrowserExtensionSupport,
   initializeBrowserExtensionSupportIfEnabled,
@@ -71,6 +73,7 @@ export function startBackendBrowserStartup(
   let connectionGeneration = 0
   let disposed = false
   let disposeSsh: (() => void) | undefined
+  const bridge = createBackendBridgeLifecycle(backend, nativeSettings)
 
   setAgentBrowserUseEnabledResolver(
     () =>
@@ -223,6 +226,9 @@ export function startBackendBrowserStartup(
           typeof candidate.agentBrowserUseEnabled === 'boolean'
             ? candidate.agentBrowserUseEnabled
             : null
+        if (confirmedAgentBrowserUseEnabled !== null) {
+          bridge.onConfirmedSettings()
+        }
       }
     },
 
@@ -244,6 +250,7 @@ export function startBackendBrowserStartup(
         return
       }
       disposed = true
+      bridge.dispose()
       disposeSsh?.()
       disposeSsh = undefined
       savedBrowserTabs.dispose()
@@ -253,6 +260,76 @@ export function startBackendBrowserStartup(
       confirmedAgentBrowserUseEnabled = null
       setAgentBrowserUseEnabledResolver(null)
       resetBackendTeamCapabilities()
+    }
+  }
+}
+
+function createBackendBridgeLifecycle(
+  backend: HostedBrowserBackend,
+  nativeSettings: NativeSettingsProjection
+) {
+  let manager: Pick<DesktopBrowserBridgeManager, 'reconcile' | 'dispose'> | undefined
+  let starting = false
+  let recheck = false
+  let confirmedSettings = false
+  let disposed = false
+
+  async function sync(): Promise<void> {
+    if (disposed || !confirmedSettings) {
+      return
+    }
+    if (manager) {
+      manager.reconcile()
+      return
+    }
+    if (starting) {
+      recheck = true
+      return
+    }
+    starting = true
+    try {
+      await whenBackendTeamCapabilitiesReady()
+      if (disposed || !areBackendTeamCapabilitiesKnown() || isTeamBrowserUseBlocked()) {
+        return
+      }
+      const { prepareBackendBrowserBridge } = await import('./backend-browser-bridge')
+      const install = await prepareBackendBrowserBridge(backend, nativeSettings)
+      if (!disposed && areBackendTeamCapabilitiesKnown() && !isTeamBrowserUseBlocked()) {
+        manager = install()
+      }
+    } catch {
+      console.warn('[desktop-browser-bridge] Failed to start browser bridge')
+    } finally {
+      starting = false
+      if (recheck && !disposed) {
+        recheck = false
+        void sync()
+      }
+    }
+  }
+
+  const rulesAllowBridge = () => areBackendTeamCapabilitiesKnown() && !isTeamBrowserUseBlocked()
+  let allowed = rulesAllowBridge()
+  const stopFollowingPolicy = onTeamCapabilitiesInvalidated(() => {
+    const next = rulesAllowBridge()
+    if (next !== allowed) {
+      allowed = next
+      void sync()
+    }
+  })
+
+  return {
+    onConfirmedSettings() {
+      if (!confirmedSettings) {
+        confirmedSettings = true
+        void sync()
+      }
+    },
+    dispose() {
+      disposed = true
+      stopFollowingPolicy()
+      manager?.dispose()
+      manager = undefined
     }
   }
 }

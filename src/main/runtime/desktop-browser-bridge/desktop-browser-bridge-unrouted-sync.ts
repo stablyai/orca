@@ -12,6 +12,7 @@ import { sharedControlConnections } from '../environments/connections/runtime-en
 import { isRuntimeEnvironmentManuallyDisconnected } from '../environments/connectivity/runtime-environment-manual-disconnect'
 import { persistedStore } from '../../ssh/application/ssh-application-context'
 import { isDesktopBrowserBridgeHostStopped } from './desktop-browser-bridge-reconcile'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 const UNROUTED_STATUS_TIMEOUT_MS = 10_000
@@ -25,9 +26,14 @@ type ReportedUnroutedEntry = {
 const reportedUnroutedByEnvironmentId = new Map<string, ReportedUnroutedEntry>()
 
 export function sshTargetBrowserUnroutedReason(
-  targetId: string
+  targetId: string,
+  settings:
+    | Pick<
+        GlobalSettings,
+        'browserSshWorkspaceRoutingEnabled' | 'browserSshWorkspaceRoutingDisabledTargetIds'
+      >
+    | undefined = persistedStore?.getSettings()
 ): DesktopBrowserBridgeUnroutedReason | undefined {
-  const settings = persistedStore?.getSettings()
   const globalDisabled = settings?.browserSshWorkspaceRoutingEnabled === false
   const hostDisabled =
     settings?.browserSshWorkspaceRoutingDisabledTargetIds?.includes(targetId) === true

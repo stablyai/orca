@@ -795,7 +795,8 @@ it('aborts in-flight bridge waits on reset or dispose and retries a failed recon
   })
   const back = new BackendPortRpc(wrap(port2), 'backend', async () => null)
   const bridge = createHostedBridge('/r', back)
-  const cleanup = bridge.install()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Reconcile test never invokes runtime methods.
+  const cleanup = bridge.install({} as never)
   const flushPort = async () => {
     for (let i = 0; i < 6; i++) {
       await new Promise((resolve) => setImmediate(resolve))
@@ -807,7 +808,7 @@ it('aborts in-flight bridge waits on reset or dispose and retries a failed recon
     nextAttempt = Promise.withResolvers<void>()
   }
   try {
-    await bridge.query({ op: 'candidates' }, new AbortController().signal)
+    await bridge.query({ op: 'candidates', stopped: [], revision: 0 }, new AbortController().signal)
     nextAttempt = Promise.withResolvers<void>()
     requestDesktopBrowserBridgeReconcile()
     await waitAttempt()

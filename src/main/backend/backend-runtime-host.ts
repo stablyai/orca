@@ -293,7 +293,7 @@ export async function startDesktopBackendRuntimeHost(args: {
           config.desktopLaunchId
         )
         return startBackendSsh({
-          installBridge: hostedBrowser.installBridge,
+          installBridge: () => hostedBrowser.installBridge(runtime),
           placementHost,
           pages: documentLifecycle,
           userDataPath: config.paths.userData,

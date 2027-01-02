@@ -244,6 +244,11 @@ function installWillQuitHandler(): void {
           // Backend-owned or early pre-store quit: avoid desktop-core chunks and keep any startup admission held until exit.
           markHostShuttingDown()
           stopNativeObserversAndTray(updateQuitInProgress)
+          if (isBackendOwned) {
+            void import('../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile')
+              .then((mod) => mod.disposeDesktopBrowserBridgeControl())
+              .catch(() => {})
+          }
           const pendingCheckpoint = state.awaitPendingBackendShutdownCheckpoint
           state.awaitPendingBackendShutdownCheckpoint = null
           const checkpointDrainMs = Math.max(

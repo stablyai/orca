@@ -11,6 +11,8 @@ import type {
   DesktopBrowserBridgeManagerDeps
 } from '../browser/desktop-browser-bridge/desktop-browser-bridge-manager'
 import {
+  allowDesktopBrowserBridgeHost,
+  desktopBrowserBridgeStops,
   isDesktopBrowserBridgeHostStopped,
   setDesktopBrowserBridgeControl
 } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
@@ -18,6 +20,7 @@ import type { HostedBrowserBackend, HostedSubscription } from './backend-hosted-
 
 const BRIDGE_QUERY_TIMEOUT_MS = 20_000
 const BRIDGE_ATTACH_TIMEOUT_MS = 45_000
+const BRIDGE_DISPATCH_MAX_TIMEOUT_MS = 60 * 60_000
 
 const unavailable = (message: string) =>
   new RemoteRuntimeClientError('remote_runtime_unavailable', message)
@@ -54,13 +57,23 @@ export function createHostedBridge(
     }
   }
 
-  async function queryHostedBridge<T>(request: HostedBridgeQuery): Promise<T> {
+  async function queryHostedBridge<T>(
+    request: HostedBridgeQuery,
+    signal?: AbortSignal
+  ): Promise<T> {
     const { connected, incarnation } = backend.getConnectionState()
     if (disposed.signal.aborted || !connected) {
       throw unavailable('Browser host disconnected')
     }
-    const signal = AbortSignal.any([disposed.signal, AbortSignal.timeout(BRIDGE_QUERY_TIMEOUT_MS)])
-    const result = await backend.callRuntimeControl(HOSTED_BROWSER, request, signal)
+    signal?.throwIfAborted()
+    const timeoutMs =
+      request.op === 'bridgeDispatch' ? BRIDGE_DISPATCH_MAX_TIMEOUT_MS : BRIDGE_QUERY_TIMEOUT_MS
+    const callSignal = AbortSignal.any([
+      ...(signal ? [signal] : []),
+      disposed.signal,
+      AbortSignal.timeout(timeoutMs)
+    ])
+    const result = await backend.callRuntimeControl(HOSTED_BROWSER, request, callSignal)
     const now = backend.getConnectionState()
     if (disposed.signal.aborted || !now.connected || now.incarnation !== incarnation) {
       throw unavailable('Browser host disconnected')
@@ -74,7 +87,15 @@ export function createHostedBridge(
     'listCandidates' | 'canRetryList' | 'supportsBridge' | 'subscribe'
   > = {
     async listCandidates() {
-      const candidates = await queryHostedBridge<HostedBridgeCandidate[]>({ op: 'candidates' })
+      const candidates = await queryHostedBridge<HostedBridgeCandidate[]>({
+        op: 'candidates',
+        ...desktopBrowserBridgeStops()
+      })
+      for (const [envId, targetId] of Array.from(targets.entries())) {
+        if (isDesktopBrowserBridgeHostStopped(targetId)) {
+          targets.delete(envId)
+        }
+      }
       const current = candidates.filter((c) => !isDesktopBrowserBridgeHostStopped(c.targetId))
       for (const { environmentId, targetId } of current) {
         targets.set(environmentId, targetId)
@@ -124,6 +145,9 @@ export function createHostedBridge(
         case 'bridgeReset':
           resetEnv(event.environmentId)
           return true
+        case 'bridgeAllowed':
+          allowDesktopBrowserBridgeHost(event.targetId, event.revision)
+          return true
       }
     })
 
@@ -139,15 +163,21 @@ export function createHostedBridge(
     })
 
     setDesktopBrowserBridgeControl({
-      reconcile() {
-        for (const [environmentId, targetId] of targets) {
-          if (isDesktopBrowserBridgeHostStopped(targetId)) {
-            resetEnv(environmentId)
+      reconcile: () => manager.reconcile(),
+      resetEnvironment: resetEnv,
+      onStopped(targetId) {
+        let reset = false
+        for (const [id, target] of Array.from(targets.entries())) {
+          if (target === targetId) {
+            resetEnv(id)
+            reset = true
           }
         }
-        manager.reconcile()
+        // A repeated Stop still advances the per-host revision the backend echoes on re-enable.
+        if (!reset) {
+          manager.reconcile()
+        }
       },
-      resetEnvironment: resetEnv,
       dispose() {
         if (disposed.signal.aborted) {
           return
@@ -165,5 +195,5 @@ export function createHostedBridge(
     manager.reconcile()
   }
 
-  return { deps, bind }
+  return { deps, bind, query: queryHostedBridge }
 }
