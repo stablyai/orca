@@ -48,7 +48,8 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   openclaw: 'OpenClaw',
   copilot: 'GitHub Copilot',
   grok: 'Grok',
-  jcode: 'Jcode'
+  jcode: 'Jcode',
+  doubao: 'Doubao'
 }
 
 /** Derive the exhaustive list here so shared modules need no renderer import. */
