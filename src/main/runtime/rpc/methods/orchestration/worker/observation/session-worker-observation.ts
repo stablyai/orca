@@ -11,7 +11,7 @@ import {
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 
-export type SessionWorkerObservation = {
+type SessionWorkerObservation = {
   terminal: null
   exact: boolean
   status: 'identity_changed' | 'live' | 'exited' | 'unverifiable'

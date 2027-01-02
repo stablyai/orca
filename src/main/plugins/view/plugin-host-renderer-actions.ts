@@ -1,3 +1,4 @@
+import { ZodError } from 'zod'
 import {
   PLUGIN_CHAT_REFUSED_CODE,
   PLUGIN_CHAT_RETRY_CODE,
@@ -61,6 +62,9 @@ export function getPluginHostRendererActions(
       throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
     }
     const reply = await pending.catch((error: unknown) => {
+      if (error instanceof PluginHostCallError || error instanceof ZodError) {
+        throw error
+      }
       throw new PluginHostCallError('unavailable', errorMessage(error))
     })
     if (!reply.ok) {

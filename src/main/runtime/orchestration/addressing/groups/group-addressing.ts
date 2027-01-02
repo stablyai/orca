@@ -1,3 +1,4 @@
+import { isReservedCustomAcpAgentId } from '#shared/acp/custom-acp-agent-id'
 import type { OrchestrationAddressableAgent } from './structured-worker-group-addressing'
 
 // Resolve per-recipient mail at send-time; candidates are Run-scoped except explicit @worktree addresses, never host-wide.
@@ -10,7 +11,8 @@ export function resolveGroupAddress(
   to: string,
   senderHandle: string,
   terminals: readonly OrchestrationAddressableAgent[],
-  getAgentStatus: (handle: string) => string | null
+  getAgentStatus: (handle: string) => string | null,
+  isCustomAgent: (agentId: string) => boolean
 ): string[] {
   if (!isGroupAddress(to)) {
     return [to]
@@ -36,9 +38,30 @@ export function resolveGroupAddress(
   }
 
   // Agent groups use host-resolved identity so titles cannot redirect mail; an unknown name matches nobody.
-  const agentName = group.slice(1)
-  const agentId = agentName === 'mimo' ? 'mimo-code' : agentName
+  const rawAgentName = to.slice(1)
+  if (!rawAgentName) {
+    return []
+  }
+  // Custom ACP ids are case-sensitive; exact candidates or configured custom ids must never fold to a lowercase agent.
+  if (terminals.some((t) => t.agentIdentity === rawAgentName)) {
+    return terminals
+      .filter((t) => t.handle !== senderHandle && t.agentIdentity === rawAgentName)
+      .map((t) => t.handle)
+  }
+  if (isCustomAgent(rawAgentName)) {
+    return []
+  }
+  const lowerAgentName = group.slice(1)
+  const builtInAgentId =
+    lowerAgentName === 'mimo'
+      ? 'mimo-code'
+      : isReservedCustomAcpAgentId(lowerAgentName)
+        ? lowerAgentName
+        : null
+  if (!builtInAgentId) {
+    return []
+  }
   return terminals
-    .filter((t) => t.handle !== senderHandle && t.agentIdentity === agentId)
+    .filter((t) => t.handle !== senderHandle && t.agentIdentity === builtInAgentId)
     .map((t) => t.handle)
 }

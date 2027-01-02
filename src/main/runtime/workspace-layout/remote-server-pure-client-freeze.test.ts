@@ -691,4 +691,48 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
     })
     reloaded.dispose()
   })
+
+  it('does not announce unfrozen while last-seen keeps the partition frozen and throws on refused draft patches', async () => {
+    const dir = makeTempDir()
+    const freezeEvents: { environmentId: string; frozen: boolean }[] = []
+    const partitions = new RemoteServerPureClientPartitions()
+    partitions.initialize(dir, {
+      onFreezeChanged: (environmentId, frozen) => freezeEvents.push({ environmentId, frozen })
+    })
+    await partitions.ready()
+
+    partitions.setHandoverSettled(ENV_ID, true, {
+      [WS_REMOTE]: makePublishedWorkspace(WS_REMOTE)
+    })
+    freezeEvents.length = 0
+
+    // Unsetting handover while last-seen still holds the server must not announce unfrozen.
+    partitions.setHandoverSettled(ENV_ID, false)
+    expect(partitions.isRuntimePartitionFrozen(HOST_ID)).toBe(true)
+    expect(freezeEvents).toEqual([])
+
+    // Refused draft patches (edits or discards) must throw even outside desktop-run mode.
+    const unknownEnv = 'env-unknown'
+    const tabKey = pureClientDraftTabKey(WS_REMOTE, '/srv/ws-1/a.txt')
+    expect(() =>
+      partitions.applyDesktopOverlayPatch(unknownEnv, 'main', {
+        draftsSet: {
+          [tabKey]: {
+            filePath: '/srv/ws-1/a.txt',
+            relativePath: 'a.txt',
+            worktreeId: WS_REMOTE,
+            language: 'plaintext',
+            dirtyDraftContent: 'must not fail silently'
+          }
+        }
+      })
+    ).toThrow()
+    expect(() =>
+      partitions.applyDesktopOverlayPatch(unknownEnv, 'main', {
+        draftsRemove: [tabKey],
+        draftsEnded: [tabKey]
+      })
+    ).toThrow()
+    partitions.dispose()
+  })
 })

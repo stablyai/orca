@@ -9,7 +9,9 @@ import { Check, Copy, Pencil, Unlink } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
 import { isEditorAnchorVisible, observeAnchorAncestorVisibility } from './editor-anchor-visibility'
 import { isLinkEditorShortcut } from './rich-markdown-link-editor-shortcut'
@@ -22,6 +24,8 @@ export type LinkBubbleState = {
   copyEnabled: boolean
   label?: string
   targetRange?: { from: number; to: number }
+  /** The selected words or the caret that a new link is for; it is set on the selection. */
+  newLinkAt?: { from: number; to: number }
 }
 
 const LINK_BUBBLE_VIEWPORT_MARGIN = 8
@@ -63,11 +67,11 @@ function clampDocumentBubblePosition(linkBubble: LinkBubbleState): React.CSSProp
 
 export function getLinkBubblePosition(
   editor: Editor,
-  rootEl: HTMLElement | null
+  rootEl: HTMLElement | null,
+  at = editor.state.selection.from
 ): { left: number; top: number } | null {
-  const { from } = editor.state.selection
   try {
-    const coords = editor.view.coordsAtPos(from)
+    const coords = editor.view.coordsAtPos(at)
     if (!rootEl) {
       return null
     }
@@ -109,12 +113,6 @@ function LinkEditInput({
         if (e.key === 'Enter') {
           e.preventDefault()
           onSave(value.trim())
-        }
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          // Editing Escape cancels the edit without reaching the container’s dismiss handler.
-          e.stopPropagation()
-          onCancel()
         }
         if (isLinkEditorShortcut(e.nativeEvent, getShortcutPlatform())) {
           e.preventDefault()
@@ -176,9 +174,38 @@ export function RichMarkdownLinkBubble({
   const t = useTranslate()
   const bubbleRef = useRef<HTMLDivElement | null>(null)
   const onDismissRef = useRef(onDismiss)
+  const escapeKeyStateRef = useRef({ anchorElement, isEditing, readOnly, onEditCancel })
   useLayoutEffect(() => {
     onDismissRef.current = onDismiss
+    escapeKeyStateRef.current = { anchorElement, isEditing, readOnly, onEditCancel }
   })
+
+  useEffect(() => {
+    // Capture ahead of wrapping Radix dialogs so Escape cancels or dismisses the bubble first.
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented || isImeOwnedKeyboardEvent(event)) {
+        return
+      }
+      const target = event.target
+      if (!(target instanceof Node) || !bubbleRef.current?.contains(target)) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.repeat) {
+        return
+      }
+      const state = escapeKeyStateRef.current
+      if (state.isEditing && !state.readOnly) {
+        state.onEditCancel()
+        return
+      }
+      onDismissRef.current()
+      state.anchorElement?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus()
+    }
+    addAppKeyListener('keydown', onKeyDown)
+    return () => removeAppKeyListener('keydown', onKeyDown)
+  }, [])
 
   useEffect(() => {
     if (!anchorElement || !isEditorAnchorVisible(anchorElement)) {
@@ -278,12 +305,6 @@ export function RichMarkdownLinkBubble({
       }}
       onKeyDown={(event) => {
         event.stopPropagation()
-        if (event.key === 'Escape') {
-          event.preventDefault()
-          onDismiss()
-          anchorElement?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus()
-          return
-        }
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
           return
         }

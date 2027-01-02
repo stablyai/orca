@@ -15,8 +15,8 @@ import {
   useBotDiscordFresh,
   useDiscordAwait,
   type DiscordWait
-} from '@/lib/bot-discord-state'
-import { useBotGitHub } from '@/lib/bot-github-state'
+} from '@/lib/bots/connectors/bot-discord-state'
+import { useBotGitHub } from '@/lib/bots/connectors/bot-github-state'
 import { cancelConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
 import { useResumeAfterConnect } from '@/lib/bots/connectors/use-resume-after-connect'
 import { botDiscordServers, type Bot, type BotDiscordServer } from '#shared/bot-types'
@@ -50,9 +50,67 @@ import {
   discordWorkspaceCapInfo,
   findNewlyConnectedDiscordGuild,
   offeredDiscordGuilds,
-  withDiscordServer
+  withDiscordServer,
+  type BotDiscordSetupStep
 } from './discord-setup-step'
 import type { DiscordInstallBaseline } from './use-discord-install-baseline'
+
+type InstallStep = Extract<BotDiscordSetupStep, { kind: 'install' }>
+
+function activeGitHubInstallations(bot: Bot, gh: ReturnType<typeof useBotGitHub>): number {
+  return bot.github && gh.status === 'ready'
+    ? gh.github.installations.filter(
+        (e) => !(bot.github?.removedInstallationIds ?? []).includes(e.installationId)
+      ).length
+    : 0
+}
+
+/** Passes on the servers the user can add the bot to: all it isn't in, and the one being repaired. */
+function loadJoinableGuilds(
+  bot: Bot,
+  repairGuildId: string | undefined,
+  onLoaded: (joinable: ConnectorDiscordGuildListEntry[]) => void
+): void {
+  const existing = new Set(botDiscordServers(bot).map((e) => e.guildId))
+  void botDiscordCalls(bot.hostId)
+    .guilds()
+    .then(
+      (res) =>
+        res.ok &&
+        onLoaded(
+          res.value.guilds.filter((e) => !existing.has(e.guildId) || e.guildId === repairGuildId)
+        )
+    )
+}
+
+/** Who setup runs as. With several accounts linked there is no single one to switch from. */
+function DiscordSignedInLine({
+  step,
+  disabled,
+  onNotYou
+}: {
+  step: InstallStep
+  disabled: boolean
+  onNotYou: (account: InstallStep['account']) => void
+}) {
+  const intlLocale = useIntlLocale()
+  const { account } = step
+  const { accounts } = step.state
+  const several = accounts.length > 1
+  return (
+    <SignedInAs
+      who={
+        several
+          ? new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
+              accounts.map((entry) => `@${entry.username}`)
+            )
+          : `@${account.username}`
+      }
+      disabled={disabled}
+      onNotYou={several ? null : () => onNotYou(account)}
+    />
+  )
+}
 
 export const DISCORD = { id: 'discord', Icon: DiscordIcon } as const
 
@@ -82,7 +140,6 @@ export function BotDiscordSetupFlow({
   onBrowserOpen?: DiscordBrowserHandoff
 }) {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const hostName = useBotHostLabel(bot.hostId)
   const { view, freshReady } = useBotDiscordFresh(bot.hostId, bot.id)
   const gh = useBotGitHub(bot.hostId)
@@ -116,13 +173,7 @@ export function BotDiscordSetupFlow({
       void refreshBotDiscord(bot.hostId)
     }
   })
-  const activeGh =
-    bot.github && gh.status === 'ready'
-      ? gh.github.installations.filter(
-          (e) => !(bot.github?.removedInstallationIds ?? []).includes(e.installationId)
-        ).length
-      : 0
-  const cap = discordWorkspaceCapInfo(bot, activeGh)
+  const cap = discordWorkspaceCapInfo(bot, activeGitHubInstallations(bot, gh))
   const step = botDiscordSetupStep(view, signIn.connect, {
     doneServer,
     atCap: cap.atCap,
@@ -177,18 +228,7 @@ export function BotDiscordSetupFlow({
     }
     if (!fetchedGuildsRef.current) {
       fetchedGuildsRef.current = true
-      const existing = new Set(botDiscordServers(bot).map((e) => e.guildId))
-      void botDiscordCalls(bot.hostId)
-        .guilds()
-        .then(
-          (res) =>
-            res.ok &&
-            patch({
-              joinable: res.value.guilds.filter(
-                (e) => !existing.has(e.guildId) || e.guildId === guildId
-              )
-            })
-        )
+      loadJoinableGuilds(bot, guildId, (joinable) => patch({ joinable }))
     }
     if (canInstall && !repairReady && !aside.away && !ui.link && !ui.minting && !ui.error) {
       void mintInvite()
@@ -277,6 +317,21 @@ export function BotDiscordSetupFlow({
     await attachServer({ guildId: res.value.guild.guildId, guildName: res.value.guild.name })
   }
 
+  const switchAccount = async (account: InstallStep['account']) => {
+    const signOut = { source: 'discord' as const, username: account.username }
+    if (await confirmSignOut(readHostBots(bot.hostId), signOut)) {
+      stopWait()
+      clearPendingDiscordInstall(bot.hostId)
+      resetBaseline()
+      fetchedGuildsRef.current = false
+      patch({ waiting: false, error: null, joinable: [], joiningGuildId: null })
+      await signIn.anotherAccount(
+        () => botDiscordCalls(bot.hostId).unlink({ userId: account.userId }),
+        bot
+      )
+    }
+  }
+
   if (step.kind === 'failed' && signedOutHere(step, hostName)) {
     return (
       <OrcaCloudSignInDialogBody
@@ -295,37 +350,10 @@ export function BotDiscordSetupFlow({
     : null
   const signedInLine =
     step.kind === 'install' ? (
-      <SignedInAs
-        who={
-          step.state.accounts.length > 1
-            ? new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
-                step.state.accounts.map((entry) => `@${entry.username}`)
-              )
-            : `@${step.account.username}`
-        }
+      <DiscordSignedInLine
+        step={step}
         disabled={ui.joiningGuildId !== null}
-        onNotYou={
-          step.state.accounts.length > 1
-            ? null
-            : () =>
-                void (async () => {
-                  const signOut = {
-                    source: 'discord' as const,
-                    username: step.account.username
-                  }
-                  if (await confirmSignOut(readHostBots(bot.hostId), signOut)) {
-                    stopWait()
-                    clearPendingDiscordInstall(bot.hostId)
-                    resetBaseline()
-                    fetchedGuildsRef.current = false
-                    patch({ waiting: false, error: null, joinable: [], joiningGuildId: null })
-                    await signIn.anotherAccount(
-                      () => botDiscordCalls(bot.hostId).unlink({ userId: step.account.userId }),
-                      bot
-                    )
-                  }
-                })()
-        }
+        onNotYou={(account) => void switchAccount(account)}
       />
     ) : undefined
 

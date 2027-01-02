@@ -84,6 +84,10 @@ export function registerWorktreeMetadataHandlers(
       if (!target) {
         return null
       }
+      const previousIsPinned =
+        sanitizedUpdates.isPinned !== undefined
+          ? (store.peekWorktreeMetaForHost(target.id, target.hostId)?.isPinned ?? false)
+          : undefined
       const meta = store.setWorktreeMeta(target, sanitizedUpdates)
       if (sanitizedUpdates.isUnread !== undefined) {
         const change: WorktreeUnreadChange = {
@@ -105,8 +109,11 @@ export function registerWorktreeMetadataHandlers(
         broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:diffCommentsChanged', change)
       }
       // Local optimistic state is current; notifying it would re-sort the sidebar (#209).
-      if (args.updates.displayName !== undefined) {
-        // Remote clients need rename pushes; per-click unread changes must remain event-free.
+      if (
+        args.updates.displayName !== undefined ||
+        (previousIsPinned !== undefined && meta.isPinned !== previousIsPinned)
+      ) {
+        // Remote clients need rename/pin pushes; per-click unread changes must remain event-free.
         runtime.parts.events.notifyWorktreesChangedForRemoteClients(
           getRepoIdFromWorktreeId(args.worktreeId)
         )

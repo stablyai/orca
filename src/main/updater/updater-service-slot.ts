@@ -8,7 +8,7 @@ export type RegisteredUpdaterService = {
   isNativeUpdateInstallUnderWay: () => boolean
   applyTeamPolicyBeforeQuit: () => void
   recordInstallOnQuit: () => Promise<void>
-  applyAutomaticUpdatesSetting: () => void
+  applyAutomaticUpdatesSetting: (options?: { forceImmediate?: boolean }) => void
 }
 
 export const deferredMacQuitCancelled = createListenerSet()
@@ -16,6 +16,11 @@ export const updateInstallAborted = createListenerSet()
 
 let registered: RegisteredUpdaterService | null = null
 let startupUpdateInstallInProgress = false
+let preSetupCheckingStatus = false
+
+export function setPreSetupCheckingStatus(checking: boolean): void {
+  preSetupCheckingStatus = checking
+}
 
 export function registerUpdaterService(service: RegisteredUpdaterService): void {
   registered = service
@@ -31,7 +36,10 @@ export function setStartupUpdateInstallInProgress(active: boolean): void {
 export const loadUpdaterService = memoizeSuccessfulLoad(() => import('./updater-service'))
 
 export function getLoadedUpdateStatus(): UpdateStatus {
-  return registered ? registered.getUpdateStatus() : { state: 'idle' }
+  const status = registered ? registered.getUpdateStatus() : { state: 'idle' as const }
+  return preSetupCheckingStatus && status.state === 'idle'
+    ? { state: 'checking', userInitiated: true }
+    : status
 }
 
 export function isQuittingForUpdate(): boolean {
@@ -53,6 +61,6 @@ export async function recordInstallOnNormalQuit(): Promise<void> {
   }
 }
 
-export function applyAutomaticUpdatesSetting(): void {
-  registered?.applyAutomaticUpdatesSetting()
+export function applyAutomaticUpdatesSetting(options?: { forceImmediate?: boolean }): void {
+  registered?.applyAutomaticUpdatesSetting(options)
 }

@@ -17,6 +17,7 @@ Choosing what to look at, cheapest first:
 - `--selector <css>` limits the tree to one part of the page, `--depth <n>` limits nesting, `--compact` drops empty structure, and `--urls` adds link targets.
 - To read page text, run `exec --command "read"` (the page as Markdown) or a plain `snapshot` (the whole tree with its text).
 - `screenshot` saves a PNG of the visible page and prints its path; open that file to see the page. In Orca's desktop browser its pixels are CSS pixels, so x/y read off it work with `ORCA browser mouse click --x <n> --y <n>` (and `mouse move`/`down`/`up`). `full-screenshot` saves the whole page the same way. `--annotate` labels each control with its ref, and `--if-changed` saves nothing when the page looks the same as last time.
+- `pdf` saves the page as a PDF and prints its path. In Orca's desktop browser, cross-site embedded frames are left out so printing can finish; when any visible ones are omitted, text output prints a warning and `--json` adds `result.omittedFrames` (use `full-screenshot` or open the frame directly to capture them).
 
 Commands, each run as `ORCA browser <command> --page <browserPageId>`. Add `--json` to actions; `snapshot` and screenshots read well without it:
 

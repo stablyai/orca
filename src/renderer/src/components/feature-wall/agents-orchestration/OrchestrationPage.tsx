@@ -17,8 +17,10 @@ import {
   type RowPending,
   type RowState
 } from './orchestration-types'
-import { arrowPathFromCoordTo, bubblePathBetweenRows } from './orchestration-bubble-path'
+import { bubblePathBetweenRows } from './orchestration-bubble-path'
 import { AgentRow, WorkspaceCard } from './orchestration-cards'
+import { createMessageBubble, drawDelegationArrows } from './orchestration-stage-drawing'
+import { createCycleTimers } from './orchestration-cycle-timers'
 import { useTranslate } from '@/i18n/use-translate'
 import { forceLayoutReflow } from '@/lib/overlay-interaction/force-layout-reflow'
 
@@ -69,29 +71,9 @@ export function OrchestrationPage(props: {
   const drawArrow = useCallback((): void => {
     const arrows = arrowsRef.current
     const stage = stageRef.current
-    if (!arrows || !stage) {
-      return
+    if (arrows && stage) {
+      drawDelegationArrows(arrows, stage)
     }
-    arrows.removeAttribute('data-fading')
-    const stageRect = stage.getBoundingClientRect()
-    arrows.setAttribute('viewBox', `0 0 ${stageRect.width} ${stageRect.height}`)
-    arrows.setAttribute('width', String(stageRect.width))
-    arrows.setAttribute('height', String(stageRect.height))
-    const coordEl = stage.querySelector('[data-feature-wall-card="coord"]')
-    if (!(coordEl instanceof HTMLElement)) {
-      arrows.innerHTML = ''
-      return
-    }
-    const codexEl = stage.querySelector('[data-feature-wall-card="child"]')
-    const claudeEl = stage.querySelector('[data-feature-wall-card="child-claude"]')
-    const paths: string[] = []
-    if (codexEl instanceof HTMLElement) {
-      paths.push(arrowPathFromCoordTo(coordEl, codexEl, stageRect))
-    }
-    if (claudeEl instanceof HTMLElement) {
-      paths.push(arrowPathFromCoordTo(coordEl, claudeEl, stageRect))
-    }
-    arrows.innerHTML = paths.map((d) => `<path d="${d}"/>`).join('')
   }, [])
 
   useEffect(() => {
@@ -131,21 +113,7 @@ export function OrchestrationPage(props: {
       return () => cancelAnimationFrame(frameId)
     }
 
-    let cancelled = false
-    const timeouts: number[] = []
-    const frames = new Set<number>()
-    const later = (fn: () => void, ms: number): void => {
-      timeouts.push(window.setTimeout(() => !cancelled && fn(), ms))
-    }
-    const nextFrame = (fn: () => void): void => {
-      const frameId = requestAnimationFrame(() => {
-        frames.delete(frameId)
-        if (!cancelled) {
-          fn()
-        }
-      })
-      frames.add(frameId)
-    }
+    const { later, nextFrame, stop } = createCycleTimers()
 
     const clearArrows = (): void => {
       const arrows = arrowsRef.current
@@ -174,14 +142,7 @@ export function OrchestrationPage(props: {
         : toRow
 
       const path = bubblePathBetweenRows(stage, fromRow, targetForPath)
-      const bubble = document.createElement('div')
-      bubble.className = 'feature-wall-bubble'
-      bubble.style.offsetPath = `path("${path}")`
-      bubble.innerHTML =
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden>' +
-        '<rect x="3" y="5" width="18" height="14" rx="2"/>' +
-        '<path d="M3 7l9 6 9-6"/></svg>'
+      const bubble = createMessageBubble(path)
       layer.appendChild(bubble)
       forceLayoutReflow(bubble)
       nextFrame(() => bubble.classList.add('in-flight'))
@@ -251,10 +212,7 @@ export function OrchestrationPage(props: {
 
     const cleanupLayer = bubbleLayerRef.current
     return () => {
-      cancelled = true
-      timeouts.forEach((id) => window.clearTimeout(id))
-      frames.forEach((id) => cancelAnimationFrame(id))
-      frames.clear()
+      stop()
       window.removeEventListener('resize', onResize)
       if (cleanupLayer) {
         cleanupLayer.innerHTML = ''
