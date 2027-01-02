@@ -351,6 +351,8 @@ export class AcpStructuredOptions {
   }
 
   private readonly sizeNotices = new Set<() => void>()
+  /** A size went out with a model write, whose reply does not say which one runs. */
+  askedContextWindow = false
 
   /** Waits for the notice that confirms a size: Grok 1 sends it just before its reply, Grok 2 just
    *  after. Without one the size stays owed, which stops the message. */
@@ -370,7 +372,13 @@ export class AcpStructuredOptions {
   }
 
   owesContextWindow = (value: string): boolean =>
-    acpOwesContextWindow(this.dialect, this.configOptions, this.models, value)
+    acpOwesContextWindow(
+      this.dialect,
+      this.configOptions,
+      this.models,
+      value,
+      this.askedContextWindow
+    )
 
   private runningContextWindow = (): string | undefined =>
     acpRunningContextWindow(this.dialect, this.configOptions, this.models)

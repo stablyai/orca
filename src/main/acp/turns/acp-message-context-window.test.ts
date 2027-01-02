@@ -29,7 +29,8 @@ async function openSizedChat(
   agentId: 'cursor' | 'grok',
   sizes: Size,
   confirmed?: string,
-  relists?: () => boolean
+  relists?: () => boolean,
+  announceAfterMs?: number
 ) {
   const running = { size: sizes.small, effort: 'high' }
   const select = (id: string, currentValue: string, values: string[], category: string) => ({
@@ -86,14 +87,20 @@ async function openSizedChat(
         resize(String(asked?.contextWindow))
         agent.reply(frame, { _meta: { model: { Ok: modelId } } })
         // Grok 2 says so after its reply, Grok 1 before it.
-        agent.notify('_x.ai/session_notification', {
-          sessionId: 'agent-1',
-          update: {
-            sessionUpdate: 'model_changed',
-            model_id: modelId,
-            context_window_selection: Number(running.size)
-          }
-        })
+        const announce = () =>
+          agent.notify('_x.ai/session_notification', {
+            sessionId: 'agent-1',
+            update: {
+              sessionUpdate: 'model_changed',
+              model_id: modelId,
+              context_window_selection: Number(running.size)
+            }
+          })
+        if (announceAfterMs === undefined) {
+          announce()
+        } else {
+          setTimeout(announce, announceAfterMs)
+        }
       })
     }
   })
@@ -135,4 +142,13 @@ it('asks Grok for a size again until Grok says it runs', async () => {
   await expect(prepare({ contextWindow: sizes.big })).rejects.toThrow('did not switch')
   await expect(prepare({ contextWindow: sizes.big })).resolves.toMatchObject({ applied: true })
   expect(running.size).toBe(sizes.big)
+})
+
+it('does not take the default size for granted after an unanswered change', async () => {
+  let asked = 0
+  const sizes = { small: '256000', big: '500000' }
+  const { prepare } = await openSizedChat('grok', sizes, sizes.big, () => ++asked === 1, 50)
+  await expect(prepare({ contextWindow: sizes.big })).rejects.toThrow('did not switch')
+  await expect(prepare({ contextWindow: sizes.small })).rejects.toThrow('did not switch')
+  await expect(prepare({ contextWindow: sizes.big })).resolves.toMatchObject({ applied: true })
 })

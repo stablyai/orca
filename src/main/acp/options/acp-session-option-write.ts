@@ -206,6 +206,7 @@ export async function writeAcpSessionOption(
       }
       const { modelId, contextWindow } = write
       const meta = contextWindow ? options.dialect.contextWindows?.meta(contextWindow) : undefined
+      options.askedContextWindow ||= contextWindow !== undefined
       // The reply names no size, so only the agent's own notice says which one it runs.
       const apply = () => options.adoptModel(modelId)
       return connection

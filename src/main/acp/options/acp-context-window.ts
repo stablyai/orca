@@ -68,17 +68,19 @@ export function acpRunningContextWindow(
   )
 }
 
-/** Whether the running model lists the size but runs, or may run, another one. */
+/** Whether the running model lists the size but runs, or may run, another one. Once a size was asked
+ *  for, an agent that has not named one may run any. */
 export function acpOwesContextWindow(
   dialect: ContextWindowDialect,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null,
-  value: string
+  value: string,
+  asked: boolean
 ): boolean {
   const model = runningModel(configOptions, state)
   const running =
     acpRunningContextWindow(dialect, configOptions, state) ??
-    (model && dialect.contextWindows?.read(model)?.defaultSize)
+    (model && !asked ? dialect.contextWindows?.read(model)?.defaultSize : undefined)
   return running !== value && acpContextWindowWrite(dialect, configOptions, state, value) !== null
 }
 
