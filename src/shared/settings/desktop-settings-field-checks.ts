@@ -14,6 +14,7 @@ import { AI_VAULT_SEARCH_HISTORY_DAYS_MAX as VAULT_MAX } from '../ai-vault/searc
 import { APP_ICON_OPTIONS, CUSTOM_APP_ICON_ID } from '../app-lifecycle/identity/app-icon'
 import { AVATAR_IMAGE_AGENTS } from '../avatar-generation/avatar-generation-contract'
 import * as BM from '../browser/guest-lifecycle/browser-memory-saver'
+import { normalizePinnedWebsites } from '../browser/pinned-websites'
 import { HEX_COLOR_RE } from '../color/color-validation'
 import { isAndroidGpuMode } from '../emulator/emulator-boot-settings'
 import { parseExecutionHostId } from '../execution-host/execution-host'
@@ -377,6 +378,10 @@ export const DESK_CHECKS = {
     obj({ undo: spec('showProjectsSection:b? showBotsSection:b? showThreadsSection:b?') })
   ),
   uiLanguageBeforePlugin: nil((v) => typeof v === 'string' && normalizeUiLanguage(v) === v),
+  pinnedWebsites: Object.assign(
+    (v: unknown) => Array.isArray(v) && normalizePinnedWebsites(v).length === v.length,
+    { salvage: (v: unknown) => ({ value: normalizePinnedWebsites(v), repaired: true }) }
+  ),
   managedAccountDisplayNames: rec((k) => ATOMS.op(k, false), opt(ATOMS.sm)),
   terminalQuickCommands: arr(
     (v, s, st) =>

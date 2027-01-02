@@ -3,12 +3,13 @@ import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-m
 import { withSharedVisualImages } from '@/components/native-chat/media/visuals/native-chat-visual-share'
 import { useLocalBrowserPageSiteDisplaySource } from './toolbar/browser-page-site-display-source'
 import { applyBrowserViewportPreset } from './viewport/browser-viewport-preset-apply'
-import type { Dispatch, RefObject, SetStateAction } from 'react'
+import { useContext, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { BrowserReloadTrigger } from '../navigate/browser-reload-action'
 import BrowserAddressBar from './address-bar/BrowserAddressBar'
+import { WebsiteChromeContext } from './website-chrome-context'
 import { BrowserChromeToolbar } from './toolbar/browser-chrome-toolbar'
 import { BrowserPasswordSaveButton } from '../passwords/BrowserPasswordSaveButton'
 import { BrowserReloadControl } from './toolbar/browser-reload-control'
@@ -126,6 +127,7 @@ export function BrowserPageToolbar({
   currentBrowserUrl: string
   onOpenExternal: (() => void) | null
 }): React.JSX.Element {
+  const website = useContext(WebsiteChromeContext)
   const siteDisplaySource = useLocalBrowserPageSiteDisplaySource(browserPageId)
   const applyViewportPreset = (nextId: BrowserViewportPresetId | null): void =>
     applyBrowserViewportPreset(browserPageId, nextId)
@@ -152,7 +154,9 @@ export function BrowserPageToolbar({
 
   return (
     <BrowserChromeToolbar
-      showTourAnchors
+      leading={website?.leading}
+      showsAnnotate={website === null}
+      showTourAnchors={website === null}
       controls={{
         canGoBack: canGoBack || Boolean(convertedFrom),
         canGoForward: canGoForward || Boolean(convertedTo),
@@ -275,6 +279,7 @@ export function BrowserPageToolbar({
           isActive={isActive}
           isBlankTab={isBlankTab}
           pageActions={{
+            websiteItems: website?.menuItems,
             onFind: onOpenFind,
             onHardReload: () => runReloadTrigger('hard-reload'),
             onOpenDevTools: () => void window.api.browser.openDevTools({ browserPageId }),
