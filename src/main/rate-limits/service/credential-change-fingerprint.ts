@@ -5,12 +5,19 @@ import {
   hostCredentialWatchPaths,
   type CredentialWatchedProvider
 } from './credential-watch-paths'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
+import {
+  claudeWindowsLoginFingerprint,
+  type ClaudeWindowsLoginLocation
+} from '../../claude-accounts/runtime-auth/claude-windows-credentials'
 import { observeClaudeCredentialChange } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
 
 export type { CredentialWatchedProvider }
 
 type CredentialFingerprintEntry = {
   paths: readonly string[]
+  claudeLogin?: ClaudeWindowsLoginLocation
   fingerprint: string
   token: number
 }
@@ -106,6 +113,33 @@ export function readCredentialPathsFingerprint(
   })
 }
 
+const pendingClaudeEntries = new Map<string, Promise<string | undefined>>()
+
+/** The entry Claude keeps the login in, or the file where that is the login; undefined with neither. */
+async function readLoginFingerprint(
+  { paths, claudeLogin }: Pick<CredentialFingerprintEntry, 'paths' | 'claudeLogin'>,
+  signal?: AbortSignal
+): Promise<string | undefined> {
+  let entry: string | undefined
+  if (claudeLogin && process.platform === 'win32') {
+    // One limit covers the entry and the file.
+    const limit = AbortSignal.timeout(CREDENTIAL_STAT_TIMEOUT_MS)
+    signal = signal ? AbortSignal.any([signal, limit]) : limit
+    const { credentialsFileConfigDir, keychainConfigDir } = claudeLogin
+    const key = JSON.stringify([credentialsFileConfigDir, keychainConfigDir])
+    entry = await waitForPromiseWithSignal(
+      dedupeInFlightRun(pendingClaudeEntries, key, () =>
+        claudeWindowsLoginFingerprint(claudeLogin)
+      ),
+      signal
+    ).catch(() => 'unreadable')
+  }
+  if (paths.length === 0 || (entry && entry !== 'missing')) {
+    return entry
+  }
+  return readCredentialPathsFingerprint(paths, signal)
+}
+
 type FullCycleWatchTarget = { gated: boolean; runtime: 'host' | 'wsl'; signal: AbortSignal }
 
 type CredentialRefreshArgs = {
@@ -139,29 +173,35 @@ export class CredentialChangeWatcher {
     provider: CredentialWatchedProvider,
     runtime: 'host' | 'wsl',
     homeOrConfigDir: string | null | undefined,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    claudeLogin?: ClaudeWindowsLoginLocation
   ): Promise<void> {
     if (runtime !== 'host') {
       this.clear(provider)
       return Promise.resolve()
     }
-    return this.capture(provider, hostCredentialWatchPaths(provider, homeOrConfigDir), signal)
+    const paths = hostCredentialWatchPaths(provider, homeOrConfigDir)
+    return this.capture(provider, paths, signal, claudeLogin)
   }
 
   async watchFullCycleHost(
-    claude: FullCycleWatchTarget & { configDir: string | null | undefined },
+    claude: FullCycleWatchTarget & {
+      configDir: string | null | undefined
+      login: ClaudeWindowsLoginLocation
+    },
     codex: FullCycleWatchTarget & { homePath: string | null },
     signal: AbortSignal
   ): Promise<boolean> {
     const watch = (
       provider: 'claude' | 'codex',
       target: FullCycleWatchTarget,
-      dir: string | null | undefined
+      dir: string | null | undefined,
+      login?: ClaudeWindowsLoginLocation
     ) =>
       !target.gated &&
-      this.watchHost(provider, target.runtime, dir, AbortSignal.any([signal, target.signal]))
+      this.watchHost(provider, target.runtime, dir, AbortSignal.any([signal, target.signal]), login)
     await Promise.all([
-      watch('claude', claude, claude.configDir),
+      watch('claude', claude, claude.configDir, claude.login),
       watch('codex', codex, codex.homePath)
     ])
     return signal.aborted
@@ -170,19 +210,24 @@ export class CredentialChangeWatcher {
   async capture(
     provider: CredentialWatchedProvider,
     paths: readonly string[],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    claudeLogin?: ClaudeWindowsLoginLocation
   ): Promise<void> {
-    if (paths.length === 0) {
+    if (paths.length === 0 && !claudeLogin) {
       this.clear(provider)
       return
     }
     const token = this.nextToken(provider)
-    const fingerprint = await readCredentialPathsFingerprint(paths, signal)
+    const fingerprint = await readLoginFingerprint({ paths, claudeLogin }, signal)
     if (signal?.aborted || this.tokens.get(provider) !== token || fingerprint === 'unreadable') {
       return
     }
+    if (fingerprint === undefined) {
+      this.clear(provider)
+      return
+    }
     observeClaudeCredentialChange(provider, this.entries.get(provider)?.fingerprint, fingerprint)
-    this.entries.set(provider, { paths, fingerprint, token })
+    this.entries.set(provider, { paths, claudeLogin, fingerprint, token })
   }
 
   async refreshAndDispatch(args: CredentialRefreshArgs): Promise<void> {
@@ -234,9 +279,10 @@ export class CredentialChangeWatcher {
           if (!entry) {
             return
           }
-          const current = await readCredentialPathsFingerprint(entry.paths)
+          const current = await readLoginFingerprint(entry)
           if (
             this.entries.get(provider) !== entry ||
+            current === undefined ||
             current === entry.fingerprint ||
             current === 'missing' ||
             current === 'unreadable'

@@ -559,7 +559,9 @@
       "title": "Tarayıcı sayfası durdu",
       "failed": "Tarayıcı sayfası beklenmedik şekilde durdu. Geri yüklemek için yeniden deneyin.",
       "keyringUnavailable": "Anahtarlığınızın kilidini açın ve Orca'yı GNOME Keyring için --password-store=gnome-libsecret veya KWallet için --password-store=kwallet6 ile yeniden başlatın.",
-      "keychainUnavailable": "Sistem anahtar zincirini ayarlayıp kilidini açın, ardından Orca'yı oturum açılmış bir masaüstü oturumundan yeniden başlatın."
+      "keychainUnavailable": "Sistem anahtar zincirini ayarlayıp kilidini açın, ardından Orca'yı oturum açılmış bir masaüstü oturumundan yeniden başlatın.",
+      "pinnedWebsiteProfileRemoved": "Bu web sitesinin tarayıcı profili kaldırıldı. Başka bir profil seçmek için Web sitesini düzenle… seçeneğini açın.",
+      "profileRemoved": "Bu sayfanın tarayıcı profili kaldırıldı. Tarayıcı araç çubuğu menüsünden başka bir profil seçin."
     },
     "claimedDownload": {
       "saved": "{{place}} konumuna kaydedildi"
@@ -1248,6 +1250,11 @@
     },
     "popup": {
       "unknownOrigin": "bilinmeyen"
+    },
+    "profileDelete": {
+      "pinnedWebsitesTitle": "\"{{profile}}\" profili kaldırılsın mı?",
+      "pinnedWebsitesDescriptionOne": "Sabitlenmiş web sitesi {{websites}} bu profili kullanıyor. Kaldırdıktan sonra başka bir profil seçmek için Web sitesini düzenle… seçeneğini açın.",
+      "pinnedWebsitesDescriptionMany": "Sabitlenmiş web siteleri ({{websites}}) bu profili kullanıyor. Kaldırdıktan sonra her biri için Web sitesini düzenle… seçeneğini açıp başka bir profil seçin."
     }
   },
   "editor": {
@@ -38487,6 +38494,7 @@
     "undo": "Geri al",
     "openedInTab": "{{host}} bir tarayıcı sekmesinde açıldı",
     "openInOrcaNeedsLocalWorkspace": "Bunu bir tarayıcı sekmesinde açmak için yerel bir çalışma alanı seçin.",
-    "rename": "Yeniden adlandır"
+    "rename": "Yeniden adlandır",
+    "removedProfileHint": "Bu web sitesinin tarayıcı profili kaldırıldı. Yeniden açmak için başka bir profil seçip kaydedin."
   }
 }
