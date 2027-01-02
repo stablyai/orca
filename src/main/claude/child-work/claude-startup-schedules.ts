@@ -34,15 +34,18 @@ async function readSavedSchedules(cwd: string): Promise<'none' | 'saved_job' | '
 
 /** Learns a resumed or kept agent's schedules; on any doubt they stay unknown, which keeps it. */
 export async function adoptClaudeStartupSchedules(
-  session: Pick<ClaudeSession, 'backgroundTasks' | 'connection' | 'schedules' | 'initialization'>
+  session: Pick<ClaudeSession, 'connection' | 'schedules' | 'initialization'>
 ): Promise<void> {
   const { connection, schedules, initialization } = session
   if (!schedules.unlisted) {
     return
   }
   const kept = keptClaudeAgentRelay(connection)
-  // A subagent still running may be making one with a call the replay no longer brings.
-  if (kept && session.backgroundTasks.state) {
+  // An open subagent may be making one with a call the replay no longer brings; a crash hides which.
+  if (
+    kept &&
+    (!kept.workCarried || kept.taskIds.some((taskId) => !kept.endedTaskIds.includes(taskId)))
+  ) {
     return
   }
   const readResult = async () => {
