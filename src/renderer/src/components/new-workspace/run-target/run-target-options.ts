@@ -3,7 +3,7 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery,
+  toSearchWords,
   type ComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
 import { translate } from '@/i18n/i18n'
@@ -64,40 +64,22 @@ export function getRecipeDetail(recipe: EphemeralVmRecipeOption, t?: Translate):
   return `${getRecipeCommandDisplay(recipe.create)} · ${getRecipeDestroyLabel(recipe, t)}`
 }
 
-const SEARCH_WORD_SEPARATOR = /\s+/
-
-function toSearchWords(query: string): ComposedSearchQuery[] {
-  if (query === '') {
-    return []
-  }
-  return [...new Set(query.split(SEARCH_WORD_SEPARATOR))].map((word) => toComposedSearchQuery(word))
-}
-
-function matchesAllWords(
-  words: readonly ComposedSearchQuery[],
-  fields: readonly string[]
-): boolean {
-  if (words.length === 0) {
-    return true
-  }
-  const foldedFields = fields.filter((field) => field !== '').map((field) => foldSearchText(field))
-  return words.every((word) =>
-    foldedFields.some((field) => includesComposedSearchText(field, word))
-  )
+function matches(haystack: string, searchWords: readonly ComposedSearchQuery[]): boolean {
+  const text = foldSearchText(haystack)
+  return searchWords.every((word) => includesComposedSearchText(text, word))
 }
 
 /** Show ready hosts first; bound and rank unready hosts, which may include every configured SSH host. */
 function buildHostRows(
   hostOptions: readonly RunTargetHostOption[],
-  query: string,
-  words: readonly ComposedSearchQuery[]
+  query: string
 ): { rows: RunTargetRowModel[]; hiddenHostCount: number } {
+  const searchWords = toSearchWords(query)
   const hostMatches = (option: RunTargetHostOption): boolean =>
-    matchesAllWords(words, [
-      option.label,
-      option.detail,
-      option.searchText ?? option.description ?? ''
-    ])
+    matches(
+      `${option.label}\n${option.detail}\n${option.searchText ?? option.description ?? ''}`,
+      searchWords
+    )
 
   const isReadyGroup = (option: RunTargetHostOption): boolean =>
     option.group ? option.group === 'ready' : option.available
@@ -122,15 +104,12 @@ function buildHostRows(
 
 function matchRecipes(
   recipes: readonly EphemeralVmRecipeOption[],
-  words: readonly ComposedSearchQuery[],
+  query: string,
   t?: Translate
 ): EphemeralVmRecipeOption[] {
-  if (words.length === 0) {
-    return [...recipes]
-  }
-  const ephemeralVmLabel = getEphemeralVmLabel(t)
+  const searchWords = toSearchWords(query)
   return recipes.filter((recipe) =>
-    matchesAllWords(words, [recipe.name, ephemeralVmLabel, recipe.description ?? ''])
+    matches(`${recipe.name}\n${getEphemeralVmLabel(t)}\n${recipe.description ?? ''}`, searchWords)
   )
 }
 
@@ -175,12 +154,11 @@ export function buildRunTargetRows(
   hiddenHostCount: number
 } {
   const trimmed = foldSearchText(query.trim())
-  const words = toSearchWords(trimmed)
-  const matchedRecipes = matchRecipes(recipes, words, t)
-  const hostRows = buildHostRows(hostOptions, trimmed, words)
+  const matchedRecipes = matchRecipes(recipes, trimmed, t)
+  const hostRows = buildHostRows(hostOptions, trimmed)
   const rows: RunTargetRowModel[] = [
     ...hostRows.rows,
     ...buildSubmenuRows(matchedRecipes.length > 0, hasAddHost, hasManageHosts)
   ]
-  return { rows, matchedRecipes, hiddenHostCount: hostRows.hiddenCount }
+  return { rows, matchedRecipes, hiddenHostCount: hostRows.hiddenHostCount }
 }
