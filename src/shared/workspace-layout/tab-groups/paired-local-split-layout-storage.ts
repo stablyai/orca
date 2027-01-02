@@ -183,6 +183,7 @@ export function createPairedLocalSplitLayoutStore(options?: {
       loaded = true
       lastRawText = rawText
       byHost = parseEnvelope(rawText)
+      evictOldestEntries(byHost, maxEntries)
     } catch {
       loaded = true
     }

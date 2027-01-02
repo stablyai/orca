@@ -21,12 +21,11 @@ import {
 } from './server-layout-apply'
 import {
   capturePairedLocalSplitLayoutFromState,
-  createPairedSeparateLayoutObserver,
+  movePairedLocalFrameTabToGroup,
   pairedLocalSplitLayoutStore,
   peekPairedLocalPendingTabGroups,
   projectPairedServerLayoutWithLocalSplits,
-  resetPairedLocalSplitLayoutStateForTests,
-  seedPairedLocalSplitLayoutsOnEnable
+  resetPairedLocalSplitLayoutStateForTests
 } from './paired-local-split-layout-controller'
 
 const ENV = 'env-paired-1'
@@ -143,13 +142,7 @@ describe('serverLayoutApplyFor outbound gating', () => {
         { id: 'r1', tabIds: ['t1', 't2'] },
         { id: 'r2', tabIds: ['t3'] }
       ],
-      {
-        type: 'split',
-        direction: 'horizontal',
-        ratio: 0.5,
-        first: { type: 'leaf', groupId: 'r1' },
-        second: { type: 'leaf', groupId: 'r2' }
-      }
+      makeSplit('r1', 'r2')
     )
     registerRoute(remote)
 
@@ -208,13 +201,7 @@ describe('serverLayoutApplyFor outbound gating', () => {
         { id: 'r1', tabIds: ['t1', 't2'] },
         { id: 'r2', tabIds: ['t3'] }
       ],
-      {
-        type: 'split',
-        direction: 'horizontal',
-        ratio: 0.5,
-        first: { type: 'leaf', groupId: 'r1' },
-        second: { type: 'leaf', groupId: 'r2' }
-      }
+      makeSplit('r1', 'r2')
     )
     registerRoute(remote)
 
@@ -281,13 +268,7 @@ describe('serverLayoutApplyFor outbound gating', () => {
         { id: 'r1', tabIds: ['t1'] },
         { id: 'r2', tabIds: ['t2'] }
       ],
-      {
-        type: 'split',
-        direction: 'horizontal',
-        ratio: 0.5,
-        first: { type: 'leaf', groupId: 'r1' },
-        second: { type: 'leaf', groupId: 'r2' }
-      }
+      makeSplit('r1', 'r2')
     )
     registerRoute(remote)
 
@@ -323,13 +304,7 @@ describe('serverLayoutApplyFor outbound gating', () => {
         { id: 'local-g1', tabIds: ['t1'], activeTabId: 't1', recentTabIds: ['t1'] },
         { id: 'local-g2', tabIds: ['t2'], activeTabId: 't2', recentTabIds: ['t2'] }
       ],
-      groupLayout: {
-        type: 'split',
-        direction: 'horizontal',
-        ratio: 0.3,
-        first: { type: 'leaf', groupId: 'local-g1' },
-        second: { type: 'leaf', groupId: 'local-g2' }
-      },
+      groupLayout: makeSplit('local-g1', 'local-g2', 0.3),
       activeGroupId: 'local-g1',
       updatedAt: 100
     })
@@ -361,13 +336,7 @@ describe('serverLayoutApplyFor outbound gating', () => {
       { id: 'local-g1', tabIds: ['t1'] },
       { id: 'local-g2', tabIds: ['t2', 'tab-new-file'] }
     ])
-    expect(projected.layout.groupLayout).toEqual({
-      type: 'split',
-      direction: 'horizontal',
-      ratio: 0.3,
-      first: { type: 'leaf', groupId: 'local-g1' },
-      second: { type: 'leaf', groupId: 'local-g2' }
-    })
+    expect(projected.layout.groupLayout).toEqual(makeSplit('local-g1', 'local-g2', 0.3))
 
     // Non-split tab mutations still reach the paired server cleanly.
     const renamed = serverLayoutApplyFor(
@@ -386,13 +355,7 @@ describe('serverLayoutApplyFor outbound gating', () => {
         { id: 'r1', tabIds: ['t1', 'browser-own'] },
         { id: 'r2', tabIds: ['t2'] }
       ],
-      {
-        type: 'split',
-        direction: 'horizontal',
-        ratio: 0.5,
-        first: { type: 'leaf', groupId: 'r1' },
-        second: { type: 'leaf', groupId: 'r2' }
-      }
+      makeSplit('r1', 'r2')
     )
     registerRoute(remote)
 
@@ -506,148 +469,7 @@ describe('serverLayoutApplyFor outbound gating', () => {
   })
 })
 
-describe('createPairedSeparateLayoutObserver', () => {
-  it('handles false -> true seeding, local edit persistence, frame ignore, and true -> false restore', () => {
-    let enabledCalls = 0
-    let disabledCalls = 0
-    let applyingFrame = false
-    const observer = createPairedSeparateLayoutObserver({
-      environmentId: ENV,
-      initialSeparate: false,
-      isLive: () => true,
-      getGated: () => new Set([WS]),
-      isApplyingFrame: () => applyingFrame,
-      onEnabled: () => {
-        enabledCalls += 1
-      },
-      onDisabled: () => {
-        disabledCalls += 1
-      }
-    })
-
-    const initialGroups: TabGroup[] = [
-      { id: 'g1', worktreeId: WS, activeTabId: 't1', tabOrder: ['t1'] },
-      { id: 'g2', worktreeId: WS, activeTabId: 't2', tabOrder: ['t2'] }
-    ]
-    const initialTree: TabGroupLayoutNode = {
-      type: 'split',
-      direction: 'horizontal',
-      ratio: 0.4,
-      first: { type: 'leaf', groupId: 'g1' },
-      second: { type: 'leaf', groupId: 'g2' }
-    }
-    const beforeState = {
-      settings: { keepPairedSplitLayoutSeparate: false },
-      groupsByWorktree: { [WS]: initialGroups },
-      layoutByWorktree: { [WS]: initialTree },
-      activeGroupIdByWorktree: { [WS]: 'g1' }
-    }
-    const enabledState = {
-      ...beforeState,
-      settings: { keepPairedSplitLayoutSeparate: true }
-    }
-    observer.onStoreChange(enabledState, beforeState)
-    expect(enabledCalls).toBe(1)
-    expect(observer.isSeparate()).toBe(true)
-    expect(pairedLocalSplitLayoutStore.get(HOST, WS)?.groupLayout).toEqual(initialTree)
-
-    // User resizes locally -> persisted.
-    const resizedTree: TabGroupLayoutNode = { ...initialTree, ratio: 0.72 }
-    const resizedState = { ...enabledState, layoutByWorktree: { [WS]: resizedTree } }
-    observer.onStoreChange(resizedState, enabledState)
-    expect(pairedLocalSplitLayoutStore.get(HOST, WS)?.groupLayout).toEqual(resizedTree)
-
-    // Frame apply write is ignored by user-edit observer.
-    applyingFrame = true
-    const frameState = {
-      ...resizedState,
-      layoutByWorktree: { [WS]: { type: 'leaf' as const, groupId: 'r1' } }
-    }
-    observer.onStoreChange(frameState, resizedState)
-    applyingFrame = false
-    expect(pairedLocalSplitLayoutStore.get(HOST, WS)?.groupLayout).toEqual(resizedTree)
-
-    // Toggle off -> triggers onDisabled to redraw shared layout.
-    const disabledState = { ...resizedState, settings: { keepPairedSplitLayoutSeparate: false } }
-    observer.onStoreChange(disabledState, resizedState)
-    expect(disabledCalls).toBe(1)
-    expect(observer.isSeparate()).toBe(false)
-  })
-})
-
-describe('live toggle transitions', () => {
-  it('seeds displayed layout on false -> true and resumes shared layout on true -> false', () => {
-    const displayedGroups: TabGroup[] = [
-      { id: 'g-left', worktreeId: WS, activeTabId: 't1', tabOrder: ['t1'] },
-      { id: 'g-right', worktreeId: WS, activeTabId: 't2', tabOrder: ['t2'] }
-    ]
-    const displayedLayout = makeSplit('g-left', 'g-right', 0.42)
-
-    // false -> true: seed from currently displayed layout so tabs do not jump.
-    seedPairedLocalSplitLayoutsOnEnable(ENV, [WS], {
-      groupsByWorktree: { [WS]: displayedGroups },
-      layoutByWorktree: { [WS]: displayedLayout },
-      activeGroupIdByWorktree: { [WS]: 'g-right' }
-    })
-
-    // Remote desktop changes to a single unsplit group; laptop keeps its seeded 2-way split.
-    const remoteUnsplit = makeServerLayout([{ id: 'remote-single', tabIds: ['t1', 't2'] }], {
-      type: 'leaf',
-      groupId: 'remote-single'
-    })
-    const whileEnabled = projectPairedServerLayoutWithLocalSplits(
-      ENV,
-      WS,
-      {
-        settings: { keepPairedSplitLayoutSeparate: true },
-        groupsByWorktree: { [WS]: displayedGroups },
-        activeGroupIdByWorktree: { [WS]: 'g-right' }
-      },
-      remoteUnsplit,
-      emptyView()
-    )
-    expect(whileEnabled.layout.groups).toEqual([
-      { id: 'g-left', tabIds: ['t1'] },
-      { id: 'g-right', tabIds: ['t2'] }
-    ])
-    expect(whileEnabled.layout.groupLayout).toEqual(displayedLayout)
-
-    // Local edit persists for (HOST, WS).
-    const localMergedGroups: TabGroup[] = [
-      { id: 'g-left', worktreeId: WS, activeTabId: 't1', tabOrder: ['t1', 't2'] }
-    ]
-    capturePairedLocalSplitLayoutFromState(ENV, WS, {
-      groupsByWorktree: { [WS]: localMergedGroups },
-      layoutByWorktree: { [WS]: { type: 'leaf', groupId: 'g-left' } },
-      activeGroupIdByWorktree: { [WS]: 'g-left' }
-    })
-    expect(pairedLocalSplitLayoutStore.get(HOST, WS)?.groups.map((g) => g.tabIds)).toEqual([
-      ['t1', 't2']
-    ])
-
-    // true -> false: resumes rendering the paired server's shared layout immediately.
-    const remoteThreeWay = makeSplit('r1', 'r2', 0.33)
-    const remoteShared = makeServerLayout(
-      [
-        { id: 'r1', tabIds: ['t1'] },
-        { id: 'r2', tabIds: ['t2'] }
-      ],
-      remoteThreeWay
-    )
-    const afterDisable = projectPairedServerLayoutWithLocalSplits(
-      ENV,
-      WS,
-      {
-        settings: { keepPairedSplitLayoutSeparate: false },
-        groupsByWorktree: { [WS]: localMergedGroups },
-        activeGroupIdByWorktree: { [WS]: 'g-left' }
-      },
-      remoteShared,
-      emptyView()
-    )
-    expect(afterDisable.layout).toBe(remoteShared)
-  })
-
+describe('held tabs and detach relocation', () => {
   it('preserves local split groups containing held unpublished tabs across intervening remote frames', () => {
     const splitTree = makeSplit('g-a', 'g-staged', 0.55)
     const drawnGroups: TabGroup[] = [
@@ -848,5 +670,37 @@ describe('live toggle transitions', () => {
       { id: 'g-a', tabIds: ['t-src'] },
       { id: 'g-b', tabIds: ['t-detached', 't-other'] }
     ])
+  })
+
+  it('scopes fallback same-group reorder to worktreeId when two workspaces share a group ID', () => {
+    const groupsByWorktree: Record<string, TabGroup[]> = {
+      'ws-a': [{ id: 'g', worktreeId: 'ws-a', activeTabId: 'a', tabOrder: ['a'] }],
+      'ws-b': [{ id: 'g', worktreeId: 'ws-b', activeTabId: 'new', tabOrder: ['b', 'new'] }]
+    }
+    const reorderCalls: { groupId: string; order: string[]; worktreeId?: string }[] = []
+    const state = {
+      groupsByWorktree,
+      moveUnifiedTabToGroup: () => false,
+      reorderUnifiedTabs: (
+        groupId: string,
+        orderedTabIds: string[],
+        opts?: { worktreeId?: string; recordInteraction?: boolean; layoutOwnerHandled?: boolean }
+      ) => {
+        reorderCalls.push({ groupId, order: orderedTabIds, worktreeId: opts?.worktreeId })
+        const keys = opts?.worktreeId ? [opts.worktreeId] : Object.keys(groupsByWorktree)
+        for (const key of keys) {
+          const group = groupsByWorktree[key]?.find((candidate) => candidate.id === groupId)
+          if (group) {
+            group.tabOrder = orderedTabIds
+            return
+          }
+        }
+      }
+    }
+
+    expect(movePairedLocalFrameTabToGroup(state, 'ws-b', 'new', 'g', 0)).toBe(true)
+    expect(reorderCalls).toEqual([{ groupId: 'g', order: ['new', 'b'], worktreeId: 'ws-b' }])
+    expect(groupsByWorktree['ws-a']![0]!.tabOrder).toEqual(['a'])
+    expect(groupsByWorktree['ws-b']![0]!.tabOrder).toEqual(['new', 'b'])
   })
 })

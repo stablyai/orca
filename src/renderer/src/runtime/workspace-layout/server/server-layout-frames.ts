@@ -4,11 +4,11 @@
 
 import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
 import {
-  createPairedSeparateLayoutObserver,
   forgetPairedLocalSplitLayoutHost,
   forgetPairedLocalSplitLayoutWorkspace,
   movePairedLocalFrameTabToGroup
 } from './paired-local-split-layout-controller'
+import { createPairedSeparateLayoutObserver } from './paired-local-split-layout-observer'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
@@ -95,6 +95,7 @@ function createSeparateLayoutForStream(options: {
   onEnabled: () => void
   onDisabled: () => void
 }) {
+  const draws = serverDraws(options.environmentId)
   return createPairedSeparateLayoutObserver({
     environmentId: options.environmentId,
     initialSeparate: isSeparatePairedSplitLayoutWorkspace(
@@ -103,6 +104,7 @@ function createSeparateLayoutForStream(options: {
     ),
     isLive: options.isLive,
     getGated: options.getGated,
+    isOwnedWorkspace: (worktreeId) => draws(options.store.getState())(worktreeId),
     isApplyingFrame: options.isApplyingFrame,
     onEnabled: options.onEnabled,
     onDisabled: options.onDisabled

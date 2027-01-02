@@ -127,4 +127,29 @@ describe('paired-local-split-layout-storage multi-window and LRU integrity', () 
     expect(reloaded.get(HOST, 'ws-a')?.activeGroupId).toBe('ga')
     expect(reloaded.get(HOST, 'ws-d')?.activeGroupId).toBe('gd')
   })
+
+  it('enforces maxEntries immediately on load before any write', () => {
+    const storage = createMemoryStorage()
+    let clock = 100
+    const writer = createPairedLocalSplitLayoutStore({
+      storage,
+      maxEntries: 5,
+      now: () => clock
+    })
+    writer.set(HOST, 'ws-1', makeLayout('g1', 't1', 100))
+    clock = 200
+    writer.set(HOST, 'ws-2', makeLayout('g2', 't2', 200))
+    clock = 300
+    writer.set(HOST, 'ws-3', makeLayout('g3', 't3', 300))
+
+    const tighter = createPairedLocalSplitLayoutStore({
+      storage,
+      maxEntries: 2,
+      now: () => 400
+    })
+    expect(tighter.listWorkspaceIds(HOST).sort()).toEqual(['ws-2', 'ws-3'])
+    expect(tighter.get(HOST, 'ws-1')).toBeNull()
+    expect(tighter.get(HOST, 'ws-2')?.activeGroupId).toBe('g2')
+    expect(tighter.get(HOST, 'ws-3')?.activeGroupId).toBe('g3')
+  })
 })

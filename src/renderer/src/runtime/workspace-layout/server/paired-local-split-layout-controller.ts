@@ -164,7 +164,7 @@ export function sanitizeCommandForSeparatePairedSplitLayout(
   return { command }
 }
 
-type LocalSplitStoreSlice = {
+export type LocalSplitStoreSlice = {
   settings?: Partial<Pick<GlobalSettings, 'keepPairedSplitLayoutSeparate'>> | null
   groupsByWorktree: Record<string, TabGroup[]>
   layoutByWorktree?: Record<string, TabGroupLayoutNode>
@@ -220,20 +220,6 @@ export function capturePairedLocalSplitLayoutIfSeparate(
   const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   if (isSeparatePairedSplitLayoutWorkspace(state.settings, environmentId, worktreeId)) {
     capturePairedLocalSplitLayoutFromState(environmentId!, worktreeId, state)
-  }
-}
-
-/** Snapshot all currently displayed workspaces for `environmentId` on `false -> true` toggle. */
-export function seedPairedLocalSplitLayoutsOnEnable(
-  environmentId: string,
-  worktreeIds: Iterable<string>,
-  state: Pick<
-    LocalSplitStoreSlice,
-    'groupsByWorktree' | 'layoutByWorktree' | 'activeGroupIdByWorktree'
-  >
-): void {
-  for (const worktreeId of worktreeIds) {
-    capturePairedLocalSplitLayoutFromState(environmentId, worktreeId, state)
   }
 }
 
@@ -414,7 +400,7 @@ export function movePairedLocalFrameTabToGroup(
     reorderUnifiedTabs: (
       groupId: string,
       orderedTabIds: string[],
-      opts?: { recordInteraction?: boolean; layoutOwnerHandled?: boolean }
+      opts?: { worktreeId?: string; recordInteraction?: boolean; layoutOwnerHandled?: boolean }
     ) => void
   },
   worktreeId: string,
@@ -443,64 +429,11 @@ export function movePairedLocalFrameTabToGroup(
   const nextOrder = [...withoutTab]
   nextOrder.splice(insertAt, 0, tabId)
   state.reorderUnifiedTabs(groupId, nextOrder, {
+    worktreeId,
     recordInteraction: false,
     layoutOwnerHandled: true
   })
   return true
-}
-
-/** Observe live setting toggles and local split edits for one paired server's layout stream. */
-export function createPairedSeparateLayoutObserver(options: {
-  environmentId: string
-  initialSeparate: boolean
-  isLive: () => boolean
-  getGated: () => ReadonlySet<string>
-  isApplyingFrame: () => boolean
-  onEnabled: () => void
-  onDisabled: () => void
-}): {
-  isSeparate: () => boolean
-  onStoreChange: (state: LocalSplitStoreSlice, previous: LocalSplitStoreSlice) => void
-} {
-  let separate = options.initialSeparate
-  return {
-    isSeparate: () => separate,
-    onStoreChange: (state, previous) => {
-      const nextSeparate = isSeparatePairedSplitLayoutWorkspace(
-        state.settings,
-        options.environmentId
-      )
-      if (nextSeparate !== separate) {
-        separate = nextSeparate
-        if (nextSeparate) {
-          seedPairedLocalSplitLayoutsOnEnable(options.environmentId, options.getGated(), state)
-          options.onEnabled()
-        } else {
-          options.onDisabled()
-        }
-        return
-      }
-      if (!nextSeparate || !options.isLive() || options.isApplyingFrame()) {
-        return
-      }
-      if (
-        state.groupsByWorktree === previous.groupsByWorktree &&
-        state.layoutByWorktree === previous.layoutByWorktree &&
-        state.activeGroupIdByWorktree === previous.activeGroupIdByWorktree
-      ) {
-        return
-      }
-      for (const worktreeId of options.getGated()) {
-        if (
-          state.groupsByWorktree[worktreeId] !== previous.groupsByWorktree[worktreeId] ||
-          state.layoutByWorktree?.[worktreeId] !== previous.layoutByWorktree?.[worktreeId] ||
-          state.activeGroupIdByWorktree[worktreeId] !== previous.activeGroupIdByWorktree[worktreeId]
-        ) {
-          capturePairedLocalSplitLayoutFromState(options.environmentId, worktreeId, state)
-        }
-      }
-    }
-  }
 }
 
 export function forgetPairedLocalSplitLayoutWorkspace(
