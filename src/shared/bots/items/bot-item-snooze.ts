@@ -35,7 +35,7 @@ export function botItemSnoozePresets(now: number): BotItemSnoozePreset[] {
       ? { id: 'later', at: at(today, EVENING_HOUR) }
       : {
           id: 'later',
-          at: at(today, today.getHours() + LATER_HOURS + (today.getMinutes() > 0 ? 1 : 0)),
+          at: now + LATER_HOURS * 60 * 60_000,
           inHours: LATER_HOURS
         }
   const tomorrow = new Date(today)
