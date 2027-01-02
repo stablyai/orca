@@ -1,4 +1,5 @@
 import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
+import { isEphemeralSetupTerminalWorktreeId } from '#shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   getRepoExecutionHostId,
@@ -20,6 +21,7 @@ import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   filterOwnWorkspaceKeys,
   isOwnWorkspaceKey,
+  ownWorkspaceEntries,
   ownWorkspaceKeys
 } from '@/lib/workspace/ownership/own-workspace-entries'
 import { findWslMovedProjectForWorkspace } from '../../../repos/wsl-moved-projects'
@@ -85,6 +87,11 @@ function protectedWorkspaceIds(
   { coveredOwners, keptIds }: WorktreeListingCoverage
 ): ReadonlySet<string> {
   const ids = new Set<string>([FLOATING_TERMINAL_WORKTREE_ID, PINNED_WEBSITES_OWNER_ID, ...keptIds])
+  for (const [key, tabs] of ownWorkspaceEntries(state.tabsByWorktree ?? {})) {
+    if (isEphemeralSetupTerminalWorktreeId(key) && tabs.length > 0) {
+      ids.add(key)
+    }
+  }
   for (const workspace of selectFolderWorkspaces(state) ?? []) {
     ids.add(folderWorkspaceKey(workspace.id))
   }
