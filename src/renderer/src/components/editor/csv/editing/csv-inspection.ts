@@ -4,7 +4,7 @@ import { uiCollator } from '@/i18n/ui-intl-formatters'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 
 const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
@@ -333,17 +333,18 @@ export function csvInspectionRows(
   kept?: CsvKeptRows,
   source?: string
 ): number[] | null {
-  if (!filter && !sort) {
+  const searchWords = toSearchWords(filter)
+  if (searchWords.length === 0 && !sort) {
     return null
   }
-  const query = filter && toComposedSearchQuery(foldSearchText(filter))
   const marks = csvKeptRowMarks(kept, source, delimiter)
   const result: number[] = []
   for (let row = 1; row < rows.length; row += 1) {
     if (
-      !query ||
       (marks.length === rows.length && marks[row]) ||
-      rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), query))
+      searchWords.every((word) =>
+        rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), word))
+      )
     ) {
       result.push(row)
     }

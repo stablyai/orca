@@ -11,14 +11,13 @@ import { BOT_NAME_MAX_LENGTH, BotNameSchema, BotSchema } from '#shared/bots/core
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { BotMoveIdentity, type BotArrivalState } from '#shared/bots/move/bot-move'
 import { botFolderName } from '#shared/bots/folders/bot-folder-name'
-import { BotCreate } from '#shared/rpc-contract/bots-params'
+import { ArrivingBot } from '#shared/rpc-contract/bot-move-step'
 import {
   isSameChatMove,
   type ChatMoveAnswer
 } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { BotControllerDependencies } from '../core/bot-controller'
 import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
 import { botsHomeCreateInput } from '../core/bot-home-allocation'
@@ -29,18 +28,6 @@ import { newBotRecord } from '../create/bot-new-record'
 import { botHomeFolder, generatedBotHomeFiles, writeBotHome } from '../workspaces/bot-home'
 
 const ASK_AGAIN_MS = 3_000
-
-const ArrivingBot = lazyZodSchema(() =>
-  BotCreate.pick({
-    name: true,
-    agent: true,
-    launch: true,
-    permissionMode: true,
-    avatar: true,
-    avatarColor: true,
-    avatarOutfit: true
-  }).strict()
-)
 
 type MovedRecords = Awaited<ReturnType<NonNullable<BotControllerDependencies['writeMovedRecords']>>>
 type Home = NonNullable<BotArrivalState['home']>

@@ -16,9 +16,8 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 import type { BotArrivalState } from '#shared/bots/move/bot-move'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
-import { BotController } from '../core/bot-controller'
+import { BotController, type BotControllerDependencies } from '../core/bot-controller'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
-import type { stepBotMove } from './bot-move-server'
 import { workHere } from './bot-moved-work'
 
 const BOT_ID = 'c1b0a7de-6f0e-4d0c-9a53-0d9f5f0f4a11'
@@ -78,8 +77,12 @@ function start(says: Says = () => null) {
         ? { ...no, status: 409, error: answer.error }
         : { ok: true, value: answer }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step uses only these two, and its answers are of its schema.
-  const cloud = <Parameters<typeof stepBotMove>[0]>{ call, signedInAccount: () => 'ada' }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step uses only these, and its answers are of its schema.
+  const cloud = <ReturnType<NonNullable<BotControllerDependencies['connectorCloud']>>>{
+    call,
+    withConnection: (run: () => Promise<unknown>) => run(),
+    signedInAccount: () => 'ada'
+  }
   const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
   const deps = {
     getStore: () => store,
