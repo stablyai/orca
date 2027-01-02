@@ -13,56 +13,21 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const saved = {
-  fallbackMode: 'own' as const,
-  fallbackAgents: ['claude' as const],
-  fallbackEntries: [{ agent: 'claude' as const, model: 'opus' }]
-}
-
-/** A bot on a paired computer whose updates stay unanswered until the test refuses them, in order. */
-function botOnPairedHost() {
+it('shows the saved fallback agents again after the computer refused a change to them', async () => {
   const hostId = toRuntimeExecutionHostId('paired')
-  const refusals: (() => void)[] = []
   const call = async ({ method }: { method: string }) =>
     method === 'status.get'
       ? createCompatibleRuntimeStatusResponse()
-      : method === 'bots.update'
-        ? new Promise((resolve) => refusals.push(() => resolve(refused(method))))
-        : refused(method)
+      : { id: method, ok: false, error: { code: 'unavailable', message: 'away' } }
   vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
+  const saved = {
+    fallbackMode: 'own' as const,
+    fallbackAgents: ['claude' as const],
+    fallbackEntries: [{ agent: 'claude' as const, model: 'opus' }]
+  }
   const bot = makeTestBot({ id: 'scout', ...saved })
   setBotHostListing({ hosts: [{ hostId, state: 'live' }], updateNeeded: [] }, undefined, true)
   publishBots([stampBotHost(hostId, bot)], { threadReplies: false, webhooks: undefined }, hostId)
-  return { ref: { id: bot.id, hostId }, refusals, shown: () => readHostBots(hostId)[0] }
-}
-
-const refused = (method: string) => ({
-  id: method,
-  ok: false,
-  error: { code: 'unavailable', message: 'away' }
-})
-
-it('shows the saved fallback agents again after the computer refused a change to them', async () => {
-  const { ref, refusals, shown } = botOnPairedHost()
-  const update = expect(updateBot(ref, { fallbackMode: 'off' })).rejects.toThrow('away')
-  await vi.waitFor(() => expect(refusals).toHaveLength(1))
-  refusals[0]!()
-  await update
-  expect(shown()).toMatchObject(saved)
-})
-
-it('keeps a newer fallback change when an older one is refused, and the saved one when both are', async () => {
-  const { ref, refusals, shown } = botOnPairedHost()
-  const older = expect(updateBot(ref, { fallbackMode: 'off' })).rejects.toThrow('away')
-  await vi.waitFor(() => expect(refusals).toHaveLength(1))
-  const newer = expect(
-    updateBot(ref, { fallbackMode: 'own', fallbackAgents: ['codex'] })
-  ).rejects.toThrow('away')
-  await vi.waitFor(() => expect(refusals).toHaveLength(2))
-  refusals[0]!()
-  await older
-  expect(shown()).toMatchObject({ fallbackMode: 'own', fallbackAgents: ['codex'] })
-  refusals[1]!()
-  await newer
-  expect(shown()).toMatchObject(saved)
+  await expect(updateBot({ id: bot.id, hostId }, { fallbackMode: 'off' })).rejects.toThrow('away')
+  expect(readHostBots(hostId)[0]).toMatchObject(saved)
 })

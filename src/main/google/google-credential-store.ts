@@ -152,12 +152,19 @@ export async function listGoogleAccounts(): Promise<GoogleAccountEntry[]> {
   return inCredentialFileOrder(`${accountsDir()}.mutation`, listAccounts)
 }
 
-async function listAccounts(): Promise<GoogleAccountEntry[]> {
+/** As listGoogleAccounts, but null when the folder can't be read: that isn't "no accounts". */
+export async function listGoogleAccountsIfReadable(): Promise<GoogleAccountEntry[] | null> {
+  return inCredentialFileOrder(`${accountsDir()}.mutation`, listAccountsIfReadable)
+}
+
+const listAccounts = async () => (await listAccountsIfReadable()) ?? []
+
+async function listAccountsIfReadable(): Promise<GoogleAccountEntry[] | null> {
   let names: string[]
   try {
     names = await readdir(accountsDir())
-  } catch {
-    return []
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT' ? [] : null
   }
   const entries = await Promise.all(
     names

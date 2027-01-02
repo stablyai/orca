@@ -184,4 +184,34 @@ describe('a stop that arrives while a worker moves to a fallback agent', () => {
       vi.useRealTimers()
     }
   })
+
+  it('answers a stop seen after a reset dropped the mail of the move, and none from before it', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    const moving = Promise.withResolvers<void>()
+    const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
+      await moving.promise
+      fixture.db.workerStops.beginWorkerStop(first.dispatchId, 'epoch')
+      move.report()
+    })
+    const [reported, before, after] = [vi.fn(() => true), vi.fn(() => true), vi.fn(() => true)]
+    const settledBefore = vi.fn()
+    const stopAgain = (generation: number, report: () => boolean, stored?: () => void) =>
+      handoffs.handOff(fixture.db, dispatch, limitedStop(), report, stored, {
+        generation,
+        current: () => generation
+      })
+    handoffs.handOff(fixture.db, dispatch, limitedStop(), reported)
+    stopAgain(2, before, settledBefore)
+    handoffs.releaseOwedMail()
+    expect(settledBefore).toHaveBeenCalledTimes(1)
+    expect(stopAgain(3, after)).toBe(true)
+    moving.resolve()
+    await vi.waitFor(() => expect(after).toHaveBeenCalledTimes(1))
+    expect(reported).not.toHaveBeenCalled()
+    expect(before).not.toHaveBeenCalled()
+  })
 })
