@@ -1,7 +1,7 @@
 import { Blocks } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import { togglePluginsSettings } from '@/components/settings/navigation/open-plugins-settings'
+import { togglePluginsSettings } from '@/lib/settings/open-plugins-settings'
 import { useTranslate } from '@/i18n/use-translate'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 

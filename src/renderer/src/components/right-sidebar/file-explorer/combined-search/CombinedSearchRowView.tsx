@@ -2,6 +2,7 @@ import React from 'react'
 import { Copy, Search } from 'lucide-react'
 import { basename, dirname } from '@/lib/path'
 import { cn } from '@/lib/class-names'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import {
   ContextMenu,
@@ -70,7 +71,7 @@ function CopyPathMenu({
           onFocusLost()
         }}
       >
-        <ContextMenuItem onClick={() => window.api.ui.writeClipboardText(copyValue)}>
+        <ContextMenuItem onClick={() => void copyPathText(copyValue)}>
           <Copy className="size-3.5" />
           {label}
         </ContextMenuItem>
