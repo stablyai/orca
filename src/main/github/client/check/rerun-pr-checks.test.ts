@@ -5,7 +5,7 @@ import { execFileCaptureToTermination } from '../../../git/command-runner/proces
 import { acquire, hasSpareSlot, release } from '../../execution/github-operation-slots'
 import { resolveRerunCheckTarget } from '#shared/github/checks/rerun-check-target'
 import type { GitHubRerunPRCheckInput, PRCheckDetail } from '#shared/github/checks/check-types'
-import { getPRChecks } from './get-pr-checks'
+import { getPRChecksObservation } from './get-pr-checks'
 import { getPRCheckDetails } from './get-pr-check-details'
 import { rerunPRCheck, rerunPRChecks } from './rerun-pr-checks'
 
@@ -95,15 +95,15 @@ it('keeps the first annotations and the jobs when a later page outlasts its time
 })
 
 async function rerunWithRefusals(refusals: Record<number, string>) {
-  vi.mocked(getPRChecks).mockResolvedValueOnce(
-    [101, 102, 103].map((workflowRunId) => ({
+  vi.mocked(getPRChecksObservation).mockResolvedValueOnce({
+    checks: [101, 102, 103].map((workflowRunId) => ({
       name: 'build',
       status: 'completed',
       conclusion: 'failure',
       workflowRunId,
       url: null
     }))
-  )
+  })
   const asked: number[] = []
   vi.mocked(ghExecFileAsync).mockImplementation(async (args) => {
     const runId = Number(/runs\/(\d+)\/rerun-failed-jobs$/.exec(args[3])?.[1])
@@ -122,7 +122,10 @@ const headB = 'b'.repeat(40)
 const rerunFailed = 'repos/acme/widgets/actions/runs/101/rerun-failed-jobs'
 
 async function rerunWithHeads(
-  heads: { headSha: string; expectedHeadSha?: string } = { headSha: headA, expectedHeadSha: headA }
+  heads: { headSha: string; expectedHeadSha?: string; failedOnly?: boolean } = {
+    headSha: headA,
+    expectedHeadSha: headA
+  }
 ) {
   const gh = vi.mocked(ghExecFileAsync).mockClear()
   const result = await rerunPRChecks('/repo', 7, { failedOnly: true, ...heads })
@@ -130,11 +133,13 @@ async function rerunWithHeads(
   return { result, posts }
 }
 
-function mockFailedCheckAt(headSha: string) {
+function mockCheckAt(
+  headSha: string,
+  state: 'FAILURE' | 'SUCCESS' | 'PENDING' | null = 'FAILURE',
+  targetUrl: string | null = run
+) {
   const pageInfo = { hasNextPage: false, endCursor: null }
-  const nodes = [
-    { __typename: 'StatusContext', context: 'build', state: 'FAILURE', targetUrl: run }
-  ]
+  const nodes = state ? [{ __typename: 'StatusContext', context: 'build', state, targetUrl }] : []
   const commit = {
     oid: headSha,
     statusCheckRollup: { contexts: { nodes, pageInfo } },
@@ -147,14 +152,51 @@ function mockFailedCheckAt(headSha: string) {
   })
 }
 
-it('finds no failed checks to rerun when the PR moved from A to B', async () => {
+function mockFailedCheckAt(headSha: string) {
+  mockCheckAt(headSha, 'FAILURE', run)
+}
+
+it('reports a newer commit when the PR moved from A to B regardless of B check status', async () => {
   mockFailedCheckAt(headB)
   expect(await rerunWithHeads()).toEqual({
     result: {
       ok: false,
-      errorCode: 'github.noFailedChecks',
-      error: 'No failed GitHub Actions checks to rerun.'
+      errorCode: 'github.checksHeadChanged',
+      error:
+        'The pull request updated to a newer commit. Review the latest checks before rerunning.'
     },
+    posts: []
+  })
+  expect(
+    await rerunWithHeads({ headSha: headA, expectedHeadSha: headA, failedOnly: false })
+  ).toMatchObject({ result: { ok: false, errorCode: 'github.checksHeadChanged' }, posts: [] })
+
+  // Queued, passing, or not-yet-reported checks on commit B still indicate a stale head.
+  for (const state of ['PENDING', 'SUCCESS', null] as const) {
+    mockCheckAt(headB, state, run)
+    expect(await rerunWithHeads()).toMatchObject({
+      result: { ok: false, errorCode: 'github.checksHeadChanged' },
+      posts: []
+    })
+  }
+})
+
+it('reports no checks when the head matches and there are no eligible rerunnable checks', async () => {
+  mockCheckAt(headA, 'SUCCESS', run)
+  expect(await rerunWithHeads()).toMatchObject({
+    result: { ok: false, errorCode: 'github.noFailedChecks' },
+    posts: []
+  })
+
+  mockCheckAt(headA, 'FAILURE', 'https://ci.example/build/1')
+  expect(await rerunWithHeads()).toMatchObject({
+    result: { ok: false, errorCode: 'github.noFailedChecks' },
+    posts: []
+  })
+  expect(
+    await rerunWithHeads({ headSha: headA, expectedHeadSha: headA, failedOnly: false })
+  ).toMatchObject({
+    result: { ok: false, errorCode: 'github.noRerunnableChecks' },
     posts: []
   })
 })
@@ -173,7 +215,7 @@ it('compares the displayed commit with the REST read of the newer PR head', asyn
     return { stdout: `HTTP/2.0 200 OK\r\n\r\n${JSON.stringify(body)}`, stderr: '' }
   })
   expect(await rerunWithHeads({ headSha: headB, expectedHeadSha: headA })).toMatchObject({
-    result: { ok: false, errorCode: 'github.noFailedChecks' },
+    result: { ok: false, errorCode: 'github.checksHeadChanged' },
     posts: []
   })
   expect(await rerunWithHeads({ headSha: headB, expectedHeadSha: headB })).toEqual({
@@ -218,12 +260,14 @@ it('skips only known mismatches before collecting workflow and check run IDs', a
     conclusion: 'failure',
     url: null
   }
-  vi.mocked(getPRChecks).mockResolvedValueOnce([
-    { ...failed, observedHeadSha: headB, workflowRunId: 100 },
-    { ...failed, observedHeadSha: headB, checkRunId: 200 },
-    { ...failed, observedHeadSha: headA.toUpperCase(), url: run },
-    { ...failed, checkRunId: 201 }
-  ])
+  vi.mocked(getPRChecksObservation).mockResolvedValueOnce({
+    checks: [
+      { ...failed, observedHeadSha: headB, workflowRunId: 100 },
+      { ...failed, observedHeadSha: headB, checkRunId: 200 },
+      { ...failed, observedHeadSha: headA.toUpperCase(), url: run },
+      { ...failed, checkRunId: 201 }
+    ]
+  })
   vi.mocked(ghExecFileAsync).mockResolvedValue({ stdout: '', stderr: '' })
   expect(await rerunWithHeads()).toEqual({
     result: { ok: true, count: 2 },

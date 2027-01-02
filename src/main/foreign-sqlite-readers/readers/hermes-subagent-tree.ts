@@ -112,6 +112,16 @@ function compareSegments(left: SubagentSessionRow, right: SubagentSessionRow): n
   )
 }
 
+/** Time order, except that a continuation never precedes its parent when the clock stepped back. */
+function sortSegments(segments: SubagentSessionRow[]): void {
+  const starts = new Map<string, number>()
+  // Traversal pushed each parent before its continuation, and the sort is stable.
+  for (const { id, parent_session_id: parentId, started_at: startedAt } of segments) {
+    starts.set(id, Math.max(startedAt, starts.get(parentId ?? '') ?? startedAt))
+  }
+  segments.sort((left, right) => starts.get(left.id)! - starts.get(right.id)!)
+}
+
 function compareDeferredAsc(left: DeferredChild, right: DeferredChild): number {
   const leftRecency = left.row.ended_at ?? left.row.started_at
   const rightRecency = right.row.ended_at ?? right.row.started_at
@@ -328,9 +338,7 @@ export function collectHermesSubagents(
   }
 
   for (const child of children) {
-    if (child.segments.length > 1) {
-      child.segments.sort(compareSegments)
-    }
+    sortSegments(child.segments)
   }
   children.sort((left, right) => compareSegments(left.segments[0]!, right.segments[0]!))
   return { children, activeTruncated }

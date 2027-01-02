@@ -3,6 +3,9 @@ import { useBots } from '@/lib/bot-catalog'
 import { automationWebhookUrlCopy } from '@/components/bots/webhooks/automation-webhook-url'
 import { automationTargetLabel } from '../authoring/automation-bot-target-label'
 import { automationAgentLabel, runsOnChatAgent } from '../authoring/automation-bot-runs-in-chat'
+import { automationRowExecutionHostId } from './automation-list-agent-filter'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { AutomationWontFireMark } from '../details/AutomationWontFireNote'
 import {
   capturedAutomationOwner,
@@ -189,8 +192,12 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
     'wslMovedProjects',
     (wslMovedProjects) => wslMovedProjectForAutomation(wslMovedProjects, automation)?.distro ?? null
   )
+  const agentsVersion = useHostStructuredAgentsVersion()
+  const rowExecutionHostId = automationRowExecutionHostId(row)
   const onChatAgent = runsOnChatAgent(automation)
-  const agentLabel = automationAgentLabel(automation)
+  const agentLabel = recomputeOn([agentsVersion], () =>
+    automationAgentLabel(automation, rowExecutionHostId)
+  )
   const hostLabel = automationRowHostLabel(row, automationRepo, hostLabelById)
   const agentTooltipLabel = `${agentLabel} · ${hostLabel} · ${formatAutomationUsageSummary(row.usageSummary ?? undefined, t, intlLocale)}`
   const canRunNow = automationRunAvailability.canRunNow && allows(row, 'run')
@@ -318,7 +325,11 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
                   {onChatAgent ? (
                     <MessageSquare className="size-4 text-muted-foreground" aria-hidden />
                   ) : (
-                    <AgentIcon agent={automation.agentId} size={16} />
+                    <AgentIcon
+                      agent={automation.agentId}
+                      executionHostId={rowExecutionHostId}
+                      size={16}
+                    />
                   )}
                 </span>
               </TooltipTrigger>

@@ -158,6 +158,10 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
         return
       }
       const snapshot = meta?.agentStatus
+      // This end belongs to a turn already told.
+      if (snapshot?.attentionTurnAt !== undefined) {
+        return
+      }
       submitHookLaneCompletion(paneKey, snapshot, {
         keepsAuthority: () =>
           hookLaneDispatchEnabled(paneKey) &&

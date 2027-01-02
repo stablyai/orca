@@ -129,6 +129,7 @@ export async function acquireAcpStructuredSession(input: {
             lane: slot.lane,
             options,
             permissionModes: session?.permissionModes,
+            connection,
             turns: session?.turns
           },
           event,

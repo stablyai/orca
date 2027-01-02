@@ -1,6 +1,7 @@
 import type { Bot } from '../../../../shared/bot-types'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/sharing/bot-older-build-support'
 import {
+  assertMembersKept,
   removeBotShares,
   splitBotShares,
   withStoredBotShares,
@@ -288,11 +289,19 @@ export class BotPersistence {
   /** Replaces each by id in place, or appends, in one write: the cloud's older hello takes the
    *  first bots in this order. */
   saveBot(...saved: Bot[]): void {
+    const before = this.getBots()
+    for (const bot of saved) {
+      assertMembersKept(
+        before.find(({ id }) => id === bot.id),
+        bot,
+        this.runtime.state.botShares
+      )
+    }
     revokeAgentSessionPublicationFences(saved.map((bot) => JSON.stringify(['bot', bot.id])))
     const { runtime, scheduling } = this
     const byId = new Map(saved.map((bot) => [bot.id, bot]))
     const added = new Map(byId)
-    const bots = this.getBots().map((entry) => {
+    const bots = before.map((entry) => {
       added.delete(entry.id)
       return byId.get(entry.id) ?? entry
     })
