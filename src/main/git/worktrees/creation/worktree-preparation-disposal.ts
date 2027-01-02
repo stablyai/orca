@@ -10,7 +10,7 @@ export type SettledPreparationDiscard = {
   attempted: boolean
   error?: unknown
 }
-export type PreparationDiscardResult =
+type PreparationDiscardResult =
   | SettledPreparationDiscard
   | {
       status: 'pending'

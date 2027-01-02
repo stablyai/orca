@@ -5,7 +5,6 @@ import { useAppStoreKey, useAppStoreEntry } from '@/store/use-app-store-keys'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
-  buildImportedHookSettings,
   formatCandidateProvenance,
   formatCandidateSource,
   getDetectedSetupPreviewContent,
@@ -15,7 +14,7 @@ import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import type { SetupScriptImportCandidate } from '../../../../../shared/workspace-setup/setup-script-imports'
 import { buildSetupScriptPromptActionTelemetry } from '#shared/telemetry/setup-script-telemetry'
 import { showSavedInProjectSettingsToast } from './SetupScriptPromptToast'
-import { openSetupScriptSettings } from './open-setup-script-settings'
+import { openSetupScriptSettings } from '@/lib/settings/open-setup-script-settings'
 import { trackSetupScriptPromptExposure } from './setup-script-prompt-exposure-telemetry'
 import {
   findSetupScriptPromptRepo,
@@ -212,10 +211,10 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
         async () => {
           try {
             const importedRepoId = activeRepo.id
-            const nextSettings = buildImportedHookSettings(activeRepo, candidate, hasSharedHooks)
+            const { setup, archive, devcontainerCommands } = candidate
             const didUpdate = await updateRepo(
               activeRepo.id,
-              { hookSettings: nextSettings },
+              { importedSetup: { setup, archive, devcontainerCommands, hasSharedHooks } },
               { hostId: importedHostId }
             )
             if (!didUpdate) {

@@ -86,10 +86,9 @@ export class RuntimeStagedFileSaves {
   commit(
     owner: string,
     saveId: string,
-    precondition: FileWriteDiskPrecondition | undefined,
-    teammate = false
+    precondition: FileWriteDiskPrecondition | undefined
   ): Promise<FileWriteResult> {
-    const beforeEditorSave = teammate ? undefined : this.host.beforeEditorSave
+    const { beforeEditorSave } = this.host
     return this.saves.commit(
       owner,
       saveId,

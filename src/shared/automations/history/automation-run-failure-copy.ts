@@ -76,7 +76,12 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   botPaused: '{{bot}} is paused, so Orca skipped this run.',
   earlierRunQueued:
     'An earlier scheduled run was still waiting to start, so Orca skipped this one.',
+  mailSenderNotConfirmed:
+    "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
+  chatMoveInProgress: 'This chat is being moved. No message was sent.',
   sessionBusy: 'Session busy',
+  gitIndexLocked:
+    "Git's index.lock file is blocking this workspace, so Orca skipped this run. Wait for Git to finish. If no Git command is running here, delete the file and try again. To find it, run this in the workspace: git rev-parse --git-path index.lock",
   precheckDidNotExit: 'Precheck did not exit within {{seconds}} s.',
   newWorkspaceDidNotStart: 'The new workspace and its agent did not start within {{seconds}} s.',
   chatDidNotTakeRun: "The agent's chat did not take this run within {{seconds}} s.",
@@ -84,6 +89,101 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
 } as const
 
 export type AutomationRunFailureCode = keyof typeof AUTOMATION_RUN_FAILURE_COPY
+
+/** Fixed reason codes recorded on failed runs without adding localized copy overrides. */
+export const AUTOMATION_RUN_EXTRA_FAILURE_CODES = [
+  'botMessageRemoved',
+  'botMessageStopped',
+  'botMessageEdited',
+  'botResultUnattributed',
+  'botResultUnread',
+  'botTurnFailed',
+  'botTurnCancelled',
+  'botTurnSuperseded',
+  'agentAuthFailed',
+  'agentSignedOut',
+  'agentUsageLimit',
+  'agentContextOrModel',
+  'agentInstallOrConfig',
+  'hostDiskFull',
+  'hostFault',
+  'providerUnavailable',
+  'providerError',
+  'providerRejected',
+  'providerSafetyStopped',
+  'sendRefused',
+  'sendWithdrawn',
+  'sendTransportFailed',
+  'sendStartFailed',
+  'sendRejectedContent',
+  'sendUndelivered',
+  'botChatUnavailable',
+  'botAccessLost',
+  'providerRelayUnreachable',
+  'transientStartFailure',
+  'botBackgroundTimedOut',
+  'botMissingThread',
+  'botEmptyReply',
+  'botThreadPostFailed',
+  'botNoteDeliveryFailed',
+  'botChatDeliveryFailed',
+  'botOwnerPostFailed',
+  'botInvalidDestination',
+  'botLocalPostFailed',
+  'botCloudSignedOut',
+  'botCloudDisconnected',
+  'botCloudPostFailed',
+  'agentBlockedTrust',
+  'agentBlockedUpdate',
+  'agentBlockedFolder',
+  'agentBlockedModel',
+  'agentBlockedHooks',
+  'agentBlockedInteractive',
+  'agentBlockedApproval',
+  'agentBlockedSignIn',
+  'agentBlockedStartupMenu',
+  'agentBlockedComposerText',
+  'terminalExitedNonzero',
+  'terminalSignaled',
+  'terminalClosedByUser',
+  'observationStopped',
+  'strandedPending',
+  'strandedDispatching',
+  'strandedTerminalLost',
+  'agentExitedWithoutCompletion',
+  'terminalStartupFailed',
+  'terminalDeliveryFailed',
+  'terminalPromptNotDelivered',
+  'chatStartExpired',
+  'chatPromptUnconfirmed'
+] as const
+
+export type AutomationRunExtraFailureCode = (typeof AUTOMATION_RUN_EXTRA_FAILURE_CODES)[number]
+
+/** Every non-cancel failure code recognized by the daily automation-run count and its schema. */
+export type AutomationRunDailyFailureCode = Exclude<
+  AutomationRunFailureCode | AutomationRunExtraFailureCode,
+  'runCancelled'
+>
+
+export const AUTOMATION_RUN_DAILY_FAILURE_CODES: ReadonlySet<string> = new Set([
+  ...Object.keys(AUTOMATION_RUN_FAILURE_COPY).filter((key) => key !== 'runCancelled'),
+  ...AUTOMATION_RUN_EXTRA_FAILURE_CODES
+])
+
+export function isAutomationRunDailyFailureCode(
+  code: unknown
+): code is AutomationRunDailyFailureCode {
+  return typeof code === 'string' && AUTOMATION_RUN_DAILY_FAILURE_CODES.has(code)
+}
+
+/** Pairs an existing stored error string with a closed-list reason code without changing copy. */
+export function automationRunCodedError(
+  errorCode: AutomationRunExtraFailureCode,
+  error: string
+): { error: string; errorCode: AutomationRunExtraFailureCode } {
+  return { error, errorCode }
+}
 
 /** A launch step outlived its limit; `seconds` is that limit. */
 export type AutomationLaunchStepTimeoutCode =

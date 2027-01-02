@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
-import { useAppStoreFieldsWhen, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useActivityThreadInputs } from '../../activity/threads/use-agent-pane-threads'
 import { createSidebarThreadSelector } from './thread-inventory'
@@ -10,6 +10,7 @@ import { isLaunchRow, type DirectHosts } from './thread-record'
 import { useBotWorkspaceCheck } from './use-bot-workspace-check'
 import { useDeleteThread } from './use-delete-thread'
 import { useThreadOpening } from './use-thread-opening'
+import { useWithoutMovedCopies } from './use-without-moved-copies'
 
 const nothing = () => {}
 
@@ -42,7 +43,7 @@ export function useThreadsEngine({
   const historyOnly = hidden || !threadListOnly
   const inputs = useActivityThreadInputs(historyOnly ? 'history' : 'all', !historyOnly)
   const { storeData } = inputs
-  const isBotWorkspace = useBotWorkspaceCheck()
+  const isBotWorkspace = useBotWorkspaceCheck(threadListOnly)
   const [sidebarThreads] = useState(createSidebarThreadSelector)
   const { rows, workers, workerIndexes, handles, attentionIndex, layout, present } = useMemo(
     () => sidebarThreads(inputs, t('threads.untitled', 'New thread'), isBotWorkspace, historyOnly),
@@ -66,10 +67,11 @@ export function useThreadsEngine({
     () => keepOpenThreads && rows.some((thread) => thread.tab.launchAgent && isLaunchRow(thread)),
     [keepOpenThreads, rows]
   )
-  const terminals = useAppStoreKeyWhen(
+  const terminals = useAppStoreFieldsWhen(
     !hidden || listOpen || bindLaunch,
-    'agentStatusByPaneKey',
-    () => plainTerminalThreads(storeData, isBotWorkspace, terminalTitle),
+    ['agentStatusByPaneKey', 'unreadTerminalTabs'],
+    ({ unreadTerminalTabs }) =>
+      plainTerminalThreads(storeData, isBotWorkspace, terminalTitle, unreadTerminalTabs),
     null
   )
   const live = useMemo(() => {
@@ -79,13 +81,8 @@ export function useThreadsEngine({
     }
     return all.map((thread) => bindTitlePane(thread, terminals))
   }, [rows, terminals])
-  const history = useThreadHistory(
-    live,
-    storeData,
-    isBotWorkspace,
-    workers,
-    keepOpenThreads,
-    directHosts
+  const history = useWithoutMovedCopies(
+    useThreadHistory(live, storeData, isBotWorkspace, workers, keepOpenThreads, directHosts)
   )
   const { open, cancelReopen } = useThreadOpening({
     visible: true,

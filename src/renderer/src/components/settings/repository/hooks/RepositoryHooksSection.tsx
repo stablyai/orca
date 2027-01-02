@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type {
   OrcaHooks,
-  RepoHookSettings,
   SetupAgentStartupPolicy,
   SetupRunPolicy
 } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -19,7 +18,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { getRepositoryLocalCommandsSectionId } from '../repository-settings-targets'
+import { getRepositoryLocalCommandsSectionId } from '@/lib/settings/repository-settings-targets'
 import { getLocalHookFields, type HookYamlPresentation } from './repository-hook-settings-draft'
 import { repositoryHookPolicyView, repositoryYamlHooksState } from './repository-hooks-section-view'
 import {
@@ -34,7 +33,11 @@ import {
 import { RepositorySetupScriptExample } from './RepositorySetupScriptExample'
 import { OrcaYamlApprovalRow } from './OrcaYamlApprovalRow'
 import { RepositoryIssueCommandSetting } from './RepositoryIssueCommandSetting'
-import { useRepositoryHookSettingsDraft } from './use-repository-hook-settings-draft'
+import {
+  useRepositoryHookSettingsDraft,
+  type UpdateHookSettings
+} from './use-repository-hook-settings-draft'
+import { copyUnsavedHookScripts, markHookScriptsSaved } from './copy-unsaved-hook-script'
 import { useRepositoryIssueCommand } from './use-repository-issue-command'
 import {
   getRepositoryGitHooksSearchParts,
@@ -55,7 +58,7 @@ type RepositoryHooksSectionProps = {
   copiedTemplate: boolean
   forceVisible?: boolean
   onCopyTemplate: () => void
-  onUpdateHookSettings: (settings: RepoHookSettings) => void | Promise<unknown>
+  onUpdateHookSettings: UpdateHookSettings
 }
 
 export function RepositoryHooksSection({
@@ -104,15 +107,20 @@ export function RepositoryHooksSection({
     onUpdateHookSettings,
     // A project group reports its own failures.
     onSaveFailed: gitRepo
-      ? () =>
-          toast.error(
-            t(
-              'components.settings.repositoryHooks.saveFailed',
-              'The hook settings for {{name}} may not have been saved. Check them and try again.',
-              { name: gitRepo.displayName }
+      ? (unsaved) => {
+          for (const options of copyUnsavedHookScripts(repoHostIdentity, unsaved)) {
+            toast.error(
+              t(
+                'components.settings.repositoryHooks.saveFailed',
+                'The hook settings for {{name}} may not have been saved. Check them and try again.',
+                { name: gitRepo.displayName }
+              ),
+              options
             )
-          )
-      : undefined
+          }
+        }
+      : undefined,
+    onSaved: (saved) => markHookScriptsSaved(repoHostIdentity, repo.displayName, saved)
   })
   const isFolder = isFolderRepo(repo)
   const hookSearch = getRepositoryGitHooksSearchParts(repo, t)

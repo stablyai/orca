@@ -1,5 +1,8 @@
 import { quoteWindowsCmdArgument } from '@orca/process-host/windows-command-line'
-import type { AgentStartupShell } from '../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  quoteStartupArg,
+  type AgentStartupShell
+} from '../../shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   quotePowerShellEscapedDoubleQuotedLiteral,
   quotePowerShellLiteral
@@ -38,10 +41,10 @@ export function quoteCliCommandArgument(value: string): string {
   if (process.platform === 'win32') {
     const shell = resolveWindowsCliShell(process.env)
     if (shell === 'cmd') {
-      return quoteWindowsCmdArgument(value)
+      return quoteWindowsCmdArgument(value.replace(/[\r\n]+/g, ' '))
     }
     if (shell === 'posix') {
-      return quotePosixShell(value)
+      return value.includes('\\') ? quoteStartupArg(value, 'posix') : quotePosixShell(value)
     }
     // Why: single quotes keep `$`, backticks and `"` literal in PowerShell, but a cmd.exe misread
     // as PowerShell would run an operator outside them, so those values keep cmd-safe double quotes.
@@ -49,5 +52,5 @@ export function quoteCliCommandArgument(value: string): string {
       ? quotePowerShellLiteral(value)
       : quotePowerShellEscapedDoubleQuotedLiteral(value)
   }
-  return quotePosixShell(value)
+  return value.includes('\\') ? quoteStartupArg(value, 'posix') : quotePosixShell(value)
 }

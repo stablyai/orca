@@ -4,13 +4,13 @@ import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import { hasControlByte } from '../../../../../../shared/shell/launch/startup-command-submission'
-import type { TerminalTargetShell } from '../../../../../../shared/shell/launch/shell-path-quoting'
-import { parseWslUncPath, toWindowsWslPath } from '../../../../../../shared/file-access/wsl-paths'
-import { layoutContainsLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { hasControlByte } from '#shared/shell/launch/startup-command-submission'
+import type { TerminalTargetShell } from '#shared/shell/launch/shell-path-quoting'
+import { parseWslUncPath, toWindowsWslPath } from '#shared/file-access/wsl-paths'
+import { layoutContainsLeafId } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { holdTerminalPaneMount } from '../../layout/split/terminal-pane-split-request-routing'
-import { readTerminalTypedAt, recordTerminalUntypedInput } from '../terminal-typed-input'
+import { hasTerminalDraftSince, recordTerminalUntypedInput } from '../terminal-typed-input'
 import {
   reportTerminalDropUploadSkipsAndFailures,
   reportUnpastedTerminalDropUploads
@@ -129,7 +129,7 @@ async function deliverToMountedPane(args: NativeDropDeliveryArgs): Promise<void>
   })
 }
 
-export type NativeDropFlowArgs = {
+type NativeDropFlowArgs = {
   dataPaths: string[]
   dropTarget: ReturnType<typeof captureTerminalDropTarget>
   typedAtDrop: number | undefined
@@ -170,14 +170,19 @@ async function uploadRuntimeDropPaths(
         expectedSshConnectionGeneration: args.expectedSshConnectionGeneration
       },
       args.dataPaths,
-      args.assertCurrent
+      args.assertCurrent,
+      { skipNestedSymlinks: true }
     )
     await pasteResolvedDropPaths({
       ...args,
       paths: staged.map(({ hostPath }) => hostPath),
       uploaded: true
     })
-    reportTerminalDropUploadSkipsAndFailures(skipped, failed)
+    const nestedSkippedSymlinks = staged.reduce(
+      (total, item) => total + (item.skippedSymlinkCount ?? 0),
+      0
+    )
+    reportTerminalDropUploadSkipsAndFailures(skipped, failed, nestedSkippedSymlinks)
   } catch (err) {
     toast.error(terminalFileDropErrorMessage(err, 'upload'))
   } finally {
@@ -287,8 +292,12 @@ async function pasteResolvedDropPaths(
     // The cursor may have moved during the upload, so pasting now could split the draft.
     hasTypedDraft: args.uploaded
       ? () =>
-          readTerminalTypedAt(args.tabId, args.pane.leafId, args.dropTarget.transport) !==
-          args.typedAtDrop
+          hasTerminalDraftSince(
+            args.tabId,
+            args.pane.leafId,
+            args.dropTarget.transport,
+            args.typedAtDrop
+          )
       : undefined
   })
   const unpastable =

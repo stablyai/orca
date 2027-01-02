@@ -1,28 +1,20 @@
 // Notes on an image or a video frame: a numbered pin or box in coordinates relative to the media,
 // so zoom, pan and window size never move a mark.
 
-import { GENERATED_NOTE_IMAGE_MAX_EDGE } from '../../../../../../shared/native-chat/media-notes/generated-note-image'
-import { AGENT_SESSION_ATTACHMENT_NAME_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import type {
+  NativeChatMediaNote,
+  NativeChatNoteMark
+} from '@/lib/native-chat/native-chat-media-note'
+import { GENERATED_NOTE_IMAGE_MAX_EDGE } from '#shared/native-chat/media-notes/generated-note-image'
+import { AGENT_SESSION_ATTACHMENT_NAME_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
 
-export type NativeChatNoteMark =
-  | { kind: 'pin'; x: number; y: number }
-  | { kind: 'box'; x: number; y: number; width: number; height: number }
+export type { NativeChatMediaNote, NativeChatNoteMark }
 
 /** Where the media being annotated comes from: a file (on this computer or a paired one), or a URL. */
 export type NativeChatNotesSource = { path?: string; url?: string; connectionId?: string }
 
-export type NativeChatMediaNote = {
-  id: string
-  /** 1-based; continues after marks already drawn into a sent copy. */
-  number: number
-  text: string
-  mark: NativeChatNoteMark
-  /** Seconds into a video; absent for an image. */
-  time?: number
-}
-
 /** Outputs are drawn at most this long on their long edge, the size agents read images at. */
-export const NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE = GENERATED_NOTE_IMAGE_MAX_EDGE
+const NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE = GENERATED_NOTE_IMAGE_MAX_EDGE
 /** Characters one note may hold; the note editor stops taking text here. */
 export const NATIVE_CHAT_NOTE_TEXT_MAX = 2000
 /** Distinct video frames one message may carry. */
@@ -310,7 +302,7 @@ export function nativeChatUniqueNotesImageName(name: string, taken: ReadonlySet<
 
 /** A name as one line: control characters (a newline in a file name, say) become spaces, so a
  *  name can never start a line of its own in the notes text. */
-export function nativeChatOneLineName(name: string): string {
+function nativeChatOneLineName(name: string): string {
   return name.replace(/\p{Cc}+/gu, ' ')
 }
 

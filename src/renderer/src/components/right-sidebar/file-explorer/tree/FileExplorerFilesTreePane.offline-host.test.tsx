@@ -4,9 +4,9 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
-import type { RelayedWslHostView } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
-import { setRelayedWslHosts } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { RelayedWslHostView } from '#shared/remote-runtime/relay/relayed-wsl-host-view'
+import { setRelayedWslHosts } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { FileExplorerFilesTreePane } from './FileExplorerFilesTreePane'
 import { createFileExplorerRowProjection } from './file-explorer-row-projection'
 import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
@@ -38,6 +38,7 @@ function renderPane(rows: TreeNode[], shownDirCache: Record<string, DirCache>): 
       fileDropOwnerRef: { current: null },
       statusByRelativePath: new Map(),
       folderStatusByRelativePath: new Map(),
+      innerRepoStatuses: new Map(),
       deletion: { deleteShortcutLabel: '' },
       dragDrop: { rootDragHandlers: {} },
       inlineInputState: { inlineInput: null },

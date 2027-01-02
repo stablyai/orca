@@ -42,9 +42,20 @@ export function createUpdaterCollaborators() {
   })
   const schedule = new UpdateCheckSchedule({
     settings,
+    feed,
+    available,
+    status,
     runBackgroundCheck: () => checks.runInBackground()
   })
-  const teamRules = new TeamUpdateRules({ settings, feed, available, check, status, schedule })
+  const teamRules = new TeamUpdateRules({
+    settings,
+    feed,
+    available,
+    check,
+    status,
+    schedule,
+    onWithdraw: () => downloads.invalidateActiveAttempt()
+  })
   const handoff = new InstallHandoff()
   const macStaging = new MacStagingWatch(status)
 
@@ -92,7 +103,8 @@ export function createUpdaterCollaborators() {
     results,
     checks,
     teamRules,
-    nudges
+    nudges,
+    invalidateActiveDownload: () => downloads.invalidateActiveAttempt()
   })
 
   // Installing.

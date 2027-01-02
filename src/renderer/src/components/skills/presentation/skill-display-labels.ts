@@ -1,4 +1,4 @@
-import type { SkillSourceKind } from '../../../../../shared/skills/discovery/skills'
+import type { SkillSourceKind } from '#shared/skills/discovery/skills'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -14,6 +14,13 @@ export function sourceKindLabel(kind: SkillSourceKind, t: Translate = translate)
     case 'plugin':
       return t('auto.components.skills.sourceKind.plugin', 'Plugin')
   }
+}
+
+const EARLIEST_SHOWN_SKILL_UPDATE = Date.UTC(2000, 0, 1)
+
+/** Unpacked plugin files can carry a placeholder time near 1970, which is not when the skill changed. */
+export function shownSkillUpdatedAt(value: number | null): number | null {
+  return value !== null && value >= EARLIEST_SHOWN_SKILL_UPDATE ? value : null
 }
 
 export function skillCountLabel(count: number, t: Translate = translate): string {

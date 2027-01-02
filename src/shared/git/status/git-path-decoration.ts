@@ -12,7 +12,7 @@ const STATUS_PRIORITY: Record<GitFileStatus, number> = {
   copied: 1
 }
 
-export function getDominantStatus(statuses: Iterable<GitFileStatus>): GitFileStatus | null {
+function getDominantStatus(statuses: Iterable<GitFileStatus>): GitFileStatus | null {
   let dominantStatus: GitFileStatus | null = null
   let dominantPriority = -1
 
@@ -42,10 +42,7 @@ export function buildStatusMap(
     statusByPath.set(entry.path, resolved)
   }
 
-  if (ignoreCase) {
-    ignoreCaseMaps.add(statusByPath)
-  }
-  return statusByPath
+  return ignoringPathCase(statusByPath, ignoreCase)
 }
 
 export function buildFolderStatusMap(
@@ -98,13 +95,18 @@ export function buildFolderStatusMap(
       result.set(key, dominant)
     }
   }
-  if (ignoreCase) {
-    ignoreCaseMaps.add(result)
-  }
-  return result
+  return ignoringPathCase(result, ignoreCase)
 }
 
-export function shouldPropagateStatus(status: GitFileStatus): boolean {
+/** Lets getPathDecoration fall back to another casing where Git itself ignores case. */
+export function ignoringPathCase<T>(byPath: Map<string, T>, ignoreCase: boolean): Map<string, T> {
+  if (ignoreCase) {
+    ignoreCaseMaps.add(byPath)
+  }
+  return byPath
+}
+
+function shouldPropagateStatus(status: GitFileStatus): boolean {
   return status !== 'deleted'
 }
 

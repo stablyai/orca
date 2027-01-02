@@ -1,8 +1,8 @@
 // Skip coalescing requires a fixed, byte-identical sentence for each refusal reason.
-import { wslSetVersion2Command } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import {
   resolveAutomationRunTarget,
   type AutomationRunTargetResult
@@ -10,17 +10,16 @@ import {
 import type { AutomationRunWriter } from '../run-history/run-writer'
 import { wslMoveRepoBackoff } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { isOrcadFencedAutomation } from '../ownership/orcad-fenced-automation'
-import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
+import type { AutomationRunEvent } from '#shared/automation-event-triggers'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { wslBridgeOfflineSubjectOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import { automationRunPlaces, runsOnThisComputer } from './automation-run-place'
 import {
-  AUTOMATION_RUN_FAILURE_COPY,
   automationRunFailure,
   type AutomationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 
-export const MISSED_RUN = AUTOMATION_RUN_FAILURE_COPY.missedGraceWindow
+const MISSED_RUN = automationRunFailure('missedGraceWindow')
 
 function targetFailure({
   ok: _ok,
@@ -178,8 +177,10 @@ export async function recordUnevaluableAutomation(input: {
   }
 }
 
-/** How late past grace a run may start: one 60 s tick to reach it and one for jitter. */
-const LATE_START_TOLERANCE_MS = 2 * 60 * 1000
+export const SCHEDULER_TICK_MS = 60 * 1000
+
+/** How late past grace a run may start: one tick to reach it and one for jitter. */
+const LATE_START_TOLERANCE_MS = 2 * SCHEDULER_TICK_MS
 
 /** Whether a run starting now is past grace plus tolerance; the wake gate's own wait never counts. */
 export function missedBeyondGrace(input: {
@@ -201,10 +202,11 @@ export async function recordMissedRun(input: {
   automation: Automation
   scheduledFor: number
   event?: AutomationRunEvent
+  failure?: AutomationRunFailure
 }): Promise<AutomationRun> {
-  const { runs, automation, scheduledFor, event } = input
+  const { runs, automation, scheduledFor, event, failure = MISSED_RUN } = input
   const repeated = event
-    ? await runs.repeatSkip(automation.id, MISSED_RUN, scheduledFor, event)
+    ? await runs.repeatSkip(automation.id, failure.error, scheduledFor, event)
     : null
   if (repeated) {
     return repeated
@@ -222,6 +224,6 @@ export async function recordMissedRun(input: {
     runId: missed.id,
     status: 'skipped_missed',
     workspaceId: automation.workspaceId,
-    ...automationRunFailure('missedGraceWindow')
+    ...failure
   })
 }

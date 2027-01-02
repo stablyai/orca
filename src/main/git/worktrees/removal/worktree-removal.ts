@@ -3,14 +3,14 @@ import { dirname, join } from 'node:path'
 import { wslDistroForCommand, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/git-no-prompt-env'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import {
   assertWorktreeUnlockedForRemoval,
   differentCheckoutAtPathError,
   isSubmoduleWorktreeRemovalRefusal,
   unconfirmedCheckoutAtPathError
-} from '../../../../shared/worktree/removal/removal'
-import { readGitCommandFailureText } from '../../../../shared/git/commands/git-command-failure-text'
+} from '#shared/worktree/removal/removal'
+import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
 import { enrichGitRemovalBusyError } from '../../../filesystem/host-tree-removal-failure'
 import {
   inspectFinderCleanupRoot,
@@ -51,6 +51,7 @@ import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-spars
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
 import {
   UNFORCED_WORKTREE_REMOVE_ARGS,
+  assertNoUninitializedSubmoduleFile,
   recheckSubmoduleCheckoutBeforeForce
 } from './worktree-removal-preflight'
 import { removeUnusedSharedLinkExcludes } from '../content-paths/shared-link-excludes'
@@ -61,7 +62,7 @@ import {
   readCheckoutMarkerState,
   readCheckoutRootState
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import {
   needsWindowsWorktreeRegistrationRemoval,
   removeMissingWorktreeRegistration
@@ -192,7 +193,7 @@ async function performRemoveWorktree(
         }
       })
     } else if (usesNativeWindowsRemoval(worktreePath, options)) {
-      await removeWindowsCheckout(repoPath, worktreePath, force, {
+      const submodulesChecked = await removeWindowsCheckout(repoPath, worktreePath, force, {
         ...options,
         knownRemovedWorktree: await includeCommitsSinceListing(
           repoPath,
@@ -204,10 +205,16 @@ async function performRemoveWorktree(
       // Release only this administrative entry, and never override a newly acquired Git lock.
       if (await needsWindowsWorktreeRegistrationRemoval(repoPath, worktreePath, options)) {
         await assertWindowsCheckoutMissing(worktreePath)
-        await removeMissingWorktreeRegistration(repoPath, worktreePath, { ...options, force })
+        await removeMissingWorktreeRegistration(repoPath, worktreePath, {
+          ...options,
+          force: submodulesChecked
+        })
       }
     } else {
       const { hadMarker, expectedRoot } = await captureHostPreGitRemoveState(targetPath, options)
+      if (!force) {
+        await assertNoUninitializedSubmoduleFile(targetPath, cleanupOptions)
+      }
       try {
         await gitExecFileAsync(args, execOptions)
       } catch (error) {

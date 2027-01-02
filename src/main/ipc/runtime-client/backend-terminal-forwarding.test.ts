@@ -65,6 +65,8 @@ import {
 import { installPtyTerminalAttentionIpcHandler } from '../pty/ipc/terminal-attention'
 import { assertResourceViewVisible } from '../../window/visibility/resource-view-admission'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { BrowserWindow } from 'electron'
+import { registerAppWindow } from '../../window/app-window-registry'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from './backend-terminal-forwarding'
 
@@ -86,9 +88,35 @@ function nodePort(port: MessageChannel['port1']): BackendPort {
 class FakeWebContents extends EventEmitter {
   readonly mainFrame = { id: 'main-frame' }
   private destroyed = false
+  private readonly type: string
 
-  constructor(readonly id: number) {
+  constructor(
+    readonly id: number,
+    options?: { registered?: boolean; type?: string; kind?: 'workspace' | 'dashboard' }
+  ) {
     super()
+    this.type = options?.type ?? 'window'
+    if (options?.registered !== false) {
+      const win = Object.assign(new EventEmitter(), {
+        id,
+        isDestroyed: () => this.destroyed,
+        webContents: this
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry reads only id, isDestroyed, once, and webContents.
+      registerAppWindow(win as unknown as BrowserWindow, {
+        kind: options?.kind ?? 'workspace',
+        restore: 'none',
+        windowKey: `win-${id}-${Math.random()}`
+      })
+    }
+  }
+
+  getType(): string {
+    return this.type
+  }
+
+  getURL(): string {
+    return 'file:///app/index.html'
   }
 
   isDestroyed(): boolean {
@@ -109,7 +137,7 @@ function createHarness(options?: {
 }) {
   const host = createBackendTerminalIpcHost()
   const mainSender = new FakeWebContents(41)
-  const secondarySender = new FakeWebContents(42)
+  const secondarySender = new FakeWebContents(42, { kind: 'dashboard' })
   const mainWindow = Object.assign(new EventEmitter(), {
     isDestroyed: () => false,
     isFocused: () => true,
@@ -182,11 +210,13 @@ function createHarness(options?: {
   )
 
   const runtimeForwarder = createBackendRuntimeForwarder({
+    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (method, params, signal, callOpts) =>
       mainRpc.call(method, params, signal, callOpts)
   })
   const terminalForwarder = createBackendTerminalForwarder(
     {
+      readRuntimeControl: mainRpc.call.bind(mainRpc),
       callRuntimeControl: (method, params, signal, callOpts) =>
         mainRpc.call(method, params, signal, callOpts)
     },
@@ -258,6 +288,16 @@ describe('backend terminal forwarding (Row 5)', () => {
       ipcState.handlers.get('pty:hasPty')!(subframeEvent, { id: 'pty-1' })
     ).rejects.toThrow('current main frame')
 
+    // Extension offscreen / remote senders are rejected before forwarding.
+    const remoteSender = new FakeWebContents(99, { registered: false, type: 'remote' })
+    const remoteEvent = { sender: remoteSender, senderFrame: remoteSender.mainFrame }
+    await expect(
+      ipcState.handlers.get('pty:spawn')!(remoteEvent, { id: 'pty-evil' })
+    ).rejects.toThrow('trusted Orca window')
+    await expect(
+      ipcState.handlers.get('pty:hasPty')!(remoteEvent, { id: 'pty-1' })
+    ).rejects.toThrow('trusted Orca window')
+
     // pty:getTerminalAttention enforces main-window sender in main and passes trusted flag to backend.
     await expect(
       ipcState.handlers.get('pty:getTerminalAttention')!(secondaryEvent, ['pty-1'])
@@ -300,7 +340,7 @@ describe('backend terminal forwarding (Row 5)', () => {
     // Simulate backend crash (SIGKILL drops its MessagePort).
     h.port2.close()
 
-    await expect(pendingSpawn).rejects.toThrow()
+    await expect(pendingSpawn).rejects.toMatchObject({ code: 'backend_unavailable' })
     expect(spawnCalls).toBe(1)
   })
 

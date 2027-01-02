@@ -1,10 +1,7 @@
 import { useMemo } from 'react'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
-import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
-import {
-  buildFolderStatusMap,
-  buildStatusMap
-} from '../../../../../shared/git/status/git-path-decoration'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { buildFolderStatusMap, buildStatusMap } from '#shared/git/status/git-path-decoration'
 
 const NO_GIT_STATUS_ENTRIES: GitStatusEntry[] = []
 
@@ -32,6 +29,8 @@ export function useWorktreeGitStatusMaps(
   worktreeId: string | null,
   enabled: boolean
 ): {
+  entries: GitStatusEntry[]
+  ignoreCase: boolean
   statusByRelativePath: ReturnType<typeof buildStatusMap>
   folderStatusByRelativePath: ReturnType<typeof buildFolderStatusMap>
 } {
@@ -44,5 +43,5 @@ export function useWorktreeGitStatusMaps(
     () => buildFolderStatusMap(entries, ignoreCase),
     [entries, ignoreCase]
   )
-  return { statusByRelativePath, folderStatusByRelativePath }
+  return { entries, ignoreCase, statusByRelativePath, folderStatusByRelativePath }
 }

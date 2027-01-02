@@ -15,7 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   WslHostAddResult,
   WslHostDistro
-} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { getWslHostServerFilesMissingLabel } from '@/runtime/hosts/wsl/wsl-host-row-status'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
@@ -24,7 +24,7 @@ import { WslHostSetAsideButton } from '../../../wsl-host-set-aside/WslHostSetAsi
 import {
   useWslMoveOrchestratorStatus,
   wslMoveOrchestratorRecordFor
-} from '../../../wsl-move/wsl-move-orchestrator-status'
+} from '../../../wsl-move/move-status/wsl-move-orchestrator-status'
 import { wslAddHostSaysAutoMove } from './wsl-host-auto-move-copy'
 import {
   canAddWslDistro,

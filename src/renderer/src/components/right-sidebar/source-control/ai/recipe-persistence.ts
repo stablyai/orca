@@ -1,17 +1,17 @@
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
-import { isCustomAgentId } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import type { ResolvedSourceControlAiGenerationParams } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
+import { isCustomAgentId } from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import type { ResolvedSourceControlAiGenerationParams } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import type {
   SourceControlActionRecipe,
   SourceControlLaunchActionId,
   SourceControlTextActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import {
   saveSourceControlActionRecipe,
   type SourceControlAiWriteTarget
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+} from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
 import { generationParamsToActionRecipe } from './text-generation-defaults'
 
 type SourceControlAiRecipePersistenceStoreSnapshot = Pick<AppState, 'settings' | 'repos'>
@@ -60,7 +60,7 @@ export async function saveSourceControlAiActionRecipeForTarget({
     await updateSettings({ sourceControlAi: result.sourceControlAi })
     return
   }
-  if (!(await updateRepo(result.target.repoId, result.update))) {
+  if (!(await updateRepo(result.target.repoId, result.update, { hostId }))) {
     throw new Error('Could not save the Source Control AI action.')
   }
 }

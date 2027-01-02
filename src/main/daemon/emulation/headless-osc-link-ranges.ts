@@ -3,8 +3,9 @@ import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-l
 
 type OscLinkService = {
   getLinkData: (linkId: number) => { uri?: string } | undefined
-  // An empty private registry rules out live links. Scan if xterm changes it.
-  _dataByLinkId?: { size?: number }
+  // Some cells outlive their markers, so skip only if the terminal never registered a link.
+  _nextId?: number
+  _dataByLinkId?: { size: number }
 }
 
 type TerminalWithOscLinks = Terminal & {
@@ -13,7 +14,10 @@ type TerminalWithOscLinks = Terminal & {
 
 type LineWithOscLinks = IBufferLine & {
   mayHaveExtendedAttrs?: () => boolean
-  getExtended?: (col: number) => { urlId?: number }
+  getTrimmedLength?: () => number
+  hasContent?: (col: number) => number
+  getWidth?: (col: number) => number
+  getExtended?: (col: number) => { urlId?: number; urlData?: { uri: string } }
 }
 
 type CellWithOscLink = {
@@ -22,8 +26,9 @@ type CellWithOscLink = {
 }
 
 export type RestoredOscLinks = {
-  ranges: TerminalOscLinkRange[]
-  verifiedRows: Uint8Array
+  buffer: IBuffer['type']
+  fallbackRanges: TerminalOscLinkRange[]
+  fallbackRows: Map<number, WeakRef<IBufferLine>>
 }
 
 export function restoreOscLinks(
@@ -36,57 +41,73 @@ export function restoreOscLinks(
   const service = (terminal as TerminalWithOscLinks)._core?._oscLinkService
   const buffer = terminal.buffer.active
   const cols = terminal.cols
-  const verifiedRows = new Uint8Array(buffer.length).fill(1)
+  const fallbackRows = new Map<number, WeakRef<IBufferLine>>()
   for (const link of links) {
-    if (!verifiedRows[link.row]) {
+    if (link.row < 0 || link.row >= buffer.length) {
       continue
     }
-    const id = matchingLinkId(buffer, cols, link)
-    if (!id || service?.getLinkData(id)?.uri !== link.uri) {
-      // Dropping an earlier match can expose an overlapping legacy destination on mobile.
-      verifiedRows[link.row] = 0
+    const line: LineWithOscLinks | undefined = buffer.getLine(link.row)
+    if (line && !matchesReplayedLink(line, cols, link, service)) {
+      fallbackRows.set(link.row, new WeakRef(line))
     }
   }
-  return { ranges: links.slice(), verifiedRows }
+  // Keep overlapping legacy destinations in their original order on mobile.
+  const fallbackRanges = fallbackRows.size ? links.filter((link) => fallbackRows.has(link.row)) : []
+  return fallbackRanges.length ? { buffer: buffer.type, fallbackRows, fallbackRanges } : undefined
 }
 
-function matchingLinkId(
-  buffer: IBuffer,
+function matchesReplayedLink(
+  line: LineWithOscLinks,
   cols: number,
-  { row, startCol, endCol }: TerminalOscLinkRange
-): number {
-  if (startCol < 0 || endCol <= startCol) {
-    return 0
+  { startCol, endCol, uri }: TerminalOscLinkRange,
+  service: OscLinkService | undefined
+): boolean {
+  if (
+    !line.getExtended ||
+    startCol < 0 ||
+    endCol <= startCol ||
+    endCol > Math.min(cols, line.length)
+  ) {
+    return false
   }
-  const line: LineWithOscLinks | undefined = buffer.getLine(row)
-  if (!line?.getExtended) {
-    return 0
-  }
-  const width = Math.min(cols, line.length)
-  if (endCol > width) {
-    return 0
-  }
-  const id = line.getExtended(startCol).urlId
-  if (!id || (startCol > 0 && line.getExtended(startCol - 1).urlId === id)) {
-    return 0
-  }
-  for (let col = startCol + 1; col < endCol; col++) {
-    if (line.getExtended(col).urlId !== id) {
-      return 0
+  let checkedId = 0
+  for (let col = startCol; col < endCol; col++) {
+    // Replay can drop or relink wide-character padding. Printed spaces count as content.
+    if (line.hasContent?.(col) === 0) {
+      continue
+    }
+    const attrs = line.getExtended(col)
+    const id = attrs.urlId
+    if (!id) {
+      return false
+    }
+    if (id !== checkedId) {
+      if ((service?.getLinkData(id)?.uri ?? attrs.urlData?.uri) !== uri) {
+        return false
+      }
+      checkedId = id
     }
   }
-  return endCol < width && line.getExtended(endCol).urlId === id ? 0 : id
+  return true
 }
 
 export function collectHeadlessOscLinkRanges(
   terminal: Terminal,
   scrollbackRows: number | undefined,
-  restoredLinks?: RestoredOscLinks
+  restoredLinks?: RestoredOscLinks,
+  serializedAnsi?: string
 ): TerminalOscLinkRange[] {
   const buffer = terminal.buffer.active
   const startRow =
     scrollbackRows === undefined ? 0 : Math.max(0, buffer.length - terminal.rows - scrollbackRows)
-  return collectOscLinkRangesInRows(terminal, buffer, startRow, buffer.length, restoredLinks)
+  return collectOscLinkRangesInRows(
+    terminal,
+    buffer,
+    startRow,
+    buffer.length,
+    restoredLinks?.buffer === buffer.type ? restoredLinks : undefined,
+    serializedAnsi
+  )
 }
 
 /** Read normal-buffer rows [0, endRow), even while the alternate buffer is active. */
@@ -98,107 +119,123 @@ export function collectNormalBufferOscLinkRanges(
   return collectOscLinkRangesInRows(terminal, buffer, 0, Math.min(endRow, buffer.length))
 }
 
-function collectOscLinkRangesInRows(
+export function collectOscLinkRangesInRows(
   terminal: Terminal,
   buffer: IBuffer,
   startRow: number,
   endRow: number,
-  restoredLinks?: RestoredOscLinks
+  restoredLinks?: RestoredOscLinks,
+  serializedAnsi?: string
 ): TerminalOscLinkRange[] {
   // Headless xterm exposes OSC 8 metadata only through this private service.
   const service = (terminal as TerminalWithOscLinks)._core?._oscLinkService
   if (!service) {
     return []
   }
-  const hasLiveLinks = service._dataByLinkId?.size !== 0
-  if (!hasLiveLinks && !restoredLinks) {
-    return []
+  const liveRanges = mayHoldOscLinks(service, serializedAnsi)
+    ? liveOscLinkRanges(terminal, service, buffer, startRow, endRow)
+    : []
+  if (!restoredLinks?.fallbackRanges.length) {
+    return liveRanges
   }
+  const restoredRanges = restoredOscLinkRanges(terminal, buffer, startRow, endRow, restoredLinks)
+  return restoredRanges.length
+    ? dedupeOscLinkRanges([...liveRanges, ...restoredRanges])
+    : liveRanges
+}
+
+function mayHoldOscLinks(service: OscLinkService, serializedAnsi: string | undefined): boolean {
+  return (
+    service._dataByLinkId?.size !== 0 ||
+    (service._nextId !== 1 && serializedAnsi?.includes('\x1b]8;') !== false)
+  )
+}
+
+function liveOscLinkRanges(
+  terminal: Terminal,
+  service: OscLinkService,
+  buffer: IBuffer,
+  startRow: number,
+  endRow: number
+): TerminalOscLinkRange[] {
   const ranges: TerminalOscLinkRange[] = []
-  let orphanRows: Set<number> | undefined
-  if (hasLiveLinks) {
-    // Reuse a cell to avoid allocating for every scrollback position.
-    const scratchCell = buffer.getNullCell()
-    for (let row = startRow; row < endRow; row += 1) {
-      const line: LineWithOscLinks | undefined = buffer.getLine(row)
-      if (!line || line.mayHaveExtendedAttrs?.() === false) {
+  // Reuse a cell to avoid allocating for every scrollback position.
+  const scratchCell = buffer.getNullCell()
+  for (let row = startRow; row < endRow; row += 1) {
+    const line: LineWithOscLinks | undefined = buffer.getLine(row)
+    if (!line || line.mayHaveExtendedAttrs?.() === false) {
+      continue
+    }
+    const lineLength = linkableLineLength(line, terminal.cols)
+    let currentUrlId = 0
+    let currentStart = -1
+    for (let col = 0; col <= lineLength; col += 1) {
+      const urlId = col === lineLength ? 0 : oscLinkIdAt(line, col, scratchCell)
+      if (urlId === currentUrlId) {
         continue
       }
-      const lineLength = Math.min(terminal.cols, line.length)
-      let currentUrlId = 0
-      let currentStart = -1
-      for (let col = 0; col <= lineLength; col += 1) {
-        const urlId =
-          col === lineLength
-            ? 0
-            : line.getExtended
-              ? (line.getExtended(col).urlId ?? 0)
-              : readCellLinkId(line, col, scratchCell)
-        if (urlId === currentUrlId) {
-          continue
+      if (currentUrlId && currentStart >= 0) {
+        // A marker can disappear before its cells. Only the surviving ID identifies their target.
+        const uri =
+          service.getLinkData(currentUrlId)?.uri ?? line.getExtended?.(currentStart).urlData?.uri
+        if (uri) {
+          ranges.push({ row: row - startRow, startCol: currentStart, endCol: col, uri })
         }
-        if (currentUrlId && currentStart >= 0) {
-          const uri = service.getLinkData(currentUrlId)?.uri
-          if (uri) {
-            ranges.push({ row: row - startRow, startCol: currentStart, endCol: col, uri })
-          } else if (restoredLinks) {
-            orphanRows ??= new Set()
-            orphanRows.add(row)
-          }
-        }
-        currentUrlId = urlId
-        currentStart = urlId ? col : -1
       }
+      currentUrlId = urlId
+      currentStart = urlId ? col : -1
     }
   }
-  if (!restoredLinks) {
-    return ranges
-  }
-  const liveCount = ranges.length
-  for (const link of restoredLinks.ranges) {
+  return ranges
+}
+
+function linkableLineLength(line: LineWithOscLinks, cols: number): number {
+  // SerializeAddon replaces a wide glyph clipped by a resize with an unlinked blank.
+  const clipped = line.length > cols && (line.getWidth?.(cols - 1) ?? 1) > 1
+  // A final combining mark can have content but contribute zero to the trimmed width.
+  return Math.min(
+    clipped ? cols - 1 : cols,
+    line.length,
+    (line.getTrimmedLength?.() ?? line.length) + 1
+  )
+}
+
+function oscLinkIdAt(line: LineWithOscLinks, col: number, scratchCell: IBufferCell): number {
+  const urlId = line.getExtended
+    ? (line.getExtended(col).urlId ?? 0)
+    : readCellLinkId(line, col, scratchCell)
+  // Empty padding can retain the old ID. Only a wide glyph's second column belongs to its link.
+  const isStalePadding =
+    urlId !== 0 &&
+    line.hasContent?.(col) === 0 &&
+    !(col > 0 && line.getWidth?.(col) === 0 && line.getWidth(col - 1) === 2)
+  return isStalePadding ? 0 : urlId
+}
+
+function restoredOscLinkRanges(
+  terminal: Terminal,
+  buffer: IBuffer,
+  startRow: number,
+  endRow: number,
+  { fallbackRanges, fallbackRows }: RestoredOscLinks
+): TerminalOscLinkRange[] {
+  const ranges: TerminalOscLinkRange[] = []
+  for (const link of fallbackRanges) {
     if (link.row < startRow || link.row >= endRow) {
       continue
     }
-    if (restoredLinks.verifiedRows[link.row]) {
-      if (hasLiveLinks && !orphanRows?.has(link.row)) {
-        continue
-      }
-      if (!hasOrphanCell(buffer, link, service)) {
-        continue
-      }
+    // A reset or another alternate screen can put an unrelated label at the same position.
+    const line = buffer.getLine(link.row)
+    if (!line || fallbackRows.get(link.row)?.deref() !== line) {
+      continue
     }
     const startCol = Math.max(0, Math.min(terminal.cols, link.startCol))
     const endCol = Math.max(0, Math.min(terminal.cols, link.endCol))
-    if (startCol >= endCol) {
-      continue
-    }
-    ranges.push({
-      row: link.row - startRow,
-      startCol,
-      endCol,
-      uri: link.uri
-    })
-  }
-  return ranges.length === liveCount ? ranges : dedupeOscLinkRanges(ranges)
-}
-
-// A row marker can disappear before its cells. Mobile checks the whole label for later changes.
-function hasOrphanCell(
-  buffer: IBuffer,
-  { row, startCol, endCol }: TerminalOscLinkRange,
-  service: OscLinkService
-): boolean {
-  const line: LineWithOscLinks | undefined = buffer.getLine(row)
-  if (!line?.getExtended || line.mayHaveExtendedAttrs?.() === false) {
-    return false
-  }
-  for (let col = startCol; col < endCol; col++) {
-    const id = line.getExtended(col).urlId
-    if (id && !service.getLinkData(id)) {
-      return true
+    if (startCol < endCol) {
+      ranges.push({ row: link.row - startRow, startCol, endCol, uri: link.uri })
     }
   }
-  return false
+  return ranges
 }
 
 function dedupeOscLinkRanges(ranges: TerminalOscLinkRange[]): TerminalOscLinkRange[] {

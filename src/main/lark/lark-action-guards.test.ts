@@ -80,6 +80,7 @@ function makeRig(options?: {
       }
     } as unknown as LocalActionContext['runtime'],
     wakingTarget: options?.wakingTarget ?? null,
+    readIsFor: async () => ({ kind: 'owner' }),
     ...(options?.signal ? { signal: options.signal } : {})
   }
   return { client, host, context, stateStore }
@@ -154,7 +155,7 @@ describe('lark action review guards', () => {
     expect(client.replyMessage).toHaveBeenCalledTimes(1)
   })
 
-  it('refuses a second answer into the topic that a paused answer opened, and allows another topic', async () => {
+  it('refuses a second answer into a thread opened on the question, and allows another thread', async () => {
     const SECOND_APP = 'cli_second_app'
     const { client, host, context, stateStore } = makeRig({
       wakingTarget: {
@@ -182,8 +183,7 @@ describe('lark action review guards', () => {
       threadId: 'om_asked',
       rootMessageId: 'om_asked',
       chatId: CHAT_ID,
-      botId: 'bot-guard',
-      unopened: true
+      botId: 'bot-guard'
     })
     const post = (messageId: string, appId = APP_ID) => {
       client.listMessages.mockResolvedValue({

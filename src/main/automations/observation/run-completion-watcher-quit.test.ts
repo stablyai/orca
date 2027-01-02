@@ -4,7 +4,11 @@ import type {
   AutomationRun
 } from '#shared/automations/history/automation-run'
 import type { AgentTurnStatusRow } from '../../runtime/agent-state-rules/agent-turn-idle-verdict'
-import { AutomationRunCompletionWatcher } from './run-completion-watcher'
+import { buildPtyTerminalWaitExitError } from '../../runtime/terminal/wait/terminal-wait-results'
+import {
+  AutomationRunCompletionWatcher,
+  describeStrandedAutomationRun
+} from './run-completion-watcher'
 import {
   createRuntimeAutomationRunTerminalObserver,
   type AutomationRunTerminalHost
@@ -46,12 +50,13 @@ function freshHistory(): RunHistory {
 function startOrca(history: RunHistory) {
   let graphAvailable = true
   let quitting = false
+  const resume = Promise.withResolvers<void>()
   const pendingWaits: ((error: Error) => void)[] = []
   const rows: AgentTurnStatusRow[] = []
   let idle = false
   const host: AutomationRunTerminalHost = {
     parts: {
-      records: { getTerminalHandleForPaneKey: () => 'term-1' },
+      records: { getTerminalHandleForPaneKey: () => (graphAvailable ? 'term-1' : null) },
       window: { canOpenRunTerminals: () => graphAvailable },
       queries: {
         readTerminal: async () => ({ tail: idle ? ['DONE', '$ '] : ['working'] })
@@ -79,11 +84,12 @@ function startOrca(history: RunHistory) {
       subscribeStatusChanges: () => () => {},
       agentCommandsForRun: () => ['claude']
     }),
-    readRun: () => history.run,
+    getRunsSnapshot: () => [history.run],
     markDispatchResult: async (result) => {
       history.results.push(result)
       history.run = { ...history.run, status: result.status }
     },
+    pendingQuitResume: () => (quitting ? resume.promise : undefined),
     isHostQuitting: () => quitting
   })
   return {
@@ -91,6 +97,10 @@ function startOrca(history: RunHistory) {
     /** The native updater starts closing windows; preparing an install alone does not count. */
     startNativeUpdateInstall: () => {
       quitting = true
+    },
+    cancelQuit: () => {
+      quitting = false
+      resume.resolve()
     },
     /** Electron closes the window graph, then drains microtasks before will-quit runs. */
     closeWindow: async () => {
@@ -136,5 +146,79 @@ describe('AutomationRunCompletionWatcher across an Orca quit', () => {
     second.watcher.reconcileRetainedRuns([history.run])
     await settle()
     expect(history.results.map((result) => result.status)).toEqual(['completed'])
+  })
+
+  it('records a lost terminal when quit is cancelled after the wait rejected', async () => {
+    const history = freshHistory()
+    const orca = startOrca(history)
+    orca.watcher.watch(history.run)
+    await settle()
+    orca.startNativeUpdateInstall()
+    await orca.closeWindow()
+    await settle()
+    expect(history.run.status).toBe('dispatched')
+
+    orca.cancelQuit()
+    await settle()
+    expect(history.run.status).toBe('dispatch_failed')
+    expect(history.results.at(-1)?.errorCode).toBe('observationStopped')
+    orca.watcher.dispose()
+  })
+
+  it('distinguishes operator tab close from unasked stop and codes stranded restart states', async () => {
+    const runWithWaitError = async (error: Error) => {
+      const history = freshHistory()
+      const watcher = new AutomationRunCompletionWatcher({
+        observer: {
+          resolveRunTerminal: () => 'term-1',
+          observeCompletion: async () => {
+            throw error
+          }
+        },
+        getRunsSnapshot: () => [history.run],
+        markDispatchResult: async (result) => {
+          history.results.push(result)
+          history.run = { ...history.run, status: result.status }
+        }
+      })
+      watcher.watch(history.run)
+      await settle()
+      watcher.dispose()
+      return history.results.at(-1)
+    }
+
+    const closedByUser = await runWithWaitError(
+      buildPtyTerminalWaitExitError({
+        connected: false,
+        lastExitCode: 0,
+        lastExitCause: { kind: 'operator_close' }
+      })
+    )
+    const unaskedStop = await runWithWaitError(
+      buildPtyTerminalWaitExitError({
+        connected: false,
+        lastExitCode: 0,
+        lastExitCause: { kind: 'operator_close' },
+        lastExitUnasked: true
+      })
+    )
+    expect(closedByUser).toMatchObject({
+      status: 'dispatch_failed',
+      error: 'Orca stopped watching this run before it reported completion.',
+      errorCode: 'terminalClosedByUser'
+    })
+    expect(unaskedStop).toMatchObject({
+      status: 'dispatch_failed',
+      error: 'Orca stopped watching this run before it reported completion.',
+      errorCode: 'observationStopped'
+    })
+
+    expect(describeStrandedAutomationRun({ ...dispatchedRun(), status: 'pending' }).errorCode).toBe(
+      'strandedPending'
+    )
+    expect(
+      describeStrandedAutomationRun({ ...dispatchedRun(), status: 'dispatching' }).errorCode
+    ).toBe('strandedDispatching')
+    expect(describeStrandedAutomationRun(dispatchedRun()).errorCode).toBe('strandedTerminalLost')
   })
 })

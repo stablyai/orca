@@ -1,13 +1,13 @@
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
-import type { GitStatusEntry } from '../../../../shared/git/status/git-status-types'
-import { collectGitStatusLineStatInputs } from '../../../../shared/git/status/git-status-line-stat-inputs'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { collectGitStatusLineStatInputs } from '#shared/git/status/git-status-line-stat-inputs'
 import {
   applyLineStats,
   collectUntrackedAdditions,
   parseNumstat,
   type GitLineStats
-} from '../../../../shared/git/status/git-uncommitted-line-stats'
+} from '#shared/git/status/git-uncommitted-line-stats'
 
 import {
   type GitRuntimeOptions,
@@ -204,6 +204,8 @@ export async function attachLineStats(
     (hasStaged || hasUnstaged) && isNumstatReuseEnabled()
       ? readStampedGitConfig(worktreePath, options)
       : Promise.resolve(null)
+  // A pass that needs no config leaves a cancelled read unawaited.
+  void configRead.catch(() => {})
   // Approximates status's rename policy: -M only for areas where status reported a rename.
   const [stagedPass, unstagedPass, untrackedStats] = await Promise.all([
     hasStaged

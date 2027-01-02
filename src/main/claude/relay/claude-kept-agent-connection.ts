@@ -27,21 +27,26 @@ import {
 } from './claude-relay-kept-mode'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
 import { relayWriteNeverReachedAgent } from './claude-relay-write-failure'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Present on a connection to an agent that kept running while Orca was closed. */
 export type ClaudeKeptAgentRelay = {
   /** Lets the kept output through once the chat can route it. */
   releaseOutput: () => void
+  pendingReplay: () => Promise<void> | undefined
   /** Background tasks open when the last app let go, and those that ended since: this app never
    *  saw them start, so each is restated and the replayed end settles one that ended. */
   taskIds: readonly string[]
-  /** False when no app handed the daemon its open work (a crash): the saved rows are the record. */
+  /** Of those, the ones that ended since. */
+  endedTaskIds: readonly string[]
+  /** False when the last app handed the daemon no open work (a crash): the saved rows are the record. */
   workCarried: boolean
   /** Claude's last reported mode as the daemon kept it, when it kept one. */
   confirmedMode: string | null | undefined
   /** It runs the user's own Claude settings, as launched: only then does that choice keep it. */
   ownSettings: boolean
+  /** False only when its last init, kept by the daemon, advertised no per-message states. */
+  reportsMessageStates?: boolean
   /** Its launch declared per-task stops, so a turn interrupt spares its background tasks. */
   sparesTasks: boolean
   /** Reattached for a launch whose tools it lacks: a fresh agent is due once its replay is acked. */
@@ -127,7 +132,7 @@ export function claudeChatConnectionOpener(
     // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
     (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)) ??
     (open ?? (await import('../claude-stream-json-connection')).openClaudeStreamJsonConnection)(
-      appBound ? launch : { ...launch, relayChatKey: chatKey },
+      appBound ? { ...launch, directChat: true } : { ...launch, relayChatKey: chatKey },
       handlers
     )
 }
@@ -297,8 +302,10 @@ export async function openKeptClaudeAgentConnection(
     ...createClaudeControlSurface(keptQuery),
     kept: {
       releaseOutput: () => child.releaseOutput(),
-      taskIds: claudeRelayAttachTaskIds(child.attachResult),
-      workCarried: child.attachResult?.openWork !== undefined,
+      pendingReplay: child.pendingReplay,
+      ...claudeRelayAttachTaskIds(child.attachResult),
+      workCarried:
+        child.attachResult?.openWork !== undefined && child.attachResult.openWorkTracked === true,
       sparesTasks: claudeKeptLaunchSparesTasks(child),
       ...mode,
       launchOutgrown

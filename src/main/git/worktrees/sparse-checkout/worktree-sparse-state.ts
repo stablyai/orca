@@ -69,6 +69,16 @@ export async function isRepoSparseCheckoutDisabled(
   }
 }
 
+/** Git copies this checkout's sparse settings to new worktrees, so sparse siblings do not matter. */
+export async function isFullCheckoutGitDir(gitDir: string): Promise<boolean> {
+  const commonDir = await resolveGitCommonDir(gitDir)
+  const sharedConfig = await readGitConfigText(join(commonDir, 'config'))
+  return (
+    sharedConfig.length > 0 &&
+    (await readGitDirConfigFlag(gitDir, 'core', 'sparsecheckout')) !== true
+  )
+}
+
 // Worktree config overrides shared config only while extensions.worktreeConfig is enabled.
 export async function readGitDirConfigFlag(
   gitDir: string,

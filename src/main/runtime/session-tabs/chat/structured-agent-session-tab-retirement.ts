@@ -5,7 +5,7 @@ import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/ses
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 
-export function findStructuredAgentSessionTab(
+function findStructuredAgentSessionTab(
   snapshot: RuntimeMobileSessionTabsSnapshot,
   sessionId: string
 ): RuntimeMobileSessionSnapshotTab | null {

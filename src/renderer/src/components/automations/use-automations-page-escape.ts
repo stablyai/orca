@@ -40,7 +40,11 @@ export function useAutomationsPageEscape({
     // Preserve Forward when returning to the previous history entry.
     useAppStore.getState().setAutomationsPageNextVisitMode('return')
     if (pageView === 'run') {
-      if (!runNotFound || (runNotFound.kind === 'run' && isDetailOpen)) {
+      if (
+        !runNotFound ||
+        runNotFound.origin === 'runs' ||
+        (runNotFound.kind === 'run' && isDetailOpen)
+      ) {
         navigation.returnFromRun(runPageOrigin)
       } else {
         navigation.showList()
@@ -65,7 +69,13 @@ export function useAutomationsPageEscape({
     }
 
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.key !== 'Escape' || event.defaultPrevented || isImeOwnedKeyboardEvent(event)) {
+      // A held Escape that cleared search or closed an overlay must not cascade into leaving the page.
+      if (
+        event.key !== 'Escape' ||
+        event.repeat ||
+        event.defaultPrevented ||
+        isImeOwnedKeyboardEvent(event)
+      ) {
         return
       }
 

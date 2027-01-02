@@ -1,11 +1,11 @@
-import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../../../../../shared/git/commands/git-commit-action'
-import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '#shared/git/commands/git-commit-action'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
 import {
   GitStatusParams,
   GitSubmoduleStatus,
   GitUpstreamStatusParams,
   WorktreeSelector
-} from '../../../../../../shared/rpc-contract/source-control/git-params'
+} from '#shared/rpc-contract/source-control/git-params'
 import { defineMethod } from '../../../core'
 import { GIT_TASK_FOLDER_METHODS } from './git-task-folder-methods'
 
@@ -25,11 +25,12 @@ export const GIT_STATUS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitSubmoduleStatus,
-    handler: async (params, { runtime, clientCapabilities }) => {
+    handler: async (params, { runtime, signal, clientCapabilities }) => {
       const status = await runtime.getRuntimeGitSubmoduleStatus(
         params.worktree,
         params.submodulePath,
-        params.area
+        params.area,
+        params.uncommittedOnly ? { admissionTier: params.admissionTier, signal } : undefined
       )
       return {
         ...status,

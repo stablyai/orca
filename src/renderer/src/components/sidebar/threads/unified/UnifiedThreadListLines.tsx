@@ -12,16 +12,26 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { CardHostBadge } from '../../workspace-card/host/CardHostBadge'
 import { isSharedThreadHome } from '../../worktree-list/listing/no-project-rows'
+import { useThreadsStartupPending } from '../use-threads-startup-pending'
 import { TabFace, type TabFaceParts } from './TabFace'
 import { ThreadRowFrame } from './ThreadRowFrame'
 import { WorkspaceRowHoverCard } from './WorkspaceRowHoverCard'
-import { ThreadOfflineMark } from './ThreadWslMarks'
+import { ThreadRowWslMark, type ThreadWslMark } from './ThreadWslMarks'
 import type { ThreadListRow } from './unified-thread-rows'
 import { useCardTabActions } from './use-card-tab-actions'
 import { useArchivedPanes } from './unarchived-agent-rows'
 import { useUnifiedThreads } from './unified-threads-store'
 import { useIsUnnamedThread, useThreadHomeTabs, withoutSetAside } from './use-thread-home-tabs'
 import { useThreadHostName } from './use-thread-host-name'
+
+export function ThreadListEmptyLine(): React.JSX.Element | null {
+  const t = useTranslate()
+  return useThreadsStartupPending() ? null : (
+    <p className="py-1.5 pr-4 pl-3 text-[11px] text-muted-foreground">
+      {t('threads.none', 'No threads yet. Start an agent in a workspace to see it here.')}
+    </p>
+  )
+}
 
 export function ThreadListMoreLine({
   row,
@@ -64,7 +74,7 @@ export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
   namesHomeHosts,
   selected,
   revealed,
-  offline,
+  wslMark,
   ungrouped
 }: {
   worktree: Worktree
@@ -72,7 +82,7 @@ export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
   namesHomeHosts: boolean
   selected: boolean
   revealed: boolean
-  offline: boolean
+  wslMark: ThreadWslMark | null
   ungrouped: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -127,7 +137,7 @@ export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
               {title}
             </span>
             {mark}
-            {offline ? <ThreadOfflineMark worktree={worktree} repo={repo} /> : null}
+            {wslMark ? <ThreadRowWslMark mark={wslMark} worktree={worktree} repo={repo} /> : null}
             {host ? <CardHostBadge card={{ worktree, repo: undefined }} label={host} /> : null}
           </div>
         </ThreadRowFrame>

@@ -1,3 +1,5 @@
+import { getManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import type { ClaudeHostSelectionChange } from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import type {
   ClaudeAccountSelectionChange,
@@ -37,7 +39,7 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
     this.mcpStaleTerminals = this.paneMoves.mcpStale
     this.terminalUsageLimit = new TerminalUsageLimit({
       runFacts: deps.records.terminalRunFacts,
-      isSwitchingEnabled: () => host.store?.getSettings().automaticAccountSwitching === true,
+      isSwitchingEnabled: (agent) => isAutomaticSwitchingOn(host.store?.getSettings(), agent),
       adapters: () => this.getAutomaticSwitchRuntime().adapters,
       paneMover: () => this.getAutomaticSwitchRuntime().paneMover,
       hostLaunchHome: (provider) => chatHost.resolveStructuredAgentAccountHome(provider, 'read'),
@@ -52,8 +54,10 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
   // Switching at a limit
 
   getAutomaticSwitchRuntime(): AutomaticSwitch {
-    return (this.cachedAutomaticSwitch ??= createAutomaticSwitch(this.deps, this.paneMoves, () =>
-      this.terminalUsageLimit.clearPendingOnward()
+    return (this.cachedAutomaticSwitch ??= createAutomaticSwitch(
+      this.deps,
+      this.paneMoves,
+      (provider) => this.terminalUsageLimit.clearPendingOnward(provider)
     ))
   }
 
@@ -80,7 +84,24 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
       isWorkspaceAsleep: (...workspace) => ptyHost.terminalLeases.isSleepHeld(...workspace),
       isSupersededRun: createSupersededRunCheck(() => host.store?.getAutomationRunsSnapshot()),
       automaticSwitchAdapters: adapters,
-      ...accountSources
+      savedAntigravityUsage: (id) =>
+        host.accounts
+          .usageRateLimits()
+          ?.cachedAntigravityAccounts()
+          ?.find((a) => a.accountId === id)?.rateLimits,
+      ...accountSources,
+      moveAccountLabel: (provider: string, id: string) => {
+        if (provider !== 'claude' && provider !== 'codex') {
+          return accountSources.accountLabel(provider, id)?.label
+        }
+        const settings = host.requireStore().getSettings()
+        const accounts =
+          provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts
+        return (
+          getManagedAccountDisplayName(settings.managedAccountDisplayNames, provider, id) ??
+          accounts?.find((a) => a.id === id)?.email
+        )
+      }
     }
   }
 

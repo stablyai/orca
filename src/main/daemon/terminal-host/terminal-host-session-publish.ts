@@ -1,16 +1,17 @@
-import { terminalStartError } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
+import { recordOpenCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
+import { terminalStartError } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
+import type { PtyCreationDisposition } from '#shared/terminal/pty/lifecycle/pty-creation-disposition'
 import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
-import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
-import { buildStartupCommandSubmission } from '../../../shared/shell/launch/startup-command-submission'
+import type { WslGuestRoot } from '#shared/shell/wsl/wsl-guest-root-marker'
+import { buildStartupCommandSubmission } from '#shared/shell/launch/startup-command-submission'
 import {
   stageStartupCommand,
   startupStagingFailureNotice,
   type StartupCommandStaging
-} from '../../../shared/shell/launch/startup-command-staging'
-import { resolvePtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
+} from '#shared/shell/launch/startup-command-staging'
+import { resolvePtyOwnerBackend } from '#shared/terminal/pty/lifecycle/pty-owner-backend'
 import { getDaemonSessionResultMetadata } from '../protocol/daemon-create-or-attach-result'
-import { extractUncShareHost } from '../../../shared/file-access/unc-host'
+import { extractUncShareHost } from '#shared/file-access/unc-host'
 import { Session } from '../sessions/session'
 import {
   observeReturnedTerminalProcess,
@@ -164,6 +165,7 @@ export async function spawnAndPublishSession(
     session.dispose()
     throw error
   }
+  recordOpenCodeTerminalProfile(session, opts.env)
   recordSessionSpawnPaneKey(session, opts.env?.ORCA_PANE_KEY)
 
   try {
@@ -216,7 +218,8 @@ export async function spawnAndPublishSession(
     staging.current = stageStartupCommand({
       command: subprocess.startupCommand ?? opts.command,
       shellPath: subprocess.shellPath,
-      orcaBuiltLine: opts.launchAgent !== undefined
+      orcaBuiltLine: opts.launchAgent !== undefined,
+      userWroteCommand: opts.userWroteCommand
     })
     const notice = startupStagingFailureNotice(staging.current)
     if (notice) {

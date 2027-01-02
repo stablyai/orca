@@ -2,6 +2,11 @@ import { mobileFileMediaIdentityKey, type MobileFileMedia } from '../media/mobil
 import type { MobileDiffLine } from '../../source-control/review/diff-state/mobile-diff-lines'
 import type { FileDocState, MarkdownDocState, ReadyFileDocState } from './session-document-state'
 
+export type PendingMediaRefresh = {
+  seq: number
+  docKey: string
+}
+
 export function claimDocumentRead(sequences: Map<string, number>, tabId: string): number {
   const seq = (sequences.get(tabId) ?? 0) + 1
   sequences.set(tabId, seq)
@@ -14,6 +19,53 @@ export function documentReadIsCurrent(
   seq: number
 ): boolean {
   return sequences.get(tabId) === seq
+}
+
+export function isRefreshableMediaDoc(
+  doc: FileDocState
+): doc is Extract<FileDocState, { status: 'ready'; kind: 'media' }> {
+  return (
+    doc.status === 'ready' &&
+    doc.kind === 'media' &&
+    /^(audio|video|image)\//.test(doc.media.mimeType)
+  )
+}
+
+/** Carries a connected Refresh media intent across overlapping automatic reads of the same document. */
+export function claimPendingMediaRefresh(
+  pending: Map<string, PendingMediaRefresh>,
+  tabId: string,
+  docKey: string,
+  seq: number,
+  refreshMedia?: boolean
+): number | undefined {
+  if (refreshMedia === true) {
+    pending.set(tabId, { seq, docKey })
+    return seq
+  }
+  if (refreshMedia === false) {
+    pending.delete(tabId)
+    return undefined
+  }
+  const existing = pending.get(tabId)
+  if (!existing) {
+    return undefined
+  }
+  if (existing.docKey !== docKey) {
+    pending.delete(tabId)
+    return undefined
+  }
+  return existing.seq
+}
+
+export function clearPendingMediaRefresh(
+  pending: Map<string, PendingMediaRefresh>,
+  tabId: string,
+  refreshSeq: number | undefined
+): void {
+  if (refreshSeq !== undefined && pending.get(tabId)?.seq === refreshSeq) {
+    pending.delete(tabId)
+  }
 }
 
 // Keep clean documents visible during refresh; dirty documents reload only after discard.
@@ -75,6 +127,23 @@ export function dropClosedDocuments<Doc extends FileDocState | MarkdownDocState>
   return next ?? prev
 }
 
+/** The note as the computer has it, its unsaved words dropped. */
+export function withoutMarkdownEdits(
+  prev: Map<string, MarkdownDocState>,
+  tabId: string
+): Map<string, MarkdownDocState> {
+  const doc = prev.get(tabId)
+  return doc?.status === 'ready' && doc.isDirty
+    ? new Map(prev).set(tabId, {
+        ...doc,
+        localContent: doc.content,
+        localRevision: (doc.localRevision ?? 0) + 1,
+        isDirty: false,
+        saveError: undefined
+      })
+    : prev
+}
+
 /** Edits and saves made during a reread win; unchanged content and metadata keep the view. */
 export function settleMarkdownRead(
   current: MarkdownDocState,
@@ -113,7 +182,8 @@ export function settleMarkdownRead(
           'truncated',
           'byteLength',
           'saving',
-          'saveError'
+          'saveError',
+          'conflict'
         ] as const
       ).every((field) => current[field] === refreshed[field])
     ) {
@@ -132,15 +202,27 @@ export function settleMarkdownRead(
 export function settleFileRead(
   current: FileDocState,
   loading: FileDocState,
-  nextDoc: FileDocState
+  nextDoc: FileDocState,
+  refreshSeq?: number
 ): FileDocState | undefined {
-  if (current.status === 'ready') {
-    if (nextDoc.status !== 'ready' || readyFileDocsMatch(current, nextDoc)) {
+  if (current.status !== 'ready' && current !== loading) {
+    return undefined
+  }
+  if (refreshSeq !== undefined && isRefreshableMediaDoc(nextDoc)) {
+    if (
+      current.status === 'ready' &&
+      current.kind === 'media' &&
+      sameMedia(current.media, nextDoc.media) &&
+      (current.refreshSeq ?? 0) >= refreshSeq
+    ) {
       return undefined
     }
-    return nextDoc
+    return { ...nextDoc, refreshSeq }
   }
-  if (current !== loading) {
+  if (
+    current.status === 'ready' &&
+    (nextDoc.status !== 'ready' || readyFileDocsMatch(current, nextDoc))
+  ) {
     return undefined
   }
   return nextDoc

@@ -1,10 +1,14 @@
 import type { IpcMainInvokeEvent } from 'electron'
-import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
-import { parseTerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
-import type { PureClientDesktopOverlayPatch } from '../../shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { parseTerminalSurfaceCloseTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { markAgentLaunchesClosedByUser } from '../agent-launch/agent-launch-pane-attachment'
 import {
   recordSessionWriteTrace,
@@ -31,8 +35,8 @@ import {
   applyRemoteDesktopOverlayPatch,
   runtimeEnvIdOf
 } from '../runtime/workspace-layout/remote-server-overlay-drafts'
-import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
-import { reopenedTextsSchema } from '../../shared/workspace-session/recovered-text'
+import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view/window-view-session-read-projection'
+import { reopenedTextsSchema } from '#shared/workspace-session/recovered-text'
 import { forgettableWaitingTexts } from '../persistence/restoring-sessions/missing-workspace-unsaved-texts'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
@@ -118,7 +122,8 @@ export function registerSessionReadAndFlushHandlers(
   runtime: OrcaRuntimeService,
   noteHydrated: (windowKey: string, session: WorkspaceSessionState) => void,
   ipc: IpcHandleRegistrar,
-  resolveSender: SessionSenderResolver = defaultMainSessionSender
+  resolveSender: SessionSenderResolver = defaultMainSessionSender,
+  onLocalHistoryRead?: (windowKey: string) => void
 ): void {
   const { remoteServerLayouts } = runtime.parts.layout
   const { partitions } = remoteServerLayouts
@@ -150,6 +155,14 @@ export function registerSessionReadAndFlushHandlers(
             (key): key is string => typeof key === 'string' && key.length > 0
           )
         : null
+      if (
+        senderWindowKey &&
+        (normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID &&
+        !requestedWorkspaceKeys &&
+        options?.deferHydrationConfirm !== true
+      ) {
+        onLocalHistoryRead?.(senderWindowKey)
+      }
       if (!senderWindowKey || !windowOwnership) {
         return session
       }
@@ -227,11 +240,22 @@ export function registerSessionReadAndFlushHandlers(
       ) {
         const sender = resolveSender(event)
         if (!sender) {
-          return
+          if (
+            Object.keys(patch.draftsSet ?? {}).length ||
+            patch.draftsRemove?.length ||
+            patch.draftsEnded?.length ||
+            Object.keys(patch.draftsRecovered ?? {}).length
+          ) {
+            throw new Error('No window for server edits')
+          }
+          return false
         }
         await partitions.ready()
         applyRemoteDesktopOverlayPatch(remoteServerLayouts, environmentId, sender.windowKey, patch)
+        await partitions.overlay.afterPatch()
+        return true
       }
+      return false
     }
   )
   ipc.handle('session:forget-recovered-texts', (event, args: unknown) => {

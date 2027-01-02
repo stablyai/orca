@@ -7,7 +7,7 @@ import type { SavedTerminalClose } from './saved-terminal-close'
 import type { SessionTabClosingDeps } from './session-tab-closing-contract'
 
 /** One close handed to the window that shows the tab. */
-export type WindowTabClosing = {
+type WindowTabClosing = {
   /** Settles after the renderer's pin guard, retirement and forced session flush. */
   ask(): Promise<void>
   /** Lets a hidden window stop publishing again. */

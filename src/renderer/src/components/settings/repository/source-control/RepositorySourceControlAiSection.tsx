@@ -1,16 +1,16 @@
 import { useShallow } from '@/store/shallow'
 import { useMemo } from 'react'
 import type React from 'react'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { normalizeSourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import type { SourceControlAiRepoUpdate } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
-import type { SourceControlAiSettingsPatch } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import type { SourceControlAiRepoUpdate } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
+import type { SourceControlAiSettingsPatch } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   getRepositorySourceControlAiCustomCommandSectionId,
   getRepositorySourceControlAiSectionId,
   REPOSITORY_SOURCE_CONTROL_AI_CARD_ID
-} from '../repository-settings-targets'
+} from '@/lib/settings/repository-settings-targets'
 import { RepositorySourceControlAiActionRows } from './RepositorySourceControlAiActionRows'
 import { RepositorySourceControlAiCustomCommand } from './RepositorySourceControlAiCustomCommand'
 import { RepositorySourceControlAiEnablement } from './RepositorySourceControlAiEnablement'
@@ -75,7 +75,7 @@ export function RepositorySourceControlAiSection({
     discardActionRecipeText,
     commitCustomCommand
   } = useRepositorySourceControlAiGlobalUx({
-    repoId: repo.id,
+    repo,
     persistedRepoAi,
     settings,
     source,
@@ -113,7 +113,7 @@ export function RepositorySourceControlAiSection({
           onCommit={commitCustomCommand}
         />
         <RepositorySourceControlAiActionRows
-          repoId={repo.id}
+          repo={repo}
           repoAi={displayRepoAi}
           actionTextDrafts={actionTextDrafts}
           source={source}

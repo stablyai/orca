@@ -1,8 +1,8 @@
-// Roster changes, turn endings and spawn results cannot settle a child.
+// Turn endings and spawn results cannot settle a child; a roster change settles only a command it dropped.
 
 import { ClaudeTaskInvocations } from '../background-tasks/claude-task-invocations'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import { classifyClaudeBackgroundTaskKind } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-kind'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import { classifyClaudeBackgroundTaskKind } from '#shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-kind'
 import {
   liveClaudeTaskRunState,
   record,
@@ -19,6 +19,7 @@ import { ClaudeWorkflowMemberTasks } from '../background-tasks/claude-workflow-m
 import { ClaudeAgentWaitCalls } from './claude-agent-wait-calls'
 import { childWorkEndedEvidence, claudeChildWake } from './claude-child-wake-lease'
 import { ClaudeChildOwnerIndex } from './claude-child-owner-index'
+import { ClaudeRunningStep } from './claude-running-step'
 // tf: the decoder's task-frame rules (roster starts, turn ends, survivors).
 import * as tf from './claude-child-work-roster'
 import {
@@ -46,6 +47,7 @@ export class ClaudeChildWorkDecoder {
   private readonly agentWaits = new ClaudeAgentWaitCalls()
   /** The task tracker reads this too, after the decoder has seen the frame. */
   readonly workflowMembers = new ClaudeWorkflowMemberTasks()
+  step = new ClaudeRunningStep()
   private readonly wake = claudeChildWake({
     endedOwner: (id) => this.ended.get(id),
     showWorking: (id, task) => this.upsert(id, { ...task, running: true }, {}, true),
@@ -57,6 +59,7 @@ export class ClaudeChildWorkDecoder {
 
   observe(message: Record<string, unknown>, ownerOf?: ClaudeToolOwner): void {
     this.taskInvocations.observe(message)
+    this.step = this.step.observe(message)
     for (const [id, task] of this.workflowMembers.observe(message, this.live, ownerOf)) {
       this.upsert(id, { ...task, backgrounded: true }, {})
     }
@@ -80,6 +83,12 @@ export class ClaudeChildWorkDecoder {
       const known = { live: this.live, ended: this.ended, parentOf: this.taskInvocations.parentOf }
       for (const [id, task] of tf.claudeRosterStarts(message, known)) {
         this.started(id, task, true)
+      }
+      for (const id of this.taskInvocations.unlistedBy(message)) {
+        if (this.live.get(id)?.kind === 'command') {
+          // Older versions send the ending after the list, and only that says whether it notifies.
+          this.end(id, undefined, {}, ownerOf, false)
+        }
       }
       return
     }
@@ -155,6 +164,7 @@ export class ClaudeChildWorkDecoder {
     this.childrenByOwner.clear()
     this.agentWaits.clear()
     this.workflowMembers.clear()
+    this.step = new ClaudeRunningStep()
     this.wake.clear()
     this.waiting = new Set()
     this.pending.push((observedAt) => ({ type: 'session-ended', observedAt }))
@@ -317,9 +327,11 @@ export class ClaudeChildWorkDecoder {
     id: string,
     status: unknown,
     reported: EndedClaudeTask['reported'] & { runId?: string },
-    ownerOf?: ClaudeToolOwner
+    ownerOf?: ClaudeToolOwner,
+    notifies = true
   ): void {
     const task = this.live.get(id)
+    const invocation = this.taskInvocations.get(id, reported.runId)
     this.taskInvocations.settle(id, status, reported.runId ?? task?.toolUseId)
     this.childrenByOwner.forget(id, task)
     this.live.delete(id)
@@ -332,9 +344,13 @@ export class ClaudeChildWorkDecoder {
       // Kept only for an agent a task it launched can wake.
       ...(task?.kind === 'agent' ? { task, reported } : {})
     })
-    if (outcome !== 'cancelled') {
+    if (notifies && outcome !== 'cancelled') {
       // Every ending but a stop notifies, which wakes the subagent that launched the task.
-      this.wake.fromEnding(reported.runId ?? task?.toolUseId, ownerOf, task?.parentTaskId)
+      this.wake.fromEnding(
+        reported.runId ?? task?.toolUseId ?? invocation?.toolUseId,
+        ownerOf,
+        task?.parentTaskId ?? invocation?.parentTaskId
+      )
     }
     this.pending.push((at) => childWorkEndedEvidence(id, reported.runId, outcome, at, reported))
     // Its own foreground commands could not outlive it either.

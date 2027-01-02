@@ -1,11 +1,11 @@
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   nativeCopyCoverage,
   journalImportTime
@@ -15,14 +15,14 @@ import type {
   JournalAcpHistoryRow,
   JournalAcpTurnCursor
 } from '../../native-chat/agent-session-journal/provider-history/journal-domain-acp-history'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionHistoryJournal } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import {
   continuedOutsideRecordId,
   captureHistoryCatchUpView,
   StaleHistoryError
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AcpHistoryScope } from './acp-history-translation'
 import {
   acpAdoptedRecordIds,

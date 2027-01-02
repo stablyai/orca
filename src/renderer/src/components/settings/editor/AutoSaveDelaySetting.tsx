@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralEditorSettingKeywords } from './general-editor-search'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { Label } from '../../ui/label'
@@ -9,8 +9,9 @@ import {
   DEFAULT_EDITOR_AUTO_SAVE_DELAY_MS,
   MAX_EDITOR_AUTO_SAVE_DELAY_MS,
   MIN_EDITOR_AUTO_SAVE_DELAY_MS
-} from '../../../../../shared/editor/saving/editor-auto-save-delay'
+} from '#shared/editor/saving/editor-auto-save-delay'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { Input } from '../../ui/input'
 import { useSaveNumberBeforeWindowClose } from '../form-controls/use-save-number-before-window-close'
 
@@ -115,7 +116,7 @@ export function AutoSaveDelaySetting({
           step={250}
           value={autoSaveDelayDraft}
           onChange={(e) => updateAutoSaveDelayDraft(e.target.value)}
-          onBlur={() => void commitAutoSaveDelay()}
+          onBlur={(e) => runOnFieldLeave(e.currentTarget, () => void commitAutoSaveDelay())}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               void commitAutoSaveDelay()

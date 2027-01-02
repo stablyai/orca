@@ -8,9 +8,9 @@ import {
 import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
-export type EditorModelOwner = { environmentId: string | null; hostId: string | null }
+type EditorModelOwner = { environmentId: string | null; hostId: string | null }
 
 export function resolveEditorModelOwner(
   file: Pick<
@@ -67,7 +67,9 @@ export function getEditorModelOwnerKey(
     JSON.stringify([owner.environmentId, 'unresolved', file.worktreeId, file.id])
   const recordId = state.editorBufferIdOf?.[file.id]
   // Detached records need separate models from their file’s other record; retain host ownership to isolate identical record IDs across hosts.
-  return recordId !== undefined && isDetachedEditorBufferId(recordId)
-    ? JSON.stringify(['detached', recordId, ownerKey])
-    : ownerKey
+  const key =
+    recordId !== undefined && isDetachedEditorBufferId(recordId)
+      ? JSON.stringify(['detached', recordId, ownerKey])
+      : ownerKey
+  return file.readOnly && file.liveTail ? JSON.stringify(['live-tail', key]) : key
 }

@@ -4,7 +4,6 @@ import {
   ResponseUnreadableLinearError
 } from '../requests/linear-graphql-errors'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
 import { isAuthError, type LinearClientForWorkspace } from '../accounts/linear-account-client'
 import { chromiumNetError } from '../../network/chromium-net-error'
 import type {
@@ -12,14 +11,9 @@ import type {
   LinearCommentByUuidResponse,
   LinearIssueByUuidResponse
 } from './linear-issue-query-documents'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
-export type LinearWriteFailureKind =
-  | 'duplicate_id'
-  | 'failed'
-  | 'network'
-  | 'rate_limited'
-  | 'unconfirmed'
+type LinearWriteFailureKind = 'duplicate_id' | 'failed' | 'network' | 'rate_limited' | 'unconfirmed'
 
 export class LinearWriteFailure extends Error {
   readonly kind: LinearWriteFailureKind
@@ -152,7 +146,6 @@ export async function runLinearWrite<T>(
       throw error
     }
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
       throw error
     }
     throw classifyLinearWriteFailure(error)
@@ -162,7 +155,6 @@ export async function runLinearWrite<T>(
 }
 
 export async function runLinearLookup<T>(
-  entry: LinearClientForWorkspace,
   lookup: () => Promise<T>,
   signal?: AbortSignal
 ): Promise<T | null> {
@@ -172,7 +164,6 @@ export async function runLinearLookup<T>(
     return await lookup()
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
       throw error
     }
     if (isLinearLookupMiss(error)) {
@@ -185,9 +176,8 @@ export async function runLinearLookup<T>(
 }
 
 export function isLinearLookupMiss(error: unknown): boolean {
-  const message = errorMessage(error)
   // Normalize SDK missing-entity throws to nullable lookup results, avoiding false write failures.
-  return message.includes('Entity not found:') && message.includes('Could not find referenced')
+  return errorMessage(error).includes('Entity not found:')
 }
 
 export async function confirmLinearWrite<T>(

@@ -10,7 +10,7 @@ import {
   type Placement
 } from '@floating-ui/dom'
 import type { CSSProperties } from 'react'
-import type { ContextualTourStepPlacement } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+import type { ContextualTourStepPlacement } from '#shared/feature-education/contextual-tours/contextual-tours'
 
 export type ContextualTourPanelPlacement = 'top' | 'right' | 'bottom' | 'left'
 
@@ -59,7 +59,7 @@ const startArrow: Middleware = {
   }
 }
 
-export async function getContextualTourFloatingPosition(args: {
+async function getContextualTourFloatingPosition(args: {
   arrowElement: Element
   floatingElement: HTMLElement
   panelHost: HTMLElement | null

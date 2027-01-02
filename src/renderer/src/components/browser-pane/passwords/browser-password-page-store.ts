@@ -2,16 +2,23 @@ import { useSyncExternalStore } from 'react'
 import type {
   BrowserPasswordFieldFocusEvent,
   BrowserPasswordSavePrompt
-} from '../../../../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 
 type PageState = {
   savePrompt: BrowserPasswordSavePrompt | null
+  /** `performance.now()` when an already-open save prompt was refreshed by a vault change. */
+  savePromptRefreshedAt: number
   focusedField: BrowserPasswordFieldFocusEvent | null
   /** `performance.now()` when the focused field's list was first offered. */
   focusedFieldShownAt: number
 }
 
-const EMPTY_PAGE_STATE: PageState = { savePrompt: null, focusedField: null, focusedFieldShownAt: 0 }
+const EMPTY_PAGE_STATE: PageState = {
+  savePrompt: null,
+  savePromptRefreshedAt: 0,
+  focusedField: null,
+  focusedFieldShownAt: 0
+}
 
 const pages = new Map<string, PageState>()
 const listeners = new Set<() => void>()
@@ -36,11 +43,17 @@ function install(): void {
   }
   installed = true
   const api = window.api.browserPasswords
-  api.onSavePrompt((prompt) => update(prompt.browserPageId, { savePrompt: prompt }))
+  api.onSavePrompt((prompt) => {
+    const refreshed = pages.get(prompt.browserPageId)?.savePrompt?.promptId === prompt.promptId
+    update(prompt.browserPageId, {
+      savePrompt: prompt,
+      savePromptRefreshedAt: refreshed ? performance.now() : 0
+    })
+  })
   api.onSavePromptClosed(({ promptId }) => {
     for (const [browserPageId, state] of pages) {
       if (state.savePrompt?.promptId === promptId) {
-        update(browserPageId, { savePrompt: null })
+        update(browserPageId, { savePrompt: null, savePromptRefreshedAt: 0 })
       }
     }
   })
@@ -75,8 +88,11 @@ export function clearBrowserPasswordFocusedField(browserPageId: string): void {
   update(browserPageId, { focusedField: null })
 }
 
-export function clearBrowserPasswordSavePrompt(browserPageId: string): void {
-  update(browserPageId, { savePrompt: null })
+export function clearBrowserPasswordSavePrompt(browserPageId: string, promptId?: string): void {
+  if (promptId && pages.get(browserPageId)?.savePrompt?.promptId !== promptId) {
+    return
+  }
+  update(browserPageId, { savePrompt: null, savePromptRefreshedAt: 0 })
 }
 
 // Chrome ignores clicks on its fill popup for this long after it appears, against clickjacking.

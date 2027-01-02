@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionAttentionAssistantMessage,
@@ -77,7 +79,7 @@ function openAlertedChat(db: Database) {
       [
         'chat',
         {
-          journal: { cursor: () => ({ epoch: 'epoch', sequence }) },
+          journal: { cursor: () => ({ epoch: 'epoch', sequence }), isClosed: false },
           params: {
             location: {
               executionHostId: 'local',
@@ -90,6 +92,7 @@ function openAlertedChat(db: Database) {
       ]
     ]),
     now: () => 1,
+    reobserve: () => {},
     readStatusState: async () => readState(),
     readChildWork: () => childWork
   })
@@ -411,6 +414,61 @@ it('preserves a newer failed or interrupted turn clock after an earlier quiet tu
     expect(afterInterruption.summary.turnOutcome).toBe('interruption')
     expect(afterInterruption.summary.statusStartedAt).toBe(400)
     expect(afterInterruption.summary.attentionTurnAt).toBeUndefined()
+  } finally {
+    db.close()
+  }
+})
+
+it('previews the last answer, not the progress note of a turn that ended quietly', () => {
+  const db = new Database(':memory:')
+  try {
+    const { write, close } = openAlertedChat(db)
+
+    write('turn-2', turn('agent:2', 'turn-2'))
+    write('note-2', message('assistant', 'Tidying up'), 'turn-2')
+    write('tool-2', toolCall('call-2'), 'turn-2')
+    write('quiet-2', message('assistant', 'NO_REPLY'), 'turn-2')
+    const state = readJournalSqlStatusState(
+      new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch')),
+      1,
+      undefined,
+      true
+    )
+    expect(state.summary.lastAssistantMessage).toBe('PR merged')
+    expect(state.quietAnswer).toBe(true)
+    close()
+  } finally {
+    db.close()
+  }
+})
+
+it("alerts a failed turn with its own reason, not another row's", () => {
+  const db = new Database(':memory:')
+  try {
+    const { write, edges, alertText, close } = openAlertedChat(db)
+    const failed = (kind: 'usageLimitReached' | 'backgroundTaskNotStopped') => ({
+      kind: 'status' as const,
+      ...agentSessionFailureWords(agentSessionFailureFact(kind), { surface: 'row' })
+    })
+    const end = (id: string, userItemId: string): AgentJournalItemBody => ({
+      kind: 'turn',
+      turnId: id,
+      userItemId,
+      state: 'completed',
+      outcome: 'failure',
+      completedAt: 2
+    })
+    write('user-2', message('user', 'Water the ferns'))
+    write('limit', failed('usageLimitReached'), 'turn-2')
+    write('stop-note', failed('backgroundTaskNotStopped'))
+    write('turn-2', end('turn-2', 'user-2'))
+    alertText()
+    write('turn-3', end('turn-3', 'turn-3'))
+    alertText()
+    expect(
+      edges.map((edge) => edge.type === 'completion' && edge.completion.failure?.kind)
+    ).toEqual(['usageLimitReached', undefined])
+    close()
   } finally {
     db.close()
   }

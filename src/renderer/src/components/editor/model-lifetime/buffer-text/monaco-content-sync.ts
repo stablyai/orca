@@ -1,8 +1,9 @@
 import { diffArrays } from 'diff'
 import type { editor, Selection } from 'monaco-editor'
-import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
+import type { EditorLineEnding } from '#shared/editor/saving/editor-end-of-line'
 import { adoptDiskLineEnding } from './disk-line-ending'
-import { viewStateAfterLineEdits, type LinesHunk } from './view-state-after-line-edits'
+import { revealLinesLeftByEdits } from './reveal-lines-left-by-edits'
+import { viewStateFollower, type LinesHunk } from './view-state-after-line-edits'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import {
   adoptFileByteOrderMark,
@@ -71,29 +72,30 @@ function modelAndIncomingText(
   return [current, normalizeToModelEol(content, model, current)]
 }
 
+function attachedEditors(editorInstance: editor.ICodeEditor): readonly editor.ICodeEditor[] {
+  return editorModelRegistry.get()?.editor.getEditors() ?? [editorInstance]
+}
+
 function applyModelEdits(
   editorInstance: editor.IStandaloneCodeEditor,
   model: editor.ITextModel,
   edits: editor.IIdentifiedSingleEditOperation[],
-  mode: MonacoContentSyncMode,
-  withUndoStops: boolean
+  mode: MonacoContentSyncMode
 ): void {
+  revealLinesLeftByEdits(attachedEditors(editorInstance), model, edits)
   if (mode === 'read-only-live-tail') {
     // Machine-owned live tails need no undo; recording them retains another growing log copy.
     model.applyEdits(edits)
     return
   }
-  if (withUndoStops) {
-    editorInstance.pushUndoStop()
-  }
+  // A step of its own, also on mount: one Undo must not take the user's own last words along.
+  editorInstance.pushUndoStop()
   // Typing Enter leaves its auto-indent pending a trim that the next pushed edit would apply, so a
   // sync that leaves that line alone would no longer match the synced text. An empty non-undo
   // edit drops the pending trim without a content event, version bump or undo entry.
   model.applyEdits([])
   model.pushEditOperations([], edits, () => null)
-  if (withUndoStops) {
-    editorInstance.pushUndoStop()
-  }
+  editorInstance.pushUndoStop()
 }
 
 /**
@@ -249,8 +251,7 @@ function captureAppendSelections(
     !selection.isEmpty() &&
     selection.endLineNumber === endLineNumber &&
     selection.endColumn === endColumn
-  const editors = editorModelRegistry.get()?.editor.getEditors() ?? [editorInstance]
-  const snapshots = editors.flatMap((attachedEditor) => {
+  const snapshots = attachedEditors(editorInstance).flatMap((attachedEditor) => {
     const selections = attachedEditor.getModel() === model ? attachedEditor.getSelections() : null
     return selections?.some(endsAtAppend) ? [{ attachedEditor, selections }] : []
   })
@@ -276,8 +277,7 @@ function replaceModelContent(
   model: editor.ITextModel,
   currentContent: string,
   content: string,
-  mode: MonacoMountSyncMode,
-  withUndoStops: boolean
+  mode: MonacoMountSyncMode
 ): void {
   if (currentContent === content) {
     return
@@ -292,12 +292,20 @@ function replaceModelContent(
   const oldLines = model.getLinesContent()
   const hunks = changedLines(oldLines, adoptFileByteOrderMark(model, content).split(eol))
   const edits = hunks.flatMap((hunk) => hunkEdits(oldLines, eol, hunk))
-  applyModelEdits(editorInstance, model, edits, mode, withUndoStops)
+  applyModelEdits(editorInstance, model, edits, mode)
   if (viewState) {
-    const follow = (state: editor.ICodeEditorViewState): editor.ICodeEditorViewState =>
-      viewStateAfterLineEdits(state, hunks)
+    const follow = viewStateFollower(oldLines, hunks)
     editorInstance.restoreViewState(follow(viewState))
     updateEditorViewStatesOfModel(model.uri.toString(), follow)
+  }
+}
+
+// Why: Monaco guesses indentation only when a model is created, so a file an agent rewrote on disk
+// (e.g. its first 4-space block) kept the old guess and Tab inserted the wrong width.
+function redetectDiskIndentation(model: editor.ITextModel, diskText: boolean): void {
+  if (diskText) {
+    const { insertSpaces, tabSize } = model.getOptions()
+    model.detectIndentation(insertSpaces, tabSize)
   }
 }
 
@@ -326,10 +334,9 @@ export function syncContentOnMount(
     mode === 'undoable' && extendsModelText(modelContent, normalizedContent)
       ? captureAppendSelections(editorInstance, model)
       : undefined
-  // Avoid an undo stop on mount that would let Undo restore pre-remount text; a disk ending switch
-  // is still its own step.
-  replaceModelContent(editorInstance, model, modelContent, normalizedContent, mode, false)
+  replaceModelContent(editorInstance, model, modelContent, normalizedContent, mode)
   restoreAppendSelections?.()
+  redetectDiskIndentation(model, diskText)
   return true
 }
 
@@ -351,7 +358,8 @@ export function syncContentUpdate(
     diskText
   )
   if (currentContent.length === normalizedContent.length) {
-    replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode, true)
+    replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode)
+    redetectDiskIndentation(model, diskText)
     return
   }
   if (extendsModelText(currentContent, normalizedContent)) {
@@ -379,14 +387,15 @@ export function syncContentUpdate(
           text: appended
         }
       ],
-      mode,
-      true
+      mode
     )
     if (viewState) {
       editorInstance.restoreViewState(viewState)
     }
     restoreAppendSelections?.()
+    redetectDiskIndentation(model, diskText)
     return
   }
-  replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode, true)
+  replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode)
+  redetectDiskIndentation(model, diskText)
 }

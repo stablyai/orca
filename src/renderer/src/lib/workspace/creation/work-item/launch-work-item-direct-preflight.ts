@@ -2,8 +2,8 @@ import { invalidTerminalArgsMessage } from './launch-work-item-direct-messages'
 import {
   planAgentCliArgsSuffix,
   resolveStartupShell
-} from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { readAgentLaunchPreferencesForWorkspace } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { useAppStore } from '@/store/index'
 import {
@@ -11,9 +11,9 @@ import {
   loadProjectLaunchContext
 } from '../../../agent-session/launch/inventory/agent-detection-target-inventory'
 import { resolveRepoExecutionHostLaunch } from '../../../agent-session/launch/new-tab/launch-agent-execution-context'
-import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { resolveDefaultAgentForWorkspace } from '../../../agent-session/launch/shortcuts/agent-tab-shortcuts'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   awaitStructuredRouteHostAnswer,
   planAgentSessionLaunch
@@ -21,19 +21,16 @@ import {
 import type { AgentSessionLaunchRequest } from '../../../agent-session/launch/routing/agent-session-launch-plan'
 import { resolveGitHubPrStartPointForRepo } from '@/lib/source-control/review/github-pr-start-point'
 import { resolveGitLabMrStartPointForRepo } from '@/lib/source-control/review/gitlab-mr-start-point'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { AppState } from '@/store/types'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { ProjectLaunchContext } from '../../../../../../shared/rpc-contract/preflight/preflight-params'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { ProjectLaunchContext } from '#shared/rpc-contract/preflight/preflight-params'
 
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type {
-  GitHubPrStartPoint,
-  GitLabMrStartPoint
-} from '../../../../../../shared/worktree/types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitHubPrStartPoint, GitLabMrStartPoint } from '#shared/worktree/types'
 import type {
   DirectWorkItemLaunchInputs,
   LaunchWorkItemDirectArgs
@@ -84,7 +81,7 @@ export async function resolveDirectMrStartPoint(
   })
 }
 
-export type DirectLaunchOwnerRow = {
+type DirectLaunchOwnerRow = {
   repo: Repo
   executionHostId: ExecutionHostId
   target: RuntimeClientTarget
@@ -93,10 +90,15 @@ export type DirectLaunchOwnerRow = {
 /** Share one repo owner across setup, PR start, trust and creation; null/ambiguous owner goes to the modal rather than focus-based guessing. */
 export function resolveDirectLaunchOwnerRow(
   repos: readonly Repo[],
-  repoId: string
+  repoId: string,
+  ownerHostId?: ExecutionHostId
 ): DirectLaunchOwnerRow | null {
-  const rows = repos.filter((r) => r.id === repoId)
-  if (rows.length !== 1) {
+  const twins = repos.filter((r) => r.id === repoId)
+  const rows = ownerHostId ? twins.filter((r) => getRepoExecutionHostId(r) === ownerHostId) : twins
+  const usesAppIpc = (r: Repo): boolean =>
+    ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(r))?.kind === 'local'
+  // App IPC takes a bare repo id: a local/SSH twin pair would create on whichever row is first.
+  if (rows.length !== 1 || (usesAppIpc(rows[0]) && twins.filter(usesAppIpc).length > 1)) {
     return null
   }
   const executionHostId = getRepoExecutionHostId(rows[0])
@@ -224,9 +226,12 @@ export function directWorkItemAgentArgsError(
 
 export function prepareDirectLaunchContext(
   store: AppState,
-  args: Pick<LaunchWorkItemDirectArgs, 'repoId' | 'launchPlatform' | 'openModalFallback'>
+  args: Pick<
+    LaunchWorkItemDirectArgs,
+    'repoId' | 'launchPlatform' | 'openModalFallback' | 'ownerHostId'
+  >
 ) {
-  const owner = resolveDirectLaunchOwnerRow(store.repos, args.repoId)
+  const owner = resolveDirectLaunchOwnerRow(store.repos, args.repoId, args.ownerHostId)
   if (!owner) {
     args.openModalFallback()
     return null

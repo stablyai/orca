@@ -1,5 +1,5 @@
 // The relay's RelayDatabase interface over a Durable Object's own SQLite, so the cells' credential
-// store runs unchanged (SQLite dialect) inside HostRelay. Phase 2: no Postgres on the hot path.
+// store runs unchanged (SQLite dialect) inside HostRelay. No Postgres on the hot path.
 // - query: `sql.exec`; writes answer [{ changes }] from SQLite's changes(), like node:sqlite.
 // - transaction: the object's storage transaction (BEGIN/SAVEPOINT are refused in objects); it
 //   rolls back every write when the operation throws. Nested calls join the open transaction.

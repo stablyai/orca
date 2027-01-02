@@ -189,19 +189,35 @@ export class PhoneTerminalDepartures {
   }
 
   disconnect(clientId: string): void {
-    const { records, phones, phoneFits, layouts, drivers, remoteDesktops, displayModes } =
-      this.parts
-    // The fallback loop below restores these in place of their cancelled timers.
-    const cancelledRestorePtyIds = new Set<string>()
+    const cancelledRestorePtyIds = this.cancelRestoreTimers(clientId)
+    this.endSoftLeaves(clientId)
+    const { stillViewedPtyIds, vacated } = this.removeSubscriber(clientId)
+    for (const { ptyId, baseline } of vacated) {
+      this.settleVacated(ptyId, baseline)
+    }
+    for (const ptyId of stillViewedPtyIds) {
+      this.handOverDriver(ptyId, clientId)
+    }
+    this.restoreUnviewedFits(clientId, cancelledRestorePtyIds)
+  }
+
+  /** The terminals returned still need the restore their timer would have done. */
+  private cancelRestoreTimers(clientId: string): Set<string> {
+    const { phones } = this.parts
+    const cancelledPtyIds = new Set<string>()
     for (const [ptyId, entry] of phones.restoreTimers) {
       if (entry.clientId === clientId) {
         clearTimeout(entry.timer)
         phones.restoreTimers.delete(ptyId)
-        cancelledRestorePtyIds.add(ptyId)
+        cancelledPtyIds.add(ptyId)
       }
     }
+    return cancelledPtyIds
+  }
 
-    // A real disconnect ends soft-leave grace immediately; current layout kind, not the old mode flag, decides restoration.
+  // A real disconnect ends soft-leave grace immediately; current layout kind, not the old mode flag, decides restoration.
+  private endSoftLeaves(clientId: string): void {
+    const { phones, drivers } = this.parts
     for (const [ptyId, soft] of phones.softLeavers) {
       if (soft.clientId !== clientId) {
         continue
@@ -220,10 +236,16 @@ export class PhoneTerminalDepartures {
       // The soft-leaver's snapshot baseline is a hint; missing values fall through.
       this.settleVacated(ptyId, soft.record)
     }
+  }
 
-    // Restore only after the last mobile subscriber leaves; surviving peers keep the floor.
-    const ptysWithSurvivingPeers: string[] = []
-    const ptysToRestore: { ptyId: string; baseline: RestoreBaseline }[] = []
+  /** Splits the terminals it viewed: another phone still views them, or none does (`vacated`). */
+  private removeSubscriber(clientId: string): {
+    stillViewedPtyIds: string[]
+    vacated: { ptyId: string; baseline: RestoreBaseline }[]
+  } {
+    const { phones } = this.parts
+    const stillViewedPtyIds: string[] = []
+    const vacated: { ptyId: string; baseline: RestoreBaseline }[] = []
     for (const [ptyId, inner] of phones.subscribers) {
       const subscriber = inner.get(clientId)
       if (!subscriber) {
@@ -241,48 +263,48 @@ export class PhoneTerminalDepartures {
         if (survivor) {
           survivor.reportFocusLost ??= subscriber.reportFocusLost
         }
-        ptysWithSurvivingPeers.push(ptyId)
+        stillViewedPtyIds.push(ptyId)
       } else {
         phones.subscribers.delete(ptyId)
-        ptysToRestore.push({ ptyId, baseline })
+        vacated.push({ ptyId, baseline })
         subscriber.reportFocusLost?.()
       }
     }
-    for (const { ptyId, baseline } of ptysToRestore) {
-      this.settleVacated(ptyId, baseline)
+    return { stillViewedPtyIds, vacated }
+  }
+
+  /** If the driver left, its most recently active peer drives, at that phone's size. */
+  private handOverDriver(ptyId: string, leavingClientId: string): void {
+    const { phones, layouts, drivers, displayModes } = this.parts
+    const driver = drivers.get(ptyId)
+    if (driver.kind !== 'mobile' || driver.clientId !== leavingClientId) {
+      return
     }
-
-    // If the driver left, elect the most recent surviving actor.
-    for (const ptyId of ptysWithSurvivingPeers) {
-      const driver = drivers.get(ptyId)
-      if (driver.kind !== 'mobile' || driver.clientId !== clientId) {
-        continue
-      }
-      const inner = phones.subscribers.get(ptyId)
-      const next = inner ? pickMostRecentActor(inner) : null
-      if (!next) {
-        continue
-      }
-      drivers.set(ptyId, { kind: 'mobile', clientId: next.clientId })
-
-      const mode = displayModes.get(ptyId)
-      if (mode === 'desktop') {
-        continue
-      }
-      const nextSub = inner!.get(next.clientId)
-      const nextViewport = nextSub?.viewport
-      if (!nextViewport) {
-        continue
-      }
-      void layouts.enqueue(ptyId, {
-        kind: 'phone',
-        cols: nextViewport.cols,
-        rows: nextViewport.rows,
-        ownerClientId: next.clientId
-      })
+    const inner = phones.subscribers.get(ptyId)
+    const next = inner ? pickMostRecentActor(inner) : null
+    if (!next) {
+      return
     }
+    drivers.set(ptyId, { kind: 'mobile', clientId: next.clientId })
 
-    // Older resizeForClient callers have no subscriber record; their override names the owner and records.rendererSizes holds pre-fit dimensions.
+    if (displayModes.get(ptyId) === 'desktop') {
+      return
+    }
+    const nextViewport = inner!.get(next.clientId)?.viewport
+    if (!nextViewport) {
+      return
+    }
+    void layouts.enqueue(ptyId, {
+      kind: 'phone',
+      cols: nextViewport.cols,
+      rows: nextViewport.rows,
+      ownerClientId: next.clientId
+    })
+  }
+
+  // Older resizeForClient callers have no subscriber record; their override names the owner and records.rendererSizes holds pre-fit dimensions.
+  private restoreUnviewedFits(clientId: string, cancelledRestorePtyIds: Set<string>): void {
+    const { records, phones, phoneFits, layouts, remoteDesktops } = this.parts
     for (const [ptyId, override] of records.fitOverrides) {
       if (override.clientId !== clientId && !cancelledRestorePtyIds.has(ptyId)) {
         continue
@@ -290,8 +312,7 @@ export class PhoneTerminalDepartures {
       if (phones.subscribers.has(ptyId)) {
         continue
       }
-      const cur = records.layouts.get(ptyId)
-      if (cur?.kind !== 'phone') {
+      if (records.layouts.get(ptyId)?.kind !== 'phone') {
         continue
       }
       // Legacy clients honor the same indefinite-hold preference.

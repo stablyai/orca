@@ -11,13 +11,13 @@ import {
 } from '../ipc/pty/delivery/pty-window-holder'
 
 /** Matches AppWindowEntry's window identity and delivery surface without requiring Electron types in tests. */
-export type WorkspaceOwnerWindowEntry = {
+type WorkspaceOwnerWindowEntry = {
   readonly windowKey: string
   readonly window: PtyRendererDelivery
 }
 
 // The adapter maps worktreeId to a WorkspaceIdentity and returns the window owning it, or null when closed.
-export type WorkspaceOwnerWindowResolver = (
+type WorkspaceOwnerWindowResolver = (
   worktreeId: string,
   ptyId?: string | null
 ) => WorkspaceOwnerWindowEntry | null

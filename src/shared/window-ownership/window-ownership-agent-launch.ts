@@ -3,6 +3,7 @@ import type { AgentLaunchInputViews } from '../agent-launch/choices/agent-launch
 import type { AgentStartupPlan } from '../agent-launch/startup/tui-agent-startup'
 import type { AgentJournalSkillRef } from '../agent-session/journal/agent-session-journal-types'
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { GitHistoryItem } from '../git/history/git-history-types'
 import type { LaunchSource } from '../telemetry/schemas/telemetry-property-schemas'
 import type { EventProps } from '../telemetry/telemetry-event-classification'
 import type {
@@ -54,7 +55,7 @@ export type OwnershipSessionForkLaunchPayload = {
   readonly launchPlatform?: NodeJS.Platform
 }
 
-export type OwnershipWorktreeCreationComposerDraftImage = {
+type OwnershipWorktreeCreationComposerDraftImage = {
   readonly id: string
   readonly path: string
   readonly connectionId?: string
@@ -78,7 +79,7 @@ export type OwnershipWorktreeCreationLaunchPayload = {
   readonly kind: 'worktree-creation'
   readonly creationId: string
   readonly repoId: string
-  readonly agent: TuiAgent | null
+  readonly agent: string | null
   readonly agentLaunchRoute?: OwnershipAgentLaunchRoute
   readonly requestedSurface?: 'chat' | 'terminal'
   readonly structuredLaunch: boolean
@@ -117,6 +118,7 @@ export type OwnershipWorktreeCreationPreparePayload = {
 
 export type ForegroundAgentAction =
   | { action: 'fix-checks'; repoId: string; basePrompt: string }
+  | { action: 'explain-commit'; item: GitHistoryItem }
   | { action: 'resume'; agent: CliConversationRowAgent; sessionId: string }
   | { action: 'view-run'; sessionId: string; environmentId: string | null }
 
@@ -194,6 +196,8 @@ function isOwnershipAgentLaunchRequest(raw: unknown): raw is OwnershipAgentLaunc
     switch (payload.action) {
       case 'fix-checks':
         return isNonEmptyString(payload.repoId) && isNonEmptyString(payload.basePrompt)
+      case 'explain-commit':
+        return isPlainRecord(payload.item) && isNonEmptyString(payload.item.id)
       case 'resume':
         return adoptsCliConversations(payload.agent) && isNonEmptyString(payload.sessionId)
       case 'view-run':

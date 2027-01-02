@@ -1,7 +1,7 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import type { BrowserExtensionInstallPromptRequest } from '../../../../../shared/browser/extensions/browser-extension-webstore'
-import { appStoreActions } from '@/store/actions'
+import type { BrowserExtensionInstallPromptRequest } from '#shared/browser/extensions/browser-extension-webstore'
+import { useBrowserPromptQueue, type BrowserPromptSource } from './use-browser-prompt-queue'
 
 const BrowserExtensionInstallDialogSurface = lazy(() =>
   import('./browser-extension-install-dialog-surface').then((module) => ({
@@ -9,69 +9,34 @@ const BrowserExtensionInstallDialogSurface = lazy(() =>
   }))
 )
 
-/** Orca's confirmation for store installs and store-page removals; main waits on the answer. */
-export function BrowserExtensionInstallDialog(): React.JSX.Element | null {
-  const [requests, setRequests] = useState<BrowserExtensionInstallPromptRequest[]>([])
-  const [respondingRequestId, setRespondingRequestId] = useState<string | null>(null)
-  const [hasOpened, setHasOpened] = useState(false)
-  const requestsRef = useRef(requests)
-  const setContextualToursBlockingSurfaceVisible =
-    appStoreActions.setContextualToursBlockingSurfaceVisible
-  const activeRequest = requests[0] ?? null
-
-  useEffect(() => {
-    requestsRef.current = requests
-  }, [requests])
-
-  const removeRequest = useCallback((requestId: string) => {
-    setRequests((current) => current.filter((request) => request.requestId !== requestId))
-    setRespondingRequestId((current) => (current === requestId ? null : current))
-  }, [])
-
-  useEffect(() => {
+const EXTENSION_INSTALL_PROMPTS: BrowserPromptSource<
+  BrowserExtensionInstallPromptRequest,
+  boolean
+> = {
+  listen: (onRequest, onClosed) => {
     const stopRequests = window.api.browser.onExtensionInstallPrompt((request) => {
-      setHasOpened(true)
-      setRequests((current) => [...current, request])
+      // The data import asks about these itself.
+      if (!request.importReview) {
+        onRequest(request)
+      }
     })
-    const stopClosures = window.api.browser.onExtensionInstallPromptClosed(({ requestId }) => {
-      removeRequest(requestId)
-    })
+    const stopClosures = window.api.browser.onExtensionInstallPromptClosed(({ requestId }) =>
+      onClosed(requestId)
+    )
     return () => {
       stopRequests()
       stopClosures()
-      for (const request of requestsRef.current) {
-        void window.api.browser
-          .respondExtensionInstallPrompt({ requestId: request.requestId, accepted: false })
-          .catch(() => {})
-      }
     }
-  }, [removeRequest])
+  },
+  send: ({ requestId }, accepted) =>
+    window.api.browser.respondExtensionInstallPrompt({ requestId, accepted }),
+  refusal: false
+}
 
-  useEffect(() => {
-    setContextualToursBlockingSurfaceVisible(activeRequest !== null)
-    return () => setContextualToursBlockingSurfaceVisible(false)
-  }, [activeRequest, setContextualToursBlockingSurfaceVisible])
-
-  const respond = useCallback(
-    (accepted: boolean) => {
-      const request = requestsRef.current[0]
-      if (!request || respondingRequestId === request.requestId) {
-        return
-      }
-      setRespondingRequestId(request.requestId)
-      void window.api.browser
-        .respondExtensionInstallPrompt({ requestId: request.requestId, accepted })
-        .then((handled) => {
-          if (handled) {
-            removeRequest(request.requestId)
-          } else {
-            setRespondingRequestId(null)
-          }
-        })
-        .catch(() => setRespondingRequestId(null))
-    },
-    [removeRequest, respondingRequestId]
-  )
+/** Orca's confirmation for store installs and store-page removals; main waits on the answer. */
+export function BrowserExtensionInstallDialog(): React.JSX.Element | null {
+  const { activeRequest, hasOpened, respondingRequestId, failed, respond } =
+    useBrowserPromptQueue(EXTENSION_INSTALL_PROMPTS)
 
   if (!activeRequest && !hasOpened) {
     return null
@@ -82,6 +47,7 @@ export function BrowserExtensionInstallDialog(): React.JSX.Element | null {
       <BrowserExtensionInstallDialogSurface
         activeRequest={activeRequest}
         respondingRequestId={respondingRequestId}
+        failed={failed}
         respond={respond}
       />
     </Suspense>

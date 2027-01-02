@@ -21,7 +21,7 @@ import {
   resolveAvailableBunAotBinary,
   resolveBunAotTarget
 } from './bun-aot-runtime-download'
-import { clearUnprovenScannerStart } from './bun-aot-scanner-slow-start'
+import { clearUnprovenStart } from './bun-aot-slow-start'
 import { clearStagedBunAotHelperFailures } from './bun-aot-staged-rollout'
 
 export {
@@ -158,7 +158,12 @@ export class BunAotRuntimeManager {
     if (!this.current.supported || this.isDownloadInFlight()) {
       return this.current
     }
+    const before = this.current
     const available = await this.resolveBinary()
+    // A download can publish progress while the filesystem check is pending.
+    if (this.current.state !== before.state) {
+      return this.current
+    }
     if (!available && !canDownloadBunAotRuntime()) {
       this.current = this.nextStatus({ ...NOT_INSTALLED_RESET, ...UNSUPPORTED })
       return this.current
@@ -188,7 +193,7 @@ export class BunAotRuntimeManager {
   async clearFailureCircuitBreaker(): Promise<void> {
     await Promise.all([
       clearBunAotDisabledAfterFailureMarker(this.userDataPath, this.appVersion),
-      clearUnprovenScannerStart(this.userDataPath, this.appVersion),
+      clearUnprovenStart(this.userDataPath, this.appVersion, 'scanner'),
       clearStagedBunAotHelperFailures(this.userDataPath, this.appVersion)
     ])
     this.options?.onCircuitBreakerCleared?.()

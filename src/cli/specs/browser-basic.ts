@@ -1,9 +1,9 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import { TOOL_OUTPUT_MAX_CHARS } from '#shared/tool-output-limits'
 import { withBrowserPageTarget } from './browser-page-target'
 import { BROWSER_IDENTITY_SPECS } from './browser-identity'
-import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/browser/automation/browser-wait-timeout'
+import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '#shared/browser/automation/browser-wait-timeout'
 
 export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget([
   ...BROWSER_IDENTITY_SPECS,
@@ -196,7 +196,10 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     retiredPaths: [['pdf']],
     summary: 'Save the active browser tab as a PDF and print its path',
     usage: 'orca browser pdf [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
+    notes: [
+      "In Orca's desktop browser, cross-site embedded frames are left out of the PDF so printing can finish; when any visible ones are omitted, text output prints a warning and --json adds result.omittedFrames. Use `orca browser full-screenshot` or open the frame directly to capture them."
+    ]
   },
   {
     path: ['browser', 'full-screenshot'],
@@ -295,7 +298,7 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     retiredPaths: [['tab', 'close']],
     destructive: true,
     summary: 'Close a browser tab',
-    usage: 'orca browser tab close [--index <n>] [--worktree <selector>] [--json]',
+    usage: 'orca browser tab close [--index <n> | --page <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'index', 'worktree']
   },
   {

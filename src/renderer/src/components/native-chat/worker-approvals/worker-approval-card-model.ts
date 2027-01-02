@@ -1,14 +1,15 @@
-import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import { isCommandApproval } from '#shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import type { ChatApproval } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import {
   workerApprovalOfferedDecisions,
   type WorkerApprovalAnswerDecision,
   type WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+} from '#shared/orchestration/approvals/worker-approval-payload'
 import type { Translate } from '@/i18n/use-translate'
 import {
   workerApprovalRecord,
   type WorkerApprovalRecordSentence
-} from '../../../../../shared/orchestration/approvals/worker-approval-record'
+} from '#shared/orchestration/approvals/worker-approval-record'
 import {
   approvalRecordDetail,
   type NativeChatApprovalRecordLine
@@ -16,9 +17,10 @@ import {
 
 /** The card a worker's open approval shows: its own words, and only the answers Orca can give. */
 export function workerApprovalCard(approval: WorkerApprovalPayload, t: Translate): ChatApproval {
-  const { title, detail, reason } = approval.summary
+  const { title, tool, detail, reason } = approval.summary
   return {
     title,
+    isCommand: isCommandApproval({ title, toolName: tool, isCommand: approval.summary.isCommand }),
     ...(reason ? { decisionReason: reason } : {}),
     ...(detail ? { detail } : {}),
     options: workerApprovalOfferedDecisions(approval).map((decision) => ({

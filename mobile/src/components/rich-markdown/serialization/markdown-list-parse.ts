@@ -1,4 +1,4 @@
-import { HTML_BLOCK_TAG } from '../../../../../src/shared/markdown/markdown-code-span-scanner'
+import { HTML_BLOCK_TAG } from '#shared/markdown/markdown-code-span-scanner'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { isTableSeparator } from './markdown-table-rows'
 
@@ -28,7 +28,7 @@ export type ParsedListItem = {
 }
 
 /** An item's blocks after one of its nested lists, kept in order among its children. */
-export type BlocksAfterList = { blocksAfterList: ListBlockLine[] }
+type BlocksAfterList = { blocksAfterList: ListBlockLine[] }
 
 export type ListChild = ParsedListItem | BlocksAfterList
 
@@ -37,7 +37,7 @@ export function isBlocksAfterList(child: ListChild): child is BlocksAfterList {
 }
 
 /** A tab indents as far as four spaces, so mixed indentation still nests the way it looks. */
-export function indentationWidth(value: string): number {
+function indentationWidth(value: string): number {
   return value.replace(/\t/g, '    ').length
 }
 
@@ -293,50 +293,52 @@ function readItemBlocks(
   let end = index
   while (index < lines.length) {
     const line = lines[index] ?? ''
-    if (!line.trim()) {
-      body.push(fence ? removeIndentation(line, width) : '')
-      paragraphOpen = false
-      table = false
+    const isBlank = !line.trim()
+    const indent = leadingIndentWidth(line)
+    if (fence) {
+      if (!isBlank && indent < width) {
+        break
+      }
+      const code = removeIndentation(line, width)
+      body.push(code)
       index += 1
-      if (fence) {
-        end = index
+      end = index
+      if (closesFence(code, fence.fence)) {
+        fence = null
       }
       continue
     }
+    if (isBlank) {
+      body.push('')
+      paragraphOpen = false
+      table = false
+      index += 1
+      continue
+    }
     // A lazy line can continue only an open paragraph.
-    const indent = leadingIndentWidth(line)
     const lazy = indent < width
     if (lazy && (!paragraphOpen || interruptsParagraph(line, lines[index + 1] ?? ''))) {
       break
     }
-    const content = lazy ? line.trimStart() : removeIndentation(line, width)
-    if (!fence && parseListLine(line)) {
+    if (parseListLine(line)) {
       break
     }
+    const content = lazy ? line.trimStart() : removeIndentation(line, width)
+    body.push(lazy && SETEXT_UNDERLINE.test(content) ? { literal: content } : content)
     const next = removeIndentation(lines[index + 1] ?? '', width)
-    const startsBlock = !fence && !lazy && startsItemBlock(content, next, true)
-    if (!fence && !table && !isBlockStart(content) && isTableSeparator(content, next)) {
+    if (!table && !isBlockStart(content) && isTableSeparator(content, next)) {
       table = true
       delimiterAt = index + 1
     } else {
       table = table && (index === delimiterAt || !endsTableBody(content))
     }
+    const startsBlock = !lazy && startsItemBlock(content, next, true)
+    const htmlBlock = opensHtmlBlock(content)
+    const followsBlank = !(lines[index - 1] ?? '').trim()
+    fence = openingFence(content)
     // After a nested list, an HTML line has no text above it to join.
-    const htmlBlock = !fence && opensHtmlBlock(content)
-    hasBlocks ||= !first && htmlBlock
-    hasBlocks ||= startsBlock || (!fence && !(lines[index - 1] ?? '').trim())
-    body.push(lazy && SETEXT_UNDERLINE.test(content) ? { literal: content } : content)
-    const inFence = fence !== null
-    if (fence) {
-      if (closesFence(content, fence.fence)) {
-        fence = null
-      }
-    } else {
-      fence = openingFence(content)
-      hasBlocks ||= fence !== null
-    }
+    hasBlocks ||= startsBlock || followsBlank || fence !== null || (!first && htmlBlock)
     paragraphOpen =
-      !inFence &&
       !fence &&
       !table &&
       !htmlBlock &&

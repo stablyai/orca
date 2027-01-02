@@ -2,12 +2,12 @@ import type { OptionalStorePartsPick } from '../../persistence/loading-store/sto
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '#shared/worktree/id'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { Store } from '../../persistence/loading-store/store'
@@ -56,11 +56,79 @@ type AuthoritativeLocalMetadataPruneArgs = {
   signal?: AbortSignal
 }
 
-export type AuthoritativeLocalMetadataPruneResult = Readonly<{
+type AuthoritativeLocalMetadataPruneResult = Readonly<{
   removedWorktreeIds: readonly string[]
   preservedMetadataCandidateIds: ReadonlySet<string>
   scanGenerationCurrent: boolean
 }>
+
+/** One native git repo on this computer, as the scan saw it, with every worktree accounted for. */
+function isPrunableRepo({
+  repo,
+  scan,
+  repoOwners,
+  gitWorktrees,
+  platform
+}: Pick<AuthoritativeLocalMetadataPruneArgs, 'repo' | 'scan' | 'gitWorktrees'> & {
+  repoOwners: readonly Repo[]
+  platform: NodeJS.Platform
+}): boolean {
+  return (
+    gitWorktrees.length > 0 &&
+    !gitWorktrees.some((worktree) => worktree.uncheckedInWslDistro) &&
+    repoOwners.length === 1 &&
+    repo.id === scan.repo.id &&
+    repo.path === scan.repo.path &&
+    !repo.connectionId &&
+    !isFolderRepo(repo) &&
+    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+    !(
+      platform === 'win32' &&
+      (isWslBackedPath(repo.path) || gitWorktrees.some(({ path }) => isWslBackedPath(path)))
+    )
+  )
+}
+
+/** Whether Git still lists a path, in any spelling; the spellings are only worked out when needed. */
+function livePathMatcher(
+  repo: Repo,
+  gitWorktrees: readonly GitWorktreeInfo[],
+  platform: NodeJS.Platform
+): (pathValue: string) => boolean {
+  // Retain the configured main path even if Git canonicalized its symlink.
+  const livePaths = new Set([repo.path, ...gitWorktrees.map(({ path }) => path)])
+  const keyOf = (pathValue: string) => worktreeRetentionPathComparisonKey(pathValue, platform)
+  let livePathKeys: Set<string> | undefined
+  return (pathValue) => {
+    if (livePaths.has(pathValue)) {
+      return true
+    }
+    livePathKeys ??= new Set([...livePaths].map(keyOf))
+    return livePathKeys.has(keyOf(pathValue))
+  }
+}
+
+/** The folder of a worktree of this repo that Git no longer lists; null when a probe proves nothing. */
+function probeablePath(
+  worktreeId: string,
+  repoId: string,
+  platform: NodeJS.Platform,
+  isLivePath: (pathValue: string) => boolean
+): string | null {
+  const parsed = splitWorktreeId(worktreeId)
+  if (!parsed || parsed.repoId !== repoId) {
+    return null
+  }
+  const { worktreePath } = parsed
+  const nativeAbsolute =
+    platform === 'win32' ? isWindowsAbsolutePathLike(worktreePath) : worktreePath.startsWith('/')
+  const provesNothing =
+    !nativeAbsolute ||
+    isWslBackedPath(worktreePath) ||
+    worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR) ||
+    isLivePath(worktreePath)
+  return provesNothing ? null : worktreePath
+}
 
 export async function pruneMetadataMissingFromAuthoritativeLocalScan({
   store,
@@ -77,19 +145,10 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
     removedWorktreeIds: readonly string[],
     scanGenerationCurrent: boolean
   ): AuthoritativeLocalMetadataPruneResult => {
-    const preservedMetadataCandidateIds = new Set<string>()
-    if (removedWorktreeIds.length === 0) {
-      for (const { worktreeId } of scan.metadata) {
-        preservedMetadataCandidateIds.add(worktreeId)
-      }
-    } else {
-      const removedIds = new Set(removedWorktreeIds)
-      for (const { worktreeId } of scan.metadata) {
-        if (!removedIds.has(worktreeId)) {
-          preservedMetadataCandidateIds.add(worktreeId)
-        }
-      }
-    }
+    const removedIds = new Set(removedWorktreeIds)
+    const preservedMetadataCandidateIds = new Set(
+      scan.metadata.map(({ worktreeId }) => worktreeId).filter((id) => !removedIds.has(id))
+    )
     return {
       removedWorktreeIds,
       preservedMetadataCandidateIds,
@@ -103,16 +162,7 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
     isWslMoveRepoBlocked(repo) ||
     !generationCurrent() ||
     !isCallerCurrent() ||
-    gitWorktrees.length === 0 ||
-    gitWorktrees.some((worktree) => worktree.uncheckedInWslDistro) ||
-    repoOwners.length !== 1 ||
-    repo.id !== scan.repo.id ||
-    repo.path !== scan.repo.path ||
-    repo.connectionId ||
-    isFolderRepo(repo) ||
-    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
-    (platform === 'win32' &&
-      (isWslBackedPath(repo.path) || gitWorktrees.some(({ path }) => isWslBackedPath(path))))
+    !isPrunableRepo({ repo, scan, repoOwners, gitWorktrees, platform })
   ) {
     return result([], generationCurrent())
   }
@@ -127,69 +177,22 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
     return result([], generationCurrent())
   }
 
-  const liveRawPaths = new Set<string>([repo.path])
-  for (const worktree of gitWorktrees) {
-    liveRawPaths.add(worktree.path)
-  }
-  let livePathKeys: Set<string> | undefined
-  const isLivePath = (pathValue: string): boolean => {
-    if (liveRawPaths.has(pathValue)) {
-      return true
-    }
-    if (!livePathKeys) {
-      livePathKeys = new Set<string>([
-        // Retain the configured main path even if Git canonicalized its symlink.
-        worktreeRetentionPathComparisonKey(repo.path, platform)
-      ])
-      for (const worktree of gitWorktrees) {
-        livePathKeys.add(worktreeRetentionPathComparisonKey(worktree.path, platform))
-      }
-    }
-    return livePathKeys.has(worktreeRetentionPathComparisonKey(pathValue, platform))
-  }
-  const isProbeable = (worktreeId: string): string | null => {
-    const parsed = splitWorktreeId(worktreeId)
-    const nativeAbsolute = parsed
-      ? platform === 'win32'
-        ? isWindowsAbsolutePathLike(parsed.worktreePath)
-        : parsed.worktreePath.startsWith('/')
-      : false
-    if (
-      parsed?.repoId !== repo.id ||
-      !nativeAbsolute ||
-      isWslBackedPath(parsed.worktreePath) ||
-      worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR) ||
-      isLivePath(parsed.worktreePath)
-    ) {
-      return null
-    }
-    return parsed.worktreePath
-  }
-  const probeCandidates: { metadata: (typeof removableCandidates)[number]; pathValue: string }[] =
-    []
-  for (const metadata of removableCandidates) {
-    const pathValue = isProbeable(metadata.worktreeId)
-    if (pathValue) {
-      probeCandidates.push({ metadata, pathValue })
-    }
-  }
-  const sessionCandidates: { worktreeId: string; pathValue: string }[] = []
-  for (const worktreeId of rawSessionCandidates) {
-    const pathValue = isProbeable(worktreeId)
-    if (pathValue) {
-      sessionCandidates.push({ worktreeId, pathValue })
-    }
-  }
+  const isLivePath = livePathMatcher(repo, gitWorktrees, platform)
+  const probeable = (worktreeId: string) => probeablePath(worktreeId, repo.id, platform, isLivePath)
+  const probeCandidates = removableCandidates.flatMap((metadata) => {
+    const pathValue = probeable(metadata.worktreeId)
+    return pathValue ? [{ metadata, pathValue }] : []
+  })
+  const sessionCandidates = rawSessionCandidates.flatMap((worktreeId) => {
+    const pathValue = probeable(worktreeId)
+    return pathValue ? [{ worktreeId, pathValue }] : []
+  })
   if (probeCandidates.length === 0 && sessionCandidates.length === 0) {
     return result([], generationCurrent())
   }
-  const probePaths = new Set<string>()
-  for (const { pathValue } of probeCandidates) {
-    probePaths.add(pathValue)
-  }
-  for (const { pathValue } of sessionCandidates) {
-    probePaths.add(pathValue)
-  }
+  const probePaths = new Set(
+    [...probeCandidates, ...sessionCandidates].map(({ pathValue }) => pathValue)
+  )
   const presenceByPath = await pathsExistOrAreUnverifiable([...probePaths], { signal })
   if (!generationCurrent() || !isCallerCurrent()) {
     return result([], generationCurrent())

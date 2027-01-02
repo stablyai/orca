@@ -4,10 +4,7 @@ import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-
 import { refusedRepoKey, refusedRepos } from './workspace-cleanup-refused-repo-rows'
 import { scanWorkspaceCleanup } from './scan/workspace-cleanup-scan'
 import type { WorkspaceCleanupCatalogCheck } from './scan/workspace-cleanup-progress-emitter'
-import {
-  WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT,
-  type WorkspaceCleanupCandidate
-} from '#shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
@@ -32,34 +29,34 @@ export async function scanCleanupTargets(
 }> {
   const candidates = new Map<string, WorkspaceCleanupCandidate>()
   const refused: ReturnType<typeof refusedRepos> = new Map()
-  const verified = catalogCheck === 'verify' ? new Set<string>() : undefined
-  for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
-    const batch = worktreeIds.slice(start, start + WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
-    // Re-stat activity: a time rule must not fire on a stale persisted stamp.
-    const result = await scanWorkspaceCleanup(
-      store,
-      { worktreeIds: batch, refreshActivity: true },
-      // Without the orchestration store the scan can't prove a worker was released.
-      {
-        signal,
-        getOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
-        findAutomationRun: (runId) => {
-          const runRead = readAutomationIndex().readRun(runId)
-          return runRead.status === 'ok' ? runRead.run : undefined
-        },
-        gitEvidenceReuse,
-        catalogCheck: (repoId) => (verified?.has(repoId) ? 'reuse' : catalogCheck)
-      }
-    )
-    for (const [repo, distro] of refusedRepos(result)) {
-      refused.set(repo, distro)
+  if (worktreeIds.length === 0) {
+    return { candidates, refused }
+  }
+  // Re-stat activity: a time rule must not fire on a stale persisted stamp.
+  // One pass shares repo listings, remote-ref snapshots, ref OIDs, activity stats, and worker lookups.
+  const result = await scanWorkspaceCleanup(
+    store,
+    { worktreeIds, refreshActivity: true },
+    // Without the orchestration store the scan can't prove a worker was released.
+    {
+      signal,
+      getOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
+      findAutomationRun: (runId) => {
+        const runRead = readAutomationIndex().readRun(runId)
+        return runRead.status === 'ok' ? runRead.run : undefined
+      },
+      gitEvidenceReuse,
+      catalogCheck: () => catalogCheck,
+      allowUnboundedTargets: true
     }
-    for (const candidate of result.candidates) {
-      // A same-id repo row on another host scans too; only this host's checkout is evidence here.
-      if (normalizeExecutionHostId(candidate.executionHostId) === LOCAL_EXECUTION_HOST_ID) {
-        verified?.add(candidate.repoId)
-        candidates.set(candidate.worktreeId, candidate)
-      }
+  )
+  for (const [repo, distro] of refusedRepos(result)) {
+    refused.set(repo, distro)
+  }
+  for (const candidate of result.candidates) {
+    // A same-id repo row on another host scans too; only this host's checkout is evidence here.
+    if (normalizeExecutionHostId(candidate.executionHostId) === LOCAL_EXECUTION_HOST_ID) {
+      candidates.set(candidate.worktreeId, candidate)
     }
   }
   return { candidates, refused }

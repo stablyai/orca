@@ -1,16 +1,16 @@
-import type { StructuredAgentSessionOptionWriteOptions } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
-import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
+import type { StructuredAgentSessionOptionWriteOptions } from '#shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
+import { setBoundedScopeCacheEntry } from '#shared/native-chat/input/composer/native-chat-scope-cache'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
-} from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import {
   displayedEffortLevel,
   effortLevelUnderUltracode,
   effortSliderLevels,
   ULTRACODE_EFFORT
-} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-effort-levels'
-import type { NativeChatSessionOptionSay } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
+import type { NativeChatSessionOptionSay } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import type { resolvePickerLists } from './MobileNativeChatHarnessSwitchSection'
 
 type ApplyOption = (

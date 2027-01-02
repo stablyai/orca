@@ -125,31 +125,43 @@ export class WorkerExitSettlement {
     return !!moved && matchesProcessIncarnation(taker.ptyId, taker.incarnationId, moved)
   }
 
-  /** Its pane is starting again in place (daemon loss or restart-with-resume): the Dispatch waits for it. */
+  /** Its pane starts again in place (terminal host loss or restart-with-resume): the Dispatch waits for it. */
   private waitsForPane(
     db: OrchestrationDb,
     handle: string,
     paneKey: string | null,
     processIncarnation: string | null,
-    { paneRespawning, replacedWithResume }: TerminalExitFacts,
+    { paneRespawning, replacedWithResume, hostCrashed, exited }: TerminalExitFacts,
     settle: () => void
   ): boolean {
-    if (!paneKey || (!paneRespawning && !replacedWithResume)) {
+    if (!paneKey || (!paneRespawning && !replacedWithResume && !hostCrashed)) {
       return false
     }
     const dispatch = db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey)
-    return (
-      !!dispatch &&
-      this.deps
-        .recovery()
-        .terminalWorkerRestartResume.holdInPlace(
+    if (!dispatch) {
+      return false
+    }
+    const resume = this.deps.recovery().terminalWorkerRestartResume
+    return hostCrashed
+      ? resume.restartInPlace(dispatch.id, paneKey, processIncarnation, settle)
+      : resume.holdInPlace(
           dispatch.id,
           paneKey,
           processIncarnation,
           settle,
-          replacedWithResume && !paneRespawning ? { replaced: true } : undefined
+          replacedWithResume && !paneRespawning
+            ? { replaced: true }
+            : { lostThisRun: this.ranThisRun(exited) }
         )
-    )
+  }
+
+  /** Whether this Orca run saw the process alive; saved state never fills either field. */
+  private ranThisRun(exited: TerminalExitFacts['exited']): boolean {
+    const seen = exited && this.deps.records.ptysById.get(exited.ptyId)
+    return exited?.incarnationId
+      ? seen?.incarnationId === exited.incarnationId
+      : // A host that numbers no process: only its listing or attach reply sets the root, null included.
+        seen?.adoptedRootProcess !== undefined
   }
 
   private settleTerminal(

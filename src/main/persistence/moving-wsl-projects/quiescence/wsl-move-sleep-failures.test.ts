@@ -105,8 +105,12 @@ async function sleep(
     addedAt: 0,
     ...facts.repo
   }
-  // Its telemetry code never decides whether a move goes on.
-  const { missingWorkspaceReason: _code, ...result } = await wslMoveSleepFailures(outcomes, {
+  // Its telemetry codes never decide whether a move goes on.
+  const {
+    missingWorkspaceReason: _code,
+    terminalStopCause: _cause,
+    ...result
+  } = await wslMoveSleepFailures(outcomes, {
     store: { getRepos: () => [repo], getWorktreeMeta: (worktreeId) => facts.meta?.[worktreeId] },
     refreshTerminals: facts.refreshTerminals ?? (async () => true),
     hasLiveTerminal: facts.hasLiveTerminal ?? (() => false),
@@ -398,6 +402,7 @@ function quiesce(
         activeDispatchIds: []
       }),
       sleepWorkspaces,
+      listPanes: () => [],
       livePtyIds: () => [],
       captureRestoreHints: () => Promise.resolve(NO_HINTS),
       proveExited: (scope) =>

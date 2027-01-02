@@ -1,7 +1,7 @@
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import type { GitRuntimeOptions } from '../../git/command-runner/git-runtime-options'
 import { checkIgnoredPaths } from '../../git/source-control/ignores/check-ignored-paths'
 import { checkoutBranch, listLocalBranches } from '../../git/worktrees/checkout/checkout'
@@ -90,9 +90,9 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
         ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
       })
     },
-    getSubmoduleStatus: (worktreePath, submodulePath, area = 'unstaged') =>
+    getSubmoduleStatus: (worktreePath, submodulePath, area = 'unstaged', uncommitted) =>
       getSubmoduleStatus(worktreePath, submodulePath, {
-        ...interactive,
+        ...(uncommitted ? { ...uncommitted, ...base, uncommittedOnly: true } : interactive),
         ...(area === 'staged' ? { staged: true } : {})
       }),
     checkIgnoredPaths: (worktreePath, relativePaths) =>
@@ -139,9 +139,10 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     },
     bulkUnstageFiles: (worktreePath, filePaths) =>
       bulkUnstageFiles(worktreePath, filePaths, interactive),
-    discardChanges: (worktreePath, filePath) => discardChanges(worktreePath, filePath, interactive),
-    bulkDiscardChanges: (worktreePath, filePaths) =>
-      bulkDiscardChanges(worktreePath, filePaths, interactive),
+    discardChanges: (worktreePath, filePath, otherProjects) =>
+      discardChanges(worktreePath, filePath, interactive, otherProjects),
+    bulkDiscardChanges: (worktreePath, filePaths, otherProjects) =>
+      bulkDiscardChanges(worktreePath, filePaths, interactive, otherProjects),
     discardStagedChanges: (worktreePath, filePaths) =>
       discardStagedChanges(worktreePath, filePaths, interactive),
     detectConflictOperation: (worktreePath) => detectConflictOperation(worktreePath, base),
@@ -173,6 +174,7 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     pushBranch: (worktreePath, publish, pushTarget, pushOptions) =>
       gitPush(worktreePath, publish === true, pushTarget, {
         forceWithLease: pushOptions?.forceWithLease === true,
+        pushLease: pushOptions?.pushLease,
         ...interactive
       }),
     pullBranch: (worktreePath, pushTarget, afterFetch) =>

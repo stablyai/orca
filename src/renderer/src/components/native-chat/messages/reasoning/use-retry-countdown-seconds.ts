@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
-import { remainingNativeChatRetrySeconds } from '../../../../../../shared/native-chat/transcript/turns/native-chat-retry-status'
+import { remainingNativeChatRetrySeconds } from '#shared/native-chat/transcript/turns/native-chat-retry-status'
 
 /** Single self-terminating countdown timer: runs only while `retryAt` is in the future and visible. */
 export function useRetryCountdownSeconds(retryAt: number | undefined): number {

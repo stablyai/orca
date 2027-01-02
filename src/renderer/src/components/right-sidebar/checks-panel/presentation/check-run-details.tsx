@@ -2,17 +2,17 @@ import React from 'react'
 import { LoaderCircle, PanelRight, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
-import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import { useTranslate } from '@/i18n/use-translate'
-import { resolveStepOutcome } from '../../../../../../shared/source-control/checks/pr-check-step-status'
+import { resolveStepOutcome } from '#shared/source-control/checks/pr-check-step-status'
 import {
   type CheckDetailsLoadState,
   type CheckDetailsStickySurface,
   getCheckDetailsStickySurfaceClass
 } from './check-details-model'
-import { getCheckConclusion } from '../../../../../../shared/source-control/checks/pr-check-status-label'
+import { getCheckConclusion } from '#shared/source-control/checks/pr-check-status-label'
 import { appStoreActions } from '@/store/actions'
 import { CheckRunAnnotationsSection } from './check-run-annotations-section'
 import { CheckRunJobsSection } from './check-run-jobs-section'

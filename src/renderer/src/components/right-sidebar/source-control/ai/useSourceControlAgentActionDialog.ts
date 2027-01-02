@@ -2,7 +2,7 @@ import { useSourceControlState } from '../panel/worktree-scope'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 import {
   applySourceControlPickerDraft,
   sameSourceControlSetupSelection
@@ -14,13 +14,15 @@ import {
   pickSourceControlActionAgent,
   selectSourceControlActionRecipe,
   type CurrentActionSelection
-} from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
-import { captureSourceControlActionSelection } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
+} from '#shared/source-control/ai/recipes/source-control-action-selection'
+import { captureSourceControlActionSelection } from '#shared/source-control/ai/source-control-ai-operation-policy'
 import { useCallback, useMemo, useState } from 'react'
-import { resolveSourceControlLaunchAgentScope } from '../../../../../../shared/source-control/ai/source-control-launch-agent-selection'
+import { resolveSourceControlLaunchAgentScope } from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
-import { renderSourceControlActionCommandTemplate } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import { renderSourceControlActionCommandTemplate } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { savedSurfaceForPick } from '@/lib/source-control/ai/source-control-agent-picker'
 import type { SourceControlAgentActionDialogProps } from './SourceControlAgentActionDialog'
@@ -49,6 +51,7 @@ export function useSourceControlAgentActionDialog({
   initialCwd,
   connectionId,
   repoId,
+  ownerHostId,
   promptDelivery = 'submit-after-ready',
   launchPlatform,
   launchSource,
@@ -62,7 +65,9 @@ export function useSourceControlAgentActionDialog({
   const t = useTranslate()
   const settings = useSourceControlState((state) => state.settings)
   const repo = useSourceControlState((state) =>
-    selectRepoByIdForActiveWorkspace(state, repoId ?? null)
+    repoId && ownerHostId
+      ? (state.repos.find((row) => repoMatchesHostIdentity(row, repoId, ownerHostId)) ?? null)
+      : selectRepoByIdForActiveWorkspace(state, repoId ?? null)
   )
   const [initialActionSelection] = useState<CurrentActionSelection>(
     () =>
@@ -268,7 +273,7 @@ export function useSourceControlAgentActionDialog({
       selection: choice.pickerSelection,
       contextKey: choice.observation.contextKey,
       surface: choice.liveSurface,
-      onPick: onAgentPick
+      onPick: (agent, surface) => isTuiAgent(agent) && onAgentPick(agent, surface)
     },
     statusCopy,
     agentArgs,

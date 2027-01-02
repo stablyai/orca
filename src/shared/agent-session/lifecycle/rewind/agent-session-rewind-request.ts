@@ -31,18 +31,24 @@ export {
 }
 
 /** How long a confirmed rewind waits for its new conversation before letting go. */
-export const AGENT_SESSION_REWIND_RESET_TIMEOUT_MS = 120_000
+const AGENT_SESSION_REWIND_RESET_TIMEOUT_MS = 120_000
 
 /** What guards, waits and every "does this chat still show" check go by. */
 function conversationOf(input: AgentSessionRewindInput): string {
   return input.conversationKey ?? input.sessionId
 }
 
-/** Only a card that can still send itself blocks; the host keeps returned and paused ones through a rewind. */
+/** Only a card that could send itself after the rewind blocks; the host keeps returned and held ones. */
 export function queuedMessagesBlockRewind(
-  messages: readonly Pick<AgentSessionQueuedMessage, 'state' | 'paused'>[] | null
+  messages:
+    | readonly Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'heldThroughRewind'>[]
+    | null
 ): boolean {
-  return messages?.some(({ state, paused }) => state === 'waiting' && !paused) ?? false
+  return (
+    messages?.some(
+      ({ state, paused, heldThroughRewind }) => state === 'waiting' && !paused && !heldThroughRewind
+    ) ?? false
+  )
 }
 
 function blockedNotice(input: AgentSessionRewindInput): AgentSessionRewindNotice | null {
@@ -172,7 +178,10 @@ export function createAgentSessionRewindHook(
           blockedReason(captured) ||
           !agentSessionRewindTargetIds(
             captured.state,
-            agentSessionRewindContextFloor(captured.state, captured.contextFloor),
+            Math.max(
+              agentSessionRewindContextFloor(captured.state, captured.contextFloor),
+              captured.support?.inheritedThrough ?? 0
+            ),
             captured.support?.supported === true && captured.support.portable
           ).has(itemId)
         ) {
@@ -308,10 +317,12 @@ export function createAgentSessionRewindHook(
     const items = rowsBesideStreamedText(input.state.items)
     const { submissions, epoch } = input.state
     const { contextFloor } = input
-    const floor = useMemo(
+    const ownFloor = useMemo(
       () => agentSessionRewindContextFloor({ items, epoch }, contextFloor),
       [items, epoch, contextFloor]
     )
+    // Outside the memo: every options answer is a new object, and the walk above reads all rows.
+    const floor = Math.max(ownFloor, input.support?.inheritedThrough ?? 0)
     // Streaming rebuilds items per chunk; keep the set while its ids hold so row actions don't redraw.
     const heldTargets = useRef<ReadonlySet<string>>(new Set())
     const portable = input.support?.supported === true && input.support.portable === true

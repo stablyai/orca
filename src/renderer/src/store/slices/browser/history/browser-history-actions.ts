@@ -3,29 +3,30 @@ import {
   removalCovers,
   type BrowserHistoryRemoval,
   type BrowserHistoryRemovalScope,
+  type BrowserHistoryRow,
   type BrowserHistoryRows,
   type RemovedBrowserHistory
 } from '#shared/workspace-session/browser-history-edit'
-import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
-import type { BrowserHistoryEntry } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
 import type { BrowserSlice } from '../browser-slice-contract'
 
-import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import {
   MAX_BROWSER_HISTORY_ENTRIES,
   normalizeBrowserHistoryEntries,
   normalizeBrowserHistoryUrl
-} from '../../../../../../shared/workspace-session/workspace-session-browser-history'
+} from '#shared/workspace-session/workspace-session-browser-history'
 import {
   type WorkspaceDocHistoryEntry,
   MAX_WORKSPACE_DOC_HISTORY_ENTRIES,
   normalizeWorkspaceDocHistoryEntries,
   normalizeWorkspaceDocHistoryTitle,
   workspaceDocHistoryEntriesEqual
-} from '../../../../../../shared/workspace-session/workspace-doc-history'
-import { browserPageDocLocationsEqual } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
+} from '#shared/workspace-session/workspace-doc-history'
+import { browserPageDocLocationsEqual } from '#shared/browser/workspaces/browser-page-doc-location'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserHistoryActions(
@@ -54,21 +55,21 @@ export function createBrowserHistoryActions(
       removedUrls.delete(oldest)
     }
   }
-  const takeOut = (removal: BrowserHistoryRemoval): BrowserHistoryRows => {
+  const takeOut = (removal: BrowserHistoryRemoval, now = Date.now()): BrowserHistoryRows => {
     const { browserUrlHistory, workspaceDocHistory } = get()
     const history = { browserUrlHistory, workspaceDocHistory }
-    const removed = filterBrowserHistory(history, (row) => removalCovers(removal, row))
+    const removed = filterBrowserHistory(history, (row) => removalCovers(removal, row, now))
     removed.browserUrlHistory.forEach((entry) => markRemoved(entry.normalizedUrl))
     if (removed.browserUrlHistory.length > 0 || removed.workspaceDocHistory.length > 0) {
-      set(filterBrowserHistory(history, (row) => !removalCovers(removal, row)))
+      set(filterBrowserHistory(history, (row) => !removalCovers(removal, row, now)))
     }
     return removed
   }
   const remove = (scope: BrowserHistoryRemovalScope): RemovedBrowserHistory => {
-    const removal = { ...scope, id: createNonSecureContextUuid(), at: Date.now() }
+    const now = Date.now()
+    const removal = { ...scope, id: createNonSecureContextUuid(), at: now }
     void window.api.session?.editBrowserHistory?.({ removed: removal })
-    // This window drops every match, also one dated ahead because the clock was set back.
-    return { ...takeOut({ ...removal, at: Infinity }), removalId: removal.id }
+    return { ...takeOut(removal, now), removalId: removal.id }
   }
   return {
     recordWorkspaceDocVisit: (docLocation, title, options) => {
@@ -182,16 +183,17 @@ export function createBrowserHistoryActions(
 
     mergeBrowserHistoryEntries: (entries) => {
       if (entries.length === 0) {
-        return 0
+        return { count: 0, includesUpdates: false }
       }
-      let retainedImportedCount = 0
+      let imported: BrowserHistoryEntry[] = []
+      let includesUpdates = false
       const now = Date.now()
       set((s) => {
         const byKey = new Map<string, BrowserHistoryEntry>()
         for (const existing of s.browserUrlHistory) {
           byKey.set(existing.normalizedUrl, existing)
         }
-        const touchedKeys = new Set<string>()
+        const changes = new Map<string, 'added' | 'updated'>()
         for (const raw of entries) {
           const safeUrl = redactKagiSessionToken(raw.url)
           if (!safeUrl || safeUrl === ORCA_BROWSER_BLANK_URL || safeUrl === 'about:blank') {
@@ -227,7 +229,9 @@ export function createBrowserHistoryActions(
                 lastVisitedAt: nextLastVisitedAt,
                 visitCount: nextVisitCount
               })
-              touchedKeys.add(normalizedUrl)
+              if (!changes.has(normalizedUrl)) {
+                changes.set(normalizedUrl, 'updated')
+              }
             }
           } else {
             byKey.set(normalizedUrl, {
@@ -240,19 +244,27 @@ export function createBrowserHistoryActions(
               lastVisitedAt: clampedVisitedAt,
               visitCount: safeVisitCount
             })
-            touchedKeys.add(normalizedUrl)
+            changes.set(normalizedUrl, 'added')
           }
         }
-        if (touchedKeys.size === 0) {
+        if (changes.size === 0) {
           return s
         }
         const normalized = normalizeBrowserHistoryEntries([...byKey.values()])
-        retainedImportedCount = normalized.filter((entry) =>
-          touchedKeys.has(entry.normalizedUrl)
-        ).length
+        imported = normalized.filter((entry) => changes.has(entry.normalizedUrl))
+        includesUpdates = imported.some((entry) => changes.get(entry.normalizedUrl) === 'updated')
         return { browserUrlHistory: normalized }
       })
-      return retainedImportedCount
+      if (imported.length) {
+        // Imported visits retain their old dates even when imported after a peer's clear.
+        void window.api.session?.editBrowserHistory?.({
+          imported: imported.map(({ normalizedUrl, lastVisitedAt }) => [
+            normalizedUrl,
+            lastVisitedAt
+          ])
+        })
+      }
+      return { count: imported.length, includesUpdates }
     },
 
     removeBrowserHistoryEntry: (normalizedUrl) => remove({ normalizedUrl }),
@@ -264,7 +276,11 @@ export function createBrowserHistoryActions(
           markRemoved(edit.removed.normalizedUrl)
         }
         edit.removedUrls?.forEach(markRemoved)
-        takeOut(edit.removed)
+        const removed = takeOut(edit.removed)
+        // Even an empty capture tells main this window has applied the removal.
+        void window.api.session?.editBrowserHistory?.({
+          captured: { ...removed, removalId: edit.removed.id }
+        })
       } else {
         get().restoreBrowserHistory(edit.restored, { share: false })
       }
@@ -278,21 +294,32 @@ export function createBrowserHistoryActions(
         removedUrls.delete(entry.normalizedUrl)
       }
       set((s) => {
-        // A revisit between remove and Undo already re-created the row; keep the live one.
-        const liveUrls = new Set(s.browserUrlHistory.map((live) => live.normalizedUrl))
-        const urls = removed.browserUrlHistory.filter((entry) => !liveUrls.has(entry.normalizedUrl))
-        const docs = removed.workspaceDocHistory.filter(
-          (entry) =>
-            !s.workspaceDocHistory.some((live) =>
+        // A peer can restore a newer visit after our local Undo. Keep revisits across clock rollback.
+        const now = Date.now()
+        const canRestore = (row: BrowserHistoryRow, live?: BrowserHistoryRow): boolean =>
+          !live || (row.lastVisitedAt > live.lastVisitedAt && row.lastVisitedAt <= now)
+        const liveUrls = new Map(s.browserUrlHistory.map((live) => [live.normalizedUrl, live]))
+        const urls = removed.browserUrlHistory.filter((entry) =>
+          canRestore(entry, liveUrls.get(entry.normalizedUrl))
+        )
+        const docs = removed.workspaceDocHistory.filter((entry) =>
+          canRestore(
+            entry,
+            s.workspaceDocHistory.find((live) =>
               browserPageDocLocationsEqual(live.docLocation, entry.docLocation)
             )
+          )
         )
         if (urls.length === 0 && docs.length === 0) {
           return s
         }
         return {
-          browserUrlHistory: normalizeBrowserHistoryEntries([...urls, ...s.browserUrlHistory]),
-          workspaceDocHistory: [...docs, ...s.workspaceDocHistory]
+          browserUrlHistory: urls.length
+            ? normalizeBrowserHistoryEntries([...urls, ...s.browserUrlHistory])
+            : s.browserUrlHistory,
+          workspaceDocHistory: docs.length
+            ? normalizeWorkspaceDocHistoryEntries([...docs, ...s.workspaceDocHistory])
+            : s.workspaceDocHistory
         }
       })
     },

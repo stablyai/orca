@@ -22,7 +22,7 @@ import {
 } from './renderer-long-tasks'
 import type { ExactLatencySampleWindow } from './sample-window'
 
-export type AmbiguousBurstState = {
+type AmbiguousBurstState = {
   inputCounts: number[]
   firstOutputParseFromFirstDispatchMs: number[]
   firstOutputParseFromLastDispatchMs: number[]

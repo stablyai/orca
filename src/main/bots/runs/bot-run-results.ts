@@ -34,16 +34,21 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
 import { isQuietBotResult, quietBotResultText } from '../../../shared/bot-quiet-result'
 import { structuredAgentSessionRefusalLine } from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
 import * as resultNote from './bot-run-result-note'
 import { BOT_RUN_RESULT_COPY as COPY } from './bot-run-result-note'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { automationHome } from '../access/bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../../automations/bot-automation-place-refs'
+import { postToLocalResultPlace, resultPlaceApp } from './bot-result-place'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { botTurnFailureFields } from '../turns/bot-turn-failure-fields'
-import { automationRunProviderDetail } from '../../../shared/automations/history/automation-run-failure-copy'
-import { watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
+import {
+  automationRunProviderDetail,
+  type AutomationRunExtraFailureCode
+} from '../../../shared/automations/history/automation-run-failure-copy'
+import { watchBotTurnEnds, type BotRunUnavailable, type BotTurnEnd } from './bot-run-turn-watch'
 import {
   postToOwner,
   type PostToOwnerInput,
@@ -89,13 +94,19 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
     turnForOf(sessionId: string): Promise<ConnectorTurnFor>
     /** Posts directly to the bot's paired desktop owner DM through the shared reply outbox. */
     postToOwner?(input: PostToOwnerInput): Promise<PostToOwnerResult>
+    /** Posts to a group in a chat app on this computer; null when the place is not in one. */
+    postToLocalPlace?(
+      bot: Bot,
+      place: Extract<AutomationBotTarget['resultsTo'], { channel: string }>,
+      post: { postId: string; text: string; sessionId: string }
+    ): Promise<{ error?: string } | null>
     /** Live provider of the run's session; absent falls back to `bot.agent`. */
     sessionProvider?: (sessionId: string) => string | undefined
   }
 
 export type BotRunResult = {
   automation: Pick<Automation, 'id' | 'name' | 'dtstart' | 'bot'>
-  run: Pick<AutomationRun, 'id' | 'trigger' | 'createdAt'>
+  run: Pick<AutomationRun, 'id' | 'trigger' | 'createdAt' | 'resultsTo'>
   bot: Bot
   target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo' | 'letBotReact'> & {
     /** A run that answers in its event's thread without taking it: its result is posted there. */
@@ -106,6 +117,17 @@ export type BotRunResult = {
   ended: BotTurnEnd
 }
 
+const BOT_UNAVAILABLE_CODES: Record<
+  Exclude<BotRunUnavailable, 'shared'>,
+  AutomationRunExtraFailureCode
+> = {
+  removed: 'botMessageRemoved',
+  stopped: 'botMessageStopped',
+  edited: 'botMessageEdited',
+  unattributed: 'botResultUnattributed',
+  unread: 'botResultUnread'
+}
+
 /** Delivers a finished run's result and says how the run ended. */
 export async function deliverBotRunResult(
   deps: BotRunDeliveryDependencies,
@@ -113,12 +135,16 @@ export async function deliverBotRunResult(
 ): Promise<BotRunCompletion> {
   const { automation, bot, target, ended } = result
   // result_unavailable: never another turn's answer in its place.
-  if ('unavailable' in ended && ended.unavailable === 'shared') {
-    // Its prompt was handled in that turn; only its own result post is skipped.
-    return { status: 'completed', outputSnapshot: null, error: COPY.unavailable.shared }
-  }
   if ('unavailable' in ended) {
-    return { status: 'dispatch_failed', error: COPY.unavailable[ended.unavailable] }
+    if (ended.unavailable === 'shared') {
+      // Its prompt was handled in that turn; only its own result post is skipped.
+      return { status: 'completed', outputSnapshot: null, error: COPY.unavailable.shared }
+    }
+    return {
+      status: 'dispatch_failed',
+      error: COPY.unavailable[ended.unavailable],
+      errorCode: BOT_UNAVAILABLE_CODES[ended.unavailable]
+    }
   }
   if (ended.outcome !== 'success') {
     notifyBotCouldNotFinish(
@@ -128,7 +154,7 @@ export async function deliverBotRunResult(
       {
         title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
         body: BOT_COULD_NOT_FINISH_COPY.turnEnded(automation.name),
-        phone: false
+        ...(ended.gaveUpWait ? {} : { phone: false as const })
       },
       result.sessionId
     )
@@ -136,8 +162,7 @@ export async function deliverBotRunResult(
     const { error = COPY.failed(ended.outcome), ...failed } = botTurnFailureFields(ended, agent)
     await resultNote.leave(deps, result, 'couldNotFinish', ended.message.trim() || error)
     const why =
-      ended.error ??
-      structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(agent) ?? undefined)
+      ended.error ?? structuredAgentSessionRefusalLine(ended.refusal, formatAgentTypeLabel(agent))
     return {
       status: 'dispatch_failed',
       ...failed,
@@ -157,6 +182,7 @@ export async function deliverBotRunResult(
   }
   const failNotDelivered = async (
     error: string,
+    errorCode: AutomationRunExtraFailureCode,
     options?: { skipNote?: boolean }
   ): Promise<BotRunCompletion> => {
     notifyBotCouldNotFinish(
@@ -172,24 +198,31 @@ export async function deliverBotRunResult(
     if (!options?.skipNote) {
       await resultNote.leave(deps, result, 'couldNotFinish', error)
     }
-    return { status: 'dispatch_failed', outputSnapshot, error }
+    return { status: 'dispatch_failed', outputSnapshot, error, errorCode }
   }
+  /** `posted` is null when Orca Cloud is not connected. */
+  const failNotPosted = (posted: unknown, errorCode: AutomationRunExtraFailureCode) =>
+    posted
+      ? failNotDelivered(COPY.postFailed, errorCode)
+      : failNotDelivered(COPY.cloudOff, 'botCloudDisconnected')
   if (ended.backgroundTimedOut) {
-    return failNotDelivered(COPY.backgroundTimedOut)
+    return failNotDelivered(COPY.backgroundTimedOut, 'botBackgroundTimedOut')
   }
   if (quiet) {
     return completed
   }
   const { resultsTo } = target
   if (missedItsThread(automation, result.run, resultsTo)) {
-    return failNotDelivered(COPY.notInThread)
+    return failNotDelivered(COPY.notInThread, 'botMissingThread')
   }
   // A run with nowhere to post or already running in the Chat needs no delivery.
   if (resultsTo === 'none' || (resultsTo === 'chat' && target.runsIn === 'chat')) {
     return completed
   }
-  if (!message) {
-    return failNotDelivered(COPY.emptyResult)
+  const pages = quietBotResultText(ended.messageWithPages ?? '')
+  // Only the Chat can show a page; anywhere else an answer without words has nothing to post.
+  if (!message && !(pages && resultsTo === 'chat')) {
+    return failNotDelivered(COPY.emptyResult, 'botEmptyReply')
   }
   if (resultsTo === 'thread') {
     if (target.threadPost) {
@@ -201,15 +234,17 @@ export async function deliverBotRunResult(
         await deps.turnForOf(result.sessionId)
       )
       if (!posted?.ok) {
-        return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
+        return failNotPosted(posted, 'botThreadPostFailed')
       }
       await resultNote.noteNotices(deps.noteToRun, result, posted.value.notices)
     }
     return completed
   }
-  if (resultNote.takesNote(target)) {
-    const noted = await resultNote.leave(deps, result, 'finished', message)
-    return noted.error ? failNotDelivered(noted.error, { skipNote: true }) : completed
+  if (resultNote.takesNote(target, message)) {
+    const noted = await resultNote.leave(deps, result, 'finished', message, pages)
+    return noted.error
+      ? failNotDelivered(noted.error, 'botNoteDeliveryFailed', { skipNote: true })
+      : completed
   }
   if (resultsTo === 'chat') {
     try {
@@ -223,7 +258,7 @@ export async function deliverBotRunResult(
       return completed
     } catch (error) {
       console.warn('[bots] could not send a run result to the Chat', error)
-      return failNotDelivered(COPY.chatFailed)
+      return failNotDelivered(COPY.chatFailed, 'botChatDeliveryFailed')
     }
   }
   const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
@@ -235,17 +270,30 @@ export async function deliverBotRunResult(
       text,
       sessionId: result.sessionId
     })
-    return posted?.ok ? completed : failNotDelivered(posted?.message || COPY.postFailed)
+    return posted?.ok
+      ? completed
+      : failNotDelivered(posted?.message || COPY.postFailed, 'botOwnerPostFailed')
   }
   if (typeof resultsTo !== 'object') {
-    return failNotDelivered(COPY.postFailed)
+    return failNotDelivered(COPY.postFailed, 'botInvalidDestination')
+  }
+  const local =
+    'channel' in resultsTo
+      ? await deps.postToLocalPlace?.(bot, resultsTo, {
+          postId,
+          text: message,
+          sessionId: result.sessionId
+        })
+      : null
+  if (local) {
+    return local.error ? failNotDelivered(local.error, 'botLocalPostFailed') : completed
   }
   // The ref where the host saved one; the id or key where it saved only that.
   const place = resultPlaceValue(resultsTo)
   // Said where the result shows, not only in run history afterwards.
   if (deps.cloudSignedOut()) {
     const error = COPY.signedOut(
-      'channel' in resultsTo ? 'Slack' : 'Linear',
+      'channel' in resultsTo ? CONNECTOR_SOURCE_NAMES[resultPlaceApp(resultsTo)] : 'Linear',
       deps.signInServer?.(),
       bot.name
     )
@@ -254,7 +302,7 @@ export async function deliverBotRunResult(
       .catch((noteError: unknown) =>
         console.warn('[bots] could not note an unposted result in its run', noteError)
       )
-    return failNotDelivered(error)
+    return failNotDelivered(error, 'botCloudSignedOut')
   }
   const turnFor = 'channel' in resultsTo ? await deps.turnForOf(result.sessionId) : undefined
   const posted = await deps.postAsBot(
@@ -266,7 +314,7 @@ export async function deliverBotRunResult(
         : { postId, issue: place, text }
   )
   if (!posted?.ok) {
-    return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
+    return failNotPosted(posted, 'botCloudPostFailed')
   }
   await resultNote.noteNotices(deps.noteToRun, result, posted.value?.notices)
   return completed
@@ -275,8 +323,10 @@ export async function deliverBotRunResult(
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {
   const chats = runtimeBotChats(runtime)
   return {
-    watch: async () =>
-      watchBotTurnEnds(await requireStructuredHost(runtime), { waitForBackgroundWork: true }),
+    watch: async () => {
+      const host = await requireStructuredHost(runtime)
+      return watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host })
+    },
     couldNotStart: (bot, automation, notStarted) => {
       alertBotCouldNotStart(runtimeBotOwnerNotice(runtime), bot, automation)
       if (notStarted) {
@@ -310,6 +360,20 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
             ),
           replyInThread: resultNote.runtimeReplyInThread(runtime),
           postToOwner: (input) => postToOwner(runtime, input),
+          postToLocalPlace: (bot, place, post) =>
+            // As it is linked now: it may have been disconnected while it ran.
+            postToLocalResultPlace(
+              runtime,
+              runtime.parts.bots.records.list().find(({ id }) => id === bot.id) ?? bot,
+              place,
+              post,
+              async () => {
+                const cloud = runtime.parts.bots.getConnectorCloud()
+                return orcaCloudNeedsSignIn(cloud?.status())
+                  ? undefined
+                  : ((await cloud?.withConnection(async () => cloud.cloudFeatures())) ?? null)
+              }
+            ),
           // The host delivers the run's own result: no request to verify.
           turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),
           sessionProvider: (id) =>

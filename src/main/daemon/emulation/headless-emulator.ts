@@ -27,6 +27,7 @@ import {
   buildHeadlessSnapshotMetadata,
   buildHeadlessTerminalSnapshot
 } from './headless-emulator-snapshot'
+import { readReplySizedSnapshot, type ReplySnapshotOptions } from './reply-sized-snapshot'
 import { restoreOscLinks, type RestoredOscLinks } from './headless-osc-link-ranges'
 import { TerminalOscCwdTitleScanner } from './terminal-osc-cwd-title-scanner'
 import {
@@ -357,8 +358,22 @@ export class HeadlessEmulator {
     )
   }
 
+  /** For daemon replies: drops the oldest rows that would push the reply over the wire limit. */
+  getReplySnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot {
+    return readReplySizedSnapshot(
+      this.terminal,
+      this.serializer,
+      (scrollbackRows) => this.getSnapshot({ scrollbackRows }),
+      opts
+    )
+  }
+
   getSnapshotMetadata() {
     return buildHeadlessSnapshotMetadata(this.terminal, this.oscText.cwd, this.oscText.lastTitle)
+  }
+
+  get takesBracketedPaste(): boolean {
+    return this.terminal.modes.bracketedPasteMode
   }
 
   get isAlternateScreen(): boolean {
@@ -384,6 +399,12 @@ export class HeadlessEmulator {
 
   getVisibleRows(options?: TerminalGridReadOptions): emulatorRows.HeadlessTerminalRow[] {
     return emulatorRows.readHeadlessTerminalRows(this.terminal, undefined, options)
+  }
+
+  readPlaceholderPrefix(fromBottom: 0 | 1, expected: string): string | null {
+    return this.hasWriteGap
+      ? null
+      : emulatorRows.readHeadlessPlaceholderPrefix(this.terminal, fromBottom, expected)
   }
 
   getVisibleRowBesidePane(row: number, pane: TerminalPaneColumns, text: string): string {

@@ -8,35 +8,35 @@ import {
 import {
   getRepositorySourceControlAiActionRecipeSectionId,
   getRepositorySourceControlAiCustomCommandSectionId
-} from '@/components/settings/repository/repository-settings-targets'
+} from '@/lib/settings/repository-settings-targets'
 import { CHAT_NAME_AGENT_SECTION_ID } from '@/components/settings/chat/chat-naming-search'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { normalizeRepoSourceControlAiOverrides } from '../../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
-import { readSourceControlAiModelChoiceForHost } from '../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
-import { summarizeReposOverridingActionRecipe } from '../../../../shared/source-control/ai/source-control-launch-agent-selection'
-import { resolveActionRecipeForTextOperation } from '../../../../shared/source-control/ai/source-control-ai-operation-policy'
-import { hasActionAgentRecipe } from '../../../../shared/source-control/ai/recipes/source-control-ai-command-template'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import { normalizeRepoSourceControlAiOverrides } from '#shared/source-control/ai/settings/source-control-ai-repo-settings'
+import { readSourceControlAiModelChoiceForHost } from '#shared/source-control/ai/settings/source-control-ai-model-selection'
+import { summarizeReposOverridingActionRecipe } from '#shared/source-control/ai/source-control-launch-agent-selection'
+import { resolveActionRecipeForTextOperation } from '#shared/source-control/ai/source-control-ai-operation-policy'
+import { hasActionAgentRecipe } from '#shared/source-control/ai/recipes/source-control-ai-command-template'
 import {
   isCustomAgentId,
   resolveCommitMessageAgentChoice
-} from '../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import { getCommitMessageModelDiscoveryHostKey } from '../../../../shared/source-control/ai/generation/commit-message-host-key'
-import { TEXT_GENERATION_FAILURE_COPY } from '../../../../shared/text-generation/text-generation-failure-copy'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import { getCommitMessageModelDiscoveryHostKey } from '#shared/source-control/ai/generation/commit-message-host-key'
+import { TEXT_GENERATION_FAILURE_COPY } from '#shared/text-generation/text-generation-failure-copy'
 import {
   BRANCH_NAME_ENVIRONMENT_FAILED_HEADLINE,
   BRANCH_PUBLISHED_CHECK_FAILED_HEADLINE,
   WORKSPACE_NAME_ENVIRONMENT_FAILED_HEADLINE
-} from '../../../../shared/worktree/branch-auto-rename-failure-headlines'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/worktree/branch-auto-rename-failure-headlines'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 
 // Failures no naming setting can fix: changing the agent would not help, so the link would distract from retrying.
 const TRANSIENT_FAILURE_PREFIXES = [

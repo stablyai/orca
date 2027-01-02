@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AUTOMATION_RUN_CANCELLED_ERROR } from '#shared/automations/history/automation-run'
+import {
+  AUTOMATION_RUN_EXTRA_FAILURE_CODES,
+  AUTOMATION_RUN_FAILURE_COPY
+} from '#shared/automations/history/automation-run-failure-copy'
 import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
@@ -27,7 +31,8 @@ import {
   readOrchestrationDailyOutcomes
 } from '../runtime/orchestration/db/telemetry/orchestration-outcomes-daily-read'
 import { setDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
-import { telemetryEventSampleRate } from './event-sampling'
+import { telemetryEventSampleRate, telemetryInstallSampleRate } from './event-sampling'
+import { isPullRequestSidebarSampledInstallId } from '#shared/telemetry/schemas/telemetry-pull-request-sidebar-event-schemas'
 import {
   createAutomationRunsDailyOutcomeReporter,
   createOrchestrationDailyOutcomeReporter
@@ -160,6 +165,21 @@ describe('outcome telemetry invariants', () => {
         telemetryEventSampleRate('native_chat_reset_continue', p, 0, () => undefined)
       )
     ).toEqual([1, 1, 0.1])
+
+    let sampledId = ''
+    let unsampledId = ''
+    for (let i = 0; i < 5_000 && (!sampledId || !unsampledId); i += 1) {
+      const candidate = `22222222-2222-4222-8222-${String(i).padStart(12, '0')}`
+      if (isPullRequestSidebarSampledInstallId(candidate)) {
+        sampledId ||= candidate
+      } else {
+        unsampledId ||= candidate
+      }
+    }
+    expect(telemetryInstallSampleRate('pull_request_page_opened', {}, sampledId)).toBe(0.1)
+    expect(telemetryInstallSampleRate('pull_request_page_action', {}, sampledId)).toBe(0.1)
+    expect(telemetryInstallSampleRate('pull_request_page_opened', {}, unsampledId)).toBe(0)
+    expect(telemetryInstallSampleRate('pull_request_page_action', {}, unsampledId)).toBe(0)
   })
 
   it('classifies operator_close, worktree_create, malformed start_options, and excludes 23:45 mail regardless of prune time', async () => {
@@ -518,6 +538,25 @@ describe('outcome telemetry invariants', () => {
       },
       { status: 'dispatch_failed', createdAt: startMs + 5000 },
       { status: 'dispatch_failed', errorCode: 'unknownCode', createdAt: startMs + 6000 },
+      { status: 'dispatch_failed', chatSessionId: 'c-old', createdAt: startMs + 6100 },
+      {
+        status: 'dispatch_failed',
+        chatSessionId: 'c-coded',
+        errorCode: 'agentUsageLimit',
+        createdAt: startMs + 6200
+      },
+      {
+        status: 'dispatch_failed',
+        terminalPaneKey: 'p-blocked',
+        errorCode: 'agentBlockedTrust',
+        createdAt: startMs + 6300
+      },
+      {
+        status: 'dispatch_failed',
+        terminalPaneKey: 'p-foreign',
+        errorCode: 'futureHostCode',
+        createdAt: startMs + 6400
+      },
       { status: 'skipped_precheck', createdAt: startMs + 7000 },
       {
         status: 'dispatched',
@@ -550,15 +589,37 @@ describe('outcome telemetry invariants', () => {
       eventSchemas.automation_runs_daily.parse({ ...res.value.payload, sample_rate: 0.1 })
     ).toMatchObject({
       chat_completed: 1,
+      chat_failed: 2,
+      chat_failed_uncoded: 1,
       chat_cancelled: 1,
-      terminal_failed: 1,
+      terminal_failed: 3,
+      terminal_failed_uncoded: 1,
       terminal_open: 1,
       prelaunch_cancelled: 1,
       prelaunch_failed: 2,
-      failed_missing_code: 1,
-      failed_unrecognized_code: 1,
-      failed_code_agentCommandMissing: 1
+      failed_missing_code: 2,
+      failed_unrecognized_code: 2,
+      failed_code_agentCommandMissing: 1,
+      failed_code_agentUsageLimit: 1,
+      failed_code_agentBlockedTrust: 1
     })
+    for (const code of AUTOMATION_RUN_EXTRA_FAILURE_CODES) {
+      expect(Object.hasOwn(AUTOMATION_RUN_FAILURE_COPY, code)).toBe(false)
+    }
+    expect(
+      eventSchemas.automation_runs_daily.safeParse({
+        ...res.value.payload,
+        sample_rate: 0.1,
+        failed_code_runCancelled: 1
+      }).success
+    ).toBe(false)
+    expect(
+      eventSchemas.automation_runs_daily.safeParse({
+        ...res.value.payload,
+        sample_rate: 0.1,
+        raw_error: 'secret'
+      }).success
+    ).toBe(false)
 
     const read = (db: ReturnType<typeof seedDb>['db']) =>
       readAutomationRunsDailyOutcomes(db, { usageDay: '2026-12-22' })

@@ -174,7 +174,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => {
   return {
     stage: { flex: 1, backgroundColor: ground, overflow: 'hidden' },
     stageDocked: { flexDirection: 'row-reverse' },
-    card: { flex: 1, backgroundColor: colors.bgBase },
+    card: { flex: 1, backgroundColor: colors.chatCanvas },
     cardContent: { flex: 1 },
     cover: { position: 'absolute', top: 0, bottom: 0, left: 0 },
     cardAside: {

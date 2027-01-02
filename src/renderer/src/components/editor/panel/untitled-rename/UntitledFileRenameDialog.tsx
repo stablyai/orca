@@ -2,6 +2,7 @@ import React, { useCallback, useId, useRef, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   Dialog,
   DialogContent,
@@ -10,18 +11,18 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { getRelativePathInsideRoot } from '@/lib/path'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { splitUntitledFileName } from './untitled-file-rename-path'
+import { untitledFileSaveTarget } from './untitled-file-save-target'
 
 type UntitledFileRenameDialogProps = {
   open: boolean
   currentName: string
   worktreePath: string
   externalError?: string | null
+  onClearExternalError?: () => void
   disableBrowse?: boolean
   onClose: () => void
   onConfirm: (newRelativePath: string) => void
@@ -32,6 +33,7 @@ export function UntitledFileRenameDialog({
   currentName,
   worktreePath,
   externalError,
+  onClearExternalError,
   disableBrowse = false,
   onClose,
   onConfirm
@@ -48,6 +50,16 @@ export function UntitledFileRenameDialog({
   const mountedRef = useMountedRef()
 
   const displayError = externalError ?? error
+  const clearError = useCallback(() => {
+    setError(null)
+    onClearExternalError?.()
+  }, [onClearExternalError])
+  const browseLabel = disableBrowse
+    ? t(
+        'auto.components.editor.UntitledFileRenameDialog.5e7f0d8a80',
+        'Folder picker unavailable for remote files'
+      )
+    : t('auto.components.editor.UntitledFileRenameDialog.725868c75d', 'Browse folders')
 
   const cancelFocusFrame = useCallback(() => {
     if (focusFrameRef.current !== null) {
@@ -97,57 +109,16 @@ export function UntitledFileRenameDialog({
       return
     }
     setDir(picked)
-    setError(null)
-  }, [dir, mountedRef, worktreePath])
+    clearError()
+  }, [clearError, dir, mountedRef, worktreePath])
 
   const handleSubmit = useCallback(() => {
-    const typedName = name.trim()
-    const stem =
-      extension && typedName.endsWith(extension) ? typedName.slice(0, -extension.length) : typedName
-    if (!stem) {
-      setError(
-        translate(
-          'auto.components.editor.UntitledFileRenameDialog.nameEmpty',
-          'Name cannot be empty'
-        )
-      )
+    const target = untitledFileSaveTarget({ name, extension, dir, worktreePath })
+    if (target.error !== undefined) {
+      setError(target.error)
       return
     }
-    if (/[/\\]/.test(stem)) {
-      setError(
-        translate(
-          'auto.components.editor.UntitledFileRenameDialog.nameHasSeparators',
-          'Name cannot contain path separators'
-        )
-      )
-      return
-    }
-
-    const trimmedDir = dir.trim().replace(/[\\/]+$/, '')
-    if (!trimmedDir) {
-      setError(
-        translate(
-          'auto.components.editor.UntitledFileRenameDialog.folderEmpty',
-          'Folder path cannot be empty'
-        )
-      )
-      return
-    }
-
-    const relDir = getRelativePathInsideRoot(trimmedDir, worktreePath)
-    if (relDir === null) {
-      setError(
-        translate(
-          'auto.components.editor.UntitledFileRenameDialog.folderOutsideWorkspace',
-          'Folder must be inside the current workspace'
-        )
-      )
-      return
-    }
-
-    const fileName = `${stem}${extension}`
-    const relativePath = relDir ? `${relDir}/${fileName}` : fileName
-    onConfirm(relativePath)
+    onConfirm(target.relativePath)
   }, [name, dir, extension, worktreePath, onConfirm])
 
   return (
@@ -193,7 +164,7 @@ export function UntitledFileRenameDialog({
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value)
-                  setError(null)
+                  clearError()
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
@@ -226,7 +197,7 @@ export function UntitledFileRenameDialog({
                 value={dir}
                 onChange={(e) => {
                   setDir(e.target.value)
-                  setError(null)
+                  clearError()
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
@@ -236,27 +207,31 @@ export function UntitledFileRenameDialog({
                 }}
                 className="h-8 text-xs"
               />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-8 w-8 shrink-0"
-                disabled={disableBrowse}
-                onClick={() => void handleBrowse()}
-                title={
-                  disableBrowse
-                    ? t(
-                        'auto.components.editor.UntitledFileRenameDialog.5e7f0d8a80',
-                        'Folder picker unavailable for remote files'
-                      )
-                    : t(
-                        'auto.components.editor.UntitledFileRenameDialog.725868c75d',
-                        'Browse folders'
-                      )
-                }
-              >
-                <FolderOpen className="size-3.5" />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  {/* A disabled button gets no pointer events or focus, so the span carries the tooltip. */}
+                  <span
+                    className="inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    aria-disabled={disableBrowse ? true : undefined}
+                    tabIndex={disableBrowse ? 0 : undefined}
+                  >
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8 shrink-0"
+                      disabled={disableBrowse}
+                      onClick={() => void handleBrowse()}
+                      aria-label={browseLabel}
+                    >
+                      <FolderOpen className="size-3.5" />
+                    </Button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {browseLabel}
+                </TooltipContent>
+              </Tooltip>
             </div>
           </div>
         </div>

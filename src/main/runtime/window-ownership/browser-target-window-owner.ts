@@ -19,14 +19,14 @@ import type { WorkspaceLayouts } from '../workspace-layout/workspace-layouts-con
 import type { WorkspaceLookups } from '../workspaces/catalog/workspace-lookups-contract'
 import type { WindowOwnershipService } from './window-ownership'
 
-export type BrowserTargetWindowOwnerStore = {
+type BrowserTargetWindowOwnerStore = {
   getRepo(repoId: string): unknown
   getFolderWorkspace(folderWorkspaceId: string): unknown
 }
 
 type OwnershipRef = Pick<WindowOwnershipService, 'hasNonMainOwners' | 'onStateChanged' | 'groups'>
 
-export type BrowserTargetWindowOwnerRuntime = {
+type BrowserTargetWindowOwnerRuntime = {
   readonly parts: {
     readonly catalog: Pick<WorkspaceLookups, 'resolveWorkspaceIdentity'>
     readonly layout: Pick<WorkspaceLayouts, 'remoteServerLayouts' | 'workspaceLayoutReads'>
@@ -110,7 +110,7 @@ function matchTwinWorkspace(
   if (!runtime.parts.window.windowOwnership.groups.hasNonMainClaim(direct)) {
     return null
   }
-  for (const envId of remote.partitions.activePureEnvs) {
+  for (const envId of remote.listPureClientEnvironments()) {
     const ws = workspaceIdentityOf(toRuntimeExecutionHostId(envId), worktreeId)
     const layout = ws !== direct ? remote.readWorkspace(ws) : undefined
     if (layout && match(layout)) {

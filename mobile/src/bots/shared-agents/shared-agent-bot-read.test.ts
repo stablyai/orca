@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import * as rpc from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { triage } from '../send-to-bot/task-bot.test-fixture'
 import { readSharedAgentBot } from './shared-agent-bot-read'

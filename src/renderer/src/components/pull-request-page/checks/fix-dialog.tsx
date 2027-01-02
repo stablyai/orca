@@ -5,23 +5,27 @@ import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/v
 import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { resolveRepoExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
-import { resolveSourceControlActionRecipe } from '../../../../../shared/source-control/ai/source-control-ai-operation-policy'
+import { resolveSourceControlActionRecipe } from '#shared/source-control/ai/source-control-ai-operation-policy'
 import { SourceControlAgentActionDialog } from '@/components/right-sidebar/source-control/ai/SourceControlAgentActionDialog'
-import { readSourceControlLaunchRecipeAgentId } from '../../../../../shared/source-control/ai/source-control-launch-agent-selection'
+import { readSourceControlLaunchRecipeAgentId } from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { saveFixChecksActionDefault, startFixChecksFromDialog } from './fix-launch'
 import { appStoreActions } from '@/store/actions'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 
 export function ChecksFixDialog({
   fixChecksComposerPrompt,
   setFixChecksComposerPrompt,
   targetRepoId,
+  ownerHostId,
   item
 }: {
   fixChecksComposerPrompt: string
   setFixChecksComposerPrompt: (value: string | null) => void
   targetRepoId: string | null
+  ownerHostId?: ExecutionHostId
   item: GitHubWorkItem
 }): React.JSX.Element {
   const t = useTranslate()
@@ -35,8 +39,14 @@ export function ChecksFixDialog({
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const repo = useMemo(
     () =>
-      targetRepoId ? (repos.find((candidate) => candidate.id === targetRepoId) ?? null) : null,
-    [repos, targetRepoId]
+      targetRepoId
+        ? (repos.find((candidate) =>
+            ownerHostId
+              ? repoMatchesHostIdentity(candidate, targetRepoId, ownerHostId)
+              : candidate.id === targetRepoId
+          ) ?? null)
+        : null,
+    [ownerHostId, repos, targetRepoId]
   )
   const fixChecksRecipe = useMemo(
     () => resolveSourceControlActionRecipe({ settings, repo, actionId: 'fixChecks' }),
@@ -93,6 +103,7 @@ export function ChecksFixDialog({
       baseCommandInput={fixChecksComposerPrompt}
       connectionId={repo?.connectionId ?? null}
       repoId={targetRepoId}
+      ownerHostId={ownerHostId}
       promptDelivery="submit-after-ready"
       launchPlatform={fixChecksLaunchPlatform}
       launchSource="task_page"
@@ -100,7 +111,14 @@ export function ChecksFixDialog({
       savedCommandInputTemplate={fixChecksRecipe.commandInputTemplate ?? null}
       savedAgentArgs={fixChecksRecipe.agentArgs ?? null}
       onSaveAgentDefault={(target, actionId, recipe) =>
-        saveFixChecksActionDefault(target, actionId, recipe, updateSettings, updateRepo)
+        saveFixChecksActionDefault(
+          target,
+          actionId,
+          recipe,
+          updateSettings,
+          updateRepo,
+          ownerHostId
+        )
       }
       onLaunched={() => {
         toast.success(
@@ -110,7 +128,7 @@ export function ChecksFixDialog({
           )
         )
       }}
-      onStart={(launch) => startFixChecksFromDialog({ targetRepoId, item, ...launch })}
+      onStart={(launch) => startFixChecksFromDialog({ targetRepoId, ownerHostId, item, ...launch })}
     />
   )
 }

@@ -1,6 +1,6 @@
 const PARTS_HASH_CHUNK_SHIFT = 6
 /** Number of leaf entries grouped into one cached UTF-8 Buffer chunk (aligned with MIN_CHECKPOINT_STRIDE). */
-export const PARTS_HASH_CHUNK_KEYS = 1 << PARTS_HASH_CHUNK_SHIFT
+const PARTS_HASH_CHUNK_KEYS = 1 << PARTS_HASH_CHUNK_SHIFT
 
 /** One stored part: its canonical JSON text and that text's hash. */
 export type PartsLeaf = { readonly payload: string; readonly hash: string }
@@ -27,7 +27,7 @@ export function partsNodeKeys(node: PartsNode): readonly string[] {
 }
 
 /** True iff every direct child of `node` is a `PartsLeaf`, memoized on `node.flatLeaves`. */
-export function isFlatLeafPartsNode(node: PartsNode, keys: readonly string[]): boolean {
+function isFlatLeafPartsNode(node: PartsNode, keys: readonly string[]): boolean {
   if (node.flatLeaves !== undefined) {
     return node.flatLeaves
   }
@@ -50,7 +50,7 @@ function flatLeaf(node: PartsNode, key: string): PartsLeaf {
 }
 
 /** Builds the exact UTF-8 JSON fragment for leaf entries `[start, end)` of a flat container. */
-export function buildFlatLeafChunkBuffer(
+function buildFlatLeafChunkBuffer(
   node: PartsNode,
   keys: readonly string[],
   start: number,
@@ -87,7 +87,7 @@ export function buildFlatLeafChunkBuffer(
   return result
 }
 
-export function ensurePartsNodeKeyIndex(node: PartsNode, keys: readonly string[]): void {
+function ensurePartsNodeKeyIndex(node: PartsNode, keys: readonly string[]): void {
   if (node.keyIndex) {
     return
   }

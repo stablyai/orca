@@ -3,7 +3,7 @@ import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { noteUnsavedTextShown } from '@/store/slices/editor/hydration/moved-project-edits'
 import { isEditorContentAtBaseline } from '../model-lifetime/buffer-text/editor-content-dirty-state'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import type { FileContent } from '../loading/editor-panel-content-types'
 import {
   editorModelSiblingTabs,
@@ -58,7 +58,9 @@ export function stampCleanTabDiskBaseline(
       )?.lastKnownDiskSignature
       if (modelBaseline !== undefined) {
         setEditorDiskBaseline(state, id, modelBaseline)
-        if (diskSignature !== modelBaseline) {
+        // Why: a diff reads a missing file as empty text, which only the watch or a guarded save can tell from an emptied one.
+        const mayBeMissing = loadedFile.mode === 'diff' && result.content === ''
+        if (diskSignature !== modelBaseline && !mayBeMissing) {
           setModelExternalMutation(state, id, 'changed')
         }
       }

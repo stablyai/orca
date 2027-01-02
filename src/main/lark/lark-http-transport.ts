@@ -1,5 +1,10 @@
 // Authenticated fetch transport for Feishu/Lark Open APIs: token cache, 429 backoff, and error ring.
-import { larkEndpoints, type LarkRegion } from '#shared/connector-bot-lark-contract'
+import {
+  larkAppKey,
+  larkAppOfKey,
+  larkEndpoints,
+  type LarkRegion
+} from '#shared/connector-bot-lark-contract'
 import type { MainHttpFetchInit } from '../network/http-client'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import {
@@ -27,6 +32,8 @@ const TOKEN_REFRESH_LEAD_MS = 300_000
 const TOKEN_EXPIRED_CODES = new Set([99991661, 99991663, 99991664])
 const RATE_LIMIT_CODE = 99991400
 export const MAX_RATE_LIMIT_WAIT_SEC = 30
+// Refusals that pass on their own: 230020 frequency limit; 230049 message is still being sent.
+const PASSING_SEND_CODES = new Set([230020, 230049])
 const AUTH_ERROR_CODES = new Set([10003, 10014, 20001, 99991660, 99991665])
 const PERMISSION_PENDING_CODES = new Set([99991672, 99991679, 99991668, 230027, 10012])
 
@@ -62,10 +69,22 @@ export class LarkApiError extends Error {
     this.path = options.path
     this.retryAfterSec = options.retryAfterSec ?? null
   }
+
+  /** Sending it again won't help. */
+  get lasting(): boolean {
+    return !(
+      isLarkTransientError(this) ||
+      isLarkTokenExpiredError(this) ||
+      isLarkPassingSendError(this)
+    )
+  }
 }
 
 export const isLarkTokenExpiredError = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code !== null && TOKEN_EXPIRED_CODES.has(error.code)
+
+export const isLarkPassingSendError = (error: unknown): boolean =>
+  error instanceof LarkApiError && error.code !== null && PASSING_SEND_CODES.has(error.code)
 
 export const isLarkRateLimitError = (error: unknown): error is LarkApiError =>
   error instanceof LarkApiError &&
@@ -125,6 +144,9 @@ export class LarkHttpTransport {
   readonly appId: string
   readonly region: LarkRegion
   readonly baseUrl: string
+  /** The App ID that the server knows. */
+  readonly wireAppId: string
+  private readonly serverAddress: string | undefined
   private readonly appSecret: string
   private readonly fetchImpl: typeof mainSessionFetch
   private readonly now: () => number
@@ -140,10 +162,13 @@ export class LarkHttpTransport {
     this.appId = options.appId
     this.appSecret = options.appSecret
     this.region = options.region
-    this.baseUrl = resolveLarkEndpoints(
-      larkEndpoints(options.region).openApiBaseUrl,
-      options.baseUrl
-    ).apiBaseUrl
+    const { appId, serverAddress } = larkAppOfKey(options.appId)
+    this.wireAppId = appId
+    this.serverAddress = serverAddress
+    this.baseUrl = serverAddress
+      ? `https://${serverAddress}`
+      : resolveLarkEndpoints(larkEndpoints(options.region).openApiBaseUrl, options.baseUrl)
+          .apiBaseUrl
     this.fetchImpl = options.fetchImpl ?? mainSessionFetch
     this.now = options.now ?? Date.now
     this.sleep = options.sleep ?? defaultSleep
@@ -151,6 +176,9 @@ export class LarkHttpTransport {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
     this.quota = new LarkQuotaPause(this.appId, this.now, options.onQuotaChange)
   }
+
+  /** Orca's id of an app that this server names. */
+  localAppId = (appId: string): string => larkAppKey(appId, this.serverAddress)
 
   quotaPause = () => this.quota.delayMs()
 
@@ -248,10 +276,11 @@ export class LarkHttpTransport {
 
   private async fetchTenantAccessToken(): Promise<string> {
     const path = '/open-apis/auth/v3/tenant_access_token/internal'
-    const init = {
+    const init: MainHttpFetchInit = {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({ app_id: this.appId, app_secret: this.appSecret })
+      body: JSON.stringify({ app_id: this.wireAppId, app_secret: this.appSecret })
     }
     const body = await this.request(path, init, (response) => this.readJsonResponse(path, response))
     const token = asLarkString(body.tenant_access_token)
@@ -343,7 +372,14 @@ export class LarkHttpTransport {
       : controller.signal
     try {
       const url = `${this.baseUrl}${path.startsWith('/') ? path : `/${path}`}`
-      return await read(await this.fetchImpl(url, { ...init, signal }))
+      return await read(
+        await this.fetchImpl(url, {
+          ...init,
+          // Nothing that a company's own server is sent may follow a redirect elsewhere.
+          ...(this.serverAddress ? { redirect: 'error' as const } : {}),
+          signal
+        })
+      )
     } finally {
       clearTimeout(timer)
     }

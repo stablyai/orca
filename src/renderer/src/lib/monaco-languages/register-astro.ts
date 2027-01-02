@@ -6,7 +6,7 @@ import {
 
 type MonacoModule = typeof Monaco
 
-export const astroMonarchLanguage: Monaco.languages.IMonarchLanguage = {
+const astroMonarchLanguage: Monaco.languages.IMonarchLanguage = {
   defaultToken: '',
   tokenPostfix: '.astro',
   ignoreCase: true,
@@ -183,7 +183,7 @@ export const astroMonarchLanguage: Monaco.languages.IMonarchLanguage = {
   }
 }
 
-export const astroLanguageConfiguration: Monaco.languages.LanguageConfiguration = {
+const astroLanguageConfiguration: Monaco.languages.LanguageConfiguration = {
   comments: { blockComment: ['<!--', '-->'] },
   brackets: [
     ['{', '}'],

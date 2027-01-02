@@ -3859,6 +3859,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.cut.outputs.release_sha }}
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            /config/scripts/orcad-distribution/install-orca-server.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           pattern: orca-server-linux-*
@@ -3873,10 +3882,17 @@ jobs:
           set -euo pipefail
           cat orca-server-linux-x64.tar.gz.sha256 orca-server-linux-arm64.tar.gz.sha256 > orca-server-sha256sums.txt
           sha256sum -c orca-server-sha256sums.txt
+          assets=(
+            orca-server-linux-x64.tar.gz
+            orca-server-linux-arm64.tar.gz
+            orca-server-sha256sums.txt
+          )
+          if [[ -f ../config/scripts/orcad-distribution/install-orca-server.sh ]]; then
+            cp ../config/scripts/orcad-distribution/install-orca-server.sh install-orca-server.sh
+            assets+=(install-orca-server.sh)
+          fi
           gh release upload "$TAG" \
-            orca-server-linux-x64.tar.gz \
-            orca-server-linux-arm64.tar.gz \
-            orca-server-sha256sums.txt \
+            "${assets[@]}" \
             --clobber --repo "$GITHUB_REPOSITORY"
 
   post-release-e2e:
@@ -3952,7 +3968,12 @@ jobs:
     uses: ./.github/workflows/release-mirror-r2.yml
     with:
       tag: ${{ needs.cut.outputs.tag }}
-    secrets: inherit
+    # Pass signing secrets by name so environment: linux-signing populates them without inheriting unrelated secrets.
+    secrets:
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      LINUX_REPO_GPG_PRIVATE_KEY: ${{ secrets.LINUX_REPO_GPG_PRIVATE_KEY }}
+      LINUX_REPO_GPG_PASSPHRASE: ${{ secrets.LINUX_REPO_GPG_PASSPHRASE }}
 
   # Non-blocking async dispatch: builds an Azure-signed x64 twin installer to downloads.orca.dev/releases/<tag>/azure/
   # (+ latest/azure/) behind windows-signing approval so SmartScreen reputation builds without touching GitHub releases,

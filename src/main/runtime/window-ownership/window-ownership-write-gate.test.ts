@@ -15,18 +15,18 @@ vi.mock('electron', () => ({
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { Tab, TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/window-ownership/window-claims'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import type { BrowserWorkspace } from '../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/workspace-session/workspace-session-state-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { createRendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
 import { registerSessionHandlers } from '../../ipc/session'
 import { setActiveSink } from '../../observability/tracer'
@@ -52,8 +52,8 @@ const resolveTestSender: SessionSenderResolver = (event) => {
   }
   return hasFullTrustWindow() ? null : { windowKey: MAIN_WINDOW_KEY }
 }
-import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
-import { fenceWindowSessionPatch } from './window-view-save-fence'
+import { fenceWindowSessionEntriesPatch } from './window-view/window-view-entries-fence'
+import { fenceWindowSessionPatch } from './window-view/window-view-save-fence'
 
 const SHARED_BOT_HOST = toRuntimeExecutionHostId('shared-bot-fc65aae6-2865-477e-8b8b-97a37f55faa0')
 const SHARED_BOT_FOLDER = 'folder:61e6c999-e779-4b3b-b284-2180ef0dc1c9'
@@ -531,16 +531,16 @@ describe('multi-window ownership write gates and writer attribution', () => {
     expect(staleLocalPatch.rejectedForeignWrite).toBe(true)
     expect(staleLocalPatch.patch).toEqual({})
   })
-  it('keeps browser history that one window cleared away when another window saves late', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    const visit = (name: string, lastVisitedAt: number) => {
-      const url = `https://docs.test/${name}`
-      return { url, normalizedUrl: url, title: name, lastVisitedAt, visitCount: 1 }
-    }
+  const makeVisit = (name: string, lastVisitedAt: number) => {
+    const url = `https://docs.test/${name}`
+    return { url, normalizedUrl: url, title: name, lastVisitedAt, visitCount: 1 }
+  }
+
+  function setupHistoryEditTest(
+    initial: Parameters<Store['parts']['sessionSnapshots']['patchWorkspaceSession']>[0] = {}
+  ) {
     store = createStore()
-    store.parts.sessionSnapshots.patchWorkspaceSession({
-      browserUrlHistory: [visit('alpha', 20), visit('beta', 10)]
-    })
+    store.parts.sessionSnapshots.patchWorkspaceSession(initial)
     const main = registerWindow('main', MAIN_WINDOW_KEY, 101)
     const other = registerWindow('bot', 'win-bot', 202)
     let otherWindowOpen = true
@@ -569,31 +569,275 @@ describe('multi-window ownership write gates and writer attribution', () => {
       await invokeIpc(channel, event, change)
       return store.getWorkspaceSession().browserUrlHistory?.map(({ title }) => title)
     }
+    return {
+      main,
+      other,
+      savedTitles,
+      setOtherWindowOpen: (open: boolean) => {
+        otherWindowOpen = open
+      }
+    }
+  }
+
+  it('keeps browser history that one window cleared away when another window saves late', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const visit = makeVisit
+    const { main, other, savedTitles, setOtherWindowOpen } = setupHistoryEditTest({
+      browserUrlHistory: [visit('alpha', 20), visit('beta', 10)]
+    })
     const edit = 'session:edit-browser-history'
+    const delayed = registerWindow('bot', 'win-delayed', 303)
+    await invokeIpc('session:get', delayed)
+    const checkpoint = createRendererShutdownCheckpointService(store)
+
+    // An earlier Clear has already reached this window before it imports an old visit.
+    await savedTitles(edit, main, { removed: { id: 'prior', since: 0, at: 4 } })
+    await savedTitles(edit, delayed, {
+      captured: { removalId: 'prior', browserUrlHistory: [], workspaceDocHistory: [] }
+    })
+    const reimport = visit('reimport', 3)
+    await savedTitles(edit, delayed, {
+      imported: [[reimport.normalizedUrl, reimport.lastVisitedAt]]
+    })
 
     expect(await savedTitles(edit, main, { removed: { id: 'all', since: 0, at: 50 } })).toEqual([])
+    // The second Clear reaches the window only after it checkpoints for reload.
+    const reload = { ...store.getWorkspaceSession(), browserUrlHistory: [reimport] }
+    const reloading = checkpoint.stage({ sessions: [{ state: reload }], ui: {} }, 'win-delayed')
+    expect(reloading.staged.ok).toBe(true)
+    expect((await reloading.durable).ok).toBe(true)
     const lateSave = { browserUrlHistory: [visit('alpha', 20), visit('beta', 10)] }
     expect(await savedTitles('session:patch', other, lateSave)).toEqual([])
     const entriesSave = { fields: lateSave, entries: {} }
     expect(await savedTitles('session:patch-entries', other, entriesSave)).toEqual([])
     const unseen = { browserUrlHistory: [visit('unseen', 15)] }
     expect(await savedTitles('session:patch', other, unseen)).toEqual([])
-    vi.setSystemTime(Date.now() + 10_000)
+    // Keep the clear's Undo open beyond the ordinary late-save window.
+    vi.setSystemTime(Date.now() + 70_000)
+    expect(await savedTitles('session:patch', other, lateSave)).toEqual([])
+    const pending = {
+      browserUrlHistory: [visit('alpha', 25), visit('peer', 15)],
+      workspaceDocHistory: []
+    }
+    expect(await savedTitles('session:patch', other, pending)).toEqual([])
+    await savedTitles(edit, other, { captured: { removalId: 'all', ...pending } })
+    const imported = visit('imported', 5)
+    await savedTitles(edit, other, { imported: [[imported.normalizedUrl, imported.lastVisitedAt]] })
+    await savedTitles(edit, delayed, { imported: [[imported.normalizedUrl, 9]] })
     const revisit = {
-      browserUrlHistory: [visit('alpha', 60), visit('beta', 10), visit('imported', 5)]
+      browserUrlHistory: [visit('alpha', 60), visit('beta', 10), imported]
     }
     expect(await savedTitles('session:patch', other, revisit)).toEqual(['alpha', 'imported'])
+    // The window still awaiting Clear cannot overwrite a peer's post-clear import.
+    await savedTitles('session:patch', delayed, { browserUrlHistory: [visit('imported', 9)] })
+    expect(store.getWorkspaceSession().browserUrlHistory?.at(-1)).toEqual(imported)
     const undoOf = (removalId: string) => ({
       restored: { removalId, browserUrlHistory: [visit('alpha', 20)], workspaceDocHistory: [] }
     })
-    expect(await savedTitles(edit, main, undoOf('all'))).toEqual(['alpha', 'beta', 'imported'])
+    expect(await savedTitles(edit, main, undoOf('all'))).toEqual([
+      'alpha',
+      'peer',
+      'beta',
+      'imported',
+      'reimport'
+    ])
     expect(await savedTitles('session:patch', other, lateSave)).toContain('beta')
 
     const { normalizedUrl } = visit('alpha', 60)
+    vi.setSystemTime(Date.now() + 70_000)
     await savedTitles(edit, main, { removed: { id: 'one', normalizedUrl, at: 70 } })
-    expect(await savedTitles(edit, other, { removed: { id: 'all', since: 0, at: 80 } })).toEqual([])
+    // A second edit after expiry must neither lose a delayed capture nor restore the first deletion.
+    vi.setSystemTime(Date.now() + 70_000)
+    await savedTitles(edit, main, {
+      removed: { id: 'unrelated', normalizedUrl: visit('other', 15).normalizedUrl, at: 75 }
+    })
+    const doc = {
+      docLocation: { kind: 'workspace-doc', worktreeId: 'w', filePath: '/notes.md' },
+      title: 'Notes',
+      lastVisitedAt: 40,
+      visitCount: 1
+    }
+    const captured = {
+      removalId: 'all',
+      browserUrlHistory: [visit('alpha', 30)],
+      workspaceDocHistory: [doc]
+    }
+    const oldVisit = { browserUrlHistory: captured.browserUrlHistory }
+    const remaining = ['peer', 'beta', 'imported', 'reimport']
+    expect(await savedTitles('session:patch', delayed, oldVisit)).toEqual(remaining)
+    expect(await savedTitles(edit, delayed, { captured })).toEqual(remaining)
+    expect(await savedTitles('session:patch', delayed, oldVisit)).toEqual(remaining)
+    expect(store.getWorkspaceSession().workspaceDocHistory).toEqual([doc])
+    expect(await savedTitles(edit, other, { removed: { id: 'second', since: 0, at: 80 } })).toEqual(
+      []
+    )
     expect(await savedTitles(edit, main, undoOf('one'))).toEqual(['alpha'])
-    otherWindowOpen = false
+    // The peer still has its old rows when the clearing window replaces its Undo.
+    vi.setSystemTime(Date.now() + 70_000)
+    await savedTitles(edit, other, { removed: { id: 'narrow', since: 85, at: 90 } })
+    setOtherWindowOpen(false)
     expect(await savedTitles('session:patch', main, lateSave)).toEqual(['alpha'])
+
+    const state = { ...store.getWorkspaceSession(), ...lateSave }
+    const last = checkpoint.stage({ sessions: [{ state }], ui: {} }, MAIN_WINDOW_KEY)
+    expect(last.staged.ok).toBe(true)
+    expect((await last.durable).ok).toBe(true)
+    expect(store.getWorkspaceSession().browserUrlHistory?.map(({ title }) => title)).toEqual([
+      'alpha'
+    ])
+
+    // Future-dated rows dropped on an ordinary save or later Clear stay dropped after clock catch-up.
+    setOtherWindowOpen(true)
+    const tBase = Date.now()
+    const skewRow = visit('skew-replay', tBase + 10_000)
+    const peerOnlySkew = visit('peer-only-skew', tBase + 10_000)
+    vi.setSystemTime(tBase + 20_000)
+    await savedTitles('session:patch', main, { browserUrlHistory: [skewRow] })
+    await savedTitles(edit, main, { removed: { id: 'clear-a', since: 0, at: tBase + 20_000 } })
+    await savedTitles(edit, main, {
+      restored: { removalId: 'clear-a', browserUrlHistory: [skewRow], workspaceDocHistory: [] }
+    })
+    vi.setSystemTime(tBase)
+    expect(
+      await savedTitles(edit, main, { removed: { id: 'clear-b', since: 0, at: tBase } })
+    ).toEqual([])
+    expect(
+      await savedTitles('session:patch', other, { browserUrlHistory: [peerOnlySkew] })
+    ).toEqual([])
+    vi.setSystemTime(tBase + 15_000)
+    expect(
+      await savedTitles('session:patch', other, { browserUrlHistory: [peerOnlySkew] })
+    ).toEqual([])
+    expect(
+      await savedTitles(edit, delayed, {
+        captured: { removalId: 'clear-a', browserUrlHistory: [skewRow], workspaceDocHistory: [] }
+      })
+    ).toEqual([])
+  })
+
+  it('keeps post-removal visits from an acknowledged or freshly hydrated peer when the clock steps back before save', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const tClear = Date.UTC(2027, 0, 2, 14, 0, 0)
+    vi.setSystemTime(tClear)
+    const preClearNormal = makeVisit('existing', tClear - 60_000)
+    const { main, other, savedTitles } = setupHistoryEditTest({
+      browserUrlHistory: [preClearNormal]
+    })
+    const edit = 'session:edit-browser-history'
+    const unacked = registerWindow('bot', 'win-unacked', 303)
+    await invokeIpc('session:get', main)
+    await invokeIpc('session:get', other)
+    await invokeIpc('session:get', unacked)
+
+    const preClearFuture = makeVisit('pre-clear-future', tClear + 120_000)
+    const caughtUpPeerFuture = makeVisit('caught-up-future', tClear + 5_000)
+    await savedTitles(edit, main, { removed: { id: 'clear-clock', since: 0, at: tClear } })
+    // Peer capture arriving after the clock passed caughtUpPeerFuture still records it as dropped.
+    vi.setSystemTime(tClear + 6_000)
+    await savedTitles(edit, other, {
+      captured: {
+        removalId: 'clear-clock',
+        browserUrlHistory: [preClearFuture, caughtUpPeerFuture],
+        workspaceDocHistory: []
+      }
+    })
+    const fresh = registerWindow('bot', 'win-fresh', 404)
+    await invokeIpc('session:get', fresh)
+
+    const tPostVisit = tClear + 20_000
+    const postDoc = {
+      docLocation: { kind: 'workspace-doc' as const, worktreeId: 'w', filePath: '/post.md' },
+      title: 'Post',
+      lastVisitedAt: tPostVisit,
+      visitCount: 1
+    }
+    // Step clock back behind removal.at before first save; acknowledged & fresh visits survive,
+    // while already-dropped rows (normal or future-dated) stay dropped even from acknowledged `other`.
+    vi.setSystemTime(tClear - 10_000)
+    await invokeIpc('session:patch', other, {
+      browserUrlHistory: [
+        makeVisit('post-clear-url', tPostVisit),
+        preClearNormal,
+        preClearFuture,
+        caughtUpPeerFuture
+      ],
+      workspaceDocHistory: [postDoc]
+    })
+    await invokeIpc('session:patch', fresh, {
+      browserUrlHistory: [makeVisit('fresh-window-url', tPostVisit)]
+    })
+    await invokeIpc('session:patch', unacked, {
+      browserUrlHistory: [preClearFuture, caughtUpPeerFuture]
+    })
+    expect(store.getWorkspaceSession().browserUrlHistory?.map(({ title }) => title)).toEqual([
+      'post-clear-url',
+      'fresh-window-url'
+    ])
+    expect(store.getWorkspaceSession().workspaceDocHistory?.map(({ title }) => title)).toEqual([
+      'Post'
+    ])
+
+    // Single-item URL and workspace doc deletions: acknowledged revisits survive backward clock step.
+    const tDelete = tClear + 30_000
+    vi.setSystemTime(tDelete)
+    const targetUrl = makeVisit('single-target', tDelete - 5_000)
+    const targetDoc = {
+      docLocation: { kind: 'workspace-doc' as const, worktreeId: 'w', filePath: '/single.md' },
+      title: 'Single',
+      lastVisitedAt: tDelete - 5_000,
+      visitCount: 1
+    }
+    await invokeIpc('session:patch', main, {
+      browserUrlHistory: [targetUrl],
+      workspaceDocHistory: [targetDoc]
+    })
+    await savedTitles(edit, main, {
+      removed: { id: 'del-url', normalizedUrl: targetUrl.normalizedUrl, at: tDelete }
+    })
+    await savedTitles(edit, main, {
+      removed: { id: 'del-doc', docLocation: targetDoc.docLocation, at: tDelete }
+    })
+    await savedTitles(edit, other, {
+      captured: { removalId: 'del-url', browserUrlHistory: [], workspaceDocHistory: [] }
+    })
+    await savedTitles(edit, other, {
+      captured: { removalId: 'del-doc', browserUrlHistory: [], workspaceDocHistory: [] }
+    })
+
+    const tRevisit = tDelete + 20_000
+    const unackedFutureSingle = makeVisit('single-target', tDelete + 120_000)
+    vi.setSystemTime(tDelete + 10_000)
+    await invokeIpc('session:patch', other, {
+      browserUrlHistory: [makeVisit('single-target', tRevisit)],
+      workspaceDocHistory: [{ ...targetDoc, lastVisitedAt: tRevisit }]
+    })
+    await invokeIpc('session:patch', unacked, { browserUrlHistory: [unackedFutureSingle] })
+    // Reloading `unacked` via full local session:get adopts current removals even without did-navigate.
+    await invokeIpc('session:get', unacked)
+    await invokeIpc('session:patch', unacked, {
+      browserUrlHistory: [makeVisit('reloaded-visit', tRevisit)]
+    })
+    vi.setSystemTime(tDelete + 150_000)
+    await invokeIpc('session:patch', unacked, {
+      browserUrlHistory: [preClearFuture, caughtUpPeerFuture, unackedFutureSingle, targetUrl]
+    })
+    expect(
+      store
+        .getWorkspaceSession()
+        .browserUrlHistory?.map(({ title, lastVisitedAt }) => [title, lastVisitedAt])
+    ).toEqual([
+      ['single-target', tRevisit],
+      ['reloaded-visit', tRevisit],
+      ['post-clear-url', tPostVisit],
+      ['fresh-window-url', tPostVisit]
+    ])
+    expect(
+      store
+        .getWorkspaceSession()
+        .workspaceDocHistory?.map(({ title, lastVisitedAt }) => [title, lastVisitedAt])
+    ).toEqual([
+      ['Single', tRevisit],
+      ['Post', tPostVisit]
+    ])
   })
 })

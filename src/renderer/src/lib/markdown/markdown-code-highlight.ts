@@ -2,20 +2,20 @@ import { codeToTokens, isSupportedLanguage } from '@pierre/highlights/core'
 import darkPlus from '@pierre/highlights/themes/dark-plus'
 import lightPlus from '@pierre/highlights/themes/light-plus'
 import type { Element, ElementContent, Root } from 'hast'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { isMarkdownCarouselLanguage } from '../../../../shared/markdown/markdown-carousel'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { isMarkdownCarouselLanguage } from '#shared/markdown/markdown-carousel'
 import {
   ensurePierreHighlightsLoaded,
   isPierreHighlightsReady
 } from '../syntax-highlighting/pierre-highlights-loader'
 import { isChromiumAccessibilityActive } from './chromium-accessibility-state'
 
-export type MarkdownCodeSpan = {
+type MarkdownCodeSpan = {
   text: string
   style?: string
 }
 
-export type MarkdownCodeStyleSpec = {
+type MarkdownCodeStyleSpec = {
   readonly id: number
   readonly light: string | undefined
   readonly dark: string | undefined

@@ -1,9 +1,9 @@
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
-import type { BoundWorker } from '../../../../../shared/orchestration/workers/worker-auto-close'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { stripLeadingAgentTitleDecoration } from '#shared/agent-status/title/agent-title-decoration'
+import type { BoundWorker } from '#shared/orchestration/workers/worker-auto-close'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
-export type BoundWorkerLink = {
+type BoundWorkerLink = {
   name: string
   /** The worker's tab while it is open, for its agent icon. */
   tab?: TerminalTab

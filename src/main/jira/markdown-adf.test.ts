@@ -10,6 +10,23 @@ it('round-trips supported block structure and mixed inline marks', async () => {
   )
 })
 
+it('keeps Jira Cloud subscript runs distinct from adjacent digits and superscripts', () => {
+  const sub = { type: 'subsup', attrs: { type: 'sub' } }
+  const content = [
+    { type: 'text', text: '101' },
+    { type: 'text', text: '2', marks: [sub] },
+    { type: 'text', text: ' = 5' },
+    { type: 'text', text: '1', marks: [sub] },
+    { type: 'text', text: '0', marks: [sub] },
+    { type: 'text', text: ', x' },
+    { type: 'text', text: 'i', marks: [sub] },
+    { type: 'text', text: '1', marks: [sub, { type: 'strong' }] },
+    { type: 'text', text: '2', marks: [{ type: 'subsup', attrs: { type: 'sup' } }] }
+  ]
+  const doc = { type: 'doc', version: 1, content: [{ type: 'paragraph', content }] }
+  expect(adfToMarkdownText(doc)).toBe('101₂ = 5₁₀, x\\_(i**1**)^2')
+})
+
 it('converts CRLF and CR to a break in prose and a space in inline code', async () => {
   const doc = await markdownToAdf('first\r\nsecond\r`one\r\ntwo\rthree`')
   expect(doc.content).toEqual([
@@ -71,6 +88,45 @@ it('preserves GFM table cells, literal pipes and inline code on read-back', asyn
   expect(adfToMarkdownText(await markdownToAdf(source))).toBe(
     '| Name | Value |\n| - | - |\n| **bold** | `a\\|b` |\n| empty | |'
   )
+})
+
+it.each(['| --- | --- |', ':--- | ---:'])(
+  'keeps a literal %s line in a paragraph so the last field stays visible',
+  async (separator) => {
+    const content = [
+      { type: 'text', text: 'Job | Status' },
+      { type: 'hardBreak' },
+      { type: 'text', text: separator },
+      { type: 'hardBreak' },
+      { type: 'text', text: 'Publish | Failed | Do not deploy' }
+    ]
+    const doc = { type: 'doc', version: 1, content: [{ type: 'paragraph', content }] }
+    expect(await markdownToAdf(adfToMarkdownText(doc))).toEqual(doc)
+  }
+)
+
+it('round-trips Jira table code while preserving standard GFM escapes', async () => {
+  const linked = {
+    type: 'text',
+    text: 'a\\|b\\\\|c|d\u0080',
+    marks: [{ type: 'link', attrs: { href: 'https://example.test/guide' } }, { type: 'code' }]
+  }
+  const even = { type: 'text', text: String.raw`x\\|y`, marks: [{ type: 'code' }] }
+  const header = {
+    type: 'tableHeader',
+    attrs: {},
+    content: [{ type: 'paragraph', content: [linked, { type: 'text', text: ' and ' }, even] }]
+  }
+  const doc = {
+    type: 'doc',
+    version: 1,
+    content: [{ type: 'table', content: [{ type: 'tableRow', content: [header] }] }]
+  }
+  const markdown = adfToMarkdownText(doc)
+  expect(markdown).toContain('`x\\\\\\|y`')
+  expect(await markdownToAdf(markdown)).toEqual(doc)
+  const edited = await markdownToAdf('| <code data-jira>edited</code> |\n| - |')
+  expect(adfToMarkdownText(edited)).toBe('| `edited` |\n| - |')
 })
 
 it('keeps quoted unsupported structures as source rather than dropping content', async () => {

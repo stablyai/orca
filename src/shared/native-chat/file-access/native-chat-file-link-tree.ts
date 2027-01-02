@@ -1,10 +1,12 @@
-import { createNativeChatFileHref, routeNativeChatHref } from './native-chat-href-routing'
+import { nativeChatLocationHref, routeNativeChatHref } from './native-chat-href-routing'
+import { isHtmlFilePath } from '../../file-links/html-file-url'
 import { isKnownExtensionlessFilename } from '../../file-links/extensionless-filenames'
-import { formatFileLinkLocation, parseFileLinkLocation } from '../../file-links/file-link-location'
+import { parseFileLinkLocation, parseLineColumn } from '../../file-links/file-link-location'
 import {
   extractTerminalFileLinkReadings,
   type ParsedTerminalFileLink
 } from '../../terminal/links/terminal-links'
+import { createTerminalLineSuffixReader } from '../../terminal/links/terminal-file-link-line-suffix'
 import { ROOTED_PATH_START_PATTERN } from '../../terminal/links/terminal-file-link-detection-ranges'
 import { preferLongestNonOverlappingMatches } from '../../text/longest-non-overlapping-matches'
 import {
@@ -134,26 +136,49 @@ function isSafeTrailingBoundary(value: string, endIndex: number): boolean {
   return false
 }
 
+// Why: tsc and MSBuild write `src/app.ts(12,5): error`. Same number forms as the terminal's reader.
+const PAREN_LOCATION_PATTERN = /\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)/y
+
+/** Where the location stops: after the `(line,col)` it was read from, else at the path's end. */
+function locationEnd(value: string, link: ParsedTerminalFileLink): number {
+  PAREN_LOCATION_PATTERN.lastIndex = link.endIndex
+  const match = PAREN_LOCATION_PATTERN.exec(value)
+  if (!match) {
+    return link.endIndex
+  }
+  const { line, column } = parseLineColumn(match[1], match[2])
+  return line !== null && line === link.line && column === link.column
+    ? PAREN_LOCATION_PATTERN.lastIndex
+    : link.endIndex
+}
+
 function hasPartialPathBoundary(value: string, link: ParsedTerminalFileLink): boolean {
   const before = value[link.startIndex - 1]
   return (
     (before !== undefined && !SAFE_LEADING_BOUNDARY_PATTERN.test(before)) ||
-    !isSafeTrailingBoundary(value, link.endIndex)
+    (locationEnd(value, link) === link.endIndex && !isSafeTrailingBoundary(value, link.endIndex))
   )
 }
 
 // Wrap parsed locations rather than raw file-URI display text so navigation receives the literal path.
 function createFileLinkNode(link: ParsedTerminalFileLink, child: MarkdownNode): MarkdownNode {
+  const route =
+    link.displayText.includes('#') && /^file:/i.test(link.displayText)
+      ? routeNativeChatHref(link.displayText)
+      : null
+  const anchor =
+    route?.kind === 'file' && route.pathText === link.pathText ? route.anchor : undefined
   return {
     type: 'link',
-    url: createNativeChatFileHref(formatFileLinkLocation(link)),
+    url: nativeChatLocationHref(anchor ? { ...link, anchor } : link),
     data: { nativeChatDetectedPath: true },
     children: [child]
   }
 }
 
+const CHAT_FILE_LINK_OPTIONS = { acceptsFileAnchor: isHtmlFilePath }
 // Prose only links paths with a separator. Inline code can still name a bare file.
-const PROSE_OPTIONS = { skipBareFilenames: true }
+const PROSE_OPTIONS = { ...CHAT_FILE_LINK_OPTIONS, skipBareFilenames: true }
 
 function appendTextSegment(
   value: string,
@@ -217,7 +242,7 @@ function exactFileLink(
   value: string,
   find: FindFileLink,
   windowsHost: boolean,
-  readings = extractTerminalFileLinkReadings(value, windowsHost)
+  readings = extractTerminalFileLinkReadings(value, windowsHost, CHAT_FILE_LINK_OPTIONS)
 ): ParsedTerminalFileLink | null {
   const { links, guesses } = readings
   // Literal paths with an unmatched `)` are returned as guesses so host verification decides.
@@ -262,6 +287,7 @@ function appendTextNode(
     return
   }
   let cursor = 0
+  let readLineSuffix: ReturnType<typeof createTerminalLineSuffixReader> | undefined
   for (const match of value.matchAll(QUOTED_TEXT_PATTERN)) {
     const content = match[1] ?? match[2]
     const link = content ? exactFileLink(content, find, windowsHost) : null
@@ -272,7 +298,12 @@ function appendTextNode(
     const quote = match[0][0]
     appendUnquotedText(value.slice(cursor, matchIndex), find, windowsHost, out)
     out.push({ type: 'text', value: quote })
-    out.push(createFileLinkNode(link, { type: 'text', value: content }))
+    // Why: `File "a.py", line 12` names the line after the closing quote, as the terminal reads it.
+    const startIndex = matchIndex + 1
+    const endIndex = startIndex + content.length
+    readLineSuffix ??= createTerminalLineSuffixReader(value)
+    const { line, column } = readLineSuffix({ ...link, startIndex, endIndex })
+    out.push(createFileLinkNode({ ...link, line, column }, { type: 'text', value: content }))
     out.push({ type: 'text', value: quote })
     cursor = matchIndex + match[0].length
   }
@@ -292,7 +323,7 @@ function inlineCodeFileLink(
   if (!value) {
     return null
   }
-  const readings = extractTerminalFileLinkReadings(value, windowsHost)
+  const readings = extractTerminalFileLinkReadings(value, windowsHost, CHAT_FILE_LINK_OPTIONS)
   // Dotted bare words still need separators, keeping versions/model names plain.
   const bare = [...readings.links, ...readings.guesses].find(
     (candidate) =>
@@ -302,7 +333,20 @@ function inlineCodeFileLink(
       (!candidate.pathText.includes('.') || looksLikeFilePath(candidate, false))
   )
   const link = bare ? find(bare) : exactFileLink(value, find, windowsHost, readings)
-  return link ? createFileLinkNode(link, node) : null
+  if (link) {
+    return createFileLinkNode(link, node)
+  }
+  // Why last: a spaced name such as `my app.ts(12,5)` links as written above. A bare `log(1)`
+  // is a call and stays code.
+  const positioned = [...readings.links, ...readings.guesses].find(
+    (candidate) =>
+      candidate.startIndex === 0 &&
+      candidate.endIndex < value.length &&
+      locationEnd(value, candidate) === value.length &&
+      isLinkifiableFile(candidate, false)
+  )
+  const found = positioned ? find(positioned) : null
+  return found ? createFileLinkNode(found, node) : null
 }
 
 type GroupProse = (children: MarkdownNode[]) => MarkdownNode
@@ -315,6 +359,9 @@ function transformFileLinks(
   insideAnchor = false
 ): boolean {
   if (node.type === 'link') {
+    if (isDetectedNativeChatPathLink(node) || authoredNativeChatLinkUrl(node) !== undefined) {
+      return false
+    }
     const route = routeNativeChatHref(node.url)
     if (route.kind === 'file' && route.pathKind !== 'literal') {
       // The location encoding is lossy (`a.png%3A3` reads back as line 3), so keep what was written.
@@ -323,7 +370,7 @@ function transformFileLinks(
         nativeChatAuthoredUrl: authoredNativeChatLinkUrl(node) ?? node.url
       }
       // Resolve URL syntax once before wrapping literal location text.
-      node.url = createNativeChatFileHref(formatFileLinkLocation(route))
+      node.url = nativeChatLocationHref(route)
     }
     return false
   }

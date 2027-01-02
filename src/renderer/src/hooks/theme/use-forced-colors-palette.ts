@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import { browserColorProbe } from '../../../../shared/color/browser-color-probe'
-import { rgbaToHex } from '../../../../shared/color/rgba-contrast'
-import { isTerminalBackgroundLight } from '../../../../shared/terminal-themes/terminal-title-contrast'
+import { browserColorProbe } from '#shared/color/browser-color-probe'
+import { rgbaToHex } from '#shared/color/rgba-contrast'
+import { isTerminalBackgroundLight } from '#shared/terminal-themes/terminal-title-contrast'
 import type { ForcedColorsPalette } from '@/lib/terminal/appearance/forced-colors-terminal-theme'
 
 const subscribers = new Set<() => void>()
