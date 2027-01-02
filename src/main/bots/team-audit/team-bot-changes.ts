@@ -33,7 +33,7 @@ export const TeamBotEventSchema = lazyZodSchema(() =>
     count: z.number().optional()
   })
 )
-export type TeamBotEvent = z.infer<typeof TeamBotEventSchema>
+type TeamBotEvent = z.infer<typeof TeamBotEventSchema>
 
 type Change = Omit<TeamBotEvent, 'id' | 'at'>
 
