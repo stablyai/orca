@@ -29,7 +29,7 @@ import { fillMonorepoReleaseImages } from './plugin-catalog-monorepo-images'
 import {
   catalogGitOptions,
   listCatalogObjects,
-  pluginGitFetchesBlobsOnDemand
+  resolveCatalogBloblessTransport
 } from './plugin-catalog-fetch-round'
 import { resolvePluginGitRefCommit } from '../installation/plugin-git-ref-resolution'
 import {
@@ -41,6 +41,7 @@ import {
   PluginGitFullDownloadRequired,
   readPluginGitCommit
 } from '../installation/plugin-git-repository'
+import type { PluginGitTransport } from '../installation/plugin-git-ssh-session'
 import type { PluginGitObjectFetcher } from '../installation/plugin-git-tree'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import { allSnapshotImagesCached } from './plugin-marketplace-provenance'
@@ -75,19 +76,30 @@ export async function fetchPluginMarketplace(
 ): Promise<PluginMarketplaceFetchResult> {
   const { url } = source.source
   const cached = options.cachedSnapshot
+  // On POSIX, resolve upfront so ls-remote, clone and blob fetches share one SSH master and
+  // proven-HTTPS calls skip redundant git-config probes; on win32 keep the warm short-circuit lazy.
+  let transport: PluginGitTransport | undefined =
+    process.platform === 'win32' ? undefined : await resolveCatalogBloblessTransport(url)
+  const getTransport = async (): Promise<PluginGitTransport> =>
+    (transport ??= await resolveCatalogBloblessTransport(url))
   if (cached?.schemaVersion === 2) {
-    const remoteCommit = await resolvePluginGitRefCommit({ url, ref: source.source.ref })
+    const remoteCommit = await resolvePluginGitRefCommit({
+      url,
+      ref: source.source.ref,
+      ...(transport ? { transport } : {})
+    })
     const read = catalogLoadsImagesOnDemand(url, cached.marketplaceCommit)
     if (
       remoteCommit === cached.marketplaceCommit &&
       // A blobless catalog's uncached images load when shown, so they need no new read.
       (read === true ||
         (await allSnapshotImagesCached(cached.marketplace, options.imageCache ?? null)) ||
-        (read === undefined && (await pluginGitFetchesBlobsOnDemand(url))))
+        (read === undefined && (await getTransport()).blobless))
     ) {
       return { marketplaceCommit: cached.marketplaceCommit, marketplace: cached.marketplace }
     }
   }
+  const resolvedTransport = await getTransport()
   let readBlobless = false
   const { commit, value } = await readPluginGitCommit(
     {
@@ -96,9 +108,9 @@ export async function fetchPluginMarketplace(
       workingDirectory: tmpdir(),
       maxDownloadBytes: MARKETPLACE_DOWNLOAD_MAX_BYTES,
       // Why: preview assets dominate catalog repositories; only the blobs extraction reads are fetched.
-      // SSH, also when an insteadOf rewrite leads there, keeps one download: each blob round opens a
-      // connection, and a touch key or confirming agent prompts for every one.
-      blobless: !catalogsWithoutSingleImages.has(url) && (await pluginGitFetchesBlobsOnDemand(url))
+      // Shared OpenSSH connections keep prompts to one on POSIX; unshared SSH keeps one full download.
+      blobless: !catalogsWithoutSingleImages.has(url) && resolvedTransport.blobless,
+      transport: resolvedTransport
     },
     async (repository, commit, blobFetcher) => {
       const read = await readMarketplaceAtCommit(repository, commit, url, blobFetcher)

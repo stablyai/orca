@@ -3,8 +3,9 @@ import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import {
   gitSupportsBlobFetch,
-  pluginGitUrlResolvesToHttps
+  resolvePluginGitTransport
 } from '../installation/plugin-git-repository'
+import { logBloblessSkipOnce, type PluginGitTransport } from '../installation/plugin-git-ssh-session'
 import {
   readPluginGitBatchBlobs,
   type PluginGitObjectFetcher,
@@ -32,9 +33,18 @@ export const CATALOG_BLOB_ROUND_MAX_BYTES = 32 * 1024 * 1024
 // A size-limited fetch resends every blob of the commit up to its limit, including ones already local.
 const CATALOG_TAIL_FETCH_MAX_BYTES = 32 * 1024 * 1024
 
-/** Whether a catalog read of `url` can stay blobless and fetch single blobs later: HTTPS and Git 2.29+. */
-export async function pluginGitFetchesBlobsOnDemand(url: string): Promise<boolean> {
-  return (await gitSupportsBlobFetch()) && (await pluginGitUrlResolvesToHttps(url))
+/** Resolves transport and shared SSH state for blobless catalog reads (HTTPS or shared SSH). */
+export async function resolveCatalogBloblessTransport(url: string): Promise<PluginGitTransport> {
+  if (!(await gitSupportsBlobFetch())) {
+    const reason = 'Git 2.29 or newer is required'
+    logBloblessSkipOnce(url, reason)
+    return { protocol: 'other', blobless: false, reason }
+  }
+  const transport = await resolvePluginGitTransport(url)
+  if (!transport.blobless) {
+    logBloblessSkipOnce(url, transport.reason)
+  }
+  return transport
 }
 
 /** A regular file's size and, when it fit the largest requested limit, its bytes; null when absent. */

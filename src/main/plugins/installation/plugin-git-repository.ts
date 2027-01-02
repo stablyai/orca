@@ -12,7 +12,6 @@ import {
   pluginGitFetchBlobsUpToArgs,
   pluginGitFetchRevisionArgs,
   PLUGIN_GIT_FETCH_OBJECTS_ARGS,
-  pluginGitResolveUrlArgs,
   pluginGitSupportsBlobFetch
 } from '#shared/plugins/installation/plugin-git-arguments'
 import { isSafePluginGitRef } from '#shared/plugins/installation/plugin-git-install-input'
@@ -27,6 +26,14 @@ import {
   type PluginGitObjectFetcher
 } from './plugin-git-tree'
 import { directoryBytes } from './plugin-git-directory-bytes'
+import {
+  closeAllPluginGitControlSockets,
+  logBloblessSkipOnce,
+  resolvePluginGitSshTransport,
+  withPluginGitSshSocket,
+  type PluginGitSshSession,
+  type PluginGitTransport
+} from './plugin-git-ssh-session'
 import { PLUGIN_GIT_CLONE_TEMP_PREFIX } from './plugin-git-temp-sweep'
 
 const PLUGIN_GIT_TIMEOUT_MS = 120_000
@@ -61,9 +68,15 @@ export function pluginGitAllowedProtocols(inherited = process.env.GIT_ALLOW_PROT
 
 const pluginGitShutdown = new AbortController()
 
+export type PluginGitRunTransport = {
+  sshSession?: PluginGitSshSession | undefined
+  noOpSshCommand?: string | undefined
+}
+
 /** Stops every running and later plugin Git call so no clone outlives the app. */
 export function abortPluginGitForShutdown(): void {
   pluginGitShutdown.abort()
+  void closeAllPluginGitControlSockets()
 }
 
 /** Runs system Git with argv-only invocation so credential helpers and SSH
@@ -72,18 +85,30 @@ export async function runPluginGit(
   args: string[],
   cwd: string,
   signal?: AbortSignal,
-  stdin?: string
+  stdin?: string,
+  transport?: PluginGitRunTransport
 ): Promise<string> {
-  const { stdout } = await gitExecFileAsync(args, {
-    cwd,
-    ...(stdin !== undefined ? { stdin } : {}),
-    env: { ...process.env, GIT_ALLOW_PROTOCOL: pluginGitAllowedProtocols() },
-    timeout: PLUGIN_GIT_TIMEOUT_MS,
-    signal: signal ? AbortSignal.any([signal, pluginGitShutdown.signal]) : pluginGitShutdown.signal,
-    // Why: abort must stop remote-https and index-pack too, and settle only once they exit.
-    terminationBarrier: true
-  })
-  return stdout.trim()
+  const effectiveSignal = signal
+    ? AbortSignal.any([signal, pluginGitShutdown.signal])
+    : pluginGitShutdown.signal
+  const sshCommand = transport?.sshSession?.sshCommand ?? transport?.noOpSshCommand
+  const run = (): Promise<string> =>
+    gitExecFileAsync(args, {
+      cwd,
+      ...(stdin !== undefined ? { stdin } : {}),
+      env: {
+        ...process.env,
+        GIT_ALLOW_PROTOCOL: pluginGitAllowedProtocols(),
+        ...(sshCommand ? { GIT_SSH_COMMAND: sshCommand } : {})
+      },
+      timeout: PLUGIN_GIT_TIMEOUT_MS,
+      signal: effectiveSignal,
+      // Why: abort must stop remote-https and index-pack too, and settle only once they exit.
+      terminationBarrier: true
+    }).then(({ stdout }) => stdout.trim())
+  return transport?.sshSession
+    ? withPluginGitSshSocket(transport.sshSession, effectiveSignal, run)
+    : run()
 }
 
 export const PLUGIN_GIT_DOWNLOAD_TOO_LARGE = 'plugin repository exceeds the download size limit'
@@ -95,7 +120,8 @@ async function runBoundedDownload(
   cwd: string,
   repository: string,
   maxBytes: number,
-  stdin?: string
+  stdin?: string,
+  transport?: PluginGitRunTransport
 ): Promise<void> {
   const controller = new AbortController()
   let exceeded = false
@@ -117,7 +143,7 @@ async function runBoundedDownload(
       })
   }, DOWNLOAD_POLL_MS)
   try {
-    await runPluginGit(args, cwd, controller.signal, stdin)
+    await runPluginGit(args, cwd, controller.signal, stdin, transport)
   } catch (error) {
     if (exceeded) {
       throw new Error(PLUGIN_GIT_DOWNLOAD_TOO_LARGE)
@@ -135,13 +161,12 @@ export const gitSupportsBlobFetch = memoizeSuccessfulLoad(() =>
   runPluginGit(['version'], tmpdir()).then(pluginGitSupportsBlobFetch)
 )
 
-/** Whether Git downloads `url` over HTTPS once the user's insteadOf rewrites apply. */
-export async function pluginGitUrlResolvesToHttps(url: string): Promise<boolean> {
-  const parsed = parsePluginGitUrl(url)
-  return parsed
-    ? URL.parse(await runPluginGit(pluginGitResolveUrlArgs(parsed.gitUrl), tmpdir()))?.protocol ===
-        'https:'
-    : false
+/** Resolves effective transport and shared OpenSSH session once insteadOf rewrites apply. */
+export function resolvePluginGitTransport(url: string): Promise<PluginGitTransport> {
+  return resolvePluginGitSshTransport(url, {
+    allowedProtocols: pluginGitAllowedProtocols(),
+    shutdownSignal: pluginGitShutdown.signal
+  })
 }
 
 /** Thrown from a blobless read, or for a blob download the server refuses, to redo the read from a full download. */
@@ -166,6 +191,7 @@ type ReadPluginGitCommitInput<U extends string = string> = {
   workingDirectory: string
   maxDownloadBytes: number
   blobless?: boolean
+  transport?: PluginGitRunTransport
 }
 
 export async function readPluginGitCommit<T>(
@@ -211,9 +237,10 @@ async function readPluginGitCommitOnce<T>(
   const repository = join(temporaryRoot, 'repository')
   const hooks = join(temporaryRoot, 'no-hooks')
   const config = pluginGitConfigArgs(hooks)
+  const { maxDownloadBytes, transport } = input
   // Every download has the first one's cap: the poller measures the whole repository, so it bounds the total.
   const download = (args: readonly string[], cwd = repository, stdin?: string): Promise<void> =>
-    runBoundedDownload([...config, ...args], cwd, repository, input.maxDownloadBytes, stdin)
+    runBoundedDownload([...config, ...args], cwd, repository, maxDownloadBytes, stdin, transport)
   // Why only refusals a full download avoids: a transport, auth, timeout or size failure would fail
   // a full download too, and retrying it would repeat credential prompts and timeouts.
   const downloadOrRequireFull =
@@ -329,13 +356,20 @@ export async function checkoutPluginGitSource(input: {
   if ((await readdir(input.destination)).length > 0) {
     throw new Error('plugin Git destination must be empty')
   }
+  const transport =
+    input.path !== undefined || process.platform !== 'win32'
+      ? await resolvePluginGitTransport(input.url)
+      : undefined
+  if (input.path !== undefined && transport && !transport.blobless) {
+    logBloblessSkipOnce(input.url, transport.reason)
+  }
   const { commit } = await readPluginGitCommit(
     {
       ...input,
       maxDownloadBytes: input.maxDownloadBytes ?? PLUGIN_GIT_DOWNLOAD_MAX_BYTES,
-      // Why only a nested source over HTTPS: the repository's other files never have to arrive,
-      // while SSH keeps one download, because a second SSH connection prompts for credentials again.
-      blobless: input.path !== undefined && (await pluginGitUrlResolvesToHttps(input.url))
+      // Why nested sources: unrelated files stay remote while shared SSH keeps prompts to one.
+      blobless: input.path !== undefined && transport?.blobless === true,
+      ...(transport ? { transport } : {})
     },
     (repository, resolved, blobFetcher) =>
       materializePluginGitTree({
