@@ -126,7 +126,7 @@ export function StartPagePromptHistory({
       <ContextMenu>
         <span
           className={cn(
-            'absolute top-1.5 right-1.5 flex transition-opacity duration-100 motion-reduce:transition-none',
+            'group/history absolute top-1.5 right-1.5 flex transition-opacity duration-100 motion-reduce:transition-none',
             // Kept in place, so a closing list has something to hang from.
             !visible && 'pointer-events-none invisible opacity-0'
           )}
@@ -143,7 +143,8 @@ export function StartPagePromptHistory({
                     aria-label={label}
                     className="pointer-coarse:size-11"
                   >
-                    <History className="size-3.5 text-chat-foreground-faint" />
+                    {/* Rarely needed, so it stays fainter than the placeholder until it is reached for. */}
+                    <History className="size-3.5 text-chat-foreground-faint opacity-50 group-hover/history:opacity-100 group-has-[:focus-visible]/history:opacity-100 group-has-[[aria-expanded=true]]/history:opacity-100" />
                   </Button>
                 </PopoverTrigger>
               </ContextMenuTrigger>
