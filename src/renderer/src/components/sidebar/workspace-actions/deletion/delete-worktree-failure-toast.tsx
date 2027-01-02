@@ -61,6 +61,8 @@ export type DeleteWorktreeFailureToastOptions = {
   dismissWhenRowRemoved?: boolean
   /** The refused row's instance: a replacement at the same path counts as removed. */
   instanceId?: string
+  /** The refusal can follow a long wait, so it stays until closed even without a destructive choice. */
+  staysOpen?: boolean
 }
 
 /** Whether the store still lists the refused workspace on the host the toast names. */
@@ -284,7 +286,8 @@ export function showDeleteWorktreeFailureToast({
   onNestedDeleted,
   onRemoveFromOrca,
   dismissWhenRowRemoved,
-  instanceId
+  instanceId,
+  staysOpen
 }: DeleteWorktreeFailureToastOptions): void {
   const toastCopy = getDeleteWorktreeToastCopy(
     worktreeName,
@@ -334,7 +337,11 @@ export function showDeleteWorktreeFailureToast({
     ),
     // A toast offering a destructive choice must not expire before the user reads the reason.
     duration:
-      canForceDelete || canWaiveArchiveHook === true || nestedTarget || onRemoveFromOrca
+      staysOpen ||
+      canForceDelete ||
+      canWaiveArchiveHook === true ||
+      nestedTarget ||
+      onRemoveFromOrca
         ? Infinity
         : DELETE_WORKTREE_FAILURE_TOAST_MS,
     // Replaces a plain fallback toast with this id, whose own button would otherwise stay.
