@@ -46,6 +46,7 @@ import { openBotAutomation } from '../automations/bot-automation-open'
 import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from '../work/workspace-agent-target'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { clearPhoneContinuationForWorktree } from '@/lib/bots/phone-continuation'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
 type BotHome = Pick<Bot, 'folderWorkspaceId'> & BotOnHost
@@ -124,6 +125,7 @@ export async function openBotChatTab(
     intent.stop()
     return false
   }
+  clearPhoneContinuationForWorktree(folderWorkspaceKey(bot.folderWorkspaceId))
   if (!isBotGroupMemberSession(sessionId)) {
     const botId =
       'id' in bot && typeof bot.id === 'string'
@@ -255,11 +257,10 @@ export function openBotSession(
   // Only a viewed teammate's workspace resolves elsewhere; any other open is the agent's own Home.
   const resolved = workspaceId && 'name' in bot ? resolveWorkspaceAction(bot, workspaceId) : null
   const teammate = resolved?.isOwnWorkspace === false ? resolved : null
-  const shown = shownChatTab(
-    resolved?.workspaceId ?? folderWorkspaceKey(bot.folderWorkspaceId),
-    sessionId
-  )
+  const targetWorkspaceId = resolved?.workspaceId ?? folderWorkspaceKey(bot.folderWorkspaceId)
+  const shown = shownChatTab(targetWorkspaceId, sessionId)
   if (shown) {
+    clearPhoneContinuationForWorktree(targetWorkspaceId)
     cancelPendingBotThreadOpen()
     cancelPendingChatOpen()
     targetBotChatLatest(sessionId)

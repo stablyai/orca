@@ -1,7 +1,9 @@
 import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
+import { isTeammateViewDevice } from '../../../bots/team-share/teammate-view-caller'
 import {
   CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
-  type RuntimeMobileSessionTabsResult
+  type RuntimeMobileSessionTabsResult,
+  type RuntimeMobileSessionTabsSnapshot
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PersistedMobileClientTabSelections } from '#shared/orca-profiles/persisted-state-types'
 import {
@@ -23,7 +25,14 @@ import {
   migrateClientSessionTabWorktree,
   serializeClientSessionTabSelections
 } from './client-session-tab-selection-persistence'
-import { holdShownClientSessionTab, shownClientTopLevelTabId } from './client-session-tab-shown'
+import {
+  findWorktreeEntry,
+  holdShownClientSessionTab,
+  isNewerOrEqualPick,
+  shownClientTopLevelTabId,
+  writeCallerPickBaseline,
+  type ExplicitPickMark
+} from './client-session-tab-shown'
 import {
   isTeammateTabList,
   type TabOwner,
@@ -36,6 +45,16 @@ import {
   activateClientSessionTabSelection
 } from './client-session-tab-selection-projection'
 
+/** Reserved key for the host desktop's own explicit tab pick timestamp; never a paired device id. */
+export const HOST_DESKTOP_SELECTION_ID = '__orca_host_desktop__'
+
+let explicitPickSeq = 0
+
+/** Monotonic in-process entry sequence for ordering explicit picks within the same millisecond. */
+export function nextExplicitPickSeq(): number {
+  return ++explicitPickSeq
+}
+
 /** A workspace's tab list: the host's (everyone's but teammates' in their own Home), or one teammate's. */
 export type SessionTabListName = 'host' | TeammateTabListKey
 
@@ -45,6 +64,7 @@ export function sessionTabListName(owner: TabOwner): SessionTabListName {
 
 export class ClientSessionTabSelectionStore {
   private statesByClient = new Map<string, Map<string, StoredClientSessionTabSelection>>()
+  private latestExplicitPickByClient = new Map<string, Map<string, ExplicitPickMark>>()
   private closedIndex = createClosedClientWorktreeIndex()
   private persistListener: ((state: PersistedMobileClientTabSelections) => void) | null = null
   // Whose list each client sees in a workspace (`tabOwnerOf`); a list's change touches only its clients.
@@ -86,11 +106,37 @@ export class ClientSessionTabSelectionStore {
       persisted,
       (clientId) => this.getStatesByWorktree(clientId),
       (clientId, worktreeId) => {
+        const selectedAt = this.statesByClient.get(clientId)?.get(worktreeId)?.selection.selectedAt
+        if (typeof selectedAt === 'number' && Number.isFinite(selectedAt) && selectedAt > 0) {
+          this.recordExplicitWatermark(clientId, worktreeId, { selectedAt, hydrated: true })
+        }
         if (this.closedIndex.identitiesByClient.has(clientId)) {
           this.syncClosedWorktree(clientId, worktreeId, false)
         }
       }
     )
+  }
+
+  private getExplicitWatermark(
+    clientNavigationId: string,
+    worktreeId: string
+  ): ExplicitPickMark | undefined {
+    return this.latestExplicitPickByClient.get(clientNavigationId)?.get(worktreeId)
+  }
+
+  private recordExplicitWatermark(
+    clientNavigationId: string,
+    worktreeId: string,
+    incoming: ExplicitPickMark
+  ): void {
+    let byWorktree = this.latestExplicitPickByClient.get(clientNavigationId)
+    if (!byWorktree) {
+      byWorktree = new Map()
+      this.latestExplicitPickByClient.set(clientNavigationId, byWorktree)
+    }
+    if (isNewerOrEqualPick(incoming, byWorktree.get(worktreeId))) {
+      byWorktree.set(worktreeId, incoming)
+    }
   }
 
   setPersistListener(listener: (state: PersistedMobileClientTabSelections) => void): void {
@@ -183,11 +229,32 @@ export class ClientSessionTabSelectionStore {
   activate(
     snapshot: RuntimeMobileSessionTabsResult,
     clientNavigationId: string,
-    activeTabId: string
+    activeTabId: string,
+    options?: { selectedAt?: number; seq?: number }
   ): RuntimeMobileSessionTabsResult {
     const statesByWorktree = this.getStatesByWorktree(clientNavigationId)
     const state = statesByWorktree.get(snapshot.worktree) ?? unpickedClientSessionTabState()
-    const nextSelection = activateClientSessionTabSelection(snapshot, state.selection, activeTabId)
+    if (options?.selectedAt !== undefined) {
+      const incoming: ExplicitPickMark =
+        options.seq !== undefined
+          ? { selectedAt: options.selectedAt, seq: options.seq }
+          : { selectedAt: options.selectedAt }
+      const previous =
+        this.getExplicitWatermark(clientNavigationId, snapshot.worktree) ??
+        (state.selection.selectedAt !== undefined
+          ? { selectedAt: state.selection.selectedAt }
+          : undefined)
+      if (!isNewerOrEqualPick(incoming, previous)) {
+        return this.project(snapshot, clientNavigationId)
+      }
+      this.recordExplicitWatermark(clientNavigationId, snapshot.worktree, incoming)
+    }
+    const nextSelection = activateClientSessionTabSelection(
+      snapshot,
+      state.selection,
+      activeTabId,
+      options
+    )
     const closedTabIds = reopenedClientSessionTabIds(snapshot, state.closedTabIds, activeTabId)
     statesByWorktree.set(snapshot.worktree, {
       ...state,
@@ -201,6 +268,129 @@ export class ClientSessionTabSelectionStore {
     }
     this.persistNow()
     return this.project(snapshot, clientNavigationId)
+  }
+
+  /** Stamps a caller's non-chat pick baseline on the host clock without moving any tab. */
+  recordCallerPickBaseline(
+    worktreeId: string,
+    clientNavigationId: string,
+    selectedAt: number,
+    seq: number,
+    snapshot?: Pick<RuntimeMobileSessionTabsResult, 'activeTabId' | 'activeGroupId'>
+  ): boolean {
+    const incoming: ExplicitPickMark = { selectedAt, seq }
+    const previous = findWorktreeEntry(
+      this.latestExplicitPickByClient,
+      clientNavigationId,
+      worktreeId
+    )
+    if (!isNewerOrEqualPick(incoming, previous)) {
+      return false
+    }
+    this.recordExplicitWatermark(clientNavigationId, worktreeId, incoming)
+    writeCallerPickBaseline(
+      this.getStatesByWorktree(clientNavigationId),
+      worktreeId,
+      selectedAt,
+      snapshot
+    )
+    this.persistNow()
+    return true
+  }
+
+  /** Finds the newest owner-mobile explicit chat pick strictly newer than the caller's own pick. */
+  newestNewerPhoneChatPick(args: {
+    worktreeId: string
+    snapshot: Pick<RuntimeMobileSessionTabsSnapshot, 'tabs'>
+    callerDeviceId?: string
+    currentActiveTabId?: string
+    currentActiveSessionId?: string
+    isOwnerMobileDevice: (deviceId: string) => boolean
+  }): {
+    deviceId: string
+    tabId: string
+    sessionId: string
+    title: string
+    selectedAt: number
+  } | null {
+    const {
+      worktreeId,
+      snapshot,
+      callerDeviceId,
+      currentActiveTabId,
+      currentActiveSessionId,
+      isOwnerMobileDevice
+    } = args
+    const findState = (deviceId: string): StoredClientSessionTabSelection | undefined =>
+      findWorktreeEntry(this.statesByClient, deviceId, worktreeId)
+    const callerKey = callerDeviceId ?? HOST_DESKTOP_SELECTION_ID
+    const callerState = findState(callerKey)
+    const rawCallerSelectedAt =
+      findWorktreeEntry(this.latestExplicitPickByClient, callerKey, worktreeId)?.selectedAt ??
+      callerState?.selection.selectedAt
+    const callerSelectedAt =
+      typeof rawCallerSelectedAt === 'number' &&
+      Number.isFinite(rawCallerSelectedAt) &&
+      rawCallerSelectedAt > 0
+        ? rawCallerSelectedAt
+        : 0
+    const excludeTabId = currentActiveTabId ?? callerState?.selection.activeTabId ?? null
+    let best: {
+      deviceId: string
+      tabId: string
+      sessionId: string
+      title: string
+      selectedAt: number
+    } | null = null
+    for (const [deviceId] of this.statesByClient) {
+      if (
+        deviceId === HOST_DESKTOP_SELECTION_ID ||
+        deviceId === callerDeviceId ||
+        isTeammateViewDevice(deviceId) ||
+        !isOwnerMobileDevice(deviceId)
+      ) {
+        continue
+      }
+      const state = findState(deviceId)
+      const selectedAt = state?.selection.selectedAt
+      const tabId = state?.selection.activeTabId
+      if (
+        !state ||
+        state.selection.selectedAtReplaced === true ||
+        typeof selectedAt !== 'number' ||
+        !Number.isFinite(selectedAt) ||
+        selectedAt <= callerSelectedAt ||
+        !tabId ||
+        tabId === excludeTabId ||
+        state.closedTabIds.has(tabId)
+      ) {
+        continue
+      }
+      const tab = snapshot.tabs.find(
+        (candidate) => candidate.id === tabId && candidate.type === 'agent-session'
+      )
+      if (
+        !tab ||
+        tab.type !== 'agent-session' ||
+        (currentActiveSessionId && tab.sessionId === currentActiveSessionId)
+      ) {
+        continue
+      }
+      if (
+        !best ||
+        selectedAt > best.selectedAt ||
+        (selectedAt === best.selectedAt && deviceId < best.deviceId)
+      ) {
+        best = {
+          deviceId,
+          tabId: tab.id,
+          sessionId: tab.sessionId,
+          title: tab.title,
+          selectedAt
+        }
+      }
+    }
+    return best
   }
 
   reopen(
@@ -271,6 +461,9 @@ export class ClientSessionTabSelectionStore {
   settleClosedTabs(snapshot: RuntimeMobileSessionTabsResult, list: SessionTabListName): void {
     const sees = this.seesList(snapshot.worktree, list)
     for (const [clientNavigationId, statesByWorktree] of this.statesByClient) {
+      if (clientNavigationId === HOST_DESKTOP_SELECTION_ID) {
+        continue
+      }
       const state = statesByWorktree.get(snapshot.worktree)
       if (!state || !sees(clientNavigationId)) {
         continue
@@ -294,6 +487,7 @@ export class ClientSessionTabSelectionStore {
   }
 
   forgetClient(clientNavigationId: string): void {
+    this.latestExplicitPickByClient.delete(clientNavigationId)
     clearClosedClientIndexForClient(this.closedIndex, clientNavigationId)
     if (forgetClientSessionTabClient(this.statesByClient, clientNavigationId)) {
       this.persistNow()
@@ -316,6 +510,11 @@ export class ClientSessionTabSelectionStore {
           oldWorktreeId,
           newWorktreeId,
           (clientId, state) => {
+            const oldMark = this.latestExplicitPickByClient.get(clientId)?.get(oldWorktreeId)
+            if (oldMark !== undefined) {
+              this.latestExplicitPickByClient.get(clientId)?.delete(oldWorktreeId)
+              this.recordExplicitWatermark(clientId, newWorktreeId, oldMark)
+            }
             this.syncClosedWorktree(clientId, oldWorktreeId, false)
             this.syncClosedWorktree(clientId, newWorktreeId, state.closedTabIds.size > 0)
           }
@@ -332,7 +531,10 @@ export class ClientSessionTabSelectionStore {
         this.statesByClient,
         worktreeId,
         this.seesList(worktreeId, list),
-        (clientId) => this.syncClosedWorktree(clientId, worktreeId, false)
+        (clientId) => {
+          this.latestExplicitPickByClient.get(clientId)?.delete(worktreeId)
+          this.syncClosedWorktree(clientId, worktreeId, false)
+        }
       )
     ) {
       this.persistNow()

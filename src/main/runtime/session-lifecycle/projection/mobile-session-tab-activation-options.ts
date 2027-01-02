@@ -14,4 +14,10 @@ export type MobileSessionTabActivationOptions = {
   intent?: TabActivationIntent
   /** The client's saved conversation for the pane; resumed only when the host holds none. */
   resumeHint?: PaneResumeHint
+  /** Epoch ms captured when the request entered admission; absent falls back to activateInList. */
+  requestedAt?: number
+  /** Monotonic in-process request-entry order to break same-millisecond ties. */
+  requestedSeq?: number
+  /** True when watching another person's list (never a host desktop pick). */
+  watched?: boolean
 }

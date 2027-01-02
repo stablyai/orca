@@ -53,6 +53,10 @@ export type PersistedMobileClientTabSelection = {
   activeTabIdByGroupId: Readonly<Record<string, string>>
   /** Top-level tabs the client showed, most recent last. */
   recentTabIds?: string[]
+  /** Epoch ms of this client's last explicit pick (comparison baseline even after replacement). */
+  selectedAt?: number
+  /** True when `activeTabId` was moved automatically by chat replacement, not explicitly picked. */
+  selectedAtReplaced?: boolean
 }
 
 /** deviceId → worktreeId → selection. */

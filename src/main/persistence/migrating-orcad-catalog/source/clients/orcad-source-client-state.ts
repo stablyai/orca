@@ -224,11 +224,17 @@ function representableMobileSelection(
   const tabIds = eligible?.tabIds ?? new Set<string>()
   const groupIds = eligible?.groupIds ?? new Set<string>()
   const recentTabIds = selection.recentTabIds?.filter((tabId) => tabIds.has(tabId)) ?? []
+  const activeTabId =
+    selection.activeTabId !== null && movedMobileTab(selection.activeTabId, tabIds)
+      ? selection.activeTabId
+      : null
+  const keepPickMetadata =
+    activeTabId !== null &&
+    typeof selection.selectedAt === 'number' &&
+    Number.isFinite(selection.selectedAt) &&
+    selection.selectedAt > 0
   const next: PersistedMobileClientTabSelection = {
-    activeTabId:
-      selection.activeTabId !== null && movedMobileTab(selection.activeTabId, tabIds)
-        ? selection.activeTabId
-        : null,
+    activeTabId,
     activeGroupId:
       selection.activeGroupId !== null && groupIds.has(selection.activeGroupId)
         ? selection.activeGroupId
@@ -238,7 +244,11 @@ function representableMobileSelection(
         ([groupId, tabId]) => groupIds.has(groupId) && tabIds.has(tabId)
       )
     ),
-    ...(recentTabIds.length > 0 ? { recentTabIds } : {})
+    ...(recentTabIds.length > 0 ? { recentTabIds } : {}),
+    ...(keepPickMetadata ? { selectedAt: selection.selectedAt } : {}),
+    ...(keepPickMetadata && selection.selectedAtReplaced === true
+      ? { selectedAtReplaced: true }
+      : {})
   }
   return next.activeTabId === null &&
     next.activeGroupId === null &&

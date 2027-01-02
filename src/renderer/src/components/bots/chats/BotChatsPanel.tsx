@@ -1,6 +1,6 @@
 // A bot page's Chats tab: search (with a person filter on a shared bot) on top, then every chat as one folded row, its workers behind a chevron.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { MessageSquare, Search, X } from 'lucide-react'
+import { MessageSquare, Search, Smartphone, X } from 'lucide-react'
 import { Collapse } from '@/components/ui/collapse'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -24,6 +24,12 @@ import {
   type BotChatSearchAsk
 } from '../../../../../shared/bots/chats/use-bot-chat-search'
 import { openBotSession } from './bot-session-open'
+import {
+  acceptPhoneContinuation,
+  dismissPhoneContinuation,
+  markPhoneContinuationShown,
+  usePhoneContinuation
+} from '@/lib/bots/phone-continuation'
 import { BotChatRows } from '../chat-tree/BotChatRows'
 import { BotChatTreeGroup } from '../chat-tree/BotChatTreeGroup'
 import {
@@ -76,6 +82,72 @@ export default function BotChatsPanel(): React.JSX.Element | null {
   return bot ? (
     <BotChatsTab key={botRefKey(bot)} bot={bot} workspaceId={workspaceId ?? undefined} />
   ) : null
+}
+
+function PhoneContinuationBanner({
+  bot,
+  workspaceId
+}: {
+  bot: Bot
+  workspaceId?: string
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const activeView = useAppStoreKey('activeView')
+  const phoneOffer = usePhoneContinuation(bot, workspaceId)
+  useEffect(() => {
+    if (phoneOffer && rightSidebarOpen && activeView === 'terminal') {
+      markPhoneContinuationShown(phoneOffer)
+    }
+  }, [phoneOffer, rightSidebarOpen, activeView])
+  if (!phoneOffer) {
+    return null
+  }
+  const phoneOfferLabel = t('bots.chats.continueFromPhone', 'Continue from phone: {{title}}', {
+    title: phoneOffer.title || t('bots.chats.untitled', 'New chat')
+  })
+  return (
+    <div
+      className="mx-0.5 mb-1.5 flex items-center gap-1 rounded-md border border-border/60 bg-muted/50 py-1 pr-1 pl-2"
+      role="region"
+      aria-label={t('bots.chats.continueFromPhoneLabel', 'Continue from phone')}
+    >
+      <button
+        type="button"
+        title={phoneOfferLabel}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left text-xs text-foreground transition-colors hover:text-primary focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+        onClick={() => {
+          void acceptPhoneContinuation(bot, phoneOffer).then((accepted) => {
+            if (accepted) {
+              void callBotRpc(bot, 'bots.chats.seen', {
+                sessionIds: [phoneOffer.sessionId]
+              }).catch(() => undefined)
+            }
+          })
+        }}
+      >
+        <Smartphone className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="truncate">{phoneOfferLabel}</span>
+      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost-muted"
+            size="icon-xs"
+            className="size-5 shrink-0"
+            aria-label={t('bots.chats.dismissPhoneContinuation', 'Dismiss')}
+            onClick={() => dismissPhoneContinuation(bot)}
+          >
+            <X className="size-3" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">
+          {t('bots.chats.dismissPhoneContinuation', 'Dismiss')}
+        </TooltipContent>
+      </Tooltip>
+    </div>
+  )
 }
 
 export function BotChatsTab({
@@ -282,6 +354,9 @@ export function BotChatsTab({
           className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-2 pt-0.5 pb-3"
         >
           <fieldset disabled={offline} aria-busy={search?.pending} className="contents">
+            {!searching && !offline ? (
+              <PhoneContinuationBanner bot={bot} workspaceId={workspaceId} />
+            ) : null}
             {!searching && chats.length === 0 && tree.state !== 'ready' ? (
               // A host still connecting has nothing to say yet: its chats are loading, not unreadable.
               tree.state === 'loading' || connecting ? (

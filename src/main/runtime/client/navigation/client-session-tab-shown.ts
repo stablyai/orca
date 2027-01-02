@@ -1,5 +1,6 @@
 // What each device shows of a workspace's tabs, and moving a replaced chat's successor into its place.
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import type { StoredClientSessionTabSelection } from './client-session-tab-closed-selection'
 import { topLevelTabId } from './client-session-tab-selection-projection'
 
@@ -47,19 +48,28 @@ export function holdShownClientSessionTab(
         continue
       }
       const { selection } = state
+      const nextActiveTabId = active ? nextTabId : selection.activeTabId
+      // Keep selectedAt as the comparison baseline, but mark auto-replaced picks ineligible.
+      const selectedAtReplaced =
+        selection.selectedAt !== undefined &&
+        (selection.selectedAtReplaced === true ||
+          (active && nextActiveTabId !== selection.activeTabId))
       statesByWorktree.set(worktreeId, {
         ...state,
         revision: revision + 1,
         selection: {
           ...selection,
-          activeTabId: active ? nextTabId : selection.activeTabId,
+          activeTabId: nextActiveTabId,
           activeTabIdByGroupId: {
             ...selection.activeTabIdByGroupId,
             ...Object.fromEntries(groupIds.map((groupId) => [groupId, nextTabId]))
           },
           ...(selection.recentTabIds
-            ? { recentTabIds: selection.recentTabIds.map((id) => (id === tabId ? nextTabId : id)) }
-            : {})
+            ? {
+                recentTabIds: selection.recentTabIds.map((id) => (id === tabId ? nextTabId : id))
+              }
+            : {}),
+          ...(selectedAtReplaced ? { selectedAtReplaced: true } : {})
         }
       })
       moved = true
@@ -69,4 +79,77 @@ export function holdShownClientSessionTab(
     }
     return moved
   }
+}
+
+export type ExplicitPickMark = { selectedAt: number; seq?: number; hydrated?: true }
+
+export function findWorktreeEntry<T>(
+  byClient: ReadonlyMap<string, ReadonlyMap<string, T>>,
+  clientId: string,
+  worktreeId: string
+): T | undefined {
+  const byWorktree = byClient.get(clientId)
+  const direct = byWorktree?.get(worktreeId)
+  if (direct !== undefined || !byWorktree) {
+    return direct
+  }
+  for (const [key, value] of byWorktree) {
+    if (worktreeIdsEqual(key, worktreeId)) {
+      return value
+    }
+  }
+  return undefined
+}
+
+export function isNewerOrEqualPick(
+  incoming: ExplicitPickMark,
+  previous: ExplicitPickMark | undefined
+): boolean {
+  if (!previous || (previous.hydrated && incoming.seq !== undefined)) {
+    return true
+  }
+  return incoming.seq !== undefined && previous.seq !== undefined
+    ? incoming.seq >= previous.seq
+    : incoming.selectedAt >= previous.selectedAt
+}
+
+/** Stamps a caller's comparison baseline for non-chat desktop picks without moving tabs. */
+export function writeCallerPickBaseline(
+  statesByWorktree: Map<string, StoredClientSessionTabSelection>,
+  worktreeId: string,
+  selectedAt: number,
+  snapshot?: Pick<RuntimeMobileSessionTabsResult, 'activeTabId' | 'activeGroupId'>
+): void {
+  let key = worktreeId
+  let existing = statesByWorktree.get(worktreeId)
+  if (!existing) {
+    for (const [candidateKey, candidate] of statesByWorktree) {
+      if (worktreeIdsEqual(candidateKey, worktreeId)) {
+        key = candidateKey
+        existing = candidate
+        break
+      }
+    }
+  }
+  statesByWorktree.set(
+    key,
+    existing
+      ? {
+          ...existing,
+          shouldPersist: true,
+          selection: { ...existing.selection, selectedAt, selectedAtReplaced: true }
+        }
+      : {
+          selection: {
+            activeTabId: snapshot?.activeTabId ?? null,
+            activeGroupId: snapshot?.activeGroupId ?? null,
+            activeTabIdByGroupId: {},
+            selectedAt,
+            selectedAtReplaced: true
+          },
+          revision: 0,
+          shouldPersist: true,
+          closedTabIds: new Set()
+        }
+  )
 }

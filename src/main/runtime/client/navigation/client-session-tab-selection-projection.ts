@@ -9,6 +9,10 @@ export type ClientSessionTabSelection = {
   activeTabIdByGroupId: Readonly<Record<string, string>>
   /** Most recent last; drives fallback after close. */
   recentTabIds?: string[]
+  /** Epoch ms of this client's last explicit pick (comparison baseline even after replacement). */
+  selectedAt?: number
+  /** True when `activeTabId` was moved automatically by chat replacement, not explicitly picked. */
+  selectedAtReplaced?: boolean
 }
 
 /** Last-shown topology locates the closed tab/group. */
@@ -62,10 +66,25 @@ export function deriveClientSessionTabSelection(
   }
 }
 
+function retainedPickFields(
+  selection: ClientSessionTabSelection,
+  keepsSelection: boolean
+): Pick<ClientSessionTabSelection, 'selectedAt' | 'selectedAtReplaced'> {
+  if (selection.selectedAt === undefined) {
+    return {}
+  }
+  const replaced = !keepsSelection || selection.selectedAtReplaced === true
+  return {
+    selectedAt: selection.selectedAt,
+    ...(replaced ? { selectedAtReplaced: true } : {})
+  }
+}
+
 export function activateClientSessionTabSelection(
   snapshot: RuntimeMobileSessionTabsResult,
   selection: ClientSessionTabSelection,
-  activeTabId: string
+  activeTabId: string,
+  options?: { selectedAt?: number }
 ): ClientSessionTabSelection {
   const activeTab = snapshot.tabs.find((tab) => tab.id === activeTabId)
   if (!activeTab) {
@@ -74,6 +93,10 @@ export function activateClientSessionTabSelection(
   const activeTopLevelTabId = topLevelTabId(activeTab)
   const activeGroupId = findGroupIdByTopLevelTabId(snapshot.tabGroups, activeTopLevelTabId)
   const presentTabIds = new Set(snapshot.tabs.map(topLevelTabId))
+  const pickFields =
+    options?.selectedAt !== undefined
+      ? { selectedAt: options.selectedAt }
+      : retainedPickFields(selection, activeTabId === selection.activeTabId)
   return {
     activeTabId,
     activeGroupId: activeGroupId ?? selection.activeGroupId,
@@ -85,7 +108,8 @@ export function activateClientSessionTabSelection(
         (id) => id !== activeTopLevelTabId && presentTabIds.has(id)
       ),
       activeTopLevelTabId
-    ]
+    ],
+    ...pickFields
   }
 }
 
@@ -152,7 +176,8 @@ export function projectClientSessionTabSelection(
     activeTabId: activeTab?.id ?? null,
     activeGroupId,
     activeTabIdByGroupId,
-    ...(selection.recentTabIds ? { recentTabIds: selection.recentTabIds } : {})
+    ...(selection.recentTabIds ? { recentTabIds: selection.recentTabIds } : {}),
+    ...retainedPickFields(selection, activeTab?.id === selection.activeTabId)
   }
   return {
     selection: nextSelection,

@@ -27,17 +27,31 @@ function normalizeClientSessionTabSelection(
       }
     }
   }
-  if (!activeTabId && !activeGroupId && Object.keys(activeTabIdByGroupId).length === 0) {
+  const selectedAt =
+    typeof candidate.selectedAt === 'number' &&
+    Number.isFinite(candidate.selectedAt) &&
+    candidate.selectedAt > 0
+      ? candidate.selectedAt
+      : undefined
+  if (
+    !activeTabId &&
+    !activeGroupId &&
+    Object.keys(activeTabIdByGroupId).length === 0 &&
+    selectedAt === undefined
+  ) {
     return null
   }
   const recentTabIds = Array.isArray(candidate.recentTabIds)
     ? candidate.recentTabIds.filter((tabId): tabId is string => typeof tabId === 'string')
     : []
+  const selectedAtReplaced = selectedAt !== undefined && candidate.selectedAtReplaced === true
   return {
     activeTabId,
     activeGroupId,
     activeTabIdByGroupId,
-    ...(recentTabIds.length > 0 ? { recentTabIds } : {})
+    ...(recentTabIds.length > 0 ? { recentTabIds } : {}),
+    ...(selectedAt !== undefined ? { selectedAt } : {}),
+    ...(selectedAtReplaced ? { selectedAtReplaced: true } : {})
   }
 }
 

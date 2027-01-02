@@ -10,11 +10,20 @@ export type SessionTabsInventory = {
   authoritative?: true
 }
 
+type SessionTabPhonePickResult = {
+  tabId: string
+  sessionId: string
+  title: string
+  selectedAt: number
+}
+
 export type SessionTabRpcResults = {
   'session.readTerminalScrollback': SessionReadTerminalScrollbackResult
   'session.tabs.activate': RuntimeMobileSessionTabsResult
   'session.tabs.close': RuntimeMobileSessionTabCloseResult
   'session.tabs.list': RuntimeMobileSessionTabsResult
   'session.tabs.listAll': SessionTabsInventory
+  'session.tabs.phonePick': SessionTabPhonePickResult | null
+  'session.tabs.recordDesktopPick': boolean
   'session.tabs.terminalShellChoices': { shells: BuiltInWindowsTerminalShell[] }
 }

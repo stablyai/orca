@@ -100,14 +100,34 @@ export function parseMobileSelections(value: unknown): PersistedMobileClientTabS
       ) {
         throw new Error('orcad_migration_dormant_mobile_selection_tabs_invalid')
       }
-      if (!activeTabId && !activeGroupId && Object.keys(tabs).length === 0) {
+      const selectedAt = rawSelection.selectedAt
+      if (
+        selectedAt !== undefined &&
+        (typeof selectedAt !== 'number' || !Number.isFinite(selectedAt) || selectedAt <= 0)
+      ) {
+        throw new Error('orcad_migration_dormant_mobile_selection_tabs_invalid')
+      }
+      const selectedAtReplaced = rawSelection.selectedAtReplaced
+      if (selectedAtReplaced !== undefined && typeof selectedAtReplaced !== 'boolean') {
+        throw new Error('orcad_migration_dormant_mobile_selection_tabs_invalid')
+      }
+      if (
+        !activeTabId &&
+        !activeGroupId &&
+        Object.keys(tabs).length === 0 &&
+        selectedAt === undefined
+      ) {
         continue
       }
       entries[worktreeId] = {
         activeTabId,
         activeGroupId,
         activeTabIdByGroupId: tabs,
-        ...(recentTabIds ? { recentTabIds } : {})
+        ...(recentTabIds ? { recentTabIds } : {}),
+        ...(selectedAt !== undefined ? { selectedAt } : {}),
+        ...(selectedAt !== undefined && selectedAtReplaced === true
+          ? { selectedAtReplaced: true }
+          : {})
       }
       count += 1
       if (count > MAX_ORCAD_MIGRATION_CLIENT_SELECTIONS) {

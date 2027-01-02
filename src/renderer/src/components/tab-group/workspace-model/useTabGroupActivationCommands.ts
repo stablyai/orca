@@ -8,6 +8,7 @@ import { isWebRuntimeSessionActive } from '../../../runtime/web-session-tabs-syn
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { browserWorkspaceHasRemoteOwner } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { recordDesktopLocalTabPick } from '@/lib/bots/phone-continuation'
 import type { TabGroupWorktreeSnapshot } from './useTabGroupItemProjections'
 import { appStoreActions } from '@/store/actions'
 
@@ -37,6 +38,7 @@ export function useTabGroupActivationCommands({
       if (!item) {
         return
       }
+      recordDesktopLocalTabPick(worktreeId)
       focusGroup(worktreeId, groupId)
       activateTab(item.id)
       const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(
@@ -100,6 +102,7 @@ export function useTabGroupActivationCommands({
       if (!item) {
         return
       }
+      recordDesktopLocalTabPick(worktreeId)
       focusGroup(worktreeId, groupId)
       activateTab(item.id)
       if (item.contentType === 'simulator') {
@@ -121,6 +124,7 @@ export function useTabGroupActivationCommands({
       if (!item) {
         return
       }
+      recordDesktopLocalTabPick(worktreeId)
       focusGroup(worktreeId, groupId)
       activateTab(item.id)
       const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(
@@ -152,6 +156,7 @@ export function useTabGroupActivationCommands({
         return
       }
       // A room has no host session to select; it is in front once its tab is.
+      recordDesktopLocalTabPick(worktreeId)
       focusGroup(worktreeId, groupId)
       activateTab(room.id)
       setActiveTabType('agent-session', worktreeId)

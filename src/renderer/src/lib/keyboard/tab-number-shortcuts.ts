@@ -10,6 +10,7 @@ import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { readHomeBotLookup } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { recordDesktopLocalTabPick } from '@/lib/bots/phone-continuation'
 import {
   withBotHomeFirstTabIds,
   type HomeBotLookup
@@ -104,6 +105,12 @@ function selectTabNumberTarget(
   worktreeId: string,
   runtimeEnvironmentId: string | null
 ): void {
+  if (target.contentType === 'agent-session') {
+    activateStructuredAgentSessionTab({ worktreeId, tabId: target.id })
+    return
+  }
+  recordDesktopLocalTabPick(worktreeId)
+
   if (target.contentType === 'terminal') {
     // Why: a tab-wide focus or host activation picks the first split pane.
     const activeLeafId = store.terminalLayoutsByTabId[target.entityId]?.activeLeafId ?? null
@@ -146,11 +153,6 @@ function selectTabNumberTarget(
     store.activateTab(target.id, { worktreeId })
     store.setActiveTab(target.id)
     store.setActiveTabType('simulator', worktreeId)
-    return
-  }
-
-  if (target.contentType === 'agent-session') {
-    activateStructuredAgentSessionTab({ worktreeId, tabId: target.id })
     return
   }
 

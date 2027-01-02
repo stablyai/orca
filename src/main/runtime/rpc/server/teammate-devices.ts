@@ -1,4 +1,5 @@
 import type { BotShareDevice, BotShareDeviceStore } from './pairing/bot-share-device-store'
+import { isPairedMobileDevice } from './pairing/device-entry'
 import { callerScopeOf } from './pairing/device-principal'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
@@ -108,6 +109,18 @@ export class TeammateDevices {
   isOwnerDevice(deviceId: string): boolean {
     const device = this.host.registry()?.getDevice(deviceId)
     return device ? callerScopeOf(device).kind !== 'bot-share' : false
+  }
+
+  /** See `BotShareDevices.isOwnerMobileDevice`. Only owner-paired mobile devices qualify. */
+  isOwnerMobileDevice(deviceId: string): boolean {
+    const device = this.host.registry()?.getDevice(deviceId)
+    return Boolean(
+      device &&
+      isPairedMobileDevice(device) &&
+      callerScopeOf(device).kind !== 'bot-share' &&
+      !this.teammateOf(deviceId) &&
+      (!device.parentDeviceId || this.isOwnerDevice(device.parentDeviceId))
+    )
   }
 
   /** See `BotShareDevices.isPairingGone`. */
