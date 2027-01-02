@@ -37,8 +37,8 @@ def judge(directory):
     demands = {'one SSH connection per desktop': all(n == 1 for n in facts['ssh connections'].values()),
                'never blocked': not any(e['kind'] == 'status' and e['verification'] == 'blocked' for d in desks.values() for e in d)}
     up = one(events, 'moved')
-    asked = [e['t'] for d in desks.values() for e in d if e['kind'] in ('request', 'connect')]
-    if kind.split('_')[0] in ('before', 'new', 'two'):
+    asked = [e['t'] for d in desks.values() for e in d if e['kind'] in ('request', 'connect', 'click')]
+    if kind.split('_')[0] in ('before', 'new', 'two', 'reused', 'pace'):
         if not up:
             return name, 'INVALID', {**facts, 'bad': bad + ['ended early']}
         when, misses, back, second = up['when'], up['misses'], one(events, 'recovered'), one(events, 'second')
@@ -78,6 +78,15 @@ def judge(directory):
                 del demands[needless]
             demands['never called hung'] = not any(c['said'].startswith('HUNG') for c in every)
             demands['it ended itself'] = gone is not None and 55 <= gone - second['began'] <= 95 and not any(e['kind'] == 'exec' and e['what'] == 'kill' for d in desks.values() for e in d)
+        if kind == 'reused':
+            took, after = one(events, 'reused'), one(events, 'reused-after')
+            if not took or took['pid'] != second['pid']: bad.append('the number was not reused')
+            demands['the other process untouched'] = bool(after and after['alive'])
+        if kind == 'pace':
+            idle = one(events, 'idle')
+            facts['tries'] = [tries(desks['a'], idle['began'] + a, idle['began'] + b) for a, b in ((0, 600), (600, 1260))]
+            if facts['tries'][0] < 8: bad.append('the new path hardly ran')
+            demands |= {'no start': idle['started_since'] == 0, 'slower after ten minutes': 1 <= facts['tries'][1] <= 4}
         if when == 'before': demands['one stop, by one desktop'] = len(takers) == 1
     elif kind.startswith('stopped'):
         down = one(events, 'still-down')
@@ -122,7 +131,7 @@ def judge(directory):
                     'connected again': slow['up'] and bool(slow['answer'] and slow['answer']['ok'])}
     lost = [k for k, v in demands.items() if not v]
     # These count against the change even when the case itself went wrong.
-    worst = {'no other process called hung', 'nothing stopped before that', 'never two servers at once', 'one stop, by one desktop', 'terminals survive', 'no start',
+    worst = {'no other process called hung', 'nothing stopped before that', 'never two servers at once', 'one stop, by one desktop', 'terminals survive', 'no start', 'the other process untouched',
              'same server all the time', 'same server, now published', 'never called hung', 'the host is as the answer says'}
     return name, 'FAIL' if lost and not bad or worst & set(lost) else 'INVALID' if bad else 'PASS', {**facts, 'not met': lost, 'bad': bad}
 

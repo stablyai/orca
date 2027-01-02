@@ -27,6 +27,11 @@ def started(pid):
     except OSError:
         return None
 
+def alive_since(pid, at):
+    """Whether that process is the one started at `at`, not a later one with its number."""
+    ticks = started(pid)
+    return ticks is not None and abs(float(read('/proc/uptime').split()[0]) - ticks / os.sysconf('SC_CLK_TCK') - (time.time() - at)) < 3
+
 class Desktop:
     def __init__(self, case, name, number, pairing):
         self.case, self.name, self.events = case, name, []
@@ -97,7 +102,7 @@ exec /usr/bin/nohup "$@"
         """Every server any desktop started, with the living ones marked."""
         try: rows = [l.split() for l in read(self.launches).splitlines()]
         except OSError: rows = []
-        return [(what, int(pid), float(at), started(pid) is not None) for what, pid, at in rows]
+        return [(what, int(pid), float(at), alive_since(int(pid), float(at))) for what, pid, at in rows]
 
     def daemons(self):
         return [int(l.split()[0]) for l in sh(f'ps -u {self.user} -o pid=,args=').splitlines() if 'daemon-entry' in l]
@@ -148,13 +153,13 @@ exec /usr/bin/nohup "$@"
         open(f'{self.home}/fake/second', 'w').close()
         self.note('stopped', daemons=self.daemons())
 
-    def connect(self, d):
+    def connect(self, d, word='connect'):
         """The user clicks Connect until a server starts: a click can join a redial under way, which starts none."""
         wait(lambda: not d.up(), 20)
         for _ in range(6):
             number = len(self.servers())
             self.note('connect', desktop=d.name)
-            d.tell('connect')
+            d.tell(word)
             if wait(lambda: len(self.servers()) > number, 8, 0.005):
                 return
         raise RuntimeError('Connect started no server')
@@ -288,7 +293,22 @@ def helper(case, job):
         except Exception as error: case.note('fault', error='helper: ' + repr(error)[:300], where=traceback.format_exc()[-500:])
     t = threading.Thread(target=run); t.start(); case.extra.append(t)
 
-def hung(case, when, how, misses, names=('a',)):
+def reuse(case):
+    """Gives the number of the server that ended itself to an unrelated process of the same user."""
+    while not case.over.is_set() and os.path.exists(f'/proc/{case.pid}'):
+        time.sleep(0.01)
+    for tried in range(3000):
+        if case.over.is_set() or os.path.exists(f'/proc/{case.pid}'): break
+        with open('/proc/sys/kernel/ns_last_pid', 'w') as f:
+            f.write(str(case.pid - 1))
+        other = subprocess.Popen(['sleep', '9000'], user=case.own.pw_uid, group=case.own.pw_gid, extra_groups=[])
+        if other.pid == case.pid:
+            case.other = (other, started(other.pid))
+            return case.note('reused', pid=other.pid, tries=tried + 1, at=time.time())
+        other.kill(); other.wait()
+    case.note('reused', pid=None)
+
+def hung(case, when, how, misses, names=('a',), idle=0, reused=False):
     """`before`: the desktops had been connected, and one click on Connect started the server that then hung.
     `new`: nobody had been connected; the desktop comes up against the server that hangs. Nobody asks after that."""
     limit = (240 if how == 'gaveup' else 480) + 75 * misses + (60 if len(names) > 1 else 0)
@@ -300,14 +320,21 @@ def hung(case, when, how, misses, names=('a',)):
             for name in names:
                 case.connected(case.desktop(name))
         case.stop_first()
+        if idle:
+            at, number = time.time(), len(case.servers())
+            time.sleep(idle)
+            case.note('idle', began=at, watched=round(time.time() - at, 1), started_since=len(case.servers()) - number)
         case.install_hang(how)
         if when == 'before':
-            case.connect(case.desktops[0])
+            case.connect(case.desktops[0], 'click' if idle else 'connect')
         else:
             for name in names:
                 case.desktop(name)
         case.second_server()
         helper(case, lambda: case.watch(how, misses))
+        if reused:
+            case.other = None
+            helper(case, lambda: reuse(case))
         if misses:
             helper(case, lambda: case.spoil(misses))
         up_at = {}
@@ -328,6 +355,8 @@ def hung(case, when, how, misses, names=('a',)):
         answers = {d.name: d.ask() for d in case.desktops}
         typed, node = case.terminals('type'), case.node()
         case.note('answers', answers=answers, up={d.name: d.up() for d in case.desktops})
+        if reused and case.other:
+            case.note('reused-after', alive=case.other[0].poll() is None and started(case.other[0].pid) == case.other[1])
         case.note('terminals', soon=soon, later=later, typed=typed)
         case.note('printed', **{n: read(f'{case.home}/{n}.log').splitlines() for n in ('fast', 'slow', 'screen')})
         case.note('moved', how=how, when=when, misses=misses, limit=limit, seen=case.seen, daemons_before=before, daemons_after=case.daemons(), programs_before=case.programs, programs_after=after,
@@ -467,6 +496,10 @@ def run(row, n):
     part = row.split('_')
     if part[0] in ('before', 'new'):
         hung(Retry(row, n), part[0], part[1], int(part[2]))
+    elif part[0] == 'reused':
+        hung(Retry(row, n), 'before', 'gaveup', 0, reused=True)
+    elif part[0] == 'pace':
+        hung(Retry(row, n), 'before', 'loop-mid', 0, idle=1260)
     elif part[0] == 'two':
         hung(Retry(row, n), 'before', part[1], 0, ('a', 'b'))
     elif part[0] == 'stopped':
@@ -481,11 +514,12 @@ def run(row, n):
         raise SystemExit(f'unknown row {row}')
 
 # Rows side by side, round after round; starts are spread so that no two cases are set up at the same moment.
-for n in range(int(sys.argv[3]), int(sys.argv[3]) + int(sys.argv[2])):
-    threads = []
-    for row in sys.argv[1].split('+'):
-        threads.append(threading.Thread(target=run, args=(row, n)))
-        threads[-1].start()
-        time.sleep(8)
-    for t in threads:
-        t.join()
+if __name__ == '__main__':
+    for n in range(int(sys.argv[3]), int(sys.argv[3]) + int(sys.argv[2])):
+        threads = []
+        for row in sys.argv[1].split('+'):
+            threads.append(threading.Thread(target=run, args=(row, n)))
+            threads[-1].start()
+            time.sleep(8)
+        for t in threads:
+            t.join()

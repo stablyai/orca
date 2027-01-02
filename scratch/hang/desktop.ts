@@ -32,6 +32,8 @@ import { setSharedControlSshTunnelPreparation } from '../../src/main/runtime/env
 import { reopenSshTunnelBeforeControlDial } from '../../src/main/runtime/environments/managed-orcad/runtime-environment-control-tunnel'
 import { getRuntimeEnvironmentStatusOwner } from '../../src/main/runtime/environments/connections/runtime-environment-request-connections'
 import { onRuntimeEnvironmentStatusPublished } from '../../src/main/runtime/environments/status/runtime-environment-status-owner'
+import { connectRuntimeEnvironmentStatus } from '../../src/main/runtime/environments/connectivity/runtime-environment-connect-status'
+import { resolveEnvironment } from '../../src/shared/remote-runtime/host-store/runtime-environment-store'
 import { callRuntimeEnvironment } from '../../src/main/runtime/environments/requests/runtime-environment-transport-routing'
 import { subscribeRuntimeEnvironment } from '../../src/main/runtime/environments/requests/runtime-environment-subscription-routing'
 import { installManagedOrcadStartStatus } from '../../src/main/runtime/environments/managed-orcad/runtime-environment-managed-tunnel'
@@ -216,6 +218,17 @@ async function main(): Promise<void> {
       continue
     }
     // "Stop server" in this desktop's settings.
+    // The Connect button of the servers list (runtime-environment-connectivity-handlers.ts).
+    if (line === 'click') {
+      say('click')
+      void resolveEnvironment(data, ENV)
+        .then((environment) => connectRuntimeEnvironmentStatus(data, environment))
+        .then(
+          (r) => say('click-done', { began: at, ok: r.ok }),
+          (error) => say('click-done', { began: at, ok: false, code: plain(String(error)) })
+        )
+      continue
+    }
     if (line === 'stop') {
       say('stop')
       const policy = {

@@ -11,6 +11,9 @@ import { isRuntimeServerTooOld } from '../../execution-host/runtime-execution-ho
 import { RuntimeHostStatusWaiters } from './runtime-host-status-waiters'
 
 const RETRY_DELAYS_MS = [3_000, 6_000, 12_000, 30_000, 60_000]
+// About ten minutes of tries; a host somebody stopped may stay so for days.
+const QUICK_RECOVERIES = 14
+const SLOW_RECOVERY_DELAY_MS = 5 * 60_000
 let publicationSequence = 0
 
 type StatusOwnerOptions = {
@@ -102,6 +105,7 @@ export class RuntimeHostStatusOwner {
     if (options.reconnect) {
       delete this.request?.outage
       this.failures = 0
+      this.recoveries = 0
       this.nextProbeAt = 0
       this.update({ verification: 'checking' })
     }
@@ -335,7 +339,10 @@ export class RuntimeHostStatusOwner {
     if (!recover || this.retry || this.recovering || !lost()) {
       return
     }
-    const delay = RETRY_DELAYS_MS[Math.min(this.recoveries, RETRY_DELAYS_MS.length - 1)]
+    const delay =
+      this.recoveries < QUICK_RECOVERIES
+        ? RETRY_DELAYS_MS[Math.min(this.recoveries, RETRY_DELAYS_MS.length - 1)]
+        : SLOW_RECOVERY_DELAY_MS
     this.recoveries++
     this.retry = setTimeout(async () => {
       this.retry = null

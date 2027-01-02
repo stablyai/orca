@@ -187,6 +187,18 @@ async function run(): Promise<void> {
     )
     const paired = await recordOrcadRuntimePair(options, { bun, node, bunRuntime: '1.5.0' })
     say({ paired, active: (await readOrcadActivationRecord(options)).active })
+  } else if (command === 'node-only') {
+    await writeOrcadActivationRecord(
+      options,
+      withActivatedVersion(
+        emptyOrcadActivationRecord(),
+        node,
+        null,
+        new Date(),
+        process.env.PROBE_APP_VERSION ?? ''
+      )
+    )
+    say({ active: (await readOrcadActivationRecord(options)).active })
   } else if (command === 'launch') {
     let line = orcadLaunchCommand(host, {
       remoteInstallDir: bunDir,
