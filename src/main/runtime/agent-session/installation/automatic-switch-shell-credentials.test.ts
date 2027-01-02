@@ -25,7 +25,10 @@ it.each([
   [{ ANTHROPIC_API_KEY: 'sk-fixture' }, { nativeChatInheritShellEnvironment: false }, 'b'],
   // A launch on a saved account drops the shell's subscription token.
   [{ CLAUDE_CODE_OAUTH_TOKEN: 'fixture' }, {}, 'b'],
-  [{ CLAUDE_CONFIG_DIR: '/elsewhere' }, {}, 'b']
+  [{ CLAUDE_CONFIG_DIR: '/elsewhere' }, {}, 'b'],
+  [{ AWS_BEARER_TOKEN_BEDROCK: 'fixture' }, {}, 'b'],
+  [{ AWS_BEARER_TOKEN_BEDROCK: 'fixture', CLAUDE_CODE_USE_BEDROCK: '1' }, {}, 'a'],
+  [{ ANTHROPIC_BASE_URL: 'https://api.anthropic.com' }, {}, 'b']
 ])(
   'with %j in the login shell and settings %j, a Claude limit leaves account %s selected',
   async (shellEnv, chatSettings, selected) => {
