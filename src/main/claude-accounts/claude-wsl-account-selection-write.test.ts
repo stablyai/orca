@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -30,14 +31,26 @@ import { ClaudeRuntimeAuthService } from './runtime-auth-service'
 
 /** `running` null: `wsl --list --running` fails. */
 const wsl = vi.hoisted(
-  (): { running: string[] | null; distro: string; home: string; run: Mock; helper: Mock } => ({
+  (): {
+    running: string[] | null
+    distro: string
+    home: string
+    run: Mock
+    helper: Mock
+    track: Mock
+  } => ({
     running: [],
     distro: '',
     home: '',
     run: vi.fn(),
-    helper: vi.fn()
+    helper: vi.fn(),
+    track: vi.fn()
   })
 )
+vi.mock('../telemetry/client', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  track: wsl.track
+}))
 /** The share's paths, read from the made-up distro's folder. */
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
@@ -137,6 +150,7 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
     wsl.running = [wsl.distro]
     wsl.run.mockReset().mockImplementation((spec: WslSpec) => runInGuest(spec))
     wsl.helper.mockReset().mockResolvedValue('')
+    wsl.track.mockReset()
     installFakeAppEnvironment({ getPath: () => join(wsl.home, 'made-up-data') })
     selected = 'a'
     Object.defineProperty(process, 'platform', { value: 'win32' })
@@ -366,6 +380,306 @@ ${spec.script}`
     })
     const result = await removalService().removeAccount('a')
     expect(result.accounts.map(({ id }) => id)).toEqual(['b'])
+    expect(wsl.track).toHaveBeenCalledWith('claude_account_removed', { result: 'cleanup_failed' })
+  })
+
+  it('keeps private history, links and history merge leftovers in WSL with spaces while sparing link targets', async () => {
+    await select('b')
+    const home = homeOf('a')
+    const sharedRoot = join(wsl.home, 'shared claude dir')
+    const sharedTranscripts = join(sharedRoot, 'transcripts with spaces')
+    mkdirSync(sharedTranscripts, { recursive: true })
+    writeFileSync(join(sharedTranscripts, 'shared chat.jsonl'), 'shared\n')
+    mkdirSync(join(home, 'projects'), { recursive: true })
+    writeFileSync(join(home, 'projects', 'private chat.jsonl'), 'private-wsl\n')
+    writeFileSync(join(home, 'history.jsonl'), 'prompt\n')
+    writeFileSync(join(home, 'history.jsonl.orca-profile-merge'), 'pending\n')
+    symlinkSync(sharedTranscripts, join(home, 'transcripts'))
+    symlinkSync(join(sharedRoot, 'missing todos'), join(home, 'todos'))
+    mkdirSync(join(home, 'transcripts.orca-profile-merge'), { recursive: true })
+    writeFileSync(join(home, 'transcripts.orca-profile-merge', 'left over.jsonl'), 'leftover\n')
+    mkdirSync(join(home, 'transcripts.1700000000000.orca-profile-merge'), { recursive: true })
+    writeFileSync(
+      join(home, 'transcripts.1700000000000.orca-profile-merge', 'dated.jsonl'),
+      'dated\n'
+    )
+    mkdirSync(join(home, 'sessions'), { recursive: true })
+    writeFileSync(join(home, 'sessions', 'live.json'), '{}')
+    mkdirSync(join(home, 'plugins.orca-profile-merge'), { recursive: true })
+    writeFileSync(join(home, 'plugins.orca-profile-merge', 'secret.json'), 'secret')
+    writeFileSync(join(home, '.credentials.json'), 'login')
+    writeFileSync(join(home, 'file with spaces.txt'), 'temp')
+
+    const result = await removalService().removeAccount('a')
+    expect(result.accounts.map(({ id }) => id)).toEqual(['b'])
+    expect(existsSync(join(home, '.credentials.json'))).toBe(false)
+    expect(existsSync(join(home, 'sessions'))).toBe(false)
+    expect(existsSync(join(home, 'plugins.orca-profile-merge'))).toBe(false)
+    expect(existsSync(join(home, 'file with spaces.txt'))).toBe(false)
+    expect(readFileSync(join(home, 'projects', 'private chat.jsonl'), 'utf8')).toBe('private-wsl\n')
+    expect(readFileSync(join(home, 'history.jsonl'), 'utf8')).toBe('prompt\n')
+    expect(readFileSync(join(home, 'history.jsonl.orca-profile-merge'), 'utf8')).toBe('pending\n')
+    expect(
+      readFileSync(join(home, 'transcripts.orca-profile-merge', 'left over.jsonl'), 'utf8')
+    ).toBe('leftover\n')
+    expect(
+      readFileSync(
+        join(home, 'transcripts.1700000000000.orca-profile-merge', 'dated.jsonl'),
+        'utf8'
+      )
+    ).toBe('dated\n')
+    expect(lstatSync(join(home, 'transcripts')).isSymbolicLink()).toBe(true)
+    expect(lstatSync(join(home, 'todos')).isSymbolicLink()).toBe(true)
+    expect(readFileSync(join(sharedTranscripts, 'shared chat.jsonl'), 'utf8')).toBe('shared\n')
+    expect(wsl.track).toHaveBeenCalledTimes(1)
+    expect(wsl.track).toHaveBeenCalledWith('claude_account_removed', {
+      result: 'private_history_kept'
+    })
+  })
+
+  it.skipIf(process.getuid?.() === 0)(
+    'still keeps the WSL row when a login remains alongside kept private history',
+    async () => {
+      await select('b')
+      const home = homeOf('a')
+      mkdirSync(join(home, 'projects'), { recursive: true })
+      writeFileSync(join(home, 'projects', 'chat.jsonl'), 'keep\n')
+      writeFileSync(join(home, '.credentials.json'), 'login')
+      const accounts = removalService()
+      chmodSync(home, 0o500)
+      try {
+        await expect(accounts.removeAccount('a')).rejects.toThrow('delete')
+        expect(accounts.listAccounts().accounts.map(({ id }) => id)).toEqual(['a', 'b'])
+        expect(wsl.track).toHaveBeenCalledWith('claude_account_removed', {
+          result: 'cleanup_failed'
+        })
+      } finally {
+        chmodSync(home, 0o700)
+      }
+      await accounts.removeAccount('a')
+      expect(readFileSync(join(home, 'projects', 'chat.jsonl'), 'utf8')).toBe('keep\n')
+    }
+  )
+
+  it('removes an unsaved WSL link-only folder completely, keeps real history, and keeps late folders', async () => {
+    await select('b')
+    const sharedTarget = join(wsl.home, 'shared target with spaces')
+    mkdirSync(sharedTarget, { recursive: true })
+    writeFileSync(join(sharedTarget, 'keep.jsonl'), 'shared\n')
+
+    const linksOnly = homeOf('unsaved-links')
+    mkdirSync(linksOnly, { recursive: true })
+    writeFileSync(join(profilesDir(), 'unsaved-links', 'profile.json'), '{}')
+    symlinkSync(sharedTarget, join(linksOnly, 'projects'))
+    writeFileSync(join(linksOnly, '.credentials.json'), 'login')
+    await service.removeAccountFolder('unsaved-links', target())
+    expect(existsSync(join(profilesDir(), 'unsaved-links'))).toBe(false)
+    expect(readFileSync(join(sharedTarget, 'keep.jsonl'), 'utf8')).toBe('shared\n')
+
+    const withPrivate = homeOf('unsaved-private')
+    mkdirSync(join(withPrivate, 'projects'), { recursive: true })
+    writeFileSync(join(withPrivate, 'projects', 'private chat.jsonl'), 'unsaved-wsl\n')
+    symlinkSync(sharedTarget, join(withPrivate, 'transcripts'))
+    await service.removeAccountFolder('unsaved-private', target())
+    expect(existsSync(join(withPrivate, 'transcripts'))).toBe(false)
+    expect(readFileSync(join(withPrivate, 'projects', 'private chat.jsonl'), 'utf8')).toBe(
+      'unsaved-wsl\n'
+    )
+    expect(readFileSync(join(sharedTarget, 'keep.jsonl'), 'utf8')).toBe('shared\n')
+
+    // Linked account home itself must be unlinked without touching its target.
+    mkdirSync(join(profilesDir(), 'unsaved-linked-home'), { recursive: true })
+    symlinkSync(sharedTarget, homeOf('unsaved-linked-home'))
+    await service.removeAccountFolder('unsaved-linked-home', target())
+    expect(existsSync(join(profilesDir(), 'unsaved-linked-home'))).toBe(false)
+    expect(readFileSync(join(sharedTarget, 'keep.jsonl'), 'utf8')).toBe('shared\n')
+
+    // A folder created late before rmdir must survive and report private_history_kept.
+    const lateHome = homeOf('a')
+    mkdirSync(lateHome, { recursive: true })
+    writeFileSync(join(lateHome, '.credentials.json'), 'login')
+    writeFileSync(join(lateHome, 'trigger.tmp'), 'x')
+    wsl.run.mockImplementation((spec: WslSpec) => {
+      if (!spec.script || spec.args?.[0] !== join(profilesDir(), 'a')) {
+        return runInGuest(spec)
+      }
+      return runInGuest({
+        ...spec,
+        script: `writer_home="$1/home"
+rm() { command rm "$@"; case "$*" in *trigger.tmp*) mkdir -p "$writer_home/projects"; printf 'late\\n' > "$writer_home/projects/late chat.jsonl" ;; esac; }
+${spec.script}`
+      })
+    })
+    await removalService().removeAccount('a')
+    expect(readFileSync(join(lateHome, 'projects', 'late chat.jsonl'), 'utf8')).toBe('late\n')
+    expect(wsl.track).toHaveBeenCalledWith('claude_account_removed', {
+      result: 'private_history_kept'
+    })
+  })
+
+  it('reports WSL deletion failures, treats history link records as links, and cleans up late temporary credentials', async () => {
+    await select('b')
+    const unsaved = homeOf('unsaved-link-record')
+    mkdirSync(unsaved, { recursive: true })
+    writeFileSync(join(unsaved, 'history.jsonl.orca-profile-link'), '1:2\n')
+    await service.removeAccountFolder('unsaved-link-record', target())
+    expect(existsSync(join(profilesDir(), 'unsaved-link-record'))).toBe(false)
+
+    const savedHome = homeOf('a')
+    mkdirSync(savedHome, { recursive: true })
+    writeFileSync(join(savedHome, 'history.jsonl.orca-profile-link'), '1:2\n')
+    writeFileSync(join(savedHome, 'trigger.tmp'), 'x')
+    wsl.run.mockImplementation((spec: WslSpec) => {
+      if (!spec.script || spec.args?.[0] !== join(profilesDir(), 'a')) {
+        return runInGuest(spec)
+      }
+      return runInGuest({
+        ...spec,
+        script: `writer_home="$1/home"
+rm() { command rm "$@"; case "$*" in *trigger.tmp*) printf 'late-tok' > "$writer_home/.credentials.json.tmp.1234" ;; esac; }
+${spec.script}`
+      })
+    })
+    await removalService().removeAccount('a')
+    expect(existsSync(join(savedHome, '.credentials.json.tmp.1234'))).toBe(false)
+    expect(existsSync(join(savedHome, 'history.jsonl.orca-profile-link'))).toBe(true)
+    expect(wsl.track).toHaveBeenCalledWith('claude_account_removed', {
+      result: 'no_private_history'
+    })
+
+    if (process.getuid?.() !== 0) {
+      wsl.track.mockClear()
+      wsl.run.mockReset().mockImplementation((spec: WslSpec) => runInGuest(spec))
+      const lockedHome = homeOf('b')
+      mkdirSync(lockedHome, { recursive: true })
+      writeFileSync(join(lockedHome, 'settings.json'), '{}')
+      const accounts = removalService()
+      chmodSync(lockedHome, 0o500)
+      try {
+        const result = await accounts.removeAccount('b')
+        expect(result.accounts.map(({ id }) => id)).toEqual(['a'])
+        expect(wsl.track).toHaveBeenCalledWith('claude_account_removed', {
+          result: 'cleanup_failed'
+        })
+      } finally {
+        chmodSync(lockedHome, 0o700)
+      }
+
+      wsl.track.mockClear()
+      const lockedReauth = join(profilesDir(), 'a', '.reauth-locked')
+      mkdirSync(lockedReauth, { recursive: true })
+      writeFileSync(join(lockedReauth, '.credentials.json.tmp.5678'), 'locked-tok')
+      chmodSync(lockedReauth, 0o500)
+      try {
+        await expect(accounts.removeAccount('a')).rejects.toThrow('delete')
+        expect(accounts.listAccounts().accounts.map(({ id }) => id)).toEqual(['a'])
+        expect(wsl.track).toHaveBeenCalledWith('claude_account_removed', {
+          result: 'cleanup_failed'
+        })
+      } finally {
+        chmodSync(lockedReauth, 0o700)
+      }
+      await accounts.removeAccount('a')
+      expect(existsSync(join(lockedReauth, '.credentials.json.tmp.5678'))).toBe(false)
+    }
+  })
+
+  it('batches WSL deletions with constant rm count at 10 and 100 entries, handles special names, and catches temp-to-login renames', async () => {
+    await select('b')
+    const sharedTarget = join(wsl.home, 'shared-batch-target')
+    mkdirSync(sharedTarget, { recursive: true })
+    writeFileSync(join(sharedTarget, 'keep.jsonl'), 'shared\n')
+
+    const countCancelCommands = async (id: string, extraLinks: number) => {
+      const h = homeOf(id)
+      mkdirSync(h, { recursive: true })
+      for (const dir of [
+        'projects',
+        'session-env',
+        'file-history',
+        'shell-snapshots',
+        'todos',
+        'paste-cache',
+        'tasks',
+        'plans',
+        'transcripts',
+        'history.jsonl'
+      ]) {
+        symlinkSync(sharedTarget, join(h, dir))
+      }
+      for (let i = 0; i < extraLinks; i += 1) {
+        symlinkSync(sharedTarget, join(h, `extra-link-${i}`))
+      }
+      const log = join(wsl.home, `cmd-log-${id}.txt`)
+      wsl.run.mockImplementation((spec: WslSpec) => {
+        if (!spec.script) {
+          return runInGuest(spec)
+        }
+        return runInGuest({
+          ...spec,
+          script: `rm() { echo rm >> "${log}"; command rm "$@"; }
+rmdir() { echo rmdir >> "${log}"; command rmdir "$@"; }
+${spec.script}`
+        })
+      })
+      await service.removeAccountFolder(id, target())
+      expect(existsSync(join(profilesDir(), id))).toBe(false)
+      return readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).length
+    }
+
+    const count10 = await countCancelCommands('cancel-10', 10)
+    const count100 = await countCancelCommands('cancel-100', 100)
+    expect(count100).toBe(count10)
+    expect(count10).toBeLessThanOrEqual(4)
+    expect(readFileSync(join(sharedTarget, 'keep.jsonl'), 'utf8')).toBe('shared\n')
+
+    // Tricky filenames (spaces, leading dashes, newlines) deleted without touching kept history.
+    wsl.run.mockReset().mockImplementation((spec: WslSpec) => runInGuest(spec))
+    const specialHome = homeOf('a')
+    mkdirSync(join(specialHome, 'projects'), { recursive: true })
+    writeFileSync(join(specialHome, 'projects', 'keep.jsonl'), 'keep-special\n')
+    symlinkSync(sharedTarget, join(specialHome, 'transcripts'))
+    for (const name of ['file with spaces.txt', '-leading-dash', 'line1\nline2']) {
+      writeFileSync(join(specialHome, name), 'drop')
+    }
+    for (const name of ['link with spaces', '-link-dash', 'link\nnewline']) {
+      symlinkSync(sharedTarget, join(specialHome, name))
+    }
+    await removalService().removeAccount('a')
+    expect(readFileSync(join(specialHome, 'projects', 'keep.jsonl'), 'utf8')).toBe('keep-special\n')
+    expect(lstatSync(join(specialHome, 'transcripts')).isSymbolicLink()).toBe(true)
+    expect(readdirSync(specialHome).sort()).toEqual(['projects', 'transcripts'])
+    expect(readFileSync(join(sharedTarget, 'keep.jsonl'), 'utf8')).toBe('shared\n')
+
+    // Temp login atomically renamed to .credentials.json during final sweep fails removal and keeps row.
+    const raceHome = homeOf('b')
+    mkdirSync(join(raceHome, 'projects'), { recursive: true })
+    writeFileSync(join(raceHome, 'projects', 'first.jsonl'), 'keep-race\n')
+    writeFileSync(join(raceHome, 'zz'), 'trigger')
+    wsl.run.mockImplementation((spec: WslSpec) => {
+      if (!spec.script || spec.args?.[0] !== join(profilesDir(), 'b')) {
+        return runInGuest(spec)
+      }
+      return runInGuest({
+        ...spec,
+        script: `writer_home="$1/home"
+rm() {
+  case "$*" in
+    *.credentials.json.tmp.abcdef12*) mv "$writer_home/.credentials.json.tmp.abcdef12" "$writer_home/.credentials.json" 2>/dev/null || true ;;
+  esac
+  command rm "$@"
+  case "$*" in
+    *zz*) printf 'tok' > "$writer_home/.credentials.json.tmp.abcdef12" ;;
+  esac
+}
+${spec.script}`
+      })
+    })
+    const accounts = removalService()
+    await expect(accounts.removeAccount('b')).rejects.toThrow('delete')
+    expect(accounts.listAccounts().accounts.map(({ id }) => id)).toEqual(['a', 'b'])
+    expect(existsSync(join(raceHome, '.credentials.json'))).toBe(true)
+    expect(readFileSync(join(raceHome, 'projects', 'first.jsonl'), 'utf8')).toBe('keep-race\n')
   })
 
   it('reaches the distro although its host is given the account at the same moment', async () => {

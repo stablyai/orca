@@ -259,7 +259,7 @@ export class ClaudeProfileRouter {
   }
 
   /** Wait for setup before deleting so it cannot recreate the folder or race junction unlinking. */
-  removeAccount(accountId: string): Promise<void> {
+  removeAccount(accountId: string) {
     const pending = this.checks.get(accountId)
     return this.setup.removeAccount(accountId, pending).finally(() => this.checks.delete(accountId))
   }

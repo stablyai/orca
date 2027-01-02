@@ -1,5 +1,8 @@
 import { join } from 'node:path'
-import { mergeDirectoryIntoLink } from '../../../filesystem/merged-directory-link'
+import {
+  MERGE_PENDING_SUFFIX,
+  mergeDirectoryIntoLink
+} from '../../../filesystem/merged-directory-link'
 import { resolveClaudeDefaultHome } from '../claude-profile-paths'
 import {
   createClaudeProfileReport,
@@ -23,6 +26,25 @@ export const CLAUDE_PROFILE_HISTORY_DIRS = [
   'plans',
   'transcripts'
 ] as const
+
+const HISTORY_ENTRY_RE = new RegExp(
+  `^(?:(?:${CLAUDE_PROFILE_HISTORY_DIRS.join('|')})(?:(?:\\.\\d+)?\\${MERGE_PENDING_SUFFIX})?|history\\.jsonl(?:\\.orca-profile-.*)?)$`
+)
+
+export function claudeProfileHistoryKind(
+  name: string,
+  entry: { isSymbolicLink: () => boolean },
+  isSharedHistoryLink = false
+): 'private' | 'link' | null {
+  if (!HISTORY_ENTRY_RE.test(name)) {
+    return null
+  }
+  const link =
+    entry.isSymbolicLink() ||
+    name === 'history.jsonl.orca-profile-link' ||
+    (name === 'history.jsonl' && isSharedHistoryLink)
+  return link ? 'link' : 'private'
+}
 
 /** Link the default home's `name` folder in place of the profile's, moving its entries there. */
 export function mergeClaudeProfileDirectory(

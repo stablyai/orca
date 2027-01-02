@@ -233,6 +233,11 @@ export const appEventSchemas = {
     })
   ),
   app_update_outcome: appUpdateOutcomeSchema,
+  claude_account_removed: lazyZodSchema(() =>
+    z.strictObject({
+      result: z.enum(['no_private_history', 'private_history_kept', 'cleanup_failed'])
+    })
+  ),
   opencode_account_removed_continued: lazyZodSchema(() =>
     z
       .object({
