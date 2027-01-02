@@ -92,7 +92,7 @@ export function BotItemView(
   const { bot, uid, listed, takeFocus, commentRef, nav, onShown, onRead, onLoading } = p
   const raw = useBotItemView(bot, uid, listed)
   const view = useBotItemColdRestoreOutcome(bot.hostId, uid, raw, p.onGone, p.onColdRestoreOutcome)
-  const { deleted, item, eventsRead } = view
+  const { deleted, item } = view
   useFollowReassignedItem(bot, item?.owner.botId, uid)
   // Once per mount (the view is keyed by item), and once under a replayed effect too.
   const told = useRef(false)
@@ -103,11 +103,6 @@ export function BotItemView(
     }
     return !item && !view.failed && !deleted ? onLoading?.() : undefined
   }, [item, onShown, view.failed, deleted, onLoading])
-  useEffect(() => {
-    if (item && eventsRead) {
-      onRead?.(item)
-    }
-  }, [item, eventsRead, onRead])
   if (!item) {
     return (
       <BotItemUnread takeFocus={takeFocus} failed={view.failed} deleted={deleted} nav={nav}>
@@ -127,6 +122,7 @@ export function BotItemView(
       takeFocus={takeFocus}
       commentRef={commentRef}
       nav={nav}
+      onRead={onRead}
     />
   )
 }
@@ -149,9 +145,11 @@ export function BotItemBody(
     notice?: React.ReactNode
     /** Gone from the host: shown as last read, with no status or comment. */
     deleted?: boolean
+    onRead?: (item: BotItem) => void
   }
 ): React.JSX.Element {
   const { bot: viewBot, view, item, notice, deleted = false, takeFocus, commentRef, nav } = p
+  const { onRead } = p
   const t = useTranslate()
   const offline = useBotItemOffline()
   const { botNames, owningBot: bot } = useBotItemHostOwnership(viewBot, item.owner.botId)
@@ -209,7 +207,8 @@ export function BotItemBody(
     // The rest landing above the question is placed by the scroll to it; the anchor would move it twice.
     disableReaderAnchor: early !== null
   })
-  const { scrollRef, contentRef, scrollerProps, showJump, jumpToLatest, leaveEnd } = follow
+  const { scrollRef, contentRef, scrollerProps, showJump, jumpToLatest, leaveEnd, readerAtEnd } =
+    follow
   // From the comment box or a quick reply: shown at once, then sent to the host.
   const sendLatest = useLatestHandler(((text, paths = [], ...rest) => {
     pending.send(text, paths, view.events.at(-1)?.id ?? item.lastEventId, ...rest)
@@ -255,13 +254,37 @@ export function BotItemBody(
           },
     [deleted, comment, quick, offline, answerNone, answerWaiting, steps, sent, viewBot, item.uid]
   )
+  const questionId = item.waitingAsk ?? item.question?.eventId
   const headerRef = useScrollToInitialBotItemQuestion(
     scrollRef,
-    item.waitingAsk ?? item.question?.eventId,
+    questionId,
     view,
     activityMounted,
     follow.scrollMessageToTop
   )
+  const hasOpenQuestion = questionId !== undefined
+  const initialOpenSettledRef = useRef(false)
+  useEffect(() => {
+    if (!onRead || !activityShown) {
+      return
+    }
+    const initialOpen = (view.refreshed || view.failed) && !initialOpenSettledRef.current
+    if (initialOpen) {
+      initialOpenSettledRef.current = true
+    }
+    if ((!showJump && readerAtEnd()) || (initialOpen && hasOpenQuestion)) {
+      onRead(item)
+    }
+  }, [
+    item,
+    activityShown,
+    view.refreshed,
+    view.failed,
+    hasOpenQuestion,
+    showJump,
+    readerAtEnd,
+    onRead
+  ])
   const questionReveal = useBotItemQuestionReveal(scrollRef, follow.scrollMessageToTop)
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const links = useBotItemLinkHost(fileLinkContext, pane, resolveWebLinkSource)

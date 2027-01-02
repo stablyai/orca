@@ -57,7 +57,8 @@ import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion
 import { useMobileSessionKeyboardLift } from '../../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import {
   useBotItemActivityFollow,
-  useBotItemAnsweredThisVisit
+  useBotItemAnsweredThisVisit,
+  useBotItemReadMark
 } from './use-bot-item-activity-follow'
 import { usePhoneBotItemView, useReadBotItemsAhead } from './use-phone-bot-item-view'
 import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
@@ -78,11 +79,6 @@ import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
 import { MobileNativeChatRidingColumn } from '../../session/native-chat/composer/menus/MobileNativeChatRidingColumn'
 import { mobileBotItemPageStyles } from './MobileBotItemPage.styles'
 import { useHeldItemCloses, withHeldClose } from './needs-you-held-answers'
-
-/** Your answer is on its way: the page moves on with it, before the host's read says so. */
-function itemOnceAnswered(item: BotItem | null, replying: boolean): BotItem | null {
-  return item?.status === 'needs_you' && replying ? { ...item, status: 'working' } : item
-}
 
 export function MobileBotItemPage({
   client,
@@ -153,7 +149,7 @@ export function MobileBotItemPage({
   const draftKey = botItemCommentDraftKey(itemKey)
   useSavedBotItemCommentDrafts(draftKey)
   const row = rowOf(uid)
-  const view = usePhoneBotItemView({ client, itemKey, uid, row, reads, isNew, onRead })
+  const view = usePhoneBotItemView({ client, itemKey, uid, row, reads })
   const closes = useHeldItemCloses(hostKey)
   const { draw: drawMove } = useHeldBotItemMoves(hostKey)
   const afterClose = useMemo(
@@ -184,7 +180,8 @@ export function MobileBotItemPage({
   const jump = useBotItemActivityFollow({
     scopeKey: itemKey,
     hasItems: view.events.length + pending.shown.length > 0,
-    fromTop
+    fromTop,
+    onAtEnd: () => void (view.item && !view.fromRow && isNew(view.item) && onRead(view.item))
   })
   useReadBotItemsAhead(
     online && !view.fromRow ? client : null,
@@ -222,6 +219,7 @@ export function MobileBotItemPage({
     () => (view.item && view.askKnown ? botItemOpenAsk(view.item, view.events) : null),
     [view.askKnown, view.item, view.events]
   )
+  useBotItemReadMark(view, openAsk !== null, jump.tail, isNew, onRead)
   // A reply already on its way answers its question, and a close held here ends it, before the host's
   // read says so.
   const replying =
@@ -268,7 +266,6 @@ export function MobileBotItemPage({
     commentScope: `bot-item-comment:${itemKey}`,
     hasDraft: !boxEmpty
   })
-  const allowHostFiles = !bot.shareViewer
   // Links stay confined, attachment cards use the store route, and owner comments open host files.
   const openLinkFile = useCallback((path: string) => onOpenFile(path), [onOpenFile])
   const openAttachmentFile = useCallback(
@@ -276,8 +273,8 @@ export function MobileBotItemPage({
     [onOpenFile]
   )
   const openCommentFile = useCallback(
-    (path: string) => onOpenFile(path, { allowHostFiles }),
-    [onOpenFile, allowHostFiles]
+    (path: string) => onOpenFile(path, { allowHostFiles: !bot.shareViewer }),
+    [onOpenFile, bot.shareViewer]
   )
   const links = useMobileBotItemLinks({
     bot,
@@ -286,7 +283,8 @@ export function MobileBotItemPage({
     onOpenWorker,
     onOpenFile: openLinkFile
   })
-  const shownItem = itemOnceAnswered(item, replying)
+  // Your answer is on its way: the page moves on with it, before the host's read says so.
+  const shownItem = item?.status === 'needs_you' && replying ? { ...item, status: 'working' } : item
   const titleScroll = useBotItemPageTitleScroll(jump)
   // The keyboard covers the row under the box, or in a sheet hides it; the header then names the place itself.
   const keyboardUp = useKeyboardOcclusion() > 0

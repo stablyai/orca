@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import { foldHoldMs } from '../../components/list/section-fold'
 import {
+  isAtTail,
   useMobileNativeChatTailFollow,
+  type MobileNativeChatTailFollow,
   type MobileScrollTailMetrics
 } from '../../session/native-chat/transcript/viewport/use-mobile-native-chat-tail-follow'
 import type { BotItemMovedRow } from './use-bot-item-earlier-place'
@@ -34,9 +37,14 @@ export function useBotItemActivityFollow(args: {
   scopeKey: string
   hasItems: boolean
   fromTop: boolean
+  onAtEnd?: () => void
 }) {
   const { scopeKey } = args
   const tail = useMobileNativeChatTailFollow(args)
+  const onAtEndRef = useRef(args.onAtEnd)
+  useLayoutEffect(() => {
+    onAtEndRef.current = args.onAtEnd
+  })
   const openAt = useRef(args.fromTop ? tail.releaseFollow : tail.pinToTail)
   // Before paint, so a page that is whole as it opens never shows its top first.
   useLayoutEffect(() => openAt.current(), [])
@@ -73,6 +81,9 @@ export function useBotItemActivityFollow(args: {
     (metrics: MobileScrollTailMetrics, byReader: boolean) => {
       if (landing.current !== null) {
         return
+      }
+      if (isAtTail(metrics)) {
+        onAtEndRef.current?.()
       }
       if (Platform.OS !== 'web') {
         record(metrics)
@@ -256,4 +267,31 @@ export function useBotItemAnsweredThisVisit(scopeKey: string) {
     [scopeKey]
   )
   return { ids, mark }
+}
+
+/** Marks the loaded item read when following, or once on initial open with an active ask. */
+export function useBotItemReadMark(
+  view: { item: BotItem | null; fromRow: boolean },
+  hasOpenAsk: boolean,
+  tail: Pick<MobileNativeChatTailFollow, 'readerAway' | 'pageListProps'>,
+  isNew: (item: BotItem) => boolean,
+  onRead: (item: BotItem) => void
+): void {
+  const loadedItem = view.item && !view.fromRow ? view.item : null
+  const loadedUnread = loadedItem && isNew(loadedItem) ? loadedItem : null
+  const initialOpenSettledRef = useRef(false)
+  const {
+    readerAway,
+    pageListProps: { isFollowing }
+  } = tail
+  useEffect(() => {
+    if (!loadedItem) {
+      return
+    }
+    const initialOpen = !initialOpenSettledRef.current
+    initialOpenSettledRef.current = true
+    if (loadedUnread && ((!readerAway && isFollowing()) || (initialOpen && hasOpenAsk))) {
+      onRead(loadedUnread)
+    }
+  }, [loadedItem, loadedUnread, hasOpenAsk, readerAway, isFollowing, onRead])
 }
