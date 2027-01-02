@@ -36403,7 +36403,11 @@
         "openPermissions": "Open {{service}} permissions",
         "planLimitReached": "{{service}} plan limit reached",
         "planLimitDetail": "Your company’s {{service}} plan has no app usage left this month.",
-        "openAdmin": "Open {{service}} admin"
+        "openAdmin": "Open {{service}} admin",
+        "howToAskTopicMentionRequired": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group. Quote its reply in the main group chat, or mention <code>@{{name}}</code> again for each follow-up in a group topic.",
+        "groupTopicsHeading": "Group topics",
+        "requireTopicMentionTitle": "Require @mention in topics",
+        "requireTopicMentionDetail": "Keep reading group messages, but only respond in group topics when a message mentions @{{name}}. Applies to group topic replies only; direct messages and main group chat replies keep existing behavior."
       },
       "steps": {
         "createTitle": "Create the app",

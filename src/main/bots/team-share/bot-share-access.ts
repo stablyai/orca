@@ -289,7 +289,8 @@ function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'go
     appId: link.appId,
     region: link.region,
     ...(link.botName !== undefined ? { botName: link.botName } : {}),
-    ...(link.tenantName !== undefined ? { tenantName: link.tenantName } : {})
+    ...(link.tenantName !== undefined ? { tenantName: link.tenantName } : {}),
+    ...(link.requireMentionInGroupTopics === true ? { requireMentionInGroupTopics: true } : {})
   })
   return {
     members: bot.members.map(botShareMember),

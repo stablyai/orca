@@ -138,7 +138,9 @@ export const BotLarkAppSchema = lazyZodSchema(() =>
     botName: z.string().optional(),
     tenantName: z.string().optional(),
     ownerOpenId: z.string().optional(),
-    ownerName: z.string().optional()
+    ownerName: z.string().optional(),
+    /** Require a structured @mention of this app on every follow-up inside a group topic/thread; absent is off. */
+    requireMentionInGroupTopics: z.boolean().optional().catch(undefined)
   })
 )
 

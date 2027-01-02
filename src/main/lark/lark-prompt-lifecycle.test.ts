@@ -31,13 +31,15 @@ function makePromptSeam() {
   const delivered: string[] = []
   const receipted = new Set<string>()
   const contexts: string[] = []
+  const linked = new Set<string>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only the seam methods exercised by prompt lifecycle tests.
   const seam = {
     watch: (_host: unknown, listener: ConversationWatchListener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    linkedChat: () => null,
+    linkedChat: (key: { externalId: string }) =>
+      linked.has(key.externalId) ? { sessionId: 's_linked' } : null,
     receipts: {
       known: (_key: unknown, id: string) => receipted.has(id),
       run: (_k: unknown, _i: unknown, _m: unknown, _p: unknown, go: () => Promise<Delivery>) => go()
@@ -61,6 +63,7 @@ function makePromptSeam() {
     delivered,
     receipted,
     contexts,
+    linked,
     emit: (event: ConversationEvent) => listeners.forEach((listener) => listener(event)),
     setNextAnswerOutcome: (delivery: Delivery | null) => {
       nextAnswerOutcome = delivery
@@ -152,7 +155,14 @@ describe('Lark prompt lifecycle', () => {
     await server.start()
     servers.push(server)
 
-    const bots: Bot[] = [makeTestBot({ id: 'bot-scout', name: 'Scout', members: [] })]
+    const bots: Bot[] = [
+      makeTestBot({
+        id: 'bot-scout',
+        name: 'Scout',
+        larkApps: [{ appId: APP_SCOUT, region: 'lark', botName: 'Scout' }],
+        members: []
+      })
+    ]
     const credStore = new LarkCredentialStore(join(dir, 'apps.enc'))
     const stateStore = new LarkStateStore(':memory:')
     const fake = makePromptSeam()
@@ -184,7 +194,7 @@ describe('Lark prompt lifecycle', () => {
     await service.start()
     await server.waitForClient(APP_SCOUT)
 
-    return { server, service, stateStore, fake }
+    return { server, service, stateStore, fake, bots }
   }
 
   it('posts prompts without an in-memory turn and masks Orca-raised prompts in groups', async () => {
@@ -488,5 +498,144 @@ describe('Lark prompt lifecycle', () => {
         expect(fake.contexts.at(-1)).toContain('we have no hose')
       }
     }
+  })
+
+  it('requires structured @mention before answering a group-topic question by typing when requireMentionInGroupTopics is on', async () => {
+    const { server, stateStore, fake, bots } = await createHarness()
+    bots[0]!.larkApps = [
+      {
+        appId: APP_SCOUT,
+        region: 'lark',
+        botName: 'Scout',
+        requireMentionInGroupTopics: true
+      }
+    ]
+    stateStore.upsertThread({
+      appId: APP_SCOUT,
+      threadId: 'omt_gated',
+      rootMessageId: 'om_root_gated',
+      chatId: 'oc_gated',
+      botId: 'bot-scout',
+      now: 1_700_000_000_000
+    })
+    stateStore.upsertThread({
+      appId: APP_SCOUT,
+      threadId: 'om_run_gated',
+      rootMessageId: 'om_run_gated',
+      chatId: 'oc_gated',
+      botId: 'bot-scout',
+      openedByRun: true,
+      now: 1_700_000_000_000
+    })
+    const externalId = larkConversationExternalId(APP_SCOUT, 'omt_gated')
+    const autoExternalId = larkConversationExternalId(APP_SCOUT, 'om_run_gated')
+    fake.linked.add(autoExternalId)
+    const answer = vi.spyOn(fake.seam, 'answer')
+
+    askWords(fake, externalId, 'prompt_gated', 'Pick a target?')
+    askWords(fake, autoExternalId, 'prompt_auto_gated', 'Pick a region?')
+    await vi.waitFor(() => {
+      expect(server.ops.some((op) => op.content?.includes('Pick a target?'))).toBe(true)
+      expect(server.ops.some((op) => op.content?.includes('Pick a region?'))).toBe(true)
+    })
+
+    // Unmentioned replies, plain-text pseudo-@, and unauthorized @mentions are blocked in both standard and automation topics.
+    for (const [suffix, threadId, rootId] of [
+      ['std', 'omt_gated', 'om_root_gated'],
+      ['auto', 'omt_run_reply', 'om_run_gated']
+    ] as const) {
+      await sayInLark(server, {
+        message_id: `om_unmentioned_${suffix}`,
+        chat_id: 'oc_gated',
+        chat_type: 'group',
+        thread_id: threadId,
+        root_id: rootId,
+        parent_id: rootId,
+        message_type: 'text',
+        create_time: String(LATER),
+        content: JSON.stringify({ text: 'staging' }),
+        mentions: []
+      })
+      await sayInLark(server, {
+        message_id: `om_plaintext_${suffix}`,
+        chat_id: 'oc_gated',
+        chat_type: 'group',
+        thread_id: threadId,
+        root_id: rootId,
+        parent_id: rootId,
+        message_type: 'text',
+        create_time: String(LATER),
+        content: JSON.stringify({ text: '@Scout staging' }),
+        mentions: []
+      })
+      await sayInLark(
+        server,
+        {
+          message_id: `om_stranger_${suffix}`,
+          chat_id: 'oc_gated',
+          chat_type: 'group',
+          thread_id: threadId,
+          root_id: rootId,
+          parent_id: rootId,
+          message_type: 'text',
+          create_time: String(LATER),
+          content: JSON.stringify({ text: '@_user_1 hijacked' }),
+          mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
+        },
+        'ou_stranger'
+      )
+    }
+    expect(answer).not.toHaveBeenCalled()
+    expect(fake.delivered).toEqual([])
+
+    // Authorized structured @mentions strip the mention placeholder and answer both open questions.
+    await sayInLark(server, {
+      message_id: 'om_mentioned_std',
+      chat_id: 'oc_gated',
+      chat_type: 'group',
+      thread_id: 'omt_gated',
+      root_id: 'om_root_gated',
+      parent_id: 'om_root_gated',
+      message_type: 'text',
+      create_time: String(LATER),
+      content: JSON.stringify({ text: '@_user_1 prod' }),
+      mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
+    })
+    await sayInLark(server, {
+      message_id: 'om_mentioned_auto',
+      chat_id: 'oc_gated',
+      chat_type: 'group',
+      thread_id: 'omt_run_reply',
+      root_id: 'om_run_gated',
+      parent_id: 'om_run_gated',
+      message_type: 'text',
+      create_time: String(LATER),
+      content: JSON.stringify({ text: '@_user_1 us-west' }),
+      mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
+    })
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledTimes(2))
+    expect(answer.mock.calls.map((call) => call.slice(2, 4))).toEqual([
+      ['prompt_gated', { text: 'prod' }],
+      ['prompt_auto_gated', { text: 'us-west' }]
+    ])
+    expect(fake.delivered).toEqual([])
+
+    // Unauthorized stale card taps are refused without leaking the open question.
+    fake.setOpenAsync({ itemId: 'item_gated', text: 'Still open?' })
+    const unauthorizedTap = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
+      operator: { open_id: 'ou_stranger' },
+      action: {
+        tag: 'button',
+        value: {
+          action: 'answer',
+          promptId: 'prompt_before_restart',
+          optionId: 'a',
+          externalId
+        }
+      },
+      context: { open_message_id: 'om_stale_unauth', open_chat_id: 'oc_gated' }
+    })
+    expect(unauthorizedTap.ackData).toMatchObject({ toast: { type: 'warning' } })
+    expect(JSON.stringify(unauthorizedTap.ackData)).not.toContain('Still open?')
   })
 })

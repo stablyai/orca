@@ -36285,7 +36285,11 @@
         "openPermissions": "開啟 {{service}} 權限設定",
         "planLimitReached": "已達到 {{service}} 方案上限",
         "planLimitDetail": "貴公司的 {{service}} 方案本月已沒有剩餘的應用程式用量。",
-        "openAdmin": "開啟 {{service}} 管理後台"
+        "openAdmin": "開啟 {{service}} 管理後台",
+        "howToAskTopicMentionRequired": "私訊 <code>{{name}}</code>，或在群組中提及 <code>@{{name}}</code>。在群聊主會話中可引用回覆繼續，群內話題中每次追問均需再次提及 <code>@{{name}}</code>。",
+        "groupTopicsHeading": "群組話題",
+        "requireTopicMentionTitle": "話題追問需 @ 提及",
+        "requireTopicMentionDetail": "保留讀取群組訊息權限，但在群內話題中僅當訊息提及 @{{name}} 時才觸發回覆。僅影響群內話題回覆；私訊與群聊主會話仍按原有規則處理。"
       },
       "steps": {
         "createTitle": "建立應用程式",

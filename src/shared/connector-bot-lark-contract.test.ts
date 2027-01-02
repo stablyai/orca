@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BotSchema, botLarkApps } from './bot-types'
+import { BotSchema, botLarkApps, larkAppRequiresTopicMention } from './bot-types'
 import { stampBotLinkOwners } from './bot-link-owners'
 import { applyBotUpdates } from './rpc-contract/bots-params'
 
@@ -76,5 +76,36 @@ describe('Feishu / Lark contracts and bot schema', () => {
 
     const stamped = stampBotLinkOwners(existing, updated, () => 'orca_user_1')
     expect(botLarkApps(stamped)[0]?.ownerUserId).toBe('orca_user_1')
+  })
+
+  it('defaults requireMentionInGroupTopics off, salvages malformed values, and toggles one app atomically', () => {
+    const raw: unknown = {
+      ...baseBotRecord(),
+      larkApps: [
+        { appId: 'cli_testapp00000001', region: 'feishu' },
+        {
+          appId: 'cli_testapp00000002',
+          region: 'lark',
+          requireMentionInGroupTopics: 'invalid'
+        }
+      ]
+    }
+    const parsed = BotSchema.parse(raw)
+    expect(larkAppRequiresTopicMention(parsed, 'cli_testapp00000001')).toBe(false)
+    expect(larkAppRequiresTopicMention(parsed, 'cli_testapp00000002')).toBe(false)
+    expect(parsed.larkApps?.[1]?.requireMentionInGroupTopics).toBeUndefined()
+
+    const enabled = applyBotUpdates(parsed, {
+      larkTopicMention: { appId: 'cli_testapp00000001', requireMentionInGroupTopics: true }
+    })
+    expect(larkAppRequiresTopicMention(enabled, 'cli_testapp00000001')).toBe(true)
+    expect(larkAppRequiresTopicMention(enabled, 'cli_testapp00000002')).toBe(false)
+    expect('larkTopicMention' in enabled).toBe(false)
+
+    const disabled = applyBotUpdates(enabled, {
+      larkTopicMention: { appId: 'cli_testapp00000001', requireMentionInGroupTopics: false }
+    })
+    expect(larkAppRequiresTopicMention(disabled, 'cli_testapp00000001')).toBe(false)
+    expect(disabled.larkApps?.[0]?.requireMentionInGroupTopics).toBeUndefined()
   })
 })

@@ -275,6 +275,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     lookAtEpoch,
     codeWork,
     questions,
+    larkTopicMention,
     ...rest
   } = updates
   const next: Bot = {
@@ -367,6 +368,17 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   if (rest.larkApps) {
     const appIds = rest.larkApps.map((app) => app.appId)
     next.members = membersStillIn(next.members, 'lark', appIds)
+  }
+  if (larkTopicMention && next.larkApps) {
+    next.larkApps = next.larkApps.map((entry) => {
+      if (entry.appId !== larkTopicMention.appId) {
+        return entry
+      }
+      const { requireMentionInGroupTopics: _cleared, ...base } = entry
+      return larkTopicMention.requireMentionInGroupTopics
+        ? { ...base, requireMentionInGroupTopics: true }
+        : base
+    })
   }
   if (permissionMode === null) {
     delete next.permissionMode

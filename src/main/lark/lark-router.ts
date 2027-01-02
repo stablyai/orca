@@ -1,5 +1,5 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
-import { botLarkApps, type Bot } from '#shared/bot-types'
+import { botLarkApps, larkAppRequiresTopicMention, type Bot } from '#shared/bot-types'
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { localSenderRole, refusedText } from '../local-connectors/sender-role'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
@@ -36,6 +36,32 @@ export { DEFAULT_PAIRING_CODE_TTL_MS } from './lark-pairing-codes'
 
 const mentionsApp = (app: LarkAppCredential, event: LarkInboundMessageEvent): boolean =>
   Boolean(app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId))
+
+const requiresGroupTopicMention = (
+  bot: Bot,
+  appId: string,
+  event: LarkInboundMessageEvent,
+  isGroup: boolean
+): boolean => isGroup && Boolean(event.threadId) && larkAppRequiresTopicMention(bot, appId)
+
+export const larkTopicMentionName = (
+  bot: Bot,
+  app: Pick<LarkAppCredential, 'appId' | 'botName'>
+): string | null =>
+  larkAppRequiresTopicMention(bot, app.appId)
+    ? app.botName?.trim() ||
+      botLarkApps(bot)
+        .find((entry) => entry.appId === app.appId)
+        ?.botName?.trim() ||
+      bot.name.trim() ||
+      null
+    : null
+
+const threadIdForAdmission = (
+  thread: LarkThreadRecord | null,
+  requireTopicMention: boolean,
+  mentionedBot: boolean
+): string | undefined => (requireTopicMention && !mentionedBot ? undefined : thread?.threadId)
 
 export class LarkRouter {
   private readonly deps: LarkRouterDeps
@@ -216,6 +242,7 @@ export class LarkRouter {
     const mentionedBot = mentionsApp(app, event)
     const thread = isGroup ? this.openThreadOf(event) : null
     const inChain = event.threadId ? null : thread
+    const requireTopicMention = requiresGroupTopicMention(bot, app.appId, event, isGroup)
     // People also quote each other. When Lark can't say whom, it counts as neither: like a follow-up
     // in a thread, which never wakes a chat that was left nor answers a stranger.
     // A quote of the assistant that names only other people is for them.
@@ -239,7 +266,7 @@ export class LarkRouter {
       place: {
         kind: isGroup ? 'group' : 'dm',
         chatId: event.chatId,
-        threadId: thread?.threadId,
+        threadId: threadIdForAdmission(thread, requireTopicMention, mentionedBot),
         externalId: muteThreadId ? larkConversationExternalId(app.appId, muteThreadId) : undefined
       },
       author,
@@ -247,7 +274,7 @@ export class LarkRouter {
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
       mentioned: mentionedBot || quotedBot === true,
       addressedToOther: toOther || quotedBot === false,
-      bufferTeammate: Boolean(thread),
+      bufferTeammate: Boolean(thread) && !requireTopicMention,
       conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,
       writtenFor: event.writtenFor?.openId
     })
@@ -264,7 +291,13 @@ export class LarkRouter {
       return
     }
     if (decision.kind !== 'admit') {
-      if (decision.kind === 'ignore' && !decision.muted && isGroup && !mentionedBot) {
+      if (
+        decision.kind === 'ignore' &&
+        !decision.muted &&
+        isGroup &&
+        !mentionedBot &&
+        !(requireTopicMention && thread)
+      ) {
         await this.passOnUnasked(app, bot, event, text, attachments.length > 0)
       }
       return
@@ -382,7 +415,12 @@ export class LarkRouter {
         : null
       this.promptCards.markSettled(mapKey)
       return open
-        ? openLarkQuestionCard(this.deps.stateStore, externalId, open)
+        ? openLarkQuestionCard(
+            this.deps.stateStore,
+            externalId,
+            open,
+            larkTopicMentionName(bot, app)
+          )
         : staleLarkCard(prompt?.title ?? bot.name)
     }
     const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId, {

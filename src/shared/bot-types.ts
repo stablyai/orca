@@ -112,6 +112,13 @@ export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
   return bot.larkApps ?? []
 }
 
+/** Whether follow-ups in tracked Feishu/Lark group topics require a structured @mention of this app. */
+export function larkAppRequiresTopicMention(bot: Pick<Bot, 'larkApps'>, appId: string): boolean {
+  return (
+    botLarkApps(bot).find((entry) => entry.appId === appId)?.requireMentionInGroupTopics === true
+  )
+}
+
 /** Accounts of chat apps that plugins connect, in saved order. */
 export function botPluginAccounts(bot: Partial<Pick<Bot, 'pluginAccounts'>>): BotPluginAccount[] {
   return bot.pluginAccounts ?? []

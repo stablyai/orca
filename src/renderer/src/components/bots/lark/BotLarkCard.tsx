@@ -27,6 +27,7 @@ import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
 import { LarkHearAppsNote } from './LarkHearAppsNote'
+import { LarkTopicMentionSetting } from './LarkTopicMentionSetting'
 import { useLarkWhoCanAsk } from './use-lark-who-can-ask'
 import {
   formatLarkPairingCommand,
@@ -173,17 +174,24 @@ export function BotLarkCard(p: {
 
   const appName = larkAppDisplayName(app.botName, bot.name, face.live?.botName)
   const isPendingAdmin = face.kind === 'pending-admin'
+  const requireTopicMention = app.requireMentionInGroupTopics === true
   const howToAsk = isPendingAdmin
     ? t(
         'bots.lark.connection.howToAskMentionOnly',
         'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group (mention again for each follow-up).',
         { name: appName, ...HOW_TO_ASK_ESCAPED }
       )
-    : t(
-        'bots.lark.connection.howToAsk',
-        'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group. Reply to its messages to continue.',
-        { name: appName, ...HOW_TO_ASK_ESCAPED }
-      )
+    : requireTopicMention
+      ? t(
+          'bots.lark.connection.howToAskTopicMentionRequired',
+          'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group. Quote its reply in the main group chat, or mention <code>@{{name}}</code> again for each follow-up in a group topic.',
+          { name: appName, ...HOW_TO_ASK_ESCAPED }
+        )
+      : t(
+          'bots.lark.connection.howToAsk',
+          'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group. Reply to its messages to continue.',
+          { name: appName, ...HOW_TO_ASK_ESCAPED }
+        )
 
   const adminCopyLabel = t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')
   const checkAgainLabel = t('bots.lark.setup.checkAgain', 'Check again')
@@ -418,6 +426,7 @@ export function BotLarkCard(p: {
             app={app}
             className="mt-2 text-xs leading-5 text-muted-foreground"
           />
+          <LarkTopicMentionSetting bot={bot} app={app} appName={appName} />
         </>
       }
     >

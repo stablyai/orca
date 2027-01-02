@@ -39,6 +39,12 @@ describe('LarkRouter', () => {
     apps: LarkAppCredential[],
     botOverrides?: {
       paused?: boolean
+      larkApps?: {
+        appId: string
+        region: 'feishu' | 'lark'
+        botName?: string
+        requireMentionInGroupTopics?: boolean
+      }[]
       members?: {
         id: string
         name: string
@@ -46,6 +52,11 @@ describe('LarkRouter', () => {
         workspaceId?: string
         kind?: 'app' | 'role' | 'group'
       }[]
+      quotesAssistant?: (
+        app: LarkAppCredential,
+        event: { parentId?: string }
+      ) => Promise<boolean | undefined>
+      onUnaskedMessage?: (heard: { event: { messageId: string } }) => Promise<void>
     }
   ) {
     const stateStore = new LarkStateStore(':memory:')
@@ -54,6 +65,7 @@ describe('LarkRouter', () => {
       id: 'bot-scout',
       name: 'Scout',
       paused: botOverrides?.paused ?? false,
+      ...(botOverrides?.larkApps ? { larkApps: botOverrides.larkApps } : {}),
       members: botOverrides?.members ?? [
         { id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_A }
       ]
@@ -70,8 +82,10 @@ describe('LarkRouter', () => {
       stateStore,
       getApp: (id) => apps.find((a) => a.appId === id) ?? null,
       getBot: (id) => (id === bot.id ? bot : null),
+      quotesAssistant: botOverrides?.quotesAssistant,
       isMessageGone: async (ev) => ev.messageId === 'om_grp_recalled',
       onAuthorizedMessage: async (msg) => void routed.push(msg),
+      onUnaskedMessage: botOverrides?.onUnaskedMessage,
       sendNotice: async (app, ev, text) =>
         void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
       sendNote: async (app, ev, text) =>
@@ -555,5 +569,290 @@ describe('LarkRouter', () => {
     expect(answers).toEqual([
       { promptId: 'prompt_1', optionId: 'allow', actorOpenId: 'ou_owner_ada' }
     ])
+  })
+
+  it('requires structured current-bot mention on tracked group-topic follow-ups only when enabled, without regressing DM, main chat, auth, Stop, or sibling apps', async () => {
+    const unasked: string[] = []
+    const appA = makeApp({ appId: APP_A, botOpenId: 'ou_bot_scout', botName: 'Scout' })
+    const appB = makeApp({ appId: APP_B, botOpenId: 'ou_bot_pip', botName: 'Pip' })
+    const ctx = setup([appA, appB], {
+      larkApps: [
+        { appId: APP_A, region: 'feishu', botName: 'Scout' },
+        { appId: APP_B, region: 'feishu', botName: 'Pip' }
+      ],
+      members: [
+        { id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_A },
+        { id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_B },
+        { id: 'oc_grp_topic', name: 'Release', source: 'lark', workspaceId: APP_A, kind: 'group' }
+      ],
+      quotesAssistant: async (_app, ev) => ev.parentId === 'om_bot_reply',
+      onUnaskedMessage: async (heard) => void unasked.push(heard.event.messageId)
+    })
+    const { router, stateStore, routed, notices, notes, stops } = ctx
+
+    // Pre-existing followed topic on both apps + tracked main-chat quote chain on APP_A.
+    for (const appId of [APP_A, APP_B]) {
+      stateStore.upsertThread({
+        appId,
+        threadId: 'omt_followed',
+        rootMessageId: 'om_root_1',
+        chatId: 'oc_grp_topic',
+        botId: 'bot-scout',
+        now: 1_700_000_000_000
+      })
+    }
+    stateStore.upsertThread({
+      appId: APP_A,
+      threadId: 'om_stream_root',
+      rootMessageId: 'om_stream_root',
+      chatId: 'oc_grp_topic',
+      botId: 'bot-scout',
+      now: 1_700_000_000_000
+    })
+
+    const sendTopic = (
+      appId: string,
+      messageId: string,
+      text: string,
+      options: {
+        senderOpenId?: string
+        parentId?: string
+        mentions?: { key: string; openId?: string; name?: string }[]
+        msgType?: string
+        content?: string
+      } = {}
+    ) =>
+      router.handleMessage({
+        appId,
+        messageId,
+        chatId: 'oc_grp_topic',
+        chatType: 'group',
+        threadId: 'omt_followed',
+        rootId: 'om_root_1',
+        parentId: options.parentId ?? 'om_root_1',
+        msgType: options.msgType ?? 'text',
+        content: options.content ?? JSON.stringify({ text }),
+        senderOpenId: options.senderOpenId ?? 'ou_owner_ada',
+        senderType: 'user',
+        mentions: options.mentions ?? []
+      })
+
+    // Default OFF preserves old behavior: unmentioned follow-ups in a tracked group topic
+    // (including plain or quoted "stop"/"停止") route to the model and never invoke stopsChain.
+    await sendTopic(APP_A, 'om_default_off', 'follow up while switch is off')
+    await sendTopic(APP_A, 'om_default_off_stop', 'stop')
+    await sendTopic(APP_A, 'om_default_off_quote_stop', '停止', { parentId: 'om_bot_reply' })
+    // Late topic root from an unlisted sender still reaches onUnaskedMessage while switch is OFF.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_late_root_off',
+      chatId: 'oc_grp_topic',
+      chatType: 'group',
+      threadId: 'omt_followed',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'late topic root while off' }),
+      senderOpenId: 'ou_stranger',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed.map((m) => m.event.messageId)).toEqual([
+      'om_default_off',
+      'om_default_off_stop',
+      'om_default_off_quote_stop'
+    ])
+    expect(stops).toEqual([])
+    expect(unasked).toEqual(['om_late_root_off'])
+
+    // Turn ON requireMentionInGroupTopics for APP_A only (APP_B remains default OFF).
+    const bot = router['deps'].getBot('bot-scout')!
+    bot.larkApps = [
+      { appId: APP_A, region: 'feishu', botName: 'Scout', requireMentionInGroupTopics: true },
+      { appId: APP_B, region: 'feishu', botName: 'Pip' }
+    ]
+
+    // Unmentioned messages (including plain/quoted stop/停止, plain-text same-name, @other, @all,
+    // wrong-openId same-name, sticker, paused) are silently ignored without calling model or stop.
+    await sendTopic(APP_A, 'om_unmentioned', 'plain follow-up')
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_late_root_on',
+      chatId: 'oc_grp_topic',
+      chatType: 'group',
+      threadId: 'omt_followed',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'late topic root while on' }),
+      senderOpenId: 'ou_stranger',
+      senderType: 'user',
+      mentions: []
+    })
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_untracked_topic_root_on',
+      chatId: 'oc_grp_topic',
+      chatType: 'group',
+      threadId: 'omt_brand_new_untracked',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'brand-new topic root while on' }),
+      senderOpenId: 'ou_stranger',
+      senderType: 'user',
+      mentions: []
+    })
+    await sendTopic(APP_A, 'om_topic_stop', 'stop')
+    await sendTopic(APP_A, 'om_topic_stop_zh', '停止')
+    await sendTopic(APP_A, 'om_topic_quote_stop_zh', '停止', { parentId: 'om_bot_reply' })
+    await sendTopic(APP_A, 'om_text_same_name', '@Scout plain text without structured mention')
+    await sendTopic(APP_A, 'om_only_other', '@_user_1 asking Sam', {
+      mentions: [{ key: '@_user_1', openId: 'ou_member_sam', name: 'Sam' }]
+    })
+    await sendTopic(APP_A, 'om_only_other_bot', '@_user_1 asking Pip', {
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_pip', name: 'Pip' }]
+    })
+    await sendTopic(APP_A, 'om_at_all', '@_all heads up', {
+      mentions: [{ key: '@_all', openId: 'all', name: 'all' }]
+    })
+    await sendTopic(APP_A, 'om_same_name_wrong_id', '@_user_1 fake scout', {
+      mentions: [{ key: '@_user_1', openId: 'ou_impostor_scout', name: 'Scout' }]
+    })
+    await sendTopic(APP_A, 'om_sticker_unmentioned', '', {
+      msgType: 'sticker',
+      content: JSON.stringify({ file_key: 'st_1' })
+    })
+    bot.paused = true
+    await sendTopic(APP_A, 'om_paused_unmentioned', 'still ignored while paused')
+    bot.paused = false
+
+    expect(routed.map((m) => m.event.messageId)).toEqual([
+      'om_default_off',
+      'om_default_off_stop',
+      'om_default_off_quote_stop'
+    ])
+    expect(stops).toEqual([])
+    expect(notices).toEqual([])
+    expect(notes).toEqual([])
+    expect(unasked).toEqual(['om_late_root_off', 'om_untracked_topic_root_on'])
+
+    // Sibling app APP_B (switch OFF) still admits unmentioned follow-ups in the same topic.
+    await sendTopic(APP_B, 'om_app_b_unmentioned', 'Pip keeps default behavior')
+    expect(routed.map((m) => m.event.messageId)).toEqual([
+      'om_default_off',
+      'om_default_off_stop',
+      'om_default_off_quote_stop',
+      'om_app_b_unmentioned'
+    ])
+
+    // Structured mention of APP_A's botOpenId works (alone or alongside another mention) and keeps auth intact.
+    await sendTopic(APP_A, 'om_mentioned_owner', '@_user_1 check logs', {
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
+    })
+    await sendTopic(APP_A, 'om_mentioned_with_other', '@_user_1 @_user_2 review together', {
+      senderOpenId: 'ou_group_only_nora',
+      mentions: [
+        { key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' },
+        { key: '@_user_2', openId: 'ou_member_sam', name: 'Sam' }
+      ]
+    })
+    // Unauthorized stranger mentioning APP_A in an unlisted group still gets refused with notice.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_stranger_mention',
+      chatId: 'oc_unlisted_grp',
+      chatType: 'group',
+      threadId: 'omt_unlisted',
+      rootId: 'om_u_root',
+      msgType: 'text',
+      content: JSON.stringify({ text: '@_user_1 hello' }),
+      senderOpenId: 'ou_stranger',
+      senderType: 'user',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
+    })
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toMatchObject({ appId: APP_A, sender: 'ou_stranger' })
+
+    // DMs (plain and DM topic) and main-chat quote replies + stop word do not regress.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_dm_plain',
+      chatId: 'oc_dm_ada',
+      chatType: 'p2p',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'dm check' }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: []
+    })
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_dm_topic',
+      chatId: 'oc_dm_ada',
+      chatType: 'p2p',
+      threadId: 'omt_dm_1',
+      rootId: 'om_dm_plain',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'dm topic check' }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: []
+    })
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_main_quote',
+      chatId: 'oc_grp_topic',
+      chatType: 'group',
+      rootId: 'om_stream_root',
+      parentId: 'om_bot_reply',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'continue in main chat' }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: []
+    })
+    for (const [messageId, text] of [
+      ['om_main_stop', 'stop'],
+      ['om_main_stop_zh', '停止']
+    ] as const) {
+      await router.handleMessage({
+        appId: APP_A,
+        messageId,
+        chatId: 'oc_grp_topic',
+        chatType: 'group',
+        rootId: 'om_stream_root',
+        parentId: 'om_bot_reply',
+        msgType: 'text',
+        content: JSON.stringify({ text }),
+        senderOpenId: 'ou_owner_ada',
+        senderType: 'user',
+        mentions: []
+      })
+    }
+
+    expect(routed.map((m) => m.event.messageId)).toEqual([
+      'om_default_off',
+      'om_default_off_stop',
+      'om_default_off_quote_stop',
+      'om_app_b_unmentioned',
+      'om_mentioned_owner',
+      'om_mentioned_with_other',
+      'om_dm_plain',
+      'om_dm_topic',
+      'om_main_quote'
+    ])
+    expect(stops).toEqual([
+      { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'om_stream_root') },
+      { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'om_stream_root') }
+    ])
+
+    // Card Stop button in the group topic still works for authorized users.
+    const stopCard = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_owner_ada',
+      openMessageId: 'om_status_card',
+      openChatId: 'oc_grp_topic',
+      actionValue: {
+        action: 'stop',
+        externalId: larkConversationExternalId(APP_A, 'omt_followed')
+      }
+    })
+    expect(stopCard).toEqual({ toast: { type: 'info', content: 'Stopping…' } })
+    expect(stops).toHaveLength(3)
   })
 })

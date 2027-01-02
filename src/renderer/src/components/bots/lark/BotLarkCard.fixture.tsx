@@ -78,6 +78,75 @@ export const connected = defineFixture({
   )
 })
 
+const TOPIC_MENTION_APP: BotLarkApp = {
+  ...APP_RECORD,
+  requireMentionInGroupTopics: true
+}
+
+const TOPIC_MENTION_BOT: Bot = {
+  ...INVENTED_BOT,
+  larkApps: [TOPIC_MENTION_APP]
+}
+
+export const topicMentionRequired = defineFixture({
+  width: 440,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'connected'
+    }),
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={TOPIC_MENTION_BOT} app={TOPIC_MENTION_APP} defaultOpen />
+    </Frame>
+  )
+})
+
+export const topicMentionRequiredNarrow = defineFixture({
+  width: 310,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'connected'
+    }),
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={TOPIC_MENTION_BOT} app={TOPIC_MENTION_APP} defaultOpen />
+    </Frame>
+  )
+})
+
+export const topicMentionRequiredTeammate = defineFixture({
+  width: 440,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'connected'
+    }),
+  render: () => (
+    <Frame>
+      <BotLarkCard
+        bot={{
+          ...TOPIC_MENTION_BOT,
+          shareViewer: {
+            accountId: 'acct-teammate-sam',
+            ownerName: 'Maya Lin',
+            teammates: []
+          }
+        }}
+        app={TOPIC_MENTION_APP}
+        defaultOpen
+      />
+    </Frame>
+  )
+})
+
 export const planLimit = defineFixture({
   width: 440,
   setup: () =>

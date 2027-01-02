@@ -50,7 +50,8 @@ const TEAMMATES_WHO_CHANGE: Record<keyof BotUpdates, 'chats' | 'settings' | 'own
     github: 'connector',
     discordServers: 'connector',
     telegramBots: 'connector',
-    larkApps: 'connector'
+    larkApps: 'connector',
+    larkTopicMention: 'connector'
   }
 
 const REFUSALS = {

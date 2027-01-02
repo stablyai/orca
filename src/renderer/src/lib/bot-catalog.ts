@@ -1,6 +1,8 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
+import { createListenerSet } from '#shared/collections/listener-set'
 import type { BotMemoryHistoryView } from '../../../shared/bots/soul-memory/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/automations/bot-list-waits'
 import {
@@ -324,6 +326,24 @@ export function readBotsEnabled(): boolean {
 
 type BotRpcOptions = Parameters<typeof callRuntimeRpc>[3]
 
+const topicMentionSaveListeners = createListenerSet()
+const pendingTopicMentionSaves = new Map<string, number>()
+
+const larkTopicMentionSaveKey = (bot: BotRef, appId: string): string =>
+  `${botHostKey(bot.hostId, bot.id)} ${appId}`
+
+/** Whether a `larkTopicMention` save is currently in flight for `bot`/`appId`. */
+export function isLarkTopicMentionSaving(bot: BotRef, appId: string): boolean {
+  return pendingTopicMentionSaves.has(larkTopicMentionSaveKey(bot, appId))
+}
+
+/** Shared pending state for a `larkTopicMention` save across mounted/remounted toggle instances. */
+export function useLarkTopicMentionSaving(bot: BotRef, appId: string): boolean {
+  const key = larkTopicMentionSaveKey(bot, appId)
+  const read = (): boolean => pendingTopicMentionSaves.has(key)
+  return useSyncExternalStore(topicMentionSaveListeners.subscribe, read, read)
+}
+
 /** Makes the bot on `hostId`; it answers stamped with the host that lists it, so calls about it go there. */
 export async function createBot(
   hostId: ExecutionHostId,
@@ -362,6 +382,30 @@ export async function updateBot(
   const { hostId } = target
   const before = readHostBots(hostId).find((entry) => entry.id === target.id)
   const after = before && reuseEqualJson(before, applyBotUpdates(before, updates))
+  const topicMentionKey = updates.larkTopicMention
+    ? larkTopicMentionSaveKey(target, updates.larkTopicMention.appId)
+    : null
+  if (topicMentionKey) {
+    const next = (pendingTopicMentionSaves.get(topicMentionKey) ?? 0) + 1
+    pendingTopicMentionSaves.set(topicMentionKey, next)
+    if (next === 1) {
+      topicMentionSaveListeners.notify()
+    }
+  }
+  let topicMentionFinished = false
+  const finishTopicMention = (): void => {
+    if (!topicMentionKey || topicMentionFinished) {
+      return
+    }
+    topicMentionFinished = true
+    const remaining = (pendingTopicMentionSaves.get(topicMentionKey) ?? 1) - 1
+    if (remaining > 0) {
+      pendingTopicMentionSaves.set(topicMentionKey, remaining)
+      return
+    }
+    pendingTopicMentionSaves.delete(topicMentionKey)
+    topicMentionSaveListeners.notify()
+  }
   publish(
     readHostBots(hostId).map((entry) => (entry === before && after ? after : entry)),
     undefined,
@@ -385,6 +429,7 @@ export async function updateBot(
     // Reads the list first: a change that timed out may be saved.
     await endUpdate()
     edit.end()
+    finishTopicMention()
     if (failed) {
       markBotWorkSaves(target, updates, false)
     }

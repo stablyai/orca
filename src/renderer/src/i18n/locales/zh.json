@@ -36278,7 +36278,11 @@
         "openPermissions": "打开 {{service}} 权限设置",
         "planLimitReached": "已达到 {{service}} 套餐上限",
         "planLimitDetail": "贵公司的 {{service}} 套餐本月已没有剩余的应用用量。",
-        "openAdmin": "打开 {{service}} 管理后台"
+        "openAdmin": "打开 {{service}} 管理后台",
+        "howToAskTopicMentionRequired": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code>。在群聊主会话中可引用回复继续，群内话题中每次追问均需再次提及 <code>@{{name}}</code>。",
+        "groupTopicsHeading": "群话题",
+        "requireTopicMentionTitle": "话题追问需 @ 提及",
+        "requireTopicMentionDetail": "保留读取群消息权限，但在群内话题中仅当消息提及 @{{name}} 时才触发回复。仅影响群内话题回复；私聊和群聊主会话仍按原有规则处理。"
       },
       "steps": {
         "createTitle": "创建应用",
