@@ -84,7 +84,12 @@ export function recordSubmission(
       root: new WeakRef(form.root),
       at: performance.now(),
       action: webEndpoint(payload.action),
-      submitterAction: payload.submitterAction ? webEndpoint(payload.submitterAction) : undefined,
+      submitterAction:
+        payload.submitterAction === null
+          ? null
+          : payload.submitterAction
+            ? webEndpoint(payload.submitterAction)
+            : undefined,
       usernameFieldName: payload.usernameFieldName,
       passwordFieldName: payload.passwordFieldName
     }
@@ -113,11 +118,11 @@ function canClearInvalidated(
     return false
   }
   const root = last.root.deref()
-  // A remounted formaction submission gets a new formSignature and distinct endpoint, so keep its veto until 10s.
+  // A remounted formaction submission gets a new formSignature and distinct or unknown endpoint, so keep its veto until 10s.
   return (
     (root instanceof HTMLFormElement && root.isConnected) ||
-    !last.submitterAction ||
-    last.submitterAction === webEndpoint(capture.action)
+    last.submitterAction === undefined ||
+    (last.submitterAction !== null && last.submitterAction === webEndpoint(capture.action))
   )
 }
 

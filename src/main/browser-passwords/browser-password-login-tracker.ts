@@ -83,7 +83,11 @@ function requiredAction(
     return null
   }
   // A different credential edit on the same form invalidates the submission even across formaction.
-  if ('formSignature' in other && other.formSignature === current.formSignature) {
+  if (
+    'formSignature' in other &&
+    other.formSignature === current.formSignature &&
+    !samePasswordInput(current, other)
+  ) {
     return null
   }
   const action = endpoint(current)
