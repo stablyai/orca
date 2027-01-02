@@ -340,10 +340,11 @@ export function csvInspectionRows(
   const marks = csvKeptRowMarks(kept, source, delimiter)
   const result: number[] = []
   for (let row = 1; row < rows.length; row += 1) {
-    const text = searchWords.length > 0 ? foldSearchText(rows[row]!.join('\n')) : ''
     if (
       (marks.length === rows.length && marks[row]) ||
-      searchWords.every((word) => includesComposedSearchText(text, word))
+      searchWords.every((word) =>
+        rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), word))
+      )
     ) {
       result.push(row)
     }
