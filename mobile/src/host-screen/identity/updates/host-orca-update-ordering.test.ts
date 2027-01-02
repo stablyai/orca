@@ -9,6 +9,7 @@ import {
   refreshHostOrcaRestartImpact,
   restartHostOrcaUpdate
 } from './host-orca-update'
+import { canServerUpdateItself } from '#shared/remote-runtime/host-catalog/remote-server-update'
 import { hostOrcaUpdateSheetActions } from './host-orca-update-run'
 
 type FakeHost = {
@@ -22,7 +23,13 @@ type FakeHost = {
     delayedUpdate?: { version: string; releasedAt: string; availableAt: string; delayDays: number }
   }
   ssh: string[]
-  support: { installMode: string; automatic: boolean; reason: string; manualOnly?: boolean }
+  support: {
+    installMode: string
+    automatic: boolean
+    reason: string
+    manualOnly?: boolean
+    distribution?: { kind: string; arch: string }
+  }
   lastInstallParams?: unknown
   /** Keeps one method's reply back until released; `reached` once it was asked. */
   hold: { method: string; release: Promise<void>; reached: boolean } | null
@@ -95,6 +102,25 @@ const sshShown = (hostId: string) => {
   const impact = readHostOrcaUpdateState(hostId).impact
   return impact?.state === 'ready' ? impact.impact.plainSshTerminals?.map((t) => t.targetId) : []
 }
+
+// Lost on the way in, a server that restarts itself would show no switch to stop it.
+it('tells a server that updates itself from an app serving as one', async () => {
+  const updatesItself = async (kind?: string) => {
+    const hostId = `h-itself-${kind}`
+    const { host, rpc } = computer(hostId)
+    host.support = {
+      installMode: 'supervised-headless-serve',
+      automatic: true,
+      reason: 'available',
+      ...(kind ? { distribution: { kind, arch: 'x64' } } : {})
+    }
+    await readHostOrcaUpdate(rpc, hostId)
+    return canServerUpdateItself(readHostOrcaUpdateState(hostId).snapshot?.support)
+  }
+  expect(await updatesItself('server')).toBe(true)
+  expect(await updatesItself('app')).toBe(false)
+  expect(await updatesItself()).toBe(false)
+})
 
 describe('Orca update store: the newest answer wins', () => {
   it("a late Restart recheck never replaces a newer sheet refresh's list", async () => {

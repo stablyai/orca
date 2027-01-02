@@ -32,6 +32,12 @@ export type RemoteServerUpdateSupport = {
   manualOnly?: true
 }
 
+/** Only the server program restarts itself onto an update; an installed app serving as a host takes
+ *  one on request. Every release that updates itself sends its distribution. */
+export function canServerUpdateItself(support: RemoteServerUpdateSupport | undefined): boolean {
+  return support?.automatic === true && support.distribution?.kind === 'server'
+}
+
 export type RemoteServerUpdateInstallOptions = {
   expectedVersion?: string
 }
