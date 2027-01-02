@@ -377,18 +377,18 @@ export class UsageLimitAccountHolds {
       return undefined
     }
     // `limitedUntil` is another chat's refusal on the same saved account.
-    if (
+    const spent =
       (move.limitedUntil ?? 0) > now ||
       move.targetHold?.(now) !== undefined ||
       this.readsSpent(id, now)
-    ) {
+    if (spent) {
       move.roomSeen = false
     } else if (move.roomSeen || this.readsRoom(id, now)) {
       move.roomSeen = true
       return undefined
     }
     const picked =
-      provider === 'antigravity' && move.roomSeen !== false
+      provider === 'antigravity' && !spent
         ? this.auto?.pickedAccount?.(provider, move.account, this.demands.get(id), now)
         : undefined
     if (picked?.room) {
