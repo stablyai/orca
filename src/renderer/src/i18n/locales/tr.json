@@ -26512,8 +26512,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "Bölme değişikliklerini canlandır",
-        "animateSplitsDescription": "Bölmeleri ayırırken, genişletirken, geri yüklerken veya bir terminali kapatırken boyutları akıcı bir şekilde değiştirir.",
+        "animateSplits": "Terminal bölmelerinde animasyon kullan",
+        "animateSplitsDescription": "Bir terminali böldüğünüzde veya kapattığınızda bölmeleri yumuşakça yeniden boyutlandırır.",
         "equalizeSplits": "Terminal bölmelerini eşitle",
         "equalizeSplitsDescription": "Bir bölmeyi böldüğünüzde veya kapattığınızda alanı bir satır veya sütunda eşit olarak paylaştırır.",
         "balance": "dengele",
