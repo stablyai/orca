@@ -46,7 +46,7 @@ import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
-import { codexModelRanking, type CodexModelCache } from './codex-model-catalog'
+import { codexModelRanking, type CodexModelRank } from './codex-model-catalog'
 
 export type AccountCandidateSettings = Partial<
   Pick<
@@ -158,8 +158,7 @@ export async function resolveNextHostAccount(input: {
   skipHistoryCheck?: boolean
   /** Set once the caller records `renewed` when it selects; otherwise those accounts stay cooling down. */
   recordsRenewed?: boolean
-  codexModelCache?: CodexModelCache
-  activeMissingModel?: boolean
+  rankModels?: CodexModelRank
   now: number
   assertCurrent?: () => void
 }): Promise<NextHostAccountResolution> {
@@ -198,7 +197,7 @@ export async function resolveNextHostAccount(input: {
   const flags: Record<Exclude<SkippedAccountCandidate['reason'], 'couldNotCheck'>, boolean> &
     Partial<Record<SkippedAccountCandidate['reason'], boolean>> = {
     historyBlocked: false,
-    missingModel: Boolean(input.activeMissingModel),
+    missingModel: false,
     coolingDown: false,
     notSignedIn: false,
     paused: false
@@ -214,7 +213,7 @@ export async function resolveNextHostAccount(input: {
   }
 
   type Login = { home: string; covered: boolean; checkLogin: LoginCheck }
-  const rankModels = codexModelRanking(input)
+  const rankModels = input.rankModels ?? codexModelRanking(input)
   const deferred: {
     key: string
     account: (typeof candidates)[number]
@@ -339,9 +338,7 @@ export async function resolveNextHostAccount(input: {
       coolingDown.push({ payers, reading: usage === 'spent' ? latest : null })
       continue
     }
-    const rank = rankModels
-      ? await rankModels(login.home, account.lastAuthenticatedAt, usage)
-      : Number(usage === 'unknown')
+    const rank = rankModels ? await rankModels(account.id, usage) : Number(usage === 'unknown')
     if (rank < 0) {
       skip(account, 'missingModel')
       continue

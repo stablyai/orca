@@ -1,4 +1,3 @@
-import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { evaluatePayerDemand } from '#shared/agent-accounts/next-account-in-order'
@@ -179,7 +178,7 @@ export function assertCrossHomeSharingAllowed(
 export async function resolveEligibleSelectedCodexTarget(args: {
   sourceHome: string
   transcriptPath: string
-  providerSession?: { id: string; model?: string }
+  model?: string
   systemHomePath: string
   canAdvance: boolean
   systemResume?: CodexSystemResume
@@ -208,12 +207,7 @@ export async function resolveEligibleSelectedCodexTarget(args: {
       transcriptPath: args.transcriptPath,
       activeHome: targetHome,
       sourceHome: args.sourceHome,
-      model:
-        args.providerSession?.model ??
-        (args.providerSession &&
-          agentHookServer
-            .getProviderSessionSourceRowsForSessionId(args.providerSession.id)
-            .find((row) => row.agentType === 'codex' && row.model)?.model)
+      model: args.model
     })
     current = args.getSettings()
     selectedAccountCodexHome = args.resolveSelectedHome()

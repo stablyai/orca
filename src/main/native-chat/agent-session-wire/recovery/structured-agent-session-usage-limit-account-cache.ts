@@ -34,7 +34,6 @@ export type UsageLimitAccountMove = {
   cut: string
   to: AgentSessionAccountHome
   targetHold?: (now: number) => number | null | undefined
-  missingModel?: boolean
   at: number
   blockedUntil?: number
 } & Partial<UsageLimitSavedAccountMove> &
@@ -53,11 +52,10 @@ export function noteAccountMove(
     selected?: string
     group: string | AccountQuotaDemand
     targetHold?: AutomaticSwitchAdapter['targetHold']
-    missingModel?: boolean
     label: (account: string) => UsageLimitAccountLabel | undefined
   }
 ): void {
-  const { cut, to, now, savedMove, selected, group, targetHold, missingModel, label } = args
+  const { cut, to, now, savedMove, selected, group, targetHold, label } = args
   if (!to) {
     moves.delete(id)
     return
@@ -68,10 +66,7 @@ export function noteAccountMove(
     at: savedMove?.limitedUntil ?? now,
     ...savedMove,
     account: selected,
-    missingModel,
-    targetHold: missingModel
-      ? () => null
-      : targetHold && ((time) => targetHold(selected, group, time))
+    targetHold: targetHold ? (time) => targetHold(selected, group, time) : undefined
   }
   const prior = moves.get(id)
   if (
@@ -87,7 +82,6 @@ export function noteAccountMove(
     moves.set(id, { ...move, ...info })
   } else {
     prior.targetHold = move.targetHold
-    prior.missingModel = move.missingModel
   }
 }
 
@@ -157,9 +151,7 @@ export function accountMoveSchedule(
     movedCut,
     blocked,
     outOfQuota:
-      blocked !== undefined && !moved?.renewed
-        ? { ...outOfQuota, spentHost: true, ...(moved?.missingModel && { missingModel: true }) }
-        : outOfQuota
+      blocked !== undefined && !moved?.renewed ? { ...outOfQuota, spentHost: true } : outOfQuota
   }
 }
 

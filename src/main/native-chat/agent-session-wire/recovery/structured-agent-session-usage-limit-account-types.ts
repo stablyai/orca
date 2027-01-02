@@ -49,7 +49,6 @@ export type UsageLimitAccountLabel = {
 
 export type UsageLimitAccountVerdict = {
   spentHost?: boolean
-  missingModel?: boolean
   resetsAt: number
   unknownReset: boolean
   awaitingReading: boolean

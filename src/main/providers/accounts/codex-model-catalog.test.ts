@@ -1,5 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import * as fs from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
@@ -16,10 +17,8 @@ import type { StructuredAgentSessionMutationContext } from '../../native-chat/ag
 import { makeCodexAccounts, makeReading } from './automatic-switch.test-fixture'
 import { MANAGED_ACCOUNT_LANES, switchAccountAfterLimit } from './automatic-account-switch'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
-import { codexSelectedAccountLacksModel } from './codex-model-catalog'
 import { hostSelectionId } from './host-account-mutation-queue'
 import { resolveNextHostAccount } from './next-account-resolution'
-import * as signIn from './next-account-sign-in'
 import { managedSwitchHistory } from './account-refusals'
 import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 const NOW = Date.UTC(2026, 11, 31, 3, 0, 0)
@@ -36,28 +35,28 @@ afterEach(() => {
   }
 })
 
-function makeCodexPool(active = 'a') {
-  const root = mkdtempSync(join(tmpdir(), 'orca-codex-models-'))
+function makeCodexPool(ids = ['a', 'b', 'c']) {
+  const root = mkdtempSync(join(homedir(), '.cache', 'orca-codex-models-'))
   tempDirs.push(root)
-  const accounts = makeCodexAccounts(root, ['a', 'b', 'c'])
+  const accounts = makeCodexAccounts(root, ids)
   const homes = new Map(accounts.map((account) => [account.id, account.managedHomePath]))
   const at = NOW - 72 * HOUR
   const settings: GlobalSettings = {
     ...getDefaultSettings(root),
     automaticAccountSwitching: true,
     codexShareHistoryAcrossAccounts: true,
-    providerAccountOrder: { codex: ['a', 'b', 'c'] },
+    providerAccountOrder: { codex: ids },
     codexManagedAccounts: accounts.map((account) => ({
       ...account,
       createdAt: at,
       lastAuthenticatedAt: at,
       updatedAt: at
     })),
-    activeCodexManagedAccountId: active,
+    activeCodexManagedAccountId: ids[0],
     activeCodexManagedAccountIdsByRuntime: {
-      host: active,
+      host: ids[0],
       wsl: {},
-      hostPick: { id: active, by: 'automatic' }
+      hostPick: { id: ids[0], by: 'automatic' }
     }
   }
   return { homes, settings }
@@ -120,87 +119,49 @@ describe('Codex account selection by model', () => {
     return { settings, a, b, c, pick }
   }
 
-  it('skips a fresh miss and tries an old or different-version miss after unknown usage', async () => {
+  it('uses fresh catalogs without regard to case and keeps stale misses eligible', async () => {
     const { b, pick } = fixture()
-    await expect(pick()).resolves.toMatchObject({ candidate: { id: 'c' } })
-    const unknownC = roomObs([
-      ['a', 100],
-      ['b', 5]
-    ])
-    for (const [age, version] of [
-      [48 * HOUR, VER],
-      [2 * HOUR, '0.98.0']
-    ] as const) {
-      catalog(b, [LUNA], age, version)
-      await expect(pick([ASTRA], unknownC)).resolves.toMatchObject({ candidate: { id: 'c' } })
-      await expect(pick([ASTRA], unknownC, { 'v1:m:c:all': NOW + HOUR })).resolves.toMatchObject({
-        candidate: { id: 'b' }
-      })
-    }
+    await expect(pick([ASTRA.toUpperCase()])).resolves.toMatchObject({ candidate: { id: 'c' } })
+    catalog(b, [LUNA], 48 * HOUR)
+    await expect(pick([ASTRA], undefined, { 'v1:m:c:all': NOW + HOUR })).resolves.toMatchObject({
+      candidate: { id: 'b' }
+    })
   })
 
-  it('keeps unknown lists eligible and waits when every destination has a fresh miss', async () => {
-    const { settings, b, c, pick } = fixture()
-    settings.codexManagedAccounts[1]!.lastAuthenticatedAt = NOW - HOUR
-    await expect(pick()).resolves.toMatchObject({ candidate: { id: 'b' } })
-    settings.codexManagedAccounts[1]!.lastAuthenticatedAt = NOW - 72 * HOUR
-    catalog(b, [])
-    await expect(pick()).resolves.toMatchObject({ candidate: { id: 'b' } })
-    writeFileSync(join(b, 'models_cache.json'), '{broken json')
-    await expect(pick()).resolves.toMatchObject({ candidate: { id: 'b' } })
-    catalog(b, [LUNA])
-    await expect(pick(['unknown-alias'])).resolves.toMatchObject({ candidate: { id: 'b' } })
+  it('ignores lists from before sign-in and lists with malformed entries', async () => {
+    const { settings, a, b, c, pick } = fixture()
+    settings.codexManagedAccounts[0]!.lastAuthenticatedAt = NOW - HOUR
     catalog(c, [LUNA])
-    await expect(pick()).resolves.toMatchObject({ reason: 'no-other-account' })
+    await expect(pick()).resolves.toMatchObject({ candidate: { id: 'b' } })
+    catalog(a, [LUNA, ASTRA], HOUR / 2)
+    catalog(b, [LUNA, ' '])
+    await expect(pick()).resolves.toMatchObject({ candidate: { id: 'b' } })
   })
 
-  it('checks login once per candidate and skips login when there is no destination', async () => {
-    const { settings, pick } = fixture()
-    const login = vi.spyOn(signIn, 'hasCodexSubscription')
-    await expect(pick([])).resolves.toMatchObject({ candidate: { id: 'b' } })
-    expect(login).toHaveBeenCalledTimes(1)
-    login.mockClear()
-    await expect(pick()).resolves.toMatchObject({ candidate: { id: 'c' } })
-    expect(login).toHaveBeenCalledTimes(1)
-    login.mockClear()
-    login.mockImplementation(async (account) => account.id !== 'c')
-    await expect(pick([LUNA, ASTRA])).resolves.toMatchObject({ candidate: { id: 'b' } })
-    expect(login.mock.calls.map(([account]) => account.id)).toEqual(['c', 'b'])
-    login.mockClear()
-    settings.codexManagedAccounts.splice(1)
-    await expect(pick()).resolves.toMatchObject({ reason: 'no-other-account' })
-    expect(login).not.toHaveBeenCalled()
-  })
-
-  it('holds the big model after a small-model switch only for an automatic pick', async () => {
-    const { settings, a, pick } = fixture()
-    await expect(pick([LUNA])).resolves.toMatchObject({ candidate: { id: 'b' } })
-    settings.activeCodexManagedAccountId = 'b'
-    settings.activeCodexManagedAccountIdsByRuntime = {
-      host: 'b',
-      wsl: {},
-      hostPick: { id: 'b', by: 'automatic' }
-    }
-    const hold = () => codexSelectedAccountLacksModel(settings, 'b', ASTRA, { home: a }, NOW)
-    await expect(hold()).resolves.toBe(true)
-    settings.activeCodexManagedAccountIdsByRuntime.hostPick!.by = 'person'
-    await expect(hold()).resolves.toBe(false)
-    settings.activeCodexManagedAccountIdsByRuntime.hostPick!.by = 'automatic'
-    settings.automaticAccountSwitching = false
-    await expect(hold()).resolves.toBe(false)
-  })
-
-  it('when A is at limit (3h), B is selected without model, and C resets earlier (1h), shows no-other-account and continues on C once C resets', async () => {
+  it.each([
+    [2, 1],
+    [2, 50],
+    [20, 1],
+    [20, 50],
+    [3, 2]
+  ])('recovers with %i accounts and %i stopped chats', async (count, chats) => {
+    const simultaneous = count === 3
     let now = NOW
-    const { homes, settings: initial } = makeCodexPool('b')
-    let settings: GlobalSettings = {
-      ...initial,
-      accountCooldowns: { codex: { 'v1:m:a:all': NOW + 3 * HOUR, 'v1:m:c:all': NOW + HOUR } }
+    const ids = ['a', 'b', ...Array.from({ length: count - 2 }, (_, i) => `extra-${i}`)]
+    const { homes, settings: initial } = makeCodexPool(ids)
+    let settings = initial
+    const destination = ids[2]!
+    for (const [id, home] of homes) {
+      catalog(
+        home,
+        id === 'a' ? [ASTRA, LUNA] : id === destination && simultaneous ? [ASTRA] : [LUNA]
+      )
     }
-    catalog(homes.get('a')!, [LUNA, ASTRA])
-    catalog(homes.get('b')!, [LUNA])
-    catalog(homes.get('c')!, [LUNA, ASTRA])
-
+    const read = vi.spyOn(fs, 'readFile')
+    const reads = () =>
+      read.mock.calls
+        .map(([path]) => String(path))
+        .filter((path) => path.endsWith('models_cache.json'))
     const getSettings = () => settings
     const updateSettings = (p: Partial<GlobalSettings>) => {
       settings = { ...settings, ...p }
@@ -209,43 +170,36 @@ describe('Codex account selection by model', () => {
     const usage = {
       cachedAccountUsage: () =>
         roomObs(
-          [
-            ['a', 100, NOW + 3 * HOUR],
-            ['b', 5],
-            ['c', now < NOW + HOUR ? 100 : 5, NOW + HOUR]
-          ],
+          ids.map((id) => [id, id === 'a' && now < NOW + HOUR ? 100 : 5, NOW + HOUR]),
           now
         ),
       cachedUsageRevision: () => obsRev,
       cachedAntigravityAccounts: () => []
     }
-    const hostAccount = () => hostSelectionId('codex', getSettings())
+    const hostAccount = () => hostSelectionId('codex', getSettings())!
     const hostHome = async () => ({
       variable: 'CODEX_HOME' as const,
-      path: homes.get(hostAccount()!)!
+      path: homes.get(hostAccount())!
     })
-    const chatId = 'astra-chat'
     const accountHome = { variable: 'CODEX_HOME' as const, path: homes.get('a')! }
-    const record = agentSessionRecordFixture({
-      sessionId: chatId,
-      provider: 'codex',
-      accountHome,
-      launchedAccount: {
-        fence: 1,
-        accountId: 'a',
-        route: 'managed',
-        accountHome
-      },
-      options: { model: ASTRA }
-    })
+    const records = Array.from({ length: chats }, (_, i) =>
+      agentSessionRecordFixture({
+        sessionId: `chat-${i}`,
+        provider: 'codex',
+        accountHome,
+        launchedAccount: { fence: 1, accountId: 'a', route: 'managed', accountHome },
+        options: { model: simultaneous && i === 1 ? LUNA : ASTRA }
+      })
+    )
+    const sessions = new Map(records.map((record) => [record.sessionId, record]))
+    const candidates = [...sessions.keys()]
     const cut: HostUsageLimitCut = {
       turnItemId: 'turn-1',
       chain: 0,
       fence: 1,
       turnEndedAt: NOW - 1000,
-      resetsAt: NOW + 3 * HOUR
+      resetsAt: NOW + HOUR
     }
-    const notes: string[] = []
     const sends: string[] = []
     const adapter: AutomaticSwitchAdapter = {
       provider: 'codex',
@@ -254,15 +208,6 @@ describe('Codex account selection by model', () => {
       idle: () => true,
       stateKey: () => String(obsRev),
       targetHold: switchTargetHold('codex', getSettings, () => usage, hostAccount),
-      modelHold: (account, model, source, t, cache) =>
-        codexSelectedAccountLacksModel(
-          getSettings(),
-          account ?? hostAccount(),
-          model,
-          source,
-          t,
-          cache
-        ),
       switch: (req) =>
         switchAccountAfterLimit(
           { ...req, provider: 'codex' },
@@ -292,24 +237,16 @@ describe('Codex account selection by model', () => {
           }
         )
     }
-    const conversation = async () => ({
-      journal: {
-        appendItem: async (_k: unknown, body: { text?: string }) => {
-          if (body.text) {
-            notes.push(body.text)
-          }
-        }
-      }
-    })
+    const conversation = async () => ({ journal: { appendItem: async () => {} } })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sweep fixture supplies only the host fields used by holds and switch controller.
     const host = {
       store: {
-        hostId: record.location.executionHostId,
-        getRecord: (id: string) => (id === chatId ? record : null),
+        hostId: records[0]!.location.executionHostId,
+        getRecord: (id: string) => sessions.get(id) ?? null,
         getConversation: () => ({ currentFence: 1 }),
         isSessionTabVisible: () => true,
         isSessionInBackground: () => false,
-        listVisibleSessionIds: () => [chatId],
+        listVisibleSessionIds: () => candidates,
         listBackgroundSessionIds: () => []
       },
       logger: { warn: () => {} },
@@ -322,7 +259,7 @@ describe('Codex account selection by model', () => {
         accountWitness: () => `${hostAccount()}:${obsRev}`,
         automaticSwitchAdapters: new Map([['codex', adapter]]),
         accountUsage: async (_p: string, home: { path?: string }) => {
-          const id = [...homes.entries()].find(([, p]) => p === home.path)?.[0] ?? 'b'
+          const id = [...homes.entries()].find(([, p]) => p === home.path)?.[0] ?? 'a'
           return {
             scope: home.path ?? '',
             account: {
@@ -340,7 +277,7 @@ describe('Codex account selection by model', () => {
     const controllerCtx = {
       deps: host,
       now: () => now,
-      sessions: new Set([chatId]),
+      sessions: new Set(candidates),
       childWorkOpen: () => false,
       serialize: <T>(_id: string, run: () => Promise<T>) => run(),
       acquireAborts: { begin: () => ({ signal: new AbortController().signal, end: () => {} }) }
@@ -356,7 +293,6 @@ describe('Codex account selection by model', () => {
       () => {}
     )
     const holds = new UsageLimitAccountHolds(undefined, controller.isMoved)
-    const sessions = new Map([[chatId, record]])
     const cold = new UsageLimitColdCuts({
       sessions,
       readLoadedCut: async () => cut,
@@ -365,6 +301,7 @@ describe('Codex account selection by model', () => {
       now: () => now,
       switchReset: (id, c) => holds.withSwitchReset(id, c)
     })
+    const continued = new Set<string>()
     const attempts = new Map()
     const restarts = new Map()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: send stub only records the active account and returns an ok result.
@@ -378,8 +315,9 @@ describe('Codex account selection by model', () => {
       now: () => now,
       publish: () => {},
       serialize: (_id, run) => run(),
-      send: async () => {
-        sends.push(hostAccount()!)
+      send: async ({ sessionId }) => {
+        continued.add(sessionId)
+        sends.push(hostAccount())
         return sendOk
       }
     }
@@ -390,8 +328,8 @@ describe('Codex account selection by model', () => {
         cold,
         attempts,
         restarts,
-        candidates: [chatId],
-        activeCut: (_id, r) => r,
+        candidates,
+        activeCut: (id, cut) => (continued.has(id) ? null : cut),
         noteLimitedCut: () => {},
         continuable: () => true,
         eligible: (_id, c): c is HostUsageLimitCut & { resetsAt: number; turnEndedAt: number } =>
@@ -400,16 +338,26 @@ describe('Codex account selection by model', () => {
       })
 
     await sweep()
-    expect(hostAccount()).toBe('b')
+    expect(hostAccount()).toBe(simultaneous ? destination : 'a')
+    expect(reads().sort()).toEqual(
+      [...homes.values()].map((home) => join(home, 'models_cache.json')).sort()
+    )
     expect(sends).toEqual([])
-    expect(notes.at(-1)).toContain("couldn't find another saved Codex account")
-    expect(notes.at(-1)).not.toContain('All saved Codex accounts are out of usage')
-
-    now = NOW + HOUR + 1000
-    obsRev += 1
-    await sweep()
-    expect(hostAccount()).toBe('c')
-    await sweep()
-    expect(sends).toEqual(['c'])
+    read.mockClear()
+    for (let i = 0; i < 3; i += 1) {
+      now += 10_000
+      await sweep()
+    }
+    expect(reads()).toEqual([])
+    if (simultaneous) {
+      expect(sends).toEqual([destination, destination])
+    } else {
+      expect(sends).toEqual([])
+      now = NOW + HOUR + 20_000
+      obsRev += 1
+      await sweep()
+      expect(hostAccount()).toBe('a')
+      expect(sends).toEqual(Array(Math.min(chats, 2)).fill('a'))
+    }
   })
 })

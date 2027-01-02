@@ -46,7 +46,6 @@ import {
   type CodexAutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
 import { runAdvanceBlockedCodexSelectionForResume } from '../../../codex/history/resume/codex-resume-account-eligibility'
-import { codexSelectedAccountLacksModel } from '../../../providers/accounts/codex-model-catalog'
 
 export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
@@ -145,15 +144,6 @@ export function createHostAutomaticSwitchAdapters(
       ...(terminal ? { terminal } : {}),
       ...(provider === 'codex'
         ? {
-            modelHold: (account, model, source, now, cache) =>
-              codexSelectedAccountLacksModel(
-                deps.settings(),
-                account === undefined ? terminal.hostAccount() : account,
-                model,
-                source,
-                now,
-                cache
-              ),
             advanceBlockedSelectionForResume: (input) =>
               runAdvanceBlockedCodexSelectionForResume(input, {
                 getInFlight: () => inFlightSwitch,

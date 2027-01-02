@@ -39,7 +39,6 @@ import {
   type PendingTerminalOnward,
   type ActiveTerminalOnward
 } from './terminal-outcome-tracking'
-import type { CodexModelCache } from '../../../providers/accounts/codex-model-catalog'
 
 export function takeTerminalOnward(
   map: Map<string, PendingTerminalOnward>,
@@ -244,8 +243,6 @@ export async function moveLimitedTerminalPane(args: {
   originalId: string
   adapter: AutomaticSwitchAdapter
   pane: AutomaticSwitchTerminalPane
-  row?: AgentStatusIpcPayload
-  modelCache?: CodexModelCache
   account: string | null
   limit: AutomaticSwitchTerminalLimit
   worker?: PaneRestartWorker
@@ -261,12 +258,7 @@ export async function moveLimitedTerminalPane(args: {
   const target = terminal.hostAccount()
   const now = deps.now()
   const cooldowns = deps.readCooldowns(adapter.provider, now)
-  const src = { accountId: account }
-  if (
-    target === account ||
-    isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group) ||
-    (await adapter.modelHold?.(target, args.row?.model, src, now, args.modelCache))
-  ) {
+  if (target === account || isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group)) {
     return { outcome: 'unmoved', reason: 'target_unavailable' }
   }
   let hold: TerminalHoldReason | undefined

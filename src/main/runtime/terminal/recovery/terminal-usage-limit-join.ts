@@ -21,12 +21,10 @@ import {
 } from './terminal-usage-limit-detect'
 import { moveLimitedTerminalPane, runTerminalSwitch } from './terminal-usage-limit-onward'
 import type { ActiveTerminalOnward, PendingTerminalOnward } from './terminal-outcome-tracking'
-import type { CodexModelCache } from '../../../providers/accounts/codex-model-catalog'
 
 export type InFlightTerminalSwitch = {
   account: string | null
   group?: string
-  model?: string
   startedAt: number
   excluded?: Set<string | null>
   spentHost: boolean
@@ -57,7 +55,6 @@ const stripOnward = (
 async function joinOrRunTerminalSwitch(
   args: Omit<SwitchArgs, 'hostLaunchHome' | 'sourceProof'> & {
     inFlightMap: Map<AutomaticSwitchProvider, InFlightTerminalSwitch>
-    modelCache?: CodexModelCache
     resetAt: number
     originalId: string
     originalCut: AutomaticAccountSwitchCut['cut']
@@ -73,7 +70,6 @@ async function joinOrRunTerminalSwitch(
   const terminal = adapter.terminal!
   const agy = provider === 'antigravity'
   const shared = agy ? undefined : inFlightMap
-  const codexModel = provider === 'codex' ? args.row.model : undefined
   const spent = (id: string | null, now: number) =>
     isTerminalAccountSpent(adapter, id, deps.readCooldowns(provider, now), now, limit.group)
   const needsSwitch = (now: number) =>
@@ -92,15 +88,7 @@ async function joinOrRunTerminalSwitch(
       !pane.cannotFollow &&
       (!agy || !!account) &&
       isKnownHost(agy, host) &&
-      (spent(host, now) ||
-        adapter.targetHold?.(host, limit.group, now) !== undefined ||
-        (await adapter.modelHold?.(
-          host,
-          codexModel,
-          { accountId: account },
-          now,
-          args.modelCache
-        )) === true)
+      (spent(host, now) || adapter.targetHold?.(host, limit.group, now) !== undefined)
     if (!spentHost && (host !== account || !needsSwitch(now))) {
       return { ok: true as const, value: undefined }
     }
@@ -117,7 +105,6 @@ async function joinOrRunTerminalSwitch(
       if ('reasons' in value) {
         if (
           scopeOf(inFlight.group) !== scopeOf(limit.group) ||
-          inFlight.model !== codexModel ||
           (!spentHost && inFlight.spentHost)
         ) {
           continue
@@ -175,15 +162,7 @@ async function joinOrRunTerminalSwitch(
       isCurrent: () => active && isCurrent()
     })
     const { group } = limit
-    shared?.set(provider, {
-      startedAt: now,
-      account: host,
-      group,
-      model: codexModel,
-      spentHost,
-      promise,
-      excluded
-    })
+    shared?.set(provider, { startedAt: now, account: host, group, spentHost, promise, excluded })
     const release = () => {
       if (shared?.get(provider)?.promise === promise) {
         shared.delete(provider)
@@ -262,11 +241,8 @@ export async function continueLimitedTerminal(
     requireRoot ||= accepted
     return accepted
   }
-  const modelCache: CodexModelCache | undefined =
-    adapter.provider === 'codex' ? new Map() : undefined
   const switched = await joinOrRunTerminalSwitch({
     ...args,
-    modelCache,
     resetAt,
     onward: onward ?? undefined,
     originalId,
@@ -294,7 +270,6 @@ export async function continueLimitedTerminal(
   const hop = moved?.hop ?? 0
   const outcome = await moveLimitedTerminalPane({
     ...args,
-    modelCache,
     mover: deps.paneMover(),
     originalCut,
     hop,

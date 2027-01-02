@@ -56,7 +56,6 @@ import type {
   UsageLimitAccountScope,
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
-import type { CodexModelCache } from '../../../providers/accounts/codex-model-catalog'
 type AttributionHost = Pick<
   UsageLimitContinueDeps['host'],
   'launchAccountHome' | 'usageLimitAutoContinue' | 'adapter'
@@ -81,19 +80,6 @@ function savedAccountScope(
   }
 }
 
-const stoppedModel = (record: AgentSessionRecord, cut: Pick<HostUsageLimitCut, 'model'>) =>
-  cut.model ?? record.options?.model
-
-const modelSource = (record: AgentSessionRecord, hit: ReturnType<typeof usageLimitCutLaunch>) => ({
-  home: agentSessionAccountHomePath(hit.home ?? record.accountHome) ?? undefined,
-  accountId: hit.route === 'system' ? null : hit.accountId
-})
-
-const holdsStoppedModel = (
-  cut: Pick<HostUsageLimitCut, 'signedOut' | 'switchOnly'>,
-  renewed?: boolean
-) => !renewed && !cut.signedOut && !cut.switchOnly
-
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
   private readonly scopes = new Map<string, UsageLimitAccountScope | undefined>()
@@ -108,7 +94,6 @@ export class UsageLimitAccountHolds {
   private readonly relaunched = new UsageLimitRelaunchedCuts()
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
   private readings = new Map<string, Promise<UsageLimitAccountScope | undefined>>()
-  private modelCache: CodexModelCache = new Map()
   private auto?: AttributionHost['usageLimitAutoContinue']
 
   constructor(
@@ -119,7 +104,6 @@ export class UsageLimitAccountHolds {
   beginPass(now = Date.now()): void {
     this.launchHomes = new Map()
     this.readings = new Map()
-    this.modelCache = new Map()
     this.savedAccounts.pruneExpired(now)
     this.relaunched.beginPass(now)
   }
@@ -153,7 +137,6 @@ export class UsageLimitAccountHolds {
     let movedTo: AgentSessionAccountHome | null = null
     let savedMove: ReturnType<UsageLimitSavedAccountResets['move']> = null
     let relaunchedOn: AgentSessionAccountHome | null = null
-    let missingModel = false
     const hitAccountId =
       record && hit.accountId !== undefined
         ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
@@ -219,15 +202,6 @@ export class UsageLimitAccountHolds {
             auto?.savedAntigravityUsage
           )
         }
-        if (movedTo && adapter?.modelHold && holdsStoppedModel(limited, savedMove?.renewed)) {
-          missingModel = await adapter.modelHold(
-            selected,
-            stoppedModel(record, limited),
-            modelSource(record, hit),
-            now,
-            this.modelCache
-          )
-        }
       }
     } catch {
       // No attributable account this pass: the cut's own reset and any hold already seen decide.
@@ -256,7 +230,6 @@ export class UsageLimitAccountHolds {
       selected,
       group: demand ?? group,
       targetHold: scope?.nonSubscription ? undefined : adapter?.targetHold,
-      missingModel,
       label: (account) => (record ? auto?.accountLabel?.(record.provider, account) : undefined)
     })
     this.relaunched.note(id, cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)
@@ -272,8 +245,7 @@ export class UsageLimitAccountHolds {
       !cut.signedOut &&
       !cut.switchOnly &&
       this.movesAccount(id, cut) &&
-      move?.targetHold?.(now) !== undefined &&
-      (move.missingModel ? 'missing-model' : true)
+      move?.targetHold?.(now) !== undefined
     )
   }
   moveBlocked = async (id: string, cut: HostUsageLimitCut) =>
