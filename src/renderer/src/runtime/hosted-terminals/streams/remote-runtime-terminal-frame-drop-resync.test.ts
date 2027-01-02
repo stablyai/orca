@@ -292,6 +292,20 @@ describe('remote terminal frame-drop resync', () => {
     }
   })
 
+  it('delivers output that starts with a byte order mark without a resync', async () => {
+    const { data, snapshots, stream } = await subscribeClient()
+    try {
+      server.output('aaa')
+      server.output('\uFEFFbbb')
+      server.output('ccc')
+
+      expect(data).toEqual(['aaa', '\uFEFFbbb', 'ccc'])
+      expect(snapshots).toEqual(['INITIAL'])
+    } finally {
+      stream.close()
+    }
+  })
+
   it('dispatches the deferred resync when a JSON error consumes the manual snapshot', async () => {
     const { data, snapshots, stream } = await subscribeClient()
     server.holdNextManualSnapshot = true

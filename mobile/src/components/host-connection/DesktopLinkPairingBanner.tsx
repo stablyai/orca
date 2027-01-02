@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native'
-import { pressedStyle, spacing, radii, type } from '../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useDesktopLinkPairingCopy } from './desktop-link-pairing-copy'
 
@@ -25,15 +25,17 @@ export function DesktopLinkPairingBanner({ onRepair }: { onRepair: () => void })
 
 const stylesSheet = themedStyleSheet((colors) => ({
   banner: {
-    gap: spacing.sm,
-    marginHorizontal: spacing.lg,
-    marginVertical: spacing.xs,
-    paddingVertical: spacing.md,
+    backgroundColor: colors.bgPanel,
+    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
-    borderRadius: radii.group,
-    backgroundColor: colors.translucentFill
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSubtle
   },
-  text: { ...type.rowSubtitle, color: colors.statusRed },
+  text: {
+    color: colors.statusRed,
+    fontSize: 13,
+    marginBottom: spacing.sm
+  },
   actions: {
     flexDirection: 'row',
     gap: spacing.lg
@@ -41,5 +43,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   action: {
     paddingVertical: spacing.xs
   },
-  actionText: { ...type.button, fontSize: 15, color: colors.accentBlue }
+  actionText: {
+    color: colors.accentBlue,
+    fontSize: 13,
+    fontWeight: '600'
+  }
 }))
