@@ -164,6 +164,10 @@ export type AutomationRun = {
   /** 'chat' for a structured-session run (a bot or a chat-surface automation), whose id is chatSessionId. */
   sessionKind: 'terminal' | 'chat'
   chatSessionId: string | null
+  /** Destination fixed at dispatch. Null means no named report, absent means a legacy run. */
+  reportChatId?: string | null
+  /** The bot that owned this run when its delivery route was saved. */
+  deliveryBotId?: string
   terminalSessionId: string | null
   /** Retain the executed pane/PTY because terminal tabs may later point elsewhere. Hosts before v1.4.100 omit both. */
   terminalPaneKey?: string | null
@@ -251,6 +255,7 @@ export type AutomationDispatchResult = Pick<
   cancel?: true
   sessionKind?: 'terminal' | 'chat'
   chatSessionId?: string | null
+  reportChatId?: string | null
   status: AutomationRunStatus
   workspaceId?: string | null
   workspaceDisplayName?: string | null

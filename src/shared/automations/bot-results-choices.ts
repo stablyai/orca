@@ -1,3 +1,4 @@
+import { BOT_CHAT_ID_PREFIX } from '../bots/chats/bot-chat-row'
 // Where a bot automation's results can go, as one searched list: what it offers, finds and says. The
 // desktop and the phone draw it.
 import { botResultsPlace } from '../automation-bot-target'
@@ -338,7 +339,7 @@ function choiceProblem(
 }
 
 export function botResultsView({
-  target: { resultsTo, runsIn },
+  target: { resultsTo, runsIn, reportChatId },
   bot,
   apps,
   verified,
@@ -380,6 +381,9 @@ export function botResultsView({
   const issueLabel = t('automations.botTarget.linearIssueLabel', 'Linear issue')
 
   const plain = plainRows(resultsTo, name, { threadReady, offersIssue, issueLabel }, t)
+  if (reportChatId) {
+    plain.unshift({ id: 'report', icon: 'chat', title: BOT_CHAT_ID_PREFIX + reportChatId })
+  }
   const { savedRow, gone, ...fitting } = channelRows(places, resultsTo, typed, match)
   const joined = capped(fitting.joined, most, savedRow)
   const others = capped(fitting.others, most, savedRow)
@@ -429,7 +433,13 @@ export function botResultsView({
     : CHAT_APP_SOURCES.filter(
         (app) => places.failedApps.includes(app) || (app === 'slack' && places.searchFailed)
       )
-  const selectedId = savedRow ? savedRow.id : issue ? 'issue' : String(resultsTo)
+  const selectedId = reportChatId
+    ? 'report'
+    : savedRow
+      ? savedRow.id
+      : issue
+        ? 'issue'
+        : String(resultsTo)
   return {
     chosen: savedRow ?? plain.find(({ id }) => id === selectedId),
     selectedId,

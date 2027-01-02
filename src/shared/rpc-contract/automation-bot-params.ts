@@ -20,6 +20,7 @@ export const AutomationBotTarget = lazyZodSchema(() => {
     chat: z
       .object({ sessionId: requiredString('Missing chat id'), title: z.string().optional() })
       .optional(),
+    reportChatId: requiredString('Missing report chat id').optional(),
     letBotReact: z.boolean().optional(),
     agentSetup: BotAgentSetupSchema.optional(),
     resultsTo: z.union([

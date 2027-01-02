@@ -274,6 +274,7 @@ function launchRunTargetOf(launch: AutomationLaunch) {
   return {
     ...launchPlaceOf(launch),
     chatSessionId: launch.chatSessionId ?? null,
+    ...(launch.reportChatId !== undefined ? { reportChatId: launch.reportChatId } : {}),
     ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
     ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {})
   }

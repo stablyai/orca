@@ -20,6 +20,21 @@ import { eventHasNoThread } from '../launch/automation-launch'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { resolveAutomationChatRunMessageId } from './runtime-chat-run-observer'
 
+// A bot switch changes the next run, but the saved home still identifies the person it serves.
+export function reattachedBotTarget(
+  savedBot: Automation['bot'],
+  run: Pick<AutomationRun, 'deliveryBotId' | 'resultsTo'>
+): Automation['bot'] {
+  return run.deliveryBotId && run.deliveryBotId !== savedBot?.botId
+    ? {
+        botId: run.deliveryBotId,
+        ...(savedBot?.home ? { home: savedBot.home } : {}),
+        runsIn: 'new',
+        resultsTo: run.resultsTo ?? 'chat'
+      }
+    : savedBot
+}
+
 export type ReattachedBotRunDeliveryTarget = {
   runsIn: 'new' | 'chat'
   resultsTo: AutomationBotResultsTo
@@ -30,11 +45,14 @@ export type ReattachedBotRunDeliveryTarget = {
 /** Rebuilds delivery target and thread-post route from the persisted automation, run and thread links. */
 export function resolveReattachedBotRunDeliveryTarget(
   automation: Pick<Automation, 'bot'>,
-  run: Pick<AutomationRun, 'trigger' | 'event' | 'resultsTo'>,
+  run: Pick<AutomationRun, 'trigger' | 'event' | 'resultsTo' | 'reportChatId'>,
   bot: Pick<Bot, 'id'>,
   sessionId: string,
   linkStore?: ExternalConversationLinkStore
 ): ReattachedBotRunDeliveryTarget {
+  if (run.reportChatId) {
+    return { runsIn: 'new', resultsTo: 'chat', ownsConversation: true }
+  }
   const runsIn = automation.bot?.runsIn ?? 'new'
   // An edit since then is for later runs.
   const saved = run.resultsTo ?? automation.bot?.resultsTo ?? 'chat'
@@ -119,7 +137,7 @@ export async function observeBotAutomationRun(
   automation: Automation,
   signal: AbortSignal
 ): Promise<AutomationRunCompletionObservation | null> {
-  const botTarget = automation.bot
+  const botTarget = reattachedBotTarget(automation.bot, run)
   const sessionId = run.chatSessionId
   if (!botTarget || !sessionId) {
     return null
@@ -159,7 +177,7 @@ export async function observeBotAutomationRun(
     send,
     results,
     sessions,
-    automation,
+    automation: { ...automation, bot: botTarget },
     run,
     bot,
     ...deliveryTarget,

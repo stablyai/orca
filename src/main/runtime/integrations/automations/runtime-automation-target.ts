@@ -265,7 +265,8 @@ export function requireCreatableAutomationBot(
  *  inThread: it answers a thread in one of the bot's apps. */
 export type BotChatLookup = (
   bot: Bot,
-  id: string
+  id: string,
+  reportFor?: AutomationBotTarget
 ) => Promise<{ title: string | null; inThread?: boolean } | null>
 
 export function botChatGone(botName: string, id: string): string {
@@ -289,6 +290,14 @@ export async function withCheckedBotChat(
   lookup: BotChatLookup,
   saved?: AutomationBotTarget
 ): Promise<AutomationBotTarget | undefined> {
+  if (target?.reportChatId) {
+    if (target.runsIn !== 'new' || target.resultsTo !== 'chat' || target.letBotReact) {
+      throw new Error('A report chat requires a new run and passive chat delivery.')
+    }
+    if (!bot || !(await lookup(bot, target.reportChatId, target))) {
+      throw new Error(botChatGone(bot?.name ?? 'This bot', target.reportChatId))
+    }
+  }
   if (target?.chat && target.runsIn !== 'chat') {
     // A run in a new conversation each time names no chat.
     const rest = { ...target }

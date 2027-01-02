@@ -29,7 +29,17 @@ export function startRuntimeSubscriptions(parts: RuntimeParts): void {
   parts.window.graphSyncCallbacks.push(() =>
     parts.recovery.terminalWorkerRestartResume.recheckHeldPanes()
   )
-  parts.commands.automationController.botChat = async (bot, id) => {
+  parts.commands.automationController.botChat = async (bot, id, reportFor) => {
+    if (reportFor) {
+      const { resolveReportChat } = await import('../../bots/runs/bot-run-result-note')
+      const { automationHome } = await import('../../bots/access/bot-conversation-acts-for')
+      return resolveReportChat(
+        parts.host.service,
+        bot,
+        id,
+        automationHome(parts.host.service, bot, reportFor)
+      )
+    }
     const { botChatTakingMail } = await import('../rpc/methods/bots/chats/chat-reach')
     const chat = await botChatTakingMail(parts.host.service, bot, id)
     const link = chat && parts.bots.getExternalConversationSeam()?.linkForSession(chat.sessionId)

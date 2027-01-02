@@ -251,6 +251,7 @@ export function createBotAutomationDispatcher(
         workspaceDisplayName: target.bot.name,
         terminalSessionId: null,
         chatSessionId: send.sessionId,
+        reportChatId: automation.bot?.reportChatId ?? null,
         // Started once the run takes it, so a send refused after admission ends the run one way.
         get completion() {
           handedOff = true
@@ -265,7 +266,7 @@ export function createBotAutomationDispatcher(
           results,
           sessions,
           automation,
-          run,
+          run: { ...run, reportChatId: automation.bot?.reportChatId ?? null },
           bot: runBot,
           runsIn,
           resultsTo,

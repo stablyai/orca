@@ -47,7 +47,10 @@ import {
 } from './automation-handler-flags'
 import { getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
 import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automation-precheck-flag'
-import { assertAutomationFieldsSupported } from './automation-host-support'
+import {
+  assertAutomationFieldsSupported,
+  assertReportChatSupported
+} from './automation-host-support'
 import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-setup-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { AUTOMATION_RUN_CANCEL_HANDLERS } from './automation-run-cancel-cli'
@@ -128,6 +131,9 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', "--item goes with --bot: a bot's own item")
     }
     if (bot) {
+      if (bot.target.reportChatId) {
+        await assertReportChatSupported(client)
+      }
       const saved = await createBotAutomation(client, flags, bot, schedule, on, once)
       printSavedAutomation(saved, json, on, bot.bot.paused)
       return
@@ -216,6 +222,9 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
         ? await findBot(client, current.bot.botId)
         : undefined
     const bot = editedBotTarget(current, botEdits, agentEdit, liveBot)
+    if (bot?.reportChatId) {
+      await assertReportChatSupported(client)
+    }
     // Owner fencing covers the source host; moves must fence the destination too.
     const destination = await resolveAutomationDestination(client, target)
     const result = await client.call('automation.update', {

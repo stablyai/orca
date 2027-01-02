@@ -85,7 +85,7 @@ function useResults({ client, onChange, ...asked }: BotResultsAsked) {
       if (asksIssue) {
         results.askIssue(true)
       } else if (to) {
-        onChange({ ...asked.target, resultsTo: to })
+        onChange({ ...asked.target, reportChatId: undefined, resultsTo: to })
       }
     }
   }

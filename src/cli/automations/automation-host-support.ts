@@ -1,4 +1,5 @@
 import {
+  AUTOMATION_REPORT_CHAT_RUNTIME_CAPABILITY,
   AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
   AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY
 } from '../../shared/automations/automation-runtime-capabilities'
@@ -17,6 +18,16 @@ export async function readAutomationHostCapabilities(client: RuntimeClient) {
 }
 
 // Older runtimes silently strip these fields and would run without the requested arguments or setup choice.
+export async function assertReportChatSupported(client: RuntimeClient) {
+  const capabilities = await readAutomationHostCapabilities(client)
+  if (!capabilities.includes(AUTOMATION_REPORT_CHAT_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Update Orca on this host before using --results-to chat:<id>.'
+    )
+  }
+}
+
 export async function assertAutomationFieldsSupported(
   client: RuntimeClient,
   fields: { extraAgentArgs?: string; setupDecision?: 'run' | 'skip' }

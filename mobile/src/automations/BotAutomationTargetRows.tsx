@@ -21,6 +21,7 @@ import { botResultApps } from '#shared/connectors/chat-app-registry'
 import { botAutomationSetup } from '#shared/bots/settings/bot-agent-setup'
 import { isBotAgent, type BotAgent } from '#shared/bot-types'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
+import { BOT_CHAT_ID_PREFIX } from '#shared/bots/chats/bot-chat-row'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { FieldTextInput } from '../components/composer-input/FieldTextInput'
 import { SwitchRow } from '../host-screen/workspace-options/workspace-option-rows'
@@ -153,7 +154,16 @@ export function BotAutomationTargetRows(props: {
     <Icon size={18} color={colors.textSecondary} strokeWidth={1.8} />
   )
   // Places this agent can't send to yet stay out of the list, unless it already sends there.
-  const resultOptions: PickerOption<BotResultsToChoice>[] = [
+  const resultOptions: PickerOption<BotResultsToChoice | 'report'>[] = [
+    ...(target.reportChatId
+      ? [
+          {
+            value: 'report' as const,
+            label: `${BOT_CHAT_ID_PREFIX}${target.reportChatId}`,
+            renderIcon: icon(MessageSquare)
+          }
+        ]
+      : []),
     { value: 'chat', label: chatLabel, renderIcon: icon(MessageSquare) },
     // A thread answer needs its own conversation each run, and an event that has a thread.
     ...(threadReady || choice === 'thread'
@@ -204,7 +214,7 @@ export function BotAutomationTargetRows(props: {
   const agentTitle = t('automations.botTarget.agent', 'Agent')
   // A run in the Chat itself already left its result there for the agent.
   const letReact =
-    choice === 'chat' && target.runsIn === 'new' ? (
+    choice === 'chat' && target.runsIn === 'new' && !target.reportChatId ? (
       <SwitchRow
         label={t('automations.botTarget.letBotReact', 'Let {{name}} react', { name })}
         detail={t(
@@ -232,7 +242,7 @@ export function BotAutomationTargetRows(props: {
           present={props.present}
           disabled={props.disabled}
           onSelect={(next) => {
-            if (next === RUNS_IN_SAVED_CHAT) {
+            if (next === runsIn || next === RUNS_IN_SAVED_CHAT) {
               return
             }
             // A run in a chat stays on that chat's agent, so its own agent goes.
@@ -241,6 +251,7 @@ export function BotAutomationTargetRows(props: {
               ...rest,
               runsIn: next === 'chat' ? 'chat' : 'new',
               chat: undefined,
+              reportChatId: undefined,
               ...(next === 'new' && agentSetup ? { agentSetup } : {})
             })
           }}
@@ -294,15 +305,19 @@ export function BotAutomationTargetRows(props: {
       ) : (
         <ListGroup>
           <ChoiceRow
-            title={resultOptions.find((option) => option.value === choice)?.label ?? chatLabel}
+            title={
+              resultOptions.find(
+                (option) => option.value === (target.reportChatId ? 'report' : choice)
+              )?.label ?? chatLabel
+            }
             sheetTitle={resultsTitle}
-            value={choice}
+            value={target.reportChatId ? 'report' : choice}
             options={resultOptions}
             present={props.present}
             disabled={props.disabled}
             onSelect={(next) => {
-              if (next !== choice) {
-                onChange({ ...target, resultsTo: botResultsToOf(next) })
+              if (next !== 'report' && (next !== choice || target.reportChatId)) {
+                onChange({ ...target, reportChatId: undefined, resultsTo: botResultsToOf(next) })
               }
             }}
           />

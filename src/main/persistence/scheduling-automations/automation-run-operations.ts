@@ -180,7 +180,13 @@ export function createAutomationRun(
           }
         }
       : {}),
-    ...(automation.bot?.resultsTo ? { resultsTo: automation.bot.resultsTo } : {}),
+    ...(automation.bot?.resultsTo
+      ? {
+          resultsTo: automation.bot.resultsTo,
+          reportChatId: automation.bot.reportChatId ?? null,
+          deliveryBotId: automation.bot.botId
+        }
+      : {}),
     ...(startedBy ? { startedBy } : {})
   } satisfies SentAutomationRun
   const prev = operations.state.automationRuns
@@ -244,6 +250,7 @@ export function updateAutomationRun(
     ...current,
     status: result.status,
     sessionKind: result.sessionKind ?? current.sessionKind,
+    ...(result.reportChatId !== undefined ? { reportChatId: result.reportChatId } : {}),
     chatSessionId: Object.hasOwn(result, 'chatSessionId')
       ? (result.chatSessionId ?? null)
       : current.chatSessionId,

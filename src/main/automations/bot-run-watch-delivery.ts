@@ -65,8 +65,10 @@ export async function watchAndDeliverBotRun({
       target: {
         runsIn,
         resultsTo,
+        ...(run.reportChatId ? { reportChatId: run.reportChatId } : {}),
         // The choice the run was made with: an edit since then is for later runs.
         letBotReact:
+          !run.reportChatId &&
           (run.resultsTo ?? automation.bot?.resultsTo) !== 'thread' &&
           automation.bot?.letBotReact === true,
         ...(threadPost ? { threadPost } : {})

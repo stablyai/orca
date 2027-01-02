@@ -4,7 +4,10 @@ import type { AutomationBotTarget } from '../../shared/automations/automation-de
 import { botResultsPlace } from '../../shared/automation-bot-target'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
-type ResultsTarget = Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'home'>
+type ResultsTarget = Pick<
+  AutomationBotTarget,
+  'runsIn' | 'chat' | 'resultsTo' | 'home' | 'reportChatId'
+>
 type ResultsPlace = Extract<AutomationBotTarget['resultsTo'], object>
 
 /** A channel by its #name where Orca saved one, else by its id. */
@@ -49,6 +52,9 @@ export function formatAutomationResultsTo(
   caller: string | undefined = readInjectedAgentSessionId()
 ): string {
   const { resultsTo, chat } = target
+  if (target.reportChatId) {
+    return `results to: chat:${target.reportChatId} (passive report)`
+  }
   const inChat = target.runsIn === 'chat' ? chat : undefined
   const thisChat = inChat?.sessionId === caller ? 'this chat' : 'that chat'
   const posts = typeof resultsTo === 'object' || resultsTo === 'owner'

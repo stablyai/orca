@@ -58,6 +58,7 @@ export function AutomationBotTargetFields({
                 ...rest,
                 runsIn: next,
                 chat: undefined,
+                reportChatId: undefined,
                 ...(next === 'new' && agentSetup ? { agentSetup } : {})
               })
             }
@@ -95,7 +96,9 @@ export function AutomationBotTargetFields({
             onChange={onChange}
           />
           {/* A run in the Chat itself already left its result there for the bot. */}
-          <Collapse open={target.resultsTo === 'chat' && target.runsIn === 'new'}>
+          <Collapse
+            open={target.resultsTo === 'chat' && target.runsIn === 'new' && !target.reportChatId}
+          >
             <div className="pt-1.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-0.5">

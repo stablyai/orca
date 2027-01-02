@@ -74,8 +74,10 @@ export function withGroupRoomChats(
   runtime: OrcaRuntimeService,
   homeChat: BotChatLookup
 ): BotChatLookup {
-  return async (bot, id) =>
-    botGroupRoomChat(runtimeBotGroups(runtime), bot, id) ?? homeChat(bot, id)
+  return async (bot, id, reportFor) =>
+    reportFor
+      ? homeChat(bot, id, reportFor)
+      : (botGroupRoomChat(runtimeBotGroups(runtime), bot, id) ?? homeChat(bot, id))
 }
 
 /** Cached snapshot of local bot groups for ownership checks without opening SQLite or querying when Bots is off. */

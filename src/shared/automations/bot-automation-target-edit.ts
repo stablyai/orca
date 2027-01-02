@@ -89,6 +89,9 @@ export function isSameBotResultsTarget(
   left: AutomationBotTarget,
   right: AutomationBotTarget
 ): boolean {
+  if (left.reportChatId !== right.reportChatId) {
+    return false
+  }
   const a = left.resultsTo
   const b = right.resultsTo
   if (typeof a !== 'object' || typeof b !== 'object') {
