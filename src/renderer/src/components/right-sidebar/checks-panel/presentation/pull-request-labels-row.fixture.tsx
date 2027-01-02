@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import {
   defineFixture,
   type ComponentFixture
@@ -128,10 +129,22 @@ async function pickThenClose(frame: HTMLElement): Promise<void> {
   await settle()
 }
 
+// A toast sits in the window's corner, outside the picture, so it moves into the frame.
+async function pickRefused(frame: HTMLElement): Promise<void> {
+  toast.dismiss()
+  await pickThenClose(frame)
+  const toaster = document.querySelector<HTMLElement>('[data-sonner-toaster]')
+  if (!toaster?.querySelector('[data-sonner-toast]')) {
+    throw new Error('The refused save showed no toast')
+  }
+  toaster.style.position = 'absolute'
+  await settle()
+}
+
 const rowAt = (width: number, state: State = {}): ComponentFixture =>
   defineFixture({ width: width + FRAME_PADDING, render: () => <Panel {...state} /> })
 
-// Against the window's right edge with room above, where the real sidebar limits the list.
+// Against the window's right edge, where the real sidebar limits the list.
 const pickerAt = (
   width: number,
   state: State = {},
@@ -141,7 +154,7 @@ const pickerAt = (
     width: 1280,
     setup: () => stubProvider(state),
     render: () => (
-      <div className="-mr-4 ml-auto flex h-96 flex-col justify-end bg-sidebar" style={{ width }}>
+      <div className="-mr-4 ml-auto relative h-96 bg-sidebar" style={{ width }}>
         <Panel {...state} />
         <Toaster />
       </div>
@@ -191,9 +204,9 @@ export const searching500 = pickerAt(500, {}, search)
 export const saving220 = pickerAt(220, { save: 'pending' }, pickThenClose)
 export const saving350 = pickerAt(350, { save: 'pending' }, pickThenClose)
 export const saving500 = pickerAt(500, { save: 'pending' }, pickThenClose)
-export const refused220 = pickerAt(220, { save: 'fails' }, pickThenClose)
-export const refused350 = pickerAt(350, { save: 'fails' }, pickThenClose)
-export const refused500 = pickerAt(500, { save: 'fails' }, pickThenClose)
+export const refused220 = pickerAt(220, { save: 'fails' }, pickRefused)
+export const refused350 = pickerAt(350, { save: 'fails' }, pickRefused)
+export const refused500 = pickerAt(500, { save: 'fails' }, pickRefused)
 export const gitlab220 = pickerAt(220, GITLAB)
 export const gitlab350 = pickerAt(350, GITLAB)
 export const gitlab500 = pickerAt(500, GITLAB)
