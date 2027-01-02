@@ -34,13 +34,22 @@ export async function closeForOldOwner(
     await bots.records.update(botId, () => ({ pastOwners }))
   }
   await closeAccounts(runtime, bot)
-  // What came by the old owner's accounts: webhook calls, and conversations in the apps signed out of above.
+  // What came by the old owner's accounts: webhook calls, also in the history of runs, and conversations in the
+  // apps signed out of above.
   await removeWebhookCallFiles(botHomeFolder(bot))
   const store = runtime.parts.host.requireStore()
   const home = store.getFolderWorkspaces().find(({ id }) => id === bot.folderWorkspaceId)
   const links = linksOf(home?.externalConversations)
   if (home && !links.every(comesToNewOwner)) {
     store.updateFolderWorkspace(home.id, { externalConversations: links.filter(comesToNewOwner) })
+  }
+  const mine = store.listAutomations().filter((each) => each.bot?.botId === botId)
+  const ids = new Set(mine.map(({ id }) => id))
+  const runs = store.getAutomationRunsSnapshot().filter((run) => ids.has(run.automationId))
+  const kept = runs.filter(({ event }) => !event || comesToNewOwner(event))
+  if (kept.length < runs.length) {
+    const { automations } = store.parts
+    automations.putMovedAutomations(mine, kept, automations.automationClocks(mine))
   }
   // The new owner chooses anew what the bot may use, and has no share of their own bot.
   await bots.records.update(botId, ({ shares }) => ({

@@ -15,8 +15,8 @@ export function botOwnerOffers(
   deps: () => BotControllerDependencies,
   /** The bots queue: one change of a bot at a time. */
   queue: <T>(work: (store: BotStore) => Promise<T>) => Promise<T>,
-  /** Ends the move that an offer began. */
-  stopMove: (botId: string) => Promise<void>
+  /** Ends the move that this offer began. */
+  stopMove: (botId: string, offerId: string) => Promise<void>
 ) {
   const rowOf = (botId: string) =>
     deps().getStore()?.parts.bots.getBotOfferRow('botOwnerOffer', botId)
@@ -54,11 +54,12 @@ export function botOwnerOffers(
       await save(botId, undefined, row)
     }
   }
-  const end = async (botId: string): Promise<void> => {
+  /** `offerId`: that one alone, as the bot may have a newer one by now. */
+  const end = async (botId: string, offerId?: string): Promise<void> => {
     const row = rowOf(botId)
-    if (row) {
+    if (row && (!offerId || row.offerId === offerId)) {
       await save(botId, { ...row, ended: true }, row)
-      await stopMove(botId)
+      await stopMove(botId, row.offerId)
       await tellEnded(botId, row)
     }
   }
@@ -66,31 +67,9 @@ export function botOwnerOffers(
     const row = rowOf(botId)
     return row?.ended ? undefined : row
   }
-  const put = ({ offerId, orgId, to }: BotOwnerOffer, botId: string) =>
-    call(offerId, 'PUT', { v: 1, orgId, botId, to, anywhere: true })
-  /** Those that the cloud said stand. What it says later it says to the move, which it opens. */
-  const confirmed = new Set<string>()
   return {
     of: open,
     end,
-    /** Whether the offer stands at the cloud too, where it can end without this computer: null, or why it
-     *  can't be told. One that ended there ends here. */
-    confirm: async (botId: string): Promise<string | null> => {
-      const row = open(botId)
-      if (!row || confirmed.has(row.offerId)) {
-        return null
-      }
-      // The same offer sent again changes nothing.
-      const error = await put(row, botId)
-      if (error === 'already_used') {
-        await end(botId)
-        return null
-      }
-      if (!error) {
-        confirmed.add(row.offerId)
-      }
-      return error
-    },
     /** Null, or why it can't be offered. */
     make: async (
       botId: string,
@@ -103,9 +82,17 @@ export function botOwnerOffers(
       }
       const row = { ...offer, offerId: randomUUID() }
       await save(botId, row)
-      const error = await put(row, botId)
+      const error = await call(row.offerId, 'PUT', {
+        v: 1,
+        orgId: row.orgId,
+        botId,
+        to: row.to,
+        anywhere: true
+      })
       // Without a clear no it may have got there.
-      await (error === 'unreachable' ? end(botId) : error && save(botId, undefined, row))
+      await (error === 'unreachable'
+        ? end(botId, row.offerId)
+        : error && save(botId, undefined, row))
       return error
     },
     /** At start. */

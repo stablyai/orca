@@ -299,7 +299,7 @@ export class BotController {
   readonly ownerOffers = botOwnerOffers(
     () => this.deps,
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore()))),
-    (botId) => this.departures.stop(botId)
+    (botId, offerId) => this.departures.stop(botId, offerId)
   )
 
   movedWith = (move: BotMoveIdentity): Bot | undefined =>

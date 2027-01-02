@@ -90,12 +90,12 @@ async function office() {
   const set = vi.fn(async () => {})
   bots.botTeamEveryone = { set, view: vi.fn(), offers: vi.fn(), answered: vi.fn() }
   const now = () => bots.records.list().find(({ id }) => id === bot.id)!
-  return { runtime, bots, bot, folder: botHomeFolder(bot), set, now, rest }
+  return { store, runtime, bots, bot, folder: botHomeFolder(bot), set, now, rest }
 }
 
 // The new owner would read the old one's mail, or change things in their name.
 it('leaves the new owner none of the sign-ins and keys the bot had', async () => {
-  const { runtime, bots, bot, folder, set, now } = await office()
+  const { store, runtime, bots, bot, folder, set, now } = await office()
   await bots.records.update(bot.id, () => ({
     google: true,
     googleAccounts: ['maya@acme.example'],
@@ -121,7 +121,8 @@ it('leaves the new owner none of the sign-ins and keys the bot had', async () =>
   const call = webhookCallFileIn(folder, 'call_aaaaaaaaaaaaaaaaaaaa')
   mkdirSync(dirname(call), { recursive: true })
   writeFileSync(call, 'sent to maya')
-  const store = runtime.parts.host.requireStore()
+  const summary = join(dirname(call), 'summary.md')
+  writeFileSync(summary, 'what Scout made of it')
   const link = (source: 'slack' | 'telegram') => ({
     source,
     externalId: 'T1:C1:1',
@@ -134,9 +135,48 @@ it('leaves the new owner none of the sign-ins and keys the bot had', async () =>
   store.updateFolderWorkspace(bot.folderWorkspaceId, {
     externalConversations: [link('slack'), link('telegram')]
   })
+  const rule = (botId: string) =>
+    store.createAutomation({
+      name: 'Deploys',
+      prompt: 'Say what changed.',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: bot.folderWorkspaceId,
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY',
+      dtstart: 1,
+      bot: { botId, runsIn: 'chat', resultsTo: 'chat' }
+    })
+  const mine = rule(bot.id)
+  const ran = (automation: typeof mine, source: 'webhook' | 'slack') =>
+    store.parts.automations.createAutomationRun(automation, 1, 'event', {
+      triggerId: source,
+      source,
+      event: source === 'slack' ? 'message' : 'call',
+      key: `${automation.id}-${source}`,
+      occurredAt: 1,
+      text: `${source} words`
+    })
+  ran(mine, 'webhook')
+  ran(mine, 'slack')
+  store.parts.automations.createAutomationRun(mine, 2, 'manual')
+  const ledger = await bots.records.create({ name: 'Ledger', agent: 'claude' })
+  ran(rule(ledger.id), 'webhook')
   await closeForOldOwner(runtime, bot.id, OLD)
   const closed = async () => {
-    expect(existsSync(call)).toBe(false)
+    const left = store.getAutomationRunsSnapshot()
+    const words = left.map(({ automationId, event }) => [automationId === mine.id, event?.text])
+    expect(words).toHaveLength(3)
+    expect(words).toEqual(
+      expect.arrayContaining([
+        [true, 'slack words'],
+        [true, undefined],
+        [false, 'webhook words']
+      ])
+    )
+    expect(store.listAutomations()).toHaveLength(2)
+    expect([existsSync(call), existsSync(summary)]).toEqual([false, true])
     const home = store.getFolderWorkspaces().find(({ id }) => id === bot.folderWorkspaceId)
     expect(home?.externalConversations).toMatchObject([{ source: 'slack' }])
     expect(readBotToolCredential(folder, credential)).toBeNull()

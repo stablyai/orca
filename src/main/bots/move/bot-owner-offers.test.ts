@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import type { BotMoveOffered } from '#shared/rpc-contract/bot-move-start'
 import type { RpcContext } from '../../runtime/rpc/core'
-import { mayStepOffered, whyNotOffered } from '../../runtime/rpc/methods/bot-move-offered'
+import { mayStepOffered } from '../../runtime/rpc/methods/bot-move-offered'
 import { BOT_ID, input, move, start } from './bot-arrival.test-fixture'
 
 vi.mock('../chats/bot-session-tabs', async (load) => ({
@@ -112,16 +112,6 @@ it('opens the bot’s computer to the one person of its open offer, for that bot
   await ownerOffers.settle()
   expect(here.store.parts.bots.getBotOwnerOffers()).toEqual([])
   expect(sent).toEqual([`PUT bot-offers/ada`])
-
-  // Ended at the cloud without this computer.
-  await ownerOffers.make(bot.id, next)
-  const again = ownerOffers.of(bot.id)!.offerId
-  const why = () => whyNotOffered(ctx(), { botId: bot.id, offerId: again, call: look })
-  answers.mockImplementation(async () => ({ ok: false, status: null, error: null }))
-  expect(await why()).toEqual({ reason: 'offline' })
-  answers.mockImplementation(async () => ({ ok: false, status: 409, error: 'already_used' }))
-  expect(await why()).toEqual({ reason: 'cancelled' })
-  expect(ownerOffers.of(bot.id)).toBeUndefined()
 })
 
 const offered = {

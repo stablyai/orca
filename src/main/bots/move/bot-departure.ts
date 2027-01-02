@@ -242,10 +242,10 @@ export function botDepartures(
       const row = deps().getStore()?.parts.bots.getBotOfferRow('botDeparture', botId)
       return row && row.state !== 'gone' ? row.move : undefined
     },
-    /** Calls off the move that it is in to somebody it was offered to. */
-    stop: async (botId: string): Promise<void> => {
+    /** Calls off the move that it is in for this offer. */
+    stop: async (botId: string, offerId: string): Promise<void> => {
       const row = rowOf(botId)
-      if (row?.move.taker && row.state !== 'gone') {
+      if (row?.move.taker?.offerId === offerId && row.state !== 'gone') {
         await callOff(row.move)
       }
     },

@@ -2,8 +2,8 @@
 // the prompt fences, both from the scrubbed envelope the host fetched. Known limit: the file is
 // written to local disk, which holds while bots live only on the desktop; a bot whose folder is on
 // SSH or WSL would need the run's filesystem provider here.
-import { lstatSync } from 'node:fs'
-import { lstat, readdir, rm } from 'node:fs/promises'
+import { existsSync, lstatSync } from 'node:fs'
+import { lstat, readdir, rm, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   webhookPicks,
@@ -105,10 +105,15 @@ export async function sweepWebhookCallFiles(
   return left
 }
 
-/** Every call's file in this bot's folder. */
+/** Every call's file in this bot's folder. What the bot saved beside them stays. */
 export async function removeWebhookCallFiles(botFolder: string): Promise<void> {
   const dir = callsDir(botFolder)
-  await (dir && rm(dir, { recursive: true, force: true }))
+  const entries = dir && existsSync(dir) ? await readdir(dir, { withFileTypes: true }) : []
+  const calls = entries.filter((entry) => entry.isFile() && CALL_FILE.test(entry.name))
+  await Promise.all(calls.map(({ name }) => rm(join(botFolder, CALLS_DIR, name), { force: true })))
+  if (dir && entries.length > 0 && calls.length === entries.length) {
+    await rmdir(dir).catch(() => {})
+  }
 }
 
 function cut(text: string): string {
