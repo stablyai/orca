@@ -12,6 +12,15 @@ const ALIASED_MESSAGE_COLUMNS = MESSAGE_COLUMN_LIST.split(', ')
 
 export type UnreadBotGroupRoomMailRow = { id: string; thread_id: string | null }
 
+export type BotGroupRemoteHandOffIntent = {
+  mailId: string
+  groupId: string
+  messageId: string
+  requestId: string
+}
+
+export type PendingBotGroupRemoteHandOff = BotGroupRemoteHandOffIntent & { id: number }
+
 export function hasBotGroupTable(db: Database.Database): boolean {
   return !!db
     .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_groups'")
@@ -82,6 +91,47 @@ export class BotGroupMailStore {
         groupIds.push(id)
       }
     }
+  }
+
+  reserveBotGroupRemoteHandOff({
+    mailId,
+    groupId,
+    messageId,
+    requestId
+  }: BotGroupRemoteHandOffIntent): void {
+    this.db
+      .prepare(
+        `INSERT OR IGNORE INTO bot_group_remote_handoffs(mail_id, group_id, message_id, request_id)
+       VALUES (?, ?, ?, ?)`
+      )
+      .run(mailId, groupId, messageId, requestId)
+  }
+
+  hasBotGroupRemoteHandOff(mailId: string): boolean {
+    return (
+      this.db.prepare('SELECT 1 FROM bot_group_remote_handoffs WHERE mail_id = ?').get(mailId) !==
+      undefined
+    )
+  }
+
+  listBotGroupRemoteHandOffs(afterId: number): PendingBotGroupRemoteHandOff[] {
+    return this.db
+      .prepare(
+        `SELECT rowid AS id, mail_id, group_id, message_id, request_id
+       FROM bot_group_remote_handoffs WHERE rowid > ? ORDER BY rowid LIMIT 32`
+      )
+      .all(afterId)
+      .map((row) => ({
+        id: Number(row.id),
+        mailId: String(row.mail_id),
+        groupId: String(row.group_id),
+        messageId: String(row.message_id),
+        requestId: String(row.request_id)
+      }))
+  }
+
+  deleteBotGroupRemoteHandOff(mailId: string): void {
+    this.db.prepare('DELETE FROM bot_group_remote_handoffs WHERE mail_id = ?').run(mailId)
   }
 }
 
