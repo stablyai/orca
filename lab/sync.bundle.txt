@@ -4251,38 +4251,30 @@ async function resolveRunningCopyDaemonLaunch({
     if (!generationRoot || !await hasPayloadLauncherAsync(generationRoot)) {
       return null;
     }
-    const identityPath = join9(appImagePath, entryPathInAppDir);
-    const resolved = await launchFromCopy(generationRoot, entryPathInAppDir, identityPath, appVersion);
-    if ("fallback" in resolved) {
+    const nodePath = join9(generationRoot, "resources", ...APPIMAGE_NODE_RUNTIME_SEGMENTS);
+    const copiedEntryPath = join9(generationRoot, entryPathInAppDir);
+    const [packageJson] = await Promise.all([
+      readFile5(join9(copiedEntryPath, "..", "..", "package.json"), "utf8"),
+      access2(nodePath),
+      access2(copiedEntryPath)
+    ]);
+    if (parseStampedVersion(packageJson) !== appVersion) {
       return null;
     }
     await keepAppImageForProviderSpawn(generationRoot);
     console.log("[daemon] AppImage changed while Orca runs: starting the daemon from this build's copy");
-    return resolved;
+    const identityPath = join9(appImagePath, entryPathInAppDir);
+    return {
+      launch: { generationRoot, nodePath, entryPath: copiedEntryPath, identityPath },
+      generationRoot
+    };
   } catch {
     return null;
   }
 }
-async function launchFromCopy(generationRoot, entryPathInAppDir, identityPath, appVersion) {
-  const nodePath = join9(generationRoot, "resources", ...APPIMAGE_NODE_RUNTIME_SEGMENTS);
-  if (!await exists(nodePath)) {
-    return { fallback: "no-bundled-node", generationRoot };
-  }
-  const entryPath = join9(generationRoot, entryPathInAppDir);
-  if (!await exists(entryPath)) {
-    return { fallback: "no-daemon-entry", generationRoot };
-  }
-  if (await readStampedVersion(join9(entryPath, "..", "..", "package.json")) !== appVersion) {
-    return { fallback: "version-mismatch", generationRoot };
-  }
-  return { launch: { generationRoot, nodePath, entryPath, identityPath }, generationRoot };
-}
-async function exists(path) {
-  return access2(path).then(() => true, () => false);
-}
-async function readStampedVersion(packageJsonPath) {
+function parseStampedVersion(packageJson) {
   try {
-    const parsed = JSON.parse(await readFile5(packageJsonPath, "utf8"));
+    const parsed = JSON.parse(packageJson);
     return typeof parsed === "object" && parsed !== null && "version" in parsed && typeof parsed.version === "string" ? parsed.version : null;
   } catch {
     return null;
