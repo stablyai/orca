@@ -138,12 +138,22 @@ export function useMobileNativeChatOfflineQueue(args: {
   )
 
   const agentGone = inputLockReason === 'agent-exited' || args.agentExited === true
+  // What this exit already paused once: a Resume or Send the person chose since stands.
+  const pausedForExit = useRef<{ scope: string; ids: Set<string> } | null>(null)
   useEffect(() => {
-    // Queued before the exit was known: held as one queued after it is.
-    if (agentGone && scope) {
-      pauseMobileNativeChatOfflineSendsForGoneAgent(scope)
+    if (!agentGone || !scope) {
+      pausedForExit.current = null
+      return
     }
-  }, [agentGone, scope])
+    // Queued before the exit was known, or restored from saved drafts after it: held as one queued after it is.
+    const seen =
+      pausedForExit.current?.scope === scope ? pausedForExit.current.ids : new Set<string>()
+    const fresh = new Set(sends.filter((send) => !seen.has(send.id)).map((send) => send.id))
+    pausedForExit.current = { scope, ids: new Set([...seen, ...fresh]) }
+    if (fresh.size > 0) {
+      pauseMobileNativeChatOfflineSendsForGoneAgent(scope, fresh)
+    }
+  }, [agentGone, scope, sends])
 
   useEffect(() => {
     const head = sends[0]

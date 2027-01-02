@@ -24,6 +24,7 @@ import { loadMobileNativeChatDrafts } from '../drafts/mobile-native-chat-draft-p
 import { useMobileStructuredNativeChatSendBridge } from './use-mobile-structured-native-chat-send-bridge'
 import { useMobileStructuredSends } from './use-mobile-structured-sends'
 import { UNCONFIRMED_SEND_DEADLINE_MS } from './unconfirmed-send-deadlines'
+import { standingQueuedSendId } from './mobile-native-chat-queued-send-id'
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
   const { createInMemoryAsyncStorage } =
@@ -171,6 +172,29 @@ describe('useMobileNativeChatOfflineQueue', () => {
     expect(
       readMobileNativeChatOfflineSends(SCOPE).map(({ text, paused }) => ({ text, paused }))
     ).toEqual([{ text: 'before exit', paused: 'agent-gone' }])
+  })
+
+  it('pauses a saved message restored after the agent exit was known', async () => {
+    const send = vi.fn<Send>().mockResolvedValue(true)
+    await mount('agent-exited', send)
+    await act(async () => {
+      restoreMobileNativeChatOfflineSends(SCOPE, [
+        {
+          clientMessageId: standingQueuedSendId(undefined),
+          text: 'restored late',
+          images: [],
+          files: [],
+          skills: [],
+          skillOrigin: null
+        }
+      ])
+    })
+    await reconnect(send)
+
+    expect(send).not.toHaveBeenCalled()
+    expect(
+      readMobileNativeChatOfflineSends(SCOPE).map(({ text, paused }) => ({ text, paused }))
+    ).toEqual([{ text: 'restored late', paused: 'agent-gone' }])
   })
 
   it('pauses a queued message whose send fails and holds later sends behind it until Resume', async () => {
