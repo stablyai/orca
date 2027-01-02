@@ -84,7 +84,8 @@ export async function acquireAcpStructuredSession(input: {
   const titleTracker = new AcpSessionTitleTracker()
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
-    () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
+    () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true,
+    (body, response) => session?.reviewContext?.recordQuestionAnswer(body, response)
   )
   const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
   const {

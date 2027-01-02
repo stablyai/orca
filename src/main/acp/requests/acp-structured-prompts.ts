@@ -1,5 +1,9 @@
 // Claim requests through journal commit before replying so competing clients cannot answer twice.
 
+import type {
+  AgentJournalMessageItem,
+  AgentJournalQuestionItem
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
@@ -22,6 +26,7 @@ type OpenRequest = {
   signal: AbortSignal
   /** The prompt whose end abandons this request on the agent's side. */
   abandonedWithPrompt: string | undefined
+  onCommitted: ((response: AgentSessionPromptResponse) => void) | undefined
   claimed: boolean
   /** Deferred withdrawal applies if the claimed answer fails to save. */
   withdrawing: boolean
@@ -35,7 +40,11 @@ export class AcpStructuredPrompts {
   constructor(
     private readonly lane: () => AcpStructuredLane | null,
     /** Allows interactive requests and content from requests that settled immediately. */
-    private readonly admits: () => boolean
+    private readonly admits: () => boolean,
+    private readonly onQuestionAnswered?: (
+      body: AgentJournalQuestionItem,
+      response: AgentSessionPromptResponse
+    ) => void
   ) {}
 
   get size(): number {
@@ -47,7 +56,33 @@ export class AcpStructuredPrompts {
     return this._withdrawalGeneration
   }
 
-  handle(method: string, params: unknown, context: AcpRequestContext): Promise<unknown> {
+  /** Appends a non-interactive system notice into the active transcript when the session admits output. */
+  emitSystemNotice(key: string, text: string): boolean {
+    const lane = this.lane()
+    if (!lane || !this.admits()) {
+      return false
+    }
+    const body: AgentJournalMessageItem = {
+      kind: 'message',
+      role: 'system',
+      blocks: [{ type: 'text', text }]
+    }
+    lane.apply([
+      { type: 'item.open', item: key, body },
+      { type: 'item.close', item: key, body }
+    ])
+    return true
+  }
+
+  handle(
+    method: string,
+    params: unknown,
+    context: AcpRequestContext,
+    options?: {
+      decoratePresentation?: (presentation: AcpRequestPresentation) => AcpRequestPresentation
+      onCommitted?: (response: AgentSessionPromptResponse) => void
+    }
+  ): Promise<unknown> {
     const lane = this.lane()
     // No session can show a sign-in page yet; cancelling lets the agent report that sign-in is needed.
     if (
@@ -68,25 +103,28 @@ export class AcpStructuredPrompts {
       }
       return Promise.resolve(translated.settled.reply)
     }
-    if (translated.presentation && (!this.admits() || context.signal.aborted)) {
+    const presentation =
+      translated.presentation && options?.decoratePresentation
+        ? options.decoratePresentation(translated.presentation)
+        : translated.presentation
+    if (presentation && (!this.admits() || context.signal.aborted)) {
       // Reply cancelled without opening a card when nobody can answer.
-      return Promise.resolve(translated.presentation.reply(null))
+      return Promise.resolve(presentation.reply(null))
     }
     const openedIndex = translated.events.findIndex((event) => event.type === 'request.open')
     const opened = openedIndex === -1 ? undefined : translated.events[openedIndex]
-    if (!translated.presentation || opened?.type !== 'request.open') {
+    if (!presentation || opened?.type !== 'request.open') {
       lane.apply(translated.events)
       throw new AcpRpcError(-32601, `Unsupported ACP client method: ${method}`)
     }
     const key = opened.request
-    const presentation = translated.presentation
     let dropped = false
     let onDropped = (): void => {
       dropped = true
     }
     const events = translated.events.map((event, index) =>
       index === openedIndex && event.type === 'request.open'
-        ? { ...event, onDropped: () => onDropped() }
+        ? { ...event, body: presentation.body, onDropped: () => onDropped() }
         : event
     )
     lane.apply(events)
@@ -100,6 +138,7 @@ export class AcpStructuredPrompts {
         permission: method === 'session/request_permission',
         signal: context.signal,
         abandonedWithPrompt: lane.translator.abandoningPrompt(method, params),
+        onCommitted: options?.onCommitted,
         claimed: false,
         withdrawing: false,
         settle: (reply) => {
@@ -155,6 +194,13 @@ export class AcpStructuredPrompts {
       }
       throw error
     }
+    const expiredPermission = entry.permission && entry.signal.aborted
+    if (!expiredPermission && !entry.withdrawing) {
+      entry.onCommitted?.(input.response)
+      if (entry.presentation.body.kind === 'question') {
+        this.onQuestionAnswered?.(entry.presentation.body, input.response)
+      }
+    }
     entry.settle(reply)
     // Release the timeline's hold; withdrawal keeps the committed answer.
     const lane = this.lane()
@@ -163,7 +209,7 @@ export class AcpStructuredPrompts {
       // A URL request's completion that arrived before the answer was saved applies now.
       ...lane.translator.elicitations.answered(entry.key)
     ])
-    if (entry.permission && entry.signal.aborted) {
+    if (expiredPermission) {
       // Protocol cancellation already replied while the permission answer was being saved.
       throw new Error(`the agent stopped waiting for the answer to ${input.itemId}`)
     }

@@ -16,6 +16,12 @@ export type AcpPermissionHandler = (
 ) => RequestPermissionResponse | Promise<RequestPermissionResponse>
 
 const cancelled: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } }
+const degradedPermissionRequests = new WeakSet<RequestPermissionRequest>()
+
+/** True when compatibility parsing repaired or dropped malformed fields on this request. */
+export function isDegradedAcpPermissionRequest(request: RequestPermissionRequest): boolean {
+  return degradedPermissionRequests.has(request)
+}
 const routingSchema = lazyZodSchema(() =>
   z.looseObject({
     sessionId: z.string(),
@@ -92,6 +98,7 @@ export function readAcpPermissionRequest(
   if (dropped.length > 0) {
     diagnose(`Delivered ACP permission request without unreadable fields: ${dropped.join(', ')}`)
   }
+  degradedPermissionRequests.add(request.data)
   return request.data
 }
 

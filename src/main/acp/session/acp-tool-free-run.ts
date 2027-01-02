@@ -9,6 +9,7 @@ import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import type { AcpSessionRuntimeOptions } from '../protocol/acp-session-runtime-options'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
+import type { AcpExternalPermissionReviewer } from '../requests/acp-external-permission-reviewer-protocol'
 import { acpStructuredPermissionHandler } from '../requests/acp-structured-permission-handler'
 import type { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
 import { denyAcpTextTaskPermission } from '../text-task/acp-text-task-policy'
@@ -90,7 +91,8 @@ export function acpToolFreeRun<
 export function acpRunRequests(
   launch: ToolFreeLaunch,
   session: () => AcpStructuredChild | null,
-  prompts: AcpStructuredPrompts
+  prompts: AcpStructuredPrompts,
+  externalReviewer?: AcpExternalPermissionReviewer
 ): RunRequests {
   return launch.toolFree
     ? {
@@ -100,7 +102,12 @@ export function acpRunRequests(
         }
       }
     : {
-        onPermission: acpStructuredPermissionHandler(session, launch.spec, prompts),
+        onPermission: acpStructuredPermissionHandler(
+          session,
+          launch.spec,
+          prompts,
+          externalReviewer
+        ),
         onRequest: (method, params, context) => prompts.handle(method, params, context)
       }
 }

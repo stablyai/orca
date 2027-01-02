@@ -17,6 +17,7 @@ import {
   ProviderAccountOrderSchema,
   ProviderAccountOrderUpdateSchema
 } from './provider-account-order-schema'
+import * as permissionReviewer from './external-permission-reviewer-settings'
 import { PausedAccountsSchema } from './paused-accounts'
 import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-setting-write-compatibility'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
@@ -235,6 +236,11 @@ const HOST_OWNED_SETTINGS = {
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: hostSwitch(false),
   serverAutomaticUpdates: hostSwitch(true),
+  // Lets a chosen tool-free Orca agent review permission prompts on this host; paired-desktop writable only.
+  externalPermissionReviewer: hostSetting(
+    () => permissionReviewer.ExternalPermissionReviewerSettingsSchema,
+    permissionReviewer.DEFAULT_EXTERNAL_PERMISSION_REVIEWER_SETTINGS
+  ),
   // The host that owns the clone does the repacking.
   experimentalShallowCloneRepack: hostSwitch(false),
   giteaApiBaseUrl: hostSetting(() => z.string().nullable(), null),
@@ -296,7 +302,9 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'orchestrationCoordinatorApprovalsEnabled',
   // Selects host executables and env vars, so only a person at a paired desktop app may change them.
   'customAcpAgents',
-  'customCliAgents'
+  'customCliAgents',
+  // Lets another agent approve permission prompts on this host, so only a paired desktop app may change it.
+  'externalPermissionReviewer'
 ]
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,
