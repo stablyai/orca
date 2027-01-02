@@ -14,7 +14,8 @@ import {
   prepareWorktreePushTargetWithExec,
   remoteAlreadyMatchesUrl,
   restoreUpstreamAfterMaterialize,
-  trackReusedForkBranch
+  trackReusedForkBranch,
+  type ForkRemoteConfigQueue
 } from './worktree-push-target-setup'
 import {
   buildNarrowForkFetchRefspec,
@@ -29,27 +30,34 @@ import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-wor
 
 // Bound network fetches so Windows credential-manager GUI hangs cannot wedge a push target (STA-1292).
 const DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS = 60_000
-const forkRemoteSetupQueues = new Map<string, Promise<void>>()
+// Coalesce spawn/sync materialization so competing remote adds cannot strand duplicates.
+const worktreePushTargetMaterializeInflight = new Map<string, Promise<GitPushTarget>>()
 
-/** One fork-remote setup at a time per repository: linked worktrees share one config file, and a failed setup removes its remote. */
-async function queueForkRemoteSetup<T>(
+// Linked worktrees share one config file, so its writes take turns. Fetches stay outside: a hung one must not hold up siblings.
+const forkRemoteConfigQueues = new Map<string, Promise<void>>()
+
+async function resolveForkRemoteConfigKey(
   repoPath: string,
-  gitOptions: { wslDistro?: string },
-  setup: () => Promise<T>
-): Promise<T> {
-  const git = await findEnclosingGitDir(repoPath, gitOptions)
-  return runKeyedSerializedOperation(forkRemoteSetupQueues, git?.commonDir ?? repoPath, setup)
+  gitOptions: { wslDistro?: string }
+): Promise<string> {
+  return (await findEnclosingGitDir(repoPath, gitOptions))?.commonDir ?? repoPath
 }
 
-export function prepareWorktreePushTarget(
-  ...args: Parameters<typeof prepareQueuedWorktreePushTarget>
-): Promise<GitPushTarget> {
-  return queueForkRemoteSetup(args[0], args[4] ?? {}, () =>
-    prepareQueuedWorktreePushTarget(...args)
-  )
+function forkRemoteConfigQueue(configKey: string): ForkRemoteConfigQueue {
+  return (write) => runKeyedSerializedOperation(forkRemoteConfigQueues, configKey, write)
 }
 
-async function prepareQueuedWorktreePushTarget(
+// Bound only network fetch; local remote/config probes retain normal untimed behavior.
+function forkRemoteGitExec(gitOptions: { wslDistro?: string }): GitRemoteExec {
+  return (args, cwd) =>
+    gitExecFileAsync(args, {
+      cwd,
+      ...gitOptions,
+      ...(args[0] === 'fetch' ? { timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS } : {})
+    })
+}
+
+export async function prepareWorktreePushTarget(
   repoPath: string,
   target: GitPushTarget,
   store?: WorktreePushTargetStore | null,
@@ -59,14 +67,9 @@ async function prepareQueuedWorktreePushTarget(
   hostId?: ExecutionHostId
 ): Promise<GitPushTarget> {
   await validateGitPushTarget(repoPath, target, gitOptions)
+  const queueConfig = forkRemoteConfigQueue(await resolveForkRemoteConfigKey(repoPath, gitOptions))
   const prepared = await prepareWorktreePushTargetWithExec(
-    // Bound only network fetch; local remote/config probes retain normal untimed behavior.
-    (args, cwd) =>
-      gitExecFileAsync(args, {
-        cwd,
-        ...gitOptions,
-        ...(args[0] === 'fetch' ? { timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS } : {})
-      }),
+    forkRemoteGitExec(gitOptions),
     repoPath,
     target,
     (existingRemote) =>
@@ -78,13 +81,12 @@ async function prepareQueuedWorktreePushTarget(
             hostId
           )
         : false,
-    (host) => isGitHubHostAuthenticated(host, repoPath, null, gitOptions)
+    (host) => isGitHubHostAuthenticated(host, repoPath, null, gitOptions),
+    queueConfig
   )
   // Narrow legacy fork remotes opportunistically without adding migration latency to creation.
   if (store && repoId) {
-    void queueForkRemoteSetup(repoPath, gitOptions, () =>
-      migrateForkRemoteRefspecs(repoPath, repoId, store, gitOptions)
-    )
+    void queueConfig(() => migrateForkRemoteRefspecs(repoPath, repoId, store, gitOptions))
   }
   return prepared
 }
@@ -100,35 +102,64 @@ export async function materializeWorktreePushTargetRemote(
   if (!target.remoteUrl || target.remoteCreated) {
     return target
   }
-  const execGit: GitRemoteExec = (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions })
-  const { remoteName, remoteUrl } = target
-  return queueForkRemoteSetup(repoPath, gitOptions, async () => {
-    if (await remoteAlreadyMatchesUrl(execGit, repoPath, remoteName, remoteUrl)) {
-      return adoptExistingForkRemoteForBranch(
-        execGit,
-        repoPath,
-        target,
-        gitOptions,
-        store,
-        repoId,
-        worktree
-      )
+  const execGit = forkRemoteGitExec(gitOptions)
+  const { remoteName, branchName, remoteUrl } = target
+  const configKey = await resolveForkRemoteConfigKey(repoPath, gitOptions)
+  const queueConfig = forkRemoteConfigQueue(configKey)
+  const reused = await queueConfig(async () => {
+    if (!(await remoteAlreadyMatchesUrl(execGit, repoPath, remoteName, remoteUrl))) {
+      return false
     }
-    const prepared = await restoreUpstreamAfterMaterialize(
+    await trackReusedForkBranch(execGit, repoPath, remoteName, branchName)
+    return true
+  })
+  if (reused) {
+    return adoptExistingForkRemoteForBranch(
       execGit,
       repoPath,
-      await prepareQueuedWorktreePushTarget(
-        repoPath,
-        target,
-        store,
-        repoId,
-        gitOptions,
-        worktree?.hostId
-      )
+      target,
+      store,
+      repoId,
+      worktree,
+      queueConfig
     )
-    persistMaterializedPushTargetIfChanged(store, worktree, prepared, remoteName)
-    return prepared
-  })
+  }
+  const key = `${configKey}::${remoteName}::${branchName}`
+  const existing = worktreePushTargetMaterializeInflight.get(key)
+  if (existing) {
+    // Join the mint of the same fork branch, then adopt it; a failed mint rolls back, so propagate its error.
+    await existing
+    return materializeWorktreePushTargetRemote(
+      repoPath,
+      target,
+      store,
+      repoId,
+      gitOptions,
+      worktree
+    )
+  }
+  const promise = prepareWorktreePushTarget(
+    repoPath,
+    target,
+    store,
+    repoId,
+    gitOptions,
+    worktree?.hostId
+  )
+    .then((prepared) =>
+      queueConfig(() => restoreUpstreamAfterMaterialize(execGit, repoPath, prepared))
+    )
+    .then((prepared) => {
+      persistMaterializedPushTargetIfChanged(store, worktree, prepared, remoteName)
+      return prepared
+    })
+    .finally(() => {
+      if (worktreePushTargetMaterializeInflight.get(key) === promise) {
+        worktreePushTargetMaterializeInflight.delete(key)
+      }
+    })
+  worktreePushTargetMaterializeInflight.set(key, promise)
+  return promise
 }
 
 // Remote reuse still needs this branch's refspec, tracking ref and upstream, including after the initial materialization.
@@ -136,17 +167,15 @@ async function adoptExistingForkRemoteForBranch(
   execGit: GitRemoteExec,
   repoPath: string,
   target: GitPushTarget,
-  gitOptions: { wslDistro?: string },
   store: WorktreePushTargetStore | null | undefined,
   repoId: string | undefined,
-  worktree: HostWorktreeTarget | undefined
+  worktree: HostWorktreeTarget | undefined,
+  queueConfig: ForkRemoteConfigQueue
 ): Promise<GitPushTarget> {
-  await trackReusedForkBranch(execGit, repoPath, target.remoteName, target.branchName)
   // Config widening imports no refs; fetch missing tracking refs before upstream assignment while repeat calls stay local.
   if (
     !(await forkRemoteTrackingRefExists(execGit, repoPath, target.remoteName, target.branchName))
   ) {
-    // Bound this network fetch like the full-mint path.
     await fetchDespiteSubmoduleFailure(
       [
         'fetch',
@@ -154,15 +183,12 @@ async function adoptExistingForkRemoteForBranch(
         target.remoteName,
         buildNarrowForkFetchRefspec(target.remoteName, target.branchName)
       ],
-      (args) =>
-        gitExecFileAsync(args, {
-          cwd: repoPath,
-          ...gitOptions,
-          timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS
-        })
+      (args) => execGit(args, repoPath)
     )
   }
-  const restored = await restoreUpstreamAfterMaterialize(execGit, repoPath, target)
+  const restored = await queueConfig(() =>
+    restoreUpstreamAfterMaterialize(execGit, repoPath, target)
+  )
   // Persist inherited Orca ownership for orphan cleanup; derive repo ID because IPC and runtime callers supply different context.
   const ownerRepoId = repoId ?? (worktree ? getRepoIdFromWorktreeId(worktree.id) : undefined)
   const owned =
