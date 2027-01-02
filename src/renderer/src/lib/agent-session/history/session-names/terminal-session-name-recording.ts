@@ -40,28 +40,29 @@ export function recordTerminalTabRename(
   // Quick renames in a row: a stale echo may show the name before any of them.
   const earlierReplaced =
     earlier && at - earlier.at < LOCAL_TAB_NAME_WRITE_GRACE_MS ? earlier.replacedNames : []
+  const conversation = collectAgentPaneConversations(state, isAiVaultAgent, {
+    tab: { worktreeId, tabId }
+  })[0]
+  const resolved = bindingOf(state, conversation)
+  const binding = resolved === 'host-unknown' ? null : resolved
   localNameWriteByTabId.set(tabId, {
     at,
     name,
-    replacedNames: [...new Set([...earlierReplaced, previousName])].slice(-8)
+    replacedNames: [...new Set([...earlierReplaced, previousName])].slice(-8),
+    setFor: binding?.key
   })
   deferredByTabId.delete(tabId)
   pendingHostRenameByTabId.delete(tabId)
   if (!name && !hasTerminalSessionNames()) {
     return
   }
-  const conversation = collectAgentPaneConversations(state, isAiVaultAgent, {
-    tab: { worktreeId, tabId }
-  })[0]
   // Renames before the session is known count from the first name the tab showed (a resume's own
   // naming of an unnamed tab leaves none, so the seeded name counts). The next pass that sees the
   // session consumes it; only a saved name can ever match it.
   const shownFirst = renamedFromByTabId.get(tabId) || previousName
-  if (!conversation?.providerSession.id && hasTerminalSessionNames()) {
+  if (!conversation?.providerSession.id) {
     renamedFromByTabId.set(tabId, shownFirst)
   }
-  const resolved = bindingOf(state, conversation)
-  const binding = resolved === 'host-unknown' ? null : resolved
   // Only a person's rename may later name a session whose host was not known yet; a name a tab was
   // created with, or a session bound after the rename, keeps the normal rules.
   if (resolved === 'host-unknown' && name && options.interactive !== false && conversation) {
