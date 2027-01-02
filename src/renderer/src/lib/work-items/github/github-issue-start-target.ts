@@ -9,7 +9,6 @@ import { getNewWorkspaceDialogEligibleRepos } from '#shared/new-workspace/new-wo
 import { isRepoHiddenFromProjects, pickerRepos } from '#shared/project/catalog/hidden-projects'
 import type { ProjectHostSetup } from '#shared/project/project-types'
 import { runtimeHostContactForEntry } from '#shared/remote-runtime/host-status/runtime-host-contact'
-import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
@@ -82,15 +81,8 @@ function isDirectStartRepoHostLaunchable(
     return false
   }
   const target = resolveRepoExecutionHostTarget(repo)
-  if (target.nestedSshTargetId) {
-    return false
-  }
-  // Direct SSH worktree creation serves connected folder projects, but refuses Git repos (SshHostNotServedError).
-  if (
-    target.host?.kind === 'ssh' &&
-    (!isFolderRepo(repo) ||
-      hostFactsState.sshConnectionStates.get(target.host.targetId)?.status !== 'connected')
-  ) {
+  // Direct-launch agent preflight (workspace-agent-detection.ts) rejects local-IPC SSH targets for both Git and folder projects with SshHostNotServedError.
+  if (target.host?.kind === 'ssh' || target.nestedSshTargetId) {
     return false
   }
   if (target.host?.kind === 'runtime') {

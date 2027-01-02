@@ -435,6 +435,12 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
       connectionId: 'devbox',
       executionHostId: SSH_HOST
     })
+    const localFolderHomeRepo = makeRepo({
+      id: 'repo-local-folder-home',
+      path: '/Users/dev/local-folder-home',
+      kind: 'folder',
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
     const sshFolderHomeRepo = makeRepo({
       id: 'repo-ssh-folder-home',
       path: '/srv/folder-home',
@@ -591,7 +597,7 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
       })
     ).toBe(apiRepo.id)
 
-    // Connected direct SSH folder projects are routed through createFolderWorkspace and stay eligible.
+    // Direct SSH folder projects also hit SshHostNotServedError during direct-launch agent preflight.
     expect(
       resolveGitHubWorkItemDirectStartRepoId({
         item: issue,
@@ -604,7 +610,22 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
         },
         runtimeStatusByEnvironmentId: emptyStatuses
       })
-    ).toBe(sshFolderHomeRepo.id)
+    ).toBe(apiRepo.id)
+
+    // Local folder projects remain eligible for direct starts.
+    expect(
+      resolveGitHubWorkItemDirectStartRepoId({
+        item: issue,
+        repos: [localFolderHomeRepo, apiRepo],
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: localFolderHomeRepo.id },
+        hostFactsState: {
+          sshConnectionStates: new Map(),
+          sshStateByEnvironment: new Map()
+        },
+        runtimeStatusByEnvironmentId: emptyStatuses
+      })
+    ).toBe(localFolderHomeRepo.id)
 
     // Disconnected direct SSH folder projects fall back even when remotePlatform is cached.
     expect(

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as glabExecution from '../git/command-runner/hosted-cli/glab-exec-file'
 import * as githubIssues from '../github/issues/issues'
+import * as sshGConfig from '../ssh/config/ssh-g-config-resolution'
 import { withLinkedIssueDraftContext } from '#shared/source-control/ai/recipes/source-control-ai-action-variables'
 import type { CommitMessageDraftContext } from '#shared/source-control/ai/generation/commit-message-generation'
 import {
@@ -95,6 +96,7 @@ it('names the linked GitLab issue so that a merge request cannot close another o
 })
 
 it('omits {linkedIssue} in commit and PR templates for cross-repo or port-mismatched GitHub issues', async () => {
+  vi.spyOn(githubIssues, 'getIssue').mockResolvedValue(null)
   const dirs: string[] = []
   const makeCheckout = (originUrl: string): string => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-sc-ai-linked-issue-'))
@@ -358,6 +360,18 @@ it('omits {linkedIssue} in commit and PR templates for cross-repo or port-mismat
 })
 
 it('omits {linkedIssue} in commit and PR generation when issue repo A is only an additional remote of project B', async () => {
+  vi.spyOn(githubIssues, 'getIssue').mockImplementation(
+    async (_repoPath, issueNumber, _connectionId, _localGitOptions, repositoryOverride) =>
+      repositoryOverride
+        ? {
+            number: issueNumber,
+            title: `Issue in ${repositoryOverride.owner}/${repositoryOverride.repo}`,
+            state: 'open',
+            labels: [],
+            url: `https://github.com/${repositoryOverride.owner}/${repositoryOverride.repo}/issues/${issueNumber}`
+          }
+        : null
+  )
   const dir = mkdtempSync(join(tmpdir(), 'orca-sc-ai-extra-remote-'))
   try {
     execFileSync('git', ['-C', dir, 'init', '-q'])
@@ -425,18 +439,6 @@ it('omits {linkedIssue} in commit and PR generation when issue repo A is only an
     })
     expect(commitPrompt.split('\n')[0]).toBe('Fixes #')
 
-    vi.spyOn(githubIssues, 'getIssue').mockImplementation(
-      async (_repoPath, issueNumber, _connectionId, _localGitOptions, repositoryOverride) =>
-        repositoryOverride
-          ? {
-              number: issueNumber,
-              title: `Issue in ${repositoryOverride.owner}/${repositoryOverride.repo}`,
-              state: 'open',
-              labels: [],
-              url: `https://github.com/${repositoryOverride.owner}/${repositoryOverride.repo}/issues/${issueNumber}`
-            }
-          : null
-    )
     const prDetails = await loadPullRequestLinkedIssue({
       meta: crossRepoMeta,
       provider: 'github',
@@ -511,5 +513,156 @@ it('omits {linkedIssue} in commit and PR generation when issue repo A is only an
     ).toBe(77)
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('resolves dotted SSH aliases on origin before matching {linkedIssue} while keeping extra remotes excluded', async () => {
+  vi.spyOn(githubIssues, 'getIssue').mockResolvedValue(null)
+  vi.spyOn(sshGConfig, 'resolveWithSshG').mockImplementation(async (host) =>
+    host === 'github.work' ? sshGConfig.parseSshGOutput('hostname github.com\nport 22\n') : null
+  )
+  const dirs: string[] = []
+  const makeCheckout = (originUrl: string): string => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-sc-ai-ssh-alias-'))
+    dirs.push(dir)
+    execFileSync('git', ['-C', dir, 'init', '-q'])
+    execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', originUrl])
+    return dir
+  }
+  try {
+    const aliasDir = makeCheckout('git@github.work:acme/app.git')
+    expect(
+      await resolveSourceControlAiSameRepoLinkedIssue({
+        meta: {
+          linkedIssue: 42,
+          linkedWorkItem: {
+            provider: 'github',
+            type: 'issue',
+            number: 42,
+            title: 'Issue in aliased repo',
+            url: 'https://github.com/acme/app/issues/42',
+            repoId: 'repo-app'
+          }
+        },
+        repoPath: aliasDir,
+        repoId: 'repo-app'
+      })
+    ).toBe(42)
+
+    // Extra remote using the same SSH alias still stays excluded when origin points to another repo.
+    const repoBDir = makeCheckout('git@github.work:acme/repo-b.git')
+    execFileSync('git', ['-C', repoBDir, 'remote', 'add', 'other', 'git@github.work:acme/app.git'])
+    expect(
+      await resolveSourceControlAiSameRepoLinkedIssue({
+        meta: {
+          linkedIssue: 42,
+          linkedWorkItem: {
+            provider: 'github',
+            type: 'issue',
+            number: 42,
+            title: 'Issue in extra remote repo',
+            url: 'https://github.com/acme/app/issues/42',
+            repoId: 'repo-app'
+          }
+        },
+        repoPath: repoBDir,
+        repoId: 'repo-b'
+      })
+    ).toBeNull()
+  } finally {
+    for (const dir of dirs) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+it('preserves {linkedIssue} across GitHub repository renames while rejecting unrelated repositories', async () => {
+  vi.spyOn(githubIssues, 'getIssue').mockImplementation(
+    async (_repoPath, issueNumber, _connectionId, _localGitOptions, repositoryOverride) => {
+      if (!repositoryOverride) {
+        return null
+      }
+      const canonicalRepo =
+        repositoryOverride.owner === 'acme' && repositoryOverride.repo === 'old-name'
+          ? 'current-name'
+          : repositoryOverride.repo
+      return {
+        number: issueNumber,
+        title: `Issue ${issueNumber}`,
+        state: 'open',
+        labels: [],
+        url: `https://github.com/${repositoryOverride.owner}/${canonicalRepo}/issues/${issueNumber}`
+      }
+    }
+  )
+  const dirs: string[] = []
+  const makeCheckout = (originUrl: string): string => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-sc-ai-renamed-repo-'))
+    dirs.push(dir)
+    execFileSync('git', ['-C', dir, 'init', '-q'])
+    execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', originUrl])
+    return dir
+  }
+  try {
+    const currentOriginDir = makeCheckout('https://github.com/acme/current-name.git')
+    const renamedIssue = await resolveSourceControlAiSameRepoLinkedIssue({
+      meta: {
+        linkedIssue: 42,
+        linkedWorkItem: {
+          provider: 'github',
+          type: 'issue',
+          number: 42,
+          title: 'Issue saved before rename',
+          url: 'https://github.com/acme/old-name/issues/42',
+          repoId: 'repo-renamed'
+        }
+      },
+      repoPath: currentOriginDir,
+      repoId: 'repo-renamed'
+    })
+    expect(renamedIssue).toBe(42)
+
+    // Reverse direction: local origin still uses the old name while the saved issue URL uses the new name.
+    const oldOriginDir = makeCheckout('https://github.com/acme/old-name.git')
+    expect(
+      await resolveSourceControlAiSameRepoLinkedIssue({
+        meta: {
+          linkedIssue: 42,
+          linkedWorkItem: {
+            provider: 'github',
+            type: 'issue',
+            number: 42,
+            title: 'Issue saved after rename',
+            url: 'https://github.com/acme/current-name/issues/42',
+            repoId: 'repo-renamed'
+          }
+        },
+        repoPath: oldOriginDir,
+        repoId: 'repo-renamed'
+      })
+    ).toBe(42)
+
+    // Unrelated cross-repository issue stays rejected even when both repositories exist.
+    expect(
+      await resolveSourceControlAiSameRepoLinkedIssue({
+        meta: {
+          linkedIssue: 42,
+          linkedWorkItem: {
+            provider: 'github',
+            type: 'issue',
+            number: 42,
+            title: 'Issue in unrelated repo',
+            url: 'https://github.com/acme/other-repo/issues/42',
+            repoId: 'repo-other'
+          }
+        },
+        repoPath: currentOriginDir,
+        repoId: 'repo-renamed'
+      })
+    ).toBeNull()
+  } finally {
+    for (const dir of dirs) {
+      rmSync(dir, { recursive: true, force: true })
+    }
   }
 })
