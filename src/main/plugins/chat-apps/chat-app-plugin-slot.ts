@@ -16,6 +16,7 @@ export type RunningChatApp = {
 let service: PluginService | null = null
 let stopWatching: (() => void) | null = null
 const listeners = new Set<() => void>()
+const workerVersions = new WeakMap<PluginWorkerChatHandle, string>()
 
 /** The plugin service comes and goes with the plugin system; the accounts outlive it. */
 export function bindChatAppPlugins(next: PluginService | null): void {
@@ -56,11 +57,18 @@ export function runningChatApp(pluginKey: string, app: string): RunningChatApp |
   if (!chat || !plugin || !entry) {
     return null
   }
+  // Discovery can publish the next revision before the old worker stops.
+  const version = plugin.devRevision ?? plugin.consentFingerprint
+  const running = workerVersions.get(chat)
+  if (running !== undefined && running !== version) {
+    return null
+  }
+  workerVersions.set(chat, version)
   const plain = new Set(entry.fields?.filter(({ secret }) => !secret).map(({ key }) => key))
   return {
     chat,
     name: entry.name,
-    version: plugin.devRevision ?? plugin.consentFingerprint,
+    version,
     secretKeys: (keys) => keys.filter((key) => !plain.has(key))
   }
 }

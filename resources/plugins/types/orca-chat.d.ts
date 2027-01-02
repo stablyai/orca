@@ -64,7 +64,7 @@ declare module 'orca/chat' {
     received(message: Incoming | Promise<Incoming>): Promise<void>
     // Orca connects again by itself after `disconnected`: it closes this connection and calls
     // `connect`, so write no loop for it, and report no hiccup of a few seconds. `signed-out` waits for
-    // a new login, `blocked` for the owner, such as when another program uses the bot. A connection is
+    // a new login. After `blocked`, Orca waits for the owner or a plugin update. A connection is
     // `ok` once `connect` has returned; say it only to take back what you said.
     status(report: {
       state: 'ok' | 'disconnected' | 'signed-out' | 'blocked'

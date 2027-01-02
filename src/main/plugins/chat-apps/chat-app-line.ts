@@ -182,7 +182,7 @@ export class ChatAppLine {
     const { state } = this.shown
     if (state === 'waiting' && this.isRepaired()) {
       this.interrupt()
-    } else if (state === 'plugin-stopped') {
+    } else if (state === 'plugin-stopped' || state === 'blocked') {
       this.interrupt()
     }
   }
@@ -206,7 +206,7 @@ export class ChatAppLine {
         this.refuse()
         await this.erase(record)
       } else if (this.halted && !attempt) {
-        await this.wait(this.halted)
+        await this.waitForRetry(this.halted, plugin)
       } else if (!plugin && attempt) {
         this.refuse({ state: 'plugin-stopped' })
       } else if (!plugin) {
@@ -446,10 +446,28 @@ export class ChatAppLine {
   }
 
   private async halt(end: ChatAppHalt): Promise<void> {
-    this.halted = end
+    this.halted = end.state === 'blocked' ? { ...end, pluginVersion: this.version } : end
     this.show(end)
     this.log(`${end.state}, waiting for the owner`)
-    await this.save({ halted: end })
+    await this.save({ halted: this.halted })
+  }
+
+  private async waitForRetry(halt: ChatAppHalt, plugin: RunningChatApp | null): Promise<void> {
+    const { state, text, pluginVersion } = halt
+    if (state !== 'blocked' || !plugin || plugin.version === pluginVersion) {
+      await this.wait({ state, text })
+      return
+    }
+    if (!pluginVersion) {
+      // Older files have no fingerprint. The first running plugin establishes the baseline.
+      this.halted = { ...halt, pluginVersion: plugin.version }
+      await this.save({ halted: this.halted })
+      return
+    }
+    this.halted = null
+    this.hangs = 0
+    this.failures = 0
+    await this.save({ halted: undefined })
   }
 
   /** The login goes last: while it is there, the next start finishes this. */

@@ -27,6 +27,7 @@ describe('ChatAppConnectionKeeper', () => {
     world.plugin.last.input.listener.status({ state: 'disconnected' })
     await world.passed(60 * 60_000)
     wakeUp()
+    world.plugin.update()
     await world.passed(60 * 60_000)
     expect(world.plugin.tries).toHaveLength(2)
 
@@ -94,6 +95,52 @@ describe('ChatAppConnectionKeeper', () => {
     await world.passed(0)
     expect(world.plugin.tries).toHaveLength(2)
     expect(keeper.list()[0]).toMatchObject({ state: 'connected' })
+  })
+
+  it('waits for a replacement worker before retrying a block reported by the previous worker', async () => {
+    const { keeper, account, store } = await world.connected()
+    const closing = Promise.withResolvers<void>()
+    world.plugin.onClose = () => closing.promise
+    world.plugin.last.input.listener.status({ state: 'blocked' })
+    await world.passed(0)
+    await store.change((rows) => rows)
+    expect(keeper.list()).toMatchObject([{ state: 'blocked' }])
+    world.plugin.announceUpdate()
+    closing.resolve()
+    await world.passed(0)
+    await store.change((rows) => rows)
+    expect(keeper.list()).toMatchObject([{ state: 'blocked' }])
+
+    world.plugin.startAgain()
+    await vi.waitFor(() => expect(keeper.list()).toMatchObject([{ state: 'connected' }]))
+    expect(world.plugin.last.input).toMatchObject({ account, login: { token: 'first' } })
+    expect(world.plugin.mostOpen).toBe(1)
+  })
+
+  it('keeps a saved block across same-version restarts and records a new block after an upgrade', async () => {
+    await world.connected()
+    world.plugin.last.input.listener.status({ state: 'blocked', text: 'First block' })
+    await world.passed(0)
+    const { keeper } = await world.startOrca()
+    world.plugin.startAgain()
+    await world.passed(0)
+    expect(keeper.list()).toMatchObject([{ state: 'blocked', text: 'First block' }])
+    expect(world.plugin.tries).toHaveLength(1)
+
+    world.plugin.onConnect = ({ listener }) =>
+      listener.status({ state: 'blocked', text: 'New block' })
+    world.plugin.update()
+    await vi.waitFor(() =>
+      expect(keeper.list()).toMatchObject([{ state: 'blocked', text: 'New block' }])
+    )
+    world.plugin.onConnect = () => {
+      throw new Error('The new block must survive a restart')
+    }
+    const restarted = await world.startOrca()
+    world.plugin.startAgain()
+    await world.passed(60_000)
+    expect(restarted.keeper.list()).toMatchObject([{ state: 'blocked', text: 'New block' }])
+    expect(world.plugin.tries).toHaveLength(2)
   })
 
   // Each time such a login is tried, the plugin's other accounts lose their connection too.
