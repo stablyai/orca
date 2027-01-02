@@ -47,6 +47,8 @@ jobs:
         HOW: '${{ matrix.job.how }}',
         LONG: '${{ matrix.job.long }}',
         CASES: '${{ matrix.job.cases }}',
+        MODES: '${{ matrix.job.modes }}',
+        LAB_CAPTURE: '${{ matrix.job.capture }}',
         MINUTES: '${{ matrix.job.minutes }}',
         TMO: '19000'
       }
@@ -64,6 +66,10 @@ jobs:
           echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           # Otherwise an older app replaces its own file with the latest release.
           [ '${{ matrix.job.what }}' = update ] || echo '127.0.0.1 github.com api.github.com objects.githubusercontent.com release-assets.githubusercontent.com' | sudo tee -a /etc/hosts
+          # Reports stay here: their address is this machine, where catch.mjs writes them down.
+          if [ "$LAB_CAPTURE" = 1 ]; then mkdir -p ~/out/reports; echo '127.0.0.1 us.i.posthog.com eu.i.posthog.com app.posthog.com' | sudo tee -a /etc/hosts
+            openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=us.i.posthog.com -keyout ~/out/reports/key.pem -out ~/out/reports/cert.pem 2> /dev/null
+            (sudo "$(which node)" lab/app/catch.mjs ~/out/reports > ~/out/reports/log 2>&1 &); sleep 2; curl -sk https://us.i.posthog.com/ -d '{"batch":[{"event":"probe"}]}'; fi
           mkdir -p /tmp/cores; sudo sysctl -w kernel.core_pattern=/tmp/cores/%e.%p.%s.%t kernel.print-fatal-signals=1
           sudo loginctl enable-linger runner; sleep 3
           (cd lab/app; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1)

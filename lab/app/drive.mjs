@@ -81,6 +81,18 @@ const EXTRA = {
   ),
   fast0: { 'node-terminal-fast-path': { rolloutPercent: 0 } }
 }
+// Reports go to lab/app/catch.mjs on this machine; refuses to start unless their address points here.
+const CAPTURE = process.env.LAB_CAPTURE === '1'
+if (CAPTURE) {
+  const to = spawnSync('getent', ['ahosts', 'us.i.posthog.com'], { encoding: 'utf8' }).stdout
+  if (
+    process.env.GITHUB_ACTIONS !== 'true' ||
+    !to ||
+    to.split('\n').some((l) => l && !l.startsWith('127.0.0.1'))
+  ) {
+    throw new Error('reports would leave this machine')
+  }
+}
 let revision = 9000
 export function policy(arm) {
   fs.mkdirSync(UD, { recursive: true })
@@ -123,7 +135,7 @@ export function profile({ optIn = true } = {}) {
         sidebarSectionsIntro: 'dismissed',
         experimentalBunAotRuntime: optIn,
         telemetry: {
-          optedIn: false,
+          optedIn: CAPTURE,
           installId: '00000000-0000-4000-8000-000000000000',
           existedBeforeTelemetryRelease: false
         }
@@ -270,8 +282,7 @@ const env = () => ({
     ? { DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS }
     : {}),
   ORCA_BACKGROUND_LAUNCH: '1',
-  ORCA_TELEMETRY_DISABLED: '1',
-  DO_NOT_TRACK: '1',
+  ...(CAPTURE ? {} : { ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }),
   ...JSON.parse(process.env.LAB_ENV || '{}')
 })
 const FLAGS = MAC
@@ -297,6 +308,9 @@ const FLAGS = MAC
       '--password-store=basic',
       ...(process.env.NO_SANDBOX ? ['--no-sandbox'] : [])
     ]
+if (CAPTURE) {
+  FLAGS.push('--ignore-certificate-errors')
+}
 export async function start({ foreground = true } = {}) {
   const n = ++app.n
   fs.rmSync(`${UD}/DevToolsActivePort`, { force: true })

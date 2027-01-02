@@ -1,4 +1,5 @@
 /* Diagnosis, no verdict: one app update after another with terminals open, until the time is up. FILES="A B" AppImages, PLAN=swap|oneway, COPY=ready|late|mix, NOCOPY=versions (0, 1, ..) that cannot unpack, SLOW="reads writes". */
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import * as d from './drive.mjs'
 import * as k from './kind.mjs'
@@ -13,7 +14,8 @@ const {
     DROP,
     HOLD,
     PRESS,
-    COLD
+    COLD,
+    MODES = ''
   } = process.env,
   files = FILES.split(' '),
   kept = files.map((_, i) => `${d.HOME}/kept-${i}.AppImage`),
@@ -151,6 +153,7 @@ const cool = async (o) => {
   }
 }
 const held = new Set()
+let chain = 0
 let n = 0,
   bad = 0
 while (Date.now() < end) {
@@ -163,7 +166,13 @@ while (Date.now() < end) {
       await press(r)
     }
     r.from = now
-    if (COLD && !HOLD) {
+    // The last update of a chain takes the modes in turn: cold, kill (the helper ends once the export is done), none.
+    r.mode = MODES
+      ? to === files.length - 1
+        ? MODES.split(' ')[chain++ % MODES.split(' ').length]
+        : 'none'
+      : COLD && 'cold'
+    if (r.mode === 'cold' && !HOLD) {
       await cool(r)
     }
     install(to)
@@ -193,6 +202,18 @@ while (Date.now() < end) {
     }
     slow(true)
     const t = Date.now()
+    if (r.mode === 'kill') {
+      spawn(
+        'python3',
+        [
+          '-I',
+          `${d.HERE}/endhelper.py`,
+          `${d.UD}/logs/daemon.log`,
+          ...d.daemon().hosts.map((p) => String(p.pid))
+        ],
+        { stdio: ['ignore', fs.openSync(`${d.OUT}/kill-${n}`, 'w'), 'inherit'] }
+      )
+    }
     await d.start({ foreground: false })
     await d.until('a decision', () => log().match(DONE)?.length, 90000, 50)
     r.ms = Date.now() - t

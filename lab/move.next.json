@@ -1,0 +1,24 @@
+[
+  {
+    "versions": "1.4.322 1.4.323 1.4.329",
+    "plan": "oneway",
+    "copy": "ready",
+    "nocopy": "0 1",
+    "cold": "15 0.1",
+    "modes": "cold kill none",
+    "capture": "1",
+    "minutes": 45,
+    "name": "names-a"
+  },
+  {
+    "versions": "1.4.322 1.4.323 1.4.329",
+    "plan": "oneway",
+    "copy": "ready",
+    "nocopy": "0 1",
+    "cold": "15 0.05",
+    "modes": "cold kill none",
+    "capture": "1",
+    "minutes": 45,
+    "name": "names-b"
+  }
+]
