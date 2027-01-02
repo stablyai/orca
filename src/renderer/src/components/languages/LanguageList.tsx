@@ -1,5 +1,6 @@
+import { pluginOfficialPacksLabel } from '../plugins/presentation/plugin-official-label'
 import { useId } from 'react'
-import { MessageSquarePlus, Puzzle, RotateCw } from 'lucide-react'
+import { BadgeCheck, MessageSquarePlus, Puzzle, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -11,8 +12,9 @@ type LanguageCatalogStatus = 'loading' | 'error' | 'ready'
 export type LanguageListProps = {
   query: string
   builtIns: LanguageRowModel[]
+  official: LanguageRowModel[]
   community: LanguageRowModel[]
-  /** The device-match community pack, pinned above every group with no header of its own. */
+  /** The device-match pack, pinned above every group with no header of its own. */
   pinned: LanguageRowModel | null
   catalogStatus: LanguageCatalogStatus
   /** False where packs cannot be installed (web client): only installed packs are listed. */
@@ -40,15 +42,20 @@ function showCommunityGroup(props: LanguageListProps): boolean {
     return props.community.length > 0 || (props.catalogSupported && props.catalogStatus !== 'ready')
   }
   // Why: when the pinned row is the only pack, an empty group would read as "none".
-  return !(props.pinned && props.community.length === 0 && props.catalogStatus === 'ready')
+  return !(
+    props.community.length === 0 &&
+    (props.official.length > 0 || props.pinned) &&
+    props.catalogStatus === 'ready'
+  )
 }
 
 /** True when a search matched nothing, so the list shows its own next steps. */
 export function isLanguageSearchEmpty(props: LanguageListProps): boolean {
   return (
     props.query.trim() !== '' &&
-    !props.pinned &&
+    (!props.pinned || props.pluginsDisabled) &&
     props.builtIns.length === 0 &&
+    (props.pluginsDisabled || props.official.length === 0) &&
     !showCommunityGroup(props)
   )
 }
@@ -59,12 +66,15 @@ export function LanguageList(props: LanguageListProps): React.JSX.Element {
   }
   return (
     <div className="flex flex-col gap-3">
-      {props.pinned && (
+      {props.pinned && !props.pluginsDisabled && (
         <ul className="flex flex-col">
           <LanguagePackRow row={props.pinned} />
         </ul>
       )}
       {props.builtIns.length > 0 && <BuiltInGroup rows={props.builtIns} />}
+      {!props.pluginsDisabled && props.official.length > 0 && (
+        <OfficialGroup {...props} />
+      )}
       {showCommunityGroup(props) && <CommunityGroup {...props} />}
     </div>
   )
@@ -87,6 +97,31 @@ function BuiltInGroup({ rows }: { rows: LanguageRowModel[] }): React.JSX.Element
   )
 }
 
+function OfficialGroup(props: LanguageListProps): React.JSX.Element {
+  const t = useTranslate()
+  const headingId = useId()
+  return (
+    <section aria-labelledby={headingId} className="group/community">
+      <div className="flex items-center justify-between gap-2 pr-1">
+        <h3 id={headingId} className={groupLabel}>
+          <span className="plugin-security-chrome inline-flex items-center gap-1.5 rounded-sm bg-dialog-surface px-1.5 py-0.5 text-muted-foreground">
+            <BadgeCheck className="size-3.5" aria-hidden="true" />
+            {pluginOfficialPacksLabel(t)}
+          </span>
+        </h3>
+        {!showCommunityGroup(props) && props.catalogSupported && props.catalogStatus === 'ready' && (
+          <CatalogRefresh refreshing={props.refreshing} busy={props.busy} onRefresh={props.onRefresh} />
+        )}
+      </div>
+      <ul className="flex flex-col">
+        {props.official.map((row) => (
+          <LanguagePackRow key={row.id} row={row} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function CommunityGroup({
   query,
   community,
@@ -99,7 +134,6 @@ function CommunityGroup({
   const t = useTranslate()
   const headingId = useId()
   const searching = query.trim() !== ''
-  const refreshLabel = t('languages.refresh', 'Check for new translations')
   const loading = catalogSupported && catalogStatus === 'loading'
   return (
     <section aria-labelledby={headingId} data-community-group="" className="group/community">
@@ -109,25 +143,7 @@ function CommunityGroup({
           {loading && <LoadingSpinner className="size-3" />}
         </h3>
         {catalogSupported && catalogStatus === 'ready' && (
-          // Why hover-only: refresh is rarely needed; the catalog already revalidates on open.
-          <span className="opacity-0 transition-opacity group-hover/community:opacity-100 group-focus-within/community:opacity-100">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  size="icon-xs"
-                  variant="muted-field-icon"
-                  aria-label={refreshLabel}
-                  disabled={refreshing || busy}
-                  onClick={onRefresh}
-                >
-                  {refreshing ? <LoadingSpinner className="size-3" /> : <RotateCw />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="left" sideOffset={4}>
-                {refreshLabel}
-              </TooltipContent>
-            </Tooltip>
-          </span>
+          <CatalogRefresh refreshing={refreshing} busy={busy} onRefresh={onRefresh} />
         )}
       </div>
       <ul className="flex flex-col">
@@ -154,6 +170,35 @@ function CommunityGroup({
         <p className={stateLine}>{t('languages.noPacks', 'No community translations yet.')}</p>
       )}
     </section>
+  )
+}
+
+function CatalogRefresh({
+  refreshing,
+  busy,
+  onRefresh
+}: Pick<LanguageListProps, 'refreshing' | 'busy' | 'onRefresh'>): React.JSX.Element {
+  const t = useTranslate()
+  const refreshLabel = t('languages.refresh', 'Check for new translations')
+  return (
+    <span className="opacity-0 transition-opacity group-hover/community:opacity-100 group-focus-within/community:opacity-100">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            size="icon-xs"
+            variant="muted-field-icon"
+            aria-label={refreshLabel}
+            disabled={refreshing || busy}
+            onClick={onRefresh}
+          >
+            {refreshing ? <LoadingSpinner className="size-3" /> : <RotateCw />}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="left" sideOffset={4}>
+          {refreshLabel}
+        </TooltipContent>
+      </Tooltip>
+    </span>
   )
 }
 

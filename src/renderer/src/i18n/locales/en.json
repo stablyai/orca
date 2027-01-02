@@ -37067,6 +37067,7 @@
     "noMatches": "No languages match “{{query}}”.",
     "managePacks": "Browse in Plugins",
     "builtIn": "Built in",
+    "officialPacks": "Official language packs",
     "coverage": "{{percent}}% translated",
     "installing": "Installing…",
     "changing": "Changing…",

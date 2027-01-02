@@ -1,6 +1,5 @@
-import { pluginOfficialLabel } from '../plugins/presentation/plugin-official-label'
 import { useId } from 'react'
-import { AlertCircle, BadgeCheck, Check } from 'lucide-react'
+import { AlertCircle, Check } from 'lucide-react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -18,7 +17,6 @@ export type LanguageRowModel = {
   publisher?: string
   /** Shown only when below the usable threshold. */
   coverage?: number
-  official?: boolean
   selected: boolean
   /** Matches the device language; adds a muted "your device" gloss. */
   device?: boolean
@@ -86,20 +84,6 @@ export function LanguagePackRow({ row }: { row: LanguageRowModel }): React.JSX.E
           >
             {row.name}
           </span>
-          {row.official && !row.needsInstall && (
-            <span
-              className={cn(
-                'plugin-security-chrome shrink-0 whitespace-nowrap bg-background text-xs text-muted-foreground',
-                incomplete && 'opacity-55'
-              )}
-            >
-              <BadgeCheck
-                className="mr-1 inline-block size-3.5 align-text-bottom"
-                aria-hidden="true"
-              />
-              {pluginOfficialLabel(t)}
-            </span>
-          )}
           {gloss.length > 0 && (
             <span className="truncate text-[13px] text-muted-foreground">
               {gloss.map((part, index) => (
