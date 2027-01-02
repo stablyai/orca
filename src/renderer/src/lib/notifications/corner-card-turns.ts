@@ -450,13 +450,23 @@ function settle(waiting: ReadonlySet<CornerCardId> = useCornerCards.getState().w
       noteShown(current)
     }
   }
+  if (visible) {
+    scheduleRecheck(current, waiting, recheck)
+  }
+  useCornerCards.setState({ current, waiting })
+}
+
+function scheduleRecheck(
+  current: CornerCardId | null,
+  waiting: ReadonlySet<CornerCardId>,
+  recheck: number
+): void {
   const unsettled = [...waiting].some((id) => id !== current)
   // A prepared star request polls from outside the queue, so even a lone card needs usage credit.
   const measuring = current !== null && (memory().showings[current]?.usedMs ?? 0) < NOTICED_AFTER_MS
-  if ((unsettled || measuring) && visible) {
+  if (unsettled || measuring) {
     timer = window.setTimeout(() => settle(), Math.max(IN_USE_RECHECK_MS, recheck))
   }
-  useCornerCards.setState({ current, waiting })
 }
 
 function join(id: CornerCardId): void {
