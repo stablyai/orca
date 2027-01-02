@@ -2,6 +2,7 @@
 import {
   BOT_GITHUB_OFF,
   gitHubOn,
+  type ConnectorGitHubInstallation,
   type ConnectorGitHubState
 } from '#shared/connector-bot-github-contract'
 import type { GitHubAppUser } from '#shared/bots/connectors/bot-github-sign-in'
@@ -12,7 +13,13 @@ const STALE_MS = 10 * 60_000
 
 const LIST_CHANGING_ERRORS = new Set([BOT_GITHUB_OFF, BOT_SLACK_DESKTOP_ERRORS.signedOut])
 
-type Known = { account: string; ids: string[]; app: GitHubAppUser | null; at: number }
+type Known = {
+  account: string
+  installations: ConnectorGitHubInstallation[]
+  ids: string[]
+  app: GitHubAppUser | null
+  at: number
+}
 
 export class ConnectorGitHubInstallations {
   private known: Known | null = null
@@ -50,6 +57,13 @@ export class ConnectorGitHubInstallations {
   /** For a hello: the signed-in account's installation ids, or none until the cloud has answered for it. */
   ids(): string[] {
     return this.lastAnswer()?.ids ?? []
+  }
+
+  /** The installations as the cloud has them now, so a right just approved counts; the last known ones
+   *  where it can't say. */
+  async latest(): Promise<readonly ConnectorGitHubInstallation[]> {
+    await this.track(this.deps.account(), this.deps.fetchState)
+    return this.lastAnswer()?.installations ?? []
   }
 
   /** The app's own user, as the cloud last named it to the signed-in account. */
@@ -111,11 +125,15 @@ export class ConnectorGitHubInstallations {
     if (!result.ok && !LIST_CHANGING_ERRORS.has(result.error)) {
       return
     }
-    const ids =
-      result.ok && gitHubOn(result.value)
-        ? result.value.installations.map((installation) => installation.installationId)
-        : []
-    this.known = { account, ids, app: (result.ok && result.value.app) || null, at: this.now() }
+    const installations = result.ok && gitHubOn(result.value) ? result.value.installations : []
+    const ids = installations.map((installation) => installation.installationId)
+    this.known = {
+      account,
+      installations,
+      ids,
+      app: (result.ok && result.value.app) || null,
+      at: this.now()
+    }
     if (ids.join(',') !== before.join(',')) {
       this.listeners.forEach((listener) => listener())
     }

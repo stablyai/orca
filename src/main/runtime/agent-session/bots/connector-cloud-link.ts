@@ -9,7 +9,10 @@ import type { RuntimeCommands } from '../../construction/runtime-commands-contra
 export class ConnectorCloudLink {
   private cloud: ConnectorCloud | null = null
 
-  constructor(private readonly automation: () => RuntimeCommands['automationController']) {}
+  constructor(
+    private readonly automation: () => RuntimeCommands['automationController'],
+    private readonly gitHubInstallations: RuntimeCommands['automationController']['gitHubInstallations']
+  ) {}
 
   current(): ConnectorCloud | null {
     return this.cloud
@@ -25,6 +28,7 @@ export class ConnectorCloudLink {
       cloud && takes('triggers.people')
         ? cloudTriggerPeopleSearch(botsCloudClient(cloud), bot)
         : null
+    automation.gitHubInstallations = this.gitHubInstallations
     automation.cloudTriggers = () => ({
       own: takes('triggers.own'),
       github2: takes('triggers.github2'),
