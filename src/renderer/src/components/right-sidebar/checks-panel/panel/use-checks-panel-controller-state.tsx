@@ -11,7 +11,6 @@ import type { AppState } from '@/store/types'
 import type { ChecksPanelHostTarget } from '@/lib/source-control/review/pull-request-tab'
 import { selectReviewRepositoryForWorkspace } from '@/store/slices/hosted-review/workspace-review-repository'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import { getConnectionIdForWorktreeCopy } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { readDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
@@ -54,11 +53,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
         : null) ?? selectReviewRepositoryForWorkspace(s, activeWorktree)
   )
   const activeConnectionId = activeWorktreeId
-    ? ((ownerCopyHostId
-        ? getConnectionIdForWorktreeCopy(useAppStore.getState(), activeWorktreeId, ownerCopyHostId)
-        : getConnectionId(activeWorktreeId)) ??
-      repo?.connectionId ??
-      null)
+    ? (getConnectionId(activeWorktreeId, ownerCopyHostId) ?? repo?.connectionId ?? null)
     : null
   const settings = useAppStoreKey('settings')
   const statusWorktreeId = activeWorktreeId || null
