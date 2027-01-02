@@ -1,8 +1,8 @@
 // Runs the agent-question decision on every edge that can change it: a take, mail leaving a
 // mailbox a taker was waiting on, a delivery pass or typed pointer ending, a Dispatch or worker
 // start changing, a passed-on request settling or waiting on its owner, a chat's status observed or
-// closed, its background work changing, a terminal agent's phase, and a start having brought takers
-// back. No polling: each edge decides with fresh facts, one decision per taker at a time.
+// closed, its background work changing, a terminal agent's phase, takers returning at startup,
+// and opt-in reminder deadlines. Each edge decides with fresh facts, one decision per taker at a time.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { listenForQuestionEdges, type QuestionEdge } from '../../db/messages/question-edges'
 import {
@@ -12,7 +12,6 @@ import {
   parentQuestionTakers,
   passedOnParties,
   reconcileQuestions,
-  remoteAskTakers,
   takersLinkedTo,
   type QuestionNoticeWriter,
   type QuestionPartyFacts
@@ -22,9 +21,11 @@ import {
   readQuestionPartyFacts,
   type QuestionPartyReads
 } from './question-party-facts'
+import { QuestionReminderScheduler } from './question-reminder-scheduler'
 import { QuestionTakerHolds } from './question-taker-holds'
 
 export type QuestionReconcilerDeps = {
+  notifyReminder?(mailbox: string): void
   reads: QuestionPartyReads
   /** False while a start still brings takers back, and once Orca stops: they would read as stopped. */
   readable(): boolean
@@ -56,6 +57,7 @@ export class QuestionReconciler {
   private readonly seenSinceUnverified = new Set<string>()
   /** What changed while each running decision read its facts (`party:`, `mailbox:`, `dispatch:`). */
   private readonly changing = new Set<Set<string>>()
+  private readonly reminders?: QuestionReminderScheduler
   private readonly holds: QuestionTakerHolds
   private readonly chains = new Map<string, Promise<void>>()
 
@@ -63,6 +65,13 @@ export class QuestionReconciler {
     private readonly db: OrchestrationDb,
     private readonly deps: QuestionReconcilerDeps
   ) {
+    if (db.questionReminderIntervalMs && deps.notifyReminder) {
+      this.reminders = new QuestionReminderScheduler(
+        db,
+        (taker) => this.request(taker),
+        deps.notifyReminder
+      )
+    }
     this.holds = deps.holds ?? new QuestionTakerHolds()
     this.holds.attach(this.awaiting, (taker) => this.request(taker))
   }
@@ -73,6 +82,7 @@ export class QuestionReconciler {
     this.decideAll(decide)
     return () => {
       stop()
+      this.reminders?.stop()
       this.holds.detach(this.awaiting)
     }
   }
@@ -224,7 +234,7 @@ export class QuestionReconciler {
         return party ? this.terminalChanged(party, false) : this.ptyChanged(edge.ptyId)
       }
       case 'reachable':
-        return this.requestAwaiting(() => remoteAskTakers(this.db, edge.environmentId))
+        return this.requestAwaiting(() => awaitingTakers(this.db, edge.environmentId))
       case 'mail':
         if (this.watched.size > 0 || this.changing.size > 0) {
           this.mailboxesOf(edge.ids).forEach((mailbox) => this.mailboxChanged(mailbox))
@@ -316,6 +326,7 @@ export class QuestionReconciler {
       return
     }
     const awaiting = awaitingQuestions(this.db, taker)
+    this.reminders?.schedule(taker, awaiting)
     const questions = awaiting.map((question) => question.messageId)
     if (questions.length === 0) {
       this.terminalTakers.delete(taker)
@@ -390,14 +401,17 @@ export class QuestionReconciler {
         unverified ||= result === 'unverified'
         return result
       },
-      taker
+      taker,
+      this.reminders?.onReminder
     )
     if (unverified) {
       this.unverified.add(taker)
     } else if (this.unverified.delete(taker) && this.unverified.size === 0) {
       this.seenSinceUnverified.clear()
     }
-    return awaitingQuestions(this.db, taker).map((question) => question.messageId)
+    const held = awaitingQuestions(this.db, taker)
+    this.reminders?.schedule(taker, held)
+    return held.map((question) => question.messageId)
   }
 
   /** Remembers what holds a taker's questions, so the edge that ends the hold decides again. */

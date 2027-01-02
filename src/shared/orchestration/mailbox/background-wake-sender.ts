@@ -2,6 +2,7 @@ import { BOT_ITEM_MAIL_SENDER } from '../../bots/items/bot-item-mail-sender'
 
 export const AUTOMATION_RUN_OWNER_NOTICE_SENDER = 'orca:automations'
 export const BOT_SIDE_CHAT_NOTICE_SENDER = 'orca:side-chat'
+export const QUESTION_REMINDER_SENDER = 'orca:question-reminders'
 
 /** Orca's own sender for a chat worker's background-task wake: not the coordinator, and no new work. */
 export const BACKGROUND_WAKE_SENDER = 'orca:background-tasks'
@@ -22,6 +23,7 @@ export function offersReplyHint(from: string | undefined, type: string | undefin
     from !== BOT_ITEM_MAIL_SENDER &&
     from !== AUTOMATION_RUN_OWNER_NOTICE_SENDER &&
     from !== BOT_SIDE_CHAT_NOTICE_SENDER &&
+    from !== QUESTION_REMINDER_SENDER &&
     !isBackgroundWakeSender(from) &&
     !(type === 'handoff' && from?.startsWith('plugin:'))
   )

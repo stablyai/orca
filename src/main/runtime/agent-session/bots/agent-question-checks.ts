@@ -47,6 +47,7 @@ export class AgentQuestionChecks {
     const installed = installQuestionReconciler(db, {
       reads: this.partyReads(),
       notices,
+      notifyReminder: (mailbox) => mail().notifyMessageArrived(mailbox, 'status'),
       takersBack: waitForStartupPhases([this.takersBack()], TAKERS_BACK_CAP_MS),
       isShuttingDown: isHostShuttingDown,
       holds: this.holds,

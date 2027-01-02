@@ -1,8 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
-import { getRemoteOwnedQuestion } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
+import {
+  getRemoteRunLink,
+  openRemoteRunLink
+} from '../../../../orchestration/db/remote-owned/remote-run-links'
+import { ensureRemoteDispatchRecord } from '../../../../orchestration/db/remote-owned/remote-dispatch-identity'
+import {
+  getRemoteOwnedQuestion,
+  recordRemoteDispatchState
+} from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { startRestingQuestionReconciler } from '../../../../orchestration/mailbox/questions/question-reconciler.test-fixture'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { remoteAskNotices, retryRemoteAskNotices } from './remote-ask-notices'
@@ -71,6 +78,39 @@ describe("a paired worker's question its coordinator here stopped on", () => {
     onTestFinished(questions.stop)
     return questions.reconciler
   }
+
+  it('withdraws an unread reminder when the paired worker settles before the next attempt', async () => {
+    vi.stubEnv('ORCA_QUESTION_REMINDER_MINUTES', '10')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
+    })
+    db.close()
+    db = new OrchestrationDb(':memory:')
+    const id = askedFromBox()
+    const { conversation_id, run_id, dispatch_id } = getRemoteOwnedQuestion(db, id)!
+    const link = getRemoteRunLink(db, conversation_id)!
+    ensureRemoteDispatchRecord(db, link, { dispatchId: dispatch_id, taskId: 'task_box' }, undefined)
+    db.inbox.markAsRead([id], { kind: 'session', sessionId: COORDINATOR })
+    vi.setSystemTime(Date.now() + 600_000)
+    const { reconciler, stop } = startRestingQuestionReconciler(db, async () => () => 'held', {
+      chatRunning: async () => true,
+      chatReceiving: () => COORDINATOR
+    })
+    onTestFinished(stop)
+    await reconciler.settled()
+    expect(db.runDeliveries.getUnreadRunMailbox(run_id)).toMatchObject([{ thread_id: id }])
+    recordRemoteDispatchState(db, dispatch_id, {
+      status: 'completed',
+      worker_state: 'succeeded',
+      last_failure: null,
+      agent: null
+    })
+    reconciler.decideAll()
+    await reconciler.settled()
+    expect(db.runDeliveries.getUnreadRunMailbox(run_id)).toEqual([])
+  })
 
   it('retires the notice when its worker has settled before the paired computer takes it', async () => {
     call.send.mockResolvedValue({ expired: true })

@@ -190,6 +190,12 @@ orca orchestration ask \
 
 `ask` records the question and returns at once with `pending: true`. Add `--wait` (or `--resume <message_id>`) to block until the answer instead; with `--json`, read it with `jq -r .result.answer`.
 
+### Reminders for unanswered questions
+
+To remind a busy coordinator about worker questions, set `ORCA_QUESTION_REMINDER_MINUTES=10` in the environment of the Orca app or server that coordinates the Run, then restart it. For paired workers, set it on the coordinator's machine. The value is a whole number of minutes from 1 to 1440. Leave it unset to disable reminders.
+
+The first interval starts when the coordinator reads a new question. Each later interval starts when the coordinator reads the previous reminder. Orca sends up to three reminders to the Run mailbox, each with the original question ID. Use `orca orchestration reply --id <message_id> --body "<answer>"` to answer it. Reminders wait while the coordinator needs human input or a linked helper is still working. They stop when the question is answered, the worker finishes or the Run changes hands.
+
 ## Decision gates
 
 Use `ask` for worker-to-coordinator questions. Use explicit gates when the coordinator has created a task DAG and wants to block a task until a decision is recorded:

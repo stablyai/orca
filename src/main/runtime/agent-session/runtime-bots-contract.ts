@@ -117,6 +117,7 @@ export type RuntimeBotsDeps = {
   mail: Late<
     AgentMail,
     | 'mailboxTerminals'
+    | 'notifyMessageArrived'
     | 'orchestrationMailboxPointerDelivery'
     | 'orchestrationStructuredMailboxPointerDelivery'
     | 'resolveStructuredMailboxTarget'

@@ -57,6 +57,7 @@ import { MailboxDeliveryStore } from './messages/role-mailbox-delivery'
 import { MailboxPointerStore } from './messages/mailbox-pointer-enter-state'
 import { DirectMailStore } from './messages/direct-mailbox-routing'
 import { ForeignDirectMailStore } from './messages/foreign-direct-mailbox-routing'
+import { questionReminderIntervalMs, questionReminderSchema } from './questions/question-reminders'
 import { QuestionStore } from './questions/question-threads'
 import { DecisionGateStore } from './decision-gates/decision-gate-store'
 import { TaskStore } from './tasks/task-store'
@@ -124,6 +125,7 @@ export class OrchestrationDb extends OrchestrationConnection {
   readonly mailboxPointers = new MailboxPointerStore(this)
   readonly directMail = new DirectMailStore(this)
   readonly foreignDirectMail = new ForeignDirectMailStore(this)
+  readonly questionReminderIntervalMs = questionReminderIntervalMs()
   readonly questions = new QuestionStore(this)
   readonly decisionGates = new DecisionGateStore(this)
   readonly tasks = new TaskStore(this)
@@ -253,7 +255,7 @@ export class OrchestrationDb extends OrchestrationConnection {
     // After every open step that creates Runs, before any step that deletes work.
     installRemovedWorkCapture(this.db, removedWorkCaptureWasIntact)
     backfillStructuredWorkerOrcaSessionIds(this.db)
-    ensureRuntimeIndexesAndTriggers(this.db)
+    ensureRuntimeIndexesAndTriggers(this.db, questionReminderSchema(this))
     installUnreadWorkerReportDispatchesSchema(this.db)
     installOpenBotRequestsSchema(this.db)
     reconcileSettledWorkerDispatches(this.db)

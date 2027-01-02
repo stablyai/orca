@@ -20,6 +20,7 @@ export function startRestingQuestionReconciler(
       botDeleted: () => false,
       ...reads
     },
+    notifyReminder: () => {},
     readable: () => true,
     notices,
     holds,

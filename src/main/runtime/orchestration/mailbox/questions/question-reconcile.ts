@@ -2,6 +2,8 @@
 // delivery would wake that taker, no worker started `--for` the question still runs, and no request
 // it sent on to answer it is still worked on. Each fact that can't be read counts toward telling; at
 // worst the asker hears once and the answer still lands later.
+import { CLAIM_QUESTION_REMINDER } from '../../db/questions/question-reminders'
+import { questionReminderMail, type QuestionReminder } from './question-reminder-mail'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   selectOrchestrationPointerMessageIds,
@@ -238,37 +240,46 @@ function passedOnWorking(
 export function awaitingQuestions(
   db: OrchestrationDb,
   taker: string
-): { messageId: string; kind: QuestionKind }[] {
-  return QUESTION_KINDS.flatMap((kind) =>
-    db.db
-      .prepare(`SELECT message_id FROM ${QUESTION_TABLE[kind]} WHERE awaiting = 1 AND taken_by = ?`)
+): { messageId: string; kind: QuestionKind; reminder?: QuestionReminder }[] {
+  return QUESTION_KINDS.flatMap((kind) => {
+    const table = QUESTION_TABLE[kind]
+    const sql =
+      db.questionReminderIntervalMs && kind !== 'bot'
+        ? `SELECT q.message_id, s.due_at, s.run_id, s.generation, s.sent
+         FROM ${table} q LEFT JOIN question_reminders s ON s.message_id = q.message_id AND s.taker = q.taken_by
+         WHERE q.awaiting = 1 AND q.taken_by = ?`
+        : `SELECT message_id FROM ${table} WHERE awaiting = 1 AND taken_by = ?`
+    return db.db
+      .prepare(sql)
       .all(taker)
-      .flatMap(({ message_id }) =>
-        typeof message_id === 'string' ? [{ messageId: message_id, kind }] : []
-      )
-  )
+      .flatMap(({ message_id, due_at, run_id, generation, sent }) => {
+        if (typeof message_id !== 'string') {
+          return []
+        }
+        const reminder =
+          typeof due_at === 'number' &&
+          typeof run_id === 'string' &&
+          typeof generation === 'number' &&
+          typeof sent === 'number'
+            ? { dueAt: due_at, runId: run_id, generation, number: sent + 1 }
+            : undefined
+        return [{ messageId: message_id, kind, reminder }]
+      })
+  })
 }
 
-/** Every taker still holding a question whose asker may be owed a notice. */
-export function awaitingTakers(db: OrchestrationDb): string[] {
-  return db.db
-    .prepare(
-      `SELECT taken_by FROM question_threads WHERE awaiting = 1
+/** All awaiting takers at startup, or just those asking a paired computer that became reachable. */
+export function awaitingTakers(db: OrchestrationDb, environmentId?: string): string[] {
+  const sql =
+    environmentId === undefined
+      ? `SELECT taken_by FROM question_threads WHERE awaiting = 1
        UNION SELECT taken_by FROM remote_owned_questions WHERE awaiting = 1
        UNION SELECT taken_by FROM bot_requests WHERE awaiting = 1`
-    )
-    .all()
-    .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
-}
-
-/** The takers holding a question a worker on this paired computer asked, still awaiting. */
-export function remoteAskTakers(db: OrchestrationDb, environmentId: string): string[] {
-  return db.db
-    .prepare(
-      `SELECT DISTINCT taken_by FROM remote_owned_questions
+      : `SELECT DISTINCT taken_by FROM remote_owned_questions
        WHERE awaiting = 1 AND environment_id = ?`
-    )
-    .all(environmentId)
+  return db.db
+    .prepare(sql)
+    .all(...(environmentId === undefined ? [] : [environmentId]))
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
 }
 
@@ -318,14 +329,19 @@ export function reconcileQuestions(
   db: OrchestrationDb,
   facts: QuestionPartyFacts,
   write: QuestionNoticeWriter,
-  taker: string
+  taker: string,
+  notifyReminder?: (mailbox: string) => void
 ): QuestionNotice[] {
   const candidates = awaitingQuestions(db, taker)
-  if (candidates.length === 0 || busy(db, facts, taker)) {
+  const reminding = notifyReminder && facts.running(taker)
+  if (candidates.length === 0 || (!reminding && busy(db, facts, taker))) {
     return []
   }
   const told: QuestionNotice[] = []
-  for (const { messageId, kind } of candidates) {
+  for (const { messageId, kind, reminder } of candidates) {
+    if (reminding && (!reminder || reminder.dueAt > Date.now())) {
+      continue
+    }
     const table = QUESTION_TABLE[kind]
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
       // Only a worker stays waiting on a person; a bot's asker is told its question is held.
@@ -333,12 +349,26 @@ export function reconcileQuestions(
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.
       if (
-        busy(db, facts, taker) ||
+        (!reminding && busy(db, facts, taker)) ||
         linkedWorking(db, facts, messageId) ||
         facts.awaitsPerson(taker, mailbox) ||
         (kind === 'bot' && passedOnWorking(db, facts, messageId))
       ) {
         return null
+      }
+      if (reminding && reminder) {
+        if (!facts.mailboxes(taker).includes(mailbox) || facts.handingOver(taker, mailbox)) {
+          return null
+        }
+        const mail = questionReminderMail(messageId, reminder)
+        const claim = db.db
+          .prepare(CLAIM_QUESTION_REMINDER)
+          .run(mail.id, messageId, taker, reminder.generation, reminder.number, Date.now())
+        if (!claim.changes) {
+          return null
+        }
+        db.messages.insertMessage(mail)
+        return mailbox
       }
       const still = db.db
         .prepare(`SELECT 1 FROM ${table} WHERE message_id = ? AND awaiting = 1`)
@@ -355,7 +385,9 @@ export function reconcileQuestions(
       db.db.prepare(`UPDATE ${table} SET awaiting = NULL WHERE message_id = ?`).run(messageId)
       return decided
     })
-    if (notice) {
+    if (typeof notice === 'string') {
+      notifyReminder?.(notice)
+    } else if (notice) {
       told.push(notice)
     }
   }

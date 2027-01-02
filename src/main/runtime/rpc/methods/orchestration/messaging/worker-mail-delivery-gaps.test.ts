@@ -1,4 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { getQuestionTaker } from '../../../../orchestration/db/messages/mail-taker'
+import { MAILBOX_POINTER_ENTER_ATTEMPTED } from '../../../../orchestration/db/messages/mailbox-pointer-enter-state'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { handOverCoordinatorChatRuns } from '../../../../orchestration/db/runs/run-coordinator-handover'
+import { startRestingQuestionReconciler } from '../../../../orchestration/mailbox/questions/question-reconciler.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { QueuedMessageTestRig } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
@@ -535,5 +544,165 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
     expect(stranded().some((m) => m.body.includes(worker.id))).toBe(true)
     disposeStrandedWorkerMailMonitor(s.runtime)
+  })
+})
+
+describe('unanswered worker question reminders', () => {
+  const harness = createOrchestrationRpcHarness()
+  const coordinator = testOrcaSessionId('22222222-2222-4222-8222-222222222222')
+  const nextChat = testOrcaSessionId('44444444-4444-4444-8444-444444444444')
+
+  beforeEach(() => {
+    vi.stubEnv('ORCA_QUESTION_REMINDER_MINUTES', '10')
+  })
+
+  afterEach(() => {
+    harness.cleanup()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+  })
+
+  function askWorkerQuestion(db: OrchestrationDb, runId: string): string {
+    const task = db.tasks.createTask({ runId, spec: 'Ship' })
+    const { message } = db.questions.createQuestion({
+      runId,
+      dispatchId: createRootDispatch(db, task.id, 'term_worker').id,
+      askerHandle: 'term_worker',
+      question: 'Ship?'
+    })
+    return message.id
+  }
+
+  function watchTerminalQuestions(db: OrchestrationDb, paneKey: string) {
+    const { reconciler, stop } = startRestingQuestionReconciler(db, async () => () => 'held', {
+      terminal: () => ({
+        ptyId: 'pty_coord',
+        paneKeys: [paneKey],
+        working: true,
+        succeeded: false,
+        takesInput: true,
+        asking: false,
+        awaitsPerson: false
+      })
+    })
+    onTestFinished(stop)
+    return reconciler
+  }
+
+  it('keeps a terminal pointer from triggering a reminder before the worker question is read', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const { db, activeRunId: runId = '' } = harness.setup()
+    const reconciler = watchTerminalQuestions(db, harness.coordinatorPaneKey)
+    const id = askWorkerQuestion(db, runId)
+    const unread = () => db.runDeliveries.getUnreadRunMailbox(runId)
+    const taker = { kind: 'terminal', handle: 'term_coord' } as const
+    const target = { ptyId: 'pty_coord', processIncarnation: 'coord' }
+    const pointers = db.mailboxPointers
+    pointers.stageMailboxPointerEnter([id], target)
+    pointers.markMailboxPointerWriteAttempted([id], target)
+    pointers.markMailboxPointerEnterAttempted([id], target)
+    pointers.settleMailboxPointerEnter([id], target, [MAILBOX_POINTER_ENTER_ATTEMPTED], {
+      taker,
+      inTurn: true
+    })
+    expect(getQuestionTaker(db, id)).toBe('terminal:term_coord')
+    await vi.advanceTimersByTimeAsync(900_000)
+    await reconciler.settled()
+    expect(unread()).toMatchObject([{ id }])
+
+    db.inbox.markAsRead([id], taker)
+    await vi.advanceTimersByTimeAsync(599_999)
+    await reconciler.settled()
+    expect(unread()).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    await reconciler.settled()
+    expect(unread()).toMatchObject([{ thread_id: id }])
+  })
+
+  it('recovers an overdue ask once across restart and withdraws its unread reminder on answer', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const dir = mkdtempSync(join(tmpdir(), 'orca-worker-ask-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const { db, activeRunId: runId = '' } = harness.setup(true, null, join(dir, 'run.db'))
+    const id = askWorkerQuestion(db, runId)
+    const taker = { kind: 'terminal', handle: 'term_coord' } as const
+    db.inbox.markAsRead([id], taker)
+    vi.setSystemTime(Date.now() + 600_000)
+    const reopened = harness.reopenDatabase()
+    const reconciler = watchTerminalQuestions(reopened, harness.coordinatorPaneKey)
+    await reconciler.settled()
+    const unread = () => reopened.runDeliveries.getUnreadRunMailbox(runId)
+    expect(unread()).toMatchObject([{ thread_id: id }])
+    const consumerGeneration = reopened.runs.getRun(runId)!.consumer_generation
+    reopened.runDeliveries.takeRunDelivery({ runId, consumerGeneration, taker })
+    reconciler.decideAll()
+    await reconciler.settled()
+    expect(unread()).toEqual([])
+
+    vi.setSystemTime(Date.now() + 600_000)
+    reconciler.decideAll()
+    await reconciler.settled()
+    expect(unread()).toMatchObject([{ thread_id: id }])
+    reopened.questions.answerQuestion({ runId, messageId: id, body: 'Yes', consumerGeneration })
+    expect(unread()).toEqual([])
+    expect(reopened.questions.getQuestion(id)?.answer_body).toBe('Yes')
+  })
+
+  function setupChatQuestion() {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const { db } = harness.setup(false)
+    const run = db.runs.createRun({
+      objective: 'Review',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: coordinator
+    })
+    const { reconciler, stop } = startRestingQuestionReconciler(db, async () => () => 'held', {
+      chatRunning: async () => true,
+      chatReceiving: () => coordinator
+    })
+    onTestFinished(stop)
+    async function take(id: string) {
+      db.inbox.markAsRead([id], { kind: 'session', sessionId: coordinator })
+      await Promise.resolve()
+      await reconciler.settled()
+    }
+    return { db, run, id: askWorkerQuestion(db, run.id), take, reconciler }
+  }
+
+  it('does not send a second reminder on the same mailbox read when the first is overdue', async () => {
+    const { db, run, id, take, reconciler } = setupChatQuestion()
+    const unread = () => db.runDeliveries.getUnreadRunMailbox(run.id)
+    await take(id)
+    await vi.advanceTimersByTimeAsync(600_000)
+    await reconciler.settled()
+    expect(unread()).toMatchObject([{ thread_id: id }])
+    const first = unread()[0]!.id
+
+    await vi.advanceTimersByTimeAsync(900_000)
+    await reconciler.settled()
+    expect(unread()).toMatchObject([{ id: first }])
+    await take(first)
+    expect(unread()).toEqual([])
+
+    await vi.advanceTimersByTimeAsync(599_999)
+    await reconciler.settled()
+    expect(unread()).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    await reconciler.settled()
+    expect(unread()).toMatchObject([{ thread_id: id }])
+    expect(unread()[0]!.id).not.toBe(first)
+  })
+
+  it('withdraws a pending reminder when a different chat takes over the Run', async () => {
+    const { db, run, id, take, reconciler } = setupChatQuestion()
+    await take(id)
+    vi.setSystemTime(Date.now() + 600_000)
+    reconciler.decideAll()
+    await reconciler.settled()
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id)).toMatchObject([{ thread_id: id }])
+    handOverCoordinatorChatRuns(db, coordinator, nextChat)
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id)).toEqual([])
   })
 })
