@@ -2815,6 +2815,7 @@
         "approvedHeading": "已核准的經驗",
         "loading": "正在載入共享經驗…",
         "loadingBots": "正在載入 Bots…",
+        "loadBotsFailed": "無法載入 Bots。請重試後再選擇目標。",
         "refreshing": "正在重新整理…",
         "empty": "尚無共享經驗。當某個 Bot 提議一條可重複使用的經驗時，會顯示在此處等待你審核。",
         "retry": "重試",

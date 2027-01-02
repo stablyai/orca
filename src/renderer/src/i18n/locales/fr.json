@@ -2473,6 +2473,7 @@
         "approvedHeading": "Leçons approuvées",
         "loading": "Chargement des leçons partagées…",
         "loadingBots": "Chargement des bots…",
+        "loadBotsFailed": "Impossible de charger les bots. Réessayez avant de choisir les destinataires.",
         "refreshing": "Actualisation…",
         "empty": "Aucune leçon partagée pour le moment. Lorsqu’un bot propose une leçon réutilisable, elle apparaît ici pour examen.",
         "retry": "Réessayer",

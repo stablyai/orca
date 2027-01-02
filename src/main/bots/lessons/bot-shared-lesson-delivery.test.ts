@@ -6,6 +6,11 @@ import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agen
 import { BOT_SHARED_LESSON_LIMITS } from '#shared/bots/lessons/bot-shared-lesson'
 import { formatBotSharedLessonsCatalog } from '#shared/bots/lessons/bot-shared-lesson-catalog'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import {
+  recordAgentSessionBotContextKeys,
+  withCompactedAgentSessionContext
+} from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import { botSessionInstructions } from '../chats/bot-session-instructions'
 import { createBotTurnContext } from '../turns/bot-turn-context'
 import { BotSharedLessonStore, BotSharedLessons } from './bot-shared-lesson-store'
@@ -463,5 +468,276 @@ describe('Context-efficient shared lessons delivery', () => {
       'msg-f2'
     )
     expect(clearedTurn?.text).toContain('no approved shared lessons')
+  })
+
+  it('retains durable shared-lessons unknown evidence across compaction and host restart while keeping never-had-lessons sessions silent', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'orca-lessons-compact-'))
+    cleanups.push(() => rm(tempDir, { recursive: true, force: true }))
+
+    const bots = [
+      { id: 'bot-a', name: 'Alpha' },
+      { id: 'bot-b', name: 'Beta' }
+    ]
+    const lessons = new BotSharedLessons({
+      store: new BotSharedLessonStore(() => join(tempDir, 'bot-shared-lessons.json')),
+      bots: () => bots,
+      changed: () => undefined
+    })
+    const reader = { listApprovedForBot: (botId: string) => lessons.listApprovedForBot(botId) }
+    const fs = {
+      readText: async () => null,
+      replaceText: async () => true,
+      writeText: async () => true
+    }
+    const botRecord = {
+      id: 'bot-b',
+      name: 'Beta',
+      agent: 'claude' as const,
+      folderWorkspaceId: 'folder-bot-b',
+      choices: BOT_WORK_CHOICE_DEFAULTS
+    }
+
+    const proposed = await lessons.propose({
+      title: 'Check lockfile diffs',
+      whenToUse: 'Reviewing dependency PRs',
+      body: 'Audit lockfile changes.',
+      sourceBotId: 'bot-a'
+    })
+    await lessons.approve({ lessonId: proposed.id, targetBotIds: ['bot-b'] })
+
+    const initialContext = createBotTurnContext(fs)
+    initialContext.setSharedLessons?.(reader)
+    const emptyChain: unknown[] = []
+    const sessionRecord = {
+      sessionId: 'orca_session_id:sess-compact-1',
+      provider: 'claude' as const,
+      location: { workspaceId: 'folder:folder-bot-b', host: { kind: 'local' as const } },
+      providerHandleChain: emptyChain,
+      instructionsEachStart: false
+    }
+
+    const preamble = await botSessionInstructions(
+      initialContext,
+      [botRecord],
+      sessionRecord,
+      tempDir,
+      null,
+      fs,
+      reader
+    )
+    expect(preamble).toContain(proposed.id)
+    const launched = initialContext.launchedInstructions?.(sessionRecord.sessionId)
+    expect(launched?.botContextKeys?.sharedLessons).toBeTruthy()
+
+    // Compaction clears home keys, but MUST retain durable unknown shared-lessons evidence.
+    const storedRecord = {
+      ...agentSessionRecordFixture(),
+      instructionsKey: launched?.key,
+      openedInstructionsKey: launched?.key,
+      botContextKeys: launched?.botContextKeys
+    }
+    const compacted = withCompactedAgentSessionContext(storedRecord)
+    expect(compacted.botContextKeys).toEqual({ sharedLessons: '?' })
+
+    // A delayed pre-compaction turnEnded receipt must NOT write stale memory/soul back onto the sentinel.
+    const afterDelayedWrite = recordAgentSessionBotContextKeys(compacted, { memory: 'stale-mem' })
+    expect(afterDelayedWrite.botContextKeys).toEqual({ sharedLessons: '?' })
+
+    // Owner withdraws last approved lesson, host restarts, and session resumes with instructionsEachStart=false.
+    await lessons.withdraw(proposed.id)
+    const restartedContext = createBotTurnContext(fs)
+    restartedContext.setSharedLessons?.(reader)
+    await botSessionInstructions(
+      restartedContext,
+      [botRecord],
+      {
+        ...sessionRecord,
+        providerHandleChain: [{ nativeId: 'conv-compact-1' }],
+        instructionsKey: compacted.instructionsKey,
+        botContextKeys: compacted.botContextKeys
+      },
+      tempDir,
+      null,
+      fs,
+      reader
+    )
+
+    const resumedTurn = await restartedContext.plan(
+      sessionRecord.sessionId,
+      userMessage('After compaction and restart'),
+      undefined,
+      'msg-c1'
+    )
+    expect(resumedTurn?.text).toContain('no approved shared lessons')
+    resumedTurn?.given({ instructionsRecorded: true })
+
+    const followUp = await restartedContext.plan(
+      sessionRecord.sessionId,
+      userMessage('No repeat after clearing'),
+      undefined,
+      'msg-c2'
+    )
+    expect(followUp).toBeNull()
+
+    // Control: never-had-lessons session clears botContextKeys to undefined on compaction and stays silent on resume.
+    const neverRecord = {
+      ...agentSessionRecordFixture(),
+      instructionsKey: launched?.key,
+      openedInstructionsKey: launched?.key,
+      botContextKeys: { soul: 'soul-hash', memory: 'memory-hash' }
+    }
+    const neverCompacted = withCompactedAgentSessionContext(neverRecord)
+    expect(neverCompacted.botContextKeys).toBeUndefined()
+
+    const neverContext = createBotTurnContext(fs)
+    neverContext.setSharedLessons?.(reader)
+    await botSessionInstructions(
+      neverContext,
+      [botRecord],
+      {
+        ...sessionRecord,
+        sessionId: 'orca_session_id:sess-compact-never',
+        providerHandleChain: [{ nativeId: 'conv-compact-never' }],
+        instructionsKey: neverCompacted.instructionsKey,
+        botContextKeys: neverCompacted.botContextKeys
+      },
+      tempDir,
+      null,
+      fs,
+      reader
+    )
+    const neverTurn = await neverContext.plan(
+      'orca_session_id:sess-compact-never',
+      userMessage('Never had lessons'),
+      undefined,
+      'msg-cn1'
+    )
+    expect(neverTurn?.text ?? '').not.toContain('shared lessons')
+  })
+
+  it('preserves retained unknown state across same-host resume after an unrun clearing send', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'orca-lessons-unrun-'))
+    cleanups.push(() => rm(tempDir, { recursive: true, force: true }))
+
+    const bots = [
+      { id: 'bot-a', name: 'Alpha' },
+      { id: 'bot-b', name: 'Beta' }
+    ]
+    const lessons = new BotSharedLessons({
+      store: new BotSharedLessonStore(() => join(tempDir, 'bot-shared-lessons.json')),
+      bots: () => bots,
+      changed: () => undefined
+    })
+    const reader = { listApprovedForBot: (botId: string) => lessons.listApprovedForBot(botId) }
+    const fs = {
+      readText: async () => null,
+      replaceText: async () => true,
+      writeText: async () => true
+    }
+    const botRecord = {
+      id: 'bot-b',
+      name: 'Beta',
+      agent: 'claude' as const,
+      folderWorkspaceId: 'folder-bot-b',
+      choices: BOT_WORK_CHOICE_DEFAULTS
+    }
+
+    const proposed = await lessons.propose({
+      title: 'Check edge cases',
+      whenToUse: 'Writing reducers',
+      body: 'Preserve explicit null values.',
+      sourceBotId: 'bot-a'
+    })
+    await lessons.approve({ lessonId: proposed.id, targetBotIds: ['bot-b'] })
+
+    const turnContext = createBotTurnContext(fs)
+    turnContext.setSharedLessons?.(reader)
+    const emptyChain: unknown[] = []
+    const sessionRecord = {
+      sessionId: 'orca_session_id:sess-unrun-1',
+      provider: 'claude' as const,
+      location: { workspaceId: 'folder:folder-bot-b', host: { kind: 'local' as const } },
+      providerHandleChain: emptyChain,
+      instructionsEachStart: false
+    }
+
+    await botSessionInstructions(turnContext, [botRecord], sessionRecord, tempDir, null, fs, reader)
+    const launched = turnContext.launchedInstructions?.(sessionRecord.sessionId)
+
+    // Owner withdraws last lesson; clearing send is admitted, then proved unrun.
+    await lessons.withdraw(proposed.id)
+    const admittedClear = await turnContext.plan(
+      sessionRecord.sessionId,
+      userMessage('First clear attempt'),
+      undefined,
+      'msg-clear-unrun'
+    )
+    expect(admittedClear?.text).toContain('no approved shared lessons')
+    admittedClear?.given({ instructionsRecorded: true })
+
+    const rolledBack = turnContext.unrun?.(sessionRecord.sessionId, 'msg-clear-unrun')
+    expect(rolledBack?.keys.sharedLessons).toBe('?')
+
+    // Same-host resume passes live kept entry (with kept.sharedLessons === null) and instructionsEachStart=false.
+    await botSessionInstructions(
+      turnContext,
+      [botRecord],
+      {
+        ...sessionRecord,
+        providerHandleChain: [{ nativeId: 'conv-unrun-1' }],
+        instructionsKey: launched?.key,
+        botContextKeys: { ...launched?.botContextKeys, ...rolledBack?.keys }
+      },
+      tempDir,
+      null,
+      fs,
+      reader
+    )
+
+    const retryClear = await turnContext.plan(
+      sessionRecord.sessionId,
+      userMessage('Retry after unrun'),
+      undefined,
+      'msg-clear-retry'
+    )
+    expect(retryClear?.text).toContain('no approved shared lessons')
+    retryClear?.given({ instructionsRecorded: true })
+
+    const afterRetry = await turnContext.plan(
+      sessionRecord.sessionId,
+      userMessage('Silent once delivered'),
+      undefined,
+      'msg-clear-done'
+    )
+    expect(afterRetry).toBeNull()
+
+    // Control: same-host resume for a session that never had lessons stays silent.
+    const quietSession = {
+      ...sessionRecord,
+      sessionId: 'orca_session_id:sess-unrun-quiet'
+    }
+    await botSessionInstructions(turnContext, [botRecord], quietSession, tempDir, null, fs, reader)
+    const quietLaunched = turnContext.launchedInstructions?.(quietSession.sessionId)
+    await botSessionInstructions(
+      turnContext,
+      [botRecord],
+      {
+        ...quietSession,
+        providerHandleChain: [{ nativeId: 'conv-quiet' }],
+        instructionsKey: quietLaunched?.key,
+        botContextKeys: quietLaunched?.botContextKeys
+      },
+      tempDir,
+      null,
+      fs,
+      reader
+    )
+    const quietTurn = await turnContext.plan(
+      quietSession.sessionId,
+      userMessage('Still quiet'),
+      undefined,
+      'msg-quiet-1'
+    )
+    expect(quietTurn).toBeNull()
   })
 })

@@ -1689,6 +1689,7 @@
         "approvedHeading": "Lecciones aprobadas",
         "loading": "Cargando lecciones compartidas…",
         "loadingBots": "Cargando bots…",
+        "loadBotsFailed": "No se pudieron cargar los bots. Reintenta antes de elegir destinos.",
         "refreshing": "Actualizando…",
         "empty": "Aún no hay lecciones compartidas. Cuando un bot proponga una lección reutilizable, aparecerá aquí para tu revisión.",
         "retry": "Reintentar",

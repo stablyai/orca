@@ -9,6 +9,7 @@ import {
   createLessonDraft,
   partitionSharedLessons,
   removeBusyLessonId,
+  resolveBotCatalogLoadStatus,
   resolveSharedLessonEditorState,
   shouldShowSharedLessonsInitialLoading,
   toggleLessonTargetBot,
@@ -146,6 +147,42 @@ describe('bot-shared-lessons UI state helpers', () => {
 
     const afterA = removeBusyLessonId(afterB, 'les_a')
     expect(afterA.size).toBe(0)
+  })
+
+  it('distinguishes a failed bot catalog listing from loading and preserves unsaved draft fields across manual bot-catalog retry', () => {
+    expect(resolveBotCatalogLoadStatus(false, false, false)).toBe('loading')
+    expect(resolveBotCatalogLoadStatus(false, true, false)).toBe('error')
+    expect(resolveBotCatalogLoadStatus(false, true, true)).toBe('loading')
+    expect(resolveBotCatalogLoadStatus(true, false, false)).toBe('loaded')
+    expect(resolveBotCatalogLoadStatus(true, true, false)).toBe('loaded')
+
+    const item = lesson({ targetBotIds: ['bot-1', 'bot-deleted'] })
+    const failedStatus = resolveBotCatalogLoadStatus(false, true, false)
+    expect(failedStatus).toBe('error')
+
+    // User edits draft while bot catalog listing is in error state (validBotIds is null).
+    const draftDuringError = applyLessonEditorChange(item, null, null, (draft) => ({
+      ...draft,
+      title: 'Draft edited while bots failed to load',
+      body: 'Unsaved lesson content.'
+    }))
+    const stateWhileFailed = resolveSharedLessonEditorState(item, draftDuringError, null)
+    expect(stateWhileFailed.draft.title).toBe('Draft edited while bots failed to load')
+    expect(stateWhileFailed.draft.targetBotIds).toEqual(['bot-1', 'bot-deleted'])
+
+    // Manual retry succeeds -> bots load, draft text stays intact, valid target preserved, deleted pruned.
+    const stateAfterRetry = resolveSharedLessonEditorState(
+      item,
+      draftDuringError,
+      new Set(['bot-1', 'bot-2'])
+    )
+    expect(stateAfterRetry.draft).toEqual({
+      title: 'Draft edited while bots failed to load',
+      whenToUse: item.whenToUse,
+      body: 'Unsaved lesson content.',
+      targetBotIds: ['bot-1']
+    })
+    expect(canSaveLessonDraft(stateAfterRetry.draft, true)).toBe(true)
   })
 
   it('partitions pending and approved lessons cleanly and applies live upserts', () => {

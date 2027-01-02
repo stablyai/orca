@@ -3164,6 +3164,7 @@
         "approvedHeading": "Onaylanan dersler",
         "loading": "Paylaşılan dersler yükleniyor…",
         "loadingBots": "Botlar yükleniyor…",
+        "loadBotsFailed": "Botlar yüklenemedi. Hedef seçmeden önce yeniden deneyin.",
         "refreshing": "Yenileniyor…",
         "empty": "Henüz paylaşılan ders yok. Bir bot yeniden kullanılabilir bir ders önerdiğinde incelemeniz için burada görünür.",
         "retry": "Yeniden dene",

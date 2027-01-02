@@ -2947,6 +2947,7 @@
         "approvedHeading": "Approved lessons",
         "loading": "Loading shared lessons…",
         "loadingBots": "Loading bots…",
+        "loadBotsFailed": "Could not load bots. Retry before choosing targets.",
         "refreshing": "Refreshing…",
         "empty": "No shared lessons yet. When a bot proposes a reusable lesson, it appears here for your review.",
         "retry": "Retry",

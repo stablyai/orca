@@ -4305,6 +4305,7 @@
         "approvedHeading": "Lições aprovadas",
         "loading": "Carregando lições compartilhadas…",
         "loadingBots": "Carregando bots…",
+        "loadBotsFailed": "Não foi possível carregar os bots. Tente novamente antes de escolher os destinos.",
         "refreshing": "Atualizando…",
         "empty": "Ainda não há lições compartilhadas. Quando um bot propuser uma lição reutilizável, ela aparecerá aqui para sua revisão.",
         "retry": "Tentar novamente",

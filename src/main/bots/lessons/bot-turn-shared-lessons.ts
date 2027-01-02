@@ -45,21 +45,22 @@ export function resumedSharedLessonsState(
   if (!resumed) {
     return initialSharedLessonsState()
   }
-  const raw = kept ? kept.sharedLessons : (recordedKey ?? null)
-  // '?' is persisted by unrunBotTurn when a shared-lessons update never reached the agent.
+  if (kept) {
+    return {
+      sharedLessons: kept.sharedLessons === '?' ? null : kept.sharedLessons,
+      launchedSharedLessons: kept.launchedSharedLessons
+    }
+  }
+  // '?' is persisted by unrunBotTurn and compaction when prior shared-lessons state is unknown.
   const sharedLessons =
-    raw === '?'
+    recordedKey === '?'
       ? null
-      : raw !== null
-        ? raw
+      : recordedKey !== undefined
+        ? recordedKey
         : heldKey && heldKey !== EMPTY_SHARED_LESSONS_KEY
           ? null
           : EMPTY_SHARED_LESSONS_KEY
-  const launched = kept
-    ? kept.launchedSharedLessons
-    : sharedLessons === EMPTY_SHARED_LESSONS_KEY
-      ? EMPTY_SHARED_LESSONS_KEY
-      : null
+  const launched = sharedLessons === EMPTY_SHARED_LESSONS_KEY ? EMPTY_SHARED_LESSONS_KEY : null
   return { sharedLessons, launchedSharedLessons: launched }
 }
 

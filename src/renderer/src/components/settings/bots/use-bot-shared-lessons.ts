@@ -1,17 +1,81 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { BotSharedLesson } from '#shared/bots/lessons/bot-shared-lesson'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { errorMessage } from '#shared/errors/error-message'
+import { refreshBotHost } from '@/lib/bot-catalog'
+import {
+  readBotHostListFailed,
+  readBotHostListed,
+  subscribeToBotChanges
+} from '@/lib/bot-catalog-snapshot'
 import { callBotRpc, ownBotHost } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import {
   addBusyLessonId,
   createLatestRequestGuard,
   removeBusyLessonId,
+  resolveBotCatalogLoadStatus,
   shouldShowSharedLessonsInitialLoading,
   upsertSharedLesson,
+  type BotCatalogLoadStatus,
   type BotSharedLessonDraft
 } from './bot-shared-lessons-state'
+
+const readLocalBotsListed = (): boolean => readBotHostListed(LOCAL_EXECUTION_HOST_ID)
+const readLocalBotsFailed = (): boolean => readBotHostListFailed(LOCAL_EXECUTION_HOST_ID)
+
+async function executeBotHostRefresh(): Promise<void> {
+  try {
+    await refreshBotHost(LOCAL_EXECUTION_HOST_ID)
+  } catch {
+    // The bot catalog snapshot marks failed reads via markBotsListFailed.
+  }
+}
+
+export function useLocalBotCatalogStatus(): {
+  status: BotCatalogLoadStatus
+  retry: () => void
+} {
+  const listed = useSyncExternalStore(
+    subscribeToBotChanges,
+    readLocalBotsListed,
+    readLocalBotsListed
+  )
+  const failed = useSyncExternalStore(
+    subscribeToBotChanges,
+    readLocalBotsFailed,
+    readLocalBotsFailed
+  )
+  const [retrying, setRetrying] = useState(false)
+  const mountedRef = useRef(true)
+  const retryingRef = useRef(false)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  const retry = useCallback(() => {
+    if (retryingRef.current) {
+      return
+    }
+    retryingRef.current = true
+    setRetrying(true)
+    void executeBotHostRefresh().then(() => {
+      retryingRef.current = false
+      if (mountedRef.current) {
+        setRetrying(false)
+      }
+    })
+  }, [])
+
+  return {
+    status: resolveBotCatalogLoadStatus(listed, failed, retrying),
+    retry
+  }
+}
 
 type BotSharedLessonsController = {
   lessons: readonly BotSharedLesson[]

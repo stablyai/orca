@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type { Bot } from '#shared/bot-types'
 import { BOTS_LESSONS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { getIntlLocale } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHostBots } from '@/lib/bot-catalog'
-import { readBotHostListed, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import {
@@ -18,10 +17,12 @@ import {
   SettingsGroupHeader
 } from '../section-layout/SettingsGroup'
 import { BotSharedLessonEditor } from './BotSharedLessonEditor'
-import { clearEditingLessonId, partitionSharedLessons } from './bot-shared-lessons-state'
-import { useBotSharedLessons } from './use-bot-shared-lessons'
-
-const readLocalBotsListed = (): boolean => readBotHostListed(LOCAL_EXECUTION_HOST_ID)
+import {
+  clearEditingLessonId,
+  partitionSharedLessons,
+  type BotCatalogLoadStatus
+} from './bot-shared-lessons-state'
+import { useBotSharedLessons, useLocalBotCatalogStatus } from './use-bot-shared-lessons'
 
 function formatLessonDate(iso: string): string {
   const parsed = Date.parse(iso)
@@ -69,7 +70,8 @@ function LessonProvenanceLine({
 function ApprovedLessonRow({
   lesson,
   bots,
-  botsLoaded,
+  botsStatus,
+  onRetryBots,
   botNames,
   busy,
   editing,
@@ -80,7 +82,8 @@ function ApprovedLessonRow({
 }: {
   lesson: BotSharedLesson
   bots: readonly Bot[]
-  botsLoaded: boolean
+  botsStatus: BotCatalogLoadStatus
+  onRetryBots: () => void
   botNames: ReadonlyMap<string, string>
   busy: boolean
   editing: boolean
@@ -97,7 +100,8 @@ function ApprovedLessonRow({
           key={lesson.id}
           lesson={lesson}
           bots={bots}
-          botsLoaded={botsLoaded}
+          botsStatus={botsStatus}
+          onRetryBots={onRetryBots}
           mode="edit"
           busy={busy}
           onPrimary={onSaveEdit}
@@ -144,11 +148,7 @@ export function BotSharedLessonsSection(): React.JSX.Element | null {
   const t = useTranslate()
   const supported = useBotHostHas(LOCAL_EXECUTION_HOST_ID, BOTS_LESSONS_RUNTIME_CAPABILITY)
   const bots = useHostBots(LOCAL_EXECUTION_HOST_ID)
-  const botsLoaded = useSyncExternalStore(
-    subscribeToBotChanges,
-    readLocalBotsListed,
-    readLocalBotsListed
-  )
+  const botCatalog = useLocalBotCatalogStatus()
   const state = useBotSharedLessons(supported)
   const [editingId, setEditingId] = useState<string | null>(null)
 
@@ -232,7 +232,8 @@ export function BotSharedLessonsSection(): React.JSX.Element | null {
                           key={lesson.id}
                           lesson={lesson}
                           bots={bots}
-                          botsLoaded={botsLoaded}
+                          botsStatus={botCatalog.status}
+                          onRetryBots={botCatalog.retry}
                           mode="approve"
                           busy={state.busyIds.has(lesson.id)}
                           onPrimary={async (draft) => {
@@ -274,7 +275,8 @@ export function BotSharedLessonsSection(): React.JSX.Element | null {
                         key={lesson.id}
                         lesson={lesson}
                         bots={bots}
-                        botsLoaded={botsLoaded}
+                        botsStatus={botCatalog.status}
+                        onRetryBots={botCatalog.retry}
                         botNames={botNames}
                         busy={state.busyIds.has(lesson.id)}
                         editing={editingId === lesson.id}

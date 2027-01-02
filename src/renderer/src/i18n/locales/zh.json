@@ -1873,6 +1873,7 @@
         "approvedHeading": "已批准的经验",
         "loading": "正在加载共享经验…",
         "loadingBots": "正在加载 bots…",
+        "loadBotsFailed": "无法加载 bots。请重试后再选择目标。",
         "refreshing": "正在刷新…",
         "empty": "暂无共享经验。当某个 bot 提议一条可复用的经验时，会显示在这里等待你审核。",
         "retry": "重试",

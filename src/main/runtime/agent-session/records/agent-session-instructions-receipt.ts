@@ -119,6 +119,15 @@ export function withoutAgentSessionInstructionsKey(record: AgentSessionRecord): 
   return rest
 }
 
+const UNKNOWN_SHARED_LESSONS_KEY = '?'
+
+const hasConfirmedBotContextKeys = (keys?: AgentSessionBotContextKeys): boolean =>
+  keys !== undefined &&
+  Object.entries(keys).some(
+    ([key, value]) =>
+      value !== undefined && (key !== 'sharedLessons' || value !== UNKNOWN_SHARED_LESSONS_KEY)
+  )
+
 /** Compaction keeps the agent's own prompt but may drop or keep an update a message carried, so a
  *  context that was given one is unknown. */
 export function withCompactedAgentSessionContext(
@@ -127,14 +136,22 @@ export function withCompactedAgentSessionContext(
 ): AgentSessionRecord {
   const { instructionsKey, openedInstructionsKey, botContextKeys } = record
   const heldKey = instructionsKey === openedInstructionsKey ? instructionsKey : undefined
+  // Preserve durable unknown lesson evidence when the session previously held shared lessons.
+  const nextContextKeys: AgentSessionBotContextKeys | undefined = botContextKeys?.sharedLessons
+    ? { sharedLessons: UNKNOWN_SHARED_LESSONS_KEY }
+    : undefined
   if (
-    (!botContextKeys && instructionsKey === heldKey) ||
+    (sameKeys(botContextKeys, nextContextKeys) && instructionsKey === heldKey) ||
     (fence !== undefined && record.lease.runtimeFence !== fence)
   ) {
     return record
   }
   const { instructionsKey: _instructions, botContextKeys: _context, ...rest } = record
-  return heldKey ? { ...rest, instructionsKey: heldKey } : rest
+  return {
+    ...rest,
+    ...(heldKey ? { instructionsKey: heldKey } : {}),
+    ...(nextContextKeys ? { botContextKeys: nextContextKeys } : {})
+  }
 }
 
 /** Merge what the agent is now known to hold into receipts it already has. */
@@ -143,7 +160,9 @@ export function recordAgentSessionBotContextKeys(
   botContextKeys: AgentSessionBotContextKeys,
   instructionsKey = record.instructionsKey
 ): AgentSessionRecord {
-  const next = record.botContextKeys && { ...record.botContextKeys, ...botContextKeys }
+  const next = hasConfirmedBotContextKeys(record.botContextKeys)
+    ? { ...record.botContextKeys, ...botContextKeys }
+    : record.botContextKeys
   const rules = record.instructionsKey === undefined ? undefined : instructionsKey
   return sameKeys(next, record.botContextKeys) && rules === record.instructionsKey
     ? record

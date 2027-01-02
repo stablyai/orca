@@ -129,6 +129,22 @@ export function canSaveLessonDraft(draft: BotSharedLessonDraft, requireTargets: 
   return !requireTargets || draft.targetBotIds.length > 0
 }
 
+export type BotCatalogLoadStatus = 'loading' | 'loaded' | 'error'
+
+export function resolveBotCatalogLoadStatus(
+  listed: boolean,
+  failed: boolean,
+  retrying: boolean
+): BotCatalogLoadStatus {
+  if (listed) {
+    return 'loaded'
+  }
+  if (failed && !retrying) {
+    return 'error'
+  }
+  return 'loading'
+}
+
 export function shouldShowSharedLessonsInitialLoading(
   loading: boolean,
   hasLoaded: boolean

@@ -16,6 +16,7 @@ import {
   canSaveLessonDraft,
   resolveSharedLessonEditorState,
   toggleLessonTargetBot,
+  type BotCatalogLoadStatus,
   type BotSharedLessonDraft,
   type BotSharedLessonUserEdit
 } from './bot-shared-lessons-state'
@@ -23,7 +24,8 @@ import {
 export function BotSharedLessonEditor({
   lesson,
   bots,
-  botsLoaded,
+  botsStatus,
+  onRetryBots,
   mode,
   busy,
   onPrimary,
@@ -31,7 +33,8 @@ export function BotSharedLessonEditor({
 }: {
   lesson: BotSharedLesson
   bots: readonly Bot[]
-  botsLoaded: boolean
+  botsStatus: BotCatalogLoadStatus
+  onRetryBots: () => void
   mode: 'approve' | 'edit'
   busy: boolean
   onPrimary: (draft: BotSharedLessonDraft) => Promise<void> | void
@@ -39,6 +42,7 @@ export function BotSharedLessonEditor({
 }): React.JSX.Element {
   const t = useTranslate()
   const [userEdit, setUserEdit] = useState<BotSharedLessonUserEdit | null>(null)
+  const botsLoaded = botsStatus === 'loaded'
   const validBotIds = useMemo(
     () => (botsLoaded ? new Set(bots.map((bot) => bot.id)) : null),
     [bots, botsLoaded]
@@ -111,7 +115,22 @@ export function BotSharedLessonEditor({
         <p className="text-xs font-medium text-muted-foreground">
           {t('settings.bots.sharedLessons.fieldTargetBots', 'Bots that can use this lesson')}
         </p>
-        {!botsLoaded && bots.length === 0 ? (
+        {botsStatus === 'error' ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+          >
+            <span className="wrap-anywhere">
+              {t(
+                'settings.bots.sharedLessons.loadBotsFailed',
+                'Could not load bots. Retry before choosing targets.'
+              )}
+            </span>
+            <Button size="sm" variant="outline" disabled={busy} onClick={onRetryBots}>
+              {t('settings.bots.sharedLessons.retry', 'Retry')}
+            </Button>
+          </div>
+        ) : botsStatus === 'loading' && bots.length === 0 ? (
           <p role="status" className="text-xs text-muted-foreground">
             {t('settings.bots.sharedLessons.loadingBots', 'Loading bots…')}
           </p>

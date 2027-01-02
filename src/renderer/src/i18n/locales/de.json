@@ -3172,6 +3172,7 @@
         "approvedHeading": "Genehmigte Lektionen",
         "loading": "Geteilte Lektionen werden geladen…",
         "loadingBots": "Bots werden geladen…",
+        "loadBotsFailed": "Bots konnten nicht geladen werden. Versuche es erneut, bevor du Ziele auswählst.",
         "refreshing": "Wird aktualisiert…",
         "empty": "Noch keine geteilten Lektionen. Wenn ein Bot eine wiederverwendbare Lektion vorschlägt, erscheint sie hier zur Prüfung.",
         "retry": "Erneut versuchen",
