@@ -129,7 +129,10 @@ function withPositionBeforeProse(
   }
   const uriText = trimTrailingProse(link.displayText.slice(0, suffixStart + markOffset))
   const positioned = toFileUriLink(uriText, link.startIndex)
-  return positioned && positioned.line !== null ? positioned : link
+  // Keep the whole range: a chat code span links only when a reading covers all of it.
+  return positioned && positioned.line !== null
+    ? { ...link, line: positioned.line, column: positioned.column }
+    : link
 }
 
 /** The reading cut before a prose mark, when it names another path than the literal one. */
