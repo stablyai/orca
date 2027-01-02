@@ -1,19 +1,14 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { FOCUS_TERMINAL_PANE_EVENT, type FocusTerminalPaneDetail } from '@/constants/terminal'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
-import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
-import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { readExpandedTabGroup } from '@/lib/workspace/tabs/pane-expansion'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
-import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { toggleWorkspacePaneExpansion } from './expanded-tab-group'
-import { focusFrontPane } from './front-pane-focus'
+import { focusNonTerminalTab, isFocusableTabContent } from './focus-non-terminal-tab'
 import { resolveTabGroupEdgesById } from './panel/tab-group-frame'
 
 export function terminalPanesInLayoutOrder(tabId: string, panes: ManagedPane[]): ManagedPane[] {
@@ -27,15 +22,6 @@ export function terminalPanesInLayoutOrder(tabId: string, panes: ManagedPane[]):
     .filter((pane) => pane !== undefined)
   // The live panes can be ahead of a restored or remote layout.
   return ordered.length === panes.length ? ordered : panes
-}
-
-/** The input a click on the screen focuses; there is none until a device is live. */
-function focusSimulatorScreen(tabId: string): void {
-  document
-    .querySelector<HTMLElement>(
-      `[data-emulator-pane="${CSS.escape(tabId)}"] [data-emulator-keyboard-proxy]`
-    )
-    ?.focus({ preventScroll: true })
 }
 
 function splitTerminalEntryLeaf(
@@ -96,15 +82,10 @@ export function getAdjacentPaneFocus(
     if (!tab) {
       continue
     }
-    const room = tab.contentType === 'room'
-    const simulator = tab.contentType === 'simulator'
-    const frontSurface =
-      simulator || isEditorTabContentType(tab.contentType) || tab.contentType === 'browser'
-    if (
-      tab.contentType !== 'agent-session' &&
-      tab.contentType !== 'terminal' &&
-      !(allTypes && (frontSurface || room))
-    ) {
+    if (!allTypes && tab.contentType !== 'agent-session' && tab.contentType !== 'terminal') {
+      continue
+    }
+    if (!isFocusableTabContent(tab.contentType)) {
       continue
     }
     return () => {
@@ -116,25 +97,8 @@ export function getAdjacentPaneFocus(
         expandArrivingPane(worktreeId, tab, direction)
       }
       appStoreActions.focusGroup(worktreeId, id)
-      if (frontSurface) {
-        requestAnimationFrame(() => {
-          const current = useAppStore.getState()
-          const visible =
-            worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-              ? selectFloatingWorkspacePanelVisible(current)
-              : selectWorkspaceShown(current, worktreeId)
-          if (visible && current.getActiveTab(worktreeId)?.id === tab.id) {
-            if (simulator) {
-              focusSimulatorScreen(tab.id)
-            } else {
-              focusFrontPane(worktreeId, null, { waitForContent: true })
-            }
-          }
-        })
-        return
-      }
-      if (tab.contentType === 'agent-session' || room) {
-        requestNativeChatComposerFocus(tab.id)
+      if (tab.contentType !== 'terminal') {
+        focusNonTerminalTab(worktreeId, tab)
         return
       }
       const layout = state.terminalLayoutsByTabId[tab.entityId]

@@ -1,10 +1,10 @@
 import type { PaneExpansion } from '@/components/pane-header/PaneExpandAndClose'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { usePaneExpansion } from '@/lib/workspace/tabs/pane-expansion'
-import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { subscribeAppStoreKeys, useAppStoreEntry } from '@/store/use-app-store-keys'
+import { focusNonTerminalTab } from './focus-non-terminal-tab'
 import { resolveTabGroupEdgesById } from './panel/tab-group-frame'
 
 export function useExpandedTabGroup(worktreeId: string): string | undefined {
@@ -115,8 +115,8 @@ export function toggleWorkspacePaneExpansion(
   if (returnFocus) {
     if (terminal) {
       focusTerminalTabSurface(visibleTabId)
-    } else if (tab.contentType === 'agent-session') {
-      requestNativeChatComposerFocus(tabId)
+    } else {
+      focusNonTerminalTab(worktreeId, tab)
     }
   }
   return true
