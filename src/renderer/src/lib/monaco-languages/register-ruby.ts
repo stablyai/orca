@@ -1,5 +1,9 @@
 import type * as Monaco from 'monaco-editor'
 
+// Monaco's default word, plus the ? or ! that ends a Ruby method name (`x!=y` still compares `x`).
+export const RUBY_WORD_PATTERN =
+  /(-?\d*\.\d\w*)|([^`~!@#$%^&*()\-=+[{\]}\\|;:'",.<>/?\s]+(?:[?!](?!=))?)/g
+
 type MonarchLanguage = Monaco.languages.IMonarchLanguage
 
 // Each of these rules keeps Monaco from staying in a string or regexp after it has ended.
@@ -117,8 +121,12 @@ function withQuotedRubyHeredocs(language: MonarchLanguage): MonarchLanguage {
 }
 
 export function registerRubyLanguage(monaco: {
-  languages: Pick<typeof Monaco.languages, 'registerTokensProviderFactory'>
+  languages: Pick<
+    typeof Monaco.languages,
+    'registerTokensProviderFactory' | 'setLanguageConfiguration'
+  >
 }): void {
+  monaco.languages.setLanguageConfiguration('ruby', { wordPattern: RUBY_WORD_PATTERN })
   // A later factory replaces the one Monaco's own Ruby contribution registered.
   monaco.languages.registerTokensProviderFactory('ruby', {
     create: async () => {

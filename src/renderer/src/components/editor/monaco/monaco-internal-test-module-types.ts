@@ -41,6 +41,15 @@ declare module 'monaco-editor/esm/vs/platform/label/common/label.js' {
   export const ILabelService: unknown
 }
 
+declare module 'monaco-editor/esm/vs/editor/common/core/wordHelper.js' {
+  export function getWordAtText(
+    column: number,
+    wordDefinition: RegExp,
+    text: string,
+    textOffset: number
+  ): { word: string } | null
+}
+
 declare module 'monaco-editor/esm/vs/editor/standalone/common/monarch/monarchCompile.js' {
   export function compile(languageId: string, language: unknown): unknown
 }
