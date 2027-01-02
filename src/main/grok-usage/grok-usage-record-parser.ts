@@ -82,18 +82,19 @@ function parseUpdate(line: string, sessionId: string) {
     return null
   }
   const meta = asRecord(params._meta)
+  const updateMeta = asRecord(update._meta)
   const kind = update.sessionUpdate
   const id =
     promptId(update) ??
     promptId(meta) ??
     promptId(params) ??
-    promptId(asRecord(update._meta)) ??
+    promptId(updateMeta) ??
     promptId(entry)
   return {
     id,
     kind,
     usage: asRecord(update.usage),
-    model: modelId(update) ?? modelId(meta),
+    model: modelId(update) ?? modelId(meta) ?? modelId(updateMeta),
     timestamp: entry.timestamp ?? meta?.agentTimestampMs ?? update.timestamp,
     replay: meta?.isReplay === true
   }

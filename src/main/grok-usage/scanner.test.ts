@@ -163,6 +163,18 @@ it.each([
   }
 )
 
+it('reads prompt-start model metadata from update._meta as a fallback', async () => {
+  await writeFile(
+    updates,
+    row({
+      sessionUpdate: 'user_message_chunk',
+      _meta: { promptId: 'start', modelId: 'grok-start' }
+    }) + row({ sessionUpdate: 'turn_completed', prompt_id: 'start', usage: { totalTokens: 12 } })
+  )
+  const { dailyAggregates } = await scan()
+  expect(dailyAggregates).toMatchObject([{ model: 'grok-start', totalTokens: 12 }])
+})
+
 it('retains distinct turns sharing eventId and replaces late usage without losing the new model', async () => {
   await writeFile(
     updates,
