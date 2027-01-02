@@ -1,4 +1,6 @@
 import { cloudSessionFetch } from '../network/main-session-fetch'
+import { OpenAiRealtimeTranscription } from './openai-realtime-transcription'
+import { writePcm16Samples } from './pcm16-samples'
 import { resampleToRate } from './stt-audio-resample'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import type { CloudTranscriptionTarget } from './cloud-transcription-target'
@@ -30,14 +32,6 @@ export function sanitizeOpenAiTranscriptionErrorMessage(message: string, apiKey 
     .trim()
 
   return sanitized || 'Transcription request failed'
-}
-
-function writePcm16Samples(view: DataView, samples: Float32Array, offset: number): void {
-  for (let i = 0; i < samples.length; i += 1) {
-    const clamped = Math.max(-1, Math.min(1, samples[i]))
-    const value = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff
-    view.setInt16(offset + i * 2, Math.round(value), true)
-  }
 }
 
 function encodePcm16Wav(chunks: Float32Array[], sampleRate: number): Buffer<ArrayBuffer> {
@@ -111,6 +105,9 @@ export class OpenAiTranscriptionSession {
   private chunks: Float32Array[] = []
   private audioSamples = 0
   private readonly abortController = new AbortController()
+  private live: OpenAiRealtimeTranscription | null = null
+  private liveText = ''
+  private finishing = false
 
   constructor(
     private readonly readTarget: () => CloudTranscriptionTarget | Promise<CloudTranscriptionTarget>,
@@ -118,10 +115,39 @@ export class OpenAiTranscriptionSession {
     private readonly vocabulary: readonly string[] = []
   ) {}
 
+  /** Transcribes while recording where the server can; otherwise `finish` uploads the recording as before. */
+  async streamText(onText: (text: string) => void): Promise<void> {
+    try {
+      const target = await this.readTarget()
+      if (this.finishing || this.abortController.signal.aborted) {
+        return
+      }
+      const prompt = this.vocabulary.join(', ')
+      this.live = new OpenAiRealtimeTranscription(
+        target,
+        {
+          model: target.model,
+          ...(this.language ? { language: this.language } : {}),
+          ...(prompt ? { prompt } : {})
+        },
+        (text) => {
+          this.liveText = text
+          onText(text)
+        }
+      )
+      for (const chunk of this.chunks) {
+        this.live.append(chunk)
+      }
+    } catch {
+      // The upload reads the target again and reports what is wrong with it.
+    }
+  }
+
   cancel(): void {
     this.chunks = []
     this.audioSamples = 0
     this.abortController.abort()
+    this.live?.close()
   }
 
   /** Keeps audio up to the 10-minute upload cap; returns true on the chunk that reaches it. */
@@ -134,14 +160,40 @@ export class OpenAiTranscriptionSession {
     const kept = normalized.slice(0, room)
     this.audioSamples += kept.length
     this.chunks.push(kept)
+    this.live?.append(kept)
     return this.audioSamples === MAX_CLOUD_AUDIO_SAMPLES
   }
 
   async finish(): Promise<string> {
+    this.finishing = true
     if (this.chunks.length === 0) {
+      this.live?.close()
       return ''
     }
+    // Shared by the streamed finish and the upload behind it, since paired clients wait only this long.
+    const timeout = AbortSignal.timeout(cloudTranscriptionTimeoutMs(this.audioSamples))
+    if (this.live) {
+      const { live } = this
+      timeout.addEventListener('abort', () => live.close(), { once: true })
+      const streamed = await live.finish()
+      this.abortController.signal.throwIfAborted()
+      if (streamed !== null) {
+        this.chunks = []
+        return streamed
+      }
+    }
+    try {
+      return await this.uploadRecording(timeout)
+    } catch (error) {
+      if (this.liveText && !this.abortController.signal.aborted) {
+        console.warn('[speech] Upload failed after streaming; keeping the streamed text:', error)
+        return this.liveText
+      }
+      throw error
+    }
+  }
 
+  private async uploadRecording(timeout: AbortSignal): Promise<string> {
     const target = await this.readTarget()
     const chunks = this.chunks
     this.chunks = []
@@ -173,7 +225,6 @@ export class OpenAiTranscriptionSession {
     }
 
     const initial = buildForm(true)
-    const timeout = AbortSignal.timeout(cloudTranscriptionTimeoutMs(this.audioSamples))
     try {
       return await upload(
         target,

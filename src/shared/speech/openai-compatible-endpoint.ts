@@ -26,6 +26,16 @@ export function openAiCompatibleTranscriptionUrl(baseUrl: string): string {
   return url.toString()
 }
 
+/** The WebSocket beside a transcriptions URL, which OpenAI and compatible servers put at `/realtime`. */
+export function openAiRealtimeTranscriptionUrl(transcriptionUrl: string, model: string): string {
+  const url = new URL(transcriptionUrl)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  url.pathname = `${url.pathname.slice(0, -TRANSCRIPTION_PATH.length)}/realtime`
+  url.searchParams.set('intent', 'transcription')
+  url.searchParams.set('model', model)
+  return url.toString()
+}
+
 /** Whether a saved key may be reused: both base URLs must reach the same valid endpoint. */
 export function isSameOpenAiCompatibleEndpoint(savedBaseUrl: string, baseUrl: string): boolean {
   try {

@@ -55,10 +55,8 @@ async function stopCloudSession(
     return
   }
   try {
-    const text = await cloud.finish()
-    if (text) {
-      session.sink({ type: 'final', text })
-    }
+    // Sent even when empty, so streamed words the final transcript dropped are not kept.
+    session.sink({ type: 'final', text: await cloud.finish() })
   } catch (error) {
     session.sink({ type: 'error', error: errorMessage(error) })
   } finally {
