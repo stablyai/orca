@@ -121,7 +121,5 @@ export function createTaskPageJiraLoadFailureState(error: unknown): TaskPageJira
 }
 
 export function jiraSiteErrorReason({ message }: JiraSiteError): string {
-  const { title, details } = createTaskPageJiraLoadFailureState(new Error(message)).error
-  // Only Jira's own words say what one site rejects in a query the others ran.
-  return (parseJiraStatusError(message)?.code === 400 && details) || title
+  return createTaskPageJiraLoadFailureState(new Error(message)).error.title
 }

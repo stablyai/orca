@@ -236,6 +236,10 @@ async function searchIssuesForClient(
   }
 }
 
+function isRejectedQuery(failure: JiraIssueSearchFailure): boolean {
+  return errorMessage(failure.error).startsWith('Error 400:')
+}
+
 export function jiraCollectionReply(
   items: JiraIssue[],
   errors?: JiraSiteError[]
@@ -342,14 +346,14 @@ async function runIssueSearch(
   if (recordedFailures.length === entries.length) {
     const allFailures = siteErrors ? [...(skipped ?? []), ...recordedFailures] : recordedFailures
     throw (
-      (siteErrors
-        ? allFailures.find((failure) => errorMessage(failure.error).startsWith('Error 400:'))
-        : undefined) ??
+      (siteErrors ? allFailures.find(isRejectedQuery) : undefined) ??
       allFailures.find((failure) => !failure.auth) ??
       allFailures[0]
     ).error
   }
-  siteErrors?.push(...[...(skipped ?? []), ...recordedFailures].map(toJiraSiteError))
+  // Another site ran the query, so a site rejecting it (say, over a project it lacks) was still read.
+  const unreadable = recordedFailures.filter((failure) => !isRejectedQuery(failure))
+  siteErrors?.push(...[...(skipped ?? []), ...unreadable].map(toJiraSiteError))
   return entries.length === 1
     ? results.flat().slice(0, safeLimit)
     : sortAndLimitIssues(results.flat(), safeLimit)

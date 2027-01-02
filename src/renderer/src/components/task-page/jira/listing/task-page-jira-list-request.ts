@@ -4,7 +4,6 @@ import type { LinkedJiraIssueRef } from '@/lib/work-items/jira/jira-issue-worksp
 import { isRuntimeProviderSearchQueryWithinLimit } from '@/runtime/issue-search/runtime-provider-search-bounds'
 import type { JiraFavouriteFilter } from '#shared/jira/jira-favourite-filters'
 import type { JiraInputSearchResult } from '#shared/jira/jira-issue-input-search'
-import { parseJiraStatusError } from '#shared/jira/jira-status-error'
 import { searchJiraPreset } from '#shared/jira/jira-preset-jql'
 import {
   restrictJiraQueryToProject,
@@ -57,13 +56,10 @@ function favouriteSiteMismatch(request: TaskPageJiraListRequest): boolean {
   )
 }
 
-function collectSiteErrors(request: TaskPageJiraListRequest, isKeyLookup = false) {
+function collectSiteErrors(request: TaskPageJiraListRequest) {
   return (errors: JiraSiteError[]): void => {
     for (const error of errors) {
-      // A site answers 400 when a key made from the search text isn't one of its issues.
-      if (!isKeyLookup || parseJiraStatusError(error.message)?.code !== 400) {
-        request.siteErrors.set(error.siteId, error)
-      }
+      request.siteErrors.set(error.siteId, error)
     }
   }
 }
@@ -71,8 +67,7 @@ function collectSiteErrors(request: TaskPageJiraListRequest, isKeyLookup = false
 async function searchJql(
   request: TaskPageJiraListRequest,
   jql: string,
-  lookupSiteId?: string,
-  isKeyLookup?: boolean
+  lookupSiteId?: string
 ): Promise<JiraIssue[]> {
   if (favouriteSiteMismatch(request)) {
     throw new Error(
@@ -91,7 +86,7 @@ async function searchJql(
     sourceContext: request.sourceContext,
     ...(siteId === undefined ? {} : { siteId }),
     force: request.force,
-    onSiteErrors: collectSiteErrors(request, isKeyLookup)
+    onSiteErrors: collectSiteErrors(request)
   })
 }
 
@@ -113,7 +108,7 @@ export function loadTaskPageJiraIssues(
   if (request.query) {
     return searchScopedTaskPageJiraIssues(
       request.query,
-      (jql, siteId, isKeyLookup) => searchJql(request, jql, siteId, isKeyLookup),
+      (jql, siteId) => searchJql(request, jql, siteId),
       request.favourite || request.isSavedJql ? 'jql' : 'input',
       currentSprint,
       projectFilter,
