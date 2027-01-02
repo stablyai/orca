@@ -1,3 +1,8 @@
+import { toggleWorkspacePaneExpansion } from '@/components/tab-group/expanded-tab-group'
+import {
+  getAdjacentPaneFocus,
+  terminalPanesInLayoutOrder
+} from '@/components/tab-group/focus-adjacent-pane'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PaneCwdMap } from '../../layout/split/resolve-split-cwd'
@@ -24,7 +29,7 @@ type ActionDispatchContext = {
   restoreExpandedLayout: () => void
   refreshPaneSizes: (focusActive: boolean) => void
   persistLayoutSnapshot: () => void
-  toggleExpandPane: (paneId: number) => void
+  toggleExpandPane: (paneId: number, options?: { focus?: boolean }) => void
   setSearchOpen: React.Dispatch<React.SetStateAction<boolean>>
   focusSearchInput: () => void
   searchOpenRef: React.RefObject<boolean>
@@ -37,6 +42,18 @@ type ActionDispatchContext = {
   managerRef: React.RefObject<PaneManager | null>
   getKeyboardSplitTelemetrySource: () => 'contextual_tour' | 'keyboard'
   armNativeOnlyShortcut: (event: KeyboardEvent) => void
+}
+
+function toggleActivePaneExpansion(
+  manager: PaneManager,
+  { worktreeId, tabId, toggleExpandPane }: ActionDispatchContext
+): boolean {
+  const panes = manager.getPanes()
+  if (panes.length > 1) {
+    toggleExpandPane((manager.getActivePane() ?? panes[0]).id)
+    return true
+  }
+  return panes.length === 1 && toggleWorkspacePaneExpansion(worktreeId, tabId)
 }
 
 /** Dispatches matched shortcuts while preserving repeat and companion-key ownership. */
@@ -55,7 +72,6 @@ export function dispatchTerminalShortcutAction(
     restoreExpandedLayout,
     refreshPaneSizes,
     persistLayoutSnapshot,
-    toggleExpandPane,
     setSearchOpen,
     focusSearchInput,
     searchOpenRef,
@@ -107,8 +123,18 @@ export function dispatchTerminalShortcutAction(
     return
   }
   if (action.type === 'focusPane') {
-    const panes = manager.getPanes()
-    if (panes.length < 2) {
+    const panes = terminalPanesInLayoutOrder(tabId, manager.getPanes())
+    const active = manager.getActivePane() ?? panes[0]
+    const index = panes.findIndex((pane) => pane.id === active?.id)
+    if (index === -1) {
+      return
+    }
+    const forward = action.direction === 'next'
+    const sibling = panes[index + (forward ? 1 : -1)]
+    const crossGroup = sibling
+      ? undefined
+      : getAdjacentPaneFocus(worktreeId, { terminalId: tabId }, action.direction, action.allTypes)
+    if (!crossGroup && panes.length < 2) {
       return
     }
     event.preventDefault()
@@ -116,22 +142,24 @@ export function dispatchTerminalShortcutAction(
     if (event.repeat) {
       return
     }
-    if (expandedPaneIdRef.current !== null) {
-      setExpandedPane(null)
-      restoreExpandedLayout()
-      refreshPaneSizes(true)
-      persistLayoutSnapshot()
+    const expanded = expandedPaneIdRef.current !== null
+    if (crossGroup) {
+      // Hand the expansion over first: collapsing this pane would restore the split.
+      crossGroup()
+      if (expanded) {
+        setExpandedPane(null)
+        restoreExpandedLayout()
+        // A deferred terminal refocus would pull the caret back from the next group.
+        refreshPaneSizes(false)
+        persistLayoutSnapshot()
+      }
+    } else {
+      const target = sibling ?? panes[forward ? 0 : panes.length - 1]
+      if (expanded && expandedPaneIdRef.current !== target.id) {
+        context.toggleExpandPane(target.id, { focus: false })
+      }
+      manager.setActivePane(target.id, { focus: true, interaction: 'user' })
     }
-    const activeId = manager.getActivePane()?.id ?? panes[0].id
-    const currentIdx = panes.findIndex((pane) => pane.id === activeId)
-    if (currentIdx === -1) {
-      return
-    }
-    const dir = action.direction === 'next' ? 1 : -1
-    manager.setActivePane(panes[(currentIdx + dir + panes.length) % panes.length].id, {
-      focus: true,
-      interaction: 'user'
-    })
     return
   }
   if (event.repeat) {
@@ -190,13 +218,10 @@ export function dispatchTerminalShortcutAction(
     return
   }
   if (action.type === 'toggleExpandActivePane') {
-    const panes = manager.getPanes()
-    if (panes.length < 2) {
-      return
+    if (toggleActivePaneExpansion(manager, context)) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
     }
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    toggleExpandPane((manager.getActivePane() ?? panes[0]).id)
     return
   }
   if (action.type === 'setTitle') {

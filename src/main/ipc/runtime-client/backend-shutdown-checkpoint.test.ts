@@ -231,4 +231,62 @@ describe('createBackendShutdownCheckpointService', () => {
       pair.dispose()
     }
   })
+
+  it('skips never-ready captures with no sessions without RPC, but still calls the backend for session captures, prior failures, or a once-ready backend', async () => {
+    const callRuntimeControl = vi.fn(async () => ({ ok: false }))
+    const deadClient = {
+      callRuntimeControl,
+      readRuntimeControl: vi.fn(async () => ({ ok: false }))
+    }
+    let neverReady = true
+    const service = createBackendShutdownCheckpointService(deadClient, 5_000, {
+      canSkipNeverReadyCheckpoint: () => neverReady
+    })
+
+    // Emergency degraded capture (no sessions, default activeView):
+    // answered ok without calling the backend so emergency defaults never overwrite saved state.
+    const degradedCapture: RendererShutdownCapture = {
+      sessions: [],
+      ui: { activeView: 'terminal' }
+    }
+    const skipped = service.stage(degradedCapture, MAIN_WINDOW_KEY)
+    expect(skipped.staged).toEqual({ ok: true })
+    await expect(skipped.durable).resolves.toEqual({ ok: true })
+    await expect(service.awaitPending()).resolves.toEqual({ ok: true })
+    expect(callRuntimeControl).not.toHaveBeenCalled()
+
+    // Any capture carrying a session entry must still go to the backend and fail when unavailable.
+    const sessionCapture: RendererShutdownCapture = {
+      sessions: [
+        {
+          state: {
+            activeRepoId: null,
+            activeWorktreeId: null,
+            activeTabId: null,
+            tabsByWorktree: {},
+            terminalLayoutsByTabId: {}
+          }
+        }
+      ],
+      ui: { activeView: 'terminal' }
+    }
+    const sessionResult = service.stage(sessionCapture, MAIN_WINDOW_KEY)
+    await expect(sessionResult.durable).resolves.toEqual({ ok: false })
+    expect(callRuntimeControl).toHaveBeenCalledTimes(1)
+
+    // After a prior failed save, even a session-less degraded capture is refused.
+    const afterFailure = service.stage(degradedCapture, MAIN_WINDOW_KEY)
+    await expect(afterFailure.durable).resolves.toEqual({ ok: false })
+    await expect(service.awaitPending()).resolves.toEqual({ ok: false })
+    expect(callRuntimeControl).toHaveBeenCalledTimes(2)
+
+    // A once-ready backend never skips.
+    const onceReadyService = createBackendShutdownCheckpointService(deadClient, 5_000, {
+      canSkipNeverReadyCheckpoint: () => false
+    })
+    neverReady = false
+    const refused = onceReadyService.stage(degradedCapture, MAIN_WINDOW_KEY)
+    await expect(refused.durable).resolves.toEqual({ ok: false })
+    expect(callRuntimeControl).toHaveBeenCalledTimes(3)
+  })
 })

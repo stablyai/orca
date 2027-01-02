@@ -4,6 +4,7 @@ import { writeCliScreenshotTempFile } from '../screenshots/cli-screenshot-temp-f
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatBrowserAnnotationsAsMarkdown } from '#shared/browser/annotations/browser-annotation-output'
 import type {
+  BrowserActionEffects,
   BrowserAuthNotice,
   BrowserPasskeyRequest,
   BrowserProfileListResult,
@@ -124,16 +125,36 @@ export function saveBrowserScreenshot(
   return { ...response, result: { ...result, ...saved } }
 }
 
+type SavedBrowserPdf = Omit<BrowserPdfResult, 'data'> & {
+  path: string
+  expiresAt: string
+}
+
 export function saveBrowserPdf(
   response: RuntimeRpcSuccess<BrowserPdfResult>
-): RuntimeRpcSuccess<{ path: string; expiresAt: string }> {
-  const saved = writeCliScreenshotTempFile(
-    BROWSER_SCREENSHOT_TEMP_DIR,
-    response.id,
-    response.result.data,
-    'pdf'
-  )
-  return { ...response, result: saved }
+): RuntimeRpcSuccess<SavedBrowserPdf> {
+  const { data, omittedFrames } = response.result
+  const saved = writeCliScreenshotTempFile(BROWSER_SCREENSHOT_TEMP_DIR, response.id, data, 'pdf')
+  return {
+    ...response,
+    result: {
+      ...saved,
+      ...(typeof omittedFrames === 'number' && Number.isInteger(omittedFrames) && omittedFrames > 0
+        ? { omittedFrames }
+        : {})
+    }
+  }
+}
+
+export function formatPdf(result: SavedBrowserPdf): string {
+  const line = `PDF saved to ${result.path}`
+  const omitted = result.omittedFrames
+  if (!omitted || omitted <= 0) {
+    return line
+  }
+  const noun = omitted === 1 ? 'frame' : 'frames'
+  const pronoun = omitted === 1 ? 'it' : 'them'
+  return `${line}\nWarning: omitted ${omitted} cross-site embedded ${noun} from the PDF (use full-screenshot or open the ${noun} directly to capture ${pronoun}).`
 }
 
 export function formatScreenshot(result: SavedBrowserScreenshot): string {
@@ -281,28 +302,35 @@ export function formatBrowserActionEffects(result: unknown): string {
       `${effects.blockedPrint.origin} tried to open the system print dialog, which Orca blocked so it wouldn't take over the user's screen. To save the page as a PDF, run \`pdf\`.`
     )
   }
-  if (effects.loading) {
-    lines.push('Still loading; run `wait --load load`, then `snapshot`.')
-  } else if (effects.page === undefined) {
-    lines.push("Couldn't read the page; run `snapshot`.")
-  } else if (effects.page === 'unchanged') {
-    lines.push('(no changes)')
-  } else if (effects.page) {
-    lines.push(effects.page.full ? 'Page:' : 'Page changes:')
-    lines.push(...effects.page.lines.map((line) => `  ${line}`))
-    if (!effects.page.full && effects.page.removedLines > 0) {
-      lines.push(
-        `  (${effects.page.removedLines} ${effects.page.removedLines === 1 ? 'line' : 'lines'} removed)`
-      )
-    }
-    if (effects.page.truncated) {
-      lines.push('  … run `snapshot` for the rest')
-    }
-  }
+  lines.push(...pageLines(effects))
   if (!effects.settled && !effects.loading) {
     lines.push('The page was still changing when this was read.')
   }
   return lines.length > 0 ? `\n${lines.join('\n')}` : ''
+}
+
+/** What the page looks like after the action. */
+function pageLines({ loading, page }: BrowserActionEffects): string[] {
+  if (loading) {
+    return ['Still loading; run `wait --load load`, then `snapshot`.']
+  }
+  if (page === undefined) {
+    return ["Couldn't read the page; run `snapshot`."]
+  }
+  if (page === 'unchanged') {
+    return ['(no changes)']
+  }
+  if (!page) {
+    return []
+  }
+  const lines = [page.full ? 'Page:' : 'Page changes:', ...page.lines.map((line) => `  ${line}`)]
+  if (!page.full && page.removedLines > 0) {
+    lines.push(`  (${page.removedLines} ${page.removedLines === 1 ? 'line' : 'lines'} removed)`)
+  }
+  if (page.truncated) {
+    lines.push('  … run `snapshot` for the rest')
+  }
+  return lines
 }
 
 /** Servers name the pages a paired desktop renders, which this host's setting never reaches. */

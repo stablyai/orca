@@ -30,6 +30,11 @@ import {
   mergeAcpTurnFailureEvidence
 } from '../turns/acp-turn-failure-evidence'
 
+const LIMIT_STOP_TEXT = new Map([
+  ['max_tokens', 'reached its token limit, so the reply may be cut off.'],
+  ['max_turn_requests', 'reached its limit of steps for one turn, so the work may be unfinished.']
+])
+
 /** Deduplicate failure rows by turn, accepting later reasons when earlier reports lacked one. */
 export class AcpTurnFailures {
   private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence>({
@@ -179,6 +184,21 @@ export class AcpTurnFailures {
   }
 
   ended(turn: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
+    const limit = LIMIT_STOP_TEXT.get(ending.stopReason)
+    if (limit && !this.rows.has(turn)) {
+      return [
+        {
+          type: 'item.update',
+          item: `turn-failure:${turn}`,
+          body: {
+            kind: 'status',
+            tone: 'warning',
+            text: `${this.agentName ?? 'The agent'} ${limit}`
+          },
+          join: { thread: this.sessionId, turn }
+        }
+      ]
+    }
     return acpStopReasonFailed(ending.stopReason) ? this.row(turn, ending) : []
   }
 

@@ -13,7 +13,67 @@ type StitchedScreenshotOutput = {
   bytes: Uint8Array
 }
 
-/** Stitches decoded PNG tiles onto one canvas; a tile a pixel short repeats its edge. */
+type TileSpan = ScreenshotStitchPlan['rows'][number]
+
+function assertSpanInside(
+  span: TileSpan,
+  canvasEdge: number,
+  axis: 'row' | 'column',
+  index: number
+): void {
+  if (
+    !Number.isInteger(span.offset) ||
+    !Number.isInteger(span.size) ||
+    span.offset < 0 ||
+    span.size < 0 ||
+    span.offset + span.size > canvasEdge
+  ) {
+    throw new Error(`Invalid tile ${axis} span at index ${index}`)
+  }
+}
+
+/** Copies a tile to its place; a tile a pixel short repeats its edge. */
+function drawTile(
+  canvas: Uint8Array,
+  canvasWidth: number,
+  column: TileSpan,
+  row: TileSpan,
+  tile: ReturnType<typeof decodePngRgba>
+): void {
+  const { width: tileWidth, height: tileHeight, rgba } = tile
+  const copyWidth = Math.min(column.size, tileWidth)
+  const copyBytes = copyWidth * 4
+  for (let line = 0; line < row.size; line++) {
+    const source = Math.min(line, tileHeight - 1) * tileWidth * 4
+    const target = ((row.offset + line) * canvasWidth + column.offset) * 4
+    canvas.set(rgba.subarray(source, source + copyBytes), target)
+    if (copyWidth < column.size) {
+      const edgeOffset = source + (copyWidth - 1) * 4
+      const r = rgba[edgeOffset]
+      const g = rgba[edgeOffset + 1]
+      const b = rgba[edgeOffset + 2]
+      const a = rgba[edgeOffset + 3]
+      for (let pixel = copyWidth; pixel < column.size; pixel++) {
+        const dst = target + pixel * 4
+        canvas[dst] = r
+        canvas[dst + 1] = g
+        canvas[dst + 2] = b
+        canvas[dst + 3] = a
+      }
+    }
+  }
+}
+
+// Electron nativeImage.createFromBitmap expects BGRA byte order.
+function swapRedAndBlue(pixels: Uint8Array): void {
+  for (let i = 0; i < pixels.length; i += 4) {
+    const r = pixels[i]
+    pixels[i] = pixels[i + 2]
+    pixels[i + 2] = r
+  }
+}
+
+/** Stitches decoded PNG tiles onto one canvas. */
 export function stitchPngTiles(
   plan: ScreenshotStitchPlan,
   tiles: Uint8Array[][],
@@ -36,65 +96,23 @@ export function stitchPngTiles(
   const canvas = new Uint8Array(width * height * 4)
   for (let rowIndex = 0; rowIndex < plan.rows.length; rowIndex++) {
     const row = plan.rows[rowIndex]
-    if (
-      !Number.isInteger(row.offset) ||
-      !Number.isInteger(row.size) ||
-      row.offset < 0 ||
-      row.size < 0 ||
-      row.offset + row.size > height
-    ) {
-      throw new Error(`Invalid tile row span at index ${rowIndex}`)
-    }
+    assertSpanInside(row, height, 'row', rowIndex)
     const tileRow = tiles[rowIndex]
     if (!tileRow || tileRow.length !== plan.columns.length) {
       throw new Error(`Missing tile row ${rowIndex}`)
     }
     for (let columnIndex = 0; columnIndex < plan.columns.length; columnIndex++) {
       const column = plan.columns[columnIndex]
-      if (
-        !Number.isInteger(column.offset) ||
-        !Number.isInteger(column.size) ||
-        column.offset < 0 ||
-        column.size < 0 ||
-        column.offset + column.size > width
-      ) {
-        throw new Error(`Invalid tile column span at index ${columnIndex}`)
-      }
+      assertSpanInside(column, width, 'column', columnIndex)
       if (row.size === 0 || column.size === 0) {
         continue
       }
-      const { width: tileWidth, height: tileHeight, rgba } = decodePngRgba(tileRow[columnIndex])
-      const copyWidth = Math.min(column.size, tileWidth)
-      const copyBytes = copyWidth * 4
-      for (let line = 0; line < row.size; line++) {
-        const source = Math.min(line, tileHeight - 1) * tileWidth * 4
-        const target = ((row.offset + line) * width + column.offset) * 4
-        canvas.set(rgba.subarray(source, source + copyBytes), target)
-        if (copyWidth < column.size) {
-          const edgeOffset = source + (copyWidth - 1) * 4
-          const r = rgba[edgeOffset]
-          const g = rgba[edgeOffset + 1]
-          const b = rgba[edgeOffset + 2]
-          const a = rgba[edgeOffset + 3]
-          for (let pixel = copyWidth; pixel < column.size; pixel++) {
-            const dst = target + pixel * 4
-            canvas[dst] = r
-            canvas[dst + 1] = g
-            canvas[dst + 2] = b
-            canvas[dst + 3] = a
-          }
-        }
-      }
+      drawTile(canvas, width, column, row, decodePngRgba(tileRow[columnIndex]))
     }
   }
   if (outputFormat === 'png') {
     return { format: 'png', width, height, bytes: encodePngRgba(width, height, canvas) }
   }
-  // Electron nativeImage.createFromBitmap expects BGRA byte order.
-  for (let i = 0; i < canvas.length; i += 4) {
-    const r = canvas[i]
-    canvas[i] = canvas[i + 2]
-    canvas[i + 2] = r
-  }
+  swapRedAndBlue(canvas)
   return { format: 'bgra', width, height, bytes: canvas }
 }

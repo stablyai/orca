@@ -139,7 +139,9 @@ export const RATCHETS = [
     // The two writers the plan allows: applyFromRuntime and the frozen mirror's store patch.
     allowed: (rel) =>
       rel === 'src/renderer/src/store/workspace-layout/workspace-layout-cache.ts' ||
-      rel === 'src/renderer/src/runtime/web-session-tabs-sync/snapshots/store-patch.ts',
+      rel === 'src/renderer/src/runtime/web-session-tabs-sync/snapshots/store-patch.ts' ||
+      // Pinned websites are pages, not tabs: their records sit under a reserved owner no workspace layout has.
+      rel === 'src/renderer/src/store/pinned-website-browsers.ts',
     header: [
       '# Renderer writes of the window layout and per-view selection fields, per file: assignments,',
       '# deletes, object keys and string keys (computed-key writes). Same-name copies are reads.',

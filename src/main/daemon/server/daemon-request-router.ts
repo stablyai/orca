@@ -214,6 +214,10 @@ export class DaemonRequestRouter {
         return answerShutdownIfIdle(this.options, clientId, request.id)
       case 'getSnapshot':
         return this.getSnapshot(request.payload)
+      case 'getImages':
+        return {
+          images: this.options.host.getImages(request.payload.sessionId, request.payload.paintedSeq)
+        }
       case 'getSize':
         return { size: this.options.host.getAppliedSize(request.payload.sessionId) }
       case 'takePendingOutput':

@@ -16,7 +16,7 @@ import {
   type BotWorkIntro,
   type BotWorkTopic
 } from '#shared/bots/settings/bot-work-intro'
-import type { BotWorkChoicesEdit } from '#shared/bots/settings/bot-work-choices'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
 import {
   botHostEntryFacts,
@@ -105,6 +105,7 @@ export function publishBots(
   // An unchanged bot keeps its object, so a row of one bot never re-renders for another's change.
   entry.bots = reuseEqualJson(entry.bots, stampBotHostEntries(hostId, next))
   if (answer) {
+    entry.confirmed = entry.bots
     entry.listed = 'read'
     entry.firstReadEnded = true
     entry.threadReplies = answer.threadReplies
@@ -153,18 +154,87 @@ export function publishBots(
   listeners.notify()
 }
 
+/** Keeps a bot its host just made, until a list read has it. */
+export function confirmNewBot(hostId: ExecutionHostId, bot: Bot): void {
+  const entry = entryOf(hostId)
+  if (entry && !entry.confirmed.some(({ id }) => id === bot.id)) {
+    entry.confirmed = [...entry.confirmed, bot]
+  }
+}
+
+/** Keeps what a call just changed on the host. Only its own `fields`: answers can land out of order. */
+export function confirmBotFields(
+  { hostId, id }: BotRef,
+  answer: Bot,
+  fields: readonly (keyof Bot)[]
+): void {
+  const entry = entryOf(hostId)
+  if (entry) {
+    entry.confirmed = withBotFields(entry.confirmed, id, answer, fields)
+  }
+}
+
+type BotEdit = { readonly bot: BotRef; fields: readonly (keyof Bot)[] }
+let editsOut: readonly BotEdit[] = []
+
+/** Edits of one bot end in any order; for each field the newest saved one counts. */
+export function beginBotEdit(bot: BotRef, fields: BotEdit['fields']) {
+  const edit: BotEdit = { bot, fields }
+  const sameBot = (other: BotEdit) => other.bot.id === bot.id && other.bot.hostId === bot.hostId
+  editsOut = [...editsOut, edit]
+  return {
+    saved: (answer: Bot): void => {
+      for (const older of editsOut.slice(0, editsOut.indexOf(edit)).filter(sameBot)) {
+        older.fields = older.fields.filter((field) => !edit.fields.includes(field))
+      }
+      confirmBotFields(bot, answer, edit.fields)
+    },
+    end: (): void => {
+      const newer = editsOut.slice(editsOut.indexOf(edit) + 1).filter(sameBot)
+      editsOut = editsOut.filter((other) => other !== edit)
+      const shown = edit.fields.filter((field) => !newer.some((e) => e.fields.includes(field)))
+      showConfirmedBotFields(bot, shown)
+    }
+  }
+}
+
+/** Shows `fields` of the bot as its host last confirmed them. */
+function showConfirmedBotFields({ hostId, id }: BotRef, fields: readonly (keyof Bot)[]): void {
+  const confirmed = entryOf(hostId)?.confirmed.find((bot) => bot.id === id)
+  if (confirmed) {
+    publishBots(withBotFields(readHostBots(hostId), id, confirmed, fields), undefined, hostId)
+  }
+}
+
+function withBotFields(
+  bots: readonly Bot[],
+  id: string,
+  from: Bot,
+  fields: readonly (keyof Bot)[]
+): readonly Bot[] {
+  const taken = Object.fromEntries(fields.map((field) => [field, from[field]]))
+  return bots.map((bot) => (bot.id === id ? { ...bot, ...taken } : bot))
+}
+
 let workSaves: ReadonlySet<string> = new Set()
 
-export const botWorkSaveKey = (bot: BotRef, topic: BotWorkTopic): string =>
+export const botWorkSaveKey = (bot: BotRef, topic: BotWorkTopic | 'project'): string =>
   `${botHostKey(bot.hostId, bot.id)} ${topic}`
 
 /** The work choices whose shown answer isn't saved yet, by `botWorkSaveKey`; a new set per change. */
 export const readBotWorkSaves = (): ReadonlySet<string> => workSaves
 
-export function markBotWorkSaves(bot: BotRef, updates: BotWorkChoicesEdit, saving: boolean): void {
+export function markBotWorkSaves(
+  bot: BotRef,
+  updates: BotUpdateParams['updates'],
+  saving: boolean
+): void {
   const keys = BOT_WORK_TOPICS.filter((topic) => updates[topic] !== undefined).map((topic) =>
     botWorkSaveKey(bot, topic)
   )
+  if (updates.projectId !== undefined || updates.projectSecretGrants !== undefined) {
+    keys.push(botWorkSaveKey(bot, 'project'))
+  }
   if (keys.length > 0) {
     const others = [...workSaves].filter((key) => !keys.includes(key))
     workSaves = new Set(saving ? [...others, ...keys] : others)

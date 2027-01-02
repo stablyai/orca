@@ -203,16 +203,6 @@ export function MobileHomeWorkspaces(props: {
   }
 
   const emptyState = (): ReactElement => {
-    const trimmed = search.trim()
-    if (trimmed) {
-      return (
-        <WorkspacesEmpty
-          title={t('homeWorkspaces.noMatches', 'No workspaces match “{{query}}”', {
-            query: trimmed
-          })}
-        />
-      )
-    }
     if (hosts.length === 0) {
       return (
         <WorkspacesEmpty
@@ -238,6 +228,16 @@ export function MobileHomeWorkspaces(props: {
         <MobileStateView loading title={t('homeWorkspaces.loading', 'Loading workspaces…')} />
       ) : (
         <MobileHomeTabOffline icon={FolderGit2} />
+      )
+    }
+    const trimmed = search.trim()
+    if (trimmed) {
+      return (
+        <WorkspacesEmpty
+          title={t('homeWorkspaces.noMatches', 'No workspaces match “{{query}}”', {
+            query: trimmed
+          })}
+        />
       )
     }
     return listed.activeFilterCount > 0 ? (
@@ -283,39 +283,37 @@ export function MobileHomeWorkspaces(props: {
         isAway={isAway}
       />
       <SearchScroll query={search} list={props.tabTitle.list} />
-      {props.active ? (
-        <BottomSearchBar
-          value={props.query}
-          onChangeText={props.onQueryChange}
-          placeholder={t('homeWorkspaces.search', 'Search workspaces')}
-          // The tab bar under it already keeps clear of the home indicator.
-          bottomInset={0}
-          grouped
-          inColumn
-          leading={{
-            icon: ListFilter,
-            accessibilityLabel:
-              filterCount === 0
-                ? t('hostScreen.workspaceOptionsSheet.workspaceOptions', 'Workspace options')
-                : t('agents.filterSheet.activeLabel', 'Filter, {{count}} active', {
-                    count: filterCount
-                  }),
-            onPress: () => setOptionsOpen(true),
-            badge: filterCount
-          }}
-          primary={
-            hosts.length > 0
-              ? {
-                  icon: Plus,
-                  accessibilityLabel: t('home.bottomBar.new', 'New'),
-                  onPress: () => props.onNewWorkspace?.(),
-                  disabled: !props.onNewWorkspace
-                }
-              : undefined
-          }
-          onCoveredHeightChange={props.onCoveredHeightChange}
-        />
-      ) : null}
+      <BottomSearchBar
+        value={props.query}
+        onChangeText={props.onQueryChange}
+        placeholder={t('homeWorkspaces.search', 'Search workspaces')}
+        // The tab bar under it already keeps clear of the home indicator.
+        bottomInset={0}
+        grouped
+        inColumn
+        leading={{
+          icon: ListFilter,
+          accessibilityLabel:
+            filterCount === 0
+              ? t('hostScreen.workspaceOptionsSheet.workspaceOptions', 'Workspace options')
+              : t('agents.filterSheet.activeLabel', 'Filter, {{count}} active', {
+                  count: filterCount
+                }),
+          onPress: () => setOptionsOpen(true),
+          badge: filterCount
+        }}
+        primary={
+          hosts.length > 0
+            ? {
+                icon: Plus,
+                accessibilityLabel: t('home.bottomBar.new', 'New'),
+                onPress: () => props.onNewWorkspace?.(),
+                disabled: !props.onNewWorkspace
+              }
+            : undefined
+        }
+        onCoveredHeightChange={props.onCoveredHeightChange}
+      />
       <WorkspaceOptionsDrawer
         model={model}
         visible={optionsOpen}
