@@ -25294,6 +25294,7 @@
         "asked": "Asked",
         "answered": "answered",
         "handedTo": "Handed to",
+        "progress": "Progress · {{note}}",
         "paused": "{{bot}} is paused.",
         "botsOff": "Bots are off.",
         "couldNotTake": "{{bot}} couldn't take it."

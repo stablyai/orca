@@ -156,11 +156,9 @@ export type OrchestrationRpcResults = {
   }
   'orchestration.partyLocation': OrchestrationPartyLocationResult
   'orchestration.partyOpen': OrchestrationPartyLocationResult
-  'orchestration.reply': {
-    message: { id: string }
-    warnings?: { message: string }[]
-    next?: string
-  }
+  'orchestration.reply':
+    | { message: { id: string }; warnings?: { message: string }[]; next?: string }
+    | { handoffId: string; next: string }
   'orchestration.requestShow': OrchestrationMutationRequestShowResult
   'orchestration.reset': { reset: string; removed?: ResetRemovedWork }
   'orchestration.runCreate': { run: BoundRun }

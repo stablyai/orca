@@ -4,6 +4,7 @@ import { CONNECTOR_SOURCE_NAMES } from '../../../shared/connectors/external-conv
 import { slackPlaceOfConversation } from '../../../shared/connectors/slack-place'
 import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
 import { slackThreadPostCommand } from '../../../shared/bots/items/bot-item-report-hint'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import type { BotRequestConversation, BotWakingPlace } from '../access/bot-request-asker'
 import type {
   AutomationTriggeredBy,
@@ -27,6 +28,8 @@ import {
 
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
 export type BotRequestRecord = BotRequestCommandOrigin & {
+  /** Latest note on an open handoff card. Never part of the mail or an answer. */
+  progress?: string
   group?: BotGroupPeerScope
   /** The uid of the item `send --item` named: an ask about it stops waiting once it is closed or gone. */
   item?: string
@@ -166,6 +169,18 @@ export function answeredOnCard(
   return !record.fromWorker && record.askedInConversation === undefined && !record.cardless
 }
 
+/** A direct handoff between two bots on this host, with a card in the sending chat. */
+export function hasHandoffProgressCard(record: BotRequestRecord, from: string): boolean {
+  return (
+    record.purpose === 'handoff' &&
+    record.fromBotId !== null &&
+    record.fromBotId !== record.toBotId &&
+    !record.group &&
+    answeredOnCard(record) &&
+    parseOrcaSessionAddress(from) !== null
+  )
+}
+
 /** Shown on the card, and the sending turn answers no one outside its chat; a turn answering another
  *  chat's request passes the answer on there. */
 function answerStaysOnCard(record: BotRequestRecord): boolean {
@@ -236,6 +251,12 @@ export function botRequestView(
   return {
     ...base,
     answer: reply('<your answer>'),
+    ...(hasHandoffProgressCard(record, from)
+      ? {
+          progressOnly:
+            'For a routine update, add --progress to that reply. Only the card changes. Omit it for results or blockers.'
+        }
+      : {}),
     answerAppears:
       questionLinked || record.purpose === 'question'
         ? `${sender}'s conversation, waking it to finish the job`

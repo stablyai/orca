@@ -5023,6 +5023,7 @@
         "notSentTo": "Not sent to",
         "asked": "Asked",
         "handedTo": "Handed to",
+        "progress": "Progress · {{note}}",
         "paused": "{{bot}} is paused.",
         "botsOff": "Bots are off.",
         "couldNotTake": "{{bot}} couldn't take it.",

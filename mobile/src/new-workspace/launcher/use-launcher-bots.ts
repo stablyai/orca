@@ -96,11 +96,13 @@ const launcherBotsQuery = defineHostQuery<
   signal: {
     events: ['botsChanged'],
     floorMs: 3000,
-    // A bot's own turns change nothing listed here.
+    // A bot's own turns and handoff cards change nothing listed here.
     matches: (event) =>
       event.type !== 'botsChanged' ||
       !event.kinds ||
-      event.kinds.some((kind) => !['status', 'chats', 'workers', 'threads'].includes(kind))
+      event.kinds.some(
+        (kind) => !['status', 'chats', 'workers', 'threads', 'requests'].includes(kind)
+      )
   }
 })
 
