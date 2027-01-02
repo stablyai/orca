@@ -1,5 +1,9 @@
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
+import {
   joinComputerTreeText,
   parseComputerTreeText,
   type ComputerTreeElement
@@ -38,8 +42,14 @@ export function computerTreeElementsMatching(
   elements: ComputerTreeElement[],
   query: string
 ): ComputerTreeElement[] {
-  const needle = foldSearchText(query)
-  return elements.filter((element) => foldSearchText(elementText(element)).includes(needle))
+  const searchWords = toSearchWords(query)
+  if (searchWords.length === 0) {
+    return elements
+  }
+  return elements.filter((element) => {
+    const text = foldSearchText(elementText(element))
+    return searchWords.every((word) => includesComposedSearchText(text, word))
+  })
 }
 
 // For hosts without `disabledElementIndexes`. Traits follow a role that may hold parentheses
