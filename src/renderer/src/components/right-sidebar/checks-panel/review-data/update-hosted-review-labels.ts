@@ -1,9 +1,6 @@
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
-import {
-  getRepoExecutionHostId,
-  parseRoutableExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type {
   HostedReviewLabel,
@@ -50,9 +47,7 @@ export function announceSavedLabels(
   target: HostedReviewPropertiesParams['target']
 ): void {
   if (target.provider === 'github') {
-    notifyWorkItemDetailsMutation(
-      { repoPath: repo.path, repoId: repo.id, type: 'pr', number: target.number },
-      { local: parseRoutableExecutionHostId(getRepoExecutionHostId(repo))?.kind !== 'runtime' }
-    )
+    const { number } = target
+    notifyWorkItemDetailsMutation({ repoPath: repo.path, repoId: repo.id, type: 'pr', number })
   }
 }

@@ -89,6 +89,7 @@ describe('reviewer edits', () => {
 
   it('shows only the new single reviewer when the pick before it is refused', async () => {
     const writes: PropertyChanges<HostedReviewReviewer>[] = []
+    const retries: ((() => void) | null)[] = []
     const edits = propertyEditsFor('gitlab-refused', [ann], reviewerRules, {
       save: async (changes) => {
         if (writes.push(changes) === 1) {
@@ -96,15 +97,40 @@ describe('reviewer edits', () => {
         }
       },
       onSaved: () => {},
-      onFailed: () => {}
+      onFailed: (_failure, retry) => retries.push(retry)
     })
     edits.toggle(bo, true)
     edits.toggle(cy, true)
     await settled()
     expect(writes).toEqual([
       { add: [bo], remove: [ann] },
-      { add: [cy], remove: [ann] }
+      // The refused save may have landed after all.
+      { add: [cy], remove: [ann, bo] }
     ])
+    expect(edits.getSnapshot()).toEqual({ items: [cy], saving: false })
+    expect(retries).toEqual([null])
+  })
+
+  it('keeps a newer single reviewer when an older Retry is clicked', async () => {
+    const writes: PropertyChanges<HostedReviewReviewer>[] = []
+    let retry: (() => void) | null = null
+    const edits = propertyEditsFor('gitlab-old-retry', [ann], reviewerRules, {
+      save: async (changes) => {
+        if (writes.push(changes) === 1) {
+          throw new Error('Refused')
+        }
+      },
+      onSaved: () => {},
+      onFailed: (_failure, resend) => (retry = resend)
+    })
+    edits.toggle(bo, true)
+    await settled()
+    edits.toggle(cy, true)
+    await settled()
+    expect(retry).not.toBeNull()
+    ;(retry as (() => void) | null)?.()
+    await settled()
+    expect(writes).toHaveLength(2)
     expect(edits.getSnapshot()).toEqual({ items: [cy], saving: false })
   })
 

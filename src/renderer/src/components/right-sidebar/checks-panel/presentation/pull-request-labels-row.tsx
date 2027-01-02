@@ -7,7 +7,11 @@ import type {
   HostedReviewLabel,
   HostedReviewPropertiesParams
 } from '#shared/rpc-contract/source-control/hosted-review-params'
-import { hasGitLabScopeConflict, labelRules } from '../review-data/pull-request-label-edits'
+import {
+  gitLabLabelRules,
+  hasGitLabScopeConflict,
+  labelRules
+} from '../review-data/pull-request-label-edits'
 import type { SidebarDetailState } from '../review-data/pull-request-sidebar-detail-state'
 import {
   announceSavedLabels,
@@ -70,7 +74,7 @@ export function PullRequestLabelsRow({
         },
         describe: ({ name }) => ({ key: name, name })
       }}
-      rules={labelRules}
+      rules={target.provider === 'gitlab' ? gitLabLabelRules : labelRules}
       renderValue={(label) => <LabelChip key={label.name} {...label} />}
       loadChoices={async () => ({ items: await readHostedReviewLabelCandidates(repo, target) })}
       save={(changes) => updateHostedReviewLabels(repo, target, changes)}
