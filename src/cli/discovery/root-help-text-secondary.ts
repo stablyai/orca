@@ -1,3 +1,5 @@
+import { ACCOUNT_COMMAND_SPECS } from '../specs/account'
+
 export const ROOT_HELP_TEXT_SECONDARY = [
   '',
   'Common Commands:',
@@ -8,9 +10,9 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  orca agent-context [--json]',
   '  orca search <query> [--scope conversation|all] [--fresh] [--limit <n>] [--cursor <c>] [--agent <id>] [--path <p>] [--since <iso>] [--sort relevance|newest] [--debug] [--json]',
   '  orca search --index-status [--json]',
-  '  orca account add [--agent claude|codex|opencode|devin|muse] [--json]',
-  '  orca account list [--json]',
-  '  orca account select --agent claude --account <id|email|system> [--json]',
+  ...ACCOUNT_COMMAND_SPECS.filter(({ path }) => ['add', 'list', 'select'].includes(path[1])).map(
+    ({ usage }) => `  ${usage}`
+  ),
   '  orca host list [--include-wsl] [--json]',
   '  orca host rm --host ssh:<target-id> [--json]',
   '  orca environment add --name <name> --pairing-code <code> [--json]',
