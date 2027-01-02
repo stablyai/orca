@@ -18,15 +18,24 @@ import {
   detailsDriver,
   countCacheNotifies,
   DetailsSidecar,
+  CHECK_SAMPLE,
+  COMMENT_SAMPLE,
+  ELIGIBILITY,
+  makeCheck,
+  makeComment,
   makeDetails,
   makePR,
+  makeWt,
+  prKeyFor,
+  repoKeyFor,
   REPO,
-  PR_REPO
+  PR_REPO,
+  startAct,
+  STATUS
 } from './pull-request-sidebar-details.test-harness'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { useAppStore } from '@/store/index'
 import { prChecksCacheSuffix, prCommentsCacheSuffix } from '@/store/github/cache/cache-identity'
-import { getGitHubPRCacheKey, getGitHubRepoCacheKey } from '#shared/github/cache/github-cache-key'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type { PRComment } from '#shared/github/comments/comment-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
@@ -36,67 +45,8 @@ import type { Worktree } from '#shared/worktree/types'
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 const ALWAYS_CONFIRM = async () => true
-const makeWt = (id: string, branch: string, head = 'head-1', ov?: Partial<Worktree>): Worktree => ({
-  id,
-  repoId: REPO.id,
-  path: `${REPO.path}/${id}`,
-  head,
-  branch: `refs/heads/${branch}`,
-  isBare: false,
-  isMainWorktree: false,
-  displayName: id,
-  comment: '',
-  isArchived: false,
-  isUnread: false,
-  isPinned: false,
-  sortOrder: 0,
-  lastActivityAt: 0,
-  hostId: 'local',
-  linkedIssue: null,
-  linkedPR: null,
-  linkedLinearIssue: null,
-  ...ov
-})
-const makeCheck = (name: string, runId = 1): PRCheckDetail => ({
-  name,
-  status: 'completed',
-  conclusion: 'success',
-  url: `https://github.com/acme/app/runs/${runId}`
-})
-const makeComment = (id: number, author: string, body: string): PRComment => ({
-  id,
-  author,
-  authorAvatarUrl: '',
-  body,
-  createdAt: '2026-12-16T09:00:00Z',
-  url: `https://github.com/acme/app/pull/42#issuecomment-${id}`,
-  viewerDidAuthor: true
-})
-const CHECK_SAMPLE = [makeCheck('unit-tests', 1)]
-const COMMENT_SAMPLE = [
-  makeComment(101, 'alex', 'Initial comment body'),
-  makeComment(102, 'sam', 'Second comment body')
-]
 const COUNT_KEYS = ['prForBranch', 'enqueuePRRefresh', 'prChecks', 'prComments'] as const
 type Counts = Record<(typeof COUNT_KEYS)[number], number>
-const prKeyFor = (b: string) =>
-  getGitHubPRCacheKey(REPO.path, REPO.id, b, null, null, REPO.executionHostId, true)
-const repoKeyFor = (s: string) =>
-  getGitHubRepoCacheKey(REPO.path, REPO.id, s, null, null, REPO.executionHostId, true)
-const STATUS = {
-  entries: [],
-  branch: 'feature-42',
-  head: 'head-1',
-  upstreamStatus: { hasUpstream: true, ahead: 0, behind: 0 }
-}
-const ELIGIBILITY = {
-  provider: 'github' as const,
-  review: { number: 42, url: 'https://github.com/acme/app/pull/42' },
-  canCreate: false,
-  blockedReason: 'existing_review' as const,
-  nextAction: 'open_existing_review' as const,
-  reviewLookupOutcome: 'found' as const
-}
 
 function setupIpcHarness(opts?: { checks?: PRCheckDetail[]; comments?: PRComment[] }) {
   const counts: Counts = { prForBranch: 0, enqueuePRRefresh: 0, prChecks: 0, prComments: 0 }
@@ -278,11 +228,6 @@ const delC = (o: Obs) => o.groups!.commentActions.handleDeleteComment(COMMENT_SA
 const expectDelta = (c: Counts, b: Counts, exp: number[]) =>
   expect(COUNT_KEYS.map((k) => c[k] - b[k])).toEqual(exp)
 const expectZero = (c: Counts, b: Counts) => expectDelta(c, b, [0, 0, 0, 0])
-const startAct = <T,>(fn: () => Promise<T>) => {
-  let result!: Promise<T>
-  act(() => void (result = fn()))
-  return result
-}
 
 beforeAll(() => import('@/store/github/github-async-actions').then(() => undefined))
 beforeEach(() => {
