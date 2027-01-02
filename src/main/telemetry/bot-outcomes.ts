@@ -1,183 +1,395 @@
 // Non-throwing desktop telemetry helpers for bot switches and Slack question cards.
 import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
-import type * as S from '#shared/telemetry/schemas/telemetry-bot-outcome-schemas'
+import type {
+  BotAgentSwitchFailureReason,
+  BotAgentSwitchOrigin,
+  SlackQuestionCardAnswerFailureReason,
+  SlackQuestionCardPostFailureReason,
+  SlackQuestionCardUnconfirmedReason
+} from '#shared/telemetry/schemas/telemetry-bot-outcome-schemas'
 import { isTelemetryEnabled, track } from './client'
-import * as es from './event-sampling'
+import { hasBotOutcomeSessionBudget, registerEventSamplingSessionReset } from './event-sampling'
 
-export type BotAgentSwitchFailure = S.BotAgentSwitchFailureReason
-type SwF = BotAgentSwitchFailure
-type PostF = S.SlackQuestionCardPostFailureReason
-type AnsF = S.SlackQuestionCardAnswerFailureReason
-type TBy = { by: string; phone?: string; own?: boolean }
-type CBy = { via?: string; by?: { kind: string } }
-type StTgt = { agent?: string; changedBy?: CBy }
-type SwRec = { sessionId: string; provider: string; location: { workspaceId: string } }
-type SwTgt = { provider: string; source?: string; typedBy?: TBy; changedBy?: CBy }
-type OutN = 'bot_agent_switch' | 'slack_question_card' | 'bot_workspace_cleanup_run'
-export type BotOwnerHomeSwitchCheck<R = SwRec> = (r: R, t: string, tb?: TBy) => boolean
-type Hook<R = SwRec> = { isOwnerHomeSwitch?: BotOwnerHomeSwitchCheck<R> } | undefined
-export type BotAgentSwitchStageEvent = { kind: 'requested' } | { kind: 'failed'; reason: SwF }
-type AnsSt = 'answer_lookup_failed' | 'answer_write_failed' | 'done'
-export type SlackAnswerErrorStage = { reason: AnsSt }
+export type BotAgentSwitchFailure = BotAgentSwitchFailureReason
+type TypedBy = { by: string; phone?: string; own?: boolean }
+type ChangedBy = { via?: string; by?: { kind: string } }
+type StagedTarget = { agent?: string; changedBy?: ChangedBy }
+type SwitchRecord = { sessionId: string; provider: string; location: { workspaceId: string } }
+type SwitchTarget = { provider: string; source?: string; typedBy?: TypedBy; changedBy?: ChangedBy }
+type BotOutcomeEventName = 'bot_agent_switch' | 'slack_question_card' | 'bot_workspace_cleanup_run'
+type BotSwitchSurface = 'settings' | 'bot_set' | 'composer'
+export type BotOwnerHomeSwitchCheck<Rec = SwitchRecord> = (
+  record: Rec,
+  targetAgent: string,
+  typedBy?: TypedBy
+) => boolean
+type SwitchedHook<Rec = SwitchRecord> =
+  | { isOwnerHomeSwitch?: BotOwnerHomeSwitchCheck<Rec> }
+  | undefined
+export type BotAgentSwitchStageEvent =
+  | { kind: 'requested' }
+  | { kind: 'failed'; reason: BotAgentSwitchFailure }
+export type SlackAnswerErrorStage = {
+  reason: 'answer_lookup_failed' | 'answer_write_failed' | 'done'
+}
 export type SlackQuestionCardPostPass = ReturnType<typeof createSlackQuestionCardPostPass>
 
-const [seenPosts, seenRefusals] = [new Set<string>(), new Set<string>()]
-const committedSw = new WeakSet<object>()
-es.registerEventSamplingSessionReset(() => (seenPosts.clear(), seenRefusals.clear()))
-export const clamp = (n: number) => (Number.isFinite(n) && n > 0 ? Math.min(65_535, n | 0) : 0)
-export const safe = (fn: () => boolean) => {
+const MAX_COUNT = 65_535
+const MAX_REMEMBERED_KEYS = 500
+
+const reportedPosts = new Set<string>()
+const reportedRefusals = new Set<string>()
+const committedSwitchRecords = new WeakSet<object>()
+registerEventSamplingSessionReset(() => {
+  reportedPosts.clear()
+  reportedRefusals.clear()
+})
+
+export const clamp = (count: number) =>
+  Number.isFinite(count) && count > 0 ? Math.min(MAX_COUNT, count | 0) : 0
+
+export const safe = (run: () => boolean) => {
   try {
-    return fn()
+    return run()
   } catch {
     return false
   }
 }
-export const canEmit = (n: OutN) =>
-  safe(() => isTelemetryEnabled() && es.hasBotOutcomeSessionBudget(n))
-export const emit = <N extends OutN>(n: N, p: EventProps<N>) =>
-  safe(() => canEmit(n) && track(n, p))
-const remember = (s: Set<string>, k: string) => {
-  if (s.size >= 500 && !s.has(k)) {
-    s.delete(s.values().next().value!)
+
+export const canEmit = (name: BotOutcomeEventName) =>
+  safe(() => isTelemetryEnabled() && hasBotOutcomeSessionBudget(name))
+
+export const emit = <Name extends BotOutcomeEventName>(name: Name, props: EventProps<Name>) =>
+  safe(() => canEmit(name) && track(name, props))
+
+const remember = (keys: Set<string>, key: string) => {
+  if (keys.size >= MAX_REMEMBERED_KEYS && !keys.has(key)) {
+    keys.delete(keys.values().next().value!)
   }
-  s.add(k)
+  keys.add(key)
 }
-export function sumReasons<R extends string>(m: ReadonlyMap<R, number>, fb: R) {
-  const e = [...m.entries()].filter(([, n]) => n > 0)
-  const cs = e.length > 1 ? Object.fromEntries(e.map(([r, c]) => [`${r}_count`, clamp(c)])) : {}
-  return e.length <= 1 ? { reason: e[0]?.[0] ?? fb } : { reason: 'multiple' as const, ...cs }
+
+export function sumReasons<Reason extends string>(
+  countByReason: ReadonlyMap<Reason, number>,
+  fallback: Reason
+) {
+  const counted = [...countByReason.entries()].filter(([, count]) => count > 0)
+  if (counted.length <= 1) {
+    return { reason: counted[0]?.[0] ?? fallback }
+  }
+  const countFields = Object.fromEntries(
+    counted.map(([reason, count]) => [`${reason}_count`, clamp(count)])
+  )
+  return { reason: 'multiple' as const, ...countFields }
 }
-const emitSw = (sf: 'settings' | 'bot_set' | 'composer', o: S.BotAgentSwitchOrigin, r?: SwF) => {
-  const v = r ? { result: 'failed' as const, reason: r } : { result: 'success' as const }
-  return emit('bot_agent_switch', { surface: sf, origin: o, ...v })
+
+const emitSwitch = (
+  surface: BotSwitchSurface,
+  origin: BotAgentSwitchOrigin,
+  failure?: BotAgentSwitchFailure
+) => {
+  const outcome = failure
+    ? { result: 'failed' as const, reason: failure }
+    : { result: 'success' as const }
+  return emit('bot_agent_switch', { surface, origin, ...outcome })
 }
-const CAT: Record<string, SwF> = { cliMissing: 'cli_missing', notSignedIn: 'signed_out' }
-export const catalogSwitchFailureReason = (w?: boolean, u?: string): SwF => {
-  const m = u === 'agentCommandNotRunnable' ? 'command_unrunnable' : CAT[u ?? '']
-  return w ? 'catalog_timeout' : (m ?? 'catalog_unavailable')
+
+const CATALOG_FAILURE_REASONS: Record<string, BotAgentSwitchFailure> = {
+  cliMissing: 'cli_missing',
+  notSignedIn: 'signed_out',
+  agentCommandNotRunnable: 'command_unrunnable'
 }
-const SYNC_F = { host_unavailable: 'host_unavailable', failed: 'launch_sync_failed' } as const
-type UCx = { clientKind?: string; caller?: { kind?: string }; pairedDeviceId?: string }
-export function createBotUpdateSwitchTracker(sf: 'settings' | 'bot_set', ag: boolean, cx: UCx) {
-  const k = cx.caller?.kind
-  const o: S.BotAgentSwitchOrigin =
-    (ag && 'cli') ||
-    (cx.clientKind === 'mobile' && 'mobile') ||
-    (k === 'desktop' && 'desktop') ||
-    ((k === 'paired-device' || Boolean(cx.pairedDeviceId?.trim())) && 'paired') ||
-    'unattributed'
-  let [req, rsn]: [boolean, SwF | undefined] = [false, undefined]
+export const catalogSwitchFailureReason = (
+  waitExpired?: boolean,
+  unavailableReason?: string
+): BotAgentSwitchFailure => {
+  if (waitExpired) {
+    return 'catalog_timeout'
+  }
+  return CATALOG_FAILURE_REASONS[unavailableReason ?? ''] ?? 'catalog_unavailable'
+}
+
+const SYNC_FAILURE_REASONS = {
+  host_unavailable: 'host_unavailable',
+  failed: 'launch_sync_failed'
+} as const
+type UpdateRequestContext = {
+  clientKind?: string
+  caller?: { kind?: string }
+  pairedDeviceId?: string
+}
+const botUpdateSwitchOrigin = (
+  calledByAgent: boolean,
+  context: UpdateRequestContext
+): BotAgentSwitchOrigin => {
+  const callerKind = context.caller?.kind
+  if (calledByAgent) {
+    return 'cli'
+  }
+  if (context.clientKind === 'mobile') {
+    return 'mobile'
+  }
+  if (callerKind === 'desktop') {
+    return 'desktop'
+  }
+  if (callerKind === 'paired-device' || context.pairedDeviceId?.trim()) {
+    return 'paired'
+  }
+  return 'unattributed'
+}
+export function createBotUpdateSwitchTracker(
+  surface: 'settings' | 'bot_set',
+  calledByAgent: boolean,
+  context: UpdateRequestContext
+) {
+  const origin = botUpdateSwitchOrigin(calledByAgent, context)
+  let switchRequested = false
+  let firstFailure: BotAgentSwitchFailure | undefined
   return {
-    onStage: (s: BotAgentSwitchStageEvent) =>
-      void ([req, rsn] = [true, s.kind === 'failed' ? (rsn ?? s.reason) : rsn]),
-    onFail: (e: unknown): never => {
-      if (req) {
-        const inv = e instanceof Error && e.name === 'InvalidArgumentError'
-        emitSw(sf, o, rsn ?? (inv ? 'invalid_setup' : 'save_failed'))
+    onStage: (stage: BotAgentSwitchStageEvent): void => {
+      if (stage.kind === 'failed') {
+        firstFailure ??= stage.reason
       }
-      throw e
+      switchRequested = true
     },
-    onSynced: (st: 'synced' | 'host_unavailable' | 'superseded' | 'failed') =>
-      void (st !== 'superseded' && emitSw(sf, o, st === 'synced' ? undefined : SYNC_F[st]))
-  }
-}
-const composerBotSwitchOrigin = (t?: TBy, c?: CBy): S.BotAgentSwitchOrigin =>
-  (t?.by === 'host' && 'desktop') ||
-  (t?.by === 'agent' && 'cli') ||
-  (t?.by === 'device' && (t.phone?.trim() ? 'mobile' : 'paired')) ||
-  (c?.by?.kind === 'device' && 'paired') ||
-  (c?.via === 'composer' && 'desktop') ||
-  (c?.via === 'cli' && 'cli') ||
-  'unattributed'
-const isOwner = <R>(h: Hook<R>, r: R, t: string, tb?: TBy) =>
-  Boolean(h?.isOwnerHomeSwitch && safe(() => h.isOwnerHomeSwitch!(r, t, tb)))
-const isExt = (s?: { changedBy?: CBy }) =>
-  s?.changedBy?.via === 'settings' || s?.changedBy?.via === 'cli'
-export const markBotComposerSwitchCommitted = (rec: object) => void committedSw.add(rec)
-type COpts = { tb?: TBy; conn?: boolean; fail?: 'provider_commit_failed' | 'home_sync_failed' }
-export const reportBotComposerSwitchCommit = <R extends SwRec>(
-  h: Hook<R>,
-  r: R,
-  t: SwTgt,
-  o?: COpts
-) => {
-  const eff = o?.tb ?? t.typedBy
-  const ok = !o?.conn && t.source !== 'default-follow' && r.provider !== t.provider
-  const go = ok && canEmit('bot_agent_switch') && isOwner(h, r, t.provider, eff)
-  return go && emitSw('composer', composerBotSwitchOrigin(eff, t.changedBy), o?.fail)
-}
-export const onBotComposerSwitchError =
-  <R extends SwRec>(d: { onProviderSwitched?: Hook<R> }, r: R, t: SwTgt) =>
-  (e: unknown): never => {
-    if (!committedSw.has(r) && (t.typedBy || t.changedBy?.via === 'composer')) {
-      reportBotComposerSwitchCommit(d.onProviderSwitched, r, t, { fail: 'provider_commit_failed' })
+    onFail: (error: unknown): never => {
+      if (switchRequested) {
+        const invalidArgument = error instanceof Error && error.name === 'InvalidArgumentError'
+        emitSwitch(
+          surface,
+          origin,
+          firstFailure ?? (invalidArgument ? 'invalid_setup' : 'save_failed')
+        )
+      }
+      throw error
+    },
+    onSynced: (status: 'synced' | 'host_unavailable' | 'superseded' | 'failed'): void => {
+      if (status !== 'superseded') {
+        emitSwitch(surface, origin, status === 'synced' ? undefined : SYNC_FAILURE_REASONS[status])
+      }
     }
-    throw e
   }
-const Q_MAP: Record<string, SwF> = { unavailable: 'agent_unavailable', noAccount: 'no_account' }
-type RRec = { stagedTargetSelection?: StTgt }
-type ROpts = { origin?: string; exp?: string | StTgt | null; cb?: CBy; cause?: string; tb?: TBy }
-export const reportBotComposerSwitchRefusal = <R extends RRec>(
-  h: Hook<R>,
-  r: R,
-  t: string,
-  o: ROpts
+}
+
+const composerSwitchOrigin = (typedBy?: TypedBy, changedBy?: ChangedBy): BotAgentSwitchOrigin => {
+  if (typedBy?.by === 'host') {
+    return 'desktop'
+  }
+  if (typedBy?.by === 'agent') {
+    return 'cli'
+  }
+  if (typedBy?.by === 'device') {
+    return typedBy.phone?.trim() ? 'mobile' : 'paired'
+  }
+  if (changedBy?.by?.kind === 'device') {
+    return 'paired'
+  }
+  if (changedBy?.via === 'composer') {
+    return 'desktop'
+  }
+  if (changedBy?.via === 'cli') {
+    return 'cli'
+  }
+  return 'unattributed'
+}
+
+const isOwnerHomeSwitch = <Rec>(
+  hook: SwitchedHook<Rec>,
+  record: Rec,
+  targetAgent: string,
+  typedBy?: TypedBy
+) =>
+  Boolean(
+    hook?.isOwnerHomeSwitch && safe(() => hook.isOwnerHomeSwitch!(record, targetAgent, typedBy))
+  )
+
+const wasChangedOutsideComposer = (selection?: { changedBy?: ChangedBy }) =>
+  selection?.changedBy?.via === 'settings' || selection?.changedBy?.via === 'cli'
+
+export const markBotComposerSwitchCommitted = (record: object): void => {
+  committedSwitchRecords.add(record)
+}
+
+type SwitchCommitOptions = {
+  /** Who typed the message; wins over the target's own `typedBy`. */
+  tb?: TypedBy
+  /** The switch came from a connector, which is never counted. */
+  conn?: boolean
+  fail?: 'provider_commit_failed' | 'home_sync_failed'
+}
+export const reportBotComposerSwitchCommit = <Rec extends SwitchRecord>(
+  hook: SwitchedHook<Rec>,
+  record: Rec,
+  target: SwitchTarget,
+  options?: SwitchCommitOptions
 ) => {
-  const meta = o.exp && typeof o.exp === 'object' ? o.exp : undefined
-  const skip = o.origin !== 'client' || ('exp' in o && (!o.exp || isExt(meta)))
-  if (skip || !canEmit('bot_agent_switch') || !isOwner(h, r, t, o.tb)) {
+  const typedBy = options?.tb ?? target.typedBy
+  if (
+    options?.conn ||
+    target.source === 'default-follow' ||
+    record.provider === target.provider ||
+    !canEmit('bot_agent_switch') ||
+    !isOwnerHomeSwitch(hook, record, target.provider, typedBy)
+  ) {
     return false
   }
-  const st = r.stagedTargetSelection
-  const cb =
-    o.cb ?? meta?.changedBy ?? (st && !isExt(st) && st.agent === t ? st.changedBy : undefined)
-  const rsn =
-    o.cause === 'approvals' ? 'approvals' : (Q_MAP[o.cause ?? ''] ?? 'target_lookup_failed')
-  return emitSw('composer', composerBotSwitchOrigin(o.tb, cb), rsn)
+  return emitSwitch('composer', composerSwitchOrigin(typedBy, target.changedBy), options?.fail)
 }
-const HTTP: Record<number, PostF> = Object.assign<Record<number, PostF>, Record<number, PostF>>(
-  { 400: 'invalid_request', 401: 'unauthorized', 403: 'forbidden', 404: 'endpoint_missing' },
-  { 413: 'too_large', 422: 'invalid_request', 429: 'rate_limited' }
-)
-export const slackPostFailureReasonForHttpStatus = (s: number | null): PostF =>
-  s === null ? 'network' : (HTTP[s] ?? (s >= 500 ? 'service_error' : 'request_rejected'))
-const emitSlack = (s: Set<string>, k: string, p: EventProps<'slack_question_card'>) => {
-  const ok = canEmit('slack_question_card') && !s.has(k) && emit('slack_question_card', p)
-  return (ok && remember(s, k), ok)
+
+export const onBotComposerSwitchError =
+  <Rec extends SwitchRecord>(
+    deps: { onProviderSwitched?: SwitchedHook<Rec> },
+    record: Rec,
+    target: SwitchTarget
+  ) =>
+  (error: unknown): never => {
+    const pickedInComposer = target.typedBy || target.changedBy?.via === 'composer'
+    if (!committedSwitchRecords.has(record) && pickedInComposer) {
+      reportBotComposerSwitchCommit(deps.onProviderSwitched, record, target, {
+        fail: 'provider_commit_failed'
+      })
+    }
+    throw error
+  }
+
+const REFUSAL_REASONS: Record<string, BotAgentSwitchFailure> = {
+  approvals: 'approvals',
+  unavailable: 'agent_unavailable',
+  noAccount: 'no_account'
 }
+type RefusedSwitchRecord = { stagedTargetSelection?: StagedTarget }
+type SwitchRefusalOptions = {
+  origin?: string
+  /** The target the message was sent with; a key with no value means it was sent without one. */
+  exp?: string | StagedTarget | null
+  changedBy?: ChangedBy
+  cause?: string
+  typedBy?: TypedBy
+}
+export const reportBotComposerSwitchRefusal = <Rec extends RefusedSwitchRecord>(
+  hook: SwitchedHook<Rec>,
+  record: Rec,
+  targetAgent: string,
+  options: SwitchRefusalOptions
+) => {
+  const sentTarget = options.exp && typeof options.exp === 'object' ? options.exp : undefined
+  const sentWithoutTarget = 'exp' in options && !options.exp
+  if (
+    options.origin !== 'client' ||
+    sentWithoutTarget ||
+    wasChangedOutsideComposer(sentTarget) ||
+    !canEmit('bot_agent_switch') ||
+    !isOwnerHomeSwitch(hook, record, targetAgent, options.typedBy)
+  ) {
+    return false
+  }
+  const staged = record.stagedTargetSelection
+  const stagedChangedBy =
+    staged && !wasChangedOutsideComposer(staged) && staged.agent === targetAgent
+      ? staged.changedBy
+      : undefined
+  const changedBy = options.changedBy ?? sentTarget?.changedBy ?? stagedChangedBy
+  const reason = REFUSAL_REASONS[options.cause ?? ''] ?? 'target_lookup_failed'
+  return emitSwitch('composer', composerSwitchOrigin(options.typedBy, changedBy), reason)
+}
+
+const HTTP_FAILURE_REASONS: Record<number, SlackQuestionCardPostFailureReason> = {
+  400: 'invalid_request',
+  401: 'unauthorized',
+  403: 'forbidden',
+  404: 'endpoint_missing',
+  413: 'too_large',
+  422: 'invalid_request',
+  429: 'rate_limited'
+}
+export const slackPostFailureReasonForHttpStatus = (
+  status: number | null
+): SlackQuestionCardPostFailureReason => {
+  if (status === null) {
+    return 'network'
+  }
+  return HTTP_FAILURE_REASONS[status] ?? (status >= 500 ? 'service_error' : 'request_rejected')
+}
+
+const emitSlackOnce = (
+  reportedKeys: Set<string>,
+  key: string,
+  props: EventProps<'slack_question_card'>
+) => {
+  const emitted =
+    canEmit('slack_question_card') && !reportedKeys.has(key) && emit('slack_question_card', props)
+  if (emitted) {
+    remember(reportedKeys, key)
+  }
+  return emitted
+}
+
 export function createSlackQuestionCardPostPass(isActive: () => boolean = () => true) {
-  const on = canEmit('slack_question_card')
-  let [posted, failed] = [0, 0]
-  const [reasons, staged] = [new Map<PostF, number>(), new Set<string>()]
-  const take = (k: string) => {
-    const ok =
-      on && safe(isTelemetryEnabled) && safe(isActive) && !seenPosts.has(k) && !staged.has(k)
-    return (ok && remember(staged, k), ok)
+  const enabledAtStart = canEmit('slack_question_card')
+  let posted = 0
+  let failed = 0
+  const failureCounts = new Map<SlackQuestionCardPostFailureReason, number>()
+  const countedKeys = new Set<string>()
+  const countOnce = (key: string) => {
+    const isNew =
+      enabledAtStart &&
+      safe(isTelemetryEnabled) &&
+      safe(isActive) &&
+      !reportedPosts.has(key) &&
+      !countedKeys.has(key)
+    if (isNew) {
+      remember(countedKeys, key)
+    }
+    return isNew
   }
   return {
-    notePosted: (k: string) => (posted += +take(k)),
-    failIf: (ok: boolean, k: string, r: PostF) =>
-      void (ok && take(k) && ((failed += 1), reasons.set(r, (reasons.get(r) ?? 0) + 1))),
+    notePosted: (key: string) => {
+      posted += countOnce(key) ? 1 : 0
+      return posted
+    },
+    failIf: (condition: boolean, key: string, reason: SlackQuestionCardPostFailureReason): void => {
+      if (condition && countOnce(key)) {
+        failed += 1
+        failureCounts.set(reason, (failureCounts.get(reason) ?? 0) + 1)
+      }
+    },
     flush: (active = true) => {
-      const [pc, fc] = [clamp(posted), clamp(failed)]
-      const res: 'posted' | 'failed' | 'partial' = !fc ? 'posted' : !pc ? 'failed' : 'partial'
-      const ex = fc > 0 ? sumReasons(reasons, 'drain_failed') : {}
-      const b = { operation: 'post' as const, result: res, posted_count: pc, failed_count: fc }
-      const go = on && active && (pc > 0 || fc > 0) && safe(isActive)
-      const q = go && emit('slack_question_card', { ...b, ...ex })
-      return (
-        q && staged.forEach((k) => remember(seenPosts, k)),
-        ([posted, failed] = [0, 0]),
-        reasons.clear(),
-        staged.clear(),
-        q
-      )
+      const posted_count = clamp(posted)
+      const failed_count = clamp(failed)
+      let result: 'posted' | 'failed' | 'partial' = 'partial'
+      if (failed_count === 0) {
+        result = 'posted'
+      } else if (posted_count === 0) {
+        result = 'failed'
+      }
+      const failureFields = failed_count > 0 ? sumReasons(failureCounts, 'drain_failed') : {}
+      const emitted =
+        enabledAtStart &&
+        active &&
+        (posted_count > 0 || failed_count > 0) &&
+        safe(isActive) &&
+        emit('slack_question_card', {
+          operation: 'post',
+          result,
+          posted_count,
+          failed_count,
+          ...failureFields
+        })
+      if (emitted) {
+        countedKeys.forEach((key) => remember(reportedPosts, key))
+      }
+      posted = 0
+      failed = 0
+      failureCounts.clear()
+      countedKeys.clear()
+      return emitted
     }
   }
 }
+
 export async function runSlackQuestionCardPostPass<T>(
   isActive: () => boolean,
-  run: (p: SlackQuestionCardPostPass) => Promise<T>
+  run: (postPass: SlackQuestionCardPostPass) => Promise<T>
 ): Promise<T> {
   const postPass = createSlackQuestionCardPostPass(isActive)
   try {
@@ -186,40 +398,57 @@ export async function runSlackQuestionCardPostPass<T>(
     postPass.flush(true)
   }
 }
-type CRes = 'posted' | 'failed' | 'queued_unconfirmed'
-type CFail = PostF | S.SlackQuestionCardUnconfirmedReason
-export function reportSlackQuestionCardConfirm(rKey: string, result: CRes, r?: CFail) {
-  const [posted_count, failed_count] = [+(result === 'posted'), +(result === 'failed')]
-  const b = { operation: 'post' as const, result, posted_count, failed_count }
-  return emitSlack(seenPosts, rKey, r ? { ...b, reason: r } : b)
+
+export function reportSlackQuestionCardConfirm(
+  requestKey: string,
+  result: 'posted' | 'failed' | 'queued_unconfirmed',
+  reason?: SlackQuestionCardPostFailureReason | SlackQuestionCardUnconfirmedReason
+) {
+  return emitSlackOnce(reportedPosts, requestKey, {
+    operation: 'post',
+    result,
+    posted_count: result === 'posted' ? 1 : 0,
+    failed_count: result === 'failed' ? 1 : 0,
+    ...(reason ? { reason } : {})
+  })
 }
+
 export const reportSlackQuestionCardAnswered = () =>
   emit('slack_question_card', { operation: 'answer', result: 'answered' })
-export const reportSlackQuestionCardAnswerFailed = (reason: AnsF, deliveryId: string) =>
-  emitSlack(seenRefusals, deliveryId, { operation: 'answer', result: 'failed', reason })
+
+export const reportSlackQuestionCardAnswerFailed = (
+  reason: SlackQuestionCardAnswerFailureReason,
+  deliveryId: string
+) => emitSlackOnce(reportedRefusals, deliveryId, { operation: 'answer', result: 'failed', reason })
+
 export const askPressRefuser =
-  (id: string) =>
-  <R extends 'prompt_unsupported' | 'prompt_not_pending'>(reason: R, cause: AnsF) => (
-    reportSlackQuestionCardAnswerFailed(cause, id),
-    { outcome: 'refused' as const, reason }
-  )
-type AnsRes = { outcome?: string; reason?: string } | null
-export async function runSlackAnswerWithTelemetry<T extends AnsRes>(
-  id: string,
-  fn: (s: SlackAnswerErrorStage) => Promise<T>,
-  ref = false
+  (deliveryId: string) =>
+  <Reason extends 'prompt_unsupported' | 'prompt_not_pending'>(
+    reason: Reason,
+    cause: SlackQuestionCardAnswerFailureReason
+  ) => {
+    reportSlackQuestionCardAnswerFailed(cause, deliveryId)
+    return { outcome: 'refused' as const, reason }
+  }
+
+type SlackAnswerResult = { outcome?: string; reason?: string } | null
+export async function runSlackAnswerWithTelemetry<T extends SlackAnswerResult>(
+  deliveryId: string,
+  run: (stage: SlackAnswerErrorStage) => Promise<T>,
+  reportRefusals = false
 ): Promise<T> {
   const stage: SlackAnswerErrorStage = { reason: 'answer_lookup_failed' }
   try {
-    const res = await fn(stage)
-    if (ref && res?.outcome === 'refused' && res.reason) {
+    const result = await run(stage)
+    if (reportRefusals && result?.outcome === 'refused' && result.reason) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: closed refusal reason.
-      reportSlackQuestionCardAnswerFailed(res.reason as AnsF, id)
+      const refusal = result.reason as SlackQuestionCardAnswerFailureReason
+      reportSlackQuestionCardAnswerFailed(refusal, deliveryId)
     }
-    return res
+    return result
   } catch (error) {
     if (stage.reason !== 'done') {
-      reportSlackQuestionCardAnswerFailed(stage.reason, id)
+      reportSlackQuestionCardAnswerFailed(stage.reason, deliveryId)
     }
     throw error
   }

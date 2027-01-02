@@ -344,7 +344,8 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
         ref={contentRef}
         role="presentation"
         data-worktree-sidebar-content
-        className="relative w-full"
+        // Pinned headers share one grid cell, so none shifts another.
+        className="relative grid w-full grid-cols-1"
         style={{ height: `${virtualization.virtualizer.getTotalSize()}px` }}
       >
         {renderWorktreeSidebarDropIndicators({

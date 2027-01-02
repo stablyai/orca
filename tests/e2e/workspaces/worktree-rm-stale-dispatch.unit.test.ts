@@ -115,7 +115,7 @@ async function setupFixture() {
     return JSON.parse(String(log.mock.calls.at(-1)?.[0]))
   }
 
-  return { repoPath, store, db, runtime, git, addWorktree, runRm }
+  return { repoPath, store, db, runtime, rpc, git, addWorktree, runRm }
 }
 
 function linkChild(
@@ -760,6 +760,48 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
     ).toBe(false)
   } finally {
     await new Promise((resolve) => setImmediate(resolve))
+    db.close()
+  }
+})
+
+it('accepts and ignores v1.4.330 shownCheckoutId and nested checkoutId on worktree.rm', async () => {
+  const { db, rpc, addWorktree } = await setupFixture()
+  try {
+    const single = addWorktree('v330-single')
+    const singleReply = await rpc.dispatch({
+      id: 'v330-single',
+      authToken: 'test',
+      method: 'worktree.rm',
+      params: {
+        worktree: `id:${single.id}`,
+        shownCheckoutId: 'v330-single@999',
+        waitForBackgroundRemoval: true
+      }
+    })
+    expect(singleReply.ok).toBe(true)
+    expect(existsSync(single.path)).toBe(false)
+
+    const outer = addWorktree('v330-outer')
+    const inner = addWorktree('v330-inner', outer.path)
+    const nestedReply = await rpc.dispatch({
+      id: 'v330-nested',
+      authToken: 'test',
+      method: 'worktree.rm',
+      params: {
+        worktree: `id:${outer.id}`,
+        force: true,
+        shownCheckoutId: 'v330-outer@999',
+        waitForBackgroundRemoval: true,
+        approvedNestedWorktrees: [
+          { path: inner.path, head: inner.head, branch: inner.branch, checkoutId: 'v330-inner@1' },
+          { path: outer.path, head: outer.head, branch: outer.branch, checkoutId: 'v330-outer@2' }
+        ]
+      }
+    })
+    expect(nestedReply.ok).toBe(true)
+    expect(existsSync(inner.path)).toBe(false)
+    expect(existsSync(outer.path)).toBe(false)
+  } finally {
     db.close()
   }
 })

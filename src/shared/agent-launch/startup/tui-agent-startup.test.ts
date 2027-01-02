@@ -92,6 +92,27 @@ describe('argv reserved prompts', () => {
     expect(plan?.launchCommand).toBe(launchCommand)
     expect(plan?.followupPrompt).toBeNull()
   })
+
+  // Pi 1.12.0 opens `@README.md summarize it` as a file and exits, and runs `pi update` as its updater.
+  it.each([
+    ['@README.md summarize it', 'posix', "pi ' @README.md summarize it'"],
+    ['@README.md summarize it', 'powershell', "pi ' @README.md summarize it'"],
+    ['@README.md summarize it', 'cmd', 'pi " @README.md summarize it"'],
+    ['  \n@alice login is broken', 'posix', "pi ' @alice login is broken'"],
+    ['see @README.md', 'posix', "pi 'see @README.md'"],
+    ['update', 'posix', "pi 'update '"],
+    ['update the docs', 'posix', "pi 'update the docs'"]
+  ] as const)('keeps the Pi message %j a message in %s', (prompt, shell, launchCommand) => {
+    const plan = buildAgentStartupPlan({
+      agent: 'pi',
+      prompt,
+      cmdOverrides: {},
+      platform: shell === 'posix' ? 'darwin' : 'win32',
+      shell
+    })
+    expect(plan?.launchCommand).toBe(launchCommand)
+    expect(plan?.followupPrompt).toBeNull()
+  })
 })
 
 describe('Windows PTY startup-command control-byte handling', () => {

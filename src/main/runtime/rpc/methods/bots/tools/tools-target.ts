@@ -25,15 +25,15 @@ export function targetBot(params: BotToolsTargetParams, context: RpcContext): Bo
   return bot
 }
 
-/** A look-around run only reads. And while a bot is made ready for its new owner, its entries say what is still
- *  to be signed out of. */
+/** A look-around run only reads. And while a bot waits for its new owner, its entries say what is still to
+ *  be signed out of. */
 export function refuseToolChange(params: BotToolsTargetParams, context: RpcContext): void {
   const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
   if (caller && context.runtime.parts.bots.lookAround.botOfLook(caller)) {
     throw new InvalidArgumentError('Looking around can only read.')
   }
   const bot = targetBot(params, context)
-  if (context.runtime.parts.bots.records.oldOwners.of(bot.id)?.phase === 'given') {
+  if (context.runtime.parts.bots.records.oldOwners.of(bot.id)) {
     throw new InvalidArgumentError(BOT_IS_UNAVAILABLE)
   }
 }

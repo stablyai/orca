@@ -11,6 +11,7 @@ import { useCsvClipboard } from './clipboard/useCsvClipboard'
 import {
   csvRowChange,
   csvSourceRow,
+  equalCsvRowsStayed,
   remapCsvInspectionSelection,
   type CsvInspectionView,
   type CsvRowChange
@@ -70,11 +71,22 @@ function movedCsvCellEdit(
     { document: before, inspectionRows: null },
     after
   )
-  if (!moved) {
+  if (!moved || !before) {
     return null
   }
   const { row, column } = moved.focus
   const sourceRow = csvSourceRow(row, after.inspectionRows)
+  const unchangedToRowEnd = after.document.source.startsWith(
+    before.source.slice(0, before.ends[draft.sourceRow])
+  )
+  // A selection may stay on one of several equal rows; typed text must not land in the wrong one.
+  if (
+    sourceRow === draft.sourceRow &&
+    !unchangedToRowEnd &&
+    !equalCsvRowsStayed(before, after.document, sourceRow)
+  ) {
+    return null
+  }
   return {
     ...createCsvCellEditSession(after.document, row, column, sourceRow, isDirty),
     value: draft.value
@@ -296,6 +308,7 @@ export function useCsvTableEditor({
     commit,
     document,
     currentSourceRef: current,
+    editedDocumentRef: editedDocument,
     onContentChange,
     onPreserveContentChange:
       onContentChange &&

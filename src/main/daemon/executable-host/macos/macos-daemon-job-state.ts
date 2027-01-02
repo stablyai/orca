@@ -2,6 +2,7 @@ import { constants } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess } from '@orca/process-host'
 import { ORCA_INTERNAL_CHILD_FLAG } from '#shared/runtime/orcad-internal-child'
+import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
 
 const JOB_REMOVAL_TIMEOUT_MS = 3_000
@@ -222,4 +223,13 @@ export async function pickStagedMacDaemonLabelSuffix(
     return { suffix: standbySuffix }
   }
   return null
+}
+
+export async function hasFreeMacDaemonSlot(
+  userDataPath: string,
+  primarySuffix?: string
+): Promise<boolean> {
+  return (
+    (await pickStagedMacDaemonLabelSuffix(userDataPath, PROTOCOL_VERSION, primarySuffix)) !== null
+  )
 }

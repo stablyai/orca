@@ -222,6 +222,13 @@ export function requiresAcquisition(
   }
 }
 
+export function pendingReplay(sessions: Sessions): NonNullable<Adapter['pendingReplay']> {
+  return (id) => {
+    const session = sessions.get(id)
+    return session && keptClaudeAgentRelay(session.connection)?.pendingReplay()
+  }
+}
+
 /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`: a kept agent the launch's tools outgrew
  *  is replaced, like a tools change, only once it owes no work and its replay is durable. */
 export function launchOutgrown(sessions: Sessions): NonNullable<Adapter['keptLaunchOutgrown']> {

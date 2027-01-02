@@ -118,7 +118,8 @@ export function useSessionHeaderActions(
           accessibilityLabel={
             botItems.needsYou > 0
               ? t('session.header.itemsNeedYou', 'Items, {{count}} need you', {
-                  count: botItems.needsYou
+                  count: botItems.needsYou,
+                  defaultValue_one: 'Items, {{count}} needs you'
                 })
               : t('session.header.items', 'Items')
           }

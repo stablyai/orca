@@ -56,6 +56,26 @@ it('sorts Brazilian real amounts by value when the currency symbol includes a le
   ])
 })
 
+it('sorts dollar amounts with a country suffix in French exports', () => {
+  for (const unit of ['$US', '$\u00a0US', '$CA']) {
+    const rows = [
+      ['price'],
+      ...['1\u202f250,50', '75,00', '-900,00', '150,00'].map((n) => [`${n}\u00a0${unit}`])
+    ]
+    expect(
+      csvInspectionRows(rows, '', { column: 0, direction: 'ascending' }, 'fr-FR', ';')
+    ).toEqual([3, 2, 4, 1])
+  }
+})
+
+it('ignores spacing within a dollar unit but keeps different currencies separate', () => {
+  const rows = [['price'], ['1 250,50 $US'], ['75,00 $\u00a0US']]
+  const sort = { column: 0, direction: 'ascending' } as const
+  expect(csvInspectionRows(rows, '', sort, 'fr-CA', ';')).toEqual([2, 1])
+  rows[2] = ['75,00 $CA']
+  expect(csvInspectionRows(rows, '', sort, 'fr-CA', ';')).toEqual([1, 2])
+})
+
 it('sorts Danish krone amounts with a trailing period by value', () => {
   const rows = [['price'], ['1.250,50\u00a0kr.'], ['75,00\u00a0kr.'], ['900,00\u00a0kr.']]
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' }, 'da-DK', ';')).toEqual([

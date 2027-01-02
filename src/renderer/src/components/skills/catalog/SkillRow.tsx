@@ -17,7 +17,7 @@ import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { DiscoveredSkill, SkillProvider } from '#shared/skills/discovery/skills'
-import { sourceKindLabel } from '../presentation/skill-display-labels'
+import { shownSkillUpdatedAt, sourceKindLabel } from '../presentation/skill-display-labels'
 import {
   SkillRowContextActions,
   SkillRowDropdownActions,
@@ -41,8 +41,9 @@ function formatUpdatedAt(
   t: Translate = translate,
   intlLocale?: string
 ): string {
-  return value
-    ? uiDateTimeFormat(DATE_OPTIONS, intlLocale).format(new Date(value))
+  const shown = shownSkillUpdatedAt(value)
+  return shown
+    ? uiDateTimeFormat(DATE_OPTIONS, intlLocale).format(new Date(shown))
     : t('auto.components.skills.SkillRow.updatedUnknown', 'No date')
 }
 

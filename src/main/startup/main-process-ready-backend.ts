@@ -316,7 +316,8 @@ export async function initializeBackendOwnedMainProcessReady(
     unsubscribeMacQuit,
     unsubscribeBackendState,
     disposeFocusAndWslSignals,
-    disposePowerSignals
+    disposePowerSignals,
+    disposePacedFrames
   } = installBackendConnectionLifecycle({
     backend,
     profileId: profile.profile.id,
@@ -351,6 +352,7 @@ export async function initializeBackendOwnedMainProcessReady(
     backendBrowser.dispose()
     backendTrayAndQuit.dispose()
     disposePowerSignals()
+    disposePacedFrames()
     disposeFocusAndWslSignals()
     appearanceConnectionChanged(false)
     disposeUiChromeBridge()

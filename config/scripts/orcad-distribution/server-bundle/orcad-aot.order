@@ -8085,17 +8085,17 @@ M 2641 src/shared/git/history/git-history-execution.ts
 F 2641 0 b0 - 1:1
 M 2642 src/main/git/source-control/comparisons/local-compare-base.ts
 F 2642 0 b0 - 1:1
-M 2643 src/shared/git/maintenance/packed-refs-lock-gate.ts
+M 2643 src/main/git/refs/maintenance/packed-refs-lock-gate.ts
 F 2643 0 b0 - 1:1
-M 2644 src/shared/git/maintenance/repo-pack-index-maintenance-policy.ts
+M 2644 src/main/git/refs/maintenance/repo-pack-index-maintenance-policy.ts
 F 2644 0 b0 - 1:1
-M 2645 src/shared/git/maintenance/loose-ref-count.ts
+M 2645 src/main/git/refs/maintenance/loose-ref-count.ts
 F 2645 0 b0 - 1:1
-M 2646 src/shared/git/maintenance/repo-ref-maintenance-policy.ts
+M 2646 src/main/git/refs/maintenance/repo-ref-maintenance-policy.ts
 F 2646 0 b0 - 1:1
-M 2647 src/shared/git/maintenance/repo-maintenance-schedule.ts
+M 2647 src/main/git/refs/maintenance/repo-maintenance-schedule.ts
 F 2647 0 b0 - 1:1
-M 2648 src/shared/git/maintenance/repo-ref-maintenance.ts
+M 2648 src/main/git/refs/maintenance/repo-ref-maintenance.ts
 F 2648 0 b0 - 1:1
 M 2649 src/main/git/refs/maintenance/pack-refs-lock-ownership.ts
 F 2649 0 b0 - 1:1

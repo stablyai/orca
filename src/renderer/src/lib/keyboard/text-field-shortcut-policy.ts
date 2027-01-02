@@ -25,8 +25,13 @@ type TextKeyEvent = {
   getModifierState?: (key: string) => boolean
 }
 
+/** "View all" types into a textarea (`editContext: false`), other code editors into a div. Neither is a text field. */
+function isCodeEditorTypingTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.matches('.monaco-editor textarea.inputarea')
+}
+
 export function fileSearchClaimsTextKey(event: TextKeyEvent): boolean {
-  if (!isEditableTarget(event.target)) {
+  if (!isEditableTarget(event.target) || isCodeEditorTypingTarget(event.target)) {
     return false
   }
   if (!isFileSearchInputTarget(event.target)) {

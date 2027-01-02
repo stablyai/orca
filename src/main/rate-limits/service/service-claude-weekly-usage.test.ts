@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -13,6 +15,11 @@ import {
   buildUsageReadingSeriesKey,
   LOCAL_USAGE_READINGS_HOST_ID
 } from '#shared/agent-usage/rate-limits/usage-readings-types'
+import {
+  resetWindowsSecurityLoadForTests,
+  setWindowsSecurityForTests
+} from '#shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '#shared/secure-storage/windows-security-addon.test-fixture'
 import { resolveInactiveClaudeAccounts } from '../inactive-claude-accounts'
 import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
 import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-managed-account-usage'
@@ -27,6 +34,10 @@ vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
 }))
 vi.mock('../providers/claude/claude-managed-account-usage', () => ({
   fetchInactiveClaudeAccountUsage: vi.fn()
+}))
+vi.mock('../../shell-environment/login-shell-environment', async (original) => ({
+  ...(await original<object>()),
+  resolveLoginShellEnvironment: async () => ({})
 }))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
@@ -119,6 +130,64 @@ it('keeps a small live lead for five minutes from the change even across repeats
   await check(99)
   expect(await used()).toBe(99)
 })
+
+it.each([
+  ['the computer’s own login', 'system', 'Claude Code-credentials/claude-code-user'],
+  ['an account that needs a new sign-in', 'profile:unavailable', undefined]
+])(
+  'reads usage again when %s changes in Windows Credential Manager',
+  async (_, provenance, own) => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-claude-watch-'))
+    const configDir = join(home, '.claude')
+    await mkdir(configDir)
+    const state = JSON.stringify({ cachedGrowthBookFeatures: { tengu_windows_credman: true } })
+    await writeFile(join(own ? home : configDir, '.claude.json'), state)
+    const suffix = createHash('sha256').update(configDir).digest('hex').slice(0, 8)
+    const target = own ?? `Claude Code-credentials-${suffix}/claude-code-user`
+    let entry = '{"claudeAiOauth":{"accessToken":"old"}}'
+    vi.useFakeTimers({ toFake: ['Date'], now: START })
+    vi.stubEnv('CLAUDE_CONFIG_DIR', undefined)
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    setWindowsSecurityForTests({
+      ...createFakeWindowsSecurity(),
+      readGenericCredential: (name) => (name === target ? Buffer.from(entry) : null)
+    })
+    const service = new RateLimitService()
+    onTestFinished(async () => {
+      service.stop()
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
+      vi.restoreAllMocks()
+      resetWindowsSecurityLoadForTests()
+      await rm(home, { recursive: true, force: true })
+    })
+    service.setProviderUsagePolicyResolver((provider) =>
+      provider === 'claude' ? 'enabled' : 'disabled'
+    )
+    service.setClaudeAuthPreparationResolver(async () => ({
+      configDir,
+      envPatch: {},
+      provenance,
+      ...(own ? {} : { usageError: 'Sign in again.' })
+    }))
+    const fetched = vi.mocked(fetchActiveClaudeRateLimits)
+    fetched.mockReset().mockImplementation(async () => ({
+      provider: 'claude',
+      session: null,
+      weekly: null,
+      updatedAt: START,
+      error: 'Claude usage updates the next time Claude runs.',
+      status: 'error',
+      usageMetadata: { failureKind: 'stale-token', authProvenance: provenance }
+    }))
+    await service.refresh(['claude'])
+    await service.refreshIfStale()
+    expect(fetched).toHaveBeenCalledTimes(1)
+    entry = '{"claudeAiOauth":{"accessToken":"new"}}'
+    await service.refreshIfStale()
+    expect(fetched).toHaveBeenCalledTimes(2)
+  }
+)
 
 it('keeps only spent dated future Claude windows past the stale threshold', () => {
   vi.useFakeTimers()

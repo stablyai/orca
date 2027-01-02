@@ -3,7 +3,7 @@ import type { SettingsSearchEntry } from '../../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
-import { REPOSITORY_SOURCE_CONTROL_AI_CARD_ID } from '../repository-settings-targets'
+import { REPOSITORY_SOURCE_CONTROL_AI_CARD_ID } from '@/lib/settings/repository-settings-targets'
 
 export function getRepositoryGitAuthorSearchEntries(
   repo: Repo,

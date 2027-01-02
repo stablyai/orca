@@ -99,8 +99,6 @@ type RegisteredRemoval = {
   /** Explicit waiver for a FAILED archive hook. Never implied by `force` — see #19334. */
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
-  /** Refuses a checkout other than the one the person was shown. */
-  assertShown: (row: GitWorktreeInfo) => Promise<void>
   keepCompanionChanges?: boolean
   keepUncommittedChanges?: boolean
   deleteBranch: boolean
@@ -328,8 +326,7 @@ async function finishAfterArchive(
     linkedPaths,
     mounts,
     prelistedWorktrees: reuse ? args.prelistedWorktrees : undefined,
-    canSkipLocked: !attempted,
-    beforeUnlockCheck: attempted ? args.assertShown : undefined
+    canSkipLocked: !attempted
   })
   assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
   const settledArchiveFields = {

@@ -146,55 +146,104 @@ function validCredit(
   return c && v ? { credit: c, viewer: v } : null
 }
 
+type ClipboardIpcReply = number | 'captured' | 'rejected' | 'unhandled'
+
+/** A page either asks for the token of the copy it may make, or sends the copied text. */
+type ClipboardMessage =
+  | { kind: 'probe' }
+  | { kind: 'copy'; token: number | undefined; text: string | undefined }
+
+function readClipboardMessage(payload: unknown): ClipboardMessage {
+  const fields = typeof payload === 'object' && payload !== null ? payload : {}
+  if ('probe' in fields && fields.probe === true) {
+    return { kind: 'probe' }
+  }
+  return {
+    kind: 'copy',
+    token: 'token' in fields && typeof fields.token === 'number' ? fields.token : undefined,
+    text: readStreamedBrowserClipboardText({
+      clipboardText: 'text' in fields ? fields.text : payload
+    })
+  }
+}
+
+function isFromAllowedFrame(event: IpcMainInvokeEvent): boolean {
+  try {
+    const frame = event.senderFrame
+    return Boolean(frame && !frame.isDestroyed() && isAllowedStreamedClipboardFrameUrl(frame.url))
+  } catch {
+    return false
+  }
+}
+
 export function handleStreamedBrowserClipboardIpc(
   event: IpcMainInvokeEvent,
   payload: unknown,
   now: () => number = Date.now
-): number | 'captured' | 'rejected' | 'unhandled' {
+): ClipboardIpcReply {
   const guest = event.sender
-  let frameOk = false
-  try {
-    const f = event.senderFrame
-    frameOk = Boolean(f && !f.isDestroyed() && isAllowedStreamedClipboardFrameUrl(f.url))
-  } catch {}
-  const id = guest?.id ?? -1
-  const cap = frameOk ? captures.get(id) : undefined
-  const sync = cap?.guest === guest && cap.epoch === (epochs.get(id) ?? 0)
-  const match = frameOk && !sync ? validCredit(id, now()) : null
-  const isObj = typeof payload === 'object' && payload !== null
-  if (isObj && 'probe' in payload && payload.probe === true) {
-    return sync ? (cap.flushed ? 'unhandled' : cap.token) : (match?.credit.token ?? 'unhandled')
-  }
-  const token =
-    isObj && 'token' in payload && typeof payload.token === 'number' ? payload.token : undefined
-  if (
-    (!sync && !match) ||
-    (token !== undefined && token !== (sync ? cap.token : match!.credit.token))
-  ) {
+  const id = guest.id
+  if (!isFromAllowedFrame(event)) {
     return 'unhandled'
   }
-  const text = readStreamedBrowserClipboardText({
-    clipboardText: isObj && 'text' in payload ? payload.text : payload
-  })
-  const status = text === undefined ? 'rejected' : 'captured'
-  if (sync) {
-    if (cap.flushed) {
-      return 'unhandled'
-    }
-    cap.handled = true
-    if (text !== undefined && !(cap.dialogOpened && flushToViewer(id, cap, text))) {
-      cap.text = text
-    }
-    return status
+  const capture = captures.get(id)
+  if (capture?.guest === guest && capture.epoch === (epochs.get(id) ?? 0)) {
+    return answerDuringCapture(id, capture, readClipboardMessage(payload))
+  }
+  const match = validCredit(id, now())
+  return match ? answerWithCredit(id, match, readClipboardMessage(payload)) : 'unhandled'
+}
+
+/** The input that may copy is still running: keep the text for its result. */
+function answerDuringCapture(
+  id: number,
+  capture: Cap,
+  message: ClipboardMessage
+): ClipboardIpcReply {
+  if (capture.flushed) {
+    return 'unhandled'
+  }
+  if (message.kind === 'probe') {
+    return capture.token
+  }
+  if (message.token !== undefined && message.token !== capture.token) {
+    return 'unhandled'
+  }
+  capture.handled = true
+  if (message.text === undefined) {
+    return 'rejected'
+  }
+  // A dialog holds the input open, so its result would come too late.
+  const sent = capture.dialogOpened && flushToViewer(id, capture, message.text)
+  if (!sent) {
+    capture.text = message.text
+  }
+  return 'captured'
+}
+
+/** The input has ended, but the page may still finish one copy it started. */
+function answerWithCredit(
+  id: number,
+  { credit, viewer }: NonNullable<ReturnType<typeof validCredit>>,
+  message: ClipboardMessage
+): ClipboardIpcReply {
+  if (message.kind === 'probe') {
+    return credit.token
+  }
+  if (message.token !== undefined && message.token !== credit.token) {
+    return 'unhandled'
   }
   // Single-use credit: one click cannot retry or overwrite the viewer's clipboard a second time.
   credits.delete(id)
-  if (text !== undefined) {
-    try {
-      match!.viewer.write(text)
-    } catch {}
+  if (message.text === undefined) {
+    return 'rejected'
   }
-  return status
+  try {
+    viewer.write(message.text)
+  } catch {
+    // A viewer that just left must not fail the page's copy.
+  }
+  return 'captured'
 }
 
 export function beginStreamedBrowserClipboardCapture(

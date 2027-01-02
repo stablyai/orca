@@ -19,6 +19,7 @@ export function nativeChatMessageSenderFields(
   | 'from'
   | 'asker'
   | 'typist'
+  | 'typedAtHost'
   | 'itemOwner'
   | 'orcaNotice'
   | 'tookOver'
@@ -52,6 +53,7 @@ export function nativeChatMessageSenderFields(
     ...(from ? { from } : {}),
     ...(asker ? { asker } : {}),
     ...(typist ? { typist } : {}),
+    ...(!from && !asker && body.typedBy?.by === 'host' ? { typedAtHost: true as const } : {}),
     ...(itemOwner ? { itemOwner } : {})
   }
 }

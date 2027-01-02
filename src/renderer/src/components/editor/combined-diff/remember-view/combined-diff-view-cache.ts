@@ -40,6 +40,8 @@ export type CombinedDiffViewLease = {
   readonly succession?: CombinedDiffViewSuccessionTag
   worktreeId: string
   revoked: boolean
+  /** The sections on screen; they write over this memory with every change. */
+  setSections?: (update: (sections: DiffSection[]) => DiffSection[]) => void
 }
 
 // Drafts and mounted views are pinned, so the cache may exceed this while they are held.
@@ -51,10 +53,43 @@ const memoryByViewKey = new Map<string, CombinedDiffViewMemory>()
 const mountedLeases = new Set<CombinedDiffViewLease>()
 
 /** Sections holding text no session save carries, closed tabs' included. */
-export function unsavedCombinedDiffSections(): { worktreeId: string; section: DiffSection }[] {
-  return [...memoryByViewKey.values()].flatMap(({ worktreeId, view }) =>
-    (view?.sections ?? []).filter(hasUnsavedEdit).map((section) => ({ worktreeId, section }))
+export function unsavedCombinedDiffSections(): {
+  worktreeId: string
+  tabId: string | undefined
+  section: DiffSection
+}[] {
+  return [...memoryByViewKey.values()].flatMap(({ worktreeId, succession, view }) =>
+    (view?.sections ?? [])
+      .filter(hasUnsavedEdit)
+      .map((section) => ({ worktreeId, tabId: succession?.scopeId, section }))
   )
+}
+
+/** Replaces one file's section in the View all of a tab, on screen or not. False when `replace` found nothing to do. */
+export function replaceCombinedDiffSection(
+  tabId: string,
+  sectionKey: string,
+  replace: (section: DiffSection) => DiffSection | undefined
+): boolean {
+  let replaced = false
+  const replaceIn = (sections: DiffSection[]): DiffSection[] =>
+    sections.map((section) => {
+      const next = section.key === sectionKey ? replace(section) : undefined
+      replaced ||= next !== undefined
+      return next ? { ...next, contentGeneration: (section.contentGeneration ?? 0) + 1 } : section
+    })
+  for (const [viewKey, memory] of memoryByViewKey) {
+    if (memory.view && memory.succession?.scopeId === tabId) {
+      const view = { ...memory.view, sections: replaceIn(memory.view.sections) }
+      memoryByViewKey.set(viewKey, { ...memory, view })
+    }
+  }
+  for (const lease of mountedLeases) {
+    if (lease.succession?.scopeId === tabId) {
+      lease.setSections?.(replaceIn)
+    }
+  }
+  return replaced
 }
 
 function isMountedViewKey(viewKey: string): boolean {

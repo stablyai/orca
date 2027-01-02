@@ -12,6 +12,8 @@ const PREVIOUS_DECLARATION =
 // Releases up to v1.4.326 list every version; later source names the oldest and derives the rest.
 const OLDEST_DECLARATION =
   /^export const OLDEST_ADOPTED_DAEMON_PROTOCOL_VERSION\b[^=\n]*=\s*([^\n;]*)/gmu
+// Releases before v82 have no such line; they moved a daemon to one address at most.
+const ASIDE_COUNT_DECLARATION = /^export const CHATS_ASIDE_ADDRESS_COUNT\b[^=\n]*=\s*([^\n;]*)/gmu
 
 function singleMatch(source, pattern, name, label) {
   const matches = [...source.matchAll(pattern)]
@@ -57,7 +59,7 @@ function readPreviousVersions(source, protocolVersion, label) {
 /**
  * @param {string} source
  * @param {string} [label] names the source in errors
- * @returns {{ protocolVersion: number, previousProtocolVersions: number[] }}
+ * @returns {{ protocolVersion: number, previousProtocolVersions: number[], asideAddressCount: number }}
  */
 export function parseDaemonProtocolFacts(source, label = DAEMON_PROTOCOL_SOURCE_PATH) {
   const protocolVersion = parseProtocolInteger(
@@ -75,7 +77,15 @@ export function parseDaemonProtocolFacts(source, label = DAEMON_PROTOCOL_SOURCE_
       `${label}: PREVIOUS_DAEMON_PROTOCOL_VERSIONS lists ${outOfRange.join(', ')}, not below PROTOCOL_VERSION ${protocolVersion}`
     )
   }
-  return { protocolVersion, previousProtocolVersions }
+  const asideName = 'CHATS_ASIDE_ADDRESS_COUNT'
+  const asideAddressCount = source.includes(`export const ${asideName}`)
+    ? parseProtocolInteger(
+        singleMatch(source, ASIDE_COUNT_DECLARATION, asideName, label),
+        asideName,
+        label
+      )
+    : 1
+  return { protocolVersion, previousProtocolVersions, asideAddressCount }
 }
 
 /** Whether `reader` can route sessions owned by a daemon speaking `owner`'s protocol. */

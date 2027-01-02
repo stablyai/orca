@@ -19,6 +19,7 @@ import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
 } from '#shared/agent-session/failures/agent-session-failure'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { codexBrowserCompletionTitle } from '#shared/agent-session/journal/codex-browser-completion'
 import { antigravityUserDisplayText } from '#shared/agent-session/view/messages/antigravity-orca-context-prefix'
@@ -40,6 +41,7 @@ type JournalRequestStatus = {
   hasRequest: boolean
   latestPrompt: string
   latestRequest: StructuredAgentSessionLatestRequest | null
+  latestTurn?: { itemId: string }
   lastAssistantMessage?: string
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
@@ -268,6 +270,7 @@ export function readJournalSqlRequestStatus(
       ? { botLatestRequest: structuredAgentSessionBotRequest(newestBotUsers(firstPrompt)) }
       : {}),
     latestRequest,
+    ...(latestTurnOrdinal ? { latestTurn: { itemId: latestTurnOrdinal.itemId } } : {}),
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(resolved.quietAnswer ? { quietAnswer: true as const } : {}),
     ...(resolved.quietFallback ? { quietFallback: resolved.quietFallback } : {}),
@@ -278,12 +281,13 @@ export function readJournalSqlRequestStatus(
   }
 }
 
-/** Why the settled latest request failed: a refused send's rejection, else the newest failure status
- *  since the last person message; a retry in progress is not why the turn ended. */
+/** Why the settled latest request failed: a refused send's rejection, else the failed turn's
+ *  last root status error (ignoring retries; an untyped error clears an earlier typed reason). */
 export function readJournalSqlTurnFailure(
   state: JournalSqlStatusContext,
   floor: number,
-  latestRequest: StructuredAgentSessionLatestRequest | null
+  latestRequest: StructuredAgentSessionLatestRequest | null,
+  latestTurn?: { itemId: string }
 ): AgentSessionFailureFact | undefined {
   if (latestRequest?.kind === 'refused-send') {
     const submission = state
@@ -295,17 +299,18 @@ export function readJournalSqlTurnFailure(
       )
     return readAgentSessionFailureFact(submission?.rejection)
   }
-  for (const { item } of newestCandidates(
-    state.select({ kind: 'users', floor }),
-    state.failedItems(floor)
-  )) {
-    const body = state.displayed(item.itemId)?.body
-    if (body?.kind === 'message' && body.role === 'user') {
-      return undefined
-    }
-    if (body?.kind === 'status' && body.failure && body.failure.kind !== 'providerRetrying') {
-      return readAgentSessionFailureFact(body.failure)
+  let failure: AgentSessionFailureFact | undefined
+  const statuses = latestTurn
+    ? state.select({ kind: 'scoped-statuses', turnItemId: latestTurn.itemId, floor })
+    : []
+  for (const { item } of statuses) {
+    const body = isRootAgentJournalItem(item) ? state.displayed(item.itemId)?.body : undefined
+    if (
+      body?.kind === 'status' &&
+      (body.failure ? body.failure.kind !== 'providerRetrying' : body.tone === 'error')
+    ) {
+      failure = readAgentSessionFailureFact(body.failure)
     }
   }
-  return undefined
+  return failure
 }

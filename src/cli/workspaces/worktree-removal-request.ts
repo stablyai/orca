@@ -21,7 +21,6 @@ type WorktreeRemovalRequest = {
   force: boolean
   deleteBranch?: boolean
   worktreeInstanceId?: string
-  shownCheckoutId?: string
   autoArchive?: true
   runHooks: boolean
   allowFailedArchiveHook: boolean

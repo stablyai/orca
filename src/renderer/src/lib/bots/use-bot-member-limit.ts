@@ -23,12 +23,13 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store'
 import { BOTS_SHARE_SETTINGS_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { isOthersBot } from '@/lib/bots/others-bot'
 import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import type { Bot } from '#shared/bot-types'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** What this person may change of a bot: its owner everything; somebody with full access all but who has
- *  it and what reaches the owner's other bots; a team Member, or anyone on a host too old for it, nothing. */
+ *  it and what reaches the owner's other bots; a team Member, anyone on a host too old for it, or of a bot that is still another owner's, nothing. */
 export function useBotAccess(bot: BotOnHost): BotAccess {
   const shared = useSharedBotHostOf(bot.hostId) !== null
   const hostLets = useBotHostHas(bot.hostId, BOTS_SHARE_SETTINGS_CAPABILITY)
@@ -36,9 +37,12 @@ export function useBotAccess(bot: BotOnHost): BotAccess {
 }
 
 type BotAccess = 'owner' | 'full' | 'use'
-type BotOnHost = Pick<Bot, 'hostId' | 'shareViewer'>
+type BotOnHost = Pick<Bot, 'hostId' | 'shareViewer' | 'belongsTo'>
 
 function botAccessOf(bot: BotOnHost, shared: boolean, hostLets: boolean): BotAccess {
+  if (isOthersBot(bot)) {
+    return 'use'
+  }
   if (!shared) {
     return 'owner'
   }

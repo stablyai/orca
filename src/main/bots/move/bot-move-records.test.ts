@@ -329,6 +329,13 @@ it('brings its automations with their history, its threads, and whom its chats a
 
   const file = join(root, 'records.json')
   const sent = await readMovingRecords(old.stores, bot, root, ['cleared'], old.uploads)
+  // To a new owner no conversation goes that came by an account of the old one.
+  const telegram = { ...link('cleared'), source: 'telegram' as const, externalId: 'chat-7' }
+  old.stores.store.updateFolderWorkspace(old.home.id, {
+    externalConversations: [link('cleared'), telegram]
+  })
+  const handed = await readMovingRecords(old.stores, bot, root, ['cleared'], old.uploads, true)
+  expect(handed.work.links.map(({ source }) => source)).toEqual(['slack'])
   writeFileSync(file, JSON.stringify(sent))
   await checkMovedRecords(here.stores, 'scout', file)
   const ids = { cleared: 'new-chat' }
@@ -442,37 +449,43 @@ it.each([
   }
 )
 
-// Five hours behind, the first run was over there; here it would come again. The last one is not over yet.
+// Five hours behind, the first run was over there; here it would come again. The third is not over yet.
+// In the last, the night over there left out 2 AM, so the run was saved for 3 AM.
+const SPRING = 69 * 24
 it.each([
-  ['0 9,15 * * 1', 20, 14.5, 15],
-  ['0 1,22 * * 1', 27, 14.5, 22],
-  ['0 9,15 * * 1', 14, 8.5, 9]
-])('keeps the same run of a day that has two: %s, saved for hour %d', (rrule, saved, at, due) => {
-  vi.stubEnv('TZ', 'UTC')
-  onTestFinished(() => void vi.unstubAllEnvs())
-  const { store } = twoComputers().old.stores
-  const made = store.createAutomation({
-    name: 'Each Monday',
-    prompt: 'Look',
-    agentId: 'claude',
-    bot: { botId: 'scout', runsIn: 'new', resultsTo: 'none' },
-    projectId: '',
-    workspaceMode: 'existing',
-    timezone: 'UTC',
-    rrule,
-    dtstart: Date.UTC(2026, 0, 1)
-  })
-  const mondays = { ...made, nextRunAt: Date.UTC(2027, 0, 4, saved) }
-  const { automations } = reseedOffZoneNextRuns(
-    [mondays],
-    'desktop',
-    Date.UTC(2027, 0, 4, 0, at * 60),
-    {
-      [mondays.id]: 5 * 60
-    }
-  )
-  expect(automations[0]!.nextRunAt).toBe(Date.UTC(2027, 0, 4, due))
-})
+  ['0 9,15 * * 1', 5, 20, 14.5, 15],
+  ['0 1,22 * * 1', 5, 27, 14.5, 22],
+  ['0 9,15 * * 1', 5, 14, 8.5, 9],
+  ['0 1,2 * * 0', 4, SPRING + 7, SPRING + 6.5, SPRING + 2]
+])(
+  'keeps the same run of a day that has two: %s, %d hours behind',
+  (rrule, behind, saved, at, due) => {
+    vi.stubEnv('TZ', 'UTC')
+    onTestFinished(() => void vi.unstubAllEnvs())
+    const { store } = twoComputers().old.stores
+    const made = store.createAutomation({
+      name: 'Each Monday',
+      prompt: 'Look',
+      agentId: 'claude',
+      bot: { botId: 'scout', runsIn: 'new', resultsTo: 'none' },
+      projectId: '',
+      workspaceMode: 'existing',
+      timezone: 'UTC',
+      rrule,
+      dtstart: Date.UTC(2026, 0, 1)
+    })
+    const mondays = { ...made, nextRunAt: Date.UTC(2027, 0, 4, saved) }
+    const { automations } = reseedOffZoneNextRuns(
+      [mondays],
+      'desktop',
+      Date.UTC(2027, 0, 4, 0, at * 60),
+      {
+        [mondays.id]: behind * 60
+      }
+    )
+    expect(automations[0]!.nextRunAt).toBe(Date.UTC(2027, 0, 4, due))
+  }
+)
 
 // Else what it found comes again, an Undo is gone, its team loses it, or an accepted call never runs.
 it('brings what lies in files of its own, and runs the calls its webhooks took', async () => {
@@ -524,6 +537,14 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
 
   const file = join(root, 'records.json')
   const sent = await readMovingRecords(old.stores, scout, root, ['old-chat'], old.uploads)
+  // The calls were sent to its old owner, and what it found was on their computer.
+  const handed = await readMovingRecords(old.stores, scout, root, ['old-chat'], old.uploads, true)
+  expect(handed.files).toEqual({
+    memory: sent.files.memory,
+    salvage: sent.files.salvage,
+    team,
+    look: { runs: [], suggestions: [], dismissals: [] }
+  })
   writeFileSync(file, JSON.stringify(sent))
   await checkMovedRecords(here.stores, 'scout', file)
   const robins = { ...hook, hookId: 'wh_dddddddddddddddd', botId: 'robin' }

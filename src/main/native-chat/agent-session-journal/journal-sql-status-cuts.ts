@@ -122,16 +122,25 @@ export function latestRequestBoundary(
   if (item.body.kind === 'message' && item.body.role === 'user') {
     return retry ? { kind: 'none' } : { kind: 'user', candidate: hit.candidate }
   }
+  const lifecycle = readAgentJournalTurn(item.body)!
   if (retry) {
     if (!consumeJournalCutRow(budget)) {
       return { kind: 'bounded' }
     }
     const limit = readJournalSqlTurnUsageLimit(state, item.itemId, floor)
-    if (!limit || !matchesLimit(retry, item.itemId, limit)) {
+    const matched = Boolean(limit && matchesLimit(retry, item.itemId, limit))
+    const opener = !matched ? inputForUserItem(state, lifecycle.userItemId) : undefined
+    const sameWalk =
+      opener?.origin === 'host' &&
+      ((retry.usageLimitContinuation?.resetFromSwitch === true &&
+        opener.usageLimitContinuation?.resetFromSwitch === true &&
+        opener.usageLimitContinuation.turnItemId === retry.usageLimitContinuation.turnItemId) ||
+        (hostUsageLimitContinueTag(opener) !== undefined &&
+          hostUsageLimitContinueTag(opener) === hostUsageLimitContinueTag(retry)))
+    if (!matched && !sameWalk) {
       return { kind: 'none' }
     }
   }
-  const lifecycle = readAgentJournalTurn(item.body)!
   return {
     kind: 'turn',
     item,
@@ -159,7 +168,7 @@ function latestCutTurn(
       : latest
 }
 
-function inputForUserItem(state: JournalSqlStatusContext, userItemId: string | undefined) {
+export function inputForUserItem(state: JournalSqlStatusContext, userItemId: string | undefined) {
   if (!userItemId) {
     return undefined
   }
