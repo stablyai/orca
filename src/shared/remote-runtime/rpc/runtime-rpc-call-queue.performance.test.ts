@@ -9,6 +9,50 @@ function deferred(): PromiseWithResolvers<void> {
   return Promise.withResolvers<void>()
 }
 
+// A click on a paired server waited behind eight unrelated requests even on a shared connection (PR #101254).
+describe('ordinary paired requests', () => {
+  function heldRequests() {
+    const pool = new RuntimeRpcCallQueuePool()
+    const gate = deferred()
+    const started: string[] = []
+    const hold = (method: string, sharedControl?: boolean) => {
+      const run = () => {
+        started.push(method)
+        return gate.promise
+      }
+      return pool.enqueue('env', method, run, 0, undefined, undefined, { sharedControl })
+    }
+    return { gate, started, hold }
+  }
+
+  it('widens a busy queue when support is confirmed and waits at 32', async () => {
+    const { gate, started, hold } = heldRequests()
+    const calls = Array.from({ length: 8 }, () => hold('git.diff', false))
+    calls.push(hold('bots.list', false))
+    expect(started).toHaveLength(8)
+    calls.push(hold('files.read', true))
+    expect(started.slice(8)).toEqual(['bots.list', 'files.read'])
+    calls.push(...Array.from({ length: 22 }, () => hold('git.diff')), hold('bots.list'))
+    expect(started).toHaveLength(32)
+    gate.resolve()
+    await Promise.all(calls)
+    expect(started).toHaveLength(33)
+  })
+
+  it('starts a ninth ordinary request but only four previews on a shared connection', async () => {
+    const { gate, started, hold } = heldRequests()
+    const calls = [
+      ...Array<string>(8).fill('git.diff'),
+      'bots.list',
+      ...Array<string>(5).fill('files.readPreview')
+    ].map((method) => hold(method, true))
+    expect(started[8]).toBe('bots.list')
+    expect(started.filter((method) => method === 'files.readPreview')).toHaveLength(4)
+    gate.resolve()
+    await Promise.all(calls)
+  })
+})
+
 describe('RuntimeRpcCallQueuePool bot-item-show lane', () => {
   it.each([8, 80])(
     'starts bots.items.owner.show immediately behind %i held foreground calls and saturated terminal-attach calls',
@@ -245,7 +289,7 @@ it('starts downloads at once behind stalled chat pictures and never gives pictur
       0,
       undefined,
       undefined,
-      chatImage
+      { chatImage }
     )
   const calls = [1, 2, 3, 4, 5, 6].map((index) => read(`picture-${index}`, true))
   calls.push(...[1, 2, 3].map((index) => read(`download-${index}`, false)))

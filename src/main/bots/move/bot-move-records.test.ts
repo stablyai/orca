@@ -50,7 +50,13 @@ const scout: Bot = {
   createdAt: 1,
   updatedAt: 1
 }
-const move = { moveId: 'move', botId: 'scout', installationId: 'old', targetInstallationId: 'here' }
+const move = {
+  moveId: 'move',
+  botId: 'scout',
+  installationId: 'old',
+  targetInstallationId: 'here',
+  account: 'ada'
+}
 
 // Passed over, the cards would stay the old computer's for good: nothing asks for them again.
 it('fails, to be tried again, while this computer cannot say its id', async () => {

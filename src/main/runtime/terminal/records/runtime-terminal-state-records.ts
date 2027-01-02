@@ -1,4 +1,4 @@
-import type { KittyPlaceholderImages } from '../output/kitty-placeholder-images'
+import type { KittyPlaceholderImages } from '../../../daemon/emulation/kitty-placeholder-images'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 import { worktreeIdsEqual } from '#shared/worktree/id'
 import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
@@ -268,6 +268,8 @@ export type RuntimeHeadlessTerminal = {
   attachedConnection?: number
   emulator: HeadlessEmulator
   placeholderImages: KittyPlaceholderImages
+  /** Settles once a seeded model has the images its daemon kept. */
+  imagesSeeded?: Promise<void>
   outputSequence: number
   writeChain: Promise<void>
   ownership: PtyShellOwnershipMirror
@@ -328,4 +330,5 @@ export type HeadlessSeedMetadata = {
   preferProviderIfExisting?: boolean
   kittyKeyboardFlags?: number
   terminalOwner?: 'shell'
+  providerSeq?: number
 }

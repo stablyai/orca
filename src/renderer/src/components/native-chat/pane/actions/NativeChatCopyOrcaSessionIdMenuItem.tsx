@@ -71,10 +71,12 @@ export function CopyOrcaIdMenuItem({
 /** Copies the chat's Orca session ID from the host: `orca_session_id:<root>`, which `/clear` keeps. */
 export function NativeChatCopyOrcaSessionIdMenuItem({
   resolveOrcaSessionId,
-  icon
+  icon,
+  inCopyIdSubmenu = false
 }: {
   resolveOrcaSessionId: () => Promise<string | null>
   icon?: React.ReactNode
+  inCopyIdSubmenu?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -82,7 +84,9 @@ export function NativeChatCopyOrcaSessionIdMenuItem({
       resolveOrcaSessionId={resolveOrcaSessionId}
       icon={icon}
       copy={{
-        label: t('components.native-chat.contextMenu.copyOrcaSessionId', 'Copy Orca Session ID'),
+        label: inCopyIdSubmenu
+          ? t('components.terminalPane.TerminalContextMenu.copyOrcaSessionId', 'Orca Session ID')
+          : t('components.native-chat.contextMenu.copyOrcaSessionId', 'Copy Orca Session ID'),
         tooltip: t(
           'components.native-chat.contextMenu.orcaSessionIdTooltip',
           "Orca's ID for this chat, separate from the agent CLI's own session ID. Agents use it to refer to each other through Orca."

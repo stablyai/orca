@@ -6,6 +6,7 @@ import { BotController, type BotControllerDependencies } from '../../../bots/cor
 import { botsRootFolder, localBotHomeFilesystem } from '../../../bots/workspaces/bot-home'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { profileAccountUserId } from '../../../orca-profiles/profile-account-user-id'
+import { outsideActiveRpcCall } from '../../rpc/callers/active-call'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
 
 /** The bots' saved records, whose changes also reach their home workspaces and automations. */
@@ -32,7 +33,10 @@ export function createBotRecords(
         allowBotHome: true
       }),
     deleteBotAutomations: (botId) =>
-      deleteAutomationsOfBot(listAutomations(), botId, (id) => commands().automations.delete(id)),
+      // They go with the bot, whose own end is what a team's audit log is told.
+      outsideActiveRpcCall(() =>
+        deleteAutomationsOfBot(listAutomations(), botId, (id) => commands().automations.delete(id))
+      ),
     botAgentChanged: (bot) =>
       void syncBotAutomationAgents(listAutomations(), bot, (entries) =>
         commands().automations.updateMany(entries)
@@ -69,8 +73,17 @@ export function createBotRecords(
       await installBotChat({ runtime: host.service }, ...args)
     },
     unlockDepartedChats: async ({ moveId }) => {
-      const { unlockBotChats } = await import('../../rpc/methods/chat-move')
-      await unlockBotChats({ runtime: host.service }, moveId)
+      const { endBotChats } = await import('../../rpc/methods/chat-move')
+      await endBotChats({ runtime: host.service }, moveId, 'cancelled')
+    },
+    changedInDepartingBot: async (move) => {
+      const { changedInMovingBot } = await import('../../rpc/methods/bot-move-copy')
+      return changedInMovingBot({ runtime: host.service }, move)
+    },
+    endDepartedChats: async ({ moveId, botId }) => {
+      await parts.leaveGroups(botId)
+      const { endBotChats } = await import('../../rpc/methods/chat-move')
+      await endBotChats({ runtime: host.service }, moveId, 'arrived')
     },
     forgetLogins: parts.forgetLogins,
     leaveBotGroups: parts.leaveGroups,

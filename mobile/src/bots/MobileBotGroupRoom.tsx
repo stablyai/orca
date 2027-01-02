@@ -36,7 +36,6 @@ import { MobileBotGroupApprovalDock } from './MobileBotGroupApprovalDock'
 import { botGroupReplyDraft } from '#shared/bots/groups/bot-group-mentions'
 import { useMobileBotGroupComposer } from './use-mobile-bot-group-composer'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
-import { botGroupMenuActions } from './bot-group-menu-actions'
 import { useMobileBotQueueFollowUps } from '../session/native-chat/preferences/use-mobile-native-chat-queue-follow-ups'
 import { groupStop } from './bot-group-operations'
 import { MobileBotGroupRoomBar } from './MobileBotGroupRoomBar'
@@ -52,7 +51,7 @@ import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { useMobileBotGroupFileOpener } from './use-mobile-bot-group-file-opener'
 import { MobileBotGroupPost } from './MobileBotGroupPost'
-import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
+import { MobileBotGroupActionsMenu } from './MobileBotGroupActionsMenu'
 import { ModelPill } from '../session/native-chat/input/session-options/MobileNativeChatSessionOptionRows'
 import { MobileNativeChatComposer } from '../session/native-chat/composer/MobileNativeChatComposer'
 import { MobileNativeChatRidingColumn } from '../session/native-chat/composer/menus/MobileNativeChatRidingColumn'
@@ -430,24 +429,19 @@ export function MobileBotGroupRoom({
             />
           </MobileBotGroupDictationScope>
         </MobileNativeChatRidingColumn>
-        <ActionSheetModal
+        <MobileBotGroupActionsMenu
           visible={menu === 'actions'}
           title={group?.name}
-          actions={botGroupMenuActions({
-            t,
-            newThread: {
-              renderIcon: () => (
-                <MobileBotFaceStack faces={faces} slot={20} ringColor={colors.sheetSurface} />
-              ),
-              disabled: !steady || startingThread,
-              onPress: () => void startThread()
-            },
-            closeThread: threads.threadId
-              ? () => threads.closeThread(threads.threadId!)
-              : undefined,
-            onManageMembers: () => setMenu('members'),
-            onDelete: group && steady ? () => setMenu('delete') : null
-          })}
+          newThread={{
+            renderIcon: () => (
+              <MobileBotFaceStack faces={faces} slot={20} ringColor={colors.sheetSurface} />
+            ),
+            disabled: !steady || startingThread,
+            onPress: () => void startThread()
+          }}
+          closeThread={threads.threadId ? () => threads.closeThread(threads.threadId!) : undefined}
+          onManageMembers={() => setMenu('members')}
+          onDelete={group && steady ? () => setMenu('delete') : null}
           onClose={() => setMenu(null)}
         />
         {group ? (

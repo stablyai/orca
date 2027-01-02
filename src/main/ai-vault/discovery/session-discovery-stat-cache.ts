@@ -1,12 +1,19 @@
 import type { Dirent } from 'node:fs'
-import { dirname, join } from 'node:path'
-import type { FileWithMtime } from '../session-scanner-types'
+import { basename, dirname, join } from 'node:path'
+import {
+  buildLayoutNameIndex,
+  LAYOUT_INDEX_MAP_THRESHOLD,
+  LAYOUT_STAT_QUIET,
+  LAYOUT_STAT_RESTAT,
+  LAYOUT_STAT_UNKNOWN,
+  readLayoutStat,
+  writeLayoutStat,
+  type CachedDirectoryLayout,
+  type SessionDiscoveredFile
+} from './session-discovery-layout-stats'
 import type { DirectoryIdentity } from './session-file-observation'
 
-export type SessionDiscoveredFile = {
-  file: Omit<FileWithMtime, 'modifiedAt'>
-  sidecarPath?: string
-}
+export type { CachedDirectoryLayout, SessionDiscoveredFile }
 
 /** The stat a file was last indexed with; the owner already retains it, so the cache copies nothing. */
 export type SessionCommittedStat = {
@@ -19,10 +26,9 @@ const DIR_ENTRY_OTHER = 0
 export const DIR_ENTRY_FILE = 1
 export const DIR_ENTRY_DIR = 2
 
-export type CachedDirectoryLayout = DirectoryIdentity & {
-  readonly observedAt: number
-  readonly names: readonly string[]
-  readonly kinds: Uint8Array
+type PendingLayoutStatUpdate = {
+  readonly layout: CachedDirectoryLayout
+  readonly updates: { path: string; name: string; observation: SessionDiscoveredFile | null }[]
 }
 
 /** `skip` counts the passes left before a directory that keeps changing is probed again. */
@@ -52,6 +58,8 @@ export class SessionDiscoveryStatCache {
   private readonly unchanged = new Set<string>()
   private readonly layouts = new Map<string, CachedDirectoryLayout>()
   private readonly pendingLayouts = new Map<string, CachedDirectoryLayout | null>()
+  private readonly pendingNameIndices = new Map<string, Map<string, number>>()
+  private readonly pendingLayoutStats = new Map<string, PendingLayoutStatUpdate>()
   private readonly verifiedLayouts = new Set<string>()
   private readonly uncacheableLayouts = new Set<string>()
   private totalCachedEntries = 0
@@ -80,6 +88,8 @@ export class SessionDiscoveryStatCache {
     this.unchanged.clear()
     this.pending.clear()
     this.pendingLayouts.clear()
+    this.pendingNameIndices.clear()
+    this.pendingLayoutStats.clear()
     this.verifiedLayouts.clear()
     this.restatUnsettled.clear()
   }
@@ -113,6 +123,25 @@ export class SessionDiscoveryStatCache {
         this.totalCachedEntries += layout.names.length
       }
     }
+    for (const [dirKey, entry] of this.pendingLayoutStats) {
+      const current = this.layouts.get(dirKey)
+      if (current !== entry.layout) {
+        continue
+      }
+      const nameIndex =
+        entry.updates.length > LAYOUT_INDEX_MAP_THRESHOLD
+          ? buildLayoutNameIndex(current.names)
+          : null
+      for (const { path, name, observation } of entry.updates) {
+        const index = nameIndex ? (nameIndex.get(name) ?? -1) : current.names.indexOf(name)
+        if (index !== -1) {
+          writeLayoutStat(current, index, observation, this.quietBeforeMs)
+          if (observation && this.unsettled.size > 0) {
+            this.unsettled.delete(path)
+          }
+        }
+      }
+    }
     while (
       this.layouts.size > MAX_CACHED_DIRECTORIES ||
       this.totalCachedEntries > MAX_TOTAL_CACHED_ENTRIES
@@ -127,6 +156,8 @@ export class SessionDiscoveryStatCache {
     }
     this.pending.clear()
     this.pendingLayouts.clear()
+    this.pendingNameIndices.clear()
+    this.pendingLayoutStats.clear()
     this.verifiedLayouts.clear()
     this.unchanged.clear()
   }
@@ -203,7 +234,8 @@ export class SessionDiscoveryStatCache {
           ? DIR_ENTRY_FILE
           : DIR_ENTRY_OTHER
     }
-    this.pendingLayouts.set(key, { ...identity, observedAt, names, kinds })
+    this.pendingLayouts.set(key, { key, ...identity, observedAt, names, kinds })
+    this.pendingNameIndices.delete(key)
     // Never mark a freshly re-listed directory unchanged: replacement dirs can preserve mtimeMs.
     this.observeDirectory(path, identity.mtimeMs, observedAt, false)
     this.verifiedLayouts.add(key)
@@ -212,6 +244,8 @@ export class SessionDiscoveryStatCache {
   evictDirectoryLayout(path: string): void {
     const key = directoryKey(path)
     this.pendingLayouts.set(key, null)
+    this.pendingNameIndices.delete(key)
+    this.pendingLayoutStats.delete(key)
     this.verifiedLayouts.delete(key)
   }
 
@@ -279,10 +313,87 @@ export class SessionDiscoveryStatCache {
     }
   }
 
-  reusable(path: string, allowDev0 = false): SessionDiscoveredFile | undefined {
-    if (!this.reuse || this.unchanged.size === 0 || !this.unchanged.has(dirname(path))) {
+  reusableLayoutEntry(
+    layout: CachedDirectoryLayout,
+    index: number,
+    path: string,
+    allowDev0 = false
+  ): SessionDiscoveredFile | undefined {
+    if (!this.reuse || this.unchanged.size === 0 || !this.unchanged.has(layout.key)) {
       return undefined
     }
+    const flag = layout.statFlags?.[index] ?? LAYOUT_STAT_UNKNOWN
+    if (flag === LAYOUT_STAT_RESTAT) {
+      return undefined
+    }
+    if (flag === LAYOUT_STAT_QUIET) {
+      if (this.unsettled.size > 0 && this.unsettled.has(path)) {
+        return undefined
+      }
+      return readLayoutStat(layout, index, path, this.quietBeforeMs, allowDev0)
+    }
+    return this.reusableCommitted(path, allowDev0)
+  }
+
+  reusable(path: string, allowDev0 = false): SessionDiscoveredFile | undefined {
+    if (!this.reuse || this.unchanged.size === 0) {
+      return undefined
+    }
+    const dirKey = dirname(path)
+    if (!this.unchanged.has(dirKey)) {
+      return undefined
+    }
+    const layout = this.layouts.get(dirKey)
+    if (layout) {
+      const index = layout.names.indexOf(basename(path))
+      if (index !== -1) {
+        return this.reusableLayoutEntry(layout, index, path, allowDev0)
+      }
+    }
+    return this.reusableCommitted(path, allowDev0)
+  }
+
+  /** Record a fresh stat; null means it failed. */
+  observed(path: string, observation: SessionDiscoveredFile | null): void {
+    const dirKey = dirname(path)
+    const pendingLayout = this.pendingLayouts.get(dirKey)
+    if (pendingLayout) {
+      const index = this.pendingEntryIndex(dirKey, pendingLayout, basename(path))
+      if (index !== -1) {
+        writeLayoutStat(pendingLayout, index, observation, this.quietBeforeMs)
+        if (!observation) {
+          this.markUnsettled(path)
+        } else if (this.unsettled.size > 0) {
+          this.unsettled.delete(path)
+        }
+        return
+      }
+    } else if (pendingLayout === undefined) {
+      const committedLayout = this.layouts.get(dirKey)
+      if (committedLayout && this.unchanged.has(dirKey)) {
+        const name = basename(path)
+        let entry = this.pendingLayoutStats.get(dirKey)
+        if (!entry || entry.layout !== committedLayout) {
+          entry = { layout: committedLayout, updates: [] }
+          this.pendingLayoutStats.set(dirKey, entry)
+        }
+        entry.updates.push({ path, name, observation })
+        if (!observation) {
+          this.markUnsettled(path)
+        }
+        return
+      }
+    }
+    const row = this.committed(path)
+    if (!observation || (row && !matchesRow(row, observation.file))) {
+      // A deferred read of a changed file must not be skipped by reusing its stale row next pass.
+      this.markUnsettled(path)
+    } else if (this.unsettled.size > 0) {
+      this.unsettled.delete(path)
+    }
+  }
+
+  private reusableCommitted(path: string, allowDev0: boolean): SessionDiscoveredFile | undefined {
     const row = this.quietRow(path, allowDev0)
     if (!row) {
       return undefined
@@ -300,17 +411,22 @@ export class SessionDiscoveryStatCache {
     }
   }
 
-  /** Record a fresh stat; null means it failed. */
-  observed(path: string, observation: SessionDiscoveredFile | null): void {
-    const row = this.committed(path)
-    if (!observation || (row && !matchesRow(row, observation.file))) {
-      // A deferred read of a changed file must not be skipped by reusing its stale row next pass.
-      this.unsettled.add(path)
-      if (!this.reuse) {
-        this.restatUnsettled.add(path)
-      }
-    } else if (this.unsettled.size > 0) {
-      this.unsettled.delete(path)
+  private pendingEntryIndex(dirKey: string, layout: CachedDirectoryLayout, name: string): number {
+    if (layout.names.length <= LAYOUT_INDEX_MAP_THRESHOLD) {
+      return layout.names.indexOf(name)
+    }
+    let indexMap = this.pendingNameIndices.get(dirKey)
+    if (!indexMap) {
+      indexMap = buildLayoutNameIndex(layout.names)
+      this.pendingNameIndices.set(dirKey, indexMap)
+    }
+    return indexMap.get(name) ?? -1
+  }
+
+  private markUnsettled(path: string): void {
+    this.unsettled.add(path)
+    if (!this.reuse) {
+      this.restatUnsettled.add(path)
     }
   }
 
