@@ -14909,7 +14909,7 @@
         },
         "ZcodeCliSetupSection": {
           "title": "通过 ZCode 使用 GLM",
-          "description": "登录 ZCode 以使用你自己的 GLM 账号（包括 Start Plan）。如果同时保存了 Coding Plan API 密钥，请在上方开启“仅用于用量跟踪”模式。",
+          "description": "登录独立版 ZCode CLI 以使用你自己的 GLM 账号（包括 Start Plan）。如果同时保存了 Coding Plan API 密钥，请在上方开启“仅用于用量跟踪”模式。",
           "help": "通过浏览器或 ZCode 的隐藏 API 密钥输入提示登录。在 ZCode 中运行 /model 选择 GLM 模型。",
           "zai": "Z.AI 浏览器登录",
           "bigmodel": "BigModel 浏览器登录",
@@ -14970,11 +14970,11 @@
           "notConfiguredOnHostHelpNoName": "在下方保存套餐 API 密钥，或在远程服务器上使用 ZCode CLI 登录",
           "keyOnHostDescriptionNoName": "从所选控制台的 API Keys 页面粘贴 API 密钥，保存在远程服务器上，从那里发送到该站点以刷新用量（未开启“仅用于用量跟踪”时也用于 ZCode Coding Plan 对话）。",
           "usageOnlyTitle": "仅将已保存的密钥用于用量跟踪",
-          "usageOnlyDescription": "仅将已保存的 API 密钥用于状态栏配额查询，对话继续使用 ZCode 自身的登录与账号（包括 Start Plan）。关闭后，已保存的密钥也会用于 ZCode Coding Plan 对话认证。",
+          "usageOnlyDescription": "仅将已保存的 API 密钥用于状态栏配额查询，而不用于 ZCode 对话认证。独立版 ZCode CLI 会保留自身的登录与账号（包括 Start Plan）；ZCode Desktop 内置运行时若存在已保存的 Coding Plan 凭据则仍会继续使用。关闭后，已保存的密钥也会用于 ZCode Coding Plan 对话认证。",
           "usageOnlyUnsupportedNoName": "请更新远程服务器上的 Orca 以在那里更改此设置。",
-          "keyStoredUsageOnlyHelp": "保存在本地，仅发送到所选站点用于刷新用量。ZCode 对话继续使用 ZCode 自身的登录。",
-          "keyStoredUsageOnlyOnHostHelp": "保存在 {{host}}，仅从那里发送到所选站点用于刷新用量。ZCode 对话继续使用 ZCode 自身的登录。",
-          "keyStoredUsageOnlyOnHostHelpNoName": "保存在远程服务器上，仅从那里发送到所选站点用于刷新用量。ZCode 对话继续使用 ZCode 自身的登录。"
+          "keyStoredUsageOnlyHelp": "保存在本地，仅发送到所选站点用于刷新用量。不会用于 ZCode 对话（独立版 ZCode CLI 保留自身登录；ZCode Desktop 内置运行时使用自身已保存的凭据）。",
+          "keyStoredUsageOnlyOnHostHelp": "保存在 {{host}}，仅从那里发送到所选站点用于刷新用量。不会用于 ZCode 对话（独立版 ZCode CLI 保留自身登录；ZCode Desktop 内置运行时使用自身已保存的凭据）。",
+          "keyStoredUsageOnlyOnHostHelpNoName": "保存在远程服务器上，仅从那里发送到所选站点用于刷新用量。不会用于 ZCode 对话（独立版 ZCode CLI 保留自身登录；ZCode Desktop 内置运行时使用自身已保存的凭据）。"
         },
         "NotificationHostToggles": {
           "offCount": "{{count}} 台已关闭",

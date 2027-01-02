@@ -12894,7 +12894,7 @@
         },
         "ZcodeCliSetupSection": {
           "title": "Usar GLM com ZCode",
-          "description": "Entre no ZCode para usar suas próprias contas GLM, incluindo o Start Plan. Ative o modo somente acompanhamento de uso acima se você também salvar uma chave de API do Coding Plan.",
+          "description": "Entre na CLI independente do ZCode para usar suas próprias contas GLM, incluindo o Start Plan. Ative o modo somente acompanhamento de uso acima se você também salvar uma chave de API do Coding Plan.",
           "help": "Entre pelo navegador ou pelo campo de chave de API com entrada oculta do ZCode. Execute /model no ZCode para escolher um modelo GLM.",
           "zai": "Login da Z.AI pelo navegador",
           "bigmodel": "Login do BigModel pelo navegador",
@@ -12955,11 +12955,11 @@
           "notConfiguredOnHostHelpNoName": "Salve a chave de API do plano abaixo ou entre com a CLI do ZCode no servidor remoto.",
           "keyOnHostDescriptionNoName": "Cole a chave de API da página API Keys do console selecionado. Armazenada no servidor remoto e enviada de lá a esse site para atualizar o uso (e para os chats do Coding Plan do ZCode, salvo se o modo somente uso estiver ativado).",
           "usageOnlyTitle": "Usar a chave salva somente para acompanhamento de uso",
-          "usageOnlyDescription": "Usa a chave de API salva apenas para a cota na barra de status e mantém o login e as contas próprias do ZCode (incluindo o Start Plan) nos chats. Desative para também usar a chave salva nos chats do Coding Plan do ZCode.",
+          "usageOnlyDescription": "Usa a chave de API salva apenas para a cota na barra de status em vez da autenticação dos chats do ZCode. A CLI independente do ZCode mantém seu próprio login e contas (incluindo o Start Plan); o runtime integrado do ZCode Desktop continua usando sua própria credencial salva do Coding Plan, se houver. Desative para também usar a chave salva nos chats do Coding Plan do ZCode.",
           "usageOnlyUnsupportedNoName": "Atualize o Orca no servidor remoto para alterar essa configuração lá.",
-          "keyStoredUsageOnlyHelp": "Armazenada localmente e enviada apenas ao site selecionado para atualizar o uso. Os chats do ZCode continuam usando o login próprio do ZCode.",
-          "keyStoredUsageOnlyOnHostHelp": "Armazenada em {{host}} e enviada de lá apenas ao site selecionado para atualizar o uso. Os chats do ZCode continuam usando o login próprio do ZCode.",
-          "keyStoredUsageOnlyOnHostHelpNoName": "Armazenada no servidor remoto e enviada de lá apenas ao site selecionado para atualizar o uso. Os chats do ZCode continuam usando o login próprio do ZCode."
+          "keyStoredUsageOnlyHelp": "Armazenada localmente e enviada apenas ao site selecionado para atualizar o uso. Não é usada nos chats do ZCode (a CLI independente do ZCode mantém seu próprio login; o runtime integrado do ZCode Desktop usa sua própria credencial salva).",
+          "keyStoredUsageOnlyOnHostHelp": "Armazenada em {{host}} e enviada de lá apenas ao site selecionado para atualizar o uso. Não é usada nos chats do ZCode (a CLI independente do ZCode mantém seu próprio login; o runtime integrado do ZCode Desktop usa sua própria credencial salva).",
+          "keyStoredUsageOnlyOnHostHelpNoName": "Armazenada no servidor remoto e enviada de lá apenas ao site selecionado para atualizar o uso. Não é usada nos chats do ZCode (a CLI independente do ZCode mantém seu próprio login; o runtime integrado do ZCode Desktop usa sua própria credencial salva)."
         },
         "deltaMove": {
           "action": "Mover os novos projetos…",

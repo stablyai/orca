@@ -16412,7 +16412,7 @@
         },
         "ZcodeCliSetupSection": {
           "title": "GLM'yi ZCode ile kullanın",
-          "description": "Start Plan dahil kendi GLM hesaplarınızı kullanmak için ZCode’da oturum açın. Bir Coding Plan API anahtarı da kaydediyorsanız yukarıdan yalnızca kullanım izleme modunu açın.",
+          "description": "Start Plan dahil kendi GLM hesaplarınızı kullanmak için bağımsız ZCode CLI’da oturum açın. Bir Coding Plan API anahtarı da kaydediyorsanız yukarıdan yalnızca kullanım izleme modunu açın.",
           "help": "Tarayıcınızdan veya ZCode'un gizli API anahtarı isteminden oturum açın. GLM modeli seçmek için ZCode'da /model çalıştırın.",
           "zai": "Tarayıcıdan Z.AI oturumu aç",
           "bigmodel": "Tarayıcıdan BigModel oturumu aç",
@@ -16473,11 +16473,11 @@
           "notConfiguredOnHostHelpNoName": "Aşağıya plan API anahtarını kaydedin veya uzak sunucuda ZCode CLI ile oturum açın.",
           "keyOnHostDescriptionNoName": "Seçili konsolun API Keys sayfasındaki API anahtarını yapıştırın. Uzak sunucuda saklanır ve kullanım yenilemeleri için (ve yalnızca kullanım izleme modu kapalıysa ZCode Coding Plan sohbetleri için) oradan o siteye gönderilir.",
           "usageOnlyTitle": "Kaydedilen anahtarı yalnızca kullanım izleme için kullan",
-          "usageOnlyDescription": "Kaydedilen API anahtarını yalnızca durum çubuğu kotası için kullanır ve sohbetlerde ZCode’un kendi oturumunu ve hesaplarını (Start Plan dahil) korur. Kaydedilen anahtarı ZCode Coding Plan sohbetlerinde de kullanmak için kapatın.",
+          "usageOnlyDescription": "Kaydedilen API anahtarını ZCode sohbet kimlik doğrulaması yerine yalnızca durum çubuğu kotası için kullanır. Bağımsız ZCode CLI kendi oturumunu ve hesaplarını (Start Plan dahil) korur; ZCode Desktop yerleşik çalışma zamanı varsa kendi kayıtlı Coding Plan kimlik bilgisini kullanmaya devam eder. Kaydedilen anahtarı ZCode Coding Plan sohbetlerinde de kullanmak için kapatın.",
           "usageOnlyUnsupportedNoName": "Bu ayarı orada değiştirmek için uzak sunucudaki Orca’yı güncelleyin.",
-          "keyStoredUsageOnlyHelp": "Yerel olarak saklanır ve yalnızca kullanım bilgilerini yenilemek için seçili siteye gönderilir. ZCode sohbetleri ZCode’un kendi oturumunu kullanmaya devam eder.",
-          "keyStoredUsageOnlyOnHostHelp": "{{host}} üzerinde saklanır ve kullanım bilgilerini yenilemek için yalnızca seçilen siteye buradan gönderilir. ZCode sohbetleri ZCode’un kendi oturumunu kullanmaya devam eder.",
-          "keyStoredUsageOnlyOnHostHelpNoName": "Uzak sunucuda saklanır ve kullanım bilgilerini yenilemek için yalnızca seçilen siteye oradan gönderilir. ZCode sohbetleri ZCode’un kendi oturumunu kullanmaya devam eder."
+          "keyStoredUsageOnlyHelp": "Yerel olarak saklanır ve yalnızca kullanım bilgilerini yenilemek için seçili siteye gönderilir. ZCode sohbetlerinde kullanılmaz (bağımsız ZCode CLI kendi oturumunu korur; ZCode Desktop yerleşik çalışma zamanı kendi kayıtlı kimlik bilgisini kullanır).",
+          "keyStoredUsageOnlyOnHostHelp": "{{host}} üzerinde saklanır ve kullanım bilgilerini yenilemek için yalnızca seçilen siteye buradan gönderilir. ZCode sohbetlerinde kullanılmaz (bağımsız ZCode CLI kendi oturumunu korur; ZCode Desktop yerleşik çalışma zamanı kendi kayıtlı kimlik bilgisini kullanır).",
+          "keyStoredUsageOnlyOnHostHelpNoName": "Uzak sunucuda saklanır ve kullanım bilgilerini yenilemek için yalnızca seçilen siteye oradan gönderilir. ZCode sohbetlerinde kullanılmaz (bağımsız ZCode CLI kendi oturumunu korur; ZCode Desktop yerleşik çalışma zamanı kendi kayıtlı kimlik bilgisini kullanır)."
         },
         "deltaMove": {
           "action": "Yeni projeleri taşı…",

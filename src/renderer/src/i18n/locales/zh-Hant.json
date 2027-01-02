@@ -16406,7 +16406,7 @@
         },
         "ZcodeCliSetupSection": {
           "title": "透過 ZCode 使用 GLM",
-          "description": "登入 ZCode 以使用你自己的 GLM 帳號（包括 Start Plan）。若同時儲存了 Coding Plan API 金鑰，請在上方開啟「僅用於用量追蹤」模式。",
+          "description": "登入獨立版 ZCode CLI 以使用你自己的 GLM 帳號（包括 Start Plan）。若同時儲存了 Coding Plan API 金鑰，請在上方開啟「僅用於用量追蹤」模式。",
           "help": "透過瀏覽器或 ZCode 的遮蔽式 API 金鑰提示登入。在 ZCode 中執行 /model 以選擇 GLM 模型。",
           "zai": "Z.AI 瀏覽器登入",
           "bigmodel": "BigModel 瀏覽器登入",
@@ -16467,11 +16467,11 @@
           "notConfiguredOnHostHelpNoName": "在下方儲存方案的 API 金鑰，或在遠端伺服器上使用 ZCode CLI 登入。",
           "keyOnHostDescriptionNoName": "貼上所選主控台「API 金鑰」頁面中的 API 金鑰。儲存在遠端伺服器上，從該伺服器傳送至該網站以重新整理用量（未開啟「僅用於用量追蹤」時也用於 ZCode Coding Plan 對話）。",
           "usageOnlyTitle": "僅將已儲存的金鑰用於用量追蹤",
-          "usageOnlyDescription": "僅將已儲存的 API 金鑰用於狀態列配額查詢，對話繼續使用 ZCode 自身的登入與帳號（包括 Start Plan）。關閉後，已儲存的金鑰也會用於 ZCode Coding Plan 對話驗證。",
+          "usageOnlyDescription": "僅將已儲存的 API 金鑰用於狀態列配額查詢，而不用於 ZCode 對話驗證。獨立版 ZCode CLI 會保留自身的登入與帳號（包括 Start Plan）；ZCode Desktop 內建執行階段若存在已儲存的 Coding Plan 憑證仍會繼續使用。關閉後，已儲存的金鑰也會用於 ZCode Coding Plan 對話驗證。",
           "usageOnlyUnsupportedNoName": "請更新遠端伺服器上的 Orca 以在該處變更此設定。",
-          "keyStoredUsageOnlyHelp": "儲存在本機，僅在重新整理用量時傳送到所選網站。ZCode 對話會繼續使用 ZCode 自身的登入。",
-          "keyStoredUsageOnlyOnHostHelp": "儲存在 {{host}} 上，僅會從該主機傳送至所選網站以重新整理用量。ZCode 對話會繼續使用 ZCode 自身的登入。",
-          "keyStoredUsageOnlyOnHostHelpNoName": "儲存在遠端伺服器上，僅會從該伺服器傳送至所選網站以重新整理用量。ZCode 對話會繼續使用 ZCode 自身的登入。"
+          "keyStoredUsageOnlyHelp": "儲存在本機，僅在重新整理用量時傳送到所選網站。不會用於 ZCode 對話（獨立版 ZCode CLI 保留自身登入；ZCode Desktop 內建執行階段使用自身已儲存的憑證）。",
+          "keyStoredUsageOnlyOnHostHelp": "儲存在 {{host}} 上，僅會從該主機傳送至所選網站以重新整理用量。不會用於 ZCode 對話（獨立版 ZCode CLI 保留自身登入；ZCode Desktop 內建執行階段使用自身已儲存的憑證）。",
+          "keyStoredUsageOnlyOnHostHelpNoName": "儲存在遠端伺服器上，僅會從該伺服器傳送至所選網站以重新整理用量。不會用於 ZCode 對話（獨立版 ZCode CLI 保留自身登入；ZCode Desktop 內建執行階段使用自身已儲存的憑證）。"
         },
         "deltaMove": {
           "action": "遷移新專案…",

@@ -16396,7 +16396,7 @@
         },
         "ZcodeCliSetupSection": {
           "title": "Use GLM with ZCode",
-          "description": "Sign in to ZCode to use your own GLM accounts, including Start Plan. Turn on usage-only mode above if you also save a Coding Plan API key.",
+          "description": "Sign in to the standalone ZCode CLI to use your own GLM accounts, including Start Plan. Turn on usage-only mode above if you also save a Coding Plan API key.",
           "help": "Sign in through your browser or ZCode’s masked API key prompt. Run /model in ZCode to choose a GLM model.",
           "zai": "Z.AI browser sign-in",
           "bigmodel": "BigModel browser sign-in",
@@ -16457,11 +16457,11 @@
           "notConfiguredOnHostHelpNoName": "Save the plan API key below, or sign in with the ZCode CLI on the remote server.",
           "keyOnHostDescriptionNoName": "Paste the API key from the selected console’s API Keys page. Stored on the remote server and sent from there to that site for usage refreshes (and ZCode Coding Plan chats unless usage-only mode is on).",
           "usageOnlyTitle": "Use saved key for usage tracking only",
-          "usageOnlyDescription": "Use the saved API key only for status-bar quota and keep ZCode’s own sign-in and accounts (including Start Plan) for chats. Turn off to also use the saved key for ZCode Coding Plan chats.",
+          "usageOnlyDescription": "Use the saved API key only for status-bar quota instead of ZCode chat auth. Standalone ZCode CLI keeps its own sign-in and accounts (including Start Plan); ZCode Desktop’s bundled runtime still uses its own stored Coding Plan credential if present. Turn off to also use the saved key for ZCode Coding Plan chats.",
           "usageOnlyUnsupportedNoName": "Update Orca on the remote server to change this setting there.",
-          "keyStoredUsageOnlyHelp": "Stored locally and sent only to the selected site for usage refreshes. ZCode chats keep using ZCode’s own sign-in.",
-          "keyStoredUsageOnlyOnHostHelp": "Stored on {{host}} and sent from there only to the selected site for usage refreshes. ZCode chats keep using ZCode’s own sign-in.",
-          "keyStoredUsageOnlyOnHostHelpNoName": "Stored on the remote server and sent from there only to the selected site for usage refreshes. ZCode chats keep using ZCode’s own sign-in."
+          "keyStoredUsageOnlyHelp": "Stored locally and sent only to the selected site for usage refreshes. Not used for ZCode chats (standalone ZCode CLI keeps its own sign-in; ZCode Desktop’s bundled runtime uses its own stored credential).",
+          "keyStoredUsageOnlyOnHostHelp": "Stored on {{host}} and sent from there only to the selected site for usage refreshes. Not used for ZCode chats (standalone ZCode CLI keeps its own sign-in; ZCode Desktop’s bundled runtime uses its own stored credential).",
+          "keyStoredUsageOnlyOnHostHelpNoName": "Stored on the remote server and sent from there only to the selected site for usage refreshes. Not used for ZCode chats (standalone ZCode CLI keeps its own sign-in; ZCode Desktop’s bundled runtime uses its own stored credential)."
         },
         "deltaMove": {
           "action": "Move the new projects…",

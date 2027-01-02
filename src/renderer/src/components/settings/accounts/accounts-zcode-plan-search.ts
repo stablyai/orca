@@ -57,7 +57,7 @@ const getBaseAccountsZcodePlanSearchEntries = createLocalizedCatalog((): Setting
     ),
     description: translate(
       'auto.components.settings.ZcodePlanAccountsSection.usageOnlyDescription',
-      'Use the saved API key only for status-bar quota and keep ZCode’s own sign-in and accounts (including Start Plan) for chats. Turn off to also use the saved key for ZCode Coding Plan chats.'
+      'Use the saved API key only for status-bar quota instead of ZCode chat auth. Standalone ZCode CLI keeps its own sign-in and accounts (including Start Plan); ZCode Desktop’s bundled runtime still uses its own stored Coding Plan credential if present. Turn off to also use the saved key for ZCode Coding Plan chats.'
     )
   }
 ])

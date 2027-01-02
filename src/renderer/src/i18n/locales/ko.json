@@ -14991,11 +14991,11 @@
           "notConfiguredOnHostHelpNoName": "아래에 플랜 API 키를 저장하거나 원격 서버에서 ZCode CLI로 로그인하세요.",
           "keyOnHostDescriptionNoName": "선택한 콘솔의 API Keys 페이지에서 API 키를 붙여 넣으세요. 원격 서버에 저장되며, 사용량 새로고침(및 사용량 추적 전용 모드가 꺼진 경우 ZCode Coding Plan 채팅)을 위해 그곳에서 해당 사이트로 전송됩니다.",
           "usageOnlyTitle": "저장된 키를 사용량 추적에만 사용",
-          "usageOnlyDescription": "저장된 API 키를 상태 표시줄 할당량 표시에만 사용하고, 채팅에는 ZCode 자체 로그인과 계정(Start Plan 포함)을 그대로 유지합니다. 끄면 저장된 키를 ZCode Coding Plan 채팅 인증에도 함께 사용합니다.",
+          "usageOnlyDescription": "저장된 API 키를 ZCode 채팅 인증 대신 상태 표시줄 할당량 표시에만 사용합니다. 독립형 ZCode CLI는 자체 로그인과 계정(Start Plan 포함)을 그대로 유지하며, ZCode Desktop 내장 런타임은 저장된 자체 Coding Plan 자격 증명이 있으면 계속 이를 사용합니다. 끄면 저장된 키를 ZCode Coding Plan 채팅 인증에도 함께 사용합니다.",
           "usageOnlyUnsupportedNoName": "원격 서버에서 이 설정을 변경하려면 원격 서버의 Orca를 업데이트하세요.",
-          "keyStoredUsageOnlyHelp": "로컬에 저장되고 사용량 새로고침을 위해 선택한 사이트로만 전송됩니다. ZCode 채팅은 계속 ZCode 자체 로그인을 사용합니다.",
-          "keyStoredUsageOnlyOnHostHelp": "{{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 사이트로만 전송됩니다. ZCode 채팅은 계속 ZCode 자체 로그인을 사용합니다.",
-          "keyStoredUsageOnlyOnHostHelpNoName": "원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 사이트로만 전송됩니다. ZCode 채팅은 계속 ZCode 자체 로그인을 사용합니다."
+          "keyStoredUsageOnlyHelp": "로컬에 저장되고 사용량 새로고침을 위해 선택한 사이트로만 전송됩니다. ZCode 채팅에는 사용되지 않습니다(독립형 ZCode CLI는 자체 로그인을 유지하며 ZCode Desktop 내장 런타임은 자체 저장된 자격 증명을 사용합니다).",
+          "keyStoredUsageOnlyOnHostHelp": "{{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 사이트로만 전송됩니다. ZCode 채팅에는 사용되지 않습니다(독립형 ZCode CLI는 자체 로그인을 유지하며 ZCode Desktop 내장 런타임은 자체 저장된 자격 증명을 사용합니다).",
+          "keyStoredUsageOnlyOnHostHelpNoName": "원격 서버에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 사이트로만 전송됩니다. ZCode 채팅에는 사용되지 않습니다(독립형 ZCode CLI는 자체 로그인을 유지하며 ZCode Desktop 내장 런타임은 자체 저장된 자격 증명을 사용합니다)."
         },
         "sshManagedHostRemove": {
           "descriptionServerHost": "Orca는 {{label}}에서 실행 중입니다. 원격 Orca 서버에서 {{label}}의 ⋯ 메뉴를 열고 중지…를 선택하여 호스트에서 Orca를 제거하세요. 호스트가 더 이상 없으면 잊기…를 선택하세요. 그 후 이 SSH 호스트를 제거할 수 있습니다.",
@@ -15217,7 +15217,7 @@
           "apiKeyInstructions": "Enter를 눌러 ZCode를 시작한 뒤 /login을 입력하고, 이용 중인 요금제 사이트에 맞는 API 키 옵션을 선택하세요. ZCode에서 입력 내용이 가려지는 프롬프트에 키를 입력하세요.",
           "bigmodel": "BigModel 브라우저 로그인",
           "close": "설정 터미널 닫기",
-          "description": "Start Plan을 포함한 내 GLM 계정을 사용하려면 ZCode에 로그인하세요. Coding Plan API 키도 함께 저장하는 경우 위에서 사용량 추적 전용 모드를 켜세요.",
+          "description": "Start Plan을 포함한 내 GLM 계정을 사용하려면 독립형 ZCode CLI에 로그인하세요. Coding Plan API 키도 함께 저장하는 경우 위에서 사용량 추적 전용 모드를 켜세요.",
           "help": "브라우저 또는 입력 내용이 가려지는 ZCode의 API 키 입력창에서 로그인하세요. ZCode에서 /model을 실행해 GLM 모델을 선택하세요.",
           "loading": "로그인 터미널 불러오는 중…",
           "oauthInstructions": "Enter를 눌러 로그인 명령을 실행한 뒤 ZCode가 출력한 인증 URL을 여세요. 로그인 정보는 이 터미널이 실행되는 호스트에 저장됩니다.",

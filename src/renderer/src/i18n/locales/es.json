@@ -15155,11 +15155,11 @@
           "notConfiguredOnHostHelpNoName": "Guarda la clave de API del plan abajo o inicia sesión con la CLI de ZCode en el servidor remoto.",
           "keyOnHostDescriptionNoName": "Pega la clave de API que aparece en la página «API Keys» de la consola seleccionada. Se guarda en el servidor remoto y se envía desde allí a ese sitio para actualizar el uso (y para los chats del Coding Plan de ZCode salvo que el modo solo para uso esté activado).",
           "usageOnlyTitle": "Usar la clave guardada solo para seguimiento de uso",
-          "usageOnlyDescription": "Usa la clave de API guardada solo para la cuota de la barra de estado y conserva el inicio de sesión y las cuentas propias de ZCode (incluido Start Plan) para los chats. Desactívalo para usar también la clave guardada en los chats del Coding Plan de ZCode.",
+          "usageOnlyDescription": "Usa la clave de API guardada solo para la cuota de la barra de estado en lugar de la autenticación de chats de ZCode. La CLI independiente de ZCode conserva su propio inicio de sesión y cuentas (incluido Start Plan); el entorno integrado de ZCode Desktop sigue usando su propia credencial de Coding Plan guardada si existe. Desactívalo para usar también la clave guardada en los chats del Coding Plan de ZCode.",
           "usageOnlyUnsupportedNoName": "Actualiza Orca en el servidor remoto para cambiar esta configuración allí.",
-          "keyStoredUsageOnlyHelp": "Se almacena localmente y se envía solo al sitio seleccionado para actualizar el uso. Los chats de ZCode siguen usando el inicio de sesión propio de ZCode.",
-          "keyStoredUsageOnlyOnHostHelp": "Guardada en {{host}} y enviada desde allí solo al sitio seleccionado para actualizar el uso. Los chats de ZCode siguen usando el inicio de sesión propio de ZCode.",
-          "keyStoredUsageOnlyOnHostHelpNoName": "Guardada en el servidor remoto y enviada desde allí solo al sitio seleccionado para actualizar el uso. Los chats de ZCode siguen usando el inicio de sesión propio de ZCode."
+          "keyStoredUsageOnlyHelp": "Se almacena localmente y se envía solo al sitio seleccionado para actualizar el uso. No se usa para los chats de ZCode (la CLI independiente de ZCode conserva su propio inicio de sesión; el entorno integrado de ZCode Desktop usa su propia credencial guardada).",
+          "keyStoredUsageOnlyOnHostHelp": "Guardada en {{host}} y enviada desde allí solo al sitio seleccionado para actualizar el uso. No se usa para los chats de ZCode (la CLI independiente de ZCode conserva su propio inicio de sesión; el entorno integrado de ZCode Desktop usa su propia credencial guardada).",
+          "keyStoredUsageOnlyOnHostHelpNoName": "Guardada en el servidor remoto y enviada desde allí solo al sitio seleccionado para actualizar el uso. No se usa para los chats de ZCode (la CLI independiente de ZCode conserva su propio inicio de sesión; el entorno integrado de ZCode Desktop usa su propia credencial guardada)."
         },
         "VoiceMicrophoneSetting": {
           "label": "Micrófono",
@@ -15438,7 +15438,7 @@
         },
         "ZcodeCliSetupSection": {
           "title": "Usar GLM con ZCode",
-          "description": "Inicia sesión en ZCode para usar tus propias cuentas de GLM, incluido Start Plan. Activa el modo solo para seguimiento de uso arriba si también guardas una clave de API de Coding Plan.",
+          "description": "Inicia sesión en la CLI independiente de ZCode para usar tus propias cuentas de GLM, incluido Start Plan. Activa el modo solo para seguimiento de uso arriba si también guardas una clave de API de Coding Plan.",
           "help": "Inicia sesión desde el navegador o el campo de clave de API enmascarada de ZCode. Ejecuta /model en ZCode para elegir un modelo GLM.",
           "zai": "Inicio de sesión por navegador de Z.AI",
           "bigmodel": "Inicio de sesión por navegador de BigModel",

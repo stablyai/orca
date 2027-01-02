@@ -14989,11 +14989,11 @@
           "notConfiguredOnHostHelpNoName": "下でプランの API キーを保存するか、リモートサーバーで ZCode CLI にサインインしてください。",
           "keyOnHostDescriptionNoName": "選択したコンソールの API Keys ページから API キーを貼り付けてください。リモートサーバーに保存され、使用量の更新（および使用量追跡専用モードがオフの場合は ZCode Coding Plan チャット）のためにそこからそのサイトに送信されます。",
           "usageOnlyTitle": "保存したキーを使用量の追跡のみに使用",
-          "usageOnlyDescription": "保存した API キーをステータスバーのクォータ表示のみに使用し、チャットには ZCode 自身のサインインとアカウント（Start Plan を含む）をそのまま使います。オフにすると、保存したキーを ZCode Coding Plan のチャット認証にも使用します。",
+          "usageOnlyDescription": "保存した API キーを ZCode チャット認証ではなくステータスバーのクォータ表示のみに使用します。スタンドアロン ZCode CLI は自身のサインインとアカウント（Start Plan を含む）を維持します。ZCode Desktop 同梱ランタイムは、保存済みの Coding Plan 認証情報がある場合は引き続きそれを使用します。オフにすると、保存したキーを ZCode Coding Plan のチャット認証にも使用します。",
           "usageOnlyUnsupportedNoName": "リモートサーバーでこの設定を変更するには、リモートサーバー上の Orca を更新してください。",
-          "keyStoredUsageOnlyHelp": "ローカルに保存され、使用状況の更新時に選択したサイトにのみ送信されます。ZCode チャットは引き続き ZCode 自身のサインインを使用します。",
-          "keyStoredUsageOnlyOnHostHelp": "{{host}} に保存され、使用量の更新時にそこから選択したサイトにのみ送信されます。ZCode チャットは引き続き ZCode 自身のサインインを使用します。",
-          "keyStoredUsageOnlyOnHostHelpNoName": "リモートサーバーに保存され、使用量の更新時にそこから選択したサイトにのみ送信されます。ZCode チャットは引き続き ZCode 自身のサインインを使用します。"
+          "keyStoredUsageOnlyHelp": "ローカルに保存され、使用状況の更新時に選択したサイトにのみ送信されます。ZCode チャットには使用されません（スタンドアロン ZCode CLI は自身のサインインを維持し、ZCode Desktop 同梱ランタイムは自身の保存済み認証情報を使用します）。",
+          "keyStoredUsageOnlyOnHostHelp": "{{host}} に保存され、使用量の更新時にそこから選択したサイトにのみ送信されます。ZCode チャットには使用されません（スタンドアロン ZCode CLI は自身のサインインを維持し、ZCode Desktop 同梱ランタイムは自身の保存済み認証情報を使用します）。",
+          "keyStoredUsageOnlyOnHostHelpNoName": "リモートサーバーに保存され、使用量の更新時にそこから選択したサイトにのみ送信されます。ZCode チャットには使用されません（スタンドアロン ZCode CLI は自身のサインインを維持し、ZCode Desktop 同梱ランタイムは自身の保存済み認証情報を使用します）。"
         },
         "sshManagedHostRemove": {
           "descriptionServerHost": "Orca は {{label}} で実行されています。「リモート Orca サーバー」で {{label}} の ⋯ メニューを開き、「停止…」を選択してホストから Orca を削除してください。ホストが存在しない場合は「登録を解除…」を選択してください。その後、この SSH ホストを削除できます。",
@@ -15212,7 +15212,7 @@
         },
         "ZcodeCliSetupSection": {
           "title": "ZCode で GLM を使用する",
-          "description": "Start Plan を含む自身の GLM アカウントを使うには ZCode にログインしてください。Coding Plan の API キーも保存する場合は、上で使用量追跡専用モードを有効にしてください。",
+          "description": "Start Plan を含む自身の GLM アカウントを使うには、スタンドアロン ZCode CLI にログインしてください。Coding Plan の API キーも保存する場合は、上で使用量追跡専用モードを有効にしてください。",
           "help": "ブラウザまたは ZCode の伏せ字の API キー入力でログインしてください。ZCode で /model を実行すると GLM モデルを選べます。",
           "zai": "Z.AI ブラウザサインイン",
           "bigmodel": "BigModel ブラウザサインイン",

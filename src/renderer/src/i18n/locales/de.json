@@ -16409,7 +16409,7 @@
         },
         "ZcodeCliSetupSection": {
           "title": "GLM mit ZCode verwenden",
-          "description": "Bei ZCode anmelden, um eigene GLM-Konten einschließlich Start Plan zu verwenden. Oben den Modus „Nur Nutzungserfassung“ aktivieren, wenn zusätzlich ein Coding-Plan-API-Schlüssel gespeichert wird.",
+          "description": "Bei der eigenständigen ZCode-CLI anmelden, um eigene GLM-Konten einschließlich Start Plan zu verwenden. Oben den Modus „Nur Nutzungserfassung“ aktivieren, wenn zusätzlich ein Coding-Plan-API-Schlüssel gespeichert wird.",
           "help": "Über deinen Browser oder die verdeckte API-Schlüssel-Eingabe von ZCode anmelden. /model in ZCode ausführen, um ein GLM-Modell zu wählen.",
           "zai": "Z.AI-Browser-Anmeldung",
           "bigmodel": "BigModel-Browser-Anmeldung",
@@ -16470,11 +16470,11 @@
           "notConfiguredOnHostHelpNoName": "Unten den API-Schlüssel des Tarifs speichern oder auf dem entfernten Server mit der ZCode-CLI anmelden.",
           "keyOnHostDescriptionNoName": "Den API-Schlüssel von der Seite „API Keys“ der ausgewählten Konsole einfügen. Er wird auf dem entfernten Server gespeichert und von dort zur Aktualisierung der Nutzung (sowie für ZCode-Coding-Plan-Chats, sofern „Nur Nutzungserfassung“ deaktiviert ist) an diese Website gesendet.",
           "usageOnlyTitle": "Gespeicherten Schlüssel nur zur Nutzungserfassung verwenden",
-          "usageOnlyDescription": "Den gespeicherten API-Schlüssel nur für das Kontingent in der Statusleiste verwenden und ZCodes eigene Anmeldung und Konten (einschließlich Start Plan) für Chats beibehalten. Deaktivieren, um den gespeicherten Schlüssel auch für ZCode-Coding-Plan-Chats zu verwenden.",
+          "usageOnlyDescription": "Den gespeicherten API-Schlüssel nur für das Kontingent in der Statusleiste statt für ZCode-Chat-Authentifizierung verwenden. Die eigenständige ZCode-CLI behält ihre eigene Anmeldung und Konten (einschließlich Start Plan); die gebündelte Laufzeitumgebung von ZCode Desktop nutzt weiterhin ihre eigenen gespeicherten Coding-Plan-Zugangsdaten, falls vorhanden. Deaktivieren, um den gespeicherten Schlüssel auch für ZCode-Coding-Plan-Chats zu verwenden.",
           "usageOnlyUnsupportedNoName": "Orca auf dem entfernten Server aktualisieren, um diese Einstellung dort zu ändern.",
-          "keyStoredUsageOnlyHelp": "Lokal gespeichert und nur zur Aktualisierung der Nutzung an die ausgewählte Website gesendet. ZCode-Chats nutzen weiterhin die eigene Anmeldung von ZCode.",
-          "keyStoredUsageOnlyOnHostHelp": "Auf {{host}} gespeichert und von dort nur zur Aktualisierung der Nutzung an die ausgewählte Website gesendet. ZCode-Chats nutzen weiterhin die eigene Anmeldung von ZCode.",
-          "keyStoredUsageOnlyOnHostHelpNoName": "Auf dem entfernten Server gespeichert und von dort nur zur Aktualisierung der Nutzung an die ausgewählte Website gesendet. ZCode-Chats nutzen weiterhin die eigene Anmeldung von ZCode."
+          "keyStoredUsageOnlyHelp": "Lokal gespeichert und nur zur Aktualisierung der Nutzung an die ausgewählte Website gesendet. Wird nicht für ZCode-Chats verwendet (die eigenständige ZCode-CLI behält ihre eigene Anmeldung; die gebündelte Laufzeitumgebung von ZCode Desktop nutzt ihre eigenen gespeicherten Zugangsdaten).",
+          "keyStoredUsageOnlyOnHostHelp": "Auf {{host}} gespeichert und von dort nur zur Aktualisierung der Nutzung an die ausgewählte Website gesendet. Wird nicht für ZCode-Chats verwendet (die eigenständige ZCode-CLI behält ihre eigene Anmeldung; die gebündelte Laufzeitumgebung von ZCode Desktop nutzt ihre eigenen gespeicherten Zugangsdaten).",
+          "keyStoredUsageOnlyOnHostHelpNoName": "Auf dem entfernten Server gespeichert und von dort nur zur Aktualisierung der Nutzung an die ausgewählte Website gesendet. Wird nicht für ZCode-Chats verwendet (die eigenständige ZCode-CLI behält ihre eigene Anmeldung; die gebündelte Laufzeitumgebung von ZCode Desktop nutzt ihre eigenen gespeicherten Zugangsdaten)."
         },
         "deltaMove": {
           "action": "Neue Projekte verschieben…",

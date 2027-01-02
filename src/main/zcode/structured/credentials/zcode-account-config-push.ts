@@ -44,11 +44,11 @@ async function readZcodeChatCredentials(
   preferredSite?: ZcodePlanSite,
   usageOnly?: boolean
 ): Promise<ZcodePlanCredentials | null> {
-  // Usage-only mode keeps the saved Orca key out of ZCode chat auth so ZCode's own sign-in accounts stay selectable.
+  // Usage-only mode skips Orca's saved key so ZCode behaves as if no Orca key were saved.
   let apiKey = usageOnly ? null : await readZcodePlanApiKey()
   let site = preferredSite ?? 'zai'
   if (!apiKey) {
-    // Without an Orca key the standalone CLI owns login and credential refresh.
+    // Standalone CLI owns sign-in; Desktop's bundled runtime leaves account:* providers unentitled without host auth, so it keeps its v2 fallback.
     if (runtime.kind === 'standalone-cli') {
       return null
     }

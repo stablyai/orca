@@ -22,7 +22,7 @@ export const getZcodeCliSetupSearchEntry = createLocalizedCatalog((): SettingsSe
   title: translate('auto.components.settings.ZcodeCliSetupSection.title', 'Use GLM with ZCode'),
   description: translate(
     'auto.components.settings.ZcodeCliSetupSection.description',
-    'Sign in to ZCode to use your own GLM accounts, including Start Plan. Turn on usage-only mode above if you also save a Coding Plan API key.'
+    'Sign in to the standalone ZCode CLI to use your own GLM accounts, including Start Plan. Turn on usage-only mode above if you also save a Coding Plan API key.'
   ),
   keywords: searchKeywords([
     ['auto.components.settings.appearance.search.zcode', 'zcode'],

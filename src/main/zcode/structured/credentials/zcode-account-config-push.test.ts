@@ -154,7 +154,7 @@ it('skips the saved GLM Coding Plan key for ZCode chats when zcodePlanKeyUsageOn
       kind: 'desktop-bundle',
       command: process.execPath,
       prefixArgs: [entry],
-      bundlePath: join(root, 'resources')
+      bundlePath: entry
     }
     const bundleResult = await prepareZcodeAccount({ HOME: root, USERPROFILE: root }, bundle, {
       zcodePlanSite: 'bigmodel',
@@ -162,6 +162,10 @@ it('skips the saved GLM Coding Plan key for ZCode chats when zcodePlanKeyUsageOn
     })
     expect(bundleResult.account).toBeUndefined()
     expect(bundleResult.env.ZCODE_APP_SERVER_AUTH_MODE).toBeUndefined()
+    expect(bundleResult.env.ZCODE_BUILTIN_PROVIDER_CONFIG_FILE).toBeDefined()
+    expect(bundleResult.env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE).toBe(
+      join(root, '.zcode', 'v2', 'provider_config.json')
+    )
 
     const launch = await resolveZcodeAppServer(
       {
@@ -263,3 +267,124 @@ it.each([
     }
   }
 )
+
+it('skips Orca’s saved key when zcodePlanKeyUsageOnly is on, keeping standalone CLI hostless and Desktop bundle on its v2 fallback', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-zcode-v2-fallback-')))
+  try {
+    const entry = join(root, 'resources', 'glm', 'zcode.cjs')
+    const catalog = join(root, 'resources', 'config', 'provider', 'zcode-builtin.json')
+    const v2Dir = join(root, '.zcode', 'v2')
+    await mkdir(join(entry, '..'), { recursive: true })
+    await mkdir(join(catalog, '..'), { recursive: true })
+    await mkdir(v2Dir, { recursive: true })
+    await writeFile(entry, '')
+    await writeFile(catalog, JSON.stringify({ revision: 9 }))
+    await writeFile(
+      join(v2Dir, 'provider_config.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        config: {
+          providerOrder: [],
+          providerConfigRules: { providerRules: [] },
+          modelConfigRules: { providerModelRules: [], manualProviderModelRules: [] },
+          defaultModelSelection: {
+            providerId: 'account:bigmodel-individual-coding-plan',
+            modelId: 'GLM-5.3'
+          }
+        }
+      })
+    )
+    await writeFile(
+      join(v2Dir, 'credentials.json'),
+      JSON.stringify({
+        'account-provider:account:bigmodel-individual-coding-plan:identity': 'acct-v2',
+        'account-provider:coding-plan:account:bigmodel-individual-coding-plan:account:acct-v2:api-key':
+          'v2-stored-key'
+      })
+    )
+
+    const env = { HOME: root, USERPROFILE: root, ZCODE_DATA_BASE_DIR: root }
+    const standalone: ResolvedZcodeRuntime = {
+      kind: 'standalone-cli',
+      command: process.execPath,
+      prefixArgs: []
+    }
+    const bundle: ResolvedZcodeRuntime = {
+      kind: 'desktop-bundle',
+      command: process.execPath,
+      prefixArgs: [entry],
+      bundlePath: entry
+    }
+
+    // With an Orca key saved on zai and usageOnly=true, standalone CLI skips both Orca and v2 push.
+    savedKey.value = 'orca-saved-key'
+    const standaloneUsageOnly = await prepareZcodeAccount(env, standalone, {
+      zcodePlanSite: 'zai',
+      zcodePlanKeyUsageOnly: true
+    })
+    expect(standaloneUsageOnly).toEqual({ env: {} })
+    expect(standaloneUsageOnly.account).toBeUndefined()
+    expect(readZcodePlanApiKeyMock).not.toHaveBeenCalled()
+
+    // With usageOnly=true on desktop-bundle, Orca’s saved key is skipped and the stored v2 credential is used instead.
+    const bundleUsageOnly = await prepareZcodeAccount(env, bundle, {
+      zcodePlanSite: 'zai',
+      zcodePlanKeyUsageOnly: true
+    })
+    expect(readZcodePlanApiKeyMock).not.toHaveBeenCalled()
+    expect(bundleUsageOnly.env.ZCODE_APP_SERVER_AUTH_MODE).toBe('host')
+    expect(bundleUsageOnly.account).toBeDefined()
+    const v2Reply = buildZcodeProviderRuntimeHeadersReply(
+      {
+        providerId: 'account:bigmodel-individual-coding-plan',
+        modelSelection: {
+          providerId: 'account:bigmodel-individual-coding-plan',
+          modelId: 'GLM-5.3'
+        }
+      },
+      bundleUsageOnly.account
+    )
+    expect(v2Reply.response).toMatchObject({
+      headersApplied: true,
+      requestAuth: { apiKey: 'v2-stored-key' }
+    })
+    const orcaSiteReply = buildZcodeProviderRuntimeHeadersReply(
+      {
+        providerId: 'account:zai-individual-coding-plan',
+        modelSelection: {
+          providerId: 'account:zai-individual-coding-plan',
+          modelId: 'GLM-5.3'
+        }
+      },
+      bundleUsageOnly.account
+    )
+    expect(orcaSiteReply.response).toEqual({
+      headersApplied: false,
+      errorMessage: 'No matching ZCode Coding Plan credentials available in Orca'
+    })
+
+    // With no saved Orca key and usageOnly false or omitted, desktop-bundle keeps the same v2 fallback.
+    savedKey.value = null
+    for (const settings of [{ zcodePlanKeyUsageOnly: false }, {}]) {
+      const fallback = await prepareZcodeAccount(env, bundle, settings)
+      expect(fallback.env.ZCODE_APP_SERVER_AUTH_MODE).toBe('host')
+      expect(fallback.account).toBeDefined()
+      const reply = buildZcodeProviderRuntimeHeadersReply(
+        {
+          providerId: 'account:bigmodel-individual-coding-plan',
+          modelSelection: {
+            providerId: 'account:bigmodel-individual-coding-plan',
+            modelId: 'GLM-5.3'
+          }
+        },
+        fallback.account
+      )
+      expect(reply.response).toMatchObject({
+        headersApplied: true,
+        requestAuth: { apiKey: 'v2-stored-key' }
+      })
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

@@ -36,16 +36,16 @@ export function ZcodePlanCredentialStatus({
             ? hostLabel === null
               ? t(
                   'auto.components.settings.ZcodePlanAccountsSection.keyStoredUsageOnlyHelp',
-                  'Stored locally and sent only to the selected site for usage refreshes. ZCode chats keep using ZCode’s own sign-in.'
+                  'Stored locally and sent only to the selected site for usage refreshes. Not used for ZCode chats (standalone ZCode CLI keeps its own sign-in; ZCode Desktop’s bundled runtime uses its own stored credential).'
                 )
               : !hostNamed
                 ? t(
                     'auto.components.settings.ZcodePlanAccountsSection.keyStoredUsageOnlyOnHostHelpNoName',
-                    'Stored on the remote server and sent from there only to the selected site for usage refreshes. ZCode chats keep using ZCode’s own sign-in.'
+                    'Stored on the remote server and sent from there only to the selected site for usage refreshes. Not used for ZCode chats (standalone ZCode CLI keeps its own sign-in; ZCode Desktop’s bundled runtime uses its own stored credential).'
                   )
                 : t(
                     'auto.components.settings.ZcodePlanAccountsSection.keyStoredUsageOnlyOnHostHelp',
-                    'Stored on {{host}} and sent from there only to the selected site for usage refreshes. ZCode chats keep using ZCode’s own sign-in.',
+                    'Stored on {{host}} and sent from there only to the selected site for usage refreshes. Not used for ZCode chats (standalone ZCode CLI keeps its own sign-in; ZCode Desktop’s bundled runtime uses its own stored credential).',
                     { host: hostLabel }
                   )
             : hostLabel === null
