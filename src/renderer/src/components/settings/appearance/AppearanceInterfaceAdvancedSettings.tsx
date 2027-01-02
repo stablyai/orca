@@ -8,7 +8,7 @@ import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosu
 import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { getTitlebarEntries } from './appearance-search'
-import { getMenuBarIconEntries } from './appearance-system-presence-search'
+import { getMacInterfaceEntries } from './appearance-system-presence-search'
 
 export function AppearanceInterfaceAdvancedSettings({
   settings,
@@ -21,21 +21,22 @@ export function AppearanceInterfaceAdvancedSettings({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
-  const titlebarEntry = getTitlebarEntries(t)[0]
-  const reduceVisualEffectsEntry = getReduceVisualEffectsEntries(t)[0]
-  const menuBarIconEntry = getMenuBarIconEntries({ showMenuBarIcon: true })[0]
-  const advancedEntries = [
-    ...getTitlebarEntries(t),
-    ...getReduceVisualEffectsEntries(t),
-    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
-  ]
+  const titlebarEntries = getTitlebarEntries(t)
+  const reduceVisualEffectsEntries = getReduceVisualEffectsEntries(t)
+  const [titlebarEntry] = titlebarEntries
+  const [reduceVisualEffectsEntry] = reduceVisualEffectsEntries
+  const macEntries = getMacInterfaceEntries({ showMacInterface: isDesktopMac }, t)
+  const [menuBarIconEntry, tabContext] = macEntries
+  const advancedEntries = [...titlebarEntries, ...reduceVisualEffectsEntries, ...macEntries]
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   if (isSearching && !matchesSettingsSearch(searchQuery, advancedEntries)) {
     return null
   }
 
   return (
-    <SettingsGroupDisclosure>
+    <SettingsGroupDisclosure
+      forceOpen={isSearching && !!tabContext && matchesSettingsSearch(searchQuery, tabContext)}
+    >
       <SearchableSetting
         title={t('auto.components.settings.AppearancePane.8063dd3b6b', 'App name in title bar')}
         description={titlebarEntry?.description}
@@ -69,6 +70,18 @@ export function AppearanceInterfaceAdvancedSettings({
             )}
             checked={settings.showMenuBarIcon !== false}
             onChange={() => updateSettings({ showMenuBarIcon: settings.showMenuBarIcon === false })}
+          />
+        </SearchableSetting>
+      ) : null}
+      {tabContext ? (
+        <SearchableSetting {...tabContext} id={tabContext.settingsSearchTargetId}>
+          <SettingsSwitchRow
+            label={tabContext.title}
+            description={tabContext.description}
+            checked={settings.macTabAccessibilityContext === true}
+            onChange={() =>
+              updateSettings({ macTabAccessibilityContext: !settings.macTabAccessibilityContext })
+            }
           />
         </SearchableSetting>
       ) : null}

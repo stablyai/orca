@@ -25,6 +25,7 @@ import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBo
 import { LazyEditorFileTabContextMenu } from './editor-file-tab-context-menu-lazy'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
+import { tabAccessibleName, useActiveTabPrefix } from '../strip/active-tab-accessibility'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { EditorFileTabStatusSlot } from './EditorFileTabCloseButton'
 import { useTabStripActivation } from '../strip/tab-strip-activation'
@@ -184,12 +185,26 @@ export default function EditorFileTab({
     setMenuOpen,
     retirePendingActivation
   )
+  const prefix = useActiveTabPrefix(isActive && !isRenaming, dragData.tabType)
   const slotProps = useTabStripSlotProps(file.tabId ?? file.id, isActive)
 
+  const displayLabel = `${getEditorDisplayLabel(file, undefined, t)}${placedElsewhere && repo ? ` · ${repo.displayName}` : ''}`
   const tabRoot = (
     <div
       ref={setNodeRef}
       data-tab-id={file.tabId ?? file.id}
+      aria-current={prefix ? true : undefined}
+      aria-label={
+        prefix
+          ? tabAccessibleName(
+              prefix,
+              displayLabel,
+              file.isDirty &&
+                t('auto.components.NewWorkspaceComposerCard.unsavedChanges', 'Unsaved changes'),
+              isMissingFileMutation ? file.externalMutation : tabStatus && STATUS_LABELS[tabStatus]
+            )
+          : undefined
+      }
       data-active={isActive ? 'true' : 'false'}
       data-closes-on-middle-click={middleClickCloses}
       data-pinned={isPinned ? 'true' : 'false'}
@@ -263,8 +278,7 @@ export default function EditorFileTab({
               openRenameInput()
             }}
           >
-            {getEditorDisplayLabel(file, undefined, t)}
-            {placedElsewhere && repo ? ` · ${repo.displayName}` : ''}
+            {displayLabel}
           </span>
         )}
         {isMissingFileMutation && !isRenaming && (
@@ -304,7 +318,7 @@ export default function EditorFileTab({
             tabRoot
           ) : (
             <TabHoverCard
-              title={`${getEditorDisplayLabel(file, undefined, t)}${placedElsewhere && repo ? ` · ${repo.displayName}` : ''}`}
+              title={displayLabel}
               programName={customEditor?.title ?? t('tabHoverCard.editor', 'Editor')}
               icon={
                 <EditorFileTabIcon

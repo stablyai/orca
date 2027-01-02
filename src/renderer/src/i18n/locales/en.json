@@ -1758,6 +1758,13 @@
         "copilotToggleDescription": "AI credits remaining on your Copilot CLI account.",
         "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI."
       },
+      "tabContext": {
+        "title": "Enhanced tab accessibility",
+        "description": "Include the project, workspace, branch and agent in the active tab’s name for screen readers and other accessibility tools.",
+        "dictation": "dictation",
+        "active": "Active tab",
+        "voiceOver": "VoiceOver"
+      },
       "menuBarIcon": {
         "description": "Access Orca and check activity from the macOS menu bar.",
         "keyword": {

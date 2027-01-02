@@ -29,7 +29,7 @@ import {
   getTypographyEntries,
   getZoomEntries
 } from './appearance-search'
-import { getMenuBarIconEntries } from './appearance-system-presence-search'
+import { getMacInterfaceEntries } from './appearance-system-presence-search'
 import {
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
@@ -139,9 +139,9 @@ export function AppearancePane({
     ...getZoomEntries(),
     ...getTypographyEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
-    ...getTitlebarEntries(),
-    ...getReduceVisualEffectsEntries(),
-    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
+    ...getTitlebarEntries(t),
+    ...getReduceVisualEffectsEntries(t),
+    ...getMacInterfaceEntries({ showMacInterface: isDesktopMac }, t)
   ]
   const terminalSearchEntries = [
     { title: terminalTitle },

@@ -114,6 +114,10 @@ export function useFloatingTerminalFocusLifecycle({
         }
         return
       }
+      // A webview takes focus from its renderer window. Blurring it here evicts the guest.
+      if (active.tagName === 'WEBVIEW') {
+        return
+      }
       // Keep the chat caret: blurring the composer is what loses focus after Cmd+Tab.
       if (isFloatingWorkspaceChatComposerTarget(active)) {
         pendingChatComposer = active

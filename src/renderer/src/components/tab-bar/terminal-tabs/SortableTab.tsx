@@ -24,13 +24,18 @@ import { SortableTabCloseButton } from './SortableTabCloseButton'
 import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBoundary'
 import { useSortableTabContextMenu } from './use-sortable-tab-context-menu'
 import { useSortableTabDrag } from './use-sortable-tab-drag'
-import { useTranslate } from '@/i18n/use-translate'
+import { type Translate, useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
+import { agentStateProgressLabel } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
+import { tabAccessibleName, useActiveTabPrefix } from '../strip/active-tab-accessibility'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import {
+  type TerminalTabActivityStatus,
+  terminalTabActivityToAgentDotState,
   isTerminalTabActivityLive,
   terminalTabHasUnreadActivity
 } from './terminal-tab-activity-status'
@@ -211,8 +216,24 @@ export default function SortableTab({
     setMenuOpen,
     retirePendingActivation
   )
+  const prefix = useActiveTabPrefix(
+    isActive && !isEditing,
+    isChatView ? 'agent-session' : dragData.tabType,
+    tabAgent,
+    executionHostId
+  )
   const slotProps = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
+  const accessibleName = prefix
+    ? tabAccessibleName(
+        prefix,
+        fork ? forkMarkedNameText(t, displayTitle) : displayTitle,
+        tabActivityLabel(activityStatus, showUnreadActivity, programProgress, t),
+        identityDetail
+      )
+    : identityDetail
+      ? `${tabTitle}, ${identityDetail}`
+      : undefined
   const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : displayTitle
   const tabRoot = (
     <div
@@ -223,11 +244,12 @@ export default function SortableTab({
       data-closes-on-middle-click={middleClickCloses && !isEditing}
       data-pinned={isPinned ? 'true' : 'false'}
       // Expose rendered selection so E2E catches visual regressions missed by store-only assertions.
+      aria-current={prefix ? true : undefined}
       data-active={isActive ? 'true' : 'false'}
       data-agent-activity-status={activityStatus}
       data-bot-home={isBotHome ? '' : undefined}
       // The drag handle's describedby owns the description, so the names join the tab's name.
-      aria-label={identityDetail ? `${tabTitle}, ${identityDetail}` : undefined}
+      aria-label={accessibleName}
       {...attributes}
       {...dragListeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
@@ -440,4 +462,17 @@ export default function SortableTab({
       ) : null}
     </ContextMenu>
   )
+}
+
+function tabActivityLabel(
+  status: TerminalTabActivityStatus,
+  unread: boolean,
+  progress: number | undefined,
+  t: Translate
+) {
+  if (unread) {
+    return t('auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea', 'Unread agent completion')
+  }
+  const dot = terminalTabActivityToAgentDotState(status)
+  return dot && agentStateProgressLabel(dot, progress, agentStateLabel(dot, t))
 }

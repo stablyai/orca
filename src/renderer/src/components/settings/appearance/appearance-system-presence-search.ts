@@ -1,3 +1,4 @@
+import type { Translate } from '@/i18n/use-translate'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
@@ -29,7 +30,7 @@ const getSystemTrayEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry
   }
 ])
 
-const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
+const getMacInterfaceCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('settings.appearance.menuBarIcon.026624e2ec', 'Show menu bar icon'),
     description: translate(
@@ -44,11 +45,23 @@ const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntr
       ['settings.appearance.menuBarIcon.keyword.activity', 'activity', { englishOnly: true }],
       ['auto.components.settings.appearance.search.tray.background', 'background']
     ])
+  },
+  {
+    title: translate('settings.appearance.tabContext.title', 'Enhanced tab accessibility'),
+    description: translate(
+      'settings.appearance.tabContext.description',
+      'Include the project, workspace, branch and agent in the active tab’s name for screen readers and other accessibility tools.'
+    ),
+    settingsSearchTargetId: 'mac-tab-accessibility-context',
+    keywords: searchKeywords([
+      ['settings.appearance.tabContext.voiceOver', 'VoiceOver', { englishOnly: true }],
+      ['settings.appearance.tabContext.dictation', 'dictation']
+    ])
   }
 ])
 
 type SystemPresenceSearchOptions = {
-  showMenuBarIcon?: boolean
+  showMacInterface?: boolean
 }
 
 export function getSystemTrayEntries(): SettingsSearchEntry[] {
@@ -57,10 +70,11 @@ export function getSystemTrayEntries(): SettingsSearchEntry[] {
   return show ? getSystemTrayEntryCatalog() : []
 }
 
-export function getMenuBarIconEntries(
-  options: SystemPresenceSearchOptions = {}
+export function getMacInterfaceEntries(
+  options: SystemPresenceSearchOptions = {},
+  t?: Translate
 ): SettingsSearchEntry[] {
   const show =
-    options.showMenuBarIcon ?? (getRendererAppPlatform() === 'darwin' && !isWebClientLocation())
-  return show ? getMenuBarIconEntryCatalog() : []
+    options.showMacInterface ?? (getRendererAppPlatform() === 'darwin' && !isWebClientLocation())
+  return show ? getMacInterfaceCatalog(t) : []
 }
