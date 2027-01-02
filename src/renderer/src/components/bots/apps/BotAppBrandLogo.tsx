@@ -22,6 +22,8 @@ import notionLogo from '@/assets/connector-brands/notion.svg'
 import playwrightLogo from '@/assets/connector-brands/playwright.svg'
 import posthogLogo from '@/assets/connector-brands/posthog.svg'
 import posthogDarkLogo from '@/assets/connector-brands/posthog-dark.svg'
+import renderLogo from '@/assets/connector-brands/render.svg'
+import renderDarkLogo from '@/assets/connector-brands/render-dark.svg'
 import sentryLogo from '@/assets/connector-brands/sentry.svg'
 import slackLogo from '@/assets/connector-brands/slack.svg'
 import stripeLogo from '@/assets/connector-brands/stripe.svg'
@@ -70,6 +72,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   sentry: { logo: sentryLogo, whiteMark: true },
   datadog: { logo: datadogLogo, darkLogo: datadogDarkLogo },
   posthog: { logo: posthogLogo, darkLogo: posthogDarkLogo },
+  render: { logo: renderLogo, darkLogo: renderDarkLogo },
   cloudflare: { logo: cloudflareLogo },
   supabase: { logo: supabaseLogo },
   neon: { logo: neonLogo },
