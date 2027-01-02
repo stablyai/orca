@@ -13,6 +13,7 @@ import {
 import type { NativeChatVisualDocument } from './native-chat-visual-read-client'
 import { createNativeChatVisualHeightGovernor } from '../../../../../../shared/native-chat/visuals/native-chat-visual-height-governor'
 import type { ReaderGesture } from '../../viewport/scroll/native-chat-autoscroll'
+import { useOpenChatItem } from '../../markdown/native-chat-markdown-item-links'
 import { useNativeChatVisualTheme } from './use-native-chat-visual-theme'
 import { useWebviewDragPassthroughActive } from '../../../browser-pane/host-guest/drag/use-webview-drag-passthrough-active'
 
@@ -61,20 +62,23 @@ export function NativeChatVisualFrame({
   onReaderGesture?: (gesture: ReaderGesture) => void
 }): React.JSX.Element {
   const frameRef = useRef<HTMLIFrameElement | null>(null)
+  const openItem = useOpenChatItem()
   const theme = useNativeChatVisualTheme(themeScope)
   // Why: a frame takes the pointer stream from Orca's document, so a tab dragged over it could not drop here.
   const dragPassthrough = useWebviewDragPassthroughActive()
   // The latest theme for the next document build and the load-time post, without rebuilding on it.
   const themeRef = useRef(theme)
+  const openItemRef = useRef(openItem)
   const onReaderGestureRef = useRef(onReaderGesture)
   const revisionRef = useRef(visual.revision)
   const heightMemoryKeyRef = useRef(heightMemoryKey)
   useLayoutEffect(() => {
     themeRef.current = theme
+    openItemRef.current = openItem
     onReaderGestureRef.current = onReaderGesture
     revisionRef.current = visual.revision
     heightMemoryKeyRef.current = heightMemoryKey
-  }, [heightMemoryKey, onReaderGesture, theme, visual.revision])
+  }, [heightMemoryKey, onReaderGesture, openItem, theme, visual.revision])
   const loadsRef = useRef(0)
   // The latest later load still awaiting an answer, and the timer that retires the frame.
   const unansweredRef = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
@@ -91,11 +95,14 @@ export function NativeChatVisualFrame({
   // Built once per revision: the theme at build time paints first, later themes arrive by message.
   const built = useMemo(() => {
     const channel = newNativeChatVisualChannel()
+    const itemClickKey = newNativeChatVisualChannel()
     return {
       channel,
+      itemClickKey,
       srcDoc: buildNativeChatVisualDocument({
         html: visual.html,
         channel,
+        itemClickKey,
         theme: themeRef.current,
         allowExternalOrigins
       })
@@ -148,7 +155,11 @@ export function NativeChatVisualFrame({
         }
         return
       }
-      const message = readNativeChatVisualFrameMessage(event.data, built.channel)
+      const message = readNativeChatVisualFrameMessage(
+        event.data,
+        built.channel,
+        built.itemClickKey
+      )
       if (!message) {
         return
       }
@@ -169,9 +180,7 @@ export function NativeChatVisualFrame({
         )
         return
       }
-      // Require recent input in this focused frame; this blocks load-time opens but cannot prove the gesture named this link.
-      // When isolated, restrict opens to static <a href> URLs from the pre-inlining HTML to prevent forged dynamic URLs
-      // (static-anchor selection still requires a user gesture and opens a visible system browser tab).
+      // Isolated visuals may open only anchors in the original HTML, before local images were inlined.
       if (!allowExternalOriginsRef.current && !staticLinksRef.current?.has(message.url)) {
         return
       }
@@ -183,8 +192,15 @@ export function NativeChatVisualFrame({
       ) {
         return
       }
+      if (message.kind === 'open-item') {
+        if (!openItemRef.current) {
+          return
+        }
+        openItemRef.current(message.number)
+      } else {
+        openHttpLink(message.url, { forceSystemBrowser: true })
+      }
       lastLinkAt = now
-      openHttpLink(message.url, { forceSystemBrowser: true })
     }
     window.addEventListener('message', onMessage)
     return () => {
@@ -193,7 +209,7 @@ export function NativeChatVisualFrame({
         clearTimeout(deferred)
       }
     }
-  }, [built.channel])
+  }, [built.channel, built.itemClickKey])
 
   // A frame rebuilt for a new revision, hidden, or unmounted owes no answer.
   useEffect(

@@ -87,6 +87,32 @@ function openChatItem(home: BotItemLinkHome, number: number, always?: Bot): void
   )
 }
 
+/** Markdown links and inline visuals open items on their chat's own host. */
+export function useOpenChatItem(): ((number: number) => void) | null {
+  const activityBot = useContext(ActivityItemLinkBotContext)
+  const owner = useNativeChatVisualOwner()
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId', (activeWorktreeId) =>
+    activityBot || owner ? null : activeWorktreeId
+  )
+  const workspaceId = owner?.worktreeId ?? activeWorktreeId
+  const chatBot = useBotForChat(owner, activeWorktreeId)
+  const bot = activityBot ?? chatBot
+  // Only a folder workspace can be a group's room, so no other chat reads the list; subscribed,
+  // so a link drawn before it loads becomes one when it does.
+  const rooms = useBotsEnabled() && parseWorkspaceKey(workspaceId ?? '')?.type === 'folder'
+  const group = chatGroup(
+    useBotGroups(rooms),
+    workspaceId,
+    owner ? getRuntimeTargetHostId(owner.target) : undefined
+  )
+  const home: BotItemLinkHome | null = bot
+    ? { bot, group: false }
+    : group
+      ? { bot: group, group: true }
+      : null
+  return home ? (number) => openChatItem(home, number, activityBot ?? undefined) : null
+}
+
 function WordsLink({
   onOpen,
   children
@@ -143,35 +169,11 @@ export function createNativeChatItemLinkExtension(
 ): Pick<CommentMarkdownExtension, 'remarkPlugins' | 'sanitizeAttributes' | 'components'> {
   const Span: ElementType = span ?? 'span'
   function ItemLink({ number, children }: { number: number; children: React.ReactNode }) {
-    const activityBot = useContext(ActivityItemLinkBotContext)
-    const owner = useNativeChatVisualOwner()
-    const activeWorktreeId = useAppStoreKey('activeWorktreeId', (activeWorktreeId) =>
-      activityBot || owner ? null : activeWorktreeId
-    )
-    const workspaceId = owner?.worktreeId ?? activeWorktreeId
-    const chatBot = useBotForChat(owner, activeWorktreeId)
-    const bot = activityBot ?? chatBot
-    // Only a folder workspace can be a group's room, so no other chat reads the list; subscribed,
-    // so a link drawn before it loads becomes one when it does.
-    const rooms = useBotsEnabled() && parseWorkspaceKey(workspaceId ?? '')?.type === 'folder'
-    const group = chatGroup(
-      useBotGroups(rooms),
-      workspaceId,
-      owner ? getRuntimeTargetHostId(owner.target) : undefined
-    )
-    const home: BotItemLinkHome | null = bot
-      ? { bot, group: false }
-      : group
-        ? { bot: group, group: true }
-        : null
-    if (!home) {
+    const openItem = useOpenChatItem()
+    if (!openItem) {
       return <>{children}</>
     }
-    return (
-      <WordsLink onOpen={() => openChatItem(home, number, activityBot ?? undefined)}>
-        {children}
-      </WordsLink>
-    )
+    return <WordsLink onOpen={() => openItem(number)}>{children}</WordsLink>
   }
   function ItemLinkSpan({
     node: _node,

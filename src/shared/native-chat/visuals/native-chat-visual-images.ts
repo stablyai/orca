@@ -6,6 +6,7 @@ import {
   htmlDecodeTree,
   replaceCodePoint
 } from 'entities/lib/decode.js'
+import { botItemReferenceNumber } from '../../bots/items/bot-item-references'
 import { NATIVE_CHAT_VISUAL_IMAGE_EXTENSION } from './native-chat-visual-image-extension'
 import {
   isNativeChatVisualImageSrc,
@@ -75,7 +76,7 @@ function collectSrcset(refs: NativeChatVisualImageRef[], value: string, offset: 
   }
 }
 
-function decodeImageAttribute(raw: string, offset: number) {
+function decodeHtmlAttribute(raw: string, offset = 0) {
   let amp = raw.indexOf('&')
   let replacement = ''
   const decoder = new EntityDecoder(htmlDecodeTree, (code, size) => {
@@ -140,7 +141,7 @@ function collectAttributes(refs: NativeChatVisualImageRef[], tag: string, offset
     }
     const raw = match[2] ?? match[3] ?? match[4]
     const valueStart = offset + match.index + match[0].lastIndexOf(raw)
-    const decoded = raw.includes('&') ? decodeImageAttribute(raw, valueStart) : null
+    const decoded = raw.includes('&') ? decodeHtmlAttribute(raw, valueStart) : null
     const value = decoded?.value ?? raw
     const first = refs.length
     if (name === 'style') {
@@ -318,29 +319,7 @@ export function composeNativeChatVisualImages(
   return parts.join('')
 }
 
-function decodeHtmlEntities(value: string): string {
-  return value.replace(
-    /&(?:amp|quot|apos|lt|gt|#(\d+)|#x([0-9a-fA-F]+));/g,
-    (entity, dec?: string, hex?: string) => {
-      if (dec !== undefined || hex !== undefined) {
-        const codePoint = Number.parseInt(dec ?? hex ?? '', dec !== undefined ? 10 : 16)
-        if (Number.isInteger(codePoint) && codePoint > 0 && codePoint <= 0x10ffff) {
-          try {
-            return String.fromCodePoint(codePoint)
-          } catch {
-            return entity
-          }
-        }
-        return entity
-      }
-      return (
-        { '&amp;': '&', '&quot;': '"', '&apos;': "'", '&lt;': '<', '&gt;': '>' }[entity] ?? entity
-      )
-    }
-  )
-}
-
-/** Literal http(s) anchor hrefs in the raw pre-inlining HTML; isolated visuals may open only these. */
+/** Isolated visuals may open only web and item links present before image inlining. */
 export function extractNativeChatVisualStaticLinks(html: string): ReadonlySet<string> {
   const links = new Set<string>()
   let at = html.indexOf('<')
@@ -365,9 +344,14 @@ export function extractNativeChatVisualStaticLinks(html: string): ReadonlySet<st
         if (match[1].toLowerCase() !== 'href') {
           continue
         }
-        const raw = decodeHtmlEntities((match[2] ?? match[3] ?? match[4] ?? '').trim())
+        const raw = match[2] ?? match[3] ?? match[4] ?? ''
+        const href = raw.includes('&') ? decodeHtmlAttribute(raw).value : raw
+        if (botItemReferenceNumber(href) !== null) {
+          links.add(href)
+          continue
+        }
         try {
-          const parsed = new URL(raw)
+          const parsed = new URL(href.trim())
           if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
             links.add(parsed.href)
           }

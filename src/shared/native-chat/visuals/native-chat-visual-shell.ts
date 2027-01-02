@@ -1,5 +1,6 @@
 /** Shared Electron-free sandbox document. Parse CSP before visual markup so later HTML cannot loosen it. */
 
+import { BOT_ITEM_TARGET, botItemReferenceNumber } from '../../bots/items/bot-item-references'
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-design-tokens'
 import { NATIVE_CHAT_VISUAL_CSP, nativeChatVisualIsolatedCsp } from './native-chat-visual-csp'
 import { NATIVE_CHAT_VISUAL_STORAGE_SCRIPT } from './native-chat-visual-storage'
@@ -64,11 +65,13 @@ export const nativeChatVisualGuestTheme = (
   colorScheme: theme.colorScheme
 })
 
-function bootstrapScript(channel: string): string {
+function bootstrapScript(channel: string, itemClickKey?: string): string {
   const constants = JSON.stringify({
     channel,
     size: NATIVE_CHAT_VISUAL_SIZE_TYPE,
     link: NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE,
+    itemTarget: BOT_ITEM_TARGET.source,
+    itemClickKey,
     theme: NATIVE_CHAT_VISUAL_THEME_TYPE,
     ping: NATIVE_CHAT_VISUAL_PING_TYPE,
     pong: NATIVE_CHAT_VISUAL_PONG_TYPE,
@@ -83,10 +86,15 @@ function bootstrapScript(channel: string): string {
   return `(function () {
 'use strict'
 var cs = document.currentScript
-if (cs) { cs.removeAttribute('nonce'); try { cs.nonce = '' } catch (_) {} }
+if (cs) {
+  cs.removeAttribute('nonce')
+  try { cs.nonce = '' } catch (_) {}
+  cs.remove() // Keep the item click key out of the DOM seen by visual scripts.
+}
 var cspMeta = document.querySelector('meta[http-equiv="Content-Security-Policy"]')
 if (cspMeta && cspMeta.parentNode) cspMeta.parentNode.removeChild(cspMeta)
 var C = ${constants}
+var itemTarget = new RegExp(C.itemTarget)
 var host = window.parent
 function send(message) {
   message.channel = C.channel
@@ -105,15 +113,39 @@ var rtcNames = ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConne
 for (var r = 0; r < rtcNames.length; r++) {
   try { Object.defineProperty(window, rtcNames[r], { value: undefined, writable: false, configurable: false }) } catch (_) {}
 }
-document.addEventListener('click', function (event) {
-  var node = event.target
-  while (node && node.nodeType !== 1) node = node.parentNode
-  var anchor = node && node.closest ? node.closest('a[href]') : null
-  if (!anchor) return
-  var href = anchor.getAttribute('href') || ''
+// Read the browser's target before visual handlers can change the link or replace DOM methods.
+var pathOf = Function.prototype.call.bind(Event.prototype.composedPath)
+var closest = Function.prototype.call.bind(Element.prototype.closest)
+var matches = Function.prototype.call.bind(Element.prototype.matches)
+var attribute = Function.prototype.call.bind(Element.prototype.getAttribute)
+var postItem = host.postMessage.bind(host)
+var pressedLink = null, enterLink
+function linkAt(event) {
+  var node = pathOf(event)[0]
+  if (!node || node.nodeType !== 1) return null
+  var anchor = closest(node, 'a[href], button, input, select, textarea, [role="button"]')
+  if (!anchor || !matches(anchor, 'a[href]')) return null
+  return { anchor: anchor, href: attribute(anchor, 'href') || '' }
+}
+window.addEventListener('keydown', function (event) {
+  if (event.isTrusted && event.key === 'Enter') enterLink = linkAt(event)
+}, true)
+window.addEventListener('keyup', function (event) {
+  if (event.isTrusted && event.key === 'Enter') enterLink = undefined
+}, true)
+window.addEventListener('click', function (event) {
+  var link = linkAt(event)
+  if (!link) return
+  var href = link.href
   if (href.charAt(0) === '#') return
   event.preventDefault()
   if (!event.isTrusted) return
+  if (itemTarget.test(href)) {
+    // A live visual can change between press and click. Assistive clicks may have no press.
+    var start = event.detail ? pressedLink : enterLink
+    if (start !== undefined && (!start || start.anchor !== link.anchor || start.href !== href)) return
+    return postItem({ type: C.link, channel: C.channel, url: href, itemClickKey: C.itemClickKey }, '*')
+  }
   var url
   try { url = new URL(href, document.baseURI) } catch (_) { return }
   if (url.protocol === 'http:' || url.protocol === 'https:') send({ type: C.link, url: url.href })
@@ -153,7 +185,11 @@ window.addEventListener('wheel', function (event) {
 }, { capture: true, passive: true })
 window.addEventListener('touchmove', function () { send({ type: C.scroll, input: 'touch' }) }, { capture: true, passive: true })
 // The transcript never hears a press here; like a press on chat text, it makes the view the reader's.
-window.addEventListener('pointerdown', function (event) { if (event.isTrusted) send({ type: C.scroll, input: 'press' }) }, { capture: true, passive: true })
+window.addEventListener('pointerdown', function (event) {
+  if (!event.isTrusted) return
+  pressedLink = linkAt(event)
+  send({ type: C.scroll, input: 'press' })
+}, { capture: true, passive: true })
 // Promote inlined data:/blob: lazy images so below-fold stacked images decode without scrolling.
 function promoteEagerImages() {
   var imgs = document.querySelectorAll('img[loading]')
@@ -225,6 +261,7 @@ export function newNativeChatVisualChannel(): string {
 export function buildNativeChatVisualDocument(args: {
   html: string
   channel: string
+  itemClickKey?: string
   theme: NativeChatVisualTheme
   /** Only true when no local host images were resolved for this page; defaults false (fail-closed). */
   allowExternalOrigins?: boolean
@@ -245,7 +282,7 @@ ${INERT_BASE}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style id="orca-visual-theme">${nativeChatVisualThemeCss(args.theme)}</style>
 <style>${visualBaseCss(true)}</style>
-${scriptOpen}${NATIVE_CHAT_VISUAL_STORAGE_SCRIPT}${bootstrapScript(args.channel)}</script>
+${scriptOpen}${NATIVE_CHAT_VISUAL_STORAGE_SCRIPT}${bootstrapScript(args.channel, args.itemClickKey)}</script>
 </head>
 ${args.html}`
 }
@@ -253,6 +290,7 @@ ${args.html}`
 type NativeChatVisualFrameMessage =
   | { kind: 'size'; height: number }
   | { kind: 'open-link'; url: string }
+  | { kind: 'open-item'; url: string; number: number }
   /** Forwarded input; the host checks whether the transcript actually moved. */
   | { kind: 'reader-scroll'; input: 'wheel'; deltaY: number }
   | { kind: 'reader-scroll'; input: 'touch' }
@@ -261,7 +299,8 @@ type NativeChatVisualFrameMessage =
 /** A message from a visual's shell, validated; null for anything else. */
 export function readNativeChatVisualFrameMessage(
   data: unknown,
-  channel: string
+  channel: string,
+  itemClickKey?: string
 ): NativeChatVisualFrameMessage | null {
   if (typeof data !== 'object' || data === null) {
     return null
@@ -292,6 +331,13 @@ export function readNativeChatVisualFrameMessage(
     const url = 'url' in data ? data.url : undefined
     if (typeof url !== 'string' || url.length > MAX_LINK_LENGTH) {
       return null
+    }
+    const number = botItemReferenceNumber(url)
+    if (number !== null) {
+      if (!itemClickKey || !('itemClickKey' in data) || data.itemClickKey !== itemClickKey) {
+        return null
+      }
+      return { kind: 'open-item', url, number }
     }
     try {
       const parsed = new URL(url)
