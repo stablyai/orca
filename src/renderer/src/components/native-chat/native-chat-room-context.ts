@@ -20,6 +20,8 @@ export const NativeChatRoomContext = createContext<{
   matches?: readonly NativeChatRoomMemberMatch[]
   /** Leading rows bare `@` lists under "Recent". */
   recentCount?: number
+  /** Short localized reason shown on each Recent row, keyed by row value. */
+  recentReasons?: ReadonlyMap<string, string>
   query?: string
 } | null>(null)
 

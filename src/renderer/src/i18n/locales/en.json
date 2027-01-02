@@ -24219,7 +24219,15 @@
         "uploadNotSent": "Not sent: can't reach {{host}}.",
         "uploadHostUnreachable": "Can't reach {{host}}.",
         "uploadIncomplete": "{{name}} didn't finish uploading. {{reason}}",
-        "searchBotChats": "Search chats"
+        "searchBotChats": "Search chats",
+        "recentChattedJustNow": "chatted just now",
+        "recentChattedMinutesAgo": "chatted {{minutes}}m ago",
+        "recentChattedHoursAgo": "chatted {{hours}}h ago",
+        "recentChattedDaysAgo": "chatted {{days}}d ago",
+        "recentMentionedJustNow": "mentioned just now",
+        "recentMentionedMinutesAgo": "mentioned {{minutes}}m ago",
+        "recentMentionedHoursAgo": "mentioned {{hours}}h ago",
+        "recentMentionedDaysAgo": "mentioned {{days}}d ago"
       },
       "tool": {
         "exitCode": "exit {{value0}}",

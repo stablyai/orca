@@ -24203,7 +24203,15 @@
         "uploadWslOffline": "{{name}} eklenemiyor: Orca artık {{distro}} içindeki projesini Windows'tan açmıyor. Önce dosyayı bir Windows klasörüne kopyalayın.",
         "uploadOldHost": "{{host}} dosya alamıyor. O ana bilgisayardaki Orca'yı güncelleyin.",
         "uploadMoreNotAttached": "{{count}} dosya daha eklenemedi",
-        "searchBotChats": "Sohbetlerde ara"
+        "searchBotChats": "Sohbetlerde ara",
+        "recentChattedJustNow": "az önce sohbet edildi",
+        "recentChattedMinutesAgo": "{{minutes}} dk önce sohbet edildi",
+        "recentChattedHoursAgo": "{{hours}} sa önce sohbet edildi",
+        "recentChattedDaysAgo": "{{days}} gün önce sohbet edildi",
+        "recentMentionedJustNow": "az önce bahsedildi",
+        "recentMentionedMinutesAgo": "{{minutes}} dk önce bahsedildi",
+        "recentMentionedHoursAgo": "{{hours}} sa önce bahsedildi",
+        "recentMentionedDaysAgo": "{{days}} gün önce bahsedildi"
       },
       "tool": {
         "exitCode": "çıkış {{value0}}",

@@ -11,6 +11,7 @@ import type { StructuredAgentSessionAttachment } from '#shared/agent-session/req
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { recordBotChatInteraction } from './bot-chat-interaction-recency'
 import { openBotChatTab } from './bot-session-open'
 
 const ALWAYS_IN_FRONT = (): boolean => true
@@ -52,6 +53,7 @@ export async function startBotChatWithMessage(
           translate('startPage.notSaid', "Couldn't reach {{name}}. Try again.", { name: bot.name })
         )
       }
+      recordBotChatInteraction(bot)
     }
     if (!intent || !isInFront()) {
       onSaid()

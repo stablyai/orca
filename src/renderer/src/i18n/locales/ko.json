@@ -22755,7 +22755,15 @@
         "uploadNotSent": "보내지 않음: {{host}}에 연결할 수 없습니다.",
         "uploadHostUnreachable": "{{host}}에 연결할 수 없습니다.",
         "uploadIncomplete": "{{name}} 업로드를 완료하지 못했습니다. {{reason}}",
-        "searchBotChats": "채팅 검색"
+        "searchBotChats": "채팅 검색",
+        "recentChattedJustNow": "방금 대화함",
+        "recentChattedMinutesAgo": "{{minutes}}분 전 대화함",
+        "recentChattedHoursAgo": "{{hours}}시간 전 대화함",
+        "recentChattedDaysAgo": "{{days}}일 전 대화함",
+        "recentMentionedJustNow": "방금 멘션함",
+        "recentMentionedMinutesAgo": "{{minutes}}분 전 멘션함",
+        "recentMentionedHoursAgo": "{{hours}}시간 전 멘션함",
+        "recentMentionedDaysAgo": "{{days}}일 전 멘션함"
       },
       "tool": {
         "result": "결과",

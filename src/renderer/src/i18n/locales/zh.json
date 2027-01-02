@@ -22636,7 +22636,15 @@
         "uploadNotSent": "未发送：无法连接到 {{host}}。",
         "uploadHostUnreachable": "无法连接到 {{host}}。",
         "uploadIncomplete": "{{name}} 未完成上传。{{reason}}",
-        "searchBotChats": "搜索聊天"
+        "searchBotChats": "搜索聊天",
+        "recentChattedJustNow": "刚刚聊过",
+        "recentChattedMinutesAgo": "{{minutes}} 分钟前聊过",
+        "recentChattedHoursAgo": "{{hours}} 小时前聊过",
+        "recentChattedDaysAgo": "{{days}} 天前聊过",
+        "recentMentionedJustNow": "刚刚提及",
+        "recentMentionedMinutesAgo": "{{minutes}} 分钟前提及",
+        "recentMentionedHoursAgo": "{{hours}} 小时前提及",
+        "recentMentionedDaysAgo": "{{days}} 天前提及"
       },
       "tool": {
         "result": "结果",

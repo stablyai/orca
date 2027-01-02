@@ -25013,7 +25013,15 @@
         "uploadNotSent": "Не отправлено: нет связи с {{host}}.",
         "uploadHostUnreachable": "Нет связи с {{host}}.",
         "uploadIncomplete": "Файл {{name}} не загрузился до конца. {{reason}}",
-        "searchBotChats": "Поиск по чатам"
+        "searchBotChats": "Поиск по чатам",
+        "recentChattedJustNow": "общались только что",
+        "recentChattedMinutesAgo": "общались {{minutes}} мин назад",
+        "recentChattedHoursAgo": "общались {{hours}} ч назад",
+        "recentChattedDaysAgo": "общались {{days}} дн. назад",
+        "recentMentionedJustNow": "упомянут только что",
+        "recentMentionedMinutesAgo": "упомянут {{minutes}} мин назад",
+        "recentMentionedHoursAgo": "упомянут {{hours}} ч назад",
+        "recentMentionedDaysAgo": "упомянут {{days}} дн. назад"
       },
       "tool": {
         "exitCode": "код {{value0}}",

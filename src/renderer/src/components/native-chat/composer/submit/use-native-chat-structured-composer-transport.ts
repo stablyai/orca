@@ -1,4 +1,6 @@
 import { clearEndedChatSharesOnceSent } from '@/components/bots/chat-tree/ended-chat-shares'
+import { recordBotChatSendOnAdmission } from '@/components/bots/chats/bot-chat-interaction-recency'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/native-chat-account-usage-modal'
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -200,6 +202,12 @@ export function useNativeChatStructuredComposerTransport(args: {
           )
         })
         clearEndedChatSharesOnceSent(props.sessionId, admission)
+        recordBotChatSendOnAdmission({
+          worktreeId,
+          hostId: getRuntimeTargetHostId(props.target),
+          sent: admission,
+          isSystemContinuation: request[0]?.usageLimitContinuationOfTurnItemId !== undefined
+        })
         // Until launch hands the message to the sender, no send slot can recover it on reload.
         const handBack = request[0]?.onLaunchAbandoned
         if (!(admission instanceof Promise) || !handBack) {

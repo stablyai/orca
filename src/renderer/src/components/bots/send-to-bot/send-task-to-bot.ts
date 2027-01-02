@@ -9,6 +9,7 @@ import { botTarget, isSameBot, type BotRef } from '@/lib/bot-hosts'
 import { formatBotTaskHandoff } from '#shared/bots/bot-task-handoff'
 import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { botErrorMessage } from '../core/bot-presentation'
+import { recordBotChatInteraction } from '../chats/bot-chat-interaction-recency'
 import { openReviewedBotChat } from '../chats/bot-session-open'
 import { closeSendTaskToBot, type SendTaskToBotRequest } from './send-task-to-bot-open'
 
@@ -57,6 +58,7 @@ export async function sendTaskToBot(
     report('send_failed')
     return notSent()
   }
+  recordBotChatInteraction(bot)
   closeSendTaskToBot()
   // An unconfirmed message may have arrived, so its chat shows it instead of a retry sending it twice.
   const opened = await openReviewedBotChat(bot, sessionId).catch(() => false)

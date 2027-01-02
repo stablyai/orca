@@ -23773,7 +23773,15 @@
         "searchBotChats": "Rechercher un chat",
         "preparingDrop": "Préparation des fichiers déposés…",
         "imageReorderHint": "Faites glisser pour réorganiser, ou appuyez sur Maj avec la flèche gauche ou droite.",
-        "imageMoved": "Image déplacée à la position {{position}} sur {{total}}."
+        "imageMoved": "Image déplacée à la position {{position}} sur {{total}}.",
+        "recentChattedJustNow": "discuté à l’instant",
+        "recentChattedMinutesAgo": "discuté il y a {{minutes}} min",
+        "recentChattedHoursAgo": "discuté il y a {{hours}} h",
+        "recentChattedDaysAgo": "discuté il y a {{days}} j",
+        "recentMentionedJustNow": "mentionné à l’instant",
+        "recentMentionedMinutesAgo": "mentionné il y a {{minutes}} min",
+        "recentMentionedHoursAgo": "mentionné il y a {{hours}} h",
+        "recentMentionedDaysAgo": "mentionné il y a {{days}} j"
       },
       "tool": {
         "result": "Résultat",

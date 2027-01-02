@@ -18,6 +18,8 @@ export type NativeChatRoomMention = {
   id?: string
   /** Stable identity for "recently mentioned", so a rename keeps its place. */
   recentKey?: string
+  /** The chat's own bot ("Your other chats"): excluded from Recent and placed at the bottom of pickable bots. */
+  own?: boolean
   icon: React.ReactNode
   /** What a bot is for: `@` matches it and the hover title shows it, but the row does not. */
   detail?: string

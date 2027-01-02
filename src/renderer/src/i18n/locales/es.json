@@ -22989,7 +22989,15 @@
         "searchBotChats": "Buscar chats",
         "preparingDrop": "Preparando los archivos soltados…",
         "imageReorderHint": "Arrastra para reordenar o pulsa Shift con la flecha izquierda o derecha.",
-        "imageMoved": "Imagen movida a la posición {{position}} de {{total}}."
+        "imageMoved": "Imagen movida a la posición {{position}} de {{total}}.",
+        "recentChattedJustNow": "chateado ahora mismo",
+        "recentChattedMinutesAgo": "chateado hace {{minutes}} min",
+        "recentChattedHoursAgo": "chateado hace {{hours}} h",
+        "recentChattedDaysAgo": "chateado hace {{days}} d",
+        "recentMentionedJustNow": "mencionado ahora mismo",
+        "recentMentionedMinutesAgo": "mencionado hace {{minutes}} min",
+        "recentMentionedHoursAgo": "mencionado hace {{hours}} h",
+        "recentMentionedDaysAgo": "mencionado hace {{days}} d"
       },
       "tool": {
         "result": "Resultado",
