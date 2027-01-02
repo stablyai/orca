@@ -1,5 +1,6 @@
 import {
   agentArgTerminatorIndex,
+  agentRequiredValueOptions,
   insertBeforeAgentArgTerminator
 } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { findSessionModelArgs } from './agent-resume-argv'
@@ -31,7 +32,10 @@ export function launchModelRecipe(input: {
   const model = agent === 'antigravity' ? [] : findSessionModelArgs(input.launchArgs, true)
   // Only the agent's options can name a model; after its `--` a `-m` is a positional.
   const options = resumeTokens.slice(0, agentArgTerminatorIndex(agent, resumeTokens))
-  if (!model.length || findSessionModelArgs(options, true).length) {
+  if (
+    !model.length ||
+    findSessionModelArgs(options, true, agentRequiredValueOptions(agent)).length
+  ) {
     return null
   }
   const modelText = render(model)
