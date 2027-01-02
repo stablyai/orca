@@ -2,16 +2,15 @@ import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-c
 
 export type PropertyChanges<T> = { add: T[]; remove: T[] }
 
-/** What a pick settles: one label or reviewer, or all of them where only one can be on. */
-type Pick = { slot: string }
-type PropertyChange<T> = { item: T; on: boolean; pick: Pick }
+/** A pick settles its item and, when turned on, its slot; or every item where only one can be on. */
+type PropertyChange<T> = { item: T; on: boolean; pick: string[] }
 type PropertyChangeMap<T> = ReadonlyMap<string, PropertyChange<T>>
 
 /** How one kind of property, such as labels or reviewers, turns on and off. */
 export type PropertyRules<T> = {
   keyOf: (item: T) => string
   isOn: (item: T) => boolean
-  /** Shared by items that replace each other; its own key otherwise. */
+  /** Shared by items that replace each other when turned on; its own key otherwise. */
   slotOf?: (item: T) => string
   /** The item once turned on or off; null when it leaves the review. */
   turn: (item: T, on: boolean) => T | null
@@ -25,8 +24,8 @@ type PropertyEditsSnapshot<T> = {
   saving: boolean
 }
 
-/** The newest pick for each slot of each review. A Retry can be clicked long after, so it checks this. */
-const newestPicks = new Map<string, Pick>()
+/** The newest pick for each item and slot of each review. A Retry can be clicked long after, so it checks this. */
+const newestPicks = new Map<string, string[]>()
 
 export type PropertyEditsOwner<T> = {
   save: (changes: PropertyChanges<T>) => Promise<void>
@@ -66,8 +65,6 @@ export function propertyEditsFor<T>(
 class PullRequestPropertyEdits<T> {
   private sending: PropertyChangeMap<T> = new Map()
   private waiting: PropertyChangeMap<T> = new Map()
-  /** Items whose failed save may have landed after all. Only a new read or a save can tell. */
-  private readonly unsure = new Set<string>()
   private readonly listeners = new Set<() => void>()
   private snapshot: PropertyEditsSnapshot<T>
   /** The last read, plus the saves that landed since. */
@@ -107,7 +104,6 @@ class PullRequestPropertyEdits<T> {
     }
     this.loaded = loaded
     this.saved = loaded
-    this.unsure.clear()
     this.publish()
   }
 
@@ -115,14 +111,18 @@ class PullRequestPropertyEdits<T> {
   toggle(item: T, only = false): void {
     const { keyOf, isOn, slotOf = keyOf } = this.rules
     const key = keyOf(item)
-    const pick = { slot: JSON.stringify([this.reviewKey, only ? null : slotOf(item)]) }
-    newestPicks.set(pick.slot, pick)
     const current = this.snapshot.items
     const on = !current.some((other) => keyOf(other) === key && isOn(other))
+    const settles = only ? [null] : on ? [key, slotOf(item)] : [key]
+    const pick = settles.map((slot) => JSON.stringify([this.reviewKey, slot]))
+    pick.forEach((slot) => newestPicks.set(slot, pick))
     // Includes saved items a save under way is turning off, in case it is refused.
     const others = only && on ? [...this.saved, ...current].filter(isOn) : []
+    // A pick made again goes last, as one label of a scope can replace those before it.
+    const waiting = new Map(this.waiting)
+    waiting.delete(key)
     this.waiting = new Map([
-      ...this.waiting,
+      ...waiting,
       ...others.map((other) => [keyOf(other), { item: other, on: false, pick }] as const),
       [key, { item, on, pick }]
     ])
@@ -131,14 +131,15 @@ class PullRequestPropertyEdits<T> {
 
   /** Sends refused picks again, except those a newer pick has replaced. */
   private resend(refused: PropertyChangeMap<T>): void {
-    const newest = [...refused].filter(([, { pick }]) => newestPicks.get(pick.slot) === pick)
+    const isNewest = (pick: string[]): boolean => pick.every((key) => newestPicks.get(key) === pick)
+    const newest = [...refused].filter(([, { pick }]) => isNewest(pick))
     this.waiting = new Map([...this.waiting, ...newest])
     this.sendNext()
   }
 
   private sendNext(): void {
     if (this.sending.size === 0) {
-      this.sending = this.missingFrom(this.saved, this.waiting)
+      this.sending = this.waiting
       this.waiting = new Map()
       if (this.sending.size > 0) {
         void this.send(this.sending)
@@ -155,7 +156,6 @@ class PullRequestPropertyEdits<T> {
       (failure: unknown) => ({ failure })
     )
     this.sending = new Map()
-    changes.forEach((_, key) => (outcome ? this.unsure.add(key) : this.unsure.delete(key)))
     if (!outcome) {
       this.saved = this.apply(this.saved, changes)
       this.owner.onSaved([...this.saved])
@@ -194,13 +194,5 @@ class PullRequestPropertyEdits<T> {
       next.set(key, turn(next.get(key) ?? item, on))
     }
     return [...next.values()].filter((item) => item !== null)
-  }
-
-  /** Changes that `items` doesn't already reflect, or might not. */
-  private missingFrom(items: readonly T[], changes: PropertyChangeMap<T>): PropertyChangeMap<T> {
-    const on = new Set(items.filter(this.rules.isOn).map(this.rules.keyOf))
-    return new Map(
-      [...changes].filter(([key, change]) => this.unsure.has(key) || on.has(key) !== change.on)
-    )
   }
 }

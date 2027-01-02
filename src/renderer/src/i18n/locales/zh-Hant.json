@@ -3836,7 +3836,19 @@
         "targetHost": "主機上的繫結",
         "checkShort": "檢查",
         "emptyState": "尚無機密",
-        "hostUnsupported": "請更新 {{host}} 上的 Orca，以便管理該處的機密。"
+        "hostUnsupported": "請更新 {{host}} 上的 Orca，以便管理該處的機密。",
+        "saveAgain": "Orca 未收到回應。請重新儲存機密以確保無誤。",
+        "clearAgain": "Orca 未收到回應。請重新清除該值以確保無誤。",
+        "reconnectToRetry": "請重新連接該電腦，然後再試一次。",
+        "saveFailedHere": "無法在此裝置上儲存 {{name}}。",
+        "saveFailedOnHost": "無法在 {{host}} 上儲存 {{name}}。",
+        "clearFailedHere": "無法在此裝置上清除 {{name}}。",
+        "clearFailedOnHost": "無法在 {{host}} 上清除 {{name}}。",
+        "saveUnsureHere": "{{name}} 可能未儲存在此裝置上。",
+        "saveUnsureOnHost": "{{name}} 可能未儲存在 {{host}} 上。",
+        "clearUnsureHere": "{{name}} 可能仍儲存在此裝置上。",
+        "clearUnsureOnHost": "{{name}} 可能仍儲存在 {{host}} 上。",
+        "updateToRetry": "請更新該處的 Orca，然後再試一次。"
       },
       "hub": {
         "general": "一般",
@@ -33485,7 +33497,6 @@
     },
     "row": {
       "deleteTitle": "要刪除 {{name}} 嗎？",
-      "deleteDescription": "它的資料夾連同靈魂和記憶會保留在 {{path}}。",
       "deleteConfirm": "刪除 bot",
       "rename": "重新命名",
       "resume": "恢復 bot 運作",
@@ -33496,6 +33507,8 @@
       "delete": "刪除 bot",
       "runsOn": "在 {{host}} 上執行",
       "noLongerShared": "已停止分享",
+      "belongsTo": "屬於 {{name}}",
+      "notReady": "尚未就緒",
       "disconnected": "已中斷連線",
       "hostFull": "已達到連線上限",
       "idle": "閒置",
@@ -33510,8 +33523,7 @@
       "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
       "connecting": "正在連線…",
       "share": "分享…",
-      "permissionNeeded": "需要權限",
-      "deleteDescriptionNoPath": "它的資料夾會保留在 {{host}} 上，包含靈魂和記憶。"
+      "permissionNeeded": "需要權限"
     },
     "items": {
       "view": {
@@ -36627,7 +36639,8 @@
       "notItsOwn": "它的資料夾會保留，因為它可能還有其他用途。",
       "changed": "情況有變，因此 {{name}} 尚未刪除。",
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
-      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。"
+      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
+      "botOnly": "這會永久刪除 {{name}}。它的聊天和檔案會保留。"
     },
     "move": {
       "cancel": "取消移動",
@@ -36660,6 +36673,7 @@
         "account": "{{name}} 無法移動：{{from}} 和 {{to}} 登入的是不同的 Orca 帳戶。",
         "signedOut": "{{name}} 無法移動：{{computer}} 尚未登入 Orca。請在該電腦上登入，然後再試一次。",
         "absent": "{{name}} 無法移動：找不到它的 {{file}}。",
+        "unreadable": "{{name}} 無法移動。Orca 無法讀取檔案 {{file}}。",
         "size": "{{name}} 無法移動：它的資料夾超過 200 MB。",
         "update": "{{name}} 無法移動：請先更新 {{computer}} 上的 Orca。",
         "offline": "{{name}} 無法移動：{{computer}} 沒有回應。",
@@ -36808,11 +36822,10 @@
   "agentPicker": {
     "refreshModels": "重新整理模型",
     "catalogUnsupportedLaunch": "此主機上無法使用 {{agent}} 模型。目前的選擇仍會套用。",
-    "catalogLoadFailed": "無法載入 {{agent}} 模型。",
+    "catalogLoadFailed": "無法載入模型",
     "catalogLoading": "正在載入模型…",
     "catalogSignInToLoad": "請登入 {{agent}} 以載入其模型。",
     "catalogInstallToLoad": "請在此主機上安裝 {{agent}} 以載入其模型。",
-    "catalogNotLoaded": "{{agent}} 模型尚未載入。",
     "retryModels": "重試",
     "catalogEmpty": "{{agent}} 沒有可用模型。",
     "setByArguments": "由引數設定",
@@ -38335,9 +38348,11 @@
     "checksPassed": "{{count}} 項通過",
     "couldNotLoadChanges": "無法載入已變更的檔案",
     "couldNotLoadChecks": "無法載入檢查",
+    "couldNotLoadDescription": "無法載入描述",
     "hiddenLines_other": "已隱藏 {{lines}} 行",
     "loadingChangedFiles": "正在載入已變更的檔案",
     "loadingChecks": "正在載入檢查",
+    "loadingDescription": "正在載入描述",
     "noChangedFiles": "沒有已變更的檔案",
     "noChecksYet": "尚無檢查",
     "noTextChanges": "沒有文字變更",
@@ -38409,6 +38424,16 @@
     "iconUpload": "上傳圖片…",
     "iconCustom": "你的圖片",
     "iconFailed": "無法使用該圖片。請改用 10 MB 以下的 PNG、JPEG、WebP、SVG 或 ICO 檔案。",
+    "unpinFromRail": "從應用程式導覽列取消固定",
+    "pinToRail": "固定到應用程式導覽列",
+    "pinHost": "將 {{host}} 固定到應用程式導覽列",
+    "pinHostDescription": "可從任何工作區開啟",
+    "searchDescription": "已固定的網站 · {{address}}",
+    "addWebsite": "網站…",
+    "groupTitle": "網站",
+    "pinned": "已固定 {{name}}",
+    "open": "開啟",
+    "editShort": "編輯",
     "unpin": "取消固定網站",
     "pinAction": "固定網站…",
     "saveFailed": "無法儲存你固定的網站。請再試一次。",

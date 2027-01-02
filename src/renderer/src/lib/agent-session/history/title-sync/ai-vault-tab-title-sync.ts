@@ -18,11 +18,13 @@ import {
 
 import {
   aiVaultTitleRequestKey,
+  areAgentsQuietForTitleRefresh,
   changedOwningPaneTitleRequests,
   changedTitleRefreshHosts,
   storedAiVaultTitles,
   storedAiVaultTitlesChanged,
   supportsAiVaultTitleRequest,
+  TITLE_REFRESH_QUIET_MS,
   titleRefreshInterval,
   supportsSessionTitleRefresh
 } from './ai-vault-tab-title-freshness'
@@ -46,6 +48,7 @@ type SyncDependencies = {
   /** Tabs whose title changed without a store write. */
   subscribeLiveTitles: (listener: (tabIds: ReadonlySet<string>) => void) => () => void
   readStatuses: () => RuntimeStatuses
+  isInputQuiet?: (quietMs: number) => boolean
   scheduleReconcile?: (callback: () => void) => () => void
   setTimer?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout> | number
   clearTimer?: (timer: ReturnType<typeof setTimeout> | number) => void
@@ -78,6 +81,7 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
   let writing = false
   // Live titles can change every second, so on their own they only scan the retitled sessions.
   let fullPassPending = false
+  let ignoreQuietOnNextFullPass = false
   const lastSettledAttemptAt = new Map<string, number>()
   const dirty = new Set<string>()
   const liveTitleScans = createLiveTitleScans()
@@ -148,6 +152,10 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
     }
     const fullPass = fullPassPending
     fullPassPending = false
+    const bypassQuiet = fullPass && ignoreQuietOnNextFullPass
+    if (fullPass) {
+      ignoreQuietOnNextFullPass = false
+    }
 
     const state = dependencies.getState()
     const statuses = dependencies.readStatuses()
@@ -161,6 +169,11 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
     }
     liveTitleScans.retain(currentKeys)
     const now = Date.now()
+    const quiet =
+      fullPass &&
+      !bypassQuiet &&
+      Boolean(dependencies.isInputQuiet?.(TITLE_REFRESH_QUIET_MS)) &&
+      areAgentsQuietForTitleRefresh(state.agentStatusByPaneKey, now)
     const storedTitles = storedAiVaultTitles(state, requests)
     const requestsToScan = requests.filter((request) => {
       if (!supportsAiVaultTitleRequest(statuses, request)) {
@@ -186,20 +199,32 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
         // Its own paced scan is already coming.
         return false
       }
-      return (
+      const immediate =
+        (last === undefined &&
+          (!identityMatches ||
+            savedHarnessTitle ||
+            !stored?.title.trim() ||
+            request.refresh ||
+            !stored?.kind)) ||
+        (Boolean(stored) && !identityMatches) ||
+        (request.refresh && (dirty.has(key) || retitleDue))
+      const due =
+        immediate ||
         !identityMatches ||
-        savedHarnessTitle ||
         !stored?.title.trim() ||
-        (request.refresh && last === undefined) ||
-        // Titles saved before they carried a kind are asked for once, so a sleeping session's name can outrank its quick-command label.
-        (!stored?.kind && last === undefined) ||
         (request.refresh &&
-          (dirty.has(key) ||
-            retitleDue ||
-            now - last! >=
-              titleRefreshInterval(statuses, request, stored) /
-                (supportsSessionTitleRefresh(statuses, request) ? 2 : 1)))
-      )
+          now - last! >=
+            titleRefreshInterval(statuses, request, stored) /
+              (supportsSessionTitleRefresh(statuses, request) ? 2 : 1))
+      if (due && quiet && !immediate) {
+        // Re-check skipped tabs in 20 s regardless of the host's own refresh interval.
+        lastSettledAttemptAt.set(
+          key,
+          now + 20_000 - titleRefreshInterval(statuses, request, stored)
+        )
+        return false
+      }
+      return due
     })
 
     if (requestsToScan.length > 0) {
@@ -280,18 +305,21 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
         dirty.add(key)
       }
     }
+    if (statuses !== previousStatuses) {
+      // Why: host-status pings are frequent and usually leave capabilities alone; only schedule when
+      // some host's title-refresh support flipped for an indexed conversation.
+      const changedHosts = changedTitleRefreshHosts(statuses, previousStatuses)
+      if (changedHosts.size > 0 && requestsTracker.hasAnyForHosts(changedHosts)) {
+        ignoreQuietOnNextFullPass = true
+        scheduleFullPass()
+        return
+      }
+    }
     if (
       dirty.size > 0 ||
       synced.changed ||
       storedAiVaultTitlesChanged(state, previous, requestsTracker.byTabId)
     ) {
-      scheduleFullPass()
-      return
-    }
-    // Why: host-status pings are frequent and usually leave capabilities alone; only schedule when
-    // some host's title-refresh support flipped for an indexed conversation.
-    const changedHosts = changedTitleRefreshHosts(statuses, previousStatuses)
-    if (changedHosts.size > 0 && requestsTracker.hasAnyForHosts(changedHosts)) {
       scheduleFullPass()
     }
   })

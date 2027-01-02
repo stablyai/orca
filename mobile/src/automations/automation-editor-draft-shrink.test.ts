@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { createElement } from 'react'
+import { act, create } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
 import {
@@ -6,13 +8,15 @@ import {
   decodeDeviceStoreValue,
   encodeDeviceStoreValue
 } from '../device-store/device-store-value-codec'
-import { markRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
+import { draftTextHash } from '../drafts/durable-draft-rows'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { AutomationDraft } from './automation-draft'
+import { normalizedDraftFieldHash, type AutomationDraft } from './automation-draft'
 import {
   SETUP_ID,
   TARGETS,
   UNTOUCHED,
+  bootSession,
+  flushMicrotasks,
   highEntropyText,
   makeDraft,
   makeRow,
@@ -144,7 +148,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
           s1.api().submit(
             makeRpcClient(async (_m, params) => {
               key = readStringField(params, 'creationKey') ?? ''
-              throw markRpcDeliveryUnknown(new Error('lost reply'))
+              throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
             }),
             d1,
             UNTOUCHED,
@@ -221,7 +225,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
         await expect(
           submitWith(s1, d1, async (_m, params) => {
             key = readStringField(params, 'creationKey') ?? ''
-            throw markRpcDeliveryUnknown(new Error('lost reply'))
+            throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
           })
         ).rejects.toThrow()
 
@@ -301,7 +305,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
         await expect(
           submitWith(s1, d1, async (_m, params) => {
             key = readStringField(params, 'creationKey') ?? ''
-            throw markRpcDeliveryUnknown(new Error('lost reply'))
+            throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
           })
         ).rejects.toThrow()
 
@@ -357,7 +361,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
         await expect(
           submitWith(s1, d1, async (_m, params) => {
             key = readStringField(params, 'creationKey') ?? ''
-            throw markRpcDeliveryUnknown(new Error('lost reply'))
+            throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
           })
         ).rejects.toThrow()
 
@@ -419,7 +423,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
           await expect(
             submitWith(s1, d, async (_m, params) => {
               key = readStringField(params, 'creationKey') ?? ''
-              return { id: `req-${i}`, ok: false, error: { code: 'forbidden', message: 'Denied' } }
+              return { id: `req-${i}`, ok: false, error: { code: 'internal_error', message: '' } }
             })
           ).rejects.toThrow()
         }
@@ -446,7 +450,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
       }
     }
 
-    // Subcase E: wire-normalized defaults in trimmed sent.form do not enter trimmedFields or revert desktop edits,
+    // Subcase E: wire-normalized defaults in trimmed sent.form hash to default values without reverting desktop edits,
     // and differing setupTrustHash in priors does not emit phantom edits.
     vi.resetModules()
     {
@@ -477,11 +481,11 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
         await expect(
           submitWith(s1, d1, async (_m, params) => {
             key = readStringField(params, 'creationKey') ?? ''
-            throw markRpcDeliveryUnknown(new Error('lost reply'))
+            throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
           })
         ).rejects.toThrow()
 
-        // User clears back to defaults alongside p2 -> sent.form is trimmed.
+        // User clears back to defaults alongside p2 -> sent.form is trimmed into trimmedForms.
         s1.session.saveAutomationEditorDraft(s1.draftKey(), {
           name: d1.name,
           prompt: p2,
@@ -494,13 +498,21 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
           decodeDeviceStoreValue(backing.get(`draft:${storeKeyOf(hostId)}`)!),
           'sent'
         )
-        const trimmedFields = readObjectField(shrunkSent, 'trimmedFields')
-        expect(Array.isArray(trimmedFields)).toBe(true)
-        expect(trimmedFields).not.toContain('reuseSession')
-        expect(trimmedFields).not.toContain('precheckCommand')
-        expect(trimmedFields).not.toContain('precheckTimeout')
-        expect(trimmedFields).not.toContain('extraAgentArgs')
-        expect(trimmedFields).not.toContain('setupTrustHash')
+        const trimmedForms = readObjectField(shrunkSent, 'trimmedForms')
+        expect(Array.isArray(trimmedForms)).toBe(true)
+        const digest = Array.isArray(trimmedForms) ? trimmedForms[0] : undefined
+        expect(readStringField(digest, 'reuseSession')).toBe(
+          normalizedDraftFieldHash('reuseSession', false, UNTOUCHED)
+        )
+        expect(readStringField(digest, 'precheckCommand')).toBe(
+          normalizedDraftFieldHash('precheckCommand', '', UNTOUCHED)
+        )
+        expect(readStringField(digest, 'precheckTimeout')).toBe(
+          normalizedDraftFieldHash('precheckTimeout', '60', UNTOUCHED)
+        )
+        expect(readStringField(digest, 'extraAgentArgs')).toBe(
+          normalizedDraftFieldHash('extraAgentArgs', '', UNTOUCHED)
+        )
       } finally {
         await s1.unmount()
       }
@@ -565,6 +577,283 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
         expect(s3.reconciled[0]?.initialDraft).toBeUndefined()
       } finally {
         await s3.unmount()
+      }
+    }
+  })
+
+  it('STA-44534: does not overwrite newer computer grace or prompt after trimmed sent history', async () => {
+    const submitWith = (
+      m: Awaited<ReturnType<typeof mountAttempt>>,
+      d: AutomationDraft,
+      sendRequest: RpcClient['sendRequest']
+    ) =>
+      m
+        .api()
+        .submit(
+          makeRpcClient(sendRequest),
+          d,
+          UNTOUCHED,
+          TARGETS,
+          [AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY],
+          () => true
+        )
+
+    // Subcase A: 11-try grace path (try 1=720, try 2=0 overflowed, tries 3..11=720) + computer edits grace 720 -> 60.
+    {
+      const backing = new Map<string, string | null>()
+      const hostId = 'sta-44534-11-try-grace-host'
+      let key = ''
+      const s1 = await mountAttempt(hostId, backing, { rows: [], creating: true })
+      try {
+        for (let i = 1; i <= 11; i += 1) {
+          const grace = i === 2 ? '0' : '720'
+          const d = makeDraft({ prompt: `Grace prompt ${i}`, grace })
+          s1.session.saveAutomationEditorDraft(s1.draftKey(), {
+            name: d.name,
+            prompt: d.prompt,
+            agentId: d.agentId,
+            setupId: d.setupId,
+            ...(grace !== '720' ? { grace } : {})
+          })
+          await expect(
+            submitWith(s1, d, async (_m, params) => {
+              key = readStringField(params, 'creationKey') ?? ''
+              if (i < 11) {
+                return {
+                  id: `req-${i}`,
+                  ok: false,
+                  error: { code: 'internal_error', message: 'Failed' }
+                }
+              }
+              throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
+            })
+          ).rejects.toThrow()
+        }
+        s1.session.flushPendingDraftRow(s1.draftKey())
+        await s1.session.loadAutomationEditorDraft(s1.draftKey())
+      } finally {
+        await s1.unmount()
+      }
+
+      vi.resetModules()
+      const s2 = await mountAttempt(hostId, backing, {
+        rows: [makeRow(key, { prompt: 'Grace prompt 11', missedRunGraceMinutes: 60 })],
+        creating: true
+      })
+      try {
+        expect(s2.reconciled).toHaveLength(1)
+        expect(s2.reconciled[0]?.initialDraft).toBeUndefined()
+      } finally {
+        await s2.unmount()
+      }
+    }
+
+    // Subcase B: 2-try size-pressure path (try 1 large prompt + grace=0 trimmed, try 2 large prompt + grace=720)
+    // preserves computer's newer grace (60) and computer's newer prompt (Q).
+    vi.resetModules()
+    {
+      const p1 = highEntropyText(200_000, 0x13572468)
+      const p2 = highEntropyText(200_000, 0x24681357)
+      const backing = new Map<string, string | null>()
+      const hostId = 'sta-44534-size-pressure-host'
+      let key = ''
+      const s1 = await mountAttempt(hostId, backing, { rows: [], creating: true })
+      try {
+        const d1 = makeDraft({ prompt: p1, grace: '0' })
+        s1.session.saveAutomationEditorDraft(s1.draftKey(), {
+          name: d1.name,
+          prompt: d1.prompt,
+          agentId: d1.agentId,
+          setupId: d1.setupId,
+          grace: '0'
+        })
+        await expect(
+          submitWith(s1, d1, async (_m, params) => {
+            key = readStringField(params, 'creationKey') ?? ''
+            return { id: 'req-1', ok: false, error: { code: 'internal_error', message: 'Failed' } }
+          })
+        ).rejects.toThrow()
+
+        const d2 = makeDraft({ prompt: p2, grace: '720' })
+        s1.session.saveAutomationEditorDraft(s1.draftKey(), {
+          name: d2.name,
+          prompt: d2.prompt,
+          agentId: d2.agentId,
+          setupId: d2.setupId
+        })
+        await expect(
+          submitWith(s1, d2, async () => {
+            throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
+          })
+        ).rejects.toThrow()
+
+        s1.session.flushPendingDraftRow(s1.draftKey())
+        await s1.session.loadAutomationEditorDraft(s1.draftKey())
+        const shrunkSent = readObjectField(
+          decodeDeviceStoreValue(backing.get(`draft:${storeKeyOf(hostId)}`)!),
+          'sent'
+        )
+        expect(readObjectField(shrunkSent, 'firstForm')).toBeUndefined()
+        expect(readStringField(readObjectField(shrunkSent, 'form'), 'prompt')).toBe(p2)
+      } finally {
+        await s1.unmount()
+      }
+
+      const snapshot = new Map(backing)
+      vi.resetModules()
+      const s2 = await mountAttempt(hostId, new Map(snapshot), {
+        rows: [makeRow(key, { prompt: p2, missedRunGraceMinutes: 60 })],
+        creating: true
+      })
+      try {
+        expect(s2.reconciled).toHaveLength(1)
+        expect(s2.reconciled[0]?.initialDraft).toBeUndefined()
+      } finally {
+        await s2.unmount()
+      }
+
+      vi.resetModules()
+      const s3 = await mountAttempt(hostId, new Map(snapshot), {
+        rows: [makeRow(key, { prompt: 'Computer edited prompt', missedRunGraceMinutes: 720 })],
+        creating: true
+      })
+      try {
+        expect(s3.reconciled).toHaveLength(1)
+        expect(s3.reconciled[0]?.initialDraft).toBeUndefined()
+      } finally {
+        await s3.unmount()
+      }
+    }
+
+    // Subcase C: 11-try prompt path (distinct names, same prompt P) + computer edits prompt P -> Q.
+    vi.resetModules()
+    {
+      const backing = new Map<string, string | null>()
+      const hostId = 'sta-44534-11-try-prompt-host'
+      let key = ''
+      const s1 = await mountAttempt(hostId, backing, { rows: [], creating: true })
+      try {
+        for (let i = 1; i <= 11; i += 1) {
+          const d = makeDraft({ name: `Name ${i}`, prompt: 'Shared prompt P' })
+          s1.session.saveAutomationEditorDraft(s1.draftKey(), {
+            name: d.name,
+            prompt: d.prompt,
+            agentId: d.agentId,
+            setupId: d.setupId
+          })
+          await expect(
+            submitWith(s1, d, async (_m, params) => {
+              key = readStringField(params, 'creationKey') ?? ''
+              if (i < 11) {
+                return {
+                  id: `req-${i}`,
+                  ok: false,
+                  error: { code: 'internal_error', message: 'Failed' }
+                }
+              }
+              throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
+            })
+          ).rejects.toThrow()
+        }
+        s1.session.flushPendingDraftRow(s1.draftKey())
+        await s1.session.loadAutomationEditorDraft(s1.draftKey())
+      } finally {
+        await s1.unmount()
+      }
+
+      vi.resetModules()
+      const s2 = await mountAttempt(hostId, backing, {
+        rows: [makeRow(key, { name: 'Name 11', prompt: 'Computer prompt Q' })],
+        creating: true
+      })
+      try {
+        expect(s2.reconciled).toHaveLength(1)
+        expect(s2.reconciled[0]?.initialDraft).toBeUndefined()
+      } finally {
+        await s2.unmount()
+      }
+    }
+
+    // Subcase D: genuine reconciled prompt change against a computer-edited host seeds text starts
+    // from the matched sent form (including shrunk trimmedForms) so SavedTextChanged warns immediately.
+    vi.resetModules()
+    {
+      const p1 = highEntropyText(290_000, 0x55aa55aa)
+      const p2 = highEntropyText(290_000, 0xaa55aa55)
+      const backing = new Map<string, string | null>()
+      const hostId = 'sta-44534-text-starts-host'
+      let key = ''
+      const s1 = await mountAttempt(hostId, backing, { rows: [], creating: true })
+      try {
+        const d1 = makeDraft({ prompt: p1 })
+        s1.session.saveAutomationEditorDraft(s1.draftKey(), {
+          name: d1.name,
+          prompt: d1.prompt,
+          agentId: d1.agentId,
+          setupId: d1.setupId
+        })
+        await expect(
+          submitWith(s1, d1, async (_m, params) => {
+            key = readStringField(params, 'creationKey') ?? ''
+            throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
+          })
+        ).rejects.toThrow()
+
+        s1.session.saveAutomationEditorDraft(s1.draftKey(), {
+          name: d1.name,
+          prompt: p2,
+          agentId: d1.agentId,
+          setupId: d1.setupId
+        })
+        s1.session.flushPendingDraftRow(s1.draftKey())
+        await s1.session.loadAutomationEditorDraft(s1.draftKey())
+      } finally {
+        await s1.unmount()
+      }
+
+      vi.resetModules()
+      const computerRow = makeRow(key, { prompt: 'Computer edited prompt Q' })
+      const s2 = await mountAttempt(hostId, backing, { rows: [computerRow], creating: true })
+      let reconciledDraft: AutomationDraft | undefined
+      let reconciledStarts: { name?: string; prompt?: string } | undefined
+      try {
+        expect(s2.reconciled).toHaveLength(1)
+        reconciledDraft = s2.reconciled[0]?.initialDraft
+        reconciledStarts = s2.reconciled[0]?.initialTextStarts
+        expect(reconciledDraft?.prompt).toBe(p2)
+        expect(reconciledStarts?.prompt).toBe(draftTextHash(p1))
+      } finally {
+        await s2.unmount()
+      }
+
+      vi.resetModules()
+      const editorSession = await bootSession(new Map<string, string | null>())
+      const { useAutomationEditorDraft } = await import('./use-automation-editor-draft')
+      const editKey = editorSession.automationEditorDraftKey(hostId, undefined, 'auto-1')
+      let formApi!: ReturnType<typeof useAutomationEditorDraft>
+      function Harness() {
+        formApi = useAutomationEditorDraft(
+          editKey,
+          () => makeDraft({ prompt: 'Computer edited prompt Q' }),
+          reconciledDraft,
+          reconciledStarts
+        )
+        return null
+      }
+      let renderer!: ReturnType<typeof create>
+      try {
+        await act(async () => {
+          renderer = create(createElement(Harness))
+          await flushMicrotasks()
+        })
+        await act(async () => {
+          formApi.rebase(makeDraft({ prompt: 'Computer edited prompt Q' }))
+          await flushMicrotasks()
+        })
+        expect(formApi.draft.prompt).toBe(p2)
+        expect(formApi.savedTextChanged('prompt')).toBe(true)
+      } finally {
+        await act(async () => renderer.unmount())
       }
     }
   })
