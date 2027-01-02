@@ -43,6 +43,9 @@ import type { StatusBarUsageView } from './usage/status-bar-usage-view'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
 
+// An agent's list opens beside the menu: its smallest width (176) and window margin (8), less the border they share.
+const SUBMENU_ROOM = 176 + 8 - 1
+
 // A failed menu chunk stays inside the menu's own boundary instead of reloading the window.
 const StatusBarUsageMenuPanel = lazyWithPreload(
   () =>
@@ -303,9 +306,9 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
               align="start"
               sideOffset={8}
               // Reserve footer height so the popover and drill-in submenus stay above the status bar.
-              collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
+              collisionPadding={{ top: 8, bottom: 32, left: 8, right: SUBMENU_ROOM }}
               variant="picker"
-              className="w-[440px] max-w-[calc(100vw-1rem)]"
+              className="w-[440px] max-w-(--radix-dropdown-menu-content-available-width)"
               onInteractOutside={(event) => {
                 if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
                   event.preventDefault()
