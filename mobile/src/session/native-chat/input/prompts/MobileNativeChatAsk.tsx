@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Keyboard, ScrollView, Text, View } from 'react-native'
-import { Check } from 'lucide-react-native'
 import type {
   NativeChatAnswerSendHooks,
   NativeChatAnswerSource,
@@ -18,7 +17,6 @@ import {
 } from '#shared/native-chat/input/questions/native-chat-ask-card-rules'
 import { useResponsiveLayout } from '../../../../layout/responsive-layout'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   MobileNativeChatPromptCardNotNow,
@@ -27,7 +25,6 @@ import {
 } from './MobileNativeChatPromptCardTitle'
 import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { useReadBeforePress } from '../../../../components/bottom-drawer/second-tap-guard'
-import { MobileSegmentedControl } from '../../../../components/controls/MobileSegmentedControl'
 import { ListGroup } from '../../../../components/list/ListGroup'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
 import {
@@ -48,6 +45,7 @@ import type { MobileNativeChatAskFiles } from './use-mobile-native-chat-ask-atta
 import { useMobileNativeChatHiddenCharacters } from '../../composer/hidden-characters/use-mobile-native-chat-hidden-characters'
 import { hiddenCharacterRemovalNotice } from '#shared/text/prompt-hidden-characters'
 import { AskOtherInput, isAskMicLive, type AskDictation } from './MobileNativeChatAskOtherInput'
+import { MobileNativeChatAskTabs } from './MobileNativeChatAskTabs'
 
 type Props = {
   prompt: AskPrompt
@@ -106,7 +104,6 @@ export function MobileNativeChatAsk({
   progressLabel
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const { isLandscapePhone } = useResponsiveLayout()
   const t = useMobileTranslation()
   const micLive = isAskMicLive(askDictation)
@@ -302,20 +299,14 @@ export function MobileNativeChatAsk({
 
   const tabs =
     total > 1 ? (
-      <MobileSegmentedControl
-        tabs
-        scrollWhenCrowded
-        style={[styles.tabs, isLandscapePhone && styles.tabsInScroll]}
+      <MobileNativeChatAskTabs
+        questions={prompt.questions}
+        questionKeys={questionKeys}
+        activeIndex={index}
+        isAnswered={isAnswered}
         disabled={submitting || micLive}
-        selected={String(index)}
-        onSelect={(step) => showStep(() => Number(step))}
-        segments={prompt.questions.map((qq, i) => ({
-          value: String(i),
-          label: qq.header || t('chat.ask.step', 'Step {{step}}', { step: i + 1 }),
-          trailing: isAnswered(i) ? (
-            <Check size={12} color={colors.statusGreen} strokeWidth={3} />
-          ) : undefined
-        }))}
+        inScroll={isLandscapePhone}
+        onSelect={(i) => showStep(() => i)}
       />
     ) : null
   return (

@@ -62,6 +62,9 @@ export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: layout.screenInset,
     paddingTop: spacing.xs
   },
+  modeSwitch: {
+    backgroundColor: colors.bgPanel
+  },
   truncatedNote: {
     marginBottom: spacing.md,
     color: colors.textSecondary,
@@ -139,8 +142,8 @@ export const chatAttachmentPreviewStylesSheet = themedStyleSheet((colors, scheme
     gap: spacing.md,
     paddingHorizontal: spacing.md
   },
-  backButton: {
-    width: 36,
+  textButton: {
+    minWidth: 36,
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
