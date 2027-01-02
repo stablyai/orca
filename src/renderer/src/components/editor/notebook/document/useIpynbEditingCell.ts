@@ -25,36 +25,90 @@ export function retainedIpynbEditingCell(
     : null
 }
 
-const sameCellText = (a?: IpynbCell, b?: IpynbCell): boolean =>
-  a?.kind === b?.kind && a?.source === b?.source
+const sameCell = (a: IpynbCell, b: IpynbCell): boolean =>
+  a.id === b.id && (a.id !== null || (a.kind === b.kind && a.source === b.source))
 
-/** Keeps the open editor with its cell when another program moves a cell that has no id. */
+function uniqueMatchIndex(cells: readonly IpynbCell[], target: IpynbCell): number {
+  let matchIndex = -1
+  for (let i = 0; i < cells.length; i += 1) {
+    if (!sameCell(cells[i], target)) {
+      continue
+    }
+    if (matchIndex !== -1) {
+      return -1
+    }
+    matchIndex = i
+  }
+  return matchIndex
+}
+
+/** Keeps the open editor with its cell when another program rewrites the notebook. */
 export function followIpynbEditingCell(
   editing: IpynbEditingCell | null,
   earlier: ParsedIpynb,
   latest: ParsedIpynb,
   viewState: IpynbEditingCell['viewState']
 ): IpynbEditingCell | null {
-  const index = earlier.cells.findIndex((cell, at) => getIpynbCellKey(cell, at) === editing?.key)
+  if (!editing) {
+    return null
+  }
+  const index = earlier.cells.findIndex((cell, at) => getIpynbCellKey(cell, at) === editing.key)
   const edited = earlier.cells[index]
-  if (!edited || edited.id !== null) {
+  if (!edited) {
+    return null
+  }
+  if (edited.id !== null) {
+    return latest.cells.some((cell) => cell.id === edited.id) ? editing : null
+  }
+
+  const prev = earlier.cells
+  const next = latest.cells
+  const shorter = Math.min(prev.length, next.length)
+
+  let above = 0
+  while (above < shorter && sameCell(prev[above], next[above])) {
+    above += 1
+  }
+  if (index < above) {
     return editing
   }
-  const positionsOfText = ({ cells }: ParsedIpynb): number[] =>
-    cells.flatMap((cell, at) => (sameCellText(cell, edited) ? [at] : []))
-  const before = positionsOfText(earlier)
-  const after = positionsOfText(latest)
-  if (before.length !== after.length) {
-    const grownBy = latest.cells.length - earlier.cells.length
-    const unchangedAbove = earlier.cells
-      .slice(0, index)
-      .every((cell, at) => sameCellText(cell, latest.cells[at]))
-    // Why: the next cell moving up into this position means this one was removed.
-    const stillHere = grownBy > 0 || !sameCellText(latest.cells[index], earlier.cells[index + 1])
-    return grownBy === 0 || (unchangedAbove && stillHere) ? editing : null
+
+  const maxBelow = shorter - above
+  let below = 0
+  while (
+    below < maxBelow &&
+    sameCell(prev[prev.length - 1 - below], next[next.length - 1 - below])
+  ) {
+    below += 1
   }
-  const at = after[before.indexOf(index)]
-  return at === index ? editing : { key: getIpynbCellKey(latest.cells[at], at), viewState }
+  if (index >= prev.length - below) {
+    const nextIndex = index + (next.length - prev.length)
+    return nextIndex === index
+      ? editing
+      : { key: getIpynbCellKey(next[nextIndex], nextIndex), viewState }
+  }
+
+  if (uniqueMatchIndex(prev, edited) !== -1) {
+    const matchIndex = uniqueMatchIndex(next, edited)
+    if (matchIndex !== -1) {
+      return matchIndex === index
+        ? editing
+        : { key: getIpynbCellKey(next[matchIndex], matchIndex), viewState }
+    }
+  }
+
+  if (prev.length === next.length) {
+    const here = next[index]
+    if (
+      here &&
+      getIpynbCellKey(here, index) === editing.key &&
+      !prev.some((cell, i) => i !== index && sameCell(cell, here) && !sameCell(cell, next[i]))
+    ) {
+      return editing
+    }
+  }
+
+  return null
 }
 
 export function useIpynbEditingCellRetention({
