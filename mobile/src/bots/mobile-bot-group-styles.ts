@@ -45,7 +45,7 @@ export const groupStylesSheet = themedStyleSheet((colors) => ({
     marginLeft: -5,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.button
+    borderRadius: radii.control
   },
   turnNotice: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   metaPressed: { backgroundColor: colors.bgRaised },

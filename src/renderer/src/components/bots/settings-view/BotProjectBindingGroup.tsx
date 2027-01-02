@@ -20,10 +20,12 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { BotProjectMark } from '../workspaces/BotProjectPicker'
 import { SettingsControlsOffContext, SettingsInsetRow } from './BotSettingsRows'
 import { useBotHostProjectCatalog } from './use-bot-host-project-catalog'
+import { useSharedBotProjects } from './use-shared-bot-projects'
 
 type BotProjectBindingGroupProps = {
   bot: Bot
@@ -44,9 +46,10 @@ export function BotProjectBindingGroup({
   if (saving && open) {
     setOpen(false)
   }
+  const shared = useSharedBotProjects(bot)
   // Choices and binding metadata come from the bot's own host: a twin project on this computer
   // can share the id with a different name and different secret declarations.
-  const catalog = useBotHostProjectCatalog(bot.hostId)
+  const catalog = useBotHostProjectCatalog(bot.hostId, shared === null)
   const storeProjects = useAppStoreKey('projects')
   const projectHostSetups = useAppStoreKey('projectHostSetups')
   const repos = useAppStoreKey('repos')
@@ -60,17 +63,18 @@ export function BotProjectBindingGroup({
   }, [bot.hostId, catalog.projects, repos])
   const boundProjectId = bot.projectId ? bot.projectId : null
   const boundProject = boundProjectId
-    ? (hostProjects.find((entry) => entry.id === boundProjectId) ?? null)
+    ? ((shared?.projects ?? hostProjects).find((entry) => entry.id === boundProjectId) ?? null)
     : null
-  const ready = catalog.status === 'ready'
+  const ready = (shared?.state ?? catalog.status) === 'ready'
   // Until the host has answered once, show the name the store already has for the binding.
   const missingProjectLabel = ready
     ? t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project')
     : (storeProjects.find((entry) => entry.id === boundProjectId)?.displayName ?? boundProjectId)
   // Not while loading: the controls would flash dimmed each time the page opens.
-  const disabled = controlsOff || catalog.status === 'unavailable'
+  const disabled = controlsOff || (shared === null && catalog.status === 'unavailable')
   const selectableProjects = useMemo(
     () =>
+      shared?.projects ??
       hostProjects
         .filter((project) => {
           if (project.id === boundProjectId) {
@@ -86,37 +90,58 @@ export function BotProjectBindingGroup({
           )
         })
         .sort((left, right) => compareDisplayName(left.displayName, right.displayName)),
-    [bot.hostId, boundProjectId, hostProjects, projectHostSetups, repos]
+    [bot.hostId, boundProjectId, hostProjects, projectHostSetups, repos, shared?.projects]
   )
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
-  const save = (updates: BotUpdateParams['updates']): void => {
-    if (!controlsOff && ready && !readBotWorkSaves().has(saveKey)) {
-      void update(updates)
-    }
-  }
-
   const handleProjectChange = (value: string): void => {
-    const projectId = value === STANDALONE_VALUE ? null : value
-    if (projectId === boundProjectId) {
+    if (controlsOff || readBotWorkSaves().has(saveKey) || value === boundProjectId) {
       return
     }
-    if (projectId !== null && !selectableProjects.some((project) => project.id === projectId)) {
+    if (value === STANDALONE_VALUE) {
+      void update({ projectId: null, projectSecretGrants: [] })
+      return
+    }
+    // Only offer projects the host's own catalog knows; a stale or foreign id must not be saved.
+    if (!ready || !selectableProjects.some((project) => project.id === value)) {
       return
     }
     // Reset secret grants when switching projects so secrets never carry over implicitly.
-    save({ projectId, projectSecretGrants: [] })
+    void update({ projectId: value, projectSecretGrants: [] })
   }
 
   const handleToggleSecretGrant = (name: string): void => {
-    if (!boundProject) {
+    if (controlsOff || !ready || !boundProject || readBotWorkSaves().has(saveKey)) {
       return
     }
     const next = grantedSet.has(name)
       ? [...grantedSet].filter((entry) => entry !== name)
       : [...grantedSet, name]
-    save({ projectId: boundProject.id, projectSecretGrants: next })
+    void update({ projectId: boundProject.id, projectSecretGrants: next })
+  }
+
+  // Never "None" for a project not read yet.
+  if (shared && shared.state !== 'ready') {
+    const failed = shared.state === 'failed'
+    return (
+      <SettingsInsetRow
+        icon={<FolderKanban />}
+        title={t('bots.settingsView.project', 'Project')}
+        detail={
+          failed
+            ? t('settings.bots.skills.projectsFailed', 'Couldn’t load this host’s projects.')
+            : t('settings.bots.skills.loadingProjects', 'Loading projects…')
+        }
+        end={
+          failed ? (
+            <Button variant="outline" size="xs" onClick={shared.retry}>
+              {t('settings.bots.retry', 'Retry')}
+            </Button>
+          ) : null
+        }
+      />
+    )
   }
 
   return (

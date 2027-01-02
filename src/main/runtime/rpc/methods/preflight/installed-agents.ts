@@ -159,15 +159,16 @@ export function listInstalledWorkspaceAgents(
     runtime,
     params,
     { method: 'preflight.installedAgents' },
-    (host) => readInstalledAgentsOnHost(runtime, host)
+    (host, workspacePath) => readInstalledAgentsOnHost(runtime, host, { workspacePath })
   )
 }
 
 export async function readInstalledAgentsOnHost(
   runtime: InstalledAgentsRuntime,
   host: AgentDetectionHost,
-  onlyTuiAgent?: TuiAgent
+  options?: { onlyTuiAgent?: TuiAgent; workspacePath?: string }
 ) {
+  const { onlyTuiAgent, workspacePath } = options ?? {}
   await assertAgentDetectionHostRunning(host)
   const settings = runtime.parts.host.requireStore().getSettings()
   const overrides = agentCommandOverrideDetectionOptions(settings.agentCmdOverrides)
@@ -200,11 +201,10 @@ export async function readInstalledAgentsOnHost(
     }
     if (!onlyTuiAgent) {
       const saved = normalizeCustomAcpAgents(settings.customAcpAgents)
+      const cwd = workspacePath || homedir()
       // With a folder to start in, a full path counts only when its file is there.
       const installed = await Promise.all(
-        saved.map(({ id }) =>
-          structuredAgentChatProgramInstalled(id, runtime.parts.host, homedir())
-        )
+        saved.map(({ id }) => structuredAgentChatProgramInstalled(id, runtime.parts.host, cwd))
       )
       customAcpAgents = saved
         .filter((_, index) => installed[index])

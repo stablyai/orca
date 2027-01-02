@@ -13,6 +13,14 @@ export async function serializeProviderBufferFromRuntimeController(
   }
 }
 
+export async function readProviderImagesFromRuntimeController(ptyId: string, paintedSeq?: number) {
+  try {
+    return (await getProviderForPty(ptyId).getImages?.(ptyId, paintedSeq)) ?? []
+  } catch {
+    return []
+  }
+}
+
 export function supportsVisibleProjectionSnapshotFromRuntimeController(ptyId: string): boolean {
   try {
     return getProviderForPty(ptyId).supportsVisibleProjectionSnapshot?.(ptyId) === true

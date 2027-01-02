@@ -93,12 +93,14 @@ export const SELECT_ALL_ELEMENT_FUNCTION = `function () {
   return focused;
 }`
 
-export const SELECT_OPTION_TARGET_FUNCTION = `function () {
+export const SELECT_OPTION_TARGET_FUNCTION = `function (wanted) {
   if (this.localName !== 'select') {
     const role = this.getAttribute?.('role');
     return 'it is ' + (role ? 'a ' + role : '<' + this.localName + '>') + ', not a <select>; click it and choose the option instead';
   }
-  return this.matches(':disabled') ? 'it is disabled' : null;
+  if (this.matches(':disabled')) return 'it is disabled';
+  const matches = Array.from(this.options).filter((option) => option.value === wanted || option.label.trim() === wanted);
+  return matches.length > 0 && matches.every((option) => option.matches(':disabled')) ? 'that option is disabled' : null;
 }`
 
 // Scrolls what a mouse wheel in the middle of the view would reach. Instant, because the next scroll
