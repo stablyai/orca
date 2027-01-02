@@ -603,5 +603,34 @@ describe('a recurring run whose agent fails to start', () => {
       expect(store.listAutomations().find((entry) => entry.id === automation.id)).toBeDefined()
       expect(onRunNotLaunched).toHaveBeenCalledTimes(1)
     })
+
+    it('still notifies the owner when an earlier commitRun flush rejects and a retry commits it', async () => {
+      const { store, automation } = await storeWith({
+        ...EVENT_ONLY_SCHEDULE,
+        once: { by: Date.now() + 2 * MINUTE },
+        bot: { botId: bot.id, runsIn: 'chat', chat: { sessionId: 'home-chat' }, resultsTo: 'chat' }
+      })
+      const onRunNotLaunched = vi.fn()
+      const service = new AutomationService(store, { onRunNotLaunched })
+      const run = store.parts.automations.createAutomationRun(automation, automation.once!.by!)
+      store.parts.automations.updateAutomationRun({ runId: run.id, status: 'dispatched' })
+
+      const flushSpy = vi
+        .spyOn(store, 'flushPendingOrThrowAsync')
+        .mockRejectedValueOnce(new Error('disk busy'))
+
+      const result = {
+        runId: run.id,
+        status: 'dispatch_failed' as const,
+        error: 'Provider rejected the prompt.',
+        notStarted: true as const
+      }
+      await expect(service.markDispatchResult(result)).rejects.toThrow('disk busy')
+      expect(onRunNotLaunched).not.toHaveBeenCalled()
+
+      flushSpy.mockRestore()
+      await service.markDispatchResult(result)
+      expect(onRunNotLaunched).toHaveBeenCalledTimes(1)
+    })
   })
 })

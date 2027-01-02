@@ -66,6 +66,7 @@ export class AutomationService {
   private readonly automationLanes = new Map<string, Promise<void>>()
   private readonly precheckingRuns = new Map<string, { runId: string; abort: AbortController }>()
   private readonly precheckRemovals = new Map<string, Promise<void>>()
+  private readonly notifiedOnceFailures = new Set<string>()
   /** Shares this service's lanes and tick; `drain` closes unused completed run terminals. */
   readonly runTerminalRetention: RunTerminalRetention | null
   /** A bot's waits: their cards in its Chat, their expiry and removal. */
@@ -252,7 +253,6 @@ export class AutomationService {
     result: ObservedAutomationDispatchResult,
     onAccepted?: (run: AutomationRun) => void
   ): Promise<AutomationRun> {
-    const before = this.onceDeliveryFailedByRunId(result.runId)
     const { run, committed } = await this.runs.commitRun(result, onAccepted)
     if (!committed) {
       return run
@@ -264,7 +264,7 @@ export class AutomationService {
       }
       return run
     }
-    this.notifyOnceDeliveryFailedIfNew(run.automationId, before)
+    this.syncOnceDeliveryFailureNotice(run.automationId)
     this.completionWatcher?.forget(run.id)
     // Duplicate completion effects must not recalculate usage with a later attribution window.
     if (run.usage) {
@@ -368,27 +368,22 @@ export class AutomationService {
     })
   }
 
-  private onceDeliveryFailedByRunId(runId: string): boolean {
-    const run = this.store.getAutomationRunsSnapshot().find((entry) => entry.id === runId)
-    const automation = run
-      ? this.store.listAutomations().find((entry) => entry.id === run.automationId)
-      : undefined
-    return automation?.once
-      ? onceDeliveryFailed(automation, this.store.listAutomationRuns(automation.id))
-      : false
-  }
-
-  private notifyOnceDeliveryFailedIfNew(automationId: string, wasFailed: boolean): void {
-    if (wasFailed) {
-      return
-    }
+  private syncOnceDeliveryFailureNotice(automationId: string, alreadyNotified = false): void {
     const automation = this.store.listAutomations().find((entry) => entry.id === automationId)
     if (
       automation?.once &&
       onceDeliveryFailed(automation, this.store.listAutomationRuns(automation.id))
     ) {
-      this.opts.onRunNotLaunched?.(automation)
+      if (this.notifiedOnceFailures.has(automation.id)) {
+        return
+      }
+      this.notifiedOnceFailures.add(automation.id)
+      if (!alreadyNotified) {
+        this.opts.onRunNotLaunched?.(automation)
+      }
+      return
     }
+    this.notifiedOnceFailures.delete(automationId)
   }
 
   private requestDispatch(
@@ -400,9 +395,6 @@ export class AutomationService {
     return this.runInAutomationLane(automation.id, async () => {
       const { requestAutomationDispatch, runAutomationRequestPrecheck } =
         await import('./dispatch/automation-dispatch-request')
-      const wasFailed = automation.once
-        ? onceDeliveryFailed(automation, this.store.listAutomationRuns(automation.id))
-        : false
       let timedOut = false
       const settled = await requestAutomationDispatch(
         {
@@ -445,8 +437,8 @@ export class AutomationService {
         run,
         target
       )
-      if (!timedOut && isFinalAutomationRunStatus(settled.status)) {
-        this.notifyOnceDeliveryFailedIfNew(automation.id, wasFailed)
+      if (isFinalAutomationRunStatus(settled.status)) {
+        this.syncOnceDeliveryFailureNotice(automation.id, timedOut)
       }
       return settled
     })

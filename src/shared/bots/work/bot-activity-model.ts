@@ -27,7 +27,8 @@ import {
   onceDeliveryFailed,
   onceHasActiveManualRerun,
   pendingWaits,
-  waitDueAt
+  waitDueAt,
+  waitRuns
 } from '../../automation-once'
 import { groupedBy } from '../../collections/grouped-by'
 import { automationOriginsByPaneKey } from '../automations/bot-activity-automation-origins'
@@ -354,6 +355,30 @@ export function buildBotActivity(input: BotActivityInput): BotActivity {
     )
   })
 
+  const failedOrRerunningWaitRows = botAutomationRows(failedOrRerunningWaits, input.runs).map(
+    (row) => {
+      const automation = automationById.get(row.automation.id)
+      if (!automation || !automation.enabled) {
+        return row
+      }
+      const automationRuns = runsByAutomation.get(automation.id) ?? []
+      if (!onceDeliveryFailed(automation, automationRuns)) {
+        return row
+      }
+      const latestFailedRun = waitRuns(automation, automationRuns)
+        .filter((run) => run.status === 'dispatch_failed')
+        .reduce<AutomationRun | null>(
+          (newest, run) => (!newest || run.createdAt > newest.createdAt ? run : newest),
+          null
+        )
+      return {
+        ...row,
+        failing: true,
+        ...(latestFailedRun ? { latestRunId: latestFailedRun.id } : {})
+      }
+    }
+  )
+
   return {
     workers: workers.sort(byNewest),
     inProgress: inProgress.sort(byNewest),
@@ -362,10 +387,7 @@ export function buildBotActivity(input: BotActivityInput): BotActivity {
       input.automations.filter((automation) => !automation.once),
       input.runs
     ),
-    waits: [
-      ...botAutomationRows(failedOrRerunningWaits, input.runs),
-      ...botAutomationRows(pendingWaitList, [])
-    ].sort(
+    waits: [...failedOrRerunningWaitRows, ...botAutomationRows(pendingWaitList, [])].sort(
       (a, b) =>
         Number(b.failing) - Number(a.failing) || waitDueAt(a.automation) - waitDueAt(b.automation)
     )

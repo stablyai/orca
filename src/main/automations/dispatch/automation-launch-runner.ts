@@ -183,6 +183,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         status: 'dispatch_failed',
         ...launchRunTarget,
         launchedAt: dispatchedAt,
+        notStarted: true as const,
         error
       }).run
     }

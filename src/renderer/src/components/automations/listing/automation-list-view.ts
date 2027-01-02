@@ -191,14 +191,13 @@ function externalEntryHostStableKey(entry: ExternalAutomationListEntry): string 
 }
 
 /** Waits run once and are listed in their bot's sidebar, never with automations — unless their
- *  delivery failed, in which case they stay listed with their run history so they can be rerun. */
+ *  delivery failed (or a manual rerun is in progress), in which case they stay listed with their
+ *  run history so they can be inspected and rerun. */
 export function listedAutomationRows(
   rows: readonly AutomationListRow[]
 ): readonly AutomationListRow[] {
   return rows.some((row) => row.automation.once)
-    ? rows.filter(
-        (row) => !row.automation.once || row.usageSummary?.lastRunStatus === 'dispatch_failed'
-      )
+    ? rows.filter((row) => !row.automation.once || row.usageSummary?.onceRetained === true)
     : rows
 }
 

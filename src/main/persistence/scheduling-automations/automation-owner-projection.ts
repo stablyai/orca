@@ -59,6 +59,9 @@ export function sshTargetGenerationForConnection(
 }
 
 function automationUsageSummaries(state: PersistedState) {
+  const automationById = new Map(
+    (state.automations ?? []).map((automation) => [automation.id, automation])
+  )
   const runsByAutomation = new Map<string, AutomationRun[]>()
   for (const run of state.automationRuns ?? []) {
     const runs = runsByAutomation.get(run.automationId)
@@ -68,7 +71,12 @@ function automationUsageSummaries(state: PersistedState) {
       runsByAutomation.set(run.automationId, [run])
     }
   }
-  return new Map([...runsByAutomation].map(([id, runs]) => [id, summarizeAutomationRunUsage(runs)]))
+  return new Map(
+    [...runsByAutomation].map(([id, runs]) => [
+      id,
+      summarizeAutomationRunUsage(runs, automationById.get(id))
+    ])
+  )
 }
 
 function folderWorkspaceHostState(state: PersistedState): FolderWorkspaceHostState {
