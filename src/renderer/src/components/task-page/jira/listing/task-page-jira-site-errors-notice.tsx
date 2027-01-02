@@ -39,7 +39,7 @@ export function TaskPageJiraSiteErrorsNotice({
                         text={only.siteHost}
                         tooltipSide="top"
                         tooltipSideOffset={4}
-                        className={only.siteHost.length > 9 ? 'min-w-[9ch]' : 'shrink-0'}
+                        className={only.siteHost.length > 6 ? 'min-w-[6ch]' : 'shrink-0'}
                       />
                     )
                   }}

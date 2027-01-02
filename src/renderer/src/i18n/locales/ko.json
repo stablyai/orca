@@ -29949,6 +29949,7 @@
       "sites_other": "Jira 사이트 {{count}}곳의 이슈를 불러오지 못했습니다.",
       "unreadable": "키체인 접근을 허용하거나 Jira를 다시 연결하세요.",
       "unavailable": "다시 시도하세요. 문제가 계속되면 Jira를 다시 연결하세요.",
+      "scope": "Jira API 토큰에 read:jira-work 범위가 필요합니다.",
       "description": "설명을 불러오지 못했습니다.",
       "descriptionAndComments": "설명과 댓글을 불러오지 못했습니다."
     },

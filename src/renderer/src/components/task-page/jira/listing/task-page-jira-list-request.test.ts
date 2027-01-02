@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
+import { act, renderHook } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { JiraIssue, JiraSite, JiraSiteError } from '#shared/jira/jira-types'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { resolveTaskPageJiraIssues } from './task-page-jira-cache-selectors'
 import { loadTaskPageJiraIssues } from './task-page-jira-list-request'
+import { useTaskPageJiraListEffects } from './use-task-page-jira-list-effects'
 
 const sites = ['a', 'b'].map((id): JiraSite => ({
   id,
@@ -116,4 +120,76 @@ it('reads again when a login starts working while its failed read is still on th
   expect((await first).missing).toEqual(['b.example.test'])
 
   expect(await load('')).toEqual({ issues: [issue], missing: [] })
+})
+
+it('loads once when a site refuses the number lookup but answers the text search', async () => {
+  const reported = vi.fn()
+  let refused = false
+  status.mockImplementation(async () => ({
+    connected: true,
+    viewer: null,
+    sites: sites.map((site) => ({ ...site, accessRefused: refused && site.id === 'a' })),
+    selectedSiteId: 'all'
+  }))
+  const shownAsRefused = () => useAppStore.getState().jiraStatus.sites?.[0].accessRefused === true
+  searchIssues.mockImplementation(async ({ siteId }) => {
+    // Without the fix every answer starts another search, so stop after a few.
+    if (siteId === 'a' && searchIssues.mock.calls.length < 8) {
+      refused = true
+      throw new Error('Error 401: no')
+    }
+    if (refused) {
+      await vi.waitFor(() => expect(shownAsRefused()).toBe(true))
+    }
+    refused = false
+    return { items: [] }
+  })
+  const noop = () => {}
+  const empty: never[] = []
+  const projects = [project]
+  const persistReady = { current: false }
+  const { unmount } = renderHook(() => {
+    const [jiraRefreshNonce, setJiraRefreshNonce] = useState(0)
+    const jiraStatus = useAppStore((state) => state.jiraStatus)
+    const jiraStatusContextKey = useAppStore((state) => state.jiraStatusContextKey)
+    const groups: TaskPageGroups = Object.assign(Object.create(null), {
+      providerStatus: { jiraConnected: true, jiraStatus, jiraStatusContextKey },
+      accountScope: { selectedJiraSiteId: 'all' },
+      sourceState: { taskSource: 'jira' },
+      sourceHosts: { accountBackedTaskSourceHostId: 'local', jiraTaskSourceContext: null },
+      resumeState: { jiraSearchPersistReadyRef: persistReady, taskResumeApplied: true },
+      jiraDetail: { selectedJiraIssueKey: null },
+      jiraSavedFilterState: { jiraSavedFilters: empty },
+      jiraFavouriteState: { jiraFavouriteFilter: null },
+      jiraQuickFilterState: { selectedJiraStatuses: empty },
+      jiraSearch: {
+        jiraSearchInput: '23',
+        appliedJiraSearch: '23',
+        setAppliedJiraSearch: noop,
+        activeJiraPreset: 'assigned'
+      },
+      jiraView: { setJiraProjectStatusOrder: noop },
+      jiraLoad: {
+        setJiraIssues: noop,
+        setJiraLoading: noop,
+        setJiraError: noop,
+        setJiraSiteErrors: reported,
+        setJiraErrorDetailsOpen: noop,
+        setJiraJqlRejection: noop,
+        jiraRefreshNonce,
+        setJiraRefreshNonce
+      },
+      jiraProjectList: { availableJiraProjects: projects },
+      jiraProjectPick: { jiraProjectFilter: null },
+      jiraListing: { linkedJiraIssueRefs: empty, linkedJiraIssueRefsSignature: '[]' }
+    })
+    useTaskPageJiraListEffects(groups)
+  })
+  await vi.waitFor(() => expect(reported).toHaveBeenCalled())
+  await vi.waitFor(() => expect(shownAsRefused()).toBe(false))
+  await act(async () => {})
+  unmount()
+
+  expect(searchIssues).toHaveBeenCalledTimes(2)
+  expect(reported.mock.lastCall?.[0]).toMatchObject([{ siteHost: 'a.example.test' }])
 })

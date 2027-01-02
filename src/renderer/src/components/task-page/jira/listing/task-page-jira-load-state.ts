@@ -103,15 +103,17 @@ export function createTaskPageJiraLoadFailureState(error: unknown): TaskPageJira
   const status = parseJiraStatusError(message)
   const code = status?.code ?? inferErrorCode(message)
   const unreadable = getUnreadableLoginHint(message)
-  // A token without the needed scope is still valid, so Jira's own advice replaces "reconnect".
-  const scopeAdvice =
-    code === 401 && status?.details.includes(JIRA_TOKEN_SCOPES_MESSAGE) ? status.details : null
-  const summary = unreadable ?? scopeAdvice ?? getIssueSearchErrorSummary(message, code)
+  // A token without the needed scope is still valid, so "reconnect" would not help.
+  const scopeHint =
+    code === 401 && status?.details.includes(JIRA_TOKEN_SCOPES_MESSAGE)
+      ? translate('jira.failedRead.scope', 'Your Jira API token needs the read:jira-work scope.')
+      : null
+  const summary = unreadable ?? scopeHint ?? getIssueSearchErrorSummary(message, code)
   return {
     issues: [],
     error: {
       title:
-        code === null
+        code === null || scopeHint
           ? summary
           : translate(
               'auto.components.taskPageJiraLoadState.errorWithCode',

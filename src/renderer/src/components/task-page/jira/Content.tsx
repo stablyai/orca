@@ -204,9 +204,7 @@ export function TaskPageJiraContent({
               <p className="text-sm font-medium text-foreground">
                 {t('jira.failedRead.title', "Couldn't load Jira issues")}
               </p>
-              <p className="mt-2 text-sm text-muted-foreground wrap-anywhere">
-                {jiraError.loginHint}
-              </p>
+              <p className="mt-2 text-sm text-muted-foreground">{jiraError.loginHint}</p>
             </div>
           ) : null}
 

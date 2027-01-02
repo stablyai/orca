@@ -13,33 +13,11 @@ import {
   loadTaskPageJiraProjectStatusOrder
 } from '@/components/task-page/jira/listing/task-page-jira-status-order'
 import { createTaskPageJiraLoadFailureState } from '@/components/task-page/jira/listing/task-page-jira-load-state'
-import type { JiraConnectionStatus, JiraSiteError } from '#shared/jira/jira-types'
+import type { JiraSiteError } from '#shared/jira/jira-types'
 import { isBareJiraIssueNumber } from '#shared/jira/jira-search-input-jql'
 import { useTaskSearchDebouncedApply } from '../../use-task-search-debounced-apply'
 import { loadTaskPageJiraIssues } from './task-page-jira-list-request'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-
-function jiraLoginWorksAgain(
-  before: JiraConnectionStatus,
-  now: JiraConnectionStatus,
-  selectedSiteId: string | null
-): boolean {
-  const earlier = before.sites ?? []
-  const refusedNow = new Map(now.sites?.map((site) => [site.id, site.accessRefused === true]))
-  const acceptedAgain = earlier.some(
-    (site) =>
-      site.accessRefused &&
-      refusedNow.get(site.id) === false &&
-      (selectedSiteId === 'all' || site.id === selectedSiteId)
-  )
-  // The status doesn't say whose login was unreadable, so a removed site may have taken the error with it.
-  const readableAgain =
-    before.credentialError !== undefined &&
-    now.credentialError === undefined &&
-    earlier.length > 0 &&
-    earlier.every((site) => refusedNow.has(site.id))
-  return acceptedAgain || readableAgain
-}
 
 export function useTaskPageJiraListEffects(
   groups: Pick<
@@ -130,14 +108,19 @@ export function useTaskPageJiraListEffects(
   useEffect(() => {
     const { host, status: before } = previousJiraStatusRef.current
     previousJiraStatusRef.current = { host: jiraStatusContextKey, status: jiraStatus }
-    // Another host and a reconnect both clear the connection first, and the load below runs again by itself.
-    if (host === null || host !== jiraStatusContextKey) {
-      return
-    }
-    if (jiraLoginWorksAgain(before, jiraStatus, selectedJiraSiteId)) {
+    const sites = before.sites ?? []
+    const readableAgain =
+      before.credentialError !== undefined && jiraStatus.credentialError === undefined
+    // A removed site may have taken the error with it. Refused logins stay out: the list's own reads change those.
+    if (
+      readableAgain &&
+      host === jiraStatusContextKey &&
+      sites.length > 0 &&
+      sites.every(({ id }) => jiraStatus.sites?.some((site) => site.id === id))
+    ) {
       setJiraRefreshNonce((nonce) => nonce + 1)
     }
-  }, [jiraStatus, jiraStatusContextKey, selectedJiraSiteId, setJiraRefreshNonce])
+  }, [jiraStatus, jiraStatusContextKey, setJiraRefreshNonce])
   const previousJiraRefreshNonceRef = useRef(jiraRefreshNonce)
   useEffect(() => {
     if (!taskResumeApplied) {

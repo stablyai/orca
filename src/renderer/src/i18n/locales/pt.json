@@ -30642,12 +30642,13 @@
   "jira": {
     "failedRead": {
       "title": "Não foi possível carregar as issues do Jira",
-      "site": "Não foi possível carregar as issues de <address/>.",
-      "sites_one": "Não foi possível carregar as issues de {{count}} site do Jira.",
-      "sites_other": "Não foi possível carregar as issues de {{count}} sites do Jira.",
-      "sites_many": "Não foi possível carregar as issues de {{count}} sites do Jira.",
+      "site": "Faltam as issues de <address/>.",
+      "sites_one": "Faltam as issues de {{count}} site do Jira.",
+      "sites_other": "Faltam as issues de {{count}} sites do Jira.",
+      "sites_many": "Faltam as issues de {{count}} sites do Jira.",
       "unreadable": "Permita o acesso ao Keychain ou reconecte o Jira.",
       "unavailable": "Tente novamente ou reconecte o Jira se o problema continuar.",
+      "scope": "Seu token de API do Jira precisa do escopo read:jira-work.",
       "description": "Não foi possível carregar a descrição.",
       "descriptionAndComments": "Não foi possível carregar a descrição nem os comentários."
     },

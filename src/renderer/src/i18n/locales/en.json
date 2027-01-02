@@ -30102,6 +30102,7 @@
       "sites_other": "Couldn't load issues from {{count}} Jira sites.",
       "unreadable": "Approve Keychain access or reconnect Jira.",
       "unavailable": "Try again, or reconnect Jira if this continues.",
+      "scope": "Your Jira API token needs the read:jira-work scope.",
       "description": "Couldn't load the description.",
       "descriptionAndComments": "Couldn't load the description or comments."
     },

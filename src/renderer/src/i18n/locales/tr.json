@@ -30066,6 +30066,7 @@
       "sites_other": "{{count}} Jira sitesindeki sorunlar yüklenemedi.",
       "unreadable": "Anahtar Zinciri erişimine izin verin veya Jira'ya yeniden bağlanın.",
       "unavailable": "Yeniden deneyin. Sorun devam ederse Jira'ya yeniden bağlanın.",
+      "scope": "Jira API belirtecinizin read:jira-work kapsamına ihtiyacı var.",
       "description": "Açıklama yüklenemedi.",
       "descriptionAndComments": "Açıklama ve yorumlar yüklenemedi."
     },

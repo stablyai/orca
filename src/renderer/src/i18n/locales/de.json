@@ -30061,11 +30061,12 @@
   "jira": {
     "failedRead": {
       "title": "Jira-Issues konnten nicht geladen werden",
-      "site": "Issues von <address/> konnten nicht geladen werden.",
-      "sites_one": "Issues von {{count}} Jira-Site konnten nicht geladen werden.",
-      "sites_other": "Issues von {{count}} Jira-Sites konnten nicht geladen werden.",
+      "site": "Issues von <address/> nicht geladen.",
+      "sites_one": "Issues von {{count}} Jira-Site nicht geladen.",
+      "sites_other": "Issues von {{count}} Jira-Sites nicht geladen.",
       "unreadable": "Zugriff auf den Schlüsselbund erlauben oder Jira erneut verbinden.",
       "unavailable": "Erneut versuchen oder Jira erneut verbinden, falls das Problem bestehen bleibt.",
+      "scope": "Dein Jira-API-Token benötigt den Geltungsbereich read:jira-work.",
       "description": "Die Beschreibung konnte nicht geladen werden.",
       "descriptionAndComments": "Beschreibung und Kommentare konnten nicht geladen werden."
     },

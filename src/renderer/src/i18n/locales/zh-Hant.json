@@ -30063,6 +30063,7 @@
       "sites_other": "無法載入 {{count}} 個 Jira 網站的議題。",
       "unreadable": "請允許存取鑰匙圈，或重新連線 Jira。",
       "unavailable": "請再試一次。如果問題仍然存在，請重新連線 Jira。",
+      "scope": "你的 Jira API 權杖需要 read:jira-work 範圍。",
       "description": "無法載入描述。",
       "descriptionAndComments": "無法載入描述和留言。"
     },
