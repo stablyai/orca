@@ -62,6 +62,8 @@ export type OpenFileOptions = {
   requireShownForResult?: boolean
   /** Where in its group a reopened tab goes back to, when the open makes a new tab. */
   groupIndex?: number
+  /** This call's placement is already decided (reopen replay); never redirect it beside a lone pane. */
+  placementFixed?: boolean
 }
 
 export type EditorFilesSlice = {
@@ -113,7 +115,7 @@ export type EditorFilesSlice = {
   ) => EditorOpenResult | null | Promise<EditorOpenResult | null | undefined>
   openNewMarkdownInActiveWorkspace: (
     groupId: string,
-    options?: { isCurrentRequest: () => boolean }
+    options?: { isCurrentRequest?: () => boolean; placementFixed?: boolean }
   ) => Promise<boolean>
   acquireEditorFileOperationProvenance: (
     file: OpenFile,

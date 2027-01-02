@@ -16,10 +16,10 @@ export function createActiveWorkspaceTerminalActions(
   get: AppStoreGet
 ): Pick<TerminalSlice, 'openNewTerminalTabInActiveWorkspace'> {
   return {
-    openNewTerminalTabInActiveWorkspace: async (groupId) => {
+    openNewTerminalTabInActiveWorkspace: async (groupId, options) => {
       const worktreeId = get().activeWorktreeId
       if (worktreeId) {
-        await openNewTerminalTabInWorkspace(get, worktreeId, groupId)
+        await openNewTerminalTabInWorkspace(get, worktreeId, groupId, options)
       }
     }
   }
@@ -32,6 +32,7 @@ export async function openNewTerminalTabInWorkspace(
   options: {
     split?: TabSplitTarget
     shell?: string
+    placementFixed?: boolean
     command?: string
     /** Told once a terminal opened, so a refused one leaves the caller its command. */
     onOpened?: () => void
@@ -79,7 +80,8 @@ export async function openNewTerminalTabInWorkspace(
           shell,
           ...(command ? { command } : {}),
           activate: true,
-          selectWorktree: !split
+          selectWorktree: !split,
+          ...(split || options.placementFixed ? { placementFixed: true } : {})
         },
         { userAct: true }
       )
@@ -99,8 +101,11 @@ export async function openNewTerminalTabInWorkspace(
     worktreeId,
     groupId,
     shell,
-    split || command
-      ? { ...(split ? { split } : {}), ...(command ? { pendingStartup: { command } } : {}) }
+    split || command || options.placementFixed
+      ? {
+          ...(split ? { split } : options.placementFixed ? { placementFixed: true } : {}),
+          ...(command ? { pendingStartup: { command } } : {})
+        }
       : undefined
   )
   // Main-first creation selects and focuses once main's frame draws the tab.

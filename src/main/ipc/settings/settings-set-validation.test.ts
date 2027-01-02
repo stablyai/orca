@@ -242,6 +242,22 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       expect(loaded.settings.aiVaultSearch).toEqual({ enabled: true, historyDays })
     }
   })
+  it('keeps a single pane width across restart and rejects one that is not a width', async () => {
+    for (const terminalSinglePaneMaxWidth of [0, 900, 5120]) {
+      const store = createStore()
+      await set(store, { terminalSinglePaneMaxWidth })
+      await flushClose(store)
+      expect(createStore().getSettings().terminalSinglePaneMaxWidth).toBe(
+        terminalSinglePaneMaxWidth
+      )
+      await closeTestStores()
+    }
+    for (const terminalSinglePaneMaxWidth of [-1, '900', null]) {
+      await expect(sendRaw(createStore(), { terminalSinglePaneMaxWidth })).rejects.toThrow(
+        /Invalid settings update: terminalSinglePaneMaxWidth/
+      )
+    }
+  })
   it('preserves stored opaque extras across echoes and same-row renames while rejecting new or altered unknown keys', async () => {
     await flushClose(createStore())
     const settled = JSON.parse(readPersistedStateJson())

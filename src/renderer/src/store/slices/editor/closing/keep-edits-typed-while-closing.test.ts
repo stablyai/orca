@@ -63,7 +63,7 @@ async function openFilesOn(hostId: ExecutionHostId): Promise<void> {
         isUntitled: true,
         lastKnownDiskSignature: undefined
       },
-      { preview: false }
+      { preview: false, placementFixed: true }
     )
   }
   await main.settle()
@@ -122,7 +122,7 @@ it('a tab picked while main closes a background tab stays shown', async () => {
       isUntitled: true,
       lastKnownDiskSignature: undefined
     },
-    { preview: false }
+    { preview: false, placementFixed: true }
   )
   await main.settle()
   const [closing, picked, shown] = tabIds()

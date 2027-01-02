@@ -25,6 +25,7 @@ import { TerminalLinkTooltip } from '../links/TerminalLinkTooltip'
 import { TerminalAccountRefusalPortals } from '../account-refusal/TerminalAccountRefusalPortals'
 import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
+import { LoneTerminalPaneWidthHandles } from './LoneTerminalPaneWidthHandles'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
@@ -335,6 +336,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
           />
         </LazyOverlayBoundary>
       ) : null}
+      <LoneTerminalPaneWidthHandles groups={groups} />
       {(isActive || isVisible) && (
         <TerminalPaneHeaderOverlay
           tabId={tabId}

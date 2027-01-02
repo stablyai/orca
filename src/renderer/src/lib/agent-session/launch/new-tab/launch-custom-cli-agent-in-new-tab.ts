@@ -65,6 +65,7 @@ function launchCustomCliAgentInNewTab(
     return null
   }
   const tab = store.createTab(args.worktreeId, args.groupId, undefined, {
+    ...(args.placementFixed ? { placementFixed: true } : {}),
     quickCommandLabel: args.quickCommandLabel ?? config.name,
     ...(args.initialCwd?.trim() ? { startupCwd: args.initialCwd } : {}),
     ...(args.pendingActivationSpawn ? { pendingActivationSpawn: true } : {}),

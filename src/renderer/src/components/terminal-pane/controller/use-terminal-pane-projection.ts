@@ -49,7 +49,8 @@ export function useTerminalPaneProjection({
     paneTitleBackground,
     terminalContentVisible,
     hiddenStartupStyle,
-    terminalContainerStyle
+    terminalContainerStyle,
+    terminalDividerStyle
   } = resolveTerminalPaneAppearance({ tabSurface, config, launch, preferences, forcedColors })
   const activePane = terminalManager?.getActivePane()
   const managedPanes = terminalManager?.getPanes() ?? []
@@ -101,7 +102,8 @@ export function useTerminalPaneProjection({
       paneTitleBackground,
       terminalContentVisible,
       hiddenStartupStyle,
-      terminalContainerStyle
+      terminalContainerStyle,
+      terminalDividerStyle
     },
     activeView: {
       activePane,
