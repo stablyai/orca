@@ -1,17 +1,20 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import type {
   AiVaultAgent,
+  AiVaultScope,
   AiVaultSessionKind,
   AiVaultGroup,
   AiVaultSearchSort,
   AiVaultSort
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { persistedUIValuesEqual } from '../../../../../../shared/collections/persisted-ui-equality'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
+import type { ExecutionHostScope } from '#shared/execution-host/execution-host'
 import {
   AI_VAULT_VIEW_OPTIONS_STORAGE_KEY,
   createDefaultAiVaultViewOptions,
   enabledAiVaultAgents,
   mergeAiVaultAgentCatalog,
+  normalizePersistedExecutionHostScope,
   readAiVaultViewOptions,
   writeAiVaultViewOptions,
   toggleAiVaultCollapsedGroup,
@@ -78,14 +81,37 @@ function onStorage(event: StorageEvent): void {
 }
 
 function updateOptions(update: AiVaultViewOptionsUpdate): void {
-  const current = getOptions()
+  const current = mountedOptions ?? readAiVaultViewOptions()
   const candidate = update(current)
   if (candidate === current) {
     return
   }
   // Setters preserve validity; skip renormalization to retain disabledAgents identity and cached session filtering.
   writeAiVaultViewOptions(candidate)
-  showOptions(candidate)
+  if (listeners.size > 0) {
+    showOptions(candidate)
+  }
+}
+
+function setPersistedScope(scope: AiVaultScope): void {
+  updateOptions((current) => (current.scope === scope ? current : { ...current, scope }))
+}
+
+export function usePersistedAiVaultScope() {
+  const { scope } = useSyncExternalStore(subscribe, getOptions)
+  return { scope, setScope: setPersistedScope }
+}
+
+function setPersistedExecutionHostScope(scope: ExecutionHostScope): void {
+  const executionHostScope = normalizePersistedExecutionHostScope(scope)
+  updateOptions((current) =>
+    current.executionHostScope === executionHostScope ? current : { ...current, executionHostScope }
+  )
+}
+
+export function usePersistedAiVaultExecutionHostScope() {
+  const { executionHostScope } = useSyncExternalStore(subscribe, getOptions)
+  return { persistedExecutionHostScope: executionHostScope, setPersistedExecutionHostScope }
 }
 
 function togglePersistedGroup(key: string): void {
@@ -244,6 +270,8 @@ export function usePersistedAiVaultViewOptions(
       updateOptions((current) => ({
         ...createDefaultAiVaultViewOptions(),
         collapsedGroups: current.collapsedGroups,
+        scope: current.scope,
+        executionHostScope: current.executionHostScope,
         // The Session History picker resets only what it shows, so the sidebar keeps its agents and empty-session setting.
         ...(local
           ? { disabledAgents: current.disabledAgents, hideEmptySessions: current.hideEmptySessions }

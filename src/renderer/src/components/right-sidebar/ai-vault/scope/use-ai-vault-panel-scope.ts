@@ -1,6 +1,11 @@
+import { useCallback, useState } from 'react'
+import type { AiVaultScope } from '#shared/ai-vault/contracts/ai-vault-types'
 import { normalizeAiVaultScopeForContext } from './ai-vault-scope-state'
-import { useAiVaultPanelTransientState } from './ai-vault-panel-transient-state'
-import { usePersistedAiVaultGroupCollapse } from './use-persisted-ai-vault-view-options'
+import { toggleAiVaultCollapsedGroup } from './ai-vault-view-options-persistence'
+import {
+  usePersistedAiVaultGroupCollapse,
+  usePersistedAiVaultScope
+} from './use-persisted-ai-vault-view-options'
 
 export function useAiVaultPanelScope({
   activeProjectKey,
@@ -11,16 +16,35 @@ export function useAiVaultPanelScope({
   activeWorktreePath: string | null
   local?: boolean
 }) {
-  const state = useAiVaultPanelTransientState(local)
-  const persisted = usePersistedAiVaultGroupCollapse()
+  const { scope: persistedScope, setScope: setPersistedScope } = usePersistedAiVaultScope()
+  const persistedCollapse = usePersistedAiVaultGroupCollapse()
+  const [temporaryScope, setTemporaryScope] = useState<AiVaultScope | null>(null)
+  const [localCollapsedGroups, setLocalCollapsedGroups] = useState<ReadonlySet<string>>(
+    () => new Set()
+  )
+  const toggleLocalGroup = useCallback(
+    (key: string) =>
+      setLocalCollapsedGroups((current) => toggleAiVaultCollapsedGroup(current, key)),
+    []
+  )
+  const handleScopeChange = useCallback(
+    (nextScope: AiVaultScope) => {
+      setTemporaryScope(null)
+      setPersistedScope(nextScope)
+    },
+    [setPersistedScope]
+  )
+  const preferredScope = temporaryScope ?? persistedScope
   return {
-    ...state,
-    ...(!local && persisted),
+    preferredScope,
+    collapsedGroups: local ? localCollapsedGroups : persistedCollapse.collapsedGroups,
+    toggleGroup: local ? toggleLocalGroup : persistedCollapse.toggleGroup,
     scope: normalizeAiVaultScopeForContext({
-      scope: state.preferredScope,
+      scope: preferredScope,
       activeProjectKey,
       activeWorktreePath
     }),
-    handleScopeChange: state.selectScope
+    handleScopeChange,
+    setTransientScope: setTemporaryScope
   }
 }

@@ -146,7 +146,6 @@ export default function AiVaultPanel({
     () => (resumeTargetState.settings?.customAcpAgents ?? []).map((entry) => entry.id),
     [resumeTargetState.settings?.customAcpAgents]
   )
-  // Why: scope depends on current workspace/project availability, so only stable view options persist.
   const {
     agents,
     availableAgents,
@@ -168,9 +167,6 @@ export default function AiVaultPanel({
     setAllAgentsEnabled,
     resetViewOptions
   } = usePersistedAiVaultViewOptions(initialAgents, configuredCustomAgents)
-  const { executionHostScope, onExecutionHostScopeChange, hostScopeOptions } =
-    useAiVaultPanelHostScope(activeWorktreeId ?? null, resumeTargetState)
-  useAiVaultResumeCatalogs(executionHostScope)
   const activeWorktreePath = activeWorktree?.path ?? null
   // Why: AI Vault ownership is cwd-based, so we must consider live worktrees across all repos.
   const activeWorktreePaths = useMemo(
@@ -190,17 +186,20 @@ export default function AiVaultPanel({
     [activeRepo, activeWorktree, allWorktrees, projectHostSetupProjection, repos]
   )
   const activeProjectKey = projectScopeContext.activeProjectKey
-  const { scope, preferredScope, handleScopeChange, collapsedGroups, toggleGroup } =
-    useAiVaultPanelScope({
-      activeProjectKey,
-      activeWorktreePath,
-      local: workspace !== undefined
-    })
+  const panelScope = useAiVaultPanelScope({
+    activeProjectKey,
+    activeWorktreePath,
+    local: workspace !== undefined
+  })
+  const { scope, preferredScope, handleScopeChange } = panelScope
   const [query, setQuery, querySubmitted] = useAiVaultPanelQuery(initialQuery, {
     preferredScope,
     activeWorktreeId,
     activeProjectKey
   })
+  const { executionHostScope, onExecutionHostScopeChange, hostScopeOptions } =
+    useAiVaultPanelHostScope(activeWorktreeId ?? null, resumeTargetState, query.trim() !== '')
+  useAiVaultResumeCatalogs(executionHostScope)
   const projectLabelByKey = projectScopeContext.projectLabelByKey
   // Sent to the scanner so scoped views surface sessions older than the global cap.
   const scopePaths = useMemo(
@@ -349,7 +348,7 @@ export default function AiVaultPanel({
   useAiVaultPanelHandle(ref, {
     query,
     setQuery,
-    changeScope: handleScopeChange,
+    changeScope: panelScope.setTransientScope,
     searchInputRef
   })
 
@@ -454,7 +453,7 @@ export default function AiVaultPanel({
               searchHitHostLabels={searchHitHostLabels}
               groups={groups}
               insetGroupScrollbar={insetGroupScrollbar}
-              collapsedGroups={collapsedGroups}
+              collapsedGroups={panelScope.collapsedGroups}
               loading={searching ? search.loading : loading}
               scopePending={!searching && scopePending}
               scanProgressShown={stripProgress !== null}
@@ -471,7 +470,7 @@ export default function AiVaultPanel({
               isStructuredSessionOpen={paneActions.isStructuredSessionOpen}
               getSessionLiveState={paneActions.getSessionLiveState}
               getWorktreeInfo={getSessionWorktreeInfo}
-              onToggleGroup={toggleGroup}
+              onToggleGroup={panelScope.toggleGroup}
               keyboardRef={keyboardRows ? listKeyboardRef : undefined}
               query={query}
               resumeHere={resumeHere}
