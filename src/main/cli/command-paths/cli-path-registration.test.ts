@@ -201,7 +201,9 @@ it('refreshes and removes older Windows forwarders for non-ASCII launchers while
         detail: `${commandPath} points to a different launcher.`
       })
       await expect(installer.remove()).rejects.toThrow('Refusing to remove')
-      expect(readFileSync(commandPath)).toEqual(content)
+      const kept = readFileSync(commandPath)
+      expect(kept).toHaveLength(content.length)
+      expect(kept.equals(content)).toBe(true)
       expect(readdirSync(commandDir)).toEqual(['orca.cmd'])
       expect(registryPath).toBe(`${commandDir};C:\\Tools`)
     }

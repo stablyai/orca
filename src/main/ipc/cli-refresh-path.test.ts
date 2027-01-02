@@ -226,6 +226,7 @@ async function withOlderWindowsForwarder(
     await run({ call, commandPath, olderForwarder, userPath })
   } finally {
     warn.mockRestore()
+    vi.mocked(rename).mockReset()
     if (previousAppEnv) {
       setAppEnvironment(previousAppEnv)
     }
