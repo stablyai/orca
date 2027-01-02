@@ -1,6 +1,8 @@
 export const ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'orchestration check': {
-    format: '--format               Also render the returned rows as local text'
+    format: '--format               Also render the returned rows as local text',
+    follow:
+      '--follow               Keep the mailbox waiter registered across messages (--timeout-ms resets after each batch)'
   },
   'orchestration send': {
     to: '--to <address>         Recipient: run:<id>, dispatch:<id>, bot:<name>, @group, term_..., or orca_session_id:... (workers default to coordinator)',

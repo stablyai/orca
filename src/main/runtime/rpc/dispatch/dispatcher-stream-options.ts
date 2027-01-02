@@ -101,6 +101,7 @@ export function rpcContextFromTransport(
     sendBinary: options?.sendBinary,
     registerBinaryStreamHandler: options?.registerBinaryStreamHandler,
     registerBinaryMessageHandler: options?.registerBinaryMessageHandler,
+    orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence,
     orchestrationCaller
   }
 }

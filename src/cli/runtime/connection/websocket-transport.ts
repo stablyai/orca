@@ -37,6 +37,8 @@ import {
   BOTS_ITEM_WAITING_CAPABILITY
 } from '../../../shared/bot-runtime-capabilities'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
+import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import type { RemoteRuntimeTransportSubscriptionCallbacks } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeClientError, RuntimeConnectionLostError, RuntimeNeverConnectedError } from './types'
 import { isRequestUnsentData } from './client-error-recovery'
@@ -155,6 +157,27 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
   } catch (error) {
     throw cliError(error)
   }
+}
+
+export async function openWebSocketStream<TResult>(
+  connection: PairedRuntimeConnection,
+  method: string,
+  params: unknown,
+  timeoutMs: number,
+  callbacks: RemoteRuntimeTransportSubscriptionCallbacks<TResult>,
+  options?: { envelope?: RuntimeOrchestrationEnvelope; signal?: AbortSignal }
+) {
+  const opts = { clientCapabilities: clientCapabilitiesFor(method), ...options }
+  return subscribeRemoteRuntimeTransport<TResult>(
+    connection,
+    method,
+    params,
+    timeoutMs,
+    callbacks,
+    opts
+  ).catch((e) => {
+    throw cliError(e)
+  })
 }
 
 function cliError(error: unknown): unknown {

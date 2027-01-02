@@ -10,16 +10,19 @@ import {
   orchestrationMigrationData
 } from '../../shared/orchestration/orchestration-rpc-contract'
 import type { PairedRuntimeConnection } from '../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { getDefaultUserDataPath } from './profile/metadata'
+import { getDefaultUserDataPath, readMetadata } from './profile/metadata'
 import { getCliStatus, getOfflineRuntimeAdmission } from './status/status'
 import type { OfflineRuntimeAdmission } from './status/status'
 import { projectRemoteAppStatus } from '../../shared/remote-runtime/session-graph/cli-app-status-projection'
 import { RuntimeRestartWait } from './connection/runtime-restart-wait'
 import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
 import { attachMutationRecovery, localRefusal } from './connection/client-error-recovery'
-import { RuntimeClientError } from './connection/types'
+import { RuntimeClientError, RuntimeRpcFailureError } from './connection/types'
 import type { OrchestrationContractProbe, RuntimeCallOptions } from './connection/types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type {
+  RuntimeRpcResponse,
+  RuntimeRpcSuccess
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   attachDurableMutationRecovery,
   attachLegacyTerminalPromptRecovery,
@@ -30,7 +33,11 @@ import {
   createRuntimeSourceFence,
   type RuntimeSourceFence
 } from './connection/runtime-source-fence'
-import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_CHECK_FOLLOW_RUNTIME_CAPABILITY,
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY
+} from '../../shared/orchestration/orchestration-runtime-capabilities'
+import { sendRequest } from './connection/transport'
 import { buildRuntimeRequestEnvelope } from './connection/runtime-request-envelope'
 import type { RemoteRuntimeCompatGate } from './connection/remote-runtime-compat-gate'
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
@@ -147,7 +154,14 @@ export class RuntimeClient {
       ? (options?.orchestrationRequestId ?? randomUUID())
       : undefined
     const originalCommand = durableMutation
-      ? buildOrchestrationRecoveryCommand(method, params, this.cliExecutable, this.originalArgs)
+      ? buildOrchestrationRecoveryCommand(
+          method,
+          params,
+          this.cliExecutable,
+          method === 'orchestration.check' && this.originalArgs?.includes('--follow')
+            ? followRecoveryArgs(this.originalArgs, params)
+            : this.originalArgs
+        )
       : undefined
     const recover = (error: unknown, targetRuntimeId: string | null) => {
       if (legacyTerminalPrompt) {
@@ -223,6 +237,7 @@ export class RuntimeClient {
       timeoutMs: resolveLocalReplyTimeoutMs(method, effectiveTimeoutMs, options),
       envelope,
       requestSelection: options?.requestSelection,
+      signal: options?.signal,
       pinnedRuntimeId: options?.preflightRuntimeId ?? options?.terminalPromptPreflight?.runtimeId,
       recover
     })
@@ -320,6 +335,106 @@ export class RuntimeClient {
     return { capabilities, runtimeId: response._meta?.runtimeId }
   }
 
+  async openCheckFollow(
+    params: unknown,
+    onEnd: (end: { kind: 'cancelled' | 'dead_reader' | 'closed' | 'error'; error?: Error }) => void,
+    options?: { signal?: AbortSignal; timeoutMs?: number }
+  ): Promise<{ close: () => void; mailbox: string }> {
+    const refuse = (msg: string): never => {
+      throw new RuntimeClientError('invalid_argument', msg)
+    }
+    if (this.relayed) {
+      refuse(
+        'Follow mode (--follow) is not supported through a relayed WSL host. Use --wait without --follow. No messages were read.'
+      )
+    }
+    const timeoutMs = options?.timeoutMs ?? this.requestTimeoutMs
+    const probe = await this.ensureOrchestrationContractCompatible(timeoutMs)
+    if (!probe.capabilities.includes(ORCHESTRATION_CHECK_FOLLOW_RUNTIME_CAPABILITY)) {
+      refuse(
+        'The connected Orca runtime does not support --follow. Update Orca there, or use --wait without --follow. No messages were read.'
+      )
+    }
+    const method = 'orchestration.checkFollow'
+    const ev = this.requestEvidence.envelopeFor(method, {
+      remote: this.remoteSelected,
+      mutation: false,
+      requestId: undefined
+    })
+    const envelope = buildRuntimeRequestEnvelope(method, undefined, undefined, ev)
+    type Event = { ready?: boolean; mailbox?: string; cancelled?: boolean; timedOut?: boolean }
+    const ready = Promise.withResolvers<string>()
+    let settled = false
+    let closed = false
+    const streamAbort = new AbortController()
+    const signal = options?.signal
+      ? AbortSignal.any([options.signal, streamAbort.signal])
+      : streamAbort.signal
+    const failOrEnd = (kind: 'closed' | 'error', error?: Error): void => {
+      if (!settled) {
+        settled = true
+        ready.reject(
+          error ?? new RuntimeClientError('runtime_unavailable', 'Follow connection closed early.')
+        )
+      } else if (!closed) {
+        onEnd({ kind, error })
+      }
+    }
+    const onResponse = (res: RuntimeRpcResponse<Event>): void => {
+      if (res.ok === false) {
+        failOrEnd('error', new RuntimeRpcFailureError(res))
+      } else if (res.result.ready && !settled) {
+        settled = true
+        ready.resolve(res.result.mailbox ?? '')
+      } else if (!closed && (res.result.timedOut || res.result.cancelled)) {
+        onEnd({ kind: res.result.timedOut ? 'dead_reader' : 'cancelled' })
+      }
+    }
+    let closeTransport = (): void => streamAbort.abort()
+    if (this.remoteSelected) {
+      const [ws, conn] = await Promise.all([
+        loadWebSocketTransport(),
+        (this.remote ??= this.resolveRemote())
+      ])
+      const cbs = {
+        onResponse,
+        onError: (e: Error) => failOrEnd('error', e),
+        onClose: () => failOrEnd('closed')
+      }
+      closeTransport = (
+        await ws.openWebSocketStream<Event>(conn!, method, params, timeoutMs, cbs, {
+          envelope,
+          signal
+        })
+      ).close
+    } else {
+      const meta = readMetadata(this.userDataPath)
+      const expected = await this.runtimeSourceFence.check(meta, method)
+      void sendRequest<Event>(meta, method, params, timeoutMs, envelope, expected, {
+        signal,
+        onStreamResponse: onResponse
+      }).then(
+        () => failOrEnd('closed'),
+        (e) =>
+          failOrEnd(
+            closed || signal.aborted ? 'closed' : 'error',
+            closed || signal.aborted ? undefined : e instanceof Error ? e : new Error(String(e))
+          )
+      )
+    }
+    const close = (): void => {
+      if (!closed) {
+        closed = true
+        closeTransport()
+      }
+    }
+    const mailbox = await ready.promise.catch((err) => {
+      close()
+      throw err
+    })
+    return { close, mailbox }
+  }
+
   async openOrca(timeoutMs = 15_000): Promise<RuntimeRpcSuccess<CliStatusResult>> {
     if (this.remoteSelected) {
       return this.getCliStatus({ probe: true })
@@ -337,4 +452,31 @@ export class RuntimeClient {
       timeoutMs
     )
   }
+}
+
+function followRecoveryArgs(args: readonly string[], params: unknown): string[] {
+  const p = typeof params === 'object' && params !== null ? params : {}
+  const drop = 'ack' in p && p.ack ? ['--timeout-ms'] : ['--timeout-ms', '--ack']
+  const out: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]
+    if (a === '--follow' || drop.some((f) => a.startsWith(`${f}=`))) {
+      continue
+    }
+    if (drop.includes(a)) {
+      i++
+    } else {
+      out.push(a)
+    }
+  }
+  if (!out.includes('--wait')) {
+    out.push('--wait')
+  }
+  if ('timeoutMs' in p && typeof p.timeoutMs === 'number') {
+    out.push('--timeout-ms', String(p.timeoutMs))
+  }
+  if ('run' in p && typeof p.run === 'string' && !out.includes('--run')) {
+    out.push('--run', p.run)
+  }
+  return out
 }

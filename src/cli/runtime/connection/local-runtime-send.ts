@@ -32,6 +32,7 @@ export type LocalRuntimeRequest = {
   timeoutMs: number
   envelope: RuntimeOrchestrationEnvelope
   requestSelection?: RuntimeRequestSelection | undefined
+  signal?: AbortSignal | undefined
   /** Refuse, unsent, to send to any other runtime than this one. */
   pinnedRuntimeId?: string | null | undefined
   /** Attaches mutation recovery to a failure that may have reached the runtime. */
@@ -107,7 +108,8 @@ export async function sendLocalRuntimeRequest<TResult>(
             socketErrorCode = 'code' in socketError ? socketError.code : undefined
             return runtimeAccessDeniedError(socketError)
           },
-          ...(request.requestSelection ? { requestSelection: request.requestSelection } : {})
+          ...(request.requestSelection ? { requestSelection: request.requestSelection } : {}),
+          ...(request.signal ? { signal: request.signal } : {})
         }
       )
       if (request.method === 'status.get') {

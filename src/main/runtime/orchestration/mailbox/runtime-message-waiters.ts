@@ -49,10 +49,19 @@ export type RuntimeMessageWaiter = {
   questionDispatchId?: string
   /** The check named this mailbox, so moving the caller's default inbox leaves it waiting. */
   named?: boolean
+  /** Kept registered across notifications until cancelled or released. */
+  persistent?: boolean
   typeFilter: string[] | undefined
   resolve: (result: MessageWaitResult) => void
   timeout: NodeJS.Timeout | null
   abortCleanup: (() => void) | null
+}
+
+export type PersistentMessageWaiter = {
+  readonly cancelled: boolean
+  waitForCancel: () => Promise<'cancelled'>
+  onWake: (listener: () => void) => void
+  release: () => void
 }
 
 type WaitEndedListener = (handle: string, notifiedWithoutCheck?: boolean) => void
@@ -154,6 +163,52 @@ export class RuntimeMessageWaiters {
     })
   }
 
+  hold(
+    handle: string,
+    options?: { typeFilter?: readonly string[]; named?: boolean; signal?: AbortSignal }
+  ): PersistentMessageWaiter {
+    let cancelled = Boolean(options?.signal?.aborted)
+    const cancelGate = Promise.withResolvers<'cancelled'>()
+    const wakeListeners = new Set<() => void>()
+    const finishCancel = (): void => {
+      cancelled = true
+      cancelGate.resolve('cancelled')
+    }
+    const waiter: RuntimeMessageWaiter = {
+      handle,
+      named: options?.named,
+      persistent: true,
+      typeFilter: options?.typeFilter ? [...options.typeFilter] : undefined,
+      resolve: (r) => (r === 'cancelled' ? finishCancel() : wakeListeners.forEach((fn) => fn())),
+      timeout: null,
+      abortCleanup: null
+    }
+    if (cancelled) {
+      finishCancel()
+    } else {
+      const onAbort = (): void => {
+        this.remove(waiter, 'cancelled')
+        finishCancel()
+      }
+      if (options?.signal) {
+        waiter.abortCleanup = () => options.signal!.removeEventListener('abort', onAbort)
+        options.signal.addEventListener('abort', onAbort, { once: true })
+      }
+      this.waitersByHandle.set(handle, (this.waitersByHandle.get(handle) ?? new Set()).add(waiter))
+    }
+    return {
+      get cancelled() {
+        return cancelled
+      },
+      waitForCancel: () => cancelGate.promise,
+      onWake: (listener) => void (!cancelled && wakeListeners.add(listener)),
+      release: () => {
+        wakeListeners.clear()
+        this.remove(waiter, 'cancelled')
+      }
+    }
+  }
+
   /** Wake every waiter on the handle as one notification; false when none is waiting. */
   notify(handle: string): boolean {
     const waiters = this.waitersByHandle.get(handle)
@@ -211,6 +266,10 @@ export class RuntimeMessageWaiters {
   }
 
   private resolve(waiter: RuntimeMessageWaiter, result: MessageWaitResult): void {
+    if (waiter.persistent && typeof result !== 'string') {
+      waiter.resolve(result)
+      return
+    }
     this.remove(waiter, result)
     waiter.resolve(result)
   }

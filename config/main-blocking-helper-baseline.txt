@@ -1324,6 +1324,7 @@
 2 src/main/runtime/rpc/methods/orchestration/messaging/bot-turn-requests.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/check-direct-audience.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/check-direct.ts
+4 src/main/runtime/rpc/methods/orchestration/messaging/check-follow.ts # orchestration.checkFollow uses the same synchronous orchestration DB access and audience-read helpers as check-methods.ts
 3 src/main/runtime/rpc/methods/orchestration/messaging/check-mail-audience.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/check-mail-reconciliation.ts
 6 src/main/runtime/rpc/methods/orchestration/messaging/check-methods.ts

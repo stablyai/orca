@@ -39,6 +39,7 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
     deviceToken: pairedRuntimeConnectionToken(connection),
     method,
     params,
+    envelope: options?.envelope,
     idlePassive: options?.idlePassive
   })
   const deadline = performance.now() + timeoutMs

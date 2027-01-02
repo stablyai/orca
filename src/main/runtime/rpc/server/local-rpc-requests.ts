@@ -125,19 +125,32 @@ export class LocalRpcRequests {
       return
     }
     const { request, callerScope } = parsed
-    // Only browser.screencast streams over local Unix sockets; every other method gets one reply.
-    if (request.method !== 'browser.screencast') {
+    const isFollow = request.method === 'orchestration.checkFollow'
+    if (request.method !== 'browser.screencast' && !isFollow) {
       reply(JSON.stringify(await this.answer(rawMessage, context)))
       return
     }
-    await this.host.dispatcher.dispatchStreaming(request, reply, {
-      connectionId: context?.connectionId,
-      sendBinary: context?.sendBinary,
-      signal: context?.signal,
-      connectionSignal: context?.signal,
-      caller: LOCAL_CLI_RPC_CALLER,
-      callerScope
-    })
+    const longPoll = classifyRuntimeLongPoll(request)
+    const rejection = this.host.longPolls.admit(longPoll, context?.connectionId)
+    if (rejection) {
+      reply(JSON.stringify(this.host.buildError(request.id, 'runtime_busy', rejection)))
+      return
+    }
+    if (longPoll && longPoll !== 'agent-wait') {
+      context?.startKeepalive()
+    }
+    try {
+      await this.host.dispatcher.dispatchStreaming(request, reply, {
+        connectionId: context?.connectionId,
+        sendBinary: context?.sendBinary,
+        signal: context?.signal,
+        connectionSignal: context?.signal,
+        caller: isFollow ? localSocketRpcCaller(request) : LOCAL_CLI_RPC_CALLER,
+        callerScope
+      })
+    } finally {
+      this.host.longPolls.release(longPoll, context?.connectionId)
+    }
   }
 
   readonly receive = (

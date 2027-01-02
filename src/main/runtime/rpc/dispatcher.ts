@@ -10,7 +10,7 @@ import {
   type RpcResponse,
   type RpcStreamingMethod
 } from './core'
-import { guardedRpcCallContext, rpcCallContext } from './rpc-call-context'
+import { guardedRpcCallContext } from './rpc-call-context'
 import { successResponse } from './responses/rpc-response'
 import { emulatorProbe, emulatorProbeError } from '../../emulator/emulator-probe'
 import type { OrcaRuntimeService } from '../orca-runtime'
@@ -212,7 +212,14 @@ export class RpcDispatcher {
     try {
       const result = await method.handler(
         params,
-        rpcCallContext(this.runtime, request, options, this.pinnedCallerScope, caller, params),
+        guardedRpcCallContext(
+          this.runtime,
+          request,
+          options,
+          this.pinnedCallerScope,
+          caller,
+          params
+        ),
         emit
       )
       recordRuntimeFeatureInteraction(

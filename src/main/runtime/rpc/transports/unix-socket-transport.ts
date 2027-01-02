@@ -179,10 +179,8 @@ export class UnixSocketTransport implements RpcTransport {
     rearmIdleTimer: () => void
   ): void {
     const streaming =
-      this.allowStreaming &&
-      rawMessage.includes('"browser.screencast"') &&
       /"stream"\s*:\s*true/.test(rawMessage) &&
-      hasStreamOptIn(rawMessage)
+      isAllowedLocalStream(rawMessage, this.allowStreaming)
     let replied = false
     let keepaliveTimer: NodeJS.Timeout | null = null
     // Each dispatch owns abort/timer cleanup; socket close runs all without affecting already-completed siblings.
@@ -266,11 +264,21 @@ export class UnixSocketTransport implements RpcTransport {
   }
 }
 
-function hasStreamOptIn(rawMessage: string): boolean {
+function isAllowedLocalStream(rawMessage: string, allowStreaming: boolean): boolean {
   try {
-    const parsed: unknown = JSON.parse(rawMessage)
+    const p: unknown = JSON.parse(rawMessage)
+    if (
+      typeof p !== 'object' ||
+      p === null ||
+      !('stream' in p) ||
+      p.stream !== true ||
+      !('method' in p)
+    ) {
+      return false
+    }
     return (
-      typeof parsed === 'object' && parsed !== null && 'stream' in parsed && parsed.stream === true
+      p.method === 'orchestration.checkFollow' ||
+      (allowStreaming && p.method === 'browser.screencast')
     )
   } catch {
     return false
