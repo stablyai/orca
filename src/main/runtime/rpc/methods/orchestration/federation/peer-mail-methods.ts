@@ -1,6 +1,6 @@
 import type { BotNewChatReceipt } from '#shared/orchestration/mailbox/orchestration-send-result'
 import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '#shared/remote-runtime/remote-runtime-memory-limits'
-import type { RpcContext } from '../../../core'
+import { InvalidArgumentError, type RpcContext } from '../../../core'
 import { MEMBER_OWN } from '../../../callers/rpc-method-callers'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -149,11 +149,24 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
       }
       // The sending Orca forgets a request it learns never arrived, so a refusal says so.
       const refused = (error: unknown): never => {
-        throw error instanceof OrchestrationError &&
-          error.data === undefined &&
-          !db.inbox.getMessageById(params.messageId)
-          ? new OrchestrationError(error.code, error.message, NOTHING_DELIVERED)
-          : error
+        if (!db.inbox.getMessageById(params.messageId)) {
+          if (error instanceof OrchestrationError && error.data === undefined) {
+            throw new OrchestrationError(error.code, error.message, NOTHING_DELIVERED)
+          }
+          if (error instanceof InvalidArgumentError) {
+            const data =
+              error.data !== undefined &&
+              typeof error.data === 'object' &&
+              error.data !== null &&
+              !('effectsApplied' in error.data)
+                ? { ...error.data, ...NOTHING_DELIVERED }
+                : error.data === undefined
+                  ? NOTHING_DELIVERED
+                  : error.data
+            throw new OrchestrationError('invalid_argument', error.message, data)
+          }
+        }
+        throw error
       }
       // A retry after a lost answer is acknowledged even if the recipient has since gone.
       const delivered = async (): Promise<{

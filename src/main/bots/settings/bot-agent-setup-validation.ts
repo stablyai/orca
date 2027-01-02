@@ -248,7 +248,7 @@ export async function resolveBotNewChatSetupOverride(
 ): Promise<BotAgentSetup> {
   const { agent: rawAgent, model: rawModel, effort: rawEffort } = override
   if (rawAgent !== undefined && !isBotAgent(rawAgent)) {
-    const custom = runtime.parts.host.requireStore().getSettings().customAcpAgents ?? []
+    const custom = runtime.parts.host.peekStore()?.getSettings().customAcpAgents ?? []
     invalid(unknownBotAgentRefusal(rawAgent, custom) ?? `Unknown bot agent "${String(rawAgent)}".`)
   }
   const setupEdit: BotUpdateParams['updates']['setupEdit'] = {

@@ -690,4 +690,33 @@ describe('agent mail between paired Orca servers', () => {
       }
     })
   })
+
+  it('marks a rejected paired --chat new launch override as not delivered so the sender forgets the ask', async () => {
+    askingTurn(true)
+    receivingBotHome(false, { opener: DANA_OPENER })
+    const send = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.send')!
+
+    await expect(
+      send.handler(
+        {
+          from: CHAT_ON_A,
+          on: 'devB',
+          to: 'bot:Docs',
+          chat: 'new',
+          type: 'question',
+          subject: 'Invalid override',
+          agent: 'Not A Real Agent!'
+        },
+        chatContext(a, CHAT_ON_A)
+      )
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('Not A Real Agent!'),
+      data: { effectsApplied: false }
+    })
+
+    expect(a.db.db.prepare('SELECT message_id FROM bot_requests').all()).toEqual([])
+    expect(a.db.db.prepare('SELECT message_id FROM peer_questions_out').all()).toEqual([])
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
+  })
 })
