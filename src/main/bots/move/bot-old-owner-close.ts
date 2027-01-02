@@ -50,6 +50,8 @@ export async function closeForOldOwner(
       : {})
   }))
   await shareWithTeam(runtime, botId, { orgId, ownerId: to }, orgName)
+  // What a window read of its apps was the old owner's.
+  bots.notifyBotsChanged({ botIds: [botId] })
 }
 
 /** It stays the team's. */
@@ -73,6 +75,7 @@ async function shareWithTeam(
   } else if (team.ownerId !== seen.ownerId) {
     // Under the same key, so nobody has to accept the bot again.
     const { notOnItSince: _since, ...rest } = team
-    await shareRoles.saveTeams(new Map([[botId, { ...rest, ownerId: seen.ownerId }]]))
+    const people = team.people.filter(({ accountId }) => accountId !== seen.ownerId)
+    await shareRoles.saveTeams(new Map([[botId, { ...rest, ownerId: seen.ownerId, people }]]))
   }
 }
