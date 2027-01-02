@@ -74,3 +74,58 @@ it('counts a closed chat as closed after a restart on a profile with no bots', a
   expect(store.isSessionExplicitlyClosed(CHAT)).toBe(true)
   expect(store.isSessionExplicitlyClosed(OPEN_CHAT)).toBe(false)
 })
+
+it('keeps a closed chat out of a new tab list built from a pre-close layout', async () => {
+  const saved = await authorityProfile([CHAT], { records: [CHAT, OPEN_CHAT], visible: [CHAT] })
+  const { runtime, store, workspace } = await openAuthorityRuntime(saved)
+  const { chats, tabs, tabClose } = runtime.parts
+  await chats.restoreStructuredAgentSessionTabs()
+  const closedTab = tabs.mobileSessionTabsByWorktree.get(workspace)?.tabs[0]
+  if (!closedTab) {
+    throw new Error('Missing initial chat tab')
+  }
+  await tabClose.closeMobileSessionTab(`id:${workspace}`, 'agent-session:chat-b-0002', {
+    person: 'owner',
+    reason: 'user'
+  })
+  expect(store.isSessionTabRetired(CHAT)).toBe(true)
+  expect(tabs.mobileSessionTabsByWorktree.get(workspace)?.tabs).toEqual([])
+  await chats.publishStructuredAgentSessionTab({
+    person: 'owner',
+    workspaceId: workspace,
+    sessionId: OPEN_CHAT,
+    agent: 'codex',
+    activate: true
+  })
+  const opened = tabs.mobileSessionTabsByWorktree.get(workspace)
+  if (!opened) {
+    throw new Error('Missing new tab list')
+  }
+  // The layout that placed the new tab still carried the old tab and its group order.
+  const after = tabs.storeMobileSessionSnapshot(workspace, {
+    ...opened,
+    snapshotVersion: opened.snapshotVersion + 1,
+    tabs: [closedTab, ...opened.tabs],
+    tabGroups: opened.tabGroups?.map((group) => ({
+      ...group,
+      tabOrder: [closedTab.id, ...group.tabOrder]
+    }))
+  })
+  expect(after.tabs.map((tab) => tab.id)).toEqual(['agent-session:chat-c-0003'])
+  expect(after.tabGroups?.flatMap((group) => group.tabOrder)).toEqual(['agent-session:chat-c-0003'])
+  expect(after.activeTabId).toBe('agent-session:chat-c-0003')
+
+  await chats.publishStructuredAgentSessionTab({
+    person: 'owner',
+    workspaceId: workspace,
+    sessionId: CHAT,
+    agent: 'codex',
+    activate: true,
+    navigation: 'caller'
+  })
+  const reopened = tabs.mobileSessionTabsByWorktree.get(workspace)
+  expect(reopened?.tabs).toHaveLength(2)
+  expect(reopened?.tabs.find((tab) => tab.id === reopened.activeTabId)).toMatchObject({
+    sessionId: 'chat-b-0002'
+  })
+})

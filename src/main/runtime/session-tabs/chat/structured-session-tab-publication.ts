@@ -285,7 +285,12 @@ export function projectStructuredSessionTab(
     : input.activate
       ? selectMobileSessionTab(snapshot, tab)
       : normalizeMobileSessionTabSelection(snapshot)
-  const stored = surfaces.storeMobileSessionSnapshot(snapshotWorktreeId, selected)
+  const stored = surfaces.storeMobileSessionSnapshot(
+    snapshotWorktreeId,
+    selected,
+    undefined,
+    input.sessionId
+  )
   if (input.notify !== false) {
     emit(stored)
   }

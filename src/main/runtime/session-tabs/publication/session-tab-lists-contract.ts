@@ -177,7 +177,8 @@ export type SessionTabLists = {
   storeMobileSessionSnapshot(
     worktreeId: string,
     snapshot: RuntimeMobileSessionTabsSnapshot,
-    projectedOrder?: MainSessionTabRows
+    projectedOrder?: MainSessionTabRows,
+    openedSessionId?: string
   ): RuntimeMobileSessionTabsSnapshot
   syncMobileSessionTabs(
     snapshots: RuntimeMobileSessionTabsPublication[] | undefined,

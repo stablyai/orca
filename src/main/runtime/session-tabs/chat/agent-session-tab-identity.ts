@@ -31,10 +31,11 @@ export function resolveChatTabActivation(
   )
 }
 
-/** Reject predecessor focus claims; reconstruct the committed surface passively. */
+/** Reject retired tabs and predecessor focus claims; reconstruct the committed surface passively. */
 export function reconcileChatTabIdentities(
   snapshot: RuntimeMobileSessionTabsSnapshot,
-  existing: RuntimeMobileSessionTabsSnapshot | undefined
+  existing: RuntimeMobileSessionTabsSnapshot | undefined,
+  openedSessionId?: string
 ): RuntimeMobileSessionTabsSnapshot {
   const host = getStructuredAgentSessionHost()
   if (!host) {
@@ -66,12 +67,24 @@ export function reconcileChatTabIdentities(
     const current = currentId(tab.sessionId)
     if (
       current === tab.id ||
-      (current && !isReopenedChatTabId(current) && !isReopenedChatTabId(tab.id)) ||
-      (!current && !isReopenedChatTabId(tab.id))
+      (current && !isReopenedChatTabId(current) && !isReopenedChatTabId(tab.id))
     ) {
       return true
     }
-    const record = host.deps.store.getConversation(tab.sessionId)
+    const { store } = host.deps
+    // Only a proven retirement beats a layout; a chat whose open could not be saved still shows.
+    if (
+      !current &&
+      !isReopenedChatTabId(tab.id) &&
+      (tab.sessionId === openedSessionId ||
+        prior.get(tab.sessionId)?.id === tab.id ||
+        store.readOnly ||
+        !store.isSessionTabRetired(tab.sessionId) ||
+        store.isSessionUnreadable(tab.sessionId))
+    ) {
+      return true
+    }
+    const record = store.getConversation(tab.sessionId)
     if (
       record?.location.executionHostId !== 'local' ||
       !namesSameLocalWorktreePath(record.location.workspaceId, snapshot.worktree, process.platform)
