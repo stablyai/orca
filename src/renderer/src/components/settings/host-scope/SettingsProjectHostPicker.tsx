@@ -4,10 +4,13 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { projectRuntimeRepairSentence } from '../../../../../shared/execution-host/project-runtime-repair-message'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
+import { Badge } from '../../ui/badge'
+import type { WslCheckoutRuntimeSummary } from './wsl-checkout-runtime-summary'
 import {
   SettingsSearchableSelect,
   type SettingsSearchableSelectOption
@@ -130,6 +133,39 @@ export function SettingsSingleHostBadge(
     >
       {setup ? <SettingsCheckoutHostIcon setup={setup} /> : <HostKindIcon hostId={hostId} />}
       <span className="truncate">{hostLabel}</span>
+    </div>
+  )
+}
+
+export function SettingsWslCheckoutBadges({
+  summary
+}: {
+  summary: WslCheckoutRuntimeSummary
+}): React.JSX.Element {
+  const t = useTranslate()
+  const distroLabel = t('components.settings.hostScope.wslDistroBadge', 'WSL: {{distro}}', {
+    distro: summary.distro
+  })
+  const runtimeLabel =
+    summary.runtime.kind === 'wsl'
+      ? t('components.settings.hostScope.wslRuntimeBadge', 'Runtime: WSL ({{distro}})', {
+          distro: summary.runtime.distro
+        })
+      : summary.runtime.kind === 'checking'
+        ? t('components.settings.hostScope.wslRuntimeCheckingBadge', 'Runtime: Checking…')
+        : t('components.settings.hostScope.wslRuntimeUnknownBadge', 'Runtime: Unknown')
+  const runtimeTitle =
+    summary.runtime.kind === 'undetermined' && summary.runtime.repair
+      ? projectRuntimeRepairSentence(summary.runtime.repair, t)
+      : runtimeLabel
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Badge variant="hostContext" className="min-w-0 max-w-56" title={distroLabel}>
+        <span className="truncate">{distroLabel}</span>
+      </Badge>
+      <Badge variant="hostContext" className="min-w-0 max-w-64" title={runtimeTitle}>
+        <span className="truncate">{runtimeLabel}</span>
+      </Badge>
     </div>
   )
 }
