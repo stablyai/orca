@@ -259,33 +259,42 @@ export class GoogleTriggerChecker {
     }
     const unread = changes.added
     const neverRead = Math.max(0, unread.length - MAX_MAIL_READS_PER_CHECK)
-    let mail = await readNewMail(api, unread.splice(-MAIL_READ_BATCH))
+    const newest = await readNewMail(api, unread.splice(-MAIL_READ_BATCH))
     // Fetched before the history point moves, so a failure here retries the same mail next check.
     const labels = targets.some((target) => target.rule.label) ? await gmailLabelIds(api) : null
-    const listens = (target: GoogleRuleTarget, { at }: NewMail) =>
-      at >= (state.listeners[listenerKey(target.botId, account)] ?? now)
-    const matches = (target: (typeof targets)[number], entry: NewMail) =>
-      listens(target, entry) && gmailRuleMatches(target.rule, entry, labels)
-    const byAutomation = [...groupGoogleTargets(targets, (target) => target.automationId)]
-    const matched = () =>
-      byAutomation.map(([id, mine]): [string, NewMail[]] => [
-        id,
-        mail.filter((entry) => mine.some((target) => matches(target, entry)))
-      ])
+    const withMatches = (entry: NewMail) => {
+      const listening = targets.filter(
+        (target) => entry.at >= (state.listeners[listenerKey(target.botId, account)] ?? now)
+      )
+      const matching = listening.filter((target) => gmailRuleMatches(target.rule, entry, labels))
+      const unconfirmed = listening.filter(
+        (target) =>
+          !matching.some(({ automationId }) => automationId === target.automationId) &&
+          gmailRuleMatches(target.rule, { ...entry, senderVerified: true }, labels)
+      )
+      return { entry, matching, unconfirmed }
+    }
+    // Matched once per batch, between reads, so a long catch-up never blocks the main process longer.
+    let mail = newest.map(withMatches)
+    const automationIds = [...new Set(targets.map((target) => target.automationId))]
+    const matchedBy = (id: string) =>
+      mail.filter(({ matching }) => matching.some(({ automationId }) => automationId === id))
     // Older mail is read only while an automation has room, so mail no rule wants never crowds out a match.
     while (
       unread.length > neverRead &&
-      matched().some(([, mine]) => mine.length < MAX_NEW_MAIL_PER_AUTOMATION)
+      automationIds.some((id) => matchedBy(id).length < MAX_NEW_MAIL_PER_AUTOMATION)
     ) {
-      mail = [...(await readNewMail(api, unread.splice(-MAIL_READ_BATCH))), ...mail]
+      const older = await readNewMail(api, unread.splice(-MAIL_READ_BATCH))
+      mail = [...older.map(withMatches), ...mail]
     }
-    mail.sort((a, b) => a.at - b.at)
+    mail.sort((a, b) => a.entry.at - b.entry.at)
     let pastLimit = 0
     const starting = new Map(
-      matched().map(([id, mine]) => {
+      automationIds.map((id) => {
+        const mine = matchedBy(id)
         const kept = mine.slice(-MAX_NEW_MAIL_PER_AUTOMATION)
         pastLimit += mine.length - kept.length
-        return [id, new Set(kept)]
+        return [id, new Set(kept.map(({ entry }) => entry))]
       })
     )
     if (unread.length > 0 || pastLimit > 0) {
@@ -294,21 +303,14 @@ export class GoogleTriggerChecker {
       )
     }
     let started = true
-    for (const entry of mail) {
-      const listening = targets.filter((target) => listens(target, entry))
-      const matching = targets.filter((target) => matches(target, entry))
+    for (const { entry, matching, unconfirmed } of mail) {
       for (const target of matching) {
         if (starting.get(target.automationId)?.has(entry)) {
           started = (await this.fire(target, gmailRunEvent(target, entry))) && started
         }
       }
-      for (const target of listening) {
-        if (
-          !matching.some(({ automationId }) => automationId === target.automationId) &&
-          gmailRuleMatches(target.rule, { ...entry, senderVerified: true }, labels)
-        ) {
-          started = (await this.noteUnconfirmedSender(target, entry)) && started
-        }
+      for (const target of unconfirmed) {
+        started = (await this.noteUnconfirmedSender(target, entry)) && started
       }
     }
     // Moves only once the batch is handed over, so a failed start sees the same mail next check.
