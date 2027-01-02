@@ -35,6 +35,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 export type UnreadBadgeCountSources = {
   worktreeBuckets: Readonly<Record<string, readonly Worktree[]>>
   folders: readonly FolderWorkspace[]
+  botHomes?: ReadonlySet<string>
   projectGroups: readonly ProjectGroup[]
   repoMap: Map<string, Repo>
   /** null when the sidebar shows every host. */
@@ -48,7 +49,7 @@ export type UnreadBadgeCountSources = {
 
 type WorktreeCountSources = Omit<
   UnreadBadgeCountSources,
-  'worktreeBuckets' | 'folders' | 'projectGroups'
+  'worktreeBuckets' | 'folders' | 'projectGroups' | 'botHomes'
 >
 
 export type UnreadBadgeLineage = {
@@ -252,17 +253,22 @@ export function countUnreadFolderRows(
     visibleHostIds,
     defaultHostId
   )
-  const rows = getRenderableFolderWorkspaces(
-    hiddenOtherDevicePairings
-      ? filterFolderWorkspacesFromOtherDevices(onVisibleHosts, hiddenOtherDevicePairings)
-      : onVisibleHosts,
+  const visible = hiddenOtherDevicePairings
+    ? filterFolderWorkspacesFromOtherDevices(onVisibleHosts, hiddenOtherDevicePairings)
+    : onVisibleHosts
+  const folders = getRenderableFolderWorkspaces(
+    visible,
     filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIds, defaultHostId)
-  )
-  const shown = withoutRelayedWslCopies(
-    rows.map(({ folderWorkspace }) => folderWorkspace),
-    getFolderWorkspaceHostIdentity,
-    copies
-  )
+  ).map(({ folderWorkspace }) => folderWorkspace)
+  // The catalog hides the Bots project group, but its homes still carry the workspace unread flag.
+  if (sources.botHomes?.size) {
+    for (const folder of visible) {
+      if (!folder.isArchived && sources.botHomes.has(getFolderWorkspaceHostIdentity(folder))) {
+        folders.push(folder)
+      }
+    }
+  }
+  const shown = withoutRelayedWslCopies(folders, getFolderWorkspaceHostIdentity, copies)
   return new Set(shown.filter((folder) => folder.isUnread).map(getFolderWorkspaceHostIdentity)).size
 }
 

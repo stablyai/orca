@@ -27,23 +27,27 @@ import type { AppStoreGet, AppStoreSet } from '../../types'
 export function markWorkspaceUnreadFlag(
   set: AppStoreSet,
   get: AppStoreGet,
-  worktreeId: string
+  worktreeId: string,
+  chatHostId?: ExecutionHostId
 ): void {
-  noteMarkerRaise(set, get, worktreeId)
-  if (!ORCA_SIDEBAR_INPUTS_IS_MAIN) {
-    raiseWorkspaceUnreadFlag(set, get, worktreeId)
-    return
-  }
   // Capture the row’s host before async owner check: same-ID folder focus may move meanwhile. Current owners raise flags; legacy owners need renderer fallback.
   const state = get()
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const folderRow =
     workspaceScope?.type === 'folder'
-      ? folderRowToMark(state, worktreeId, workspaceScope.folderWorkspaceId)
+      ? folderRowToMark(state, worktreeId, workspaceScope.folderWorkspaceId, chatHostId)
       : undefined
+  if (workspaceScope?.type === 'folder' && chatHostId && !folderRow) {
+    return
+  }
+  noteMarkerRaise(set, get, worktreeId, folderRow)
   const folderHostId = folderRow
     ? getFolderWorkspaceHostId(folderRow, state.projectGroups)
     : undefined
+  if (!ORCA_SIDEBAR_INPUTS_IS_MAIN) {
+    raiseWorkspaceUnreadFlag(set, get, worktreeId, folderHostId)
+    return
+  }
   const pending = pendingRaises.get(worktreeId) ?? { raises: 0, reads: 0 }
   pendingRaises.set(worktreeId, pending)
   pending.raises += 1

@@ -6,7 +6,7 @@ import {
   parseWorktreeHostIdentity,
   type HostScopedWorktreeKey
 } from '../../../../../shared/worktree/host-qualified-identity'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { findKnownWorktreeById } from '../worktrees/listing/detected-worktree-meta'
@@ -15,7 +15,7 @@ import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import { workspaceLiveMarkerKeysForHost } from './workspace-marker-host'
-import { folderRowToMark, isWorkspaceFlagSet } from './workspace-unread-flag-reads'
+import { isWorkspaceFlagSet } from './workspace-unread-flag-reads'
 
 // Which workspace flags this window's markers raised, and which of those markers still hold them.
 
@@ -24,13 +24,13 @@ import { folderRowToMark, isWorkspaceFlagSet } from './workspace-unread-flag-rea
  * reason (Mark as unread, a peer, a previous session): settling must not lower what it did not raise.
  * Checked before the raise, while the row still says whether the flag was down.
  */
-export function noteMarkerRaise(set: AppStoreSet, get: AppStoreGet, worktreeId: string): void {
+export function noteMarkerRaise(
+  set: AppStoreSet,
+  get: AppStoreGet,
+  worktreeId: string,
+  folderRow: FolderWorkspace | undefined
+): void {
   const state = get()
-  const workspaceScope = parseWorkspaceKey(worktreeId)
-  const folderRow =
-    workspaceScope?.type === 'folder'
-      ? folderRowToMark(state, worktreeId, workspaceScope.folderWorkspaceId)
-      : undefined
   const row = folderRow ?? findKnownWorktreeById(state, worktreeId)
   const hostId = folderRow
     ? getFolderWorkspaceHostId(folderRow, state.projectGroups)

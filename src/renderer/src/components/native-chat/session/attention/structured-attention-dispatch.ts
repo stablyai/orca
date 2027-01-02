@@ -7,6 +7,7 @@ import {
 } from '../../../../../../shared/notifications/notification-source'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { resolveNotificationTabOwner } from '@/attention/notification-subject-owner'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type {
   AgentSessionPromptAttention,
   AgentSessionTurnCompletion
@@ -236,7 +237,10 @@ function dispatchStructuredAttention(
     // A prompt the user has already seen earns no unread marker, only its alert.
     unread: (unread) => {
       if (!readPrompt().viewed) {
-        state.markAgentAttentionUnread(unread)
+        state.markAgentAttentionUnread(
+          unread,
+          tab.executionHostId ?? (subscriptionTarget && getRuntimeTargetHostId(subscriptionTarget))
+        )
       }
     },
     requestDelivery: (request) => {
