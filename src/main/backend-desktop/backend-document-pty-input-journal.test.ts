@@ -602,3 +602,55 @@ it.each(['before', 'after'])(
     }
   }
 )
+
+it('(11) keeps waiting text of a newer start when the stop of the older one is answered late', async () => {
+  const h = await setupJournalHarness()
+  try {
+    await h.attach()
+    const stopped = h.ptyApi.kill('t')
+    await h.attach()
+    h.ptyApi.write('t', 'echo ', 'driving')
+    await stopped
+    await h.disconnect()
+    h.ptyApi.write('t', 'ok\r', 'driving')
+    await h.reopen(1)
+    await h.attach()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.framesByPort[1].map(({ p }) => [p.data, p.seq])).toEqual([
+      ['echo ', 1],
+      ['ok\r', 2]
+    ])
+  } finally {
+    h.cleanup()
+  }
+})
+
+it('(12) sends nothing for an answer two backends old, which never replaces the current one', async () => {
+  let backendRun = 'one'
+  const h = await setupJournalHarness({
+    onSpawn: async () => ({ id: 't', backendRun, inputShell: 'shell-1' })
+  })
+  const attachTo = async (run: string) => {
+    backendRun = run
+    await h.attach()
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  try {
+    await attachTo('one')
+    await h.disconnect()
+    await h.reopen(1)
+    await attachTo('two')
+    await h.disconnect()
+    h.ptyApi.write('t', 'k', 'driving')
+    await attachTo('one')
+    await h.reopen(2)
+    expect(h.framesByPort[2]).toEqual([])
+    await attachTo('three')
+    await attachTo('one')
+    h.ptyApi.write('t', 'n', 'driving')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(h.framesByPort[2].map(({ p }) => p.data)).toEqual(['k', 'n'])
+  } finally {
+    h.cleanup()
+  }
+})

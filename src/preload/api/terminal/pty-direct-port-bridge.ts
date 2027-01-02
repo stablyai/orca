@@ -35,11 +35,11 @@ let gap = 0
 const untilInputReturns: (() => void)[] = []
 const LINE_IDLE_MS = 700
 
-// The backend run that last answered a start or attach for each terminal.
-const attachedRuns = new Map<string, string>()
+// The backend run that last answered a start or attach for each terminal, a new object per answer.
+const attachedRuns = new Map<string, { run: string }>()
 
 function isAttached(id: string): boolean {
-  const run = attachedRuns.get(id)
+  const run = attachedRuns.get(id)?.run
   return portOpen && run !== undefined && run === backendRun()
 }
 
@@ -189,8 +189,9 @@ export async function endInput<T extends void | false | PtyFencedTerminationOutc
   id: string,
   stopping: Promise<T>
 ): Promise<T> {
+  const held = attachedRuns.get(id)
   const answer = await stopping
-  if (answer !== false && answer?.outcome !== 'refused') {
+  if (answer !== false && answer?.outcome !== 'refused' && attachedRuns.get(id) === held) {
     forgetInput(id)
   }
   return answer
@@ -201,7 +202,7 @@ function forgetUnclaimedTerminals(): void {
   if (Date.now() - portOpenedAt < WAIT_LIMIT_MS) {
     return
   }
-  for (const [id, run] of attachedRuns) {
+  for (const [id, { run }] of attachedRuns) {
     if (run !== backendRun() && !journals.isWaiting(id)) {
       attachedRuns.delete(id)
       journals.ended(id)
@@ -325,7 +326,7 @@ export async function learnInputShell<T>(pending: Promise<T>, replacedId?: strin
     if (replacedId && replacedId !== terminal.id) {
       forgetInput(replacedId)
     }
-    attachedRuns.set(terminal.id, terminal.backendRun)
+    attachedRuns.set(terminal.id, { run: terminal.backendRun })
     journals.learn(terminal.id, typeof shell === 'string' ? shell : undefined)
     resumeInput(terminal.id)
   }
