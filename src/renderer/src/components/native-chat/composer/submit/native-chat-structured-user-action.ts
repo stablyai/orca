@@ -5,7 +5,7 @@ import type { NativeChatStructuredComposerTransport } from './native-chat-struct
 // User admission owns reveal; draft consumption belongs only to draft submission.
 export function completeNativeChatStructuredUserAction(
   agent: AgentType,
-  transport: NativeChatStructuredComposerTransport,
+  transport: Pick<NativeChatStructuredComposerTransport, 'runtime'>,
   reveal: (() => void) | undefined
 ): void {
   emitNativeChatMessageSent({ agent, runtime: transport.runtime })

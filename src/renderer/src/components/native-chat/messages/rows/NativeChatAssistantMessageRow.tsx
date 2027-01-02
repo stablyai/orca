@@ -30,6 +30,7 @@ import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAt
 import { NativeChatForkAction } from '../actions/NativeChatForkAction'
 import type { useNativeChatWorkRun } from '../../tools/runs/use-native-chat-work-run'
 import { useTranslate } from '@/i18n/use-translate'
+import { useNativeChatRowFollowUps } from '../../follow-ups/NativeChatFollowUpButtons'
 import { NativeChatGalleryMessageContext } from '../../media/images/gallery/native-chat-image-gallery-context'
 
 function messageIsStreaming(
@@ -91,7 +92,11 @@ export function NativeChatAssistantMessageRow({
     prose[0]?.type === 'text' &&
     prose[0].presentation === NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION &&
     prose.slice(1).every((block) => block.type === 'image-ref')
-  const shownWords = viewed ? '' : withLegacyNativeChatIdeasAsList(quiet.words)
+  // Copy and the saved message keep the fence the buttons stand for.
+  const { text: shownWords, buttons: followUps } = useNativeChatRowFollowUps(
+    message,
+    viewed ? '' : withLegacyNativeChatIdeasAsList(quiet.words)
+  )
   // Hide controls on system asides and the still-working frontier, where more content may arrive. In
   // a turn they belong to its holder, which may draw only images when folding hid its words.
   // A subagent's sheet is read-only history: its rows offer no turn actions.
@@ -125,6 +130,8 @@ export function NativeChatAssistantMessageRow({
       />
       {shownWords ? (
         <NativeChatPacedMarkdown
+          // Drawn afresh, or a fence shown again would type itself out like arriving text.
+          key={followUps ? 'offers-follow-ups' : 'whole'}
           rowKey={message.id}
           data-native-chat-find-entry={isSystem ? undefined : message.id}
           savedRevision={message.journalRevision}
@@ -150,6 +157,7 @@ export function NativeChatAssistantMessageRow({
           <NativeChatToolRun {...toolRun} />
         </NativeChatGalleryMessageContext>
       ) : null}
+      {followUps}
       {showControls ? (
         <NativeChatAgentControls
           markdown={quiet.quiet ? nativeChatNothingToReportLabel(t) : words}

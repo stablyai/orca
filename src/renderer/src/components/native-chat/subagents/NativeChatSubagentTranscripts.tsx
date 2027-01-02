@@ -2,6 +2,10 @@ import {
   NativeChatMcpAppChatContext,
   useNativeChatMcpAppChat
 } from '../mcp-apps/native-chat-mcp-app-chat'
+import {
+  NativeChatFollowUpsContext,
+  type NativeChatFollowUps
+} from '../follow-ups/native-chat-follow-ups'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { NativeChatWaitingAgentMailRowsContext } from '../queue/NativeChatWaitingAgentMailActions'
 import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
@@ -88,6 +92,7 @@ export function NativeChatSubagentTranscripts({
   paneKey,
   find,
   transport,
+  followUps = null,
   workflowAgents,
   hostClockOffsetMs = 0,
   askers,
@@ -98,6 +103,8 @@ export function NativeChatSubagentTranscripts({
   find: Pick<NativeChatFind, 'isOpen' | 'query'>
   /** The chat's own composer transport, through which its MCP Apps send messages. */
   transport?: NativeChatStructuredComposerTransport
+  /** Sends the latest reply's follow-ups; absent where the chat only shows. */
+  followUps?: NativeChatFollowUps | null
   /** Absent where the chat's host runs no workflows of its own (a terminal chat). */
   workflowAgents?: NativeChatWorkflowAgentSource
   /** Client minus host clock, for the rows' running times; a workflow agent's bring their own. */
@@ -278,7 +285,9 @@ export function NativeChatSubagentTranscripts({
   )
   return (
     <NativeChatInvocationsContext value={invocations}>
-      <NativeChatMcpAppChatContext value={mcpAppChat}>{transcripts}</NativeChatMcpAppChatContext>
+      <NativeChatMcpAppChatContext value={mcpAppChat}>
+        <NativeChatFollowUpsContext value={followUps}>{transcripts}</NativeChatFollowUpsContext>
+      </NativeChatMcpAppChatContext>
     </NativeChatInvocationsContext>
   )
 }
