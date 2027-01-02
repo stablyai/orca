@@ -70,6 +70,7 @@ export function requireLocalRuntimeFileRoute(target: {
   return route
 }
 
+/** Its writes can start a stopped WSL distro; `stat` and `readDir` go through `requireRuntimeReadFileProvider`, which never does. */
 export function requireRuntimeFileProvider(
   target: { executionHostId: ExecutionHostId },
   host: RuntimeLocalFileHost

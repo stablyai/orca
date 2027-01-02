@@ -1,6 +1,7 @@
 // UTF-16 slice bounds can split astral characters and leave lone surrogates rendered as U+FFFD.
 
-/** Cut to `limit` UTF-16 code units without splitting a trailing surrogate pair. */
+/** Cut to `limit` UTF-16 code units without splitting a trailing surrogate pair.
+ *  Can cut an emoji or accented letter apart: text people read needs `sliceAtGraphemeCodeUnitLimit`. */
 export function sliceAtCodeUnitLimit(value: string, limit: number): string {
   if (limit <= 0) {
     return ''

@@ -12,7 +12,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { hasWaitingBotAvatar } from './avatars/bot-avatar-uploads'
 import { groupRead } from './bot-group-operations'
-import { useBotGroupRoomRead } from './bot-group-room-read'
+import { useKeptBotGroupRoom } from './bot-group-room-read'
 import { useEarlierBotGroupPosts } from './use-earlier-bot-group-posts'
 import { botErrorText } from './core/bot-failure-message'
 import { hostBotsKey, readHostBots } from './core/host-bots-read'
@@ -86,7 +86,7 @@ export function useMobileBotGroupTranscript(
   const hostKey = hostBotsKey(place.pairedHostId, place.executionHost)
   const relayed =
     place.executionHost !== undefined && place.executionHost !== LOCAL_EXECUTION_HOST_ID
-  const { data, apply } = useBotGroupRoomRead(place, threadId)
+  const { data, apply } = useKeptBotGroupRoom(place, threadId)
   const roomData = useEffectEvent(() => data)
   // Name and threads while another room loads.
   const [lastGroup, setLastGroup] = useState<BotGroup>()

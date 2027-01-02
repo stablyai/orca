@@ -224,6 +224,7 @@ export const CLIENT_UI_METHODS = [
       const { runtime } = context
       const mutation = withoutSendCheckedEffortPicks(params)
       if (mutation.type === 'apply-picks' && mutation.sessionId && mutation.picks.length) {
+        // Picks in a bot's chats arrive here too; only one in the owner's Home Chat is saved on the bot.
         let bot = false
         if (runtime.parts.bots.records.enabled()) {
           const [{ keepSessionPicksOnBot }, { syncBotGroupSeats }] = await Promise.all([

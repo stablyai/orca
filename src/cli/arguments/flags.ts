@@ -79,6 +79,7 @@ export function getRequiredStringFlagAllowingEmpty(
   throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)
 }
 
+/** Reads an empty value as absent. Where that would ignore what the user typed, use `getPresentStringFlag`, which refuses it. */
 export function getOptionalStringFlag(
   flags: Map<string, string | boolean>,
   name: string
