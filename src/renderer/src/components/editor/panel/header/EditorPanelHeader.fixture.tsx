@@ -28,6 +28,15 @@ const file: OpenFile = {
   mode: 'edit'
 }
 
+const deepRelativePath =
+  'packages/web/src/renderer/components/editor/panel/header/launch-copy-v3.md'
+const deepFile: OpenFile = {
+  ...file,
+  id: `${ROOT}/${deepRelativePath}`,
+  filePath: `${ROOT}/${deepRelativePath}`,
+  relativePath: deepRelativePath
+}
+
 const store = {
   settings: getDefaultSettings('/home/fixture'),
   repos: [repo],
@@ -37,8 +46,14 @@ const store = {
   activeFileId: file.id
 }
 
-function Header({ dirty = false }: { dirty?: boolean }): React.JSX.Element {
-  const shown = dirty ? { ...file, isDirty: true } : file
+function Header({
+  dirty = false,
+  openFile = file
+}: {
+  dirty?: boolean
+  openFile?: OpenFile
+}): React.JSX.Element {
+  const shown = dirty ? { ...openFile, isDirty: true } : openFile
   return (
     <div className="bg-editor-surface">
       <EditorPanelHeader
@@ -147,6 +162,14 @@ export const narrowPane = defineFixture({
   store,
   setup: resetReloadState,
   render: () => <Header />
+})
+
+/** A deep path in a narrow split: the folders nearest the file stay visible. */
+export const deepPath = defineFixture({
+  width: 640,
+  store: { ...store, openFiles: [deepFile], activeFileId: deepFile.id },
+  setup: resetReloadState,
+  render: () => <Header openFile={deepFile} />
 })
 
 /** "…" menu: Reload from Disk in its own group after the file-location items. */

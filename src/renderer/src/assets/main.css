@@ -3304,6 +3304,11 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
   white-space: nowrap;
 }
 
+.editor-header-path-prefix {
+  direction: rtl;
+  text-align: left;
+}
+
 .path-display-file,
 .editor-header-path-file {
   flex: 0 0 auto;
