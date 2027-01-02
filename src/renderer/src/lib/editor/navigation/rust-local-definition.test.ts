@@ -44,7 +44,7 @@ it('opens the Rust declaration in scope, not a same-named one elsewhere', async 
     'fn run(opts: u8) {\n    check!(¦x: Map<u8, Vec<u8>>, ^opts: u8¦ |opts + x);\n}',
     'async fn run(^opts: u8) {\n    check!(value.await ¦ opts ¦ |opts);\n}',
     'trait Other { type Item; }\ntrait Store {\n    type ^Item: Clone;\n    fn get(&self) -> Self::|Item;\n}',
-    'trait Store {\n    #[cfg(any())]\n    type ^Item: Clone;\n    #[cfg(all())]\n    type ^Item: Copy;\n    fn get(&self) -> Self::|Item;\n}',
+    'trait Store {\n    #[cfg(any())]\n    type ^Item: Clone;\n    #[cfg(all())]\n    type ^Item = u8;\n    fn get(&self) -> Self::|Item;\n}',
     'trait Store { type Opts; fn get<T: Other>(&self) -> T::|Opts; }'
   ]
   const endOf = (text: string) => {

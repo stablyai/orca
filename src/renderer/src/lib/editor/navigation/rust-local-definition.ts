@@ -17,10 +17,13 @@ function findTraitTypes(user: Node, name: string): Node[] {
   if (body?.parent?.type !== 'trait_item') {
     return []
   }
-  return body.namedChildren.flatMap((member) => {
-    const declared = member?.type === 'associated_type' ? member.childForFieldName('name') : null
-    return declared && isNamed(declared, name) ? [declared] : []
+  const declared = body.namedChildren.flatMap((member) => {
+    const isType = /^(?:associated_type|type_item)$/.test(member?.type ?? '')
+    const declaredName = isType ? member?.childForFieldName('name') : null
+    return declaredName && isNamed(declaredName, name) ? [declaredName] : []
   })
+  // The definition query already lists `type Item = u8;`, and hover needs it from there.
+  return declared.some(({ parent }) => parent?.type === 'associated_type') ? declared : []
 }
 
 /** The local declarations that the name at the 1-based cursor can refer to. */
