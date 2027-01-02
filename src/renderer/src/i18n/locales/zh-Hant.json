@@ -23797,7 +23797,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} 無法在執行前請求核准，因此此聊天在需要核准時會維持使用 {{agent}}。",
         "agentSwitchFailed": "無法切換代理程式，此聊天會維持使用 {{agent}}。",
         "permissionCheckUnavailable": "{{agent}} 無法檢查工具權限。部分操作未執行。你可以繼續在此聊天中對話。",
-        "antigravityAuthUnreachable": "Antigravity 無法連線至 Google 以驗證你的登入狀態。"
+        "antigravityAuthUnreachable": "Antigravity 無法連線至 Google 以驗證你的登入狀態。",
+        "promptAnswerInvalidDate": "「{{field}}」需要有效日期（YYYY-MM-DD）。",
+        "promptAnswerInvalidDateTime": "「{{field}}」需要含時區偏移的有效日期與時間（YYYY-MM-DDTHH:MM:SSZ）。",
+        "promptAnswerInvalidValue": "「{{field}}」不是有效的回答。"
       },
       "writeNotice": {
         "notDoneReadHistory": "無法載入此聊天的歷史記錄。",
@@ -23885,7 +23888,8 @@
         "pickDropsApprovals": "該代理程式無法在執行前詢問，而此聊天會請求核准，因此聊天會維持使用原本的代理程式。",
         "pickUnavailable": "執行此聊天的電腦無法使用所選的代理程式，因此會維持使用目前的代理程式。請在該電腦安裝該代理程式或選擇其他代理程式。",
         "workerTaskOpen": "此對話仍有未完成的工作者任務。",
-        "waitForWorkerTask": "請在該任務結束後再試一次。"
+        "waitForWorkerTask": "請在該任務結束後再試一次。",
+        "promptAnswerInvalid": "此回答無效。"
       },
       "taskList": {
         "title": "任務",

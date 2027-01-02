@@ -22701,7 +22701,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} no puede pedir aprobación antes de actuar, así que este chat sigue con {{agent}} mientras solicita aprobación.",
         "agentSwitchFailed": "No se pudo cambiar de agente, así que este chat sigue con {{agent}}.",
         "permissionCheckUnavailable": "{{agent}} no pudo comprobar los permisos de las herramientas. Algunas acciones no se ejecutaron. Puedes continuar en este chat.",
-        "antigravityAuthUnreachable": "Antigravity no pudo comunicarse con Google para verificar tu inicio de sesión."
+        "antigravityAuthUnreachable": "Antigravity no pudo comunicarse con Google para verificar tu inicio de sesión.",
+        "promptAnswerInvalidDate": "\"{{field}}\" necesita una fecha válida (YYYY-MM-DD).",
+        "promptAnswerInvalidDateTime": "\"{{field}}\" necesita una fecha y hora válidas con desplazamiento horario (YYYY-MM-DDTHH:MM:SSZ).",
+        "promptAnswerInvalidValue": "\"{{field}}\" no es una respuesta válida."
       },
       "writeNotice": {
         "notDoneReadHistory": "No se pudo cargar el historial de este chat.",
@@ -22789,7 +22792,8 @@
         "pickDropsApprovals": "Ese agente no puede pedir aprobación antes de actuar, y este chat pide aprobación, así que el chat sigue con su agente actual.",
         "pickUnavailable": "Ese agente no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con su agente actual. Instálalo en ese equipo o elige otro agente.",
         "workerTaskOpen": "Este chat aún tiene una tarea de worker abierta.",
-        "waitForWorkerTask": "Inténtalo de nuevo cuando termine esa tarea."
+        "waitForWorkerTask": "Inténtalo de nuevo cuando termine esa tarea.",
+        "promptAnswerInvalid": "Esta respuesta no es válida."
       },
       "composer": {
         "planMode": "Planificar",

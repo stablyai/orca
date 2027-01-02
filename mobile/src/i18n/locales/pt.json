@@ -4839,7 +4839,10 @@
       "permissionCheckUnavailable": "{{agent}} não conseguiu verificar as permissões de ferramentas. Algumas ações não foram executadas. Você pode continuar neste chat.",
       "antigravityAuthUnreachable": "O Antigravity não conseguiu acessar o Google para verificar seu login.",
       "hostDiskFull": "{{agent}} parou porque o disco do computador que executa este chat estava cheio.",
-      "conversationHeldByOrcaServer": "O próprio servidor Codex do Orca ainda mantém esta conversa. Feche seus outros chats do Codex, aguarde cerca de dois minutos e tente novamente."
+      "conversationHeldByOrcaServer": "O próprio servidor Codex do Orca ainda mantém esta conversa. Feche seus outros chats do Codex, aguarde cerca de dois minutos e tente novamente.",
+      "promptAnswerInvalidDate": "\"{{field}}\" precisa de uma data válida (YYYY-MM-DD).",
+      "promptAnswerInvalidDateTime": "\"{{field}}\" precisa de uma data e hora válidas com deslocamento de fuso horário (YYYY-MM-DDTHH:MM:SSZ).",
+      "promptAnswerInvalidValue": "\"{{field}}\" não é uma resposta válida."
     },
     "fileReader": {
       "copyReviewNotes": "Copiar notas de revisão",
@@ -5345,7 +5348,8 @@
       "pickDropsApprovals": "Esse agente não pode pedir aprovação antes de agir, e este chat pede aprovação, então o chat permanece no agente atual.",
       "pickUnavailable": "Esse agente não está disponível no computador que executa este chat, então o chat permanece no agente atual. Instale-o lá ou escolha outro agente.",
       "workerTaskOpen": "Este chat ainda tem uma tarefa de worker aberta.",
-      "waitForWorkerTask": "Tente novamente após a conclusão dessa tarefa."
+      "waitForWorkerTask": "Tente novamente após a conclusão dessa tarefa.",
+      "promptAnswerInvalid": "Esta resposta não é válida."
     },
     "workerAutoClose": {
       "changeFailed": "Não foi possível alterar o fechamento automático. Tente novamente.",
