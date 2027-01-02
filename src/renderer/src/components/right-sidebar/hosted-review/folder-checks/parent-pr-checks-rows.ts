@@ -157,6 +157,7 @@ export function buildParentPrChecksRow(args: ParentPrChecksRowArgs): ParentPrChe
     reviewUrl: review?.url ?? fallbackDisplay?.url ?? null,
     reviewState: review?.state ?? fallbackDisplay?.state ?? null,
     reviewStatus: review?.status ?? fallbackDisplay?.status ?? null,
+    reviewHeadSha: review?.headSha ?? null,
     provider: review?.provider ?? fallbackDisplay?.provider ?? null,
     githubRepository: review?.provider === 'github' ? (review.githubRepository ?? null) : null,
     summary: getRowSummary(status, review, checkDetails),

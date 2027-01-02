@@ -101,7 +101,7 @@ export function ChecksPanelActiveContent({
   const { sourceControlAiActionsVisible } = eligibility
   const { stateRequestKey } = activeRead
   const { getGitLabProjectRef, handleLoadCheckDetails } = reviewData
-  const { handleRefresh, manualRefreshError } = manualRefresh
+  const { handleRefresh, manualRefreshError, refreshGeneration } = manualRefresh
   const {
     handleCancelEdit,
     handleSaveTitle,
@@ -240,6 +240,7 @@ export function ChecksPanelActiveContent({
             worktree={activeWorktree}
             actionState={hostedReviewActionState}
             onRefreshReview={refreshHostedReviewAfterMutation}
+            refreshGeneration={refreshGeneration}
           />
         )}
       </div>

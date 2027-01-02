@@ -36,6 +36,8 @@ import {
   MergedReviewActions
 } from './HostedReviewStateActions'
 import { useHostedReviewActions, type HostedReviewActionInfo } from './use-hosted-review-actions'
+import { GiteaHostedReviewMergeBar } from './GiteaHostedReviewMergeBar'
+import { giteaMergeBarKey } from '@/runtime/repository-gitea/gitea-pr-merge-request'
 import type { HostedReviewActionState } from './use-hosted-review-action-state'
 import {
   RIGHT_SIDEBAR_MERGE_PRIMARY_BUTTON_CLASS,
@@ -54,7 +56,8 @@ export function useHostedReviewActionModel({
   repo,
   worktree,
   actionState,
-  onRefreshReview
+  onRefreshReview,
+  refreshGeneration = 0
 }: {
   review: HostedReviewActionInfo
   githubPR?: PRInfo | null
@@ -62,6 +65,7 @@ export function useHostedReviewActionModel({
   worktree: Worktree
   actionState: HostedReviewActionState
   onRefreshReview: () => Promise<boolean | void>
+  refreshGeneration?: number
 }) {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
@@ -200,6 +204,7 @@ export function useHostedReviewActionModel({
     mergeMethods,
     selectedMergeMethod,
     setSelectedMergeMethod,
+    refreshGeneration,
     isDeletingWorktree,
     canDeleteWorkspace: canDeleteReviewWorkspace(worktree, repo),
     handleDeleteWorktree
@@ -215,8 +220,9 @@ export default function HostedReviewActions(props: {
   worktree: Worktree
   actionState: HostedReviewActionState
   onRefreshReview: () => Promise<boolean | void>
+  refreshGeneration?: number
 }): React.JSX.Element | null {
-  const { review, worktree } = props
+  const { review, repo, worktree } = props
   const t = useTranslate()
   const model: HostedReviewActionModel = useHostedReviewActionModel(props)
   const { mergePresentation, mergeMethods } = model
@@ -225,6 +231,19 @@ export default function HostedReviewActions(props: {
     writeBusy || (!mergePresentation.directMergeAvailable && !mergePresentation.autoMergeAction)
   const directMergeDisabled = writeBusy || !mergePresentation.directMergeAvailable
   const menuDisabled = writeBusy
+
+  // Gitea merges through its own RPC: the server's merge settings pick the methods and its head fences the write.
+  if (review.provider === 'gitea' && (review.state === 'open' || review.state === 'draft')) {
+    return (
+      <GiteaHostedReviewMergeBar
+        key={giteaMergeBarKey(repo, review.number)}
+        review={review}
+        repo={repo}
+        refreshGeneration={model.refreshGeneration}
+        onRefreshReview={() => void props.onRefreshReview()}
+      />
+    )
+  }
 
   // Other providers only get the merged delete-worktree action; review mutations are GitHub/GitLab-only.
   if (!isDetailedChecksPanelReviewProvider(review.provider) && review.state !== 'merged') {

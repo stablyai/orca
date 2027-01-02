@@ -14,6 +14,8 @@ import {
   PullRequestIcon
 } from '../../checks-panel/presentation/check-presentation'
 import { ChecksList } from '../../checks-panel/presentation/checks-list'
+import { GiteaHostedReviewMergeBar } from '@/components/right-sidebar/hosted-review/provider-actions/GiteaHostedReviewMergeBar'
+import { giteaMergeBarKey } from '@/runtime/repository-gitea/gitea-pr-merge-request'
 import type { ParentPrChecksRow } from './parent-pr-checks-row-types'
 
 type FolderWorkspacePrChecksRowProps = {
@@ -26,6 +28,9 @@ type FolderWorkspacePrChecksRowProps = {
     check: PRCheckDetail,
     options?: CheckDetailsReadOptions
   ) => Promise<PRCheckRunDetails | null>
+  /** The row's own review changed or merged, so the panel rereads every attached repository. */
+  onReviewMerged: () => void
+  refreshGeneration: number
 }
 
 export const FolderWorkspacePrChecksRow = memo(function FolderWorkspacePrChecksRow({
@@ -33,7 +38,9 @@ export const FolderWorkspacePrChecksRow = memo(function FolderWorkspacePrChecksR
   expanded,
   isReadingChecks,
   onToggle,
-  onLoadCheckDetails
+  onLoadCheckDetails,
+  onReviewMerged,
+  refreshGeneration
 }: FolderWorkspacePrChecksRowProps): React.JSX.Element {
   const t = useTranslate()
   const ReviewIcon = row.provider === 'gitlab' ? GitMerge : PullRequestIcon
@@ -140,6 +147,25 @@ export const FolderWorkspacePrChecksRow = memo(function FolderWorkspacePrChecksR
       </div>
       {expanded ? (
         <div className="border-t border-border empty:hidden">
+          {/* Why: the Gitea merge sits atop the opened row, before its checks, as on the desktop PR detail. */}
+          {row.provider === 'gitea' && row.repo && row.reviewNumber !== null ? (
+            <div className="px-2 py-2">
+              <GiteaHostedReviewMergeBar
+                key={giteaMergeBarKey(row.repo, row.reviewNumber)}
+                review={{
+                  number: row.reviewNumber,
+                  state: row.reviewState ?? 'open',
+                  status: row.reviewStatus ?? 'neutral',
+                  mergeable: 'UNKNOWN',
+                  headSha: row.reviewHeadSha,
+                  url: row.reviewUrl
+                }}
+                repo={row.repo}
+                refreshGeneration={refreshGeneration}
+                onRefreshReview={onReviewMerged}
+              />
+            </div>
+          ) : null}
           <ChecksList
             checks={row.checks}
             checksLoading={row.isRefreshing || isReadingChecks}

@@ -316,6 +316,8 @@ export default function FolderWorkspacePrChecksPanel({
                 isReadingChecks={readingContextKeys.has(row.checkDetailsContextKey)}
                 onToggle={toggleRowExpanded}
                 onLoadCheckDetails={loadCheckDetails}
+                onReviewMerged={() => setManualRefreshGeneration((generation) => generation + 1)}
+                refreshGeneration={manualRefreshGeneration}
               />
             ))}
           </div>

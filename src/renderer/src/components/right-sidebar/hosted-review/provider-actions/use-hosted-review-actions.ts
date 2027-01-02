@@ -31,6 +31,7 @@ export type HostedReviewActionInfo = Pick<
   Partial<
     Pick<
       HostedReviewInfo,
+      | 'url'
       | 'checksSummary'
       | 'reviewDecision'
       | 'autoMergeEnabled'
