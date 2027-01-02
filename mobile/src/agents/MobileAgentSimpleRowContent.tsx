@@ -1,10 +1,6 @@
 import type { ReactElement } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native'
-import { isRestartContinuationMessage } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
-import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
-import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
-import { BOT_HOME_NAME } from '#shared/bots/chats/bot-home-of'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/core/host-bots-read'
@@ -22,6 +18,9 @@ import { agentRowGlyph } from './agent-row-glyph'
 import { agentRowSlotWord, type AgentRowSlot } from './agent-row-slot'
 import { useAgentAge } from './presentation/AgentRelativeTime'
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
+import { simpleSessionLines, type SimpleSessionLines } from './simple-session-lines'
+
+export { simpleSessionLines } from './simple-session-lines'
 
 /** A Simple session row's text: the name with the agent's mark, then where and when, then its workers. */
 export function MobileAgentSimpleRowContent(props: {
@@ -32,7 +31,7 @@ export function MobileAgentSimpleRowContent(props: {
   onToggleWorkers: () => void
   /** The row's computer when the list names computers; a bot with no request shows it. */
   computer: string | null
-  feedLead?: FeedRowLead
+  feedPlace?: boolean
   /** A Threads row's right-hand slot; without one the row shows its age and no pull request, as Feed's do. */
   slot?: AgentRowSlot
   /** A Threads row goes by its own title, over this: its project and host. */
@@ -179,7 +178,7 @@ export function MobileAgentSimpleRowContent(props: {
 function rowLines(props: Parameters<typeof MobileAgentSimpleRowContent>[0]): SimpleSessionLines {
   const { row, origin } = props
   return origin === undefined
-    ? simpleSessionLines(row, props.footer, props.computer, props.feedLead)
+    ? simpleSessionLines(row, props.footer, props.computer, props.feedPlace)
     : {
         title: markdownPreviewLine(row.title) || row.title,
         chatTitle: true,
@@ -310,85 +309,3 @@ const stylesSheet = themedStyleSheet((colors) => ({
   workersText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textMuted },
   needYou: { color: colors.agentQuestionText }
 }))
-
-/** 'chat' when another shown row has the same workspace, whose name then tells neither apart. */
-export type FeedRowLead = 'workspace' | 'chat'
-
-type SimpleSessionLines = {
-  title: string
-  /** The title is the chat's own (a bot's, a worker's, or a row grouped under its workspace). */
-  chatTitle: boolean
-  /** The chat or request under the title, capped so where and when stay visible. */
-  detail: string | null
-  /** Where it runs: its relay host, and its computer when the list names computers. */
-  place: string | null
-}
-
-/** A Simple session row leads with the workspace, the name its owner gave the work, and puts the chat
- *  (its name, else the first message) under it; Feed (`feedLead`) puts its project there instead. A
- *  bot's Home leads with the bot's name, its other chats with their title, over the last request; a
- *  worker, and a row whose section already names its workspace, keep the chat's title. With neither
- *  detail nor place the row is one line, its name centred. */
-export function simpleSessionLines(
-  row: AgentListRow,
-  footer: AgentListSection['footer'],
-  computer: string | null,
-  feedLead?: FeedRowLead
-): SimpleSessionLines {
-  const at = [row.entry.executionHost?.label, computer].filter(Boolean).join(' · ') || null
-  // Beside a chat's name or message the computer only crowds it; the list's filter picks one.
-  const placeBy = (detail: string | null) => (feedLead || !detail ? at : null)
-  if (row.entry.bot) {
-    const { agent, bot } = row.entry
-    const detail =
-      botLatestRequestLine(agent) || agent.lastAssistantMessage?.trim().split('\n')[0] || null
-    // Every bot's Home is named alike, so only the bot's name tells them apart. A side chat can be named Home too.
-    const namesBot =
-      footer === 'workspace' &&
-      row.title === BOT_HOME_NAME &&
-      bot.chatSessionId !== null &&
-      agent.paneKey === chatPaneKey(bot.chatSessionId)
-    return {
-      title: namesBot ? bot.name : row.title,
-      chatTitle: !namesBot,
-      detail: detail && markdownPreviewLine(detail),
-      place: placeBy(detail)
-    }
-  }
-  const workspace = row.entry.workspaceName.trim()
-  if (footer === 'workspace' && row.depth === 0 && workspace) {
-    const chat = row.title === workspace ? null : row.title
-    if (feedLead === 'chat' && chat) {
-      const detail = [workspace, row.entry.repo].filter(Boolean).join(' · ')
-      return { title: chat, chatTitle: true, detail, place: at }
-    }
-    const detail = (feedLead ? row.entry.repo : chat) || null
-    return {
-      title: workspace,
-      chatTitle: feedLead === 'chat',
-      detail: detail && markdownPreviewLine(detail),
-      place: placeBy(detail)
-    }
-  }
-  return { title: row.title, chatTitle: true, detail: null, place: at }
-}
-
-// A person's request names them when the host knows who ("Ana · …"); an automation's run names the
-// automation, not its prompt. Null from the host: only Orca has written. Older hosts send no field.
-function botLatestRequestLine(agent: AgentListRow['entry']['agent']): string {
-  const request = agent.botLatestRequest
-  if (request === undefined) {
-    if (isRestartContinuationMessage(agent.prompt.trim())) {
-      return ''
-    }
-    return oneLine(getAgentRowPrimaryText({ prompt: agent.prompt }))
-  }
-  if (request === null) {
-    return ''
-  }
-  return request.from === 'automation'
-    ? request.name
-    : [request.name, oneLine(request.text)].filter(Boolean).join(' · ')
-}
-
-const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()

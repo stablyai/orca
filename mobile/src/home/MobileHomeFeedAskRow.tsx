@@ -15,7 +15,7 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { homeListStylesSheet } from './home-list-styles'
 
 /**
- * One Needs you row, on the Working rows' two lines: who asks (a bot, or a chat's workspace) with its
+ * One Needs you row, on the Working rows' two lines: who asks (a bot or a chat) with its
  * face or agent mark on the left, then what it asks, how many more it has, and its age. Every row
  * here waits on you, so none carries a state icon.
  */

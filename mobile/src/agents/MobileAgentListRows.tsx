@@ -41,11 +41,8 @@ import { agentRowShownAt, agentStatusGroup, type AgentListRow } from './agent-li
 import { ThreadPlaceGlyph } from './threads/ThreadPlaceGlyph'
 import { spokenThreadMark, threadMark } from './threads/thread-mark'
 import { threadSwipeActions } from './threads/thread-row-actions'
-import {
-  MobileAgentSimpleRowContent,
-  simpleSessionLines,
-  type FeedRowLead
-} from './MobileAgentSimpleRowContent'
+import { MobileAgentSimpleRowContent } from './MobileAgentSimpleRowContent'
+import { simpleSessionLines } from './simple-session-lines'
 import { agentListPreview } from './agent-list-row-text'
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 
@@ -135,8 +132,8 @@ type AgentListRowProps = {
   visibilityKey?: string
   /** The one-line rows Sessions shares with Workspaces. */
   simple?: boolean
-  /** On Feed a Simple row says which project it works in, led by this name. */
-  feedLead?: FeedRowLead
+  /** On Feed a Simple row keeps its computer/relay label beside a bot's request. */
+  feedPlace?: boolean
   /** On Threads, what the heading above already names. */
   headed?: Readonly<{ project: boolean; computer: boolean }>
 }
@@ -167,7 +164,7 @@ function AgentListRowContent(props: AgentListRowProps) {
   // A waiting agent's icon already says it needs you, so the line shows its ask; the word only fills an empty line.
   const stateWord =
     group === 'failed' ? agentStateLabel(row.dotState, t) : needsYou && !preview ? needsYouWord : ''
-  const slot = props.simple && props.feedLead === undefined ? agentRowSlot(row) : undefined
+  const slot = props.simple && !props.feedPlace ? agentRowSlot(row) : undefined
   const slotWord = slot ? agentRowSlotWord(slot, t, colors) : null
   // A Threads row with nothing to say, one already read, draws no mark.
   const glyph = agentRowGlyph(row, props.simple, slot)
@@ -233,7 +230,7 @@ function AgentListRowContent(props: AgentListRowProps) {
   const computer = props.nameDesktop ? desktop : null
   // A Simple row with nothing under its name centres it; the state dot follows.
   const lines = props.simple
-    ? simpleSessionLines(row, props.footer, computer, props.feedLead)
+    ? simpleSessionLines(row, props.footer, computer, props.feedPlace)
     : null
   const lone =
     !!lines && props.workersOpen === undefined && !origin && !lines.detail && !lines.place
@@ -275,7 +272,7 @@ function AgentListRowContent(props: AgentListRowProps) {
                 workersOpen={props.workersOpen}
                 onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
                 computer={computer}
-                feedLead={props.feedLead}
+                feedPlace={props.feedPlace}
                 slot={slot}
                 origin={origin}
               />

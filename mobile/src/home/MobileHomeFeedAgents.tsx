@@ -1,7 +1,6 @@
 import { ChevronRight } from 'lucide-react-native'
 import { memo, useMemo, useState, type ReactNode } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
-import { agentRowWorkspaceKey } from '../agents/agent-list-model'
 import { rowWorks, type AgentListRow } from '../agents/agent-list-rows'
 import { MobileAgentListRow, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
 import { RowBoundary } from '../components/feedback/RowBoundary'
@@ -91,9 +90,6 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
   // Named only when what's working really spans computers.
   const nameDesktop = new Set(working.map((agent) => agent.hostId)).size > 1
   const shownWorking = working.slice(0, FEED_WORKING_SHOWN)
-  const shownWorkspaces = shownWorking.map(agentRowWorkspaceKey)
-  const sharesWorkspace = (key: string) =>
-    shownWorkspaces.indexOf(key) !== shownWorkspaces.lastIndexOf(key)
   const row = (agent: AgentListRow) => (
     <MobileAgentListRow
       key={agent.key}
@@ -106,7 +102,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
       staleStateEmpty
       visibilityKey={agent.key}
       simple
-      feedLead={sharesWorkspace(agentRowWorkspaceKey(agent)) ? 'chat' : 'workspace'}
+      feedPlace
     />
   )
   const [openedAsk, setOpenedAsk] = useState<string | null>(null)
@@ -132,7 +128,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
     const hostId = feedAskHost(line)
     const silentAt = silentSince[hostId]
     const sameTitle = shownLines.filter((other) => feedAskTitle(other) === feedAskTitle(line))
-    const { title, detail } = feedAskNames(line, sameTitle)
+    const { title, detail } = feedAskNames(line)
     const computer = sameTitle.some((other) => feedAskHost(other) !== hostId)
       ? (hostById.get(hostId) ?? null)
       : null

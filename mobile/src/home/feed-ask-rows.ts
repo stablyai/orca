@@ -1,4 +1,5 @@
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
+import { workspaceContextDetail } from '../agents/simple-session-lines'
 import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import type { ActivityBotRow } from '../activity/activity-entries'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -56,38 +57,27 @@ export function feedAskRows(
   return rows
 }
 
-/** A plain chat is known by its workspace. */
+/** Who asks on a Feed Needs you row: the bot's name, or the chat's title (workspace if untitled). */
 export function feedAskTitle(line: FeedAskRow): string {
-  return line.kind === 'agent' ? line.ask.row.entry.workspaceName : line.bot.title
+  return line.kind === 'bot'
+    ? line.bot.title
+    : line.ask.row.title.trim() || line.ask.row.entry.workspaceName
 }
 
 export function feedAskHost(line: FeedAskRow): string {
   return line.kind === 'agent' ? line.ask.row.hostId : line.bot.pairedHostId
 }
 
-/** The line's title, and what its grey text adds when other chats of its computer show the same one: a
- *  chat that shares the workspace leads with its own title, as Feed's working rows do, and a workspace
- *  name that another project has too comes with the project. */
-export function feedAskNames(
-  line: FeedAskRow,
-  sameTitle: readonly FeedAskRow[]
-): { title: string; detail: string | null } {
-  const workspace = feedAskTitle(line)
+/** The line's title, and deduplicated project/workspace context for agent chats. */
+export function feedAskNames(line: FeedAskRow): { title: string; detail: string | null } {
+  const title = feedAskTitle(line)
   if (line.kind !== 'agent') {
-    return { title: workspace, detail: null }
+    return { title, detail: null }
   }
-  const { hostId, title, entry } = line.ask.row
-  const repos = sameTitle.flatMap((other) =>
-    other !== line && other.kind === 'agent' && other.ask.row.hostId === hostId
-      ? [other.ask.row.entry.repo]
-      : []
-  )
-  const project =
-    entry.repo !== workspace && repos.some((repo) => repo !== entry.repo) ? entry.repo : null
-  const chat = repos.includes(entry.repo) && title !== workspace ? title : null
+  const { entry } = line.ask.row
   return {
-    title: chat ?? workspace,
-    detail: [chat && workspace, project].filter(Boolean).join(' · ') || null
+    title,
+    detail: workspaceContextDetail(title, entry.repo, entry.workspaceName)
   }
 }
 
