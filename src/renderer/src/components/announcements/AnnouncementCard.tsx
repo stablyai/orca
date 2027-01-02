@@ -1,12 +1,17 @@
 import { useId, useState } from 'react'
-import { ArrowRight, X } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { RemoteAnnouncement } from '#shared/announcements/remote-announcement'
-import { AnnouncementImage, ON_IMAGE_CLOSE, useShowsPicture } from './AnnouncementContent'
+import {
+  AnnouncementImage,
+  DismissIconButton,
+  ON_IMAGE_CLOSE,
+  useShowsPicture
+} from './AnnouncementContent'
 
 type CardProps = {
   announcement: RemoteAnnouncement
@@ -39,19 +44,14 @@ function CardControls({
           className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         />
       )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs-round"
-        aria-label={t('announcements.dismiss', 'Dismiss')}
+      <DismissIconButton
+        label={t('announcements.dismiss', 'Dismiss')}
         onClick={onClose}
         className={cn(
-          'absolute top-1.5 right-1.5 text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100',
+          'absolute top-1.5 right-1.5 text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100',
           closeClassName
         )}
-      >
-        <X />
-      </Button>
+      />
     </>
   )
 }
