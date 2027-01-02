@@ -141,9 +141,6 @@ export function MobileBotAddConnector(props: {
   const listed = props.options.filter((option) => option.added || option.add)
   const searchWords = toSearchWords(query)
   const matchesSearch = (text: string): boolean => {
-    if (searchWords.length === 0) {
-      return true
-    }
     const folded = foldSearchText(text)
     return searchWords.every((word) => includesComposedSearchText(folded, word))
   }
