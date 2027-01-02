@@ -380,7 +380,8 @@
       "addressPlaceholder": "検索またはアドレスを入力"
     },
     "pageMenu": {
-      "desktopSite": "デスクトップ用サイト"
+      "desktopSite": "デスクトップ用サイト",
+      "livePage": "コンピュータのライブ画面"
     },
     "pageKeys": {
       "modified": "{{modifier}} {{key}}",

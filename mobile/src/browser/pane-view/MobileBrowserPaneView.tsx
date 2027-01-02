@@ -1,5 +1,6 @@
 import {
   memo,
+  useEffect,
   type CSSProperties,
   type Dispatch,
   type ReactNode,
@@ -17,6 +18,8 @@ import { MobileStateButton } from '../../components/feedback/MobileStateView'
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { MOTION_ROLES } from '../../components/motion/motion-roles'
 import { useShownAfter } from '../../components/motion/use-shown-after'
+import { MobileHtmlPreview } from '../../files/preview/documents/MobileHtmlPreview'
+import type { PhoneHtmlPage } from '../phone-html/use-phone-html-page'
 import { MobileBrowserBottomBar } from './MobileBrowserBottomBar'
 import { useNewBrowserTabAddressFocus } from './new-browser-tab-address-focus'
 import { MobileBrowserJavaScriptDialog } from './MobileBrowserJavaScriptDialog'
@@ -55,6 +58,8 @@ type MobileBrowserPaneViewProps = {
   controlsDisabled: boolean
   dialog: BrowserDialogState | null
   pagePrompt: MobileBrowserPagePromptState | null
+  /** The tab's workspace HTML file, when the phone can draw it. */
+  phonePage: PhoneHtmlPage | null
   answerPagePrompt: (value: unknown) => Promise<void>
   error: string | null
   frameGeometry: BrowserFrameGeometry | null
@@ -107,6 +112,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     controlsDisabled,
     dialog,
     pagePrompt,
+    phonePage,
     answerPagePrompt,
     error,
     frameGeometry,
@@ -138,12 +144,20 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   // Only the blank tab + just made takes the keyboard; coming back to a blank tab later doesn't.
   const addressFocus = useNewBrowserTabAddressFocus(tab.browserPageId)
+  const phoneDrawn = phonePage?.drawn === true
   const typing = useMobileBrowserLiveTyping({
-    disabled: controlsDisabled,
+    disabled: controlsDisabled || phoneDrawn,
     getKeyboardHeight: currentSoftKeyboardHeight,
     reopenFocusedInputWhenKeyboardHidden: reopensFocusedInputWhenKeyboardHidden(),
     pageInput
   })
+  const { blur: stopTyping } = typing
+  useEffect(() => {
+    // The keyboard would go on typing into the page on the computer, now out of sight.
+    if (phoneDrawn) {
+      stopTyping()
+    }
+  }, [phoneDrawn, stopTyping])
   // While typing, a tap on the page (the next field, say) keeps the keyboard up.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   const loadFailure = useMobileBrowserLoadFailure({
@@ -156,7 +170,10 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   // Keyed on received pixels, not ready status: ready streams may send no frames, and a page kept
   // from the last visit needs no spinner over it.
   const spinning = useShownAfter(
-    connected && (busy || (!renderedFrameSource && !error && !streamStopped)),
+    connected &&
+      (phoneDrawn
+        ? phonePage.html === null
+        : busy || (!renderedFrameSource && !error && !streamStopped)),
     MOTION_ROLES.contentSwap.spinnerDelayMs
   )
   const menuGroups = useMobileBrowserPageMenu({
@@ -165,6 +182,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     controlsDisabled,
     browserViewMode,
     selectBrowserViewMode,
+    phonePage,
     goForward,
     proceedUnsafe: loadFailure?.proceedUnsafe ?? null,
     onToast
@@ -228,6 +246,14 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
             )
           ) : null}
         </div>
+        {phoneDrawn ? (
+          // Opaque before the file arrives too, so no touch reaches the page on the computer.
+          <View style={styles.phonePage}>
+            {phonePage.html === null ? null : (
+              <MobileHtmlPreview html={phonePage.html} mode="preview" renderSource={() => null} />
+            )}
+          </View>
+        ) : null}
         {loadFailure ? (
           <MobileBrowserLoadFailure
             failure={loadFailure}
@@ -286,6 +312,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
         reloadPage={reloadPage}
         goBack={goBack}
         onKeyboard={typing.focus}
+        onShowLivePage={phoneDrawn ? () => phonePage.setLive(true) : null}
         menuGroups={menuGroups}
       />
       <TextInput
@@ -298,7 +325,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
         spellCheck={false}
         caretHidden
         blurOnSubmit={false}
-        editable={!controlsDisabled}
+        editable={!controlsDisabled && !phoneDrawn}
       />
       {typing.focused ? (
         <MobileBrowserPageKeys

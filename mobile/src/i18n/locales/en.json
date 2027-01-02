@@ -2799,7 +2799,8 @@
       "addressPlaceholder": "Search or enter address"
     },
     "pageMenu": {
-      "desktopSite": "Desktop site"
+      "desktopSite": "Desktop site",
+      "livePage": "Live page from computer"
     },
     "pageKeys": {
       "modified": "{{modifier}} {{key}}",

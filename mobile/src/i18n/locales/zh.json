@@ -308,7 +308,8 @@
       "addressPlaceholder": "搜索或输入网址"
     },
     "pageMenu": {
-      "desktopSite": "桌面版网站"
+      "desktopSite": "桌面版网站",
+      "livePage": "电脑上的实时页面"
     },
     "pageKeys": {
       "modified": "{{modifier}} {{key}}",

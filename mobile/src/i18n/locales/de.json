@@ -380,7 +380,8 @@
       "addressPlaceholder": "Suchen oder Adresse eingeben"
     },
     "pageMenu": {
-      "desktopSite": "Desktop-Website"
+      "desktopSite": "Desktop-Website",
+      "livePage": "Live-Seite vom Computer"
     },
     "pageKeys": {
       "modified": "{{modifier}} {{key}}",

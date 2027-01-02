@@ -76,7 +76,9 @@ const IFRAME_STYLE = {
   width: '100%',
   height: '100%',
   // The artifact decides its own background; an unset one here would show the panel through it.
-  backgroundColor: '#ffffff'
+  // Not fixed white: in dark mode a page with a dark color-scheme and no background draws white text.
+  colorScheme: 'light dark',
+  backgroundColor: 'Canvas'
 } as const
 
 const stylesSheet = themedStyleSheet(() => ({

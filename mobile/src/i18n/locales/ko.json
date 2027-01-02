@@ -380,7 +380,8 @@
       "addressPlaceholder": "검색어 또는 주소 입력"
     },
     "pageMenu": {
-      "desktopSite": "데스크톱 사이트"
+      "desktopSite": "데스크톱 사이트",
+      "livePage": "컴퓨터의 실시간 페이지"
     },
     "pageKeys": {
       "modified": "{{modifier}} {{key}}",

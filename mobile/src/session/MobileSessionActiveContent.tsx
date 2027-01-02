@@ -252,6 +252,10 @@ export function MobileSessionActiveContent(props: {
           presentedConnState={presentedConnState}
           hostName={executionHost === undefined ? hostTitle : null}
           worktreeId={worktreeId}
+          workspace={{
+            path: controller.workspace.worktreePath,
+            hostId: controller.workspace.worktreeHostId
+          }}
           tab={activeBrowserTab}
           screencastSupported={browserScreencastSupported}
           hostSupport={controller.hostFeatures.browserHostSupport}
