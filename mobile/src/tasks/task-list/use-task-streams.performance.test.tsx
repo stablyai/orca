@@ -389,7 +389,10 @@ describe('mobile Tasks For you list RPC budget (STA-32758 / #77647)', () => {
           })
         }
         const model = harness.model()
-        model.jiraAccountBindingRef.current = bindTrackerAccount(harness.client, [], 'host-1')
+        model.jiraAccountBindingRef.current = {
+          ...bindTrackerAccount(harness.client, [], 'host-1'),
+          openingSelection: null
+        }
         harness.resetMetrics()
         await act(async () => {
           await model.connectJiraAccount({
@@ -442,7 +445,10 @@ describe('mobile Tasks For you list RPC budget (STA-32758 / #77647)', () => {
       harness.mount()
       await drainStreams(harness.pending, harness.model)
       const model = harness.model()
-      model.jiraAccountBindingRef.current = bindTrackerAccount(harness.client, [], 'host-1')
+      model.jiraAccountBindingRef.current = {
+        ...bindTrackerAccount(harness.client, [], 'host-1'),
+        openingSelection: null
+      }
       await act(async () => {
         await model.connectJiraAccount({
           siteUrl: 'https://example.test',

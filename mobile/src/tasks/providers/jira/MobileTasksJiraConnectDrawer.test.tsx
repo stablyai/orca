@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement, useRef, type ReactNode } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -310,6 +310,9 @@ const C = site('c')
 const C_DRAFT = ['c.atlassian.net/jira/your-work?tab=1', 'C@ACME.COM', 'replacement-token']
 const B_DRAFT = ['b.atlassian.net', 'b@acme.com', 'replacement-token']
 
+// Query answers land in microtasks, so one turn of the event loop settles every read.
+notifyManager.setScheduler(queueMicrotask)
+
 function useTasks() {
   const state = useMobileTasksRouteAndItemState()
   const tasksSupported =
@@ -367,11 +370,7 @@ async function openFormFromRefusedA(draft = C_DRAFT) {
     hostId: 'desktop-a',
     client: syntheticDesktop(desktop).client,
     state: 'connected',
-    hostCapabilities: [
-      ...CAPS,
-      MOBILE_TASKS_CAPABILITY,
-      JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY
-    ]
+    hostCapabilities: [...CAPS, MOBILE_TASKS_CAPABILITY, JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY]
   })
   pick('a')
   await open()

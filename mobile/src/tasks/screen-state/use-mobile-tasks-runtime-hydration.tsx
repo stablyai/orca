@@ -144,8 +144,7 @@ export function useMobileTasksRuntimeHydration(
 
   function applyKeptJira(jira: MobileJiraConnection): void {
     const binding = jiraAccountBindingRef.current
-    const next = binding ? withJiraOpeningSelection(jira, binding.openingSelection) : jira
-    setJiraConnection((current) => replaceEqualDeep(current, next))
+    setJiraConnection(binding ? withJiraOpeningSelection(jira, binding.openingSelection) : jira)
   }
 
   // Until Tasks is ready the screen keeps the view it last had, from this document or an earlier launch.
