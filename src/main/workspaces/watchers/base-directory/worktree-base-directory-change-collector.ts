@@ -12,6 +12,7 @@ import {
 type WorktreeBaseWatcherEvent = {
   type: 'create' | 'update' | 'delete'
   path: string
+  resync?: boolean
 }
 
 export type WorktreeBaseCollectedChanges = {
@@ -21,6 +22,7 @@ export type WorktreeBaseCollectedChanges = {
   gitStatusRepoIds: string[]
   headIdentityRepoIds: string[]
   headMoveRepoIds: string[]
+  externalHeadMoveRepoIds?: string[]
   headIdentityScope: WorktreeHeadIdentityScope
   gitStatusScope: WorktreeHeadIdentityScope
 }
@@ -39,6 +41,7 @@ type ChangeBuckets = {
   gitStatusRepoIds: Set<string>
   headIdentityRepoIds: Set<string>
   headMoveRepoIds: Set<string>
+  externalHeadMoveRepoIds: Set<string>
   headIdentityScope: WorktreeHeadIdentityScope
   gitStatusScope: WorktreeHeadIdentityScope
 }
@@ -52,6 +55,7 @@ function emptyBuckets(): ChangeBuckets {
     gitStatusRepoIds: new Set<string>(),
     headIdentityRepoIds: new Set<string>(),
     headMoveRepoIds: new Set<string>(),
+    externalHeadMoveRepoIds: new Set<string>(),
     headIdentityScope: EMPTY_HEAD_IDENTITY_SCOPE,
     gitStatusScope: EMPTY_HEAD_IDENTITY_SCOPE
   }
@@ -88,6 +92,12 @@ function addMatchingChange(
   }
   for (const repoId of change.headMoveRepoIds) {
     buckets.headMoveRepoIds.add(repoId)
+    if (
+      !change.headMoveAttribution ||
+      matchOwnCreateEchoHoldId(repoId, change.headMoveAttribution) === null
+    ) {
+      buckets.externalHeadMoveRepoIds.add(repoId)
+    }
   }
   buckets.headIdentityScope = mergeHeadIdentityScopes(
     buckets.headIdentityScope,
@@ -110,6 +120,7 @@ function toCollectedChanges(buckets: ChangeBuckets): WorktreeBaseCollectedChange
     gitStatusRepoIds: [...buckets.gitStatusRepoIds],
     headIdentityRepoIds: [...buckets.headIdentityRepoIds],
     headMoveRepoIds: [...buckets.headMoveRepoIds],
+    externalHeadMoveRepoIds: [...buckets.externalHeadMoveRepoIds],
     headIdentityScope: buckets.headIdentityScope,
     gitStatusScope: buckets.gitStatusScope
   }

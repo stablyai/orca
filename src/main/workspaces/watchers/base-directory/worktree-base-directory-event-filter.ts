@@ -20,6 +20,7 @@ import {
 type WorktreeBaseWatcherEvent = {
   type: 'create' | 'update' | 'delete'
   path: string
+  resync?: boolean
 }
 
 type WorktreeBaseChangeClass = {
@@ -30,6 +31,7 @@ type WorktreeBaseChangeClass = {
   headIdentityRepoIds: string[]
   // Linked HEAD leaf writes: listed heads moved without structure; identity reads replace the local re-list.
   headMoveRepoIds: string[]
+  headMoveAttribution?: WatchedWorktreeStructureAttribution
   // Every classification states its scope; EMPTY proves no head moved.
   headIdentityScope: WorktreeHeadIdentityScope
   // Attribute status to worktrees; FULL means the change cannot be narrowed.
@@ -185,13 +187,15 @@ function gitStatusChange(
 function headIdentityChange(
   repoIds: string[],
   headIdentityScope: WorktreeHeadIdentityScope,
-  headMoveRepoIds: string[] = []
+  headMoveRepoIds: string[] = [],
+  headMoveAttribution?: WatchedWorktreeStructureAttribution
 ): WorktreeBaseChangeClass {
   return {
     structureRepoIds: [],
     gitStatusRepoIds: [],
     headIdentityRepoIds: repoIds,
     headMoveRepoIds,
+    ...(headMoveAttribution ? { headMoveAttribution } : {}),
     headIdentityScope,
     // Shared branch moves can change any checkout's local upstream; refs/heads are not polled directly.
     gitStatusScope: FULL_HEAD_IDENTITY_SCOPE
@@ -210,11 +214,11 @@ function classifyGitCommonEvent(
   const repoIds = allRepoIds(target)
   if (parts.length === 1) {
     if (parts[0] === 'worktrees') {
-      // Admin-root replacement invalidates the watcher's view of every entry.
+      // Admin-root replacement or watch resync invalidates the watcher's view of every entry.
       return structuralChange(
         repoIds,
         FULL_HEAD_IDENTITY_SCOPE,
-        event.type === 'delete' ? { kind: 'external' } : undefined
+        event.type === 'delete' || event.resync ? { kind: 'external' } : undefined
       )
     }
     const primaryScope = GIT_COMMON_PRIMARY_STRUCTURAL_SCOPES.get(parts[0])
@@ -223,7 +227,9 @@ function classifyGitCommonEvent(
     }
     if (parts[0] === 'packed-refs') {
       // Packing refs moves branch OIDs without adding/removing worktrees; resolve cached branches in place.
-      return headIdentityChange(repoIds, PACKED_REFS_HEAD_IDENTITY_SCOPE, repoIds)
+      return headIdentityChange(repoIds, PACKED_REFS_HEAD_IDENTITY_SCOPE, repoIds, {
+        kind: 'external'
+      })
     }
     if (parts[0] === 'index') {
       return gitStatusChange(repoIds, PRIMARY_HEAD_IDENTITY_SCOPE)
@@ -261,13 +267,17 @@ function classifyGitCommonEvent(
   if (parts.length === 3) {
     if (parts[2] === 'HEAD') {
       // A vanished HEAD may be a removal in progress; only writes keep the entry listed.
+      const entryKey = headIdentityEntryKey(parts[1])
       return event.type === 'delete'
         ? structuralChange(repoIds, headIdentityScopeForEntry(parts[1]), {
             kind: 'git-admin-entry',
-            entryKey: headIdentityEntryKey(parts[1]),
+            entryKey,
             isDelete: true
           })
-        : headIdentityChange(repoIds, headIdentityScopeForEntry(parts[1]), repoIds)
+        : headIdentityChange(repoIds, headIdentityScopeForEntry(parts[1]), repoIds, {
+            kind: 'git-admin-entry',
+            entryKey
+          })
     }
     if (GIT_COMMON_LINKED_STRUCTURAL_FILES.has(parts[2])) {
       return structuralChange(
