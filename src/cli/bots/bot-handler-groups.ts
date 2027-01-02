@@ -30,6 +30,19 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('./bot-change.js')).BOT_CHANGE_HANDLERS
   },
   {
+    name: 'bot-lessons',
+    keys: [
+      'bot lessons propose',
+      'bot lessons list',
+      'bot lessons get',
+      'bot lessons approve',
+      'bot lessons decline',
+      'bot lessons edit',
+      'bot lessons withdraw'
+    ],
+    load: async () => (await import('./bot-lessons.js')).BOT_LESSONS_HANDLERS
+  },
+  {
     name: 'bot-look-around',
     keys: ['bot suggest', 'bot look-around set'],
     load: async () => (await import('./bot-look-around.js')).BOT_LOOK_AROUND_HANDLERS

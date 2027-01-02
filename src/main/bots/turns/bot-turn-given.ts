@@ -15,6 +15,11 @@ import {
   botTurnFingerprint as fingerprint
 } from '../soul-memory/bot-turn-memory-update'
 import { type BotTurnSkills, skillsAfterCompaction } from '../skills/bot-turn-linked-skills'
+import {
+  type BotTurnSharedLessonsState,
+  resumedSharedLessonsState,
+  sharedLessonsAfterCompaction
+} from '../lessons/bot-turn-shared-lessons'
 import type { BotTurnCarried } from './bot-turn-carried'
 import type { BotTurnMemorySnapshot } from '../soul-memory/bot-turn-memory-receipt'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
@@ -54,56 +59,57 @@ export function noteBotPromptUpdates(
 }
 
 /** Null: the agent's copy is unknown, so the next turn sends the file. */
-export type BotTurnGiven = BotTurnSkills & {
-  folder: string
-  soul: string | null
-  memory: string | null
-  /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
-   *  unknown. */
-  memoryText: string | null
-  /** The files as the chat last had them, so a post-compaction or post-rewind resend names only a
-   *  file that actually changed. */
-  lastHad: { soul: string | null; memory: string | null }
-  /** Home file keys rendered into this launch's prompt, persisted when a fresh or rebuilt open confirms. */
-  launchedHomeKeys: { soul: string; memory: string }
-  /** Rendered at launch, confirmed on open, and used only after a matching live compaction. */
-  pendingPrompt: PromptFiles | null
-  prompt: { context: string; files: PromptFiles } | null
-  recovery: PromptFiles | null
-  /** memory/ as the agent has seen it; null: unknown, so the next turn takes it as seen. */
-  topics: BotMemoryTopics | null
-  /** memory/ when the running turn started (its key); null: unchecked. */
-  topicsAtStart: string | null
-  lists: BotListReceipt
-  /** What recent sends gave, until one is known to have never run. */
-  carried: readonly BotTurnCarried[]
-  /** Persisted memo of the stops said (`botIdleItemsNote`); null: none yet. */
-  idleItems: string | null
-  /** Persisted person-turn count for the unanswered-question reminder; null: none yet. */
-  personTurns: string | null
-  /** True once a turn carrying first-run rules was actually taken in this conversation. */
-  firstRunRulesGiven: boolean
-  /** The record's version when `memory` was set, or when a turn started that could not read the file: a
-   *  change since by another writer is outside. */
-  memoryRecord: number
-  /** MEMORY.md when the running turn started; null: unchecked, so nothing it holds is the turn's. */
-  memoryAtStart: string | null
-  receiptAtStart: BotTurnMemorySnapshot | null
-  /** The journal read through at the last turn end; null before the first. */
-  scannedThrough: number | null
-  /** Where the chat's last turn end before Orca started read through; null: not saved. */
-  resumedAfter: AgentJournalCursor | null
-  /** Monotonic counter bumped on launch, handover/plan, and turnEnded entry so stale ends never mark idle. */
-  turnEpoch: number
-  /** Highest completedAt observed across settled turns; null until a turn with a finite completedAt settles. */
-  lastTurnCompletedAt: number | null
-  /** True while a turn may be in flight (from launch/handover/plan/turnEnded entry until endBotTurnMemory settles). */
-  turnActive: boolean
-  /** The latest turn whose facts no turn end has marked yet; null: none. */
-  untaggedEpoch: number | null
-  /** Orca's Tools and Rules: the host's now, and what the agent holds. */
-  orcaRules: BotTurnRules
-}
+export type BotTurnGiven = BotTurnSkills &
+  BotTurnSharedLessonsState & {
+    folder: string
+    soul: string | null
+    memory: string | null
+    /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
+     *  unknown. */
+    memoryText: string | null
+    /** The files as the chat last had them, so a post-compaction or post-rewind resend names only a
+     *  file that actually changed. */
+    lastHad: { soul: string | null; memory: string | null }
+    /** Home file keys rendered into this launch's prompt, persisted when a fresh or rebuilt open confirms. */
+    launchedHomeKeys: { soul: string; memory: string }
+    /** Rendered at launch, confirmed on open, and used only after a matching live compaction. */
+    pendingPrompt: PromptFiles | null
+    prompt: { context: string; files: PromptFiles } | null
+    recovery: PromptFiles | null
+    /** memory/ as the agent has seen it; null: unknown, so the next turn takes it as seen. */
+    topics: BotMemoryTopics | null
+    /** memory/ when the running turn started (its key); null: unchecked. */
+    topicsAtStart: string | null
+    lists: BotListReceipt
+    /** What recent sends gave, until one is known to have never run. */
+    carried: readonly BotTurnCarried[]
+    /** Persisted memo of the stops said (`botIdleItemsNote`); null: none yet. */
+    idleItems: string | null
+    /** Persisted person-turn count for the unanswered-question reminder; null: none yet. */
+    personTurns: string | null
+    /** True once a turn carrying first-run rules was actually taken in this conversation. */
+    firstRunRulesGiven: boolean
+    /** The record's version when `memory` was set, or when a turn started that could not read the file: a
+     *  change since by another writer is outside. */
+    memoryRecord: number
+    /** MEMORY.md when the running turn started; null: unchecked, so nothing it holds is the turn's. */
+    memoryAtStart: string | null
+    receiptAtStart: BotTurnMemorySnapshot | null
+    /** The journal read through at the last turn end; null before the first. */
+    scannedThrough: number | null
+    /** Where the chat's last turn end before Orca started read through; null: not saved. */
+    resumedAfter: AgentJournalCursor | null
+    /** Monotonic counter bumped on launch, handover/plan, and turnEnded entry so stale ends never mark idle. */
+    turnEpoch: number
+    /** Highest completedAt observed across settled turns; null until a turn with a finite completedAt settles. */
+    lastTurnCompletedAt: number | null
+    /** True while a turn may be in flight (from launch/handover/plan/turnEnded entry until endBotTurnMemory settles). */
+    turnActive: boolean
+    /** The latest turn whose facts no turn end has marked yet; null: none. */
+    untaggedEpoch: number | null
+    /** Orca's Tools and Rules: the host's now, and what the agent holds. */
+    orcaRules: BotTurnRules
+  }
 
 export function runningBotTurn(turnEpoch: number) {
   return { turnEpoch, turnActive: true, untaggedEpoch: turnEpoch }
@@ -201,6 +207,12 @@ export function launchedBotTurnGiven(launch: {
     skillsNow: null,
     skills: fingerprint(null),
     launchedSkills: fingerprint(null),
+    ...resumedSharedLessonsState(
+      resumed,
+      kept,
+      recordedKeys?.sharedLessons,
+      launch.heldKeys?.sharedLessons
+    ),
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules)
   }
@@ -267,6 +279,7 @@ export function clearedBotTurnFiles(
     personTurns: null,
     firstRunRulesGiven: false,
     skills: skillsAfterCompaction(entry),
+    sharedLessons: sharedLessonsAfterCompaction(entry),
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory

@@ -298,6 +298,15 @@ import {
   BotItemsShow
 } from './bots-items-params'
 import {
+  BotLessonsApprove,
+  BotLessonsDecline,
+  BotLessonsGet,
+  BotLessonsList,
+  BotLessonsPropose,
+  BotLessonsUpdate,
+  BotLessonsWithdraw
+} from './bots-lessons-params'
+import {
   BotAccessDecide,
   BotAccessRedeem,
   BotAgentChoices,
@@ -1706,6 +1715,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.lark.pollQr': BotLarkQrSession,
   'bots.lark.startQr': BotLarkStartQr,
   'bots.lark.state': null,
+  'bots.lessons.approve': BotLessonsApprove,
+  'bots.lessons.decline': BotLessonsDecline,
+  'bots.lessons.get': BotLessonsGet,
+  'bots.lessons.list': BotLessonsList,
+  'bots.lessons.propose': BotLessonsPropose,
+  'bots.lessons.update': BotLessonsUpdate,
+  'bots.lessons.withdraw': BotLessonsWithdraw,
   'bots.linear.members': BotLinearMembers,
   'bots.linear.setDefaultBot': BotLinearDefaultBot,
   'bots.linear.state': null,

@@ -89,6 +89,12 @@ Use **Home Chat** for quick asks, general check-ins, and setting up automations.
 
 In an open item, use **Assignee** to assign it to yourself or another bot on the same host. The item keeps its links, comments, and status. Reassigning to a bot wakes it with the handoff; assigning it to yourself does not wake a bot.
 
+## Share learned lessons across bots
+
+When one bot learns something reusable from its work, it can propose a generalized lesson (leaving out project-specific details) with `orca bot lessons propose`. Proposed lessons wait for your approval in **Settings → Bots → Shared lessons** (or via `orca bot lessons approve`). Nothing reaches any other bot until you review, edit if needed, choose which bots should use it and when, and approve it.
+
+Approved lessons live in one canonical store on your computer. Assigned bots see only a compact index (`id`, title, and when to use) and fetch the full body on demand with `orca bot lessons get <lessonId>` when doing related work. Each lesson records which bot learned it, when, and from which task. Editing or withdrawing an approved lesson applies immediately to every bot that uses it.
+
 ## Work together in a group
 
 A bot group can include bots from this computer and paired computers. At least one bot must live on the computer hosting the group, and members must have distinct names. Mention a remote bot in the group to send it a question on its own computer; its answer appears under your post. Bots on different computers can also hand work to each other: an `@Name` in a bot's reply asks that member to take a turn, until you stop the room. Post from the hosting computer's Orca window. Phones and paired windows can read the group, but cannot post to a group with remote members. Files and images you attach are copied to each remote member you ask, up to 50 MB each. Stopping the room does not stop work already running on another computer. Update the paired computer if Orca asks you to before adding its bot. See [Remote Orca Server](/docs/remote-servers).

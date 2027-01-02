@@ -28,6 +28,8 @@ export type StructuredAgentSessionTurnContextPlan = {
   botContextKeys?: AgentSessionBotContextKeys
   /** The agent may have taken the turn. Invalidate affected bases without confirming delivery. */
   uncertain?: () => AgentSessionBotContextKeys | undefined
+  /** Same plan without its shared-lessons catalog, used when the pre-send durable marker cannot be saved. */
+  withoutSharedLessons?: () => StructuredAgentSessionTurnContextPlan | null
   /** The agent took the turn: what was sent is now what it has. `instructionsRecorded` says whether
    *  `instructionsKey`'s receipt was written; when not, the next turn sends them again. */
   given: (receipt: { instructionsRecorded: boolean }) => void

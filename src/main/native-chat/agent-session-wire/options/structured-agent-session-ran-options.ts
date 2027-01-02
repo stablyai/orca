@@ -1,7 +1,10 @@
 // Fill unsaved choices from execution evidence, never startup/config reports or host defaults; and
 // receipt the host instructions a taken turn carried.
 
-import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionBotContextKeys,
+  AgentSessionRecord
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionCapabilities } from '#shared/agent-session/capabilities/agent-session-capabilities'
 import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
@@ -16,10 +19,53 @@ import {
   suppressRanOptionsAfterLaunchClear
 } from './structured-agent-session-launch-reset'
 
+type RanOptionsStoreCommand = Extract<
+  Parameters<StructuredAgentSessionHostDeps['store']['updateRecord']>[1],
+  { kind: 'instructions-key' | 'ran-options' }
+>
+
 type RanOptionsContext = {
-  deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'logger' | 'agents' | 'modelCatalog'>
+  deps: {
+    store: {
+      getRecord: StructuredAgentSessionHostDeps['store']['getRecord']
+      updateRecord: (
+        sessionId: string,
+        command: RanOptionsStoreCommand
+      ) => Promise<AgentSessionRecord>
+    }
+    logger: Pick<StructuredAgentSessionHostDeps['logger'], 'warn'>
+    agents: Pick<StructuredAgentSessionHostDeps['agents'], 'definition'>
+  }
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   now: () => number
+}
+
+const BOT_CONTEXT_KEY_FIELDS = [
+  'soul',
+  'memory',
+  'recentChats',
+  'idleItems',
+  'personTurns',
+  'readThrough',
+  'sharedLessons'
+] as const
+
+function hasRecordedBotContextKeys(
+  recorded: AgentSessionBotContextKeys | undefined,
+  expected: AgentSessionBotContextKeys
+): boolean {
+  let checked = false
+  for (const field of BOT_CONTEXT_KEY_FIELDS) {
+    const expectedValue = expected[field]
+    if (expectedValue === undefined) {
+      continue
+    }
+    checked = true
+    if (recorded?.[field] !== expectedValue) {
+      return false
+    }
+  }
+  return checked
 }
 
 type RanOptions = Partial<Record<'model' | 'effort', string>>
@@ -216,7 +262,12 @@ export function createStructuredAgentSessionRanRecorder(
             kind: 'instructions-key',
             receipt: { sessionId, fence, key, botContextKeys, context: instructionsContext }
           })
-          .then((record) => key !== undefined && record.instructionsKey === key)
+          .then((record) =>
+            key !== undefined
+              ? record.instructionsKey === key
+              : botContextKeys !== undefined &&
+                hasRecordedBotContextKeys(record.botContextKeys, botContextKeys)
+          )
           .catch((error: unknown) => {
             context.deps.logger.warn('recording the instructions a turn carried failed', {
               scope: 'ran-options',

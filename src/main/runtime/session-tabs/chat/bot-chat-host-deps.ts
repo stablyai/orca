@@ -166,6 +166,7 @@ function wireBotSessions(
     cloudHasTeams: () => listsTeams(bots.getConnectorCloud()?.cloudFeatures()),
     teamsBotsHear: () => botsHearBotsInTeams(bots.getConnectorCloud()?.cloudFeatures()),
     ownNames: (bot, chat) => knownBotOwnNames(bots, bot, chat),
-    orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
+    orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts(),
+    sharedLessons: bots.botLessons
   })
 }

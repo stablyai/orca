@@ -52,6 +52,8 @@ import type { RuntimeWorktreeLineageController } from '../workspaces/lineage/run
 import { AgentQuestionChecks } from './bots/agent-question-checks'
 import type { BotWishes } from '../../bots/wishes/bot-wishes'
 import { runtimeBotWishes } from '../../bots/wishes/runtime-bot-wishes'
+import type { BotSharedLessons } from '../../bots/lessons/bot-shared-lesson-store'
+import { runtimeBotLessons } from '../../bots/lessons/runtime-bot-lessons'
 import { BotAnnouncements, type BotChatShareChange } from './bots/bot-announcements'
 import { botAttentionRules } from './bots/bot-attention-rules'
 import { createBotRecords } from './bots/bot-records'
@@ -93,6 +95,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   readonly botItems: RuntimeBots['botItems']
   readonly botItemDispatchHolds: RuntimeBots['botItemDispatchHolds']
   readonly botWishes: BotWishes
+  readonly botLessons: BotSharedLessons
   readonly botChangeNotices: BotChangeNotices
   readonly botChatTreeWorkers = new BotChatTreeWorkerCache()
   readonly botGroupHomeIds: RuntimeBots['botGroupHomeIds']
@@ -153,6 +156,9 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     this.botItemDispatchHolds = this.work.dispatchHolds
     this.botWishes = runtimeBotWishes(host.service, this.records, (botId) =>
       this.notifyBotsChanged({ botIds: [botId], kinds: ['access'] })
+    )
+    this.botLessons = runtimeBotLessons(this.records, () =>
+      this.notifyBotsChanged({ kinds: ['lessons'] })
     )
     // Every window's and phone's settings rows re-read on what changes them from outside their settings.
     watchBotSettingsChangeSources((botId) =>

@@ -5,6 +5,7 @@ import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
 } from '../../../shared/bots/items/bot-items'
+import { BOT_SHARED_LESSON_METHOD_NAMES } from '#shared/bots/lessons/bot-shared-lesson'
 import { memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connectors/connector-action-metadata'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -71,7 +72,8 @@ const NAMES_CHAT_OR_TERMINAL: ReadonlySet<string> = new Set([
   'automation.delete',
   'automation.rerun',
   'automation.update',
-  ...BOT_ITEM_READ_METHOD_NAMES
+  ...BOT_ITEM_READ_METHOD_NAMES,
+  ...BOT_SHARED_LESSON_METHOD_NAMES
 ])
 
 function namesChatCaller(method: string): boolean {

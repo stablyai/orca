@@ -13,6 +13,7 @@ import type { BotChatTreeWorkerCache } from '../../bots/chat-tree/bot-chat-tree-
 import type { PairedBotRosterCache } from '../../bots/hosts/paired-bot-rosters'
 import type { runtimeBotItems } from '../../bots/items/runtime-bot-items'
 import type { BotLookAroundStore } from '../../bots/look-around/bot-look-around-store'
+import type { BotSharedLessons } from '../../bots/lessons/bot-shared-lesson-store'
 import type { BotWorkRecord } from '../../bots/work/bot-work-record'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { IMessageHost } from '../../imessage/imessage-host'
@@ -49,6 +50,7 @@ export type RuntimeBots = {
   /** Which worker each bot conversation's code work went to. */
   readonly botWork: BotWorkRecord
   readonly botItems: ReturnType<typeof runtimeBotItems>
+  readonly botLessons: BotSharedLessons
   readonly botItemDispatchHolds: {
     writeRevision: () => number
     readHeldDispatches: (dispatchIds: readonly string[]) => Promise<Set<string> | 'unverified'>

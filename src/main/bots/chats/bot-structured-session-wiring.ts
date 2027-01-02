@@ -61,6 +61,7 @@ import {
   type BotProjectRuntimeEnvStore
 } from '../workspaces/bot-project-runtime-env'
 import type { BotOwnNames } from '#shared/bots/access/bot-own-names'
+import type { BotTurnSharedLessons } from '../lessons/bot-turn-shared-lessons'
 import { getBotMcpWorkspaceKey } from '../workspaces/bot-project-session-context'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
 
@@ -116,6 +117,8 @@ export function botStructuredSessionWiring(
     ownNames?: (bot: Bot, chat: { agent: BotAgent; sessionId?: string }) => BotOwnNames | undefined
     /** The orchestration database, once one exists: it names the workers started in a bot's home. */
     orchestrationDb?: () => SessionPartyReader | null
+    /** Canonical approved shared lessons store, read live for compact per-bot catalog delivery. */
+    sharedLessons?: BotTurnSharedLessons
   }
 ): Required<
   Pick<
@@ -241,6 +244,9 @@ export function botStructuredSessionWiring(
     undefined,
     botTurnChatApps(botById, deps)
   )
+  if (deps.sharedLessons) {
+    turnContext.setSharedLessons?.(deps.sharedLessons)
+  }
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {
     void deps.scrubToolSecrets?.(bot).catch((error: unknown) => {

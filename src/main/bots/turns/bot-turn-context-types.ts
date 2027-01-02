@@ -3,6 +3,7 @@ import type {
   StructuredAgentSessionTurnContext,
   TurnEndedRows
 } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
+import type { BotTurnSharedLessons } from '../lessons/bot-turn-shared-lessons'
 import type { BotHomeFiles } from './bot-preamble'
 import type { BotLaunchedRules } from './bot-turn-rules-update'
 
@@ -30,6 +31,15 @@ export type BotTurnContext = StructuredAgentSessionTurnContext & {
   ) => void
   /** The launch's linked-skills section; `delivered` when its instructions carried it. */
   linkedSkillsLaunched: (sessionId: string, section: string | null, delivered: boolean) => void
+  /** The launch's approved shared-lessons catalog revision; `delivered` when its instructions carried it. */
+  sharedLessonsLaunched?: (
+    sessionId: string,
+    revision: string | null,
+    delivered: boolean,
+    failed?: boolean
+  ) => void
+  /** Attaches the live approved shared-lessons reader for subsequent turns. */
+  setSharedLessons?: (lessons: BotTurnSharedLessons) => void
 }
 
 export type BotFirstRun = {

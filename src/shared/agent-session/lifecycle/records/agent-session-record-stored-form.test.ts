@@ -366,7 +366,8 @@ it('round-trips botContextKeys, preserves old rows without it, and drops malform
     recentChats: 'recent-hash',
     idleItems: '[[7,"e10"]]',
     personTurns: '4',
-    readThrough: 'epoch:12'
+    readThrough: 'epoch:12',
+    sharedLessons: 'lessons-hash'
   }
   const withKeys = { ...agentSessionRecordFixture(), botContextKeys: keys }
   const stored = encodeAgentSessionRecord(withKeys)

@@ -1,3 +1,4 @@
+import type { BotSharedLesson } from '../bots/lessons/bot-shared-lesson'
 import type { BotWish, BotWishAsked, BotWishPage } from '../bots/wishes/bot-wish'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import type {
@@ -255,6 +256,13 @@ export type BotRpcResults = {
   'bots.items.set': BotItemWriteAnswer
   'bots.items.show': BotItemShown & { nextCursor?: string }
   'bots.kickoff.retry': { retried: boolean }
+  'bots.lessons.approve': { lesson: BotSharedLesson }
+  'bots.lessons.decline': { lesson: BotSharedLesson }
+  'bots.lessons.get': { lesson: BotSharedLesson }
+  'bots.lessons.list': { lessons: BotSharedLesson[] }
+  'bots.lessons.propose': { lesson: BotSharedLesson }
+  'bots.lessons.update': { lesson: BotSharedLesson }
+  'bots.lessons.withdraw': { lesson: BotSharedLesson }
   'bots.list': BotsListAnswer
   'bots.lookAround.lookNow': { started: true }
   'bots.lookAround.set': { change: string }

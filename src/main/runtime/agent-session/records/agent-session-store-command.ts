@@ -149,15 +149,20 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
     case 'deleted-chats':
       return { recordIds: [] }
     case 'reserve':
-    case 'found':
+    case 'found': {
+      const forkSourceId = command.request.forkedFrom?.sessionId
       return {
-        recordIds: [command.request.sessionId],
+        recordIds:
+          forkSourceId && forkSourceId !== command.request.sessionId
+            ? [command.request.sessionId, forkSourceId]
+            : [command.request.sessionId],
         operation: command.request.operation,
         adoptedNativeId: command.request.adoptedHandleLink?.handle.nativeId,
         legacyRecordIds: command.legacyTabIds,
         tabs: true,
         pruneAt: command.request.now
       }
+    }
     case 'failed-acquisition':
       return { recordIds: [command.args.sessionId], operation: command.args }
     case 'renew':
