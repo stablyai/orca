@@ -52,6 +52,7 @@ export const BranchEntryRow = React.memo(function BranchEntryRow({
       absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
       hasWorkingTreeFile={entry.status !== 'deleted' && !workingFileAbsent}
+      isSubmodule={entry.isSubmodule}
       onView={() => onOpen(entry)}
       onRevealInExplorer={onRevealInExplorer}
     >

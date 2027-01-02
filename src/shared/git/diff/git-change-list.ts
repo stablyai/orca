@@ -59,7 +59,8 @@ export function parseGitChangeList(
     entries.push({
       path,
       status: CHANGE_STATUS[code] ?? 'modified',
-      ...(oldPath === undefined ? {} : { oldPath })
+      ...(oldPath === undefined ? {} : { oldPath }),
+      ...(match.groups?.newMode === '160000' ? { isSubmodule: true } : {})
     })
   }
   if (offset === stdout.length) {

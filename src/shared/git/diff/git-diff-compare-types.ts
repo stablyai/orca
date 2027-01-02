@@ -7,6 +7,7 @@ export type GitBranchChangeEntry = {
   path: string
   status: GitBranchChangeStatus
   oldPath?: string
+  isSubmodule?: boolean
   added?: number
   removed?: number
 }
