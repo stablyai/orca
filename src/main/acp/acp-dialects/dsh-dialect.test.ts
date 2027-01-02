@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { DSH_ACP_DIALECT } from './dsh-dialect'
+import {
+  DSH_ACP_DIALECT,
+  dshListedModelSelection,
+  resolveDshUnlistedChatModel
+} from './dsh-dialect'
+import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { AcpAgentError } from '../transport/acp-errors'
 import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
@@ -141,5 +146,31 @@ describe('DSH_ACP_DIALECT', () => {
 
     const lost = new AcpAgentError(-32602, 'Invalid params: unknown session: s1')
     expect(DSH_ACP_DIALECT.sessionLost?.(lost, 's1')).toBe(true)
+  })
+
+  it('names the MCP server only when it is why the start was rejected', () => {
+    const failedMcp = new AcpAgentError(-32603, 'Internal error', {
+      details: 'mcp-client(feishu-docs): initial connection or tool synchronization failed'
+    })
+    expect(DSH_ACP_DIALECT.startupMcpServerFailure?.(failedMcp)).toBe('feishu-docs')
+    const noKey = new AcpAgentError(-32603, 'Internal error: no API key for provider route')
+    expect(DSH_ACP_DIALECT.startupMcpServerFailure?.(noKey)).toBeUndefined()
+    const unnamed = new AcpAgentError(-32603, 'Internal error', {
+      details: 'mcp-client(): initial connection or tool synchronization failed'
+    })
+    expect(DSH_ACP_DIALECT.startupMcpServerFailure?.(unnamed)).toBeUndefined()
+    const restartHost = new AcpAgentError(-32603, 'Internal error', {
+      details:
+        'mcp-client(feishu-docs): previous connection cleanup is incomplete; restart the Host'
+    })
+    expect(DSH_ACP_DIALECT.startupMcpServerFailure?.(restartHost)).toBeUndefined()
+  })
+
+  it('joins a running dsh turn through the shared session-steering extension', () => {
+    expect(DSH_ACP_DIALECT.sessionSteering).toBe(ACP_EXTENSION_SESSION_STEERING)
+    const steering = DSH_ACP_DIALECT.sessionSteering
+    expect(steering?.supported({ protocolVersion: 1, _meta: { steering: { supported: true } } })).toBe(true)
+    expect(steering?.supported({ protocolVersion: 1, _meta: { steering: { supported: false } } })).toBe(false)
+    expect(steering?.supported({ protocolVersion: 1 })).toBe(false)
   })
 })
