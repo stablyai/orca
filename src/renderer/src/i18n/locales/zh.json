@@ -36734,10 +36734,10 @@
         "notInstalled": "{{name}} 无法移动：{{agent}} 无法在 {{computer}} 上运行。请在那台电脑上安装或更新它，然后重试。"
       },
       "done": {
-        "leftOut": "未能一同移动：{{list}}",
-        "left": "在最后一刻发生了更改，因此仅保留在 {{computer}} 上：{{list}}",
-        "title": "{{name}} 已移至 {{computer}}",
-        "unchecked": "Orca 无法检查最后一刻有哪些更改",
+        "leftOut": "未能一同移动：{{list}}。",
+        "left": "在最后一刻发生了更改，因此仅保留在 {{computer}} 上：{{list}}。",
+        "title": "{{name}} 已移至 {{computer}}。",
+        "unchecked": "Orca 无法检查最后一刻有哪些更改。",
         "ok": "确定"
       },
       "stop": "取消",
