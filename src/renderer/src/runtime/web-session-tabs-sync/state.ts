@@ -292,6 +292,7 @@ export type WebSessionTabsSyncState = Pick<
       | 'editorDrafts'
       // Why: the live index carries sticky detachments; absent here, views resolve by identity.
       | 'editorBufferIdOf'
+      | 'editorBufferViews'
       | 'localOnlyScrollbackByTabId'
       | 'pendingStartupByTabId'
       | 'runtimePaneTitlesByTabId'

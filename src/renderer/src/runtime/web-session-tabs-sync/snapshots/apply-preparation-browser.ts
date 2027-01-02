@@ -24,7 +24,10 @@ import {
 } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import type { prepareWebSessionTabsSnapshotBase } from './apply-preparation-base'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
-import { holdsUnsavedEdit } from '../../../store/slices/editor/hydration/moved-project-edits'
+import {
+  hasLocalDraft,
+  hasLocalUnsavedEdits
+} from '../../../store/slices/editor/closing/edits-dropped-on-close'
 import {
   advanceWebSessionOpenFilesIndex,
   sameOpenFiles,
@@ -172,7 +175,7 @@ export function prepareWebSessionTabsSnapshotBrowser(
     targetGroupId,
     mirroredTerminalTabEntries.length + mirroredBrowserTabs.length,
     now,
-    (fileId) => state.editorDrafts?.[fileId] !== undefined,
+    (fileId) => hasLocalDraft(state, fileId),
     navigationIntentTab?.id ?? resolveWebSessionVisibleTabId(state, worktreeId)
   )
   const mirroredAgentTabs = buildMirroredAgentTabs(
@@ -205,9 +208,9 @@ export function prepareWebSessionTabsSnapshotBrowser(
       file.mirroredFromRuntimeSession === true &&
       !mirroredEditorFileIds.has(file.id)
   )
-  // The host's close must not drop text typed here: the tab stays as this client's own.
+  // The host's close must not drop edits made here: the tab stays as this client's own.
   const releasedEditorFiles = new Set(
-    unlistedEditorFiles.filter((file) => holdsUnsavedEdit(file, state.editorDrafts))
+    unlistedEditorFiles.filter((file) => hasLocalUnsavedEdits(state, file))
   )
   const removedEditorFileIds = new Set(
     unlistedEditorFiles.filter((file) => !releasedEditorFiles.has(file)).map((file) => file.id)
@@ -240,7 +243,7 @@ export function prepareWebSessionTabsSnapshotBrowser(
     return sameOpenFiles(state.openFiles, next) ? state.openFiles : next
   })()
   advanceWebSessionOpenFilesIndex(batchContext, nextOpenFiles, worktreeId)
-  // A host rename keeps its tab id for the new path; unsaved text of the old path moves to its own id.
+  // A host rename keeps its tab id for the new path; local edits to the old path move to their own id.
   const displacedEditorTabIds = new Map<string, string>()
   for (const tab of currentUnifiedTabs) {
     if (
@@ -248,7 +251,7 @@ export function prepareWebSessionTabsSnapshotBrowser(
       mirroredEditorHostTabIds.has(tab.id) &&
       !mirroredEditorFileIds.has(tab.entityId) &&
       worktreeOpenFiles.some(
-        (file) => file.id === tab.entityId && holdsUnsavedEdit(file, state.editorDrafts)
+        (file) => file.id === tab.entityId && hasLocalUnsavedEdits(state, file)
       )
     ) {
       displacedEditorTabIds.set(tab.id, createNonSecureContextUuid())

@@ -21,7 +21,7 @@ import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
 import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 import {
   bytesDocumentBoxes,
-  bytesEditingViews,
+  bytesEditingViews as editingViews,
   hasEditorBytesDraftInViews,
   type BytesDocumentBox
 } from '@/store/slices/editor/buffers/editor-bytes-document-boxes'
@@ -30,8 +30,6 @@ import { bytesToHex } from '#shared/hashing/orca-hook-content-hash'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 
 const listeners = createListenerSet()
-// Per tab id: the mounted view holding edits it has not yet serialized into the draft.
-const editingViews = bytesEditingViews
 let unsubscribeStore: (() => void) | null = null
 // Why: boxes change outside the store, so a store write that leaves the tabs alone may still need a sweep.
 let boxesChangedSinceSweep = false
@@ -233,10 +231,7 @@ export function editorBytesEdits(fileId: string): number | undefined {
 }
 
 export function hasEditorBytesDraft(fileId: string): boolean {
-  return hasEditorBytesDraftInViews([
-    fileId,
-    ...editorBufferSiblingViewIds(useAppStore.getState(), fileId)
-  ])
+  return hasEditorBytesDraftInViews(editorBufferSiblingViewIds(useAppStore.getState(), fileId))
 }
 
 /** Writes the tab's unsaved bytes, guarded by the hash of the bytes the edit started from. */

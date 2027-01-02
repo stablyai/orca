@@ -15,16 +15,27 @@ export function hasUnsavedEdits(file: OpenFile): boolean {
   return file.isDirty && !droppedViewIds.has(file.id)
 }
 
-/** Whether this window itself holds unsaved text or bytes for the file (not only a host dirty flag). */
-export function hasLocalUnsavedEdits(
-  state: Pick<AppState, 'editorDrafts' | 'editorBufferIdOf' | 'editorBufferViews'>,
-  file: OpenFile
+type LocalDraftState = Partial<
+  Pick<AppState, 'editorDrafts' | 'editorBufferIdOf' | 'editorBufferViews'>
+>
+
+export function hasLocalDraft(
+  { editorDrafts, editorBufferIdOf, editorBufferViews }: LocalDraftState,
+  fileId: string
 ): boolean {
   return (
-    hasUnsavedEdits(file) &&
-    (state.editorDrafts[file.id] !== undefined ||
-      hasEditorBytesDraftInViews([file.id, ...editorBufferSiblingViewIds(state, file.id)]))
+    editorDrafts?.[fileId] !== undefined ||
+    hasEditorBytesDraftInViews(
+      editorBufferIdOf && editorBufferViews
+        ? editorBufferSiblingViewIds({ editorBufferIdOf, editorBufferViews }, fileId)
+        : [fileId]
+    )
   )
+}
+
+/** Whether this window itself holds unsaved text or bytes for the file (not only a host dirty flag). */
+export function hasLocalUnsavedEdits(state: LocalDraftState, file: OpenFile): boolean {
+  return hasUnsavedEdits(file) && hasLocalDraft(state, file.id)
 }
 
 /** Files whose unsaved edits the user has not given up. */

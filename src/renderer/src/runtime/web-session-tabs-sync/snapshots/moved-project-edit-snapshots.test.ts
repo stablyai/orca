@@ -1,4 +1,9 @@
 import { beforeEach, expect, it } from 'vitest'
+import {
+  editorBytesDocument,
+  loadEditorBytes,
+  setEditorBytesDraft
+} from '@/components/editor/save/bytes/editor-bytes-documents'
 import { stampCleanTabDiskBaseline } from '@/components/editor/external-changes/editor-clean-tab-disk-baseline'
 import { createPureClientDesktopOverlaySync } from '@/runtime/workspace-layout/server/pure-client-desktop-overlay-sync'
 import { useAppStore } from '@/store/index'
@@ -186,4 +191,39 @@ it.each([
   })
   expect(useAppStore.getState().openFiles).toMatchObject([{ id: FILE_ID, isDirty: true }])
   expect(useAppStore.getState().editorDrafts[FILE_ID]).toBe('typed')
+})
+
+it.each([
+  ['omitted', undefined],
+  ['clean', 'form.pdf'],
+  ['renamed', 'other.pdf']
+] as const)('keeps local bytes when the mirrored file is %s', (_, nextName) => {
+  const fileId = buildOwnedEditorFileId('/worktree/form.pdf', WT, ENV)
+  const receive = (snapshotVersion: number, name?: string) => {
+    const tabs: RuntimeMobileSessionTabsResult['tabs'] = []
+    if (name) {
+      tabs.push({
+        type: 'file',
+        id: 'host-tab',
+        title: name,
+        filePath: `/worktree/${name}`,
+        relativePath: name,
+        language: 'pdf',
+        isDirty: false,
+        isActive: true
+      })
+    }
+    useAppStore.setState((state) =>
+      applyWebSessionTabsSnapshot(state, makeSnapshot(tabs, { snapshotVersion }), ENV)
+    )
+  }
+  receive(1, 'form.pdf')
+  loadEditorBytes(fileId, { fileType: 'pdf', bytes: new Uint8Array([1]) }, 'base', undefined)
+  setEditorBytesDraft(fileId, { fileType: 'pdf', bytes: new Uint8Array([2]) })
+  receive(2, nextName)
+
+  const state = useAppStore.getState()
+  expect(state.openFiles.find((file) => file.id === fileId)?.isDirty).toBe(true)
+  expect(editorBytesDocument(fileId)?.bytes).toEqual(new Uint8Array([2]))
+  expect(state.unifiedTabsByWorktree[WT]?.map((tab) => tab.entityId)).toContain(fileId)
 })
