@@ -38,7 +38,7 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import { botOfferCreation } from '../requests/bot-offer-creation'
 import { botArrivals } from '../move/bot-arrival'
 import { botDepartures } from '../move/bot-departure'
-import type { stepBotMove } from '../move/bot-move-server'
+import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import {
   assertBotOwnsHome,
   type BotHomeFilesystem,
@@ -49,6 +49,7 @@ import {
 } from '../workspaces/bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from '../connectors/bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from '../soul-memory/bot-memory-record'
+import { BotSoulRecord } from '../soul-memory/bot-soul-record'
 import { stampBotLinkOwners } from '../../../shared/bot-link-owners'
 import {
   BotAvatarUploadGate,
@@ -61,7 +62,7 @@ import { withoutBotHandover } from '../runs/bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
 import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
+import type { BotMoveIdentity, BotMoveLeft } from '#shared/bots/move/bot-move'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
@@ -93,9 +94,11 @@ export type BotControllerDependencies = {
   ) => Promise<{ settings: Partial<Bot>; keep: () => () => void; live: () => void }>
   /** Opens a moved bot's question cards here, once it is saved. Safe to repeat. */
   openMovedCards?: (botId: string) => Promise<void>
-  connectorCloud?: () => Parameters<typeof stepBotMove>[0] | null
+  connectorCloud?: () => Pick<ConnectorCloud, 'call' | 'signedInAccount' | 'withConnection'> | null
   /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
   endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
+  /** What changed in it since the copy the other computer has; null where that isn't known any more. */
+  changedInDepartingBot?: (move: BotMoveIdentity) => Promise<BotMoveLeft | null>
   /** The bot stays: its chats can be used here again. */
   unlockDepartedChats?: (move: BotMoveIdentity) => Promise<void>
   /** The bot stays after all: its chats take what they held. */
@@ -129,6 +132,8 @@ export class BotController {
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
   readonly memory: BotMemoryRecord
+  /** Each team bot's SOUL.md as its team's audit log last knew it. */
+  readonly soul: BotSoulRecord
   /** The drawn Slack icons of colored or dressed mascots, kept in Orca's app data. */
   readonly slackIcons: BotSlackIcons
 
@@ -146,6 +151,7 @@ export class BotController {
       ...(deps.accountUserId ? { account: deps.accountUserId } : {}),
       ...(deps.teamBotReports ? { reports: deps.teamBotReports } : {})
     })
+    this.soul = new BotSoulRecord(deps.filesystem, (...call) => this.shareRoles.auditOf(...call))
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
     this.avatarUploads = new BotAvatarUploadGate(
       {
