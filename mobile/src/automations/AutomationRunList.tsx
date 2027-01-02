@@ -333,18 +333,13 @@ function AutomationRunsFilterSheet(props: {
           title={t('automations.mobile.filter', 'Filter')}
           leading={{
             label: t('automations.mobile.reset', 'Reset'),
-            symbol: 'reset',
             onPress: () => {
               filters.selectAutomation('')
               filters.setOutcome('all')
             },
             disabled: !filters.scope && filters.outcome === 'all'
           }}
-          trailing={{
-            label: t('automations.mobile.done', 'Done'),
-            symbol: 'check',
-            onPress: props.onClose
-          }}
+          trailing={{ label: t('automations.mobile.done', 'Done'), onPress: props.onClose }}
         />
       </View>
       <SectionHeader title={t('automations.mobile.outcome', 'Outcome')} first />

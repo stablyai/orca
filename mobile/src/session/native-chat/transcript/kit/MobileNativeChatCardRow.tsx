@@ -61,7 +61,7 @@ export function MobileNativeChatCardRow({
       </Text>
       {ticks ? (
         <View style={[styles.box, checked && styles.boxOn]}>
-          {checked ? <Check size={13} color={colors.onAccent} strokeWidth={3} /> : null}
+          {checked ? <Check size={13} color={colors.composerSurface} strokeWidth={3} /> : null}
         </View>
       ) : action ? (
         <Text style={[styles.action, chatRowType(fontScale)]}>{action}</Text>
@@ -105,5 +105,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  boxOn: { borderColor: colors.accentBlue, backgroundColor: colors.accentBlue }
+  boxOn: { borderColor: colors.textPrimary, backgroundColor: colors.textPrimary }
 }))

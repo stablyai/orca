@@ -313,7 +313,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   previewBox: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     padding: spacing.md
   },
   previewScroll: {
