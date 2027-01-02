@@ -232,7 +232,8 @@ export function takeHostThread(
     return backSinceDelete(saved, host, behind)
   }
   const row = isOpen ? saved : withHostLook(saved, host, behind)
-  const lastChosenAt = chosenAt(row)
+  // The host's look may move `row.at`, which must not move when a standing rest began.
+  const lastChosenAt = chosenAt(row.completionAt === undefined ? row : saved)
   const { snooze } = host
   const choice = hostChoice(host, row)
   const at = (choice?.at ?? 0) + behind

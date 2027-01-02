@@ -97,6 +97,17 @@ describe('a saved thread and its host', () => {
     const day = week / 7
     const early = { ...rested, completionAt: at + day, restedAt: at + day }
     expect(take(early, { last, choice: { ...undone.choice, at: at - 2 * day } })).toBeUndefined()
+    // Reopened there while a turn from before this rest still ran: its later end must not outdate that.
+    const from = at + day
+    const resting = {
+      ...rested,
+      reopenedAt: from,
+      completionAt: from + week,
+      restedAt: from + week
+    }
+    const ended = { title: 'More', at: at + 2 * day, turn: at + day / 2 }
+    const reopened = { state: 'open' as const, at: at + 1.5 * day, turn: ended.turn }
+    expect(take(resting, { last: ended, choice: reopened })).toMatchObject({ done: false })
     // Snoozed elsewhere: this window has no choice of its own to date by the week's end.
     const snooze = { until: NOW + MINUTE - BEHIND, setAt: at + MINUTE }
     const asleep = take(rested, { last, snooze })
