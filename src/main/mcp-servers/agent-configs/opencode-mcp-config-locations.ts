@@ -1,7 +1,8 @@
 // OpenCode 1.x and 2.x launch-order MCP config file resolution.
-import { realpath, stat } from 'node:fs/promises'
+import { lstat, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { publishedPath } from './agent-config-published-path'
 import type {
   AgentMcpConfigContext,
@@ -102,16 +103,32 @@ function openCodeInlineLocation(context: AgentMcpConfigContext): AgentMcpConfigL
     : []
 }
 
-async function discoveryFileKey(path: string, platform: NodeJS.Platform): Promise<string> {
-  const info = await stat(path, { bigint: true }).catch(() => null)
+async function discoveryFileKey(
+  file: AgentMcpConfigLocation,
+  platform: NodeJS.Platform,
+  parents: Map<string, Promise<string>>
+): Promise<string> {
+  const { path } = file
+  const entry = await lstat(path, { bigint: true }).catch((error) =>
+    isDefinitiveAbsence(error) ? null : undefined
+  )
+  // Reuse the reader's link check only for definite absence or a non-link.
+  const direct = entry !== undefined && !entry?.isSymbolicLink()
+  if (direct) {
+    file.directRead = true
+  }
+  const info = direct ? entry : await stat(path, { bigint: true }).catch(() => null)
   // Some network mounts report inode zero for unrelated files.
   if (info?.ino) {
     return `${info.dev}:${info.ino}`
   }
   try {
     // A symlink still aliases its target while a publish holds the file aside.
-    const target = await publishedPath(path)
-    return configPathKey(join(await realpath(dirname(target)), basename(target)), platform)
+    const target = direct ? path : await publishedPath(path)
+    const dir = dirname(target)
+    const parent = parents.get(dir) ?? realpath(dir)
+    parents.set(dir, parent)
+    return configPathKey(join(await parent, basename(target)), platform)
   } catch {
     return configPathKey(path, platform)
   }
@@ -138,8 +155,9 @@ export async function openCodeDiscoveryConfigLocations(
   }
   // A project file must never also appear as an editable user override.
   const pathKey = (file: AgentMcpConfigLocation) => configPathKey(file.path, context.platform)
+  const parents = new Map<string, Promise<string>>()
   const identify = async (file: AgentMcpConfigLocation) =>
-    [pathKey(file), await discoveryFileKey(file.path, context.platform)] as const
+    [pathKey(file), await discoveryFileKey(file, context.platform, parents)] as const
   const keys = new Map(await Promise.all([...locations, ...project].map(identify)))
   const key = (file: AgentMcpConfigLocation) => keys.get(pathKey(file))!
   const overrides = new Map<string, AgentMcpConfigLocation>()
