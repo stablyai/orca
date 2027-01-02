@@ -23,6 +23,12 @@ export const unconfirmedMessage = (agent: string, agentLabel?: string): string =
     { agent: displayNameFor(agent, agentLabel) }
   )
 
+export const probeUnansweredMessage = (): string =>
+  translate(
+    'chat.agentSession.hostUnanswered',
+    'The host didn’t answer. Reconnect, then try again.'
+  )
+
 export const failedMessage = (agent: string, agentLabel?: string): string =>
   translate('chat.agentSession.launchFailed', 'Could not open {{agent}} chat.', {
     agent: displayNameFor(agent, agentLabel)

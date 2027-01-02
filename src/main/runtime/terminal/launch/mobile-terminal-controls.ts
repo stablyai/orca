@@ -9,7 +9,7 @@ export type MobileTerminalControls = ReturnType<typeof createMobileTerminalContr
 /** The controllers behind `MobileTerminalsPart`: a client's request, the run that picks who creates it, and main's own creation. */
 export function createMobileTerminalControls(deps: MobileTerminalsDeps) {
   const { mainSurfaces, window, host, records, catalog, ptyHost, sessions } = deps
-  const { tabs, tabEdits, chats, launches, resume, registry } = deps
+  const { tabs, tabEdits, chats, launches, resume, registry, queries } = deps
 
   const ownedMobileTerminals = new OwnedMobileTerminals(
     {
@@ -76,7 +76,8 @@ export function createMobileTerminalControls(deps: MobileTerminalsDeps) {
       hydrateTabList: (worktreeId) =>
         tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId),
       getSnapshot: (worktreeId) => tabs.mobileSessionTabsByWorktree.get(worktreeId),
-      getAvailableWindowId: () => window.graphAuthority.liveWindowId()
+      getAvailableWindowId: () => window.graphAuthority.liveWindowId(),
+      renameTerminal: (handle, title) => queries().renameTerminal(handle, title)
     },
     {
       commands: launches.mobileTerminalCommands,

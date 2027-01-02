@@ -31,6 +31,10 @@ export type ClaudeConversationForkWork = {
   destinationDirectory: string
   temporaryPath: string
   title?: string
+  /** The same chat rolled back, so it keeps its schedules; every other copy is a new chat. */
+  rewind?: true
+  /** A copy placed on another machine works in that machine's folder. */
+  rewriteCwd?: string
 }
 
 async function fork(input: ClaudeConversationForkWork) {
@@ -63,8 +67,7 @@ async function fork(input: ClaudeConversationForkWork) {
     sessionStore: {
       load: async () => entries,
       append: async (key, copied) => {
-        // A rewind has no checkpoint: it stays the same chat, so it keeps its schedules.
-        const schedules = input.checkpoint ? leaveSchedulesWithSource(entries, copied) : null
+        const schedules = input.rewind ? null : leaveSchedulesWithSource(entries, copied)
         const kept = schedules?.entries ?? copied
         sourceKeepsSchedules = schedules?.sourceKeepsSchedules ?? false
         // Forked compaction boundaries get new uuids too; covered, catch-up does not redraw them.
@@ -85,10 +88,17 @@ async function fork(input: ClaudeConversationForkWork) {
           return
         }
         await mkdir(input.destinationDirectory, { recursive: true })
+        const destination = join(input.destinationDirectory, `${key.sessionId}.jsonl`)
+        if (!(await parentTakesPublication(destination))) {
+          throw new Error('The copy was canceled before it was published.')
+        }
+        const cwd = input.rewriteCwd
         await publishClaudeConversationTranscript(
           input.temporaryPath,
-          join(input.destinationDirectory, `${key.sessionId}.jsonl`),
-          kept
+          destination,
+          cwd
+            ? kept.map((entry) => (typeof entry.cwd === 'string' ? { ...entry, cwd } : entry))
+            : kept
         )
       }
     }
@@ -102,6 +112,14 @@ async function fork(input: ClaudeConversationForkWork) {
         ...(sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {})
       }
     : null
+}
+
+// The parent removes a copy it gave up on, so it learns the path before the copy exists, or refuses it.
+async function parentTakesPublication(destination: string): Promise<boolean> {
+  const reply = once(parentPort!, 'message')
+  parentPort?.postMessage({ publishing: destination })
+  const [answer] = await reply
+  return answer === 'publish'
 }
 
 async function recover(filePath: string) {

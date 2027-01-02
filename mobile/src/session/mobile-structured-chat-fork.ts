@@ -31,6 +31,7 @@ import {
   withoutUnansweredLaunch
 } from './tabs/pending-session-selection'
 import { releaseTerminalCreateLock } from '../terminal/session/creation/terminal-create-lock'
+import { nameMobileForkedChat } from './chat-fork/chat-fork-name'
 import { showPendingTerminal } from '../terminal/session/creation/pending-terminal-tab'
 
 export type MobileStructuredChatForkScope = Pick<
@@ -117,7 +118,10 @@ function mobileChatForkTabPlacement(
 export async function forkMobileStructuredChat(
   scope: MobileStructuredChatForkScope,
   agent: TuiAgent,
-  forkFrom: StructuredAgentSessionForkSource
+  forkFrom: StructuredAgentSessionForkSource,
+  /** Another agent's fork: a fresh chat whose first message recaps this one. */
+  recap?: string,
+  name?: string
 ): Promise<void> {
   const agentName = TUI_AGENT_DISPLAY_NAMES[agent]
   const { client } = scope.connection
@@ -133,26 +137,35 @@ export async function forkMobileStructuredChat(
   scope.selection.pendingSelectionRef.current = launchedSelection(lock, {}, null)
   const endPendingTab = showPendingTerminal(scope, lock, agent)
   try {
-    const result = await forkMobileStructuredAgentSession(
-      client,
-      scope.route.worktreeId,
-      agent,
-      forkFrom,
-      tabPlacement
-    )
+    const result = recap
+      ? await createMobileStructuredAgentSession(
+          client,
+          scope.route.worktreeId,
+          agent,
+          undefined,
+          tabPlacement,
+          recap
+        )
+      : await forkMobileStructuredAgentSession(
+          client,
+          scope.route.worktreeId,
+          agent,
+          forkFrom,
+          tabPlacement
+        )
+    nameMobileForkedChat(client, result, name)
     if (result.kind === 'created') {
       scope.selection.pendingSelectionRef.current = withLaunchReply(
         scope.selection.pendingSelectionRef.current,
         lock,
-        {
-          sessionId: result.sessionId
-        }
+        { sessionId: result.sessionId }
       )
       void scope.tabReconciliation.fetchSessionTabs()
     } else if (result.kind === 'unknown') {
       reportLaunchError(scope, mobileChatForkCopy.unconfirmed(agentName))
     } else {
-      reportLaunchError(scope, mobileChatForkCopy.failed(agentName, result.message))
+      const detail = result.kind === 'failed' ? result.message : mobileChatForkCopy.unsupported()
+      reportLaunchError(scope, mobileChatForkCopy.failed(agentName, detail))
     }
   } catch {
     reportLaunchError(scope, mobileChatForkCopy.unconfirmed(agentName))
@@ -298,5 +311,10 @@ const mobileChatForkCopy = {
     translate('chat.fork.failed', "{{agent}} couldn't fork this chat. {{detail}}", {
       agent,
       detail
-    })
+    }),
+  unsupported: () =>
+    translate(
+      'chat.fork.unsupported',
+      'This host runs an older Orca. Update Orca on the host, then try again.'
+    )
 }

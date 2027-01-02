@@ -116,7 +116,8 @@ export function createLaunchParts(
     restoredPanes,
     launches,
     resume,
-    registry: later.registry
+    registry: later.registry,
+    queries: later.queries
   })
   const restarts = new PaneRestartsPart({
     host,

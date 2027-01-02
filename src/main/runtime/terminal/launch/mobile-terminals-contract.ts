@@ -12,6 +12,7 @@ import type { SavedSessions } from '../../workspaces/session-hosts/saved-session
 import type { PtyHost } from '../lifecycle/pty-host-contract'
 import type { PtyRegistry } from '../lifecycle/pty-registry-contract'
 import type { TerminalRecords } from '../records/terminal-records-contract'
+import type { TerminalQueries } from '../query/terminal-queries-contract'
 import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { WorkspaceAgentSessionResume } from '../../session-lifecycle/projection/resume-agent-session-in-workspace'
 import type { MobileTerminalCreates } from './mobile-terminal-creates'
@@ -45,4 +46,5 @@ export type MobileTerminalsDeps = {
   resume: AgentResume
 
   registry: Late<PtyRegistry, 'registerPty'>
+  queries: Late<TerminalQueries, 'renameTerminal'>
 }
