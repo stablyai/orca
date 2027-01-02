@@ -74,6 +74,9 @@ const {
   writeMacBuildCompatibility
 } = require('./scripts/desktop-distribution/macos/mac-build-compatibility.cjs')
 const {
+  segmentMacUpdateZip
+} = require('./scripts/desktop-distribution/macos/segment-mac-update-zip.cjs')
+const {
   createUpdateManifestReleaseInfo
 } = require('./scripts/release/publication/update-manifest-release-info.cjs')
 const {
@@ -528,12 +531,17 @@ module.exports = {
     'out/mobile-web/**',
     'resources/**'
   ],
-  artifactBuildCompleted: async ({ file, arch, target }) => {
+  artifactBuildCompleted: async ({ file, arch, target, updateInfo }) => {
     if (file.endsWith('.AppImage')) {
       verifyStaticAppImagePackage(file, arch)
     }
     if (file.endsWith('.exe') && (!target || target.name === 'nsis')) {
       await verifyWindowsInstallerArchive(file)
+    }
+    // The blockmap can upload right after this hook, before the zip's own event, so replace both here.
+    if (isMacRelease && file.endsWith('-mac.zip.blockmap')) {
+      // electron-builder reuses this object for the zip's update manifest entry.
+      Object.assign(updateInfo, await segmentMacUpdateZip(file.slice(0, -'.blockmap'.length)))
     }
   },
   // electron-builder calls this with the context alone. The second parameter is the bundle root,
