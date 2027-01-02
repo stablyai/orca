@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { shallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
-import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectShownBotSidebarView, SHOWN_BOT_VIEW_FIELDS } from '../shown-bot-sidebar-view'
+import { useAppStoreFields, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
@@ -111,9 +112,9 @@ export function useBotSidebarEntryWorkspaces(
     selectActiveLine,
     undefined
   )
-  const hideSleeping = useAppStoreKey(
-    'botSidebarView',
-    (botSidebarView) => !ignoreSleepingWorkers && botSidebarView.hideSleepingWorkers
+  const hideSleeping = useAppStoreFields(
+    SHOWN_BOT_VIEW_FIELDS,
+    (s) => !ignoreSleepingWorkers && selectShownBotSidebarView(s).hideSleepingWorkers
   )
   const ownershipIndex = useWindowOwnershipIndex()
   const checkSleep = hideSleeping && ordered.length > 0

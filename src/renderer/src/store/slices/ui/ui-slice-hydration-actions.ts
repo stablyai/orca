@@ -1,3 +1,4 @@
+import { turnsOnSleepingBotFilter } from '#shared/bots/sidebar/bot-sidebar-view'
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { UISlice } from './ui-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
@@ -246,6 +247,16 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           if (s.persistedUIWriteInFlightCounts[field]) {
             Object.assign(hydrated, { [field]: local[field] })
           }
+        }
+        // After the local overlay, so a pending local show keeps its reveal.
+        if (
+          s.sleepingBotsRevealed &&
+          (!hydrated.showSleepingWorkspaces ||
+            // Both views: a stale sync repeats the last one, and this window's own write is not news.
+            (turnsOnSleepingBotFilter(s.syncedBotSidebarView, hydrated.botSidebarView) &&
+              turnsOnSleepingBotFilter(s.botSidebarView, hydrated.botSidebarView)))
+        ) {
+          Object.assign(hydrated, { sleepingBotsRevealed: false })
         }
         if (s.appRailPreview) {
           // Keep the preview visible while a synced sidebar preference updates its return point.

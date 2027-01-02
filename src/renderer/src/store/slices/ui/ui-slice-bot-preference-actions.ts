@@ -22,9 +22,14 @@ export function createUiBotPreferenceActions(set: AppStoreSet, get: AppStoreGet)
       window.api.ui.set({ hideBotCreatedWorkspaces: v }).catch(console.error)
     },
     botSidebarView: DEFAULT_BOT_SIDEBAR_VIEW,
+    sleepingBotsRevealed: false,
+    syncedBotSidebarView: DEFAULT_BOT_SIDEBAR_VIEW,
+    setSleepingBotsRevealed: (revealed) => set({ sleepingBotsRevealed: revealed }),
     setBotSidebarView: (patch) => {
       const botSidebarView = { ...get().botSidebarView, ...patch }
-      set({ botSidebarView })
+      const hidesSleeping =
+        patch.hidePausedBots || patch.hideSleepingBots || patch.hideSleepingWorkers
+      set(hidesSleeping ? { botSidebarView, sleepingBotsRevealed: false } : { botSidebarView })
       window.api.ui.set({ botSidebarView }).catch(console.error)
     },
     botsVisibleHostIds: null,

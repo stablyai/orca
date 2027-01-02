@@ -76,6 +76,22 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
   }
 }
 
+/** The view with its paused and sleeping filters off; the saved options stay as they are. */
+export function withSleepingBotsRevealed(view: BotSidebarView): BotSidebarView {
+  return view.hidePausedBots || view.hideSleepingBots || view.hideSleepingWorkers
+    ? { ...view, hidePausedBots: false, hideSleepingBots: false, hideSleepingWorkers: false }
+    : view
+}
+
+/** Whether `next` turns on a paused or sleeping filter that `view` had off. */
+export function turnsOnSleepingBotFilter(view: BotSidebarView, next: BotSidebarView): boolean {
+  return (
+    (next.hidePausedBots && !view.hidePausedBots) ||
+    (next.hideSleepingBots && !view.hideSleepingBots) ||
+    (next.hideSleepingWorkers && !view.hideSleepingWorkers)
+  )
+}
+
 /** How many filters are on, for the button's badge. */
 export function countActiveBotSidebarFilters(view: BotSidebarView): number {
   return (

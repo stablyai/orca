@@ -69,6 +69,11 @@ export type UISlicePreferences = {
   hideBotCreatedWorkspaces: boolean
   setHideBotCreatedWorkspaces: (v: boolean) => void
   botSidebarView: BotSidebarView
+  /** Toggle Sleeping Workspaces also shows the paused and sleeping bots that Bot options hide. Not saved. */
+  sleepingBotsRevealed: boolean
+  /** The bot view the last sync carried, which can trail `botSidebarView` while a write is saving. */
+  syncedBotSidebarView: BotSidebarView
+  setSleepingBotsRevealed: (revealed: boolean) => void
   setBotSidebarView: (patch: Partial<BotSidebarView>) => void
   /** The Bots section's host filter, this client's own; null lists every host's bots. */
   botsVisibleHostIds: VisibleWorkspaceHostIds
