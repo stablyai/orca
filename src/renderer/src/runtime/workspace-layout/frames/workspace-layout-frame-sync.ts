@@ -8,6 +8,7 @@ import {
 import { useAppStore } from '@/store/index'
 import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import type { AppState } from '@/store/types'
+import { FLOATING_TERMINAL_WORKTREE_ID as FLOATING } from '#shared/workspace/identity/floating-workspace-id'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { createFrameClosedTerminalTabs } from '@/store/workspace-layout/frames/frame-closed-terminal-tabs'
 import { MutableWorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
@@ -144,12 +145,18 @@ export function openWorkspaceLayoutFrameSync(
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
     drawnElsewhere.forgetUndrawn(drawn)
     localRetirements?.pruneUndrawn(pending.keys(), drawn)
+    const redrawsFloating =
+      removed.has(FLOATING) || ((pending.has(FLOATING) || unshown.has(FLOATING)) && drawn(FLOATING))
     const flushed = classifyFlushWorkspaces(cache, shown, unshown, pending, drawn)
     const { changed, fullBuilt, workspaceBuilt, rebound } = flushed
     removed.takeInto(cache, (source.owns ?? source.draws)(state), workspaceBuilt)
-    // Removed workspaces are only in `workspaceBuilt`.
-    const redrawn = [...changed, ...workspaceBuilt]
-    const holds = layoutFrameSourceHolds(source, state, rowFieldsTaken, drawnElsewhere, redrawn)
+    const holds = layoutFrameSourceHolds(
+      source,
+      state,
+      rowFieldsTaken,
+      drawnElsewhere,
+      redrawsFloating
+    )
     // One update: a move's or rename's content rekeys with the frame that shows it.
     const rekeyed = { ...renamed, ...shownContentRekeyPatch(state, cache) }
     const { heldDrags, base, restoredDrag } = restoreHeldDragEndsForFlush(

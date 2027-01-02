@@ -4,6 +4,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import {
+  makeLayout,
+  setupFrames
+} from '@/runtime/workspace-layout/frames/local-pty-retirement.test-fixture'
 import { LOCAL_LAYOUT_FRAMES } from '@/runtime/workspace-layout/frames/layout-frame-stream'
 import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { layoutFrameSourceHolds } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
@@ -24,6 +28,13 @@ import {
   type LayoutFrameStoreState
 } from './workspace-layout-frame-store-patch'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
+
+const pairedChatAsks = vi.hoisted(() => vi.fn())
+vi.mock(import('@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'), async (load) => {
+  const real = await load()
+  pairedChatAsks.mockImplementation(real.pairedFloatingChatIds)
+  return { ...real, pairedFloatingChatIds: pairedChatAsks }
+})
 
 const ENV_ID = 'env-scale-1'
 const HELD_WORKTREE = 'wt-0'
@@ -307,7 +318,13 @@ it.each([100, 1000])('reads %i floating tabs once per list, and none for a proje
   useAppStore.setState({ unifiedTabsByWorktree: { [FLOATING]: tabs } })
   const ids = tabs.map((tab) => tab.id)
   const redraw = (key: string) =>
-    layoutFrameSourceHolds(LOCAL_LAYOUT_FRAMES, useAppStore.getState(), new Map(), undefined, [key])
+    layoutFrameSourceHolds(
+      LOCAL_LAYOUT_FRAMES,
+      useAppStore.getState(),
+      new Map(),
+      undefined,
+      key === FLOATING
+    )
   reads = 0
   redraw('project')
   expect(serverTabCount('project', ids)).toBe(count)
@@ -315,6 +332,29 @@ it.each([100, 1000])('reads %i floating tabs once per list, and none for a proje
   expect(serverTabCount(FLOATING, ids)).toBe(count)
   redraw(FLOATING)
   expect(reads).toBe(count)
+})
+
+// PR #103587: every redrawn project was asked about, twice when rebuilt.
+it.each([100, 1000])('looks for paired chats in none of %i rebuilt projects', async (count) => {
+  const { emit, store } = setupFrames(FLOATING)
+  const keys = Array.from({ length: count }, (_, i) => `repo::/work/${i}`)
+  const perProject = Object.fromEntries(keys.map((key) => [key, []]))
+  store.setState({ groupsByWorktree: perProject, unifiedTabsByWorktree: perProject })
+  const workspaces = keys.map((key) => ({ key, layout: makeLayout(key, []) }))
+  await emit({ type: 'snapshot', epoch: 'e', seq: 1, workspaces })
+  pairedChatAsks.mockClear()
+  await emit({
+    type: 'records',
+    epoch: 'e',
+    seq: 2,
+    workspaces: keys.map((key) => ({
+      change: 'records',
+      key,
+      tabs: { set: [{ ...makeLayout(key, []).tabs[0]!, color: 'red' }] }
+    }))
+  })
+  expect(store.getState().unifiedTabsByWorktree[keys[0]!]?.[0]?.color).toBe('red')
+  expect(pairedChatAsks).toHaveBeenCalledTimes(0)
 })
 
 const pairedChat = (id: string, groupId = 'g'): Tab => ({
@@ -371,7 +411,7 @@ it.each([750, 7500])('keeps a paired chat without reading %i open files', (count
     useAppStore.getState(),
     new Map(),
     undefined,
-    [FLOATING]
+    true
   )
   const built = withHeldTabsAsDrawn(state, frameSlices, [FLOATING], held)
   const selections = heldTabSelectionsByWorktree(state, frameSlices, built, [FLOATING], held)
