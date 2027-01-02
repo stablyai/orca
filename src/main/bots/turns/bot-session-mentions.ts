@@ -3,6 +3,7 @@ import type { Bot } from '#shared/bot-types'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import {
+  BOT_NEW_CHAT_MENTION_ID,
   botMentionContext,
   botMentionTokens,
   mentionedBots,
@@ -18,6 +19,9 @@ import type { KnownPairedBotRoster } from '../hosts/paired-bot-rosters'
 /** A picked chat as the host's own list has it: `--chat` only for one of the bot's chats that takes
  *  mail; any doubt (an unread list included) says it can't, and never falls back to the Home Chat. */
 function checkedChat(rows: readonly BotChatRow[] | null, chatId: string): BotMentionChat {
+  if (chatId === BOT_NEW_CHAT_MENTION_ID) {
+    return { id: BOT_NEW_CHAT_MENTION_ID, isNew: true }
+  }
   if (!rows) {
     return { refused: 'unverifiable' }
   }
@@ -94,7 +98,11 @@ export function createBotSessionMentions(deps: {
         named.map(async ({ bot, chatId }) => {
           const [soul, chat] = await Promise.all([
             localBotHomeFilesystem.readText(join(botHomeFolder(bot), 'SOUL.md')),
-            chatId === null ? undefined : readChats(bot).then((rows) => checkedChat(rows, chatId))
+            chatId === null
+              ? undefined
+              : chatId === BOT_NEW_CHAT_MENTION_ID
+                ? { id: BOT_NEW_CHAT_MENTION_ID, isNew: true as const }
+                : readChats(bot).then((rows) => checkedChat(rows, chatId))
           ])
           return {
             id: bot.id,

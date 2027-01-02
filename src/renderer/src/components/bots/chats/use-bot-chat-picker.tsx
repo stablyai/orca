@@ -8,7 +8,12 @@ import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
 import type { Bot } from '#shared/bot-types'
 import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
-import { botMentionOffersChat, botMentionToken } from '#shared/bots/turns/bot-mention-context'
+import { MessageSquarePlus } from 'lucide-react'
+import {
+  BOT_NEW_CHAT_MENTION_ID,
+  botMentionOffersChat,
+  botMentionToken
+} from '#shared/bots/turns/bot-mention-context'
 import { BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -236,7 +241,21 @@ function mailableChats(
     .filter((row) => !listedIds.has(row.id))
     .sort((a, b) => Number(b.home) - Number(a.home) || b.lastActivityAt - a.lastActivityAt)
   const untitled = t('bots.chats.untitled', 'New chat')
+  const newChat: NativeChatMentionChat = {
+    id: BOT_NEW_CHAT_MENTION_ID,
+    title: untitled,
+    search: untitled,
+    icon: (
+      <span className="flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground">
+        <MessageSquarePlus className="size-3.5" aria-hidden="true" />
+      </span>
+    ),
+    line: t('bots.chat.mentionNewChatHint', 'Start a fresh chat when sent'),
+    time: null,
+    plain: false
+  }
   return [
+    newChat,
     ...listed.map((chat): NativeChatMentionChat => {
       const title = chat.title || untitled
       return {
@@ -280,6 +299,9 @@ function chatPick(
   t: Translate,
   retry: () => void
 ): NativeChatBotChatPick {
+  if (chatId === BOT_NEW_CHAT_MENTION_ID) {
+    return { state: 'ok' }
+  }
   if (read === null || read.status === 'loading') {
     return { state: 'checking' }
   }

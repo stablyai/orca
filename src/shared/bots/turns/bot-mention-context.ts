@@ -22,6 +22,9 @@ import { isBotGroupMemberSession } from '../groups/bot-group'
 /** A chat pick's link scheme; an older Orca matches only `bot:`, so it never reads one as the bot alone. */
 export const BOT_CHAT_MENTION_PREFIX = 'bot-chat:'
 
+/** The chat id written in a mention token when the user picks "New chat" (`--chat new`). */
+export const BOT_NEW_CHAT_MENTION_ID = 'new'
+
 // The name is escaped as markdown link text is, so no name can close the token early or carry an
 // id of its own: the id after it is always the one picked.
 const MENTION =
@@ -101,7 +104,7 @@ export function botMentionChatsMatching<Chat extends { search: string }>(
 
 /** A picked chat shown by its id, until something reads its title. */
 export function botChatIdLabel(chatId: string): string {
-  return `chat ${chatId.slice(0, 6)}`
+  return chatId === BOT_NEW_CHAT_MENTION_ID ? 'New chat' : `chat ${chatId.slice(0, 6)}`
 }
 
 /** How a token reads as plain text: `@<name>`, and ` › chat <id>` for one of its chats. */
@@ -235,9 +238,11 @@ function inert(text: string): string {
  *  chat the message is written in. */
 type BotMentionChatRefusal = BotChatUnreachable | 'not-its-chat' | 'self'
 
-/** A picked chat as the host checked it: its id and title when it takes mail, else why not. */
+/** A picked chat as the host checked it: its id and title when it takes mail, a fresh chat when the
+ *  user picked "New chat", else why not. */
 export type BotMentionChat =
   | { id: string; title: string | null }
+  | { id: typeof BOT_NEW_CHAT_MENTION_ID; isNew: true }
   | { refused: BotMentionChatRefusal }
 
 const REFUSED: Record<BotMentionChatRefusal, string> = {
@@ -293,6 +298,9 @@ export function botMentionContext(
       return `${who} To ask it, run \`orca orchestration send ${botSendTarget(address, server)} --type question|handoff --subject … --body …\`; don't message it unless asked.`
     }
     // The id goes in the command as is, so anything but a plain id is refused rather than written.
+    if ('isNew' in chat) {
+      return `${who} The user picked a new chat. To ask it in a new chat, run \`orca orchestration send --to ${address} --chat ${BOT_NEW_CHAT_MENTION_ID} --type question|handoff --subject … --body …\`; if that send is refused, tell the user and don't send it to any other chat; don't message it unless asked.`
+    }
     const refused =
       'refused' in chat ? chat.refused : /^[\w-]+$/.test(chat.id) ? null : 'not-its-chat'
     if (refused !== null || 'refused' in chat) {
