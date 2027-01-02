@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ElicitationRequest } from '@anthropic-ai/claude-agent-sdk'
+import { promptAnswerProblemOf } from '#shared/agent-session/failures/agent-session-prompt-answer-problem'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
-import { acpFormElicitationPresentation } from '../../../acp/requests/acp-form-elicitation'
+import {
+  acpFormElicitationPresentation,
+  acpFormShowsEveryField
+} from '../../../acp/requests/acp-form-elicitation'
+import { grokRequest } from '../../../acp/acp-dialects/grok-requests'
 import { claudeElicitationForm } from './claude-mcp-elicitation'
 import { ClaudePromptRegistry } from './claude-prompt-registry'
 import { claudeLaunchPermissions } from './claude-structured-inbound-control'
@@ -50,16 +55,70 @@ describe('claudeElicitationForm', () => {
       form.reply({ kind: 'answers', answers: [{ questionId: 'q1', optionIds: [], other }] })
 
     for (const value of ['14', '481', '0x10', '15.5', '15.0000000000000001']) {
-      expect(() => answer(value)).toThrow(expect.objectContaining({ code: -32602 }))
+      let thrown: unknown
+      try {
+        answer(value)
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown).toMatchObject({ code: -32602 })
+      expect(promptAnswerProblemOf(thrown)).toEqual({ kind: 'invalidValue', field: 'duration' })
     }
     expect(answer('480')).toEqual({ action: 'accept', content: { duration: 480 } })
   })
 
+  it('keeps invalid dates out of MCP replies and leaves blank optional ones out', () => {
+    const form = claudeElicitationForm({
+      serverName: 'calendar',
+      message: 'Schedule an event',
+      requestedSchema: {
+        type: 'object',
+        properties: {
+          date: { type: 'string', format: 'date', title: 'Start date' },
+          reminder: { type: 'string', format: 'date-time' }
+        }
+      }
+    })!
+    const answer = (date: string, reminder: string) =>
+      form.reply({
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: [], other: date },
+          { questionId: 'q2', optionIds: [], other: reminder }
+        ]
+      })
+
+    for (const [date, reminder, expectedProblem] of [
+      ['2027-02-29', '', { kind: 'invalidDate', field: 'Start date' }],
+      ['2028-02-29', '2028-02-29T09:30:00', { kind: 'invalidDateTime', field: 'reminder' }]
+    ] as const) {
+      let thrown: unknown
+      try {
+        answer(date, reminder)
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown).toMatchObject({ code: -32602 })
+      expect(promptAnswerProblemOf(thrown)).toEqual(expectedProblem)
+    }
+    expect(answer('2028-02-29', '2028-02-29T09:30:00+08:00')).toEqual({
+      action: 'accept',
+      content: { date: '2028-02-29', reminder: '2028-02-29T09:30:00+08:00' }
+    })
+    expect(answer('', '   ')).toEqual({ action: 'accept', content: {} })
+  })
+
   it('asks for a yes or no when an ACP form has no fields', () => {
-    const form = (requestedSchema: object) =>
-      acpFormElicitationPresentation({ mode: 'form', message: 'Delete it?', requestedSchema })
+    const request = (requestedSchema: object) => ({
+      mode: 'form',
+      message: 'Delete it?',
+      requestedSchema
+    })
     for (const schema of [{}, { type: 'object', properties: {}, required: [] }]) {
-      const { body, reply } = form(schema)
+      const params = request(schema)
+      const presentation = acpFormElicitationPresentation(params)
+      const { body, reply } = presentation
+      expect(acpFormShowsEveryField(params, presentation)).toBe(true)
       expect(body).toMatchObject({ kind: 'approval', description: 'Delete it?', personOnly: true })
       expect(reply({ kind: 'option', optionId: 'accept' })).toEqual({
         action: 'accept',
@@ -67,8 +126,22 @@ describe('claudeElicitationForm', () => {
       })
       expect(reply({ kind: 'option', optionId: 'decline' })).toEqual({ action: 'decline' })
       expect(reply(null)).toEqual({ action: 'cancel' })
+
+      const grok = grokRequest('_x.ai/mcp/elicit', { serverName: 'deploy', ...params })!
+      expect(grok.body).toMatchObject({
+        kind: 'approval',
+        description: 'deploy: Delete it?',
+        personOnly: true
+      })
+      expect(grok.reply({ kind: 'option', optionId: 'accept' })).toEqual({
+        outcome: 'accept',
+        content: {}
+      })
+      expect(grok.reply({ kind: 'option', optionId: 'decline' })).toEqual({ outcome: 'decline' })
     }
-    expect(() => form({ properties: {}, required: ['token'] })).toThrow()
+    expect(() =>
+      acpFormElicitationPresentation(request({ properties: {}, required: ['token'] }))
+    ).toThrow()
   })
 
   it('maps confirmations; declines unsafe or cut-off requests; pairs _other', () => {

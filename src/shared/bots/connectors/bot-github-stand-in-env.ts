@@ -66,13 +66,16 @@ export const NO_GITHUB_GIT_PARAMETERS = asParameters([
  *  is never its person. */
 export const PERSONS_SSH_ENV = 'ORCA_PERSONS_GIT_SSH_COMMAND'
 
+const NAMES_GITHUB =
+  '2>/dev/null </dev/null | grep -qiE "^hostname (.*[.])?github[.]com[.]?[[:space:]]*$"'
+
 // Asked where the person's own command would really connect, so no spelling, rule or alias of an address
 // gets past; plain ssh answers for one that doesn't know -G. Git asks with -G first, whether this is
 // OpenSSH; for GitHub it is, so that Git goes on to the sentence. Windows' ssh ends its lines with CR.
 const NO_KEY_FOR_GITHUB = [
   `s() { c="\${${PERSONS_SSH_ENV}:-$(git config core.sshCommand)}"`,
   'if [ -n "$c" ]; then eval "$c \\"\\$@\\""; else "${GIT_SSH:-ssh}" "$@"; fi; }',
-  'f() { if { s -G "$@" || ssh -G "$@"; } 2>/dev/null </dev/null | grep -qiE "^hostname (.*[.])?github[.]com[.]?[[:space:]]*$"',
+  `f() { if { s -G "$@" || ssh -G "$@"; } ${NAMES_GITHUB}`,
   'then if [ "$1" = -G ]; then return 0; fi',
   'echo "This bot never uses the SSH key of this computer for GitHub. Use the https address. After its task, start this chat again to go on with your own key." >&2; return 1; fi',
   's "$@"; }',
@@ -86,4 +89,26 @@ export function neverPersonSshEnv(
   return env.GIT_SSH_COMMAND === NO_KEY_FOR_GITHUB
     ? {}
     : { GIT_SSH_COMMAND: NO_KEY_FOR_GITHUB, [PERSONS_SSH_ENV]: env.GIT_SSH_COMMAND ?? '' }
+}
+
+const ASKS_NOBODY = [
+  `f() { if [ "$1" != -G ] && s -G "$@" ${NAMES_GITHUB}`,
+  'then s -o BatchMode=yes "$@"; else s "$@"; fi; }',
+  'f'
+].join('; ')
+
+/** Git's way to SSH for a person's own bot: their own command and keys, but GitHub's fail where they
+ *  would ask for a passphrase. One that doesn't know -G runs as it is. In `env`, the chat's own. */
+export function neverAskingSshEnv(
+  env: Readonly<Record<string, string | undefined>>
+): Record<string, string> {
+  const own = env.GIT_SSH_COMMAND
+  if (own?.endsWith(ASKS_NOBODY) || own === NO_KEY_FOR_GITHUB) {
+    return {}
+  }
+  const run = own
+    ? `${own} "$@"`
+    : 'c="$(git config core.sshCommand)"; if [ -n "$c" ]; then eval "$c \\"\\$@\\""; else "${GIT_SSH:-ssh}" "$@"; fi'
+  // A line of its own: the person's command may end in a comment.
+  return { GIT_SSH_COMMAND: `s() { ${run}\n}; ${ASKS_NOBODY}` }
 }

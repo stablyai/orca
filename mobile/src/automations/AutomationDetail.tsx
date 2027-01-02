@@ -22,7 +22,7 @@ import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobilePendingControl } from '../components/controls/use-mobile-pending-control'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { automationCadenceText, automationOtherTimeZone } from './automation-schedule-label'
-import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
+import { useMobileTuiAgentLabel } from '../agents/use-mobile-tui-agent-label'
 import type { MobileAutomationRow } from './automation-reply-schema'
 import type { AutomationEditorSection } from './AutomationEditor'
 import { automationStylesSheet } from './automation-styles'
@@ -79,6 +79,7 @@ export function AutomationDetail(props: {
       : []
   const workspace = workspaces.length === 1 ? workspaces[0] : undefined
   const unavailable = t('automations.mobile.unavailable', 'Unavailable')
+  const agentName = useMobileTuiAgentLabel(automation.agentId)
   const editable = !props.disabled && item.selector.kind !== 'orphan'
   const drill = (section: AutomationEditorSection) =>
     editable ? { picker: true, onPress: () => props.onEdit(section) } : {}
@@ -113,7 +114,7 @@ export function AutomationDetail(props: {
         />
         <ListRow
           title={t('automations.mobile.agent', 'Agent')}
-          value={mobileTuiAgentLabel(automation.agentId)}
+          value={agentName}
           valueIcon={<MobileAgentIcon agentId={automation.agentId} size={13} />}
           {...drill('where')}
         />

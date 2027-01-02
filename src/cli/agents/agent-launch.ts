@@ -14,6 +14,12 @@ import {
   resolveCustomAcpAgentSelector
 } from '#shared/acp/custom-acp-agents'
 import {
+  customAcpFocusWarning,
+  customCliFocusWarning,
+  mergeLaunchWarnings,
+  withoutLaunchWarning
+} from '#shared/agent-launch/custom-agent-focus-warning'
+import {
   normalizeCustomCliAgents,
   resolveCustomCliAgentSelector
 } from '#shared/agent-launch/custom-cli-agents'
@@ -26,34 +32,32 @@ import {
   agentSessionRefusalFailure,
   readAgentSessionErrorRefusal
 } from '#shared/agent-session/failures/agent-session-write-failure'
+import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
   AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY
 } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getRequiredStringFlag } from '../arguments/flags'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
+import { revealPairedAgentTabOnLocalDesktop } from '../terminals/paired-terminal-desktop-reveal'
 import {
   getRequiredWorktreeSelector,
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
 
-async function resolveCustomAgentTarget(
-  client: RuntimeClient,
+type CustomAgentEntry = { id: string; name: string }
+
+function matchCustomAgentTarget(
+  acpAgents: readonly CustomAgentEntry[],
+  cliAgents: readonly CustomAgentEntry[],
   rawAgent: string,
-  surface: 'chat' | 'terminal' | undefined,
-  hasCustomAcp: boolean
-): Promise<'acp' | 'cli'> {
-  if (surface === 'chat') {
-    return 'acp'
-  }
-  if (surface === 'terminal' || !hasCustomAcp) {
-    return 'cli'
-  }
-  const { settings } = (await client.call('settings.get')).result
-  const acpAgents = normalizeCustomAcpAgents(settings.customAcpAgents)
-  const cliAgents = normalizeCustomCliAgents(settings.customCliAgents)
+  remote: boolean
+): 'acp' | 'cli' {
   let acp = resolveCustomAcpAgentSelector(acpAgents, rawAgent, false)
   let cli = resolveCustomCliAgentSelector(cliAgents, rawAgent, false)
   // Fold only when neither list matches as typed, so a folded match cannot clash with a typed one.
@@ -84,7 +88,35 @@ async function resolveCustomAgentTarget(
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    `Unknown agent "${rawAgent}" on this host (not a built-in, custom CLI, or custom ACP agent). Pass a built-in agent id or configure a custom agent in Settings → Agents.`
+    remote
+      ? `Unknown agent "${rawAgent}" on the workspace host (not a built-in, custom CLI, or custom ACP agent). Pass a built-in agent id or configure a custom agent in Settings → Agents on that host.`
+      : `Unknown agent "${rawAgent}" on this host (not a built-in, custom CLI, or custom ACP agent). Pass a built-in agent id or configure a custom agent in Settings → Agents.`
+  )
+}
+
+async function resolveCustomAgentTarget(
+  client: RuntimeClient,
+  rawAgent: string,
+  worktree: string
+): Promise<'acp' | 'cli'> {
+  if (!client.isRemote) {
+    try {
+      const { customAcpAgents, customCliAgents, remote } = (
+        await client.call('customAgent.list', { worktree })
+      ).result
+      return matchCustomAgentTarget(customAcpAgents, customCliAgents, rawAgent, remote)
+    } catch (error) {
+      if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_330)) {
+        throw error
+      }
+    }
+  }
+  const { settings } = (await client.call('settings.get')).result
+  return matchCustomAgentTarget(
+    normalizeCustomAcpAgents(settings.customAcpAgents),
+    normalizeCustomCliAgents(settings.customCliAgents),
+    rawAgent,
+    false
   )
 }
 
@@ -110,6 +142,162 @@ function explainChatLaunchRefusal(error: unknown): unknown {
   })
 }
 
+async function focusRemoteCustomAcpLaunch(
+  client: RuntimeClient,
+  reply: { worktreeId: string; sessionId: string; warning?: string }
+): Promise<string | undefined> {
+  const focusWarning = customAcpFocusWarning(reply.sessionId)
+  const focusedLocally = await revealPairedAgentTabOnLocalDesktop(client, {
+    worktreeId: reply.worktreeId,
+    tabId: structuredAgentSessionHostTabId(reply.sessionId)
+  })
+  return focusedLocally
+    ? withoutLaunchWarning(reply.warning, focusWarning)
+    : mergeLaunchWarnings(reply.warning, focusWarning)
+}
+
+async function focusRemoteCustomCliLaunch(
+  client: RuntimeClient,
+  flags: ReadonlyMap<string, string | boolean>,
+  reply: {
+    terminal: {
+      handle: string
+      tabId?: string | null
+      paneKey?: string | null
+      worktreeId: string
+      warning?: string
+    }
+    warning?: string
+  }
+): Promise<string | undefined> {
+  const pane = reply.terminal.paneKey ? parsePaneKey(reply.terminal.paneKey) : null
+  const tabId = pane?.tabId ?? reply.terminal.tabId ?? undefined
+  const focusedLocally = tabId
+    ? await revealPairedAgentTabOnLocalDesktop(client, {
+        worktreeId: reply.terminal.worktreeId,
+        tabId,
+        leafId: pane?.leafId ?? null
+      })
+    : false
+  const bareFocusWarning = customCliFocusWarning(reply.terminal.handle)
+  const cleanedTerminalWarning = withoutLaunchWarning(reply.terminal.warning, bareFocusWarning)
+  const cleanedHostWarning = withoutLaunchWarning(reply.warning, bareFocusWarning)
+  return focusedLocally
+    ? mergeLaunchWarnings(cleanedTerminalWarning, cleanedHostWarning)
+    : mergeLaunchWarnings(
+        cleanedTerminalWarning,
+        cleanedHostWarning,
+        customCliFocusWarning(reply.terminal.handle, followUpServerFlag(flags))
+      )
+}
+
+async function launchCustomAcpCli(args: {
+  flags: Map<string, string | boolean>
+  client: RuntimeClient
+  json: boolean
+  rawAgent: string
+  resolvedWorktree: string | undefined
+  resolveWorktree: () => Promise<string>
+  hasCustomAcp: boolean
+}): Promise<void> {
+  const { flags, client, json, rawAgent, resolvedWorktree, resolveWorktree, hasCustomAcp } = args
+  const { prompt, model, effort } = readCliCustomAcpLaunch(flags)
+  if (!hasCustomAcp) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot launch custom ACP agents from the CLI. Update Orca on the execution host.'
+    )
+  }
+  const worktree = resolvedWorktree ?? (await resolveWorktree())
+  const focus = flags.get('focus') === true
+  const reply = await client
+    .call('customAcpAgent.launch', {
+      agent: rawAgent,
+      worktree,
+      ...(prompt !== undefined ? { prompt } : {}),
+      ...(model !== undefined ? { model } : {}),
+      ...(effort !== undefined ? { effort } : {}),
+      // Remote focus goes through bounded local desktop reveal so a late server follow cannot override a timeout.
+      presentation: !client.isRemote && focus ? 'focused' : 'background'
+    })
+    .catch((error: unknown) => {
+      throw explainChatLaunchRefusal(error)
+    })
+  const warning =
+    client.isRemote && focus
+      ? await focusRemoteCustomAcpLaunch(client, reply.result)
+      : reply.result.warning
+  const summary = {
+    customAgentId: reply.result.customAgentId,
+    name: reply.result.customAgentName,
+    sessionId: reply.result.sessionId,
+    handle: reply.result.handle,
+    tabId: reply.result.tabId,
+    worktreeId: reply.result.worktreeId,
+    surface: 'chat' as const,
+    ...(reply.result.promptDelivered !== undefined
+      ? { promptDelivered: reply.result.promptDelivered }
+      : {}),
+    ...(warning ? { warning } : {})
+  }
+  printResult(
+    { ...reply, result: summary },
+    json,
+    (value) =>
+      `Started custom ACP agent ${value.name} (${value.customAgentId}) in chat ${value.sessionId}.${value.warning ? `\nwarning: ${value.warning}` : ''}`
+  )
+}
+
+async function launchCustomCli(args: {
+  flags: Map<string, string | boolean>
+  client: RuntimeClient
+  json: boolean
+  rawAgent: string
+  resolvedWorktree: string | undefined
+  resolveWorktree: () => Promise<string>
+  capabilities: readonly string[] | null
+}): Promise<void> {
+  const { flags, client, json, rawAgent, resolvedWorktree, resolveWorktree, capabilities } = args
+  const { prompt } = readCliCustomCliLaunch(flags)
+  if (!capabilities?.includes(AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot launch custom CLI agents from the CLI. Update Orca on the execution host.'
+    )
+  }
+  const worktree = resolvedWorktree ?? (await resolveWorktree())
+  const focus = flags.get('focus') === true
+  const reply = await client.call('customCliAgent.launch', {
+    agent: rawAgent,
+    worktree,
+    ...(prompt !== undefined ? { prompt } : {}),
+    // Remote focus goes through bounded local desktop reveal so a late server follow cannot override a timeout.
+    presentation: !client.isRemote && focus ? 'focused' : 'background'
+  })
+  const warning =
+    client.isRemote && focus
+      ? await focusRemoteCustomCliLaunch(client, flags, reply.result)
+      : mergeLaunchWarnings(reply.result.terminal.warning, reply.result.warning)
+  const summary = {
+    customAgentId: reply.result.customAgentId,
+    name: reply.result.customAgentName,
+    handle: reply.result.terminal.handle,
+    tabId: reply.result.terminal.tabId ?? null,
+    worktreeId: reply.result.terminal.worktreeId,
+    surface: 'terminal' as const,
+    ...(reply.result.promptDelivered !== undefined
+      ? { promptDelivered: reply.result.promptDelivered }
+      : {}),
+    ...(warning ? { warning } : {})
+  }
+  printResult(
+    { ...reply, result: summary },
+    json,
+    (value) =>
+      `Started custom CLI agent ${value.name} (${value.customAgentId}) in terminal ${value.handle}.${value.warning ? `\nwarning: ${value.warning}` : ''}`
+  )
+}
+
 export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
   'agent launch': async ({ flags, client, cwd, json, rawArgs }) => {
     const rawAgent = getRequiredStringFlag(flags, 'agent')
@@ -125,94 +313,53 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
         readCliCustomAcpLaunch(flags)
       } else if (surface === 'terminal') {
         readCliCustomCliLaunch(flags)
+      } else if (flags.has('retry-launch')) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--retry-launch is not supported for custom agents.'
+        )
       }
       const capabilities = await getAgentLaunchCapabilities(client)
       const hasCustomAcp = Boolean(
         capabilities?.includes(AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY)
       )
-      const target = await resolveCustomAgentTarget(client, rawAgent, surface, hasCustomAcp)
       const selector = flags.get('worktree')
       const current = selector === undefined || selector === 'active' || selector === 'current'
+      const resolveWorktree = () =>
+        current
+          ? resolveCurrentWorktreeSelector(cwd, client)
+          : getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+      let resolvedWorktree: string | undefined
+      let target: 'acp' | 'cli'
+      if (surface === 'chat') {
+        target = 'acp'
+      } else if (surface === 'terminal' || !hasCustomAcp) {
+        target = 'cli'
+      } else {
+        resolvedWorktree = await resolveWorktree()
+        target = await resolveCustomAgentTarget(client, rawAgent, resolvedWorktree)
+      }
       if (target === 'acp') {
-        const { prompt, model, effort } = readCliCustomAcpLaunch(flags)
-        if (!hasCustomAcp) {
-          throw new RuntimeClientError(
-            'incompatible_runtime',
-            'This Orca host cannot launch custom ACP agents from the CLI. Update Orca on the execution host.'
-          )
-        }
-        const worktree = current
-          ? await resolveCurrentWorktreeSelector(cwd, client)
-          : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-        const reply = await client
-          .call('customAcpAgent.launch', {
-            agent: rawAgent,
-            worktree,
-            ...(prompt !== undefined ? { prompt } : {}),
-            ...(model !== undefined ? { model } : {}),
-            ...(effort !== undefined ? { effort } : {}),
-            presentation: flags.get('focus') === true ? 'focused' : 'background'
-          })
-          .catch((error: unknown) => {
-            throw explainChatLaunchRefusal(error)
-          })
-        const summary = {
-          customAgentId: reply.result.customAgentId,
-          name: reply.result.customAgentName,
-          sessionId: reply.result.sessionId,
-          handle: reply.result.handle,
-          tabId: reply.result.tabId,
-          worktreeId: reply.result.worktreeId,
-          surface: 'chat' as const,
-          ...(reply.result.promptDelivered !== undefined
-            ? { promptDelivered: reply.result.promptDelivered }
-            : {})
-        }
-        printResult(
-          { ...reply, result: summary },
+        await launchCustomAcpCli({
+          flags,
+          client,
           json,
-          (value) =>
-            `Started custom ACP agent ${value.name} (${value.customAgentId}) in chat ${value.sessionId}.`
-        )
+          rawAgent,
+          resolvedWorktree,
+          resolveWorktree,
+          hasCustomAcp
+        })
         return
       }
-      const { prompt } = readCliCustomCliLaunch(flags)
-      if (!capabilities?.includes(AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY)) {
-        throw new RuntimeClientError(
-          'incompatible_runtime',
-          'This Orca host cannot launch custom CLI agents from the CLI. Update Orca on the execution host.'
-        )
-      }
-      const worktree = current
-        ? await resolveCurrentWorktreeSelector(cwd, client)
-        : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-      const reply = await client.call('customCliAgent.launch', {
-        agent: rawAgent,
-        worktree,
-        ...(prompt !== undefined ? { prompt } : {}),
-        presentation: flags.get('focus') === true ? 'focused' : 'background'
-      })
-      const warning = [reply.result.terminal.warning, reply.result.warning]
-        .filter((entry): entry is string => Boolean(entry))
-        .join('\n')
-      const summary = {
-        customAgentId: reply.result.customAgentId,
-        name: reply.result.customAgentName,
-        handle: reply.result.terminal.handle,
-        tabId: reply.result.terminal.tabId ?? null,
-        worktreeId: reply.result.terminal.worktreeId,
-        surface: 'terminal' as const,
-        ...(reply.result.promptDelivered !== undefined
-          ? { promptDelivered: reply.result.promptDelivered }
-          : {}),
-        ...(warning ? { warning } : {})
-      }
-      printResult(
-        { ...reply, result: summary },
+      await launchCustomCli({
+        flags,
+        client,
         json,
-        (value) =>
-          `Started custom CLI agent ${value.name} (${value.customAgentId}) in terminal ${value.handle}.${value.warning ? `\nwarning: ${value.warning}` : ''}`
-      )
+        rawAgent,
+        resolvedWorktree,
+        resolveWorktree,
+        capabilities
+      })
       return
     }
     const launch = readCliAgentLaunch(flags, parseCliAgent(rawAgent), {

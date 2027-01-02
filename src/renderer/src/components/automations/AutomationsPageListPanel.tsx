@@ -186,7 +186,7 @@ export function AutomationsPageListPanel({
             // Why: the list has no run history, so the host's acknowledgement releases its menus.
             (action !== 'run' || local.runNowPending[row.key]?.acknowledgedAt !== null)
           }
-          needsMigration={(row) => !!destination.rowRecoveryHost(row.key)?.servedBy}
+          needsMigration={list.needsMigration}
           externalActionKey={externalActionKey}
           selectAutomationRow={list.selectAutomationRow}
           selectExternalKey={local.selectExternalKey}

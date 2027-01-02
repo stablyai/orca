@@ -42,8 +42,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const wakeNote = await readWorkerStartWakeNote(client)
     await refuseAgentServerRoute('worker-start', ctx)
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
-    const model = getOptionalStringFlag(flags, 'model')
-    const effort = getOptionalStringFlag(flags, 'effort')
+    const model = getPresentNonBlankStringFlag(flags, 'model')
+    const effort = getPresentNonBlankStringFlag(flags, 'effort')
     const kind = getPresentStringFlag(flags, 'kind')
     if (kind !== undefined && kind !== 'worker' && kind !== 'reviewer') {
       throw new RuntimeClientError('invalid_argument', '--kind must be worker or reviewer')
@@ -101,12 +101,12 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       // An empty --on/--worktree/--repo must fail: a dropped selector silently places the worker here.
       on,
       worktree: getPresentStringFlag(flags, 'worktree'),
-      name: getOptionalStringFlag(flags, 'name'),
+      name: getPresentNonBlankStringFlag(flags, 'name'),
       repo: getPresentStringFlag(flags, 'repo'),
       baseBranch: getPresentNonBlankStringFlag(flags, 'base-branch'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
-      setup: getOptionalStringFlag(flags, 'setup'),
+      setup: getPresentNonBlankStringFlag(flags, 'setup'),
       agent: getPresentNonBlankStringFlag(flags, 'agent'),
       model,
       effort,

@@ -2,8 +2,13 @@ import {
   collectLocalWorktreeBaseChanges,
   hasCollectedWorktreeBaseChanges
 } from './worktree-base-directory-change-collector'
-import { pathRelativeToWorktreeWatchRoot } from './worktree-base-directory-event-filter'
 import {
+  pathRelativeToWorktreeWatchRoot,
+  type WorktreeBaseWatchTarget
+} from './worktree-base-directory-event-filter'
+import {
+  isWindowlessWatchDirtyRepo,
+  recordWindowlessWatchDirty,
   scheduleWorktreeBaseNotification,
   type WorktreeBaseNotificationWatch
 } from './worktree-base-directory-notifications'
@@ -24,29 +29,113 @@ export type ActiveWatch = WorktreeBaseNotificationWatch & {
   watcherFailureRefresh: WorktreeWatcherFailureRefreshCooldown
 }
 
-const gitCommonWatchByRepoId = new Map<string, ActiveWatch>()
+type GitCommonWatchCoverageEntry = {
+  watch: ActiveWatch
+  repoAttachToken: number
+  lastNativeGeneration: number | null
+}
+
+const gitCommonWatchByRepoId = new Map<string, GitCommonWatchCoverageEntry>()
+let nextRepoWatchAttachToken = 0
+
+function readNativeLiveGeneration(watch: ActiveWatch): number | null {
+  if (watch.disposed) {
+    return null
+  }
+  if (watch.subscription.nativeLiveGeneration) {
+    return watch.subscription.nativeLiveGeneration()
+  }
+  return watch.subscription.isNativeLive?.() === true ? 0 : null
+}
+
+function attachGitCommonWatchRepo(
+  repoId: string,
+  watch: ActiveWatch,
+  nativeGeneration: number | null
+): void {
+  if (gitCommonWatchByRepoId.get(repoId)?.watch === watch) {
+    return
+  }
+  gitCommonWatchByRepoId.set(repoId, {
+    watch,
+    repoAttachToken: ++nextRepoWatchAttachToken,
+    lastNativeGeneration: nativeGeneration
+  })
+}
 
 export function updateGitCommonWatchIndex(watch: ActiveWatch, add: boolean): void {
   if (watch.kind !== 'git-common') {
     return
   }
+  const nativeGeneration = add ? readNativeLiveGeneration(watch) : null
   for (const repoId of watch.repos.keys()) {
     if (add) {
-      gitCommonWatchByRepoId.set(repoId, watch)
-    } else if (gitCommonWatchByRepoId.get(repoId) === watch) {
+      attachGitCommonWatchRepo(repoId, watch, nativeGeneration)
+    } else if (gitCommonWatchByRepoId.get(repoId)?.watch === watch) {
       gitCommonWatchByRepoId.delete(repoId)
     }
   }
 }
 
-export function isLiveNativeGitCommonWatchRepo(repoId: string): boolean {
-  const watch = gitCommonWatchByRepoId.get(repoId)
-  return (
-    watch !== undefined &&
-    !watch.disposed &&
-    watch.subscription.isNativeLive?.() === true &&
-    hasLiveFullWindowOrFallback(watch.mainWindow)
-  )
+export function syncGitCommonWatchRepos(
+  watch: ActiveWatch,
+  nextRepos: WorktreeBaseWatchTarget['repos']
+): void {
+  if (watch.kind !== 'git-common') {
+    return
+  }
+  const nativeGeneration = readNativeLiveGeneration(watch)
+  for (const repoId of watch.repos.keys()) {
+    if (!nextRepos.has(repoId) && gitCommonWatchByRepoId.get(repoId)?.watch === watch) {
+      gitCommonWatchByRepoId.delete(repoId)
+    }
+  }
+  for (const repoId of nextRepos.keys()) {
+    attachGitCommonWatchRepo(repoId, watch, nativeGeneration)
+  }
+}
+
+function rotateGitCommonWatchCoverageTokens(watch: ActiveWatch): void {
+  if (watch.kind !== 'git-common') {
+    return
+  }
+  for (const repoId of watch.repos.keys()) {
+    const entry = gitCommonWatchByRepoId.get(repoId)
+    if (entry?.watch === watch) {
+      entry.repoAttachToken = ++nextRepoWatchAttachToken
+    }
+  }
+}
+
+export function getLiveNativeGitCommonWatchCoverageToken(repoId: string): number | null {
+  const entry = gitCommonWatchByRepoId.get(repoId)
+  if (!entry) {
+    return null
+  }
+  const nativeGeneration = readNativeLiveGeneration(entry.watch)
+  if (nativeGeneration === null) {
+    entry.lastNativeGeneration = null
+    return null
+  }
+  if (entry.lastNativeGeneration !== nativeGeneration) {
+    entry.lastNativeGeneration = nativeGeneration
+    entry.repoAttachToken = ++nextRepoWatchAttachToken
+  }
+  if (isWindowlessWatchDirtyRepo(repoId) || !hasLiveFullWindowOrFallback(entry.watch.mainWindow)) {
+    return null
+  }
+  return entry.repoAttachToken
+}
+
+function recordWindowlessEventLoss(
+  watch: ActiveWatch,
+  getActiveWatches: () => Iterable<ActiveWatch>
+): void {
+  invalidateActiveGitStatusRefResolution(watch, getActiveWatches)
+  for (const repoId of watch.repos.keys()) {
+    invalidateSparseCheckoutCacheForRepoId(repoId)
+  }
+  recordWindowlessWatchDirty(watch.repos.keys(), true)
 }
 
 export function handleLocalWatchEvents(
@@ -55,11 +144,17 @@ export function handleLocalWatchEvents(
   events: { type: 'create' | 'update' | 'delete'; path: string }[],
   getActiveWatches: () => Iterable<ActiveWatch>
 ): void {
-  if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
+  if (watch.disposed) {
     return
   }
+  const hasLiveWindow = hasLiveFullWindowOrFallback(watch.mainWindow)
   if (error) {
+    rotateGitCommonWatchCoverageTokens(watch)
     console.warn(`[worktree-base-watcher] watcher failed for ${watch.path}:`, error)
+    if (!hasLiveWindow) {
+      recordWindowlessEventLoss(watch, getActiveWatches)
+      return
+    }
     invalidateActiveGitStatusRefResolution(watch, getActiveWatches)
     // Events were lost: no reader may reuse rows observed before the gap, even while notification is paced.
     for (const repoId of watch.repos.keys()) {
@@ -84,7 +179,7 @@ export function handleLocalWatchEvents(
       invalidateSparseCheckoutCacheForRepoId(repoId)
     }
   }
-  if (hasSharedGitConfigEvent(watch, events)) {
+  if (hasLiveWindow && hasSharedGitConfigEvent(watch, events)) {
     for (const repoId of watch.repos.keys()) {
       recheckWatchedRepoGitRemote(repoId)
     }
@@ -105,7 +200,12 @@ export function handleWatchOverflow(
   watch: ActiveWatch,
   getActiveWatches: () => Iterable<ActiveWatch>
 ): void {
-  if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
+  if (watch.disposed) {
+    return
+  }
+  rotateGitCommonWatchCoverageTokens(watch)
+  if (!hasLiveFullWindowOrFallback(watch.mainWindow)) {
+    recordWindowlessEventLoss(watch, getActiveWatches)
     return
   }
   invalidateActiveGitStatusRefResolution(watch, getActiveWatches)
