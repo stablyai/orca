@@ -69,7 +69,40 @@ Before the first connection, verify the host key using the provider console or a
 channel and record it in the desktop's `known_hosts`. Do not trust an unverified `ssh-keyscan`
 result. The noninteractive script below refuses unknown or changed keys.
 
-## The create script
+## Reuse a checkout through an OpenSSH alias
+
+Reuse the user's verified SSH alias. For example, on macOS or Linux, an AnotherVM user who has
+already connected with `avm` can run `avm setup orca vm-1234abcd` with their VM name to add the
+alias to `~/.ssh/config`. Skip setup if the alias already works.
+
+For ordinary SSH work, use **Settings → Remote hosts → Sync ~/.ssh/config**, then **Add project**
+on that host. No recipe is needed.
+
+For a recipe, check the user and port with `ssh -G vm-1234abcd`. Keep the alias in
+`target.configHost` so Orca can resolve its `IdentityFile` and `UserKnownHostsFile` even if
+`host` is an IP address.
+
+Adapt this `create` script to the verified alias, user, port and existing repo.
+Check the repo root without switching or resetting the host's branch. Orca creates a linked worktree.
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+alias_name=vm-1234abcd
+root=$(ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -- "$alias_name" \
+  'cd "$HOME/work/my-project" && test "$(git rev-parse --show-toplevel)" = "$(pwd -P)" && pwd -P')
+node -e 'const [alias, projectRoot] = process.argv.slice(1)
+  const target = { label: alias, configHost: alias, host: alias, port: 22, username: "dev" }
+  const connection = { type: "ssh", projectRoot, target }
+  console.log(JSON.stringify({ schemaVersion: 1, connection }))' "$alias_name" "$root"
+```
+
+Set `destroy: none` and omit suspend and resume. Orca still disconnects and reconnects its SSH
+relay. Deleting the workspace leaves the host running.
+
+## The create script for a disposable checkout
+
+Use the branch reset below only in a checkout created for this workspace.
 
 ```bash
 #!/usr/bin/env bash
@@ -113,10 +146,6 @@ node -e 'const [host,port,user,idf,jh,pc,root]=process.argv.slice(1);
   console.log(JSON.stringify({ schemaVersion:1, connection:{ type:"ssh", projectRoot:root, target } }))' \
   "$host" "$ssh_port" "$ssh_username" "$identity_file" "$jump_host" "$proxy_command" "$project_root"
 ```
-
-On a persistent host there is usually nothing to tear down, so set `destroy: none` and omit suspend
-and resume. Orca still disconnects and reconnects its own SSH relay on sleep, wake, and delete, which
-is separate from these scripts.
 
 If the SSH host is instead an ephemeral, snapshot-capable VM — the user's hypervisor, or a cloud VM
 with image support — keep the base-image model from `references/provider-vercel.md` for
