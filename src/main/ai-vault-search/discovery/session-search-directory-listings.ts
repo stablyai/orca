@@ -14,6 +14,11 @@ type SessionSearchEntryLookup = { found: boolean } | { found: null; message: str
 
 export type SessionSearchDirectoryReader = {
   namesIn(directory: string, signal?: AbortSignal): Promise<SessionSearchDirectoryListing>
+  /** Re-read a seeded directory via the base reader before proving absence; undefined if live. */
+  refreshNamesIn?(
+    directory: string,
+    signal?: AbortSignal
+  ): Promise<SessionSearchDirectoryListing | undefined>
   /** Listed spellings equal to `name` ignoring case; empty until namesIn has listed `directory`. */
   caseVariantsIn(directory: string, name: string): readonly string[]
   entryExists(path: string, signal?: AbortSignal): Promise<SessionSearchEntryLookup>
@@ -70,31 +75,32 @@ export function withVerifiedDirectoryListings(
   verifiedNames: (directory: string) => ReadonlySet<string> | undefined
 ): SessionSearchDirectoryReader {
   const seeded = new Map<string, ReadonlySet<string>>()
-  const folded = new Map<string, ReadonlyMap<string, readonly string[]>>()
+  const refreshed = new Set<string>()
   return {
     namesIn(directory, signal) {
-      const existing = seeded.get(directory)
-      if (existing) {
-        return Promise.resolve({ listed: true, names: existing })
-      }
-      const names = verifiedNames(directory)
-      if (names) {
-        seeded.set(directory, names)
-        return Promise.resolve({ listed: true, names })
+      if (!refreshed.has(directory)) {
+        const names = seeded.get(directory) ?? verifiedNames(directory)
+        if (names) {
+          seeded.set(directory, names)
+          return Promise.resolve({ listed: true, names })
+        }
       }
       return base.namesIn(directory, signal)
+    },
+    refreshNamesIn(directory, signal) {
+      if (seeded.delete(directory)) {
+        refreshed.add(directory)
+        return base.namesIn(directory, signal)
+      }
+      return base.refreshNamesIn?.(directory, signal) ?? Promise.resolve(undefined)
     },
     caseVariantsIn(directory, name) {
       const names = seeded.get(directory)
       if (!names) {
         return base.caseVariantsIn(directory, name)
       }
-      let byLower = folded.get(directory)
-      if (!byLower) {
-        byLower = Map.groupBy(names, (entry) => entry.toLowerCase())
-        folded.set(directory, byLower)
-      }
-      return byLower.get(name.toLowerCase()) ?? []
+      const lower = name.toLowerCase()
+      return [...names].filter((entry) => entry.toLowerCase() === lower)
     },
     entryExists: (path, signal) => base.entryExists(path, signal)
   }

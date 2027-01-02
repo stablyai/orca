@@ -19,12 +19,7 @@ const DIR_ENTRY_OTHER = 0
 export const DIR_ENTRY_FILE = 1
 export const DIR_ENTRY_DIR = 2
 
-export type CachedDirectoryLayout = {
-  readonly dev: number
-  readonly ino: number
-  readonly mtimeMs: number
-  readonly ctimeMs: number
-  readonly mode: number
+export type CachedDirectoryLayout = DirectoryIdentity & {
   readonly observedAt: number
   readonly names: readonly string[]
   readonly kinds: Uint8Array
@@ -45,26 +40,20 @@ const MAX_CACHED_ENTRIES_PER_DIRECTORY = 16_384
 const MAX_TOTAL_CACHED_ENTRIES = 200_000
 
 /**
- * Lets a walk reuse the committed stat of a quiet file and the listing of an unchanged native
- * directory. Directory mtimes expose creates, deletes and atomic renames; an in-place write to a
- * quiet file waits for the owner's next complete restat.
+ * Lets a walk reuse the committed stat of a quiet file. Directory mtimes expose creates, deletes
+ * and atomic renames; an in-place write to a quiet file waits for the owner's next complete restat.
  */
 export class SessionDiscoveryStatCache {
-  /** One baseline per probed directory (native layouts and multi-file mtime probes). */
+  /** One baseline per probed directory, which only directories with several quiet files get. */
   private readonly directories = new Map<string, DirectoryObservation>()
   /** Directory observations of the running pass; an unfinished pass must not mark them seen. */
   private readonly pending = new Map<string, DirectoryObservation | null>()
   /** Probed directories unchanged since their baseline; only their files reuse stats this pass. */
   private readonly unchanged = new Set<string>()
-  /** Cached raw entries for native directories with nonzero (dev, ino). */
   private readonly layouts = new Map<string, CachedDirectoryLayout>()
-  /** Layout updates of the running pass; committed only in endPass(). */
   private readonly pendingLayouts = new Map<string, CachedDirectoryLayout | null>()
-  /** Directories whose entries were verified during this pass (fresh readdir or matched stat). */
   private readonly verifiedLayouts = new Set<string>()
-  /** Native dirs reporting dev=0 or ino=0; skip layout seeding until the next full restat. */
   private readonly uncacheableLayouts = new Set<string>()
-  /** Sum of `layout.names.length` across `this.layouts` for bounded memory. */
   private totalCachedEntries = 0
   /** Files whose last stat failed or differed from their committed row stay restat until it matches. */
   private unsettled = new Set<string>()
@@ -72,7 +61,7 @@ export class SessionDiscoveryStatCache {
   private readonly restatUnsettled = new Set<string>()
   /** Files last modified before this count as quiet. */
   private quietBeforeMs = Number.NEGATIVE_INFINITY
-  /** A complete restat reuses no cached listings or stats; it refreshes directory baselines. */
+  /** A complete restat reuses nothing and probes nothing; it keeps the baselines of directories it lists. */
   private reuse = false
 
   constructor(private readonly committed: (path: string) => SessionCommittedStat | undefined) {}
@@ -129,6 +118,7 @@ export class SessionDiscoveryStatCache {
         break
       }
       this.layouts.delete(oldest[0])
+      this.directories.delete(oldest[0])
       this.totalCachedEntries -= oldest[1].names.length
     }
     this.pending.clear()
@@ -142,8 +132,7 @@ export class SessionDiscoveryStatCache {
       return false
     }
     const key = directoryKey(path)
-    const observation = this.directories.get(key)
-    return this.layouts.has(key) && observation !== undefined && observation.skip === 0
+    return this.layouts.has(key) && this.directories.get(key)?.skip === 0
   }
 
   canSeedDirectoryLayout(path: string, entryCount: number): boolean {
@@ -154,11 +143,10 @@ export class SessionDiscoveryStatCache {
     if (this.uncacheableLayouts.has(key)) {
       return false
     }
-    if (!this.reuse) {
-      return true
-    }
     const observation = this.directories.get(key)
-    return (!this.layouts.has(key) || observation === undefined) && (observation?.skip ?? 0) === 0
+    return (
+      !this.reuse || ((!this.layouts.has(key) || !observation) && (observation?.skip ?? 0) === 0)
+    )
   }
 
   reuseDirectoryLayout(
@@ -195,15 +183,13 @@ export class SessionDiscoveryStatCache {
     observedAt: number
   ): void {
     const key = directoryKey(path)
-    if (identity.dev === 0 || identity.ino === 0) {
+    const uncacheable = identity.dev === 0 || identity.ino === 0
+    if (uncacheable) {
       this.uncacheableLayouts.add(key)
-      this.evictDirectoryLayout(path)
-      this.observeDirectory(path, identity.mtimeMs, observedAt)
-      return
     }
-    if (entries.length > MAX_CACHED_ENTRIES_PER_DIRECTORY) {
+    if (uncacheable || entries.length > MAX_CACHED_ENTRIES_PER_DIRECTORY) {
       this.evictDirectoryLayout(path)
-      this.observeDirectory(path, identity.mtimeMs, observedAt)
+      this.observeDirectory(path, identity.mtimeMs, observedAt, false)
       return
     }
     const names: string[] = []
@@ -217,17 +203,9 @@ export class SessionDiscoveryStatCache {
           ? DIR_ENTRY_FILE
           : DIR_ENTRY_OTHER
     }
-    this.pendingLayouts.set(key, {
-      dev: identity.dev,
-      ino: identity.ino,
-      mtimeMs: identity.mtimeMs,
-      ctimeMs: identity.ctimeMs,
-      mode: identity.mode,
-      observedAt,
-      names,
-      kinds
-    })
-    this.observeDirectory(path, identity.mtimeMs, observedAt)
+    this.pendingLayouts.set(key, { ...identity, observedAt, names, kinds })
+    // Never mark a freshly re-listed directory unchanged: replacement dirs can preserve mtimeMs.
+    this.observeDirectory(path, identity.mtimeMs, observedAt, false)
     this.verifiedLayouts.add(key)
   }
 
@@ -237,15 +215,12 @@ export class SessionDiscoveryStatCache {
     this.verifiedLayouts.delete(key)
   }
 
-  /** Entry names verified on disk during this pass, reused by retirement without re-reading. */
   verifiedDirectoryNames(path: string): ReadonlySet<string> | undefined {
     const key = directoryKey(path)
     if (!this.verifiedLayouts.has(key)) {
       return undefined
     }
-    const layout = this.pendingLayouts.has(key)
-      ? this.pendingLayouts.get(key)
-      : this.layouts.get(key)
+    const layout = this.pendingLayouts.get(key) ?? this.layouts.get(key)
     return layout ? new Set(layout.names) : undefined
   }
 
@@ -264,7 +239,12 @@ export class SessionDiscoveryStatCache {
   }
 
   /** Call after listing; a null mtime (unprobed or unreadable) leaves the entries to be restat. */
-  observeDirectory(path: string, mtimeMs: number | null, observedAt = Date.now()): void {
+  observeDirectory(
+    path: string,
+    mtimeMs: number | null,
+    observedAt = Date.now(),
+    allowUnchanged = true
+  ): void {
     const key = directoryKey(path)
     const previous = this.directories.get(key)
     if (mtimeMs === null) {
@@ -281,6 +261,7 @@ export class SessionDiscoveryStatCache {
     }
     // The granularity guard also covers a change between the listing and this later stat.
     const unchanged =
+      allowUnchanged &&
       previous?.mtimeMs === mtimeMs &&
       previous.observedAt - previous.mtimeMs >= DIRECTORY_MTIME_GRANULARITY_MS
     // Any probe that grants no reuse counts, including mtimes too close to or after their observation.
@@ -293,6 +274,8 @@ export class SessionDiscoveryStatCache {
     })
     if (unchanged) {
       this.unchanged.add(key)
+    } else {
+      this.unchanged.delete(key)
     }
   }
 

@@ -33,13 +33,8 @@ export async function directoryIdentity(
     if (!info.isDirectory()) {
       return 'not-directory'
     }
-    return {
-      dev: info.dev,
-      ino: info.ino,
-      mtimeMs: info.mtimeMs,
-      ctimeMs: info.ctimeMs,
-      mode: info.mode
-    }
+    const { dev, ino, mtimeMs, ctimeMs, mode } = info
+    return { dev, ino, mtimeMs, ctimeMs, mode }
   } catch {
     throwIfAiVaultScanCancelled(signal)
     return null

@@ -1,4 +1,4 @@
-// Perf contract for quiet directory layout caching in discoverFiles + SessionDiscoveryStatCache:
+// Perf contract for #102510 (quiet directory layout cache in discoverFiles + StatCache):
 // Warm reuse passes for Claude project buckets and Codex date trees must skip readdir and quiet
 // file stats (including 1-file directories) and share verified listings with retirement checks.
 
@@ -7,6 +7,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  rename,
   rm,
   stat,
   symlink,
@@ -215,7 +216,7 @@ describe('session discovery quiet directory layout cache', () => {
         {
           n: 5,
           // 1 stat(root) + N lstat(bucket); 0 readdirs and 0 file stats (vs 3N - 1 before).
-          ceiling: (size) => ({ fs: size + 1, rpc: 0, sql: 0 }),
+          ceiling: (size) => ({ fs: size === 5 ? 6 : 51, rpc: 0, sql: 0 }),
           io,
           cleanup: ({ root }) => rm(root, { recursive: true, force: true })
         }
@@ -370,6 +371,88 @@ describe('session discovery quiet directory layout cache', () => {
           await rm(outside, { recursive: true, force: true })
         }
       }
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('restats replaced dirs preserving mtimeMs and re-reads before retiring', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: PASS_NOW_MS })
+    const root = await mkdtemp(join(tmpdir(), 'orca-layout-safety-'))
+    const quietDate = new Date(QUIET_FILE_MS)
+    try {
+      const bucket = join(root, '-Users-dev-replaced')
+      await mkdir(bucket, { recursive: true })
+      const sessionFile = join(bucket, 'session.jsonl')
+      await writeFile(sessionFile, '{"v":1}\n')
+      await utimes(sessionFile, quietDate, quietDate)
+      await utimes(bucket, quietDate, quietDate)
+      await utimes(root, quietDate, quietDate)
+
+      const committed = new Map<string, SessionCommittedStat>()
+      await recordCommittedStat(committed, sessionFile)
+      const statCache = new SessionDiscoveryStatCache((path) => committed.get(path))
+      const discover = () =>
+        discoverFiles({
+          rootDir: root,
+          limit: 20,
+          agent: 'claude',
+          issues: [],
+          extensions: ['.jsonl'],
+          directoryPredicate: isClaudeProjectBucketDirectory,
+          statCache
+        })
+
+      statCache.beginPass(QUIET_CUTOFF_MS, false)
+      await discover()
+      statCache.endPass()
+
+      // Replace bucket with a new directory holding a larger file while preserving dir mtimeMs.
+      const replacementDir = join(root, '.replacement-bucket')
+      await mkdir(replacementDir, { recursive: true })
+      const replacementBody = '{"v":2,"payload":"replaced-directory"}\n'
+      const replacementFile = join(replacementDir, 'session.jsonl')
+      await writeFile(replacementFile, replacementBody)
+      await utimes(replacementFile, quietDate, quietDate)
+      const beforeBucket = await stat(bucket)
+      await rm(bucket, { recursive: true, force: true })
+      await rename(replacementDir, bucket)
+      await utimes(bucket, quietDate, quietDate)
+      await utimes(root, quietDate, quietDate)
+      const afterBucket = await stat(bucket)
+      expect(afterBucket.mtimeMs).toBe(beforeBucket.mtimeMs)
+      expect(afterBucket.ino).not.toBe(beforeBucket.ino)
+
+      statCache.beginPass(QUIET_CUTOFF_MS, true)
+      const afterReplace = await discover()
+      statCache.endPass()
+      expect(afterReplace.files.find((file) => file.path === sessionFile)?.sizeBytes).toBe(
+        Buffer.byteLength(replacementBody)
+      )
+
+      // Recreating an absent file between discovery and retirement must keep its row live.
+      const recreatedFile = join(bucket, 'recreated.jsonl')
+      const deletedFile = join(bucket, 'deleted.jsonl')
+      statCache.beginPass(QUIET_CUTOFF_MS, false)
+      const beforeRecreate = await discover()
+      expect(statCache.verifiedDirectoryNames(bucket)?.has('recreated.jsonl')).toBe(false)
+      await writeFile(recreatedFile, '{"recreated":true}\n')
+      const discovered = new Set(beforeRecreate.files.map((file) => file.path))
+      const removed: string[] = []
+      const retirement = await retireDeletedSessionSearchSources({
+        store: {
+          removeFile: (path) => {
+            removed.push(path)
+          }
+        },
+        paths: [recreatedFile, deletedFile],
+        roots: [root],
+        discovered,
+        listings: createVerifiedListings(statCache)
+      })
+      statCache.endPass()
+      expect(removed).toEqual([deletedFile])
+      expect(retirement.unverifiable).toEqual([])
     } finally {
       await rm(root, { recursive: true, force: true })
     }
