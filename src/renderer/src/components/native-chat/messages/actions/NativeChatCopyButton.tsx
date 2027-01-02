@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-chat-pane-lifetime'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
@@ -9,12 +9,15 @@ import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
 export function NativeChatCopyButton({
   text,
   label: copyLabel,
+  icon: Icon = Copy,
   platformLineEndings = false,
   className
 }: {
   text: string
   /** What this button copies, when it is not the whole message. */
   label?: string
+  /** Tells this button apart from another copy button beside it. */
+  icon?: LucideIcon
   platformLineEndings?: boolean
   className?: string
 }): React.JSX.Element {
@@ -65,7 +68,7 @@ export function NativeChatCopyButton({
         copied && 'text-status-success'
       )}
     >
-      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+      {copied ? <Check className="size-3.5" /> : <Icon className="size-3.5" />}
     </button>
   )
 }
