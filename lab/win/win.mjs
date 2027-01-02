@@ -294,9 +294,9 @@ const stall = async () => {
 const events = (since) => ps(`$t=[DateTimeOffset]::FromUnixTimeMilliseconds(${since}).LocalDateTime; @(Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='Application Error','Microsoft-Windows-ProcessExitMonitor';StartTime=$t} -EA SilentlyContinue) + @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational';Id=1116,1117,1121;StartTime=$t} -EA SilentlyContinue) | % { "$($_.TimeCreated.ToString('HH:mm:ss.fff')) $($_.ProviderName) $($_.Id) $($_.Message)" }`)
 // Failures made on purpose: each must be caught, kept and name its own cause, or the hunt proves nothing.
 const PROVOKED = {
+  'no daemon can start': { arms: ['bun', 'node'], before: (o) => fs.writeFileSync(join(o.ud, 'daemon'), 'x'), want: /STARTUP FAILED/, inApp: 1 },
   'daemon ended': { arms: ['bun', 'node'], after: (o, d) => L.kill(d.pid), want: /Daemon process \d+ exited|Daemon process died/ },
   'daemon crashed': { arms: ['bun', 'node'], after: (o, d) => ps(`Add-Type 'using System; using System.Runtime.InteropServices; public class X { [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint a, bool b, int p); [DllImport("kernel32.dll")] public static extern IntPtr CreateRemoteThread(IntPtr h, IntPtr a, IntPtr s, IntPtr f, IntPtr q, uint c, IntPtr t); }'; [X]::CreateRemoteThread([X]::OpenProcess(0x1F0FFF, $false, ${d.pid}), 0, 0, [IntPtr]16, 0, 0, 0)`), want: /Daemon process \d+ exited|Daemon process died/, events: 1 },
-  'no daemon can start': { arms: ['bun', 'node'], before: (o) => fs.writeFileSync(join(o.ud, 'daemon'), 'x'), want: /STARTUP FAILED/, inApp: 1 },
   'bun cannot start': { arms: ['bun'], before: (o) => { const d = join(profileDir(o), L.appVersion(), 'bun-aot'); fs.mkdirSync(d, { recursive: true }); const r = spawnSync('icacls.exe', [d, '/deny', 'Everyone:(OI)(CI)(X)'], { encoding: 'utf8' }); need(r.status === 0, r.stdout) }, want: /Bun AOT launch failed/ }
 }
 const hunt = async () => {
@@ -336,7 +336,8 @@ const hunt = async () => {
       Object.assign(r, L.shellChains(procs(), o.main, o.ud.toLowerCase()))
       r.warned = await o.page.getByText('New terminals end when Orca quits').first().isVisible().catch(() => null)
     } catch (e) { r.inAppError = e.message }
-    const good = !r.warned && r.step === 'end' && r.daemon?.kind === arm && r.daemon.live === 1 && !r.changed && !markers(o).length
+    const good = !r.warned && !r.inApp && !r.inAppError && r.step === 'end' && r.daemon?.kind === arm && r.daemon.live === 1 && !r.changed && !markers(o).length
+    try {
     r.failedLines = o.log.split('\n').filter((l) => /STARTUP FAILED|Bun AOT launch failed|crashed|exited|respawning|not answering/i.test(l)).slice(0, 12)
     r.good = good && !r.failedLines.length
     if (!r.good) {
@@ -350,8 +351,9 @@ const hunt = async () => {
       r.good = r.proof.caught && r.proof.cause && (!bad.inApp || (r.warned && r.inApp > 0)) && (!bad.events || r.proof.crashEvent.length > 0)
       say('PROOF', bad.name, arm, r.good ? 'caught and explained' : 'NOT PROVEN', j(r.proof))
     }
+    } catch (e) { r.scriptError = String(e.stack ?? e).slice(0, 1200); r.good = false }
     clearInterval(watch); keep('hunt', r)
-    say(r.good ? 'ok' : 'NOT GOOD', s, arm, j(r.good ? { opened: r.opened, prompt: r.prompt, readyMs: r.daemon.readyMs } : r, 6000))
+    say(r.good ? 'ok' : 'NOT GOOD', s, arm, j(r.good ? { opened: r.opened, prompt: r.prompt, readyMs: r.daemon?.readyMs } : r, 6000))
     r.good ? L.tally.good++ : L.tally.bad++
     if (r.good && !bad) for (const f of fs.readdirSync(DUMPS)) fs.rmSync(join(DUMPS, f), { recursive: true, force: true })
     try { await o.quit(); await o.stopDaemons() } catch (e) { say('stop', s, arm, e.message.slice(0, 800)); keep('stopFaults', { arm, session: s, error: e.message.slice(0, 800) }) }
