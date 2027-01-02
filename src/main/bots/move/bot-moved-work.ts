@@ -8,6 +8,7 @@ import type { Bot } from '#shared/bot-types'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { isRecord } from '#shared/validation/record'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { comesToNewOwner } from './bot-new-owner'
 import { linksOf } from '../../external-conversations/external-conversation-link-parser'
 import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -62,21 +63,26 @@ export type WorkStores = {
 export function movingWork(
   { store, actsFor }: WorkStores,
   bot: Bot,
-  chats: Readonly<Record<string, string>>
+  chats: Readonly<Record<string, string>>,
+  toNewOwner = false
 ): MovedWork {
   const home = store.getFolderWorkspaces().find(({ id }) => id === bot.folderWorkspaceId)
   const known = new Set(Object.entries(chats).flat())
   const automations = store.listAutomations().filter((each) => each.bot?.botId === bot.id)
   const ids = new Set(automations.map(({ id }) => id))
+  const comes = (from: { source: string } | undefined) =>
+    !toNewOwner || !from || comesToNewOwner(from)
   return {
     workspace: bot.folderWorkspaceId,
     automations,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only read, to be written to a file
     runs: store
       .getAutomationRunsSnapshot()
-      .filter((run) => ids.has(run.automationId)) as AutomationRun[],
+      .filter((run) => ids.has(run.automationId) && comes(run.event)) as AutomationRun[],
     clocks: store.parts.automations.automationClocks(automations),
-    links: linksOf(home?.externalConversations).filter(({ sessionId }) => known.has(sessionId)),
+    links: linksOf(home?.externalConversations).filter(
+      (link) => known.has(link.sessionId) && comes(link)
+    ),
     actsFor: Object.fromEntries(actsFor.listBotConversationActsFor(Object.values(chats)))
   }
 }

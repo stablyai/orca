@@ -21,6 +21,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { HOME_FOR_NEW_OWNER } from './bot-new-owner'
 import {
   changedSinceCopy,
   packBotFolder,
@@ -293,6 +294,11 @@ describe("a bot's folder on its way to another computer", () => {
       const back = setTimeout(() => writeFileSync(join(home, path), words), 100)
       await expect(pack()).rejects.toMatchObject({ reason: 'changed', path })
       clearTimeout(back)
+      rmSync(join(home, path))
+      const backAgain = setTimeout(() => writeFileSync(join(home, path), words), 100)
+      const packing = packBotFolder(home, packedAt(), {}, undefined, HOME_FOR_NEW_OWNER)
+      await expect(packing).rejects.toMatchObject({ reason: 'changed', path })
+      clearTimeout(backAgain)
     }
   )
 
@@ -462,6 +468,31 @@ describe('a second copy of the folder', () => {
       })
     }
   )
+
+  // A new owner would get the keys its old one typed for its tools, or what was sent to their webhooks.
+  it('sends a new owner only what is theirs, and names what else the bot has there', async () => {
+    write('memory/work.md', 'remembered')
+    write('skills/notes/SKILL.md', 'a skill')
+    write('.claude/skills/triage/SKILL.md', 'a skill of Claude')
+    write('.claude/settings.json', 'a secret')
+    write('.orca/bot-tools.json', 'a secret')
+    write('webhook-calls/call_1.untrusted.json', 'a secret')
+    write('report.md', 'a secret')
+    const only = HOME_FOR_NEW_OWNER
+    const { packed, leftOut } = await packBotFolder(home, packedAt(), {}, undefined, only)
+    expect(readFileSync(packedAt(), 'latin1')).not.toContain('a secret')
+    expect([...packed.files.keys()].toSorted()).toEqual([
+      '.claude/skills/triage/SKILL.md',
+      'MEMORY.md',
+      'SOUL.md',
+      'bot.json',
+      'memory/work.md',
+      'skills/notes/SKILL.md'
+    ])
+    expect(leftOut).toEqual(['report.md'])
+    write('.orca/bot-tools.json', 'another')
+    expect(await changedSinceCopy(home, {}, packed, only)).toEqual({ files: [], records: [] })
+  })
 
   it.skipIf(process.platform === 'win32')('names a file that may only now be run', async () => {
     const script = write('run.sh', 'one')

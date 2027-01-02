@@ -1,7 +1,7 @@
 // What each of the two computers does when a bot moves between them. The order of the steps is the desktop's
 // that drives them; every step is safe to repeat, and none relies on the one before having been heard.
 import { randomUUID } from 'node:crypto'
-import { BotMoveCancel, BotMoveStart } from '#shared/rpc-contract/bot-move-start'
+import { BotMoveCancel, BotMoveOffered, BotMoveStart } from '#shared/rpc-contract/bot-move-start'
 import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
 import type { Bot } from '#shared/bot-types'
 import { ArrivingBot, BotMoveStep, type BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
@@ -31,6 +31,9 @@ import { findCommandsOnLocalPath } from '../../../command-path/command-path-reso
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import { watchBotMoves } from './bot-move-runs'
 import { changedInMovingBot } from './bot-move-copy'
+import { stepOffered } from './bot-move-offered'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { MEMBER_SCOPED } from '../callers/rpc-method-callers'
 
 const refusedWith = (error: unknown): BotMoveStepReply => {
   const code = error instanceof Error ? error.message : ''
@@ -207,6 +210,17 @@ async function runBotStep(
 const answer = (ctx: RpcContext, step: BotMoveStep, signal: AbortSignal) =>
   runBotStep(ctx, step, signal).catch(refusedWith)
 
+async function stepHere(ctx: RpcContext, step: BotMoveStep, signal: AbortSignal) {
+  const reply = await answer(ctx, step, signal)
+  if (step.action === 'lock' && 'state' in reply) {
+    // The desktop that drives the move keeps this open: without it, nobody would end the lock.
+    bindStructuredAgentSessionStream(ctx, `botMove.lock:${randomUUID()}`, () => {
+      void ctx.runtime.parts.bots.records.departures.callOff(step.move)
+    })
+  }
+  return reply
+}
+
 /** At start: what a stop kept from going along. */
 export const resumeBotHandOvers = (runtime: OrcaRuntimeService): void =>
   void handOverSignIns({ runtime }, answer)
@@ -218,17 +232,16 @@ export const BOT_MOVE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotMoveStep,
+    handler: (params, ctx, emit) => streamMove(ctx, emit, (signal) => stepHere(ctx, params, signal))
+  }),
+  defineStreamingMethod({
+    name: 'botMove.offered',
+    permission: 'workspace',
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
+    params: BotMoveOffered,
     handler: (params, ctx, emit) =>
-      streamMove(ctx, emit, async (signal) => {
-        const reply = await answer(ctx, params, signal)
-        if (params.action === 'lock' && 'state' in reply) {
-          // The desktop that drives the move keeps this open: without it, nobody would end the lock.
-          bindStructuredAgentSessionStream(ctx, `botMove.lock:${randomUUID()}`, () => {
-            void ctx.runtime.parts.bots.records.departures.callOff(params.move)
-          })
-        }
-        return reply
-      })
+      streamMove(ctx, emit, (signal) => stepOffered(ctx, params, signal, stepHere))
   }),
   defineStreamingMethod({
     name: 'botMove.start',
