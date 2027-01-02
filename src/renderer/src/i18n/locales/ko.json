@@ -21446,22 +21446,14 @@
         },
         "ArtifactPublishButton": {
           "a4a49da6af": "아티팩트로 공유",
-          "confirmTitle": "아티팩트로 공유",
-          "confirmDescription": "현재 파일이 URL을 아는 사람 누구나 볼 수 있는 링크에 게시됩니다.",
-          "accountTitle": "Orca 계정",
-          "accountDescription": "이 링크를 만들고 관리하려면 로그인하세요.",
-          "signInAgain": "다시 로그인",
-          "signIn": "로그인",
           "publishingOffTitle": "아티팩트 공유가 꺼져 있습니다",
           "publishingOffDescription": "공개 링크에 대해 알아보고 설정에서 공유를 활성화하세요.",
           "openSettings": "아티팩트 설정 열기",
-          "sharing": "공유 중…",
-          "sharePublicLink": "링크 생성",
           "shareAnyway": "그래도 공유",
-          "publishedDescription": "이 링크가 있는 사람 누구나 공유 파일을 볼 수 있습니다.",
           "checkingLink": "기존 링크를 확인하는 중…",
           "checkFailed": "기존 링크를 확인할 수 없습니다.",
-          "tryAgain": "다시 시도"
+          "tryAgain": "다시 시도",
+          "shareAndCopy": "아티팩트로 공유하고 공개 링크 복사"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "아티팩트 공유를 사용할 수 없습니다",
@@ -21477,10 +21469,17 @@
           "29a406be09": "아티팩트에는 텍스트가 포함되어야 합니다."
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "링크 복사",
           "openLink": "링크 열기",
-          "updating": "업데이트 중…",
-          "update": "공유 콘텐츠 업데이트"
+          "copied": "복사됨",
+          "updateAndCopy": "업데이트하고 링크 복사",
+          "manage": "아티팩트 관리",
+          "publishing": "게시 중…",
+          "shared": "공유 중인 파일입니다",
+          "live": "링크가 공개되었습니다",
+          "updated": "링크가 최신 상태입니다",
+          "copiedDescription": "복사됨. 링크가 있는 사람은 누구나 볼 수 있습니다.",
+          "publicDescription": "링크가 있는 사람은 누구나 볼 수 있습니다.",
+          "copy": "복사"
         },
         "copySuccess": "아티팩트 링크가 복사되었습니다.",
         "copyFailed": "아티팩트 링크를 복사할 수 없습니다.",
@@ -21547,6 +21546,16 @@
           "clear": "선택 해제",
           "selected_other": "{{count}}개 선택됨",
           "selected_one": "{{count}}개 선택됨"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "공유 켜고 링크 받기",
+          "getLink": "링크 받기",
+          "signInAndGet": "로그인하고 링크 받기",
+          "noticeTitle": "일부 이미지는 포함되지 않습니다",
+          "title": "이 파일을 링크로 공유하세요",
+          "description": "링크가 있는 사람은 누구나 브라우저에서 열 수 있습니다. Orca 계정이 필요 없습니다.",
+          "signInStep": "브라우저에서 로그인하세요. 링크를 받으려면 이 창을 열어 두세요.",
+          "turnOnStep": "이 기기에서 공유를 켭니다. 에이전트와 orca CLI도 공개 링크를 게시할 수 있게 됩니다. 아티팩트에서 삭제할 때까지 링크는 공개 상태로 유지됩니다."
         }
       },
       "ComposerParentWorktreePicker": {
@@ -38137,6 +38146,9 @@
     "baseBranchLookupFailedHelp": "다시 시도하거나 옵션에서 시작할 다른 브랜치를 선택하세요.",
     "missingBaseBranchHelp": "초기 커밋을 생성하거나(예: main) 옵션에서 시작할 다른 브랜치를 선택한 뒤 다시 시도하세요.",
     "moreProjects": "+{{count}}개 더",
+    "pinnedProjects": "고정됨",
+    "pinProject": "프로젝트 고정",
+    "unpinProject": "프로젝트 고정 해제",
     "projectOrFolder": "프로젝트 또는 폴더",
     "clearProject": "프로젝트 없이 작업",
     "startFrom": "시작 기준",
