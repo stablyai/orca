@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { cn } from '@/lib/class-names'
+import { isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
 import { Collapse } from '@/components/ui/collapse'
 import { resolvePortOpenInOrcaBrowser } from '@/lib/workspace-ports/workspace-port-browser-open'
 import { browserUrlForPortForwardEntry } from '@/lib/workspace-ports/workspace-port-urls'
@@ -44,9 +45,9 @@ export function SshPortsPanel({
     (entry) => entry ?? NO_UNRESTORED
   )
   const detectedPortsByConnection = useAppStoreKey('detectedPortsByConnection')
-  const isDisconnected = useAppStoreKey(
+  const sshStatus = useAppStoreKey(
     'sshConnectionStates',
-    (sshConnectionStates) => sshConnectionStates.get(activeConnectionId)?.status !== 'connected'
+    (sshConnectionStates) => sshConnectionStates.get(activeConnectionId)?.status
   )
   const activeWorktree = useActiveWorktree()
 
@@ -133,16 +134,18 @@ export function SshPortsPanel({
     setDialogState({ mode: 'closed' })
   }, [])
 
-  if (isDisconnected) {
+  if (sshStatus !== 'connected') {
     return (
       <div className="flex flex-col items-center justify-center-safe h-full overflow-y-auto scrollbar-sleek px-4 py-4 text-center text-muted-foreground">
         <Unplug size={32} className="mb-3 opacity-50" />
         <p className="text-sm font-medium">
           {t('auto.components.right.sidebar.PortsPanel.a2f1a47f42', 'SSH connection lost')}
         </p>
-        <p className="text-xs mt-1">
-          {t('auto.components.right.sidebar.PortsPanel.d4c3cd679c', 'Reconnecting...')}
-        </p>
+        {isConnectingSshStatus(sshStatus) ? (
+          <p className="text-xs mt-1">
+            {t('auto.components.right.sidebar.PortsPanel.d4c3cd679c', 'Reconnecting...')}
+          </p>
+        ) : null}
         {/* Saved forwards stay removable offline; main edits them without a connection. */}
         {unrestoredForwards.length > 0 && (
           <div className="mt-4 w-full text-left">
