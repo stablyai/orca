@@ -2,7 +2,7 @@
 // checks of a team's admins ending without a word, and somebody let in only now taken for one of them.
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import {
   personLevelsNews,
   viewerLevelsNews,
@@ -13,6 +13,13 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { BotController } from '../core/bot-controller'
 import { root, start } from '../move/bot-arrival.test-fixture'
 import { answerBotShare } from '../sharing/bot-team-share-deliveries'
+
+// Within the hour that a read of a team counts.
+const NOW = Date.UTC(2027, 0, 1)
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+  return () => vi.useRealTimers()
+})
 
 const NAMES = ['ben', 'ola', 'lea', 'kim']
 const email = (name: string) => `${name}@acme.example`
@@ -29,7 +36,7 @@ const teamOf = (...roles: string[]) => ({
   ownerId: 'acct-maya',
   teamName: 'Acme',
   key: 'k',
-  readAt: 1,
+  readAt: NOW,
   people: NAMES.map((name, at) => ({
     accountId: `acct-${name}`,
     email: email(name),
@@ -42,7 +49,7 @@ const saveTeam = (botIds: string[], ...roles: string[]) =>
     JSON.stringify({ v: 1, teams: Object.fromEntries(botIds.map((id) => [id, teamOf(...roles)])) })
   )
 
-/** Who has the bot, what they still have to hear, and whether a check of theirs runs. */
+/** Who has the bot, what they still have to hear, and why a check of theirs may not run. */
 function standing(bots: BotController, botId: string) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only who has the bot is read.
   const runtime = { parts: { bots: { records: bots } } } as unknown as OrcaRuntimeService
@@ -51,15 +58,12 @@ function standing(bots: BotController, botId: string) {
     const person = { botId, accountId: `acct-${name}` }
     const bot = bots.list().find(({ id }) => id === botId)!
     const refusal = botPrecheckRefusal(bot, { home: person.accountId })
-    return [
-      personLevelsNews(bots.shareRoles.shareOf(person)),
-      refusal?.startsWith('A Member’s') !== true
-    ]
+    return [personLevelsNews(bots.shareRoles.shareOf(person)), refusal]
   })
 }
 
-const had = ['new', true]
-const hadNot = [undefined, false]
+const had = ['new', null]
+const hadNot = [undefined, 'A Member’s automation may not run a check command.']
 
 /** This computer as the version before levels left it. */
 async function before(...names: string[]) {
