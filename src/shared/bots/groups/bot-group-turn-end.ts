@@ -108,7 +108,8 @@ export function readBotGroupDisplayTurn(saved: BotGroupTurn, read?: BotGroupLive
       ...saved,
       reply: undefined,
       outcome: undefined,
-      durationMs: undefined
+      durationMs: undefined,
+      endedAt: undefined
     }
     return { turn, journalItems, openerKeepsTurn: false, workingElsewhere: false }
   }

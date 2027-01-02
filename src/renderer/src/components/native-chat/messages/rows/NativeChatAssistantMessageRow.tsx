@@ -161,12 +161,9 @@ export function NativeChatAssistantMessageRow({
             }
           }}
           action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
-          className={cn(
-            'mt-3.5 w-fit select-none',
-            !latestResponse &&
-              fork?.pendingItemId !== message.id &&
-              'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'
-          )}
+          botChat={inBotChat}
+          revealActions={!latestResponse && fork?.pendingItemId !== message.id}
+          className="mt-3.5 w-fit select-none"
         />
       ) : null}
     </div>

@@ -22,6 +22,7 @@ import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
+import { NativeChatBotAnswerContext } from '../../native-chat/messages/rows/native-chat-bot-answer-context'
 import {
   geometryOf,
   type ScrollGeometry
@@ -381,13 +382,15 @@ export function BotGroupMessageList({
                 }
               >
                 {message.detached ? null : ownerRows.has(message.id) ? (
-                  <MessageRow
-                    message={ownerRows.get(message.id)!}
-                    expandSignal={false}
-                    structuredAttachments
-                    runtimeContext={roomContext?.runtimeContext ?? null}
-                    onScrollMessageToTop={scrollMessageToTop}
-                  />
+                  <NativeChatBotAnswerContext value>
+                    <MessageRow
+                      message={ownerRows.get(message.id)!}
+                      expandSignal={false}
+                      structuredAttachments
+                      runtimeContext={roomContext?.runtimeContext ?? null}
+                      onScrollMessageToTop={scrollMessageToTop}
+                    />
+                  </NativeChatBotAnswerContext>
                 ) : line ? null : (
                   <BotGroupPeerRequestLine message={message} />
                 )}
