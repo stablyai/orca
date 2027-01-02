@@ -154,18 +154,15 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     const state = getPresentStringFlag(flags, 'state')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const asked = { selector, text, url, load, fn, state }
-    const conditions = [
-      load !== undefined && { load },
-      url !== undefined && { url },
-      selector !== undefined && { selector, state },
-      text !== undefined && { text },
-      fn !== undefined && { fn }
-    ].filter((condition) => condition !== false)
+    // A --state is its --selector's. Without one it goes along with each condition, for the browser to refuse.
+    const conditions = Object.entries({ load, url, selector, text, fn })
+      .filter(([, value]) => value !== undefined)
+      .map(([name, value]) => ({
+        [name]: value,
+        ...(name === 'selector' || selector === undefined ? { state } : {})
+      }))
     // The browser looks at one condition per wait, so several are waited for one after the other, in one time budget.
-    const waits =
-      conditions.length > 1 && (selector !== undefined || state === undefined)
-        ? conditions
-        : [asked]
+    const waits = conditions.length > 1 ? conditions : [asked]
     const deadline = Date.now() + (timeout ?? BROWSER_WAIT_DEFAULT_TIMEOUT_MS)
     const waitFor = (condition: Partial<typeof asked>) => {
       const waitMs = waits.length > 1 ? Math.max(1, deadline - Date.now()) : timeout
