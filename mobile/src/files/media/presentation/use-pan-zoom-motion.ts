@@ -10,6 +10,7 @@ import {
   type PanZoomPlace,
   type PanZoomShown,
   placeOf,
+  resizedFrom,
   restingRange,
   shownAt,
   transformOf
@@ -18,12 +19,17 @@ import {
 const REDUCED_MOTION_ZOOM_FADE = { duration: 150, easing: EASE_OUT_CSS } as const
 
 /** Where the image is, and how it gets from there to rest on its own; a finger can `hold` it at any point. */
-export function usePanZoomMotion(content: PanZoomSize | null, geometry: PanZoomGeometry | null) {
+export function usePanZoomMotion(
+  content: PanZoomSize | null,
+  geometry: PanZoomGeometry | null,
+  /** The geometry of the size before, for content that keeps the reader's place as its size changes. Null sends a new size to fit. */
+  geometryFor: ((content: PanZoomSize, viewport: PanZoomSize) => PanZoomGeometry) | null
+) {
   const reducedMotion = useReduceMotion()
   const [shown, setShown] = useState<PanZoomShown>(FITTED)
   // What the next touch starts from; the state above only draws it.
   const latest = useRef(shown)
-  const image = useRef<HTMLImageElement | null>(null)
+  const image = useRef<HTMLElement | null>(null)
   const moving = useRef<{ animation: Animation; at: (ms: number) => PanZoomPlace } | null>(null)
   useLayoutEffect(() => {
     latest.current = shown
@@ -32,7 +38,11 @@ export function usePanZoomMotion(content: PanZoomSize | null, geometry: PanZoomG
   const [shownContent, setShownContent] = useState(content)
   if (shownContent?.width !== content?.width || shownContent?.height !== content?.height) {
     setShownContent(content)
-    setShown(FITTED)
+    setShown(
+      geometryFor && shownContent && geometry
+        ? resizedFrom(shown, geometryFor(shownContent, geometry.viewport), geometry)
+        : FITTED
+    )
   }
 
   // A motion measured for another screen or image would play in the wrong place.
@@ -54,7 +64,8 @@ export function usePanZoomMotion(content: PanZoomSize | null, geometry: PanZoomG
       const live = moving.current
       moving.current = null
       if (live && geometry && live.animation.playState !== 'finished') {
-        show(shownAt(live.at(Number(live.animation.currentTime ?? 0)), geometry))
+        const place = live.at(Number(live.animation.currentTime ?? 0))
+        show(shownAt(place, geometry, latest.current.view))
       }
       live?.animation.cancel()
     }
@@ -123,13 +134,13 @@ export function usePanZoomMotion(content: PanZoomSize | null, geometry: PanZoomG
         const y = glideAxis(from.y, velocity.y, min.y, max.y)
         play(
           { x, y, zoom: springAxis(from.zoom, from.zoom) },
-          shownAt({ zoom: from.zoom, x: x.to, y: y.to }, g)
+          shownAt({ zoom: from.zoom, x: x.to, y: y.to }, g, latest.current.view)
         )
       }
     }
   }, [geometry, reducedMotion])
 
-  const setImage = (node: HTMLImageElement | null): void => {
+  const setImage = (node: HTMLElement | null): void => {
     image.current = node
   }
   return { shown, latest, setImage, motion }

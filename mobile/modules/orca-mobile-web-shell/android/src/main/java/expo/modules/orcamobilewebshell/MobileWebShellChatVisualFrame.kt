@@ -2,7 +2,8 @@ package expo.modules.orcamobilewebshell
 
 /** The one subframe document the shell serves: chat visuals run their scripts here, under this
  * response's policy instead of the page's. The page posts the built visual; it nests it in a
- * srcdoc child. Keep in sync with Swift and mobile-native-chat-visual-frame-contract.ts. */
+ * srcdoc child, and passes the child's size reports back up so the page can lay the visual out at
+ * its full height. Keep in sync with Swift and mobile-native-chat-visual-frame-contract.ts. */
 internal const val MOBILE_WEB_SHELL_CHAT_VISUAL_FRAME_PATH = "/chat-visual-frame"
 
 /** NATIVE_CHAT_VISUAL_HOST_CSP without the CDN origins, so visuals load nothing remote (WebRTC is outside
@@ -40,12 +41,19 @@ internal val MOBILE_WEB_SHELL_CHAT_VISUAL_FRAME_DOCUMENT = """
   var host = window.parent
   var frame = null
   window.addEventListener('message', function (event) {
-    if (event.source !== host) return
-    if (frame) {
-      if (frame.contentWindow) frame.contentWindow.postMessage(event.data, '*')
+    var data = event.data
+    if (frame && event.source === frame.contentWindow) {
+      // Only the visual's size report goes up, rebuilt from its plain fields; the page checks the channel.
+      if (data && data.type === 'orca-visual-size' && typeof data.channel === 'string' && typeof data.height === 'number') {
+        host.postMessage({ type: data.type, channel: data.channel, height: data.height }, '*')
+      }
       return
     }
-    var data = event.data
+    if (event.source !== host) return
+    if (frame) {
+      if (frame.contentWindow) frame.contentWindow.postMessage(data, '*')
+      return
+    }
     if (!data || data.type !== 'orca-visual-document' || typeof data.html !== 'string') return
     frame = document.createElement('iframe')
     frame.setAttribute('sandbox', 'allow-scripts')

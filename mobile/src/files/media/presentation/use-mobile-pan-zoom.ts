@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
+  MAX_PAN_ZOOM,
   type PanZoomInsets,
   type PanZoomPoint,
   type PanZoomSize,
@@ -53,13 +54,38 @@ export type MobilePanZoomSwipe = {
 
 export type MobilePanZoom = {
   setCanvas: (canvas: HTMLDivElement | null) => void
-  setImage: (image: HTMLImageElement | null) => void
+  /** The element drawn at `image`: an `<img>`, or a box around live content such as a chat visual. */
+  setImage: (image: HTMLElement | null) => void
   handlers: Pick<
     React.HTMLAttributes<HTMLDivElement>,
     'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel'
   >
   /** Where the image is drawn: laid out at its fitted size, then moved and zoomed. Null until measured. */
   image: { width: number; height: number; transform: string } | null
+}
+
+function geometryOf(
+  content: PanZoomSize,
+  viewport: PanZoomSize,
+  upscale: boolean,
+  insets: MobilePanZoomInsets | undefined,
+  resizable: boolean
+): PanZoomGeometry {
+  let fitScale = getPanZoomFitScale(content, viewport, undefined, upscale)
+  if (insets?.topCornerWidth) {
+    // A narrow image can extend between the controls. Wider images must fit below them.
+    const gap = viewport.width - insets.left - insets.right - 2 * insets.topCornerWidth
+    const below = getPanZoomFitScale(content, viewport, 0, upscale, insets)
+    fitScale = Math.min(fitScale, Math.max(below, gap / content.width))
+  }
+  return {
+    content,
+    viewport,
+    fitScale,
+    insets,
+    // Of the document's own size, or of the fit where that is larger.
+    maxZoom: resizable ? MAX_PAN_ZOOM / Math.min(1, fitScale) : undefined
+  }
 }
 
 function speedOf(moves: readonly Move[], liftedAt: number): PanZoomPoint {
@@ -79,7 +105,10 @@ export function useMobilePanZoom(
   insets?: MobilePanZoomInsets,
   swipe?: MobilePanZoomSwipe | null,
   /** False while the image slides away: Back is no longer its own. */
-  active = true
+  active = true,
+  /** The content is one document whose size can still change: that keeps the reader's place, and the
+   *  zoom limit follows the document's own size instead of the fit, which would drop as it grows. */
+  resizable = false
 ): MobilePanZoom {
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null)
   const [viewport, setViewport] = useState<PanZoomSize | null>(null)
@@ -107,20 +136,15 @@ export function useMobilePanZoom(
     return () => observer.disconnect()
   }, [canvas])
 
-  const geometry = useMemo<PanZoomGeometry | null>(() => {
-    if (!content || !viewport) {
-      return null
-    }
-    let fitScale = getPanZoomFitScale(content, viewport, undefined, upscale)
-    if (insets?.topCornerWidth) {
-      // A narrow image can extend between the controls. Wider images must fit below them.
-      const gap = viewport.width - insets.left - insets.right - 2 * insets.topCornerWidth
-      const below = getPanZoomFitScale(content, viewport, 0, upscale, insets)
-      fitScale = Math.min(fitScale, Math.max(below, gap / content.width))
-    }
-    return { content, viewport, fitScale, insets }
-  }, [content, viewport, upscale, insets])
-  const { shown, latest, setImage, motion } = usePanZoomMotion(content, geometry)
+  const geometry = useMemo(
+    () => (content && viewport ? geometryOf(content, viewport, upscale, insets, resizable) : null),
+    [content, viewport, upscale, insets, resizable]
+  )
+  const { shown, latest, setImage, motion } = usePanZoomMotion(
+    content,
+    geometry,
+    resizable ? (size, within) => geometryOf(size, within, upscale, insets, resizable) : null
+  )
 
   // While zoomed, Back returns to fit; on iOS this also stops the full-screen back swipe from eating a pan.
   useBackClaim(

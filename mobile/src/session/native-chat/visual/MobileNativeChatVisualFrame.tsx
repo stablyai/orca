@@ -1,11 +1,13 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
 import { StyleSheet } from 'react-native'
 import {
   buildNativeChatVisualDocument,
   nativeChatVisualThemeMessage,
-  newNativeChatVisualChannel
+  newNativeChatVisualChannel,
+  readNativeChatVisualFrameMessage
 } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-shell'
+import { createNativeChatVisualHeightGovernor } from '#shared/native-chat/visuals/native-chat-visual-height-governor'
 import { MotionView } from '../../../components/motion/css-transition'
 import { MOTION_ROLES } from '../../../components/motion/motion-roles'
 import { useMotionState } from '../../../components/motion/page-motion'
@@ -28,15 +30,21 @@ type MobileNativeChatVisualFrameProps = {
   title: string
   mode: MobileNativeChatVisualHostMode
   onFailed: () => void
+  /** The visual's own document height as it reports it, for a view that lays the visual out in
+   *  full. Only a scripted frame can tell, through a shell that passes the reports up. */
+  onContentHeight?: (height: number) => void
 }
 
 const FADE = { duration: MOTION_ROLES.contentSwap.crossfadeMs, curve: EASE_OUT } as const
+// A view that scales the whole visual cannot scroll inside it, so it takes far taller ones than a chat does.
+const FULL_LAYOUT_MAX_HEIGHT = 20_000
 
 export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualFrame({
   html,
   hasLocalImages,
   title,
-  mode
+  mode,
+  onContentHeight
 }: MobileNativeChatVisualFrameProps) {
   const scripted = useMobileNativeChatVisualFrameGrant()
   const allowExternalOrigins = hasLocalImages === false
@@ -50,7 +58,7 @@ export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualF
       style={[mode === 'inline' ? styles.inline : styles.fullscreen, arrival.style]}
     >
       {scripted ? (
-        <ScriptedVisualFrame {...{ html, allowExternalOrigins, title, onLoad }} />
+        <ScriptedVisualFrame {...{ html, allowExternalOrigins, title, onLoad, onContentHeight }} />
       ) : (
         <SealedVisualFrame {...{ html, allowExternalOrigins, title }} />
       )}
@@ -69,8 +77,9 @@ function ScriptedVisualFrame({
   html,
   allowExternalOrigins,
   title,
-  onLoad
-}: VisualFrameProps & { onLoad: () => void }) {
+  onLoad,
+  onContentHeight
+}: VisualFrameProps & { onLoad: () => void; onContentHeight?: (height: number) => void }) {
   const colorScheme = useMobileColorScheme()
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const loadedRef = useRef(false)
@@ -79,6 +88,51 @@ function ScriptedVisualFrame({
     () => recomputeOn([html, allowExternalOrigins], () => newNativeChatVisualChannel()),
     [html, allowExternalOrigins]
   )
+  const reportHeight = useEffectEvent((height: number) => onContentHeight?.(height))
+  const wantsHeight = onContentHeight !== undefined
+
+  useEffect(() => {
+    if (!wantsHeight) {
+      return
+    }
+    // Desktop's guard on a visual's reports: clamped, rate-limited, runaway growth frozen.
+    const governor = createNativeChatVisualHeightGovernor(FULL_LAYOUT_MAX_HEIGHT)
+    let latest: number | null = null
+    let deferred: ReturnType<typeof setTimeout> | null = null
+    const apply = (): void => {
+      deferred = null
+      if (latest === null) {
+        return
+      }
+      const decision = governor.decide(latest, performance.now())
+      if (decision.kind === 'apply') {
+        reportHeight(decision.height)
+      } else if (decision.kind === 'defer') {
+        deferred = setTimeout(apply, decision.retryInMs)
+      }
+    }
+    const onMessage = (event: MessageEvent): void => {
+      const frameWindow = frameRef.current?.contentWindow
+      if (!frameWindow || event.source !== frameWindow) {
+        return
+      }
+      const message = readNativeChatVisualFrameMessage(event.data, channel)
+      if (message?.kind !== 'size') {
+        return
+      }
+      latest = message.height
+      if (!deferred) {
+        apply()
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => {
+      window.removeEventListener('message', onMessage)
+      if (deferred) {
+        clearTimeout(deferred)
+      }
+    }
+  }, [channel, wantsHeight])
 
   useEffect(() => {
     if (loadedRef.current) {

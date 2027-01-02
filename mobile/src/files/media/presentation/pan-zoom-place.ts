@@ -15,6 +15,8 @@ export type PanZoomGeometry = {
   viewport: PanZoomSize
   fitScale: number
   insets?: PanZoomInsets
+  /** Replaces the zoom limit that follows from the fit. */
+  maxZoom?: number
 }
 /** `view` stays inside its edges (null is the fitted view, which follows the screen through rotation); `pull` is how far a finger or a bounce holds the image out of it. */
 export type PanZoomShown = { view: PanZoomView | null; pull: PanZoomPoint }
@@ -34,8 +36,12 @@ export function placeOf({ view, pull }: PanZoomShown, g: PanZoomGeometry): PanZo
   return { zoom: contained.zoom, x: x + pull.x, y: y + pull.y }
 }
 
-/** The view for an image drawn at `place`, and the rest as pull. */
-export function shownAt(place: PanZoomPlace, g: PanZoomGeometry): PanZoomShown {
+/** The view for an image drawn at `place`, and the rest as pull. `from` is the view it had before. */
+export function shownAt(
+  place: PanZoomPlace,
+  g: PanZoomGeometry,
+  from: PanZoomView | null
+): PanZoomShown {
   const scale = g.fitScale * place.zoom
   const view = containedView(
     {
@@ -48,7 +54,33 @@ export function shownAt(place: PanZoomPlace, g: PanZoomGeometry): PanZoomShown {
     g
   )
   const inside = getPanZoomViewOffset(view, g.viewport, scale)
-  return { view, pull: { x: place.x - inside.x, y: place.y - inside.y } }
+  const fitted = containedView(null, g)
+  // A touch with nowhere to go leaves the image fitted, so it still is when the content grows.
+  const untouched =
+    !from &&
+    view.zoom === fitted.zoom &&
+    view.center.x === fitted.center.x &&
+    view.center.y === fitted.center.y
+  return {
+    view: untouched ? null : view,
+    pull: { x: place.x - inside.x, y: place.y - inside.y }
+  }
+}
+
+/** What to show once the content has a new size: the same place at the same size on screen, or the new fit for a fitted image. */
+export function resizedFrom(
+  { view, pull }: PanZoomShown,
+  before: PanZoomGeometry,
+  g: PanZoomGeometry
+): PanZoomShown {
+  // Not by its zoom: an earlier resize can bring a view the reader zoomed to exactly the fit.
+  if (!view) {
+    return { view, pull }
+  }
+  // An earlier shrink can leave the view past the edges, so carry over the place that was on screen.
+  const contained = containedView(view, before)
+  // Zoom is relative to the fit, which the new size changes.
+  return { view: { ...contained, zoom: (contained.zoom * before.fitScale) / g.fitScale }, pull }
 }
 
 /** One finger's drag: free inside the edges, held back past them. */
@@ -58,7 +90,7 @@ export function draggedBy(
   g: PanZoomGeometry
 ): PanZoomShown {
   const from = placeOf({ view, pull: { x: pull.x / EDGE_GIVE, y: pull.y / EDGE_GIVE } }, g)
-  const next = shownAt({ ...from, x: from.x + delta.x, y: from.y + delta.y }, g)
+  const next = shownAt({ ...from, x: from.x + delta.x, y: from.y + delta.y }, g, view)
   return { view: next.view, pull: { x: next.pull.x * EDGE_GIVE, y: next.pull.y * EDGE_GIVE } }
 }
 
