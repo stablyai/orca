@@ -38369,6 +38369,8 @@
     "couldNotLoadChanges": "Couldn't load changed files",
     "couldNotLoadChecks": "Couldn't load checks",
     "couldNotLoadDescription": "Couldn't load description",
+    "couldNotLoadLabels": "Couldn't load labels",
+    "couldNotUpdateLabels": "Couldn't update labels",
     "hiddenLines_one": "{{lines}} hidden line",
     "hiddenLines_other": "{{lines}} hidden lines",
     "loadingChangedFiles": "Loading changed files",
@@ -38401,7 +38403,8 @@
     "linkCopied": "Link copied",
     "notLinked": "This {{review}} isn't linked to this workspace.",
     "openedAt": "Opened {{date}}",
-    "refreshing": "Refreshing…"
+    "refreshing": "Refreshing…",
+    "searchLabels": "Search labels"
   },
   "announcements": {
     "dismiss": "Dismiss",
