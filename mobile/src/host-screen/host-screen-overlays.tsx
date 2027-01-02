@@ -152,7 +152,12 @@ export function HostScreenOverlays({
               }
               routeHost={actionServer.routeHost ?? undefined}
               computer={computer}
-              onCancel={confirmOnly ? closeActionSheet : () => state.setConfirmDelete(null)}
+              // One a failure brought up isn't the menu's row, so it has no menu to go back to either.
+              onCancel={
+                confirmOnly || state.confirmDelete !== actionTarget
+                  ? closeActionSheet
+                  : () => state.setConfirmDelete(null)
+              }
               onDelete={(force) => {
                 if (state.confirmDelete) {
                   void actions.handleDeleteWorktree(state.confirmDelete, force)
@@ -241,7 +246,7 @@ export function HostScreenOverlays({
               : workspaceSubjectLine({ ...item, branch: item.branch || item.path }, failureComputer)
           }
           onDismiss={actions.dismissDeleteFailure}
-          onDeleteAnyway={actions.deleteDespiteArchiveHookFailure}
+          onDeleteAnyway={(failure) => void actions.deleteDespiteArchiveHookFailure(failure)}
         />
       </BottomDrawerModalHost>
 

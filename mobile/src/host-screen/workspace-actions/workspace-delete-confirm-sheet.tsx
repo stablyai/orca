@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { Text } from 'react-native'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
@@ -10,7 +11,7 @@ import {
   useWorkspaceDeleteLoss,
   type WorkspaceDeleteLoss
 } from './workspace-delete-loss'
-import { useCloudVmLoss } from './workspace-cloud-vm-loss'
+import { losesCloudVm, rememberCloudVmAnswer, useCloudVmLoss } from './workspace-cloud-vm-loss'
 import { spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
@@ -86,7 +87,32 @@ export function WorkspaceDeleteConfirmSheet(props: {
   const { row, onCancel, onDelete } = props
   const t = useMobileTranslation()
   const loss = useWorkspaceDeleteLoss(props)
-  const cloudVm = useCloudVmLoss(props)
+  const answer = useCloudVmLoss(props)
+  // The VM's other workspaces can go while the sheet is open, so Delete asks it again.
+  const [pressed, setPressed] = useState<'asking' | 'lost' | null>(null)
+  const cloudVm = pressed === 'lost' ? 'lost' : answer
+  const isOpen = useRef(true)
+  useEffect(() => {
+    isOpen.current = true
+    return () => {
+      isOpen.current = false
+    }
+  }, [])
+  const confirm = async () => {
+    if (cloudVm === 'kept') {
+      setPressed('asking')
+      const lost = await losesCloudVm(props.rowClient, row)
+      if (!isOpen.current) {
+        return
+      }
+      setPressed(lost ? 'lost' : null)
+      if (lost) {
+        return
+      }
+    }
+    rememberCloudVmAnswer(props.hostId, row, cloudVm === 'lost')
+    onDelete(deleteLossAllowsForce(loss, row))
+  }
   const name = row.displayName || row.repo
   const isFolder = isFolderWorkspaceRemoval(row)
   const line = lossLine(loss, t)
@@ -151,9 +177,12 @@ export function WorkspaceDeleteConfirmSheet(props: {
       }
       detailsId={`${cloudVm}\n${loss.kind}\n${line}\n${detail}`}
       confirmLabel={isFolder ? t('common.remove', 'Remove') : t('common.delete', 'Delete')}
-      confirmInSheet={{ ready: loss.kind !== 'checking' && cloudVm !== 'checking', busy: false }}
+      confirmInSheet={{
+        ready: loss.kind !== 'checking' && cloudVm !== 'checking' && pressed !== 'asking',
+        busy: false
+      }}
       destructive
-      onConfirm={() => onDelete(deleteLossAllowsForce(loss, row))}
+      onConfirm={() => void confirm()}
       onCancel={onCancel}
     />
   )

@@ -1,8 +1,19 @@
 // @vitest-environment happy-dom
 // Data loss: deleting a cloud VM's last workspace destroys its disk, with every commit that was never pushed.
 import { createElement } from 'react'
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor
+} from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
+import { RepositoryRemoveProjectSection } from '@/components/settings/repository/RepositoryRemoveProjectSection'
+import { useWorkspaceSpaceManagerPanel } from '@/components/status-bar/workspace-storage/manager/use-workspace-space-manager-panel'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
@@ -10,7 +21,10 @@ import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-
 import { useLostCloudVms } from './cloud-vm-loss'
 import { DeleteNestedWorktreesDialog } from './DeleteNestedWorktreesDialog'
 import DeleteWorktreeDialog from './DeleteWorktreeDialog'
+import { ProjectGroupDeleteDialog } from '../../worktree-list/rows/ProjectGroupDeleteDialog'
+import { useProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
 import { runWorktreeDelete } from './delete-worktree-flow'
+import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
 
 const vm = vi.hoisted(() => ({ list: vi.fn<() => Promise<unknown>>() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
@@ -28,6 +42,15 @@ vi.mock('@/store/slices/worktrees/teardown/preview-nested-worktree-removal', () 
       isBare: false,
       isMainWorktree: false
     }))
+}))
+
+const refusal = vi.hoisted(
+  (): { buttons?: { onDeleteAnyway: () => void; onForceDelete: () => void } } => ({})
+)
+vi.mock('./load-delete-worktree-failure-toast', () => ({
+  showLazyDeleteWorktreeFailureToast: async (buttons: typeof refusal.buttons) => {
+    refusal.buttons = buttons
+  }
 }))
 
 const HOST = 'runtime:vm-1'
@@ -51,6 +74,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -178,4 +202,204 @@ it('names no loss and holds Delete until the VM answers, then warns after 2 seco
   await act(() => vi.advanceTimersByTimeAsync(2_000))
   expect(loss.className).not.toContain('invisible')
   expect(deleteButton.disabled).toBe(false)
+})
+
+const VM_REPO = {
+  id: 'shop',
+  path: '/w/shop',
+  displayName: 'storefront',
+  badgeColor: '#000000',
+  addedAt: 0,
+  executionHostId: HOST,
+  projectGroupId: 'group'
+} as const
+const VM_GROUP = {
+  id: 'group',
+  name: 'Shops',
+  parentPath: null,
+  parentGroupId: null,
+  createdFrom: 'manual',
+  executionHostId: HOST,
+  tabOrder: 0,
+  isCollapsed: false,
+  color: null,
+  createdAt: 0,
+  updatedAt: 0
+} as const
+const PROJECT_LOSS =
+  /^This removes storefront from Orca and deletes its cloud VM\. Anything you haven’t pushed will be lost\.$/
+
+async function loadVmProject(): Promise<void> {
+  const server = publicRuntimeEnvironment({
+    id: 'vm-1',
+    orcadDeployment: {
+      sshTargetId: 'runtime-ssh-1',
+      sshTargetGeneration: 1,
+      localPort: 1,
+      remotePort: 2
+    }
+  })
+  useAppStore.setState({
+    repos: [VM_REPO],
+    projectGroups: [VM_GROUP],
+    runtimeEnvironments: [server]
+  })
+  await useAppStore.getState().refreshEphemeralVmRuntimes()
+}
+
+it('says in Settings that removing the project deletes its cloud VM', async () => {
+  await loadVmProject()
+  const setup = {
+    id: 'setup',
+    projectId: 'project',
+    hostId: HOST,
+    repoId: 'shop',
+    path: '/w/shop',
+    displayName: 'storefront',
+    setupState: 'ready',
+    setupMethod: 'imported-existing-folder',
+    createdAt: 0,
+    updatedAt: 0
+  } as const
+  render(
+    createElement(RepositoryRemoveProjectSection, {
+      repo: VM_REPO,
+      setups: [setup],
+      removalScope: 'project',
+      searchEntry: { title: 'Remove project', description: '', keywords: [] },
+      forceVisible: true,
+      removeProject: () => {}
+    })
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Remove…' }))
+  const question = await screen.findByRole('dialog')
+  expect(question.textContent).toContain('deletes its cloud VM. Anything you haven’t pushed')
+})
+
+it('says that deleting a group with its projects deletes their cloud VM', async () => {
+  await loadVmProject()
+  const GroupQuestion = () => {
+    const dialogs = useProjectGroupDialogs({
+      repos: [VM_REPO],
+      repoMap: new Map([['shop', VM_REPO]]),
+      projectGroups: [VM_GROUP]
+    })
+    return createElement(
+      'div',
+      null,
+      createElement(
+        'button',
+        { onClick: () => dialogs.handleDeleteProjectGroup(VM_GROUP.id, VM_GROUP.name, HOST) },
+        'open'
+      ),
+      createElement(ProjectGroupDeleteDialog, {
+        open: dialogs.deleteDialog !== null,
+        groupName: 'Shops',
+        projectCount: dialogs.deleteProjectCount,
+        projectNames: dialogs.deleteProjectNames,
+        touchesRecipeVm: dialogs.deleteTouchesRecipeVm,
+        cloudVmProjectNames: dialogs.deleteCloudVmProjectNames,
+        removeContainedProjects: true,
+        onRemoveContainedProjectsChange: () => {},
+        onOpenChange: () => {},
+        onConfirm: () => {}
+      })
+    )
+  }
+  render(createElement(GroupQuestion))
+  fireEvent.click(screen.getByRole('button', { name: 'open' }))
+  await screen.findByText(PROJECT_LOSS)
+})
+
+it.each(['onDeleteAnyway', 'onForceDelete', 'the Space panel'] as const)(
+  'asks before %s destroys a VM that the answered question did not name',
+  async (button) => {
+    useAppStore.setState({ settings: getDefaultSettings('/home/me') })
+    const id = `shop::/w/${button}`
+    useAppStore.setState({
+      worktreesByRepo: { shop: [makeWorktree({ id, repoId: 'shop', hostId: HOST })] }
+    })
+    vi.stubGlobal('api', {
+      ephemeralVm: { listRuntimes: async () => [{ ...record(), workspaceId: id }] }
+    })
+    await useAppStore.getState().refreshEphemeralVmRuntimes()
+    vm.list.mockResolvedValue({ worktrees: [MAIN, { id }] })
+    const removal = useAppStore.getState().removeWorktree
+    useAppStore.setState({ removeWorktree: async () => ({ ok: false, error: 'refused' }) })
+    await runWorktreeDeleteWithToast({ id, executionHostId: HOST, checkoutId: null }, 'last')
+    useAppStore.setState({ removeWorktree: removal })
+    render(createElement(DeleteWorktreeDialog))
+    const panel = renderHook(() => useWorkspaceSpaceManagerPanel()).result.current
+    const press = async (): Promise<void> => {
+      if (button !== 'the Space panel') {
+        refusal.buttons?.[button]()
+        return
+      }
+      await panel.forceDeleteWorktree({
+        worktreeId: id,
+        executionHostId: HOST,
+        repoId: 'shop',
+        repoDisplayName: 'shop',
+        repoPath: '/w/shop',
+        displayName: 'last',
+        path: '/w/last',
+        branch: 'x',
+        isMainWorktree: false,
+        isRemote: true,
+        isSparse: false,
+        canDelete: true,
+        lastActivityAt: 0,
+        status: 'ok',
+        error: null,
+        scannedAt: 0,
+        sizeBytes: 0,
+        reclaimableBytes: 0,
+        skippedEntryCount: 0,
+        topLevelItems: [],
+        omittedTopLevelItemCount: 0,
+        omittedTopLevelSizeBytes: 0
+      })
+    }
+    await act(press)
+    const question = await screen.findByRole('dialog')
+    expect(question.textContent).toContain('and its cloud VM')
+    expect(removed).toEqual([])
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(removed).toEqual([id]))
+    // That question named the VM, so the button deletes at once the next time.
+    await act(press)
+    await waitFor(() => expect(removed).toEqual([id, id]))
+  }
+)
+
+it('warns in place of deleting when the other workspace went while the question was open', async () => {
+  vm.list.mockResolvedValue({ worktrees: [MAIN, { id: LAST }, { id: 'shop::/w/other' }] })
+  await useAppStore.getState().refreshEphemeralVmRuntimes()
+  useAppStore.setState({ settings: getDefaultSettings('/home/me') })
+  render(createElement(DeleteWorktreeDialog))
+  act(() => runWorktreeDelete(LAST))
+  const deleteButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Delete' })
+  const loss = screen.getByText(/and its cloud VM/)
+  await waitFor(() => expect(deleteButton.disabled).toBe(false))
+  expect(loss.className).toContain('invisible')
+
+  vm.list.mockResolvedValue({ worktrees: [MAIN, { id: LAST }] })
+  fireEvent.click(deleteButton)
+  await waitFor(() => expect(loss.className).not.toContain('invisible'))
+  expect(removed).toEqual([])
+  fireEvent.click(deleteButton)
+  await waitFor(() => expect(removed).toEqual([LAST]))
+})
+
+it('deletes a workspace without a cloud VM at the press, and asks no VM', async () => {
+  vi.stubGlobal('api', { ephemeralVm: { listRuntimes: async () => [] } })
+  await useAppStore.getState().refreshEphemeralVmRuntimes()
+  useAppStore.setState({ settings: getDefaultSettings('/home/me') })
+  vm.list.mockClear()
+  render(createElement(DeleteWorktreeDialog))
+  act(() => runWorktreeDelete(LAST))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  expect(useAppStore.getState().activeModal).toBe('none')
+  await waitFor(() => expect(removed).toEqual([LAST]))
+  expect(vm.list.mock.calls.flat()).not.toContain('worktree.list')
 })

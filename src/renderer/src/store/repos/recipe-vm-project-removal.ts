@@ -2,6 +2,7 @@ import {
   isRuntimeOwnedSshTargetId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -32,6 +33,23 @@ export function getRecipeVmRemovalTargets(
     return null
   }
   return { knownServerTarget, directTarget }
+}
+
+/** True when removing this project on this host takes its cloud VM along: one reached over SSH whose recipe has a destroy step. */
+export function projectRemovalDestroysCloudVm(
+  state: Pick<AppState, 'runtimeEnvironments' | 'destroyableVms'>,
+  connectionId: string | null | undefined,
+  hostId: ExecutionHostId | null
+): boolean {
+  return (
+    (getRecipeVmSshTargetForHost(state.runtimeEnvironments, hostId) !== null ||
+      isRuntimeOwnedSshTargetId(connectionId)) &&
+    state.destroyableVms.some(
+      ({ runtimeEnvironmentId }) =>
+        runtimeEnvironmentId !== undefined &&
+        toRuntimeExecutionHostId(runtimeEnvironmentId) === hostId
+    )
+  )
 }
 
 /** False only when removal is known to leave every VM alone; a server not loaded yet can still turn out to be one. */

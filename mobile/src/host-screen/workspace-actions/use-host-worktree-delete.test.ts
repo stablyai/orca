@@ -36,6 +36,7 @@ const third = { ...row, worktreeId: 'repo-1::/w/third' }
 let connected: boolean
 let connectedAt: number
 let fake: FakeRpcClient
+let askedAbout: unknown
 let deletes: ReturnType<typeof useHostWorktreeDelete>
 let renderer: ReactTestRenderer | undefined
 let replaceClient: () => void
@@ -45,6 +46,7 @@ let drawElsewhere: () => void
 beforeEach(() => {
   connected = true
   connectedAt = 1
+  askedAbout = null
   fake = createFakeRpcClient()
   const client: RpcClient = {
     ...fake,
@@ -60,7 +62,11 @@ beforeEach(() => {
     clientRef: { current: client },
     desktopRepos: [{ id: 'repo-1' }],
     serverWorkspaces: { hosts: [], worktrees: [] },
-    setActionError: () => {}
+    setActionError: () => {},
+    setActionTarget: () => {},
+    setConfirmDelete: (asked) => {
+      askedAbout = asked
+    }
   })
   type Props = { client: RpcClient; listElsewhere: boolean }
   const Screen = (props: Props) => {
@@ -534,3 +540,24 @@ it.each<[string, WorkspaceDeleteLoss, boolean]>([
     })
   }
 )
+
+// Data loss: the VM's other workspace can go between the refusal and Delete on its message.
+it('asks first when deleting despite its script now takes a cloud VM along', async () => {
+  const last = { ...row, recipeEnvironment: { name: 'Dev', destroys: true } }
+  await pressDelete(last)
+  await reply(0, { archiveTrust: null })
+  await reply(1, { ui: { trustedOrcaHooks: {} } })
+  await refuseForScript(2)
+  const failure = deletes.deleteFailure
+  await settle(() => failure && void deletes.deleteDespiteArchiveHookFailure(failure))
+  expect(sent().slice(3)).toEqual(['worktree.list'])
+  await reply(3, { worktrees: [{ id: row.worktreeId }] })
+  expect(askedAbout).toEqual(last)
+  expect(sent()).toHaveLength(4)
+
+  const asked = mountFixture<Worktree>(Object(askedAbout))
+  await settle(() => void deletes.handleDeleteWorktree(asked, true))
+  await reply(4, { archiveTrust: null })
+  await reply(5, { ui: { trustedOrcaHooks: {} } })
+  expect(sent().slice(4)).toEqual(['repo.hooks', 'ui.get', 'worktree.rm'])
+})

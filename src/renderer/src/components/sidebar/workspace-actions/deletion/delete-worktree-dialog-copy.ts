@@ -80,6 +80,14 @@ function getBatchDeleteDescription(
 /** The cloud VMs a deletion destroys, and whether every deleted workspace is on one. */
 type CloudVmLoss = { vmCount: number; coversAllTargets: boolean }
 
+export function removesCloudVmSentence(name: string, t: Translate): string {
+  return t(
+    'auto.components.sidebar.RemoveFolderDialog.removeDescriptionCloudVm',
+    'This removes {{name}} from Orca and deletes its cloud VM. Anything you haven’t pushed will be lost.',
+    { name }
+  )
+}
+
 export function cloudVmsTooSentence(vmCount: number, t: Translate): string {
   return t(
     'worktree.delete.cloudVmsToo',
