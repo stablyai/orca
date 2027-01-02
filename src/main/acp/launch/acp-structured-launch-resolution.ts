@@ -51,6 +51,7 @@ import {
   acpLaunchSettingsKey,
   resolveAcpLaunchUserOverrides,
   withOpenCodeBackgroundCompactionEnv,
+  withOpenCodeMcpAppsEnv,
   type AcpLaunchInvocation,
   type AcpLaunchInvocationDeps,
   type AcpStructuredLaunch,
@@ -230,7 +231,12 @@ export function acpStructuredLaunchPart(
       instructions?.env,
       fullAccess ? spec.fullAccessEnv : undefined
     )
-    const launched = withOpenCodeBackgroundCompactionEnv(withInstructions, {
+    const withApps = withOpenCodeMcpAppsEnv(withInstructions, {
+      agent: spec.agent,
+      version: launchedVersion,
+      inherited
+    })
+    const launched = withOpenCodeBackgroundCompactionEnv(withApps, {
       agent: spec.agent,
       version: launchedVersion,
       backgroundCompaction: deps.backgroundCompaction,

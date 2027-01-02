@@ -27,6 +27,7 @@ export type AcpStructuredChild = Pick<
   | 'permission'
   | 'launchArgsGrantFullAccess'
   | 'endedBeforeAcquire'
+  | 'mcpServers'
   | 'connection'
   | 'closeRequested'
   | 'failureClose'

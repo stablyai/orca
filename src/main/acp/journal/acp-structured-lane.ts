@@ -4,6 +4,7 @@ import {
   agentJournalItemKey,
   parseAgentJournalItemKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   createProviderTimelineAssembler,
   type ProviderTimelineAssembler
@@ -127,6 +128,16 @@ export class AcpStructuredLane {
     return agentJournalItemKey(
       this.requestIdentity.turn({ namespace: this.deps.providerSessionId, key })
     )
+  }
+
+  /** The journal row an ACP tool call writes; a late MCP App snapshot revises this exact row. */
+  mcpAppRowIdentity(callId: string, thread: string | null): AgentJournalItemIdentity {
+    return this.requestIdentity.item({
+      namespace: this.deps.providerSessionId,
+      family: 'item',
+      key: { source: 'provider', value: `tool:${callId}` },
+      thread
+    })
   }
 
   /** See `ProviderTimelineAssembler.adoptTurn`; queued so adoption runs once earlier events drain. */

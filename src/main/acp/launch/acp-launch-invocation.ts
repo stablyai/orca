@@ -23,7 +23,9 @@ import type { AcpVisualsLaunchFields } from './acp-visuals-instructions'
 import type * as contract from './acp-launch-contract'
 import {
   OPENCODE_BACKGROUND_COMPACTION_MIN_VERSION,
-  withOpenCodeBackgroundCompactionDisabled
+  OPENCODE_MCP_APPS_MIN_VERSION,
+  withOpenCodeBackgroundCompactionDisabled,
+  withOpenCodeMcpAppsEnabled
 } from '../../opencode/opencode-inline-config'
 import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import {
@@ -251,6 +253,29 @@ export function acpProcessEnvironment(launch: {
       ])
     ]
   }
+}
+
+/** OpenCode reports an MCP App's resource on a tool result only while its `mcp_apps` flag is on. */
+export function withOpenCodeMcpAppsEnv(
+  launched: { env: Record<string, string>; envToDelete: string[] },
+  input: { agent: string; version: string | null; inherited: NodeJS.ProcessEnv }
+): { env: Record<string, string>; envToDelete: string[] } {
+  if (
+    (input.agent !== 'opencode' && input.agent !== 'opencode2') ||
+    input.version === null ||
+    !hasReachedAppVersion(input.version, OPENCODE_MCP_APPS_MIN_VERSION)
+  ) {
+    return launched
+  }
+  const existingContent = readEnvironmentVariable(
+    childEnvironmentView(launched.env, input.inherited, launched.envToDelete),
+    'OPENCODE_CONFIG_CONTENT',
+    process.platform
+  )
+  const config = withOpenCodeMcpAppsEnabled(existingContent)
+  return config === null || config === existingContent
+    ? launched
+    : overlayLaunchEnvironment(launched, process.platform, { OPENCODE_CONFIG_CONTENT: config })
 }
 
 export function withOpenCodeBackgroundCompactionEnv(

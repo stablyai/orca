@@ -1,4 +1,5 @@
 import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** The plain-JSON object in `OPENCODE_CONFIG_CONTENT`; null for JSONC, malformed or non-object
  *  content, which a rewrite would lose. Empty content is an empty config. */
@@ -50,6 +51,29 @@ export function withOpenCodeBackgroundCompactionDisabled(
   return JSON.stringify({
     ...config,
     compaction: { ...compaction, background: false }
+  })
+}
+
+/** The first build checked to report `rawOutput.metadata.mcpApp`; older configs may not know the flag. */
+export const OPENCODE_MCP_APPS_MIN_VERSION = '2.5.1'
+
+/** Enables MCP Apps in `OPENCODE_CONFIG_CONTENT`; null when the inline config cannot be rewritten
+ *  without losing user configuration. */
+export function withOpenCodeMcpAppsEnabled(content: string | undefined): string | null {
+  const config = readOpenCodeInlineConfig(content)
+  if (!config) {
+    return null
+  }
+  const experimental = config.experimental
+  if (experimental !== undefined && !isPlainRecord(experimental)) {
+    return null
+  }
+  if (experimental?.mcp_apps === true) {
+    return content ?? null
+  }
+  return JSON.stringify({
+    ...config,
+    experimental: { ...experimental, mcp_apps: true }
   })
 }
 

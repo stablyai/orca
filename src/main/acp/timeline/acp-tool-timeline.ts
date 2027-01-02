@@ -1,6 +1,7 @@
 import type { AcpItemOwnership } from './acp-item-ownership'
 import { z } from 'zod'
 import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAcpMcpAppMetadata, type AcpMcpAppMetadata } from './acp-mcp-app-metadata'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
@@ -84,7 +85,27 @@ export class AcpToolTimeline {
 
   private storeImages = true
 
+  private onMcpApp?: (input: {
+    toolCallId: string
+    body: AgentJournalToolCallItem
+    app: AcpMcpAppMetadata
+    thread: string | null
+    turn: string | undefined
+  }) => void
+
   constructor(private readonly owners: AcpItemOwnership) {}
+
+  setMcpAppCapture(
+    onMcpApp: (input: {
+      toolCallId: string
+      body: AgentJournalToolCallItem
+      app: AcpMcpAppMetadata
+      thread: string | null
+      turn: string | undefined
+    }) => void
+  ): void {
+    this.onMcpApp = onMcpApp
+  }
 
   skipImageStore(): void {
     this.storeImages = false
@@ -284,6 +305,22 @@ export class AcpToolTimeline {
       !unseen &&
       !pending &&
       state === 'running'
+    if (state === 'completed' && this.onMcpApp) {
+      const app = readAcpMcpAppMetadata({
+        name: body.name,
+        rawInput: body.input,
+        rawOutput: update.rawOutput
+      })
+      if (app) {
+        this.onMcpApp({
+          toolCallId: update.toolCallId,
+          body,
+          app,
+          thread: join.thread ?? null,
+          turn
+        })
+      }
+    }
     return [
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',

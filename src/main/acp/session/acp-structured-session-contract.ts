@@ -9,6 +9,7 @@ import type { AcpStructuredLane } from '../journal/acp-structured-lane'
 import type { AcpStructuredOptions } from '../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
 import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
+import type { McpServer } from '../generated/acp-protocol.generated'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 
@@ -37,6 +38,8 @@ export type AcpStructuredSession = {
   /** A kept agent that had ended when its acquisition finished: it only replays its output. */
   endedBeforeAcquire?: true
   childStops?: AcpChildStops
+  /** MCP servers passed to this agent, for MCP App resource and tool-call routing. */
+  mcpServers?: readonly McpServer[]
   connection: AcpStructuredConnection
   lane: AcpStructuredLane
   prompts: AcpStructuredPrompts

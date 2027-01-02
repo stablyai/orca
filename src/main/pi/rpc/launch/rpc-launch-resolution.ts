@@ -45,6 +45,7 @@ import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-root
 import { writeAcpInstructionsFile } from '../../../acp/launch/acp-instructions'
 import { deliverHostMcpServersBesideConfig } from '../../../mcp-servers/session-host-mcp-delivery'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
+import type { BotToolServer } from '../../../../shared/bot-tools'
 import {
   PI_BOT_TOOLS_EXTENSION_FILE,
   PI_BOT_TOOLS_EXTENSION_SOURCE,
@@ -66,6 +67,8 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   shrinksImages?: true
   /** Pi >= 1.0.4 accepts `--no-tools --no-mcp` (used by isolated background-compaction helpers). */
   supportsLimitedTools?: true
+  /** The MCP servers this chat's Pi got, for MCP App resource and tool-call routing. */
+  mcpServers?: readonly BotToolServer[]
 }
 export type PiRpcLaunchPartDeps = {
   resolveCommand?: typeof resolveCliCommand
@@ -262,6 +265,7 @@ export function piRpcLaunchPart(
         ...(instructionsFile ? { instructionsFile } : {}),
         ...(skillDirs.length > 0 ? { skillDirs } : {}),
         ...(tools ? { tools } : {}),
+        ...(botTools.servers.length > 0 ? { mcpServers: botTools.servers } : {}),
         ...(botServers
           ? {
               botTools: {
