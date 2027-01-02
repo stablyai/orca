@@ -3745,7 +3745,8 @@
       "useAppHostList": "Remova este host pela lista de hosts no app Orca."
     },
     "routeNotice": {
-      "worktreeMissing": "Esse espaço de trabalho não existe mais neste host."
+      "worktreeMissing": "Esse espaço de trabalho não existe mais neste host.",
+      "botMoved": "Este bot agora está em outro computador."
     }
   },
   "hostScreen": {
@@ -9337,6 +9338,14 @@
       "failed": "Não foi possível concluir a configuração",
       "tryAgain": "Tentar novamente",
       "namesMore": "{{names}} e mais {{count}}"
+    },
+    "move": {
+      "row": {
+        "moving": "Movendo para {{computer}}…"
+      },
+      "phone": {
+        "moving": "{{name}} está sendo movido para {{computer}}. Você poderá escrever para o bot lá em instantes."
+      }
     },
     "accessRequest": {
       "review": "Revisão"
