@@ -134,9 +134,8 @@ export function NativeChatPastedTextCardPill({
   deleteNode
 }: NodeViewProps): React.JSX.Element {
   const scopeKey = useNativeChatPastedTextScope()
-  const editorDisabled = useNativeChatPromptDisabled()
+  const disabled = useNativeChatPromptDisabled()
   const text = String(node.attrs.text ?? '')
-  const disabled = editorDisabled || !editor.isEditable
 
   const handleUpdate = (nextText: string): void => {
     if (disabled || !editor.isEditable) {
