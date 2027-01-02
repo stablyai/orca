@@ -22859,22 +22859,14 @@
         "expires": "Link expires {{when}}",
         "ArtifactPublishButton": {
           "a4a49da6af": "Share as artifact",
-          "confirmTitle": "Share as artifact",
-          "confirmDescription": "This publishes the current file at a link anyone with the URL can view.",
-          "accountTitle": "Orca account",
-          "accountDescription": "Sign in to create and manage this link.",
-          "signInAgain": "Sign in again",
-          "signIn": "Sign in",
           "publishingOffTitle": "Artifact sharing is off",
           "publishingOffDescription": "Learn about public links and enable sharing in Settings.",
           "openSettings": "Open Artifacts settings",
-          "sharing": "Sharing…",
-          "sharePublicLink": "Generate link",
           "shareAnyway": "Share anyway",
-          "publishedDescription": "Anyone with this link can view the shared file.",
           "checkingLink": "Checking for an existing link…",
           "checkFailed": "Could not check for an existing link.",
-          "tryAgain": "Try again"
+          "tryAgain": "Try again",
+          "shareAndCopy": "Share as artifact and copy public link"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "Artifact sharing is unavailable",
@@ -22890,10 +22882,17 @@
           "29a406be09": "Artifacts must contain text."
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "Copy link",
           "openLink": "Open link",
-          "updating": "Updating…",
-          "update": "Update shared content"
+          "copied": "Copied",
+          "updateAndCopy": "Update and copy link",
+          "manage": "Manage artifacts",
+          "publishing": "Publishing…",
+          "shared": "This file is shared",
+          "live": "Your link is live",
+          "updated": "Your link is up to date",
+          "copiedDescription": "Copied. Anyone with the link can view it.",
+          "publicDescription": "Anyone with the link can view it.",
+          "copy": "Copy"
         },
         "ArtifactDetailDrawer": {
           "description": "Preview and manage this shared artifact."
@@ -22936,6 +22935,16 @@
           "clear": "Clear",
           "selected_one": "{{count}} selected",
           "selected_other": "{{count}} selected"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "Turn on sharing and get link",
+          "getLink": "Get link",
+          "signInAndGet": "Sign in and get link",
+          "noticeTitle": "Some images won’t be included",
+          "title": "Share this file with a link",
+          "description": "Anyone with the link can open it in a browser. No Orca account needed.",
+          "signInStep": "Sign in with your browser. Keep this open to get your link.",
+          "turnOnStep": "Turns on sharing for this device. Agents and the orca CLI can publish public links too. Links stay public until deleted in Artifacts."
         }
       },
       "native": {
