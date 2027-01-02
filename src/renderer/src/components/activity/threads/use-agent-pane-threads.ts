@@ -148,6 +148,8 @@ export function useAgentPaneThreads(args: {
   allThreads: AgentPaneThread[]
   selectedPaneKeyIsLive: boolean
   effectiveSelectedPaneKey: string | null
+  /** Threads in host/project scope, before the read, child and search filters. */
+  scopeVisibleThreads: AgentPaneThread[]
   /** Active view filters apply here, except the selected row stays exempt from the unread filter; destructive Clear completed acts only on these rows and the finished children folded under them. */
   visibleThreads: AgentPaneThread[]
   /** Filter-matching children hidden solely by child folding, cascaded when their cleared visible ancestor disappears. */
@@ -289,6 +291,7 @@ export function useAgentPaneThreads(args: {
     allThreads,
     selectedPaneKeyIsLive,
     effectiveSelectedPaneKey,
+    scopeVisibleThreads,
     visibleThreads,
     hiddenChildClearScope,
     markAllReadThreads,

@@ -138,6 +138,7 @@ function SidebarAgentsListBody({
   const {
     storeData,
     effectiveSelectedPaneKey,
+    scopeVisibleThreads,
     visibleThreads,
     hiddenChildClearScope,
     markAllReadThreads,
@@ -244,6 +245,11 @@ function SidebarAgentsListBody({
         showFilterControls={false}
         showOptionsMenu={false}
         showInlineActions={false}
+        onShowRead={
+          readFilter === 'unread' && !query.trim() && scopeVisibleThreads.length > 0
+            ? () => setReadFilter('all')
+            : undefined
+        }
         scrollTopRef={scrollTopRef}
       />
       {optionsTarget
