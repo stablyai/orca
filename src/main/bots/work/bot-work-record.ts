@@ -25,6 +25,7 @@ export const BOT_WORK_NOTE_TIMEOUT_MS = 1_500
 const MAX_CONTINUED_DISPATCHES = 4_096
 
 export class BotWorkRecord {
+  private committedStarts = 0
   // Each session's current turn, as its handover named it; cleared when the turn ends.
   private readonly turns = new Map<string, Promise<BotTurnAddress | null>>()
   private reopenSeq = 0
@@ -32,6 +33,11 @@ export class BotWorkRecord {
   private readonly continuedAt = new Map<string, number>()
 
   constructor(private readonly deps: BotWorkRecordDeps) {}
+
+  /** The dispatch notice can precede this worker appearing in listActive. */
+  get startRevision(): number {
+    return this.committedStarts
+  }
 
   /** A person's message started a turn, with or without attachments: it names the turn's
    *  conversation. */
@@ -74,7 +80,9 @@ export class BotWorkRecord {
       return
     }
     // One transaction in the worker: starts and closes landing meanwhile are each seen in turn.
-    await store.makeCurrent(bind)
+    if (await store.makeCurrent(bind)) {
+      this.committedStarts++
+    }
   }
 
   /** Reopens superseded rows for a continued worker lineage without touching any current row. */

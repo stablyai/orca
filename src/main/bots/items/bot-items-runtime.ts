@@ -77,6 +77,7 @@ export class BotItemsHost {
   private readonly stores = new Map<string, TrackedBotItems>()
   private readonly listRevisions = new BoundedMap<string, symbol>({ maxEntries: 128 })
   readonly itemWrites = new BotItemWriteRevisions()
+  private workerWrites = 0
   readonly join: BotItemLinkJoin
   private readonly workerLinks: BotItemWorkerLinks
   private mailing: Promise<void> | null = null
@@ -385,8 +386,15 @@ export class BotItemsHost {
   async events(uid: string, afterId: number, limit: number): Promise<BotItemEvent[]> {
     return (await this.store().events(uid, afterId, limit)).map(eventViewOf)
   }
+
+  /** Worker progress notes do not change the rows shown in live work. */
+  get workerRevision(): number {
+    return this.workerWrites
+  }
+
   /** A write to any Dispatch's rows (the database's notice), or a paired server's verdict on one. */
   workersWritten(dispatchIds: readonly string[] = [], deleted = false): void {
+    this.workerWrites += 1
     this.join.workersWritten(dispatchIds, deleted)
   }
 

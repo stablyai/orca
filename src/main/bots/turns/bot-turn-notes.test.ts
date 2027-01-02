@@ -84,7 +84,11 @@ afterEach(() => {
 })
 
 // The runtime members the live-work read uses: the real item store, and no workers but `liveWorker`.
-const runtime = (liveWorker?: string, automations: { id: string; enabled: boolean }[] = []) =>
+const runtime = (
+  liveWorker?: string,
+  automations: { id: string; enabled: boolean }[] = [],
+  itemWrites = { value: 0 }
+) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
   ({
     parts: {
@@ -92,6 +96,8 @@ const runtime = (liveWorker?: string, automations: { id: string; enabled: boolea
       commands: { automations: { list: () => automations } },
       bots: {
         botItems: {
+          itemWrites,
+          workerRevision: 0,
           store: () => ({
             list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query),
             chatsWithWork: async (...args: Parameters<BotItemsStore['chatsWithWork']>) =>
@@ -109,7 +115,7 @@ const runtime = (liveWorker?: string, automations: { id: string; enabled: boolea
               chat: { id: record.chatId }
             }))
         },
-        botWork: { listActive: async () => [] },
+        botWork: { startRevision: 0, listActive: async () => [] },
         records: { list: () => [] }
       }
     }
@@ -198,6 +204,31 @@ async function turnText(
   const plan = await context.plan(sessionId, hi, undefined)
   return plan?.text ?? ''
 }
+
+it('never answers a turn after an item write from a cached or running read begun before it', async () => {
+  const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
+  const { uid } = items.byNumber(1)!
+  const writes = { value: 0 }
+  const host = runtime(undefined, [], writes)
+  const scope = { items: { kind: 'people' as const, accounts: null }, workers: false }
+  const needsYou = async () =>
+    (await readBotActiveWork(host, BOT, scope)).needsYou?.map(({ number }) => number)
+  const write = (status: 'needs_you' | 'working') => {
+    items.set(uid, { status }, actor)
+    writes.value += 1
+  }
+
+  write('needs_you')
+  expect(await needsYou()).toEqual([1])
+  write('working')
+  expect(await needsYou()).toEqual([])
+
+  write('needs_you')
+  const running = needsYou()
+  write('working')
+  expect(await needsYou()).toEqual([])
+  expect(await running).toEqual([1])
+})
 
 it('says each stop once, the oldest first, through comments, a restart and a turn taken back', async () => {
   const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }

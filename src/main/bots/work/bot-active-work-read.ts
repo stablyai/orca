@@ -52,6 +52,8 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
   }>
   views: (items: readonly R[]) => Promise<Shown[]>
   revision?: () => symbol
+  itemWrites?: () => number
+  workerRevision?: () => number
   workerBotId?: string
   workers: () => Promise<BotWorkerSummary[]>
   staleDays?: number | null
@@ -63,6 +65,8 @@ type Stamp = { wallAt: number; monoAt: number; explicitNow: boolean }
 type WorkerRead = { botId?: string; rows?: Promise<BotWorkerSummary[]>; stamp?: Stamp }
 type ActiveRead = {
   revision?: symbol
+  itemWrites?: number
+  workerRevision?: number
   workers?: WorkerRead
   section: Promise<BotActiveWorkSection>
 }
@@ -77,14 +81,17 @@ const isFresh = (entry: Stamp, wallNow: number, monoNow: number): boolean =>
 // Worker checks depend only on the bot. Share them across authorized turns until the first result expires.
 function workerRead(
   botId: string | undefined,
+  workerRevision: number | undefined,
   wallNow: number,
   monoNow: number,
   ...groups: Iterable<ActiveRead>[]
 ): WorkerRead {
   if (botId) {
     for (const group of groups) {
-      for (const { workers } of group) {
+      for (const entry of group) {
+        const { workers } = entry
         if (
+          entry.workerRevision === workerRevision &&
           workers?.botId === botId &&
           workers.rows &&
           (!workers.stamp || isFresh(workers.stamp, wallNow, monoNow))
@@ -169,10 +176,13 @@ export function createBotActiveWorkReader() {
     reads: BotActiveWorkReads<R>,
     now?: number
   ): Promise<BotActiveWorkSection> {
-    const revision = reads.revision?.()
+    const isCurrent = (entry: ActiveRead) =>
+      entry.revision === reads.revision?.() &&
+      entry.itemWrites === reads.itemWrites?.() &&
+      entry.workerRevision === reads.workerRevision?.()
     const active = inFlight.get(key)
     if (active) {
-      if (active.revision === revision) {
+      if (isCurrent(active)) {
         return active.section
       }
       // A change during a slow read needs a fresh scan, even if the earlier read failed.
@@ -185,20 +195,32 @@ export function createBotActiveWorkReader() {
     pruneAndCap(startedAt, monoNow, explicitNow)
     const cached = cache.get(key)
     const hit = cached && isFresh(cached, startedAt, monoNow) ? cached : undefined
-    if (hit && hit.revision === revision) {
+    if (hit && isCurrent(hit)) {
       cache.delete(key)
       cache.set(key, hit)
       return hit.section
     }
+    const revision = reads.revision?.()
+    const itemWrites = reads.itemWrites?.()
+    const workerRevision = reads.workerRevision?.()
     let sharedWorkers: WorkerRead | undefined
     const readWorkers = (): Promise<BotWorkerSummary[]> => {
       // The Needs you pages may have outlasted the worker result.
       const wallNow = now ?? Date.now()
       const monoNow = monotonicNow()
       const snapshot =
-        hit?.workers?.stamp && isFresh(hit.workers.stamp, wallNow, monoNow)
+        hit?.workers?.stamp &&
+        hit.workerRevision === workerRevision &&
+        isFresh(hit.workers.stamp, wallNow, monoNow)
           ? hit.workers
-          : workerRead(reads.workerBotId, wallNow, monoNow, cache.values(), inFlight.values())
+          : workerRead(
+              reads.workerBotId,
+              workerRevision,
+              wallNow,
+              monoNow,
+              cache.values(),
+              inFlight.values()
+            )
       if (snapshot.rows) {
         sharedWorkers = snapshot
       }
@@ -334,13 +356,17 @@ export function createBotActiveWorkReader() {
         ...reads.turn
       })
     })()
-    const pending: ActiveRead = { section, revision }
+    const pending: ActiveRead = { section, revision, itemWrites, workerRevision }
     inFlight.set(key, pending)
     // Cache settled reads separately from in-flight deduplication; a failed read leaves no cache entry.
     void section.then(
       () => {
         if (inFlight.get(key)?.section === section) {
           inFlight.delete(key)
+        }
+        // A superseded scan must not advance past Planned items it never saw.
+        if (!isCurrent(pending)) {
+          return
         }
         if (nextPlannedCursor) {
           plannedCursors.set(key, nextPlannedCursor)
@@ -403,6 +429,11 @@ export function readBotActiveWork(
       }),
     views: (items) => runtime.parts.bots.botItems.views(items),
     revision: () => runtime.parts.bots.botItems.listRevision?.(botId),
+    itemWrites: () => runtime.parts.bots.botItems.itemWrites?.value,
+    workerRevision: () =>
+      scope.workers
+        ? runtime.parts.bots.botItems.workerRevision + runtime.parts.bots.botWork.startRevision
+        : runtime.parts.bots.botItems.workerRevision,
     workerBotId: scope.workers ? botId : undefined,
     workers: async () => (scope.workers ? runtime.parts.bots.botWork.listActive(botId) : []),
     staleDays,
