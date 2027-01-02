@@ -1,5 +1,6 @@
 import { startAndroidForegroundPushPresentation } from '../src/notifications/foreground-delivery/android-foreground-push'
 import { registerPushDismissalTask } from '../src/notifications/dismissal/push-background-dismissal'
+import { dismissPresentedThreadPushNotifications } from '../src/notifications/dismissal/push-tray-dismissal'
 import { readNativeNotificationData } from '../src/notifications/payload-identity/native-notification-data'
 import {
   notificationViewingOfRoute,
@@ -258,6 +259,9 @@ export default function RootLayout() {
         return
       }
       if (target) {
+        if (target.sessionTarget && !target.credentialRecovery) {
+          void dismissPresentedThreadPushNotifications(response.notification).catch(() => {})
+        }
         openNotificationRoute(target)
       }
     }
