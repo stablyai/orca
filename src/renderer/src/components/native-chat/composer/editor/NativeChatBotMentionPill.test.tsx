@@ -123,13 +123,11 @@ describe('NativeChatBotMentionPill host collision display', () => {
       disconnect() {}
     }
     vi.stubGlobal('ResizeObserver', FakeResizeObserver)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MiddleEllipsisLabel only accesses font, letterSpacing, and measureText on the 2D canvas context.
-    const fakeContext = {
-      font: '',
-      letterSpacing: '0px',
-      measureText: (text: string) => ({ width: text.length * 7 })
-    } as unknown as CanvasRenderingContext2D
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fakeContext)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return new DOMRect(0, 0, this.dataset.text ? this.dataset.text.length * 7 : 105, 16)
+    })
 
     const targets = new Map<string, NativeChatBotMentionTarget>([
       [
@@ -160,7 +158,7 @@ describe('NativeChatBotMentionPill host collision display', () => {
       targets.get(server ? `${id}@${server}` : id)
     )
 
-    await waitFor(() => expect(callbacks).toHaveLength(2))
+    await waitFor(() => expect(callbacks).toHaveLength(4))
 
     act(() => {
       for (const entry of callbacks) {
