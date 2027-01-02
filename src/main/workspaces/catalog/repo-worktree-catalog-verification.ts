@@ -32,6 +32,7 @@ export function runCatalogScanFlight(args: {
   probe: Promise<WorktreeAdminProbeResult> | null
   witness: WorktreeCatalogObservation['witness']
   startedAt: number
+  watchCoverageToken: number | null
   generation: number
   revision: number
   normalizeRows: (worktrees: GitWorktreeInfo[]) => GitWorktreeInfo[]
@@ -53,13 +54,12 @@ export function runCatalogScanFlight(args: {
     onCompleted
   } = args
   const run = (fingerprint: string | null): Promise<WorktreeCatalogObservation> => {
-    // A shared listing may predate the probe. Its rows cannot be certified by a newer fingerprint.
-    const adminFingerprint =
-      fingerprint &&
+    // A shared listing may predate the probe or watch attach; it cannot be certified by either.
+    const joinedOlderScan =
       !requirement.verifyNow &&
       hasInFlightWorktreeScanForRepo(canonicalWorktreePath(args.repoPath))
-        ? null
-        : fingerprint
+    const adminFingerprint = fingerprint && !joinedOlderScan ? fingerprint : null
+    const watchCoverageToken = joinedOlderScan ? null : args.watchCoverageToken
     return plan
       .scan()
       .catch((error: unknown): WorktreeCatalogOutcome => ({ kind: 'failed', error }))
@@ -85,6 +85,7 @@ export function runCatalogScanFlight(args: {
           generation,
           revision,
           adminFingerprint,
+          watchCoverageToken,
           startedBy: requirement.kind,
           witness,
           // A pre-scan fingerprint can only vouch from scan start; the first verifier read after it probes once.
