@@ -1,5 +1,6 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
+import { ownerNameFor, readsNoAddresses, withNamesFor } from './name-for-bot'
 import { isOfAccount } from './teammate-automations'
 import type {
   Bot,
@@ -14,6 +15,7 @@ import type {
 import {
   botShareJoined,
   botShareUsable,
+  type BotAccountShare,
   type BotShare
 } from '../../../shared/bots/sharing/bot-team-shares'
 import {
@@ -106,16 +108,33 @@ export type BotShareViewerRole = Pick<
   'role' | 'ownerConnects' | 'admins' | 'agentPermission'
 >
 
+/** The share list as an Admin reads it: who is on it and how they stand, not their chats or who added them. */
+const sharesForAdmin = (bot: Pick<Bot, 'shares'>): BotShare[] =>
+  (bot.shares ?? []).map((share) => {
+    const { shareId, email, level, addedAt } = share
+    const listed = { shareId, email, level, addedAt }
+    if (share.kind === 'invite') {
+      return { ...listed, kind: share.kind, emailedAt: share.emailedAt }
+    }
+    const { kind, accountId, name, unemailed, acceptedAt, declinedAt } = share
+    return { ...listed, kind, accountId, name, unemailed, acceptedAt, declinedAt }
+  })
+
 function usableShareOf(
   bots: readonly Pick<Bot, 'id' | 'shares'>[],
   { botId, accountId }: { botId: string; accountId: string }
-): BotShare | undefined {
-  return bots
-    .find((entry) => entry.id === botId)
-    ?.shares?.find(
-      (share) => share.kind === 'account' && share.accountId === accountId && botShareUsable(share)
-    )
+): BotAccountShare | undefined {
+  return usableAccountShare(bots.find((entry) => entry.id === botId)?.shares ?? [], accountId)
 }
+
+export const usableAccountShare = (
+  shares: readonly BotShare[],
+  accountId: string
+): BotAccountShare | undefined =>
+  shares.find(
+    (share): share is BotAccountShare =>
+      share.kind === 'account' && share.accountId === accountId && botShareUsable(share)
+  )
 
 /** The bots a teammate's share connection lists: the shared bot alone, with only what its row, avatar
  *  and chats show, their own Home Chat in the Home slot, and its people by display name (else email),
@@ -163,17 +182,22 @@ export function botShareListedBots(
           }
         : {}),
       ...botShareConnectorFields(bot),
+      ...(readsNoAddresses(scope) ? { googleAccounts: undefined } : {}),
       ...(teammateMayChangeBot(scope) ? botShareSettingsFields(bot) : {}),
       chatSessionId: botHome(bot, viewedHome),
       chatStartedAt: botHomeStartedAt(bot, viewedHome),
       shareViewer: {
         accountId: scope.accountId,
         ...viewerRole,
-        ownerName: ownerName?.trim() || null,
+        ownerName: ownerNameFor(ownerName, scope)?.trim() || null,
         ...(bot.chatSessionId
           ? { ownerHomeSessionId: bot.chatSessionId, ownerHomeStartedAt: bot.chatStartedAt }
           : {}),
-        teammates: joinedTeammates(bot)
+        teammates: joinedTeammates(withNamesFor(bot, scope)),
+        // By the role as it is now: the scope is from when they connected.
+        ...(teammateMayChangeBot(scope) && viewerRole.role === 'admin'
+          ? { people: sharesForAdmin(bot) }
+          : {})
       }
     }))
 }
@@ -185,7 +209,10 @@ const botShareSettingsFields = (bot: Bot) => ({
   permissionMode: bot.permissionMode,
   lookAround: bot.lookAround,
   tidyUp: bot.tidyUp,
-  itemsStale: bot.itemsStale
+  itemsStale: bot.itemsStale,
+  projectId: bot.projectId,
+  projectSecretGrants: bot.projectSecretGrants,
+  skillProjects: bot.skillProjects
 })
 
 /** Where the agent is connected and who may ask it there, as the owner's Connectors list reads it;
@@ -307,14 +334,20 @@ export async function removeBotShare(
     }
     /** As in `teammateOf`: the team has or had the bot. */
     onTeam: boolean
+    /** As `endBotShare`'s. */
+    check?: (share: BotShare, shares: readonly BotShare[]) => void
   },
   botId: string,
   shareId: string
 ): Promise<Bot> {
   let removed: BotShare | undefined
   const bot = await deps.update(botId, (saved) => {
-    removed = saved.shares?.find((share) => share.shareId === shareId)
-    return { shares: (saved.shares ?? []).filter((share) => share !== removed) }
+    const shares = saved.shares ?? []
+    removed = shares.find((share) => share.shareId === shareId)
+    if (removed) {
+      deps.check?.(removed, shares)
+    }
+    return { shares: shares.filter((share) => share !== removed) }
   })
   if (removed?.kind === 'account') {
     const theirs = automationsOfTeammate(

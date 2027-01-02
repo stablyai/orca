@@ -67,6 +67,7 @@ import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotWorkChoiceRows } from '../../settings/bots/BotWorkChoiceRows'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
+import { useBotProjectsOpen } from './use-shared-bot-projects'
 import { appStoreActions } from '@/store/actions'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
@@ -210,6 +211,7 @@ function AccessGroup({
   const t = useTranslate()
   const values = useAccessValues(bot)
   const owner = useBotAccess(bot) === 'owner'
+  const projectsOpen = useBotProjectsOpen(bot)
   const { view } = useBotTools(bot, 'finished')
   return (
     <SettingsInsetGroup title={t('bots.settingsView.access', 'Access')}>
@@ -240,7 +242,7 @@ function AccessGroup({
         page="tools"
         onOpen={() => open('tools')}
       />
-      {owner ? <SkillsRow bot={bot} open={open} /> : null}
+      {projectsOpen ? <SkillsRow bot={bot} open={open} /> : null}
     </SettingsInsetGroup>
   )
 }
@@ -319,6 +321,7 @@ export function BotSettingsRoot({
   const mounted = useMountedRef()
   const deleteBot = useDeleteBot(bot, () => mounted.current)
   const owner = useBotAccess(bot) === 'owner'
+  const projectsOpen = useBotProjectsOpen(bot)
   const controlsOff = useContext(SettingsControlsOffContext)
   const shareLabel = t('bots.settingsView.shareAction', 'Share')
   const sharingOffered = useTeamSharingOffered()
@@ -410,7 +413,7 @@ export function BotSettingsRoot({
         <BotWorkChoiceRows bot={bot} update={update} />
         <BotItemsSettingsGroup bot={bot} update={update} />
       </SettingsInsetGroup>
-      {owner ? (
+      {projectsOpen ? (
         <SettingsInsetGroup>
           <BotProjectBindingGroup bot={bot} update={update} />
         </SettingsInsetGroup>

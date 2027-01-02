@@ -160,7 +160,7 @@ export function botAutomationSessions(
       const delivering = (): boolean => {
         const kept = beforeDelivery?.() ?? true
         if (kept) {
-          run?.admitted?.(send)
+          void run?.admitted?.(send)
         }
         return kept
       }
