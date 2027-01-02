@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -14,6 +14,8 @@ import {
   activeCooldownKeys,
   clearFallbackCooldownsAfterReadings
 } from '../../../shared/settings/account-fallback-cooldowns'
+import * as claudeCredentials from '../../rate-limits/providers/claude/claude-oauth-credentials'
+import { recoverySubject } from './automatic-switch-adapter'
 import { resolveNextHostAccount, selectNextHostAccount } from './next-account-resolution'
 
 const NOW = 1_800_000_000_000
@@ -102,6 +104,46 @@ async function withClaudeAccounts(
     await rm(root, { recursive: true, force: true })
   }
 }
+
+it('picks the ordinary Claude account when Fable was selected for only the stopped turn', async () => {
+  const ids = ['a', 'b', 'c']
+  await withClaudeAccounts(ids, ids, async ({ homeOf, settings }) => {
+    const record = agentSessionRecordFixture({
+      sessionId: 'turn-model',
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('a') }
+    })
+    const login = vi.spyOn(claudeCredentials, 'readClaudeOAuthCredentials')
+    try {
+      const result = await resolveNextHostAccount({
+        provider: 'claude',
+        settings,
+        observations: indexAccountUsageObservations(null, [
+          { accountId: 'b', rateLimits: sessionReading('b', 10, 2) }
+        ]),
+        cooldowns: { 'v1:m:b:c.fableWeekly': NOW + HOUR },
+        launchEnv: {},
+        activeAccount: { id: 'a', home: homeOf('a') },
+        affectedChats: [
+          recoverySubject({
+            id: record.sessionId,
+            record,
+            home: record.accountHome,
+            cut: { chain: 0, turnItemId: 'turn', turnEndedAt: NOW - 1000, model: 'claude-fable-5' }
+          })
+        ],
+        skipHistoryCheck: true,
+        now: NOW
+      })
+      expect(result).toEqual({ candidate: { id: 'b', label: 'b@example.test' } })
+      expect(login).toHaveBeenCalledTimes(1)
+      expect(login).toHaveBeenCalledWith(
+        expect.objectContaining({ credentialsFileConfigDir: homeOf('b') })
+      )
+    } finally {
+      login.mockRestore()
+    }
+  })
+})
 
 it('selects later accounts in order wrapping around, honors cooldowns and fresh vetoes, and admits unknown destinations', async () => {
   await withClaudeAccounts(
