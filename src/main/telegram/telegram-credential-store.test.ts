@@ -29,7 +29,7 @@ function xorBuffer(data: Buffer): Buffer {
   return out
 }
 
-function useKeyStore(key = 'ENC:', isUnlocked = true): void {
+function useKeyStore(key = 'v10:', isUnlocked = true): void {
   setSecretStore({
     isEncryptionAvailable: () => isUnlocked,
     describeProtectionGap: () => null,
@@ -96,7 +96,7 @@ describe('TelegramCredentialStore', () => {
 
     const rawOnDisk = readFileSync(filePath)
     expect(rawOnDisk.toString('utf-8')).not.toContain(FAKE_TOKEN_SCOUT)
-    expect(rawOnDisk.subarray(0, 4).toString('utf-8')).toBe('ENC:')
+    expect(rawOnDisk.subarray(0, 4).toString('utf-8')).toBe('v10:')
     if (process.platform !== 'win32') {
       expect(statSync(filePath).mode & 0o777).toBe(0o600)
     }
@@ -167,7 +167,7 @@ describe('TelegramCredentialStore', () => {
       botId: 'bot-scout'
     })
     const futurePayload = Buffer.concat([
-      Buffer.from('ENC:'),
+      Buffer.from('v10:'),
       xorBuffer(Buffer.from(JSON.stringify({ version: 99, bots: {} }), 'utf-8'))
     ])
     writeFileSync(filePath, futurePayload)
@@ -199,7 +199,7 @@ describe('TelegramCredentialStore', () => {
     await store.saveBot(scout)
     const old = readFileSync(filePath)
 
-    useKeyStore('ENC:', false)
+    useKeyStore('v10:', false)
     await expect(store.overwriteWithBot(pip)).rejects.toThrow(CredentialDecryptionError)
     expect(readFileSync(filePath).equals(old)).toBe(true)
     expect(files()).toEqual(['bots.enc'])
@@ -210,7 +210,7 @@ describe('TelegramCredentialStore', () => {
     expect(files()).toEqual(['bots.enc'])
 
     const both = readFileSync(filePath)
-    useKeyStore('NEW:')
+    useKeyStore('v11:')
     await store.overwriteWithBot(pip)
     expect(await ids()).toEqual(['100002002'])
     const copies = files().filter((name) => /^bots\.enc\.corrupt-[0-9a-f]{16}$/u.test(name))
@@ -236,23 +236,34 @@ describe('TelegramCredentialStore', () => {
     const old = readFileSync(filePath)
 
     // Locks once the old file was found not to open and can be copied.
-    useKeyStore('NEW:')
+    useKeyStore('v11:')
     let asked = 0
     setSecretStore({ ...getSecretStore(), isEncryptionAvailable: () => (asked += 1) < 3 })
     await expect(store.overwriteWithBot(pip)).rejects.toThrow(CredentialDecryptionError)
     expect(contents()).toEqual([old, old])
 
     rmSync(filePath)
-    useKeyStore('NEW:', false)
+    useKeyStore('v11:', false)
     await expect(store.overwriteWithBot(pip)).rejects.toThrow(CredentialDecryptionError)
     expect(existsSync(filePath)).toBe(false)
 
     // Damaged text from a time without a key store.
-    useKeyStore('NEW:')
-    writeFileSync(filePath, `{"version":1,"bots":{"1":{"botToken":"${FAKE_TOKEN_SCOUT}\0`)
-    await store.overwriteWithBot(pip)
-    expect(contents()).toHaveLength(3)
-    expect(contents().some((raw) => raw.includes(FAKE_TOKEN_SCOUT))).toBe(false)
+    useKeyStore('v11:')
+    const text = Buffer.from(`{"version":1,"bots":{"1":{"botToken":"${FAKE_TOKEN_SCOUT}`)
+    const damagedTexts = [
+      Buffer.concat([Buffer.of(0), text.subarray(1), Buffer.of(0xff)]),
+      Buffer.concat([text, Buffer.of(0)])
+    ]
+    for (const damaged of damagedTexts) {
+      writeFileSync(filePath, damaged)
+      await store.overwriteWithBot(pip)
+      expect(contents().some((raw) => raw.includes(FAKE_TOKEN_SCOUT))).toBe(false)
+      const opened = contents()
+        .filter((raw) => !raw.equals(old))
+        .map((raw) => getSecretStore().decryptString(raw))
+      expect(opened).toContain(damaged.toString('base64'))
+    }
+    expect(contents()).toHaveLength(4)
   })
 
   it('isolates non-standard profile Telegram stores under <userData>/telegram', async () => {

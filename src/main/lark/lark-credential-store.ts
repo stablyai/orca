@@ -105,7 +105,9 @@ export class LarkCredentialStore {
   }
 
   saveApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
-    return this.file.serialized(() => this.save(input.appId, (current) => nextApp(input, current)))
+    return this.file.serialized(() =>
+      this.file.save(input.appId, (current) => nextApp(input, current))
+    )
   }
 
   /** `saveApp`, also over files that don't open: a copy of each is kept. */
@@ -133,7 +135,7 @@ export class LarkCredentialStore {
   ): Promise<R> {
     return this.file.serialized(async () => {
       try {
-        return await this.save(appId, next)
+        return await this.file.save(appId, next)
       } catch (error) {
         if (error instanceof CredentialDecryptionError) {
           return this.file.overwriteWith(appId, next)
@@ -141,19 +143,6 @@ export class LarkCredentialStore {
         throw error
       }
     })
-  }
-
-  private async save<R extends LarkAppCredential | null>(
-    appId: string,
-    next: (current?: LarkAppCredential) => R
-  ): Promise<R> {
-    const map = await this.file.read()
-    const saved = next(map[appId])
-    if (saved) {
-      map[appId] = saved
-      await this.file.write(map, [appId])
-    }
-    return saved
   }
 
   updateApp(

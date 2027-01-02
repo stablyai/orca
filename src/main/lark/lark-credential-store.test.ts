@@ -24,7 +24,7 @@ function xorBuffer(data: Buffer): Buffer {
   return out
 }
 
-function useKeyStore(key = 'ENC:', isUnlocked = true): void {
+function useKeyStore(key = 'v10:', isUnlocked = true): void {
   setSecretStore({
     isEncryptionAvailable: () => isUnlocked,
     describeProtectionGap: () => null,
@@ -91,7 +91,7 @@ describe('LarkCredentialStore', () => {
 
     const rawOnDisk = readFileSync(filePath)
     expect(rawOnDisk.toString('utf-8')).not.toContain('sec_top_secret_value_1')
-    expect(rawOnDisk.subarray(0, 4).toString('utf-8')).toBe('ENC:')
+    expect(rawOnDisk.subarray(0, 4).toString('utf-8')).toBe('v10:')
 
     const loaded = await store.getApp('cli_testapp00000001')
     expect(loaded).toMatchObject({
@@ -269,7 +269,7 @@ describe('LarkCredentialStore', () => {
       await store.saveApp(app(2, true))
       const old = bytes()
 
-      useKeyStore('ENC:', false)
+      useKeyStore('v10:', false)
       await expect(store.overwriteWithApp(app(3, true))).rejects.toThrow(CredentialDecryptionError)
       expect(bytes()).toEqual(old)
 
@@ -279,14 +279,14 @@ describe('LarkCredentialStore', () => {
       expect(readdirSync(dir())).toHaveLength(2)
 
       const sealed = bytes()
-      useKeyStore('NEW:')
+      useKeyStore('v11:')
       await store.overwriteWithApp(app(4, true))
       expect(await bots()).toEqual(['bot-4'])
       expect(bytes()).toEqual(expect.arrayContaining(sealed))
 
       // An ordinary save never replaces: `apps.enc` is gone, so only the file of own servers doesn't open.
       const before = bytes()
-      useKeyStore('3RD:')
+      useKeyStore('v12:')
       await expect(store.saveApp(app(5, true))).rejects.toThrow(CredentialDecryptionError)
       expect(bytes()).toEqual(before)
       await store.overwriteWithApp(app(5, true))
@@ -336,10 +336,10 @@ describe('LarkCredentialStore', () => {
         .map((name) => readFileSync(join(dirname(filePath), name)))
     try {
       const theirs = await store.saveApp(app(1, 'bot-other', false))
-      const damaged = Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe])
+      const damaged = Buffer.from([0x76, 0x31, 0x32, 0xff, 0xfe])
       writeFileSync(ownPath, damaged)
 
-      useKeyStore('ENC:', false)
+      useKeyStore('v10:', false)
       await expect(arrive(app(2, 'bot-moved'))).rejects.toThrow()
       expect(readFileSync(ownPath).equals(damaged)).toBe(true)
 
@@ -362,20 +362,25 @@ describe('LarkCredentialStore', () => {
 
       // A file that opens again by the second look still says whose app it is.
       const taken = await store.saveApp(app(5, 'bot-other'))
-      const keyStore = getSecretStore()
-      let isFirst = true
-      setSecretStore({
-        ...keyStore,
-        decryptString: (sealed) => {
-          if (isFirst) {
-            isFirst = false
-            throw new Error('bad ciphertext')
+      for (const path of [filePath, ownPath]) {
+        useKeyStore()
+        const keyStore = getSecretStore()
+        const closed = readFileSync(path)
+        let isFirst = true
+        setSecretStore({
+          ...keyStore,
+          decryptString: (sealed) => {
+            if (isFirst && sealed.equals(closed)) {
+              isFirst = false
+              throw new Error('bad ciphertext')
+            }
+            return keyStore.decryptString(sealed)
           }
-          return keyStore.decryptString(sealed)
-        }
-      })
-      expect(await store.saveAppUnlessTaken(app(5, 'bot-moved'))).toBeNull()
-      expect((await store.getApp(taken.appId))?.botId).toBe('bot-other')
+        })
+        expect(await store.saveAppUnlessTaken(app(5, 'bot-moved'))).toBeNull()
+        expect(isFirst).toBe(false)
+        expect((await store.getApp(taken.appId))?.botId).toBe('bot-other')
+      }
     } finally {
       service.stop()
       warn.mockRestore()
@@ -431,7 +436,7 @@ describe('LarkCredentialStore', () => {
     await store.overwriteWithApp(ownApp)
     expect(statSync(filePath).ino).toBe(readable)
 
-    useKeyStore('NEW:')
+    useKeyStore('v11:')
     const keyStore = getSecretStore()
     const theirs = Buffer.from('OTHR: sealed by another Orca')
     setSecretStore({

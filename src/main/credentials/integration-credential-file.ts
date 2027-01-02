@@ -105,12 +105,6 @@ function readPlaintextLegacyCredential(
   return usableToken(plaintext)
 }
 
-/** Also text with damage in it, whose secrets can still be read. */
-export function holdsPlaintextCredential(raw: Buffer): boolean {
-  const text = decodeUtf8(raw)
-  return (text !== null && !hasControlCharacter(text)) || raw.toString().trimStart().startsWith('{')
-}
-
 function usableToken(token: string): string | null {
   return token.length > 0 ? token : null
 }
