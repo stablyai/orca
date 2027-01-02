@@ -1,7 +1,7 @@
 import { deliveriesToTake } from '../bots/move/bot-move-intake'
 import { botMarksHeard, botMarksSaid, type BotMarkStore } from '../bots/move/bot-move-server'
 import { ConnectorBotPurposes } from './connector-bot-purposes'
-import { withTeamOffers } from '../bots/team-share/team-offers'
+import { toldTeamOf, withTeamOffers } from '../bots/team-share/team-offers'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { ConnectorBotGoogle } from './connector-bot-google'
 import {
@@ -29,6 +29,7 @@ import { botPlaceMigrationOnHello } from '../automations/bot-automation-ref-migr
 import { turnAutomations } from './connector-turn-automations'
 import { eventRun, takingAutomation } from '../automations/automation-trigger-runs'
 import { BotPrWaker } from '../bots/automations/bot-pr-events'
+import { botGitHubOf } from '../bots/github/bot-github-runtime'
 import {
   handleBotItemAnswerDelivery,
   runtimeBotItemAnswerDeps
@@ -38,9 +39,11 @@ import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
+import { answerOffer, dropAllOffers } from '../bots/connectors/bot-offered-files'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
 import { backfillOpaqueSlackPlaces } from '../external-conversations/external-conversation-slack-place-backfill'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
+import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
 
 // A slow GitHub read holds the first hello only this long; a later answer still says a new one.
 const FIRST_GITHUB_ANSWER_WAIT_MS = 3_000
@@ -135,10 +138,9 @@ export function createConnectorCloud({
       const chat = getStructuredAgentSessionHost()
       const lastWrite =
         worker.chatSessionId && chat
-          ? await chat.conversation(worker.chatSessionId).then(
-              (session) => session.journal.reads.lastActivityAt(),
-              () => 0
-            )
+          ? await chat
+              .readJournal(worker.chatSessionId, (reads) => reads.lastActivityAt())
+              .catch(() => 0)
           : 0
       return {
         working: worker.state === 'working',
@@ -175,21 +177,27 @@ export function createConnectorCloud({
           ids,
           features,
           (botId) => purposes.of(botId),
-          (botId) => google.works(botId)
+          (botId) => google.works(botId),
+          (botId) => toldTeamOf(runtime.parts.bots.records.shareRoles, botId)
         )
     }
   }
   const slackDrain = installRuntimeBotItemSlackDrain(runtime)
+  const origin = resolveConnectorOrigin(process.env, environment.isPackaged())
   return new ConnectorCloud({
     userDataPath,
-    origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
+    origin,
     isFenced,
     account: () => connectorAccount(userDataPath),
     ...desktopConnectorCredentials(auth.config, userDataPath),
     onStatusChanged: () => runtime.parts.bots.notifyConnectorStatusChanged(),
     onAccountSwitched: () => {
       cancelConnectorConnectsForAccountChange()
+      botGitHubOf(runtime.parts.bots).connects.drop()
       slackDrain.resetForSwitch()
+      void dropAllOffers().catch((error: unknown) =>
+        console.warn('[bots] files offered in Teams stayed', error)
+      )
     },
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
     onRepliesSettled: (externalId) => slackDrain.onConversationSettled(externalId),
@@ -249,6 +257,13 @@ export function createConnectorCloud({
           ? handleThreadMute(muteDeps, delivery, record, carriedBefore)
           : null,
       webhookNotice: async (delivery) => webhooks.notice(delivery),
+      fileWanted: (delivery) =>
+        answerOffer(delivery, {
+          origin,
+          isDeleted: ({ botId, sessionId }) =>
+            !runtime.parts.bots.records.list().some(({ id }) => id === botId) ||
+            getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) === true
+        }),
       prEvent: (delivery) => prWaker.handle(delivery.deliveryId, delivery.event),
       // A name for somebody of the team who has not answered: the team's list has it.
       shareResolved: async (delivery) =>
@@ -298,6 +313,11 @@ export function createConnectorCloud({
         webhooks.helloAnswered(answer, webhookEndsTo)
         migratePlaces()
         slackDrain.onHello()
+        const features = runtime.parts.bots.getConnectorCloud()?.cloudFeatures()
+        if (features?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE)) {
+          // Also where no bot answers on GitHub: the first chat's commits need the app's name.
+          gitHubInstallations.appUser()
+        }
         if (teamSharingOn()) {
           void shares.markReachedBotShares(
             runtime.parts.bots.records,

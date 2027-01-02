@@ -5,8 +5,7 @@ import {
   isFloatingTerminalWindowClaim,
   isNonFloatingWindowClaim,
   workspaceIdentityOf,
-  type WindowClaim,
-  type WorkspaceIdentity
+  type WindowClaim
 } from '#shared/window-ownership/window-claims'
 import { parentWindowKeyOfClaim } from '#shared/window-ownership/window-owner-resolution'
 import type {
@@ -19,18 +18,6 @@ import type { WindowOwnershipState } from './window-ownership-state'
 import { currentOwnerOfClaim } from './window-ownership-validation'
 import { executeClaimMutationReconcile } from './window-ownership-reconcile-commit'
 import type { WindowGroupOwnership } from './window-group-service'
-
-export const workspacesOfClaims = (claims: readonly WindowClaim[]): WorkspaceIdentity[] => [
-  ...new Set(
-    claims.flatMap((claim) =>
-      claim.kind === 'workspace' || claim.kind === 'group'
-        ? [workspaceIdentityOf(claim.hostId, claim.workspaceKey)]
-        : claim.kind === 'bot'
-          ? [workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)]
-          : []
-    )
-  )
-]
 
 export function validateTargetedRelease(params: {
   readonly state: WindowOwnershipState

@@ -1,5 +1,8 @@
+import { useCallback, useEffect, useState, type SetStateAction } from 'react'
+import { isTaskProvider, type TaskProvider } from '#shared/work-items/task-providers'
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
 import {
+  isDurableDraftLoaded,
   loadDurableDraftFields,
   persistDurableDraftFields,
   readDurableDraftFields,
@@ -66,20 +69,85 @@ async function carryCommentDraft(from: string, to: string): Promise<void> {
   }
 }
 
-/** The New issue sheet's title and body and the repository they are for, kept until a create succeeds and read only
- *  once the sheet opens. */
+/** Keep the tracker with the text, including edits made while an earlier create was in flight. */
+export function updateTaskCreateText(
+  key: string | null,
+  field: 'title' | 'body',
+  update: SetStateAction<string>,
+  source?: TaskProvider
+) {
+  if (!key) {
+    return
+  }
+  updateDurableDraftField(key, field, update)
+  // After a failed read, a retry must not splice an older issue into the one being typed.
+  if (!isDurableDraftLoaded(key)) {
+    updateDurableDraftField(key, field === 'title' ? 'body' : 'title', (current) => current)
+  }
+  const { title, body } = readDurableDraftFields(key)
+  if (!title && !body) {
+    updateDurableDraftField(key, 'source', '')
+    updateDurableDraftField(key, 'repo', '')
+  } else if (source) {
+    updateDurableDraftField(key, 'source', source)
+  }
+}
+
+// A keystroke may just have added the first character or removed the last one.
+function keepTaskCreateTarget(key: string | null, field: 'repo' | 'source', value: string) {
+  if (!key) {
+    return
+  }
+  const { title, body } = readDurableDraftFields(key)
+  if (title || body) {
+    updateDurableDraftField(key, field, value)
+  }
+}
+
 export function useTaskCreateDraft(hostId: string, open: boolean) {
   const key = open ? durableDraftRowKey(hostId, 'taskCreate', '', '') : null
-  const [createTitle, setCreateTitle] = useDurableDraftField(key, 'title')
-  const [createBody, setCreateBody] = useDurableDraftField(key, 'body')
-  const [repoId, setCreateDraftRepoId] = useDurableDraftField(key, 'repo')
+  const [createTitle] = useDurableDraftField(key, 'title')
+  const [createBody] = useDurableDraftField(key, 'body')
+  const [repoId] = useDurableDraftField(key, 'repo')
+  const [source] = useDurableDraftField(key, 'source')
+  const [settledKey, setSettledKey] = useState<string | null>(null)
+  const [lastKey, setLastKey] = useState<string | null>(key)
+  if (lastKey !== key) {
+    setLastKey(key)
+    setSettledKey(null)
+  }
+  const createDraftPending = key !== null && key !== settledKey && !isDurableDraftLoaded(key)
+  useEffect(() => {
+    if (!key || !createDraftPending) {
+      return
+    }
+    let stale = false
+    // A failed read still leaves the sheet usable with an in-memory draft.
+    void loadDurableDraftFields(key).then(() => {
+      if (!stale) {
+        setSettledKey(key)
+      }
+    })
+    return () => {
+      stale = true
+    }
+  }, [key, createDraftPending])
+  const setCreateDraftRepoId = useCallback(
+    (repo: string) => keepTaskCreateTarget(key, 'repo', repo),
+    [key]
+  )
+  const hasText = createTitle || createBody
   return {
+    createDraftPending,
     createTitle,
-    setCreateTitle,
+    setCreateTitle: (update: SetStateAction<string>, tracker?: TaskProvider) =>
+      updateTaskCreateText(key, 'title', update, tracker),
     createBody,
-    setCreateBody,
-    // Left over from an issue that was created, it says nothing about the next one.
-    createDraftRepoId: createTitle || createBody ? repoId : '',
+    setCreateBody: (update: SetStateAction<string>, tracker?: TaskProvider) =>
+      updateTaskCreateText(key, 'body', update, tracker),
+    createDraftSource: hasText && isTaskProvider(source) && source !== 'jira' ? source : undefined,
+    setCreateDraftSource: (tracker: TaskProvider) => keepTaskCreateTarget(key, 'source', tracker),
+    createDraftRepoId: hasText ? repoId : '',
     setCreateDraftRepoId
   }
 }

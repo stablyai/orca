@@ -1,3 +1,7 @@
+import { mkdtempSync } from 'node:fs'
+import { mkdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { NO_MOVING_BOTS } from '../move/no-moving-bots.test-fixture'
 import { afterEach, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
@@ -13,6 +17,7 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_LOCATION,
+  hostTestAttachParams,
   HOST_TEST_NOW,
   HOST_TEST_THREAD as THREAD,
   hostTestMessage,
@@ -30,6 +35,12 @@ import { SqlAgentSessionJournal } from '../../native-chat/agent-session-journal/
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { busy, room, setup } from '../groups/bot-group-recovery.test-fixture'
 import { botMailOwner } from '../groups/bot-group-runtime'
+import {
+  configureRemoteAiVaultSessionDelete,
+  removeAiVaultSessionPathPermanently
+} from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
+import { botHomeFolder } from '../workspaces/bot-home'
+import { moveBotFolderToTrash } from '../workspaces/bot-home-removal'
 import { stopPausedBot } from './bot-pause-stop'
 import { chatPaused, releaseHeldBotMail } from './bot-paused-mail'
 
@@ -41,7 +52,7 @@ afterEach(async () => {
   dispose = undefined
 })
 
-async function pausableChat() {
+async function pausableChat(hasOpenDispatch = () => false) {
   const bot = makeTestBot({ folderWorkspaceId: 'pip-home', chatSessionId: CHAT })
   const db = new OrchestrationDb(':memory:')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pausing reads only the bots, the workers and the mail redrive.
@@ -61,7 +72,7 @@ async function pausableChat() {
       workspaceId: folderWorkspaceKey('pip-home'),
       workspaceKind: 'folder'
     },
-    hostDeps: { chatPaused: (id, founding) => chatPaused(runtime, id, founding) }
+    hostDeps: { chatPaused: (id, founding) => chatPaused(runtime, id, founding), hasOpenDispatch }
   })
   setStructuredAgentSessionHost(rig.host)
   dispose = async () => {
@@ -114,6 +125,83 @@ it('stops the running turn on pause and starts nothing until the bot is resumed'
   releaseHeldBotMail(runtime, bot)
   const again = rig.send('and now this', undefined, { fence })
   expect(await again.result).toMatchObject({ ok: true })
+})
+
+it('ends the agent of a bot with a running worker before Windows gets its folder, and starts it again after a refusal', async () => {
+  const { bot, runtime, rig } = await pausableChat(() => true)
+  // At rest, its agent waits for the worker's report.
+  await rig.settleRejected(await rig.workingSend(), 'no credit')
+  bot.paused = true
+  await stopPausedBot(runtime, bot)
+
+  const userData = mkdtempSync(join(tmpdir(), 'orca-bot-worker-'))
+  vi.stubEnv('ORCA_USER_DATA_PATH', userData)
+  await mkdir(botHomeFolder(bot), { recursive: true })
+  const agentRuns = () => !!rig.host.collaboratorsForTests().sessions.get(CHAT)?.child
+  const tries: boolean[] = []
+  configureRemoteAiVaultSessionDelete({
+    removePath: async () => {
+      tries.push(agentRuns())
+      throw new Error('EBUSY')
+    }
+  })
+  Object.assign(runtime.parts, {
+    window: { headlessServer: false },
+    commands: { acquireFileWatcherRemoval: async () => ({ finish: async () => {} }) },
+    stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) }
+  })
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  try {
+    await expect(moveBotFolderToTrash(runtime, bot)).rejects.toThrow()
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+    configureRemoteAiVaultSessionDelete({ removePath: removeAiVaultSessionPathPermanently })
+    vi.unstubAllEnvs()
+    await rm(userData, { recursive: true, force: true })
+  }
+  expect(tries).toEqual([true, false])
+
+  bot.paused = false
+  releaseHeldBotMail(runtime, bot)
+  expect(await rig.queuePause()).toBeNull()
+  await rig.workingSend({ fence: rig.store.getRecord(CHAT)!.lease.runtimeFence })
+  expect(agentRuns()).toBe(true)
+})
+
+it('ends the agents of one folder, also of a chat just being attached there, and waits for no other chat', async () => {
+  const { rig } = await pausableChat()
+  const { sessions } = rig.host.collaboratorsForTests()
+  const attach = (sessionId: string, workspaceId: string, nativeId: string) => {
+    const params = hostTestAttachParams(null, {
+      location: { ...HOST_TEST_LOCATION, workspaceId, workspaceKind: 'folder' as const },
+      providerHandle: { kind: 'codex', threadId: nativeId },
+      envelope: {
+        sessionId,
+        clientOperationId: hostTestOperationId(),
+        expectedRuntimeFence: null,
+        payloadFingerprint: ''
+      }
+    })
+    return rig.host.attach(QUEUED_RIG_CALLER, params)
+  }
+  const [elsewhere, here] = ['a3', 'a4'].map((end) => `00000000-0000-4000-8000-0000000000${end}`)
+  await attach(elsewhere, folderWorkspaceKey('other-home'), 'thread-elsewhere')
+  const busy = Promise.withResolvers<void>()
+  void rig.host.serialize(elsewhere, () => busy.promise)
+  try {
+    const attached = attach(here, folderWorkspaceKey('pip-home'), 'thread-here')
+    // Waiting for the busy chat would never end.
+    await rig.host.endAgentsIn(folderWorkspaceKey('pip-home'))
+    expect(await attached).toMatchObject({ ok: true })
+    expect([CHAT, here, elsewhere].map((id) => !!sessions.get(id)?.child)).toEqual([
+      false,
+      false,
+      true
+    ])
+  } finally {
+    busy.resolve()
+  }
 })
 
 it('never ends a message sent right after Resume, however late the Stop is', async () => {
