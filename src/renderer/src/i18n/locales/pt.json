@@ -1010,6 +1010,9 @@
       "inAnotherWindow": "Em outra janela",
       "inOtherWindows": "Em outras janelas",
       "aggregateNeedsYou": "{{count}} precisa de você",
+      "aggregateNeedsYou_one": "{{count}} precisa de você",
+      "aggregateNeedsYou_other": "{{count}} precisam de você",
+      "aggregateNeedsYou_many": "{{count}} precisam de você",
       "aggregateFailed": "{{count}} falhou",
       "aggregateWorking": "{{count}} trabalhando",
       "aggregateDone": "{{count}} concluído"
@@ -12477,11 +12480,6 @@
           "6c40c0908f": "O prefixo não pode conter espaços ou caracteres especiais como ~ ^ : ? * [ \\",
           "64d70b156a": "As branches serão nomeadas {{example}}",
           "808f9a726e": "Nenhum prefixo será aplicado"
-        },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Ativa os gestos de captura bold-glitch nesta máquina: {{samplingShortcut}} inicia uma rajada de amostragem; {{captureShortcut}} captura evidências do painel no disco.",
-          "b09f24a51d": "Diagnósticos de renderização do terminal",
-          "f2c81d904a": "Configurações experimentais ocultas"
         },
         "McpConfigFileRow": {
           "b145eb6009": "env:",
@@ -25667,6 +25665,7 @@
         "forkOriginalLatestOnlyNamed": "{{agent}} só consegue fazer fork da resposta mais recente em \"{{detail}}\". Abra esse chat e faça o fork da resposta mais recente quando ela terminar.",
         "theAgent": "O agente",
         "providerStartFailed": "{{agent}} parou antes de terminar de iniciar.",
+        "providerStoppedWhileStarting": "{{agent}} parou ao iniciar.",
         "savedConversationMissing": "{{agent}} não conseguiu encontrar a conversa salva deste chat.",
         "runCommandAgain": "Execute /{{command}} novamente.",
         "sendToTryAgain": "Envie sua mensagem para tentar novamente.",
@@ -25701,6 +25700,7 @@
         "claudeAccountFolderMissing": "A pasta da conta do Claude selecionada não foi encontrada. Entre na conta novamente ou escolha outra conta.",
         "claudeAccountSetupFailed": "Não foi possível configurar a conta do Claude selecionada. Tente novamente ou escolha outra conta.",
         "agentCommandNotRunnable": "O Comando do {{agent}} em Configurações → Agentes deve começar com um programa que o Orca consiga encontrar. Variáveis, pipes e outras sintaxes de shell não são compatíveis; use a configuração Ambiente para variáveis. Altere ou redefina o comando.",
+        "agentCommandNotPlain": "O Comando do {{agent}} em Configurações → Agentes deve ser um programa simples, sem pipes nem variáveis. As variáveis ficam em Ambiente.",
         "agentCommandFailed": "O Comando do {{agent}} em Configurações → Agentes não iniciou o {{agent}}: {{detail}}. Altere ou redefina o comando.",
         "runtimeNotInstalled": "{{agent}} não está instalado no computador que executa este chat. Instale-o pelo chat em uma versão atual do Orca.",
         "fullAccessAsRoot": "{{agent}} não usará Acesso total enquanto for executado como root. Escolha outra permissão para {{agent}} em Configurações → Agentes para o computador que executa este chat e inicie um novo chat.",
@@ -27435,8 +27435,7 @@
       },
       "needsYou": {
         "tag": "Precisa de você",
-        "answered": "Respondida",
-        "count": "Precisa de você · {{count}}"
+        "answered": "Respondida"
       },
       "botFold": {
         "count": "{{count}} atualizações",
@@ -29414,7 +29413,11 @@
       "copyUploadedPaths": "Copiar caminhos",
       "copyUploadedPathsFailed": "Não foi possível copiar os caminhos dos arquivos enviados.",
       "skippedControlPaths": "Este terminal do Windows ignorou os caminhos que contêm caracteres de controle.",
-      "uploadedWithoutPaste": "Envio concluído, mas não foi possível colar os caminhos no terminal."
+      "uploadedWithoutPaste": "Envio concluído, mas não foi possível colar os caminhos no terminal.",
+      "skippedSymlinkOnlyFolders_one": "{{count}} pasta ignorada.",
+      "skippedSymlinkOnlyFolders_other": "{{count}} pastas ignoradas.",
+      "skippedSymlinkOnlyFolders_many": "{{count}} pastas ignoradas.",
+      "skippedSymlinkOnlyFoldersDescription": "Apenas links simbólicos foram encontrados."
     },
     "manualRecoveryBanner": {
       "title": "Este terminal parou de responder",
@@ -34090,7 +34093,15 @@
         "you": "Você",
         "waitingOn": "Aguardando",
         "canceled": "cancelou isto",
-        "changed": "alterou {{field}}",
+        "edited": "editou este item",
+        "titleChanged": "alterou o título",
+        "renamed": "renomeou isto para {{value}}",
+        "descriptionSet": "definiu a descrição como {{value}}",
+        "descriptionChanged": "alterou a descrição",
+        "descriptionRemoved": "removeu a descrição",
+        "doneMeansSet": "definiu o critério de conclusão como {{value}}",
+        "doneMeansChanged": "alterou o critério de conclusão",
+        "doneMeansRemoved": "removeu o critério de conclusão",
         "closed": "marcou isto como concluído",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Respondendo a: {{question}}. Ir para a pergunta",
@@ -34314,9 +34325,7 @@
       },
       "field": {
         "chat": "Chat",
-        "description": "descrição",
         "doneMeans": "Concluído significa",
-        "title": "título",
         "assignee": "Responsável"
       },
       "filter": {
@@ -36184,39 +36193,11 @@
       "allAdded": "Quem você encontrou já pode pedir"
     },
     "firstScreen": {
-      "namesMore": "{{names}} e mais {{count}}",
-      "stepCreate": "Criar bot",
-      "stepReply": "Primeira mensagem",
-      "projectsReading": "Projetos: vendo o que você tem no Orca…",
-      "projectsDone": "Analisou seus projetos",
-      "projectsNone": "Nenhum projeto no Orca ainda",
-      "projectsOne": "Encontrado 1 projeto: {{names}}",
-      "projectsMany": "Encontrados {{count}} projetos: {{names}}",
-      "githubReading": "GitHub: lendo seus PRs abertos…",
-      "githubDone": "GitHub: analisou seu trabalho",
-      "githubOne": "GitHub: 1 PR aberto seu",
-      "githubMany": "GitHub: {{count}} PRs abertos seus",
-      "linearReading": "Linear: lendo suas issues abertas…",
-      "linearDone": "Linear: analisou suas issues",
-      "linearOne": "Linear: 1 issue aberta atribuída a você",
-      "linearMany": "Linear: {{count}} issues abertas atribuídas a você",
-      "linearMore": "Linear: {{count}}+ issues abertas atribuídas a você",
-      "workspacesReading": "Espaços de trabalho: vendo o que seus agentes estão fazendo…",
-      "workspacesDone": "Analisou seus espaços de trabalho",
-      "workspacesNone": "Nenhum espaço de trabalho com agente aberto",
-      "workspacesOne": "Espaços de trabalho: 1 com agente aberto",
-      "workspacesMany": "Espaços de trabalho: {{count}} com agente aberto",
-      "toolsReading": "Suas ferramentas: servidores MCP…",
-      "toolsDone": "Analisou seus servidores MCP",
-      "toolsNone": "Nenhum servidor MCP ainda",
-      "toolsOne": "1 servidor MCP: {{names}}",
-      "toolsMany": "{{count}} servidores MCP: {{names}}",
       "retryFailed": "Não foi possível tentar novamente. Tente daqui a pouco.",
+      "starting": "Iniciando {{agent}}…",
+      "importing": "Preparando a importação…",
       "failed": "Não foi possível terminar a configuração",
       "tryAgain": "Tentar novamente",
-      "subtitle": "Seu novo bot · usa seu {{agent}}",
-      "reading": "Conhecendo sua configuração…",
-      "read": "Conheceu sua configuração",
       "notSignedInOnHost": "{{agent}} não está conectado em {{host}}.",
       "notSignedInOnBotComputer": "{{agent}} não está conectado no computador que executa este bot.",
       "notSignedInOnWindows": "{{agent}} não está conectado no Windows. Conectado dentro do WSL? Crie o bot no seu host WSL em vez disso.",
@@ -37385,6 +37366,68 @@
       "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats."
+    },
+    "move": {
+      "cancel": "Cancelar movimentação",
+      "menu": "Mover para um computador",
+      "offline": "Off-line",
+      "thisComputer": "Este computador",
+      "row": {
+        "stopped": "Não foi possível mover",
+        "moving": "Movendo para {{computer}}…",
+        "works": "Será movido quando terminar",
+        "asks": "Será movido após sua resposta",
+        "message": "Será movido em um minuto",
+        "paused": "Retome para mover",
+        "offline": "{{computer}} está offline",
+        "cloud": "Aguardando conexão",
+        "unknown": "Verificando onde está…"
+      },
+      "line": {
+        "moving": "Movendo para {{computer}}…",
+        "works": "{{name}} ainda está trabalhando. Será movido quando terminar.",
+        "asks": "{{name}} está aguardando sua resposta. Será movido depois disso.",
+        "message": "{{name}} recebeu uma mensagem e vai respondê-la primeiro. Será movido em cerca de um minuto.",
+        "paused": "{{name}} está em pausa e tem mensagens não lidas. Retome-o e ele será movido quando terminar de lê-las.",
+        "offline": "Não foi possível acessar {{computer}}. {{name}} será movido quando a conexão voltar.",
+        "cloud": "Não foi possível acessar o Orca Cloud. {{name}} será movido quando a conexão voltar.",
+        "unknown": "Ainda não dá para saber se {{name}} foi movido. O Orca continua verificando e, enquanto isso, {{name}} aguarda."
+      },
+      "stopped": {
+        "disk": "Não foi possível mover {{name}}: o disco de {{computer}} está cheio. Libere espaço nele e tente novamente.",
+        "account": "Não foi possível mover {{name}}: {{from}} e {{to}} estão conectados a contas diferentes do Orca.",
+        "signedOut": "Não foi possível mover {{name}}: {{computer}} não está conectado ao Orca. Entre por lá e tente novamente.",
+        "absent": "Não foi possível mover {{name}}: o arquivo {{file}} dele está ausente.",
+        "size": "Não foi possível mover {{name}}: a pasta dele tem mais de 200 MB.",
+        "update": "Não foi possível mover {{name}}: atualize o Orca em {{computer}} primeiro.",
+        "offline": "Não foi possível mover {{name}}: {{computer}} não respondeu.",
+        "other": "Não foi possível mover {{name}}: algo deu errado.",
+        "notInstalled": "Não foi possível mover {{name}}: {{agent}} não pode ser executado em {{computer}}. Instale ou atualize por lá e tente novamente."
+      },
+      "done": {
+        "leftOut": "Não foi possível levar junto: {{list}}.",
+        "left": "O que mudou no último momento ficou apenas em {{computer}}: {{list}}.",
+        "title": "{{name}} está em {{computer}} agora.",
+        "unchecked": "O Orca não conseguiu verificar o que mudou no último momento.",
+        "ok": "OK"
+      },
+      "stop": "Cancelar",
+      "resume": "Retomar",
+      "keepHere": "Manter aqui",
+      "details": "Detalhes",
+      "tryAgain": "Tentar novamente",
+      "ask": {
+        "tools": "{{count}} ferramentas",
+        "comesAlong": "Os chats, a memória e as automações de {{name}} vão junto.",
+        "signIn": "Você precisará entrar novamente em {{apps}}.",
+        "agentMissing": "O bot não poderá trabalhar lá até que você instale o {{agent}} em {{computer}}.",
+        "agentSignedOut": "O bot não poderá trabalhar lá até que você entre no {{agent}} em {{computer}}.",
+        "programs": "As ferramentas do bot precisam de programas que não estão em {{computer}}: {{list}}.",
+        "title": "Mover {{name}} para {{computer}}?",
+        "confirm": "Mover",
+        "hostTools": "As ferramentas de {{computer}} que o bot usa continuam lá.",
+        "unchecked": "O Orca não conseguiu verificar tudo, então pode faltar algo em {{computer}}."
+      }
     },
     "wish": {
       "you": "você",
@@ -38906,6 +38949,10 @@
     "pinnedProjects": "Fixados",
     "pinProject": "Fixar projeto",
     "unpinProject": "Desafixar projeto",
+    "manageProject": "Gerenciar projeto",
+    "dropToPin": "Solte para fixar",
+    "dropToUnpin": "Solte para desafixar",
+    "dragToPin": "Arraste para o início para fixar",
     "projectOrFolder": "Projeto ou pasta",
     "clearProject": "Trabalhar sem projeto",
     "startFrom": "Começar de",
@@ -39062,5 +39109,12 @@
     "notLinked": "Este {{review}} não está vinculado a este espaço de trabalho.",
     "openedAt": "Aberto em {{date}}",
     "refreshing": "Atualizando…"
+  },
+  "announcements": {
+    "dismiss": "Dispensar",
+    "open": "Ver novidades",
+    "back": "Voltar",
+    "next": "Próximo",
+    "gotIt": "Entendi"
   }
 }

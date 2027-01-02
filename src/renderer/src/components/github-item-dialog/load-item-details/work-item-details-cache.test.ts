@@ -8,11 +8,11 @@ import {
   patchCachedPRChecks,
   patchCachedWorkItemBody,
   workItemDetailsCache
-} from './work-item-details-cache'
+} from '@/lib/work-items/github/work-item-details-cache'
 import {
   ensureWorkItemDetailsFetch,
   startWorkItemDetailsFetch
-} from './work-item-details-fetch-settle'
+} from '@/lib/work-items/github/work-item-details-fetch-settle'
 
 const KEY = 'repo-1\0/repo\0auto\0pr\x007'
 

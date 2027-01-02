@@ -101,6 +101,18 @@ async function noteSoulEdit(
   soul.wrote(botId, folder, { kind: 'chat', sessionId, ...turn })
 }
 
+/** The ended turn, if it edited MEMORY.md itself and its team hears of it. */
+const memoryEditTurn = (
+  soul: BotTurnEndMemory['soul'],
+  { botId, folder }: Given,
+  items: readonly AgentJournalRenderItem[],
+  ended: readonly AgentJournalRenderItem[],
+  turnId: string
+): string | undefined =>
+  soul?.hears(botId) && writtenHomeFileText(ended, folder, 'MEMORY.md')
+    ? endedChatTurnRow(items, turnId)?.itemId
+    : undefined
+
 async function memoryWriter(
   chats: BotChatJournal,
   alongside: () => Promise<readonly BotTurnBeside[]>,
@@ -351,7 +363,10 @@ export function endBotTurnMemory(
         })
         keys = { ...ownKeys, ...(cursor ? { readThrough: readThroughKey(cursor) } : {}) }
         if (change) {
-          record.noted(entry.botId, { kind: 'chat', sessionId: writer, source: by }, change)
+          const author = { kind: 'chat', sessionId: writer, source: by } as const
+          const turnItemId =
+            writer === sessionId ? memoryEditTurn(soul, entry, items, ended, turnId) : undefined
+          record.noted(entry.botId, author, change, turnItemId)
         }
         if (!isEmptyBotMemoryChange(tagged.kept)) {
           const keptBy =

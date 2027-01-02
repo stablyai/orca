@@ -23,17 +23,22 @@ const SharedBotsCard = lazy(() =>
 /** Beside the mark on each bot: that computer may be off when the card is closed. */
 const SEEN_KEY = 'orca.sharedBotsCardSeen.v1'
 
-function readSeen(): boolean {
+/** `member`: seen elsewhere as a Member, which keeps the owner's card for who owns such a bot after all:
+ *  their own bots may be listed later. */
+type Seen = 'all' | 'member' | null
+
+function readSeen(): Seen {
   try {
-    return window.localStorage.getItem(SEEN_KEY) !== null
+    const saved = window.localStorage.getItem(SEEN_KEY)
+    return saved === null ? null : saved === 'member' ? 'member' : 'all'
   } catch {
-    return false
+    return null
   }
 }
 
-function saveSeen(): void {
+function saveSeen(seen: 'all' | 'member'): void {
   try {
-    window.localStorage.setItem(SEEN_KEY, '1')
+    window.localStorage.setItem(SEEN_KEY, seen)
   } catch {
     // The marks on the bots still keep it away.
   }
@@ -42,7 +47,7 @@ function saveSeen(): void {
 /** Shows when one of these bots is opened, above its message box; once for all of them. */
 export function SharedBotsCardHost(): React.JSX.Element | null {
   const [seen, setSeen] = useState(readSeen)
-  const bots = useBots(!seen)
+  const bots = useBots(seen !== 'all')
   const news = bots.map((bot) => ({ bot, own: !bot.shareViewer, news: viewerLevelsNews(bot) }))
   // An older host of theirs can't show its card, so it keeps none of theirs away.
   const owns = useRuntimeStatusesViewSelector((statuses) =>
@@ -57,10 +62,11 @@ export function SharedBotsCardHost(): React.JSX.Element | null {
   const seenElsewhere = news.some((entry) => entry.own === owns && entry.news === 'seen')
   useEffect(() => {
     if (seenElsewhere) {
-      saveSeen()
-      setSeen(true)
+      const as = owns ? 'all' : 'member'
+      saveSeen(as)
+      setSeen(as)
     }
-  }, [seenElsewhere])
+  }, [seenElsewhere, owns])
   const workspaceId = useAppStoreKey('activeWorktreeId')
   const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
   const onPage = useAppStoreKey('activeView', (view) => view === 'terminal')
@@ -70,13 +76,19 @@ export function SharedBotsCardHost(): React.JSX.Element | null {
   const about = open !== null && ownOpen === owns && viewerLevelsNews(open) === 'new'
   // Off, the host takes no mark.
   const sharing = useTeamSharingOffered()
-  const due = sharing && !seen && !seenElsewhere && onPage && about && (levels || !ownOpen)
+  const due =
+    sharing &&
+    (owns ? seen !== 'all' : seen === null) &&
+    !seenElsewhere &&
+    onPage &&
+    about &&
+    (levels || !ownOpen)
   if (!useCornerCardTurn('shared-bots', due)) {
     return null
   }
   const close = (): void => {
-    saveSeen()
-    setSeen(true)
+    saveSeen('all')
+    setSeen('all')
     for (const entry of news) {
       if (entry.news === 'new') {
         void markBotLevelsSeen(entry.bot).catch((error: unknown) =>

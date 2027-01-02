@@ -11809,11 +11809,6 @@
           "prAutoRefreshUnsupportedHost": "請更新 {{host}} 上的 Orca 才能變更此設定",
           "prAutoRefreshUnknownHost": "所選伺服器"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "在本機上啟用粗體顯示異常的擷取手勢：{{samplingShortcut}} 啟動密集取樣；{{captureShortcut}} 將窗格診斷資料擷取至磁碟。",
-          "b09f24a51d": "終端機呈現診斷",
-          "f2c81d904a": "隱藏的實驗設定"
-        },
         "InputPane": {
           "db15068196": "使用 Linux 選取剪貼簿，其他平台則使用私有緩衝區。Linux 與 macOS 預設開啟。",
           "dc26974909": "按一下滑鼠中鍵從所選內容貼上"
@@ -23632,6 +23627,7 @@
         "forkOriginalLatestOnlyNamed": "{{agent}} 只能從「{{detail}}」的最新回覆建立分支。請開啟該聊天，待最新回覆完成後再從中建立分支。",
         "theAgent": "代理程式",
         "providerStartFailed": "{{agent}} 在完成啟動前已停止。",
+        "providerStoppedWhileStarting": "{{agent}} 在啟動時停止。",
         "savedConversationMissing": "{{agent}} 找不到此聊天已儲存的對話。",
         "runCommandAgain": "請重新執行 /{{command}}。",
         "sendToTryAgain": "請傳送你的訊息以重試。",
@@ -23666,6 +23662,7 @@
         "claudeAccountFolderMissing": "所選 Claude 帳戶的資料夾不存在。請重新登入該帳戶或選擇其他帳戶。",
         "claudeAccountSetupFailed": "無法設定所選 Claude 帳戶。請重試或選擇其他帳戶。",
         "agentCommandNotRunnable": "{{agent}} 在「設定 → 代理程式」中的命令必須以 Orca 能找到的程式開頭。不支援變數、管線和其他 shell 語法；變數請使用「環境」設定。請修改或重設。",
+        "agentCommandNotPlain": "{{agent}} 在「設定 → 代理程式」中的命令必須是單純的程式，不含管線或變數。變數請填在「環境」中。",
         "agentCommandFailed": "{{agent}} 在「設定 → 代理程式」中的命令未能啟動 {{agent}}：{{detail}}。請修改或重設。",
         "runtimeNotInstalled": "執行此聊天的電腦上未安裝 {{agent}}。請在新版 Orca 中從聊天裡安裝。",
         "fullAccessAsRoot": "{{agent}} 以 root 身分執行時不會使用「完整存取權」。請在執行此聊天的電腦上，前往「設定 → 代理程式」為 {{agent}} 選擇其他權限，然後開始新的聊天。",
@@ -26084,8 +26081,7 @@
       },
       "needsYou": {
         "tag": "需要你",
-        "answered": "已回答",
-        "count": "需要你 · {{count}}"
+        "answered": "已回答"
       },
       "botFold": {
         "count": "{{count}} 則更新",
@@ -28864,7 +28860,10 @@
       "copyUploadedPaths": "複製路徑",
       "copyUploadedPathsFailed": "無法複製已上傳檔案的路徑。",
       "skippedControlPaths": "此 Windows 終端機已略過包含控制字元的路徑。",
-      "uploadedWithoutPaste": "上傳完成，但無法將路徑貼上到終端機。"
+      "uploadedWithoutPaste": "上傳完成，但無法將路徑貼上到終端機。",
+      "skippedSymlinkOnlyFolders_one": "已略過 {{count}} 個資料夾。",
+      "skippedSymlinkOnlyFolders_other": "已略過 {{count}} 個資料夾。",
+      "skippedSymlinkOnlyFoldersDescription": "其中僅包含符號連結。"
     },
     "manualRecoveryBanner": {
       "title": "此終端機已停止回應",
@@ -33547,7 +33546,15 @@
       },
       "activity": {
         "canceled": "取消了這個項目",
-        "changed": "變更了 {{field}}",
+        "edited": "編輯了這個項目",
+        "titleChanged": "變更了標題",
+        "renamed": "將標題改為 {{value}}",
+        "descriptionSet": "將說明設為 {{value}}",
+        "descriptionChanged": "變更了說明",
+        "descriptionRemoved": "移除了說明",
+        "doneMeansSet": "將完成的定義設為 {{value}}",
+        "doneMeansChanged": "變更了完成的定義",
+        "doneMeansRemoved": "移除了完成的定義",
         "closed": "將這個項目標為完成",
         "commentLabel": "{{name}}，{{time}}",
         "replyingTo": "回覆：{{question}}。前往該問題",
@@ -33659,9 +33666,7 @@
       },
       "field": {
         "chat": "聊天",
-        "description": "說明",
         "doneMeans": "完成的定義",
-        "title": "標題",
         "assignee": "負責人"
       },
       "filter": {
@@ -34619,39 +34624,11 @@
       "lookingShort": "檢視中"
     },
     "firstScreen": {
-      "namesMore": "{{names}} 及另外 {{count}} 個",
-      "stepCreate": "建立 bot",
-      "stepReply": "第一則訊息",
-      "projectsReading": "專案：正在檢視你在 Orca 中有什麼…",
-      "projectsDone": "已檢視你的專案",
-      "projectsNone": "Orca 中還沒有專案",
-      "projectsOne": "找到 1 個專案：{{names}}",
-      "projectsMany": "找到 {{count}} 個專案：{{names}}",
-      "githubReading": "GitHub：正在讀取你未關閉的 PR…",
-      "githubDone": "GitHub：已檢視你的工作",
-      "githubOne": "GitHub：你有 1 個未關閉的 PR",
-      "githubMany": "GitHub：你有 {{count}} 個未關閉的 PR",
-      "linearReading": "Linear：正在讀取你未關閉的議題…",
-      "linearDone": "Linear：已檢視你的議題",
-      "linearOne": "Linear：分配給你的未關閉議題有 1 個",
-      "linearMany": "Linear：分配給你的未關閉議題有 {{count}} 個",
-      "linearMore": "Linear：分配給你的未關閉議題有 {{count}}+ 個",
-      "workspacesReading": "工作區：正在檢視你的代理程式在做什麼…",
-      "workspacesDone": "已檢視你的工作區",
-      "workspacesNone": "沒有開啟代理程式的工作區",
-      "workspacesOne": "工作區：1 個開啟了代理程式",
-      "workspacesMany": "工作區：{{count}} 個開啟了代理程式",
-      "toolsReading": "你的工具：MCP 伺服器…",
-      "toolsDone": "已檢視你的 MCP 伺服器",
-      "toolsNone": "還沒有 MCP 伺服器",
-      "toolsOne": "1 個 MCP 伺服器：{{names}}",
-      "toolsMany": "{{count}} 個 MCP 伺服器：{{names}}",
       "retryFailed": "無法重試。請稍後再試。",
+      "starting": "正在啟動 {{agent}}…",
+      "importing": "正在準備匯入…",
       "failed": "無法完成設定",
       "tryAgain": "重試",
-      "subtitle": "你的新 bot · 執行你的 {{agent}}",
-      "reading": "正在瞭解你的環境…",
-      "read": "正在瞭解你的環境",
       "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登入。",
       "notSignedInOnBotComputer": "{{agent}} 尚未在執行此 bot 的電腦上登入。",
       "notSignedInOnWindows": "{{agent}} 尚未在 Windows 上登入。是在 WSL 內登入的嗎？請改在你的 WSL 主機上建立此 bot。",
@@ -36658,6 +36635,68 @@
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
       "agentCopies_other": "{{agents}} 會保留自己的聊天副本。"
     },
+    "move": {
+      "cancel": "取消移動",
+      "menu": "移到電腦",
+      "offline": "離線",
+      "thisComputer": "這台電腦",
+      "row": {
+        "stopped": "無法移動",
+        "moving": "正在移動到 {{computer}}…",
+        "works": "完成後移動",
+        "asks": "你回答後移動",
+        "message": "一分鐘後移動",
+        "paused": "繼續後才能移動",
+        "offline": "{{computer}} 已離線",
+        "cloud": "正在等待連線",
+        "unknown": "正在檢查所在位置…"
+      },
+      "line": {
+        "moving": "正在移動到 {{computer}}…",
+        "works": "{{name}} 仍在工作中。完成後就會移動。",
+        "asks": "{{name}} 正在等待你的回答。之後就會移動。",
+        "message": "{{name}} 收到一則訊息，會先回覆，大約一分鐘後移動。",
+        "paused": "{{name}} 已暫停，且有未讀訊息。請讓它繼續執行，讀完訊息後就會移動。",
+        "offline": "無法連線到 {{computer}}。恢復連線後，{{name}} 就會移動。",
+        "cloud": "無法連線到 Orca Cloud。恢復連線後，{{name}} 就會移動。",
+        "unknown": "目前還無法確定 {{name}} 是否已移動。Orca 會持續檢查，在確定之前 {{name}} 會先等待。"
+      },
+      "stopped": {
+        "disk": "{{name}} 無法移動：{{computer}} 的磁碟已滿。請在該電腦上釋出一些空間，然後再試一次。",
+        "account": "{{name}} 無法移動：{{from}} 和 {{to}} 登入的是不同的 Orca 帳戶。",
+        "signedOut": "{{name}} 無法移動：{{computer}} 尚未登入 Orca。請在該電腦上登入，然後再試一次。",
+        "absent": "{{name}} 無法移動：找不到它的 {{file}}。",
+        "size": "{{name}} 無法移動：它的資料夾超過 200 MB。",
+        "update": "{{name}} 無法移動：請先更新 {{computer}} 上的 Orca。",
+        "offline": "{{name}} 無法移動：{{computer}} 沒有回應。",
+        "other": "{{name}} 無法移動：發生錯誤。",
+        "notInstalled": "{{name}} 無法移動：{{agent}} 無法在 {{computer}} 上執行。請在該電腦上安裝或更新，然後再試一次。"
+      },
+      "done": {
+        "leftOut": "無法一併移動：{{list}}。",
+        "left": "在最後一刻有變更，因此只保留在 {{computer}} 上：{{list}}。",
+        "title": "{{name}} 現在位於 {{computer}}。",
+        "unchecked": "Orca 無法檢查最後一刻有哪些變更。",
+        "ok": "確定"
+      },
+      "stop": "取消",
+      "resume": "繼續",
+      "keepHere": "留在這裡",
+      "details": "詳細資料",
+      "tryAgain": "再試一次",
+      "ask": {
+        "tools": "{{count}} 個工具",
+        "comesAlong": "{{name}} 的聊天、記憶和自動化會一起移動。",
+        "signIn": "你需要重新登入 {{apps}}。",
+        "agentMissing": "在 {{computer}} 上安裝 {{agent}} 之前，bot 無法在那裡工作。",
+        "agentSignedOut": "在 {{computer}} 上登入 {{agent}} 之前，bot 無法在那裡工作。",
+        "programs": "這個 bot 的工具需要 {{computer}} 上沒有的程式：{{list}}。",
+        "title": "要將 {{name}} 移動到 {{computer}} 嗎？",
+        "confirm": "移動",
+        "hostTools": "{{computer}} 上這個 bot 使用的工具會留在那裡。",
+        "unchecked": "Orca 無法檢查所有項目，因此 {{computer}} 上可能缺少某些項目。"
+      }
+    },
     "wish": {
       "you": "你",
       "about": "{{what}}，由 {{name}} 提出",
@@ -38181,6 +38220,10 @@
     "pinnedProjects": "已釘選",
     "pinProject": "釘選專案",
     "unpinProject": "取消釘選專案",
+    "manageProject": "管理專案",
+    "dropToPin": "放開以釘選",
+    "dropToUnpin": "放開以取消釘選",
+    "dragToPin": "拖曳到最前面以釘選",
     "projectOrFolder": "專案或資料夾",
     "clearProject": "不使用專案",
     "startFrom": "起始於",
@@ -38331,5 +38374,12 @@
     "notLinked": "這個 {{review}} 未連結至這個工作區。",
     "openedAt": "建立於 {{date}}",
     "refreshing": "重新整理中…"
+  },
+  "announcements": {
+    "dismiss": "關閉",
+    "open": "查看新功能",
+    "back": "返回",
+    "next": "下一步",
+    "gotIt": "知道了"
   }
 }
