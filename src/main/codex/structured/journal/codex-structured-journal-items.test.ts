@@ -11,6 +11,7 @@ import {
 import Database from '../../../sqlite/sync-database'
 import { openJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
 import { setJournalTextTailWrites } from '../../../native-chat/agent-session-journal/text-tail/journal-text-tail-writes'
+import { createCodexProviderActivityReader } from '../../../native-chat/agent-session-wire/providers/provider-frame-activity'
 import { createProviderTimelineAssembler } from '../../../native-chat/agent-session-timeline/provider-timeline-assembler'
 import { readJournalDomainClientForms } from '../../../native-chat/agent-session-journal/items/journal-domain-item-presentation'
 import {
@@ -194,7 +195,52 @@ it('keeps the running turn retrying while a finished turn still reports', () => 
   retry('turn-a', 5)
   expect(shown).toEqual(['turn-b 2'])
   send('item/started', 'turn-b', { item: { type: 'agentMessage', id: 'msg-b', text: '' } })
-  expect(shown).toEqual(['turn-b 2', 'turn-b '])
+  expect(shown).toEqual(['turn-b 2', 'cleared'])
+})
+
+it('keeps a retry through older tool work and clears it on new model work', () => {
+  const retry = {
+    willRetry: true,
+    error: {
+      message: 'Reconnecting... 2/5',
+      codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }
+    }
+  }
+  const item = (type: string, fields = {}) => ({ item: { type, id: type, ...fields } })
+  const afterRetry = (method: string, params: unknown) => {
+    const read = createCodexProviderActivityReader()
+    expect(read('error', retry)?.retry?.attempt).toBe(2)
+    return read(method, params)
+  }
+  for (const [method, params] of [
+    ['item/completed', item('commandExecution', { command: 'ls', status: 'completed' })],
+    ['item/completed', item('sleep', { durationMs: 5_000 })],
+    ['item/commandExecution/outputDelta', { itemId: 'c', delta: 'ok' }],
+    ['item/mcpToolCall/progress', { itemId: 'm', message: 'Fetching pages' }],
+    ['item/started', item('userMessage', { content: [] })],
+    ['item/completed', item('agentMessage', { text: '' })],
+    ['item/completed', item('reasoning', { summary: [], content: [] })]
+  ] as const) {
+    expect(afterRetry(method, params), method).toBeUndefined()
+  }
+  for (const [method, params] of [
+    ['item/started', item('commandExecution', { command: 'ls', status: 'inProgress' })],
+    ['item/agentMessage/delta', { itemId: 'a', delta: 'Done' }],
+    ['item/completed', item('agentMessage', { text: 'Done' })],
+    ['item/completed', item('reasoning', { summary: ['Checked config'], content: [] })],
+    ['error', { willRetry: false, error: { message: 'Gave up' } }]
+  ] as const) {
+    expect(afterRetry(method, params), method).toBeNull()
+  }
+})
+
+it('clears the last words when a step that draws its own row starts', () => {
+  const read = createCodexProviderActivityReader()
+  const item = { type: 'sleep', id: 's', durationMs: 5_000 }
+  expect(read('item/started', { item })).toEqual({ text: 'Waiting for 5s' })
+  for (const type of ['agentMessage', 'reasoning', 'commandExecution', 'enteredReviewMode']) {
+    expect(read('item/started', { item: { type, id: type } }), type).toBeNull()
+  }
 })
 
 it('discards explicit-retry drafts once the next attempt streams, reusing their ordinal', () => {

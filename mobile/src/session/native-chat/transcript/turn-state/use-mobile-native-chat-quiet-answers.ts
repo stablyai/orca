@@ -37,8 +37,6 @@ export function useMobileNativeChatQuietAnswers({
   automationTurns: ReadonlySet<string>
   actingTurns: ReadonlySet<string>
   markerAnswers: ReadonlyMap<number, number>
-  /** Reply boundaries still separate the live line from the preceding run. */
-  undrawnContent: ReadonlySet<number>
   undrawnRows: ReadonlySet<number>
 } {
   const botAnswers = useMobileNativeChatBotAnswers()
@@ -111,7 +109,7 @@ export function useMobileNativeChatQuietAnswers({
   }, [rows, undrawnContent])
   // One object across renders, so rows that read it keep their memoized props.
   return useMemo(
-    () => ({ automationTurns, actingTurns, markerAnswers, undrawnContent, undrawnRows }),
-    [actingTurns, automationTurns, markerAnswers, undrawnContent, undrawnRows]
+    () => ({ automationTurns, actingTurns, markerAnswers, undrawnRows }),
+    [actingTurns, automationTurns, markerAnswers, undrawnRows]
   )
 }

@@ -5,6 +5,8 @@ import type {
   AgentSessionTurnRetryActivity
 } from '../../../agent-session/agent-session-wire'
 import type { StructuredAgentHostClock } from '../../../agent-session/view/live-read/structured-agent-session-reducer'
+import { isStructuredAgentSessionThinking } from '../../../agent-session/view/structured-agent-session-live-turn'
+import { codexActivityStands } from '../../tools/native-chat-live-step'
 import { formatNativeChatRetryLabel } from './native-chat-retry-status'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { normalizePromptField } from '../../../agent-status/contracts/agent-status-field-normalization'
@@ -106,12 +108,17 @@ function repeatsRecentToolLabel(text: string, labels: ReadonlySet<string>): bool
 /** The live provider activity for this turn; callers provide the broad fallback.
  *  Journal rows are history, not the present, so none of them ever becomes this line. */
 export function selectStructuredAgentTurnActivity(
-  items: readonly AgentJournalRenderItem[],
+  state: Parameters<typeof isStructuredAgentSessionThinking>[0],
+  agent: string | null | undefined,
   turnId: string | null,
   providerActivity?: AgentSessionTurnActivity | null,
   hostClock?: StructuredAgentHostClock | null
 ): NativeChatTurnActivity | null {
   if (!turnId || providerActivity?.turnId !== turnId) {
+    return null
+  }
+  const thinking = () => isStructuredAgentSessionThinking(state)
+  if (agent === 'codex' && !codexActivityStands(providerActivity, thinking)) {
     return null
   }
   if (providerActivity.retry) {
@@ -126,6 +133,7 @@ export function selectStructuredAgentTurnActivity(
   if (!text) {
     return null
   }
+  const { items } = state
   const turnStartIndex = items.findLastIndex((item) => {
     const turn = readAgentJournalTurn(item.body)
     return turn?.turnId === turnId && turn.state === 'running'

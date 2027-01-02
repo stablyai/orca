@@ -84,10 +84,7 @@ function liveWordsOf(
     return { key: 'waitingOnTasks', Glyph: Clock, label, startedAt: null, moves: false }
   }
   const startedAt = line.startedAt ?? null
-  const working =
-    (resolved.source === 'status' && resolved.key === 'working') ||
-    (resolved.source === 'activity' && line.repeatsRun)
-  if (working && startedAt !== null) {
+  if (resolved.source === 'status' && resolved.key === 'working' && startedAt !== null) {
     return { key: 'clock', Glyph: Activity, label: null, startedAt, moves: true }
   }
   const thinks = resolved.source === 'status' && resolved.key === 'thinking'

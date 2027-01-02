@@ -12,6 +12,7 @@ import {
 
 export function useMobileStructuredTurnIndicator(input: {
   state: StructuredAgentSessionState
+  agent: string | null | undefined
   turnId: string | null
   isWorking: boolean
   /** Desktop holds Stop on whether it can stop, which covers a send still in flight. */
@@ -28,11 +29,18 @@ export function useMobileStructuredTurnIndicator(input: {
   stopping: boolean
   sendFollowUp?: NativeChatSendFollowUp
 } {
-  const { state, turnId, hostStopping, stopPressed, queueCapable, queueFollowUps } = input
+  const { state, agent, turnId, hostStopping, stopPressed, queueCapable, queueFollowUps } = input
   const retryHostClock = state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
   const turnActivity = useMemo(
-    () => selectStructuredAgentTurnActivity(state.items, turnId, state.activity, retryHostClock),
-    [retryHostClock, state.items, turnId, state.activity]
+    () =>
+      selectStructuredAgentTurnActivity(
+        { items: state.items, latestTurn: state.latestTurn },
+        agent,
+        turnId,
+        state.activity,
+        retryHostClock
+      ),
+    [agent, retryHostClock, state.items, state.latestTurn, turnId, state.activity]
   )
   const activityText = turnActivity?.text ?? null
   const retry = turnActivity?.retry ?? null

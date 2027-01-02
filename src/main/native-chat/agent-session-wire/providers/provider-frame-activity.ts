@@ -10,6 +10,9 @@ import {
   readCodexErrorMessage,
   readCodexErrorWillRetry
 } from '../../../codex/app-server/codex-structured-thread-facts'
+import { CODEX_TEXT_ITEM_TYPES } from '../../../codex/app-server/codex-relay-item-continuation'
+import { codexItemBody } from '../../../codex/structured/items/codex-structured-item-translation'
+import { readCodexThreadItem } from '../../../codex/structured/items/codex-thread-item-identity'
 import { isCodexConnectionFailure, isCodexServerOverloaded } from './codex-retry-details'
 import { mapProviderRetryTurnActivity, parseRetryAttemptRatio } from './provider-retry-activity'
 import { asPlainRecord } from '#shared/validation/plain-record'
@@ -74,24 +77,18 @@ function providerActivityText(value: unknown): string | null {
   return `${clipped.trimEnd()}…`
 }
 
-const CODEX_ITEM_ACTIVITY: Readonly<Record<string, string>> = {
-  agentMessage: 'Drafting a response',
-  plan: 'Updating the plan',
-  reasoning: 'Thinking through the request',
-  commandExecution: 'Running a command',
-  fileChange: 'Editing files',
-  mcpToolCall: 'Using an external tool',
-  dynamicToolCall: 'Using an external tool',
-  functionCallOutput: 'Reviewing tool results',
-  collabAgentToolCall: 'Coordinating with another agent',
-  subAgentActivity: 'Coordinating with another agent',
-  webSearch: 'Searching the web',
-  imageView: 'Inspecting an image',
-  imageGeneration: 'Generating an image',
-  enteredReviewMode: 'Reviewing changes',
-  exitedReviewMode: 'Reviewing changes',
-  contextCompaction: NATIVE_CHAT_COMPACTING_ACTIVITY,
-  hookPrompt: 'Processing workspace guidance'
+/** An older tool can finish, or a sent message arrive, while the provider still retries. */
+function isCodexModelWork(method: string, payload: unknown): boolean {
+  if (method !== 'item/started' && method !== 'item/completed') {
+    return method === 'thread/compacted' || /^item\/(?:agentMessage|plan|reasoning)\//.test(method)
+  }
+  const item = readCodexThreadItem(asPlainRecord(payload)?.item)
+  if (!item || item.type === 'contextCompaction') {
+    return item !== null
+  }
+  return method === 'item/started'
+    ? !['userMessage', 'hookPrompt', 'functionCallOutput'].includes(item.type)
+    : CODEX_TEXT_ITEM_TYPES.has(item.type) && codexItemBody(item) !== null
 }
 
 function codexProviderFrameActivity(
@@ -156,7 +153,8 @@ function codexProviderFrameActivity(
   if (method !== 'item/started') {
     return undefined
   }
-  return textActivity(itemType ? (CODEX_ITEM_ACTIVITY[itemType] ?? null) : null)
+  // Every other item draws its own row, so its start only clears the last words.
+  return textActivity(itemType === 'contextCompaction' ? NATIVE_CHAT_COMPACTING_ACTIVITY : null)
 }
 
 function isClaudeRetryClearingFrameKind(kind: string): boolean {
@@ -269,6 +267,9 @@ export function createCodexProviderActivityReader(): (
     return undefined
   }
   return (method, payload, observedAt) => {
+    if (retrying && method !== 'error' && !isCodexModelWork(method, payload)) {
+      return undefined
+    }
     if (
       method !== 'item/reasoning/summaryTextDelta' &&
       method !== 'item/reasoning/summaryPartAdded'

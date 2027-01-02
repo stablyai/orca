@@ -27,7 +27,6 @@ import { nativeChatRowsInDrawOrder } from '#shared/native-chat/transcript/turns/
 import { useMobileNativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
 import { useMobileNativeChatQuietTurns } from './mobile-native-chat-quiet-turns'
 import { useMobileNativeChatQuietAnswers } from './use-mobile-native-chat-quiet-answers'
-import { mobileNativeChatLiveLineRepeatsRun } from './mobile-native-chat-live-line-repeats-run'
 import { useMobileNativeChatTurnEffects } from './use-mobile-native-chat-turn-effects'
 import { noteMobileNativeChatSetupRowsSubset } from '../bot-cards/mobile-native-chat-setup-run'
 import { structuredAgentTurnOpeningSendPending } from '#shared/agent-session/view/structured-agent-session-turn-timing'
@@ -213,32 +212,16 @@ export function useMobileNativeChatTurnDisclosure({
       turnBars: { bars, quiet, active, activeTurnKey },
       ...drawn
     })
-  const repeatsRun = mobileNativeChatLiveLineRepeatsRun(line, {
-    rows,
-    listMessages: waiting.listMessages,
-    undrawn: (row, at) => answers.undrawnContent.has(waiting.indexById?.get(row.id) ?? at),
-    trailingRunIndex,
-    inLiveWorkingTurn
-  })
   const liveLine = useMemo(
     () =>
       mobileNativeChatLiveLineView(line, {
         awaitsAgent: gate.awaitsAgent,
         waitingOnYou,
-        repeatsRun,
         expandedReasoning,
         rows,
         listMessages: waiting.listMessages
       }),
-    [
-      expandedReasoning,
-      gate.awaitsAgent,
-      line,
-      repeatsRun,
-      rows,
-      waiting.listMessages,
-      waitingOnYou
-    ]
+    [expandedReasoning, gate.awaitsAgent, line, rows, waiting.listMessages, waitingOnYou]
   )
   const footerGap = useMemo(
     () => mobileNativeChatFooterGap(waiting.listMessages, waiting.indexById, rowGaps.bottoms),
