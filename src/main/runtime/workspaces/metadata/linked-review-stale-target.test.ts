@@ -5,14 +5,30 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { WORKTREE_META_PERSISTED_DEFAULTS } from '#shared/worktree/metadata/meta-persisted-defaults'
+import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { ManagedWorktreeMetadataUpdates } from './managed-worktree-metadata-updates'
 
 // A target left beside the new link makes the next desktop treat both as the old branch's and clear them.
 it.each([
-  ['drops the target of a branch left in a terminal since the last scan', 'new', undefined],
-  ['keeps the target while its branch is checked out', 'old', 'old']
-])('linking a review %s', async (_case, checkedOut, savedFor) => {
+  [
+    'drops the target of a branch left in a terminal since the last scan',
+    'new',
+    undefined,
+    { linkedPR: 99 }
+  ],
+  ['keeps the target while its branch is checked out', 'old', 'old', { linkedPR: 99 }],
+  [
+    'added as a reference drops the target of the branch left',
+    'new',
+    undefined,
+    {
+      linkedItemsBase: [],
+      linkedItems: [{ provider: 'github' as const, type: 'pr' as const, number: 99 }],
+      linkedItemsSelectionChanged: false
+    }
+  ]
+])('linking a review %s', async (_case, checkedOut, savedFor, request) => {
   const path = mkdtempSync(join(tmpdir(), 'orca-linked-review-'))
   try {
     execFileSync('git', ['init', '-q', '-b', checkedOut, path])
@@ -36,7 +52,8 @@ it.each([
       getAllWorktreeMeta: () => rows,
       getWorktreeMeta: (key) => rows[key],
       getWorktreeLineage: () => undefined,
-      setWorktreeMeta: (target, updates) => (rows[target.id] = { ...rows[target.id], ...updates })
+      setWorktreeMeta: (target, updates) =>
+        (rows[target.id] = mergeWorktreeMetaForWrite(rows[target.id], updates))
     })
     const git = { path, head: '', branch: 'refs/heads/old', isBare: false, isMainWorktree: false }
     const scanned = {
@@ -70,7 +87,7 @@ it.each([
         showWorktree: async () => scanned
       }
     )
-    await updates.update(`id:${id}`, { linkedPR: 99 }, undefined)
+    await updates.update(`id:${id}`, request, undefined)
     expect(rows[id]?.linkedPR).toBe(99)
     expect(rows[id]?.pushTarget?.localBranchName).toBe(savedFor)
     // Without it, a switch made while Orca is closed would push into this review.

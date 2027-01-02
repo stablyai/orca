@@ -179,8 +179,7 @@ export const BACKGROUND_WORKSPACE_FIELDS: ReadonlySet<string> = new Set([
   'sortOrder',
   'isUnread',
   'externalConversations',
-  'pushTarget',
-  'reviewLinkBranch'
+  'pushTarget'
 ] satisfies (keyof WorktreeMeta | keyof FolderWorkspace)[])
 
 /** Window places, read marks and turn records, which change without anyone choosing them. */

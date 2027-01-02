@@ -17,7 +17,7 @@ import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { gitReadOptionsForWorktree } from '../../../git/command-runner/git-runtime-options'
 import { pushTargetWithLocalBranch } from '../../../git/remotes/worktree-push-target-ownership'
-import { HOSTED_REVIEW_LINK_KEYS } from '#shared/worktree/hosted-review/hosted-review-links'
+import { hasHostedReviewLink } from '#shared/worktree/hosted-review/hosted-review-links'
 import { assertRuntimeReadWslDistroRunning } from '../../integrations/git/runtime-wsl-background-read-gate'
 
 type ManagedWorktreeMetadataUpdatesHost = {
@@ -91,7 +91,7 @@ export class ManagedWorktreeMetadataUpdates {
       }
     } else if (
       updates.pushTarget == null &&
-      HOSTED_REVIEW_LINK_KEYS.some((key) => updates[key] != null)
+      (hasHostedReviewLink(updates) || updates.linkedItems?.some((item) => item.type !== 'issue'))
     ) {
       // The listed branch can predate a terminal checkout.
       currentBranch = await this.readCurrentBranch(worktreeSelector)
