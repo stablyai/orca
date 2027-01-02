@@ -1,11 +1,13 @@
-"""judge-app.py DIR KIND: RULE-app.md over the downloaded results of one run."""
+"""judge-app.py DIR KIND VERSION: RULE-app.md over the downloaded results of one run."""
 import glob, json, re, statistics as S, sys
 T = {2: 12.71, 3: 4.303, 4: 3.182, 5: 2.776, 6: 2.571, 7: 2.447, 8: 2.365, 9: 2.306, 10: 2.262}
-kind, data, lost = sys.argv[2], {}, []
+kind, data, lost, WANT = sys.argv[2], {}, [], {}
 for f in glob.glob(f'{sys.argv[1]}/app-{kind}-*/*/results.json'):
     _, chip, rnd, arm = re.search(r'app-(\w+)-(\w+)-(\w+)/\d+-(\w+)/', f).groups()
     st = {r['step']: r for r in json.load(open(f))['results']}
     bad = [(k, r.get('error', '')[:150]) for k, r in st.items() if not r['ok']]
+    b = st.get('still the right daemon', {}).get('notes', {}).get('build', {})
+    if not bad and (not b.get('version') or (WANT.setdefault(chip, (b['version'], b['sha'])) != (b['version'], b['sha'])) or b['version'] != sys.argv[3]): bad = [('build', b)]
     if bad or 'still the right daemon' not in st: lost.append((chip, rnd, arm, bad))
     else: data.setdefault(chip, {}).setdefault(rnd, {})[arm] = {k: r['notes'] for k, r in st.items()}
 print('sessions lost:', lost or 'none')
@@ -17,7 +19,7 @@ total = lambda o: o['all']['ram'] + o['all']['swap']
 slow = lambda ms: (lambda n: max(ms, n / 10))
 LINES = [(f'memory: {n}', lambda a, k=k: total(a[k]), lambda n: 5, 'mem') for n, k in MEM] + [
  ('first key after 90 s', lambda a: med(a['use after rests']['first']), slow(5), 'max'),
- ('first key after 6.5 min', lambda a: S.mean(big(a['first key after the first rest']['first'] + a['first key after it']['first'])), slow(5), 'max'),
+ ('first key after 6.5 min', lambda a: S.mean(big(a['first key after the first rest']['first'] + a['first key after it']['first'] + a['two more long rests']['first'])), slow(5), 'max'),
  ('key beside a flood, median', lambda a: med(a['typing beside a flood']['keys']), slow(5), 'max'),
  ('key beside a flood, 95th', lambda a: p95(a['typing beside a flood']['keys']), slow(5), 'max'),
  ('new terminal', lambda a: med(a['use after rests']['terminal']), slow(20), 'max'),

@@ -90,3 +90,14 @@ do 100 reads a second, about a hard disk. The driver waits up to 60 s. 8 rounds 
    The no-change value (as in change 1 above) must lie inside that limit, else unanswered.
    Also shown, not judged: the same at 300 reads a second, 4 rounds.
    In the app other Bun helpers run from the same file and may have read part of it already; here nothing has, so this is the harder case for Bun.
+
+# The repeat of the counted AppImage run, written 2 January before it
+
+Run 53274111090 gave no answer: the app replaced its own file with a newer release on 12 of 20 runners. Same arms, limits, 10 runners per chip, 9 complete ones needed.
+
+1. **One build.** github.com is blocked after the download, so no update can be fetched and none installed on quit. At every app start the AppImage's sha256 and the app's version are
+   written down. Another hash, another version than the one named for the run, or a downloaded update makes the session invalid. All sessions of a chip must have the same hash.
+2. **First key after 6.5 min:** four presses a session instead of two. The two new rests come after the third memory moment, so no memory reading changes. Mean of the four, same limit.
+   Seen before this was written (mixed builds, planning only): no-change half width about 4.3 ms with two presses on x64, about 3.4 expected with four; the limit is 5.
+3. **Not started** before it is known why the window's process ends use at about +30 or about +130 MB. What "rest after use" then demands is added here, before the run.
+4. A session takes about 42 min instead of 28. Nothing was left out to shorten it: every other wait belongs to a measured state.

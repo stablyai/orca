@@ -1,18 +1,15 @@
 {
-  "trial": "",
+  "trial": "1",
   "version": "1.4.331-hourly.202701021001",
   "old": "1.4.329",
-  "build": "",
   "jobs": [
-    { "what": "user", "kind": "appimage", "arch": "x64", "round": "c1", "order": "update cleanup" },
-    { "what": "user", "kind": "appimage", "arch": "x64", "round": "c2", "order": "crash damaged" },
     {
-      "what": "user",
+      "what": "app",
       "kind": "appimage",
-      "arch": "arm64",
-      "round": "c1",
-      "order": "update cleanup"
-    },
-    { "what": "user", "kind": "appimage", "arch": "arm64", "round": "c2", "order": "crash damaged" }
-  ]
+      "arch": "x64",
+      "round": "t1",
+      "order": "node bun"
+    }
+  ],
+  "build": ""
 }

@@ -146,6 +146,14 @@ await step('first key after it', async (n) => {
   await use(n)
   n.daemon = k.right().exe
 })
+// After every memory reading of this app run, so those stay as they were.
+await step('two more long rests', async (n) => {
+  for (let i = 0; i < 2; i++) {
+    await sleep(390000 * S)
+    await use(n)
+  }
+  n.daemon = k.right().exe
+})
 await step(
   'second session',
   async (n) => {
@@ -176,6 +184,7 @@ await step('still the right daemon', async (n) => {
   n.daemon = k.right()
   n.markers = d.markers()
   must(!n.markers, n.markers)
+  n.build = await d.oneBuild()
 })
 await d.quit()
 d.stopDaemon()

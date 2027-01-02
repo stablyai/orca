@@ -311,8 +311,36 @@ const FLAGS = MAC
 if (CAPTURE) {
   FLAGS.push('--ignore-certificate-errors')
 }
+// Which build each start ran. The file is read past the page cache, so the check does not warm what is measured.
+const FILE = process.env.APPFILE || '/opt/Orca/orca-ide'
+export const starts = []
+export const stamp = async () => {
+  const s = starts.at(-1)
+  s.version ??= await api('window.api.updater.getVersion()').catch((e) =>
+    String(e.message).slice(0, 80)
+  )
+  s.update = sh(
+    `find '${HOME}/.cache' -path '*pending*' -type f -name '*.AppImage' 2>/dev/null | head -1`,
+    false
+  )
+  fs.writeFileSync(`${OUT}/starts.jsonl`, starts.map((x) => `${JSON.stringify(x)}\n`).join(''))
+  return s
+}
+/** One file and one version over all starts, and no update downloaded; else the session is invalid. */
+export const oneBuild = async () => {
+  const last = await stamp()
+  must(
+    starts.every((s) => s.sha === last.sha && s.version === last.version && !s.update),
+    `not one build: ${JSON.stringify(starts)}`
+  )
+  return { sha: last.sha, version: last.version, starts: starts.length }
+}
 export async function start({ foreground = true } = {}) {
   const n = ++app.n
+  starts.push({
+    n,
+    sha: sh(`dd if='${FILE}' iflag=direct bs=4M status=none | sha256sum`).slice(0, 64)
+  })
   fs.rmSync(`${UD}/DevToolsActivePort`, { force: true })
   const fd = fs.openSync(`${OUT}/app-${n}.log`, 'w')
   app.at = Date.now()
@@ -371,6 +399,7 @@ export async function start({ foreground = true } = {}) {
 export async function quit() {
   const t = Date.now(),
     gone = () => app.child.exitCode !== null || app.child.signalCode !== null
+  await stamp()
   process.kill(app.child.pid, 'SIGTERM')
   await until('app exit', gone, 20000).catch(async () => {
     await shot('quit-waits')
