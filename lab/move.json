@@ -1,34 +1,38 @@
 [
   {
-    "name": "328-to-329",
-    "versions": "1.4.328 1.4.329",
+    "name": "322-323-329-nocopy",
+    "versions": "1.4.322 1.4.323 1.4.329",
     "plan": "oneway",
-    "copy": "mix",
-    "slow": "",
-    "minutes": 40
-  },
-  {
-    "name": "329-rc-ready",
-    "versions": "1.4.329 1.4.330-hourly.202701012101",
-    "plan": "swap",
     "copy": "ready",
     "slow": "",
-    "minutes": 40
+    "nocopy": "0 1",
+    "minutes": 35
   },
   {
-    "name": "327-328-mix",
-    "versions": "1.4.327 1.4.328",
-    "plan": "swap",
-    "copy": "mix",
+    "name": "322-323-328-first-nocopy",
+    "versions": "1.4.322 1.4.323 1.4.328",
+    "plan": "oneway",
+    "copy": "ready",
     "slow": "",
-    "minutes": 40
+    "nocopy": "0",
+    "minutes": 35
   },
   {
-    "name": "329-rc-slow",
-    "versions": "1.4.329 1.4.330-hourly.202701012101",
-    "plan": "swap",
-    "copy": "late",
-    "slow": "300 60M",
-    "minutes": 40
+    "name": "328-329-nocopy",
+    "versions": "1.4.328 1.4.329",
+    "plan": "oneway",
+    "copy": "ready",
+    "slow": "",
+    "nocopy": "0 1",
+    "minutes": 35
+  },
+  {
+    "name": "329-rc-nocopy",
+    "versions": "1.4.329 1.4.330-hourly.202701012101 1.4.330-hourly.202701020101",
+    "plan": "oneway",
+    "copy": "ready",
+    "slow": "",
+    "nocopy": "0 1",
+    "minutes": 35
   }
 ]

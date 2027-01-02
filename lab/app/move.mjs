@@ -1,13 +1,32 @@
-/* Diagnosis, no verdict: one app update after another with terminals open, until the time is up. FILES="A B" AppImages, PLAN=swap|oneway, COPY=ready|late|mix, SLOW="reads writes". */
+/* Diagnosis, no verdict: one app update after another with terminals open, until the time is up. FILES="A B" AppImages, PLAN=swap|oneway, COPY=ready|late|mix, NOCOPY=versions (0, 1, ..) that cannot unpack, SLOW="reads writes". */
 import fs from 'node:fs'
 import * as d from './drive.mjs'
 import * as k from './kind.mjs'
-const { FILES, PLAN, COPY, SLOW, APPFILE, MINUTES } = process.env,
+const { FILES, PLAN, COPY, SLOW, APPFILE, MINUTES, NOCOPY = '' } = process.env,
   files = FILES.split(' '),
   kept = files.map((_, i) => `${d.HOME}/kept-${i}.AppImage`),
   end = Date.now() + +MINUTES * 60000,
   { sleep, type, sh } = d
 let now = -1
+// A file where the cache folder should be: that version then runs from its mount.
+const without = (i) => NOCOPY.split(' ').includes(String(i))
+const block = (on) => {
+  const aside = `${d.HOME}/cache-aside`,
+    isFile = fs.existsSync(k.CACHE) && fs.statSync(k.CACHE).isFile()
+  if (on && !isFile) {
+    fs.mkdirSync(`${d.HOME}/.cache/orca`, { recursive: true })
+    if (fs.existsSync(k.CACHE)) {
+      fs.renameSync(k.CACHE, aside)
+    }
+    fs.writeFileSync(k.CACHE, '')
+  }
+  if (!on && isFile) {
+    fs.rmSync(k.CACHE)
+    if (fs.existsSync(aside)) {
+      fs.renameSync(aside, k.CACHE)
+    }
+  }
+}
 // Renames only, as the updater does: the file keeps its identity, so its copy stays valid.
 const install = (i) => {
   if (now >= 0) {
@@ -15,6 +34,7 @@ const install = (i) => {
   }
   fs.renameSync(kept[i], APPFILE)
   now = i
+  block(without(i))
 }
 const key = () => k.copies()
 const copyOf = []
@@ -32,7 +52,9 @@ const who = () => {
   const x = d.daemon()
   return [
     ...x.list.map((p) => `${p.pid} ${p.exe.replace(d.HOME, '~')}`),
-    ...x.hosts.map((p) => `host ${p.pid}`)
+    ...x.hosts.map(
+      (p) => `host ${p.pid} ${sh(`readlink /proc/${p.pid}/exe`, false).replace(d.HOME, '~')}`
+    )
   ]
 }
 const fresh = async () => {
@@ -55,6 +77,9 @@ for (const [i, f] of files.entries()) {
 }
 // One run per version, so that each has its copy.
 for (const i of files.keys()) {
+  if (without(i)) {
+    continue
+  }
   install(i)
   const had = key()
   await d.start()
@@ -132,7 +157,9 @@ while (Date.now() < end) {
       await d.shot(`bad-${n}`)
     }
     slow(false)
-    await d.until('the copy', () => key().length >= files.length, 240000, 500)
+    if (!without(to)) {
+      await d.until('the copy', () => key().includes(copyOf[to]), 240000, 500)
+    }
   } catch (e) {
     r.error = String(e.message ?? e).slice(0, 400)
     bad++
@@ -143,7 +170,7 @@ while (Date.now() < end) {
   if (!process.env.KEEP && r.ok) {
     fs.rmSync(`${d.OUT}/app-${d.app.n}.log`, { force: true })
   }
-  if (r.error || !r.ok || !r.same || PLAN === 'oneway') {
+  if (r.error || !r.ok || !r.same || (PLAN === 'oneway' && now === files.length - 1)) {
     try {
       await d.quit().catch(() => {})
       if (PLAN === 'oneway') {

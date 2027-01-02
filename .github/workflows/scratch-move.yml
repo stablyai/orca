@@ -39,6 +39,7 @@ jobs:
         PLAN: '${{ matrix.job.plan }}',
         COPY: '${{ matrix.job.copy }}',
         SLOW: '${{ matrix.job.slow }}',
+        NOCOPY: '${{ matrix.job.nocopy }}',
         MINUTES: '${{ matrix.job.minutes }}',
         TMO: '19000'
       }
