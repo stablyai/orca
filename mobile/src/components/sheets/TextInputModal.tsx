@@ -49,7 +49,7 @@ type SheetProps = {
 
 type Props = Omit<
   SheetProps,
-  'value' | 'onChangeText' | 'error' | 'busy' | 'notice' | 'submitBlocked' | 'readFirst'
+  'value' | 'onChangeText' | 'error' | 'busy' | 'notice' | 'readFirst'
 > & {
   visible: boolean
   defaultValue?: string
@@ -143,13 +143,11 @@ export function TextInputSheetContent({
       {...(subtitle !== undefined ? { subtitle } : {})}
       leading={{
         label: cancelLabel ?? t('common.cancel', 'Cancel'),
-        symbol: 'close',
         onPress: onCancel
       }}
       trailing={{
         label: submitLabel ?? t('common.save', 'Save'),
         // A word of its own, e.g. Retry, says more than the tick.
-        ...(submitLabel === undefined && { symbol: 'check' as const }),
         onPress: handleSubmit,
         disabled: !filled,
         busy

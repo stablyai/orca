@@ -25,15 +25,16 @@ import { selectOrcadSlotRuntimeCommand } from '../install/orcad-remote-runtime'
 import {
   parseOrcadReadinessWaitOutput,
   readOrcadReadinessNowCommand
-} from '../install/orcad-remote-readiness-wait'
+} from '../install/launch/orcad-remote-readiness-wait'
 import {
   execOrcadRemote,
   type OrcadRemoteExecTarget
 } from '../install/orcad-remote-runtime-control'
-import { refreshManagedOrcadSshAuthSock } from '../install/orcad-ssh-auth-sock'
+import { refreshManagedOrcadSshAuthSock } from '../install/launch/orcad-ssh-auth-sock'
+import { orcadBoundPort } from '../install/orcad-endpoint-port'
+export { orcadBoundPort } from '../install/orcad-endpoint-port'
 import {
   ORCAD_RUNTIME_METADATA_MAX_BYTES,
-  parseEndpointPort,
   parseOrcadRuntimeMetadataEndpoint,
   posixMetadataIncarnationCheckShell
 } from '../install/orcad-runtime-metadata-parse'
@@ -45,10 +46,6 @@ export type OrcadTunnelPortInput = {
   target: SshTarget
   connection: OrcadHostTransport
   signal?: AbortSignal
-}
-
-export function orcadBoundPort(readiness: Pick<ServeReadiness, 'boundEndpoint'>): number | null {
-  return parseEndpointPort(readiness.boundEndpoint)
 }
 
 async function readLiveRuntimeMetadataPort(

@@ -7,17 +7,23 @@ import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots/requests/request-outcome'
 import type * as RecipientRouting from './recipient-routing'
 import {
   DOCS_CHAT,
+  dispatchWorker,
   memoryBotItemsRemote,
   RANGER_CHAT,
   RANGER_THREAD,
   sessionsOf,
   setupBotMail,
-  withChat
+  withChat,
+  WORKER
 } from './bot-recipient.test-fixture'
 
 vi.mock(
   '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
+)
+vi.mock(
+  '../../../../../bots/hosts/bot-structured-host',
+  async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
   '../../../../../bots/chats/bot-chat-session',
@@ -40,7 +46,7 @@ vi.mock('./recipient-routing', async (original) =>
 const RANGER = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
 const RANGER_HOME_ADDRESS = `orca_session_id:${RANGER_THREAD}`
 const RANGER_CHAT_ADDRESS = `orca_session_id:${RANGER_CHAT}`
-const RANGER_THIRD_CHAT = '55555555-5555-4555-8555-555555555555'
+const RANGER_THIRD_CHAT = '66666666-6666-4666-8666-666666666666'
 
 describe('a bot status to another bot is recorded on its item, not delivered', () => {
   const harness = createOrchestrationRpcHarness()
@@ -80,6 +86,36 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
   const messageCount = () => mail.db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()
   const comments = (uid: string) =>
     items.events(uid, 0, 50).filter((event) => event.kind === 'commented')
+
+  it('a question of a moved bot’s worker is about the item its bot knew by that number', async () => {
+    const there = BotItemsStore.open(':memory:')
+    const working = { status: 'working' as const, links: [] }
+    const source = { kind: 'chat', title: null } as const
+    try {
+      const first = there.add(
+        { ownerBotId: 'ranger', chatId: RANGER_CHAT, source, title: 'Mine', ...working },
+        RANGER
+      )
+      items.add(
+        { ownerBotId: 'docs', chatId: DOCS_CHAT, source, title: 'Another', ...working },
+        { kind: 'bot', botId: 'docs', chatId: DOCS_CHAT }
+      )
+      const moved = there.readMovingItems('ranger', [])
+      items.writeMovedItems({ moveId: 'move-1', botId: 'ranger' }, moved, {})
+      dispatchWorker(mail.db, 'thread')
+      // The item's chat, not the one that started the worker.
+      mail.bots[0]!.chatSessionId = RANGER_CHAT
+      withChat.mockImplementation((_botId, _of, work) => work(RANGER_CHAT))
+      const question = { to: 'bot:Ranger', type: 'question', item: '1', body: 'Ready?' }
+      const asked = await mail.sent(WORKER, question)
+      const request = mail.db.botRequests.getBotRequest(asked.message.id)!
+      expect(JSON.parse(request.record).item).toBe(first.uid)
+      await mail.send(WORKER, { ...question, to: 'bot:Docs', type: 'status' })
+      expect(comments(first.uid)).toHaveLength(1)
+    } finally {
+      there.dispose()
+    }
+  })
 
   it('requires a reply to an accepted question from a sibling chat and wakes that asker once', async () => {
     const { uid } = addItem('Fix the install docs')

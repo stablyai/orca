@@ -15,7 +15,7 @@ import {
   noteWslMoveLeftBehind,
   noteWslMoveOpenWorkGone,
   noteWslMoveReady
-} from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+} from '../../wsl/host-lifecycle/setup-failures/wsl-host-setup-failures'
 
 /** A missing folder loses nothing offline, a Windows drive opens at its own path, and the last isn't here. */
 const NEVER_HOLDS: ReadonlySet<string> = new Set<WslMoveScopeRefusal>([

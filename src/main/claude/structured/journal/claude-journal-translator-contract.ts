@@ -1,3 +1,4 @@
+import type { ClaudeAssistantFailures } from './claude-assistant-failures'
 import type { AgentCliOwner } from '../../../agent-cli-update/agent-cli-own-install'
 import type { ClaudeAccountOverrideNotice } from '../startup/claude-account-override-notice'
 import type { ClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
@@ -115,6 +116,7 @@ export type ClaudeJournalTranslator = {
   /** Defer context estimates until a model change yields a new window. */
   modelMayHaveChanged: () => void
   /** Size interim estimates with the applied model until its window is measured. */
+  refusedModel: ClaudeAssistantFailures['refusedModel']
   modelWritten: (model: string) => void
   /** Continue what a kept agent was running when the last app quit: its turn and tool calls. */
   adoptKept: (kept: {

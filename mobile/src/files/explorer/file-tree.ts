@@ -1,6 +1,6 @@
 import { MEDIA_FILE_MIME_TYPES } from '#shared/file-preview/media-mime-types'
 import { OFFICE_DOCUMENT_MIME_TYPES } from '../media/mobile-file-media'
-import { compareFileNames } from '#shared/file-listing/file-name-sort'
+import { compareDirEntries } from '#shared/file-listing/file-name-sort'
 import type { UploadNode } from './mobile-file-explorer-upload-rows'
 
 export type MobileDirEntry = {
@@ -139,7 +139,7 @@ export function nextCompactFolderPaths(
 }
 
 export function visibleDirectoryEntries(entries: readonly MobileDirEntry[]): MobileDirEntry[] {
-  return entries.filter(shouldIncludeMobileFileExplorerEntry).sort(compareDirectoryEntries)
+  return entries.filter(shouldIncludeMobileFileExplorerEntry).sort(compareDirEntries)
 }
 
 function visitDirectory(
@@ -259,13 +259,6 @@ function toTreeNode(
     isSymlink: entry.isSymlink,
     ...(total !== undefined && total > DIRECTORY_PAGE_SIZE ? { entryCount: total } : {})
   }
-}
-
-function compareDirectoryEntries(a: MobileDirEntry, b: MobileDirEntry): number {
-  if (a.isDirectory !== b.isDirectory) {
-    return a.isDirectory ? -1 : 1
-  }
-  return compareFileNames(a.name, b.name)
 }
 
 export function shouldIncludeMobileFileExplorerEntry(entry: MobileDirEntry): boolean {

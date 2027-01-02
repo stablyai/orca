@@ -40,7 +40,7 @@ export const signingProviderSchema = lazyZodSchema(() => z.enum(['signpath', 'az
 
 const LINUX_PACKAGE_TYPES = ['appimage', 'deb', 'rpm', 'unusable'] as const
 export type LinuxPackageTypeTelemetry = (typeof LINUX_PACKAGE_TYPES)[number]
-const linuxPackageTypeSchema = lazyZodSchema(() => z.enum(LINUX_PACKAGE_TYPES))
+export const linuxPackageTypeSchema = lazyZodSchema(() => z.enum(LINUX_PACKAGE_TYPES))
 
 export const LINUX_DIRECT_DISTRO_IDS = [
   'ubuntu',
@@ -155,6 +155,27 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
     .strict()
 )
 
+const PROFILE_SAVE_STUCK_REASONS = [
+  'corrupt_document',
+  'revision_conflict',
+  'disk_full',
+  'busy',
+  'read_only',
+  'sqlite_damaged',
+  'change_failed',
+  'write_failed'
+] as const
+
+export type ProfileSaveStuckReason = (typeof PROFILE_SAVE_STUCK_REASONS)[number]
+
+export const profileSaveStuckSchema = lazyZodSchema(() =>
+  z
+    .object({
+      reason: z.enum(PROFILE_SAVE_STUCK_REASONS)
+    })
+    .strict()
+)
+
 export const appUpdateOutcomeSchema = lazyZodSchema(() =>
   z
     .object({
@@ -222,6 +243,7 @@ export const appEventSchemas = {
   new_agent_loader_changed: lazyZodSchema(() => z.object({ enabled: z.boolean() }).strict()),
   unified_sidebar_threads_viewed: lazyZodSchema(() => z.object({}).strict()),
   main_window_launch_failed: mainWindowLaunchFailedSchema,
+  profile_save_stuck: profileSaveStuckSchema,
   open_performance_summary: openPerformanceSummarySchema
 } as const
 

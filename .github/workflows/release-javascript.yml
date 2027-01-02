@@ -214,3 +214,45 @@ jobs:
           if-no-files-found: error
 
       - wait: [windows-titlebar, mobile-session]
+
+  # Beside the longer bundle job, so releases never wait for it. Only Linux can record; every platform uses the list.
+  runtime-order:
+    runs-on: ${{ inputs.runner }}
+    # Steps carry the limits: a job that hits its own is cancelled, not failed, and callers then skip the release build.
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+        timeout-minutes: 2
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      # Older refs build with their committed list.
+      - name: Check that this ref can record
+        id: source
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "supported=$(grep -q 'record-order:' .github/actions/build-bun-aot-runtime-asset/action.yml && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/install-node-dependencies
+        if: steps.source.outputs.supported == 'true'
+        timeout-minutes: 1
+        with:
+          native-runtime: none
+          defer-workspace-build: 'true'
+
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+        if: steps.source.outputs.supported == 'true'
+        timeout-minutes: 4
+        with:
+          record-order: 'true'
+
+      - uses: actions/upload-artifact@v7
+        if: steps.source.outputs.supported == 'true'
+        timeout-minutes: 1
+        with:
+          name: orca-runtime-order-${{ steps.source.outputs.sha }}
+          path: .build/orca-runtime-order/
+          retention-days: 7
+          if-no-files-found: error

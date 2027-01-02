@@ -28,15 +28,10 @@ function ownerKeyRepoIds(ownerKey: string | null | undefined): string[] {
     : []
 }
 
+type Sessions = readonly (WorkspaceSessionState | undefined)[]
+
 /** Retain paired-host rows: their absent local catalog cannot prove deletion before pairing (#17776). */
-export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
-  // Unread, the moved-chat record can't tell a moved project's chats from a removed repo's.
-  if (!canProveRepoIdsNotWslMoved()) {
-    return new Set()
-  }
-  const liveRepoIds = new Set(state.repos.map((repo) => repo.id))
-  // A moved project's chats outlive its retained row; its record keeps them, failing closed.
-  addRecordedWslMovedRepoIds(liveRepoIds)
+function retainPairedHostRepos(state: PersistedState, liveRepoIds: Set<string>): Sessions {
   const retainOwner = (ownerKey: string | null | undefined): void => {
     for (const repoId of ownerKeyRepoIds(ownerKey)) {
       liveRepoIds.add(repoId)
@@ -49,7 +44,7 @@ export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
       addWorkspaceSessionWorktreeOwners(session, retainCollector)
     }
   }
-  const sessions: (WorkspaceSessionState | undefined)[] = [
+  const sessions: Sessions = [
     state.workspaceSession,
     ...Object.values(state.workspaceSessionsByHostId ?? {})
   ]
@@ -70,21 +65,34 @@ export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
       retainOwner(getWorktreeIdFromHostIdentity(alias))
     }
   }
+  return sessions
+}
+
+function retainStagedRepos(state: PersistedState, liveRepoIds: Set<string>): void {
   // Staged imports own recovery rows before repo registration.
   for (const staged of state.orcadMigrationStagedCatalogs ?? []) {
     for (const repo of staged.manifest.payload.repositories) {
       liveRepoIds.add(repo.id)
     }
   }
+}
+
+type OrphanRepoCollector = {
+  orphanRepoIds: Set<string>
+  /** Only full repo::path locators prove repo identity; bare folder/revision keys could delete live sessions. */
+  addWorktreeId: (worktreeId: string | null | undefined) => void
+  /** Ambiguous owner keys seed removal only when neither reading names a live repo. */
+  addOwnerKey: (ownerKey: string) => void
+}
+
+function createOrphanRepoCollector(liveRepoIds: ReadonlySet<string>): OrphanRepoCollector {
   const orphanRepoIds = new Set<string>()
-  // Only full repo::path locators prove repo identity; bare folder/revision keys could delete live sessions.
   const addWorktreeId = (worktreeId: string | null | undefined): void => {
     const repoId = worktreeId ? splitWorktreeId(worktreeId)?.repoId : undefined
     if (repoId && !liveRepoIds.has(repoId)) {
       orphanRepoIds.add(repoId)
     }
   }
-  /** Ambiguous owner keys seed removal only when neither reading names a live repo. */
   const addOwnerKey = (ownerKey: string): void => {
     const repoIds = ownerKeyRepoIds(ownerKey)
     if (repoIds.length > 0 && repoIds.every((repoId) => !liveRepoIds.has(repoId))) {
@@ -93,7 +101,13 @@ export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
       }
     }
   }
+  return { orphanRepoIds, addWorktreeId, addOwnerKey }
+}
 
+function collectCatalogOrphans(
+  state: PersistedState,
+  { addWorktreeId, addOwnerKey }: OrphanRepoCollector
+): void {
   // Retain bounded presets/name registries; reissuing retired names could collide with old agent state.
   for (const worktreeId in state.worktreeMeta) {
     if (Object.hasOwn(state.worktreeMeta, worktreeId)) {
@@ -135,45 +149,65 @@ export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
       addWorktreeId(worktreeId)
     }
   }
-  for (const session of sessions) {
-    if (!session) {
-      continue
-    }
-    for (const field of SESSION_FIELDS_PRUNED_BY_OWNER_KEY) {
-      for (const ownerKey of Object.keys(
-        (session[field] as Record<string, unknown> | undefined) ?? {}
-      )) {
-        addOwnerKey(ownerKey)
-      }
-    }
-    for (const ownerKey of Object.keys(session.tabsByWorktree ?? {})) {
+}
+
+function collectSessionOrphans(
+  session: WorkspaceSessionState,
+  { addWorktreeId, addOwnerKey }: OrphanRepoCollector
+): void {
+  for (const field of SESSION_FIELDS_PRUNED_BY_OWNER_KEY) {
+    for (const ownerKey of Object.keys(
+      (session[field] as Record<string, unknown> | undefined) ?? {}
+    )) {
       addOwnerKey(ownerKey)
-    }
-    for (const ownerKey of Object.keys(session.browserTabsByWorktree ?? {})) {
-      addOwnerKey(ownerKey)
-    }
-    // These references bypass owner-indexed pruning and need explicit collection.
-    for (const ownerKey of [
-      // Unstamped, it may be a paired workspace; a local one also leaves a visit entry.
-      ...(session.activeWorkspaceExecutionHostId
-        ? [session.activeWorktreeId, session.activeWorkspaceKey]
-        : []),
-      ...(session.activeWorktreeIdsOnShutdown ?? [])
-    ]) {
-      if (ownerKey) {
-        addOwnerKey(ownerKey)
-      }
-    }
-    // Bare repo-keyed revisions cannot prove ownership; locator evidence seeds their eventual cleanup.
-    for (const record of Object.values(session.sleepingAgentSessionsByPaneKey ?? {})) {
-      addWorktreeId(record.worktreeId)
-    }
-    for (const tombstone of Object.values(session.terminalSurfaceTombstonesByPaneKey ?? {})) {
-      addWorktreeId(tombstone.worktreeId)
-    }
-    for (const record of Object.values(session.closedTerminalTabTombstonesByTabId ?? {})) {
-      addWorktreeId(record.worktreeId)
     }
   }
-  return orphanRepoIds
+  for (const ownerKey of Object.keys(session.tabsByWorktree ?? {})) {
+    addOwnerKey(ownerKey)
+  }
+  for (const ownerKey of Object.keys(session.browserTabsByWorktree ?? {})) {
+    addOwnerKey(ownerKey)
+  }
+  // These references bypass owner-indexed pruning and need explicit collection.
+  for (const ownerKey of [
+    // Unstamped, it may be a paired workspace; a local one also leaves a visit entry.
+    ...(session.activeWorkspaceExecutionHostId
+      ? [session.activeWorktreeId, session.activeWorkspaceKey]
+      : []),
+    ...(session.activeWorktreeIdsOnShutdown ?? [])
+  ]) {
+    if (ownerKey) {
+      addOwnerKey(ownerKey)
+    }
+  }
+  // Bare repo-keyed revisions cannot prove ownership; locator evidence seeds their eventual cleanup.
+  for (const record of Object.values(session.sleepingAgentSessionsByPaneKey ?? {})) {
+    addWorktreeId(record.worktreeId)
+  }
+  for (const tombstone of Object.values(session.terminalSurfaceTombstonesByPaneKey ?? {})) {
+    addWorktreeId(tombstone.worktreeId)
+  }
+  for (const record of Object.values(session.closedTerminalTabTombstonesByTabId ?? {})) {
+    addWorktreeId(record.worktreeId)
+  }
+}
+
+export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
+  // Unread, the moved-chat record can't tell a moved project's chats from a removed repo's.
+  if (!canProveRepoIdsNotWslMoved()) {
+    return new Set()
+  }
+  const liveRepoIds = new Set(state.repos.map((repo) => repo.id))
+  // A moved project's chats outlive its retained row; its record keeps them, failing closed.
+  addRecordedWslMovedRepoIds(liveRepoIds)
+  const sessions = retainPairedHostRepos(state, liveRepoIds)
+  retainStagedRepos(state, liveRepoIds)
+  const collector = createOrphanRepoCollector(liveRepoIds)
+  collectCatalogOrphans(state, collector)
+  for (const session of sessions) {
+    if (session) {
+      collectSessionOrphans(session, collector)
+    }
+  }
+  return collector.orphanRepoIds
 }

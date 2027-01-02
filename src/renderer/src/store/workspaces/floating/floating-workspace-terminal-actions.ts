@@ -153,6 +153,30 @@ export function isFloatingWorkspacePanelFocused(
   return active instanceof HTMLElement && active.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
 }
 
+// Menus, dialogs and sidebar presses can hide which workspace was used last.
+let floatingWorkspaceInUse = false
+
+export function isFloatingWorkspaceInUse(): boolean {
+  return floatingWorkspaceInUse
+}
+
+export function recordFloatingWorkspaceUse(target: EventTarget | null): void {
+  if (!(target instanceof Element)) {
+    return
+  }
+  if (target.closest(FLOATING_WORKSPACE_PANEL_SELECTOR)) {
+    floatingWorkspaceInUse = true
+  } else if (
+    target.closest('[data-workspace-shell-content], #titlebar-tabs, [data-right-sidebar-open]')
+  ) {
+    floatingWorkspaceInUse = false
+  }
+}
+
+export function resetFloatingWorkspaceUse(): void {
+  floatingWorkspaceInUse = false
+}
+
 // Use event-target membership when blur/IME churn leaves activeElement transiently body/null.
 export function isEventTargetInsideFloatingWorkspacePanel(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null

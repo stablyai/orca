@@ -301,6 +301,43 @@ describe('resolveCustomCliAgentSelector', () => {
     })
   })
 
+  it('matches names after folding Unicode case, curly quotes, decomposition and wrapping quotes', () => {
+    const entries = [
+      entry('istanbul', 'İstanbul Agent'),
+      entry('obrien', 'O’Brien'),
+      entry('cafe', 'Café'),
+      entry('wrapper', 'Team Wrapper'),
+      entry('greek', 'ΟΔΟΣ')
+    ]
+    for (const [selector, matched] of [
+      ['istanbul agent', entries[0]],
+      ['İSTANBUL AGENT', entries[0]],
+      ["O'Brien", entries[1]],
+      ['“O’Brien”', entries[1]],
+      ['Cafe\u0301', entries[2]],
+      ['"Team Wrapper"', entries[3]],
+      ['“Team Wrapper”', entries[3]],
+      ['  team wrapper  ', entries[3]],
+      ['οδοσ', entries[4]]
+    ] as const) {
+      expect(resolveCustomCliAgentSelector(entries, selector)).toEqual({
+        ok: true,
+        entry: matched
+      })
+    }
+
+    const foldedDuplicates = [entry('alpha', 'Café'), entry('beta', 'Cafe\u0301')]
+    expect(resolveCustomCliAgentSelector(foldedDuplicates, 'café')).toEqual({
+      ok: true,
+      entry: foldedDuplicates[0]
+    })
+    expect(resolveCustomCliAgentSelector(foldedDuplicates, '"Café"')).toEqual({
+      ok: false,
+      ambiguous: true,
+      error: 'Custom CLI agent name ""Café"" is ambiguous. Pass one of these ids: alpha, beta.'
+    })
+  })
+
   it('refuses ambiguous duplicate names and unknown selectors with explicit errors', () => {
     const duplicateNames = [entry('alpha', 'Shared Name'), entry('beta', 'shared name')]
     const ambiguous = resolveCustomCliAgentSelector(duplicateNames, 'Shared Name')

@@ -2,7 +2,8 @@
 import { translate } from '@/i18n/i18n'
 import type { BotLarkView } from '@/lib/bot-lark-state'
 import type { BotLarkApp } from '#shared/bot-types'
-import type { ConnectorLarkAppStatus } from '#shared/connector-bot-lark-contract'
+import { larkAppOfKey, type ConnectorLarkAppStatus } from '#shared/connector-bot-lark-contract'
+import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '#shared/connectors/local-connector-host-contract'
 import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 import {
   connectorReconnectingStatus,
@@ -72,6 +73,14 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
     }
   }
   const live = view.lark.apps.find((entry) => entry.appId === app.appId) ?? null
+  // Its login is in a file that the host can fail to read while public apps work on.
+  if (!live && larkAppOfKey(app.appId).serverAddress) {
+    return {
+      ...localConnectorStartupStatus(LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE),
+      description: installedBy,
+      live: null
+    }
+  }
   if (!live) {
     return {
       kind: 'disconnected',

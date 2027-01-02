@@ -2,8 +2,9 @@
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
-import { botShareFlagLabel, botShareFlagPage, botShareFlagWhere } from './bot-share-flags'
 import { BOT_SHARE_MAX_PICKS } from '#shared/rpc-contract/bots-share-params'
+import { botShareFlagLabel, botShareFlagWhere } from '#shared/bots/sharing/bot-share-flag-copy'
+import { botShareFlagPage } from '#shared/bots/sharing/bot-share-pages'
 import { allMemory, toggled } from '#shared/bots/sharing/bot-share-pick-lists'
 import type { BotShareContext } from './bot-share-pages'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
@@ -52,7 +53,7 @@ export function MemoryList({ ctx }: { ctx: BotShareContext }): React.JSX.Element
               .map((spot) => ({
                 kind: spot.flag.kind === 'secret' ? 'secret' : 'warning',
                 text: t('bots.share.flagOnLine', '{{flag}} on line {{line}}', {
-                  flag: botShareFlagLabel(spot.flag.kind),
+                  flag: botShareFlagLabel(spot.flag.kind, t),
                   line: spot.flag.line ?? 1
                 })
               }))}
@@ -78,13 +79,13 @@ export function SafetyCheckList({ ctx }: { ctx: BotShareContext }): React.JSX.El
     <>
       {ctx.spots.map((spot) => {
         const secret = spot.flag.kind === 'secret'
-        const page = botShareFlagPage(spot)
+        const page = botShareFlagPage(spot, t)
         return (
           <BotShareItem
             key={`${spot.flag.where}:${spot.flag.line}:${spot.flag.kind}`}
             lead={<BotShareFlagIcon kind={secret ? 'secret' : 'warning'} />}
-            title={botShareFlagLabel(spot.flag.kind)}
-            detail={botShareFlagWhere(spot)}
+            title={botShareFlagLabel(spot.flag.kind, t)}
+            detail={botShareFlagWhere(spot, t)}
             trailing={
               spot.homePath && spot.flag.line !== null ? (
                 <Button

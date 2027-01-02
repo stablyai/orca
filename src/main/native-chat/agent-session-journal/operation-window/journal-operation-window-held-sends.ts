@@ -61,25 +61,19 @@ function unsettledSends(scope: JournalSqlScope): Send[] | null {
 
 /** The unsettled `seed` with its families, or null once a send the window must hold sits before the
  *  `newest` turns: the whole read is cheaper than reading by index the stretch it pins the window to.
- *  Each family member of a held unanswered send is held, so the first older one ends the walk. */
+ *  Separated unanswered sends stay out of the main range, so only the family cap bounds them. */
 export function recentSends(
   scope: JournalSqlScope,
   seed: Send[],
-  operations: ReadonlySet<string>,
   earliest: number | null,
   newest: number,
-  anchorsOnly: boolean
+  keepOlder: boolean
 ): Send[] | null {
-  const older = (send: Send) => !anchorsOnly && reachesBefore([send], null, newest)
+  const older = (send: Send) => !keepOlder && hasPositionBefore(send, newest)
   if ((earliest ?? Infinity) < newest || seed.some(older)) {
     return null
   }
-  const sends = boundedSends(scope, [], seed, { cap: RECENT_FAMILY_CAP, older })
-  if (sends === null) {
-    return null
-  }
-  const held = keptSends(sends, operations, newest, null, anchorsOnly)
-  return reachesBefore(held, earliest, newest) ? null : sends
+  return boundedSends(scope, [], seed, { cap: RECENT_FAMILY_CAP, older })
 }
 
 /** A late turn may name a submission directly, its provider echo, or an imported user row. */
@@ -135,15 +129,9 @@ export function hasWindowRows(scope: JournalSqlScope, start: number, end: number
     .get(...scope.prefix, start, end)
 }
 
-/** Whether a send the window must hold sits before `first` (by its rows, or the head it was sent at). */
-export function reachesBefore(sends: Send[], earliest: number | null, first: number): boolean {
-  return (
-    (earliest ?? Infinity) < first ||
-    sends.some(
-      (send) =>
-        (send.submittedSequence ?? Infinity) < first || send.positions.some((at) => at < first)
-    )
-  )
+/** Whether any visible row of `send` sits before `first`. */
+export function hasPositionBefore(send: Send, first: number): boolean {
+  return send.positions.some((at) => at < first)
 }
 
 /** Handed over and not answered: its turn is still to be attributed. */

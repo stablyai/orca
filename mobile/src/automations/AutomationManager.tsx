@@ -17,7 +17,7 @@ import { scrollListToTop } from '../components/list/scroll-to-top'
 import { useTabPlaces } from '../components/list/use-tab-places'
 import {
   AutomationCatalogNotes,
-  AutomationNewButton,
+  automationListBar,
   automationRootedListBar,
   AutomationTabs,
   type AutomationHeaderBar
@@ -50,13 +50,14 @@ import { useAutomationCatalog, useStartOnAutomation } from './use-automation-cat
 import { useAutomationSwitches } from './use-automation-switches'
 import { useAutomationTargets } from './use-automation-targets'
 import { useStartOnRun } from './use-start-on-run'
-import { dropAutomationEditorDraft } from './automation-editor-draft-row'
+import { automationEditorDraftKey, dropAutomationEditorDraft } from './automation-editor-draft-row'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
 import { useAutomationProjectNames } from './use-automation-project-names'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useThemedStyles } from '../theme/themed-styles'
 import { LoadedContent } from '../components/motion/LoadedContent'
+import { MobileAgentHostContext, mobileAgentHostKey } from '../agents/mobile-agent-host-context'
 
 const ACTION_OPTIONS = { failWhenDisconnected: true }
 
@@ -142,19 +143,18 @@ export function AutomationManager(props: {
   )
   const missing = unlisted || stack.dropped !== null
   const createAttempt = useAutomationCreateAttempt(
-    catalog.rows,
+    catalog,
     editorOpen && editor !== null && !editor.row,
-    (saved, initialDraft) => {
+    (saved, initialDraft, openExisting, initialTextStarts) => {
       catalog.setError(null)
-      openDetail(saved)
-      if (initialDraft) {
-        openEditor({ row: saved, initialDraft })
-      } else {
-        setEditorOpen(false)
+      if (!initialDraft && !openExisting) {
+        closeOn(saved)
+        return
       }
+      openDetail(saved)
+      openEditor({ row: saved, initialDraft, initialTextStarts })
     },
-    catalog.isCurrentSnapshot,
-    () => dropAutomationEditorDraft(props.hostId, props.executionHost)
+    (id) => automationEditorDraftKey(props.hostId, props.executionHost, id)
   )
   const setupConsent = useAutomationSetupConsent(props.client, props.executionHost)
   const projectName = useAutomationProjectNames(
@@ -237,7 +237,7 @@ export function AutomationManager(props: {
           runFilters.selectAutomation('')
         }
         setTab('automations')
-        stack.leaveDetail()
+        stack.leaveRemoved()
       }
     )
   }
@@ -288,9 +288,9 @@ export function AutomationManager(props: {
               : editing.item
           }
         }
-        await createAttempt.submit(client, draft, targets, catalog.capabilities, current, () =>
-          setupConsent.prepare(client, draft, targets, current)
-        )
+        const { capabilities } = catalog
+        const prepare = () => setupConsent.prepare(client, draft, targets, current)
+        await createAttempt.submit(client, draft, original, targets, capabilities, current, prepare)
         return null
       },
       (saved) => {
@@ -310,7 +310,10 @@ export function AutomationManager(props: {
       onSelect={(next) =>
         next === tab
           ? scrollListToTop(list.current)
-          : leaveThrough(props.leaveGuard, () => setTab(next))
+          : leaveThrough(props.leaveGuard, () => {
+              stack.clearBeside()
+              setTab(next)
+            })
       }
       disabled={catalog.busy}
     />
@@ -351,7 +354,7 @@ export function AutomationManager(props: {
   // Opened on one automation, only its All runs shows here.
   const listBar: AutomationHeaderBar = onLeave
     ? automationRootedListBar(runsTab, runFilters.automationName, onLeave, t)
-    : { create: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} /> }
+    : automationListBar(stack, disabled || !catalog.loaded, create)
   const [pulling, pull] = useAskedRefresh(() =>
     runsTab ? history.reload() : catalog.refresh(true)
   )
@@ -407,7 +410,10 @@ export function AutomationManager(props: {
         <AutomationRunsBar filters={runFilters} rows={catalog.rows} />
       ) : null}
       {onLeave ? null : <AutomationListBar search={listSearch} covered={stack.listCovered} />}
-      <TransientToast message={toast.message} bottomInset={covered ?? 0} />
+      <TransientToast
+        message={stack.pageBeside ? null : toast.message}
+        bottomInset={covered ?? 0}
+      />
     </View>
   )
   const runPage = openedRun ? (
@@ -479,9 +485,17 @@ export function AutomationManager(props: {
       />
     </View>
   ) : null
+  const agentHost = mobileAgentHostKey(props.hostId, props.executionHost)
   return (
-    <>
-      <AutomationPages stack={stack} list={listPage} detail={detailPage} run={runPage} />
+    <MobileAgentHostContext.Provider value={agentHost}>
+      <AutomationPages
+        stack={stack}
+        onNew={disabled || !catalog.loaded ? null : create}
+        inView={{ tab, catalog, listSearch, runFilters, history }}
+        list={listPage}
+        detail={detailPage}
+        run={runPage}
+      />
       <AutomationEditorSheet
         request={editor}
         open={editorOpen}
@@ -503,9 +517,10 @@ export function AutomationManager(props: {
           void catalog.refresh()
           closeOn(saved)
         }}
+        createConflict={createAttempt.conflict}
       >
         <OrcaHookTrustDrawer {...setupConsent.drawer} />
       </AutomationEditorSheet>
-    </>
+    </MobileAgentHostContext.Provider>
   )
 }

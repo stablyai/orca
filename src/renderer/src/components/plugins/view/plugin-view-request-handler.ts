@@ -2,6 +2,7 @@ import { pluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-t
 import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
   PLUGIN_VIEW_NOT_SHOWN_CODE,
+  PLUGIN_VIEW_PAGE_CAPTURE_CODE,
   type PluginViewCapture,
   type PluginViewReply,
   type PluginViewRequest
@@ -32,6 +33,7 @@ import {
   waitForPluginPanelDraw
 } from './plugin-view-panel-settle'
 import { restoreActedPanel, settleAndActOnPanel } from './plugin-view-capture-acts'
+import { openPluginPage } from '../pages/plugin-pages'
 import { pluginPanelNotShownReason } from './plugin-view-shown'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
 import { showWorkspaceForFile } from './plugin-view-editor-workspace'
@@ -101,14 +103,24 @@ async function openPanel(
   // Why fetch first: a folder `dev load` just added is not in this window's list yet.
   await usePluginPanelsStore.getState().fetchPlugins()
   const tabKey = pluginPanelTabKey(pluginKey, panelId)
-  const known = usePluginPanelsStore
+  const panel = usePluginPanelsStore
     .getState()
-    .plugins.some(
-      (plugin) =>
-        plugin.pluginKey === pluginKey && plugin.panels.some((panel) => panel.tabKey === tabKey)
-    )
-  if (!known) {
+    .plugins.find((plugin) => plugin.pluginKey === pluginKey)
+    ?.panels.find((entry) => entry.tabKey === tabKey)
+  if (!panel) {
     return fail(requestId, 'panel_unavailable', `This window does not list ${tabKey} yet.`)
+  }
+  if (panel.placement === 'page') {
+    if (capture) {
+      return fail(
+        requestId,
+        PLUGIN_VIEW_PAGE_CAPTURE_CODE,
+        'Orca cannot capture a plugin page yet.'
+      )
+    }
+    return (await openPluginPage(tabKey))
+      ? { requestId, ok: true }
+      : fail(requestId, 'page_not_opened', 'The page did not open, because Settings stayed open.')
   }
   if (capture?.ifShown) {
     // Never open or switch: the person may have moved on to another tab.

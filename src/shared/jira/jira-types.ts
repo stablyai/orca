@@ -11,6 +11,8 @@ export type JiraSite = {
   authType?: JiraAuthType
   // REST gateway for scoped Cloud tokens; siteUrl remains the browse-link origin.
   apiBaseUrl?: string
+  /** In a status answer only: Jira refused the saved credential on its latest request. */
+  accessRefused?: boolean
 }
 
 export type JiraViewer = {

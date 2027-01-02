@@ -1,6 +1,9 @@
 import { useEffect } from 'react'
 import { startAiVaultTabTitleSync } from '@/lib/agent-session/history/title-sync/ai-vault-tab-title-sync'
-import { scheduleAfterInputQuiet } from '@/lib/window-activity/input-quiet-scheduler'
+import {
+  hasInputBeenQuietFor,
+  scheduleAfterInputQuiet
+} from '@/lib/window-activity/input-quiet-scheduler'
 import { useAppStore } from '@/store/index'
 import { getAppLiveTabTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
 import {
@@ -25,6 +28,7 @@ export function AiVaultTabTitleSyncGate(): null {
             }
           }) ?? (() => {}),
         readStatuses: readRuntimeStatuses,
+        isInputQuiet: hasInputBeenQuietFor,
         resolveSessionTitles: (args) => window.api.aiVault.resolveSessionTitles(args),
         scheduleReconcile: (callback) =>
           scheduleAfterInputQuiet(callback, {
