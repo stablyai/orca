@@ -347,10 +347,11 @@ class BotGitHub {
       return { ...own, ...(await prepareBotGitHubStandIn(root, env, appUser, neverPerson)) }
     } catch (error) {
       console.warn("[bots] a chat starts without Orca's GitHub sign-in", error)
-      // Git asks Orca all the same; the real gh then finds nobody signed in, not the person.
+      // Git asks Orca all the same; the real gh then finds nobody signed in, not the person. An own bot's
+      // gh keeps their folder, where a later `gh auth login` counts.
       return {
         ...own,
-        GH_CONFIG_DIR: join(root, 'gh'),
+        ...(neverPerson ? { GH_CONFIG_DIR: join(root, 'gh') } : {}),
         ...neverPersonSshEnv(env),
         GIT_CONFIG_PARAMETERS:
           `${env.GIT_CONFIG_PARAMETERS ?? ''} ${BOT_GIT_PARAMETERS} ${NEVER_PERSON_GIT_PARAMETERS} ${neverPerson ? UNSIGNED_GIT_PARAMETERS : ''}`.trim()
