@@ -29,6 +29,9 @@ export type { RustPtySpawnOptions }
 // Keep claim-retry worst case (2 attempts) under the 15s rpcTimeoutMs in daemon-live-handover.ts; cold-start connect passes 8s explicitly.
 const DEFAULT_DETACHED_HELLO_TIMEOUT_MS = 5_000
 
+/** Sending one of these to a PTY a second time changes nothing. */
+const REPEATABLE_CONTROLS: ReadonlySet<unknown> = new Set(['resize', 'kill', 'pause', 'resume'])
+
 export class RustPtyHostClient {
   readonly endpoint: RustPtyHostEndpoint | null
   readonly isDetachedHost: boolean
@@ -50,6 +53,8 @@ export class RustPtyHostClient {
   private detaching = false
   private handoverPrepared = false
   private suspended: readonly RustPtyHandle[] = []
+  /** The host drops what reaches it after a successor's claim, before this side sees the close. */
+  private readonly sentSinceFence: Record<string, unknown>[] = []
   private readonly onClosed: () => void
   private readonly exitHook: () => void
 
@@ -78,7 +83,12 @@ export class RustPtyHostClient {
       writePty: (ptyId, data) => this.rpc.sendChunkedWrite(ptyId, data),
       fencedWritePty: (ptyId, expectedFgPgid, data) =>
         this.rpc.sendChunkedWrite(ptyId, data, expectedFgPgid),
-      sendControl: (command) => this.rpc.sendJson(command),
+      sendControl: (command) => {
+        if (this.handoverPrepared && REPEATABLE_CONTROLS.has(command.op)) {
+          this.sentSinceFence.push(command)
+        }
+        this.rpc.sendJson(command)
+      },
       callControl: (command, timeoutMs) => this.rpc.call(command, timeoutMs),
       unregisterHandle: (ptyId) => {
         this.handles.delete(ptyId)
@@ -171,6 +181,7 @@ export class RustPtyHostClient {
   async abortHandover(timeoutMs = 5_000): Promise<void> {
     await this.rpc.call({ op: 'abortHandover' }, timeoutMs)
     this.handoverPrepared = false
+    this.sentSinceFence.length = 0
   }
 
   /** Closed by a successor's claim rather than by this daemon. */
@@ -356,7 +367,7 @@ export class RustPtyHostClient {
       for (const handle of liveHandles) {
         try {
           if (this.awaitsTakeBack) {
-            handle.suspend()
+            handle.suspend(this.sentSinceFence.filter((c) => c.ptyId === handle.handleId))
           } else if (detachOnly) {
             handle.detachLocally()
           } else {
