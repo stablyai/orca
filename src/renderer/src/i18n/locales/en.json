@@ -36793,7 +36793,8 @@
         "update": "{{name}} couldn’t move: update Orca on {{computer}} first.",
         "offline": "{{name}} couldn’t move: {{computer}} didn’t answer.",
         "other": "{{name}} couldn’t move: something went wrong.",
-        "notInstalled": "{{name}} couldn’t move: {{agent}} can’t run on {{computer}}. Install or update it there, then try again."
+        "notInstalled": "{{name}} couldn’t move: {{agent}} can’t run on {{computer}}. Install or update it there, then try again.",
+        "unreadable": "{{name}} couldn’t move. Orca can’t read the file {{file}}."
       },
       "done": {
         "leftOut": "Couldn’t come along: {{list}}.",

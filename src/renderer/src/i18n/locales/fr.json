@@ -37493,6 +37493,7 @@
         "account": "Impossible de déplacer {{name}} : {{from}} et {{to}} sont connectés à des comptes Orca différents.",
         "signedOut": "Impossible de déplacer {{name}} : {{computer}} n’est pas connecté à Orca. Connectez-vous sur cet ordinateur, puis réessayez.",
         "absent": "Impossible de déplacer {{name}} : son fichier {{file}} est manquant.",
+        "unreadable": "Impossible de déplacer {{name}}. Orca ne peut pas lire le fichier {{file}}.",
         "size": "Impossible de déplacer {{name}} : son dossier dépasse 200 Mo.",
         "update": "Impossible de déplacer {{name}} : mettez d’abord Orca à jour sur {{computer}}.",
         "offline": "Impossible de déplacer {{name}} : {{computer}} n’a pas répondu.",

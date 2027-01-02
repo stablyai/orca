@@ -37496,6 +37496,7 @@
         "account": "{{name}} no se pudo mover: {{from}} y {{to}} tienen la sesión iniciada en cuentas de Orca diferentes.",
         "signedOut": "{{name}} no se pudo mover: {{computer}} no tiene la sesión iniciada en Orca. Inicia sesión allí y vuelve a intentarlo.",
         "absent": "{{name}} no se pudo mover: falta su {{file}}.",
+        "unreadable": "{{name}} no se pudo mover. Orca no puede leer el archivo {{file}}.",
         "size": "{{name}} no se pudo mover: su carpeta ocupa más de 200 MB.",
         "update": "{{name}} no se pudo mover: primero actualiza Orca en {{computer}}.",
         "offline": "{{name}} no se pudo mover: {{computer}} no respondió.",

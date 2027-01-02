@@ -188,6 +188,16 @@ describe("a bot's folder on its way to another computer", () => {
       expect(readFileSync(join(there, 'SOUL.md'), 'utf8')).toBe('its character')
     })
 
+    it.runIf(process.platform === 'darwin')(
+      'brings SOUL.md along when its link spells the file otherwise',
+      async () => {
+        renameSync(join(home, 'SOUL.md'), join(home, 'Mine.md'))
+        symlinkSync('mine.md', join(home, 'SOUL.md'))
+        await move()
+        expect(readFileSync(join(there, 'SOUL.md'), 'utf8')).toBe('I am Scout')
+      }
+    )
+
     // On a computer where Soul and soul are one file the second link can't be made, and SOUL.md leads to Soul.
     it('is refused there when SOUL.md would say something else', async () => {
       const files = ['notes/Soul', 'notes/real.md'].map((path) => fileOf(path))
@@ -426,6 +436,32 @@ describe('a second copy of the folder', () => {
       records: ['work']
     })
   })
+
+  it.skipIf(process.platform === 'win32')('names a link out of the folder only once', async () => {
+    const { packed } = await packBotFolder(home, packedAt(), {})
+    symlinkSync('/etc', join(home, 'etc'))
+    expect((await changedSinceCopy(home, {}, packed)).files).toEqual(['etc'])
+    rmSync(packedAt())
+    // No copy can hold it: else the bot would be copied for ever.
+    const next = await packBotFolder(home, packedAt(), {})
+    expect((await changedSinceCopy(home, {}, next.packed)).files).toEqual([])
+  })
+
+  // Every comparison would find it changed, and the bot would be copied for ever.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'is refused with the name of a file that cannot be read',
+    async () => {
+      const secret = write('files/secret', 'one')
+      const { packed } = await packBotFolder(home, packedAt(), {})
+      chmodSync(secret, 0)
+      expect((await changedSinceCopy(home, {}, packed)).files).toEqual(['files/secret'])
+      rmSync(packedAt())
+      await expect(packBotFolder(home, packedAt(), {})).rejects.toMatchObject({
+        reason: 'unreadable',
+        path: 'files/secret'
+      })
+    }
+  )
 
   it.skipIf(process.platform === 'win32')('names a file that may only now be run', async () => {
     const script = write('run.sh', 'one')

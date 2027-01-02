@@ -2,6 +2,7 @@
 // until a person has dealt with it.
 import type { BotMoveProgress, BotMoveRun } from '#shared/rpc-contract/bot-move-start'
 
+/** By run: what an earlier move of a bot left behind is still to be read while the next one runs. */
 const runs = new Map<string, BotMoveRun>()
 const watchers = new Set<(runs: BotMoveRun[]) => void>()
 const publish = () => watchers.forEach((tell) => tell([...runs.values()]))
@@ -19,21 +20,25 @@ function isSettled(progress: BotMoveProgress): boolean {
 }
 
 export function showBotMove(run: BotMoveRun): void {
+  const isMoved = (progress: BotMoveProgress) => 'result' in progress && progress.result === 'moved'
+  for (const [id, { botId, progress }] of runs) {
+    // Why an earlier try failed is over with the next one; what stayed behind, once the bot has moved again.
+    if (id !== run.run && botId === run.botId && (isMoved(run.progress) || !isMoved(progress))) {
+      runs.delete(id)
+    }
+  }
   if (isSettled(run.progress)) {
-    runs.delete(run.botId)
+    runs.delete(run.run)
   } else {
-    runs.set(run.botId, run)
+    runs.set(run.run, run)
   }
   publish()
 }
 
 /** Puts away what this run ended with. */
 export function hideBotMove(run: string): void {
-  for (const [botId, each] of runs) {
-    if (each.run === run) {
-      runs.delete(botId)
-      publish()
-    }
+  if (runs.delete(run)) {
+    publish()
   }
 }
 
