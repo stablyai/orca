@@ -55,7 +55,34 @@ export function mapClaudeExtraUsage(
   { spend, extra_usage: extra }: { spend?: ClaudeOAuthSpend; extra_usage?: ClaudeOAuthExtraUsage },
   planType?: string | null
 ): ExtraUsageBalance | null {
-  const balance = mapSpend(spend) ?? mapLegacyExtraUsage(extra)
+  const spendBalance = mapSpend(spend)
+  if (
+    spendBalance?.unit === 'currency' &&
+    spendBalance.enabled &&
+    spendBalance.balance !== null &&
+    spendBalance.balance > 0 &&
+    spendBalance.spent === null &&
+    spendBalance.spendLimit === null &&
+    spendBalance.spentPercent === null
+  ) {
+    const legacy = mapLegacyExtraUsage(extra)
+    if (
+      legacy?.unit === 'currency' &&
+      legacy.enabled &&
+      legacy.currencyCode.toUpperCase() === spendBalance.currencyCode.toUpperCase() &&
+      legacy.spent !== null &&
+      legacy.spendLimit !== null &&
+      legacy.spentPercent !== null
+    ) {
+      return {
+        ...spendBalance,
+        spent: legacy.spent,
+        spendLimit: legacy.spendLimit,
+        spentPercent: legacy.spentPercent
+      }
+    }
+  }
+  const balance = spendBalance ?? mapLegacyExtraUsage(extra)
   if (balance || planType?.toLowerCase() !== 'enterprise') {
     return balance
   }
