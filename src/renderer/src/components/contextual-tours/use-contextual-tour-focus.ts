@@ -1,4 +1,5 @@
 import { returnFocusAfterCancel } from '@/components/dismiss/use-cancelled-dialog-focus'
+import { isFloatingWorkspaceInUse } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { hasContextualTourActionStep } from '#shared/feature-education/contextual-tours/contextual-tour-action-steps'
 import { useEffect, useRef, type RefObject } from 'react'
@@ -78,7 +79,7 @@ export function useContextualTourFocus({
         !hasVisibleOverlay({ ignoreContaining: previousFocus ?? [], ignoreDismissed: true })
       ) {
         // An action tour remembers no field, as the user can be at work in another pane by now.
-        returnFocusAfterCancel(previousFocus)
+        returnFocusAfterCancel(previousFocus, isFloatingWorkspaceInUse())
       }
       focusedStepRef.current = null
     },
