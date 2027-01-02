@@ -133,11 +133,18 @@ it('keeps the bot’s team under its key, as the new owner’s', async () => {
     key: 'f2a0b7de-41f0-4a5e-9a53-52c1a0b2cb11',
     readAt: 5,
     notOnItSince: 6,
-    people: []
+    people: [
+      { accountId: 'lea', role: 'admin' as const },
+      { accountId: 'sam', role: 'member' as const }
+    ]
   }
   await shareRoles.saveTeams(new Map([[bot.id, team]]))
   await closeForOldOwner(runtime, bot.id, OLD)
   const { notOnItSince: _since, ...rest } = team
-  expect(shareRoles.teamOf(bot.id)).toEqual({ ...rest, ownerId: 'lea' })
+  expect(shareRoles.teamOf(bot.id)).toEqual({
+    ...rest,
+    ownerId: 'lea',
+    people: [{ accountId: 'sam', role: 'member' }]
+  })
   expect(set).not.toHaveBeenCalled()
 })

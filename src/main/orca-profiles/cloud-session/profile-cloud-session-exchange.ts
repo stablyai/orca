@@ -19,7 +19,7 @@ export type OrcaCloudSessionExchangeResponse = {
   computerKey?: string
 }
 
-export type OrcaCloudTakeOver = {
+type OrcaCloudTakeOver = {
   ownerId: string
   owner: string
   orgId: string
