@@ -1,20 +1,70 @@
-import { toSearchWords } from '#shared/quick-open/quick-open-path-search'
-import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import {
-  matchesSearchWords,
-  rowMatchesSearchWords
-} from '../../worktree/workspace-list/workspace-list-search'
+  nameSearchMatches,
+  withNameSearchTypos,
+  WORKSPACE_NAME_SEARCH_PAIRS,
+  type NameSearchQuery
+} from '#shared/palette-match/name-search-match'
+import type {
+  Section,
+  Worktree,
+  WorkspaceListItem
+} from '../../worktree/workspace-list/workspace-list-types'
+import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
+
+/** The headers above a row and the host it shows join its fields, so `buildserver invoicing` finds both. */
+const matchesRow = (
+  { row, view }: WorkspaceListItem,
+  query: NameSearchQuery,
+  headerTitles: readonly string[]
+): boolean =>
+  nameSearchMatches(
+    query,
+    [
+      row.displayName,
+      shortBranchName(row.branch),
+      row.repo,
+      view.hostContextLabel,
+      ...headerTitles
+    ],
+    WORKSPACE_NAME_SEARCH_PAIRS
+  )
 
 const rowIdentity = (row: Worktree): string => `${row.hostId ?? ''}\0${row.worktreeId}`
 
-/** Narrow feed sections to `query` while preserving enclosing host and project-group headers. */
+/** The All heading names no workspace, so neither it nor its rows match its title. */
+const isAllLane = (section: Section): boolean => {
+  const key = section.collapseKey ?? section.key
+  return key === 'all' || key.startsWith('all:host:')
+}
+
+/**
+ * Narrow feed sections to `query` while preserving enclosing host and project-group headers;
+ * typos get their turn only when no row matched exactly.
+ */
 export function narrowFeedSections(
   sections: readonly Section[],
-  query: string,
+  query: NameSearchQuery,
   hostHeaderKeys: ReadonlySet<string>,
+  headerTitlesOf: (section: Section) => readonly string[],
   extraRowMatch?: (worktree: Worktree) => boolean
 ): Section[] {
-  const searchWords = toSearchWords(query)
+  const exact = narrowSections(sections, query, hostHeaderKeys, headerTitlesOf, extraRowMatch)
+  // An empty heading that matches is no hit, so it never blocks typo recovery for the rows.
+  const typoQuery = exact.some((section) => section.data.length > 0)
+    ? null
+    : withNameSearchTypos(query)
+  return typoQuery
+    ? narrowSections(sections, typoQuery, hostHeaderKeys, headerTitlesOf, extraRowMatch)
+    : exact
+}
+
+function narrowSections(
+  sections: readonly Section[],
+  query: NameSearchQuery,
+  hostHeaderKeys: ReadonlySet<string>,
+  headerTitlesOf: (section: Section) => readonly string[],
+  extraRowMatch: ((worktree: Worktree) => boolean) | undefined
+): Section[] {
   const result: Section[] = []
   let host: {
     section: Section
@@ -50,6 +100,9 @@ export function narrowFeedSections(
     if (keepAll) {
       return section.data
     }
+    const headerTitles = isAllLane(section)
+      ? headerTitlesOf(section).filter((title) => title !== section.title)
+      : headerTitlesOf(section)
     let matchedGroupDepth = Number.POSITIVE_INFINITY
     return section.data.filter((item) => {
       const depth = item.view.lineageDepth ?? 0
@@ -63,7 +116,7 @@ export function narrowFeedSections(
         matchedGroupDepth = depth
         return true
       }
-      return rowMatchesSearchWords(item.row, searchWords)
+      return matchesRow(item, query, headerTitles)
     })
   }
   const narrowed = (
@@ -77,7 +130,7 @@ export function narrowFeedSections(
   for (const section of sections) {
     if (hostHeaderKeys.has(section.key)) {
       groups.length = 0
-      const matchedByTitle = matchesSearchWords(section.title, searchWords)
+      const matchedByTitle = nameSearchMatches(query, [section.title])
       const data = filterData(section, matchedByTitle)
       const matchedIds = new Set(data.map((item) => rowIdentity(item.row)))
       host = {
@@ -96,10 +149,8 @@ export function narrowFeedSections(
     while (groups.length > 0 && (groups.at(-1)?.depth ?? -1) >= depth) {
       groups.pop()
     }
-    const canonicalKey = section.collapseKey ?? section.key
-    const isAllLane = canonicalKey === 'all' || canonicalKey.startsWith('all:host:')
     const matchedByTitle =
-      inMatchedAncestor() || (!isAllLane && matchesSearchWords(section.title, searchWords))
+      inMatchedAncestor() || (!isAllLane(section) && nameSearchMatches(query, [section.title]))
     if (section.isProjectGroup) {
       const data = filterData(section, matchedByTitle)
       const folderCount = data.filter(

@@ -10,6 +10,11 @@ import {
 import { resolveHostDisplay } from '../../../../src/shared/execution-host/host-display-resolution'
 import { isCrossStoreWorkspaceLineage } from '../../../../src/shared/worktree/lineage/cross-store-lineage-records'
 import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
+import {
+  prepareNameSearchQuery,
+  withNameSearchTypos,
+  type NameSearchQuery
+} from '#shared/palette-match/name-search-match'
 import { summarizeActiveWorkspaceFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHomeProjectOrder } from './use-home-project-order'
@@ -242,46 +247,53 @@ export function useHomeWorkspaceSections(args: {
   const filters = useMemo(() => rowFiltersForView(view), [view])
 
   const rawSections = useMemo((): Section[] => {
-    const plan = (planned: Worktree[], groupMode: typeof view.groupBy) =>
-      buildMobileWorkspacePlan({
-        t,
-        worktrees: planned,
-        sortMode: view.sortBy,
-        filters,
-        search,
-        groupMode,
-        pinnedIds: NO_PINS,
-        projectCatalog,
-        includeEmptyProjects: false,
-        workspaceStatuses: view.workspaceStatuses,
-        repoHostIdByRepoId,
-        lineageScopeOf
-      })
-        .render(collapsedGroups, hostContextOf)
-        .map((section) => ({
-          ...section,
-          data: section.data.map(({ row, view }) => ({
-            row: originals.get(row) ?? row,
-            view: { ...view, lineageGroupKey: getMobileWorkspaceLineageGroupKey(row) }
+    const homeSections = (query: NameSearchQuery | null): Section[] => {
+      const plan = (planned: Worktree[], groupMode: typeof view.groupBy) =>
+        buildMobileWorkspacePlan({
+          t,
+          worktrees: planned,
+          sortMode: view.sortBy,
+          filters,
+          search: query,
+          groupMode,
+          pinnedIds: NO_PINS,
+          projectCatalog,
+          includeEmptyProjects: false,
+          workspaceStatuses: view.workspaceStatuses,
+          repoHostIdByRepoId,
+          lineageScopeOf
+        })
+          .render(collapsedGroups, hostContextOf)
+          .map((section) => ({
+            ...section,
+            data: section.data.map(({ row, view }) => ({
+              row: originals.get(row) ?? row,
+              view: { ...view, lineageGroupKey: getMobileWorkspaceLineageGroupKey(row) }
+            }))
           }))
-        }))
-    if (!groupByComputer) {
-      return plan(rows, view.groupBy).filter(
-        (section) => section.isProjectGroup || section.data.length > 0
-      )
-    }
-    return shown.flatMap((host): Section[] => {
-      // A computer that hasn't answered has no rows to count, so it gets no header.
-      if (!worktreeInfo[host.id]?.rows) {
-        return []
+      if (!groupByComputer) {
+        return plan(rows, view.groupBy).filter(
+          (section) => section.isProjectGroup || section.data.length > 0
+        )
       }
-      const data = plan(rowsByComputer.get(host.id) ?? [], 'none').flatMap(
-        (section) => section.data
-      )
-      return data.length === 0
-        ? []
-        : [{ key: `computer:${host.id}`, title: titles.get(host.id) ?? '', data }]
-    })
+      return shown.flatMap((host): Section[] => {
+        // A computer that hasn't answered has no rows to count, so it gets no header.
+        if (!worktreeInfo[host.id]?.rows) {
+          return []
+        }
+        const data = plan(rowsByComputer.get(host.id) ?? [], 'none').flatMap(
+          (section) => section.data
+        )
+        return data.length === 0
+          ? []
+          : [{ key: `computer:${host.id}`, title: titles.get(host.id) ?? '', data }]
+      })
+    }
+    const exactQuery = prepareNameSearchQuery(search)
+    const exact = homeSections(exactQuery)
+    // Typo recovery only once the whole home list, across computers, shows nothing exactly.
+    const typoQuery = exact.length === 0 && exactQuery ? withNameSearchTypos(exactQuery) : null
+    return typoQuery ? homeSections(typoQuery) : exact
   }, [
     t,
     rows,

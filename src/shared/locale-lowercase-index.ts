@@ -10,7 +10,7 @@ const SINGLE_QUOTES = String.raw`\u2018\u2019\u201a\u201b\u2032\u2035\u2039\u203
 const DOUBLE_QUOTES = String.raw`\u201c\u201d\u201e\u201f\u2033\u2036\u00ab\u00bb\uff02`
 const SINGLE_QUOTE = new RegExp(`[${SINGLE_QUOTES}]`, 'g')
 const DOUBLE_QUOTE = new RegExp(`[${DOUBLE_QUOTES}]`, 'g')
-const foldSearchVariants = (text: string): string =>
+export const foldSearchVariants = (text: string): string =>
   text.replace(SINGLE_QUOTE, "'").replace(DOUBLE_QUOTE, '"').replaceAll('\u03c2', '\u03c3')
 
 // Turkish pairs I with \u0131 and \u0130 with i; folding all four to i matches them on any system locale.

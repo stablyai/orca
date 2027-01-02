@@ -7,9 +7,8 @@ import type {
   WorkspaceViewOptionKey
 } from '../../../../src/shared/workspace-view/workspace-view-options'
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
-import { toSearchWords } from '#shared/quick-open/quick-open-path-search'
-import { matchesSearchWords } from '../../worktree/workspace-list/workspace-list-search'
 import { hostScreenStylesSheet } from '../host-screen-styles'
+import { filterByNameSearch, prepareNameSearchQuery } from '#shared/palette-match/name-search-match'
 import { withoutPhoneHiddenProperties } from './phone-card-property-choices'
 import type { WorkspaceOptionsModel } from './workspace-options-model'
 import {
@@ -128,11 +127,12 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
   const t = useMobileTranslation()
   const { settings } = model
   const [query, setQuery] = useState('')
-  const searchWords = toSearchWords(query)
+  const needle = prepareNameSearchQuery(query)
   const selected = model.view.filters.filterRepoIds
-  const repos = model.uniqueRepos.filter((repo) =>
-    matchesSearchWords([repo.name, ...repo.names].join('\n'), searchWords)
-  )
+  const allRepos = model.uniqueRepos
+  const repos = needle
+    ? filterByNameSearch(allRepos, needle, (repo) => [repo.name, ...repo.names])
+    : allRepos
   return (
     <>
       <View style={styles.optionSearch}>

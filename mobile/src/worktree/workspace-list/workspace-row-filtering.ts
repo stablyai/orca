@@ -9,11 +9,17 @@ import {
   filterWorkspaceRows,
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
-import { toSearchWords } from '#shared/quick-open/quick-open-path-search'
+import {
+  nameSearchMatches,
+  prepareNameSearchQuery,
+  WORKSPACE_NAME_SEARCH_PAIRS,
+  withNameSearchTypos,
+  type NameSearchQuery
+} from '#shared/palette-match/name-search-match'
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
-import { rowMatchesSearchWords } from './workspace-list-search'
+import { shortBranchName } from '../row-presentation/worktree-display-name'
 
 // Idle prompts have no recent output; live terminals or unread output still count as active.
 export function isWorktreeActive(
@@ -127,7 +133,8 @@ function phoneRowFacts(
 export function filterWorktrees(
   worktrees: Worktree[],
   filters: FilterState,
-  search: string,
+  /** A prepared query filters with it alone; text also retries with typos when nothing matched. */
+  search: string | NameSearchQuery | null,
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map(),
   hiddenProjects: HiddenProjects = NO_HIDDEN_PROJECTS,
   /** The list's nesting; a hidden project's row under a folder workspace stays listed. */
@@ -139,8 +146,8 @@ export function filterWorktrees(
     filters,
     phoneRowFacts(worktrees, repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
   )
-  const searchWords = toSearchWords(search)
-  if (searchWords.length === 0) {
+  const q = typeof search === 'string' ? prepareNameSearchQuery(search) : search
+  if (!q) {
     return result
   }
   let extraDescendants: Set<string> | undefined
@@ -157,10 +164,18 @@ export function filterWorktrees(
       }
     }
   }
-  return result.filter(
-    (w) =>
-      rowMatchesSearchWords(w, searchWords) ||
-      extraSearchMatch?.(w) === true ||
-      extraDescendants?.has(getWorktreeRowIdentity(w))
-  )
+  const matches = (query: NameSearchQuery) =>
+    result.filter(
+      (w) =>
+        nameSearchMatches(
+          query,
+          [w.displayName, shortBranchName(w.branch), w.repo],
+          WORKSPACE_NAME_SEARCH_PAIRS
+        ) ||
+        extraSearchMatch?.(w) === true ||
+        extraDescendants?.has(getWorktreeRowIdentity(w)) === true
+    )
+  const exact = matches(q)
+  const typoQuery = typeof search === 'string' && exact.length === 0 ? withNameSearchTypos(q) : null
+  return typoQuery ? matches(typoQuery) : exact
 }

@@ -126,6 +126,18 @@ export function botSidebarEntryRecency(entry: ArrangedEntry, activityAt: number)
   return typeof createdAt === 'number' && createdAt > activityAt ? createdAt : activityAt
 }
 
+/** Whether Hide paused and Hide sleeping keep this row; groups always stay. */
+export function isBotSidebarEntryShown(
+  entry: ArrangedEntry,
+  view: Pick<BotSidebarView, 'hidePausedBots' | 'hideSleepingBots'>,
+  asleep: () => boolean
+): boolean {
+  return (
+    entry.kind !== 'bot' ||
+    ((!view.hidePausedBots || !entry.bot.paused) && (!view.hideSleepingBots || !asleep()))
+  )
+}
+
 /** The Bots section's rows as the options list them; entries come in saved (Manual) order, which breaks ties. */
 export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
   entries: readonly E[],
@@ -142,11 +154,8 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
     }
     return read
   }
-  const shown = entries.filter(
-    (entry) =>
-      entry.kind !== 'bot' ||
-      ((!view.hidePausedBots || !entry.bot.paused) &&
-        (!view.hideSleepingBots || !activity(entry).asleep))
+  const shown = entries.filter((entry) =>
+    isBotSidebarEntryShown(entry, view, () => activity(entry).asleep)
   )
   if (view.sortBy === 'manual') {
     return shown
