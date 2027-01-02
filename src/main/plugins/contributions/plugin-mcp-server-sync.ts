@@ -7,12 +7,15 @@ import { pluginMcpServerTool } from '#shared/plugins/contributions/plugin-mcp-se
 import type { PluginChangeEvent } from '#shared/plugins/events/plugin-change-event'
 import type { PluginActivationState } from '#shared/plugins/approval/plugin-consent-state'
 import type { PluginMcpServers } from '../../mcp-servers/mcp-plugin-server-sync'
+import { isPluginTurnedOff } from '../activation/plugin-activation-policy'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
 } from '../discovery/plugin-discovery'
 import { onPluginRemoved } from '../installation/plugin-removal-events'
+import { teamDevelopmentPluginError } from '../installation/plugin-team-install-policy'
+import type { PluginServiceOptions } from '../plugin-service-options'
 
 const RETRY_BASE_MS = 30_000
 const RETRY_MAX_MS = 15 * 60_000
@@ -23,16 +26,79 @@ type PluginSource = {
   getDiscovered(): readonly DiscoveredPlugin[]
   isApprovedPlugin(plugin: ValidDiscoveredPlugin): boolean
   activationState(plugin: ValidDiscoveredPlugin): PluginActivationState
-  options: { getPluginConsents(): Record<string, string> }
+  options: Pick<
+    PluginServiceOptions,
+    | 'getPluginConsents'
+    | 'getDevPluginPaths'
+    | 'isPluginSystemEnabled'
+    | 'getDisabledPlugins'
+    | 'getPluginKillListEntry'
+  >
+}
+
+/**
+ * Names the plugins whose files can't be read or used now (a half-saved manifest, a branch without
+ * one, a build that emptied `dist`). A broken development folder no longer says which plugin it
+ * holds, so this remembers it from the folder's last readable state.
+ */
+class UnreadablePlugins {
+  private readonly keyByFolder = new Map<string, string>()
+  private readonly seenKeys = new Set<string>()
+  /** Development folders that were never readable since Orca started. */
+  private unnamedFolders: string[] = []
+  private unnamedFolderUnloaded = false
+
+  constructor(private readonly options: PluginSource['options']) {}
+
+  /** Call for every discovery: the one before a folder broke is what names its plugin. */
+  observe(discovered: readonly DiscoveredPlugin[]): void {
+    for (const plugin of discovered) {
+      if (plugin.pluginKey) {
+        this.seenKeys.add(plugin.pluginKey)
+        if (plugin.isDev) {
+          this.keyByFolder.set(plugin.rootDir, plugin.pluginKey)
+        }
+      }
+    }
+    const folders = new Set(discovered.flatMap((plugin) => (plugin.isDev ? [plugin.rootDir] : [])))
+    this.unnamedFolderUnloaded ||= this.unnamedFolders.some((folder) => !folders.has(folder))
+    this.unnamedFolders = [...folders].filter((folder) => !this.keyByFolder.has(folder))
+  }
+
+  /** The unreadable plugins that are still approved, turned on and, for a folder, loaded. */
+  approvedKeys(discovered: readonly DiscoveredPlugin[]): string[] {
+    const consents = this.options.getPluginConsents()
+    const loaded = new Set(this.options.getDevPluginPaths())
+    const unreadable = discovered.filter(isInvalidDiscoveredPlugin)
+    const devKeys = unreadable.flatMap(({ isDev, rootDir, pluginKey }) =>
+      isDev && loaded.has(rootDir) ? (pluginKey ?? this.keyByFolder.get(rootDir) ?? []) : []
+    )
+    // Why every unseen one: nothing tells which of them a folder broken since before the start holds.
+    // Unloading such a folder must end its sign-in, so from then on none of them is kept.
+    if (!this.unnamedFolderUnloaded && this.unnamedFolders.some((folder) => loaded.has(folder))) {
+      devKeys.push(...Object.keys(consents).filter((key) => !this.seenKeys.has(key)))
+    }
+    const keys = [
+      ...unreadable.flatMap(({ isDev, pluginKey }) => (isDev ? [] : (pluginKey ?? []))),
+      ...devKeys.filter((key) => !teamDevelopmentPluginError(key))
+    ]
+    const readable = new Set(
+      discovered.flatMap((plugin) => (isInvalidDiscoveredPlugin(plugin) ? [] : plugin.pluginKey))
+    )
+    return keys.filter(
+      (key) => key in consents && !readable.has(key) && !isPluginTurnedOff(this.options, key)
+    )
+  }
 }
 
 /**
  * Every server an enabled, approved plugin adds. A plugin whose recorded approval names an earlier
  * version (an update installs before its approval carries over or is asked for) is held, not
- * dropped; a disabled, blocked, uninstalled, revoked or unverified one adds nothing.
+ * dropped, and so is an approved one that can't be read now; a disabled, blocked, uninstalled,
+ * unloaded, revoked or unverified one adds nothing.
  */
-function pluginMcpServers(service: PluginSource): PluginMcpServers {
-  const held = new Set<string>()
+function pluginMcpServers(service: PluginSource, unreadable: UnreadablePlugins): PluginMcpServers {
+  const held = new Set(unreadable.approvedKeys(service.getDiscovered()))
   const consents = service.options.getPluginConsents()
   const declared = service.getDiscovered().flatMap((plugin) => {
     if (isInvalidDiscoveredPlugin(plugin)) {
@@ -75,6 +141,7 @@ export function installPluginMcpServerSync(
   changed: () => void,
   log: (message: string) => void = console.warn
 ): () => void {
+  const unreadable = new UnreadablePlugins(service.options)
   let running: AbortController | null = null
   let again = false
   // Why retry: only plugin changes start a sync, so a failed removal would otherwise stay put.
@@ -98,7 +165,7 @@ export function installPluginMcpServerSync(
         running = run
         // Why after settling: mid-refresh nothing reads as approved, which would drop every server.
         await service.whenReady()
-        const plugins = pluginMcpServers(service)
+        const plugins = pluginMcpServers(service, unreadable)
         if (
           plugins.declared.length === 0 &&
           plugins.held.size === 0 &&
@@ -147,6 +214,7 @@ export function installPluginMcpServerSync(
   }
   // Why only content changes: worker starts and stops change nothing a plugin declares.
   const stopChanges = service.onChanged((event) => {
+    unreadable.observe(service.getDiscovered())
     if (event.contentPacksChanged) {
       void sync()
     }
