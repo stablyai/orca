@@ -4,6 +4,9 @@
 # structuredSessionSelectionAuthority/Controller read module state the selection lifetime replaces (live-read-in-memo-block).
 src/renderer/src/components/native-chat/session/options/structured/use-structured-agent-session-option-state.ts
 
+# The host agent lists, chat programs and store snapshot it reads are live; cached, the agent menu can stay on loading.
+src/renderer/src/components/agent/launch-menu/use-new-tab-agent-menu-rows.ts
+
 # applyTerminalColdActivation mutates controller refs during render on the terminal hot path.
 src/renderer/src/components/terminal/workbench/use-terminal-controller.ts
 

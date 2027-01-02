@@ -176,15 +176,18 @@ export function useAgentMenuObservation(
           availability?.state === 'pending' ||
           hostCatalogPending ||
           localCatalogPending)))
-  // Workspace preparation is shared by answers, while agent and published verdict stay per question.
-  let answerContext = launchCwd ? undefined : input
+  // Shared by every answer. Built here because answerFor outlives the render and would hold the whole store state.
+  const answerContext =
+    launchCwd && !unresolvedTarget
+      ? buildRouteInputForStatuses(state, hostStatuses, {
+          agent: 'claude',
+          workspace,
+          tuiCustomization: { cwd: launchCwd }
+        })
+      : input
   const answerFor = (agent: string): HostChatAnswer => {
     if (unresolvedTarget) {
       return 'not-yet-known'
-    }
-    if (!answerContext) {
-      const tui = launchCwd ? { tuiCustomization: { cwd: launchCwd } } : {}
-      answerContext = buildRouteInputForStatuses(state, hostStatuses, { agent, workspace, ...tui })
     }
     const route = { ...answerContext, agent }
     const preliminary = hostChatAnswer(roster ? { ...route, hostStructuredAgents: roster } : route)
