@@ -334,12 +334,7 @@ export async function resolveSymbolDefinitions(
   }
   // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
   const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
-  const searches = declarationSearches(textSearch, grammar.family)
-  const search = (options: SearchOptions) =>
-    host.searchFiles(options, request.signal).catch(() => null)
-  let declarationResult: Promise<SearchResult | null> | undefined
-  const searchDeclarations = (): Promise<SearchResult | null> =>
-    (declarationResult ??= search(searches[0]))
+  const declarations = createDeclarationSearches(request, host, textSearch, grammar.family)
 
   const javaImport = grammar.family === 'java' ? findJavaTypeImport(request) : null
   const importedTypes = javaImport
@@ -348,7 +343,7 @@ export async function resolveSymbolDefinitions(
         javaImport,
         mentions.files,
         reachedCap,
-        searchDeclarations,
+        declarations.firstSearch,
         candidateFiles.findIn
       )
     : []
@@ -358,17 +353,16 @@ export async function resolveSymbolDefinitions(
   candidateFiles.forgetRead()
 
   let results = await candidateFiles.findIn(mentions.files)
-  for (const options of searches) {
+  for (const options of declarations.searches) {
     if (results.length || request.signal?.aborted) {
       break
     }
     if (reachedCap) {
-      const declarations =
-        options === searches[0] ? await searchDeclarations() : await search(options)
-      if (!declarations) {
+      const found = await declarations.search(options)
+      if (!found) {
         return []
       }
-      results = await candidateFiles.findIn(declarations.files)
+      results = await candidateFiles.findIn(found.files)
     } else if (!javaImport && mentions.files.length > MAX_CANDIDATE_FILES) {
       // The file cap can hide declarations already visible in the search snippets.
       const unread = mentions.files.filter(candidateFiles.isUnread)
@@ -391,6 +385,25 @@ export async function resolveSymbolDefinitions(
     resolutionCache.set(cacheKey, results)
   }
   return results
+}
+
+/** Searches for the lines that declare the name. The first search runs at most once. */
+function createDeclarationSearches(
+  request: ResolveDefinitionRequest,
+  host: DefinitionSearchHost,
+  textSearch: SearchOptions,
+  family: LanguageFamilyId
+) {
+  const searches = declarationSearches(textSearch, family)
+  const run = (options: SearchOptions) =>
+    host.searchFiles(options, request.signal).catch(() => null)
+  let firstResult: Promise<SearchResult | null> | undefined
+  const firstSearch = (): Promise<SearchResult | null> => (firstResult ??= run(searches[0]))
+  return {
+    searches,
+    firstSearch,
+    search: (options: SearchOptions) => (options === searches[0] ? firstSearch() : run(options))
+  }
 }
 
 /** `import b.B;` names one type, so a same-named type of another package is not a match. */
