@@ -14,6 +14,8 @@ export type SessionOptionSelectChoice = {
   /** Text for a compact segment; `label` stays its accessible name. */
   shortLabel?: string
   description?: string
+  /** What tells a row apart where its label does not, such as a model's channel and credit pool. */
+  detail?: string
   /** Folded under More models; a matching search still lists it. */
   legacy?: true
   /** Listed only by a matching search; never set on the current choice. */

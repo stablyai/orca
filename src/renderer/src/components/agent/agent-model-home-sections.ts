@@ -102,16 +102,20 @@ export function agentModelHomeSections({
     for (const { name, provider } of named) {
       seen.set(nameKey(name, provider), (seen.get(nameKey(name, provider)) ?? 0) + 1)
     }
-    return named.map(({ model, name, provider }) => ({
-      ...agentRow(entry),
-      key: agentPickerModelRowKey(entry.agent, model.id),
-      label: name,
-      detail: rowDetail((seen.get(nameKey(name, provider)) ?? 0) > 1 ? model.id : provider),
-      legacy: model.isLegacy,
-      current: isCurrent(entry.agent, model.id),
-      setup: { entry, patch: { model: model.id } },
-      onSelect: () => onPick(entry, model.id)
-    }))
+    return named.map(({ model, name, provider }) => {
+      // Two rows the label and detail leave alike still need their model id.
+      const duplicate = (seen.get(nameKey(name, provider)) ?? 0) > 1 ? model.id : undefined
+      return {
+        ...agentRow(entry),
+        key: agentPickerModelRowKey(entry.agent, model.id),
+        label: name,
+        detail: rowDetail(provider, duplicate),
+        legacy: model.isLegacy,
+        current: isCurrent(entry.agent, model.id),
+        setup: { entry, patch: { model: model.id } },
+        onSelect: () => onPick(entry, model.id)
+      }
+    })
   }
   const defaultRow = (entry: AgentPickerEntry): Row => ({
     ...agentRow(entry),

@@ -17,7 +17,7 @@ export function AgentPickerModelRow({
 }: {
   value: string
   label: string
-  /** Tells apart rows that share a name (one model from two providers). */
+  /** Where a row comes from, such as a model's channel and credit pool. */
   detail?: string
   /** Marks a searched legacy model row with the shared Legacy tag. */
   legacy?: boolean

@@ -16,6 +16,21 @@ const codexChoices: SessionOptionSelectChoice[] = [
   { value: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
   { value: 'gpt-6-sol', label: 'GPT-6-Sol', legacy: true }
 ]
+// Pi's gateway listing names each row's channel and credit pool; OpenRouter's names its lab.
+const piChoices: SessionOptionSelectChoice[] = [
+  {
+    value: 'radius/claude-opus-5-5',
+    label: 'Claude Opus 5.5',
+    detail: 'Vercel AI Gateway · plan'
+  },
+  {
+    value: 'radius/deepseek-v4-1-flash',
+    label: 'DeepSeek V4.1 Flash',
+    detail: 'Vercel AI Gateway · payg'
+  },
+  { value: 'radius/gpt-6-sol', label: 'GPT-6-Sol', detail: 'OpenRouter · plan' },
+  { value: 'openrouter/deepseek/deepseek-v3-2-tee', label: 'DeepSeek: DeepSeek V3.2 (TEE)' }
+]
 
 const noop = () => {}
 const claudeUpdate = (
@@ -103,6 +118,17 @@ export const codexTooOld = picker(codexChoices, codexUpdate('idle'))
 export const codexUpdating = picker(codexChoices, codexUpdate('running'))
 export const codexUpdateFailed = picker(codexChoices, codexUpdate('failed'))
 export const codexManualUpdate = picker(codexChoices, codexUpdate('idle', false))
+// The picker asks for an update report; these rows need no model from one.
+const noCliUpdate: SessionOptionsCliUpdate = {
+  agent: 'claude',
+  models: [],
+  runnable: true,
+  manual: null,
+  phase: 'idle',
+  start: noop,
+  openFailure: noop
+}
+export const piChannelDetail = picker(piChoices, noCliUpdate)
 export const codexSearchMatchesUnavailable = picker(codexChoices, codexUpdate('idle'), (frame) =>
   typeSearch(frame, 'gpt-6.2-astra')
 )

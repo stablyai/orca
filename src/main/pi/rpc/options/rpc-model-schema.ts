@@ -8,7 +8,11 @@ export const piRpcModelSchema = lazyZodSchema(() =>
     name: z.string().optional(),
     contextWindow: z.number().nonnegative().optional(),
     reasoning: z.boolean().optional(),
-    input: z.array(z.string()).optional()
+    input: z.array(z.string()).optional(),
+    lab: z.string().optional(),
+    // Pi names plan or payg; a pool it adds later must not fail the whole listing.
+    creditPool: z.string().optional(),
+    providers: z.array(z.looseObject({ name: z.string().optional() })).optional()
   })
 )
 export type PiRpcModel = z.infer<typeof piRpcModelSchema>
