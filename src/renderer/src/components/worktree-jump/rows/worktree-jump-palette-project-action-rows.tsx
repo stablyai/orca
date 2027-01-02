@@ -12,7 +12,7 @@ import type {
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
 import { PaletteHostBadgeChip } from '@/components/cmd-j/PaletteHostBadgeChip'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
-import { BROWSER_NAVIGATION_ACTION_ID } from '../../cmd-j/browser-navigation-action'
+import { isTypedAddressActionId } from '../../cmd-j/browser-navigation-action'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {
   getProjectMarkerWindowKey,
@@ -97,7 +97,7 @@ export function WorktreeJumpPaletteActionRow({
   const kindLabel =
     entry.type === 'settings'
       ? t('auto.components.WorktreeJumpPalette.settingsBadge', 'Settings')
-      : result.id === BROWSER_NAVIGATION_ACTION_ID
+      : isTypedAddressActionId(result.id)
         ? t('worktreeJumpPalette.websiteBadge', 'Website')
         : t('auto.components.WorktreeJumpPalette.actionBadge', 'Action')
 

@@ -51,7 +51,11 @@ export function listKnownLocalWorktrees(
     return hasConflictingStoredWorktreeOwner(store, repo, ids)
       ? null
       : projectPendingWorktreeRemovals(
-          buildDetectedCatalogWorktrees(store, repo, rows, { allMeta, persist: false }),
+          buildDetectedCatalogWorktrees(store, repo, rows, {
+            allMeta,
+            persist: false,
+            selectedCheckoutCanonicalPath: last.observation.selectedCheckoutCanonicalPath
+          }),
           (worktree) => worktree.id,
           true,
           pendingRemovals

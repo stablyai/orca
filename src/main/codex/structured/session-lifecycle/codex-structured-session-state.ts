@@ -179,6 +179,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   acquisitionGeneration: string
   threadId: string
   modelProvider?: string
+  selectedModelProvider?: string
   /** Confirmed only when the built-in `openai` provider uses OpenAI's own endpoint. */
   modelProviderDefaultEndpoint?: boolean
   historyMode?: 'legacy' | 'paginated'
@@ -363,5 +364,3 @@ export class CodexAcquisitionRegistry {
     this.endings.clear()
   }
 }
-
-export { cancelCodexAcquisitionAttempt } from '../acquisition/codex-structured-acquisition-lifecycle'

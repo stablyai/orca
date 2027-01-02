@@ -183,6 +183,15 @@ async function sameJob(
   return current?.pid === job.pid && current.launchNonce === job.launchNonce
 }
 
+/** Whether Restart would leave this retired service running to protect the terminals in its host. */
+export async function retiredMacDaemonHoldsTerminalHost(
+  pid: number,
+  runtimeDir: string
+): Promise<boolean> {
+  const snapshot = await captureDescendantSnapshot(pid)
+  return !!snapshot && snapshotContainsDetachedTerminalHost(runtimeDir, snapshot.descendants)
+}
+
 export type MacRecoveryApproval = {
   owner: DaemonEndpointIdentity
   isCanceled: () => boolean
@@ -301,16 +310,20 @@ export async function recoverRetiredMacDaemonJob(
   return job ? recoverJob(job, userDataPath, runtimeDir, approval) : false
 }
 
+export function canInspectMacPrimaries(): boolean {
+  return (
+    process.platform === 'darwin' &&
+    (process.type === 'browser' || process.type === 'utility') &&
+    getAppEnvironment().isPackaged()
+  )
+}
+
 /** The authenticated current owner may have retired during the shutdown RPC. */
 export async function recoverRetiredMacDaemonOwner(
   runtimeDir: string,
   approval: MacRecoveryApproval
 ): Promise<void> {
-  if (
-    process.platform !== 'darwin' ||
-    process.type !== 'browser' ||
-    !getAppEnvironment().isPackaged()
-  ) {
+  if (!canInspectMacPrimaries()) {
     return
   }
   const userDataPath = getAppEnvironment().getPath('userData')

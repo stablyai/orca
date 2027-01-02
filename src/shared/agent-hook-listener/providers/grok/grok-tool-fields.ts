@@ -12,7 +12,7 @@ import {
   extractToolResponseText
 } from '../../interactive-tool'
 import { readLastAssistantFromTranscriptInline } from '../../transcript-lines'
-import { readLastAssistantFromGrokChatHistory } from '../../grok-result-discovery'
+import { readLastAssistantFromGrokChatHistory } from './grok-result-discovery'
 import { isGrokEvent } from '../../provider-event-names'
 
 export function extractGrokToolFields(

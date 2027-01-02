@@ -10,13 +10,11 @@ import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
 import { useRepoAssigneesBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
-import { githubProjectHost } from '#shared/github/projects/project-identity'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { LoaderCircle, ChevronDown, Check } from 'lucide-react'
 import type { TaskPageGitHubWorkItemMutationRunner } from '../mutations/task-page-github-work-item-mutation-types'
+import { sendTaskPageGitHubIssueUpdate } from '../mutations/send-issue-update'
 import { GitHubAssigneeAvatar } from './Avatars'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
@@ -89,83 +87,29 @@ export function GHAssigneesCell({
             'Failed to update assignees.'
           ),
           mutate: async () => {
-            const updates = isOn
-              ? {
-                  removeAssignees: [user.login]
-                }
-              : {
-                  addAssignees: [user.login]
-                }
-            const target = ownerTarget
-            if (owner && repoName) {
-              const args = {
-                owner,
-                repo: repoName,
-                host: githubProjectHost(parsed?.slug.host),
-                number: item.number,
-                updates
-              }
-              const res = await gitHubSlugApiForTarget(target).updateIssueBySlug({
-                ...args,
-                wakeWslDistro: true
-              })
-              if (!res.ok) {
-                throw new Error(res.error.message)
-              }
-              return res
-            }
-            if (repo) {
-              const runtimeRepoId =
-                sourceContext?.provider === 'github' ? (sourceContext.repoId ?? repo.id) : repo.id
-              const res =
-                target.kind === 'environment'
-                  ? await callRuntimeRpc(
-                      target,
-                      'github.updateIssue',
-                      {
-                        repo: runtimeRepoId,
-                        number: item.number,
-                        updates
-                      },
-                      {
-                        timeoutMs: 30_000
-                      }
-                    )
-                  : await window.api.gh.updateIssue({
-                      repoPath: repo.path,
-                      repoId: repo.id,
-                      sourceContext,
-                      number: item.number,
-                      updates
-                    })
-              if (res && res.ok === false) {
-                throw new Error(codeHostErrorText(res))
-              }
-              return res
-            }
-            throw new Error(
-              translate(
-                'auto.components.TaskPage.noGitHubRepositoryContext',
-                'No GitHub repository context available for this issue.'
+            const res = await sendTaskPageGitHubIssueUpdate({
+              item,
+              link: parsed,
+              repo,
+              target: ownerTarget,
+              sourceContext,
+              updates: isOn ? { removeAssignees: [user.login] } : { addAssignees: [user.login] }
+            })
+            if (res && res.ok === false) {
+              throw new Error(
+                typeof res.error === 'object'
+                  ? res.error.message
+                  : codeHostErrorText({ ...res, error: res.error })
               )
-            )
+            }
+            return res
           }
         })
       } finally {
         setPendingLogin(null)
       }
     },
-    [
-      assignees,
-      item,
-      owner,
-      parsed?.slug.host,
-      repo,
-      repoName,
-      sourceContext,
-      ownerTarget,
-      workItemMutation
-    ]
+    [assignees, item, parsed, repo, sourceContext, ownerTarget, workItemMutation]
   )
   const triggerContent =
     assignees.length > 0 ? (

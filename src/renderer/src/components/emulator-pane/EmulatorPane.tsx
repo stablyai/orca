@@ -126,7 +126,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
 
   return (
     <div
-      data-emulator-pane
+      data-emulator-pane={tab?.id ?? ''}
       {...dropRootProps}
       className="flex h-full min-h-0 flex-col bg-background text-sm text-foreground"
     >

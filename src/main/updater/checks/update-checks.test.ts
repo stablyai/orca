@@ -10,21 +10,38 @@ vi.mock('electron', () => ({
   powerMonitor: powerBus
 }))
 vi.mock('../nudges/nudge-campaign', () => ({ fetchNudge: N, shouldApplyNudge: () => false }))
+import { ReleaseFeedPin } from '../releases/release-feed-pin'
 import { createUpdaterCollaborators } from '../updater-collaborators'
 const DL: UpdateStatus = { state: 'downloaded', version: '1.6.0' }
+const HOUR = 3_600_000
 const [CHECK, RETRY] = [S.AUTO_UPDATE_CHECK_INTERVAL_MS, S.AUTO_UPDATE_RETRY_INTERVAL_MS]
 const active: ReturnType<typeof createUpdaterCollaborators>[] = []
-const noop = () => {}
-function makeHarness(status: UpdateStatus, last = 0) {
+function makeHarness(status: UpdateStatus, last = 0, delayDays?: number) {
   const u = createUpdaterCollaborators()
   active.push(u)
-  const st: { nudge: string | null; last: number } = { nudge: null, last }
+  const st: { nudge: string | null; dismissed: string | null; last: number } = {
+    nudge: null,
+    dismissed: null,
+    last
+  }
   const mode = () => 'auto' as const
   const s1 = { getAutomaticUpdateMode: mode, getLastUpdateCheckAt: () => st.last }
-  u.settings.connect({ ...s1, setLastUpdateCheckAt: (ts) => void (st.last = ts ?? 0) })
-  const n1 = { getPendingUpdateNudgeId: () => st.nudge, getDismissedUpdateNudgeId: () => null }
+  u.settings.connect({
+    ...s1,
+    setLastUpdateCheckAt: (ts) => void (st.last = ts ?? 0),
+    ...(delayDays === undefined ? {} : { getUpdateDelayDays: () => delayDays })
+  })
+  const n1 = {
+    getPendingUpdateNudgeId: () => st.nudge,
+    getDismissedUpdateNudgeId: () => st.dismissed
+  }
   const setN = (id: string | null) => void (st.nudge = id)
-  u.nudges.connectStore({ ...n1, setPendingUpdateNudgeId: setN, setDismissedUpdateNudgeId: noop })
+  const setDismissed = (id: string | null) => void (st.dismissed = id)
+  u.nudges.connectStore({
+    ...n1,
+    setPendingUpdateNudgeId: setN,
+    setDismissedUpdateNudgeId: setDismissed
+  })
   u.status.send(status)
   vi.spyOn(u.check, 'launch').mockResolvedValue(undefined)
   const beginSpy = vi.spyOn(u.check, 'beginInBackground')
@@ -86,6 +103,80 @@ it('enforces retry backoff across focus and resume events until expiry or succes
   u.schedule.recordCompletedCheck()
   u.schedule.scheduleIn(CHECK)
   step(0, 5, 2)
-  step(CHECK - 1_000, 3, 2)
+  step(HOUR - 1_000, 3, 2)
   step(1_000, 0, 3)
+})
+it('checks hourly for regular stable, keeps 6h when delayed or offering, and still retries failures after 1h', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(100 * HOUR)
+  const offer: UpdateStatus = { state: 'available', version: '1.6.0', changelog: null }
+  const cases: [UpdateStatus, number | undefined, number, UpdateStatus?][] = [
+    [{ state: 'idle' }, undefined, 1],
+    [{ state: 'idle' }, 7, 6],
+    [offer, undefined, 6],
+    [{ state: 'idle' }, undefined, 6, offer]
+  ]
+  for (const [status, delayDays, hours, arriving] of cases) {
+    const now = Date.now()
+    const { u } = makeHarness(status, now, delayDays)
+    const runSpy = vi.spyOn(u.checks, 'runInBackground').mockReturnValue(true)
+    u.monitors.start({ lastUpdateCheckAt: now })
+    expect(u.schedule.isRetryBackoffActive()).toBe(false)
+    if (arriving) {
+      u.status.send(arriving)
+    }
+    vi.advanceTimersByTime(hours * HOUR - 1)
+    expect(runSpy).toHaveBeenCalledTimes(0)
+    vi.advanceTimersByTime(1)
+    expect(runSpy).toHaveBeenCalledTimes(1)
+    if (hours === 1) {
+      u.schedule.scheduleIn(RETRY)
+      vi.advanceTimersByTime(HOUR - 1)
+      expect(runSpy).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(1)
+      expect(runSpy).toHaveBeenCalledTimes(2)
+    }
+    u.schedule.clear()
+  }
+})
+it.each([1, 6])(
+  'wakes for a held release exactly %ih away, whatever was checked since',
+  (hours) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(100 * HOUR)
+    const { u } = makeHarness({ state: 'idle' }, Date.now(), 7)
+    const runSpy = vi.spyOn(u.checks, 'runInBackground').mockReturnValue(true)
+    const attemptId = u.check.beginInBackground()
+    const availableAt = new Date(Date.now() + hours * HOUR - 5 * 60_000).toISOString()
+    u.check.recordDelayedUpdate({
+      version: '1.6.0',
+      releasedAt: availableAt,
+      availableAt,
+      delayDays: 7
+    })
+    u.results.settleHeld(attemptId)
+    expect(u.schedule.isRetryBackoffActive()).toBe(false)
+    vi.advanceTimersByTime((hours * HOUR) / 2)
+    u.schedule.recordCompletedCheck()
+    vi.advanceTimersByTime((hours * HOUR) / 2 - 1)
+    expect(runSpy).toHaveBeenCalledTimes(0)
+    vi.advanceTimersByTime(1)
+    expect(runSpy).toHaveBeenCalledTimes(1)
+  }
+)
+it('closing an old error leaves a starting check and its nudge alone', async () => {
+  const { u, st } = makeHarness({ state: 'error', message: 'Network timeout' })
+  let finishPin = (): void => {}
+  const pin = new Promise<'ready'>((resolve) => (finishPin = () => resolve('ready')))
+  vi.spyOn(ReleaseFeedPin.prototype, 'pinDefault').mockReturnValue(pin)
+  u.nudges.start('nudge-1')
+  expect(u.checks.runInBackground('nudge-1')).toBe(true)
+  u.status.dismissError()
+  expect(u.status.current).toEqual({ state: 'idle' })
+  finishPin()
+  await pin
+  await Promise.resolve()
+  expect(u.check.launch).toHaveBeenCalledTimes(1)
+  expect(st).toMatchObject({ nudge: 'nudge-1', dismissed: null })
+  u.check.finish()
 })

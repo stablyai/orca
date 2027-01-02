@@ -14,25 +14,22 @@ const MAX_LATCHED_HOSTS = 512
 const MAX_FILE_BYTES = 64 * 1024
 const MAX_HOST_KEY_LENGTH = 128
 
-let configured: { userDataPath: string | null; store: NodeE2EEV2HostLatchStore } | null = null
+let profilePath: string | null = null
+let store: NodeE2EEV2HostLatchStore | undefined
 
 /** Persist v2-capable hosts in this profile; the desktop app and the CLI share it. */
 export function configureRemoteRuntimeE2EEV2HostLatch(userDataPath: string | null): void {
-  if (configured?.userDataPath === userDataPath) {
-    return
-  }
-  configured = {
-    userDataPath,
-    store: createNodeE2EEV2HostLatchStore(
-      userDataPath ? join(userDataPath, REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME) : null
-    )
+  if (profilePath !== userDataPath) {
+    profilePath = userDataPath
+    store = undefined
   }
 }
 
 /** Unconfigured processes (tests, tools) keep the latch in memory. */
 export function remoteRuntimeE2EEV2HostLatchStore(): NodeE2EEV2HostLatchStore {
-  configured ??= { userDataPath: null, store: createNodeE2EEV2HostLatchStore(null) }
-  return configured.store
+  return (store ??= createNodeE2EEV2HostLatchStore(
+    profilePath ? join(profilePath, REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME) : null
+  ))
 }
 
 /**
@@ -58,7 +55,12 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     isLatched: (hostPublicKeyB64) => (latched ?? load()).has(hostPublicKeyB64),
     latch: (hostPublicKeyB64) => {
       const current = latched ?? load()
-      if (!hostPublicKeyB64 || current.has(hostPublicKeyB64)) {
+      // Another process saving at the same moment can drop this host from the file, so look there too.
+      if (
+        !hostPublicKeyB64 ||
+        (current.has(hostPublicKeyB64) &&
+          (!filePath || readLatchedHosts(filePath).includes(hostPublicKeyB64)))
+      ) {
         return
       }
       current.add(hostPublicKeyB64)

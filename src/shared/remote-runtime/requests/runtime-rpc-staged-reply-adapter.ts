@@ -1,3 +1,4 @@
+import { captureRpcDispatchScope } from './remote-runtime-dispatch-observation'
 import { throwIfSignalAborted } from '../../concurrency/abort-signal-reason'
 import type { SharedControlRawRequest } from '../control/remote-runtime-shared-control-types'
 import { RemoteRuntimeClientError, stripRequestSentData } from '../remote-runtime-client-error'
@@ -168,6 +169,7 @@ export async function sendSharedControlRequestInParts<TResult>(
       message === `Method '${wrapper}' is not served by this computer, so it is not relayed`)
   if (unsupported) {
     refusal.assertSameSocket = assertSameSocket
+    captureRpcDispatchScope()?.reset()
     throwIfSignalAborted(signal)
     const ms = remainingBudgetMs(deadline)
     return rawRequest<TResult>(method, params, ms, envelope, signal, {

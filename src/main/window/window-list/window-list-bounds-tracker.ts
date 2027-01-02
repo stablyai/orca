@@ -238,17 +238,18 @@ export function createTrackedWindowState(options: {
       if (
         window.isDestroyed() ||
         safeReadWindowFlag(() => window.isMinimized()) ||
-        safeReadWindowFlag(() => window.isFullScreen()) ||
-        safeReadWindowFlag(() => window.isMaximized())
+        safeReadWindowFlag(() => window.isFullScreen())
       ) {
         return
       }
-      const bounds = readValidWindowBounds(window, kind)
-      if (!bounds) {
+      if (safeReadWindowFlag(() => window.isMaximized())) {
+        followMaximizedDisplay()
         return
       }
-      tracked.bounds = bounds
-      tracked.display = displayForBounds(bounds) ?? tracked.display
+      const bounds = readValidWindowBounds(window, kind)
+      if (bounds) {
+        saveNormalPlace(bounds)
+      }
     },
     disposeListeners: () => {
       window.off('ready-to-show', markPainted)
@@ -262,6 +263,13 @@ export function createTrackedWindowState(options: {
     }
   }
 
+  // Kept apart from the saved place, so passing through a smaller display does not shrink the window.
+  let normal = { bounds: initialBounds, display: initialDisplay }
+  const saveNormalPlace = (bounds: WindowRect): void => {
+    normal = { bounds, display: displayForBounds(bounds) ?? tracked.display }
+    Object.assign(tracked, normal)
+  }
+
   const onBoundsChanged = (): void => {
     if (isFrozen()) {
       return
@@ -269,24 +277,37 @@ export function createTrackedWindowState(options: {
     clearBoundsTimer()
     boundsTimer = setTimeout(() => {
       boundsTimer = null
-      if (
-        isFrozen() ||
-        window.isDestroyed() ||
-        safeReadWindowFlag(() => window.isMinimized()) ||
-        safeReadWindowFlag(() => window.isFullScreen()) ||
-        safeReadWindowFlag(() => window.isMaximized())
-      ) {
+      if (isFrozen()) {
         return
       }
-      const bounds = readValidWindowBounds(window, kind)
-      if (!bounds) {
-        return
+      const previous = tracked.bounds
+      tracked.refreshLiveBounds()
+      if (tracked.bounds !== previous) {
+        onChanged()
       }
-      tracked.bounds = bounds
-      tracked.display = displayForBounds(bounds) ?? tracked.display
-      onChanged()
     }, saveDebounceMs)
     boundsTimer.unref?.()
+  }
+
+  const followMaximizedDisplay = (): void => {
+    // A move debounced just before maximizing never lands; macOS getNormalBounds() can be stale here.
+    const display = readDisplayOfWindow(window)
+    if (
+      normal.bounds &&
+      normal.display?.bounds &&
+      display?.bounds &&
+      tracked.bounds &&
+      // By position, so unplugging the saved display does not count as a move.
+      display.id !== displayForBounds(tracked.bounds)?.id
+    ) {
+      tracked.bounds = moveBoundsToDisplay(
+        normal.bounds,
+        normal.display.bounds,
+        display.bounds,
+        kind
+      )
+      tracked.display = display
+    }
   }
 
   const onMaximize = (): void => {
@@ -294,22 +315,7 @@ export function createTrackedWindowState(options: {
       return
     }
     tracked.maximized = true
-    // A move debounced just before maximizing never lands; macOS getNormalBounds() can be stale here.
-    const display = readDisplayOfWindow(window)
-    if (
-      tracked.bounds &&
-      tracked.display?.bounds &&
-      display?.bounds &&
-      display.id !== tracked.display.id
-    ) {
-      tracked.bounds = moveBoundsToDisplay(
-        tracked.bounds,
-        tracked.display.bounds,
-        display.bounds,
-        kind
-      )
-      tracked.display = display
-    }
+    followMaximizedDisplay()
     onChanged()
   }
 
@@ -320,8 +326,7 @@ export function createTrackedWindowState(options: {
     tracked.maximized = false
     const bounds = readValidWindowBounds(window, kind)
     if (bounds) {
-      tracked.bounds = bounds
-      tracked.display = displayForBounds(bounds) ?? tracked.display
+      saveNormalPlace(bounds)
     }
     onChanged()
   }

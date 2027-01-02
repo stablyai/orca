@@ -92,7 +92,8 @@ export function WorktreeVisibilityDialogBody({
     [frozenOrder, hidden, model, query, repo]
   )
   const searching = query.trim().length > 0
-  const noMatches = searching && !items.some((item) => item.kind === 'worktree')
+  const noMatches =
+    listState === 'ready' && searching && !items.some((item) => item.kind === 'worktree')
   const noneFound =
     listState === 'ready' && hidden.length + getVisibleNonOrcaWorktrees(detected).length === 0
 

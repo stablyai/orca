@@ -55,6 +55,14 @@ const collectors = new Map([
   ]
 ])
 
+// Lists that hold allowed exceptions rather than work to do.
+const ALLOWED_BECAUSE = {
+  atomics:
+    '# Each row is a short pause between tries in synchronous start-up, file-write or file-delete code.',
+  compression:
+    '# Each row packs or unpacks one icon, SSH script or message frame in a synchronous function.'
+}
+
 export function countBlockingApis(sources) {
   const counts = new Map(
     ['compression', 'crypto', 'atomics', 'sqlite', 'ipc'].map((name) => [name, new Map()])
@@ -106,7 +114,8 @@ export function checkMainBlockingApi(root, arg, counts) {
         baselinePath: `config/main-blocking-${category}-baseline.txt`,
         header: [
           `# Legacy synchronous ${category} uses per file; counts may only go DOWN.`,
-          '# Worker/utility entries and modules only they import are exempt; anything event-loop code imports stays guarded.'
+          '# Worker/utility entries and modules only they import are exempt; anything event-loop code imports stays guarded.',
+          ...(ALLOWED_BECAUSE[category] ? [ALLOWED_BECAUSE[category]] : [])
         ],
         collect: () => current,
         pruneCommand:

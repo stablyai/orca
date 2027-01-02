@@ -64,7 +64,13 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     prCacheKey,
     prNumber
   } = review
-  const { checksFetchedAt, commentsFetchedAt, prFetchedAt } = eligibility
+  const {
+    checksFetchedAt,
+    commentsFetchedAt,
+    isGitHubPRCacheTarget,
+    isGitHubProviderEligible,
+    prFetchedAt
+  } = eligibility
   const { fetchChecks, fetchGitLabDetails } = polling
   const { fetchComments } = reviewData
   const handleEntryRefresh = useCallback(
@@ -123,7 +129,11 @@ export function useChecksPanelEntryRefreshAndTitleActions({
 
   // Check freshness on tab entry to catch external changes before TTL expiry.
   const entryKey =
-    isPanelVisible && repo && !isFolder && branch
+    isPanelVisible &&
+    repo &&
+    !isFolder &&
+    branch &&
+    (isGitLabReviewContext || isGitHubProviderEligible)
       ? `${activeWorktreeId ?? ''}::${activeGitLabReview ? hostedReviewCacheKey : prCacheKey}`
       : ''
   const lastEntryKeyRef = useRef<string>('')
@@ -150,11 +160,12 @@ export function useChecksPanelEntryRefreshAndTitleActions({
           ? card.fetchedAt
           : undefined
     }
+    const detailNumber = !isGitLabReviewContext && isGitHubPRCacheTarget ? prNumber : null
     const stale = shouldEntryRefresh({
       prFetchedAt: reviewFetchedAt,
       checksFetchedAt,
       commentsFetchedAt,
-      prNumber: isGitLabReviewContext ? null : prNumber,
+      prNumber: detailNumber,
       now,
       graceMs: ENTRY_REFRESH_GRACE_MS
     })
@@ -163,9 +174,9 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     }
     const cutoff = now - ENTRY_REFRESH_GRACE_MS
     const refreshChecks =
-      prNumber !== null && (checksFetchedAt === undefined || checksFetchedAt < cutoff)
+      detailNumber !== null && (checksFetchedAt === undefined || checksFetchedAt < cutoff)
     const refreshComments =
-      prNumber !== null && (commentsFetchedAt === undefined || commentsFetchedAt < cutoff)
+      detailNumber !== null && (commentsFetchedAt === undefined || commentsFetchedAt < cutoff)
 
     // Reset the previous PR's backoff so this forced fetch establishes its own baseline.
     pollIntervalRef.current = 30_000
@@ -175,6 +186,7 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     entryKey,
     activeGitLabReview,
     hostedReviewCacheKey,
+    isGitHubPRCacheTarget,
     isGitLabReviewContext,
     linkedGitLabMR,
     prFetchedAt,
