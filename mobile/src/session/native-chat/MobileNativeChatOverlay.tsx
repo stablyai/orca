@@ -3,6 +3,8 @@ import { MobileNativeChatLaunchedTasksProvider } from './transcript/tool-results
 import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-sign-in'
 import { chatPeopleSeed, slackPeopleOf } from '#shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
+import { nativeChatInvocations } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
+import { MobileNativeChatInvocationsContext } from './transcript/message-content/MobileNativeChatProse'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
@@ -131,6 +133,11 @@ export function MobileNativeChatOverlayContent({
   )
   const seed = useMemo(() => chatPeopleSeed(session.askers), [session.askers])
   const slackPeople = useMemo(() => slackPeopleOf(session.messages, seed), [session.messages, seed])
+  const sessionCommands = controller.nativeChatSessionCommands.commands
+  const invocations = useMemo(
+    () => nativeChatInvocations(controller.nativeChatAgent, sessionCommands),
+    [controller.nativeChatAgent, sessionCommands]
+  )
   const projected = useMobileNativeChatProjection(
     fullContent.messages,
     agent,
@@ -416,11 +423,13 @@ export function MobileNativeChatOverlayContent({
   )
   return (
     <MobileMarkdownSlackPeopleContext.Provider value={slackPeople}>
-      <MobileNativeChatLiveSheetProvider>
-        <MobileNativeChatLaunchedTasksProvider rows={session.messages}>
-          {chat}
-        </MobileNativeChatLaunchedTasksProvider>
-      </MobileNativeChatLiveSheetProvider>
+      <MobileNativeChatInvocationsContext.Provider value={invocations}>
+        <MobileNativeChatLiveSheetProvider>
+          <MobileNativeChatLaunchedTasksProvider rows={session.messages}>
+            {chat}
+          </MobileNativeChatLaunchedTasksProvider>
+        </MobileNativeChatLiveSheetProvider>
+      </MobileNativeChatInvocationsContext.Provider>
       {accounts.sheets}
     </MobileMarkdownSlackPeopleContext.Provider>
   )
