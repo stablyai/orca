@@ -274,8 +274,11 @@ export function sessionSearchStatusInService(): Promise<AiVaultSearchStatus> {
   })
 }
 
-export function reconcileSessionSearchInService(signal?: AbortSignal): Promise<void> {
-  return getSharedClient().request({ type: 'request', operation: 'searchReconcile' }, signal)
+export function reconcileSessionSearchInService(): Promise<void> {
+  return getSharedClient().request({
+    type: 'request',
+    operation: 'searchReconcile'
+  })
 }
 
 export function clearSessionSearchInService(): Promise<void> {

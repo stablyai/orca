@@ -157,21 +157,14 @@ export async function sessionSearchServiceStatus(
 }
 
 async function reconcileWithin(current: SessionSearchService, timeoutMs: number): Promise<boolean> {
-  const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
       Promise.resolve()
-        .then(() => current.reconcile(controller.signal))
-        .then(
-          () => controller.signal.aborted,
-          () => true
-        ),
+        .then(() => current.reconcile())
+        .then(() => false),
       new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => {
-          controller.abort()
-          resolve(true)
-        }, timeoutMs)
+        timer = setTimeout(() => resolve(true), timeoutMs)
       })
     ])
   } finally {

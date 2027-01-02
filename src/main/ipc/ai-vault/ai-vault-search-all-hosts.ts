@@ -141,9 +141,8 @@ async function fetchHostPage(walk: HostWalk, entry: MergedSearchCursorEntry | nu
   let response: AiVaultSearchResponse
   try {
     const { cursor } = walk
-    const { freshness: _freshness, ...pagedRequest } = walk.request
     response = await withLegTimeout(
-      walk.leg.search(cursor === null ? walk.request : { ...pagedRequest, cursor }),
+      walk.leg.search(cursor === null ? walk.request : { ...walk.request, cursor }),
       walk.leg.timeoutMs
     )
   } catch (error) {

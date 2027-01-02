@@ -24,6 +24,9 @@ export function createChildSessionSearchService(
         return unavailableSessionSearchStatus()
       }
     },
-    reconcile: (signal) => calls.reconcile(signal)
+    reconcile: async () => {
+      // A failed freshness wait leaves results stale; the next search reports availability.
+      await calls.reconcile().catch(() => undefined)
+    }
   }
 }

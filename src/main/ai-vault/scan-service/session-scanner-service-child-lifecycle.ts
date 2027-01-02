@@ -253,7 +253,7 @@ export function pumpAiVaultServiceLanes(state: {
   onDeadline: (error: Error) => void
   onStartFailure: (call: AiVaultServicePendingCall, error: Error) => void
 }): void {
-  for (const lane of ['cache', 'interactive', 'reconcile'] as const) {
+  for (const lane of ['cache', 'interactive'] as const) {
     if (state.active.has(lane)) {
       continue
     }

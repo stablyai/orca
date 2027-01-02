@@ -72,23 +72,6 @@ function describeSkippedHosts(
     : null
 }
 
-function showsRetryAction(
-  noAgents: boolean,
-  error: boolean,
-  unavailable: string | null,
-  response: ReturnType<typeof useAiVaultPanelSearch>['response'],
-  freshnessTimedOut: boolean
-): boolean {
-  return (
-    !noAgents &&
-    (error ||
-      unavailable !== null ||
-      freshnessTimedOut ||
-      response?.kind === 'stale-cursor' ||
-      response?.kind === 'malformed-cursor')
-  )
-}
-
 export function AiVaultPanelSearch({
   search,
   hostOptions,
@@ -200,23 +183,18 @@ export function AiVaultPanelSearch({
   } else if (!message && !listed && response?.kind === 'results') {
     message = t('sessionSearch.panel.noMatchesToShow', 'No matching sessions to show.')
   }
-  const freshnessTimedOut = response?.kind === 'results' && response.truncated.freshness
-  const freshnessNotice = freshnessTimedOut
-    ? t('sessionSearch.panel.freshnessTimedOut', 'Recent messages may be missing.')
-    : null
   const skippedHosts =
     response?.kind === 'results' && response.hosts
       ? describeSkippedHosts(response.hosts, hostOptions, t)
       : null
   return (
     <>
-      {(message || freshnessNotice || skippedHosts) && (
+      {(message || skippedHosts) && (
         <div
           className="space-y-2 border-b border-sidebar-border px-3 py-3 text-xs text-muted-foreground"
           role="status"
         >
           {message && <p>{message}</p>}
-          {freshnessNotice && <p>{freshnessNotice}</p>}
           {skippedHosts && <p className="wrap-anywhere">{skippedHosts}</p>}
           {needsLocalConsent ? (
             <>
@@ -229,19 +207,12 @@ export function AiVaultPanelSearch({
                 {t('sessionSearch.panel.enable', 'Enable')}
               </Button>
             </>
-          ) : showsRetryAction(noAgents, error, unavailable, response, freshnessTimedOut) ? (
-            // Why aria-disabled, not disabled: the pressed button keeps focus while retrying.
-            <Button
-              size="xs"
-              variant="outline"
-              aria-disabled={loading || undefined}
-              aria-busy={loading || undefined}
-              onClick={() => {
-                if (!loading) {
-                  onRetry()
-                }
-              }}
-            >
+          ) : !noAgents &&
+            (error ||
+              unavailable ||
+              response?.kind === 'stale-cursor' ||
+              response?.kind === 'malformed-cursor') ? (
+            <Button size="xs" variant="outline" disabled={loading} onClick={onRetry}>
               {t('sessionSearch.panel.retry', 'Try again')}
             </Button>
           ) : null}

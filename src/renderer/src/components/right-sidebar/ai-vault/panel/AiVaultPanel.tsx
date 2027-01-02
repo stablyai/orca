@@ -408,7 +408,7 @@ export default function AiVaultPanel({
         onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
         onSessionLimitChange={setSessionLimit}
         onReset={() => resetViewOptions(allAvailableAgents)}
-        onRefresh={() => (searching ? search.refresh() : void refresh({ force: true }))}
+        onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
       />
 
       {stripProgress ? <AiVaultScanProgressStrip {...stripProgress} /> : null}

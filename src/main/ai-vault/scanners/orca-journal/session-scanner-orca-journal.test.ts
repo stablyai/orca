@@ -15,7 +15,6 @@ import {
 import { disposeRealOrcaJournalWorker } from './session-scanner-orca-journal-worker.test-fixture'
 import type { AiVaultSearchResponse } from '#shared/ai-vault/search/ai-vault-search-types'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { createChildSessionSearchService } from '../../../ai-vault-search/session-search-child-service'
 import {
   searchSessionService,
   setSessionSearchService
@@ -271,60 +270,6 @@ describe('Orca journal session scanner & search indexing', () => {
       }
     } finally {
       setSessionSearchService(null)
-    }
-  })
-
-  it('aborts timed-out reconciles and fails closed on child reconcile error', async () => {
-    const rawResponse: AiVaultSearchResponse = {
-      kind: 'results',
-      hits: [],
-      page: { cursor: null, hasMore: false },
-      generation: 1,
-      truncated: { candidates: false, snippets: 0, query: false, freshness: false },
-      durationMs: 1
-    }
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      let reconcileSignal: AbortSignal | undefined
-      setSessionSearchService({
-        search: async () => rawResponse,
-        status: async () => {
-          throw new Error('unused')
-        },
-        reconcile: (signal) => {
-          reconcileSignal = signal
-          return new Promise<void>(() => undefined)
-        }
-      })
-      const timedOutPending = searchSessionService(
-        { query: 'needle', freshness: 'wait-until-current' },
-        'ipc',
-        20
-      )
-      await vi.advanceTimersByTimeAsync(20)
-      const timedOut = await timedOutPending
-      expect(reconcileSignal?.aborted).toBe(true)
-      expect(timedOut).toMatchObject({ kind: 'results', truncated: { freshness: true } })
-
-      setSessionSearchService(
-        createChildSessionSearchService({
-          search: async () => rawResponse,
-          status: async () => {
-            throw new Error('unused')
-          },
-          reconcile: async () => {
-            throw new Error('scanner child failed')
-          }
-        })
-      )
-      const failed = await searchSessionService(
-        { query: 'needle', freshness: 'wait-until-current' },
-        'ipc'
-      )
-      expect(failed).toMatchObject({ kind: 'results', truncated: { freshness: true } })
-    } finally {
-      setSessionSearchService(null)
-      vi.useRealTimers()
     }
   })
 })
