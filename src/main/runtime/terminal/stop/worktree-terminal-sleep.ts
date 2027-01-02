@@ -7,7 +7,10 @@ import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-c
 import type { WorktreeTerminalInventory } from './worktree-terminal-inventory'
 import type { TerminalIntentionalStops } from './terminal-intentional-stops'
 import type { WorktreeTerminalLeases } from './worktree-terminal-leases'
-import type { WorktreeSleepResumeRecorder } from './worktree-sleep-resume-records'
+import type {
+  WorktreeSleepResumeCapture,
+  WorktreeSleepResumeRecorder
+} from './worktree-sleep-resume-records'
 import { commitSleptPtys, type SleptPtyCommitHost } from './slept-pty-commit'
 import {
   type ResolvedWorktree,
@@ -155,6 +158,16 @@ export class WorktreeTerminalSleep {
       if (workerRelease && livePtyIds.size > 0) {
         throw new Error('terminal_worktree_sleep_terminal_opened')
       }
+      // Why before any state or event: a refused sole sleep retries every sweep and must stay silent.
+      // Why before the stop: a PTY's exit clears its hook rows, and with them the session ids.
+      let resumeCapture: WorktreeSleepResumeCapture | undefined
+      if (soleLivePtyId && livePtyIds.has(soleLivePtyId)) {
+        resumeCapture = await this.sleepResumeRecords.capture(listWorkspaceId, livePtyIds)
+        // Stopping a live agent no record can resume loses its conversation (as in agent-terminal-sleep).
+        if (resumeCapture.get(soleLivePtyId)?.liveUnresumable) {
+          return sleptNothing(livePtyIds)
+        }
+      }
       generation = ++this.generation
       for (const ptyId of livePtyIds) {
         pendingPtyIds.add(ptyId)
@@ -188,8 +201,7 @@ export class WorktreeTerminalSleep {
         fullyCommitted = true
         return sleptNothing()
       }
-      // Why before the stop: a PTY's exit clears its hook rows, and with them the session ids.
-      const resumeCapture = await this.sleepResumeRecords.capture(listWorkspaceId, livePtyIds)
+      resumeCapture ??= await this.sleepResumeRecords.capture(listWorkspaceId, livePtyIds)
       const ptyController = this.host.getPtyController()
       if (!ptyController?.stopAndWait) {
         throw new Error('terminal_worktree_sleep_unavailable')

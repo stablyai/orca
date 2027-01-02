@@ -30,6 +30,8 @@ export type WorktreeSleepResumeCapture = Map<
     records: SleepingAgentSessionRecord[]
     /** Main can't tell this PTY's launch, so a record keeps an earlier capture's same-session note. */
     launchUnknown?: boolean
+    /** A pane still holds an agent that no record can resume; stopping it would lose the conversation. */
+    liveUnresumable?: boolean
   }
 >
 
@@ -83,6 +85,7 @@ export async function captureWorktreeSleepResumeRecords(args: {
     const retiredPaneKeys: string[] = []
     const launch = args.launchByPtyId.get(ptyId)
     let launchUnknown = false
+    let liveUnresumable = false
     for (const { paneKey, tabId } of panes) {
       const savedBeforeProbe = await args.readSavedRecord?.(paneKey)
       const presence = await args
@@ -104,6 +107,7 @@ export async function captureWorktreeSleepResumeRecords(args: {
         if (identity || exited) {
           retiredPaneKeys.push(paneKey)
         }
+        liveUnresumable ||= Boolean(identity && !identity.ended && !exited)
         continue
       }
       const { row, agent, providerSession } = target
@@ -139,7 +143,8 @@ export async function captureWorktreeSleepResumeRecords(args: {
     capture.set(ptyId, {
       retiredPaneKeys,
       records,
-      ...(launchUnknown ? { launchUnknown } : {})
+      ...(launchUnknown ? { launchUnknown } : {}),
+      ...(liveUnresumable ? { liveUnresumable } : {})
     })
   }
   return capture
