@@ -38354,6 +38354,8 @@
     "couldNotLoadChanges": "无法加载已更改的文件",
     "couldNotLoadChecks": "无法加载检查",
     "couldNotLoadDescription": "无法加载描述",
+    "couldNotLoadLabels": "无法加载标签",
+    "couldNotUpdateLabels": "无法更新标签",
     "hiddenLines_other": "已隐藏 {{lines}} 行",
     "loadingChangedFiles": "正在加载已更改的文件",
     "loadingChecks": "正在加载检查",
@@ -38385,7 +38387,8 @@
     "linkCopied": "链接已复制",
     "notLinked": "此 {{review}} 未关联到此工作区",
     "openedAt": "创建于 {{date}}",
-    "refreshing": "正在刷新…"
+    "refreshing": "正在刷新…",
+    "searchLabels": "搜索标签"
   },
   "announcements": {
     "dismiss": "关闭",
