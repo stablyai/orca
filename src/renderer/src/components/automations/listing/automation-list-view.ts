@@ -190,11 +190,55 @@ function externalEntryHostStableKey(entry: ExternalAutomationListEntry): string 
   })
 }
 
-/** Waits run once and are listed in their bot's sidebar, never with automations; they stay selectable. */
+/** Waits run once and are listed in their bot's sidebar, never with automations — unless their
+ *  delivery failed (or a manual rerun is in progress), in which case they stay listed with their
+ *  run history so they can be inspected and rerun. */
 export function listedAutomationRows(
   rows: readonly AutomationListRow[]
 ): readonly AutomationListRow[] {
-  return rows.some((row) => row.automation.once) ? rows.filter((row) => !row.automation.once) : rows
+  return rows.some((row) => row.automation.once)
+    ? rows.filter((row) => !row.automation.once || row.usageSummary?.onceRetained === true)
+    : rows
+}
+
+/** Keep non-wait automations plus retained one-time waits (`onceRetained === true`) so refresh and
+ *  pending deep-link lookups find failed or rerunning waits while hiding healthy waits. */
+export function listedAutomationsFromResult(result: {
+  automations: readonly Automation[]
+  items?: readonly {
+    automationId: string
+    usageSummary?: { onceRetained?: boolean } | null
+  }[]
+}): Automation[] {
+  const retainedOnceIds = new Set(
+    (result.items ?? [])
+      .filter((item) => item.usageSummary?.onceRetained === true)
+      .map((item) => item.automationId)
+  )
+  return result.automations.filter(
+    (automation) => !automation.once || retainedOnceIds.has(automation.id)
+  )
+}
+
+/** Resolve a pending automation link against the refreshed list or a matching visible catalog row,
+ *  allowing retained one-time waits while keeping healthy waits out of the Automations page. */
+export function findPendingNavigationAutomation(
+  automationId: string,
+  automations: readonly Automation[],
+  pendingRow: Pick<AutomationListRow, 'automation' | 'usageSummary'> | undefined
+): Automation | undefined {
+  const fromList = automations.find((automation) => automation.id === automationId)
+  if (fromList) {
+    return fromList
+  }
+  if (
+    pendingRow &&
+    pendingRow.automation.id === automationId &&
+    (!pendingRow.automation.once || pendingRow.usageSummary?.onceRetained === true)
+  ) {
+    return pendingRow.automation
+  }
+  return undefined
 }
 
 /** The attribute filter over catalog rows; identity-stable when the filter is inactive. A bot filter

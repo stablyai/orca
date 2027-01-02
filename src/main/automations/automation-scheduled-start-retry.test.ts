@@ -494,5 +494,143 @@ describe('a recurring run whose agent fails to start', () => {
       restarted.stop()
       expect(reopened.listAutomations()).toEqual([])
     })
+
+    it('keeps a failed one-time automation and its history when start retries exhaust, notifies the owner, and removes it once a manual run succeeds', async () => {
+      let shouldFail = true
+      const { store, automation } = await storeWith({
+        ...EVENT_ONLY_SCHEDULE,
+        once: { by: Date.now() + 2 * MINUTE },
+        bot: { botId: bot.id, runsIn: 'chat', chat: { sessionId: 'home-chat' }, resultsTo: 'chat' }
+      })
+      const onRunNotLaunched = vi.fn()
+      const launches: { trigger: string; scheduledFor: number }[] = []
+      const service = new AutomationService(store, {
+        onRunNotLaunched,
+        botDispatcher: async ({ run }) => {
+          launches.push({ trigger: run.trigger, scheduledFor: run.scheduledFor })
+          return {
+            sessionKind: 'chat',
+            chatSessionId: 'home-chat',
+            workspaceId: 'f1',
+            terminalSessionId: null,
+            completion: Promise.resolve(
+              shouldFail
+                ? {
+                    status: 'dispatch_failed' as const,
+                    error: "Claude couldn't start.",
+                    notStarted: true as const,
+                    retryableStartFailure: true as const
+                  }
+                : { status: 'completed' as const }
+            )
+          }
+        }
+      })
+      const remove = vi.fn(async (id: string) => store.deleteAutomation(id))
+      service.once = { expire: async ({ id }) => await remove(id), remove }
+
+      service.start()
+      for (let elapsed = 0; elapsed < 90; elapsed += 1) {
+        await vi.advanceTimersByTimeAsync(MINUTE)
+        await vi.waitFor(() =>
+          expect(
+            store
+              .listAutomationRuns(automation.id)
+              .every((run) => isFinalAutomationRunStatus(run.status))
+          ).toBe(true)
+        )
+      }
+
+      // Five bounded attempts failed before delivery: definition and history stay, owner is notified once.
+      expect(launches).toHaveLength(5)
+      expect(remove).not.toHaveBeenCalled()
+      expect(store.listAutomations().find((entry) => entry.id === automation.id)).toBeDefined()
+      expect(store.listAutomationRuns(automation.id)).toHaveLength(5)
+      expect(onRunNotLaunched).toHaveBeenCalledTimes(1)
+
+      // No further automatic retries or removal on later ticks.
+      await vi.advanceTimersByTimeAsync(60 * MINUTE)
+      expect(launches).toHaveLength(5)
+      expect(remove).not.toHaveBeenCalled()
+      expect(onRunNotLaunched).toHaveBeenCalledTimes(1)
+
+      // Owner runs it manually once the chat recovers; after it completes, the wait is removed.
+      shouldFail = false
+      await service.runNow(automation.id)
+      await vi.waitFor(() =>
+        expect(
+          store.listAutomationRuns(automation.id).some((run) => run.status === 'completed')
+        ).toBe(true)
+      )
+      await vi.advanceTimersByTimeAsync(2 * MINUTE)
+      service.stop()
+
+      expect(remove).toHaveBeenCalledWith(automation.id)
+      expect(store.listAutomations()).toEqual([])
+    })
+
+    it('keeps a one-time automation when delivery fails non-retryably before starting', async () => {
+      const { store, automation } = await storeWith({
+        ...EVENT_ONLY_SCHEDULE,
+        once: { by: Date.now() + 2 * MINUTE },
+        bot: { botId: bot.id, runsIn: 'chat', chat: { sessionId: 'home-chat' }, resultsTo: 'chat' }
+      })
+      const onRunNotLaunched = vi.fn()
+      const service = new AutomationService(store, {
+        onRunNotLaunched,
+        botDispatcher: async () => ({
+          sessionKind: 'chat',
+          chatSessionId: 'home-chat',
+          workspaceId: 'f1',
+          terminalSessionId: null,
+          completion: Promise.resolve({
+            status: 'dispatch_failed' as const,
+            error: 'Provider rejected the prompt.',
+            notStarted: true as const
+          })
+        })
+      })
+      const remove = vi.fn(async (id: string) => store.deleteAutomation(id))
+      service.once = { expire: async ({ id }) => await remove(id), remove }
+
+      service.start()
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+      await vi.waitFor(() => expect(store.listAutomationRuns(automation.id)).toHaveLength(1))
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+      service.stop()
+
+      expect(remove).not.toHaveBeenCalled()
+      expect(store.listAutomations().find((entry) => entry.id === automation.id)).toBeDefined()
+      expect(onRunNotLaunched).toHaveBeenCalledTimes(1)
+    })
+
+    it('still notifies the owner when an earlier commitRun flush rejects and a retry commits it', async () => {
+      const { store, automation } = await storeWith({
+        ...EVENT_ONLY_SCHEDULE,
+        once: { by: Date.now() + 2 * MINUTE },
+        bot: { botId: bot.id, runsIn: 'chat', chat: { sessionId: 'home-chat' }, resultsTo: 'chat' }
+      })
+      const onRunNotLaunched = vi.fn()
+      const service = new AutomationService(store, { onRunNotLaunched })
+      const run = store.parts.automations.createAutomationRun(automation, automation.once!.by!)
+      store.parts.automations.updateAutomationRun({ runId: run.id, status: 'dispatched' })
+
+      const flushSpy = vi
+        .spyOn(store, 'flushPendingOrThrowAsync')
+        .mockRejectedValueOnce(new Error('disk busy'))
+
+      const result = {
+        runId: run.id,
+        status: 'dispatch_failed' as const,
+        error: 'Provider rejected the prompt.',
+        notStarted: true as const
+      }
+      await expect(service.markDispatchResult(result)).rejects.toThrow('disk busy')
+      expect(onRunNotLaunched).not.toHaveBeenCalled()
+
+      flushSpy.mockRestore()
+      await service.markDispatchResult(result)
+      expect(onRunNotLaunched).toHaveBeenCalledTimes(1)
+    })
   })
 })

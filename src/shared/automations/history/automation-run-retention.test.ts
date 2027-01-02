@@ -51,4 +51,87 @@ describe('pruneAutomationRuns', () => {
       ...newerReal
     ])
   })
+
+  it('protects unrecovered pre-start failures from being evicted by manual refusals', () => {
+    const failedStarts = makeRuns('dispatch_failed', 5, 100).map((run) => ({
+      ...run,
+      notStarted: true as const,
+      retryableStartFailure: true as const
+    }))
+    const manualRefusals = makeRuns('skipped_unavailable', 96, 1000).map((run) => ({
+      ...run,
+      trigger: 'manual' as const
+    }))
+
+    const pruned = pruneAutomationRuns([...failedStarts, ...manualRefusals])
+    expect(pruned).toHaveLength(100)
+    expect(pruned.slice(0, 5)).toEqual(failedStarts)
+  })
+
+  it('protects flagless undelivered dispatch_failed runs from being evicted by manual refusals', () => {
+    const [flaglessFailure] = makeRuns('dispatch_failed', 1, 100)
+    const manualRefusals = makeRuns('skipped_unavailable', 100, 1000).map((run) => ({
+      ...run,
+      trigger: 'manual' as const
+    }))
+
+    const pruned = pruneAutomationRuns([flaglessFailure!, ...manualRefusals])
+    expect(pruned).toHaveLength(100)
+    expect(pruned[0]).toEqual(flaglessFailure)
+  })
+
+  it('keeps exhausted non-manual start failures protected after a delivered manual recovery run', () => {
+    const failedStarts = makeRuns('dispatch_failed', 5, 100).map((run) => ({
+      ...run,
+      notStarted: true as const,
+      retryableStartFailure: true as const
+    }))
+    const manualRefusals = makeRuns('skipped_unavailable', 95, 1000).map((run) => ({
+      ...run,
+      trigger: 'manual' as const
+    }))
+    const [manualDelivered] = makeRuns('dispatch_failed', 1, 2000).map((run) => ({
+      ...run,
+      id: 'manual-delivered',
+      trigger: 'manual' as const,
+      launchedAt: 2001,
+      chatSessionId: 'chat-recovery'
+    }))
+    const [extraManualRefusal] = makeRuns('skipped_unavailable', 1, 3000).map((run) => ({
+      ...run,
+      id: 'extra-manual-refusal',
+      trigger: 'manual' as const
+    }))
+
+    const pruned = pruneAutomationRuns([
+      ...failedStarts,
+      ...manualRefusals,
+      manualDelivered!,
+      extraManualRefusal!
+    ])
+    expect(pruned).toHaveLength(100)
+    expect(pruned.slice(0, 5)).toEqual(failedStarts)
+  })
+
+  it('protects the newest delivered manual recovery run from eviction by later manual refusals', () => {
+    const failedStarts = makeRuns('dispatch_failed', 5, 100).map((run) => ({
+      ...run,
+      notStarted: true as const,
+      retryableStartFailure: true as const
+    }))
+    const [manualDelivered] = makeRuns('completed', 1, 200).map((run) => ({
+      ...run,
+      id: 'manual-delivered',
+      trigger: 'manual' as const,
+      chatSessionId: 'chat-recovery'
+    }))
+    const manualRefusals = makeRuns('skipped_unavailable', 95, 1000).map((run) => ({
+      ...run,
+      trigger: 'manual' as const
+    }))
+
+    const pruned = pruneAutomationRuns([...failedStarts, manualDelivered!, ...manualRefusals])
+    expect(pruned).toHaveLength(100)
+    expect(pruned.slice(0, 6)).toEqual([...failedStarts, manualDelivered])
+  })
 })

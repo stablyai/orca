@@ -272,6 +272,30 @@ export type AutomationDispatchResult = Pick<
   setupSkippedContent?: SetupTrustMismatch
 }
 
+/** Whether a finalized run failed before its prompt was ever delivered to an agent or chat. */
+export function runFailedBeforeDelivery(
+  run: Pick<AutomationRun, 'status' | 'retryableStartFailure'> &
+    Partial<
+      Pick<
+        AutomationRun,
+        'notStarted' | 'launchedAt' | 'chatSessionId' | 'terminalSessionId' | 'terminalPaneKey'
+      >
+    >
+): boolean {
+  if (run.status !== 'dispatch_failed') {
+    return false
+  }
+  if (run.notStarted === true || run.retryableStartFailure === true) {
+    return true
+  }
+  return (
+    run.launchedAt === undefined &&
+    !run.chatSessionId &&
+    !run.terminalSessionId &&
+    !run.terminalPaneKey
+  )
+}
+
 /** Merge durable pre-start failure flags onto a run update; late results never flip a cancelled run to retryable. */
 export function runStartFailureFlags(
   result: Pick<AutomationDispatchResult, 'notStarted' | 'retryableStartFailure'>,

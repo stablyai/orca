@@ -157,6 +157,23 @@ describe('AutomationRunCompletionWatcher across an Orca quit', () => {
     orca.cancelQuit()
     await settle()
     expect(history.run.status).toBe('dispatch_failed')
+    expect(history.results.at(-1)?.notStarted).toBeUndefined()
+    orca.watcher.dispose()
+  })
+
+  it('marks a stranded dispatching terminal run with notStarted so unconfirmed prompt delivery is preserved', async () => {
+    const history = freshHistory()
+    history.run = { ...history.run, status: 'dispatching', launchedAt: DISPATCHED_AT }
+    const orca = startOrca(history)
+    await orca.closeWindow()
+    orca.watcher.reconcileRetainedRuns([history.run])
+    orca.watcher.markTerminalSurfaceReady()
+    await settle()
+
+    expect(history.results.at(-1)).toMatchObject({
+      status: 'dispatch_failed',
+      notStarted: true
+    })
     orca.watcher.dispose()
   })
 })

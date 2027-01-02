@@ -1,6 +1,7 @@
 // A wait: an automation that runs at most once, on its first event or at its deadline, then is deleted.
 import {
   isFinalAutomationRunStatus,
+  runFailedBeforeDelivery,
   type AutomationRun
 } from './automations/history/automation-run'
 import type { Automation } from './automations/automation-definition'
@@ -74,7 +75,14 @@ export function waitRunsAt(
     : once?.by
 }
 
-type WaitRun = RunTimes & Pick<AutomationRun, 'status' | 'retryableStartFailure'>
+type WaitRun = RunTimes &
+  Pick<AutomationRun, 'status' | 'retryableStartFailure'> &
+  Partial<
+    Pick<
+      AutomationRun,
+      'notStarted' | 'launchedAt' | 'chatSessionId' | 'terminalSessionId' | 'terminalPaneKey'
+    >
+  >
 
 /** Whether an existing run on a run-once wait never claimed its run and must not dedupe a retry. */
 export function onceRunAllowsRetryRow(
@@ -161,24 +169,103 @@ export function onceStartRetryState(
   }
 }
 
-/** Its one run started and has since finished, or exhausted all bounded start retries. */
-export function onceRunFinished(wait: Wait, runs: readonly WaitRun[]): boolean {
+type OnceDeliverySummary = {
+  deliveredNonManual: Pick<AutomationRun, 'status'>[]
+  retryableFailures: number
+  nonRetryableUndelivered: boolean
+  latestUndeliveredAt: number
+}
+
+function summarizeOnceDelivery(scoped: readonly WaitRun[]): OnceDeliverySummary {
+  const deliveredNonManual: Pick<AutomationRun, 'status'>[] = []
   let retryableFailures = 0
-  const claimed: Pick<AutomationRun, 'status'>[] = []
-  for (const run of waitRuns(wait, runs)) {
+  let nonRetryableUndelivered = false
+  let latestUndeliveredAt = -Infinity
+  for (const run of scoped) {
     if (run.trigger === 'manual') {
       continue
     }
     if (claimsTheRun(run)) {
-      claimed.push(run)
+      if (runFailedBeforeDelivery(run)) {
+        nonRetryableUndelivered = true
+        latestUndeliveredAt = Math.max(latestUndeliveredAt, run.createdAt)
+      } else {
+        deliveredNonManual.push(run)
+      }
     } else if (isRetryableStartFailure(run)) {
       retryableFailures += 1
+      latestUndeliveredAt = Math.max(latestUndeliveredAt, run.createdAt)
     }
   }
-  if (claimed.length > 0) {
-    return claimed.every((run) => isFinalAutomationRunStatus(run.status))
+  return { deliveredNonManual, retryableFailures, nonRetryableUndelivered, latestUndeliveredAt }
+}
+
+function manualDeliveredAfterFailure(
+  scoped: readonly WaitRun[],
+  latestUndeliveredAt: number
+): WaitRun[] {
+  return scoped.filter(
+    (run) =>
+      run.trigger === 'manual' &&
+      run.createdAt >= latestUndeliveredAt &&
+      claimsTheRun(run) &&
+      !runFailedBeforeDelivery(run)
+  )
+}
+
+/**
+ * Its one run exhausted all bounded start retries or failed before delivery, and no later manual
+ * run has delivered it: keep it in the list as failed with its history so the owner can run it again.
+ */
+export function onceDeliveryFailed(wait: Wait, runs: readonly WaitRun[]): boolean {
+  const scoped = waitRuns(wait, runs)
+  const { deliveredNonManual, retryableFailures, nonRetryableUndelivered, latestUndeliveredAt } =
+    summarizeOnceDelivery(scoped)
+  if (deliveredNonManual.length > 0) {
+    return false
   }
-  return retryableFailures >= MAX_START_ATTEMPTS
+  if (!nonRetryableUndelivered && retryableFailures < MAX_START_ATTEMPTS) {
+    return false
+  }
+  return manualDeliveredAfterFailure(scoped, latestUndeliveredAt).length === 0
+}
+
+/** A previously delivery-failed wait currently has a manual rerun in progress. */
+export function onceHasActiveManualRerun(wait: Wait, runs: readonly WaitRun[]): boolean {
+  const scoped = waitRuns(wait, runs)
+  const { deliveredNonManual, retryableFailures, nonRetryableUndelivered, latestUndeliveredAt } =
+    summarizeOnceDelivery(scoped)
+  if (
+    deliveredNonManual.length > 0 ||
+    (!nonRetryableUndelivered && retryableFailures < MAX_START_ATTEMPTS)
+  ) {
+    return false
+  }
+  return manualDeliveredAfterFailure(scoped, latestUndeliveredAt).some(
+    (run) => !isFinalAutomationRunStatus(run.status)
+  )
+}
+
+/**
+ * Its one run was delivered (automatically, or by a manual rerun after a failed delivery) and has
+ * since finished: safe to remove. Delivery failures with no succeeding rerun stay so the owner can
+ * inspect history and run it again.
+ */
+export function onceRunFinished(wait: Wait, runs: readonly WaitRun[]): boolean {
+  const scoped = waitRuns(wait, runs)
+  const { deliveredNonManual, retryableFailures, nonRetryableUndelivered, latestUndeliveredAt } =
+    summarizeOnceDelivery(scoped)
+  if (deliveredNonManual.length > 0) {
+    return deliveredNonManual.every((run) => isFinalAutomationRunStatus(run.status))
+  }
+  if (nonRetryableUndelivered || retryableFailures >= MAX_START_ATTEMPTS) {
+    const manualDelivered = manualDeliveredAfterFailure(scoped, latestUndeliveredAt)
+    return (
+      manualDelivered.length > 0 &&
+      manualDelivered.every((run) => isFinalAutomationRunStatus(run.status))
+    )
+  }
+  return false
 }
 
 /** How a wait's run ends it: on its event, or at its deadline. Run now ends nothing. Its Wait over

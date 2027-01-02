@@ -125,16 +125,20 @@ export function botAutomationCardRows(
           ...row,
           ...automationFacts(row.row, runningIds.has(row.row.automation.id), now)
         }
-      case 'wait':
+      case 'wait': {
+        const failed = row.row.failing
+        const tone = row.row.lastRun ? getToneForAutomationRunStatus(row.row.lastRun.status) : null
+        const running = !failed && (runningIds.has(row.row.automation.id) || tone === 'running')
         return {
           ...row,
-          failed: false,
-          running: false,
-          nextAt: ahead(row.row.automation.once?.by, now),
+          failed,
+          running,
+          nextAt: failed || running ? null : ahead(row.row.automation.once?.by, now),
           exactNext: true,
-          mark: null,
-          runFacts: ''
+          mark: failed ? { kind: 'failed' } : running ? { kind: 'running' } : null,
+          runFacts: row.row.lastRun ? `${row.row.lastRun.status}@${row.row.lastRun.at}` : ''
         }
+      }
     }
   })
 }

@@ -21,7 +21,6 @@ import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import { automationPausedBot } from '#shared/automations/automation-paused-bot'
 import { stripLeadingWaitPrefix } from '#shared/automations/automation-wait-label'
 import type { Bot } from '#shared/bot-types'
-import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
 import type { UpNextState } from '#shared/bots/look-around/bot-look-around'
 import { botTidyUp, formatTidyUpTime } from '#shared/bots/soul-memory/bot-tidy-up'
 import {
@@ -272,55 +271,96 @@ function AutomationRow({
   )
 }
 
-/** A wait still waiting; Cancel deletes it without running it. */
+/** A wait still waiting, or one whose delivery failed and stayed so the owner can run it again. */
 function WaitRow({
   bot,
-  row,
+  card,
   folded
 }: {
   bot: Bot
-  row: BotAutomationRow
+  card: Extract<BotAutomationCardRow, { kind: 'wait' }>
   folded: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { row } = card
   const { automation } = row
   const [cancelling, setCancelling] = useState(false)
-  if (folded) {
+  const [starting, setStarting] = useState(false)
+  const paused = pausedState(t, automation.enabled, automationPausedBot(automation, [bot]))
+  const rowState: BotRowState | null =
+    paused && !card.running
+      ? paused
+      : card.failed
+        ? { kind: 'failed', label: t('bots.automations.failed', 'Failed') }
+        : card.running
+          ? { kind: 'running', label: t('bots.automations.running', 'Running') }
+          : null
+  const trouble = isBotRowTrouble(rowState)
+  if (folded && !trouble) {
     return null
   }
-  const rowState = pausedState(t, true, automationPausedBot(automation, [bot]))
   const cancel = (): void => {
     setCancelling(true)
     void deleteAutomationForTarget(automation, botTarget(bot))
       .catch((error: unknown) => toast.error(botErrorMessage(error)))
       .finally(() => setCancelling(false))
   }
+  const runNow = (): void => {
+    setStarting(true)
+    void runAutomationNowForTarget(automation, botTarget(bot))
+      .then(() =>
+        toast.message(
+          t('auto.components.automations.AutomationsPage.a1bdb57008', 'Automation run queued.')
+        )
+      )
+      .catch((error: unknown) => toast.error(botErrorMessage(error)))
+      .finally(() => setStarting(false))
+  }
+  const canInspectOrRerun = card.failed || card.running
+  const open = canInspectOrRerun
+    ? () =>
+        openBotAutomation(bot.hostId, automation.id, card.failed ? (row.latestRunId ?? null) : null)
+    : undefined
   return (
     <BotPanelRow
       rowKey={`wait:${row.key}`}
       icon={<BotRowStateIcon state={rowState} kind={<Hourglass className={ICON} />} />}
       title={automation.name}
       state={rowState?.label}
-      dimmed={rowState !== null}
+      dimmed={rowState?.kind === 'paused'}
       card={
         automation.once
           ? { state: rowState, facts: [{ text: waitRowDetail(automation.once) }] }
           : null
       }
-      actionsShown={cancelling}
+      onOpen={open}
+      actionsShown={cancelling || starting}
       actions={
-        <Button
-          variant="ghost"
-          size="xs"
-          className="h-6"
-          disabled={cancelling}
-          onClick={cancel}
-          aria-label={t('bots.waits.cancelNamed', 'Cancel waiting for {{name}}', {
-            name: stripLeadingWaitPrefix(automation.name)
-          })}
-        >
-          {t('bots.waits.cancel', 'Cancel')}
-        </Button>
+        <>
+          {card.failed && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="h-6"
+              disabled={starting || cancelling}
+              onClick={runNow}
+            >
+              {t('bots.automations.runNow', 'Run now')}
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="xs"
+            className="h-6"
+            disabled={cancelling || starting}
+            onClick={cancel}
+            aria-label={t('bots.waits.cancelNamed', 'Cancel waiting for {{name}}', {
+              name: stripLeadingWaitPrefix(automation.name)
+            })}
+          >
+            {t('bots.waits.cancel', 'Cancel')}
+          </Button>
+        </>
       }
     />
   )
@@ -361,6 +401,6 @@ export function UpcomingItem({
         />
       )
     case 'wait':
-      return <WaitRow bot={bot} row={row.row} folded={folded} />
+      return <WaitRow bot={bot} card={row} folded={folded} />
   }
 }

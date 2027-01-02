@@ -129,11 +129,16 @@ export function toRuntimeAutomationUpdateInput(
   }
 }
 
+export async function listAutomationListForTarget(
+  target: AutomationHostTarget
+): Promise<Extract<RpcResultByMethod['automation.list'], { automations: Automation[] }>> {
+  return callRuntimeRpc(target, 'automation.list', undefined, { timeoutMs: 15_000 })
+}
+
 export async function listAutomationsForTarget(
   target: AutomationHostTarget
 ): Promise<Automation[]> {
-  const result = await callRuntimeRpc(target, 'automation.list', undefined, { timeoutMs: 15_000 })
-  return result.automations
+  return (await listAutomationListForTarget(target)).automations
 }
 
 /** Fetch one automation’s history; list usage comes from authority projections so page cost cannot scale with all retained runs. */

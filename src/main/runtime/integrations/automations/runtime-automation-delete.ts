@@ -92,7 +92,10 @@ export async function deleteWithdrawsRunPrompt(
  *  Copies in that chat go while the retry's send still holds its lane (`journal`), so its queue can't
  *  send one first; other chats are not waited for, since their lanes can be busy. */
 export async function withdrawFailedStartPrompts(
-  retry: Pick<ReadonlyAutomationRun, 'automationId' | 'trigger' | 'scheduledFor' | 'event'>,
+  retry: Pick<
+    ReadonlyAutomationRun,
+    'automationId' | 'trigger' | 'scheduledFor' | 'event' | 'rerun'
+  >,
   runs: readonly ReadonlyAutomationRun[],
   withdrawn: PromptsWithdrawn,
   sessionId: string,
@@ -102,11 +105,14 @@ export async function withdrawFailedStartPrompts(
     runs
       .filter(
         (run) =>
-          run.trigger === retry.trigger &&
-          run.scheduledFor === retry.scheduledFor &&
-          // Two events can share a time; a retry passes on its own event.
-          run.event?.key === retry.event?.key &&
-          isRetryableStartFailure(run)
+          isRetryableStartFailure(run) &&
+          (retry.trigger === 'manual'
+            ? !retry.rerun ||
+              (run.scheduledFor === retry.scheduledFor && run.event?.key === retry.event?.key)
+            : run.trigger === retry.trigger &&
+              run.scheduledFor === retry.scheduledFor &&
+              // Two events can share a time; a retry passes on its own event.
+              run.event?.key === retry.event?.key)
       )
       .map((run) => run.id)
   )

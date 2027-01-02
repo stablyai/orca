@@ -10,8 +10,9 @@ import { AUTOMATIONS_CHANGED_EVENT } from '@/components/automations/events/autom
 import {
   getAutomationHostTargetKey,
   getAutomationListedTargetFromHostId,
-  listAutomationsForTarget
+  listAutomationListForTarget
 } from './hosts/automation-host-client'
+import { listedAutomationsFromResult } from './listing/automation-list-view'
 import { automationAuthorityCatalogKey } from './hosts/automation-host-catalog-types'
 import { useSelectedAutomationRunHistory } from './runs/use-selected-automation-run-history'
 import type { AutomationsPageDestinationState } from './authoring/use-automations-page-destination-state'
@@ -105,14 +106,14 @@ export function useAutomationsPageRefresh({
         }).catch(() => undefined)
       }
       try {
-        const nextAutomations = await listAutomationsForTarget(target)
+        const nextList = await listAutomationListForTarget(target)
         // Compared with the newest answer, not the newest request, which may still fail.
         if (refreshGeneration < listedGenerationRef.current) {
           return
         }
         listedGenerationRef.current = refreshGeneration
-        // A bot's waits are listed in its sidebar, never with automations.
-        setAutomations(nextAutomations.filter((automation) => !automation.once))
+        // A bot's healthy waits live in its sidebar; keep failed/rerunning retained waits navigable.
+        setAutomations(listedAutomationsFromResult(nextList))
         setAutomationHostTargetKey(getAutomationHostTargetKey(target))
         setFailedAuthorityKeys((current) => {
           if (!current.has(authorityKey)) {

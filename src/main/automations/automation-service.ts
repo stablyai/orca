@@ -39,6 +39,7 @@ import { AutomationWakeGate } from './dispatch/automation-wake-settle'
 import type { AutomationsChangedPayload } from '../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import { errorMessage } from '../../shared/errors/error-message'
+import { onceDeliveryFailed } from '#shared/automation-once'
 import {
   runForEvent,
   type AutomationOnceEffects,
@@ -65,6 +66,7 @@ export class AutomationService {
   private readonly automationLanes = new Map<string, Promise<void>>()
   private readonly precheckingRuns = new Map<string, { runId: string; abort: AbortController }>()
   private readonly precheckRemovals = new Map<string, Promise<void>>()
+  private readonly notifiedOnceFailures = new Set<string>()
   /** Shares this service's lanes and tick; `drain` closes unused completed run terminals. */
   readonly runTerminalRetention: RunTerminalRetention | null
   /** A bot's waits: their cards in its Chat, their expiry and removal. */
@@ -262,6 +264,7 @@ export class AutomationService {
       }
       return run
     }
+    this.syncOnceDeliveryFailureNotice(run.automationId)
     this.completionWatcher?.forget(run.id)
     // Duplicate completion effects must not recalculate usage with a later attribution window.
     if (run.usage) {
@@ -365,6 +368,24 @@ export class AutomationService {
     })
   }
 
+  private syncOnceDeliveryFailureNotice(automationId: string, alreadyNotified = false): void {
+    const automation = this.store.listAutomations().find((entry) => entry.id === automationId)
+    if (
+      automation?.once &&
+      onceDeliveryFailed(automation, this.store.listAutomationRuns(automation.id))
+    ) {
+      if (this.notifiedOnceFailures.has(automation.id)) {
+        return
+      }
+      this.notifiedOnceFailures.add(automation.id)
+      if (!alreadyNotified) {
+        this.opts.onRunNotLaunched?.(automation)
+      }
+      return
+    }
+    this.notifiedOnceFailures.delete(automationId)
+  }
+
   private requestDispatch(
     automation: Automation,
     run: AutomationRun,
@@ -374,7 +395,8 @@ export class AutomationService {
     return this.runInAutomationLane(automation.id, async () => {
       const { requestAutomationDispatch, runAutomationRequestPrecheck } =
         await import('./dispatch/automation-dispatch-request')
-      return requestAutomationDispatch(
+      let timedOut = false
+      const settled = await requestAutomationDispatch(
         {
           store: this.store,
           runs: this.runs,
@@ -387,7 +409,10 @@ export class AutomationService {
               : null,
           resolveTarget: this.resolveTarget,
           ...(this.opts.onRunRefused ? { onRunRefused: this.opts.onRunRefused } : {}),
-          onLaunchTimedOut: () => this.opts.onRunNotLaunched?.(automation),
+          onLaunchTimedOut: () => {
+            timedOut = true
+            this.opts.onRunNotLaunched?.(automation)
+          },
           runPrecheck: (signal) => {
             const abort = new AbortController()
             this.precheckingRuns.set(automation.id, { runId: run.id, abort })
@@ -412,6 +437,10 @@ export class AutomationService {
         run,
         target
       )
+      if (isFinalAutomationRunStatus(settled.status)) {
+        this.syncOnceDeliveryFailureNotice(automation.id, timedOut)
+      }
+      return settled
     })
   }
 }

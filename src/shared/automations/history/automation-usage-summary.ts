@@ -1,3 +1,5 @@
+import type { Automation } from '../automation-definition'
+import { onceDeliveryFailed, onceHasActiveManualRerun } from '../../automation-once'
 import {
   getAutomationRunLastRunAt,
   getAutomationRunListedAt,
@@ -26,11 +28,14 @@ export type AutomationUsageSummary = {
   lastRunSetupSkipped?: true
   /** That skipped content, when the host recorded it. */
   lastRunSetupSkippedContent?: SetupTrustMismatch
+  /** Retained one-time wait whose delivery failed or is currently rerunning manually; older projections omit it. */
+  onceRetained?: true
 }
 
 /** Bounded aggregate over an authority's retained runs; never fetches history. */
 export function summarizeAutomationRunUsage(
-  runs: readonly AutomationRun[]
+  runs: readonly AutomationRun[],
+  automation?: Pick<Automation, 'once'>
 ): AutomationUsageSummary {
   let knownRuns = 0
   let unavailableRuns = 0
@@ -68,6 +73,10 @@ export function summarizeAutomationRunUsage(
     }
   }
 
+  const onceRetained =
+    automation?.once !== undefined &&
+    (onceDeliveryFailed(automation, runs) || onceHasActiveManualRerun(automation, runs))
+
   return {
     knownRuns,
     unavailableRuns,
@@ -88,6 +97,7 @@ export function summarizeAutomationRunUsage(
             ? { lastRunSetupSkippedContent: latest.setupSkippedContent }
             : {})
         }
-      : {})
+      : {}),
+    ...(onceRetained ? { onceRetained: true as const } : {})
   }
 }
