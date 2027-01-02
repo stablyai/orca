@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto'
 import type { Stats } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
-import { mkdir, readlink, realpath, symlink, writeFile } from 'node:fs/promises'
+import { link, mkdir, readlink, realpath, symlink, writeFile } from 'node:fs/promises'
 import { basename, join, posix } from 'node:path'
 import { z } from 'zod'
 import { CHAT_MOVE_LIMIT, type ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
@@ -326,6 +326,14 @@ async function keptFile(
   return file
 }
 
+/** Gives a file of the earlier copy its place in this one. Written again, each would take milliseconds to get
+ *  to the disk, and the bot rests meanwhile. Null where its name is taken, false where nothing can be linked. */
+const linkKept = (from: string, at: string): Promise<boolean | null> =>
+  link(from, at).then(
+    () => true,
+    (error: unknown) => (errnoCodeOrUnknown(error) === 'EEXIST' ? null : false)
+  )
+
 /** Unpacks a received home, whose sum its last piece checked, into the new folder `to`, and its records into
  *  the file `records`. Returns what this computer can't have: names of another system, a second one that is
  *  the same here, and links on Windows. */
@@ -388,8 +396,10 @@ export async function unpackBotFolder(
       const start = same === undefined ? offset : 0
       offset += same === undefined ? size : 0
       const at = placeOf(path)
-      const output = at && (await open(at, 'wx', mode | 0o600).catch(unless(['EEXIST'])))
-      if (output) {
+      const linked = at && same !== undefined && (await linkKept(join(earlier!.home, path), at))
+      const output =
+        at && linked === false && (await open(at, 'wx', mode | 0o600).catch(unless(['EEXIST'])))
+      if (at && (linked || output)) {
         let kept: FileHandle | undefined
         try {
           kept = same === undefined ? same : await keptFile(earlier, path, size)
@@ -397,16 +407,16 @@ export async function unpackBotFolder(
           for (let done = 0; done < size; done += PIECE) {
             const bytes = await read(start + done, Math.min(PIECE, size - done), kept)
             sum.update(bytes)
-            await output.writeFile(bytes)
+            await (output && output.writeFile(bytes))
           }
           // Another file may have taken its name there, or it was changed: a whole copy is needed.
           if (same !== undefined && sum.digest('hex') !== same) {
             throw new BotFolderRefused('changed', path)
           }
-          await output.utimes(new Date(mtime), new Date(mtime))
-          await output.sync()
+          await (output && output.utimes(new Date(mtime), new Date(mtime)))
+          await (output && output.sync())
         } finally {
-          await output.close()
+          await (output && output.close())
           await kept?.close()
         }
       } else if (at) {

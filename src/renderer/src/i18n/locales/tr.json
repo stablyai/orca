@@ -36544,8 +36544,7 @@
       "notItsOwn": "Başka bir şey kullanıyor olabileceği için klasörü kalır.",
       "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
-      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
-      "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
+      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar."
     },
     "wish": {
       "you": "siz",

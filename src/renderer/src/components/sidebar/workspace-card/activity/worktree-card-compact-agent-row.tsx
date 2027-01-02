@@ -176,7 +176,10 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   archiveRunning
 }: CompactAgentRowProps) {
   const t = useTranslate()
-  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
+  const { revision, statuses } = useHostAgentCatalogRevision(
+    executionHostId,
+    agent.rowSource === 'subagent' ? null : agent.agentType
+  )
   const view = useClaudeAgentRowView(agent)
   const highlighted = view ? view.current && view.focused : isFocusedPane
   const hasChildDisclosure =
