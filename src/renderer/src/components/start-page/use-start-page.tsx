@@ -315,7 +315,7 @@ function quickOpenProps(
   if (!noProject.offered) {
     return undefined
   }
-  // Quick tabs need a fresh thread folder even when a project supplies the host.
+  // Quick tabs use the selected workspace when one is available.
   const host = parseRoutableExecutionHostId(
     hasContact
       ? noProject.defaultChatHost

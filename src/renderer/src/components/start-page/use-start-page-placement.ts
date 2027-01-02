@@ -335,9 +335,9 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
       if (starting) {
         return
       }
-      // A projectless tab consumes nothing from the form. Park it once navigation succeeds.
+      const place = workspace && hostId ? { id: workspace.id, hostId } : null
       void whileStarting(setStarting, () =>
-        openThread(null, target, isCancelled, isInFront, onClose, {
+        openThread(place, target, isCancelled, isInFront, onClose, {
           projectlessPairing:
             target === projectlessHostId ? projectlessPairing : readComposerHostPairing(target),
           agent: null,
