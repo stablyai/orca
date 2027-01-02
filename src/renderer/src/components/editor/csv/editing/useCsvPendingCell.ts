@@ -18,6 +18,9 @@ import { useAppStore } from '@/store'
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { CsvCellEditSession } from '../grid/csv-grid-interaction'
 import type { CsvRowChange } from './csv-inspection'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
+import { setEditorDiskBaseline } from '../../save/queue/editor-save-disk-precondition'
+import { setModelExternalMutation } from '../../save/queue/editor-save-rebaseline'
 
 export function isCsvSessionAlignedToDocument(
   draft: CsvCellEditSession,
@@ -160,6 +163,7 @@ export function useCsvPendingCell({
   commit,
   document,
   currentSourceRef,
+  editedDocumentRef,
   onContentChange,
   onPreserveContentChange,
   onStructureChange,
@@ -174,13 +178,15 @@ export function useCsvPendingCell({
   commit: () => boolean
   document: CsvTextDocument | null
   currentSourceRef: RefObject<CsvTextDocument | null>
+  /** The table that the open cell belongs to. */
+  editedDocumentRef: RefObject<CsvTextDocument | null>
   onContentChange?: (content: string) => void
   onPreserveContentChange?: (content: string, originSource?: string) => void
   onStructureChange: (mutation: CsvTableMutation, changedSource: string) => unknown
   onSelectionSource: (source: string) => void
   onHistoryRecord?: (before: string, after: string) => void
   editingRef: RefObject<CsvCellEditSession | null>
-  onSessionChange: (session: CsvCellEditSession) => void
+  onSessionChange: (session: CsvCellEditSession | null) => void
   fail: (reason: unknown) => void
   clearError: () => void
 }) {
@@ -250,7 +256,7 @@ export function useCsvPendingCell({
         }
       },
       () => pendingCsvCellEdit(latest.current.document, editingRef.current) !== null,
-      () => preservePendingCell(editingRef, latest.current),
+      () => preservePendingCell(fileId, editingRef, editedDocumentRef.current, latest.current),
       {
         flush: () => {
           if (!appSwitchedRef.current) {
@@ -308,33 +314,44 @@ export function useCsvPendingCell({
       unregister()
       window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, saved)
     }
-  }, [fileId, editingRef, currentSourceRef])
+  }, [fileId, editingRef, currentSourceRef, editedDocumentRef])
   const setRootRef = useCallback(
     (node: HTMLDivElement | null): void => {
       if (!node) {
-        preservePendingCell(editingRef, latest.current)
+        preservePendingCell(fileId, editingRef, editedDocumentRef.current, latest.current)
       }
     },
-    [editingRef]
+    [fileId, editingRef, editedDocumentRef]
   )
   return { setRootRef, onAppSwitch, clearAppSwitch }
 }
 
 /** Preserve active cell text as a draft even when normal commit refuses preview limits. */
 function preservePendingCell(
+  fileId: string | undefined,
   editingRef: RefObject<CsvCellEditSession | null>,
+  editedDocument: CsvTextDocument | null,
   snapshot: {
     document: CsvTextDocument | null
     onPreserveContentChange?: (content: string, originSource?: string) => void
     onHistoryRecord?: (before: string, after: string) => void
+    onSessionChange: (session: null) => void
   }
 ): void {
   const draft = editingRef.current
-  if (
-    !draft ||
-    !snapshot.document ||
-    !isCsvSessionAlignedToDocument(draft, snapshot.document.source)
-  ) {
+  if (!draft) {
+    return
+  }
+  if (!snapshot.document || !isCsvSessionAlignedToDocument(draft, snapshot.document.source)) {
+    // A stored draft holds another view's unsaved edits, which this text must not replace.
+    if (
+      fileId &&
+      editedDocument?.source === draft.source &&
+      useAppStore.getState().editorDrafts[fileId] === undefined
+    ) {
+      preserveCellOfChangedFile(fileId, draft, editedDocument, snapshot.onPreserveContentChange)
+      snapshot.onSessionChange(null)
+    }
     return
   }
   const baseDocument =
@@ -351,4 +368,28 @@ function preservePendingCell(
     snapshot.onHistoryRecord?.(draft.originSource, draft.source)
   }
   editingRef.current = null
+}
+
+/** Keeps the version that was typed in, as a conflict with the newer file on disk. */
+export function preserveCellOfChangedFile(
+  fileId: string,
+  draft: CsvCellEditSession,
+  typedIn: CsvTextDocument,
+  onContentChange: ((content: string, originSource?: string) => void) | undefined
+): void {
+  const edit = pendingCsvCellEdit(typedIn, draft)
+  if (!edit) {
+    useAppStore.getState().markFileDirty(fileId, false)
+    return
+  }
+  onContentChange?.(editCsvTextCells(typedIn, [edit], true), draft.originSource)
+  const state = useAppStore.getState()
+  // Without a draft the file already holds this very text.
+  if (state.editorDrafts[fileId] === undefined) {
+    return
+  }
+  setEditorDiskBaseline(state, fileId, getDiskBaselineSignature(typedIn.source))
+  if (!firstOpenFileById(state.openFiles, fileId)?.externalMutation) {
+    setModelExternalMutation(state, fileId, 'changed')
+  }
 }

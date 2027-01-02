@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rename, writeFile } from 'node:fs/promises'
 
 import { tmpdir } from 'node:os'
 
@@ -7,10 +7,13 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
 import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { resolveConfiguredGitPushTarget } from '#shared/git/remotes/git-push-target-resolution'
 import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { useMacGitNames } from '../../../git/mac-git-names.test-fixture'
+import { materializeWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-materialization'
+import { getUpstreamStatus } from '../../../git/source-control/upstream/upstream'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { resolveLocalWorktreeCreateBase } from '../../../workspaces/creation/local-worktree-create-base'
 import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
@@ -557,7 +560,8 @@ describe('push target owner with real Git', () => {
   const checkoutForReview = async (
     f: Awaited<ReturnType<typeof fixture>>,
     worktreePath: string,
-    branchName: string
+    branchName: string,
+    pushTarget: GitPushTarget = { remoteName: 'origin', branchName }
   ) => {
     const repo = { id: 'repo', path: f.repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 }
     const settings = {
@@ -578,7 +582,7 @@ describe('push target owner with real Git', () => {
       remoteTrackingBase: null,
       verifiedBase: undefined,
       sparseDirectories: [],
-      pushTarget: { remoteName: 'origin', branchName },
+      pushTarget,
       generatedNameToRetire: undefined,
       gitOptions: {},
       onCheckoutProgress: undefined,
@@ -640,5 +644,41 @@ describe('push target owner with real Git', () => {
     expect(await git(worktreePath, 'symbolic-ref', '--short', 'HEAD')).toBe('hooked')
     expect(meta.pushTarget?.localBranchName).toBe('fix')
     expect(meta.reviewLinkBranch).toBe('fix')
+  })
+
+  it("never pushes a fork pull request's branch to the main repository", async () => {
+    const f = await fixture()
+    const [main, fork] = [join(f.root, 'acme.git'), join(f.root, 'alice.git')]
+    for (const bare of [main, fork]) {
+      await git(f.root, 'clone', '--quiet', '--bare', f.repoPath, bare)
+    }
+    await git(fork, 'branch', 'fix', 'main')
+    await git(f.repoPath, 'remote', 'set-url', 'origin', main)
+    const remoteUrl = 'https://github.com/alice/app.git'
+    await git(f.repoPath, 'config', `url.${fork}.insteadOf`, remoteUrl)
+    const worktreePath = join(f.root, 'review')
+    const target = { remoteName: 'pr-alice-app', branchName: 'fix', remoteUrl }
+    await checkoutForReview(f, worktreePath, 'fix', target)
+    expect(await getUpstreamStatus(worktreePath)).toMatchObject({ hasUpstream: false })
+    await git(worktreePath, 'fetch', '--quiet')
+    await git(worktreePath, 'rev-parse', '--verify', 'refs/remotes/origin/main')
+    const push = async () => {
+      await git(worktreePath, 'commit', '--quiet', '--allow-empty', '-m', 'agent work')
+      await git(worktreePath, 'push', '--quiet').catch(() => {})
+      expect(await git(main, 'branch', '--list', 'fix')).toBe('')
+      return git(worktreePath, 'rev-parse', 'HEAD')
+    }
+
+    await rename(fork, `${fork}.offline`)
+    await push()
+    await rename(`${fork}.offline`, fork)
+    const beforeSetup = await push()
+    expect(await git(fork, 'rev-parse', 'fix')).toBe(beforeSetup)
+
+    await materializeWorktreePushTargetRemote(worktreePath, target)
+    expect(await git(worktreePath, 'config', 'branch.fix.remote')).toBe('pr-alice-app')
+    await expect(git(worktreePath, 'config', 'branch.fix.pushRemote')).rejects.toThrow()
+    const afterSetup = await push()
+    expect(await git(fork, 'rev-parse', 'fix')).toBe(afterSetup)
   })
 })

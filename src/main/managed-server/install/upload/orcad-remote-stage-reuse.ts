@@ -10,6 +10,7 @@ import {
   forgetAbandonedInstallLock,
   markAbandonedInstallLock
 } from '../../activation/orcad-abandoned-install-locks'
+import type { OrcadFence } from '../../activation/orcad-activation-fence-scope'
 import type { OrcadHostTransport } from '../orcad-host-transport'
 import type { PackedSlotSource } from './orcad-packed-slot-upload'
 import { readCachedOrcadSlotState } from './orcad-remote-install-cached-probe'
@@ -37,6 +38,8 @@ export type InstallOrcadBundleOptions = {
   replaceInstalled?: boolean
   /** Installs the shared Node program only where nothing is in its place. */
   keepPresentNode?: boolean
+  /** POSIX only: the start lock the caller holds; once another desktop has it, nothing is replaced. */
+  startFence?: OrcadFence
   target: NodeRuntimeTarget
   /** Lazily acquire verified runtime bytes only if the host needs them. */
   nodeRuntimeArchive: () => Promise<string>
