@@ -661,7 +661,27 @@ describe('env-source tracking for inherited internal defaults', () => {
     ).toEqual({ workspace: '/mnt/ext/workspace', scratch: '/tmp/internal-out' })
   })
 
-  it('runs async prepareOwnerScope with admission-patched env on policy-active path and fails closed on expiry/abort', async () => {
+  it('runs async prepareOwnerScope with admission-patched env on policy-active path and fails closed on expiry/abort/reject/host-cap', async () => {
+    const admitOpts = (
+      attemptId: string,
+      extra: { deadlineMs?: number; signal?: AbortSignal; policy?: StorageAdmissionHostPolicy } = {}
+    ) => ({
+      attemptId,
+      ...(extra.deadlineMs !== undefined ? { deadlineMs: extra.deadlineMs } : {}),
+      ...(extra.signal ? { signal: extra.signal } : {}),
+      evaluateOptions: {
+        policy: extra.policy ?? VALID_POLICY,
+        cache: new StorageAdmissionAttemptCache(),
+        logger: () => {},
+        adapter: {
+          async evaluate() {
+            return { status: 'admitted' as const, canonicalRoots: VALID_ROOTS }
+          }
+        }
+      }
+    })
+    const waitErr = (child: { once(ev: 'error', cb: (err: Error) => void): unknown }) =>
+      new Promise<Error>((resolve) => child.once('error', resolve))
     const seenEnvs: Record<string, string | undefined>[] = []
     const wrappedPrograms: string[] = []
     const spawnImpl = vi.fn(() => {
@@ -680,22 +700,9 @@ describe('env-source tracking for inherited internal defaults', () => {
         spawnImpl,
         false,
         undefined,
-        {
-          attemptId: 'scope-ok-1',
-          evaluateOptions: {
-            policy: VALID_POLICY,
-            cache: new StorageAdmissionAttemptCache(),
-            logger: () => {},
-            adapter: {
-              async evaluate() {
-                return { status: 'admitted', canonicalRoots: VALID_ROOTS }
-              }
-            }
-          }
-        }
+        admitOpts('scope-ok-1')
       )
-      const okErr = await new Promise<Error>((resolve) => okChild.once('error', resolve))
-      expect(okErr.message).toBe('stop-after-scope')
+      expect((await waitErr(okChild)).message).toBe('stop-after-scope')
       expect(seenEnvs[0]).toEqual({
         TMPDIR: VALID_ROOTS.scratch,
         XDG_CACHE_HOME: VALID_ROOTS.cache
@@ -703,68 +710,105 @@ describe('env-source tracking for inherited internal defaults', () => {
       expect(wrappedPrograms).toEqual(['/app/orca-provider-exec'])
       expect(spawnImpl).toHaveBeenCalledTimes(1)
 
-      // Abort during async prepareOwnerScope must fail closed with zero spawn.
       const abortController = new AbortController()
       const spawnImplAborted = vi.fn()
       installProviderOwnerScope(null, async () => {
         abortController.abort()
         return (file, args, scopedEnv) => ({ file, args, env: scopedEnv })
       })
-      const abortedChild = spawnProviderProcess(
-        makeProviderSpec({ env: {} }),
-        spawnImplAborted,
-        false,
-        undefined,
-        {
-          attemptId: 'scope-abort-1',
-          signal: abortController.signal,
-          evaluateOptions: {
-            policy: VALID_POLICY,
-            cache: new StorageAdmissionAttemptCache(),
-            logger: () => {},
-            adapter: {
-              async evaluate() {
-                return { status: 'admitted', canonicalRoots: VALID_ROOTS }
-              }
-            }
-          }
-        }
+      const abortErr = await waitErr(
+        spawnProviderProcess(
+          makeProviderSpec({ env: {} }),
+          spawnImplAborted,
+          false,
+          undefined,
+          admitOpts('scope-abort-1', { signal: abortController.signal })
+        )
       )
-      const abortErr = await new Promise<Error>((resolve) => abortedChild.once('error', resolve))
       expect(abortErr).toBeInstanceOf(StorageAdmissionError)
       expect(abortErr.message).toContain('canceled')
       expect(spawnImplAborted).not.toHaveBeenCalled()
 
-      // Deadline expiry during async prepareOwnerScope must fail closed with zero spawn.
       const spawnImplExpired = vi.fn()
       installProviderOwnerScope(null, async () => {
         await new Promise((resolve) => setTimeout(resolve, 100))
         return (file, args, scopedEnv) => ({ file, args, env: scopedEnv })
       })
-      const expiredChild = spawnProviderProcess(
-        makeProviderSpec({ env: {} }),
-        spawnImplExpired,
-        false,
-        undefined,
-        {
-          attemptId: 'scope-expire-1',
-          deadlineMs: 30,
-          evaluateOptions: {
-            policy: VALID_POLICY,
-            cache: new StorageAdmissionAttemptCache(),
-            logger: () => {},
-            adapter: {
-              async evaluate() {
-                return { status: 'admitted', canonicalRoots: VALID_ROOTS }
-              }
-            }
-          }
-        }
+      const expireErr = await waitErr(
+        spawnProviderProcess(
+          makeProviderSpec({ env: {} }),
+          spawnImplExpired,
+          false,
+          undefined,
+          admitOpts('scope-expire-1', { deadlineMs: 30 })
+        )
       )
-      const expireErr = await new Promise<Error>((resolve) => expiredChild.once('error', resolve))
       expect(expireErr).toBeInstanceOf(StorageAdmissionError)
       expect(expireErr.message).toContain('deadline_exceeded')
       expect(spawnImplExpired).not.toHaveBeenCalled()
+
+      const spawnImplRejected = vi.fn()
+      installProviderOwnerScope(null, async () => {
+        throw new Error('scope-prep-boom')
+      })
+      const rejectErr = await waitErr(
+        spawnProviderProcess(
+          makeProviderSpec({ env: {} }),
+          spawnImplRejected,
+          false,
+          undefined,
+          admitOpts('scope-reject-1', { deadlineMs: 5_000 })
+        )
+      )
+      expect(rejectErr.message).toBe('scope-prep-boom')
+      expect(spawnImplRejected).not.toHaveBeenCalled()
+
+      vi.useFakeTimers()
+      try {
+        const spawnImplHostCap = vi.fn()
+        let preparerStarted!: () => void
+        const startedPromise = new Promise<void>((resolve) => {
+          preparerStarted = resolve
+        })
+        installProviderOwnerScope(null, () => {
+          preparerStarted()
+          return new Promise(() => {})
+        })
+        const hostCapErrPromise = waitErr(
+          spawnProviderProcess(
+            makeProviderSpec({ env: {} }),
+            spawnImplHostCap,
+            false,
+            undefined,
+            admitOpts('scope-host-cap-1', {
+              deadlineMs: 60_000,
+              policy: { ...VALID_POLICY, deadlineMs: 60_000 }
+            })
+          )
+        )
+        await startedPromise
+        await vi.advanceTimersByTimeAsync(10_000)
+        expect((await hostCapErrPromise).message).toContain('scope preparation timed out')
+        expect(spawnImplHostCap).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+
+      const spawnImplUnwrapped = vi.fn(() => {
+        throw new Error('stop-after-explicit-undefined')
+      })
+      installProviderOwnerScope(null, async () => undefined)
+      const unwrappedErr = await waitErr(
+        spawnProviderProcess(
+          makeProviderSpec({ env: {} }),
+          spawnImplUnwrapped,
+          false,
+          undefined,
+          admitOpts('scope-explicit-undef-1', { deadlineMs: 5_000 })
+        )
+      )
+      expect(unwrappedErr.message).toBe('stop-after-explicit-undefined')
+      expect(spawnImplUnwrapped).toHaveBeenCalledTimes(1)
     } finally {
       installProviderOwnerScope(null)
     }

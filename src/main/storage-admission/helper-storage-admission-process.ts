@@ -2,7 +2,7 @@ import { spawnProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import type { StorageAdmissionAdapterResult } from './storage-admission-contract'
 
-const POSIX_KILL_WAIT_MS = 300
+const POSIX_KILL_WAIT_MS = 500
 const POSIX_KILL_POLL_MS = 15
 const WINDOWS_TASKKILL_TIMEOUT_MS = 500
 
@@ -27,8 +27,16 @@ function killPosixTarget(pid: number, group: boolean): boolean {
 async function waitForPosixExit(pid: number): Promise<boolean> {
   const deadline = performance.now() + POSIX_KILL_WAIT_MS
   while (performance.now() < deadline) {
-    if (!isProcessAlive(pid, true) && !isProcessAlive(pid, false)) {
+    const groupAlive = isProcessAlive(pid, true)
+    const leaderAlive = isProcessAlive(pid, false)
+    if (!groupAlive && !leaderAlive) {
       return true
+    }
+    // Re-signal while live: a descendant spawned as the leader died can enter the pgid after the first SIGKILL.
+    if (groupAlive) {
+      killPosixTarget(pid, true)
+    } else {
+      killPosixTarget(pid, false)
     }
     await new Promise((resolve) => {
       const t = setTimeout(resolve, POSIX_KILL_POLL_MS)

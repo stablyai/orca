@@ -37,7 +37,9 @@ import {
   evaluateStorageAdmission,
   remainingStorageAdmissionBudgetMs,
   resolvePreAdmittedProviderSpec,
-  type ProviderSpawnStorageAdmissionOptions
+  type ProviderSpawnStorageAdmissionOptions,
+  type StorageAdmissionAdmittedDecision,
+  type StorageAdmissionPlan
 } from '../storage-admission'
 
 export type { ProviderSpawnStorageAdmissionOptions }
@@ -80,6 +82,79 @@ function scopedOwnerSpec(spec: ProviderSpawnSpec, wrap = ownerScope): ProviderSp
   return scoped.file === spec.program
     ? spec
     : { ...spec, program: scoped.file, args: scoped.args, env: scoped.env }
+}
+
+async function awaitOwnerScopePreparation(
+  scopeReady: Promise<ProviderOwnerScope | undefined>,
+  signal: AbortSignal,
+  guard:
+    | {
+        decision: StorageAdmissionAdmittedDecision
+        plan: StorageAdmissionPlan
+        signal: AbortSignal
+      }
+    | undefined,
+  hostCapMs = HOST_COLD_START_BUDGET_MS
+): Promise<ProviderOwnerScope | undefined> {
+  const remainingAdmissionMs = guard
+    ? Math.max(0, guard.decision.monotonicExpiresAtMs - performance.now())
+    : Infinity
+  const admissionIsTighter = guard !== undefined && remainingAdmissionMs <= hostCapMs
+  const timeoutMs = admissionIsTighter ? remainingAdmissionMs : hostCapMs
+  if (timeoutMs <= 0) {
+    if (guard) {
+      throw new StorageAdmissionError(
+        createDeniedDecision(
+          guard.plan,
+          'deadline_exceeded',
+          'Storage admission expired before owner scope preparation completed'
+        )
+      )
+    }
+    throw new Error('Provider owner scope preparation timed out')
+  }
+  let timer: NodeJS.Timeout | undefined
+  try {
+    return await Promise.race([
+      waitForPromiseWithSignal(scopeReady, signal).catch((error: unknown) => {
+        if (guard?.signal.aborted) {
+          throw new StorageAdmissionError(
+            createDeniedDecision(
+              guard.plan,
+              'canceled',
+              'Storage admission canceled during owner scope preparation'
+            )
+          )
+        }
+        throw error
+      }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          if (
+            guard &&
+            (admissionIsTighter || performance.now() >= guard.decision.monotonicExpiresAtMs)
+          ) {
+            reject(
+              new StorageAdmissionError(
+                createDeniedDecision(
+                  guard.plan,
+                  'deadline_exceeded',
+                  'Storage admission expired during owner scope preparation'
+                )
+              )
+            )
+            return
+          }
+          reject(new Error('Provider owner scope preparation timed out'))
+        }, timeoutMs)
+        timer.unref?.()
+      })
+    ])
+  } finally {
+    if (timer) {
+      clearTimeout(timer)
+    }
+  }
 }
 
 /** Only desktop composition installs this route; server and remote launchers keep direct spawn. */
@@ -156,17 +231,7 @@ function spawnProviderProcessInner(
         const guard = decision.status === 'admitted' ? { decision, plan, signal } : undefined
         const scopeReady = relayScope === false ? undefined : prepareOwnerScope?.(admitted.env)
         if (scopeReady) {
-          const scopeBudgetMs = guard
-            ? Math.min(
-                HOST_COLD_START_BUDGET_MS,
-                Math.max(0, guard.decision.monotonicExpiresAtMs - performance.now())
-              )
-            : HOST_COLD_START_BUDGET_MS
-          const wrap = await withTimeout(
-            waitForPromiseWithSignal(scopeReady, signal),
-            scopeBudgetMs,
-            undefined
-          )
+          const wrap = await awaitOwnerScopePreparation(scopeReady, signal, guard)
           if (owner.canceled || isHostShuttingDown()) {
             owner.fail(new Error('Provider launch canceled'))
             return

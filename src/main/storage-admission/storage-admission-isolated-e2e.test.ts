@@ -344,35 +344,37 @@ process.exit(res.status ?? 1)
     const root = mkdtempSync(join(tmpdir(), 'orca-storage-bridge-hang-'))
     tempDirs.push(root)
     const pidFile = join(root, 'pids.json')
+    const pidTmpFile = join(root, 'pids.json.tmp')
     const hungBridge = join(root, 'hung-bridge.mjs')
     writeFileSync(
       hungBridge,
       `#!/usr/bin/env node
 import { spawn } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { renameSync, writeFileSync } from 'node:fs'
 const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
-writeFileSync(${JSON.stringify(pidFile)}, JSON.stringify({ parentPid: process.pid, childPid: child.pid }))
+writeFileSync(${JSON.stringify(pidTmpFile)}, JSON.stringify({ parentPid: process.pid, childPid: child.pid }))
+renameSync(${JSON.stringify(pidTmpFile)}, ${JSON.stringify(pidFile)})
 setInterval(() => {}, 1000)
 `,
       'utf8'
     )
     chmodSync(hungBridge, 0o755)
-    const result = await evaluateStorageAdmission(makePlan(root, 'claude', 'iso-hang'), {
+    const pidPromise = waitForFileContent(pidFile, 3_000)
+    const evalPromise = evaluateStorageAdmission(makePlan(root, 'claude', 'iso-hang'), {
       policy: {
         schemaVersion: 1,
         enabled: true,
-        deadlineMs: 400,
+        deadlineMs: 1_500,
         allowControlRecoveryBypass: true,
         adapter: { kind: 'helper', executable: hungBridge, args: ['policy', root] }
       },
-      deadlineMs: 400,
+      deadlineMs: 1_500,
       cache: new StorageAdmissionAttemptCache(),
       logger: () => {}
     })
+    const [pidContent, result] = await Promise.all([pidPromise, evalPromise])
     expect(result).toMatchObject({ status: 'denied', code: 'deadline_exceeded', terminal: true })
-    const pids: { parentPid: number; childPid: number } = JSON.parse(
-      await waitForFileContent(pidFile)
-    )
+    const pids: { parentPid: number; childPid: number } = JSON.parse(pidContent)
     spawnedPids.push(pids.parentPid, pids.childPid)
     expect(isPidAlive(pids.parentPid)).toBe(false)
     expect(isPidAlive(pids.childPid)).toBe(false)

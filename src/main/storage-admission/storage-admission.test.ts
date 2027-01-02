@@ -682,34 +682,33 @@ describe('storage admission contract and evaluator', () => {
     const pidDir = mkdtempSync(join(tmpdir(), 'orca-storage-pids-timeout-'))
     tempDirs.push(pidDir)
     const timeoutPidFile = join(pidDir, 'timeout.json')
+    const timeoutPidTmpFile = join(pidDir, 'timeout.json.tmp')
     const helper = createHelperStub(`
       import { spawn } from 'node:child_process'
-      import { writeFileSync } from 'node:fs'
+      import { renameSync, writeFileSync } from 'node:fs'
       const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
-      writeFileSync(${JSON.stringify(timeoutPidFile)}, JSON.stringify({ parentPid: process.pid, childPid: child.pid }))
+      writeFileSync(${JSON.stringify(timeoutPidTmpFile)}, JSON.stringify({ parentPid: process.pid, childPid: child.pid }))
+      renameSync(${JSON.stringify(timeoutPidTmpFile)}, ${JSON.stringify(timeoutPidFile)})
       setInterval(() => {}, 1000)
     `)
 
-    const timeoutResult = await evaluateStorageAdmission(
-      makePlan({ attemptId: 'h-hung-timeout' }),
-      {
-        policy: makePolicy({
-          deadlineMs: 400,
-          adapter: { kind: 'helper', executable: helper }
-        }),
-        deadlineMs: 400,
-        cache: new StorageAdmissionAttemptCache(),
-        logger: () => {}
-      }
-    )
+    const pidPromise = waitForFileContent(timeoutPidFile, 3_000)
+    const evalPromise = evaluateStorageAdmission(makePlan({ attemptId: 'h-hung-timeout' }), {
+      policy: makePolicy({
+        deadlineMs: 1_500,
+        adapter: { kind: 'helper', executable: helper }
+      }),
+      deadlineMs: 1_500,
+      cache: new StorageAdmissionAttemptCache(),
+      logger: () => {}
+    })
+    const [pidContent, timeoutResult] = await Promise.all([pidPromise, evalPromise])
     expect(timeoutResult).toMatchObject({
       status: 'denied',
       code: 'deadline_exceeded',
       terminal: true
     })
-    const timeoutPids: { parentPid: number; childPid: number } = JSON.parse(
-      await waitForFileContent(timeoutPidFile)
-    )
+    const timeoutPids: { parentPid: number; childPid: number } = JSON.parse(pidContent)
     spawnedPids.push(timeoutPids.parentPid, timeoutPids.childPid)
     expect(isPidAlive(timeoutPids.parentPid)).toBe(false)
     expect(isPidAlive(timeoutPids.childPid)).toBe(false)
