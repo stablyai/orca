@@ -29451,7 +29451,11 @@
       "copyLinkDetail": "Başka bir tarayıcıda açın.",
       "downloadFailed": "{{agent}} indirilemedi",
       "downloadNeedsSpace": "{{agent}} için {{size}} boş disk alanı gerekiyor",
-      "downloadNetwork": "Ağ bağlantınızı veya proxy’nizi kontrol edip yeniden deneyin."
+      "downloadNetwork": "Ağ bağlantınızı veya proxy’nizi kontrol edip yeniden deneyin.",
+      "installFailed": "{{agent}} CLI yüklenemedi",
+      "installing": "{{agent}} CLI yükleniyor",
+      "installerTerminal": "{{agent}} CLI",
+      "installToContinue": "Devam etmek için {{agent}} CLI’ı yükleyin"
     },
     "googleSignIn": {
       "title": "Antigravity'de oturum aç",

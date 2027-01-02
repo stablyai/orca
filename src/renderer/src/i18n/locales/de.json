@@ -29451,7 +29451,11 @@
       "copyLinkDetail": "In einem anderen Browser öffnen.",
       "downloadFailed": "{{agent}} konnte nicht heruntergeladen werden",
       "downloadNeedsSpace": "{{agent}} benötigt {{size}} freien Speicherplatz",
-      "downloadNetwork": "Prüfe deine Netzwerkverbindung oder deinen Proxy und versuche es dann erneut."
+      "downloadNetwork": "Prüfe deine Netzwerkverbindung oder deinen Proxy und versuche es dann erneut.",
+      "installFailed": "{{agent}} CLI konnte nicht installiert werden",
+      "installing": "{{agent}} CLI wird installiert",
+      "installerTerminal": "{{agent}} CLI",
+      "installToContinue": "Installiere {{agent}} CLI, um fortzufahren"
     },
     "googleSignIn": {
       "title": "Bei Antigravity anmelden",

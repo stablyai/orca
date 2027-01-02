@@ -29,6 +29,12 @@ import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/manage
 import { getProviderAccountActiveIdForView } from '../../provider-accounts/provider-account-visibility'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 
+/** The page reads Codex's link itself; here it only says that Codex was found. */
+async function withCodexLink<T>(signIn: Promise<T>, found?: () => void): Promise<T> {
+  const stop = window.api.codexAccounts.onPendingLoginUrlChanged((url) => url && found?.())
+  return signIn.finally(stop)
+}
+
 function isAdditionHere(
   addition: ReturnType<typeof useAccountAddition>,
   accountOwner: AccountsPaneSectionModel['accountOwner'],
@@ -88,19 +94,20 @@ export function useAddAccount(
           () => next
         )
   }
-  /** Orca's copy serves the chats of this computer, not a terminal or a WSL distro. */
+  /** Orca's copy and the maker's installer serve this computer, not a WSL distro on it. */
   const withProgram = <T,>(
     { showProgram, signal }: Parameters<Parameters<typeof trackAccountAddition<T>>[3]>[0],
     copyLink: boolean,
-    signIn: (missing?: { getsMissingProgram: true }) => Promise<T>
+    signIn: (found?: () => void) => Promise<T>
   ): Promise<T> =>
-    target.runtime === 'wsl' || !nativeChatPreferenceFor(model.settings, provider)
+    target.runtime === 'wsl'
       ? signIn()
       : signInGettingProgram({
           agent: provider,
+          opensAsChat: nativeChatPreferenceFor(model.settings, provider),
           isMissing: provider === 'codex' ? isCodexProgramMissing : isClaudeProgramMissing,
           way: copyLink ? 'copy_link' : 'browser',
-          signIn: () => signIn({ getsMissingProgram: true }),
+          signIn,
           show: showProgram,
           signal
         })
@@ -114,11 +121,18 @@ export function useAddAccount(
         trackAccountAddition(provider, accountOwner, accountRuntime, async (progress) => {
           const next = await (remote
             ? signInClaudeAccountOnHost(accountOwner)
-            : withProgram(progress, linkSupported, (missing) =>
+            : withProgram(progress, linkSupported, (found) =>
                 withCopiedClaudeLink(
                   linkSupported,
-                  window.api.claudeAccounts.add({ ...target, ...missing, copyLink: linkSupported }),
-                  progress.receive
+                  window.api.claudeAccounts.add({
+                    ...target,
+                    getsMissingProgram: Boolean(found),
+                    copyLink: linkSupported
+                  }),
+                  (url) => {
+                    progress.receive(url)
+                    found?.()
+                  }
                 )
               ))
           return putClaudeInUse(next)
@@ -129,12 +143,15 @@ export function useAddAccount(
         trackAccountAddition(provider, accountOwner, accountRuntime, (progress) =>
           remote
             ? signInCodexAccountOnHost(accountOwner)
-            : withProgram(progress, copyCodexLink, (missing) =>
-                window.api.codexAccounts.add({
-                  ...target,
-                  ...missing,
-                  ...(copyCodexLink && { copyLink: true })
-                })
+            : withProgram(progress, copyCodexLink, (found) =>
+                withCodexLink(
+                  window.api.codexAccounts.add({
+                    ...target,
+                    getsMissingProgram: Boolean(found),
+                    ...(copyCodexLink && { copyLink: true })
+                  }),
+                  found
+                )
               )
         )
       )
@@ -172,13 +189,16 @@ export function useAddAccount(
     !addition || !here ? null : remote ? (
       hostPrompt
     ) : linkSupported || program ? (
-      <AccountSignInRow
-        title={title}
-        service={getAgentLabel(provider)}
-        url={url}
-        program={program}
-        onCancel={cancel}
-      />
+      <>
+        <AccountSignInRow
+          title={title}
+          service={getAgentLabel(provider)}
+          url={url}
+          program={program}
+          onCancel={cancel}
+        />
+        {program?.below}
+      </>
     ) : null
   const button =
     (pending || renewingHere) && !row ? (

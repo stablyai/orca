@@ -29126,7 +29126,11 @@
       "copyLinkDetail": "Open it in another browser.",
       "downloadFailed": "Couldn't download {{agent}}",
       "downloadNeedsSpace": "{{agent}} needs {{size}} of free disk space",
-      "downloadNetwork": "Check your network connection or proxy, then try again."
+      "downloadNetwork": "Check your network connection or proxy, then try again.",
+      "installFailed": "Couldn't install {{agent}} CLI",
+      "installing": "Installing {{agent}} CLI",
+      "installerTerminal": "{{agent}} CLI",
+      "installToContinue": "Install {{agent}} CLI to continue"
     },
     "googleSignIn": {
       "title": "Sign in to Antigravity",

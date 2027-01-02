@@ -29160,7 +29160,11 @@
       "copyLinkDetail": "別のブラウザーで開きます。",
       "downloadFailed": "{{agent}} をダウンロードできませんでした",
       "downloadNeedsSpace": "{{agent}} には {{size}} の空きディスク容量が必要です",
-      "downloadNetwork": "ネットワーク接続またはプロキシを確認してから、もう一度お試しください。"
+      "downloadNetwork": "ネットワーク接続またはプロキシを確認してから、もう一度お試しください。",
+      "installFailed": "{{agent}} CLI をインストールできませんでした",
+      "installing": "{{agent}} CLI をインストール中",
+      "installerTerminal": "{{agent}} CLI",
+      "installToContinue": "続行するには {{agent}} CLI をインストールしてください"
     },
     "googleSignIn": {
       "title": "Antigravity にサインイン",

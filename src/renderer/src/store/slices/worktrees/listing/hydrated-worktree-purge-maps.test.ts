@@ -6,6 +6,7 @@ import {
   worktreeWorkspaceKey
 } from '#shared/workspace/identity/workspace-scope'
 import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
+import { brandEphemeralSetupTerminalWorktreeId } from '#shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
@@ -210,5 +211,112 @@ describe('purgeHydratedWorktrees', () => {
     purge()
     expect(Object.keys(store.getState().activeTabTypeByWorktree)).toEqual([live, unlisted])
     expect(store.getState().restoredRuntimeHostIdByWorkspaceSessionKey[unlisted]).toBe(host)
+  })
+
+  it('keeps an open setup terminal during a full refresh and purges it once closed', () => {
+    const live = 'repoA::/a/live'
+    const stale = 'repoA::/a/stale'
+    const installer = brandEphemeralSetupTerminalWorktreeId('account-claude-1', null)
+    const onboarding = brandEphemeralSetupTerminalWorktreeId('onboarding-inline-terminal')
+    const closedSetup = brandEphemeralSetupTerminalWorktreeId('account-codex-2', null)
+    const makeTab = (
+      id: string,
+      worktreeId: string
+    ): AppState['tabsByWorktree'][string][number] => ({
+      id,
+      ptyId: null,
+      worktreeId,
+      title: id,
+      customTitle: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: 1
+    })
+    const installerTab = makeTab('tab-installer', installer)
+    const onboardingTab = makeTab('tab-onboarding', onboarding)
+    const staleTab = makeTab('tab-stale', stale)
+    const store = createTestStore()
+    seedStore(store, {
+      hasHydratedWorktreePurge: true,
+      workspaceSessionReady: true,
+      hydrationSucceeded: true,
+      repos: [
+        { id: 'repoA', path: '/repos/a', displayName: 'repoA', badgeColor: '#000', addedAt: 1 }
+      ],
+      detectedWorktreesByRepo: {
+        repoA: {
+          repoId: 'repoA',
+          authoritative: true,
+          source: 'git',
+          worktrees: [
+            {
+              ...makeWorktree({ id: live, repoId: 'repoA', path: '/a/live', isMainWorktree: true }),
+              ownership: 'orca-managed',
+              selectedCheckout: false,
+              visible: true
+            }
+          ]
+        }
+      },
+      tabsByWorktree: {
+        [installer]: [installerTab],
+        [onboarding]: [onboardingTab],
+        [closedSetup]: [],
+        [stale]: [staleTab]
+      },
+      activeTabTypeByWorktree: {
+        [installer]: 'terminal',
+        [worktreeWorkspaceKey(installer)]: 'terminal',
+        [onboarding]: 'terminal',
+        [closedSetup]: 'terminal',
+        [stale]: 'terminal'
+      }
+    })
+    let tabMapEnumerations = 0
+    const trackedTabs = new Proxy(store.getState().tabsByWorktree, {
+      ownKeys(target) {
+        tabMapEnumerations += 1
+        return Reflect.ownKeys(target)
+      }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the purge reads only repoId, hostId and the listing result.
+    const results = [
+      {
+        repoId: 'repoA',
+        hostId: 'local',
+        refresh: { result: { authoritative: true, worktrees: [{ id: live }] } }
+      }
+    ] as unknown as WorktreeRefreshResult[]
+
+    purgeHydratedWorktrees(
+      store.setState,
+      () => ({ ...store.getState(), tabsByWorktree: trackedTabs }),
+      results
+    )
+
+    // No extra pass over tabsByWorktree in protectedWorkspaceIds: enumerated once via getPerWorktreeRecords.
+    expect(tabMapEnumerations).toBe(1)
+    expect(store.getState().tabsByWorktree[installer]?.map((t) => t.id)).toEqual([installerTab.id])
+    expect(store.getState().activeTabTypeByWorktree[worktreeWorkspaceKey(installer)]).toBe(
+      'terminal'
+    )
+    expect(store.getState().tabsByWorktree[onboarding]?.map((t) => t.id)).toEqual([
+      onboardingTab.id
+    ])
+    expect(store.getState().tabsByWorktree[stale]).toBeUndefined()
+    expect(store.getState().tabsByWorktree[closedSetup]).toBeUndefined()
+    expect(store.getState().activeTabTypeByWorktree[closedSetup]).toBeUndefined()
+
+    store.setState((s) => ({ tabsByWorktree: { ...s.tabsByWorktree, [installer]: [] } }))
+    purgeHydratedWorktrees(store.setState, store.getState, results)
+
+    expect(store.getState().tabsByWorktree[installer]).toBeUndefined()
+    expect(store.getState().activeTabTypeByWorktree[installer]).toBeUndefined()
+    expect(
+      store.getState().activeTabTypeByWorktree[worktreeWorkspaceKey(installer)]
+    ).toBeUndefined()
+    expect(store.getState().tabsByWorktree[onboarding]?.map((t) => t.id)).toEqual([
+      onboardingTab.id
+    ])
   })
 })

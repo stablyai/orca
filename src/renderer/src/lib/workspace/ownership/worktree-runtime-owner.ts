@@ -15,7 +15,10 @@ import {
 } from './worktree-runtime-owner-index'
 import { getActiveWorkspaceExecutionHostId } from './active-workspace-host'
 import { getSingleFocusedRuntimeEnvironmentId } from './single-runtime-legacy-owner'
-import { isEphemeralSetupTerminalWorktreeId } from '#shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
+import {
+  ephemeralSetupTerminalHost,
+  isEphemeralSetupTerminalWorktreeId
+} from '#shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { getPairedWebClientEnvironmentId } from '../../../app-shell/platform/paired-web-client-host'
 import {
   findFolderWorkspaceOwner,
@@ -105,11 +108,12 @@ export function getExecutionHostIdForWorktree(
   if (known) {
     return known
   }
-  // Why: a setup terminal has no row and spawns on the focused runtime (resolveTerminalHostOwnership).
+  // Why: a setup terminal has no row and spawns on the host it names or the focused runtime (resolveTerminalHostOwnership).
+  const named = worktreeId ? ephemeralSetupTerminalHost(worktreeId) : undefined
   const setupEnvironmentId =
-    worktreeId && isEphemeralSetupTerminalWorktreeId(worktreeId)
+    named === undefined && worktreeId && isEphemeralSetupTerminalWorktreeId(worktreeId)
       ? getSingleFocusedRuntimeEnvironmentId(state)
-      : null
+      : named
   return setupEnvironmentId
     ? toRuntimeExecutionHostId(setupEnvironmentId)
     : getUnstampedExecutionHostId(state)

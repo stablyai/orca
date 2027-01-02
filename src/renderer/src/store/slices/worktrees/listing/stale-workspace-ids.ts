@@ -1,4 +1,5 @@
 import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
+import { isEphemeralSetupTerminalWorktreeId } from '#shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   getRepoExecutionHostId,
@@ -140,6 +141,13 @@ export function findStaleWorkspaceIds(
       return
     }
     const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : key
+    if (
+      protectedIds.has(worktreeId) ||
+      (isEphemeralSetupTerminalWorktreeId(worktreeId) &&
+        (state.tabsByWorktree?.[worktreeId]?.length ?? 0) > 0)
+    ) {
+      return
+    }
     const sessionHost = state.restoredRuntimeHostIdByWorkspaceSessionKey?.[key]
     // Worktrees at other paths can be hidden by a kind change while their saved sessions still exist.
     const outsideFolderCatalog = folderReposById
@@ -150,7 +158,6 @@ export function findStaleWorkspaceIds(
           !repoCatalogCoversWorktree(repo, worktreeId)
       )
     if (
-      protectedIds.has(worktreeId) ||
       unlistedRepoIds.has(getRepoIdFromWorktreeId(worktreeId)) ||
       outsideFolderCatalog ||
       // Why: a WSL-moved project may keep its chats under the `worktree:` alias.

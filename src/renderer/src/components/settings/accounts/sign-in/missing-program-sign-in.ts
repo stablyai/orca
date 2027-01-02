@@ -3,6 +3,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { ManagedRuntimeInstallFailure } from '#shared/agent-launch/installation/managed-runtime-install'
 import type { HostAccountSignInProvider } from '#shared/agent-accounts/host-account-sign-in-types'
 import type { AccountSignInResultProps } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import {
   cancelManagedRuntimeInstall,
@@ -12,15 +13,24 @@ import {
   subscribeManagedRuntimeInstalls,
   type ManagedRuntimeInstallSubject
 } from '@/runtime/hosts/installation/managed-runtime-install-status'
+import { startInstaller, type InstallerRun } from './installer-run'
 
 type DownloadFailure = { cause?: ManagedRuntimeInstallFailure }
 
-/** The download of the program an Add lacks; `failure` once it stopped without one. */
+/** What Add does about a program this computer lacks. `download`: Orca's own copy, for an agent
+ *  opened as a chat. `install`: the maker's installer, for one opened in a terminal. */
+type MissingProgramStep =
+  | { kind: 'download'; failure?: DownloadFailure }
+  | { kind: 'install'; phase: 'offered' | 'running' | 'failed'; installer: InstallerRun | null }
+
 export type MissingProgramRun = {
-  failure?: DownloadFailure
-  /** Try again. */
+  step: MissingProgramStep
+  /** Install, or Try again. */
   proceed: () => void
 }
+
+// A sign-in without a link (Windows) never says it found the program; a miss says so within this.
+const FOUND_AFTER_MS = 3_000
 
 const SETTLED = new Set(['succeeded', 'failed', 'cancelled'])
 
@@ -30,49 +40,99 @@ export const programSubject = (agent: HostAccountSignInProvider): ManagedRuntime
   agent
 })
 
-/** Signs in; when the program is missing, downloads Orca's own copy and signs in again. Aborting
- *  `signal` ends it with `signal.reason`, and no sign-in starts afterwards. */
+/** Signs in; when the program is missing, gets it the way the agent is opened and signs in again.
+ *  Nothing outside Orca's data is installed before `proceed`. Aborting `signal` ends it with
+ *  `signal.reason`, and no sign-in starts afterwards. */
 export async function signInGettingProgram<T>(input: {
   agent: HostAccountSignInProvider
+  opensAsChat: boolean
   way: AccountSignInResultProps['way']
   isMissing: (error: unknown) => boolean
-  signIn: () => Promise<T>
+  /** Calls `found` once the sign-in shows that it has its program. */
+  signIn: (found: () => void) => Promise<T>
   show: (run: MissingProgramRun | null) => void
   signal: AbortSignal
 }): Promise<T> {
   const { agent, signal, show } = input
   const presses = createListenerSet()
+  const nextPress = () => untilAborted<void>(signal, (done) => presses.subscribe(() => done()))
+  let installer: InstallerRun | null = null
+  const closeInstaller = (): void => {
+    installer?.close()
+    installer = null
+  }
+  // The box then shows the sign-in itself, and never this program again.
+  const found = (): void => {
+    closeInstaller()
+    show(null)
+  }
   let working = true
-  const present = (failure?: DownloadFailure): void => {
-    working = !failure
-    show({ failure, proceed: presses.notify })
+  const present = (step: MissingProgramStep): void => {
+    working = step.kind === 'download' ? !step.failure : step.phase === 'running'
+    show({ step, proceed: presses.notify })
   }
   const download = async (missedAgain: boolean): Promise<void> => {
     // Orca's copy is there and still not found, which another look at the disk may repair.
     let failure: DownloadFailure | null = missedAgain ? {} : await downloadProgram(agent, signal)
     while (failure) {
-      const pressed = untilAborted<void>(signal, (done) => presses.subscribe(() => done()))
-      present(failure)
+      const pressed = nextPress()
+      present({ kind: 'download', failure })
       await pressed
-      present()
+      present({ kind: 'download' })
       failure = await downloadProgram(agent, signal)
     }
     show(null)
   }
-  for (let missedBefore = false; ; missedBefore = true) {
+  const install = async (attempt: number): Promise<void> => {
+    const pressed = nextPress()
+    present({ kind: 'install', phase: attempt > 1 ? 'failed' : 'offered', installer })
+    await pressed
+    closeInstaller()
+    const run = startInstaller(agent)
+    installer = run
+    present({ kind: 'install', phase: 'running', installer })
+    await untilAborted<void>(signal, (done) => run.onEnded(done)).catch((reason: unknown) => {
+      countProgram(agent, 'maker_installer', 'cancelled')
+      throw reason
+    })
+  }
+  // The installer's own exit code says nothing; the sign-in after it shows whether it worked.
+  const countInstaller = (attempt: number, result: 'ok' | 'failed'): void => {
+    if (attempt > 1 && !input.opensAsChat) {
+      countProgram(agent, 'maker_installer', result)
+    }
+  }
+  const attemptSignIn = async (attempt: number): Promise<{ signedIn: T } | null> => {
+    const timer =
+      attempt > 1 && !input.opensAsChat && input.way === 'browser'
+        ? setTimeout(found, FOUND_AFTER_MS)
+        : undefined
     try {
-      return await input.signIn()
+      const signedIn = await input.signIn(found)
+      countInstaller(attempt, 'ok')
+      return { signedIn }
     } catch (error) {
       if (!input.isMissing(error)) {
+        countInstaller(attempt, 'ok')
         throw error
       }
+      countInstaller(attempt, 'failed')
+      return null
+    } finally {
+      clearTimeout(timer)
     }
+  }
+  const getProgram = async (attempt: number): Promise<void> => {
     try {
       signal.throwIfAborted()
-      if (!missedBefore) {
-        present()
+      if (input.opensAsChat) {
+        if (attempt === 1) {
+          present({ kind: 'download' })
+        }
+        await download(attempt > 1)
+      } else {
+        await install(attempt)
       }
-      await download(missedBefore)
       signal.throwIfAborted()
     } catch (error) {
       // Main leaves a miss uncounted because this goes on; it ends here instead.
@@ -86,6 +146,33 @@ export async function signInGettingProgram<T>(input: {
       throw error
     }
   }
+  try {
+    for (let attempt = 1; ; attempt += 1) {
+      const done = await attemptSignIn(attempt)
+      if (done) {
+        return done.signedIn
+      }
+      await getProgram(attempt)
+    }
+  } finally {
+    closeInstaller()
+  }
+}
+
+type ProgramResult = EventProps<'account_program_result'>
+
+function countProgram(
+  provider: HostAccountSignInProvider,
+  program: ProgramResult['program'],
+  result: ProgramResult['result'],
+  cause?: ManagedRuntimeInstallFailure
+): void {
+  track('account_program_result', {
+    provider,
+    program,
+    result,
+    ...(result === 'failed' && { reason: cause?.code ?? 'other' })
+  })
 }
 
 /** Null once Orca's copy is ready, else why it isn't. */
@@ -100,16 +187,8 @@ async function downloadProgram(
   }
   const answer = Promise.withResolvers<void>()
   const release = observeManagedRuntimeInstall(subject, answer.resolve)
-  const ended = (
-    result: 'ok' | 'failed' | 'cancelled',
-    cause?: ManagedRuntimeInstallFailure
-  ): void =>
-    track('account_program_result', {
-      provider: agent,
-      program: 'orca_copy',
-      result,
-      ...(result === 'failed' && { reason: cause?.code ?? 'other' })
-    })
+  const ended = (result: ProgramResult['result'], cause?: ManagedRuntimeInstallFailure): void =>
+    countProgram(agent, 'orca_copy', result, cause)
   try {
     // An answer kept from an earlier look misses a download somebody else has started since.
     await untilAborted<void>(signal, (done) => {
