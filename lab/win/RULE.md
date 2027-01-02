@@ -42,3 +42,8 @@ Each bad session gets one cause, from its own files and not from which arm it wa
 - UNEXPLAINED = anything else. It counts as a Bun fault if it is only ever seen in Bun sessions.
 No bad Bun session: NOT SEEN AGAIN, given with the 95 % upper limit 3/n. That alone does not clear the old session, but the rate is then known.
 Runners that end early keep their sessions; the count is what really ran.
+
+## Hard link: rule, added before its first run
+UPDATE: two installers (hourly 202612312101 and 202701020401, different Bun programs), 2 runners, Defender on, live cmd and PowerShell terminals on a linked Bun daemon, on today's copied Bun daemon, and on Node. The link is put where the app looks for its copy, so the app needs no change. Cases: update; update with another program already running from the installed Bun file; update with the app left open; downgrade; uninstall, with and without that other program.
+LINK RULED OUT = one linked case where the install fails or is blocked, the wrong program is installed, the daemon or a shell ends in an update or downgrade, or something stays behind after an uninstall, unless the copied daemon fails the same case too. A script fault is named and that runner run again once, whole.
+Also reported: which path Windows gives for the linked daemon, and whether a write through the link changes the installed program.

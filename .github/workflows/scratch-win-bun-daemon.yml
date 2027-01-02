@@ -52,6 +52,7 @@ jobs:
           mkdir -p /c/wd3/new /c/wd3/tool
           gh release download v1.4.330-hourly.202612312101 -R stablyai/orca-hourly -p orca-windows-setup.exe -D /c/wd3/new
           echo "e91bd20805282870ff1918822ddfd9c747c108739ccd5c3650f71d315438350e */c/wd3/new/orca-windows-setup.exe" | sha256sum -c
+          if [ "${{ matrix.cases }}" = upd ]; then mkdir -p /c/wd3/b; gh release download v1.4.330-hourly.202701020401 -R stablyai/orca-hourly -p orca-windows-setup.exe -D /c/wd3/b; echo 'SETUP_B=C:\wd3\b\orca-windows-setup.exe' >> "$GITHUB_ENV"; fi
           echo 'SETUP=C:\wd3\new\orca-windows-setup.exe' >> "$GITHUB_ENV"
           cp lab/win/* /c/wd3/tool/
           cd /c/wd3/tool && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.66.1
