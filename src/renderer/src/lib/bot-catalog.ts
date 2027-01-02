@@ -375,8 +375,12 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
       botId: target.id,
       updates
     })
-    edits.confirmed = stampBotHost(hostId, bot)
-    return edits.confirmed
+    const saved = stampBotHost(hostId, bot)
+    // Replies can arrive out of order.
+    if (!edits.confirmed || saved.updatedAt >= edits.confirmed.updatedAt) {
+      edits.confirmed = saved
+    }
+    return saved
   } catch (error) {
     edits.failed = true
     throw error
