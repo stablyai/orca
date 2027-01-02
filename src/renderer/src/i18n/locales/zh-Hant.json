@@ -36688,7 +36688,8 @@
         "title": "要將 {{name}} 移動到 {{computer}} 嗎？",
         "confirm": "移動",
         "hostTools": "{{computer}} 上這個 bot 使用的工具會留在那裡。",
-        "unchecked": "Orca 無法檢查所有項目，因此 {{computer}} 上可能缺少某些項目。"
+        "unchecked": "Orca 無法檢查所有項目，因此 {{computer}} 上可能缺少某些項目。",
+        "comesAlongGoogle": "{{name}} 的聊天、記憶、自動化，以及其 Google 登入資訊的副本會一併轉移。"
       }
     },
     "wish": {
@@ -37759,9 +37760,6 @@
   "sidebarPill": {
     "avail": "Orca 更新",
     "details": "詳細資訊",
-    "dl": "正在下載 {{p}}%",
-    "orcaFail": "Orca 更新失敗",
-    "prep": "正在準備…",
     "ready": "Orca 已就緒",
     "readyTitle": "Orca v{{v}} 已就緒"
   },
@@ -38410,6 +38408,28 @@
     "limit": "最多可固定 {{count}} 個網站。請先取消固定其中一個。",
     "iconUpload": "上傳圖片…",
     "iconCustom": "你的圖片",
-    "iconFailed": "無法使用該圖片。請改用 10 MB 以下的 PNG、JPEG、WebP、SVG 或 ICO 檔案。"
+    "iconFailed": "無法使用該圖片。請改用 10 MB 以下的 PNG、JPEG、WebP、SVG 或 ICO 檔案。",
+    "unpin": "取消固定網站",
+    "pinAction": "固定網站…",
+    "saveFailed": "無法儲存你固定的網站。請再試一次。",
+    "pinTitle": "固定網站",
+    "pinDescription": "在任何工作區中，只要點選一次就能開啟任何網站。",
+    "options": "選項",
+    "signedInAs": "使用以下來源的登入資訊",
+    "save": "儲存",
+    "pin": "固定",
+    "signIn": {
+      "label": "登入說明",
+      "title": "保持 {{name}} 的登入狀態。",
+      "onPage": "請在下方頁面登入一次。",
+      "either": "請在下方登入一次，或從其他瀏覽器匯入登入資訊。",
+      "import": "匯入登入資訊…",
+      "dismiss": "隱藏登入說明"
+    },
+    "pinThisInstead": "改為固定此頁面",
+    "unpinned": "已取消固定 {{name}}",
+    "undo": "復原",
+    "openedInTab": "已在瀏覽器分頁中開啟 {{host}}",
+    "rename": "重新命名"
   }
 }
