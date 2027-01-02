@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { BotAutomationFacts } from '#shared/bots/automations/bot-automation-rows'
+import { commitInputDecision } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { MspRequestOptions } from './msp-connection'
 import { MSP_ERROR_CODES, MspConnectionClosedError, MspRpcError } from './msp-protocol'
@@ -246,9 +247,9 @@ describe('Muse MSP fresh-start skill dispatch', () => {
         admitFreshInput: async (eq) => {
           if (++retryAttempt === 1) {
             failedFirst.notify('skill/changed', { sessionId: 'muse-s1' })
-            return eq('ask', false, msg('/review changed'))
+            return commitInputDecision(eq('ask', false, msg('/review changed')))
           }
-          return eq('ask', false)
+          return commitInputDecision(eq('ask', false))
         }
       })
       await flush()
@@ -365,7 +366,8 @@ describe('Muse MSP fresh-start skill dispatch', () => {
         let attempt = 0
         return h.sendOk(initial, {
           ...(prependedContext ? { prependedContext } : {}),
-          admitFreshInput: async (eq) => eq('ask', false, ++attempt === 1 ? next : undefined)
+          admitFreshInput: async (eq) =>
+            commitInputDecision(eq('ask', false, ++attempt === 1 ? next : undefined))
         })
       }
       const rebuildPlain: [

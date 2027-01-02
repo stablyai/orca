@@ -184,10 +184,14 @@ async function readOrcaJournalDiscovery(
     return null
   }
   const dbIssues: AiVaultScanIssue[] = []
+  const reuseQuietBeforeMs = options.statCache?.isReusing
+    ? options.statCache.quietBefore
+    : undefined
   const rows = await discoverOrcaJournalRowsViaWorker({
     dbPath,
     folderWorkspacePathsById: options.folderWorkspacePathsById,
     taskFolderRootsByWorkspaceId: options.taskFolderRootsByWorkspaceId,
+    ...(reuseQuietBeforeMs !== undefined ? { reuseQuietBeforeMs } : {}),
     issues: dbIssues,
     signal: options.signal
   })

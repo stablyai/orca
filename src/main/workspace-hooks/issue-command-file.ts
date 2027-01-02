@@ -1,7 +1,7 @@
 // .orca/issue-command is local; orca.yaml supplies the tracked project default.
 import { createHash } from 'node:crypto'
-import { lstat, readFile, realpath, rm, writeFile } from 'node:fs/promises'
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { lstat, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
@@ -217,12 +217,30 @@ async function isIssueCommandUntracked(
   repoPath: string,
   options: IssueCommandGitOptions = {}
 ): Promise<boolean> {
+  const targetPath = getIssueCommandFilePath(repoPath)
   // Never auto-trust a symlinked .orca dir or issue-command file: a tracked symlink fools git ls-files.
   if (
     (await hasIssueCommandSymlink(repoPath)) ||
     (await isOrcaDirNestedRepo(repoPath)) ||
-    !(await isContainedWithinRepo(repoPath, getIssueCommandFilePath(repoPath)))
+    !(await isContainedWithinRepo(repoPath, targetPath))
   ) {
+    return false
+  }
+  // Verify exact ASCII filename on disk: APFS folds Unicode (e.g. ſ, ß, ẞ) to `issue-command` while git :(icase) only folds ASCII.
+  try {
+    const [canonicalRepo, canonicalTarget] = await Promise.all([
+      realpath(repoPath),
+      realpath(targetPath)
+    ])
+    const actualRel = relative(canonicalRepo, canonicalTarget).split(sep).join('/')
+    if (actualRel !== `${ORCA_DIR}/${ISSUE_COMMAND_FILENAME}`) {
+      return false
+    }
+    const entries = await readdir(dirname(canonicalTarget))
+    if (!entries.includes(ISSUE_COMMAND_FILENAME)) {
+      return false
+    }
+  } catch {
     return false
   }
   try {

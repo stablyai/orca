@@ -77,6 +77,7 @@ export class WindowLayoutSubscriptionPool {
       readonly getWorkspaceEditorDrafts?: (key: string) => Record<string, EditorDraft> | undefined
       readonly browserHydrationSource?: StreamBrowserHydrationSource
       readonly homeHostId: (key: string) => WorkspaceSessionPartitionId | null
+      readonly equalizeSplits?: () => boolean
       readonly logFailure: (what: string, error: unknown) => void
     }
   ) {}
@@ -105,7 +106,7 @@ export class WindowLayoutSubscriptionPool {
     const wanted = options.wanted ?? (() => true)
     const shareOf = (key: string): WorkspaceShare => (wanted(key) ? options.shareOf(key) : NONE)
     const drawn = new Set<string>()
-    const groups = new WindowGroupShareProjector()
+    const groups = new WindowGroupShareProjector(this.deps.equalizeSplits)
     let localSeq = 0
     const drafts = createWindowDraftSync({
       windowKey: options.windowKey,

@@ -26,6 +26,7 @@ import {
 
 type PluginDeclarativePanelProps = {
   tabKey: string
+  page?: boolean
   panelId: string
   title: string
   guest: PluginFrameGuest
@@ -51,6 +52,7 @@ function subscribeDocumentVisibility(onChange: () => void): () => void {
  */
 export function PluginDeclarativePanel({
   tabKey,
+  page = false,
   panelId,
   title,
   guest,
@@ -72,7 +74,7 @@ export function PluginDeclarativePanel({
   const state = usePluginDeclarativeState({
     panelId,
     sessionToken,
-    visible: sidebarOpen && windowVisible,
+    visible: (page || sidebarOpen) && windowVisible,
     sendToGuest,
     hotReload
   })

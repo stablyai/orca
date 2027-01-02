@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import BrowserAddressBar from '@/components/browser-pane/assemble-chrome/address-bar/BrowserAddressBar'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { resolveBrowserAddressBarSubmission } from '@/components/browser-pane/navigate/browser-address-bar-navigation'
 import { translate } from '@/i18n/i18n'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
@@ -197,7 +198,17 @@ export function DocPreviewAddressEdit({
         if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
           return
         }
-        exitTimerRef.current = window.setTimeout(() => setEditing(false), 200)
+        const scheduleExit = (): void => {
+          if (exitTimerRef.current !== null) {
+            window.clearTimeout(exitTimerRef.current)
+          }
+          exitTimerRef.current = window.setTimeout(() => setEditing(false), 200)
+        }
+        if (event.target instanceof HTMLElement) {
+          runOnFieldLeave(event.target, scheduleExit)
+        } else {
+          scheduleExit()
+        }
       }}
       onFocus={() => {
         if (exitTimerRef.current !== null) {

@@ -10,12 +10,12 @@ import {
   wrapShellSpawnForMacosTccAttribution
 } from '../shell-launch/macos/tcc-login-shell'
 import { windowsAttemptEnv } from '../shell-launch/windows/shell-fallback-chain'
+import { createFallbackShellPreparation, UNIX_SHELL_FALLBACKS } from './local-pty-fallback-shell'
+import { resolveSafePtyDefaultCwd } from '../working-directory/default-cwd'
 import { formatLocalPtyEnvironmentDiag } from '../working-directory/validation'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 
 let didEnsureSpawnHelperExecutable = false
-
-const UNIX_SHELL_FALLBACKS = ['/bin/zsh', '/bin/bash', '/bin/sh'] as const
 
 function toUnpackedAsarPath(candidate: string): string {
   return candidate
@@ -62,17 +62,25 @@ export function getShellValidationError(shellPath: string): string | null {
  *  since the child can only exit. */
 export function resolveUnixShell(
   shellPath: string,
+  cwd: string | undefined,
   pathEnv = process.env.PATH
 ): { path: string; isFallback: boolean } {
   // Only execvp knows the folder that another relative path starts from.
   if (shellPath.includes('/') && !/^~?\//.test(shellPath)) {
     return { path: shellPath, isFallback: false }
   }
-  const candidates = [shellPath, ...UNIX_SHELL_FALLBACKS]
-  for (const candidate of candidates) {
-    const path = resolveExecutableCommand(candidate, { pathEnv })
+  // `..` stays in the path, since only the file system knows where it leads after a symlink.
+  const named = shellPath.includes('/')
+    ? []
+    : (pathEnv || '/usr/bin:/bin').split(':').map((entry) => {
+        const folder = entry.startsWith('/') ? '' : `${cwd || resolveSafePtyDefaultCwd()}/`
+        return `${folder}${entry}/${shellPath}`.replace(/\/+/g, '/')
+      })
+  const candidates = [...named, shellPath, ...UNIX_SHELL_FALLBACKS]
+  for (const [index, candidate] of candidates.entries()) {
+    const path = resolveExecutableCommand(candidate, { pathEnv: '' })
     if (path) {
-      return { path, isFallback: candidate !== shellPath }
+      return { path, isFallback: index > named.length }
     }
   }
   throw new Error(`No executable Unix shell found (tried: ${candidates.join(', ')})`)
@@ -219,9 +227,7 @@ export function spawnShellWithFallback(params: ShellSpawnParams): ShellSpawnResu
     rows,
     cwd,
     env,
-    ptySpawn,
-    getShellReadyConfig,
-    onBeforeFallbackSpawn
+    ptySpawn
   } = params
   let primaryError: string | null = null
 
@@ -260,31 +266,14 @@ export function spawnShellWithFallback(params: ShellSpawnParams): ShellSpawnResu
 
   if (process.platform !== 'win32') {
     const fallbackShells = UNIX_SHELL_FALLBACKS.filter((candidate) => candidate !== shellPath)
-    // Restore the previous attempt env before each fallback so wrapper ZDOTDIR/features cannot leak to another shell.
-    let preLaunchEnv = params.preLaunchEnv ?? {}
+    const prepareFallback = createFallbackShellPreparation(params)
     for (const fallback of fallbackShells) {
       if (getShellValidationError(fallback)) {
         continue
       }
       try {
-        const fallbackReady = getShellReadyConfig?.(fallback)
-        env.SHELL = fallback
-        onBeforeFallbackSpawn?.(env, fallback)
-        for (const [key, value] of Object.entries(preLaunchEnv)) {
-          if (value === undefined) {
-            delete env[key]
-          } else {
-            env[key] = value
-          }
-        }
-        const fallbackEnv = fallbackReady?.env ?? {}
-        preLaunchEnv = Object.fromEntries(Object.keys(fallbackEnv).map((key) => [key, env[key]]))
-        Object.assign(env, fallbackEnv)
-        const wrapped = wrapShellSpawnForMacosTccAttribution(
-          fallback,
-          fallbackReady?.args ?? ['-l'],
-          env
-        )
+        const args = prepareFallback(fallback)
+        const wrapped = wrapShellSpawnForMacosTccAttribution(fallback, args, env)
         const proc = ptySpawn(wrapped.file, wrapped.args, {
           name: termName,
           cols,

@@ -1,5 +1,6 @@
 import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { z } from 'zod'
+import { BOT_IS_MOVING } from '#shared/bots/move/bot-move'
 import {
   botGroupRemoteKey,
   type BotGroupMessage,
@@ -135,6 +136,8 @@ export async function sendBotGroupMessage(
   void deliverRemoteAsks(groups, message, remoteQuestions)
   groups.changed(message.groupId)
   for (const turn of message.turns) {
+    // Ends the move of a bot that is being moved, whose turn goes on as soon as the bot stays.
+    groups.runtime.parts.bots.records.departures.turnsAway(turn.botId)
     void deliverTurn(groups, message, turn)
   }
   return message
@@ -150,6 +153,11 @@ export async function deliverTurn(
   owns: () => boolean = groups.ownsDatabase
 ): Promise<string | undefined> {
   if (groups.deliveries.has(turn.operationId)) {
+    return undefined
+  }
+  const { departures } = groups.runtime.parts.bots.records
+  if (!run && departures.leaving().has(turn.botId)) {
+    // Stays pending: it goes on once the bot stays (releaseHeldBotMail), or ends as the bot leaves the room.
     return undefined
   }
   async function submit(context: string, isCurrent: () => boolean): Promise<string | undefined> {
@@ -245,9 +253,20 @@ export async function deliverTurn(
           if (isGroupStorageBusy(error)) {
             throw error
           }
+          // The move began after the look above. Stays pending too, or the bot has stayed since.
+          if (!run && error instanceof Error && error.message === BOT_IS_MOVING) {
+            return { moving: departures.leaving().has(turn.botId) }
+          }
           return { error }
         }
       })
+      if (result && 'moving' in result) {
+        if (result.moving) {
+          departures.turnsAway(turn.botId)
+          return undefined
+        }
+        continue
+      }
       const fingerprint = result?.fingerprint
       if (result) {
         await retryBotGroupWrite(attempt, () => {

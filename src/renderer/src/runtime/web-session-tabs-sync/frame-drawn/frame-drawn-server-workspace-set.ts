@@ -9,6 +9,7 @@ const frameDrawnWorktreeIdsByEnvironment = new Map<string, ReadonlySet<string>>(
 const pureClientBlockedWorkspaceByEnvironment = new Map<string, (worktreeId: string) => boolean>()
 /** Pure-client paired servers whose handover settled (or loaded offline from last-seen): renderer skips all runtime:* saves. */
 const frozenPureClientEnvs = new Set<string>()
+const frozenChangedListeners = new Set<(environmentId: string, frozen: boolean) => void>()
 const unfrozenListeners = new Set<(environmentId: string) => void>()
 
 /** Replace this environment’s frame-drawn set; leaving workspaces retain frames until resyncMirroredServerWorkspace replaces them. */
@@ -74,15 +75,28 @@ export function isServerFrameDrawnWorkspace(environmentId: string, worktreeId: s
 
 export function setPureClientPartitionFrozen(environmentId: string, frozen: boolean): void {
   if (frozen) {
-    frozenPureClientEnvs.add(environmentId)
+    if (!frozenPureClientEnvs.has(environmentId)) {
+      frozenPureClientEnvs.add(environmentId)
+      frozenChangedListeners.forEach((listener) => listener(environmentId, true))
+    }
     return
   }
   if (frozenPureClientEnvs.delete(environmentId)) {
     for (const listener of unfrozenListeners) {
       listener(environmentId)
     }
+    frozenChangedListeners.forEach((listener) => listener(environmentId, false))
   }
 }
+
+export function onPureClientPartitionFrozenChanged(
+  listener: (environmentId: string, frozen: boolean) => void
+): () => void {
+  frozenChangedListeners.add(listener)
+  return () => void frozenChangedListeners.delete(listener)
+}
+
+export const listFrozenPureClientEnvironments = (): string[] => [...frozenPureClientEnvs]
 
 export function onPureClientPartitionUnfrozen(
   listener: (environmentId: string) => void

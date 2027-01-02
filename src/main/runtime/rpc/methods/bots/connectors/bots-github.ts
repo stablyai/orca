@@ -143,9 +143,8 @@ export const BOT_GITHUB_METHODS = [
     handler: async (
       { connectId },
       { runtime }
-    ): Promise<RpcResultByMethod['bots.github.useAccount']> => ({
-      connected: await botGitHubOf(runtime.parts.bots).connects.use(connectId)
-    })
+    ): Promise<RpcResultByMethod['bots.github.useAccount']> =>
+      botGitHubOf(runtime.parts.bots).connects.use(connectId)
   }),
   defineMethod({
     name: 'bots.github.cancelConnect',

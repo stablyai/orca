@@ -62,6 +62,7 @@ function startRuntimeFileProbe(): () => 'ready' | 'wait' | 'cancel' {
 
 export type MainWindowFocusLifecycle = {
   dispose: () => void
+  hasActiveWorkspace: () => boolean
   isFloatingPanelFocused: () => boolean
   isFloatingTerminalInputFocused: () => boolean
   isMarkdownEditorFocused: () => boolean
@@ -184,6 +185,18 @@ export function installMainWindowFocusLifecycle(args: {
       rendererRecoveryCircuitBreaker.recentRecoveryCount(goneAt) === 0
         ? startRuntimeFileProbe()
         : undefined
+    const launchState = (): 'exhausted' | 'recovered' | 'superseded' => {
+      // A workspace selection can reload this same window underneath the dialog.
+      if (!rendererProcessGone && rendererLiveness.hasLoadedDocument()) {
+        return 'recovered'
+      }
+      // Duplicate failures can also arrive after the prompt opens.
+      return lastLoadedEpoch < epoch &&
+        lastGoneDetails?.reason === details.reason &&
+        lastGoneDetails.exitCode === details.exitCode
+        ? 'exhausted'
+        : 'superseded'
+    }
     const recover = (): void => {
       rendererRecoveryTimer = null
       void watchdogReady
@@ -224,24 +237,7 @@ export function installMainWindowFocusLifecycle(args: {
           if (launchFailed) {
             const subject = { details, recentRecoveryCount: launchFailureBackoff.attempts() }
             if (launchRetryDelayMs === null) {
-              watchdog.escalate(
-                {
-                  ...subject,
-                  launchState: () => {
-                    // A workspace selection can reload this same window underneath the dialog.
-                    if (!rendererProcessGone && rendererLiveness.hasLoadedDocument()) {
-                      return 'recovered'
-                    }
-                    // Duplicate launch failures can also arrive after the prompt opens.
-                    return lastLoadedEpoch < epoch &&
-                      lastGoneDetails?.reason === details.reason &&
-                      lastGoneDetails.exitCode === details.exitCode
-                      ? 'exhausted'
-                      : 'superseded'
-                  }
-                },
-                'launch-failed'
-              )
+              watchdog.escalate({ ...subject, launchState }, 'launch-failed')
             } else {
               watchdog.issue(details, subject.recentRecoveryCount)
             }
@@ -251,7 +247,7 @@ export function installMainWindowFocusLifecycle(args: {
           if (!recovery.allowed) {
             // Stop repeated crashes through the one-prompt watchdog; it also watches manual retry so another stall cannot strand a blank window.
             watchdog.escalate(
-              { details, recentRecoveryCount: recovery.recentRecoveryCount },
+              { details, recentRecoveryCount: recovery.recentRecoveryCount, launchState },
               'crash-loop'
             )
             return
@@ -322,6 +318,7 @@ export function installMainWindowFocusLifecycle(args: {
   }
   return {
     dispose,
+    hasActiveWorkspace: focusMirror.hasActiveWorkspace,
     isFloatingPanelFocused: focusMirror.isFloatingPanelFocused,
     isFloatingTerminalInputFocused: focusMirror.isFloatingTerminalInputFocused,
     isMarkdownEditorFocused: focusMirror.isMarkdownEditorFocused,

@@ -84,7 +84,7 @@ export type WorkspaceSessionApi = {
     savePureClientDesktopOverlay?: (
       environmentId: string,
       patch: PureClientDesktopOverlayPatch
-    ) => Promise<void>
+    ) => Promise<boolean>
     /** Files of their own are saved with these texts, so main's waiting copies go. */
     forgetRecoveredTexts?: (texts: readonly ReopenedText[]) => Promise<boolean[]>
     readTerminalScrollback: (args: { ref: string }) => Promise<string | null>

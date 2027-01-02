@@ -4,13 +4,13 @@ import { shellEscapePath, type TerminalTargetShell } from '../../shell/launch/sh
 import { isWslUncPath } from '../../file-access/wsl-paths'
 
 // Terminal TUIs recognize bracketed file-path pastes as image attachments, matching clipboard screenshots (#2842).
-// Why: Claude does not take .jfif as an image paste, so its unseparated paste frames would glue paths together.
+// Why: Claude does not take .jfif as an image paste, so it is typed like any other file.
 const IMAGE_DROP_EXTENSIONS = new Set(
   IMAGE_FILE_EXTENSIONS.filter((extension) => extension !== '.jfif')
 )
 // Why: an ASCII space is unsafe because Codex shlex-splits a raw spaced path into several tokens.
 const POSIX_RAW_IMAGE_DROP_UNSAFE_RE = /[ "'`$;&|<>(){}[\]*?!#\\]/
-const WINDOWS_RAW_IMAGE_DROP_UNSAFE_RE = /[ "'`$;&|<>(){}[\]*?!#^%]/
+const WINDOWS_RAW_IMAGE_DROP_UNSAFE_RE = /[ "'`$;&|<>(){}[\]*?!#^%\u2018-\u201E]/
 
 /** Match image extensions case-insensitively within POSIX/Windows basenames; dots in parent directories do not count. */
 export function isImageDropPath(path: string): boolean {
@@ -32,9 +32,13 @@ export function isTerminalDropWindowsPathLike(path: string): boolean {
   return isWindowsAbsolutePathLike(path) || path.includes('\\')
 }
 
-export function canPasteImageDropPathRaw(path: string, targetShell: TerminalTargetShell): boolean {
-  // Bash reads an unquoted backslash as an escape.
-  if (hasControlByte(path) || targetShell === 'git-bash') {
+function canPasteImageDropPathRaw(path: string, targetShell: TerminalTargetShell): boolean {
+  // Bash reads an unquoted backslash as an escape; leading `@` is PowerShell splatting.
+  if (
+    hasControlByte(path) ||
+    targetShell === 'git-bash' ||
+    (targetShell !== 'posix' && path.startsWith('@'))
+  ) {
     return false
   }
   const unsafeRe =

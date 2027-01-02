@@ -1,5 +1,6 @@
 import type { EditorView } from '@tiptap/pm/view'
 import type { Editor, EditorEvents } from '@tiptap/react'
+import { subscribeRichMarkdownScroll } from './rich-markdown-viewport'
 
 export function preserveRichMarkdownPositionOnResize(
   editor: Editor,
@@ -8,14 +9,22 @@ export function preserveRichMarkdownPositionOnResize(
 ): () => void {
   let width = layout.clientWidth
   let scrollTop = 0
+  let navigatedDuringResize = false
   let restore: (() => boolean) | null = null
 
   const remember = (): void => {
     scrollTop = container.scrollTop
+    navigatedDuringResize = false
     restore =
       scrollTop > 0 ? captureRichMarkdownReadingPosition(editor.view, container, undefined) : null
   }
   remember()
+  // A navigation that starts while a width change is still pending wins over the old anchor.
+  const unsubscribeScroll = subscribeRichMarkdownScroll(container, () => {
+    if (layout.clientWidth !== width) {
+      navigatedDuringResize = true
+    }
+  })
   // Not 'scroll': capturing hit-tests, which takes milliseconds in a document full of equations.
   const onScrollEnd = (): void => {
     // A width change can clamp scrollTop before ResizeObserver delivers it.
@@ -46,7 +55,7 @@ export function preserveRichMarkdownPositionOnResize(
     // Keep the anchor through browser clamping, but don't undo a newer scroll or jump.
     const clamped = currentScrollTop < scrollTop && Math.abs(currentScrollTop - maxScrollTop) < 1
     const scrollChanged = currentScrollTop !== scrollTop && !clamped
-    if (width > 0 && wasVisible && !scrollChanged && restore?.()) {
+    if (width > 0 && wasVisible && !navigatedDuringResize && !scrollChanged && restore?.()) {
       scrollTop = container.scrollTop
     } else {
       remember()
@@ -58,6 +67,7 @@ export function preserveRichMarkdownPositionOnResize(
   editor.on('transaction', onTransaction)
   return () => {
     observer.disconnect()
+    unsubscribeScroll()
     container.removeEventListener('scrollend', onScrollEnd)
     editor.off('transaction', onTransaction)
   }

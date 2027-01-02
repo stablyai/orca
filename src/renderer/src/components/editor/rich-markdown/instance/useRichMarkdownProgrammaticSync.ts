@@ -204,10 +204,12 @@ function applyExternalRichMarkdownContent(
     keepLoadedCodeEmphasis(editor.state.doc)
     baseCanonicalRef.current = editor.getMarkdown()
     setRichMarkdownCommittedSource(editor, content)
+    const { anchor, head } = selection
     setClampedRichMarkdownSelection(editor, {
       ...selection,
-      anchor: followText(selection.anchor),
-      head: followText(selection.head)
+      // Words added right before the selected ones stay outside the selection.
+      anchor: followText(anchor, anchor < head ? 1 : -1),
+      head: followText(head, head < anchor ? 1 : -1)
     })
     if (hadFocus) {
       editor.commands.focus()

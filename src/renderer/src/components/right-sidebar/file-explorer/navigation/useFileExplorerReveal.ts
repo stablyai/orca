@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
-import { dirname, getRelativePathInsideRoot } from '@/lib/path'
+import { getRelativePathInsideRoot } from '@/lib/path'
 import type { PendingExplorerReveal } from '@/store/slices/editor/explorer/explorer-dir-state'
 import { getExplorerDisplayDepth } from './file-explorer-display-root'
 import { FILE_EXPLORER_FULL_ROOT } from '../../../../../../shared/file-listing/file-explorer-display-root'
@@ -12,7 +12,8 @@ import { getRevealTarget } from './file-explorer-paths'
 import { expandRevealAncestors, isRevealBehindHiddenFolder } from './file-explorer-reveal-ancestors'
 import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
-import { fileExplorerRevealDirToReadOn } from '../tree/file-explorer-dir-pages'
+import { flashRevealedRow, scheduleRevealScroll } from './file-explorer-reveal-feedback'
+import { decideRevealLanding } from './file-explorer-reveal-landing'
 import { createRevealGenerations } from './file-explorer-reveal-generations'
 import { useRevealTargetRead } from './use-reveal-target-read'
 
@@ -203,46 +204,31 @@ export function useFileExplorerReveal({
       return
     }
 
-    const { targetPath, ancestorDirs } = pendingRevealTarget
-    const parentDirPath = ancestorDirs.at(-1) ?? displayRootPath ?? worktreePath
-    const parentDirCache = dirCache[parentDirPath]
-    const missingExpandedAncestor = ancestorDirs.find((dirPath) => !expanded.has(dirPath))
-    const missingAncestor = ancestorDirs.find((dirPath) => !rowProjection.hasPath(dirPath))
-    const rootStillLoading = !rootCache || loadingDirPaths.has(displayRootPath ?? worktreePath)
-    const parentDirStillLoading =
-      parentDirPath === (displayRootPath ?? worktreePath)
-        ? rootStillLoading
-        : !parentDirCache || loadingDirPaths.has(parentDirPath)
-
-    if (
-      !rootStillLoading &&
-      (rootCache?.error ||
-        parentDirCache?.error ||
-        ancestorDirs.some((path) => dirCache[path]?.error))
-    ) {
+    const { targetPath } = pendingRevealTarget
+    const landing = decideRevealLanding({
+      target: pendingRevealTarget,
+      hasInlineAction: Boolean(pendingExplorerReveal.inlineAction),
+      rootPath: displayRootPath ?? worktreePath,
+      canReadOn: loadMoreDir !== undefined,
+      expanded,
+      dirCache,
+      loadingDirPaths,
+      rootCache,
+      rowProjection
+    })
+    if (landing.step === 'wait') {
+      return
+    }
+    if (landing.step === 'give-up') {
       clearPendingExplorerReveal(pendingExplorerReveal)
       return
     }
-    const readOn = loadMoreDir
-      ? fileExplorerRevealDirToReadOn(dirCache, rowProjection, [...ancestorDirs, targetPath])
-      : null
-    if (readOn !== null) {
-      if (!loadingDirPaths.has(readOn)) {
-        void loadMoreDir?.(readOn)
-      }
-      return
-    }
-    if (pendingExplorerReveal.inlineAction && missingAncestor && !missingExpandedAncestor) {
-      const parent = dirname(missingAncestor)
-      if (dirCache[parent] && !loadingDirPaths.has(parent)) {
-        clearPendingExplorerReveal(pendingExplorerReveal)
-        return
-      }
-    }
-    if (rootStillLoading || missingExpandedAncestor || missingAncestor || parentDirStillLoading) {
+    if (landing.step === 'read-on') {
+      void loadMoreDir?.(landing.dirPath)
       return
     }
 
+    const { parentDirPath } = landing
     const targetRow = rowProjection.getRowByPath(targetPath)
     if (
       !targetRow &&
@@ -272,34 +258,17 @@ export function useFileExplorerReveal({
 
     // Manual reveals flash; automatic tab-switch reveals stay quiet.
     if (pendingExplorerReveal.flash !== false) {
-      setFlashingPath(revealPath)
-      if (flashTimeoutRef.current !== null) {
-        window.clearTimeout(flashTimeoutRef.current)
-      }
-      flashTimeoutRef.current = window.setTimeout(() => {
-        setFlashingPath((current) => (current === revealPath ? null : current))
-        flashTimeoutRef.current = null
-      }, 2000)
+      flashRevealedRow(revealPath, setFlashingPath, flashTimeoutRef)
     }
 
     cancelRevealScroll()
-    // The request's own clear above keeps this token; a new context or request does not.
-    const scrollToken = gens.scrollToken()
-    revealScrollFrameRef.current = requestAnimationFrame(() => {
-      revealScrollFrameRef.current = null
-      if (!gens.isScrollCurrent(scrollToken)) {
-        return
-      }
-      revealScrollTimeoutRef.current = window.setTimeout(() => {
-        revealScrollTimeoutRef.current = null
-        if (!gens.isScrollCurrent(scrollToken)) {
-          return
-        }
-        const targetIndex = rowProjection.getIndexByPath(revealPath)
-        if (targetIndex !== null) {
-          virtualizer.scrollToIndex(targetIndex, { align: 'center' })
-        }
-      }, 0)
+    scheduleRevealScroll({
+      revealPath,
+      gens,
+      frameRef: revealScrollFrameRef,
+      timeoutRef: revealScrollTimeoutRef,
+      rowProjection,
+      virtualizer
     })
   }, [
     activeWorktreeId,

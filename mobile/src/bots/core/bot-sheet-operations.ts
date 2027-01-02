@@ -4,7 +4,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { phoneBotReply, type PhoneBot } from './host-bots-operations'
 import { BotDeletePlanSchema, type BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
-import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botMemberSource, type BotMember } from '#shared/bot-types'
 
@@ -76,8 +76,10 @@ export async function readBotDeletePlan(
   botId: string
 ): Promise<BotDeletePlan | null> {
   const response = await botDeletePlan.request(client, { botId }, { failWhenDisconnected: true })
-  // Hosts before v1.4.330 refuse the phone as forbidden, before they could say the method is unknown.
-  return !response.ok && isMobileMethodUnavailableError(response.error.code, response.error.message)
+  // Older hosts refuse the phone in these words; any other refusal doesn't mean the chats stay.
+  return !response.ok &&
+    (isMethodMissing(response.error, HOSTS_BEFORE.v1_4_330) ||
+      response.error.message === "Method 'bots.deletePlan' is not available to mobile clients")
     ? null
     : botDeletePlan.interpret(response)
 }
