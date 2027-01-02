@@ -21,6 +21,7 @@ import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { HistoryCleanupSave, type FlushStore } from './runtime-client-history-cleanup-save'
 import { projectChatPreferences } from '../../agent-session/launch/runtime-native-chat-preference-events'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
@@ -55,9 +56,10 @@ import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/
 export class RuntimeClientSettingsController {
   private reconciliationGeneration = 0
   private reconciliationTail: Promise<void> = Promise.resolve()
+  private readonly historyCleanup = new HistoryCleanupSave()
 
   constructor(
-    private readonly store: hookReconcile.SettingsStore | null,
+    private readonly store: (hookReconcile.SettingsStore & FlushStore) | null,
     private readonly notifyReposChanged: (() => void) | undefined = undefined,
     private readonly sharingServices: RuntimeSharingServicePresence | undefined = undefined,
     private readonly isHeadless: () => boolean = () => false
@@ -114,7 +116,8 @@ export class RuntimeClientSettingsController {
         [
           ...getHostDisplayLabelOverrides({ hostSettingOverrides: settings.hostSettingOverrides })
         ].map(([hostId, displayLabel]) => [hostId, { displayLabel }])
-      ) as RuntimeHostDisplayLabelOverrides
+      ) as RuntimeHostDisplayLabelOverrides,
+      ...(this.historyCleanup.unsaved ? { historyCleanupUnsaved: true } : {})
     }
   }
 
@@ -147,6 +150,7 @@ export class RuntimeClientSettingsController {
     const pending = hookReconcile.loadAgentHookEdit(this.store, updates, heldProof)
     const hooks = pending ? await pending : null
     let beforeSettings = this.store.getSettings()
+    // Legacy clients can select an agent or a shell, but cannot select None.
     const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
     let agentHookStatuses: AgentHookInstallStatus[] | undefined
     if (hooks) {
@@ -157,7 +161,7 @@ export class RuntimeClientSettingsController {
         agentHookStatuses = await saved.hookResult
       }
     } else {
-      this.store.updateSettings(patch, { notifyListeners: true })
+      this.historyCleanup.apply(this.store, updates, patch)
     }
     const settings = this.store.getSettings()
     hookReconcile.trackHookSetting(beforeSettings, settings, updates, hooks ? null : undefined)
@@ -177,6 +181,7 @@ export class RuntimeClientSettingsController {
         agentHookStatuses = reconciled
       }
     }
+    await this.historyCleanup.save(this.store, updates)
     return {
       settings: projectRuntimeClientSettingsUpdateReply(this.get(), updates),
       ...(agentHookStatuses?.length ? { agentHookStatuses } : {})
@@ -249,8 +254,7 @@ export class RuntimeClientSettingsController {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
-    const current = this.getTerminalQuickCommands()
-    const next = applyTerminalQuickCommandMutation(current, mutation)
+    const next = applyTerminalQuickCommandMutation(this.getTerminalQuickCommands(), mutation)
     this.store.updateSettings({ terminalQuickCommands: next }, { notifyListeners: true })
     return this.getTerminalQuickCommands()
   }

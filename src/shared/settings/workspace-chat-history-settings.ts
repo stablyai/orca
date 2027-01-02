@@ -46,3 +46,12 @@ export function chatHistoryDeletionUpdates(
     deleteChatHistoryWithWorkspace: orca && transcripts
   }
 }
+
+/** Whether an update names any history cleanup switch. */
+export function touchesHistoryCleanup(updates: WorkspaceChatHistorySettings): boolean {
+  return (
+    updates.deleteChatHistoryWithWorkspace !== undefined ||
+    updates.deleteOrcaChatsWithWorkspace !== undefined ||
+    updates.deleteAgentTranscriptsWithWorkspace !== undefined
+  )
+}
