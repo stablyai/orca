@@ -6419,7 +6419,8 @@
       "connectLinear": "Connect Linear",
       "source": "Create in",
       "linearTeamsFailed": "Couldn't load Linear teams.",
-      "linearTeamsEmpty": "No Linear teams found. Check the Linear connection on your computer."
+      "linearTeamsEmpty": "No Linear teams found. Check the Linear connection on your computer.",
+      "draftLoadFailed": "Couldn’t load your draft"
     },
     "filterPickers": {
       "switchWorkspaceFailed": "Failed to switch workspace",

@@ -177,6 +177,13 @@ function observeData(owner: Directory): void {
         publishData(owner)
       }
     },
+    onLost: () => {
+      if (!live()) {
+        return
+      }
+      owner.profiles = new Map()
+      publishData(owner)
+    },
     onError: lose,
     onClose: lose
   }).then((handle) => {
