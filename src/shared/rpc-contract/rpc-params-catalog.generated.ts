@@ -199,6 +199,7 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from './bot-avatar-params'
+import { BotMoveCancel, BotMoveStart } from './bot-move-start'
 import { BotMoveStep } from './bot-move-step'
 import {
   BotOfferKey,
@@ -356,6 +357,7 @@ import {
 import {
   BotTeamSharesAdd,
   BotTeamSharesEveryone,
+  BotTeamSharesLevelsSeen,
   BotTeamSharesRemove,
   BotTeamSharesResend,
   BotTeamSharesSetLevel
@@ -1585,7 +1587,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'bitbucket.connect': BitbucketConnectParams,
   'bitbucket.disconnect': null,
   'bitbucket.status': null,
+  'botMove.cancel': BotMoveCancel,
+  'botMove.start': BotMoveStart,
   'botMove.step': BotMoveStep,
+  'botMove.watch': null,
   'botShare.provisionPhone': BotShareProvisionPhoneParams,
   'botShare.revokePhone': BotShareRevokePhoneParams,
   'bots.access.decide': BotAccessDecide,
@@ -1766,6 +1771,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.takeOver': BotTakeOverParams,
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.everyone': BotTeamSharesEveryone,
+  'bots.teamShares.levelsSeen': BotTeamSharesLevelsSeen,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesResend,
   'bots.teamShares.setLevel': BotTeamSharesSetLevel,

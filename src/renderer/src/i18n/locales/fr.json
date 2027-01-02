@@ -10142,20 +10142,13 @@
           "modalTitle": "Activer l'accès aux tickets Linear",
           "modalPrompt": "Permet aux agents de lire et de modifier le ticket Linear attaché.",
           "dontShowAgain": "Ne plus afficher",
-          "missingSkill": "Le skill d'agent Linear est manquant.",
-          "title": "Configurer le skill d'agent Linear",
-          "remoteCopy": "Ceci installe la configuration côté hôte ; les environnements d'agents distants peuvent nécessiter une configuration séparée.",
-          "hostCopy": "Installez-le pour les passations d'agents hôtes depuis le travail Linear lié.",
-          "dismiss": "Ignorer la configuration du skill d'agent Linear",
           "setup": "Configurer",
-          "recheck": "Revérifier",
           "successTitle": "L'accès aux tickets Linear est prêt",
           "successDescription": "Les agents peuvent désormais lire et mettre à jour les tickets Linear liés depuis cet espace de travail.",
           "successDescriptionWsl": "Les agents WSL peuvent désormais utiliser les tickets Linear liés depuis cet espace de travail.",
           "successDescriptionRemote": "Les agents de l'hôte peuvent désormais utiliser les tickets Linear liés. Les environnements d'agents distants peuvent encore nécessiter leur propre configuration.",
           "successStatus": "Accès aux tickets Linear prêt",
           "done": "Terminé",
-          "wslCopy": "Installez-le pour les passations d'agents WSL depuis le travail Linear lié.",
           "wslLabel": "WSL par défaut",
           "toastMissingSkill": "Le skill Linear est manquant",
           "toastInstallSkillDescription": "Installez le skill Linear pour permettre à vos agents de lire et de modifier les tâches Linear via la CLI Orca.",
@@ -15834,11 +15827,6 @@
         "shortcutDefinitionCatalog": {
           "missionControlConflict": "Bloqué par Mission Control. Remappez ici ou changez-le dans Réglages Système.",
           "bindingConflict": "{{binding}} est en conflit avec {{actions}}."
-        },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Arme les gestes de capture audacieux sur cette machine : {{samplingShortcut}} démarre une rafale d'échantillonnage ; {{captureShortcut}} capture les preuves du volet sur le disque.",
-          "b09f24a51d": "Diagnostic de rendu du terminal",
-          "f2c81d904a": "Paramètres expérimentaux cachés"
         },
         "RepositoryGitHubAccountSection": {
           "unsupported": "La CLI GitHub de ce runtime est trop ancienne pour la liaison de compte (nécessite gh ≥ 2,40).",
@@ -23315,6 +23303,7 @@
         "forkOriginalLatestOnlyNamed": "{{agent}} ne peut forker que la dernière réponse de « {{detail}} ». Ouvrez ce chat et forkez sa dernière réponse une fois qu’elle est terminée.",
         "theAgent": "L'agent",
         "providerStartFailed": "{{agent}} s'est arrêté avant d'avoir fini de démarrer.",
+        "providerStoppedWhileStarting": "{{agent}} s'est arrêté au démarrage.",
         "savedConversationMissing": "{{agent}} n’a pas trouvé la conversation enregistrée de ce chat.",
         "runCommandAgain": "Relancez /{{command}}.",
         "sendToTryAgain": "Envoyez votre message pour réessayer.",
@@ -23350,6 +23339,7 @@
         "claudeAccountFolderMissing": "Le dossier du compte Claude sélectionné est introuvable. Reconnectez-vous à ce compte ou choisissez-en un autre.",
         "claudeAccountSetupFailed": "Le compte Claude sélectionné n'a pas pu être configuré. Réessayez ou choisissez un autre compte.",
         "agentCommandNotRunnable": "La Commande de {{agent}} dans Paramètres → Agents doit commencer par un programme qu’Orca peut trouver. Les variables, tubes et autres syntaxes shell ne sont pas pris en charge ; utilisez le réglage Environnement pour les variables. Modifiez-la ou réinitialisez-la.",
+        "agentCommandNotPlain": "La Commande de {{agent}} dans Paramètres → Agents doit être un simple programme, sans tubes ni variables. Les variables vont dans Environnement.",
         "agentCommandFailed": "La Commande de {{agent}} dans Paramètres → Agents n’a pas lancé {{agent}} : {{detail}}. Modifiez-la ou réinitialisez-la.",
         "runtimeNotInstalled": "{{agent}} n'est pas installé sur l'ordinateur qui exécute ce chat. Installez-le depuis le chat dans une version récente d'Orca.",
         "fullAccessAsRoot": "{{agent}} n'utilisera pas l'Accès complet tant qu'il s'exécute en tant que root. Choisissez une autre autorisation pour {{agent}} dans Paramètres → Agents pour l'ordinateur qui exécute ce chat, puis démarrez un nouveau chat.",
@@ -25256,7 +25246,8 @@
             "issue_closed": "Issue fermée",
             "deploy_finished": "Déploiement terminé",
             "security_alert": "Alerte de sécurité",
-            "workflow_finished": "Exécution de workflow terminée"
+            "workflow_finished": "Exécution de workflow terminée",
+            "release_published": "Version publiée"
           },
           "slack": {
             "mentioned": "Mention",
@@ -25807,8 +25798,7 @@
       },
       "needsYou": {
         "tag": "Vous attend",
-        "answered": "Répondue",
-        "count": "Vous attend · {{count}}"
+        "answered": "Répondue"
       },
       "botFold": {
         "count": "{{count}} mises à jour",
@@ -29884,7 +29874,11 @@
       "copyUploadedPaths": "Copier les chemins",
       "copyUploadedPathsFailed": "Impossible de copier les chemins des fichiers téléversés.",
       "skippedControlPaths": "Ce terminal Windows a ignoré les chemins contenant des caractères de contrôle.",
-      "uploadedWithoutPaste": "Téléversement terminé, mais les chemins n’ont pas pu être collés dans le terminal."
+      "uploadedWithoutPaste": "Téléversement terminé, mais les chemins n’ont pas pu être collés dans le terminal.",
+      "skippedSymlinkOnlyFolders_one": "{{count}} dossier ignoré.",
+      "skippedSymlinkOnlyFolders_other": "{{count}} dossiers ignorés.",
+      "skippedSymlinkOnlyFolders_many": "{{count}} dossiers ignorés.",
+      "skippedSymlinkOnlyFoldersDescription": "Seuls des liens symboliques ont été trouvés à l’intérieur."
     },
     "manualRecoveryBanner": {
       "title": "Ce terminal ne répond plus",
@@ -30288,6 +30282,7 @@
       "deletedApproveBody": "L’espace de travail a été supprimé sans exécuter le script. Approuvez-le pour qu’il puisse s’exécuter lors des prochaines suppressions d’espaces de travail. Approuvez-le uniquement si vous faites confiance à <repo/>.",
       "inspectionFailed": "Impossible de charger orca.yaml pour l’approbation.",
       "inspectionFailedDescription": "Vérifiez que l’hôte du dépôt est joignable et que le fichier orca.yaml est valide, puis réessayez.",
+      "timeoutKept": "Le délai d’exécution du script d’archivage a expiré et Orca n’a pas pu confirmer son arrêt. L’espace de travail a donc été conservé. Vérifiez les processus en cours, puis réessayez.",
       "unreadableKept": "Le script d'archivage n'a pas été exécuté : impossible de lire orca.yaml. L'espace de travail a été conservé. Corrigez le fichier, ou supprimez à nouveau l'espace de travail pour le supprimer sans le script.",
       "saveFailed": "Impossible d’enregistrer l’approbation d’orca.yaml.",
       "saveFailedDescription": "Vérifiez que l’hôte du dépôt est joignable, puis réessayez."
@@ -34120,7 +34115,15 @@
       },
       "activity": {
         "canceled": "· annulation de cet élément",
-        "changed": "· modification du champ « {{field}} »",
+        "edited": "· élément modifié",
+        "titleChanged": "· titre modifié",
+        "renamed": "· nouveau titre : {{value}}",
+        "descriptionSet": "· nouvelle description : {{value}}",
+        "descriptionChanged": "· description modifiée",
+        "descriptionRemoved": "· description supprimée",
+        "doneMeansSet": "· nouveau critère de fin : {{value}}",
+        "doneMeansChanged": "· critère de fin modifié",
+        "doneMeansRemoved": "· critère de fin supprimé",
         "closed": "· élément marqué comme terminé",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Réponse à : {{question}}. Aller à la question",
@@ -34232,9 +34235,7 @@
       },
       "field": {
         "chat": "Chat",
-        "description": "description",
         "doneMeans": "Critère de fin",
-        "title": "titre",
         "assignee": "Responsable"
       },
       "filter": {
@@ -34275,6 +34276,7 @@
           "prReview": "revue de PR",
           "prUpdate": "mise à jour de PR",
           "securityAlert": "alerte de sécurité",
+          "release": "version",
           "slackReaction": "réaction Slack",
           "slackReply": "réponse Slack",
           "webhook": "webhook"
@@ -34642,6 +34644,7 @@
         "githubDeployFinished": "Quand un déploiement se termine",
         "githubSecurityAlert": "À chaque alerte de sécurité",
         "githubWorkflowFinished": "Quand une exécution de workflow se termine",
+        "githubReleasePublished": "Quand une version est publiée",
         "linearAssigned": "Quand une issue vous est assignée dans Linear",
         "linearMentioned": "Quand vous êtes mentionné dans Linear",
         "linearIssueCreated": "Quand une issue Linear est créée",
@@ -34755,7 +34758,8 @@
       "reachOwnName": "Travailler dans {{service}} en tant que {{name}}",
       "controlBriefAsApp": "Ces personnes peuvent faire travailler {{name}} sur GitHub en tant que {{account}}.",
       "controlBriefIfAddedAsApp": "Toute personne que vous ajoutez peut faire travailler {{name}} sur GitHub en tant que {{account}}.",
-      "reachGitHubAs": "Commenter, soumettre des revues et pousser du code sur GitHub en tant que {{account}}"
+      "reachGitHubAs": "Commenter, soumettre des revues et pousser du code sur GitHub en tant que {{account}}",
+      "reachGitHubAsBots": "Travailler sur GitHub en tant que orca-bots"
     },
     "accessRequest": {
       "toast": "{{person}} a demandé l’accès à {{name}}",
@@ -34989,39 +34993,11 @@
       "lookingShort": "Tour d’horizon en cours"
     },
     "firstScreen": {
-      "namesMore": "{{names}} et {{count}} de plus",
-      "stepCreate": "Créer le bot",
-      "stepReply": "Premier message",
-      "projectsReading": "Projets : examen de ce que vous avez dans Orca…",
-      "projectsDone": "Vos projets examinés",
-      "projectsNone": "Aucun projet dans Orca pour l’instant",
-      "projectsOne": "1 projet trouvé : {{names}}",
-      "projectsMany": "{{count}} projets trouvés : {{names}}",
-      "githubReading": "GitHub : lecture de vos PR ouvertes…",
-      "githubDone": "GitHub : votre travail examiné",
-      "githubOne": "GitHub : vous avez 1 PR ouverte",
-      "githubMany": "GitHub : vous avez {{count}} PR ouvertes",
-      "linearReading": "Linear : lecture de vos issues ouvertes…",
-      "linearDone": "Linear : vos issues examinées",
-      "linearOne": "Linear : 1 issue ouverte qui vous est assignée",
-      "linearMany": "Linear : {{count}} issues ouvertes qui vous sont assignées",
-      "linearMore": "Linear : plus de {{count}} issues ouvertes qui vous sont assignées",
-      "workspacesReading": "Espaces de travail : examen de ce que font vos agents…",
-      "workspacesDone": "Vos espaces de travail examinés",
-      "workspacesNone": "Aucun espace de travail avec un agent ouvert",
-      "workspacesOne": "Espaces de travail : 1 avec un agent ouvert",
-      "workspacesMany": "Espaces de travail : {{count}} avec un agent ouvert",
-      "toolsReading": "Vos outils : serveurs MCP…",
-      "toolsDone": "Vos serveurs MCP examinés",
-      "toolsNone": "Aucun serveur MCP pour l’instant",
-      "toolsOne": "1 serveur MCP : {{names}}",
-      "toolsMany": "{{count}} serveurs MCP : {{names}}",
       "retryFailed": "Impossible de réessayer. Réessayez dans un instant.",
+      "starting": "Démarrage de {{agent}}…",
+      "importing": "Préparation de l’import…",
       "failed": "Impossible de terminer la configuration",
       "tryAgain": "Réessayer",
-      "subtitle": "Votre nouveau bot · utilise votre {{agent}}",
-      "reading": "Découverte de votre configuration…",
-      "read": "Découverte de votre configuration",
       "notSignedInOnHost": "{{agent}} n’est pas connecté sur {{host}}.",
       "notSignedInOnBotComputer": "{{agent}} n’est pas connecté sur l’ordinateur qui exécute ce bot.",
       "notSignedInOnWindows": "{{agent}} n’est pas connecté sous Windows. Connecté dans WSL ? Créez plutôt le bot sur votre hôte WSL.",
@@ -36107,6 +36083,7 @@
       "worksAs": {
         "account": "Travaille en tant que @{{name}}, via gh sur {{host}}.",
         "app": "Travaille en tant que orca-bots. Exécutez <code>gh auth login</code> sur {{host}} pour qu’il travaille en votre nom.",
+        "appHere": "Travaille en tant que orca-bots. Exécutez <code>gh auth login</code> pour qu’il travaille en votre nom.",
         "appNoGh": "Travaille en tant que orca-bots. Il a besoin de gh sur {{host}} pour ouvrir des pull requests.",
         "copy": "Copier {{text}}",
         "thisComputer": "cet ordinateur",
@@ -36637,11 +36614,11 @@
       },
       "member": "Membre",
       "level": {
-        "memberLine": "Ses propres discussions avec {{agent}}.",
-        "adminLine": "Modifie {{agent}} et voit toutes les discussions.",
+        "memberLine": "Utilise {{agent}}. Ne voit que ses propres discussions.",
+        "adminLine": "Voit toutes les discussions et peut modifier {{agent}}.",
         "none": "Aucun accès",
         "admin": "Administrateur",
-        "memberLineShared": "Ses propres discussions avec {{agent}} et celles qu’on partage avec elle."
+        "memberLineShared": "Utilise {{agent}}. Voit ses propres discussions et celles partagées avec cette personne."
       },
       "accessWarningLevels": "{{name}} utilise toujours votre forfait, vos fichiers et vos comptes.",
       "addedBy": "Ajout par {{name}}",
@@ -37453,6 +37430,10 @@
       }
     },
     "member": {
+      "otherChat": "Vous ne pouvez pas ouvrir cette discussion",
+      "otherChatAsk": "En tant que membre, vous ne voyez que vos propres discussions avec {{bot}}. Si vous avez besoin de quelque chose dans celle-ci, demandez à {{owner}}.",
+      "itsOwner": "son propriétaire",
+      "ownChatsOnly": "Vous ne voyez que vos propres discussions. Pour voir toutes les discussions ou modifier {{bot}}, demandez à {{owner}} de vous nommer administrateur.",
       "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
       "adminOnly": "Seul un administrateur peut faire cela.",
       "teamPaused": "L’ordinateur de cet agent ne peut pas vérifier votre équipe pour le moment. Vous pourrez de nouveau utiliser l’agent dès qu’il le pourra.",
@@ -37469,8 +37450,69 @@
       "changed": "Quelque chose a changé. {{name}} n'a pas encore été supprimé.",
       "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
-      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
-      "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
+      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions."
+    },
+    "move": {
+      "cancel": "Annuler le déplacement",
+      "menu": "Déplacer vers un ordinateur",
+      "offline": "Hors ligne",
+      "thisComputer": "Cet ordinateur",
+      "row": {
+        "stopped": "Déplacement impossible",
+        "moving": "Déplacement vers {{computer}}…",
+        "works": "Déplacement une fois le travail terminé",
+        "asks": "Se déplace après votre réponse",
+        "message": "Se déplace dans une minute",
+        "paused": "Reprendre pour le déplacer",
+        "offline": "{{computer}} est hors ligne",
+        "cloud": "En attente d’une connexion",
+        "unknown": "Vérification de son emplacement…"
+      },
+      "line": {
+        "moving": "Déplacement vers {{computer}}…",
+        "works": "{{name}} travaille encore. Le déplacement se fera une fois le travail terminé.",
+        "asks": "{{name}} attend votre réponse. Le déplacement se fera ensuite.",
+        "message": "{{name}} a reçu un message et y répond d’abord. Son déplacement aura lieu dans une minute environ.",
+        "paused": "{{name}} est en pause et a des messages non lus. Reprenez son activité et il sera déplacé une fois qu’il les aura lus.",
+        "offline": "Impossible de joindre {{computer}}. {{name}} sera déplacé dès le retour de la connexion.",
+        "cloud": "Impossible de joindre Orca Cloud. {{name}} sera déplacé dès le retour de la connexion.",
+        "unknown": "Impossible de savoir pour l’instant si {{name}} a été déplacé. Orca poursuit ses vérifications et {{name}} reste en attente."
+      },
+      "stopped": {
+        "disk": "Impossible de déplacer {{name}} : le disque de {{computer}} est plein. Libérez-y de l’espace, puis réessayez.",
+        "account": "Impossible de déplacer {{name}} : {{from}} et {{to}} sont connectés à des comptes Orca différents.",
+        "signedOut": "Impossible de déplacer {{name}} : {{computer}} n’est pas connecté à Orca. Connectez-vous sur cet ordinateur, puis réessayez.",
+        "absent": "Impossible de déplacer {{name}} : son fichier {{file}} est manquant.",
+        "size": "Impossible de déplacer {{name}} : son dossier dépasse 200 Mo.",
+        "update": "Impossible de déplacer {{name}} : mettez d’abord Orca à jour sur {{computer}}.",
+        "offline": "Impossible de déplacer {{name}} : {{computer}} n’a pas répondu.",
+        "other": "Impossible de déplacer {{name}} : une erreur s’est produite.",
+        "notInstalled": "Impossible de déplacer {{name}} : {{agent}} ne peut pas s’exécuter sur {{computer}}. Installez-le ou mettez-le à jour sur cet ordinateur, puis réessayez."
+      },
+      "done": {
+        "leftOut": "Éléments qui n’ont pas pu suivre : {{list}}.",
+        "left": "Éléments modifiés au dernier moment et donc présents uniquement sur {{computer}} : {{list}}.",
+        "title": "{{name}} est maintenant sur {{computer}}.",
+        "unchecked": "Orca n’a pas pu vérifier ce qui a été modifié au dernier moment.",
+        "ok": "OK"
+      },
+      "stop": "Annuler",
+      "resume": "Reprendre",
+      "keepHere": "Garder ici",
+      "details": "Détails",
+      "tryAgain": "Réessayer",
+      "ask": {
+        "tools": "{{count}} outils",
+        "comesAlong": "{{name}} emporte ses chats, sa mémoire et ses automatisations.",
+        "signIn": "Vous devrez vous reconnecter à {{apps}}.",
+        "agentMissing": "Le bot ne pourra pas y travailler tant que vous n’aurez pas installé {{agent}} sur {{computer}}.",
+        "agentSignedOut": "Le bot ne pourra pas y travailler tant que vous ne vous serez pas connecté à {{agent}} sur {{computer}}.",
+        "programs": "Les outils du bot ont besoin de programmes qui ne sont pas sur {{computer}} : {{list}}.",
+        "title": "Déplacer {{name}} vers {{computer}} ?",
+        "confirm": "Déplacer",
+        "hostTools": "Les outils de {{computer}} que le bot utilise y restent.",
+        "unchecked": "Orca n’a pas pu tout vérifier, il se peut donc qu’il manque quelque chose sur {{computer}}."
+      }
     },
     "wish": {
       "you": "vous",
@@ -37516,6 +37558,13 @@
       "share": "Partager le chat",
       "failed": "Impossible de modifier le partage de ce chat",
       "ended": "« {{title}} » n’est plus partagé avec vous."
+    },
+    "sharedBotsCard": {
+      "memberLine": "Vous ne voyez plus que vos propres discussions. Le propriétaire du bot peut vous donner plus d’accès.",
+      "dismiss": "Ignorer",
+      "title": "Les bots partagés ont maintenant des autorisations",
+      "line": "Choisissez qui peut voir toutes les discussions et modifier le bot.",
+      "choose": "Choisir"
     }
   },
   "plugins": {
@@ -38876,6 +38925,10 @@
     "pinnedProjects": "Épinglés",
     "pinProject": "Épingler le projet",
     "unpinProject": "Désépingler le projet",
+    "manageProject": "Gérer le projet",
+    "dropToPin": "Déposer pour épingler",
+    "dropToUnpin": "Déposer pour désépingler",
+    "dragToPin": "Faire glisser au début pour épingler",
     "projectOrFolder": "Projet ou dossier",
     "clearProject": "Travailler sans projet",
     "startFrom": "Partir de",
@@ -39032,5 +39085,12 @@
     "notLinked": "Cette {{review}} n’est pas liée à cet espace de travail.",
     "openedAt": "Ouverte le {{date}}",
     "refreshing": "Actualisation…"
+  },
+  "announcements": {
+    "dismiss": "Ignorer",
+    "open": "Voir les nouveautés",
+    "back": "Retour",
+    "next": "Suivant",
+    "gotIt": "Compris"
   }
 }

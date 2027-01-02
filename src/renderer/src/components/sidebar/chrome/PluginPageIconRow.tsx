@@ -18,6 +18,8 @@ import {
 } from '@/components/plugins/pages/PluginPageMenu'
 import { pluginPageLayout } from '@/components/plugins/pages/plugin-page-arrangement'
 import { startPluginPageDrag } from '@/components/plugins/pages/plugin-page-drag'
+import { canPinWebsites } from '@/lib/websites/website-page-access'
+import { PinWebsiteMenuItem } from '@/components/plugins/pages/PinWebsiteMenuItem'
 import {
   focusPluginPageIcon,
   openPluginPage,
@@ -33,6 +35,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -77,14 +80,14 @@ export function PluginPageIconRow(): React.JSX.Element | null {
     open ?? 'explorer',
     ROW_PADDING_PX,
     undefined,
-    hidden.length > 0
+    hidden.length > 0 || canPinWebsites()
   )
   const layout = pluginPageLayout(
     shown.map((page) => page.tabKey),
     new Set<string>(fitted.visibleItems.map((item) => item.id)),
     open
   )
-  const hasMore = layout.more.length > 0 || hidden.length > 0
+  const hasMore = layout.more.length > 0 || hidden.length > 0 || canPinWebsites()
   const tabStop =
     focused !== null && (layout.visible.includes(focused) || (focused === 'more' && hasMore))
       ? focused
@@ -219,6 +222,10 @@ export function PluginPageIconRow(): React.JSX.Element | null {
                 </span>
               </DropdownMenuItem>
             ))}
+            {canPinWebsites() && (layout.more.length > 0 || hidden.length > 0) ? (
+              <DropdownMenuSeparator />
+            ) : null}
+            <PinWebsiteMenuItem />
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}

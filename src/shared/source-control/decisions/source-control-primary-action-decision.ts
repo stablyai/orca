@@ -13,10 +13,7 @@ function resolveSourceControlPrimaryActionDecision(
   inputs: SourceControlPrimaryActionDecisionInputs
 ): SourceControlPrimaryActionDecision {
   const {
-    stagedCount,
     hasUnstagedChanges,
-    hasStageableChanges,
-    hasMessage,
     hasUnresolvedConflicts,
     isCommitting,
     isRemoteOperationActive,
@@ -24,7 +21,6 @@ function resolveSourceControlPrimaryActionDecision(
     prState,
     isPRStateLoading,
     hostedReviewCreation,
-    branchCommitsAhead,
     hasCurrentBranch = true,
     canPushLinkedReviewWithoutUpstream = false,
     isPrIntentInFlight = false,
@@ -83,34 +79,9 @@ function resolveSourceControlPrimaryActionDecision(
     return createPrIntent
   }
 
-  const hasStaged = stagedCount > 0
-  const hasOpenHostedReview = prState === 'open' || prState === 'draft'
-
-  if (hasStaged && hasMessage) {
-    return {
-      kind: 'commit',
-      labelIntent: 'commit',
-      titleIntent: 'commit_staged_changes',
-      disabled: false
-    }
-  }
-
-  if (hasStaged && !hasMessage) {
-    return {
-      kind: 'commit',
-      labelIntent: 'commit',
-      titleIntent: 'enter_commit_message',
-      disabled: true
-    }
-  }
-
-  if (!hasStaged && hasStageableChanges) {
-    return {
-      kind: 'stage',
-      labelIntent: 'stage',
-      titleIntent: 'stage_all_changes',
-      disabled: false
-    }
+  const localChangesAction = resolveLocalChangesAction(inputs)
+  if (localChangesAction) {
+    return localChangesAction
   }
 
   if (!upstreamStatus) {
@@ -132,7 +103,7 @@ function resolveSourceControlPrimaryActionDecision(
 
     if (unpublishedAction.kind === 'publish') {
       const linkedReviewAction = resolveLinkedReviewSourceControlPrimaryAction({
-        hasOpenHostedReview,
+        hasOpenHostedReview: prState === 'open' || prState === 'draft',
         canPushLinkedReviewWithoutUpstream
       })
       if (linkedReviewAction) {
@@ -145,6 +116,74 @@ function resolveSourceControlPrimaryActionDecision(
 
   // After an Orca rebase the remote holds old copies; Sync or Pull would merge them back.
   const pullSuppressed = inputs.suppressPullAfterRebase === true
+  const publishedBranchAction = resolvePublishedBranchAction(inputs, upstreamStatus, pullSuppressed)
+  if (publishedBranchAction) {
+    return publishedBranchAction
+  }
+
+  if (hostedReviewCreation?.canCreate) {
+    return {
+      kind: 'create_pr',
+      labelIntent: 'create_pr',
+      titleIntent: 'create_review',
+      disabled: false
+    }
+  }
+
+  return {
+    kind: 'commit',
+    labelIntent: 'commit',
+    titleIntent: hasUnstagedChanges
+      ? 'stage_file_to_commit'
+      : pullSuppressed
+        ? 'nothing_to_commit'
+        : 'nothing_to_commit_up_to_date',
+    disabled: true
+  }
+}
+
+/** Commit or stage, while the work tree holds something to commit. */
+function resolveLocalChangesAction(
+  inputs: SourceControlPrimaryActionDecisionInputs
+): SourceControlPrimaryActionDecision | null {
+  const hasStaged = inputs.stagedCount > 0
+
+  if (hasStaged && inputs.hasMessage) {
+    return {
+      kind: 'commit',
+      labelIntent: 'commit',
+      titleIntent: 'commit_staged_changes',
+      disabled: false
+    }
+  }
+
+  if (hasStaged && !inputs.hasMessage) {
+    return {
+      kind: 'commit',
+      labelIntent: 'commit',
+      titleIntent: 'enter_commit_message',
+      disabled: true
+    }
+  }
+
+  if (!hasStaged && inputs.hasStageableChanges) {
+    return {
+      kind: 'stage',
+      labelIntent: 'stage',
+      titleIntent: 'stage_all_changes',
+      disabled: false
+    }
+  }
+
+  return null
+}
+
+/** Push, pull or sync with the published branch; null when level, or when only a pull is left and that is unsafe. */
+function resolvePublishedBranchAction(
+  inputs: SourceControlPrimaryActionDecisionInputs,
+  upstreamStatus: NonNullable<SourceControlPrimaryActionDecisionInputs['upstreamStatus']>,
+  pullSuppressed: boolean
+): SourceControlPrimaryActionDecision | null {
   if (upstreamStatus.ahead > 0 && upstreamStatus.behind > 0) {
     if (shouldForcePushWithLeaseForUpstream(upstreamStatus)) {
       return {
@@ -152,7 +191,7 @@ function resolveSourceControlPrimaryActionDecision(
         labelIntent: 'force_push',
         titleIntent: 'force_push_with_lease',
         disabled: false,
-        count: branchCommitsAhead,
+        count: inputs.branchCommitsAhead,
         upstreamName: upstreamStatus.upstreamName,
         requiresForceWithLease: true
       }
@@ -209,26 +248,7 @@ function resolveSourceControlPrimaryActionDecision(
       count: upstreamStatus.ahead
     }
   }
-
-  if (hostedReviewCreation?.canCreate) {
-    return {
-      kind: 'create_pr',
-      labelIntent: 'create_pr',
-      titleIntent: 'create_review',
-      disabled: false
-    }
-  }
-
-  return {
-    kind: 'commit',
-    labelIntent: 'commit',
-    titleIntent: hasUnstagedChanges
-      ? 'stage_file_to_commit'
-      : pullSuppressed
-        ? 'nothing_to_commit'
-        : 'nothing_to_commit_up_to_date',
-    disabled: true
-  }
+  return null
 }
 
 function shouldOfferCreateReviewLoadingAction(
