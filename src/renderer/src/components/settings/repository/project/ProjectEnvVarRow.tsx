@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { IgnoredEnvVarNote } from './IgnoredEnvVarNote'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
 import { ProjectValueField } from './ProjectValueField'
+import { reservedProjectEnvNamesText } from './reserved-project-env-names-text'
 
 type ProjectEnvVarRowProps = {
   projectId: string
@@ -37,7 +38,10 @@ export function ProjectEnvVarRow({
 }: ProjectEnvVarRowProps): React.JSX.Element {
   const t = useTranslate()
   const noteId = useId()
+  const reservedNoteId = useId()
   const isEditing = editingValue !== undefined
+  const reservedText = reservedProjectEnvNamesText([envKey], t)
+  const describedBy = reservedText ? `${reservedNoteId} ${noteId}` : noteId
   const startEdit = (): void => onStartEdit(envKey, value)
   const saveEdit = async (): Promise<void> => {
     if (isEditing) {
@@ -62,7 +66,7 @@ export function ProjectEnvVarRow({
               autoFocus
               placeholder={t('settings.project.env.valuePlaceholder', 'Value')}
               density="compact"
-              aria-describedby={noteId}
+              aria-describedby={describedBy}
               onValueChange={onEditingValueChange}
               onSubmit={() => void saveEdit()}
               onCancel={onCancelEdit}
@@ -79,7 +83,7 @@ export function ProjectEnvVarRow({
               disabled={anySaving}
               onClick={startEdit}
               title={value || undefined}
-              aria-describedby={noteId}
+              aria-describedby={describedBy}
               className={`block w-full truncate text-left text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-60 has-[+p]:min-h-7 ${
                 value ? 'font-mono' : ''
               }`}
@@ -153,6 +157,13 @@ export function ProjectEnvVarRow({
               </TooltipContent>
             </Tooltip>
           </>
+        )
+      }
+      below={
+        reservedText && (
+          <p id={reservedNoteId} className="text-xs text-destructive">
+            {reservedText}
+          </p>
         )
       }
     />

@@ -20,6 +20,7 @@ import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { ToggleGroup, ToggleGroupItem } from '../../../ui/toggle-group'
 import { PROJECT_ENV_NAME_RE } from './parse-dotenv-block'
+import { reservedProjectEnvNamesText } from './reserved-project-env-names-text'
 import { ProjectSecretBindingFields } from './ProjectSecretBindingFields'
 import { AwsBrandIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
 
@@ -167,6 +168,11 @@ export function ProjectSecretBindingDialog({
       }
       if (!PROJECT_ENV_NAME_RE.test(normalizedName)) {
         setNameError(t('settings.project.env.invalidNameShort', 'Use A–Z, 0–9, and _'))
+        return
+      }
+      const reservedText = reservedProjectEnvNamesText([normalizedName], t)
+      if (reservedText) {
+        setNameError(reservedText)
         return
       }
       if (existingNames?.has(normalizedName)) {

@@ -11,10 +11,8 @@ import type {
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
 import { parseOrcaYaml } from '../../../shared/workspace-setup/orca-yaml'
 import { getHostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
-import {
-  isAllowedProjectSecretEnvName,
-  mergeSecretDeclarations
-} from '../../credentials/project-secrets/project-runtime-secret-env'
+import { mergeSecretDeclarations } from '../../credentials/project-secrets/project-runtime-secret-env'
+import { isAllowedProjectEnvName } from '#shared/project/project-env-names'
 import type { ProjectSecretReadinessResult } from '../../../shared/project/secrets/project-secret-types'
 
 type ProjectRuntimePrincipal =
@@ -244,7 +242,7 @@ export async function resolveProjectRuntimeContext(
     env[key] = value
   }
   for (const [key, value] of Object.entries(project.config?.envVars ?? {})) {
-    if (isAllowedProjectSecretEnvName(key) && !isWindowsPathOnPosix(key, value)) {
+    if (isAllowedProjectEnvName(key) && !isWindowsPathOnPosix(key, value)) {
       setEnv(key, value)
     }
   }
@@ -316,7 +314,7 @@ export async function resolveProjectRuntimeContext(
     }
   }
   for (const [key, value] of Object.entries(resolved)) {
-    if (isAllowedProjectSecretEnvName(key)) {
+    if (isAllowedProjectEnvName(key)) {
       setEnv(key, value)
     }
   }
