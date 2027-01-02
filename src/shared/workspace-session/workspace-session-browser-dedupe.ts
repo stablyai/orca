@@ -121,18 +121,21 @@ function findOwnerGroupIds(
   return ownerGroupIdByTabId
 }
 
-/** When the tab on screen is dropped and its winner is in another group, the focus moves there. */
+/** When the tab on screen is dropped: its winner, and the group the focus moves to if another one shows it. */
 function findMovedFocus(
   groups: readonly TabGroup[],
   droppedTabToWinner: ReadonlyMap<string, string>,
   ownerGroupIdByTabId: ReadonlyMap<string, string>,
   activeGroupId: string | undefined
-): { tabId: string; groupId: string } | null {
+): { tabId: string; groupId: string | null } | null {
   const activeGroup =
     (activeGroupId ? groups.find((group) => group.id === activeGroupId) : null) ?? groups[0]
   const tabId = activeGroup?.activeTabId && droppedTabToWinner.get(activeGroup.activeTabId)
-  const groupId = tabId ? ownerGroupIdByTabId.get(tabId) : undefined
-  return tabId && groupId !== undefined && groupId !== activeGroup?.id ? { tabId, groupId } : null
+  if (!tabId) {
+    return null
+  }
+  const ownerGroupId = ownerGroupIdByTabId.get(tabId) ?? null
+  return { tabId, groupId: ownerGroupId === activeGroup?.id ? null : ownerGroupId }
 }
 
 /** The group's tabs with winners in place of dropped tabs, each once, without tabs another group shows. */
@@ -187,7 +190,7 @@ function dedupeWorktreeTabGroups(
       remappedActive && claimed.has(remappedActive)
         ? remappedActive
         : (recentTabIds?.[0] ?? tabOrder[0] ?? null)
-    if (movedFocus?.groupId === group.id && claimed.has(movedFocus.tabId)) {
+    if (movedFocus && movedFocus.groupId === group.id && claimed.has(movedFocus.tabId)) {
       activeTabId = movedFocus.tabId
       // Why: close and live selection treat the MRU tail as newest.
       recentTabIds = [...(recentTabIds ?? []).filter((id) => id !== activeTabId), activeTabId]
