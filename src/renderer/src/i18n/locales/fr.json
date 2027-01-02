@@ -7319,9 +7319,7 @@
             "cb3eadefd2": "Bleu",
             "20baa43c05": "Aucun",
             "60f958ec75": "Épingler l'onglet",
-            "417722e9c2": "Détacher l'onglet",
-            "splitTerminalRight": "Scinder le volet vers la droite",
-            "splitTerminalDown": "Scinder le volet vers le bas"
+            "417722e9c2": "Détacher l'onglet"
           },
           "TabBar": {
             "b1a132357f": "Nouvel onglet",
@@ -7424,13 +7422,10 @@
             "left": "Gauche",
             "down": "Bas",
             "up": "Haut",
-            "moveToPaneColumn": "Déplacer l'onglet vers la scission"
+            "moveToPaneColumn": "Déplacer vers la scission"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Fermer l'onglet"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Scinder le terminal"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Achèvement d'agent non lu"
@@ -25924,8 +25919,7 @@
         "BrowserTab": {
           "closeOthers": "Fermer les autres",
           "muteTab": "Couper le son",
-          "unmuteTab": "Réactiver le son",
-          "moveToSplit": "Déplacer vers la scission"
+          "unmuteTab": "Réactiver le son"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Fermer les autres"
@@ -38956,6 +38950,7 @@
     }
   },
   "tabMove": {
+    "moveTo": "Déplacer vers…",
     "busy": "Cet onglet est encore en cours de démarrage. Réessayez dans un instant.",
     "stays": "Cet onglet appartient à son espace de travail.",
     "unsaved": "Enregistrez ce fichier avant de le déplacer vers une autre fenêtre.",

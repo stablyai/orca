@@ -6429,9 +6429,7 @@
             "cb3eadefd2": "蓝色",
             "20baa43c05": "无",
             "60f958ec75": "固定标签",
-            "417722e9c2": "取消固定标签",
-            "splitTerminalRight": "向右拆分窗格",
-            "splitTerminalDown": "向下拆分窗格"
+            "417722e9c2": "取消固定标签"
           },
           "TabBar": {
             "b1a132357f": "新标签页",
@@ -6534,13 +6532,10 @@
             "left": "左",
             "down": "下",
             "up": "上",
-            "moveToPaneColumn": "将标签页移至拆分"
+            "moveToPaneColumn": "移至拆分"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "关闭选项卡"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "拆分终端"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "未读的智能体完成"
@@ -24741,8 +24736,7 @@
         "BrowserTab": {
           "closeOthers": "关闭其他",
           "muteTab": "静音",
-          "unmuteTab": "取消静音",
-          "moveToSplit": "移至拆分"
+          "unmuteTab": "取消静音"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "关闭其他"
@@ -38247,6 +38241,7 @@
     "alwaysStartLast": "始终从上次工作区开始？"
   },
   "tabMove": {
+    "moveTo": "移至…",
     "busy": "此标签页仍在启动。请稍后重试。",
     "stays": "此标签页属于其所在的工作区，无法移动。",
     "unsaved": "请先保存此文件，再将其移到其他窗口。",

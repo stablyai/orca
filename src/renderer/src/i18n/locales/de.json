@@ -7769,9 +7769,7 @@
             "cb3eadefd2": "Blau",
             "20baa43c05": "Keine",
             "60f958ec75": "Tab anheften",
-            "417722e9c2": "Tab lösen",
-            "splitTerminalRight": "Bereich nach rechts teilen",
-            "splitTerminalDown": "Bereich nach unten teilen"
+            "417722e9c2": "Tab lösen"
           },
           "TabBar": {
             "b1a132357f": "Neuen Tab erstellen",
@@ -7874,13 +7872,10 @@
             "left": "Links",
             "down": "Unten",
             "up": "Oben",
-            "moveToPaneColumn": "Tab in geteilten Bereich verschieben"
+            "moveToPaneColumn": "In geteilten Bereich verschieben"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Tab schließen"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Terminal teilen"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Ungelesene Abschlussmeldung eines Agenten"
@@ -26198,8 +26193,7 @@
         "BrowserTab": {
           "closeOthers": "Andere schließen",
           "muteTab": "Stummschalten",
-          "unmuteTab": "Ton aktivieren",
-          "moveToSplit": "In geteilten Bereich verschieben"
+          "unmuteTab": "Ton aktivieren"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Andere schließen"
@@ -38257,6 +38251,7 @@
     "hostUnavailable": "Dieser Host ist nicht verfügbar. Einen anderen Host auswählen."
   },
   "tabMove": {
+    "moveTo": "Verschieben nach…",
     "busy": "Dieser Tab wird noch gestartet. Versuche es gleich noch einmal.",
     "stays": "Dieser Tab gehört zu seinem Arbeitsbereich.",
     "unsaved": "Speichere diese Datei, bevor du sie in ein anderes Fenster verschiebst.",

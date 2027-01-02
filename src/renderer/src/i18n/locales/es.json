@@ -6535,9 +6535,7 @@
             "cb3eadefd2": "Azul",
             "20baa43c05": "Ninguno",
             "60f958ec75": "Fijar pestaña",
-            "417722e9c2": "Desanclar pestaña",
-            "splitTerminalRight": "Dividir panel a la derecha",
-            "splitTerminalDown": "Dividir panel hacia abajo"
+            "417722e9c2": "Desanclar pestaña"
           },
           "TabBar": {
             "b1a132357f": "Nueva pestaña",
@@ -6640,13 +6638,10 @@
             "left": "Izquierda",
             "down": "Abajo",
             "up": "Arriba",
-            "moveToPaneColumn": "Mover pestaña a división"
+            "moveToPaneColumn": "Mover a división"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Cerrar pestaña"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Dividir terminal"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Finalización de agente sin leer"
@@ -25140,8 +25135,7 @@
         "BrowserTab": {
           "closeOthers": "Cerrar otras",
           "muteTab": "Silenciar",
-          "unmuteTab": "Reactivar sonido",
-          "moveToSplit": "Mover a división"
+          "unmuteTab": "Reactivar sonido"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Cerrar otras"
@@ -38956,6 +38950,7 @@
     "alwaysStartLast": "¿Empezar siempre en el último espacio de trabajo?"
   },
   "tabMove": {
+    "moveTo": "Mover a…",
     "busy": "Esta pestaña aún se está iniciando. Inténtalo de nuevo en un momento.",
     "stays": "Esta pestaña pertenece a su espacio de trabajo.",
     "unsaved": "Guarda este archivo antes de moverlo a otra ventana.",

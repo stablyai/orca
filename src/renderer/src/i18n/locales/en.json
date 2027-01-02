@@ -7785,9 +7785,7 @@
             "cb3eadefd2": "Blue",
             "20baa43c05": "None",
             "60f958ec75": "Pin Tab",
-            "417722e9c2": "Unpin Tab",
-            "splitTerminalRight": "Split Pane Right",
-            "splitTerminalDown": "Split Pane Down"
+            "417722e9c2": "Unpin Tab"
           },
           "TabBar": {
             "b1a132357f": "New tab",
@@ -7890,13 +7888,10 @@
             "left": "Left",
             "down": "Down",
             "up": "Up",
-            "moveToPaneColumn": "Move Tab to Split"
+            "moveToPaneColumn": "Move to Split"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Close tab"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Split terminal"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Unread agent completion"
@@ -26214,7 +26209,6 @@
           "regenerateTitleFailed": "Couldn't regenerate tab title"
         },
         "BrowserTab": {
-          "moveToSplit": "Move to split",
           "closeOthers": "Close others",
           "muteTab": "Mute",
           "unmuteTab": "Unmute"
@@ -38264,6 +38258,7 @@
     "alwaysStartLast": "Always start in your last workspace?"
   },
   "tabMove": {
+    "moveTo": "Move to…",
     "busy": "This tab is still starting. Try again in a moment.",
     "stays": "This tab belongs to its workspace.",
     "unsaved": "Save this file before moving it to another window.",

@@ -21751,9 +21751,7 @@
             "cb3eadefd2": "Azul",
             "20baa43c05": "Nenhuma",
             "60f958ec75": "Fixar Aba",
-            "417722e9c2": "Desafixar Aba",
-            "splitTerminalRight": "Dividir painel à direita",
-            "splitTerminalDown": "Dividir painel para baixo"
+            "417722e9c2": "Desafixar Aba"
           },
           "TabBarQuickCommandsButton": {
             "20bbd75896": "Nenhum comando",
@@ -21852,7 +21850,7 @@
             "left": "Esquerda",
             "down": "Baixo",
             "up": "Cima",
-            "moveToPaneColumn": "Mover Aba para Divisão"
+            "moveToPaneColumn": "Mover para divisão"
           },
           "SortableTab": {
             "ab19f603eb": "Renomear aba {{value0}}",
@@ -21878,9 +21876,6 @@
           },
           "EditorFileTab": {
             "3da7445c84": "Renomear arquivo {{value0}}"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Dividir terminal"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Conclusão de agente não lida"
@@ -27546,8 +27541,7 @@
         "BrowserTab": {
           "closeOthers": "Fechar Outras",
           "muteTab": "Silenciar",
-          "unmuteTab": "Reativar som",
-          "moveToSplit": "Mover para divisão"
+          "unmuteTab": "Reativar som"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Fechar Outras"
@@ -38972,6 +38966,7 @@
     "alwaysStartLast": "Sempre começar no último espaço de trabalho?"
   },
   "tabMove": {
+    "moveTo": "Mover para…",
     "busy": "Esta aba ainda está iniciando. Tente novamente em instantes.",
     "stays": "Esta aba pertence ao seu espaço de trabalho.",
     "unsaved": "Salve este arquivo antes de movê-lo para outra janela.",

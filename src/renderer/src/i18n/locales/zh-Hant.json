@@ -7766,9 +7766,7 @@
             "cb3eadefd2": "藍色",
             "20baa43c05": "無",
             "60f958ec75": "固定分頁",
-            "417722e9c2": "取消固定分頁",
-            "splitTerminalRight": "向右分割窗格",
-            "splitTerminalDown": "向下分割窗格"
+            "417722e9c2": "取消固定分頁"
           },
           "TabBar": {
             "b1a132357f": "新分頁",
@@ -7871,13 +7869,10 @@
             "left": "左",
             "down": "下",
             "up": "上",
-            "moveToPaneColumn": "將分頁移至分割窗格"
+            "moveToPaneColumn": "移至分割窗格"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "關閉分頁"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "分割終端機"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "未讀的代理程式完成通知"
@@ -26195,8 +26190,7 @@
         "BrowserTab": {
           "closeOthers": "關閉其他",
           "muteTab": "靜音",
-          "unmuteTab": "取消靜音",
-          "moveToSplit": "移至分割窗格"
+          "unmuteTab": "取消靜音"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "關閉其他"
@@ -38243,6 +38237,7 @@
     "alwaysStartLast": "一律從上次的工作區開始？"
   },
   "tabMove": {
+    "moveTo": "移至…",
     "busy": "此分頁仍在啟動。請稍後再試。",
     "stays": "此分頁屬於其所在的工作區，無法移動。",
     "unsaved": "請先儲存此檔案，再將其移到其他視窗。",

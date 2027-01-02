@@ -7769,9 +7769,7 @@
             "cb3eadefd2": "Mavi",
             "20baa43c05": "Yok",
             "60f958ec75": "Sekmeyi Sabitle",
-            "417722e9c2": "Sekme Sabitlemesini Kaldır",
-            "splitTerminalRight": "Bölmeyi sağa böl",
-            "splitTerminalDown": "Bölmeyi aşağı böl"
+            "417722e9c2": "Sekme Sabitlemesini Kaldır"
           },
           "TabBar": {
             "b1a132357f": "Yeni sekme",
@@ -7874,13 +7872,10 @@
             "left": "Sol",
             "down": "Aşağı",
             "up": "Yukarı",
-            "moveToPaneColumn": "Sekmeyi Bölüme Taşı"
+            "moveToPaneColumn": "Bölüme taşı"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Sekmeyi kapat"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Terminali böl"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Okunmamış ajan tamamlanması"
@@ -26198,8 +26193,7 @@
         "BrowserTab": {
           "closeOthers": "Diğerlerini Kapat",
           "muteTab": "Sessize al",
-          "unmuteTab": "Sesi aç",
-          "moveToSplit": "Bölüme taşı"
+          "unmuteTab": "Sesi aç"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Diğerlerini Kapat"
@@ -38257,6 +38251,7 @@
     "hostUnavailable": "Bu sunucu kullanılamıyor. Başka bir sunucu seçin."
   },
   "tabMove": {
+    "moveTo": "Şuraya taşı…",
     "busy": "Bu sekme hâlâ başlatılıyor. Birazdan yeniden deneyin.",
     "stays": "Bu sekme kendi çalışma alanına ait.",
     "unsaved": "Başka bir pencereye taşımadan önce bu dosyayı kaydedin.",

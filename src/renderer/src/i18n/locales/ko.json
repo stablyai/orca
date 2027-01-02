@@ -6429,9 +6429,7 @@
             "cb3eadefd2": "파란색",
             "20baa43c05": "없음",
             "60f958ec75": "탭 고정",
-            "417722e9c2": "탭 고정 해제",
-            "splitTerminalRight": "창을 오른쪽으로 분할",
-            "splitTerminalDown": "창을 아래로 분할"
+            "417722e9c2": "탭 고정 해제"
           },
           "TabBar": {
             "b1a132357f": "새 탭",
@@ -6534,13 +6532,10 @@
             "left": "왼쪽",
             "down": "아래",
             "up": "위",
-            "moveToPaneColumn": "탭을 분할로 이동"
+            "moveToPaneColumn": "분할로 이동"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "탭 닫기"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "터미널 분할"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "읽지 않은 에이전트 작업 완료"
@@ -24860,8 +24855,7 @@
         "BrowserTab": {
           "closeOthers": "다른 탭 닫기",
           "muteTab": "음소거",
-          "unmuteTab": "음소거 해제",
-          "moveToSplit": "분할로 이동"
+          "unmuteTab": "음소거 해제"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "다른 탭 닫기"
@@ -38235,6 +38229,7 @@
     "alwaysStartLast": "항상 마지막 워크스페이스에서 시작할까요?"
   },
   "tabMove": {
+    "moveTo": "다음으로 이동…",
     "busy": "이 탭은 아직 시작 중입니다. 잠시 후 다시 시도하세요.",
     "stays": "이 탭은 해당 워크스페이스에 속해 있어 옮길 수 없습니다.",
     "unsaved": "다른 창으로 옮기기 전에 이 파일을 저장하세요.",
