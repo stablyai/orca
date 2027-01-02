@@ -56,6 +56,8 @@ const mixedReadings = [
   [10, 100, true],
   [100, 10, true],
   [10, 60, false],
+  [10, undefined, false],
+  [undefined, 10, false],
   [undefined, undefined, true]
 ] as const
 
@@ -80,4 +82,22 @@ export const retryCases = [
         ] as const
     )
   )
+] as const
+
+export const refusalRuleCases = [
+  ['claude', '5 hours', ['5h'], 'session', 300, true, false, false],
+  ['claude', 'week', ['7d'], 'weekly', 10080, true, false, false],
+  ['claude', 'Fable week', ['fableWeekly'], 'fableWeekly', 10080, true, true, false],
+  ['claude', 'Opus or Sonnet week', ['ordinaryWeekly'], 'weekly', 10080, false, false, false],
+  ['claude', 'credits', ['credits'], 'weekly', 10080, false, false, false],
+  ['claude', 'spend cap only', [], 'monthly', 43200, true, true, false],
+  ['claude', 'unnamed', [], 'weekly', 10080, true, false, false],
+  ['codex', '5 hours', [300], 'session', 300, true, false, false],
+  ['codex', 'week', [10080], 'weekly', 10080, true, false, false],
+  ['codex', 'week with model text', [10080], 'weekly', 10080, true, false, true],
+  ['codex', 'month', [43200], 'monthly', 43200, true, true, false],
+  ['codex', 'credits', ['credits'], 'weekly', 10080, false, false, false],
+  ['codex', 'spend cap only', [], 'monthly', 43200, true, true, false],
+  ['codex', 'model-only text', [], 'weekly', 10080, false, false, true],
+  ['codex', 'unnamed', [], 'weekly', 10080, true, false, false]
 ] as const

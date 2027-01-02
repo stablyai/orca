@@ -116,8 +116,7 @@ const demandWins = (r: ProviderRateLimits, d?: Demand) => {
 /** Every current limit for the model is below 100% used, with at least one present. */
 export function demandReadingClear(r: Reading, d: Demand | undefined, now: number): boolean {
   if (
-    !r ||
-    r.status !== 'ok' ||
+    r?.status !== 'ok' ||
     r.usageMetadata?.hydrated ||
     r.usageMetadata?.source === 'live-session' ||
     (r.provider === 'antigravity' && r.error !== null)
@@ -125,19 +124,16 @@ export function demandReadingClear(r: Reading, d: Demand | undefined, now: numbe
     return false
   }
   const cur = withoutResetWindows(r, now)
-  const provider = d?.provider ?? r.provider
-  if (provider === 'antigravity') {
-    const scopes =
-      d?.scope === 'gemini' || d?.scope === '3p'
-        ? ([d.scope] as const)
-        : (['gemini', '3p'] as const)
-    return scopes.every((scope) => {
-      const ws = demandWins(cur, { provider: 'antigravity', scope }).filter((w) => w != null)
-      return ws.length > 0 && ws.every((w) => w.usedPercent < 100)
-    })
+  const clear = (ds?: Demand) => {
+    const ws = demandWins(cur, ds).filter((w) => w != null)
+    return ws.length > 0 && ws.every((w) => w.usedPercent < 100)
   }
-  const ws = demandWins(cur, d).filter((w) => w != null)
-  return ws.length > 0 && ws.every((w) => w.usedPercent < 100)
+  if ((d?.provider ?? r.provider) !== 'antigravity') {
+    return clear(d)
+  }
+  const scopes =
+    d?.scope === 'gemini' || d?.scope === '3p' ? [d.scope] : (['gemini', '3p'] as const)
+  return scopes.every((scope) => clear({ provider: 'antigravity', scope }))
 }
 // Preserve windowless replies, but don't let expiry alone turn a reading into a release.
 export const hasOnlyElapsedDemandWindows = (

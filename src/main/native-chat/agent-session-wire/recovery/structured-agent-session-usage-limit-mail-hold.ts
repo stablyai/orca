@@ -86,7 +86,7 @@ export function createUsageLimitMailHold(
             (auto?.earliestSwitchResetAt?.(
               record,
               now,
-              usageLimitBlockStartedAt(cut, record.provider) ?? turnEndedAt
+              usageLimitBlockStartedAt(cut) ?? turnEndedAt
             ) === undefined &&
               auto?.automaticSwitchAdapters?.get(record.provider)?.idle() !== false))
         )

@@ -232,7 +232,7 @@ export function timedQuota(
     (auto.launchAccountId?.(record) !== failed && followMove(deps, id, cut)) ||
     (deps.accountSwitch?.active() &&
       adapter &&
-      (usageLimitBlockStartedAt(cut, record.provider) ?? cut.turnEndedAt ?? 0) > adapter.after() &&
+      (usageLimitBlockStartedAt(cut) ?? cut.turnEndedAt ?? 0) > adapter.after() &&
       adapter.onwardAccount?.(`${id}:${switchFreeIdentity(cut)}`, record, failed))
   ) {
     return cut

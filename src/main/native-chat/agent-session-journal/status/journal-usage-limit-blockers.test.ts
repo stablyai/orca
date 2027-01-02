@@ -14,9 +14,14 @@ import {
   latestUnresolvedNativeChatUsageLimitCut
 } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
+  providerDiagnostic,
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  usageLimitContinueMessageId,
+  usageLimitContinueTag
+} from '../../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { queueUsageLimitApplies } from '../../../../renderer/src/components/native-chat/queue/structured-agent-session-queue-request'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
@@ -195,4 +200,130 @@ it('only looks past pending switches when an unanswered send races the queue lim
   expect(holds(unknown, 'limit', switching)).toBe(true)
   expect(holds('limit', unknown, switching)).toBe(false)
   expect(holds(unknown, 'limit', returned, switching)).toBe(true)
+})
+
+it('derives usage-limit block across legacy rows, person retries, and carries codexModelLimit in refused', () => {
+  const db = new Database(':memory:')
+  const target = { sessionId: 'chat', epoch: 'epoch' }
+  const accountA = {
+    fence: 1,
+    route: 'managed' as const,
+    accountId: 'a',
+    accountHome: { variable: 'CODEX_HOME' as const, path: '/a' }
+  }
+  try {
+    migrateJournalDomainSchema(db)
+    let seq = 0
+    const putItem = (
+      itemId: string,
+      body: AgentJournalItemBody,
+      turnScope: { kind: 'thread' } | { kind: 'turn'; turnItemId: string },
+      launchAccount?: typeof accountA
+    ) =>
+      writeJournalDomainCurrentItem(db, target, {
+        item: { itemId, sequence: ++seq, revision: 1, observedAt: at, turnScope, body },
+        hidden: false,
+        ownerFence: 1,
+        ...(launchAccount && { launchAccountJson: JSON.stringify(launchAccount) })
+      })
+    const putSub = (clientMessageId: string, origin: 'client' | 'host', ordinal: number) => {
+      const submission: AgentJournalSubmission = {
+        clientMessageId,
+        fence: 1,
+        payloadFingerprint: clientMessageId,
+        dispatchState: 'accepted',
+        providerItemId: null,
+        reason: null,
+        submittedAt: at,
+        resolvedAt: at,
+        origin
+      }
+      const itemId = agentJournalSubmissionKey(clientMessageId)
+      db.prepare(`INSERT INTO journal_submission_attempts(
+        session_id,epoch,message_id,attempt_sequence,attempt_index,current,item_id,ordinal,submitted_at,fingerprint,dispatch_state,payload_json
+      ) VALUES('chat','epoch',?,?,0,1,?,?,?,?,'accepted',?)`).run(
+        clientMessageId,
+        seq + 1,
+        itemId,
+        ordinal,
+        at,
+        clientMessageId,
+        JSON.stringify(submission)
+      )
+      putItem(
+        itemId,
+        { kind: 'message', role: 'user', blocks: [{ type: 'text', text: clientMessageId }] },
+        { kind: 'thread' }
+      )
+    }
+    const fail = (
+      id: string,
+      endedAt: number,
+      userItemId?: string,
+      launch?: typeof accountA,
+      detail?: string
+    ) => {
+      putItem(
+        id,
+        {
+          kind: 'turn',
+          turnId: id,
+          state: 'completed',
+          outcome: 'failure',
+          completedAt: endedAt,
+          ...(userItemId && { userItemId })
+        },
+        { kind: 'thread' },
+        launch
+      )
+      putItem(
+        `${id}-s`,
+        {
+          kind: 'status',
+          tone: 'warning',
+          ...agentSessionFailureWords(
+            {
+              kind: 'usageLimitReached',
+              usageLimit: { resetsAt: reset },
+              ...(detail ? { detail: providerDiagnostic(detail, 'person') } : {})
+            },
+            { provider: 'codex', agentName: 'Codex', surface: 'row' }
+          )
+        },
+        { kind: 'turn', turnItemId: id }
+      )
+    }
+    runJournalTransaction(db, () => {
+      db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+        VALUES('chat','workspace','epoch',0,1)`).run()
+      fail('t0', at, undefined, undefined, "You've hit your usage limit for GPT-5.3-Codex-Spark.")
+      putSub('person-1', 'client', 1)
+      fail(
+        't1',
+        at + 10_000,
+        agentJournalSubmissionKey('person-1'),
+        accountA,
+        "You've hit your usage limit for GPT-5.3-Codex-Spark."
+      )
+      const contId = usageLimitContinueMessageId(
+        at + 20_000,
+        usageLimitContinueTag({ turnItemId: 't1', resetsAt: reset }),
+        '0123456789abcdef'
+      )
+      putSub(contId, 'host', 2)
+      fail('t2', at + 25_000, agentJournalSubmissionKey(contId), accountA)
+      db.prepare(
+        `UPDATE journal_chat_state SET last_sequence=? WHERE session_id='chat' AND epoch='epoch'`
+      ).run(seq)
+    })
+    const state = new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch'))
+    expect(readJournalSqlUsageLimitCut(state)).toMatchObject({
+      turnItemId: 't2',
+      chain: 1,
+      block: { startedAt: at, earlyTries: 1 },
+      refused: [{ id: 'a', turnEndedAt: at + 10_000, codexModelLimit: true }]
+    })
+  } finally {
+    db.close()
+  }
 })

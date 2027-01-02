@@ -1,3 +1,4 @@
+import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cooldown-codec'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isNativeChatUsageLimitContinue } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { agentTurnVerdict } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
@@ -23,7 +24,9 @@ import {
   unsentContinueTag,
   usageLimitContinueTag,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
-  type HostUsageLimitCut
+  usageLimitAccountKey,
+  type HostUsageLimitCut,
+  type UsageLimitBlock
 } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import {
   consumeJournalCutRow,
@@ -196,7 +199,10 @@ function usageLimitCutForTurn(
     return { bounded: false, cut: null }
   }
   const chainResult = readUsageLimitChain(state, latest.item.itemId, latest.position, { budget })
-  if (!chainResult) {
+  const block = chainResult
+    ? readUsageLimitBlock(state, latest.item, latest.position, floor, budget, chainResult.chain)
+    : null
+  if (!chainResult || block === null) {
     return { bounded: true, cut: null }
   }
   const retry = latest.refusedContinue
@@ -212,6 +218,7 @@ function usageLimitCutForTurn(
       ...(latest.retryUnsent && { retryUnsent: true }),
       ...(retry && matchesLimit(retry, turnItemId, limit) && { retryStoppedCommands: true }),
       ...chainResult,
+      ...(block && { block }),
       ...(fence === undefined ? {} : { fence }),
       ...(model !== undefined ? { model } : {}),
       ...(startedAt === undefined ? {} : { turnStartedAt: startedAt }),
@@ -269,6 +276,83 @@ function matchesLimit(
   return resetsAt !== undefined && tag === usageLimitContinueTag({ turnItemId, resetsAt })
 }
 
+const BLOCK_SCAN_LIMIT = 12
+
+/** Derive this account's unbroken usage-limit block across Continues, released mail, person retries and legacy rows. */
+export function readUsageLimitBlock(
+  state: JournalSqlStatusContext,
+  item: JournalStatusItem['item'],
+  pos: JournalStatusItem['position'],
+  floor = 0,
+  budget?: JournalCutRowBudget,
+  chain = 0
+): UsageLimitBlock | undefined | null {
+  const root = readAgentJournalTurn(item.body)
+  const ended = root?.completedAt ?? item.recoveredAt
+  if (ended === undefined || isJournalCutBudgetExhausted(budget)) {
+    return ended === undefined ? undefined : null
+  }
+  const target = usageLimitAccountKey(state.itemLaunchAccount(item.itemId))
+  const isAuto = (uid?: string) => inputForUserItem(state, uid)?.origin === 'host'
+  const cmds = commandTurnsByBody((id) => {
+    const row = state.displayed(id)
+    return row && (!floor || row.sequence > floor) ? row.body : null
+  })
+  let [startedAt, earlyTries, auto, upper, n] = [ended, 0, isAuto(root?.userItemId), pos, 0]
+  const cap = budget ? Math.min(BLOCK_SCAN_LIMIT, budget.remaining) : BLOCK_SCAN_LIMIT
+  const prevs = state.select({
+    kind: 'turns',
+    root: true,
+    floor,
+    beforePosition: pos,
+    maxRows: cap + 1
+  })
+  for (const prev of prevs) {
+    if (!consumeJournalCutRow(budget)) {
+      return null
+    }
+    if (cmds.has(prev.item.itemId)) {
+      continue
+    }
+    const t = readAgentJournalTurn(prev.item.body)
+    const ok =
+      t &&
+      agentTurnVerdict({ state: t.state, outcome: readAgentJournalTurnOutcome(t) }) === 'failure'
+    if (!ok) {
+      break
+    }
+    if (!consumeJournalCutRow(budget)) {
+      return null
+    }
+    const lim = readJournalSqlTurnUsageLimitBetween(state, prev.item.itemId, prev.position, upper)
+    upper = prev.position
+    const acct = usageLimitAccountKey(state.itemLaunchAccount(prev.item.itemId))
+    if (!lim) {
+      break
+    }
+    if (target !== undefined && acct !== undefined && acct !== target) {
+      continue
+    }
+    const at = t.completedAt ?? prev.item.recoveredAt
+    if (
+      at === undefined ||
+      effectiveCutCooldownResetAt({ ...lim, turnEndedAt: at }, ended) <= ended
+    ) {
+      break
+    }
+    ;[earlyTries, startedAt, auto] = [
+      earlyTries + Number(auto),
+      Math.min(startedAt, at),
+      isAuto(t.userItemId)
+    ]
+    if (++n >= BLOCK_SCAN_LIMIT) {
+      earlyTries = Math.max(earlyTries, 2)
+      break
+    }
+  }
+  return n > 0 || chain > 0 ? { startedAt, earlyTries } : undefined
+}
+
 /** Follow only the automatic opener joins; unrelated requests end the chain. */
 export function readUsageLimitChain(
   state: JournalSqlStatusContext,
@@ -282,7 +366,10 @@ export function readUsageLimitChain(
   ) => boolean
 ): Pick<HostUsageLimitCut, 'chain' | 'refused'> | null {
   const refused: NonNullable<HostUsageLimitCut['refused']> = []
-  const note = (item: JournalStatusItem['item'], limit: AgentSessionUsageLimit) => {
+  const note = (
+    item: JournalStatusItem['item'],
+    limit: AgentSessionUsageLimit & { codexModelLimit?: true }
+  ) => {
     const launch = state.itemLaunchAccount(item.itemId)
     const id = launch?.route === 'system' ? null : launch?.accountId
     const end = readAgentJournalTurn(item.body)?.completedAt ?? item.recoveredAt

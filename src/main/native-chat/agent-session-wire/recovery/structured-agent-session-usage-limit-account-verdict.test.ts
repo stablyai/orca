@@ -4,8 +4,10 @@ import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-li
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { usageLimitContinueReadiness } from './structured-agent-session-usage-limit-disposition'
 import {
+  accountHoldReadiness,
   accountHoldVerdict,
-  recordQuotaDemand
+  recordQuotaDemand,
+  usageLimitBlockStartedAt
 } from './structured-agent-session-usage-limit-account-verdict'
 import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
 import { SESSION } from './testing/structured-agent-session-restart-resume.test-fixture'
@@ -130,6 +132,77 @@ it('allows at most two early tries per block and keeps the date try and later bl
     check(4, [{ id: 'a', turnEndedAt: turnEndedAt - 2 * HOUR, resetsAt: turnEndedAt - MINUTE }])
       .resetsAt
   ).toBe(resetsAt)
+})
+
+it('guards partial legacy history, manual-pick start, and recheck requests', () => {
+  const now = 1_800_000_000_000
+  const turnEndedAt = now - 90_000
+  const resetsAt = now + HOUR
+  const prev = { turnEndedAt: turnEndedAt - 60_000, resetsAt, id: 'a' }
+  const launchAccount = {
+    route: 'managed' as const,
+    accountId: 'a',
+    fence: 3,
+    accountHome: { variable: 'CODEX_HOME' as const, path: '/a' }
+  }
+  const run = (
+    provider: 'codex' | 'claude',
+    chain: number,
+    refused: NonNullable<Parameters<typeof accountHoldVerdict>[0]['cut']['refused']>,
+    updatedAt = now - 30_000
+  ) => {
+    let requests = 0
+    const cut = { chain, turnItemId: 't', turnEndedAt, resetsAt, launchAccount, refused }
+    const scope = {
+      scope: 'host',
+      account: {
+        key: 'a',
+        refresh: () => {
+          requests++
+          return true
+        },
+        read: () => ({
+          provider,
+          status: 'ok' as const,
+          error: null,
+          updatedAt,
+          session: null,
+          weekly: usageWindow(60, 10_080, resetsAt)
+        })
+      }
+    }
+    const record = { cut: 't' }
+    const hold = accountHoldVerdict({
+      cut,
+      scope,
+      hold: record,
+      now,
+      movedCut: false,
+      awaitingRoom: false,
+      relaunched: false,
+      roomAt: () => undefined,
+      demand: recordQuotaDemand({ provider })
+    })
+    const status = accountHoldReadiness({
+      hold,
+      record,
+      scope,
+      now,
+      sweep: { retryAt: 0 },
+      movedFree: false
+    })
+    return { status, requests, start: usageLimitBlockStartedAt(cut) }
+  }
+
+  // Finding 2: partial legacy refused history cannot permit a third early Continue.
+  expect(run('codex', 2, [prev]).status).toBe('reading_spent')
+  // Finding 3: date-only after date-only (and Claude) never adds a provider refresh request.
+  expect(run('codex', 1, [prev], turnEndedAt - 30_000).requests).toBe(0)
+  expect(run('claude', 1, [{ ...prev, window: 'weekly' }], turnEndedAt - 30_000).requests).toBe(0)
+  // Codex chain-1 date-only after a named weekly window still rechecks once as on main.
+  expect(run('codex', 1, [{ ...prev, window: 'weekly' }], turnEndedAt - 30_000).requests).toBe(1)
+  // Finding 4: missing launch data on a predecessor cannot move block start past a pick floor.
+  expect(run('codex', 1, []).start).toBeLessThanOrEqual(turnEndedAt - 40_000)
 })
 
 const MINUTE = 60_000

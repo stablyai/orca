@@ -284,7 +284,7 @@ export function resolvePublishedUsageLimitState(args: {
       ? args.auto?.earliestSwitchResetAt?.(
           hold.spentHost ? { ...args.record, launchedAccount: undefined } : args.record,
           args.now,
-          usageLimitBlockStartedAt(cut, args.record.provider) ?? cut.turnEndedAt
+          usageLimitBlockStartedAt(cut) ?? cut.turnEndedAt
         )
       : undefined
   return earlier &&

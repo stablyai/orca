@@ -48,9 +48,8 @@ export function standingRefusals(
     const fable = cut.blockers?.some((b) => b.provider === 'claude' && b.scope === 'fableWeekly')
     const demand = {
       provider: p,
-      scope:
-        p === 'claude' ? (fable ? ('fable' as const) : ('ordinary' as const)) : ('all' as const)
-    }
+      scope: p === 'claude' ? (fable ? 'fable' : 'ordinary') : 'all'
+    } as const
     if (
       !r ||
       r.updatedAt <= turnEndedAt ||

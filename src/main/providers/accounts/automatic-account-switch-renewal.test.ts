@@ -19,7 +19,7 @@ import {
 } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { earliestOtherCoolingDownAccountResetAt } from '../../runtime/agent-session/installation/usage-limit-account-usage'
-import { makeReading, retryCases } from './automatic-switch.test-fixture'
+import { makeReading, refusalRuleCases, retryCases } from './automatic-switch.test-fixture'
 import { resolveNextHostAccount } from './next-account-resolution'
 import * as fbCd from '#shared/settings/account-fallback-cooldowns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -653,52 +653,42 @@ it.each([
   }
 })
 
-it.each([
-  ['claude', '5 hours', ['5h'], 'session', 300, true, false],
-  ['claude', 'week', ['7d'], 'weekly', 10080, true, false],
-  ['claude', 'Fable week', ['fableWeekly'], 'fableWeekly', 10080, true, true],
-  ['claude', 'Opus or Sonnet week', ['ordinaryWeekly'], 'weekly', 10080, false, false],
-  ['claude', 'credits', ['credits'], 'weekly', 10080, false, false],
-  ['claude', 'spend cap only', [], 'monthly', 43200, true, true],
-  ['claude', 'unnamed', [], 'weekly', 10080, true, false],
-  ['codex', '5 hours', [300], 'session', 300, true, false],
-  ['codex', 'week', [10080], 'weekly', 10080, true, false],
-  ['codex', 'month', [43200], 'monthly', 43200, true, true],
-  ['codex', 'credits', ['credits'], 'weekly', 10080, false, false],
-  ['codex', 'spend cap only', [], 'monthly', 43200, true, true],
-  ['codex', 'unnamed', [], 'weekly', 10080, true, false]
-] as const)(
+it.each(refusalRuleCases)(
   'checks %s refusals with the shared clear-reading rule for %s',
-  (provider, name, scopes, meter, windowMinutes, releases, needsMeter) => {
+  (p, name, scopes, meter, mins, releases, needsMeter, modelLimit) => {
     for (const resetsAt of [undefined, UNTIL]) {
-      const blockers = scopes.map((scope) =>
-        typeof scope === 'number'
-          ? { provider, scope: 'window', minutes: scope, resetsAt }
-          : { provider, scope, resetsAt }
+      const bs = scopes.map((s) =>
+        typeof s === 'number'
+          ? { provider: p, scope: 'window' as const, minutes: s, resetsAt }
+          : { provider: p, scope: s, resetsAt }
       )
-      const limit = blockers.length ? usageLimitFromBlockers(blockers)! : { resetsAt }
-      const cut = { ...limit, id: 'b', turnEndedAt: NOW - 1 }
-      for (const usedPercent of [10, 60, 100, undefined]) {
-        const reading = makeReading(provider, 'b', {
+      const cut = {
+        ...(bs.length ? usageLimitFromBlockers(bs)! : { resetsAt }),
+        id: 'b',
+        turnEndedAt: NOW - 1,
+        ...(modelLimit && { codexModelLimit: true as const })
+      }
+      for (const used of [10, 60, 100, undefined]) {
+        const r = makeReading(p, 'b', {
           updatedAt: NOW,
           ...(meter !== 'monthly' && { session: [10, UNTIL], weekly: [10, UNTIL] })
         })
-        reading[meter] =
-          usedPercent === undefined
+        r[meter] =
+          used === undefined
             ? null
-            : { usedPercent, windowMinutes, resetsAt: UNTIL, resetDescription: null }
-        const obs = indexAccountUsageObservations(reading, [])
-        const excluded = (history: (typeof cut)[]) =>
-          standingRefusals(history, NOW, provider, { automaticAccountSwitching: true }, obs).has(
-            'b'
-          )
-        expect(excluded([cut]), JSON.stringify({ name, resetsAt, usedPercent })).toBe(
-          !releases || usedPercent === 100 || (needsMeter && usedPercent === undefined)
-        )
-        expect(excluded([cut, { ...cut, turnEndedAt: NOW - 2 }])).toBe(true)
-        // An earlier refusal that had already ended does not use up the early return.
-        const ended = { id: 'b', turnEndedAt: NOW - DAY, resetsAt: NOW - HOUR }
-        expect(excluded([cut, ended])).toBe(excluded([cut]))
+            : { usedPercent: used, windowMinutes: mins, resetsAt: UNTIL, resetDescription: null }
+        const obs = indexAccountUsageObservations(r, [])
+        const excl = (h: (typeof cut)[]) =>
+          standingRefusals(h, NOW, p, { automaticAccountSwitching: true }, obs).has('b')
+        const exp = !releases || used === 100 || (needsMeter && used === undefined)
+        expect(
+          [
+            excl([cut]),
+            excl([cut, { ...cut, turnEndedAt: NOW - 2 }]),
+            excl([cut, { id: 'b', turnEndedAt: NOW - DAY, resetsAt: NOW - HOUR }])
+          ],
+          `${name}/${resetsAt}/${used}`
+        ).toEqual([exp, true, exp])
       }
     }
   }

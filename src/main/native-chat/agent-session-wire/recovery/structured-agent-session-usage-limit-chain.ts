@@ -1,3 +1,4 @@
+import { canonicalCooldownPayerId } from '#shared/agent-accounts/account-cooldown-codec'
 import { createHash } from 'node:crypto'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
@@ -122,15 +123,31 @@ export type HostUsageLimitFailedContinue = {
 /** Names the account whose usage limit started the walk, when its turn recorded one. */
 export type NoSubscriptionStop = { limitedAccountId?: string }
 
+export type UsageLimitBlock = { startedAt: number; earlyTries: number }
+
+export const usageLimitAccountKey = (l?: AgentSessionLaunchedAccount) =>
+  !l || l.route === 'unknown'
+    ? undefined
+    : l.route === 'system'
+      ? null
+      : l.accountId
+        ? canonicalCooldownPayerId('antigravity', l.accountId)
+        : undefined
+
 /** A cut as the host's sweep reads it: with the chain that led to it and the runtime fence that
  *  ran its turn, which names the account it hit. */
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   chain: number
+  block?: UsageLimitBlock
   retryUnsent?: true
   /** A timed retry uses the last quota for admission but still owes the original request. */
   replyTurnItemId?: string
   retryStoppedCommands?: true
-  refused?: (AgentSessionUsageLimit & { id: string | null; turnEndedAt: number })[]
+  refused?: (AgentSessionUsageLimit & {
+    id: string | null
+    turnEndedAt: number
+    codexModelLimit?: true
+  })[]
   fence?: number
   /** Immutable host-only launch account pinned to this root turn at first execution. */
   launchAccount?: AgentSessionLaunchedAccount
@@ -189,6 +206,7 @@ export type UsageLimitHoldCut = Pick<
   | 'turnEndedAt'
   | 'window'
   | 'blockers'
+  | 'block'
   | 'refused'
   | 'launchAccount'
   | 'model'
