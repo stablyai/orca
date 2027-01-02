@@ -76,7 +76,9 @@ export async function manualPickChat({
   let readingSource: { home: string; provenance: string } | null = read
     ? { home: homePath, provenance: 'fixture' }
     : null
-  let settings = {}
+  let settings: { activeCodexManagedAccountId?: string } = {
+    activeCodexManagedAccountId: selected
+  }
   let limits: ProviderRateLimits | null = null
   const accountHome = () => ({ variable: 'CODEX_HOME' as const, path: homePath })
   const sources = usageLimitAccountSources({
@@ -169,14 +171,14 @@ export async function manualPickChat({
       homePath = nextHome
       floor = manual ? NOW + offset : 0
       readingSource = { home: nextHome, provenance: 'fixture' }
-      settings = {}
+      settings = { activeCodexManagedAccountId: selected }
       if (!keepAgent) {
         await rest()
       }
     },
     setSwitchingOn: (next: boolean) => {
       autoSwitch = next
-      settings = {}
+      settings = { activeCodexManagedAccountId: selected }
     },
     pass: async (offset: number, next: ProviderRateLimits | null = limits) => {
       clock = NOW + offset

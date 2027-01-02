@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppEnvironment } from '#shared/app-lifecycle/app-environment'
@@ -258,4 +258,115 @@ it('reports no switch when Credential Manager refuses an automatic write', async
 
   fakeSecurity.compareAndWriteGenericCredential = cas
   expect((await service.selectAccount(accountB, switched, guard)).activeAccountId).toBe(accountB)
+})
+
+it('pauses 60s after refused Windows CredWriteW switches across real settings saves and moves once writes recover', async () => {
+  const {
+    homeDir,
+    fakeSecurity,
+    readNative,
+    writeNative,
+    AGY_HOST_SELECTION,
+    getAntigravityAccountService
+  } = await setupWindowsRestoreHarness()
+  const [
+    { antigravityHostAccountHome },
+    { setAntigravityAccountSwitchingEnabled },
+    { switchAntigravityAfterLimit },
+    { createPauseSweepRig, runSweeps }
+  ] = await Promise.all([
+    import('../acp/antigravity-host-acp'),
+    import('../accounts/native-account-host'),
+    import('../../providers/accounts/automatic-antigravity-account-switch'),
+    import('../../native-chat/agent-session-wire/recovery/structured-agent-session-account-switch-pause.test-fixture')
+  ])
+  setAntigravityAccountSwitchingEnabled(() => true)
+  const [a, b] = [credential('a', 1), credential('b', 2)]
+  const service = await getAntigravityAccountService({ runtime: 'host' })
+  writeNative(b)
+  const accountB = (await service.addCurrentAccount()).activeAccountId!
+  writeNative(a)
+  const accountA = (await service.addCurrentAccount()).activeAccountId!
+  await service.selectAccount(accountA)
+
+  const transcriptDir = join(
+    homeDir,
+    '.gemini',
+    'antigravity-cli',
+    'brain',
+    's1',
+    '.system_generated',
+    'logs'
+  )
+  mkdirSync(transcriptDir, { recursive: true })
+  writeFileSync(join(transcriptDir, 'transcript.jsonl'), '{}\n')
+
+  const cas = fakeSecurity.compareAndWriteGenericCredential
+  let credWriteAttempts = 0
+  let refuseWrite = true
+  fakeSecurity.compareAndWriteGenericCredential = (...args) => {
+    credWriteAttempts += 1
+    if (refuseWrite) {
+      throw new Error('CredWriteW failed with Win32 error 8')
+    }
+    return cas(...args)
+  }
+
+  const rig = createPauseSweepRig(
+    'antigravity',
+    (request) =>
+      switchAntigravityAfterLimit(request, {
+        runtime: {
+          requireStore: () => ({ getSettings: rig.settings, updateSettings: rig.applySettings }),
+          getUsageRateLimits: () => null,
+          onAntigravityAccountSwitched: async () => ({})
+        },
+        settings: rig.settings,
+        saveState: rig.applySettings,
+        flushState: async () => {},
+        launchEnvironment: async () => ({ HOME: homeDir, USERPROFILE: homeDir }),
+        now: rig.now,
+        service
+      }),
+    {
+      root: homeDir,
+      home: antigravityHostAccountHome(homeDir),
+      accountId: accountA,
+      turnItemId: 'turn-win',
+      skipDefaultAgyNote: true,
+      noteLimitReached: false,
+      providerHandleChain: [
+        {
+          linkId: 's1',
+          origin: 'created',
+          mintedAtFence: 1,
+          observedAt: 1_800_000_000_000,
+          handle: {
+            agent: 'antigravity',
+            transport: 'acp',
+            nativeId: 's1',
+            resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model: 'gemini-4-neon-high' })
+          }
+        }
+      ]
+    }
+  )
+
+  rig.controller.holdsEnd('s1', rig.cut)
+  const verdict = rig.controller.awaitSwitch('s1', rig.cut.turnItemId)
+  await runSweeps(rig, 30)
+  expect(rig.tries()).toBe(5)
+  expect(credWriteAttempts).toBe(5)
+  expect(rig.warnings.filter((m) => m === 'automatic account switch failed')).toHaveLength(5)
+  expect(await Promise.race([verdict, 'pending'])).toBe('stays')
+  expect(readNative()).toBe(a)
+
+  refuseWrite = false
+  rig.advance(10_000)
+  await rig.sweep()
+  expect(rig.tries()).toBe(6)
+  expect(readNative()).toBe(b)
+  expect(AGY_HOST_SELECTION.current()).toBe(accountB)
+  expect(rig.continued).toEqual(['s1'])
+  expect(await rig.controller.awaitSwitch('s1', rig.cut.turnItemId)).toBe('moved')
 })

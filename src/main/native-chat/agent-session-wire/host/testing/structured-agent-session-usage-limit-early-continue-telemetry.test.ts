@@ -299,7 +299,9 @@ it('does not count mail released after a manual switch', async () => {
   let homePath = join(tmpdir(), 'orca-early-mail-fixture', 'a')
   const nextHome = join(tmpdir(), 'orca-early-mail-fixture', 'b')
   let readingSource: { home: string; provenance: string } | null = null
-  let settings = {}
+  let settings: { activeCodexManagedAccountId?: string } = {
+    activeCodexManagedAccountId: selected
+  }
   let limits: ProviderRateLimits | null = null
   const mailHome = (): AgentSessionAccountHome => ({ variable: 'CODEX_HOME', path: homePath })
   const sources = usageLimitAccountSources({
@@ -350,7 +352,7 @@ it('does not count mail released after a manual switch', async () => {
   homePath = nextHome
   floor = NOW + 1_000
   readingSource = { home: nextHome, provenance: 'fixture' }
-  settings = {}
+  settings = { activeCodexManagedAccountId: selected }
   const { lifetime } = mailChat.host.collaboratorsForTests()
   await mailChat.host.serialize(SESSION, () =>
     lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })

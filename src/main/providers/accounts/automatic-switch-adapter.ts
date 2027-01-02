@@ -311,6 +311,7 @@ export type AutomaticSwitchAdapter = {
   after(): number
   idle(): boolean
   stateKey(now: number): string
+  cooldownKeys?(now: number): readonly string[]
   /** Display only: true when another saved account could take a limited chat over. */
   hasOtherAccount?: () => boolean
   holdsAcquire?: boolean

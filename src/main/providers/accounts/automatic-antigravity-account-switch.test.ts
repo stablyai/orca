@@ -20,6 +20,10 @@ import { AcpStructuredOptions } from '../../acp/options/acp-structured-options'
 import { acpStructuredAgentDefinition } from '../../acp/session/acp-structured-agent-definitions'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
 import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
+import {
+  createPauseSweepRig,
+  runSweeps
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-account-switch-pause.test-fixture'
 import { readTestJournalSnapshot } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import {
   HOST_TEST_NOW as NOW,
@@ -817,4 +821,36 @@ it('settles a leftover pendingAutomaticSelection on the next automatic pick with
   expect(afterWrite.vault().selectedAccountId).toBe('b')
   expect(afterWrite.vault().pendingAutomaticSelection).toBeUndefined()
   expect(await afterWrite.tokenContents()).toBe(DESTINATION)
+
+  // 3. Clearing a leftover mark during a failed write leaves rosterKey unchanged and keeps the 60s pause.
+  let rig!: ReturnType<typeof createPauseSweepRig>
+  const failed = await createAgyHarness({
+    selectedAccountId: 'a',
+    failWrite: true,
+    now: () => rig.now()
+  })
+  failed.vault().pendingAutomaticSelection = 'b'
+  AGY_HOST_SELECTION.note(failed.vault())
+  const { home, record } = await failed.makeCut('chat-pending-fail', 'a', MODEL)
+  const opts = {
+    root,
+    now: NOW,
+    home,
+    providerHandleChain: record.providerHandleChain,
+    skipDefaultAgyNote: true
+  }
+  const tryFailed = (req: Parameters<typeof failed.switchRequest>[0]) =>
+    failed.switchRequest(req, rig.now()).finally(() => AGY_HOST_SELECTION.note(failed.vault()))
+  rig = createPauseSweepRig('antigravity', tryFailed, opts)
+  const rosterBefore = AGY_HOST_SELECTION.rosterKey()
+  await runSweeps(rig, 6)
+  expect([
+    failed.vault().pendingAutomaticSelection,
+    failed.vault().selectedAccountId,
+    AGY_HOST_SELECTION.rosterKey(),
+    rig.tries()
+  ]).toEqual([undefined, 'a', rosterBefore, 1])
+  rig.advance(10_000)
+  await rig.sweep()
+  expect(rig.tries()).toBe(2)
 })

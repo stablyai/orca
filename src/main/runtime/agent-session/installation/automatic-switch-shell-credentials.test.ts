@@ -97,6 +97,7 @@ it.each([
       settings: store.getSettings,
       isAgyHost: () => false,
       stateKey: () => '',
+      cooldownKeys: () => [],
       hostAccountSelection: () =>
         Object.assign(Object.create(ClaudeAccountService.prototype), {
           accountMutationIdle: () => true,

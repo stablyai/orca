@@ -59,6 +59,11 @@ export function createAccountSwitchController(
   // Skip re-probing unchanged cuts across 10s sweeps until state changes or backoff elapses.
   const UNCHANGED_SKIP_MS = 300_000
   const FAILURE_SKIP_MS = 60_000
+  const FAILURE_STOPS = new Set<AutomaticSwitchStop>([
+    'timeout',
+    'switch_failed',
+    'could-not-check'
+  ])
   type Report = ReturnType<AutomaticSwitchLimitReachedDeduper['batch']>
   const skipped = new Map<
     AutomaticSwitchProvider,
@@ -203,7 +208,7 @@ export function createAccountSwitchController(
           }
           const candidateKeys = candidates.map((c) => switchVerdictCutKey(c.id, c.cut))
           const now = context.now()
-          const stamp = `${currentAfter}|${adapter.stateKey(now)}|${candidates
+          const baseStamp = `${currentAfter}|${adapter.stateKey(now)}|${candidates
             .map((c, i) =>
               c.onward
                 ? `${candidateKeys[i]}:onward:${c.onward.accountId}:${c.onward.cause ?? 'signed-out'}:${c.onward.signedOutAt}`
@@ -212,6 +217,8 @@ export function createAccountSwitchController(
                   : candidateKeys[i]
             )
             .join(',')}`
+          const cdBefore = adapter.cooldownKeys?.(now) ?? []
+          const stamp = `${baseStamp}|${cdBefore.join(',')}`
           const record = (
             batchCuts: readonly AutomaticAccountSwitchCut[],
             report: Report,
@@ -316,17 +323,27 @@ export function createAccountSwitchController(
               await notes.writeResult(moved, adapter.label, canNote)
             }
           } else {
+            const failurePause =
+              failed ||
+              (stopped !== undefined &&
+                (FAILURE_STOPS.has(stopped) || (!deferred && stopped === 'person_or_newer_work')))
             if (
-              !deferred &&
               wroteReasons &&
-              adapter.idle() &&
-              (failed || adapter.after() === currentAfter)
+              (failurePause ||
+                (!deferred &&
+                  stopped !== 'waiting' &&
+                  adapter.idle() &&
+                  adapter.after() === currentAfter))
             ) {
+              const afterNow = context.now()
+              const savedStamp = failurePause
+                ? `${baseStamp}|${[...new Set([...cdBefore, ...(adapter.cooldownKeys?.(afterNow) ?? [])])].sort().join(',')}`
+                : stamp
               skipped.set(provider, {
                 report,
-                stamp,
+                stamp: savedStamp,
                 until: Math.min(
-                  now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS),
+                  afterNow + (failurePause ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS),
                   ...candidates.map(
                     ({ record }) =>
                       (record && auto?.earliestSwitchResetAt?.(record, now)) ?? Infinity

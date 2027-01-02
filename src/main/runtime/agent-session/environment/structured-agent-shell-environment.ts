@@ -115,20 +115,21 @@ const SHELL_ENVIRONMENT_TTL_MS = 10_000
 const IGNORED_CATALOG_SHELL_VARIABLES = new Set(['PATH', ...SHELL_BOOKKEEPING_VARIABLES])
 
 // Catalog snapshots can only compare a settled environment with previous launches.
-type ShellEnvironmentRead = boolean | CatalogEnvironmentStatus
+type ShellEnvironmentRead = boolean | 'no-refresh' | CatalogEnvironmentStatus
 
 /** Serve cached shell env immediately and refresh after TTL; Windows retains a loaded profile, retrying failures, and overlays saved installer PATH on reads. */
 export async function hostShellEnvironment(
   read: ShellEnvironmentRead = false
 ): Promise<NodeJS.ProcessEnv> {
-  const cachedOnly = typeof read === 'boolean' ? read : read.cachedOnly
+  const cachedOnly = typeof read === 'object' ? read.cachedOnly : read === true
+  const refresh = read !== 'no-refresh'
   const windows = process.platform === 'win32'
   const capture = await captureLoginShellEnvironment({
     cachedOnly,
     refreshAfterMs: SHELL_ENVIRONMENT_TTL_MS,
-    keepCaptured: windows
+    keepCaptured: windows || !refresh
   })
-  if (typeof read !== 'boolean') {
+  if (typeof read === 'object') {
     read.stampPrefix =
       capture.status === 'fallback' && resolveProfileLoadingShell() ? PROCESS_CATALOG_STAMP : ''
     // The field is present even before the first capture has started.
@@ -141,7 +142,7 @@ export async function hostShellEnvironment(
     return env
   }
   const withSavedPath = createWindowsAppPathSnapshot(env)
-  if (cachedOnly) {
+  if (cachedOnly || !refresh) {
     mergeWindowsPathSegments(
       withSavedPath,
       cachedPersistedWindowsPathSegments(),
