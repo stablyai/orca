@@ -75,7 +75,7 @@ const NO_KEY_FOR_GITHUB = [
   'if [ -n "$c" ]; then eval "$c \\"\\$@\\""; else "${GIT_SSH:-ssh}" "$@"; fi; }',
   'f() { if { s -G "$@" || ssh -G "$@"; } 2>/dev/null </dev/null | grep -qiE "^hostname (.*[.])?github[.]com[.]?[[:space:]]*$"',
   'then if [ "$1" = -G ]; then return 0; fi',
-  'echo "This bot never uses the SSH key of this computer for GitHub. Use the https address. After its task, start this chat again to go on with your own key." >&2; return 1; fi',
+  'echo "This bot never uses the SSH key of this computer for GitHub. Use the https address. After its task, start this chat again to go on with your own key. In a chat with your own bot, run gh auth login first." >&2; return 1; fi',
   's "$@"; }',
   'f'
 ].join('; ')
