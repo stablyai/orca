@@ -1,5 +1,5 @@
-// G1 (China research, architecture.md §9.8): the staging front door (global external Application
-// Load Balancer + global internet NEG) in front of a phase-2 staging edge Worker. Drives the
+// G1: the staging front door (global external Application
+// Load Balancer + global internet NEG) in front of a staging edge Worker on the object backend. Drives the
 // SHIPPED desktop control client and data transport, and phone-like sockets, through it; then holds
 // a control socket and an idle phone splice for G1_HOLD_MS (default 10 min).
 //
@@ -9,7 +9,7 @@
 // Optional: G1_JWT_KEYS (default spike/.keys.json: the test JWKS the staging edge trusts),
 // G1_JWT_ISSUER, G1_INGRESS_NAME (default cn), G1_HOLD_MS,
 // G1_OUT (write the results as JSON), G1_PHASES (default g1,g4). Prints no secrets or tokens.
-// G4 (folded in): a burst of G4_HANDSHAKES (300) handshakes, G4_CONCURRENCY (25) at a time, then
+// G4: a burst of G4_HANDSHAKES (300) handshakes, G4_CONCURRENCY (25) at a time, then
 // G4_SOCKETS (50) parallel control sockets held G4_HOLD_MS (60 s). Every request reaches Cloudflare
 // from the load balancer's few egress IPs; any challenge or block from the zone's own features
 // (bot fight mode, security level, rate or custom rules) is reported apart from our pre-auth limiter.
