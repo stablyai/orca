@@ -147,19 +147,16 @@ export function startBackendBrowserStartup(
       setHostedSshBrowserRouteFactory((targetId, onEndpoint) =>
         hostedSshRoute(backend, targetId, {
           onEndpoint,
-          onGone: () => {
+          onGone: () =>
             void import('../ipc/ssh/ssh-electron-desktop-host')
               .then(({ clearTargetBrowserStorage }) => clearTargetBrowserStorage(targetId))
-              .catch((error) =>
-                console.warn('[browser] Failed to clear removed SSH storage', error)
-              )
-          }
+              .catch((e) => console.warn('[browser] Failed to clear removed SSH storage', e))
         })
       )
-      disposeSsh = () => {
-        setHostedSshBrowserRouteFactory(undefined)
+      disposeSsh = () => (
+        setHostedSshBrowserRouteFactory(undefined),
         setBrowserSshTargets(undefined)
-      }
+      )
       await whenBackendTeamCapabilitiesReady()
       await applyExtensions(false)
       await hub.initializeBrowserSessionsForApp({

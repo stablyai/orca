@@ -55,13 +55,11 @@ export class LocalSshBrowserRoute {
     if (this.closed) {
       return Promise.reject(new Error('browser_local_route_closed'))
     }
-    this.listenPromise ??= this.socks
-      .listen()
-      .then((address) =>
-        this.certificate
-          ? { host: '127.0.0.1', port: address.port, certificate: this.certificate }
-          : { host: '127.0.0.1', port: address.port }
-      )
+    this.listenPromise ??= this.socks.listen().then(({ port }) => ({
+      host: '127.0.0.1',
+      port,
+      ...(this.certificate ? { certificate: this.certificate } : {})
+    }))
     return this.listenPromise
   }
 
@@ -158,34 +156,23 @@ export type HostedSshBrowserRoute = {
   close(): Promise<void>
 }
 
-export type HostedSshBrowserRouteFactory = (
+type HostedSshBrowserRouteFactory = (
   targetId: string,
   onEndpoint: (endpoint: BrowserRouteProxyEndpoint) => Promise<void>
 ) => HostedSshBrowserRoute
 
-let createHostedRoute: HostedSshBrowserRouteFactory | undefined
-let onEndpointChanged:
-  | ((targetId: string, endpoint: BrowserRouteProxyEndpoint) => Promise<void>)
-  | undefined
-let hasLivePartitions: ((targetId: string) => boolean) | undefined
-
-export function setHostedSshBrowserRouteFactory(
-  factory: HostedSshBrowserRouteFactory | undefined
-): void {
-  createHostedRoute = factory
-}
-
-export function hasHostedSshBrowserRouteFactory(): boolean {
-  return createHostedRoute !== undefined
-}
-
-export function setLocalSshBrowserRouteRuntime(runtime: {
+type LocalSshBrowserRouteRuntime = {
   onEndpoint: (targetId: string, endpoint: BrowserRouteProxyEndpoint) => Promise<void>
   hasLivePartitions: (targetId: string) => boolean
-}): void {
-  onEndpointChanged = runtime.onEndpoint
-  hasLivePartitions = runtime.hasLivePartitions
 }
+
+let createHostedRoute: HostedSshBrowserRouteFactory | undefined
+let hostedRuntime: LocalSshBrowserRouteRuntime | undefined
+export const setHostedSshBrowserRouteFactory = (f?: HostedSshBrowserRouteFactory): void =>
+  void (createHostedRoute = f)
+export const hasHostedSshBrowserRouteFactory = (): boolean => createHostedRoute !== undefined
+export const setLocalSshBrowserRouteRuntime = (r: LocalSshBrowserRouteRuntime): void =>
+  void (hostedRuntime = r)
 
 const routesByTargetId = new Map<string, LocalSshBrowserRoute | HostedSshBrowserRoute>()
 const hostedWaiters = new Map<HostedSshBrowserRoute, number>()
@@ -210,7 +197,7 @@ async function retainHostedSshBrowserRoute(
   if (!route || route instanceof LocalSshBrowserRoute) {
     route = factory(
       targetId,
-      (endpoint) => onEndpointChanged?.(targetId, endpoint) ?? Promise.resolve()
+      (endpoint) => hostedRuntime?.onEndpoint(targetId, endpoint) ?? Promise.resolve()
     )
     routesByTargetId.set(targetId, route)
   }
@@ -218,7 +205,8 @@ async function retainHostedSshBrowserRoute(
   try {
     return await route.listen(signal)
   } catch (error) {
-    const keepHosted = (hostedWaiters.get(route) ?? 1) > 1 || hasLivePartitions?.(targetId) === true
+    const keepHosted =
+      (hostedWaiters.get(route) ?? 1) > 1 || hostedRuntime?.hasLivePartitions(targetId) === true
     if (!keepHosted && routesByTargetId.get(targetId) === route) {
       routesByTargetId.delete(targetId)
       void route.close().catch(() => {})
@@ -226,11 +214,7 @@ async function retainHostedSshBrowserRoute(
     throw error
   } finally {
     const remaining = (hostedWaiters.get(route) ?? 1) - 1
-    if (remaining > 0) {
-      hostedWaiters.set(route, remaining)
-    } else {
-      hostedWaiters.delete(route)
-    }
+    void (remaining > 0 ? hostedWaiters.set(route, remaining) : hostedWaiters.delete(route))
   }
 }
 
