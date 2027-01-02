@@ -53,36 +53,9 @@ export async function dispatchPiRpcMessage(
   // options in case a pick changed them meanwhile, until none started during the option RPCs.
   do {
     await session.turns.compaction.waitForEnd(input.signal)
-    for (const key of ['model', 'effort'] as const) {
-      const value = input.executionOptions?.[key]
-      if (value === undefined || session.optionProof.current.get(key) === value) {
-        continue
-      }
-      try {
-        await applyPiRpcSessionOption(
-          session.connection,
-          session.selected,
-          key,
-          value,
-          {
-            signal: input.signal,
-            modelApplied: (model) => session.turns.usage.modelInForce(model)
-          },
-          session.optionProof
-        )
-      } catch (error) {
-        input.signal?.throwIfAborted()
-        if (session.rootExited || session.connection.closed) {
-          return piExitedBeforeDispatch()
-        }
-        if (error instanceof JsonlRpcResponseError) {
-          throw withProviderDiagnostic(
-            new AgentSessionOptionRejectedError(error),
-            providerDiagnostic(error.message, 'person')
-          )
-        }
-        throw new AgentSessionOptionRejectedError(error)
-      }
+    const exited = await applyPiRpcInputOptions(session, input)
+    if (exited) {
+      return exited
     }
   } while (session.turns.compaction.running)
   if (session.backgroundCompaction) {
@@ -93,6 +66,45 @@ export async function dispatchPiRpcMessage(
     return piExitedBeforeDispatch()
   }
   return submitPiRpcPrompt(session, input, prompt)
+}
+
+/** Pi runs a prompt or /compact on the model and effort it has, so this input's go in first. */
+export async function applyPiRpcInputOptions(
+  session: PiRpcSession,
+  input: Pick<DispatchInput, 'executionOptions' | 'signal'>
+): Promise<AgentSessionDispatchOutcome | undefined> {
+  for (const key of ['model', 'effort'] as const) {
+    const value = input.executionOptions?.[key]
+    if (value === undefined || session.optionProof.current.get(key) === value) {
+      continue
+    }
+    try {
+      await applyPiRpcSessionOption(
+        session.connection,
+        session.selected,
+        key,
+        value,
+        {
+          signal: input.signal,
+          modelApplied: (model) => session.turns.usage.modelInForce(model)
+        },
+        session.optionProof
+      )
+    } catch (error) {
+      input.signal?.throwIfAborted()
+      if (session.rootExited || session.connection.closed) {
+        return piExitedBeforeDispatch()
+      }
+      if (error instanceof JsonlRpcResponseError) {
+        throw withProviderDiagnostic(
+          new AgentSessionOptionRejectedError(error),
+          providerDiagnostic(error.message, 'person')
+        )
+      }
+      throw new AgentSessionOptionRejectedError(error)
+    }
+  }
+  return undefined
 }
 
 /** Pi runs the prompt on the model and effort it proved: its own state, never a stale report. */

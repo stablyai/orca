@@ -1,6 +1,6 @@
-import { isDeepStrictEqual } from 'node:util'
 import type { RuntimeAgentOrchestrationProjection } from './runtime-agent-orchestration-projection'
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
+import { reconcileOrchestrationContextMap } from '#shared/orchestration/agent-orchestration-publication-delta'
 import type { OrchestrationReplyInputs } from './orchestration-reply-inputs'
 
 type Contexts = Record<string, AgentStatusOrchestrationContext>
@@ -53,9 +53,10 @@ export class AgentOrchestrationGraphRevision {
     ) {
       const next = this.projection.buildByPaneKey()
       const contexts = next ?? {}
-      if (this.revision === 0 || !isDeepStrictEqual(contexts, this.published)) {
+      const reconciled = reconcileOrchestrationContextMap(this.published, contexts)
+      if (this.revision === 0 || reconciled.changed) {
         this.revision++
-        this.published = contexts
+        this.published = reconciled.contexts
       }
       this.hasPublished = next !== undefined
       this.dirty = false

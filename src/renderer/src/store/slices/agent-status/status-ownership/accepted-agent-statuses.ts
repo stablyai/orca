@@ -1,3 +1,4 @@
+import { KeyedChangeJournal } from '#shared/collections/keyed-change-journal'
 import { AgentStatusProjection } from '../projection/agent-status-projection'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
@@ -30,6 +31,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   private embeddedOrchestrationRevision: number
   private sessionTabCursor: number
   private worktreeAttributionCursor: number
+  private rowCursor: number
   private pending: Map<string, AgentStatusEntry | null> | null = null
   private operations: AgentStatusReplacement[] = []
   private moved = new Set<string>()
@@ -43,12 +45,14 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     private readonly rows = new Map<string, AgentStatusEntry>(),
     readonly projection = new AgentStatusProjection(),
     private readonly sessionTabIndex = new AcceptedAgentStatusSessionTabIndex(),
-    private readonly orchestrationIndex = new AcceptedAgentStatusOrchestrationIndex()
+    private readonly orchestrationIndex = new AcceptedAgentStatusOrchestrationIndex(),
+    private readonly rowJournal = new KeyedChangeJournal()
   ) {
     this.count = rows.size
     this.embeddedOrchestrationRevision = orchestrationIndex.embeddedRevision
     this.sessionTabCursor = sessionTabIndex.journal.cursor()
     this.worktreeAttributionCursor = orchestrationIndex.worktreeJournal.cursor()
+    this.rowCursor = rowJournal.cursor()
   }
 
   subscribe(key: string, listener: () => void): () => void {
@@ -83,7 +87,8 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
           this.rows,
           this.projection,
           this.sessionTabIndex,
-          this.orchestrationIndex
+          this.orchestrationIndex,
+          this.rowJournal
         )
     draft.titleRevision = this.titleRevision
     draft.sessionRevision = this.sessionRevision
@@ -91,6 +96,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     draft.embeddedOrchestrationRevision = this.embeddedOrchestrationRevision
     draft.sessionTabCursor = this.sessionTabCursor
     draft.worktreeAttributionCursor = this.worktreeAttributionCursor
+    draft.rowCursor = this.rowCursor
     const pending = (draft.pending ??= new Map())
     return { draft, pending }
   }
@@ -170,6 +176,23 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       return this.draftEmbeddedOrchestrationEntries()
     }
     return this.orchestrationIndex.embedded(this.rows)
+  }
+
+  /** Pane keys whose live row changed since `previous`; null means resync. */
+  rowChangesSince(previous: AcceptedAgentStatuses): ReadonlySet<string> | null {
+    const currentCursor = this.rowJournal.cursor()
+    if (
+      !this.sharesOwner(previous) ||
+      this.pending !== null ||
+      previous.pending !== null ||
+      this.rowCursor !== currentCursor ||
+      previous.rowCursor > currentCursor
+    ) {
+      return null
+    }
+    return previous.rowCursor === currentCursor
+      ? EMPTY_TAB_CHANGES
+      : this.rowJournal.since(previous.rowCursor)
   }
 
   /** Pane keys whose live worktreeId changed since `previous`; null means resync. */
@@ -270,6 +293,10 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     const sessionRevision = this.sessionRevision + Number(revisionDelta.sessionChanged)
     const changedSessionTabs = revisionDelta.changedTabs
     const changedWorktreeKeys = orchestrationDelta.changedWorktreeKeys
+    const changedRowKeys =
+      changes.length > 0 && changes.length <= 4096
+        ? new Set(changes.map(({ paneKey }) => paneKey))
+        : null
     const now = Date.now()
     const contentChanged =
       this.moved.size > 0 ||
@@ -302,6 +329,10 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
         this.orchestrationIndex.worktreeJournal.publish(changedWorktreeKeys)
       }
       this.worktreeAttributionCursor = this.orchestrationIndex.worktreeJournal.cursor()
+      if (changes.length > 0) {
+        this.rowJournal.publish(changedRowKeys)
+      }
+      this.rowCursor = this.rowJournal.cursor()
       this.pending = null
       if (this.operations.length > 0) {
         this.operations = []

@@ -1,7 +1,7 @@
 // The bot-request card for an ask to an agent on a computer paired to the chat's host: the same row,
 // naming that computer, its state read from the chat's host as its mail lands.
 import { useEffect, useState } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
@@ -78,6 +78,63 @@ function useClientAskReading(
   return reading ?? kept
 }
 
+/** What the row says about the ask after its subject, and the activity its icon shows. */
+function describeProgress({
+  sent,
+  reading,
+  here,
+  askState,
+  t
+}: {
+  sent: boolean
+  reading: BotRequestCardReading
+  /** The asked agent's computer is one this app shows, so its own held asks are known. */
+  here: boolean
+  askState: ReturnType<typeof useHeldPairedServerAskState>
+  t: Translate
+}): { state: string | null; activity: 'failed' | 'done' | 'running' | null } {
+  if (!sent) {
+    return {
+      state: t('components.native-chat.clientAsk.notConnected', 'Wasn’t connected'),
+      activity: 'failed'
+    }
+  }
+  if (reading.outcome === 'dropped') {
+    return { state: t('components.native-chat.clientAsk.declined', 'Declined'), activity: 'failed' }
+  }
+  if (reading.outcome === 'unanswered') {
+    return {
+      state: t('components.native-chat.clientAsk.notAnswered', 'Not answered'),
+      activity: null
+    }
+  }
+  if (reading.outcome) {
+    return { state: null, activity: null }
+  }
+  const allowedHere = here && askState === 'delivered'
+  const activity = allowedHere ? 'done' : 'running'
+  const undelivered = reading.outcome === null && reading !== NOT_READ && !reading.delivered
+  if (!undelivered) {
+    return { state: null, activity }
+  }
+  if (!here) {
+    return {
+      state: t('components.native-chat.clientAsk.waitingForApproval', 'Waiting for approval'),
+      activity
+    }
+  }
+  if (askState === 'held') {
+    return {
+      state: t('components.native-chat.clientAsk.waitingForYou', 'Waiting for you'),
+      activity
+    }
+  }
+  return {
+    state: allowedHere ? t('components.native-chat.clientAsk.delivered', 'Delivered') : null,
+    activity
+  }
+}
+
 export function NativeChatClientAskRequestCard({
   card,
   client,
@@ -124,29 +181,7 @@ export function NativeChatClientAskRequestCard({
     : card.purpose === 'question'
       ? t('components.native-chat.botRequest.asked', 'Asked')
       : t('components.native-chat.botRequest.handedTo', 'Handed to')
-  const state = !sent
-    ? t('components.native-chat.clientAsk.notConnected', 'Wasn’t connected')
-    : reading.outcome === 'dropped'
-      ? t('components.native-chat.clientAsk.declined', 'Declined')
-      : reading.outcome === 'unanswered'
-        ? t('components.native-chat.clientAsk.notAnswered', 'Not answered')
-        : reading.outcome === null && reading !== NOT_READ && !reading.delivered
-          ? here
-            ? askState === 'held'
-              ? t('components.native-chat.clientAsk.waitingForYou', 'Waiting for you')
-              : askState === 'delivered'
-                ? t('components.native-chat.clientAsk.delivered', 'Delivered')
-                : null
-            : t('components.native-chat.clientAsk.waitingForApproval', 'Waiting for approval')
-          : null
-  const badge =
-    !sent || reading.outcome === 'dropped'
-      ? 'failed'
-      : reading.outcome
-        ? null
-        : here && askState === 'delivered'
-          ? 'done'
-          : 'running'
+  const { state, activity } = describeProgress({ sent, reading, here, askState, t })
   const answer = reading.outcome === 'answered' ? reading.answer : null
   const answered = answer && t('components.native-chat.botRequest.answered', 'answered')
   const line = useAnswerLine(answer) ?? card.subject
@@ -154,7 +189,7 @@ export function NativeChatClientAskRequestCard({
   return (
     <NativeChatEventRow
       icon={askedBotFace(bot, name)}
-      badge={badge}
+      badge={activity}
       label={[words, line, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}

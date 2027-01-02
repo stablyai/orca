@@ -28,6 +28,7 @@ import { mailSenderKey } from '#shared/agent-session/view/messages/mail-message-
 import { agentMessagePreviewLine } from '#shared/agent-session/view/messages/agent-message-preview-line'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { MobileAgentMessageSenderMark } from './MobileAgentMessageSenderMark'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -101,6 +102,18 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
   return <MobileSingleAgentMessageCard {...props} />
 })
 
+type RowWords = { title: string; spoken: string }
+
+function itemMailWords(ownerName: string | null, itemUpdate: string, t: Translate): RowWords {
+  if (!ownerName) {
+    return { title: itemUpdate, spoken: itemUpdate }
+  }
+  return {
+    title: `${t('bots.items.chat.forBotLead', 'For')} ${ownerName}`,
+    spoken: t('bots.items.chat.itemUpdateForBot', 'Item update, for {{name}}', { name: ownerName })
+  }
+}
+
 const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard({
   message,
   from,
@@ -160,20 +173,19 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
     merged.length > 0 ||
     message.blocks.some((block) => block.type === 'image-ref')
   const names = useMobileAgentMailSenderNames(shown, unnamed, senderDispatchId)
-  const itemsWords =
+  const forItems =
     items.length > 0
       ? ` ${t('chat.agentMessage.row.forItems', 'for')} ${items.map((item) => item.title).join(', ')}`
       : ''
-  const spokenHead = isItemMail
-    ? itemOwnerName
-      ? t('bots.items.chat.itemUpdateForBot', 'Item update, for {{name}}', { name: itemOwnerName })
-      : itemUpdateLabel
-    : `${words} ${senderName}${from.senders.length > 1 ? ` +${from.senders.length - 1}` : ''}${itemsWords}`
-  const title = isItemMail
-    ? itemOwnerName
-      ? `${t('bots.items.chat.forBotLead', 'For')} ${itemOwnerName}`
-      : itemUpdateLabel
-    : `${kind ? `${kind} ` : ''}${names.length === 0 ? unnamed : mobileAgentMailNames(names, more, t)}${itemsWords}`
+  // The title names every sender shown; the spoken label names the first and counts the rest.
+  const shownNames = names.length === 0 ? unnamed : mobileAgentMailNames(names, more, t)
+  const otherSenders = from.senders.length > 1 ? ` +${from.senders.length - 1}` : ''
+  const rowWords = isItemMail
+    ? itemMailWords(itemOwnerName, itemUpdateLabel, t)
+    : {
+        title: `${kind ? `${kind} ` : ''}${shownNames}${forItems}`,
+        spoken: `${words} ${senderName}${otherSenders}${forItems}`
+      }
   return (
     <MobileAgentMailRow
       testID={waiting ? 'agent-message-card-waiting' : 'agent-message-card'}
@@ -190,11 +202,11 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
       }
       // A sender that is still working isn't news on its mail row; the chat keeps one spinner.
       badge={isItemMail || waiting ? null : badge}
-      title={title}
+      title={rowWords.title}
       preview={preview}
       timestamp={message.timestamp}
       waiting={waiting}
-      label={`${spokenHead}${waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''}${
+      label={`${rowWords.spoken}${waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''}${
         preview ? `: ${preview}` : ''
       }`}
       fontScale={fontScale}

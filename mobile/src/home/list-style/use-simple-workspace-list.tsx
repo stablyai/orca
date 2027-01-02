@@ -4,6 +4,7 @@ import { FoldFooter, FoldRow } from '../../components/list/section-fold'
 import { useHostListFolds } from '../../host-screen/workspace-list/host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import type { MobileLineageScope } from '../../worktree/agent-lineage/mobile-workspace-lineage'
+import { projectGroupHeaderIndent } from '../../worktree/project-sections/project-group-indent'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import {
   getWorktreeDotStatus,
@@ -113,7 +114,7 @@ export function useSimpleWorkspaceList(props: {
   const renderSectionFooter = useCallback(
     ({ section }: { section: Section }) => (
       <FoldFooter phase={sectionPhaseOf(section, 0)} reduced={reduced}>
-        {renderFooter(section)}
+        {renderFooter(section, projectGroupHeaderIndent(section.projectGroupDepth))}
       </FoldFooter>
     ),
     [renderFooter, sectionPhaseOf, reduced]
@@ -139,6 +140,7 @@ export function useSimpleWorkspaceList(props: {
           <RowBoundary of={[info.item]}>
             <SimpleWorkspaceRow
               item={row}
+              indent={projectGroupHeaderIndent(info.section.projectGroupDepth)}
               view={away ? { ...view, dimmed: true } : view}
               status={!away && hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
               computer={computerTitle(row)}

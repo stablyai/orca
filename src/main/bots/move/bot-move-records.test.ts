@@ -329,6 +329,13 @@ it('brings its automations with their history, its threads, and whom its chats a
 
   const file = join(root, 'records.json')
   const sent = await readMovingRecords(old.stores, bot, root, ['cleared'], old.uploads)
+  // To a new owner no conversation goes that came by an account of the old one.
+  const telegram = { ...link('cleared'), source: 'telegram' as const, externalId: 'chat-7' }
+  old.stores.store.updateFolderWorkspace(old.home.id, {
+    externalConversations: [link('cleared'), telegram]
+  })
+  const handed = await readMovingRecords(old.stores, bot, root, ['cleared'], old.uploads, true)
+  expect(handed.work.links.map(({ source }) => source)).toEqual(['slack'])
   writeFileSync(file, JSON.stringify(sent))
   await checkMovedRecords(here.stores, 'scout', file)
   const ids = { cleared: 'new-chat' }
@@ -530,6 +537,14 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
 
   const file = join(root, 'records.json')
   const sent = await readMovingRecords(old.stores, scout, root, ['old-chat'], old.uploads)
+  // The calls were sent to its old owner, and what it found was on their computer.
+  const handed = await readMovingRecords(old.stores, scout, root, ['old-chat'], old.uploads, true)
+  expect(handed.files).toEqual({
+    memory: sent.files.memory,
+    salvage: sent.files.salvage,
+    team,
+    look: { runs: [], suggestions: [], dismissals: [] }
+  })
   writeFileSync(file, JSON.stringify(sent))
   await checkMovedRecords(here.stores, 'scout', file)
   const robins = { ...hook, hookId: 'wh_dddddddddddddddd', botId: 'robin' }

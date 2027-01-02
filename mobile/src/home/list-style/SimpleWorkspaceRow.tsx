@@ -97,6 +97,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   status: WorktreeStatus | null
   /** The computer, named only when the list spans more than one. */
   computer: string | null
+  /** Moves the content, not the row's fills or swipe, in under a nested project heading. */
+  indent?: number
   /** Its project heading already names the project. */
   hideProject?: boolean
   /** Children that need the user, for the parent's children line. */
@@ -185,6 +187,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
     </>
   )
   const depth = Math.min(Math.max(0, view.lineageDepth ?? 0), MAX_LINEAGE_STEPS)
+  const indent = props.indent ?? 0
   const childCount = view.lineageChildCount ?? 0
   const childLabel =
     childCount === 1
@@ -258,10 +261,12 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
       {(guardPress, guardDragRelease) => (
         <View style={[styles.cell, props.onBase && styles.cellOnBase, active && styles.cellActive]}>
           {beside ? <LitRow /> : null}
-          {depth > 0 ? <LineageRail depth={depth} fades={props.lastChild === true} /> : null}
+          {depth > 0 ? (
+            <LineageRail depth={depth} indent={indent} fades={props.lastChild === true} />
+          ) : null}
           {childCount > 0 && onToggleLineage && !view.lineageCollapsed ? (
             // Open children hang off a line that starts just under this row's state.
-            <LineageRail depth={depth + 1} fades={false} top={RAIL_PARENT_TOP} />
+            <LineageRail depth={depth + 1} indent={indent} fades={false} top={RAIL_PARENT_TOP} />
           ) : null}
           <AgentAgedPressable
             accessibilityRole="button"
@@ -278,7 +283,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
             delayLongPress={400}
             style={({ pressed }) => [
               styles.row,
-              depth > 0 && { paddingLeft: spacing.lg + depth * LINEAGE_STEP },
+              { paddingLeft: spacing.lg + indent + depth * LINEAGE_STEP },
               view.dimmed && styles.dimmed,
               pressed && styles.pressed
             ]}
@@ -368,12 +373,13 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: !view.lineageCollapsed }}
+              aria-expanded={!view.lineageCollapsed}
               accessibilityLabel={[childLabel, needYou].filter(Boolean).join(', ')}
               hitSlop={CHILDREN_HIT_SLOP}
               onPress={guardDragRelease(() => onToggleLineage({ row: item, view }))}
               style={({ pressed }) => [
                 styles.children,
-                { paddingLeft: spacing.lg + (depth + 1) * LINEAGE_STEP },
+                { paddingLeft: spacing.lg + indent + (depth + 1) * LINEAGE_STEP },
                 pressed && styles.childrenPressed
               ]}
             >
@@ -414,7 +420,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.md,
-    paddingLeft: spacing.lg,
     paddingRight: spacing.lg
   },
   pressed: { backgroundColor: colors.translucentFill },

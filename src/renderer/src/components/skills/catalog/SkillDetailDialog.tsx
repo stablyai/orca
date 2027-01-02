@@ -16,7 +16,7 @@ import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
-import { sourceKindLabel } from '../presentation/skill-display-labels'
+import { shownSkillUpdatedAt, sourceKindLabel } from '../presentation/skill-display-labels'
 import { skillAgentLabel } from './skill-agent-filter'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 
@@ -89,6 +89,7 @@ export function SkillDetailDialog({
   }
 
   const agents = agentNames(skill, agentByRootPath)
+  const updatedAt = shownSkillUpdatedAt(skill.updatedAt)
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
@@ -126,8 +127,8 @@ export function SkillDetailDialog({
               </DetailRow>
             ) : null}
             <DetailRow label={t('auto.components.skills.SkillDetailDialog.updated', 'Updated')}>
-              {skill.updatedAt
-                ? uiDateTimeFormat(UPDATED_OPTIONS, intlLocale).format(new Date(skill.updatedAt))
+              {updatedAt
+                ? uiDateTimeFormat(UPDATED_OPTIONS, intlLocale).format(new Date(updatedAt))
                 : t('auto.components.skills.SkillRow.updatedUnknown', 'No date')}
             </DetailRow>
             <DetailRow label={t('auto.components.skills.SkillRow.detailPath', 'Path')}>

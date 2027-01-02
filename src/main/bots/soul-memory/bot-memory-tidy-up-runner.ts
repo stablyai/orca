@@ -110,6 +110,7 @@ export class BotTidyUpRunner {
     try {
       const now = this.deps.now()
       const bots = this.deps.bots()
+      this.unsettled.prune(this.deps.turnRunning)
       this.closeAbandoned(this.deps.allBots(), now)
       bots
         .filter((bot) => tidyUpOfferedNow(bot, tidyUpState(this.deps.store.get(bot.id)), now))
@@ -144,9 +145,11 @@ export class BotTidyUpRunner {
       return
     }
     this.checkedAbandoned = true
+    const { sessions, turnRunning } = this.deps
     const cutOff = { error: TIDY_UP_FAILURES.unfinished, alerted: false }
     for (const { botId, sessionId } of abandonedTidyUps(bots, this.deps.store, this.ownSessions)) {
       this.change(botId, (state) => endTidyUp(state, sessionId, now, cutOff))
+      this.unsettled.finish(botId, sessionId, turnRunning, sessions.release)
     }
   }
 

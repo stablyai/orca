@@ -290,6 +290,8 @@ function useLeaveOnEscape(root: React.RefObject<HTMLElement | null>, shown: bool
       const { target } = event
       if (
         event.key !== 'Escape' ||
+        // A held Escape that ended a drag must not also leave the page.
+        event.repeat ||
         event.defaultPrevented ||
         isImeOwnedKeyboardEvent(event) ||
         !(target instanceof Element) ||

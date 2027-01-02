@@ -10,6 +10,7 @@ import type {
   BrowserPasswordEntryInput,
   BrowserPasswordSavePrompt,
   BrowserPasswordSavePromptResponse,
+  BrowserPasswordSavePromptResult,
   BrowserPasswordsStatus
 } from '../../../shared/browser/passwords/browser-passwords-types'
 
@@ -35,7 +36,9 @@ export type BrowserPasswordsApi = {
   importFromBrowser: (
     args: ProfileArgs & { browserFamily: string; profileDirectory: string }
   ) => Promise<BrowserPasswordImportResult>
-  respondSavePrompt: (response: BrowserPasswordSavePromptResponse) => Promise<boolean>
+  respondSavePrompt: (
+    response: BrowserPasswordSavePromptResponse
+  ) => Promise<BrowserPasswordSavePromptResult>
   fillLogin: (args: {
     browserPageId: string
     fieldToken: string

@@ -47,6 +47,7 @@ export async function getRuntimeGitStatus(
   }
   if (target.kind === 'local' || !context.worktreeId) {
     return callLocalGitStatus(
+      window.api.git.status,
       {
         worktreePath: resolveLocalWorktreePath(context),
         connectionId: context.connectionId,
@@ -98,12 +99,13 @@ function createGitRequestAbortError(): Error {
   return error
 }
 
-async function callLocalGitStatus(
-  args: Parameters<Window['api']['git']['status']>[0],
+async function callLocalGitStatus<Args extends { requestToken?: string }>(
+  read: (args: Args) => Promise<GitStatusResult>,
+  args: Args,
   signal?: AbortSignal
 ): Promise<GitStatusResult> {
   if (!signal) {
-    return window.api.git.status(args)
+    return read(args)
   }
   if (signal.aborted) {
     throw createGitRequestAbortError()
@@ -114,7 +116,7 @@ async function callLocalGitStatus(
   }
   signal.addEventListener('abort', cancel, { once: true })
   try {
-    const status = await window.api.git.status({ ...args, requestToken })
+    const status = await read({ ...args, requestToken })
     // Why: best-effort cancellation must not publish a late result as fresh.
     if (signal.aborted) {
       throw createGitRequestAbortError()
@@ -125,25 +127,44 @@ async function callLocalGitStatus(
   }
 }
 
+// Two at a time per paired computer: ten open repos in each of two windows, at 15 seconds a read.
+const QUEUED_INNER_REPO_REPLY_TIMEOUT_MS = 150_000
+
 export async function getRuntimeGitSubmoduleStatus(
   context: RuntimeGitContext,
   submodulePath: string,
-  area: GitStagingArea = 'unstaged'
+  area: GitStagingArea = 'unstaged',
+  {
+    signal,
+    ...options
+  }: {
+    uncommittedOnly?: true
+    admissionTier?: 'status' | 'background'
+    signal?: AbortSignal
+  } = {}
 ): Promise<GitStatusResult> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
-    return window.api.git.submoduleStatus({
-      worktreePath: resolveLocalWorktreePath(context),
-      submodulePath,
-      connectionId: context.connectionId,
-      area
-    })
+    return callLocalGitStatus(
+      window.api.git.submoduleStatus,
+      {
+        worktreePath: resolveLocalWorktreePath(context),
+        submodulePath,
+        connectionId: context.connectionId,
+        area,
+        ...options
+      },
+      signal
+    )
   }
   return callRuntimeRpc(
     target,
     'git.submoduleStatus',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), submodulePath, area },
-    { timeoutMs: 15_000 }
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), submodulePath, area, ...options },
+    {
+      timeoutMs: 15_000,
+      ...(signal ? { signal, responseTimeoutMs: QUEUED_INNER_REPO_REPLY_TIMEOUT_MS } : {})
+    }
   )
 }
 

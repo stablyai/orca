@@ -1,11 +1,15 @@
 import { rmSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { HOST_LOST_EXIT_CAUSE } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { releaseAbsentPaneOwner } from '../../../../ipc/pty/pane/absent-pane-owner'
 import { bindProviderListeners } from '../../../../ipc/pty/provider/bind-listeners'
 import type { PtyIpcSession } from '../../../../ipc/pty/session'
 import type { IPtyProvider } from '../../../../providers/pty/provider-contract'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../../providers/pty/registry'
-import { committingSpawn } from '../../../terminal/layout/bind-first-pane.test-fixture'
+import {
+  bindPaneFirst,
+  committingSpawn
+} from '../../../terminal/layout/bind-first-pane.test-fixture'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   createDatabase,
@@ -300,3 +304,54 @@ it('leaves the pane startable when a crashed worker cannot resume its saved conv
   expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('failed')
   expect(starts).toHaveLength(1)
 })
+
+it.each([
+  ['Orca restarted', { seen: false, incarnationId: undefined }],
+  ['Your terminal was restarted', { seen: true, incarnationId: undefined }],
+  ['Orca restarted', { seen: false, incarnationId: INCARNATION }],
+  ['Your terminal was restarted', { seen: true, incarnationId: INCARNATION }]
+])(
+  'tells a worker "%s" when a restarted Orca finds its terminal gone: %o',
+  async (told, { seen, incarnationId }) => {
+    const dispatchId = openWorker()
+    db.db
+      .prepare("UPDATE worker_presence SET presence = 'working' WHERE dispatch_id = ?")
+      .run(dispatchId)
+    const before = (await createRuntime(db)).runtime
+    const { runtime } = await createRuntime(db, { restartOf: before })
+    const { host, ptyHost, records, registry } = runtime.parts
+    const settings = { ...host.store!.getSettings(), nativeChatResumeWorkOnRestart: true }
+    host.store!.getSettings = () => settings
+    records.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
+    bindPaneFirst(runtime, {
+      worktreeId: WORKTREE_ID,
+      tabId: TAB_ID,
+      leafId: LEAF_ID,
+      ptyId: PTY_ID
+    })
+    registry.recordPtyWorktree(PTY_ID, WORKTREE_ID)
+    if (seen) {
+      ptyHost.ptyController!.listProcesses = async () => [
+        { id: PTY_ID, cwd: '/workspace', title: '', ...(incarnationId ? { incarnationId } : {}) }
+      ]
+      await registry.refreshPtyWorktreeRecordsFromController([])
+    }
+    const deps = runtime.restartResume['deps']
+    const sendPrompt = vi.spyOn(deps, 'sendPrompt').mockResolvedValue(true)
+    vi.spyOn(deps, 'waitForAgentReady').mockResolvedValue(true)
+    vi.spyOn(deps, 'handleForPane').mockReturnValue('term_new')
+    vi.spyOn(deps, 'terminalAuthority').mockReturnValue({
+      paneKey: PANE_KEY,
+      processIncarnation: 'pty-new:new'
+    })
+
+    await releaseAbsentPaneOwner(
+      { runtime },
+      { tabId: TAB_ID, leafId: LEAF_ID, ptyId: PTY_ID, incarnationId }
+    )
+    runtime.restartResume.observePaneAgents([{ paneKey: PANE_KEY, sessionId: SESSION.id }])
+
+    await vi.waitFor(() => expect(sendPrompt).toHaveBeenCalledOnce())
+    expect(sendPrompt.mock.calls[0][1].split(',')[0]).toBe(told)
+  }
+)

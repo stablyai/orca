@@ -31,7 +31,7 @@ import {
 } from '@/components/terminal-pane/pty-transport/shutdown/pty-shutdown-exit-deferral'
 import { terminalShutdownBindings } from './terminal-shutdown-state'
 import { copyOnWriteRecord } from './terminal-shutdown-record'
-import type { AppStoreGet, AppStoreSet } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 
 type TerminalShutdownGuardController = {
   commitHandlerSnapshots: () => void
@@ -51,6 +51,21 @@ const sameBinding = (before: TerminalTab, after: TerminalTab) =>
   before.generation === after.generation &&
   before.createdAt === after.createdAt &&
   before.worktreeId === after.worktreeId
+
+/** The tab's row once stopped PTYs are gone, or the same row when nothing in it changes. */
+function rowAfterRelease(
+  tab: TerminalTab,
+  live: ReadonlySet<string>,
+  replacement: string | null,
+  removedCount: number
+): TerminalTab {
+  const ptyId = tab.ptyId && live.has(tab.ptyId) ? tab.ptyId : replacement
+  const pending = getPendingActivationSpawnCount(tab.pendingActivationSpawn) - removedCount
+  const pendingActivationSpawn = pending > 1 ? pending : pending === 1 || undefined
+  return tab.ptyId === ptyId && tab.pendingActivationSpawn === pendingActivationSpawn
+    ? tab
+    : carryTabOwner(tab, { ...tab, ptyId, pendingActivationSpawn })
+}
 
 export function createTerminalShutdownGuardController({
   worktreeId,
@@ -200,9 +215,8 @@ export function createTerminalShutdownGuardController({
     (!current || current === notices?.get(id) || (!notices?.get(id) && current.reattached))
   const lifetime = notices ? { captured } : undefined
 
-  const releaseShared = (stopped: Set<string>) => {
-    const replaced = preserveWorkspace?.() === 'replaced'
-    const state = get()
+  /** Ends each stopped PTY's notices and restart plans. One that a newer process took over leaves `stopped`. */
+  const retireStoppedPtys = (state: AppState, stopped: Set<string>, replaced: boolean) => {
     const suppressed = recordDraft(state.suppressedPtyExitIds)
     const restarts = recordDraft(state.pendingPaneAccountRestarts)
     const prompts = recordDraft(state.codexRestartNoticeByPtyId)
@@ -222,66 +236,80 @@ export function createTerminalShutdownGuardController({
         }
       }
     }
+    return {
+      suppressedPtyExitIds: suppressed.finish(),
+      pendingPaneAccountRestarts: restarts.finish(),
+      codexRestartNoticeByPtyId: prompts.finish()
+    }
+  }
+
+  /** Takes the stopped PTYs out of the tab rows, PTY lists, layouts and relay slots. */
+  const unbindStoppedPtys = (state: AppState, stopped: ReadonlySet<string>, replaced: boolean) => {
     const ptys: [string, string[] | null][] = []
     const layouts: [string, TerminalLayoutSnapshot][] = []
     const relays = recordDraft(state.lastKnownRelayPtyIdByTabId)
     const updates = new Map<TerminalTab, TerminalTab>()
     const rows = state.tabsByWorktree[worktreeId]
-    const byId = Map.groupBy(rows ?? [], (tab) => tab.id)
+    const rowsById = Map.groupBy(rows ?? [], (tab) => tab.id)
     for (const id of new Set(tabs.map((tab) => tab.id))) {
-      const group = byId.get(id)
+      const group = rowsById.get(id)
       const owned = group?.every(owns)
       // Clear captured rows independently of shared maps that now belong to a successor.
-      const protectedMaps =
+      const successorOwnsMaps =
         terminalTabHasOwnerOutside(state.tabsByWorktree, id, worktreeId) || (replaced && !owned)
-      const layout = !protectedMaps && state.terminalLayoutsByTabId[id]
-      if (layout) {
-        const next = releaseTerminalLayoutPtyIds(layout, stopped)
-        if (next !== layout) {
-          layouts.push([id, next])
+      const bound = successorOwnsMaps ? [] : (state.ptyIdsByTabId[id] ?? [])
+      const kept = bound.filter((pty) => !stopped.has(pty))
+      const removedCount = bound.length - kept.length
+      const newestKept = kept.at(-1) ?? null
+      if (!successorOwnsMaps) {
+        const layout = state.terminalLayoutsByTabId[id]
+        const nextLayout = layout && releaseTerminalLayoutPtyIds(layout, stopped)
+        if (nextLayout && nextLayout !== layout) {
+          layouts.push([id, nextLayout])
+        }
+        const relay = relays.get(id)
+        if (relay && stopped.has(relay)) {
+          if (newestKept) {
+            relays.set(id, newestKept)
+          } else {
+            relays.delete(id)
+          }
         }
       }
-      const ids = protectedMaps ? [] : (state.ptyIdsByTabId[id] ?? [])
-      const kept = ids.filter((pty) => !stopped.has(pty))
-      const fallback = kept.at(-1) ?? null
-      const relay = !protectedMaps && relays.get(id)
-      const stoppedRelay = relay && stopped.has(relay)
-      if (stoppedRelay && fallback) {
-        relays.set(id, fallback)
-      } else if (stoppedRelay) {
-        relays.delete(id)
-      }
-      const removed = ids.length - kept.length
-      if (removed) {
+      if (removedCount > 0) {
         ptys.push([id, group ? kept : null])
       }
-      const primary = owned
-        ? fallback
+      const replacement = owned
+        ? newestKept
         : (kept.findLast((pty) => notices?.has(pty) && captured(pty)) ?? null)
       const live = new Set(kept)
       for (const tab of group ?? []) {
-        if (!owns(tab) || (!removed && !(tab.ptyId && stopped.has(tab.ptyId)))) {
-          continue
-        }
-        const ptyId = tab.ptyId && live.has(tab.ptyId) ? tab.ptyId : primary
-        const pending = getPendingActivationSpawnCount(tab.pendingActivationSpawn) - removed
-        const pendingActivationSpawn = pending > 1 ? pending : pending === 1 || undefined
-        if (tab.ptyId !== ptyId || pendingActivationSpawn !== tab.pendingActivationSpawn) {
-          updates.set(tab, carryTabOwner(tab, { ...tab, ptyId, pendingActivationSpawn }))
+        const lostPty = removedCount > 0 || Boolean(tab.ptyId && stopped.has(tab.ptyId))
+        if (owns(tab) && lostPty) {
+          const next = rowAfterRelease(tab, live, replacement, removedCount)
+          if (next !== tab) {
+            updates.set(tab, next)
+          }
         }
       }
     }
-    const next = updates.size ? rows?.map((tab) => updates.get(tab) ?? tab) : undefined
-    const nextTabs = next
-      ? replaceTabBuckets(state.tabsByWorktree, [[worktreeId, next]])
+    const nextRows = updates.size ? rows?.map((tab) => updates.get(tab) ?? tab) : undefined
+    const tabsByWorktree = nextRows
+      ? replaceTabBuckets(state.tabsByWorktree, [[worktreeId, nextRows]])
       : state.tabsByWorktree
-    set({
-      ...terminalShutdownBindings(state, nextTabs, ptys, layouts),
-      suppressedPtyExitIds: suppressed.finish(),
-      lastKnownRelayPtyIdByTabId: relays.finish(),
-      pendingPaneAccountRestarts: restarts.finish(),
-      codexRestartNoticeByPtyId: prompts.finish()
-    })
+    return {
+      ...terminalShutdownBindings(state, tabsByWorktree, ptys, layouts),
+      lastKnownRelayPtyIdByTabId: relays.finish()
+    }
+  }
+
+  /** Runs once the last guard on the stopped PTYs is gone, so a concurrent sleep never loses its bindings. */
+  const releaseShared = (stopped: Set<string>) => {
+    const replaced = preserveWorkspace?.() === 'replaced'
+    const state = get()
+    // First: it drops the PTYs a newer process took over, which must stay bound.
+    const retired = retireStoppedPtys(state, stopped, replaced)
+    set({ ...unbindStoppedPtys(state, stopped, replaced), ...retired })
   }
 
   return {

@@ -20,6 +20,7 @@ import {
   filesHere,
   MovedFiles,
   movingFiles,
+  movingFilesForNewOwner,
   type FileStores
 } from './bot-moved-files'
 import {
@@ -88,12 +89,13 @@ export async function readMovingRecords(
   bot: Bot,
   home: string,
   sessionIds: readonly string[],
-  root: string
+  root: string,
+  toNewOwner = false
 ): Promise<Records> {
   const { botItems } = stores
   const botId = bot.id
   const chats = Object.fromEntries(sessionIds.map((id) => [id, botItems.chatRootOf(id)]))
-  const work = movingWork(stores, bot, chats)
+  const work = movingWork(stores, bot, chats, toNewOwner)
   const store = await botItems.existingStore(false)
   // Before the files they name: a comment written in between brings its picture first.
   const items = store ? await store.readMovingItems(botId, [home, await realpath(home)]) : null
@@ -109,11 +111,13 @@ export async function readMovingRecords(
   return Records.parse({
     settings: bot,
     work,
-    files: await movingFiles(
-      stores,
-      botId,
-      new Set(work.automations.filter(automationWebhookTrigger).map(({ id }) => id))
-    ),
+    files: toNewOwner
+      ? await movingFilesForNewOwner(stores, botId)
+      : await movingFiles(
+          stores,
+          botId,
+          new Set(work.automations.filter(automationWebhookTrigger).map(({ id }) => id))
+        ),
     items,
     chats,
     host: await hostHere(),

@@ -99,89 +99,82 @@ export const endedSignInFlowKey = (
     ? `${flow.flowId ?? ''}|${flow.phase}|${flow.error ?? ''}`
     : null
 
+/** True once the host itself reports what this attempt started, or a restart replaced the host that accepted it. */
+function hostSupersedesAttempt(attempt: SignInAttempt, state: SignInHostStatus): boolean {
+  const { accepted, receipt } = attempt
+  const acceptingHostReplaced =
+    accepted &&
+    state.runtimeId !== undefined &&
+    state.runtimeId !== accepted.runtimeId &&
+    state.runtimeId !== attempt.previousRuntime
+  if (acceptingHostReplaced) {
+    return true
+  }
+  if (receipt) {
+    return state.runtimeId === receipt.runtimeId && state.revision >= receipt.revision
+  }
+  const sentBeforeAttempt =
+    !accepted &&
+    attempt.previousRevision !== undefined &&
+    state.runtimeId === attempt.previousRuntime &&
+    state.revision <= attempt.previousRevision
+  const flowId = state.flow?.flowId
+  if (sentBeforeAttempt || !flowId) {
+    return false
+  }
+  if (flowId === accepted?.flowId) {
+    return true
+  }
+  return attempt.hadBaseline ? flowId !== attempt.previousFlow : isSignInFlowRunning(state.flow)
+}
+
+const CLEARED_ERROR = { error: null, errorSource: null, errorFlow: null } as const
+
+/** What the host's current flow changes about the recorded error, or null when the error still stands. */
+function errorNotesPatch(
+  notes: SignInNotes,
+  flow: AntigravityChatSignInState | null | undefined
+): Partial<SignInNotes> | null {
+  if (notes.errorSource === 'cancel') {
+    const cancelStillOpen =
+      (flow?.flowId ?? null) === (notes.errorFlow ?? null) && isSignInFlowRunning(flow)
+    return notes.error === null || cancelStillOpen ? null : { ...CLEARED_ERROR, failedIntent: null }
+  }
+  if (notes.errorSource === 'start' && notes.errorFlow === undefined) {
+    // An owned running flow supersedes an unknown-state Start failure (e.g. lost Start reply);
+    // otherwise latch the first observed flow so an old ended flow does not look newer.
+    if (flow?.flowId != null && isSignInFlowRunning(flow)) {
+      return { ...CLEARED_ERROR, failedIntent: null }
+    }
+    return {
+      errorFlow: startErrorFlowKey(flow),
+      ...(preservesVisibleChangeAccount(notes.failedIntent, flow, notes.dismissedFlow)
+        ? { failedIntent: null }
+        : {})
+    }
+  }
+  const sameFlow = !flow || startErrorFlowKey(flow) === (notes.errorFlow ?? '')
+  if (sameFlow || (notes.error === null && !notes.failedIntent)) {
+    return null
+  }
+  return {
+    ...(notes.error === null ? {} : CLEARED_ERROR),
+    ...(notes.failedIntent ? { failedIntent: null } : {})
+  }
+}
+
 /** Clears a stale local RPC error or completed optimistic attempt once the host stream supersedes it. */
 export function reconcileSignInNotes(
   notes: SignInNotes,
   state: SignInHostStatus | null
 ): SignInNotes {
-  const next: Partial<SignInNotes> = {}
-  let changed = false
   const { attempt } = notes
-  let attemptCleared = false
-  if (attempt && state) {
-    const { receipt } = attempt
-    const displaced =
-      attempt.accepted &&
-      state.runtimeId !== undefined &&
-      state.runtimeId !== attempt.accepted.runtimeId &&
-      state.runtimeId !== attempt.previousRuntime
-    const staleStreamFrame =
-      !attempt.accepted &&
-      attempt.previousRevision !== undefined &&
-      state.runtimeId === attempt.previousRuntime &&
-      state.revision <= attempt.previousRevision
-    const incorporated = receipt
-      ? state.runtimeId === receipt.runtimeId && state.revision >= receipt.revision
-      : !staleStreamFrame &&
-        state.flow?.flowId &&
-        (state.flow.flowId === attempt.accepted?.flowId ||
-          (attempt.hadBaseline
-            ? state.flow.flowId !== attempt.previousFlow
-            : isSignInFlowRunning(state.flow)))
-    if (displaced || incorporated) {
-      next.attempt = null
-      attemptCleared = true
-      changed = true
-    }
+  const attemptSuperseded = attempt && state && hostSupersedesAttempt(attempt, state)
+  // Until the stream catches up, the host's own answer to the attempt is the newest state known.
+  const newestState = attemptSuperseded ? state : (attempt?.receipt ?? state)
+  const errorPatch = newestState ? errorNotesPatch(notes, newestState.flow) : null
+  if (!attemptSuperseded && !errorPatch) {
+    return notes
   }
-  const effectiveState = attemptCleared ? state : (attempt?.receipt ?? state)
-  if (!effectiveState) {
-    return changed ? { ...notes, ...next } : notes
-  }
-  const nextFlowId = effectiveState.flow?.flowId ?? null
-  if (notes.errorSource === 'cancel') {
-    if (
-      notes.error !== null &&
-      (nextFlowId !== (notes.errorFlow ?? null) || !isSignInFlowRunning(effectiveState.flow))
-    ) {
-      next.error = null
-      next.errorSource = null
-      next.errorFlow = null
-      next.failedIntent = null
-      changed = true
-    }
-  } else if (notes.errorSource === 'start' && notes.errorFlow === undefined) {
-    // An owned running flow supersedes an unknown-state Start failure (e.g. lost Start reply);
-    // otherwise latch the first observed flow so an old ended flow does not look newer.
-    if (effectiveState.flow?.flowId != null && isSignInFlowRunning(effectiveState.flow)) {
-      next.error = null
-      next.errorSource = null
-      next.errorFlow = null
-      next.failedIntent = null
-      changed = true
-    } else {
-      next.errorFlow = startErrorFlowKey(effectiveState.flow)
-      if (
-        preservesVisibleChangeAccount(notes.failedIntent, effectiveState.flow, notes.dismissedFlow)
-      ) {
-        next.failedIntent = null
-      }
-      changed = true
-    }
-  } else if (effectiveState.flow) {
-    const nextKey = startErrorFlowKey(effectiveState.flow)
-    if (nextKey !== (notes.errorFlow ?? '')) {
-      if (notes.error !== null) {
-        next.error = null
-        next.errorSource = null
-        next.errorFlow = null
-        changed = true
-      }
-      if (notes.failedIntent) {
-        next.failedIntent = null
-        changed = true
-      }
-    }
-  }
-  return changed ? { ...notes, ...next } : notes
+  return { ...notes, ...(attemptSuperseded ? { attempt: null } : {}), ...errorPatch }
 }

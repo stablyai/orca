@@ -188,12 +188,14 @@ export class BotLookAroundRunner {
       return
     }
     this.checkedAbandoned = true
+    const { sessions, turnRunning } = this.deps
     for (const bot of bots) {
       for (const run of this.deps.store.get(bot.id).runs) {
         if (run.endedAt === undefined && !this.ownSessions.has(run.sessionId)) {
           this.change(bot.id, (state) =>
             endRun(state, run.sessionId, now, LOOK_FAILURES.interrupted)
           )
+          this.unsettled.finish(bot.id, run.sessionId, turnRunning, sessions.release)
         }
       }
     }

@@ -97,7 +97,14 @@ export function reopenedWorkerTerminals(
         () => false
       )
     },
-    sendPrompt: (handle, prompt, requestId) =>
-      sendRestartContinuePrompt(runtime.parts.input, handle, prompt, requestId)
+    sendPrompt: (handle, prompt, requestId, onSubmitted) =>
+      sendRestartContinuePrompt(
+        runtime.parts.input,
+        handle,
+        prompt,
+        requestId,
+        undefined,
+        onSubmitted
+      )
   }
 }
