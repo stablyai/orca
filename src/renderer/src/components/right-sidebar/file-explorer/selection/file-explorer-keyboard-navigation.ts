@@ -20,17 +20,6 @@ type ResolvedNavigation =
 
 export type SelectionMode = 'replace' | 'toggle' | 'range' | 'additive-range'
 
-function resolvePageSize(total: number, viewportPageSize: number | undefined): number {
-  if (
-    viewportPageSize !== undefined &&
-    Number.isFinite(viewportPageSize) &&
-    viewportPageSize >= 1
-  ) {
-    return Math.floor(viewportPageSize)
-  }
-  return Math.max(1, Math.floor(total / 10))
-}
-
 /** Use visible tree order; Left/Right collapse/expand or navigate parent/child, with Home/End/Page keys for larger jumps. */
 function resolveFileExplorerNavigationTarget(args: {
   key: NavigationKey
@@ -38,9 +27,9 @@ function resolveFileExplorerNavigationTarget(args: {
   rowProjection: FileExplorerRowProjection
   total: number
   isExpanded: (path: string) => boolean
-  pageSize?: number
+  getPageSize: () => number
 }): ResolvedNavigation {
-  const { key, currentIndex, rowProjection, total, isExpanded } = args
+  const { key, currentIndex, rowProjection, total, isExpanded, getPageSize } = args
   if (total === 0) {
     return { type: 'no-op' }
   }
@@ -64,14 +53,10 @@ function resolveFileExplorerNavigationTarget(args: {
       return { type: 'move', targetIndex: 0 }
     case 'End':
       return { type: 'move', targetIndex: total - 1 }
-    case 'PageDown': {
-      const pageSize = resolvePageSize(total, args.pageSize)
-      return { type: 'move', targetIndex: Math.min(total - 1, currentIndex + pageSize) }
-    }
-    case 'PageUp': {
-      const pageSize = resolvePageSize(total, args.pageSize)
-      return { type: 'move', targetIndex: Math.max(0, currentIndex - pageSize) }
-    }
+    case 'PageDown':
+      return { type: 'move', targetIndex: Math.min(total - 1, currentIndex + getPageSize()) }
+    case 'PageUp':
+      return { type: 'move', targetIndex: Math.max(0, currentIndex - getPageSize()) }
     case 'ArrowRight': {
       const node = rowProjection.getRowAtIndex(currentIndex)
       if (!node || !node.isDirectory) {
@@ -131,7 +116,7 @@ type NavigationContext = {
   isExpanded: (path: string) => boolean
   canToggleDirectories?: boolean
   findFocusedIndex: () => number | null
-  getPageSize?: () => number | undefined
+  getPageSize: () => number
   handlers: NavigationHandlers
 }
 
@@ -170,15 +155,13 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
   const listedIndex = focusedIndex ?? activeIndex ?? movedIndex
   const currentIndex = listedIndex === null ? null : Math.min(listedIndex, total - 1)
 
-  // Only read viewport height for page keys to avoid layout reads on arrow navigation.
-  const pageSize = e.key === 'PageDown' || e.key === 'PageUp' ? ctx.getPageSize?.() : undefined
   const resolved = resolveFileExplorerNavigationTarget({
     key: e.key,
     currentIndex,
     rowProjection: ctx.rowProjection,
     total,
     isExpanded: ctx.isExpanded,
-    pageSize
+    getPageSize: ctx.getPageSize
   })
 
   if (resolved.type === 'unhandled' || resolved.type === 'no-op') {

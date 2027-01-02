@@ -69,7 +69,6 @@ export function useFileExplorerKeys(opts: {
   requestDelete: (node: TreeNode) => void
   requestDeleteAll: (nodes: TreeNode[]) => void
   scrollToIndex: (index: number) => void
-  getPageSize?: () => number | undefined
   onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
   activeWorktreeId: string | null
   pathOwner: LocalPathOpenOwner
@@ -112,8 +111,6 @@ export function useFileExplorerKeys(opts: {
   toggleDirRef.current = opts.toggleDir
   const scrollToIndexRef = useRef(opts.scrollToIndex)
   scrollToIndexRef.current = opts.scrollToIndex
-  const getPageSizeRef = useRef(opts.getPageSize)
-  getPageSizeRef.current = opts.getPageSize
   const activeWorktreeIdRef = useRef(opts.activeWorktreeId)
   activeWorktreeIdRef.current = opts.activeWorktreeId
 
@@ -137,6 +134,12 @@ export function useFileExplorerKeys(opts: {
         return idx > 0 ? idx - 1 : null
       }
       return idx
+    }
+
+    const getPageSize = (): number => {
+      const row = opts.containerRef.current?.querySelector<HTMLElement>('[data-file-explorer-row]')
+      const viewport = row?.closest('[data-slot="scroll-area-viewport"]')
+      return row && viewport ? Math.max(1, Math.floor(viewport.clientHeight / row.offsetHeight)) : 1
     }
 
     const focusInExplorer = (): boolean => {
@@ -231,7 +234,7 @@ export function useFileExplorerKeys(opts: {
             isExpanded: isDirExpanded,
             canToggleDirectories: canToggleDirectoriesRef.current,
             findFocusedIndex,
-            getPageSize: () => getPageSizeRef.current?.(),
+            getPageSize,
             handlers: {
               moveSelection: moveSelectionRef.current,
               toggleDir: toggleDirRef.current,

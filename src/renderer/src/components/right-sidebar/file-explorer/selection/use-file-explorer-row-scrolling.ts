@@ -14,8 +14,7 @@ import { useFileExplorerAutoReveal } from '../navigation/useFileExplorerAutoReve
 import { useFileExplorerReveal } from '../navigation/useFileExplorerReveal'
 import { appStoreActions } from '@/store/actions'
 
-const FILE_EXPLORER_ROW_HEIGHT = 26
-const estimateFileExplorerRowHeight = (): number => FILE_EXPLORER_ROW_HEIGHT
+const estimateFileExplorerRowHeight = (): number => 26
 
 const observeFileExplorerScrollOffset: typeof observeElementOffset = (instance, cb) => {
   if (instance.scrollElement) {
@@ -49,7 +48,6 @@ type UseFileExplorerRowScrollingParams = {
 type UseFileExplorerRowScrollingResult = {
   virtualizer: Virtualizer<HTMLDivElement, Element>
   scrollToIndex: (index: number) => void
-  getPageSize: () => number | undefined
   followOpenedLink: (path: string) => void
   flashingPath: string | null
   cancelRevealTimers: () => void
@@ -176,12 +174,6 @@ export function useFileExplorerRowScrolling({
     },
     [virtualizer]
   )
-  const getPageSize = useCallback(() => {
-    const viewportHeight = scrollRef.current?.clientHeight ?? 0
-    return viewportHeight > 0
-      ? Math.max(1, Math.floor(viewportHeight / FILE_EXPLORER_ROW_HEIGHT))
-      : undefined
-  }, [scrollRef])
 
   // Opening a folder link sorts it with the folders, which can move the clicked row out of view.
   const [openedLink, setOpenedLink] = useState<{ path: string } | null>(null)
@@ -207,7 +199,6 @@ export function useFileExplorerRowScrolling({
   return {
     virtualizer,
     scrollToIndex,
-    getPageSize,
     followOpenedLink,
     flashingPath,
     explorerShellRef,
