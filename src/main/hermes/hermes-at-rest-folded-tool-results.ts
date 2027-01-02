@@ -9,8 +9,15 @@ import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent
 import { readHermesChatTranscriptWithAliasesViaWorker } from '../ai-vault/scanners/hermes/session-scanner-hermes-worker'
 import { journalKeyBatches } from '../native-chat/agent-session-journal/history/journal-key-batches'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
+import { HERMES_HISTORY_CHANGED_ERROR } from '../native-chat/transcript-history/hermes/transcript-hermes-errors'
 
 const ITEM_READ_CONCURRENCY = 16
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
+  )
+}
 
 type CandidateEntry = { rowId: string; key: string }
 
@@ -35,6 +42,7 @@ export type ToolRevision = {
 export type HermesOverlapPlan = {
   revisions: ToolRevision[]
   pending: NativeChatMessage[]
+  incompleteStraddleTimestamp: number | null
 }
 
 type SavedToolCandidate = {
@@ -104,7 +112,8 @@ async function collectStraddleToolCandidates(input: {
   signal: AbortSignal
   check: () => void
   onTool: (candidate?: SavedToolCandidate) => void
-}): Promise<void> {
+  onReadError?: (error: unknown) => void
+}): Promise<boolean> {
   const {
     dbPath,
     sessionId,
@@ -114,15 +123,29 @@ async function collectStraddleToolCandidates(input: {
     reads,
     signal,
     check,
-    onTool
+    onTool,
+    onReadError
   } = input
   let cursor: string | null = input.startCursor
   let bytes = input.initialBytes
   while (cursor !== null && bytes < maxReadBytes) {
-    const olderPage = await readHermesChatTranscriptWithAliasesViaWorker(
-      { dbPath, sessionId, limit: olderPageMessages, olderThan: cursor },
-      signal
-    )
+    let olderPage: Awaited<ReturnType<typeof readHermesChatTranscriptWithAliasesViaWorker>>
+    try {
+      olderPage = await readHermesChatTranscriptWithAliasesViaWorker(
+        { dbPath, sessionId, limit: olderPageMessages, olderThan: cursor },
+        signal
+      )
+    } catch (error) {
+      if (signal.aborted || isAbortError(error)) {
+        throw error
+      }
+      check()
+      if (error instanceof Error && error.message === HERMES_HISTORY_CHANGED_ERROR) {
+        throw error
+      }
+      onReadError?.(error)
+      return false
+    }
     check()
     if (!olderPage) {
       break
@@ -146,6 +169,7 @@ async function collectStraddleToolCandidates(input: {
     }
     cursor = olderPage.nextCursor
   }
+  return true
 }
 
 async function loadSavedToolItems(
@@ -282,6 +306,8 @@ export async function planFoldedToolResultRevisions(input: {
   reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'savedItemIds' | 'item'>
   signal: AbortSignal
   check: () => void
+  retryStraddleTimestamp?: number
+  onStraddleReadError?: (error: unknown) => void
 }): Promise<HermesOverlapPlan> {
   const {
     dbPath,
@@ -292,7 +318,9 @@ export async function planFoldedToolResultRevisions(input: {
     maxReadBytes,
     reads,
     signal,
-    check
+    check,
+    retryStraddleTimestamp,
+    onStraddleReadError
   } = input
   const toolCountByTimestamp = new Map<number, number>()
   const savedToolCandidates: SavedToolCandidate[] = []
@@ -318,12 +346,16 @@ export async function planFoldedToolResultRevisions(input: {
   }
 
   const straddleTimestamp = overlap.messages[0]?.timestamp ?? null
+  let incompleteStraddleTimestamp: number | null = null
   if (
     straddleTimestamp !== null &&
     overlap.nextCursor !== null &&
-    pending.some((message) => message.role === 'tool' && message.timestamp === straddleTimestamp)
+    (pending.some(
+      (message) => message.role === 'tool' && message.timestamp === straddleTimestamp
+    ) ||
+      (retryStraddleTimestamp === straddleTimestamp && toolCountByTimestamp.has(straddleTimestamp)))
   ) {
-    await collectStraddleToolCandidates({
+    const completed = await collectStraddleToolCandidates({
       dbPath,
       sessionId,
       straddleTimestamp,
@@ -334,6 +366,7 @@ export async function planFoldedToolResultRevisions(input: {
       reads,
       signal,
       check,
+      onReadError: onStraddleReadError,
       onTool: (candidate) => {
         countTool(straddleTimestamp)
         if (candidate) {
@@ -341,6 +374,9 @@ export async function planFoldedToolResultRevisions(input: {
         }
       }
     })
+    if (!completed) {
+      incompleteStraddleTimestamp = straddleTimestamp
+    }
   }
 
   const candidatesByTimestamp = new Map<number, SavedToolCandidate[]>()
@@ -357,7 +393,7 @@ export async function planFoldedToolResultRevisions(input: {
     }
   }
   if (candidatesByTimestamp.size === 0) {
-    return { revisions: [], pending }
+    return { revisions: [], pending, incompleteStraddleTimestamp }
   }
 
   const revisions: ToolRevision[] = []
@@ -378,5 +414,5 @@ export async function planFoldedToolResultRevisions(input: {
     revisions.push(...resolveTimestampRevisions(loaded, pendingCallIndex, revisedItemIds))
   }
 
-  return { revisions, pending }
+  return { revisions, pending, incompleteStraddleTimestamp }
 }
