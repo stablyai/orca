@@ -10142,20 +10142,13 @@
           "modalTitle": "Activer l'accès aux tickets Linear",
           "modalPrompt": "Permet aux agents de lire et de modifier le ticket Linear attaché.",
           "dontShowAgain": "Ne plus afficher",
-          "missingSkill": "Le skill d'agent Linear est manquant.",
-          "title": "Configurer le skill d'agent Linear",
-          "remoteCopy": "Ceci installe la configuration côté hôte ; les environnements d'agents distants peuvent nécessiter une configuration séparée.",
-          "hostCopy": "Installez-le pour les passations d'agents hôtes depuis le travail Linear lié.",
-          "dismiss": "Ignorer la configuration du skill d'agent Linear",
           "setup": "Configurer",
-          "recheck": "Revérifier",
           "successTitle": "L'accès aux tickets Linear est prêt",
           "successDescription": "Les agents peuvent désormais lire et mettre à jour les tickets Linear liés depuis cet espace de travail.",
           "successDescriptionWsl": "Les agents WSL peuvent désormais utiliser les tickets Linear liés depuis cet espace de travail.",
           "successDescriptionRemote": "Les agents de l'hôte peuvent désormais utiliser les tickets Linear liés. Les environnements d'agents distants peuvent encore nécessiter leur propre configuration.",
           "successStatus": "Accès aux tickets Linear prêt",
           "done": "Terminé",
-          "wslCopy": "Installez-le pour les passations d'agents WSL depuis le travail Linear lié.",
           "wslLabel": "WSL par défaut",
           "toastMissingSkill": "Le skill Linear est manquant",
           "toastInstallSkillDescription": "Installez le skill Linear pour permettre à vos agents de lire et de modifier les tâches Linear via la CLI Orca.",
@@ -30289,6 +30282,7 @@
       "deletedApproveBody": "L’espace de travail a été supprimé sans exécuter le script. Approuvez-le pour qu’il puisse s’exécuter lors des prochaines suppressions d’espaces de travail. Approuvez-le uniquement si vous faites confiance à <repo/>.",
       "inspectionFailed": "Impossible de charger orca.yaml pour l’approbation.",
       "inspectionFailedDescription": "Vérifiez que l’hôte du dépôt est joignable et que le fichier orca.yaml est valide, puis réessayez.",
+      "timeoutKept": "Le délai d’exécution du script d’archivage a expiré et Orca n’a pas pu confirmer son arrêt. L’espace de travail a donc été conservé. Vérifiez les processus en cours, puis réessayez.",
       "unreadableKept": "Le script d'archivage n'a pas été exécuté : impossible de lire orca.yaml. L'espace de travail a été conservé. Corrigez le fichier, ou supprimez à nouveau l'espace de travail pour le supprimer sans le script.",
       "saveFailed": "Impossible d’enregistrer l’approbation d’orca.yaml.",
       "saveFailedDescription": "Vérifiez que l’hôte du dépôt est joignable, puis réessayez."
@@ -36619,11 +36613,11 @@
       },
       "member": "Membre",
       "level": {
-        "memberLine": "Ses propres discussions avec {{agent}}.",
-        "adminLine": "Modifie {{agent}} et voit toutes les discussions.",
+        "memberLine": "Utilise {{agent}}. Ne voit que ses propres discussions.",
+        "adminLine": "Voit toutes les discussions et peut modifier {{agent}}.",
         "none": "Aucun accès",
         "admin": "Administrateur",
-        "memberLineShared": "Ses propres discussions avec {{agent}} et celles qu’on partage avec elle."
+        "memberLineShared": "Utilise {{agent}}. Voit ses propres discussions et celles partagées avec cette personne."
       },
       "accessWarningLevels": "{{name}} utilise toujours votre forfait, vos fichiers et vos comptes.",
       "addedBy": "Ajout par {{name}}",
@@ -37435,6 +37429,10 @@
       }
     },
     "member": {
+      "otherChat": "Vous ne pouvez pas ouvrir cette discussion",
+      "otherChatAsk": "En tant que membre, vous ne voyez que vos propres discussions avec {{bot}}. Si vous avez besoin de quelque chose dans celle-ci, demandez à {{owner}}.",
+      "itsOwner": "son propriétaire",
+      "ownChatsOnly": "Vous ne voyez que vos propres discussions. Pour voir toutes les discussions ou modifier {{bot}}, demandez à {{owner}} de vous nommer administrateur.",
       "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
       "adminOnly": "Seul un administrateur peut faire cela.",
       "teamPaused": "L’ordinateur de cet agent ne peut pas vérifier votre équipe pour le moment. Vous pourrez de nouveau utiliser l’agent dès qu’il le pourra.",
@@ -37559,6 +37557,13 @@
       "share": "Partager le chat",
       "failed": "Impossible de modifier le partage de ce chat",
       "ended": "« {{title}} » n’est plus partagé avec vous."
+    },
+    "sharedBotsCard": {
+      "memberLine": "Vous ne voyez plus que vos propres discussions. Le propriétaire du bot peut vous donner plus d’accès.",
+      "dismiss": "Ignorer",
+      "title": "Les bots partagés ont maintenant des autorisations",
+      "line": "Choisissez qui peut voir toutes les discussions et modifier le bot.",
+      "choose": "Choisir"
     }
   },
   "plugins": {

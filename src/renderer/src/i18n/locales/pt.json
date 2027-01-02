@@ -15808,20 +15808,13 @@
           "modalTitle": "Ativar acesso a tickets do Linear",
           "modalPrompt": "Permita que os agentes leiam e editem o ticket do Linear anexado.",
           "dontShowAgain": "Não mostrar novamente",
-          "missingSkill": "A skill de agente do Linear está faltando.",
-          "title": "Configurar skill de agente do Linear",
-          "remoteCopy": "Isso instala a configuração do host; ambientes de agente remotos podem precisar de configuração separada.",
-          "hostCopy": "Instale para transferências de agente do host a partir do trabalho vinculado do Linear.",
-          "dismiss": "Dispensar configuração da skill de agente do Linear",
           "setup": "Configurar",
-          "recheck": "Verificar novamente",
           "successTitle": "O acesso a tickets do Linear está pronto",
           "successDescription": "Os agentes agora podem ler e atualizar tickets do Linear vinculados a partir deste espaço de trabalho.",
           "successDescriptionWsl": "Os agentes WSL agora podem usar tickets do Linear vinculados a partir deste espaço de trabalho.",
           "successDescriptionRemote": "Os agentes do host agora podem usar tickets do Linear vinculados. Ambientes de agente remotos ainda podem precisar de sua própria configuração.",
           "successStatus": "Acesso a tickets do Linear pronto",
           "done": "Concluído",
-          "wslCopy": "Instale para transferências de agente WSL a partir do trabalho vinculado do Linear.",
           "wslLabel": "Padrão do WSL",
           "toastMissingSkill": "A skill do Linear está faltando",
           "toastInstallSkillDescription": "Instale a skill do Linear para permitir que seus agentes leiam e editem tarefas do Linear através da CLI do Orca.",
@@ -30237,6 +30230,7 @@
       "deletedApproveBody": "O espaço de trabalho foi excluído sem executar o script. Aprove o script para que ele possa ser executado ao remover espaços de trabalho no futuro. Aprove somente se você confiar em <repo/>.",
       "inspectionFailed": "Não foi possível carregar orca.yaml para aprovação.",
       "inspectionFailedDescription": "Verifique se o host do repositório está acessível e se o arquivo orca.yaml é válido. Depois, tente novamente.",
+      "timeoutKept": "O tempo limite do script de arquivamento foi atingido e o Orca não pôde confirmar que ele parou. Por isso, o espaço de trabalho foi mantido. Verifique os processos em execução e tente novamente.",
       "unreadableKept": "O script de arquivamento não foi executado: não é possível ler orca.yaml. O espaço de trabalho foi mantido. Corrija o arquivo ou exclua novamente para excluir sem o script.",
       "saveFailed": "Não foi possível salvar a aprovação de orca.yaml.",
       "saveFailedDescription": "Verifique se o host do repositório está acessível e tente novamente."
@@ -36529,11 +36523,11 @@
       },
       "member": "Membro",
       "level": {
-        "memberLine": "Conversas próprias com {{agent}}.",
-        "adminLine": "Altera {{agent}} e vê todas as conversas.",
+        "memberLine": "Usa {{agent}}. Vê apenas as próprias conversas.",
+        "adminLine": "Vê todas as conversas e pode alterar {{agent}}.",
         "none": "Sem acesso",
         "admin": "Administrador",
-        "memberLineShared": "Conversas próprias com {{agent}} e as compartilhadas com a pessoa."
+        "memberLineShared": "Usa {{agent}}. Vê as próprias conversas e as compartilhadas com a pessoa."
       },
       "accessWarningLevels": "{{name}} sempre usa seu plano, seus arquivos e suas contas.",
       "addedBy": "Adição de {{name}}",
@@ -37345,6 +37339,10 @@
       }
     },
     "member": {
+      "otherChat": "Você não pode abrir este chat",
+      "otherChatAsk": "Como membro, você vê apenas seus próprios chats com {{bot}}. Se precisar de algo deste, fale com {{owner}}.",
+      "itsOwner": "o proprietário",
+      "ownChatsOnly": "Você vê apenas seus próprios chats. Para ver todos os chats ou alterar {{bot}}, fale com {{owner}} para se tornar administrador.",
       "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
       "adminOnly": "Só um administrador pode fazer isso.",
       "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir.",
@@ -37469,6 +37467,13 @@
       "share": "Compartilhar chat",
       "failed": "Não foi possível alterar com quem este chat é compartilhado",
       "ended": "“{{title}}” não é mais compartilhado com você."
+    },
+    "sharedBotsCard": {
+      "memberLine": "Agora você vê apenas seus próprios chats. O proprietário do bot pode dar mais acesso a você.",
+      "dismiss": "Dispensar",
+      "title": "Os bots compartilhados agora têm permissões",
+      "line": "Escolha quem pode ver todos os chats e alterar o bot.",
+      "choose": "Escolher"
     }
   },
   "speechModelUpdate": {

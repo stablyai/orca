@@ -3652,7 +3652,8 @@
       "useAppHostList": "Orca 앱의 호스트 목록에서 이 호스트를 제거하세요."
     },
     "routeNotice": {
-      "worktreeMissing": "해당 워크스페이스가 이 호스트에 더 이상 존재하지 않습니다."
+      "worktreeMissing": "해당 워크스페이스가 이 호스트에 더 이상 존재하지 않습니다.",
+      "botMoved": "이 봇은 이제 다른 컴퓨터에 있습니다."
     }
   },
   "hostMutation": {
@@ -9714,6 +9715,14 @@
       "tryAgain": "다시 시도",
       "namesMore": "{{names}} 외 {{count}}개"
     },
+    "move": {
+      "row": {
+        "moving": "{{computer}}(으)로 이동 중…"
+      },
+      "phone": {
+        "moving": "{{name}}이(가) {{computer}}(으)로 이동하는 중입니다. 잠시 후 그곳에서 이 봇에게 메시지를 보낼 수 있습니다."
+      }
+    },
     "accessRequest": {
       "review": "리뷰"
     },
@@ -10618,6 +10627,10 @@
       "invited": "초대됨"
     },
     "member": {
+      "sharedBotsNotice": "공유 봇에 이제 권한이 있습니다. 이제 내 채팅만 볼 수 있습니다. 봇의 소유자가 더 많은 권한을 줄 수 있습니다.",
+      "otherChat": "이 채팅을 열 수 없습니다",
+      "otherChatAsk": "멤버는 {{bot}}와(과) 나눈 자신의 채팅만 볼 수 있습니다. 이 채팅의 내용이 필요하면 {{owner}}에게 문의하세요.",
+      "itsOwner": "소유자",
       "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
       "adminOnly": "관리자만 할 수 있습니다."
     }

@@ -9123,20 +9123,13 @@
           "modalTitle": "允许访问 Linear 议题",
           "modalPrompt": "允许智能体读取和编辑已附加的 Linear 议题",
           "dontShowAgain": "不再显示",
-          "missingSkill": "缺少 Linear 智能体技能",
-          "title": "设置 Linear 智能体技能",
-          "remoteCopy": "这会安装主机设置，远程智能体环境可能需要单独设置",
-          "hostCopy": "为已链接 Linear 工作的主机智能体交接安装此项",
-          "dismiss": "关闭 Linear 智能体技能设置",
           "setup": "设置",
-          "recheck": "重新检查",
           "successTitle": "Linear 议题访问已就绪",
           "successDescription": "智能体现在可以从此工作区读取和更新已链接的 Linear 议题",
           "successDescriptionWsl": "WSL 智能体现在可以从此工作区使用已链接的 Linear 议题",
           "successDescriptionRemote": "主机智能体现在可以使用已链接的 Linear 议题，远程智能体环境可能仍需要单独设置",
           "successStatus": "Linear 议题访问已就绪",
           "done": "完成",
-          "wslCopy": "为已链接 Linear 工作的 WSL 智能体交接安装此项",
           "wslLabel": "WSL",
           "toastMissingSkill": "缺少 Linear 技能",
           "toastInstallSkillDescription": "安装 Linear 技能，让智能体可以通过 Orca CLI 读取并编辑 Linear 任务",
@@ -29611,6 +29604,7 @@
       "deletedApproveBody": "工作区已删除，归档脚本未运行。批准后，日后移除工作区时即可运行该脚本。仅在信任 <repo/> 仓库时批准。",
       "inspectionFailed": "无法加载 orca.yaml 以供审批。",
       "inspectionFailedDescription": "请确认仓库所在的主机可访问且 orca.yaml 有效，然后重试。",
+      "timeoutKept": "归档脚本运行超时，Orca 无法确认脚本是否已停止，因此保留了工作区。请检查正在运行的进程，然后重试。",
       "unreadableKept": "归档脚本未运行：无法读取 orca.yaml。工作区已保留。请修复该文件，或再次删除以在不运行脚本的情况下删除。",
       "saveFailed": "无法保存 orca.yaml 的批准状态。",
       "saveFailedDescription": "请确认仓库所在的主机可访问，然后重试。"
@@ -35873,11 +35867,11 @@
       },
       "member": "成员",
       "level": {
-        "memberLine": "自己与 {{agent}} 的聊天。",
-        "adminLine": "可更改 {{agent}} 并查看所有聊天。",
+        "memberLine": "使用 {{agent}}。只能看到自己的聊天。",
+        "adminLine": "可查看所有聊天并更改 {{agent}}。",
         "none": "无访问权限",
         "admin": "管理员",
-        "memberLineShared": "自己与 {{agent}} 的聊天，以及分享给他们的聊天。"
+        "memberLineShared": "使用 {{agent}}。能看到自己的聊天和分享给他们的聊天。"
       },
       "accessWarningLevels": "{{name}} 始终使用你的套餐、文件和账户。",
       "addedBy": "由 {{name}} 添加",
@@ -36660,6 +36654,10 @@
       }
     },
     "member": {
+      "otherChat": "你无法打开此聊天",
+      "otherChatAsk": "作为成员，你只能看到自己与 {{bot}} 的聊天。如果需要此聊天中的内容，请询问 {{owner}}。",
+      "itsOwner": "所有者",
+      "ownChatsOnly": "你只能看到自己的聊天。要查看所有聊天或更改 {{bot}}，请让 {{owner}} 将你设为管理员。",
       "askAdmin": "只有管理员可以执行此操作。请联系 {{names}}。",
       "adminOnly": "只有管理员可以执行此操作。",
       "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。",
@@ -36783,6 +36781,13 @@
       "share": "共享聊天",
       "failed": "无法更改此聊天的共享对象",
       "ended": "“{{title}}”已不再与你共享。"
+    },
+    "sharedBotsCard": {
+      "memberLine": "现在你只能看到自己的聊天。机器人的所有者可以给你更多权限。",
+      "dismiss": "关闭",
+      "title": "共享机器人现在有权限设置了",
+      "line": "选择谁可以查看所有聊天并更改机器人。",
+      "choose": "选择"
     }
   },
   "speechModelUpdate": {

@@ -3745,7 +3745,8 @@
       "useAppHostList": "Elimina este host desde la lista de hosts en la aplicación de Orca."
     },
     "routeNotice": {
-      "worktreeMissing": "Ese espacio de trabajo ya no existe en este host."
+      "worktreeMissing": "Ese espacio de trabajo ya no existe en este host.",
+      "botMoved": "Este bot ahora está en otro equipo."
     }
   },
   "hostScreen": {
@@ -9338,6 +9339,14 @@
       "tryAgain": "Probar de nuevo",
       "namesMore": "{{names}} y {{count}} más"
     },
+    "move": {
+      "row": {
+        "moving": "Moviendo a {{computer}}…"
+      },
+      "phone": {
+        "moving": "{{name}} se está moviendo a {{computer}}. Podrás escribirle allí en un momento."
+      }
+    },
     "accessRequest": {
       "review": "Revisar"
     },
@@ -10832,6 +10841,10 @@
       "invited": "Invitado"
     },
     "member": {
+      "sharedBotsNotice": "Los bots compartidos ahora tienen permisos. Ahora solo ves tus propios chats. El propietario del bot puede darte más acceso.",
+      "otherChat": "No puedes abrir este chat",
+      "otherChatAsk": "Como miembro, solo ves tus propios chats con {{bot}}. Si necesitas algo de este, pregunta a {{owner}}.",
+      "itsOwner": "su propietario",
       "askAdmin": "Solo un administrador puede hacer esto. Pídeselo a {{names}}.",
       "adminOnly": "Solo un administrador puede hacer esto."
     }

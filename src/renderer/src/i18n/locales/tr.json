@@ -10510,20 +10510,13 @@
           "modalTitle": "Linear ticket erişimini etkinleştir",
           "modalPrompt": "Ajanların eklenen Linear ticket'ını okumasını ve düzenlemesini etkinleştirin.",
           "dontShowAgain": "Bir daha gösterme",
-          "missingSkill": "Linear ajan becerisi eksik.",
-          "title": "Linear ajan becerisini kur",
-          "remoteCopy": "Bu, host kurulumunu yükler; uzak ajan ortamlarının ayrı bir kuruluma ihtiyacı olabilir.",
-          "hostCopy": "Bağlı Linear işlerinden host ajanına devir için bunu yükleyin.",
-          "dismiss": "Linear ajan becerisi kurulumunu kapat",
           "setup": "Kur",
-          "recheck": "Yeniden kontrol et",
           "successTitle": "Linear ticket erişimi hazır",
           "successDescription": "Ajanlar artık bu çalışma alanından bağlı Linear ticket'larını okuyup güncelleyebilir.",
           "successDescriptionWsl": "WSL ajanları artık bu çalışma alanından bağlı Linear ticket'larını kullanabilir.",
           "successDescriptionRemote": "Host ajanları artık bağlı Linear ticket'larını kullanabilir. Uzak ajan ortamlarının hâlâ kendi kurulumuna ihtiyacı olabilir.",
           "successStatus": "Linear ticket erişimi hazır",
           "done": "Tamamlandı",
-          "wslCopy": "Bağlı Linear işlerinden WSL ajanına devir için bunu yükleyin.",
           "wslLabel": "WSL varsayılanı",
           "toastMissingSkill": "Linear becerisi eksik",
           "toastInstallSkillDescription": "Ajanlarınızın Orca CLI aracılığıyla Linear görevlerini okuyup düzenleyebilmesi için Linear becerisini yükleyin.",
@@ -29663,6 +29656,7 @@
       "deletedApproveBody": "Çalışma alanı, betik çalıştırılmadan silindi. İleride çalışma alanları kaldırılırken çalıştırılması için onaylayın. Yalnızca <repo/> reposuna güveniyorsanız onaylayın.",
       "inspectionFailed": "orca.yaml onay için yüklenemedi.",
       "inspectionFailedDescription": "Repository ana makinesine erişilebildiğini ve orca.yaml dosyasının geçerli olduğunu kontrol edip yeniden deneyin.",
+      "timeoutKept": "Arşiv betiği zaman aşımına uğradı ve Orca betiğin durduğunu doğrulayamadı. Bu nedenle çalışma alanı korundu. Çalışan işlemleri kontrol edip tekrar deneyin.",
       "unreadableKept": "Arşiv betiği çalışmadı: orca.yaml okunamıyor. Çalışma alanı korundu. Dosyayı düzeltin veya betik olmadan silmek için yeniden silin.",
       "saveFailed": "orca.yaml onayı kaydedilemedi.",
       "saveFailedDescription": "Repository ana makinesine erişilebildiğini kontrol edip yeniden deneyin."
@@ -35707,11 +35701,11 @@
       },
       "member": "Üye",
       "level": {
-        "memberLine": "{{agent}} ile kendi sohbetleri.",
-        "adminLine": "{{agent}} adlı botu değiştirir ve tüm sohbetleri görür.",
+        "memberLine": "{{agent}} botunu kullanır. Yalnızca kendi sohbetlerini görür.",
+        "adminLine": "Tüm sohbetleri görür ve {{agent}} botunu değiştirebilir.",
         "none": "Erişim yok",
         "admin": "Yönetici",
-        "memberLineShared": "{{agent}} ile kendi sohbetleri ve onlarla paylaşılan sohbetler."
+        "memberLineShared": "{{agent}} botunu kullanır. Kendi sohbetlerini ve kendisiyle paylaşılanları görür."
       },
       "accessWarningLevels": "{{name}} her zaman sizin planınızı, dosyalarınızı ve hesaplarınızı kullanır.",
       "addedBy": "Ekleyen: {{name}}",
@@ -36511,6 +36505,10 @@
       }
     },
     "member": {
+      "otherChat": "Bu sohbeti açamazsınız",
+      "otherChatAsk": "Üye olarak yalnızca {{bot}} ile kendi sohbetlerinizi görürsünüz. Bu sohbetten bir şeye ihtiyacınız varsa şu kişiye sorun: {{owner}}.",
+      "itsOwner": "sahibi",
+      "ownChatsOnly": "Yalnızca kendi sohbetlerinizi görürsünüz. Tüm sohbetleri görmek veya {{bot}} botunu değiştirmek için şu kişiden sizi yönetici yapmasını isteyin: {{owner}}.",
       "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
       "adminOnly": "Bunu yalnızca bir yönetici yapabilir.",
       "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz.",
@@ -36634,6 +36632,13 @@
       "share": "Sohbeti paylaş",
       "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi",
       "ended": "“{{title}}” artık sizinle paylaşılmıyor."
+    },
+    "sharedBotsCard": {
+      "memberLine": "Artık yalnızca kendi sohbetlerinizi görüyorsunuz. Botun sahibi size daha fazla erişim verebilir.",
+      "dismiss": "Kapat",
+      "title": "Paylaşılan botların artık izinleri var",
+      "line": "Tüm sohbetleri kimin görebileceğini ve botu kimin değiştirebileceğini seçin.",
+      "choose": "Seç"
     }
   },
   "plugins": {

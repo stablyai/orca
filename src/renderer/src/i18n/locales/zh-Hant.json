@@ -10512,20 +10512,13 @@
           "modalTitle": "啟用 Linear 議題存取",
           "modalPrompt": "允許代理程式讀取和編輯已附加的 Linear 議題。",
           "dontShowAgain": "不再顯示",
-          "missingSkill": "缺少 Linear 代理程式技能。",
-          "title": "設定 Linear 代理程式技能",
-          "remoteCopy": "這會安裝主機設定；遠端代理程式環境可能需要單獨設定。",
-          "hostCopy": "安裝此技能，以便將已連結的 Linear 工作交接給主機代理程式。",
-          "dismiss": "關閉 Linear 代理程式技能設定",
           "setup": "設定",
-          "recheck": "重新檢查",
           "successTitle": "Linear 議題存取已就緒",
           "successDescription": "代理程式現在可以從此工作區讀取和更新已連結的 Linear 議題。",
           "successDescriptionWsl": "WSL 代理程式現在可以從此工作區使用已連結的 Linear 議題。",
           "successDescriptionRemote": "主機代理程式現在可以使用已連結的 Linear 議題。遠端代理程式環境可能仍需要單獨設定。",
           "successStatus": "Linear 議題存取已就緒",
           "done": "完成",
-          "wslCopy": "安裝此技能，以便將已連結的 Linear 工作交接給 WSL 代理程式。",
           "wslLabel": "WSL 預設值",
           "toastMissingSkill": "缺少 Linear 技能",
           "toastInstallSkillDescription": "安裝 Linear 技能，讓代理程式可以透過 Orca CLI 讀取並編輯 Linear 任務。",
@@ -29660,6 +29653,7 @@
       "deletedApproveBody": "工作區已刪除，封存指令碼並未執行。核准後，日後移除工作區時即可執行這個指令碼。只有在信任 <repo/> 存放庫時才核准。",
       "inspectionFailed": "無法載入 orca.yaml 以供核准。",
       "inspectionFailedDescription": "請確認可連線至存放庫所在的主機，且 orca.yaml 有效，再試一次。",
+      "timeoutKept": "封存指令碼執行逾時，Orca 無法確認指令碼是否已停止，因此保留了工作區。請檢查執行中的程序，然後再試一次。",
       "unreadableKept": "封存指令碼未執行：無法讀取 orca.yaml。工作區已保留。請修正檔案，或再次刪除以在不執行指令碼的情況下刪除。",
       "saveFailed": "無法儲存 orca.yaml 的核准狀態。",
       "saveFailedDescription": "請確認可連線至存放庫所在的主機，再試一次。"
@@ -35790,11 +35784,11 @@
       },
       "member": "成員",
       "level": {
-        "memberLine": "自己與 {{agent}} 的聊天。",
-        "adminLine": "可變更 {{agent}} 並查看所有聊天。",
+        "memberLine": "使用 {{agent}}。只能看到自己的聊天。",
+        "adminLine": "可查看所有聊天並變更 {{agent}}。",
         "none": "無存取權限",
         "admin": "管理員",
-        "memberLineShared": "自己與 {{agent}} 的聊天，以及分享給他們的聊天。"
+        "memberLineShared": "使用 {{agent}}。能看到自己的聊天和分享給他們的聊天。"
       },
       "accessWarningLevels": "{{name}} 一律使用你的方案、檔案和帳戶。",
       "addedBy": "由 {{name}} 新增",
@@ -36614,6 +36608,10 @@
       }
     },
     "member": {
+      "otherChat": "你無法開啟此聊天",
+      "otherChatAsk": "身為成員，你只能看到自己與 {{bot}} 的聊天。如果需要此聊天中的內容，請詢問 {{owner}}。",
+      "itsOwner": "擁有者",
+      "ownChatsOnly": "你只能看到自己的聊天。若要查看所有聊天或變更 {{bot}}，請讓 {{owner}} 將你設為管理員。",
       "askAdmin": "只有管理員可以執行此操作。請聯絡 {{names}}。",
       "adminOnly": "只有管理員可以執行此操作。",
       "teamPaused": "此代理程式所在的電腦目前無法核對你的團隊。恢復後，你就可以繼續使用它。",
@@ -36737,6 +36735,13 @@
       "share": "分享聊天",
       "failed": "無法變更此聊天的分享對象",
       "ended": "「{{title}}」已不再與你分享。"
+    },
+    "sharedBotsCard": {
+      "memberLine": "現在你只能看到自己的聊天。機器人的擁有者可以給你更多權限。",
+      "dismiss": "關閉",
+      "title": "共享機器人現在有權限設定了",
+      "line": "選擇誰可以查看所有聊天並變更機器人。",
+      "choose": "選擇"
     }
   },
   "plugins": {

@@ -3583,7 +3583,8 @@
       "useAppHostList": "请在 Orca 应用的主机列表中移除此主机。"
     },
     "routeNotice": {
-      "worktreeMissing": "该工作区在此主机上已不存在。"
+      "worktreeMissing": "该工作区在此主机上已不存在。",
+      "botMoved": "此 bot 现在位于另一台电脑上。"
     }
   },
   "hostScreen": {
@@ -9056,6 +9057,14 @@
       "tryAgain": "重试",
       "namesMore": "{{names}} 以及另外 {{count}} 个"
     },
+    "move": {
+      "row": {
+        "moving": "正在移到 {{computer}}…"
+      },
+      "phone": {
+        "moving": "{{name}} 正在移到 {{computer}}。稍后你就可以在那里给它发消息。"
+      }
+    },
     "accessRequest": {
       "review": "审核"
     },
@@ -10414,6 +10423,10 @@
       "invited": "已邀请"
     },
     "member": {
+      "sharedBotsNotice": "共享机器人现在有权限设置了。现在你只能看到自己的聊天。机器人的所有者可以给你更多权限。",
+      "otherChat": "你无法打开此聊天",
+      "otherChatAsk": "作为成员，你只能看到自己与 {{bot}} 的聊天。如果需要此聊天中的内容，请询问 {{owner}}。",
+      "itsOwner": "所有者",
       "askAdmin": "只有管理员可以执行此操作。请联系 {{names}}。",
       "adminOnly": "只有管理员可以执行此操作。"
     }

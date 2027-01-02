@@ -10515,20 +10515,13 @@
           "modalTitle": "Zugriff auf Linear-Tickets aktivieren",
           "modalPrompt": "Agenten das Lesen und Bearbeiten des angehängten Linear-Tickets ermöglichen.",
           "dontShowAgain": "Nicht mehr anzeigen",
-          "missingSkill": "Linear-Skill für Agenten fehlt.",
-          "title": "Linear-Skill für Agenten einrichten",
-          "remoteCopy": "Die Einrichtung erfolgt auf dem Host; entfernte Agentenumgebungen müssen möglicherweise separat eingerichtet werden.",
-          "hostCopy": "Für Übergaben aus verknüpften Linear-Aufgaben an Agenten auf dem Host installieren.",
-          "dismiss": "Einrichtung des Linear-Skills für Agenten ausblenden",
           "setup": "Einrichten",
-          "recheck": "Erneut prüfen",
           "successTitle": "Zugriff auf Linear-Tickets ist bereit",
           "successDescription": "Agenten können jetzt verknüpfte Linear-Tickets aus diesem Arbeitsbereich lesen und aktualisieren.",
           "successDescriptionWsl": "WSL-Agenten können jetzt verknüpfte Linear-Tickets aus diesem Arbeitsbereich verwenden.",
           "successDescriptionRemote": "Agenten auf dem Host können jetzt verknüpfte Linear-Tickets verwenden. Entfernte Agentenumgebungen müssen möglicherweise noch separat eingerichtet werden.",
           "successStatus": "Zugriff auf Linear-Tickets bereit",
           "done": "Abschließen",
-          "wslCopy": "Für Übergaben aus verknüpften Linear-Aufgaben an WSL-Agenten installieren.",
           "wslLabel": "WSL-Standard",
           "toastMissingSkill": "Linear-Skill fehlt",
           "toastInstallSkillDescription": "Den Linear-Skill installieren, damit Agenten Linear-Aufgaben über die Orca CLI lesen und bearbeiten können.",
@@ -29663,6 +29656,7 @@
       "deletedApproveBody": "Der Arbeitsbereich wurde gelöscht, ohne das Skript auszuführen. Genehmige es, damit es ausgeführt wird, wenn künftig Arbeitsbereiche entfernt werden. Genehmige es nur, wenn du <repo/> vertraust.",
       "inspectionFailed": "orca.yaml konnte zur Genehmigung nicht geladen werden.",
       "inspectionFailedDescription": "Prüfe, ob der Host des Repositorys erreichbar und orca.yaml gültig ist. Versuche es dann erneut.",
+      "timeoutKept": "Das Zeitlimit für das Archivierungsskript wurde überschritten. Orca konnte nicht bestätigen, dass das Skript beendet wurde. Der Arbeitsbereich wurde daher beibehalten. Prüfe die laufenden Prozesse und versuche es erneut.",
       "unreadableKept": "Archivierungsskript nicht ausgeführt: orca.yaml kann nicht gelesen werden. Der Arbeitsbereich wurde behalten. Korrigiere die Datei oder lösche erneut, um ohne das Skript zu löschen.",
       "saveFailed": "Die Genehmigung für orca.yaml konnte nicht gespeichert werden.",
       "saveFailedDescription": "Prüfe, ob der Host des Repositorys erreichbar ist, und versuche es dann erneut."
@@ -35816,11 +35810,11 @@
       },
       "member": "Mitglied",
       "level": {
-        "memberLine": "Eigene Chats mit {{agent}}.",
-        "adminLine": "Ändert {{agent}} und sieht alle Chats.",
+        "memberLine": "Nutzt {{agent}}. Sieht nur die eigenen Chats.",
+        "adminLine": "Sieht alle Chats und kann {{agent}} ändern.",
         "none": "Kein Zugriff",
         "admin": "Admin",
-        "memberLineShared": "Eigene und mit ihnen geteilte Chats mit {{agent}}."
+        "memberLineShared": "Nutzt {{agent}}. Sieht eigene und mit ihnen geteilte Chats."
       },
       "accessWarningLevels": "{{name}} nutzt immer deinen Tarif, deine Dateien und deine Konten.",
       "addedBy": "Hinzugefügt von {{name}}",
@@ -36620,6 +36614,10 @@
       }
     },
     "member": {
+      "otherChat": "Du kannst diesen Chat nicht öffnen",
+      "otherChatAsk": "Als Mitglied siehst du nur deine eigenen Chats mit {{bot}}. Wenn du etwas aus diesem brauchst, frag {{owner}}.",
+      "itsOwner": "den Eigentümer",
+      "ownChatsOnly": "Du siehst nur deine eigenen Chats. Um alle Chats zu sehen oder {{bot}} zu ändern, bitte {{owner}}, dich zum Admin zu machen.",
       "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
       "adminOnly": "Das kann nur ein Admin.",
       "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen.",
@@ -36743,6 +36741,13 @@
       "share": "Chat teilen",
       "failed": "Die Freigabe dieses Chats konnte nicht geändert werden",
       "ended": "„{{title}}“ wird nicht mehr mit dir geteilt."
+    },
+    "sharedBotsCard": {
+      "memberLine": "Du siehst jetzt nur noch deine eigenen Chats. Der Eigentümer des Bots kann dir mehr Zugriff geben.",
+      "dismiss": "Ausblenden",
+      "title": "Geteilte Bots haben jetzt Berechtigungen",
+      "line": "Wähle aus, wer alle Chats sehen und den Bot ändern kann.",
+      "choose": "Auswählen"
     }
   },
   "plugins": {
