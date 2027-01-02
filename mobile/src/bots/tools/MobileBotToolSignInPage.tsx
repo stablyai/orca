@@ -1,6 +1,6 @@
 // Signing a tool in from the phone, set up before Orca opens the browser, so the page that won't
 // load at the end isn't a surprise; the address it lands on is pasted back here.
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { ArrowUpRight, Check, Copy } from 'lucide-react-native'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
@@ -36,6 +36,8 @@ export function MobileBotToolSignInPage(props: {
   disabled: boolean
   banner: ReactNode
   onClose: () => void
+  /** Told while a pasted address or a finish would be lost if the sheet closed. */
+  onHoldChange?: (held: boolean) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -44,6 +46,13 @@ export function MobileBotToolSignInPage(props: {
   const [address, setAddress] = useState('')
   const attempt = signIn.attempt
   const pasted = address.trim()
+  const held = attempt !== null && (pasted !== '' || attempt.finishing)
+  const { onHoldChange } = props
+  useEffect(() => {
+    onHoldChange?.(held)
+  }, [held, onHoldChange])
+  // The hold goes with this page, so a closed sheet or a new server can be dismissed again.
+  useEffect(() => () => onHoldChange?.(false), [onHoldChange])
   const finish = () => {
     if (pasted && attempt && !attempt.finishing) {
       signIn.finish(pasted)
