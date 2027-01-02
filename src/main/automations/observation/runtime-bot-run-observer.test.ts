@@ -11,6 +11,7 @@ import { automationOfRun } from '../ownership/automation-of-run'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import './runtime-bot-run-observer'
+import '../../runtime/orchestration/db/orchestration-db'
 import { createRuntimeTerminalBlockedNotifier } from './automation-run-owner-notice'
 
 const BOT = makeTestBot({ id: 'bot-1', name: 'Ada', chatSessionId: 'home-1' })
@@ -76,6 +77,12 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
       const posted: { botId: string; body: unknown }[] = []
       const released: string[] = []
       const bots = [BOT, OTHER_BOT]
+      const words = (text: string) => ({
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'text', text }]
+      })
+      let said: object[] = [words('All systems nominal.')]
 
       const snapshot = (): AgentJournalSnapshot =>
         testJournal({
@@ -103,17 +110,11 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
               }
             },
             ...(turnState === 'completed'
-              ? [
-                  {
-                    itemId: 'reply-1',
-                    turnScope: { kind: 'turn', turnItemId: 'turn-1' },
-                    body: {
-                      kind: 'message',
-                      role: 'assistant',
-                      blocks: [{ type: 'text', text: 'All systems nominal.' }]
-                    }
-                  }
-                ]
+              ? said.map((body, index) => ({
+                  itemId: `said-${index}`,
+                  turnScope: { kind: 'turn', turnItemId: 'turn-1' },
+                  body
+                }))
               : [])
           ]
         })
@@ -237,6 +238,21 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
       )
       expect(alone).toMatchObject({ status: 'dispatch_failed', errorCode: 'botMissing' })
       expect(alone.outputSnapshot?.content).toBe('All systems nominal.')
+
+      // Nothing to post: what it said before its tools is not its answer.
+      said = [
+        words('Checking the build first.'),
+        { kind: 'tool-call', name: 'Bash', input: { command: 'make' }, state: 'completed' },
+        words('NO_REPLY')
+      ]
+      const quiet = await observeRuntimeAutomationChatRun(
+        runtime,
+        run,
+        automation,
+        new AbortController().signal
+      )
+      expect(quiet.status).toBe('completed')
+      expect(quiet.outputSnapshot?.content).toContain('Checking the build first.')
       expect(posted).toHaveLength(1)
     }
   )

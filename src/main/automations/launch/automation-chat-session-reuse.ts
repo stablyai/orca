@@ -188,7 +188,7 @@ export async function observeRuntimeAutomationChatRun(
     })
     if (automation?.bot) {
       const { failWithoutBot } = await import('../observation/runtime-bot-run-observer')
-      observation = failWithoutBot(runtime, run, automation, observation)
+      observation = await failWithoutBot(runtime, run, automation, observation, signal)
     }
   } catch (error) {
     if (signal.aborted) {

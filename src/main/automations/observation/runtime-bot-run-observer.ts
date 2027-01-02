@@ -115,17 +115,17 @@ export async function rebuildBotRunSend(
 
 /** A finished run whose bot is gone has nobody to post its result: that stays in its conversation and
  *  history, and the run says why. */
-export function failWithoutBot(
+export async function failWithoutBot(
   runtime: OrcaRuntimeService,
   run: AutomationRun,
   automation: Pick<Automation, 'bot'>,
-  observation: AutomationRunCompletionObservation
-): AutomationRunCompletionObservation {
+  observation: AutomationRunCompletionObservation,
+  signal: AbortSignal
+): Promise<AutomationRunCompletionObservation> {
   const bot = automation.bot
   if (
     !bot ||
     observation.status !== 'completed' ||
-    isQuietBotResult(observation.outputSnapshot?.content ?? '') ||
     runtime.parts.bots.records.list().some((entry) => entry.id === bot.botId)
   ) {
     return observation
@@ -137,9 +137,41 @@ export function failWithoutBot(
     run.chatSessionId ?? ''
   )
   const staysInChat = resultsTo === 'none' || (resultsTo === 'chat' && runsIn === 'chat')
-  return staysInChat && !missedItsThread(automation, run, resultsTo)
-    ? observation
-    : { ...observation, status: 'dispatch_failed', ...automationRunFailure('botMissing') }
+  if (
+    (staysInChat && !missedItsThread(automation, run, resultsTo)) ||
+    isQuietBotResult((await readBotRunAnswer(runtime, run, signal)) ?? '')
+  ) {
+    return observation
+  }
+  return { ...observation, status: 'dispatch_failed', ...automationRunFailure('botMissing') }
+}
+
+/** What a bot run's finished turn would have delivered; the run's snapshot joins all it said on the way. */
+async function readBotRunAnswer(
+  runtime: OrcaRuntimeService,
+  run: AutomationRun,
+  signal: AbortSignal
+): Promise<string | null> {
+  const host = getStructuredAgentSessionHost()
+  const messageId = resolveAutomationChatRunMessageId(undefined, run, true)
+  if (!host || !run.chatSessionId || !messageId) {
+    return null
+  }
+  const send = await rebuildBotRunSend(host, run.chatSessionId, messageId, signal)
+  if (!send) {
+    return null
+  }
+  const turns = await runtimeBotRunResults(runtime).watch()
+  const stop = (): void => turns.dispose()
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    signal.throwIfAborted()
+    const end = await turns.next(send)
+    return 'message' in end ? end.message.trim() : null
+  } finally {
+    signal.removeEventListener('abort', stop)
+    turns.dispose()
+  }
 }
 
 /** Observes a reattached bot run through the same turn watch and delivery path as launch. */
