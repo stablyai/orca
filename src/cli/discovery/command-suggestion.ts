@@ -164,13 +164,30 @@ const FLAG_ALTERNATIVES = new Map([
   ['bot item done --comment', 'note']
 ])
 
+const FLAG_RECOVERY_STEPS = new Map([
+  [
+    'automations list --bot',
+    'Run `orca bot list --json` to find the bot ID. In `orca automations list --json` on the same server, keep only entries whose `bot.botId` matches.'
+  ],
+  [
+    'bot item show --bot',
+    'Run `orca bot item list --bot <name> --all --json` to list open and closed items for that bot.'
+  ]
+])
+
 export function unknownFlagData(
   flag: string,
   validFlags: string[],
   command: string
 ): FlagErrorData {
   const sortedValid = [...validFlags].sort((a, b) => a.localeCompare(b))
-  const alternative = FLAG_ALTERNATIVES.get(`${command} --${flag}`)
+  const key = `${command} --${flag}`
+  const validFlagsStep = `Valid flags: ${sortedValid.map((name) => `--${name}`).join(', ')}`
+  const recovery = FLAG_RECOVERY_STEPS.get(key)
+  if (recovery) {
+    return { validFlags: sortedValid, suggestions: [], nextSteps: [recovery, validFlagsStep] }
+  }
+  const alternative = FLAG_ALTERNATIVES.get(key)
   const suggestions =
     alternative && validFlags.includes(alternative)
       ? [alternative]
@@ -179,6 +196,6 @@ export function unknownFlagData(
   if (suggestions.length > 0) {
     nextSteps.push(`Did you mean: ${suggestions.map((name) => `--${name}`).join(', ')}`)
   }
-  nextSteps.push(`Valid flags: ${sortedValid.map((name) => `--${name}`).join(', ')}`)
+  nextSteps.push(validFlagsStep)
   return { validFlags: sortedValid, suggestions, nextSteps }
 }
