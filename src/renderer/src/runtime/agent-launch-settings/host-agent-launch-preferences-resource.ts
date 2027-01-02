@@ -39,6 +39,35 @@ export type AgentLaunchPreferences = Readonly<{
   agentPermissionOverrides?: GlobalSettings['agentPermissionOverrides']
   customCliAgents?: GlobalSettings['customCliAgents']
 }>
+
+const AGENT_LAUNCH_PREFERENCE_FIELDS: Record<
+  keyof AgentLaunchPreferences & keyof GlobalSettings,
+  true
+> = {
+  defaultTuiAgent: true,
+  disabledTuiAgents: true,
+  agentLaunchChoices: true,
+  agentDefaultArgs: true,
+  agentPermissionDefault: true,
+  agentPermissionOverrides: true,
+  customCliAgents: true
+}
+
+// Why: legacy settings.get lifts Goose env bypass into permissions, and Windows shell affects projected userArgs quoting.
+const DERIVED_AGENT_LAUNCH_PREFERENCE_SETTINGS_KEYS: readonly (keyof GlobalSettings)[] = [
+  'agentDefaultEnv',
+  'terminalWindowsShell'
+]
+
+const AGENT_LAUNCH_PREFERENCE_SETTINGS_KEYS: ReadonlySet<string> = new Set([
+  ...Object.keys(AGENT_LAUNCH_PREFERENCE_FIELDS),
+  ...DERIVED_AGENT_LAUNCH_PREFERENCE_SETTINGS_KEYS
+])
+
+export function affectsHostAgentLaunchPreferences(keys: readonly string[]): boolean {
+  return keys.some((key) => AGENT_LAUNCH_PREFERENCE_SETTINGS_KEYS.has(key))
+}
+
 export type Snapshot = AgentLaunchPreferences | 'inherited'
 type Resource = {
   key: string
