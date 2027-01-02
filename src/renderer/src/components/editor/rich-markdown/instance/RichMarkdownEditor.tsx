@@ -1,3 +1,4 @@
+import { useMarkdownNoteFocus } from '@/components/diff-comments/markdown-note-focus'
 import { useEditorAutoFocusOwnerRef } from '../../commands/editor-command-owner-context'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -144,6 +145,13 @@ export default function RichMarkdownEditor({
     worktreeId,
     worktreeRoot
   })
+  useMarkdownNoteFocus(
+    rootRef,
+    scrollCacheKey,
+    review.canAnnotateRichMarkdown && !pendingAnchor ? commentOwner : null,
+    review.markdownComments,
+    review.setReviewRailOpen
+  )
   const openAnnotationPopoverRef = useRef(review.openAnnotationPopover)
   const { tableOfContentsItems, navigateToTableOfContentsItem } = useRichMarkdownTableOfContents(
     showTableOfContents,

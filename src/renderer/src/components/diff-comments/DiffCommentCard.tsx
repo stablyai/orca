@@ -1,3 +1,7 @@
+import {
+  focusReturningNote,
+  trackMarkdownEditBox
+} from '@/components/diff-comments/markdown-note-focus'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { CornerDownLeft, Pencil, Trash } from 'lucide-react'
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -95,6 +99,7 @@ export function DiffCommentCard({
     }
     restoringEditRef.current = false
     fitNoteField(el)
+    focusReturningNote(el, editKey)
     const caret = takeInterruptedNoteEditCaret(editKey)
     if (caret && document.activeElement === document.body) {
       el.focus({ preventScroll: true })
@@ -168,15 +173,16 @@ export function DiffCommentCard({
       settleRestoredEdit()
     }
     onContentResizeRef.current?.()
+    const leftWithView = trackMarkdownEditBox(el, editKey, body)
     const stopTracking = trackNoteEditFocus(el, editKey)
     return () => {
       stopTracking()
       // Saved, cancelled or unchanged: no edit is left to come back to.
-      if (!hasUnsentReviewText(editKey)) {
+      if (leftWithView() || !hasUnsentReviewText(editKey)) {
         takeInterruptedNoteEditCaret(editKey)
       }
     }
-  }, [editKey, editing, settleRestoredEdit])
+  }, [body, editKey, editing, settleRestoredEdit])
 
   const handleCancel = (): void => {
     setStartedEdit(false)

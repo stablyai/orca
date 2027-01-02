@@ -1,3 +1,4 @@
+import { markdownNoteOwnsFocus } from '@/components/diff-comments/markdown-note-focus'
 import type { EditorDiscardGeneration } from '../../save/flush/editor-discard-epoch'
 import { handleRichMarkdownViewportReveal } from '../viewport/rich-markdown-viewport'
 import { restoreRichMarkdownSelection } from '../viewport/rich-markdown-selection-restore'
@@ -277,6 +278,9 @@ export function createRichMarkdownEditorConfig(
     onCreate: ({ editor: nextEditor }) => {
       const current = readParams()
       current.cancelAutoFocusRef.current?.()
+      if (markdownNoteOwnsFocus(current.rootRef.current)) {
+        return
+      }
       const active = document.activeElement
       if (
         active?.getAttribute('data-tab-id') === current.viewStateId &&
