@@ -14,7 +14,7 @@ import {
 import { registerFileChooserFrameCoverage } from './file-chooser-frame-coverage'
 import { endWithFrameSession } from './cross-site-frame-session-end'
 import { assertFrameAnswered } from './cross-site-frame-hit-test'
-import { readRecord, readString, settle } from './guest-frame-input-sessions'
+import { readRecord, settle } from './guest-frame-input-sessions'
 
 // A click's user activation lasts 5s in Chromium, so its picker cannot open any later.
 const FILE_CHOOSER_OPEN_TIMEOUT_MS = 5_000
@@ -25,7 +25,6 @@ export type OpenedFileChooser = {
   backendNodeId: number | null
   sessionId: string | undefined
   multiple: boolean
-  directory?: boolean
 }
 
 type FileChooserInterception = {
@@ -176,13 +175,11 @@ export async function withFileChooserBlocked<T>(
     await chooser.release()
     const opened = chooser.opened ? await chooser.next() : null
     if (viewer && opened) {
-      if (ran.ok) {
-        const directory = await readFileChooserDirectory(wc, opened)
-        if (
-          askBrowserFileChooserViewer(wc, viewer, directory ? { ...opened, directory } : opened)
-        ) {
-          return ran.value
-        }
+      if (
+        ran.ok &&
+        askBrowserFileChooserViewer(wc, viewer, opened, await choosesDirectory(wc, opened))
+      ) {
+        return ran.value
       }
       // Held for the viewer but not handed over: close it, as a cancelled picker is.
       await cancelHeldFileChooser(wc, opened)
@@ -204,45 +201,20 @@ export async function withFileChooserBlocked<T>(
   }
 }
 
-// CDP's Page.fileChooserOpened reports only selectSingle/selectMultiple, so inspect the input node directly.
-async function readFileChooserDirectory(
+/** Page.fileChooserOpened does not say that its input takes a folder. */
+async function choosesDirectory(
   wc: WebContents,
-  opened: OpenedFileChooser
+  { backendNodeId, sessionId }: OpenedFileChooser
 ): Promise<boolean> {
-  if (opened.backendNodeId === null || wc.isDestroyed()) {
-    return false
-  }
-  try {
-    const described = await rejectAfterTimeout(
-      sendGuestCdpCommand(
-        wc,
-        'DOM.describeNode',
-        { backendNodeId: opened.backendNodeId },
-        opened.sessionId
-      ),
-      PAGE_REPLY_TIMEOUT_MS,
-      'The page did not answer.'
-    )
-    const node = readRecord(described, 'node')
-    if (readString(node, 'nodeName')?.toUpperCase() !== 'INPUT') {
-      return false
-    }
-    const rawAttributes = node?.attributes
-    if (!Array.isArray(rawAttributes)) {
-      return false
-    }
-    let hasWebkitDirectory = false
-    let inputType: string | undefined
-    for (let i = 0; i + 1 < rawAttributes.length; i += 2) {
-      const name = typeof rawAttributes[i] === 'string' ? rawAttributes[i].toLowerCase() : ''
-      if (name === 'webkitdirectory') {
-        hasWebkitDirectory = true
-      } else if (name === 'type' && typeof rawAttributes[i + 1] === 'string') {
-        inputType = rawAttributes[i + 1].toLowerCase()
-      }
-    }
-    return hasWebkitDirectory && (inputType === undefined || inputType === 'file')
-  } catch {
-    return false
-  }
+  const described = await withTimeout<unknown>(
+    sendGuestCdpCommand(wc, 'DOM.describeNode', { backendNodeId }, sessionId),
+    PAGE_REPLY_TIMEOUT_MS,
+    null
+  )
+  // A flat list: name, value, name, value.
+  const attributes = readRecord(described, 'node')?.attributes
+  return (
+    Array.isArray(attributes) &&
+    attributes.some((name, index) => index % 2 === 0 && name === 'webkitdirectory')
+  )
 }

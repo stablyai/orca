@@ -66,7 +66,8 @@ export function browserFileChooserViewer(
 export function askBrowserFileChooserViewer(
   guest: WebContents,
   viewer: BrowserFileChooserViewer,
-  opened: OpenedFileChooser
+  opened: OpenedFileChooser,
+  directory = false
 ): boolean {
   // The device may have left while its input ran.
   if (
@@ -92,11 +93,7 @@ export function askBrowserFileChooserViewer(
     backendNodeId: opened.backendNodeId,
     sessionId: opened.sessionId
   })
-  viewer.ask({
-    requestId,
-    multiple: opened.multiple,
-    ...(opened.directory ? { directory: true } : {})
-  })
+  viewer.ask({ requestId, multiple: opened.multiple, directory })
   return true
 }
 

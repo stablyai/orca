@@ -42,7 +42,7 @@ export type BrowserScreencastPagePromptClosedResult = {
 export type BrowserFileChooserRequest = {
   requestId: string
   multiple: boolean
-  /** True for `<input type="file" webkitdirectory>`; omitted on ordinary file choosers and older hosts. */
+  /** The input takes a folder (`webkitdirectory`). Older hosts omit it. */
   directory?: boolean
 }
 /** `failed`: the page's input was gone by the time the files arrived. */

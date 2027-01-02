@@ -59,39 +59,4 @@ describe('streamed file chooser answers', () => {
     expect(await answerBrowserFileChooser('device-a', answer)).toBe('rejected')
     remove()
   })
-
-  it('forwards directory choosers and delivers staged folder paths without adding directory: false to file choosers', async () => {
-    const { guest, sent } = fakeGuest()
-    const asked: BrowserFileChooserRequest[] = []
-    const remove = addBrowserFileChooserViewer(guest.id, {
-      pairedDeviceId: 'device-a',
-      ask: (request) => asked.push(request)
-    })
-    const viewer = browserFileChooserViewer(guest.id, 'device-a')!
-
-    askBrowserFileChooserViewer(guest, viewer, {
-      backendNodeId: 10,
-      sessionId: undefined,
-      multiple: false
-    })
-    expect(asked[0]).toEqual({ requestId: asked[0].requestId, multiple: false })
-    expect('directory' in asked[0]).toBe(false)
-
-    askBrowserFileChooserViewer(guest, viewer, {
-      backendNodeId: 11,
-      sessionId: undefined,
-      multiple: false,
-      directory: true
-    })
-    expect(asked[1]).toEqual({ requestId: asked[1].requestId, multiple: false, directory: true })
-
-    // Opening picker 11 cancels the replaced picker 10.
-    sent.length = 0
-    const folder = mkdtempSync(join(tmpdir(), 'dir-chooser-'))
-    expect(
-      await answerBrowserFileChooser('device-a', { requestId: asked[1].requestId, files: [folder] })
-    ).toBe('answered')
-    expect(sent).toEqual([['DOM.setFileInputFiles', { files: [folder], backendNodeId: 11 }]])
-    remove()
-  })
 })

@@ -64,7 +64,7 @@ export class RemoteBrowserPagePrompts {
         { timeoutMs: 15_000, suppressFeatureInteraction: true }
       )
     void (async () => {
-      const picked = await this.deps.pickFiles(request.multiple, request.directory === true)
+      const picked = await this.deps.pickFiles(request.multiple, request.directory)
       const files = picked.length > 0 ? await this.deps.stageFilesOnHost(page, picked) : []
       const { result } = await answer(files.length > 0 ? files : null)
       if (files.length > 0 && result !== 'answered') {
