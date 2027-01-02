@@ -56,17 +56,16 @@ export async function rollBackMaterializedTaskFolder(
 async function removeAnchorCheckout(anchor: AnchorCheckout): Promise<void> {
   const { repoPath, checkoutPath, gitOptions } = anchor
   const createdBranch = !anchor.checkoutExistingBranch
-  try {
-    const registered = await findRegisteredWorktreeAtPath(repoPath, checkoutPath, gitOptions)
-    const checkedOut = normalizeLocalBranchRef(registered?.branch ?? '').normalize('NFC')
-    await removeWorktree(repoPath, checkoutPath, true, {
-      ...gitOptions,
-      knownRemovedWorktree: registered,
-      // A hook can have switched the folder to a branch that was there before.
-      deleteBranch: createdBranch && checkedOut === anchor.branchName.normalize('NFC'),
-      forceBranchDelete: createdBranch
-    })
-  } catch {
-    // The create's own error matters more than a leftover folder.
-  }
+  // Unread, the folder still goes, but no branch does.
+  const registered = await findRegisteredWorktreeAtPath(repoPath, checkoutPath, gitOptions).catch(
+    () => null
+  )
+  const checkedOut = normalizeLocalBranchRef(registered?.branch ?? '').normalize('NFC')
+  await removeWorktree(repoPath, checkoutPath, true, {
+    ...gitOptions,
+    knownRemovedWorktree: registered,
+    // A hook can have switched the folder to a branch that was there before.
+    deleteBranch: createdBranch && checkedOut === anchor.branchName.normalize('NFC'),
+    forceBranchDelete: createdBranch
+  }).catch(() => undefined)
 }

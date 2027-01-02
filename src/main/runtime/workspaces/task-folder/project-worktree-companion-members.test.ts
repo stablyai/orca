@@ -147,6 +147,7 @@ describe('materializeCompanionMembersForWorktree', () => {
     expect(() => git(docsPath, 'show-ref', '--verify', 'refs/heads/feat/x')).toThrow()
   })
 
+  // Runs over a dozen real Git processes, which can take over 5 s on a busy Windows machine.
   it('a branch that existed before survives a failed create', async () => {
     const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
     tempDirs.push(root)
