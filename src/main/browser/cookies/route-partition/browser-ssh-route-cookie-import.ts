@@ -9,6 +9,8 @@ import {
   preparedLocalSshBrowserPartition
 } from '../../routing/local-host-partitions/local-ssh-browser-partitions'
 import { bindLocalSshBrowserPartition } from '../../routing/local-host-partitions/local-ssh-browser-partition-bindings'
+import { currentBrowserRoutePartitionBindingStore } from '../../routing/partitions/browser-route-partition-binding-runtime'
+import { waitForBrowserRoutePartitionRetirement } from '../../routing/partitions/browser-route-partition-retirement-gate'
 import { isBrowserRoutePartitionRetainedByAnyOwner } from '../../routing/partitions/browser-route-partition-retention'
 import { releaseEvictedBrowserRoutePartitionStorage } from '../../routing/partitions/browser-route-partition-storage-dependencies'
 import {
@@ -84,10 +86,14 @@ async function importIntoSshRoutePartition(
     return browserCookieImportFailure('sshHostDisconnected')
   }
   const clearRemovedPartition = async (partition: string): Promise<BrowserCookieImportFailure> => {
-    await releaseEvictedBrowserRoutePartitionStorage(
-      [partition],
-      isBrowserRoutePartitionRetainedByAnyOwner
-    )
+    await waitForBrowserRoutePartitionRetirement(partition)
+    // Removal drops the binding, so one that exists now belongs to a newer import or page.
+    if (currentBrowserRoutePartitionBindingStore().get(partition) === null) {
+      await releaseEvictedBrowserRoutePartitionStorage(
+        [partition],
+        isBrowserRoutePartitionRetainedByAnyOwner
+      )
+    }
     return browserCookieImportFailure('sshHostDisconnected')
   }
   let imported: Awaited<ReturnType<typeof importIntoRoutePartition>>
