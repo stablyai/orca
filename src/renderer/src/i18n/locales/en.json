@@ -3862,7 +3862,19 @@
         "multiRepo": "multi-repo",
         "members": "members",
         "repositories": "repositories",
-        "folders": "folders"
+        "folders": "folders",
+        "bots": "bots",
+        "prompt": "prompt",
+        "agentsMd": "AGENTS.md"
+      },
+      "instructions": {
+        "absoluteError": "Use a path relative to the project, such as AGENTS.md.",
+        "outsideError": "Enter the path of a file inside the project, such as AGENTS.md.",
+        "title": "Bot instructions",
+        "description": "A file of shared instructions for every bot bound to this project.",
+        "label": "Instructions file",
+        "help": "Path relative to the first repository or folder, in the order listed under Repositories & folders, that is on the bot’s computer. Bots read the file when a chat starts. It must be a regular file, not a symlink. Leave blank for none.",
+        "placeholder": "AGENTS.md"
       }
     },
     "projectGroup": {

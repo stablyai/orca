@@ -3876,7 +3876,19 @@
         "multiRepo": "mehrere Repositorys",
         "members": "Mitglieder",
         "repositories": "Repositorys",
-        "folders": "Ordner"
+        "folders": "Ordner",
+        "bots": "Bots",
+        "prompt": "Prompt",
+        "agentsMd": "AGENTS.md"
+      },
+      "instructions": {
+        "absoluteError": "Verwende einen Pfad relativ zum Projekt, z. B. AGENTS.md.",
+        "outsideError": "Gib den Pfad einer Datei innerhalb des Projekts ein, z. B. AGENTS.md.",
+        "title": "Bot-Anweisungen",
+        "description": "Eine Datei mit gemeinsamen Anweisungen für alle Bots, die an dieses Projekt gebunden sind.",
+        "label": "Anweisungsdatei",
+        "help": "Pfad relativ zum ersten Repository oder Ordner in der Reihenfolge unter „Repositorys & Ordner“, der sich auf dem Computer des Bots befindet. Bots lesen die Datei, wenn ein Chat startet. Sie muss eine reguläre Datei sein, kein Symlink. Leer lassen, um keine zu verwenden.",
+        "placeholder": "AGENTS.md"
       }
     },
     "projectGroup": {

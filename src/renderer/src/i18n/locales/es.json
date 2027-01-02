@@ -2604,7 +2604,19 @@
         "multiRepo": "multirrepositorio",
         "members": "miembros",
         "repositories": "repositorios",
-        "folders": "carpetas"
+        "folders": "carpetas",
+        "bots": "bots",
+        "prompt": "prompt",
+        "agentsMd": "AGENTS.md"
+      },
+      "instructions": {
+        "absoluteError": "Usa una ruta relativa al proyecto, como AGENTS.md.",
+        "outsideError": "Introduce la ruta de un archivo dentro del proyecto, como AGENTS.md.",
+        "title": "Instrucciones para bots",
+        "description": "Un archivo de instrucciones compartidas para todos los bots vinculados a este proyecto.",
+        "label": "Archivo de instrucciones",
+        "help": "Ruta relativa al primer repositorio o carpeta, en el orden que aparece en Repositorios y carpetas, que esté en el equipo del bot. Los bots leen el archivo cuando empieza un chat. Debe ser un archivo normal, no un enlace simbólico. Déjalo en blanco para no usar ninguno.",
+        "placeholder": "AGENTS.md"
       }
     },
     "projectGroup": {

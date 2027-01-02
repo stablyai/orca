@@ -252,7 +252,7 @@ export async function resolveProjectRuntimeContext(
     timedOut: false,
     mcpServers: { ...project.config?.mcpServers },
     disabledSkills: { ...project.config?.disabledSkills },
-    instructionsPath: project.config?.instructionsPath ?? null,
+    instructionsPath: project.config?.instructionsPath?.trim() || null,
     primaryMemberRepoIds
   }
 

@@ -35,6 +35,7 @@ import { RepositorySourceControlAiSection } from '../source-control/RepositorySo
 import type { ProjectRuntimeSessionSummary } from '../runtime/repository-runtime-session-summary'
 import { ProjectMembersSection } from './ProjectMembersSection'
 import { ProjectEnvVarsSection } from './ProjectEnvVarsSection'
+import { ProjectInstructionsSection } from './ProjectInstructionsSection'
 import {
   ProjectSecretConnectorsSection,
   type SecretProviderDialogKind
@@ -120,6 +121,12 @@ export function ProjectSettingsSubpageView(
           <RepositorySidebarVisibilitySection
             repo={repo}
             searchEntry={props.sidebarVisibilityEntry}
+            forceVisible
+          />
+          <ProjectInstructionsSection
+            key={`instructions:${project?.id ?? 'none'}`}
+            project={project}
+            updateProject={updateProject}
             forceVisible
           />
         </>

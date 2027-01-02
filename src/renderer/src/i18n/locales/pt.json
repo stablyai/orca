@@ -5015,7 +5015,19 @@
         "multiRepo": "multirrepositório",
         "members": "membros",
         "repositories": "repositórios",
-        "folders": "pastas"
+        "folders": "pastas",
+        "bots": "bots",
+        "prompt": "prompt",
+        "agentsMd": "AGENTS.md"
+      },
+      "instructions": {
+        "absoluteError": "Use um caminho relativo ao projeto, como AGENTS.md.",
+        "outsideError": "Informe o caminho de um arquivo dentro do projeto, como AGENTS.md.",
+        "title": "Instruções para bots",
+        "description": "Um arquivo de instruções compartilhadas para todos os bots vinculados a este projeto.",
+        "label": "Arquivo de instruções",
+        "help": "Caminho relativo ao primeiro repositório ou pasta, na ordem listada em Repositórios e pastas, que esteja no computador do bot. Os bots leem o arquivo quando um chat começa. Deve ser um arquivo comum, não um link simbólico. Deixe em branco para não usar nenhum.",
+        "placeholder": "AGENTS.md"
       }
     },
     "projectGroup": {

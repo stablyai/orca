@@ -3876,7 +3876,19 @@
         "multiRepo": "çoklu depo",
         "members": "üyeler",
         "repositories": "depolar",
-        "folders": "klasörler"
+        "folders": "klasörler",
+        "bots": "botlar",
+        "prompt": "istem",
+        "agentsMd": "AGENTS.md"
+      },
+      "instructions": {
+        "absoluteError": "Projeye göreli bir yol kullanın, örneğin AGENTS.md.",
+        "outsideError": "Proje içindeki bir dosyanın yolunu girin, örneğin AGENTS.md.",
+        "title": "Bot talimatları",
+        "description": "Bu projeye bağlı tüm botlar için ortak talimatlar içeren bir dosya.",
+        "label": "Talimat dosyası",
+        "help": "“Repository'ler ve klasörler” altındaki sıraya göre, botun bilgisayarında bulunan ilk repository'ye veya klasöre göreli yol. Botlar dosyayı bir sohbet başladığında okur. Sembolik bağlantı değil, normal bir dosya olmalıdır. Kullanmamak için boş bırakın.",
+        "placeholder": "AGENTS.md"
       }
     },
     "projectGroup": {

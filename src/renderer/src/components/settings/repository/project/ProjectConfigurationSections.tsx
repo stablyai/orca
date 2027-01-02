@@ -3,6 +3,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { ProjectMembersSection } from './ProjectMembersSection'
 import { ProjectEnvVarsSection } from './ProjectEnvVarsSection'
+import { ProjectInstructionsSection } from './ProjectInstructionsSection'
 import { ProjectSecretConnectorsSection } from './ProjectSecretConnectorsSection'
 import { ProjectSecretsSection } from './ProjectSecretsSection'
 
@@ -31,6 +32,11 @@ export function ProjectConfigurationSections({
     <>
       <ProjectMembersSection
         repo={repo}
+        project={project}
+        updateProject={updateProject}
+        forceVisible={forceVisible}
+      />
+      <ProjectInstructionsSection
         project={project}
         updateProject={updateProject}
         forceVisible={forceVisible}
