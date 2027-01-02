@@ -23,7 +23,7 @@ export function EvenLinesText({ style, ...props }: ComponentProps<typeof Text>) 
   return (
     <Text
       {...props}
-      style={[style, maxWidth !== null && { maxWidth }]}
+      style={[style, maxWidth !== null && { maxWidth, textAlign: 'center' }]}
       // Measured once, at full width, so the result never feeds itself.
       onTextLayout={
         maxWidth === null
