@@ -206,16 +206,11 @@ export function buildEditorExternalWatchEventHandler(
   const tabsByPendingKey = (
     target: EditorExternalWatchTarget,
     deletedEditors: EditorExternalWatchBatchPathIndex['deletedOpenEditors']
-  ): Map<string, OpenFile[]> => {
-    const tabs = new Map<string, OpenFile[]>()
-    for (const { file, normalizedDeletePath } of deletedEditors) {
-      if (takesDeletedMark(file)) {
-        const key = pendingKey(target, normalizedDeletePath)
-        tabs.set(key, [...(tabs.get(key) ?? []), file])
-      }
-    }
-    return tabs
-  }
+  ): Map<string, EditorExternalWatchBatchPathIndex['deletedOpenEditors'][number][]> =>
+    Map.groupBy(
+      deletedEditors.filter(({ file }) => takesDeletedMark(file)),
+      ({ normalizedDeletePath }) => pendingKey(target, normalizedDeletePath)
+    )
 
   const handleFsChanged = (
     payload: FsChangedPayload,
@@ -250,13 +245,17 @@ export function buildEditorExternalWatchEventHandler(
     belowDeletedFolders: EditorExternalWatchBatchPathIndex['openEditorsBelowDeletedFolders']
   ): void => {
     const pending = new Map<string, PendingDelete>()
-    for (const [key, files] of tabsByPendingKey(target, belowDeletedFolders)) {
+    for (const [key, tabs] of tabsByPendingKey(target, belowDeletedFolders)) {
       // Why: a file's own pending delete (or an earlier folder's) already decides these tabs.
       if (
         !pendingDeletes.has(key) &&
-        !isActiveMoveSourcePath(target.worktreeId, target.runtimeEnvironmentId, files[0].filePath)
+        !isActiveMoveSourcePath(
+          target.worktreeId,
+          target.runtimeEnvironmentId,
+          tabs[0].file.filePath
+        )
       ) {
-        const entry = { fileIds: files.map((file) => file.id) }
+        const entry = { fileIds: tabs.map(({ file }) => file.id) }
         pendingDeletes.set(key, entry)
         pending.set(key, entry)
       }
@@ -315,10 +314,10 @@ export function buildEditorExternalWatchEventHandler(
       }
       return
     }
-    for (const [key, files] of tabsByPendingKey(target, deletedEditors)) {
+    for (const [key, tabs] of tabsByPendingKey(target, deletedEditors)) {
       scheduleDeletedMark(
         key,
-        files.map((file) => file.id)
+        tabs.map(({ file }) => file.id)
       )
     }
   }

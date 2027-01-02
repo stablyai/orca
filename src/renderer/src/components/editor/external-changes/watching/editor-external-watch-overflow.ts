@@ -171,7 +171,7 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
       continue
     }
     const notification = notificationFor(target, file)
-    if (file.mode !== 'edit' || !resync) {
+    if (!takesDeletedMark(file) || !resync) {
       // Why: this reload is newer than any pending resync probe for the tab.
       probeGenerationByFileId.delete(file.id)
       if (file.externalMutation) {
@@ -316,7 +316,7 @@ async function reloadEditTabsUnlessGone(
   probes: readonly EditTabProbe[]
 ): Promise<void> {
   await settleEditTabProbes(target, probes, (live, row, probe) => {
-    if (live.isDirty || live.mode !== 'edit') {
+    if (live.isDirty || !takesDeletedMark(live)) {
       return
     }
     const state = useAppStore.getState()

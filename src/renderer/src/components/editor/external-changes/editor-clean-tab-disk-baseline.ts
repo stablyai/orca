@@ -58,10 +58,9 @@ export function stampCleanTabDiskBaseline(
       )?.lastKnownDiskSignature
       if (modelBaseline !== undefined) {
         setEditorDiskBaseline(state, id, modelBaseline)
-        // A diff reads a deleted file as empty text; the tab already says that the file is gone.
-        const isMarkedGone =
-          loadedFile.externalMutation === 'deleted' || loadedFile.externalMutation === 'renamed'
-        if (diskSignature !== modelBaseline && !isMarkedGone) {
+        // Why: a diff reads a missing file as empty text, which only the watch or a guarded save can tell from an emptied one.
+        const mayBeMissing = loadedFile.mode === 'diff' && result.content === ''
+        if (diskSignature !== modelBaseline && !mayBeMissing) {
           setModelExternalMutation(state, id, 'changed')
         }
       }
