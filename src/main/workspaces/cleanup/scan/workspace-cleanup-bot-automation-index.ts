@@ -4,7 +4,7 @@ import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import type { RuntimeEvents } from '../../../runtime/events/runtime-events-contract'
 
-export type BotAutomationRunLookup =
+type BotAutomationRunLookup =
   | { status: 'ok'; run: AutomationRun | undefined }
   | { status: 'unverified' }
 
@@ -19,7 +19,7 @@ export type BotAutomationIndex = {
   recurringBotTargetWorktreeIds?: ReadonlySet<string>
 }
 
-export type PassBotAutomationIndex = {
+type PassBotAutomationIndex = {
   read: () => BotAutomationIndex
   dispose: () => void
 }

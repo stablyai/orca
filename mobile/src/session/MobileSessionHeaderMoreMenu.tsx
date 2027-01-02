@@ -34,6 +34,7 @@ import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/term
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
 import { useSessionThreadActions, type SessionThreadScope } from './use-session-thread-actions'
 import { useMobileWorkerKeepOpenActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
+import { useMobileNativeChatTextSize } from './native-chat/preferences/use-mobile-native-chat-text-size'
 import { mobileNativeChatHoldsUnsent } from './native-chat/composer/drafts/mobile-native-chat-unsent'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { MobileSessionTabSummary } from './tabs/mobile-session-tab-rows'
@@ -142,6 +143,11 @@ export function MobileSessionHeaderMoreMenu({
     menu.visible ? workerSubjectOf(menu.tab ?? undefined) : null,
     controller.feedback.showToast
   )
+  const textSize = useMobileNativeChatTextSize()
+  const showsChat =
+    menuTab?.type === 'agent-session' ||
+    (menuTab?.type === 'terminal' &&
+      controller.nativeChat.nativeChatController.isTabChatView(menuTab.id))
   const thread = useSessionThreadActions(controller, activeSessionTab ?? null, menu.visible)
   // Prefetch on an active browser tab so the profile footer is ready before the menu opens.
   const wantsBrowserProfiles =
@@ -357,13 +363,14 @@ export function MobileSessionHeaderMoreMenu({
         // A builder, so a closed menu scans no tabs on the header's renders.
         groups={() => [
           thread.rows,
-          [...tabRows(), ...workerActions],
+          [...tabRows(), ...(showsChat ? [textSize.action] : []), ...workerActions],
           workspace,
           menuTab ? closeActions(menuTab) : []
         ]}
         onClose={() => setHeaderMoreActionsTarget(null)}
       />
       {thread.sheets}
+      {textSize.sheet}
       {stopConfirm}
     </>
   )

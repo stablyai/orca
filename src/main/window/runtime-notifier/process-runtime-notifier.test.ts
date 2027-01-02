@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { projectIdentityOf, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeWindowPart } from '../../runtime/window-ownership/runtime-window-part'
@@ -194,4 +195,96 @@ it('still answers a reveal in a live window after another window closes with a r
   await vi.advanceTimersByTimeAsync(10_500)
   await expect(stale).resolves.toEqual({ error: 'Terminal reveal timed out' })
   expect(replySource.listenerCount('terminal:tabCreateReply')).toBe(0)
+})
+
+it('cancels an in-flight revealTerminalPane in the renderer when aborted or timed out', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => {
+    setWorkspaceOwnerWindowResolver(null)
+    vi.useRealTimers()
+  })
+  const sent: { channel: string; payload: Record<string, unknown> }[] = []
+  const webContents = Object.assign(new EventEmitter(), {
+    id: 30,
+    isDestroyed: () => false,
+    send: (channel: string, payload: Record<string, unknown>) => {
+      sent.push({ channel, payload })
+    }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: relay reads only webContents and isDestroyed.
+  const win = Object.assign(new EventEmitter(), {
+    webContents,
+    isDestroyed: () => false
+  }) as unknown as BrowserWindow
+  const replySource = new EventEmitter()
+  const raiseWindow = vi.fn()
+  const setNotifier = vi.fn<RuntimeWindowPart['setNotifier']>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: revealTerminalPane only resolves the owner window.
+  const runtime = {
+    parts: {
+      events: { clientEvents: { on: () => () => {} } },
+      catalog: {
+        resolveWorkspaceIdentity: (key: string, hostId?: ExecutionHostId | null) =>
+          workspaceIdentityOf(hostId ?? 'local', key)
+      },
+      window: {
+        setNotifier,
+        windowOwnership: { groups: { ownerOfTab: () => 'main' } }
+      }
+    }
+  } as unknown as OrcaRuntimeService
+  ensureProcessRuntimeNotifier(runtime, {
+    replySource,
+    windowByKey: () => win,
+    windowById: () => null,
+    fallbackFullWindow: () => win,
+    sendToWindow: () => true,
+    sendToAllFull: () => false,
+    raiseWindow
+  })
+  const notifier = setNotifier.mock.calls[0]?.[0]
+  const abort = new AbortController()
+  const startedAt = Date.now()
+  const pending = notifier!.revealTerminalPane(
+    { worktreeId: WORKSPACE, tabId: 'tab-1', leafId: null, executionHostId: 'runtime:env-1' },
+    { signal: abort.signal, timeoutMs: 3_000 }
+  )
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatchObject({
+    channel: 'ui:revealTerminalPane',
+    payload: {
+      worktreeId: WORKSPACE,
+      tabId: 'tab-1',
+      deadlineAtMs: startedAt + 2_750
+    }
+  })
+  const requestId = String(sent[0]?.payload.requestId)
+  abort.abort()
+
+  await expect(pending).resolves.toBe(false)
+  expect(raiseWindow).not.toHaveBeenCalled()
+  expect(replySource.listenerCount('ui:terminalPaneRevealReply')).toBe(0)
+  expect(sent[1]).toEqual({
+    channel: 'ui:revealTerminalPane',
+    payload: { requestId, cancel: true }
+  })
+
+  sent.length = 0
+  const timedOut = notifier!
+    .revealTerminalPane(
+      { worktreeId: WORKSPACE, tabId: 'tab-1', leafId: null, executionHostId: 'runtime:env-1' },
+      { timeoutMs: 2_500 }
+    )
+    .then(
+      (value) => ({ ok: value }),
+      (error: Error) => ({ error: error.message })
+    )
+  const timeoutRequestId = String(sent[0]?.payload.requestId)
+  await vi.advanceTimersByTimeAsync(2_500)
+  await expect(timedOut).resolves.toEqual({ error: 'terminal_reveal_timeout' })
+  expect(sent[1]).toEqual({
+    channel: 'ui:revealTerminalPane',
+    payload: { requestId: timeoutRequestId, cancel: true }
+  })
+  expect(replySource.listenerCount('ui:terminalPaneRevealReply')).toBe(0)
 })

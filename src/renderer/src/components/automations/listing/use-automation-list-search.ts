@@ -22,6 +22,9 @@ import {
 } from './automation-list-view'
 import { findAutomationListSelectionIndex } from './automation-list-keyboard-navigation'
 import type { AutomationListBotHost } from './automation-list-bot-host'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 
 /** Counts the empty-state view consumes, so it never recomputes what search already knows. */
 export type AutomationListSearchCounts = {
@@ -105,7 +108,8 @@ export function useAutomationListSearch({
   rows: catalogRows,
   externalAutomationEntries: hostExternalEntries,
   repoMap,
-  worktreeMap
+  worktreeMap,
+  needsMigration
 }: {
   listSearchQuery: string
   /** Applied before the query; the host counts stay what the host has, so an emptied view names the filter. */
@@ -116,6 +120,7 @@ export function useAutomationListSearch({
   externalAutomationEntries: readonly ExternalAutomationListEntry[]
   repoMap: ReadonlyMap<string, Repo>
   worktreeMap?: AutomationWorkspaceNameLookup
+  needsMigration?: (row: AutomationListRow) => boolean
 }): {
   isListSearchQueryTooLarge: boolean
   filteredRows: readonly AutomationListRow[]
@@ -150,9 +155,14 @@ export function useAutomationListSearch({
     [hostExternalEntries, listFilter]
   )
 
+  const repos = useAppStoreKey('repos')
+  const agentsVersion = useHostStructuredAgentsVersion()
   const automationSearchSources = useMemo(
-    () => buildAutomationSearchRowSources(rows, { repoMap, worktreeMap }),
-    [rows, repoMap, worktreeMap]
+    () =>
+      recomputeOn([agentsVersion], () =>
+        buildAutomationSearchRowSources(rows, { repos, repoMap, worktreeMap, needsMigration })
+      ),
+    [rows, repos, repoMap, worktreeMap, needsMigration, agentsVersion]
   )
   const automationSearchRows = useAutomationSearchRows(automationSearchSources)
 

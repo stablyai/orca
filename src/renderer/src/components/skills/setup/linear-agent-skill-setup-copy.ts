@@ -2,13 +2,6 @@ import type { LocalAgentRuntime } from '../../../lib/skills/runtime/skill-runtim
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export function getLinearAgentSkillSetupMissingLabel(t: Translate = translate): string {
-  return t(
-    'auto.components.sidebar.LinearAgentSkillSetupPrompt.missingSkill',
-    'Linear agent skill is missing.'
-  )
-}
-
 export function getLinearAgentSkillSetupToastTitle(t: Translate = translate): string {
   return t(
     'auto.components.sidebar.LinearAgentSkillSetupPrompt.toastMissingSkill',
@@ -46,25 +39,24 @@ function getLinearAgentSkillSetupToastBaseDescription(t: Translate = translate):
   )
 }
 
-export function getLinearAgentSkillSetupInlineRuntimeCopy(
+export function getLinearAgentSkillSetupSuccessDescription(
   remote: boolean,
-  agentRuntime: LocalAgentRuntime,
+  runtime: LocalAgentRuntime,
   t: Translate = translate
 ): string {
   if (remote) {
     return t(
-      'auto.components.sidebar.LinearAgentSkillSetupPrompt.remoteCopy',
-      'This installs host setup; remote agent environments may need separate setup.'
+      'auto.components.sidebar.LinearAgentSkillSetupPrompt.successDescriptionRemote',
+      'Host agents can now use linked Linear tickets. Remote agent environments may still need their own setup.'
     )
   }
-  if (agentRuntime.runtime === 'wsl') {
-    return t(
-      'auto.components.sidebar.LinearAgentSkillSetupPrompt.wslCopy',
-      'Install it for WSL agent handoffs from linked Linear work.'
-    )
-  }
-  return t(
-    'auto.components.sidebar.LinearAgentSkillSetupPrompt.hostCopy',
-    'Install it for host agent handoffs from linked Linear work.'
-  )
+  return runtime.runtime === 'wsl'
+    ? t(
+        'auto.components.sidebar.LinearAgentSkillSetupPrompt.successDescriptionWsl',
+        'WSL agents can now use linked Linear tickets from this workspace.'
+      )
+    : t(
+        'auto.components.sidebar.LinearAgentSkillSetupPrompt.successDescription',
+        'Agents can now read and update linked Linear tickets from this workspace.'
+      )
 }

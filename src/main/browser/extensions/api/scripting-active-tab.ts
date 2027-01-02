@@ -12,6 +12,7 @@ import * as t from './scripting-active-tab-targets'
 
 // Limits: ISOLATED exposes runtime.id/getURL only (messaging/storage reject); ISOLATED/CSS target main frame only; files run in one guarded block; CSS lacks renderer origin guard.
 type TargetFiles = { target: t.ActiveTabTarget; files?: string[] }
+type ActiveTabGrant = ReturnType<typeof t.requireActiveTabGrant>
 let nextWorldId = 10_000
 const isolatedWorlds = new WeakMap<Electron.Session, Map<string, number>>()
 const insertedCssByTabId = new Map<
@@ -66,16 +67,75 @@ const runIso = (c: Electron.WebContents, w: number, code: string, g: boolean, ur
   c.executeJavaScriptInIsolatedWorld(w, [url ? { code, url } : { code }], g)
 const dropCss = (c: Electron.WebContents, k: string) =>
   c.isDestroyed() ? Promise.resolve() : c.removeInsertedCSS(k).catch(() => {})
-export async function executeActiveTabScript(
-  caller: BrowserExtensionCaller,
-  inj: TargetFiles & { funcSource?: string; args?: unknown[]; world?: 'MAIN' | 'ISOLATED' }
-): Promise<chrome.scripting.InjectionResult[]> {
+type ScriptInjection = TargetFiles & {
+  funcSource?: string
+  args?: unknown[]
+  world?: 'MAIN' | 'ISOLATED'
+}
+
+function requireOneScriptSource(inj: ScriptInjection): void {
   if ((inj.files !== undefined) === (inj.funcSource !== undefined)) {
     throw new BrowserExtensionApiError("Exactly one of 'files' and 'func' must be specified.")
   }
   if (inj.args !== undefined && inj.funcSource === undefined) {
     throw new BrowserExtensionApiError("'args' may not be used with file injections.")
   }
+}
+
+/** Null for a subframe that `allFrames` passes over. */
+function admitFrame(
+  caller: BrowserExtensionCaller,
+  grant: ActiveTabGrant,
+  target: t.ActiveTabTarget,
+  requestedDocs: ReadonlySet<string> | null,
+  frame: Electron.WebFrameMain
+): { frameId: number; documentId: string } | null {
+  if (!t.grantMatches(caller, grant)) {
+    throw deny(caller, grant)
+  }
+  if (!t.isFrameAllowed(frame, grant.origin)) {
+    if (target.allFrames && frame.parent) {
+      return null
+    }
+    throw deny(caller, grant)
+  }
+  const frameId = chromeFrameId(frame)
+  const documentId = getBrowserExtensionDocumentId(frame)
+  if (requestedDocs && !requestedDocs.has(documentId)) {
+    throw new BrowserExtensionApiError(`No document with id ${documentId} in tab ${target.tabId}`)
+  }
+  return { frameId, documentId }
+}
+
+const isolatedBootCode = (extId: string, origin: string): string =>
+  t.guardIife(
+    `(${installIsolatedApi.toString()})(${JSON.stringify(extId)},${JSON.stringify(`chrome-extension://${extId}/`)},${JSON.stringify(t.UNSUPPORTED_KEY)},${JSON.stringify(t.UNSUPPORTED_API_MSG_PREFIX)},${JSON.stringify(t.UNSUPPORTED_API_MSG_SUFFIX)})`,
+    origin
+  )
+
+function refuseUnsupportedApiValue(value: unknown): void {
+  if (typeof value === 'string' && value.startsWith(t.UNSUPPORTED_PREFIX)) {
+    throw new BrowserExtensionApiError(
+      t.unsupportedApiMessage(value.slice(t.UNSUPPORTED_PREFIX.length))
+    )
+  }
+}
+
+function refuseUnsupportedApiError(err: unknown, isolated: boolean): void {
+  if (err instanceof BrowserExtensionApiError) {
+    throw err
+  }
+  const unsupportedMsg = isolated ? t.unsupportedApiErrorMessage(err) : null
+  if (unsupportedMsg) {
+    throw new BrowserExtensionApiError(unsupportedMsg)
+  }
+}
+
+export async function executeActiveTabScript(
+  caller: BrowserExtensionCaller,
+  inj: ScriptInjection
+): Promise<chrome.scripting.InjectionResult[]> {
+  requireOneScriptSource(inj)
   const grant = t.requireActiveTabGrant(caller, inj.target.tabId)
   const { contents, origin } = grant
   const extId = caller.extension.id
@@ -102,26 +162,12 @@ export async function executeActiveTabScript(
   const gesture = hasBrowserExtensionUserGesture(caller)
   const results: chrome.scripting.InjectionResult[] = []
   for (const frame of frames) {
-    if (!t.grantMatches(caller, grant)) {
-      throw deny(caller, grant)
-    }
-    if (!t.isFrameAllowed(frame, origin)) {
-      if (inj.target.allFrames && frame.parent) {
-        continue
-      }
-      throw deny(caller, grant)
-    }
-    const [frameId, documentId] = [chromeFrameId(frame), getBrowserExtensionDocumentId(frame)]
-    if (requestedDocs && !requestedDocs.has(documentId)) {
-      throw new BrowserExtensionApiError(
-        `No document with id ${documentId} in tab ${inj.target.tabId}`
-      )
+    const admitted = admitFrame(caller, grant, inj.target, requestedDocs, frame)
+    if (!admitted) {
+      continue
     }
     const worldId = iso ? worldIdFor(caller.session, extId) : 0
-    const bootCode = t.guardIife(
-      `(${installIsolatedApi.toString()})(${JSON.stringify(extId)},${JSON.stringify(`chrome-extension://${extId}/`)},${JSON.stringify(t.UNSUPPORTED_KEY)},${JSON.stringify(t.UNSUPPORTED_API_MSG_PREFIX)},${JSON.stringify(t.UNSUPPORTED_API_MSG_SUFFIX)})`,
-      origin
-    )
+    const bootCode = isolatedBootCode(extId, origin)
     let value: unknown = null
     let aborted =
       iso &&
@@ -141,19 +187,11 @@ export async function executeActiveTabScript(
         )
         if (value === t.ORIGIN_MISMATCH_SENTINEL) {
           aborted = true
-        } else if (iso && typeof value === 'string' && value.startsWith(t.UNSUPPORTED_PREFIX)) {
-          throw new BrowserExtensionApiError(
-            t.unsupportedApiMessage(value.slice(t.UNSUPPORTED_PREFIX.length))
-          )
+        } else if (iso) {
+          refuseUnsupportedApiValue(value)
         }
       } catch (err) {
-        if (err instanceof BrowserExtensionApiError) {
-          throw err
-        }
-        const unsupportedMsg = iso ? t.unsupportedApiErrorMessage(err) : null
-        if (unsupportedMsg) {
-          throw new BrowserExtensionApiError(unsupportedMsg)
-        }
+        refuseUnsupportedApiError(err, iso)
         aborted = frame.isDestroyed() || contents.isDestroyed() || !t.grantMatches(caller, grant)
         value = null
       }
@@ -164,7 +202,11 @@ export async function executeActiveTabScript(
       }
       throw deny(caller, grant)
     }
-    results.push({ documentId, frameId, result: value === undefined ? null : value })
+    results.push({
+      documentId: admitted.documentId,
+      frameId: admitted.frameId,
+      result: value === undefined ? null : value
+    })
   }
   return results
 }

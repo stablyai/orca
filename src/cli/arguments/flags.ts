@@ -56,6 +56,17 @@ export function getRequiredStringFlag(flags: Map<string, string | boolean>, name
   throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)
 }
 
+export function getRequiredNonBlankStringFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): string {
+  const value = getRequiredStringFlag(flags, name)
+  if (value.trim().length > 0) {
+    return value
+  }
+  throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)
+}
+
 export function getRequiredStringFlagAllowingEmpty(
   flags: Map<string, string | boolean>,
   name: string
@@ -68,6 +79,7 @@ export function getRequiredStringFlagAllowingEmpty(
   throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)
 }
 
+/** Reads an empty value as absent. Where that would ignore what the user typed, use `getPresentStringFlag`, which refuses it. */
 export function getOptionalStringFlag(
   flags: Map<string, string | boolean>,
   name: string

@@ -39,6 +39,8 @@ import {
 import { useIntegrationProviderStatusRefresh } from '@/runtime/hosts/observations/use-integration-provider-status-refresh'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { JiraConnectionStatus } from '#shared/jira/jira-types'
+import { hasUsableJiraAccess } from '#shared/jira/jira-site-access'
 import type { LinearConnectionStatus } from '#shared/linear/workspace-types'
 import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
 import { IntegrationStep } from './connect-integration-step'
@@ -57,7 +59,7 @@ function statusForHostScope(
   pickedPreflight: PreflightCardStatuses | undefined,
   pickedIsDefault: boolean,
   pickedLinear: TrackerConnectionState & { status: LinearConnectionStatus },
-  pickedJira: TrackerConnectionState
+  pickedJira: TrackerConnectionState & { status: JiraConnectionStatus }
 ): Pick<
   IntegrationConnectionStatus,
   | 'reviewConnected'
@@ -99,7 +101,7 @@ function statusForHostScope(
     : !pickedLinear.checking && pickedLinear.connected && hasUsableLinearAccess(pickedLinear.status)
   const jiraConnected = pickedIsDefault
     ? defaultStatus.taskSourceNames.includes('Jira')
-    : !pickedJira.checking && pickedJira.connected
+    : !pickedJira.checking && pickedJira.connected && hasUsableJiraAccess(pickedJira.status)
   const trackerProviderName = linearConnected ? 'Linear' : jiraConnected ? 'Jira' : null
   const trackerChecking = pickedIsDefault
     ? defaultStatus.trackerChecking

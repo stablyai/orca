@@ -17,7 +17,7 @@ const HARD_WRAPPED_PATH_FRAGMENT_PATTERN = new RegExp(
   'u'
 )
 const HARD_WRAPPED_PATH_START_PATTERN = new RegExp(
-  String.raw`(?:^|[\s•*>(-])(?:~|[A-Za-z]:|(?<![\p{L}\p{N}\p{M}._-])[CFJQ]#|[\p{L}\p{N}\p{M}._-]+)?[\\/](?:${HARD_WRAPPED_PATH_CHAR_SOURCE}|${HARD_WRAPPED_FOLDER_HASH_SOURCE})*$`,
+  String.raw`(?:^|[\s\u2022*>(-])(?:~|[A-Za-z]:|(?<![\p{L}\p{N}\p{M}._-])[CFJQ]#|[\p{L}\p{N}\p{M}._-]+)?[\\/](?:${HARD_WRAPPED_PATH_CHAR_SOURCE}|${HARD_WRAPPED_FOLDER_HASH_SOURCE})*$`,
   'u'
 )
 const HARD_WRAPPED_PATH_CHAR_PATTERN = new RegExp(`^${HARD_WRAPPED_PATH_CHAR_SOURCE}$`, 'u')

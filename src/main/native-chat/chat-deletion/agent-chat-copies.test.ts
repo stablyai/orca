@@ -24,7 +24,9 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { setStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import { deleteAgentCopies } from './agent-chat-copies'
+import { deleteBotChats, deleteBotCopies } from './orca-chat-delete'
 
 vi.mock('node:fs/promises', { spy: true })
 
@@ -32,6 +34,7 @@ let rig: QueuedMessageTestRig | undefined
 let home = ''
 afterEach(async () => {
   installClaudeObservedConfigDirs(undefined)
+  setStructuredAgentSessionHost(null)
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
   await rig?.dispose()
@@ -147,4 +150,62 @@ it('never reads a Codex import folder inside WSL, and says that a chat may be le
   const read = vi.mocked(readdir).mock.calls.map(([dir]) => String(dir))
   expect(read.length).toBeGreaterThan(0)
   expect(read.filter((dir) => dir.includes('wsl.localhost'))).toEqual([])
+})
+
+/** A deleted bot's one chat is gone from Orca, with its copy still there. */
+async function deletedBotChat() {
+  const { first } = await setUp({ homes: [], protectedRoots: [] })
+  const current = rig!
+  await current.workingSend()
+  const now = { inUse: false, unsaved: false }
+  const store = {
+    getSettings: () => ({}),
+    getWorkspaceSession: () => ({}),
+    flushPendingOrThrowAsync: async () => {
+      if (now.unsaved) {
+        throw new Error('SQLITE_FULL')
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleting a chat and its copies reads only these parts.
+  const runtime = {
+    parts: {
+      host: { requireStore: () => store },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+      chats: { mayRunInAnotherTerminal: async () => now.inUse, chatTabPeople: () => [] },
+      tabClose: { closeChatTabs: async () => ({ hostList: true }) },
+      threads: { dropDeletedChats: () => {} },
+      events: { mobileNotifications: { reconcileStructuredQuestionAttention: () => {} } },
+      orchestration: { getExistingOrchestrationDb: () => null, getOrchestrationDb: () => null }
+    }
+  } as unknown as OrcaRuntimeService
+  setStructuredAgentSessionHost(current.host)
+  await deleteBotChats(runtime, {
+    host: current.host,
+    chats: [{ root: SESSION, records: [current.store.getRecord(SESSION)!] }]
+  })
+  const deleteCopies = (keep = false) => deleteBotCopies(runtime, current.store, [SESSION], keep)
+  return { first, now, deleteCopies }
+}
+
+it("deletes a deleted bot's copies, but none of a new bot in the same folder", async () => {
+  const { first, deleteCopies } = await deletedBotChat()
+  // A new bot of the same name runs in the same folder, so Claude Code keeps its chats side by side.
+  const sameName = join(dirname(first), 'the-new-bots-chat.jsonl')
+  writeFileSync(sameName, '{}\n')
+
+  await deleteCopies()
+  expect([first, sameName].map(existsSync)).toEqual([false, true])
+})
+
+it.each([
+  ['another terminal runs the chat', { inUse: true }, false],
+  ["the bot's removal can't be saved", { unsaved: true }, false],
+  ['a quit had cut the delete', {}, true]
+])('leaves the copies when %s', async (_why, state, keep) => {
+  const { first, now, deleteCopies } = await deletedBotChat()
+  Object.assign(now, state)
+
+  await deleteCopies(keep)
+  expect(existsSync(first)).toBe(true)
 })

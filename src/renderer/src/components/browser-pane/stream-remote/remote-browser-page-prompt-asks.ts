@@ -20,7 +20,11 @@ export function remoteBrowserPagePromptAsks(
     openExternalAppLink: (url) =>
       window.api.browser?.openStreamedExternalAppLink?.(url) ?? Promise.resolve(false),
     reportPagePromptFailed: reportBrowserPagePromptFailed,
-    pickFiles: async (multiple) => {
+    pickFiles: async (multiple, directory) => {
+      if (directory) {
+        const path = await window.api.shell.pickDirectory({})
+        return path ? [path] : []
+      }
       if (multiple) {
         return window.api.shell.pickAttachments()
       }

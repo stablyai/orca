@@ -25,6 +25,8 @@ export const phoneBotSchema = z.looseObject({
   // A newer host's outfit this phone doesn't draw reads as none.
   avatarOutfit: BotSchema.shape.avatarOutfit,
   paused: z.boolean(),
+  // The computer it is on its way to, while it takes no messages here.
+  movingTo: salvagedOptional('movingTo', z.string()),
   agent: z.string(),
   permissionMode: salvagedOptional('permissionMode', z.enum(AGENT_CHAT_PERMISSION_MODES)),
   launch: BotSchema.shape.launch,
@@ -45,6 +47,7 @@ export const phoneBotSchema = z.looseObject({
   larkApps: BotSchema.shape.larkApps,
   pluginAccounts: BotSchema.shape.pluginAccounts,
   google: BotSchema.shape.google,
+  googleAccounts: BotSchema.shape.googleAccounts,
   lookAround: BotSchema.shape.lookAround,
   tidyUp: BotSchema.shape.tidyUp,
   // The projects whose skills it loads, for Settings › Skills.
@@ -83,7 +86,7 @@ export type ListedBot = Pick<
   PhoneBot,
   'id' | 'name' | 'folderWorkspaceId' | 'avatar' | 'paused' | 'chatSessionId'
 > &
-  Partial<Pick<PhoneBot, 'avatarColor' | 'sharedFrom' | 'createdAt' | 'chatStartedAt'>>
+  Partial<Pick<PhoneBot, 'movingTo' | 'avatarColor' | 'sharedFrom' | 'createdAt' | 'chatStartedAt'>>
 
 /** The bot's saved state as a phone edit returns it. */
 export const phoneBotReply = z.looseObject({ bot: phoneBotSchema })
@@ -130,7 +133,9 @@ export const botsListRead = bindDeferredRpcOperation(
           // Whether its Orca Cloud answers an event in its own thread; older hosts don't say.
           threadReplies: z.boolean().optional().catch(undefined),
           // Whether its Orca account has Microsoft Teams; not said where the host doesn't know, or is older.
-          teams: z.boolean().optional().catch(undefined)
+          teams: z.boolean().optional().catch(undefined),
+          // The homes of bots that another computer has now; older hosts move none.
+          movedHomes: salvagingArray(z.string()).optional().catch(undefined)
         })
         // Off, the host's own sidebar lists its bot homes as ordinary folders, so the phone does too.
         .transform((listing) => ({
@@ -145,6 +150,7 @@ export const botsListRead = bindDeferredRpcOperation(
           connectorStatus: listing.connectorStatus,
           threadReplies: listing.threadReplies === true,
           ...(listing.teams === undefined ? {} : { teams: listing.teams }),
+          ...(listing.movedHomes?.length ? { movedHomes: listing.movedHomes } : {}),
           ...(listing.needsYouStaleInMs !== undefined
             ? { needsYouChangeInMs: listing.needsYouStaleInMs }
             : {})

@@ -105,6 +105,14 @@ const POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD = POWERSHELL_OSC133_BOOTSTRAP.replace(
 )
   .replace(/^[ \t]+/gm, '')
   .replace(/^(\$[\w:]+) = /gm, '$1=')
+  .replace(/^(if|elseif|foreach|while|switch) \(/gm, '$1(')
+  .replace(/^try \{$/gm, 'try{')
+  .replace(/^\} catch \{/gm, '}catch{')
+  .replace(/\) \{$/gm, '){')
+  .replace(/\) \{ /g, '){')
+  .replace(/ \}$/gm, '}')
+  .replace(/^\} else \{$/gm, '}else{')
+  .replace(/^\} elseif \(/gm, '}elseif(')
   .replace(/(?<=\{)\n|\n(?=\})/g, '')
 
 export function getPowerShellOsc133Bootstrap(): string {

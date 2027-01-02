@@ -27,10 +27,10 @@ import { structuredWorkerCustody } from '../../terminal-authority/structured-ses
 
 /** Who holds a mailbox: the chat session its mail reaches; someone else (a terminal, a released worker,
  *  another host, an ended conversation); or a fact needed to decide that cannot be read now. */
-export type StructuredMailboxCustody = StructuredPointerTarget | 'elsewhere' | 'unverifiable'
+type StructuredMailboxCustody = StructuredPointerTarget | 'elsewhere' | 'unverifiable'
 
 /** Any lineage session's custody: its live reachable session, or why mail cannot reach it. */
-export function structuredSessionMailCustody(
+function structuredSessionMailCustody(
   sessionId: string,
   db: OrchestrationDb | null | undefined,
   store: AgentSessionRecordReader | null = readAgentSessionRecordStore()

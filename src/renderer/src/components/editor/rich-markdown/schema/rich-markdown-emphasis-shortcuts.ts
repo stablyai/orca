@@ -28,7 +28,7 @@ function emphasisShortcutPatterns(delimiter: EmphasisDelimiter): {
   return { input: new RegExp(`${source}$`), paste: new RegExp(source, 'g') }
 }
 
-const CJK = String.raw`[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60“”‘’…—]`
+const CJK = String.raw`[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60\u201C\u201D\u2018\u2019\u2026\u2014]`
 const WORD_CHAR = String.raw`[^\s\p{P}\p{S}]`
 const STARTS_WITH_WORD_CHAR = new RegExp(`^${WORD_CHAR}`, 'u')
 const ENDS_WITH_WORD_CHAR = new RegExp(`${WORD_CHAR}$`, 'u')

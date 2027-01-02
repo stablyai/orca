@@ -1,7 +1,11 @@
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { agentSessionShownName } from '#shared/agent-session/conversation-naming/agent-session-fork-name'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { getRepoDisplayLabel } from '#shared/repository/appearance/repo-display-labels'
 import { threadAgentStateLabel } from '../../../activity/threads/activity-thread-presentation'
@@ -69,6 +73,11 @@ export function useThreadRowFacts(
   const { worktree, repo } = thread
   const repos = useAppStoreKey('repos')
   const project = repo ? getRepoDisplayLabel(repo, repos) : undefined
+  const executionHostId = getWorktreeExecutionHostId(worktree, repo ?? undefined)
+  const { revision, statuses } = useHostAgentCatalogRevision(
+    executionHostId,
+    thread.plainTerminal ? null : thread.agentType
+  )
   const workspace = isThreadHomeWorktree(worktree)
     ? t('startPage.noProject', 'No project')
     : sidebarWorkspaceName(worktree, t).trim() || worktree.branch?.trim()
@@ -100,7 +109,11 @@ export function useThreadRowFacts(
     : title
   const agent = thread.plainTerminal
     ? t('threads.terminal', 'Terminal')
-    : formatAgentTypeLabel(thread.agentType)
+    : recomputeOn([revision, statuses], () =>
+        thread.agentType
+          ? getAgentLabel(thread.agentType, executionHostId, statuses)
+          : formatAgentTypeLabel(thread.agentType)
+      )
   const status = threadStatus(thread, archived, snooze, mark, t)
   const statusLabel =
     !archived && snooze !== 'snoozed' && thread.unread

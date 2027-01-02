@@ -67,12 +67,15 @@ function normalizeCapabilities(
   const record = isPlainRecord(value) ? value : {}
   const rawFlags = record.flags
   const flags: Record<string, boolean> = {}
+  let invalidEnterpriseSso = false
   let validFlags = false
   if (isPlainRecord(rawFlags)) {
     validFlags = true
     for (const [key, flag] of Object.entries(rawFlags)) {
       if (typeof flag === 'boolean') {
         flags[key] = flag
+      } else if (key === 'enterprise.sso') {
+        invalidEnterpriseSso = true
       } else if (key === ORCA_CLOUD_TEAM_SETTINGS) {
         validFlags = false
       }
@@ -91,6 +94,7 @@ function normalizeCapabilities(
   const trusted = typeof timestamp === 'number' && Number.isFinite(timestamp) && timestamp > 0
   return {
     flags,
+    ...(invalidEnterpriseSso ? { invalidEnterpriseSso: true } : {}),
     receivedAt:
       trusted && previous?.refreshedAtSource === 'server' && previous.refreshedAt === timestamp
         ? previous.receivedAt

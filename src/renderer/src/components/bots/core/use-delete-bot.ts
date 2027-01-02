@@ -9,7 +9,7 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botDeleteText, copiesLeftText } from '#shared/bots/deletion/bot-delete-copy'
+import { botDeleteText } from '#shared/bots/deletion/bot-delete-copy'
 import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
@@ -38,8 +38,13 @@ export async function deleteConfirmedBot({
   let answer: BotDeleted = { deleted: false }
   const remove = async () => {
     answer = await deleteBot(bot, plan ? { confirmed: plan } : {})
-    if (answer.copiesLeft?.length) {
-      toast.info(`${bot.name}: ${copiesLeftText(translate, answer.copiesLeft, botAgentNames)}`)
+    if (answer.deleted && answer.googleSetupCleanupUnconfirmed) {
+      toast.warning(
+        translate(
+          'bots.google.cleanupUnconfirmed',
+          'Bot deleted. Some Google setup details may still be saved on the host.'
+        )
+      )
     }
     return !answer.changed
   }
@@ -91,7 +96,7 @@ export function deleteQuestionText(
   { bot, plan, again }: BotToDelete
 ): string {
   if (plan) {
-    return botDeleteText(t, bot.name, plan, botAgentNames, again)
+    return botDeleteText(t, bot.name, plan, (names) => botAgentNames(names, bot.hostId), again)
   }
   const path =
     homeOf(bot)?.folderPath ??
