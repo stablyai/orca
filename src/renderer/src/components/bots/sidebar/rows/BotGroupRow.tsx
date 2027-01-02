@@ -25,6 +25,8 @@ import { selectBotGroupRowLine, type BotRowLine } from './bot-row-activity-line'
 import { botGroupStatus } from '../../../../../../shared/bots/groups/bot-group-status'
 import { useMovedGroupStatus } from '../../home-chat/bot-feed-home-status'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
+import { BotRowHostIcon } from './BotRow'
+import { useBotHostLabel } from '../../hosts/use-bot-host-label'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
 import { botErrorMessage, botErrorText } from '../../core/bot-presentation'
 import { botGroupFaces } from '../../../../../../shared/bots/groups/bot-group-face-layout'
@@ -77,6 +79,8 @@ export function BotGroupRow({
   const t = useTranslate()
   const down = useBotHostDown(group.hostId)
   const offline = down !== null
+  const hostLabel = useBotHostLabel(group.hostId)
+  const hostPill = hostLabel ? <BotRowHostIcon label={hostLabel} /> : null
   const workspaceId = folderWorkspaceKey(home.id)
   const ownershipIndex = useWindowOwnershipIndex()
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(
@@ -152,7 +156,13 @@ export function BotGroupRow({
       needsYou={needsYou ? <BotNeedsYouBadge count={needsYou} /> : null}
       line={
         windowMarkerKey ? null : (
-          <BotRowLineView line={line} unread={home.isUnread} now={now} down={down} />
+          <BotRowLineView
+            line={line}
+            unread={home.isUnread}
+            now={now}
+            down={down}
+            leading={hostPill}
+          />
         )
       }
       hoverDetails={() => (
