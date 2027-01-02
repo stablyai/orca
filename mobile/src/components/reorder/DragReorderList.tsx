@@ -44,6 +44,8 @@ export type DragReorderListProps<ItemT> = {
   items: ItemT[]
   itemKey: (item: ItemT) => string
   canMove?: (item: ItemT) => boolean
+  /** False leaves a row no grip, drag or move actions, while the others may still move past it. */
+  canDrag?: (item: ItemT) => boolean
   /** Rows `canMove` refuses stay put while others are dragged past them, e.g. a divider. */
   fixedRowsHoldSlots?: boolean
   isMoveDisabled?: (item: ItemT) => boolean
@@ -72,6 +74,7 @@ export function DragReorderList<ItemT>({
   items,
   itemKey,
   canMove,
+  canDrag,
   fixedRowsHoldSlots = false,
   isMoveDisabled,
   rowHeight,
@@ -392,7 +395,7 @@ export function DragReorderList<ItemT>({
           rowHeight={rowHeight}
           ready={ready}
           measurementKey={measurementKey}
-          movable={!canMove || canMove(item)}
+          movable={canMove?.(item) !== false && canDrag?.(item) !== false}
           disabled={isMoveDisabled?.(item) ?? false}
           presentation={rowPresentation}
           liftFromRow={liftFromRow}

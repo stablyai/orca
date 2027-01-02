@@ -173,7 +173,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: 0,
     gap: 6
   },
-  // A card still being sent has no grip yet; its text must not move when it gets one.
+  // A card still being sent or held for an automation has no grip; its text lines up with those that do.
   gripSlot: { width: 18 + 2 * spacing.xs },
   divided: {
     borderTopWidth: StyleSheet.hairlineWidth,
