@@ -2,7 +2,7 @@ import type { QueuedEditLeaseLoss } from '#shared/native-chat/input/queued-messa
 import { queuedEditPublicationKey } from '#shared/native-chat/input/queued-messages/queued-message-edit-publication'
 // Edit inside the card while prompts own the composer; host owns durable content, this pane owns typing, a delivery hold lease and compare-and-set Save.
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { structuredAgentSessionHostKey } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -45,7 +45,7 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
   const scope = `${structuredAgentSessionHostKey(target)}:${sessionId}:${composerScopeKey ?? ''}`
   const { activeRef, shown, setShown, reopenRef } = useKeptNativeChatQueuedEdit()
   const latest = useRef({ messages, cards, submissions, promptOpen })
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { messages, cards, submissions, promptOpen }
     const edit = activeRef.current
     if (edit?.scope === scope) {

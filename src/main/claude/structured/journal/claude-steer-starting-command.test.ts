@@ -10,8 +10,12 @@ import {
   type QueuedMessageTestRig
 } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import type { StructuredAgentSessionAdmitFreshInput } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import {
+  commitInputDecision,
+  type StructuredAgentSessionAdmitFreshInput
+} from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { ClaudeControlRequestError } from '../../sdk-transport/claude-agent-sdk-control-requests'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { openClaudeSessionHarness } from './claude-steer-handoff.test-support'
 
 // A message sent as `now` makes Claude drop a command it has called but not begun, and the command
@@ -187,7 +191,7 @@ it('moves a command called, or called and reported, while the message is let in'
     chat.begin('one')
     chat.report('one')
     chat.begin('two')
-    return enqueue('own', true)
+    return letIn(enqueue)
   })
   expect(chat.got()).toEqual([['first', 'next']])
   expect(chat.claude.moved).toEqual(['one'])
@@ -195,7 +199,8 @@ it('moves a command called, or called and reported, while the message is let in'
   expect(chat.claude.moved).toEqual(['one', 'two'])
 })
 
-const letIn: StructuredAgentSessionAdmitFreshInput = async (enqueue) => enqueue('own', true)
+const letIn: StructuredAgentSessionAdmitFreshInput = async (enqueue) =>
+  commitInputDecision(enqueue('own', true))
 
 it('lets text end whole and moves a command that follows it', async () => {
   const chat = await working()
@@ -271,7 +276,7 @@ it('moves nothing for a message that was never written', async () => {
   chat.begin('one')
   await expect(dispatchWith(chat, async () => ({ kind: 'acquire' }))).rejects.toThrow()
   chat.claude.failNextWrite(() => chat.report('one'))
-  await expect(dispatchWith(chat, async (enqueue) => enqueue('own', true))).resolves.toMatchObject({
+  await expect(dispatchWith(chat, letIn)).resolves.toMatchObject({
     state: 'rejected'
   })
   expect(chat.got()).toEqual([])
@@ -309,4 +314,60 @@ it('moves nothing after a Stop, unless Claude refuses the Stop', async () => {
   expect(await second).toEqual({ cancelled: true })
   chat.report('two')
   expect(chat.claude.moved).toEqual(['one'])
+})
+
+it.each([
+  { reads: 'mail during its command', ownCycle: false, turns: [['wake', 'success']] },
+  {
+    reads: 'a message in a cycle of its own',
+    ownCycle: true,
+    turns: [
+      ['wake', 'superseded'],
+      ['message', 'success']
+    ]
+  }
+])("ends a finished task's turn once when Claude reads $reads", async ({ ownCycle, turns }) => {
+  const claude = openClaudeSessionHarness()
+  await claude.startSession()
+  let at = 0
+  const emit = (message: Record<string, unknown>) =>
+    claude.emit((at += 10), { uuid: `frame-${at}`, ...message })
+  const sendMail = () =>
+    claude.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: 'mail',
+      fence: 1,
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'The answer is blue' }],
+        from: {
+          kind: 'agent',
+          senders: [],
+          orchestration: { message: 'mail-notice', mailbox: 'm', dispatchId: null, messages: [] }
+        }
+      }
+    })
+  const task = { task_id: 'task-1', tool_use_id: 'launch-1', status: 'completed' }
+  emit({ type: 'system', subtype: 'task_notification', ...task, uuid: 'wake' })
+  if (ownCycle) {
+    await sendMail()
+    emit({ type: 'command_lifecycle', command_uuid: claude.sent[0]!.uuid, state: 'started' })
+  }
+  emit({ type: 'system', subtype: 'init' })
+  const content = [{ type: 'tool_use', id: 'tool-1', name: 'Bash', input: { command: 'check' } }]
+  emit({ type: 'assistant', message: { id: 'msg-1', role: 'assistant', content } })
+  if (!ownCycle) {
+    await sendMail()
+    const result = { type: 'tool_result', tool_use_id: 'tool-1', content: 'done' }
+    emit({ type: 'user', message: { role: 'user', content: [result] } })
+  }
+  emit({ ...claude.sent[0], isReplay: true })
+  emit({ type: 'result', subtype: 'success', is_error: false })
+
+  const ended = [...claude.itemsById.values()].flatMap(({ body }) => {
+    const turn = readAgentJournalTurn(body)
+    return turn ? [[turn.turnId === 'wake' ? 'wake' : 'message', turn.outcome]] : []
+  })
+  expect(ended).toEqual(turns)
 })

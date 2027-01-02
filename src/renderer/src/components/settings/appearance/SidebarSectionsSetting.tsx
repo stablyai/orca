@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
@@ -19,7 +20,8 @@ export function SidebarSectionsSetting({
   updateSettings: (updates: Partial<GlobalSettings>) => void
   forceVisible: boolean
 }): React.JSX.Element {
-  const sectionsEntry = getSidebarSectionsEntry()
+  const t = useTranslate()
+  const sectionsEntry = getSidebarSectionsEntry(t)
   const controls = useSidebarSectionControls(settings, updateSettings)
   return (
     <SearchableSetting id={SIDEBAR_SECTIONS_ID} {...sectionsEntry} forceVisible={forceVisible}>

@@ -46,7 +46,8 @@ export function createChatTabControls(
     refreshPtyRecords: () => tabs.refreshMobileSessionPtyRecords(),
     continueAfterRestoration: (restoration) =>
       recovery().continueAfterStartupRestoration(restoration),
-    restoreTabs: () => restoredChatTabs.restore()
+    restoreTabs: () => restoredChatTabs.restore(),
+    hasCutBotMove: () => host.store?.parts.bots.hasCutMove() ?? false
   })
   const workspaceChatRecords = createWorkspaceChatRecords(deps, structuredSessionStartup)
   const surfaces = chatTabSurfaces(deps, destinations)

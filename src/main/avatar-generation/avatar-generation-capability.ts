@@ -15,6 +15,7 @@ import {
   spawnSourceControlAgent
 } from '../text-generation/execution/source-control-agent-launch'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
+import { armDeadlineAfterSpawn } from '../provider-process/provider-child'
 const PROBE_TIMEOUT_MS = 10_000
 
 type AgentProbe = AvatarImageAgentStatus['status'] | 'unavailable'
@@ -48,21 +49,21 @@ async function quickOutput(
       return
     }
     let stdout = ''
-    const timer = setTimeout(() => {
+    const cancelTimer = armDeadlineAfterSpawn(child, PROBE_TIMEOUT_MS, () => {
       void killSourceControlAgentProcess(child).catch(() => {})
       resolve(null)
-    }, PROBE_TIMEOUT_MS)
+    })
     child.stdout?.on('data', (chunk: Buffer) => {
       stdout += chunk.toString('utf-8')
     })
     // Unread stderr keeps a Windows job child from closing; `codex login status` answers there.
     child.stderr?.resume()
     child.on('error', () => {
-      clearTimeout(timer)
+      cancelTimer()
       resolve(null)
     })
     child.on('close', (code: number | null) => {
-      clearTimeout(timer)
+      cancelTimer()
       resolve(code === 0 ? stdout : null)
     })
   })

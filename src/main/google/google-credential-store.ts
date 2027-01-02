@@ -131,8 +131,21 @@ export async function saveGoogleAccount(
     ) {
       return
     }
-    await mkdir(accountsDir(), { recursive: true, mode: 0o700 })
-    await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(record))
+    await writeAccount(record)
+  }).then(googleAccountWritten)
+}
+
+async function writeAccount(record: GoogleAccountRecord): Promise<void> {
+  await mkdir(accountsDir(), { recursive: true, mode: 0o700 })
+  await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(record))
+}
+
+/** Saves it unless that account is signed in here already, which then stays as it is. */
+export async function addGoogleAccount(record: GoogleAccountRecord): Promise<void> {
+  return inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
+    if (!(await credentialFileExists(accountPath(record.email)))) {
+      await writeAccount(record)
+    }
   }).then(googleAccountWritten)
 }
 
@@ -152,12 +165,19 @@ export async function listGoogleAccounts(): Promise<GoogleAccountEntry[]> {
   return inCredentialFileOrder(`${accountsDir()}.mutation`, listAccounts)
 }
 
-async function listAccounts(): Promise<GoogleAccountEntry[]> {
+/** As listGoogleAccounts, but null when the folder can't be read: that isn't "no accounts". */
+export async function listGoogleAccountsIfReadable(): Promise<GoogleAccountEntry[] | null> {
+  return inCredentialFileOrder(`${accountsDir()}.mutation`, listAccountsIfReadable)
+}
+
+const listAccounts = async () => (await listAccountsIfReadable()) ?? []
+
+async function listAccountsIfReadable(): Promise<GoogleAccountEntry[] | null> {
   let names: string[]
   try {
     names = await readdir(accountsDir())
-  } catch {
-    return []
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT' ? [] : null
   }
   const entries = await Promise.all(
     names

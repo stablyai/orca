@@ -116,7 +116,6 @@ export function MobileLinkPrForm({
         }
         leading={{
           label: t('common.cancel', 'Cancel'),
-          symbol: 'close',
           onPress: () => {
             if (!submittingRef.current) {
               onCancel()

@@ -37,6 +37,30 @@ const shown = (messages: BotGroupMessage[], replies: BotGroupPostedReply[]) =>
     row.turns.length ? row.turns.map(({ operationId }) => operationId) : [row.id]
   )
 
+it('keeps a posted answer above the next pending answer even across members', () => {
+  const first = line('first', 1)
+  const next = line('next', 2)
+  const answer: BotGroupMessage = {
+    ...line('reply:one', 3),
+    author: { kind: 'bot', id: 'scout', name: 'Scout' },
+    serves: { id: first.id },
+    answersPerson: true,
+    turns: [{ ...turn('one'), placed: true, mailbox: true, endedAt: 40 }]
+  }
+  for (const botId of ['scout', 'other']) {
+    next.turns = [
+      {
+        ...turn('two'),
+        botId,
+        sessionId: `bot-group-member-${botId}`,
+        placed: true,
+        reply: undefined
+      }
+    ]
+    expect(shown([first, next, answer], [])).toEqual(['first', 'next', 'one', 'two'])
+  }
+})
+
 it('keeps the next answer below a report that finished first on the same member session', () => {
   const pending = { ...turn('answer'), reply: undefined, placed: true as const }
   const question = {

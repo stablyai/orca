@@ -198,7 +198,7 @@ export async function copyNativeChatScratchFolder(
       seen: new Set(),
       logger
     }
-    for (const file of [...visualFiles].slice(-limits.visuals)) {
+    for (const file of [...visualFiles].slice(-limits.visuals).toReversed()) {
       if (ctx.files <= 0 || ctx.bytes <= 0) {
         break
       }

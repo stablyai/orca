@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
+import { useMobileAgentHostScope } from '../../../../agents/mobile-agent-host-context'
+import { useMobileRegisteredAgentLabelsVersion } from '../../../../agents/use-mobile-tui-agent-label'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileAgentMessageReadableName } from './mobile-agent-message-readable-name'
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
@@ -244,14 +245,15 @@ export function resolveMobileAgentMessageName(
   source: MobileAgentMessageSource | null,
   sender: Sender | undefined,
   dispatchId: string | undefined,
-  t: Translate
+  t: Translate,
+  hostId?: string | null
 ): string | null {
   const name = sender && source ? source.name(sender, dispatchId) : agentMessageShownName(sender)
   const agentType =
     name && sender
       ? (source?.view(sender, dispatchId).agentType ?? agentMessageSavedKind(sender))
       : undefined
-  return mobileAgentMessageReadableName(name, agentType, t)
+  return mobileAgentMessageReadableName(name, agentType, t, hostId)
 }
 
 export function useMobileAgentMessageBadge(
@@ -287,7 +289,8 @@ export function useMobileAgentMessageBadge(
 }
 
 export function useMobileAgentMessageName(sender: Sender | undefined, dispatchId?: string) {
-  useMobileTuiAgentLabels()
+  const hostScope = useMobileAgentHostScope()
+  useMobileRegisteredAgentLabelsVersion(hostScope)
   const source = useContext(MobileAgentMessageContext)
   const t = useMobileTranslation()
   const subscribe = useCallback(
@@ -296,8 +299,8 @@ export function useMobileAgentMessageName(sender: Sender | undefined, dispatchId
     [source, sender, dispatchId]
   )
   const read = useCallback(
-    () => resolveMobileAgentMessageName(source, sender, dispatchId, t),
-    [source, sender, dispatchId, t]
+    () => resolveMobileAgentMessageName(source, sender, dispatchId, t, hostScope),
+    [source, sender, dispatchId, t, hostScope]
   )
   return useSyncExternalStore(subscribe, read, read)
 }

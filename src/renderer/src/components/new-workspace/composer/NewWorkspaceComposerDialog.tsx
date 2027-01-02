@@ -3,6 +3,7 @@ import { returnFocusAfterCancel } from '@/components/dismiss/use-cancelled-dialo
 import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import { isModalShownAboveDefaultLayer } from '@/lib/overlay-interaction/visible-overlay'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
 
 export function NewWorkspaceComposerDialog({
@@ -37,6 +38,10 @@ export function NewWorkspaceComposerDialog({
           event.preventDefault()
           const content = event.currentTarget as HTMLElement
           getWorkspaceComposerInitialFocusTarget(content)?.focus({ preventScroll: true })
+          // Until the project is connected the name field is disabled; keep keys out of the terminal behind.
+          if (!content.contains(document.activeElement) && !isModalShownAboveDefaultLayer()) {
+            content.focus({ preventScroll: true })
+          }
         }}
         onCloseAutoFocus={() => {
           if (wasDismissed()) {

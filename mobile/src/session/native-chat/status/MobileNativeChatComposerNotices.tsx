@@ -1,38 +1,122 @@
-import type { ComponentProps } from 'react'
+import { useContext, useEffect } from 'react'
 import { View } from 'react-native'
-import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import { useThemedStyles } from '../../../theme/themed-styles'
-import { stylesSheet } from '../mobile-native-chat-view-styles'
+import { AlertCircle, Clock, CloudOff, MonitorUp, Pause, Users } from 'lucide-react-native'
+import { SharedBotsNoticeContext } from '../../../bots/shared-agents/shared-bots-notice'
+import { Presence } from '../../../components/motion/AutoHeight'
+import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { useNativeChatFontScale } from '../preferences/native-chat-text-settings'
 import { MobileNativeChatNoticeRow } from '../transcript/notices/MobileNativeChatNoticeRow'
-import { MobileNativeChatInputLockStatus } from '../composer/field/MobileNativeChatInputLockStatus'
-import { MobileNativeChatSendErrorBanner } from './MobileNativeChatSendErrorBanner'
+import type { MobileNativeChatSendAgain } from '../composer/delivery/use-mobile-native-chat-send-again'
+import { MobileNativeChatShownStateContext } from './MobileNativeChatStateProvider'
+import {
+  MobileNativeChatDockedContext,
+  MobileNativeChatStateCard
+} from './MobileNativeChatStateCard'
 
-/** What the composer says about the chat right now: its lock, a failed start, a failed send. */
+/** The card above the message box, for the state its provider picked. */
 export function MobileNativeChatComposerNotices({
-  lock,
-  startFailure,
-  sendError,
-  fontScale
+  onDismissError,
+  sendAgain,
+  onCoverError
 }: {
-  lock: ComponentProps<typeof MobileNativeChatInputLockStatus>
-  startFailure: NativeChatMessage | null
-  sendError: ComponentProps<typeof MobileNativeChatSendErrorBanner>
-  fontScale: number
+  onDismissError?: () => void
+  /** Sends the message that failed once more. */
+  sendAgain?: MobileNativeChatSendAgain
+  /** Whether another state has the card, until which the error waits. */
+  onCoverError?: (covered: boolean) => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const fontScale = useNativeChatFontScale()
+  const { state, outage, waitingText, heldBot, startFailure, limitRow, error } = useContext(
+    MobileNativeChatShownStateContext
+  )
+  const closeSharedBots = useContext(SharedBotsNoticeContext)
+  const row = state === 'startFailed' ? startFailure : state === 'limit' ? limitRow : null
+  const covered = error !== null && state !== 'notSent'
+  useEffect(() => {
+    if (!covered) {
+      return
+    }
+    onCoverError?.(true)
+    return () => onCoverError?.(false)
+  }, [onCoverError, covered])
+  // Always mounted: a live region must exist before its text changes.
   return (
-    <>
-      <MobileNativeChatInputLockStatus {...lock} />
-      {startFailure ? (
-        <View style={styles.startFailure} accessibilityLiveRegion="polite">
-          <MobileNativeChatNoticeRow
-            blocks={startFailure.blocks}
-            cardId={startFailure.id}
-            fontScale={fontScale}
-          />
-        </View>
-      ) : null}
-      <MobileNativeChatSendErrorBanner {...sendError} />
-    </>
+    <View
+      accessibilityRole={state === 'notSent' ? 'alert' : undefined}
+      accessibilityLiveRegion={state === 'notSent' ? 'assertive' : 'polite'}
+    >
+      <Presence>
+        {state ? (
+          <MobileNativeChatDockedContext value>
+            {state === 'outage' && outage ? (
+              <MobileNativeChatStateCard
+                icon={outage.icon ?? CloudOff}
+                text={outage.text}
+                actions={
+                  outage.action
+                    ? [outage.action]
+                    : outage.onReconnect && [
+                        {
+                          label: t('common.offline.reconnect', 'Reconnect'),
+                          onPress: outage.onReconnect
+                        }
+                      ]
+                }
+              />
+            ) : state === 'moving' ? (
+              <MobileNativeChatStateCard
+                icon={MonitorUp}
+                text={
+                  heldBot?.state === 'moving'
+                    ? t(
+                        'bots.move.phone.moving',
+                        '{{name}} is moving to {{computer}}. You can write to it there in a moment.',
+                        { name: heldBot.name, computer: heldBot.computer }
+                      )
+                    : t('host.routeNotice.botMoved', 'This bot is on another computer now.')
+                }
+              />
+            ) : state === 'waiting' ? (
+              <MobileNativeChatStateCard icon={Clock} text={waitingText} />
+            ) : heldBot?.state === 'paused' && state === 'paused' ? (
+              <MobileNativeChatStateCard
+                icon={Pause}
+                text={t('chat.stateCard.paused', '{{bot}} takes no messages until you resume it.', {
+                  bot: heldBot.name
+                })}
+                actions={[{ label: t('bots.webhooks.resume', 'Resume'), onPress: heldBot.resume }]}
+              />
+            ) : row ? (
+              <MobileNativeChatNoticeRow
+                blocks={row.blocks}
+                cardId={row.id}
+                fontScale={fontScale}
+              />
+            ) : (
+              <MobileNativeChatStateCard
+                icon={AlertCircle}
+                text={error ?? ''}
+                actions={
+                  sendAgain && [{ label: t('chat.install.tryAgain', 'Try again'), ...sendAgain }]
+                }
+                onDismiss={onDismissError}
+              />
+            )}
+          </MobileNativeChatDockedContext>
+        ) : closeSharedBots ? (
+          <MobileNativeChatDockedContext value>
+            <MobileNativeChatStateCard
+              icon={Users}
+              text={t(
+                'bots.member.sharedBotsNotice',
+                'Shared bots now have permissions. You now see only your own chats. The bot’s owner can give you more access.'
+              )}
+              onDismiss={closeSharedBots}
+            />
+          </MobileNativeChatDockedContext>
+        ) : null}
+      </Presence>
+    </View>
   )
 }

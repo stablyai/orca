@@ -168,14 +168,19 @@ export function registerFilesystemMutationHandlers(store: Store, ipc: IpcHandleR
     'fs:stageExternalPathsForRuntimeUpload',
     async (
       _event,
-      args: { sourcePaths: string[]; nameExtensionlessImages?: boolean }
+      args: {
+        sourcePaths: string[]
+        nameExtensionlessImages?: boolean
+        skipNestedSymlinks?: boolean
+      }
     ): Promise<{ sources: StagedExternalImportSource[] }> => {
       const sources: StagedExternalImportSource[] = []
       // Apply the size ceiling across the whole drop, not separately to each source.
       let totalBytes = 0
       for (const sourcePath of args.sourcePaths) {
         const source = await stageOneSourceForRuntimeUpload(sourcePath, totalBytes, {
-          nameExtensionlessImages: args.nameExtensionlessImages
+          nameExtensionlessImages: args.nameExtensionlessImages,
+          skipNestedSymlinks: args.skipNestedSymlinks
         })
         totalBytes += stagedRuntimeUploadByteLength(source)
         sources.push(source)

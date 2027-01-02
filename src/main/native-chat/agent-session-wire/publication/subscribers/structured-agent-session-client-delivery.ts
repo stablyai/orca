@@ -92,6 +92,7 @@ export class StructuredAgentSessionClientDelivery {
       sessions,
       starting,
       compacting: (id) => this.subscribers?.compacting(id) === true,
+      retrying: (id, turnId) => this.subscribers?.retrying(id, turnId),
       now,
       currentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       deps,
@@ -249,6 +250,9 @@ export class StructuredAgentSessionClientDelivery {
     session.operationalRevision = (session.operationalRevision ?? 0) + 1
     const { journal } = session
     this.subscribers.contextUsage.clearIf(sessionId, options.settled)
+    if (!session.child) {
+      this.subscribers.forgetActivity(sessionId)
+    }
     this.publications?.publish(sessionId, 'operational')
     if (options.restate) {
       const fence = structuredAgentSessionConversationFence(this.deps().store, sessionId)
@@ -297,6 +301,7 @@ export class StructuredAgentSessionClientDelivery {
   /** Closing handles retains session-list rows; agent-status retains them only while tabs need them. */
   closeSession(sessionId: string, options: { listed: boolean }): void {
     this.subscribers.contextUsage.publish(sessionId, null)
+    this.subscribers.forgetActivity(sessionId)
     this.publications?.publish(sessionId, 'detach')
     this.requestFailures.forget(sessionId)
     this.sendSettlement.closeSession(sessionId)

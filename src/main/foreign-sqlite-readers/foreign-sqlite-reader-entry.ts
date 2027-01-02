@@ -8,6 +8,7 @@ import {
   type OrcaJournalSqliteRequest,
   type OrcaJournalSqliteResponse
 } from '../ai-vault/scanners/orca-journal/orca-journal-sqlite-protocol'
+import { clearOrcaJournalDiscoveryCache } from '../ai-vault/scanners/orca-journal/session-scanner-orca-journal-discovery-cache'
 import { handleOrcaJournalSqliteRequest } from '../ai-vault/scanners/orca-journal/session-scanner-orca-journal-sqlite-dispatch'
 import { handleForeignSqliteReaderRequest } from './foreign-sqlite-reader-dispatch'
 import type {
@@ -67,6 +68,7 @@ function closeWorker(): void {
   closing = true
   closed = true
   closeCachedAntigravitySummaryDb()
+  clearOrcaJournalDiscoveryCache()
   port.close()
 }
 
@@ -154,4 +156,5 @@ port.on('message', (message: ReaderRequest | ReaderCloseMessage) => {
 port.on('close', () => {
   closing = true
   closeCachedAntigravitySummaryDb()
+  clearOrcaJournalDiscoveryCache()
 })

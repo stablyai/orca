@@ -12,7 +12,6 @@ import {
   nativeChatForkInventory,
   nativeChatLatestForkItemId
 } from '#shared/native-chat/transcript/turns/native-chat-fork-offer'
-import { joinSentences } from '#shared/text/sentence-joining'
 import { useTranslate } from '@/i18n/use-translate'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
@@ -36,6 +35,8 @@ export function useNativeChatStartFailureNotice(input: {
   host: { hostLabel: string | null; remoteHost: boolean; wslDistro?: string | null }
   /** The chat's fork, offered when another app has the conversation open. */
   fork?: NativeChatForkSurface
+  /** A new bot's first screen says it, in its own shorter words. */
+  onFirstScreen?: boolean
 }): NativeChatComposerNotice | null {
   const t = useTranslate()
   const [dismissedId, setDismissedId] = useState<string | null>(null)
@@ -65,7 +66,7 @@ export function useNativeChatStartFailureNotice(input: {
         : undefined,
     [openElsewhere, contextFloorSequence, rows]
   )
-  const { agentName } = input
+  const { agentName, onFirstScreen = false } = input
   const { hostLabel, remoteHost, wslDistro } = input.host
   return useMemo(() => {
     if (!block || itemId === dismissedId) {
@@ -86,6 +87,7 @@ export function useNativeChatStartFailureNotice(input: {
       text: block.text,
       failure,
       agentName,
+      ...(onFirstScreen && { view: 'firstScreen' }),
       hostLabel,
       remoteHost,
       wslDistro,
@@ -98,13 +100,10 @@ export function useNativeChatStartFailureNotice(input: {
       key: 'start-failure',
       kind: 'error',
       text: action
-        ? joinSentences([
-            text,
-            t(
-              'components.native-chat.fork.lockedHint',
-              'Or fork from the last reply and send your message in the new chat.'
-            )
-          ])
+        ? t(
+            'components.native-chat.fork.lockedHint',
+            'This chat is open in another app, terminal or chat. Close it there, or fork it.'
+          )
         : text,
       action,
       details: nativeChatProviderDetails(block, detail, t)?.body,
@@ -119,6 +118,7 @@ export function useNativeChatStartFailureNotice(input: {
     fork,
     failure,
     agentName,
+    onFirstScreen,
     hostLabel,
     remoteHost,
     wslDistro,

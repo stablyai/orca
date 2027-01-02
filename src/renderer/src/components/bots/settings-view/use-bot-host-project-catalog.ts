@@ -45,7 +45,11 @@ async function readHostProjects(hostId: ExecutionHostId): Promise<readonly Proje
   }
 }
 
-export function useBotHostProjectCatalog(hostId: ExecutionHostId): BotHostProjectCatalog {
+/** `reads`: false for a bot shared with this person, whose host lists its projects to them another way. */
+export function useBotHostProjectCatalog(
+  hostId: ExecutionHostId,
+  reads: boolean
+): BotHostProjectCatalog {
   const offline = useBotHostOffline(hostId)
   // The store follows project edits on every host, so its change means this list may be old.
   const storeProjects = useAppStoreKey('projects')
@@ -69,7 +73,7 @@ export function useBotHostProjectCatalog(hostId: ExecutionHostId): BotHostProjec
   )
 
   useEffect(() => {
-    if (offline) {
+    if (offline || !reads) {
       return
     }
     const generation = botHostGeneration(hostId)
@@ -106,7 +110,7 @@ export function useBotHostProjectCatalog(hostId: ExecutionHostId): BotHostProjec
     return () => {
       current = false
     }
-  }, [hostId, offline, epoch, storeProjects])
+  }, [hostId, offline, reads, epoch, storeProjects])
 
   if (state.hostId !== hostId) {
     return LOADING
