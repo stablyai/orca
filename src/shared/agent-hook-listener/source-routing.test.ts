@@ -8,7 +8,8 @@ describe('resolveCustomHookRoute', () => {
   it('routes valid custom claude, pi, and status hook paths and rejects invalid presets or IDs', () => {
     expect(resolveCustomHookRoute('/hook/custom/claude/my-claude-work')).toEqual({
       source: 'claude',
-      agentId: 'my-claude-work'
+      agentId: 'my-claude-work',
+      harness: 'claude'
     })
     expect(resolveCustomHookRoute('/hook/custom/pi/gentle-shell')).toEqual({
       source: 'pi',

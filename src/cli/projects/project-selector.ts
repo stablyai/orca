@@ -9,7 +9,7 @@ function matchesName(value: string | undefined, selector: string): boolean {
   return value !== undefined && normalizeTypedName(value) === normalizeTypedName(selector)
 }
 
-const foldTypedName = (value: string): string => normalizeTypedName(foldSearchText(value))
+export const foldTypedName = (value: string): string => normalizeTypedName(foldSearchText(value))
 
 function matchesFoldedName(value: string | undefined, selector: string): boolean {
   return value !== undefined && foldTypedName(value) === foldTypedName(selector)

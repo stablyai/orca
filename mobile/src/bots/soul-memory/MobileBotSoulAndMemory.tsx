@@ -220,7 +220,8 @@ function MemoryEditor(
             text={memory.read.text}
             disabled={disabled}
             actions={actions}
-            onClose={() => setEditing(null)}
+            onSaved={() => setEditing(null)}
+            onCancel={guard.back}
           />
         ) : (
           <>

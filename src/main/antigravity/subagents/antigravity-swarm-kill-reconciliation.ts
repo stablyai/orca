@@ -117,7 +117,7 @@ async function syncOneSwarmMember(
   return ctx.isDisposed() || ctx.isPaused() ? 'aborted' : 'ok'
 }
 
-export async function syncSwarmSnapshotMembers(
+async function syncSwarmSnapshotMembers(
   ctx: DirectiveApplyContext,
   members: readonly SwarmMemberSnapshot[],
   ignoreNewStopped: boolean

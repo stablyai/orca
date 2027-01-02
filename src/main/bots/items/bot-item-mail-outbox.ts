@@ -92,6 +92,13 @@ export class BotItemMailOutbox {
     )
   }
 
+  /** The same of all the bot's items, by id. */
+  botCommentUploads(botId: string, root: string): string[] {
+    const where = `item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?) AND ${NAMES_ATTACHMENT}`
+    const uploads = this.commentUploads(root, `kind = 'commented' AND ${where}`, botId)
+    return [...new Set(uploads.map(({ uploadId }) => uploadId))]
+  }
+
   private commentUploads(root: string, where: string, ...args: string[]): CommentUpload[] {
     const uploads: CommentUpload[] = []
     const rows = this.db

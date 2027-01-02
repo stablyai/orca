@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 
 // Bound UI wait for unbounded ssh.connect; backend dialing continues after the control times out.
-export const SSH_CONNECT_UI_TIMEOUT_MS = 20_000
+const SSH_CONNECT_UI_TIMEOUT_MS = 20_000
 
 // Reconnect includes 120s credential wait before 30s connect plus possible relay upload; composer budget would report timeout/resync against a soon-reachable host.
 export const SSH_RECONNECT_UI_TIMEOUT_MS = 180_000

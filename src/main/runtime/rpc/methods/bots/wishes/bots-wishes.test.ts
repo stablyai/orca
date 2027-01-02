@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { UNSET_BOT_SESSION_HOOKS } from '../../../../../bots/chats/bot-session-hooks-unset'
 import { teamShareIdPrefix } from '#shared/bots/sharing/bot-share-role'
 import type { BotWishPage } from '#shared/bots/wishes/bot-wish'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
@@ -42,6 +43,12 @@ vi.mock('../../../../../bots/chats/bot-chat-session', async (original) => ({
   })
 }))
 
+const owner = vi.hoisted((): { name: string | null } => ({ name: null }))
+vi.mock('../../../../../bots/team-share/bot-share-scoped-view', async (original) => ({
+  ...(await original<object>()),
+  hostOwnerName: () => owner.name
+}))
+
 const NOW = Date.UTC(2026, 11, 30)
 const [BEN, LEA, ROSA] = ['ben', 'lea', 'rosa']
 const share = (accountId: string, name: string, byHand = false) => ({
@@ -80,6 +87,7 @@ const runtime = (): RpcContext['runtime'] => {
   const parts = {
     bots: {
       botWishes: wishes,
+      botSessions: UNSET_BOT_SESSION_HOOKS,
       getConnectorCloud: () => null,
       records: { assertEnabled: () => {}, list: () => [BOT], shareRoles }
     },
@@ -116,6 +124,7 @@ function opened(more: Partial<ConstructorParameters<typeof BotWishes>[0]> = {}):
     },
     memory,
     changed: () => {},
+    onTeam: (botId) => shareRoles.hasMembers(botId),
     ownerName: () => 'Maya Lind',
     reaches: async () => reach.kind === 'reachable',
     tell: (wish, bot) => tellBotWish(runtime(), wish, bot),
@@ -123,7 +132,7 @@ function opened(more: Partial<ConstructorParameters<typeof BotWishes>[0]> = {}):
   })
 }
 
-const saveTeam = (readAt = NOW) =>
+const saveTeam = (readAt = NOW, names: Record<string, string> = {}) =>
   shareRoles.saveTeams(
     new Map([
       [
@@ -134,7 +143,11 @@ const saveTeam = (readAt = NOW) =>
           teamName: 'Crew',
           ownerId: 'maya',
           readAt,
-          people: Object.entries(roles).map(([accountId, role]) => ({ accountId, role }))
+          people: Object.entries(roles).map(([accountId, role]) => ({
+            accountId,
+            role,
+            name: names[accountId]
+          }))
         }
       ]
     ])
@@ -151,6 +164,7 @@ beforeEach(async () => {
   file = () => join(root, 'bot-wishes.json')
   writeFileSync(soul(), SOUL)
   BOT.shares = shares
+  owner.name = null
   sent = []
   reach.kind = 'reachable'
   unreadable = false
@@ -305,13 +319,11 @@ describe('a wish for the soul or memory', () => {
   })
 
   it('names the lines of a request whose change is too long to compare', async () => {
-    const block = (word: string) => [
-      'Kept.',
-      ...Array.from({ length: 200 }, (_, at) => `${word} ${at}.`)
-    ]
-    const [old, next] = [block('Old'), block('New')]
-    writeFileSync(soul(), old.join('\n'))
-    await press(await ask({ edits: [{ old: old.join('\n'), next: next.join('\n') }] }))
+    const old = Array.from({ length: 200 }, (_, at) => `Rule ${at}.`)
+    const next = old.toReversed()
+    const whole = (all: string[]) => ['Kept.', ...all, 'Kept.'].join('\n')
+    writeFileSync(soul(), whole(old))
+    await press(await ask({ edits: [{ old: whole(old), next: whole(next) }] }))
     const lines = (all: string[]) => all.map((line) => ({ line }))
     expect(await call(null, 'soulHistory')).toMatchObject({
       rows: [{ change: { removed: lines(old), added: lines(next) } }]
@@ -565,6 +577,20 @@ describe('a wish for the soul or memory', () => {
     expect(sent).toHaveLength(1)
   })
 
+  it.each([true, false])('tells a chat of somebody gone only without a team: %s', async (left) => {
+    const people = [{ ...LEA_IN_SLACK[0]!, source: 'github' as const }]
+    reach.kind = 'unavailable'
+    await press(await ask({ people }), false)
+    await wishes.tellOwed()
+    BOT.shares = shares.filter(({ accountId }) => accountId !== LEA)
+    if (left) {
+      await shareRoles.saveTeams(new Map([[BOT.id, null]]))
+    }
+    reach.kind = 'reachable'
+    await wishes.tellOwed()
+    expect(sent).toHaveLength(left ? 1 : 0)
+  })
+
   describe('asked for by the bot itself', () => {
     const person = (userId: string, more = {}) => ({
       kind: 'person',
@@ -591,6 +617,47 @@ describe('a wish for the soul or memory', () => {
       })
       expect(await change([person('tom')])).toMatchObject({ again: false })
       expect(await call(null, 'list')).toHaveLength(3)
+    })
+
+    it('shows the mail of somebody without a name to who decides, never to the bot or its memory', async () => {
+      const mail = 'lea@example.com'
+      const unnamed = { ...share(LEA, ''), email: mail }
+      BOT.shares = [share(BEN, 'Ben Cole'), unnamed]
+      writeFileSync(memoryFile(), '- Keep red\n')
+      const words = { file: 'memory', old: '', next: 'Ben pays.' }
+      const { id } = Object(await change([person(LEA, { name: mail })], words))
+      expect(await show(id)).toMatchObject({ askedBy: mail })
+      expect(await call(null, 'list')).toMatchObject([{ askedBy: mail }])
+      await press(id)
+      await vi.waitFor(() => expect(sent).toHaveLength(1))
+      const soul = Object(await change([person(LEA, { name: mail })]))
+      await press(soul.id)
+      await vi.waitFor(() => expect(sent).toHaveLength(2))
+      const approved = { approved: { askedBy: mail } }
+      expect(await call(null, 'soulHistory')).toMatchObject({ rows: [{ by: approved }] })
+      const kept = [sent, await memory.history(BOT.id), store.all(), text(memoryFile())]
+      expect(JSON.stringify(kept)).not.toContain(mail)
+      const { acceptedAt: _joined, ...asked } = unnamed
+      Object.assign(BOT, { shares: [share(BEN, 'Ben Cole'), asked] })
+      expect(JSON.stringify(await call(null, 'soulHistory'))).not.toContain(mail)
+    })
+
+    it('tells the bot no mail address of who may decide, or did', async () => {
+      owner.name = 'maya@example.com'
+      BOT.shares = [share(BEN, 'ben@example.com'), share(LEA, 'Lea Novak')]
+      await saveTeam(NOW + 1, { [BEN]: 'ben@example.com' })
+      const asked = Object(await change([person(LEA)]))
+      expect(asked.approvers).toEqual(['your owner', 'an Admin'])
+      const { id } = asked
+      const { mark } = await show(id)
+      await call(BEN, 'say', { id, mark, words: 'Only in summer.' })
+      await vi.waitFor(() => expect(sent).toHaveLength(1))
+      await press(id, false, BEN)
+      await vi.waitFor(() => expect(sent).toHaveLength(2))
+      const late = await Promise.resolve(change([person(LEA)], { requestId: id })).catch(String)
+      expect(late).toContain('An Admin already said no')
+      expect(sent[1]).toMatchObject({ subject: expect.stringContaining('An Admin declined') })
+      expect(JSON.stringify([asked, sent])).not.toContain('@')
     })
 
     it('needs a new yes for a new version, whatever was pressed or said before', async () => {

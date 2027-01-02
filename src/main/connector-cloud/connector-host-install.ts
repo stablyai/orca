@@ -40,6 +40,7 @@ import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
 import { localLinkThreadMute } from './connector-thread-mute-saves'
 import { splitBotsByOlderBuildSupport } from '#shared/bots/sharing/bot-older-build-support'
+import { dropOffers } from '../bots/connectors/bot-offered-files'
 import { createPhoneAccountAccess } from '../phone-account-access/phone-account-access-install'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -131,6 +132,12 @@ export function installConnectorHost({
       const { newer, overLimits } = splitBotsByOlderBuildSupport(store.getBots())
       return new Set([...newer, ...overLimits].map((bot) => bot.id))
     },
+    comingBotIds: () =>
+      new Set(
+        store.parts.bots
+          .getBotArrivals()
+          .flatMap(({ state, home, move }) => (state === 'arrived' && home ? [move.botId] : []))
+      ),
     bot: (botId) => store.getBots().find((entry) => entry.id === botId),
     notifyOwner: (bot, automation, notice) =>
       notifyBotCouldNotFinish(runtimeBotOwnerNotice(runtime), bot, automation, notice),
@@ -248,7 +255,11 @@ export function installConnectorHost({
   })
   runtime.parts.bots.botAccessWatch = accessWatch
   runtime.parts.bots.connectorGitHubInstallations = gitHubInstallations
-  stops.push(accessWatch.start())
+  const dropOldOffers = () =>
+    void dropOffers().catch((error: unknown) =>
+      console.warn('[bots] old files offered in Teams stayed', error)
+    )
+  stops.push(accessWatch.start(dropOldOffers))
   if (imessageConnectorOn()) {
     let stopped = false
     void import('../imessage/imessage-host')

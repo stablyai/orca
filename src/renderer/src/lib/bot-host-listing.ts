@@ -21,7 +21,7 @@ import {
   hostInvalidatedByRepair,
   listRelayedWslBotHosts,
   relayedWslHostPairing
-} from './bot-host-listing-relayed'
+} from './bots/hosts/bot-host-listing-relayed'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { AppState } from '@/store/types'
@@ -40,7 +40,7 @@ import {
   retainKeptBotHostLists,
   setKeptBotHomesReader
 } from './bot-host-kept-lists'
-import { keptBotHomes } from './bot-host-kept-homes'
+import { keptBotHomes } from './bots/hosts/bot-host-kept-homes'
 import { retainListedBotGroupHosts } from './bot-group-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from './bots-changed-window-event'
 import { advanceBotHostGeneration, noteBotHostCameBack } from './bot-host-link-read'

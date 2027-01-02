@@ -31,7 +31,6 @@ import { salvagingArray } from '../../validation/zod-salvage'
 
 export {
   BOT_AGENTS,
-  BOT_HELD_BACK_AGENTS,
   BotAgentSchema,
   isValidBotAgent,
   type BotAgent,
@@ -255,6 +254,8 @@ export const BotSchema = lazyZodSchema(() =>
     slackApps: z.array(BotSlackLinkSchema).optional(),
     /** The workspace whose approval of Orca its Slack setup waits for. Host-only; older hosts drop it. */
     slackPending: z.string().min(1).optional().catch(undefined),
+    /** Workspaces it was removed from: an app not installed there is ignored. Host-only; older hosts drop it. */
+    slackRemoved: z.array(z.string().min(1)).optional().catch(undefined),
     /** The first of linearWorkspaces, as `slack` is of slackApps. */
     linear: BotLinearLinkSchema.nullable().default(null),
     linearWorkspaces: z.array(BotLinearLinkSchema).optional(),
@@ -289,6 +290,9 @@ export const BotSchema = lazyZodSchema(() =>
     skillProjects: z.array(z.string().min(1)).optional(),
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
     projectId: z.string().min(1).max(256).optional().catch(undefined),
+    /** A teammate chose `projectId`, so an edit of its secrets must name the project it was made under.
+     *  Gone once the owner chooses one. Older hosts drop it. */
+    projectByTeammate: z.literal(true).optional().catch(undefined),
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
      *  Absent or malformed reads as none — never ambient inheritance. */
     projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),

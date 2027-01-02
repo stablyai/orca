@@ -76,7 +76,7 @@ export function getQuickCommandAgentLabel(agent: TuiAgent): string {
   return MOBILE_TUI_AGENT_LABELS[agent] ?? agent
 }
 
-export function getQuickCommandPreview(command: TerminalQuickCommand): string {
+function getQuickCommandPreview(command: TerminalQuickCommand): string {
   if (isTerminalAgentQuickCommand(command)) {
     return `${getQuickCommandAgentLabel(command.agent)}: ${command.prompt}`
   }

@@ -11,9 +11,10 @@ import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botShareErrorMessage, botShareFlagLabel, botShareFlagWhere } from './bot-share-copy'
+import { botShareErrorMessage } from './bot-share-copy'
 import { botShareView, type PhoneSharePartFile } from './bot-share-operations'
 import { WaitSpinner } from '../../components/feedback/WaitSpinner'
+import { botShareFlagLabel, botShareFlagWhere } from '#shared/bots/sharing/bot-share-flag-copy'
 
 /** A flag's line under an item: red for a secret, amber otherwise. */
 export function FlagLine(props: { secret: boolean; children: string }) {

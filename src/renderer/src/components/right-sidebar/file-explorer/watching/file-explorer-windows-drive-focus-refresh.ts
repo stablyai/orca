@@ -1,6 +1,6 @@
 // The file tree's catch-up for a WSL host's Windows-drive root, which the host never watches:
 // one refresh per window focus, none while the distro is down, and no poller.
-import { useEffect, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { useAppStore } from '@/store'
 import {
   isUnwatchedWslHostDrivePath,
@@ -11,34 +11,17 @@ import type {
   FileExplorerTreeRefreshOutcome
 } from '@/lib/files/explorer/file-explorer-types'
 
-/** Refreshes once per window focus, skipping a focus that lands while one is still running. */
-function bindWindowsDriveFocusRefresh(
-  target: Pick<Window, 'addEventListener' | 'removeEventListener'>,
-  refresh: () => Promise<unknown>
-): () => void {
-  let running = false
-  const onFocus = (): void => {
-    if (running) {
-      return
-    }
-    running = true
-    void refresh()
-      .catch(() => undefined)
-      .finally(() => {
-        running = false
-      })
-  }
-  target.addEventListener('focus', onFocus)
-  return () => target.removeEventListener('focus', onFocus)
-}
-
 export function useWindowsDriveFocusRefresh({
   worktreePath,
   runtimeEnvironmentId,
+  paused = false,
+  getLoadSession,
   refreshTreeRef
 }: {
   worktreePath: string | null
   runtimeEnvironmentId: string | null | undefined
+  paused?: boolean
+  getLoadSession: () => number
   refreshTreeRef: RefObject<
     (options?: FileExplorerTreeRefreshOptions) => Promise<FileExplorerTreeRefreshOutcome>
   >
@@ -46,16 +29,59 @@ export function useWindowsDriveFocusRefresh({
   const active = useAppStore((s) =>
     isUnwatchedWslHostDrivePath(s, runtimeEnvironmentId, worktreePath)
   )
-  useEffect(() => {
-    if (!active) {
+  const latestRef = useRef({ paused, getLoadSession })
+  const pendingSessionRef = useRef<number | null>(null)
+  const activeRunRef = useRef<Promise<unknown> | null>(null)
+  useLayoutEffect(() => {
+    latestRef.current = { paused, getLoadSession }
+  })
+
+  const runRefresh = useCallback(() => {
+    // A stopped distro keeps the last tree: reading would fail into an error, or wake it.
+    if (
+      activeRunRef.current !== null ||
+      isWslHostDistroDown(useAppStore.getState(), runtimeEnvironmentId)
+    ) {
       return
     }
-    return bindWindowsDriveFocusRefresh(window, async () => {
-      // A stopped distro keeps the last tree: reading would fail into an error, or wake it.
-      if (isWslHostDistroDown(useAppStore.getState(), runtimeEnvironmentId)) {
-        return
+    const run = refreshTreeRef.current()
+    activeRunRef.current = run
+    void run
+      .catch(() => undefined)
+      .finally(() => {
+        if (activeRunRef.current === run) {
+          activeRunRef.current = null
+        }
+      })
+  }, [refreshTreeRef, runtimeEnvironmentId])
+
+  useEffect(() => {
+    if (!active || !worktreePath) {
+      return
+    }
+    const onFocus = (): void => {
+      if (!latestRef.current.paused) {
+        runRefresh()
+      } else if (!isWslHostDistroDown(useAppStore.getState(), runtimeEnvironmentId)) {
+        pendingSessionRef.current = latestRef.current.getLoadSession()
       }
-      await refreshTreeRef.current()
-    })
-  }, [active, refreshTreeRef, runtimeEnvironmentId])
+    }
+    window.addEventListener('focus', onFocus)
+    return () => {
+      pendingSessionRef.current = null
+      activeRunRef.current = null
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [active, worktreePath, runtimeEnvironmentId, runRefresh])
+
+  useEffect(() => {
+    if (!active || paused || pendingSessionRef.current === null) {
+      return
+    }
+    const session = pendingSessionRef.current
+    pendingSessionRef.current = null
+    if (session === latestRef.current.getLoadSession()) {
+      runRefresh()
+    }
+  }, [active, paused, runRefresh])
 }

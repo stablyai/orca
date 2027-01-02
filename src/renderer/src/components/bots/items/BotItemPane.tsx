@@ -46,6 +46,7 @@ export function BotItemPane({
   walk,
   offline,
   onBack,
+  onRead,
   named = false,
   onColdRestoreOutcome
 }: {
@@ -56,6 +57,8 @@ export function BotItemPane({
   walk: BotItemWalkState
   offline: boolean
   onBack: () => void
+  /** Called with the item as of its newest activity shown. */
+  onRead?: (item: BotItem) => void
   /** Opened from a group's list: the back row names whose item it is. */
   named?: boolean
   onColdRestoreOutcome?: (result: BotItemRestoreResult) => void
@@ -79,6 +82,7 @@ export function BotItemPane({
                 commentRef={slots.comment}
                 nav={slots.nav}
                 onShown={slots.onShown}
+                onRead={onRead}
                 onLoading={slots.onLoading}
                 onGone={walk.markGone}
                 onColdRestoreOutcome={onColdRestoreOutcome}

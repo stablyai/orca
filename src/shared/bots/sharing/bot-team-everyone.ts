@@ -9,6 +9,8 @@ export type BotTeamEveryoneView = {
   on: boolean
   /** False while the saved teams can't be read: whether it is on is not known. */
   readable: boolean
+  /** How many are on the team beside the owner; null while the list isn't known. An older host leaves it out. */
+  peopleCount?: number | null
   /** People of the team there is no room for; null while the list isn't known. */
   leftOut: number | null
   /** Its people wait: the team's list is too old, or its owner isn't on it or not signed in here. */
@@ -28,6 +30,6 @@ export function teamAccessNow(
   if (!isTeamShareId(shareId)) {
     return 'full'
   }
-  const role = everyone.roles[shareId]
-  return role === 'member' ? 'member' : role && !everyone.paused ? 'full' : null
+  const role = everyone.paused ? undefined : everyone.roles[shareId]
+  return role === 'member' ? 'member' : role ? 'full' : null
 }

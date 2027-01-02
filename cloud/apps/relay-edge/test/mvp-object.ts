@@ -41,7 +41,7 @@ import {
   waitFor,
   type Host
 } from './harness-mvp-object'
-import { writeDevVars } from './dev-server'
+import { groupStop, writeDevVars } from './dev-server'
 import {
   drainCheck,
   heartbeatCheck,
@@ -107,8 +107,13 @@ async function main(): Promise<void> {
   const dev: ChildProcess = spawn(
     'npx',
     ['wrangler', 'dev', '--port', String(PORT), '--ip', '127.0.0.1', '--persist-to', stateDir],
-    { cwd: new URL('..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'pipe'] }
+    {
+      cwd: new URL('..', import.meta.url).pathname,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true
+    }
   )
+  const stopDev = groupStop(dev)
   let devLog = ''
   dev.stdout?.on('data', (d) => (devLog += d))
   dev.stderr?.on('data', (d) => (devLog += d))
@@ -150,7 +155,7 @@ async function main(): Promise<void> {
     process.exitCode = 1
   } finally {
     restoreDevVars()
-    dev.kill('SIGINT')
+    stopDev()
     jwks.close()
     await sleep(500)
     rmSync(stateDir, { recursive: true, force: true })

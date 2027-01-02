@@ -204,6 +204,17 @@ export class AgentSessionRecordStore {
   /** Include unreadable records in presence queries. */
   listHeldSessionIds = (): string[] => heldAgentSessionIds(this.state)
 
+  /** Cancelling a pending transfer restores the original chat and its launch folder. */
+  retainedLaunchDirectory = (id: string): string | undefined => {
+    const { records, unreadableRecords } = this.state
+    const record = records.get(id)
+    if (record) {
+      return record.launchDirectory
+    }
+    const saved = readSavedMove(id, unreadableRecords.get(id)?.raw)
+    return saved?.move.state === 'locked' ? saved.restored.launchDirectory : undefined
+  }
+
   /** Includes unreadable rows; workspace cleanup can delete the last chat. */
   holdsRecords = (): boolean => this.state.records.size > 0 || this.state.unreadableRecords.size > 0
 
@@ -251,6 +262,16 @@ export class AgentSessionRecordStore {
 
   /** Unreadable records still count as present and can never grant writers. */
   isSessionUnreadable = (sessionId: string): boolean => this.state.unreadableRecords.has(sessionId)
+
+  /** An unreadable chat in the current schema with no saved placement never ran under a daemon. */
+  holdsUnreadablePlacement = (): boolean =>
+    [...this.state.unreadableRecords.values()].some(
+      ({ reason, raw }) =>
+        reason === 'unsupported_schema' ||
+        typeof raw !== 'object' ||
+        raw === null ||
+        Object.hasOwn(raw, 'lastRunPlacement')
+    )
 
   readonly founding: ReturnType<typeof createAgentSessionFoundingStore>
 

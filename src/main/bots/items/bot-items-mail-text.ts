@@ -1,7 +1,8 @@
 // What item mail tells the bot (Orca's voice, workflow only). The owner's and other chats' words are
 // fenced, so a comment can't pose as Orca's instructions; each mail names its event for `show --after`.
-import { fenceQuotedText, inlineUntrusted } from '#shared/quoted-text-fence'
+import { fenceQuotedText, inlineUntrusted, quotedPath } from '#shared/quoted-text-fence'
 import { agentSessionAttachmentUploadIdOfPath } from '#shared/agent-session/agent-session-attachments'
+import { BOT_TEAMMATE_FALLBACK_NAME } from '#shared/bots/chats/bot-home-of'
 import type { BotWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { BOT_QUIET_MARKER } from '#shared/bot-quiet-result'
 import {
@@ -78,7 +79,7 @@ export function botItemChangeMail(
   const who =
     actor?.kind === 'owner'
       ? actor.person
-        ? inlineUntrusted(actor.person.name, 120) || 'Your owner'
+        ? inlineUntrusted(actor.person.name, 120) || BOT_TEAMMATE_FALLBACK_NAME
         : 'Your owner'
       : actor?.kind === 'bot'
         ? actor.botId === lead?.item.ownerBotId
@@ -216,7 +217,7 @@ function skillsNote(skills: readonly BotItemCommentSkill[]): string {
   }
   const named = skills
     // By name alone: the comment's token is `/name` or `$name` by the bot's agent.
-    .map(({ name, path }) => `${inlineUntrusted(name)} "${quoted(inlineUntrusted(path, 4096))}"`)
+    .map(({ name, path }) => `${inlineUntrusted(name)} ${quotedPath(path)}`)
     .join(', ')
   const which = skills.length === 1 ? 'a skill' : `${skills.length} skills`
   return `\n  [Orca: they picked ${which} for this; load each from its file and follow it: ${named}]`
@@ -228,9 +229,7 @@ function imagesNote(images: readonly BotItemCommentImage[], imagesBefore = 0, se
     return ''
   }
   const paths = images
-    .map(
-      ({ path }, index) => `[Image #${imagesBefore + index + 1}] "${inlineUntrusted(path, 4096)}"`
-    )
+    .map(({ path }, index) => `[Image #${imagesBefore + index + 1}] ${quotedPath(path)}`)
     .join(', ')
   const count = images.length === 1 ? 'an image' : `${images.length} images`
   const them = images.length === 1 ? 'it' : 'them'

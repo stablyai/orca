@@ -23,6 +23,7 @@ export const storedConnectorAsker = lazyZodSchema(() =>
     via: z.object({ userId: z.string(), name: z.string() }).optional(),
     app: z.literal(true).optional(),
     viaAccount: text,
+    sharedAccount: text,
     appName: text
   })
 )
@@ -193,6 +194,7 @@ const createStoredAsker = () =>
     role: z.string().nullable().optional(),
     placeKind: text,
     viaAccount: text,
+    sharedAccount: text,
     relayed: z.literal(true).optional(),
     asked: z.literal(true).optional()
   })
