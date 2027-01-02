@@ -77,13 +77,14 @@ async function readGitHubIssue(
 }
 
 /** The number {linkedIssue} expands to; null for a GitLab issue of another project, where `Fixes #N` closes the wrong one. */
-export async function linkedIssueNumberForTemplate({
-  meta,
-  provider,
-  repoPath,
-  connectionId,
-  localGitOptions
-}: LinkedIssueRequest): Promise<number | null> {
+export async function linkedIssueNumberForTemplate(
+  template: string | undefined,
+  { meta, provider, repoPath, connectionId, localGitOptions }: LinkedIssueRequest
+): Promise<number | null> {
+  // The GitLab check can be slow, so a template without the number must not wait for it.
+  if (!template?.includes('linkedIssue')) {
+    return null
+  }
   const number = linkedForgeIssueNumber(meta, provider)
   if (!meta || number === null || inferIssueProvider(meta, provider) !== 'gitlab') {
     return number

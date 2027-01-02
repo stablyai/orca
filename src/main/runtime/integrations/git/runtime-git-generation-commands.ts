@@ -112,7 +112,10 @@ export class RuntimeGitGenerationCommands {
         }
         context = withLinkedIssueDraftContext(
           context,
-          await linkedIssueNumberForTemplate(linkedIssueRequestForTarget(this.host, target))
+          await linkedIssueNumberForTemplate(
+            resolvedSettings.params.commandInputTemplate,
+            linkedIssueRequestForTarget(this.host, target)
+          )
         )
         const localEnv = await prepareLocalCommitMessageAgentEnv(
           resolvedSettings.params.agentId,
@@ -222,7 +225,10 @@ export class RuntimeGitGenerationCommands {
     context = {
       ...withLinkedIssueDraftContext(
         context,
-        await linkedIssueNumberForTemplate(linkedIssueRequest)
+        await linkedIssueNumberForTemplate(
+          resolvedSettings.params.commandInputTemplate,
+          linkedIssueRequest
+        )
       ),
       ...(input.provider ? { provider: input.provider } : {}),
       ...(linkedIssueDetails ? { linkedIssueDetails } : {})

@@ -141,7 +141,10 @@ export function registerFilesystemGitPullRequestGenerationHandlers(
       context = {
         ...withLinkedIssueDraftContext(
           context,
-          await linkedIssueNumberForTemplate(linkedIssueRequest)
+          await linkedIssueNumberForTemplate(
+            resolvedSettings.params.commandInputTemplate,
+            linkedIssueRequest
+          )
         ),
         ...(args.provider ? { provider: args.provider } : {}),
         ...(linkedIssueDetails ? { linkedIssueDetails } : {})

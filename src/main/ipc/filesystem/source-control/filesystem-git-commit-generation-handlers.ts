@@ -106,7 +106,7 @@ export function registerFilesystemGitCommitGenerationHandlers(
           }
           context = withLinkedIssueDraftContext(
             context,
-            await linkedIssueNumberForTemplate({
+            await linkedIssueNumberForTemplate(resolvedSettings.params.commandInputTemplate, {
               meta: resolveSourceControlAiLinkedIssueMeta(store, args, worktreePath),
               repoPath: worktreePath,
               localGitOptions: gitOptions

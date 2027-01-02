@@ -88,7 +88,10 @@ it('names the linked GitLab issue so that a merge request cannot close another o
   ])
 
   const templateNumber = (project: string) =>
-    linkedIssueNumberForTemplate(requestFor(`https://gitlab.com/${project}/-/issues/12`))
+    linkedIssueNumberForTemplate(
+      'Fixes #{linkedIssue}',
+      requestFor(`https://gitlab.com/${project}/-/issues/12`)
+    )
   expect(await templateNumber('me/fork')).toBe(12)
   expect(await templateNumber('group/planning')).toBeNull()
 })
@@ -96,7 +99,7 @@ it('names the linked GitLab issue so that a merge request cannot close another o
 it('leaves {linkedIssue} empty unless a bare number means the linked GitLab issue', async () => {
   vi.spyOn(glabExecution, 'glabExecFileAsync').mockRejectedValue(new Error('glab is not installed'))
   const numberFor = (url?: string) =>
-    linkedIssueNumberForTemplate({
+    linkedIssueNumberForTemplate('Fixes #{linkedIssue}', {
       meta: {
         linkedGitLabIssue: 12,
         linkedItems: [{ provider: 'gitlab', type: 'issue', number: 12, url }]
@@ -142,7 +145,10 @@ it('leaves {linkedIssue} empty while the upstream project cannot be read', async
     return { stdout, stderr: '' }
   })
   const number = () =>
-    linkedIssueNumberForTemplate({ meta: { linkedGitLabIssue: 12 }, repoPath: checkout })
+    linkedIssueNumberForTemplate('Fixes #{linkedIssue}', {
+      meta: { linkedGitLabIssue: 12 },
+      repoPath: checkout
+    })
 
   expect(await number()).toBeNull()
   // Once both servers answer that they do not have it, upstream is not a GitLab project.
@@ -171,7 +177,21 @@ it('leaves {linkedIssue} empty when reading the upstream remote times out', asyn
     })
 
   expect(
-    await linkedIssueNumberForTemplate({ meta: { linkedGitLabIssue: 12 }, repoPath: checkout })
+    await linkedIssueNumberForTemplate('Fixes #{linkedIssue}', {
+      meta: { linkedGitLabIssue: 12 },
+      repoPath: checkout
+    })
   ).toBeNull()
   expect(upstreamRead.mock.calls.some(([args]) => args.includes('upstream'))).toBe(true)
+})
+
+it('does not ask GitLab about the linked issue when the template has no {linkedIssue}', async () => {
+  const glab = vi
+    .spyOn(glabExecution, 'glabExecFileAsync')
+    .mockRejectedValue(new Error('glab is not installed'))
+  const request = { meta: { linkedGitLabIssue: 12 }, repoPath: checkout }
+
+  expect(await linkedIssueNumberForTemplate(undefined, request)).toBeNull()
+  expect(await linkedIssueNumberForTemplate('{basePrompt}', request)).toBeNull()
+  expect(glab).not.toHaveBeenCalled()
 })
