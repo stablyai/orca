@@ -12,7 +12,6 @@ import {
   NATIVE_CHAT_USER_MESSAGE_FOLDED_PX,
   nativeChatUserMessageFolds
 } from '#shared/native-chat/transcript/folding/native-chat-user-message-fold'
-import { shownRowCount } from '#shared/list-overflow'
 
 type NativeChatRowContentMetrics = {
   role: NativeChatMessage['role']
@@ -33,7 +32,6 @@ type NativeChatRowChromeMetrics = {
   hasReceipt: boolean
   hasStatus: boolean
   hasTurnDiff: boolean
-  turnDiffFileCount?: number
   hasOpenedPullRequests?: boolean
   /** Folded prose/tools paint only a roster and must not reserve their expanded height. */
   folded?: boolean
@@ -104,9 +102,6 @@ const STATUS_ROW_PX = 28
 /** A turn's "Worked for" bar (`min-h-6`). */
 const TURN_BAR_PX = 24
 const TURN_DIFF_PX = 30
-/** The changed-files card's border and padding, and what its header adds beyond one row. */
-const TURN_DIFF_CHROME_PX = 8
-const TURN_DIFF_HEADER_EXTRA_PX = 10
 /** Desktop rows a changed-files card shows before "Show N more"; mobile keeps the shared limit. */
 export const NATIVE_CHAT_TURN_DIFF_SHOWN_FILES = 5
 const RECEIPT_PX = 56
@@ -316,13 +311,7 @@ export function estimateNativeChatRowHeight(
     partCount += 1
   }
   if (chrome.hasTurnDiff) {
-    const files = chrome.turnDiffFileCount ?? 0
-    const shownFiles = shownRowCount(files, NATIVE_CHAT_TURN_DIFF_SHOWN_FILES)
-    // A one-file card has no header row.
-    const headerRows = files === 1 ? 0 : 1
-    const rows = headerRows + shownFiles + (shownFiles < files ? 1 : 0)
-    height +=
-      (TURN_DIFF_CHROME_PX + headerRows * TURN_DIFF_HEADER_EXTRA_PX + TURN_DIFF_PX * rows) * scale
+    height += TURN_DIFF_PX * scale
     partCount += 1
   }
   if (chrome.hasOpenedPullRequests) {

@@ -170,9 +170,8 @@ export function MobileNativeChatTurnDiffRollup({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const turnKey = diff.files[0]?.edits[0]?.target.messageId
-  // Open until folded: the card is how a turn shows what it changed.
-  const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${turnKey}`, true)
+  const turnKey = diff.turnKey
+  const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${turnKey}`, false)
   const [showAll, setShowAll] = useMobileNativeChatDisclosure(`turn-diff-files:${turnKey}`, false)
   const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
     diff.files,

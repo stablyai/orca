@@ -59,6 +59,40 @@ const diff = nativeChatTurnDiffs(
   messages,
   messages.map(() => 'turn')
 ).get('turn')!
+const manyFileMessages: NativeChatMessage[] = Array.from({ length: 23 }, (_, index) => ({
+  id: `file-edit-${index}`,
+  role: 'assistant',
+  source: 'transcript',
+  timestamp: index,
+  blocks: [
+    {
+      type: 'tool-call',
+      name: 'Edit',
+      state: 'completed',
+      input: {
+        file_path: `src/features/feature-${index}.ts`,
+        old_string: 'export const ready = false',
+        new_string: 'export const ready = true'
+      }
+    },
+    { type: 'tool-result', output: 'The file was updated successfully.' }
+  ]
+}))
+const manyFileDiff = nativeChatTurnDiffs(
+  manyFileMessages,
+  manyFileMessages.map(() => 'many-files')
+).get('many-files')!
+export const manyFiles = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnDiffRollup diff={manyFileDiff} />
+})
+export const manyFilesOpened = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnDiffRollup diff={manyFileDiff} />,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button')?.click()
+  }
+})
 export const settled = defineFixture({
   width: 560,
   render: () => <NativeChatTurnDiffRollup diff={diff} />
@@ -69,6 +103,40 @@ export const opened = defineFixture({
   interact: (frame) => {
     frame.querySelector<HTMLButtonElement>('button')?.click()
   }
+})
+async function openGreetingDiff(frame: HTMLElement): Promise<void> {
+  const summary = Array.from(
+    frame.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')
+  ).find((button) => button.textContent?.includes('changed files'))
+  if (!summary) {
+    throw new Error('The changed files summary is missing')
+  }
+  summary.click()
+  const deadline = performance.now() + 3000
+  const findToggle = () =>
+    frame.querySelector<HTMLButtonElement>(
+      'button[aria-label^="Show diff:"][aria-label$="greeting.ts"]'
+    )
+  let toggle = findToggle()
+  while (!toggle) {
+    if (performance.now() > deadline) {
+      throw new Error('The greeting.ts diff toggle is missing')
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    toggle = findToggle()
+  }
+  toggle.click()
+  while (toggle.getAttribute('aria-expanded') !== 'true') {
+    if (performance.now() > deadline) {
+      throw new Error('The greeting.ts diff never expanded')
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+}
+export const fileOpened = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnDiffRollup diff={diff} />,
+  interact: openGreetingDiff
 })
 export const hideShown = defineFixture({
   width: 560,
@@ -86,6 +154,7 @@ export const singleFile = defineFixture({
   render: () => (
     <NativeChatTurnDiffRollup
       diff={{
+        turnKey: 'single',
         files: [greeting],
         added: greeting.added,
         removed: greeting.removed,
@@ -103,7 +172,7 @@ function mockFile(
 ): NativeChatTurnDiffFile {
   return { ...greeting, path, added, removed, deleted }
 }
-const manyFiles = [
+const manyFileEntries = [
   mockFile('mobile/src/home/more/MobileHomeMoreTabSettingsSectionHeader.tsx', 134, 0),
   mockFile('src/legacy/OldHomeTabs.tsx', 0, 58, true),
   mockFile('mobile/src/i18n/locales/en.json', 4, 0),
@@ -112,9 +181,10 @@ const manyFiles = [
   )
 ]
 const manyDiff = {
-  files: manyFiles,
-  added: manyFiles.reduce((sum, file) => sum + file.added, 0),
-  removed: manyFiles.reduce((sum, file) => sum + file.removed, 0),
+  turnKey: 'many',
+  files: manyFileEntries,
+  added: manyFileEntries.reduce((sum, file) => sum + file.added, 0),
+  removed: manyFileEntries.reduce((sum, file) => sum + file.removed, 0),
   truncated: false
 }
 export const twentyFourFiles = defineFixture({
@@ -153,21 +223,6 @@ export const completedTranscript = defineFixture({ width: 560, render: () => <Tr
 export const completedTranscriptOpened = defineFixture({
   width: 560,
   render: () => <Transcript />,
-  interact: async (frame) => {
-    const toggle = frame.querySelector<HTMLButtonElement>(
-      'button[aria-label^="Show diff:"][aria-label$="greeting.ts"]'
-    )
-    if (!toggle) {
-      throw new Error('The greeting.ts diff toggle is missing')
-    }
-    toggle.click()
-    const deadline = performance.now() + 3000
-    while (toggle.getAttribute('aria-expanded') !== 'true') {
-      if (performance.now() > deadline) {
-        throw new Error('The greeting.ts diff never expanded')
-      }
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    }
-  }
+  interact: openGreetingDiff
 })
 export const liveTranscript = defineFixture({ width: 560, render: () => <Transcript working /> })

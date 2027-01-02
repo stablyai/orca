@@ -5,10 +5,30 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/class-names'
 import * as CollapsiblePrimitive from 'radix-ui/collapsible'
 
+const collapsibleVariants = cva('', {
+  variants: {
+    variant: {
+      default: '',
+      'chat-diff':
+        'rounded-lg border border-chat-code-border p-2 text-xs text-chat-foreground-faint'
+    }
+  },
+  defaultVariants: { variant: 'default' }
+})
+
 function Collapsible({
+  className,
+  variant,
   ...props
-}: React.ComponentProps<typeof CollapsiblePrimitive.Root>): React.JSX.Element {
-  return <CollapsiblePrimitive.Root data-slot="collapsible" {...props} />
+}: React.ComponentProps<typeof CollapsiblePrimitive.Root> &
+  VariantProps<typeof collapsibleVariants>): React.JSX.Element {
+  return (
+    <CollapsiblePrimitive.Root
+      data-slot="collapsible"
+      className={cn(collapsibleVariants({ variant }), className)}
+      {...props}
+    />
+  )
 }
 
 const collapsibleRowClass =
