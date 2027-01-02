@@ -54,6 +54,7 @@ export function RowDisplayItems({
     ['projectBadge', t('threads.projectBadge', 'Project badge')],
     ['workspaceName', t('threads.workspaceName', 'Workspace name')],
     ['projectName', t('threads.projectName', 'Project name')],
+    ['host', t('threads.host', 'Host')],
     ['agentIcon', t('threads.agentIcon', 'Agent icon')],
     ['timestamp', t('threads.timestamp', 'Last activity time')],
     ['status', t('threads.status', 'Status indicator')]

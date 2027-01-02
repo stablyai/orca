@@ -5,7 +5,7 @@ import type { ThreadRowDisplay } from './thread-row-display'
 /** The parts of a row in the thread list, under the Threads section's own names for them. */
 type ThreadRowParts = Pick<
   ThreadRowDisplay,
-  'workspaceName' | 'projectName' | 'agentIcon' | 'timestamp' | 'status'
+  'workspaceName' | 'projectName' | 'host' | 'agentIcon' | 'timestamp' | 'status'
 >
 
 export type UnifiedSidebarView = ThreadRowParts & {
@@ -33,6 +33,7 @@ const DEFAULT_UNIFIED_SIDEBAR_VIEW: UnifiedSidebarView = {
   newChatsStartIn: 'new',
   workspaceName: true,
   projectName: true,
+  host: true,
   agentIcon: true,
   timestamp: true,
   status: true

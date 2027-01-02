@@ -2,6 +2,7 @@ export const DEFAULT_THREAD_ROW_DISPLAY = {
   projectBadge: true,
   workspaceName: true,
   projectName: false,
+  host: true,
   agentIcon: false,
   timestamp: true,
   status: true
