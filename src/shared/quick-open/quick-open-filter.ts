@@ -13,42 +13,36 @@ const HIDDEN_DIR_BLOCKLIST: ReadonlySet<string> = new Set([
   '.nuxt',
   '.cache',
   '.stably',
-  '.vscode',
   '.idea',
   '.yarn',
   '.pnpm-store',
   '.terraform',
   '.docker',
-  '.husky',
   // Home-dir cache/install/runtime state; caused the original $HOME-root 10s-timeout bug.
   '.npm',
   '.npm-global',
   '.gvfs'
 ])
 
-// `.local` may hold user files; block only the generated `.local/share` runtime subtree.
-const HIDDEN_PATH_BLOCKLIST: readonly string[] = ['.local/share']
+// These dotdirs hold user files; block only the subtree that a tool generates in them.
+const HIDDEN_PATH_BLOCKLIST: readonly string[] = ['.local/share', '.vscode/extensions', '.husky/_']
 
 // Separate from HIDDEN_DIR_BLOCKLIST: generated dirs that aren't dotdirs must still be pruned.
 const NODE_MODULES = 'node_modules'
 const PYCACHE = '__pycache__'
 
-function containsBlockedRelPath(path: string, blockedPath: string): boolean {
-  return (
-    path === blockedPath ||
-    path.startsWith(`${blockedPath}/`) ||
-    path.endsWith(`/${blockedPath}`) ||
-    path.includes(`/${blockedPath}/`)
-  )
+function isBlockedPathAt(path: string, start: number): boolean {
+  for (const blockedPath of HIDDEN_PATH_BLOCKLIST) {
+    const end = start + blockedPath.length
+    if (path.startsWith(blockedPath, start) && (end === path.length || path[end] === '/')) {
+      return true
+    }
+  }
+  return false
 }
 
 /** Segment-walk without split allocation for ~100k-file repos; backstop rg/git pruning when blocked paths slip through. */
 export function shouldIncludeQuickOpenPath(path: string): boolean {
-  for (const blockedPath of HIDDEN_PATH_BLOCKLIST) {
-    if (path.includes(blockedPath) && containsBlockedRelPath(path, blockedPath)) {
-      return false
-    }
-  }
   let start = 0
   const len = path.length
   while (start < len) {
@@ -57,7 +51,8 @@ export function shouldIncludeQuickOpenPath(path: string): boolean {
       end = len
     }
     if (
-      (path[start] === '.' && HIDDEN_DIR_BLOCKLIST.has(path.slice(start, end))) ||
+      (path[start] === '.' &&
+        (HIDDEN_DIR_BLOCKLIST.has(path.slice(start, end)) || isBlockedPathAt(path, start))) ||
       (end - start === NODE_MODULES.length && path.startsWith(NODE_MODULES, start)) ||
       (end - start === PYCACHE.length && path.startsWith(PYCACHE, start))
     ) {

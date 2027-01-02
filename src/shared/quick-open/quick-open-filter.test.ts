@@ -8,8 +8,29 @@ import {
   buildExcludePathPrefixes,
   buildRgArgsForQuickOpen,
   normalizeQuickOpenRgLine,
-  shouldExcludeQuickOpenRelPath
+  shouldExcludeQuickOpenRelPath,
+  shouldIncludeQuickOpenPath
 } from './quick-open-filter'
+
+describe('shouldIncludeQuickOpenPath', () => {
+  it('hides only the tool-generated subtree of a dotdir that holds user files', () => {
+    const userFiles = [
+      '.vscode/settings.json',
+      '.vscode/extensions.json',
+      'packages/a/.vscode/launch.json',
+      '.husky/pre-commit',
+      '.husky/_helper.sh',
+      '.local/bin/tool'
+    ]
+    const generated = [
+      '.vscode/extensions/foo/package.json',
+      'packages/a/.husky/_/husky.sh',
+      '.local/share/app/state.db',
+      'home/.local/share'
+    ]
+    expect([...generated, ...userFiles].filter(shouldIncludeQuickOpenPath)).toEqual(userFiles)
+  })
+})
 
 describe('buildExcludePathPrefixes', () => {
   it('keeps dot-dot-prefixed names inside the root while rejecting parent escapes', () => {
