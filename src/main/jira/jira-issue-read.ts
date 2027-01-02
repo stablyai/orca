@@ -1,9 +1,9 @@
-import type { JiraIssue, JiraSiteSelection } from '../../shared/jira/jira-types'
-import type { JiraMediaFormat } from '../../shared/jira/jira-attachment-image'
-import { JiraSummaryLookupError } from '../../shared/jira/jira-summary-lookup'
+import type { JiraIssue, JiraSiteSelection } from '#shared/jira/jira-types'
+import type { JiraMediaFormat } from '#shared/jira/jira-attachment-image'
+import { JiraSummaryLookupError } from '#shared/jira/jira-summary-lookup'
 import { acquire, release } from './request-queue'
 import { apiBasePath, jiraRequest, type JiraClientForSite } from './authenticated-request'
-import { clearToken, getClients, isAuthError } from './client'
+import { getClients, isAuthError } from './client'
 import { agileFieldIdList, getAgileFieldIds } from './jira-agile-fields'
 import {
   ISSUE_DETAIL_FIELDS,
@@ -37,6 +37,9 @@ export async function getIssue(
 ): Promise<JiraIssue | null> {
   const entries = await getClients(siteId)
   requireStrictJiraSite(entries, siteId, strict)
+  if (siteId && siteId !== 'all' && entries.length === 0) {
+    throw new Error('Not connected to Jira.')
+  }
   for (const entry of entries) {
     let mediaRequest: MediaRequest | undefined
     let issue: JiraRecord | undefined
@@ -64,15 +67,12 @@ export async function getIssue(
       // Release the API pool before downloading binary media.
       mediaRequest = collectIssueMediaRequest(issue, mediaFormat)
     } catch (error) {
-      if (isAuthError(error)) {
-        await clearToken(entry)
-        if (shouldSurfaceSiteFailure(siteId, entries.length)) {
-          throw error
-        }
-      } else {
+      if (!isAuthError(error)) {
         console.warn('[jira] getIssue failed:', error)
       }
-      if (strict) {
+      // Null means Jira has no such issue, so only a 404 may end that way.
+      const missing = getErrorStatus(error) === 404
+      if (strict || (!missing && shouldSurfaceSiteFailure(siteId, entries.length))) {
         throw error
       }
       continue

@@ -1,14 +1,19 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
-import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type {
+  StructuredAgentSessionWriteMethod,
+  StructuredAgentSessionWriteValue
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-write-method'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   requestStructuredAgentSessionMutation,
+  type MobileAgentSessionWriteFields,
   type StructuredAgentSessionMutationResult
 } from './mobile-structured-agent-session-rpc'
 
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { QueuedMessageCard } from '../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import {
   QUEUE_BATCH_METHOD,
   createQueueBatchOffer,
@@ -17,17 +22,17 @@ import {
   queueBatchLive,
   type QueueBatchAttempt,
   type QueueBatchControl
-} from '../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
+} from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import { structuredSessionOperationId } from './structured-session-operation-id'
 import type { useMobileStructuredQueuedMessageControls } from '../input/queued-messages/use-mobile-structured-queued-message-controls'
 
-export type MobileStructuredAgentMutate = <TValue>(
-  method: string,
+export type MobileStructuredAgentMutate = <Method extends StructuredAgentSessionWriteMethod>(
+  method: Method,
   fingerprintMethod: string,
-  fields: Record<string, unknown>,
+  fields: MobileAgentSessionWriteFields<Method>,
   shouldReportError?: () => boolean,
   clientOperationId?: string
-) => Promise<StructuredAgentSessionMutationResult<TValue>>
+) => Promise<StructuredAgentSessionMutationResult<StructuredAgentSessionWriteValue<Method>>>
 
 export function useMobileStructuredAgentMutate(args: {
   client: RpcClient | null
@@ -41,19 +46,19 @@ export function useMobileStructuredAgentMutate(args: {
   // A refusal only a newer Orca fixes names the chat's computer.
   const hostUpdate = useHostUpdateToast().message
   return useCallback(
-    async <TValue>(
-      method: string,
+    async <Method extends StructuredAgentSessionWriteMethod>(
+      method: Method,
       fingerprintMethod: string,
-      fields: Record<string, unknown>,
+      fields: MobileAgentSessionWriteFields<Method>,
       shouldReportError?: () => boolean,
       clientOperationId?: string
-    ): Promise<StructuredAgentSessionMutationResult<TValue>> => {
+    ): Promise<StructuredAgentSessionMutationResult<StructuredAgentSessionWriteValue<Method>>> => {
       const current = stateRef.current
       if (!client || !sessionId || !enabled || current.fence === null) {
         return { status: 'rejected' }
       }
       const targetFence = current.fence
-      const result = await requestStructuredAgentSessionMutation<TValue>({
+      const result = await requestStructuredAgentSessionMutation({
         client,
         method,
         fingerprintMethod,

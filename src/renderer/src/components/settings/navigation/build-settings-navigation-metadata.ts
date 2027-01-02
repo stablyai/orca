@@ -7,7 +7,7 @@ import type { SettingsNavSection } from '@/components/settings/navigation/settin
 import { getSettingsPageDefinition } from './settings-pages'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   buildBotSettingsSections,
   buildBotsPageSettingsSections
@@ -34,6 +34,7 @@ export function buildSettingsNavigationMetadata(
     botsEnabled = true,
     hostQueuesMessages = false,
     typedChatPermissions = false,
+    showPromptHistory = true,
     managedBrowserCreationEnabled = !isWebClient,
     mobileEmulatorCreationEnabled = !isWebClient,
     showWorkspaceCardLayout = true,
@@ -52,11 +53,14 @@ export function buildSettingsNavigationMetadata(
     defaultWorktreeHostAvailable = false,
     promptCacheTimerEnabled = false,
     showZcodeCliSetup = !isWebClient,
+    showAutomaticAccountSwitching = true,
     showLocalNotifications = !isWebClient,
     showLocalBrowserSettings = !isWebClient,
     showUpdateDelay = true,
     showSettingsFile = false,
     showRemoteServerUpdates = false,
+    showUpdatesHeading = true,
+    selfUpdatingServerLabel,
     repos,
     bots = [],
     projectGroups,
@@ -90,6 +94,7 @@ export function buildSettingsNavigationMetadata(
     botsEnabled,
     hostQueuesMessages,
     typedChatPermissions,
+    showPromptHistory,
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
     showWorkspaceCardLayout,
@@ -110,11 +115,14 @@ export function buildSettingsNavigationMetadata(
     defaultWorktreeHostAvailable,
     promptCacheTimerEnabled,
     showZcodeCliSetup,
+    showAutomaticAccountSwitching,
     showLocalNotifications,
     showLocalBrowserSettings,
     showUpdateDelay,
     showSettingsFile,
     showRemoteServerUpdates,
+    showUpdatesHeading,
+    selfUpdatingServerLabel,
     repos,
     bots,
     projectGroups,

@@ -5,7 +5,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useAccessibilityAnnouncer } from '../../platform/accessibility/accessibility-announcer'
 import { pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { formatWorkerAutoCloseCountdown } from '../../../../src/shared/orchestration/workers/worker-auto-close'
+import { formatWorkerAutoCloseCountdown } from '#shared/orchestration/workers/worker-auto-close'
 import {
   showsWorkerBadge,
   useMobileWorkerAutoClose,
@@ -14,7 +14,7 @@ import {
 
 export type MobileWorkerAutoCloseStripController = Pick<
   MobileSessionGroups,
-  'connection' | 'tabState'
+  'connection' | 'feedback' | 'tabState'
 >
 
 // Clears the hidden text once read, so a screen reader can't swipe onto an old time.
@@ -32,7 +32,12 @@ export const MobileWorkerAutoCloseStrip = memo(function MobileWorkerAutoCloseStr
   const { client, connState } = controller.connection
   const { sessionTabs, activeSessionTabId } = controller.tabState
   const subject = workerSubjectOf(sessionTabs.find((tab) => tab.id === activeSessionTabId))
-  const { state, nowMs, keepOpen } = useMobileWorkerAutoClose(client, connState, subject)
+  const { state, nowMs, keepOpen } = useMobileWorkerAutoClose(
+    client,
+    connState,
+    subject,
+    controller.feedback.showToast
+  )
   // Only once the countdown runs: while the worker works, the rule it states doesn't matter yet.
   const closesAt = state && !state.kept ? state.closesAt : null
   const isWorker = showsWorkerBadge(state)

@@ -1,4 +1,3 @@
-import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   normalizeExecutionHostId,
   type ParsedExecutionHost
@@ -13,7 +12,7 @@ import { getPresentNonBlankRepeatedStringFlag, getPresentStringFlag } from '../a
 import { getFolderWorkspaceMissingRepoError } from '../workspace-selection/caller-folder-workspace'
 import { resolveSelectedProjectGitMemberIds } from './worktree-project-members'
 
-export type ProjectCreateTarget = {
+type ProjectCreateTarget = {
   repoSelector: string
   /** Repo ids can be shared across hosts. */
   repoHostId: string
@@ -99,19 +98,7 @@ export async function resolveProjectCreateTarget(
   if (!projectHostSetupId && !projectId && !host) {
     return undefined
   }
-  let result: RuntimeRpcSuccess<{ setups: ProjectHostSetup[] }>
-  try {
-    result = await client.call<{ setups: ProjectHostSetup[] }>('projectHostSetup.list')
-  } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'This Orca server does not support project host setup yet. Update Orca on the server and try again.'
-      )
-    }
-    throw error
-  }
-  const { setups } = result.result
+  const { setups } = (await client.call('projectHostSetup.list')).result
   // Match against every setup so an exact id with no ready setup never falls through to a name.
   const candidates = (
     projectId === undefined ? setups : await findProjectSetups(client, setups, projectId)

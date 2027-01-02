@@ -8,7 +8,8 @@ import {
   type BotRosterEntry,
   type BotRosterServer
 } from '../../../shared/bot-roster'
-import { BOT_AGENTS } from '../../../shared/bot-types'
+import { BotAgentSchema } from '../../../shared/bot-types'
+import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
@@ -32,7 +33,7 @@ const PairedRosterEntry = lazyZodSchema(() =>
   z.object({
     id: z.string().regex(PLAIN_BOT_ID_PATTERN),
     name: z.string().min(1).max(PAIRED_ROSTER_NAME_MAX_LENGTH),
-    agent: z.enum(BOT_AGENTS),
+    agent: BotAgentSchema,
     paused: z.boolean(),
     specialty: z
       .string()
@@ -70,10 +71,10 @@ export type PairedBotRoster =
 /** Each paired server's bots, read in parallel; `only` limits the read to those server ids. A server
  *  that can't be read now says so in place of its bots. */
 export async function readPairedBotRosters(
-  runtime: PairedBotServers,
+  orchestration: PairedBotServers,
   only?: ReadonlySet<string>
 ): Promise<PairedBotRoster[]> {
-  const servers = await runtime.listOrchestrationWorkerServers().catch(() => [])
+  const servers = await orchestration.listOrchestrationWorkerServers().catch(() => [])
   const read = servers.filter((server) => !only || only.has(server.environmentId))
   return await Promise.all(
     read.map(async ({ environmentId, name }): Promise<PairedBotRoster> => {
@@ -84,7 +85,7 @@ export async function readPairedBotRosters(
         // and without chats, which this list drops. The deadline also covers the queue and the
         // connection setup before the send, so an offline server can't hold up the list.
         const answered = await withTimeoutResult(
-          runtime.callOrchestrationWorkerServer(
+          orchestration.callOrchestrationWorkerServer(
             environmentId,
             'bots.roster',
             { withoutChats: true },
@@ -99,9 +100,10 @@ export async function readPairedBotRosters(
           return { environmentId, server, unreachable: true }
         }
         const answer = PairedRoster.parse(answered.value)
+        const share = sharedAgentFacts(environmentId)
         const bots = answer.bots.slice(0, PAIRED_ROSTER_MAX_BOTS).flatMap((value) => {
           const entry = PairedRosterEntry.safeParse(value)
-          return entry.success ? [{ ...entry.data, server }] : []
+          return entry.success ? [{ ...entry.data, ...share(entry.data), server }] : []
         })
         return { environmentId, server, bots }
       } catch {
@@ -138,7 +140,7 @@ export type PairedBotRosterCache = {
 /** The paired servers' bots without waiting on the network: what each was last read to hold, while
  *  a read in the background brings it up to date for the next ask. A server that can't be read keeps
  *  its last answer, under the name and `--on` it has now. */
-export function pairedBotRosterCache(runtime: PairedBotServers): PairedBotRosterCache {
+export function pairedBotRosterCache(orchestration: PairedBotServers): PairedBotRosterCache {
   const known = new Map<string, CachedPairedBotRoster>()
   const reading = new Set<string>()
   const remember: PairedBotRosterCache['remember'] = (rosters, options) => {
@@ -168,14 +170,14 @@ export function pairedBotRosterCache(runtime: PairedBotServers): PairedBotRoster
       return
     }
     stale.forEach((id) => reading.add(id))
-    void readPairedBotRosters(runtime, new Set(stale))
+    void readPairedBotRosters(orchestration, new Set(stale))
       .then((rosters) => remember(rosters))
       .catch(() => {})
       .finally(() => stale.forEach((id) => reading.delete(id)))
   }
   return {
     read: async (servers) => {
-      const all = await runtime.listOrchestrationWorkerServers().catch(() => [])
+      const all = await orchestration.listOrchestrationWorkerServers().catch(() => [])
       const asked = all.filter((server) => servers.has(server.environmentId))
       refresh(asked.map((server) => server.environmentId))
       return asked.map(({ environmentId, name }) => ({
@@ -202,6 +204,17 @@ export function withPairedBotRosters(
   }
 }
 
+/** What an agent's share says of it: its host answers a teammate without its purpose. */
+function sharedAgentFacts(environmentId: string) {
+  const host = sharedHostKey(environmentId)
+  const sharedBy = cleanRosterText(host?.ownerName ?? '', PAIRED_ROSTER_NAME_MAX_LENGTH)
+  const purpose = cleanRosterText(host?.purpose ?? '', BOT_SPECIALTY_MAX_LENGTH)
+  return ({ specialty }: Pick<BotRosterEntry, 'specialty'>) => ({
+    specialty: specialty ?? (purpose || null),
+    ...(sharedBy ? { sharedBy } : {})
+  })
+}
+
 function pairedRosterServer(
   servers: readonly { environmentId: string; name: string }[],
   environmentId: string,
@@ -225,7 +238,7 @@ function serverSelector(
   )
   return shared ||
     !isSafeDisplayText(name) ||
-    !/^[^`'\\\u2018-\u201B\p{Cc}\p{Zl}\p{Zp}]+$/u.test(name) ||
+    !/^[^`'\\<>\u2018-\u201B\p{Cc}\p{Zl}\p{Zp}]+$/u.test(name) ||
     name.trim() !== name
     ? environmentId
     : name

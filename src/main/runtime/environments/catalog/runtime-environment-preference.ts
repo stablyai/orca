@@ -1,6 +1,6 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { getEnvironmentStorePath } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { getEnvironmentStorePath } from '#shared/remote-runtime/host-store/runtime-environment-store-records'
 import type { Store } from '../../../persistence/loading-store/store'
 import { watchFileAcrossReplacement } from '../../../filesystem/watcher-process/native-subscriptions/rebinding-file-watch'
 
@@ -40,6 +40,7 @@ export async function readSettingsWithRuntimeEnvironmentPreference(
 
 // Bound renderer staleness when the registry is created or replaced without a native watch event.
 const REGISTRY_REBIND_SWEEP_MS = 30_000
+const MISSING_REGISTRY_SWEEP_MS = 4_000
 
 export function watchRuntimeEnvironmentPreference(
   store: PreferenceStore,
@@ -72,8 +73,8 @@ export function watchRuntimeEnvironmentPreference(
 
 type SharedRegistryWatch = {
   watch: ReturnType<typeof watchFileAcrossReplacement>
-  sweep: ReturnType<typeof setInterval>
   listeners: Set<() => void>
+  stopSweep: () => void
 }
 
 const sharedRegistryWatches = new Map<string, SharedRegistryWatch>()
@@ -83,16 +84,40 @@ export function watchRuntimeEnvironmentRegistry(
   userDataPath: string,
   onChanged: () => void,
   owner: string,
-  options?: { deferInitialBind?: boolean }
+  /** `sweepAfter`: a starting server must look idle when it hangs, so its sweep waits until it serves. */
+  options?: { deferInitialBind?: boolean; sweepAfter?: Promise<void> }
 ): () => void {
   const storePath = getEnvironmentStorePath(userDataPath)
   const key = `${options?.deferInitialBind ? 'deferred' : 'immediate'}:${storePath}`
   let shared = sharedRegistryWatches.get(key)
   if (!shared) {
     const listeners = new Set<() => void>()
+    let sweep: ReturnType<typeof setInterval> | undefined
+    let sweepDelay: number | undefined
+    let sweepAllowed = !options?.sweepAfter
+    const scheduleSweep = (): void => {
+      if (!sweepAllowed) {
+        return
+      }
+      const delay = watch.isMissing() ? MISSING_REGISTRY_SWEEP_MS : REGISTRY_REBIND_SWEEP_MS
+      if (sweepDelay === delay) {
+        return
+      }
+      clearInterval(sweep)
+      sweepDelay = delay
+      sweep = setInterval(() => {
+        void watch.refresh().then(() => {
+          if (listeners.size > 0) {
+            scheduleSweep()
+          }
+        })
+      }, delay)
+      sweep.unref?.()
+    }
     const watch = watchFileAcrossReplacement(
       storePath,
       () => {
+        scheduleSweep()
         for (const listener of listeners) {
           listener()
         }
@@ -100,9 +125,15 @@ export function watchRuntimeEnvironmentRegistry(
       (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
       options
     )
-    const sweep = setInterval(() => void watch.refresh(), REGISTRY_REBIND_SWEEP_MS)
-    sweep.unref?.()
-    shared = { watch, sweep, listeners }
+    if (options?.sweepAfter) {
+      void options.sweepAfter.then(() => {
+        sweepAllowed = listeners.size > 0
+        scheduleSweep()
+      })
+    } else {
+      scheduleSweep()
+    }
+    shared = { watch, listeners, stopSweep: () => clearInterval(sweep) }
     sharedRegistryWatches.set(key, shared)
   }
   const listener = (): void => {
@@ -122,7 +153,7 @@ export function watchRuntimeEnvironmentRegistry(
     shared.listeners.delete(listener)
     if (shared.listeners.size === 0 && sharedRegistryWatches.get(key) === shared) {
       sharedRegistryWatches.delete(key)
-      clearInterval(shared.sweep)
+      shared.stopSweep()
       void shared.watch.close()
     }
   }

@@ -1,6 +1,12 @@
 export const ZCODE_ERROR_SESSION_NOT_FOUND = -32004
-export const ZCODE_ERROR_ACCOUNT_CONFIG_UNAVAILABLE = -32018
 export const ZCODE_ERROR_METHOD_NOT_FOUND = -32601
+
+export class ZcodeAppServerUnwrittenError extends Error {
+  constructor(cause: Error) {
+    super(cause.message, { cause })
+    this.name = 'ZcodeAppServerUnwrittenError'
+  }
+}
 
 export class ZcodeAppServerRequestError extends Error {
   constructor(
@@ -44,11 +50,4 @@ export function isZcodeRpcErrorCode(error: unknown, code: number): boolean {
 
 export function isZcodeSessionNotFound(error: unknown): boolean {
   return isZcodeRpcErrorCode(error, ZCODE_ERROR_SESSION_NOT_FOUND)
-}
-
-export function isZcodeAccountConfigUnavailable(error: unknown): boolean {
-  return (
-    isZcodeRpcErrorCode(error, ZCODE_ERROR_ACCOUNT_CONFIG_UNAVAILABLE) ||
-    isZcodeRpcErrorCode(error, ZCODE_ERROR_METHOD_NOT_FOUND)
-  )
 }

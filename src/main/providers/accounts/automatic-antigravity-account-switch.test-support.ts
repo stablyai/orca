@@ -1,0 +1,63 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, vi } from 'vitest'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
+import type * as telemetryClient from '../../telemetry/client'
+import {
+  createAgyHarness as createHarness,
+  stopAgyHarnessRateLimits
+} from './automatic-antigravity-account-switch.test-fixture'
+
+const events = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
+export const tracked = events
+vi.mock('../../telemetry/client', async (orig) => ({
+  ...(await orig<typeof telemetryClient>()),
+  track: (event: string, props: Record<string, unknown>) => {
+    events.push({ event, props })
+    return true
+  }
+}))
+vi.mock('../../antigravity/login/agy-login-change-watch', async (orig) => ({
+  ...(await orig()),
+  followAgyLoginChanges: () => ({ ready: Promise.resolve(), release: () => {} })
+}))
+vi.mock('../../rate-limits/providers/antigravity/antigravity-usage-host-program', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  prepareHostAntigravityRunner: vi.fn()
+}))
+vi.mock(
+  '../../rate-limits/providers/antigravity/antigravity-inactive-account-usage',
+  async (orig) => ({
+    ...(await orig<Record<string, unknown>>()),
+    fetchInactiveAntigravityAccountUsage: vi.fn()
+  })
+)
+
+export let root: string
+export const createAgyHarness = (options?: Parameters<typeof createHarness>[1]) =>
+  createHarness(root, options)
+
+beforeEach(async () => {
+  // Match the fixture's file-backed login on hosts with a keyring.
+  vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
+  root = await mkdtemp(join(tmpdir(), 'orca-agy-automatic-'))
+  setAppEnvironment({
+    getPath: () => root,
+    getAppPath: () => root,
+    getVersion: () => '0.0.0',
+    isPackaged: () => false,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
+})
+
+afterEach(async () => {
+  tracked.length = 0
+  AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  stopAgyHarnessRateLimits()
+  vi.unstubAllEnvs()
+  await rm(root, { recursive: true, force: true })
+})

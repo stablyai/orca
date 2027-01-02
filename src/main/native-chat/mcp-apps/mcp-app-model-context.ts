@@ -3,7 +3,7 @@
 const MAX_APPS = 8
 export const MCP_APP_MODEL_CONTEXT_MAX_BYTES = 16 * 1024
 
-export type McpAppModelContextUpdate = {
+type McpAppModelContextUpdate = {
   itemId: string
   server: string
   tool: string

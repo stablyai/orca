@@ -18,14 +18,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { CHECK_COLOR, CHECK_ICON, checkPresentationKey } from './check-presentation'
 import { CheckRunDetails } from './check-run-details'
 import { CheckRunTime } from './check-run-time'
-import { ChecksListLoading } from './checks-list-loading'
+import { ChecksListLoading } from '@/components/github/checks-list-loading'
 import { getCheckStatusLabel } from '@/components/github/pr-check-presentation'
 import { type ChecksListProps, useChecksListState } from '../refresh/use-checks-list-state'
 import {
   openAppHttpLink,
   openAppHttpLinkFromAnchor
 } from '@/lib/browser/navigation/app-http-link-open'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
 export function ChecksList(
   props: ChecksListProps & {
@@ -272,14 +272,6 @@ export function ChecksList(
               onMouseDown={handleResizeStart}
             >
               <div className="h-px w-full bg-transparent transition-colors group-hover:bg-ring/40" />
-            </div>
-          )}
-          {checks.length >= 100 && (
-            <div className="border-b border-border px-3 py-1.5 text-[10px] text-muted-foreground">
-              {t(
-                'auto.components.right.sidebar.checks.panel.content.cbcc4ab3db',
-                'Showing first 100 checks'
-              )}
             </div>
           )}
         </Collapse>

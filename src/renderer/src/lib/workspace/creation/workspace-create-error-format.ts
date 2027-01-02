@@ -1,9 +1,14 @@
+import { isBackendOutcomeUnknown } from '#shared/backend/backend-document-ipc'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 export type WorkspaceCreateErrorDisplay = {
   title: string
   message: string
   help?: string
+  /** `help` in the start page's words; it has no field called Create From. */
+  startPageHelp?: string
+  /** It may exist, so making it again is not offered. */
+  outcomeUnknown?: true
 }
 
 const MISSING_BASE_REF_ANCHOR = 'could not resolve a default base ref'
@@ -28,6 +33,10 @@ export function formatWorkspaceCreateError(error: unknown): WorkspaceCreateError
       help: translate(
         'components.toastFallbacks.baseBranchLookupFailedHelp',
         'Try again, or select a base branch in Create From.'
+      ),
+      startPageHelp: translate(
+        'startPage.baseBranchLookupFailedHelp',
+        'Try again, or pick another branch to start from in Options.'
       )
     }
   }
@@ -41,13 +50,18 @@ export function formatWorkspaceCreateError(error: unknown): WorkspaceCreateError
       help: translate(
         'components.toastFallbacks.missingBaseBranchHelp',
         'Create an initial commit (for example on main), or select an existing branch in Create From, then try again.'
+      ),
+      startPageHelp: translate(
+        'startPage.missingBaseBranchHelp',
+        'Create an initial commit (for example on main), or pick another branch to start from in Options, then try again.'
       )
     }
   }
 
   return {
     title: message,
-    message
+    message,
+    ...(isBackendOutcomeUnknown(error) ? { outcomeUnknown: true } : {})
   }
 }
 

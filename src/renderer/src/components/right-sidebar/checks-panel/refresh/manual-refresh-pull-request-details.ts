@@ -1,7 +1,7 @@
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
-import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import { checksPanelLoadErrorMessage } from '../review-data/checks-panel-forge-owner'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
@@ -66,6 +66,7 @@ export function loadRefreshedPullRequestDetails(
     }
   )
   setChecksLoading(true)
+  const generation = ++commentsRead.commentsLoadingGenerationRef.current
   setCommentsLoading(true)
   const refreshedComments = fetchPRComments(repo.path, refreshedPR.number, {
     ...repoOptions,
@@ -93,7 +94,7 @@ export function loadRefreshedPullRequestDetails(
       }
     }),
     refreshedComments.finally(() => {
-      if (isCurrentComments()) {
+      if (isCurrentComments() && commentsRead.commentsLoadingGenerationRef.current === generation) {
         setCommentsLoading(false)
       }
     })

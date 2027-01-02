@@ -97,7 +97,7 @@ export async function loadOrCreateHostInstallationId(userDataPath: string): Prom
 }
 
 /** Keyed by the installation id so the binding never works as a cross-app machine identifier. */
-export function computeHostMachineBinding(
+function computeHostMachineBinding(
   installationId: string,
   machineIdentity: string,
   userDataPath: string
@@ -177,10 +177,10 @@ export async function readStoreInstallationId(
 
 /** Null until this runtime publishes a descriptor; unstamped processes keep the unfenced CLI path. */
 export function getRuntimeSourceStamp(
-  runtime: { getRuntimeId?: () => string } | null | undefined,
+  host: { getRuntimeId(): string } | null | undefined,
   userDataPath?: string
 ): RuntimeSourceStamp | null {
-  const runtimeId = runtime?.getRuntimeId?.()
+  const runtimeId = host?.getRuntimeId()
   const descriptor = runtimeId ? getPublishedHostDescriptor(runtimeId) : null
   return runtimeId && descriptor
     ? {

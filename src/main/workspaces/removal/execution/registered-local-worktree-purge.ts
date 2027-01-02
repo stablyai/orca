@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { preservedBranchCleanupScopeKey } from '#shared/git/branches/preserved-branch-cleanup'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import {
   assertStoredWorktreeCompanionsClean,

@@ -1,14 +1,17 @@
+import { shouldContainCoverThumbnail } from '#shared/file-preview/image-thumbnail-fit'
 import {
   readRasterImageDimensions,
   type RasterImageDimensions
-} from '../../../../../../shared/file-preview/raster-image-dimensions'
+} from '#shared/file-preview/raster-image-dimensions'
 import {
   isKnownRasterImageMimeType,
   isRasterImagePreviewDimensions,
   RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
-} from '../../../../../../shared/file-preview/raster-image-preview-limits'
+} from '#shared/file-preview/raster-image-preview-limits'
 
-export type ThumbnailCropMode = 'cover-center' | 'cover-top-left' | 'contain'
+export { shouldContainCoverThumbnail }
+
+type ThumbnailCropMode = 'cover-center' | 'cover-top-left' | 'contain'
 
 export type ThumbnailGeometry = {
   targetWidth: number
@@ -16,7 +19,7 @@ export type ThumbnailGeometry = {
   crop: ThumbnailCropMode
 }
 
-export type ThumbnailDrawPlan = {
+type ThumbnailDrawPlan = {
   sx: number
   sy: number
   sw: number
@@ -26,21 +29,6 @@ export type ThumbnailDrawPlan = {
 }
 
 const THUMBNAIL_WEBP_QUALITY = 0.92
-const MAX_COVER_ASPECT_MISMATCH = 2
-
-/** Thin strips (wider than 2:1 or taller than 1:2 relative to the tile) fall back to contain so cover cropping never hides their content. */
-export function shouldContainCoverThumbnail(
-  imageWidth: number,
-  imageHeight: number,
-  targetWidth = 1,
-  targetHeight = 1
-): boolean {
-  if (imageWidth <= 0 || imageHeight <= 0 || targetWidth <= 0 || targetHeight <= 0) {
-    return false
-  }
-  const ratio = imageWidth / imageHeight / (targetWidth / targetHeight)
-  return ratio > MAX_COVER_ASPECT_MISMATCH || ratio < 1 / MAX_COVER_ASPECT_MISMATCH
-}
 
 export function resolveThumbnailImageClassName(imageClassName: string, contain: boolean): string {
   if (!contain) {
@@ -94,16 +82,16 @@ export async function computeCompactThumbnailCacheKey(
   return hex ? `data:${src.length}:${hex}\0${geomKey}` : null
 }
 
-export function isConfirmedStaticJpeg(bytes: Uint8Array): boolean {
+function isConfirmedStaticJpeg(bytes: Uint8Array): boolean {
   return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
 }
 
-export function isConfirmedStaticBmp(bytes: Uint8Array): boolean {
+function isConfirmedStaticBmp(bytes: Uint8Array): boolean {
   return bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d
 }
 
 /** Positively proves static WebP (VP8/VP8L or VP8X without animation bit); fails closed otherwise. */
-export function isConfirmedStaticWebp(bytes: Uint8Array): boolean {
+function isConfirmedStaticWebp(bytes: Uint8Array): boolean {
   if (bytes.length < 16 || readAscii(bytes, 0, 4) !== 'RIFF' || readAscii(bytes, 8, 4) !== 'WEBP') {
     return false
   }
@@ -115,7 +103,7 @@ export function isConfirmedStaticWebp(bytes: Uint8Array): boolean {
 }
 
 /** Positively proves static PNG by observing IDAT before any acTL chunk; fails closed if truncated. */
-export function isConfirmedStaticPng(bytes: Uint8Array): boolean {
+function isConfirmedStaticPng(bytes: Uint8Array): boolean {
   if (
     bytes.length < 16 ||
     bytes[0] !== 0x89 ||
@@ -152,9 +140,9 @@ export function isConfirmedStaticPng(bytes: Uint8Array): boolean {
   return false
 }
 
-export type RasterBlobInspection = 'static' | 'skip' | 'blocked'
+type RasterBlobInspection = 'static' | 'skip' | 'blocked'
 
-export type RasterBlobInspectionDetails = {
+type RasterBlobInspectionDetails = {
   status: RasterBlobInspection
   dimensions?: RasterImageDimensions
 }
@@ -195,7 +183,7 @@ export async function inspectRasterBlobForThumbnailDetails(
   return { status: isStatic ? 'static' : 'skip', dimensions }
 }
 
-export async function inspectRasterBlobForThumbnail(blob: Blob): Promise<RasterBlobInspection> {
+async function inspectRasterBlobForThumbnail(blob: Blob): Promise<RasterBlobInspection> {
   return (await inspectRasterBlobForThumbnailDetails(blob)).status
 }
 

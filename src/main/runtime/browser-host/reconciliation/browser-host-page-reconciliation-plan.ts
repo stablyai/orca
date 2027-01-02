@@ -5,7 +5,7 @@ const MAX_GENERATION = 0xffff_ffff
 const MAX_IDENTITY_LENGTH = 256
 const MAX_URL_LENGTH = 8192
 
-export type BrowserHostPageAuthority = Readonly<{
+type BrowserHostPageAuthority = Readonly<{
   authorityRuntimeId: string
   authorityEpoch: string
   browserHostClientId: string

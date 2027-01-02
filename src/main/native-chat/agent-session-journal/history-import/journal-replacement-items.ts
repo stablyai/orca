@@ -3,9 +3,9 @@ import {
   dshTodoInput,
   isDshTodoWriteName
 } from '#shared/agent-session/journal/agent-session-journal-task-list'
-import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import type * as ids from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   cutLongStrings,
   shortenJsonStringsToFit

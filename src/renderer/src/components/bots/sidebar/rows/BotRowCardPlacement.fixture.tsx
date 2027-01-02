@@ -9,9 +9,9 @@ import {
   fixtureCos,
   stubBotPanel
 } from '../../../../component-fixtures/fixture-bot-panel'
-import type { BotActivity } from '../../../../../../shared/bots/work/bot-activity-model'
-import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
-import { makeTestBotItem } from '../../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotActivity } from '#shared/bots/work/bot-activity-model'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
 
 const now = Date.now()
 const min = 60_000

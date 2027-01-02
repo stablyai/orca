@@ -5,16 +5,16 @@ import {
   BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL
 } from '../../../../browser/network/tunnels/browser-network-tunnel-stream-state'
 import { guardRemoteBrowserNetworkConnect } from '../../../../browser/network/execution-routes/browser-network-execution-route'
-import { browserNetworkExecutionHostKey } from '../../../../../shared/browser/client-hosting/browser-network-execution-host'
+import { browserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
 import type { BrowserNetworkExecutionRouteResolver } from '../../../../browser/network/execution-routes/browser-network-execution-route-contract'
 import { resolveBrowserNetworkExecutionRoute } from '../../../../browser/network/execution-routes/browser-network-execution-route-dispatch'
-import { BrowserNetworkTunnelAttachParams } from '../../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { BrowserNetworkTunnelAttachParams } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY
-} from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
+} from '#shared/browser/runtime/browser-runtime-capabilities'
 import type { BrowserTunnelLeaseHandle } from '../../../browser-host/leases/browser-host-lease-records'
 import { defineStreamingMethod } from '../../core'
 
@@ -66,7 +66,7 @@ export function createBrowserNetworkTunnelMethods(
         ) {
           throw new Error('browser_tunnel_execution_hosts_capability_required')
         }
-        if (params.authorityRuntimeId !== runtime.getRuntimeId()) {
+        if (params.authorityRuntimeId !== runtime.parts.host.getRuntimeId()) {
           throw new Error('browser_tunnel_identity_mismatch')
         }
 
@@ -108,8 +108,8 @@ export function createBrowserNetworkTunnelMethods(
         try {
           executionRoute = await resolveExecutionRoute({
             executionHost: params.executionHost,
-            runtimeId: runtime.getRuntimeId(),
-            runtimeRevision: runtime.getStartedAt(),
+            runtimeId: runtime.parts.host.getRuntimeId(),
+            runtimeRevision: runtime.parts.host.getStartedAt(),
             signal: executionRouteAbort.signal
           })
           if (executionRoute.key !== tunnelIdentity.executionHostKey || !executionRoute.isValid()) {
@@ -216,7 +216,7 @@ export function createBrowserNetworkTunnelMethods(
           void route.whenFenced.then(() => session?.close())
           void executionRoute.whenInvalidated?.then(() => session?.close())
           unregisterBinary = registerBinaryMessageHandler((bytes) => session?.handleBinary(bytes))
-          runtime.registerSubscriptionCleanup(subscriptionId, cleanup, connectionId)
+          runtime.parts.events.subscriptions.register(subscriptionId, cleanup, connectionId)
           signal?.addEventListener('abort', cleanup, { once: true })
           if (signal?.aborted || !executionRoute.isValid()) {
             cleanup()

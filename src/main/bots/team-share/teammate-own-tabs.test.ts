@@ -70,6 +70,47 @@ describe('teammate own tabs', () => {
   // one list, shared. Through the real dispatcher, runtime, chat host and record store.
   afterEach(settleTeammateRig)
 
+  it('keeps concurrent first messages in separate bot chats while a retry retains its own chat', async () => {
+    const r = await rig()
+    const start = async (device: string, newChatId?: string) => {
+      const result = await r.call(
+        device,
+        'bots.session.start',
+        { botId: TEAMMATE.botId, newChatId },
+        device === 'owner-phone' ? 'mobile' : 'runtime'
+      )
+      return z.object({ sessionId: z.string() }).parse(result).sessionId
+    }
+    const empty = await start('owner-desk')
+    const [phone, desk] = await Promise.all([
+      start('owner-phone', 'alpha'),
+      start('owner-desk', 'beta')
+    ])
+    expect(new Set([empty, phone, desk]).size).toBe(3)
+    expect(await start('owner-desk')).toBe(empty)
+    expect(await start('owner-phone', 'alpha')).toBe(phone)
+    expect(await start('mate-desk', 'alpha')).not.toBe(phone)
+
+    // Deleting the reserved chat must let the owner's retry start a fresh live chat.
+    expect(await r.call('owner-desk', 'agentSession.delete', { sessionId: phone })).toMatchObject({
+      outcome: 'deleted'
+    })
+    const replaced = await start('owner-phone', 'alpha')
+    expect(replaced).not.toBe(phone)
+    expect(r.host.deps.store.deletedChats.hasSession(replaced)).toBe(false)
+    expect(r.host.deps.store.getConversation(replaced)).not.toBeNull()
+    expect(await start('owner-phone', 'alpha')).toBe(replaced)
+
+    // Using the reserved chat on desktop must also give the owner's retry a separate chat.
+    await r.host.deps.store.updateRecord(desk, {
+      kind: 'last-turn',
+      lastTurn: { state: 'open', at: 1, prompt: 'desktop turn' }
+    })
+    const afterDesktopUse = await start('owner-desk', 'beta')
+    expect(afterDesktopUse).not.toBe(desk)
+    expect(await start('owner-desk', 'beta')).toBe(afterDesktopUse)
+  })
+
   it('leaves the owner’s Home list byte-identical through a teammate’s reveal, create, close and a restore', async () => {
     const r = await rig()
     await r.reveal('owner-desk', O)
@@ -151,6 +192,82 @@ describe('teammate own tabs', () => {
     expect(fresh.mine().chats).toEqual([C])
     expect(await fresh.hostChats()).toEqual([O])
     expect(sessions(await fresh.list('owner-desk'))).toEqual([O])
+  })
+})
+
+describe('a Member’s own tabs', () => {
+  withTeamSharingOn()
+
+  afterEach(async () => {
+    setTeammateViewHost(null)
+    await settleTeammateRig()
+  })
+
+  it('shows a Member no tab of a chat they may not see, whoever opened it there, and keeps its place', async () => {
+    const r = await rig({ firstOpen: true })
+    vi.spyOn(r.runtime.parts.bots.records.shareRoles, 'accessOf').mockReturnValue('member')
+    const frames = await r.subscribe('mate-member')
+    const home = r.homeOf()!
+    // The owner, looking at their workspace.
+    setTeammateViewHost({
+      runtime: r.runtime,
+      dispatcher: new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+    })
+    const view = async (method: string, params: object) =>
+      answerTeammateViewCall({ selector: `teammate-view:${r.listOf()}`, method, params }, true)
+    for (const sessionId of [B, O, C]) {
+      expect(await view('agentSession.reveal', { sessionId, navigation: 'caller' })).toMatchObject({
+        ok: true,
+        result: { ok: true }
+      })
+    }
+    await vi.waitFor(() => expect(sessions(frames.at(-1)!)).toEqual([home, B, C]))
+    expect(frames.flatMap(sessions)).not.toContain(O)
+    expect(sessions(await r.list('mate-member'))).toEqual([home, B, C])
+
+    await chatTabCommandsSettled()
+    const order = async () =>
+      z
+        .looseObject({
+          tabGroups: z.array(z.looseObject({ id: z.string(), tabOrder: z.array(z.string()) }))
+        })
+        .parse(await r.list('mate-member')).tabGroups[0]!
+    const { id: targetGroupId, tabOrder } = await order()
+    expect(tabOrder).toEqual([home, B, C].map((chat) => `agent-session:${chat}`))
+    const [homeTab, tabB, tabC] = tabOrder
+    await r.call('mate-member', 'session.tabs.move', {
+      worktree: `id:${r.home}`,
+      targetGroupId,
+      kind: 'reorder',
+      tabId: tabC,
+      tabOrder: [homeTab, tabC, tabB]
+    })
+    await chatTabCommandsSettled()
+    expect((await order()).tabOrder).toEqual([homeTab, tabC, tabB])
+    expect(r.mine().order).toEqual([home, C, O, B])
+
+    // With only that chat's tab left, nothing names it as the open or a recent one either.
+    for (const chat of [home, B, C]) {
+      await r.close('mate-member', chat)
+    }
+    await chatTabCommandsSettled()
+    expect(r.mine().chats).toEqual([O])
+    const emptied = await r.list('mate-member')
+    expect(emptied).toMatchObject({ tabs: [], activeTabId: null })
+    expect(JSON.stringify(emptied)).not.toContain(O)
+  })
+
+  it('refuses a Member a worker’s result from a chat they may not see', async () => {
+    const r = await rig()
+    vi.spyOn(r.runtime.parts.bots.records.shareRoles, 'accessOf').mockReturnValue('member')
+    const result = (chat: string) =>
+      r.send('mate-member', 'orchestration.workerDockResult', {
+        party: `orca_session_id:${chat}`,
+        dispatch: 'ctx_1'
+      })
+    expect(await result(O)).toMatchObject({ ok: false, error: { code: 'not_found' } })
+    // Their own passes the gate; it has no such worker.
+    expect(await result(B)).toMatchObject({ ok: false, error: { code: 'dispatch_not_found' } })
   })
 })
 
@@ -250,7 +367,7 @@ describe('teammate own surfaces', () => {
 
     // It returns after a host restart still showing the page, as the host before the restart made it.
     const replies = r.stream('mate-desk', 'browser.clientHost.attach', {
-      authorityRuntimeId: r.runtime.getRuntimeId(),
+      authorityRuntimeId: r.runtime.parts.host.getRuntimeId(),
       browserHostClientId: 'mate-desk-host',
       hostCapabilities: [
         BROWSER_HOST_WEBVIEW_CAPABILITY,
@@ -336,7 +453,7 @@ describe('teammate own surfaces', () => {
     placedBy = 'host-before-restart'
   ) {
     return r.stream('mate-desk', 'browser.clientHost.attach', {
-      authorityRuntimeId: r.runtime.getRuntimeId(),
+      authorityRuntimeId: r.runtime.parts.host.getRuntimeId(),
       browserHostClientId: 'mate-desk-host',
       hostCapabilities: [
         BROWSER_HOST_WEBVIEW_CAPABILITY,

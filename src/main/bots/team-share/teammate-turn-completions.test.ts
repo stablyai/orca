@@ -266,9 +266,9 @@ function setupHost() {
   })
 
   const runtime = {
-    bots: { list: () => [BOT_ALPHA, BOT_BETA] },
-    getExistingOrchestrationDb: () => db,
     parts: {
+      bots: { records: { list: () => [BOT_ALPHA, BOT_BETA] } },
+      orchestration: { getExistingOrchestrationDb: () => db },
       catalog: {
         readAgentWorkspaceSet: async (botId: string) =>
           botId === BOT_ALPHA.id
@@ -279,16 +279,19 @@ function setupHost() {
                 repoIds: new Set<string>(),
                 groupIds: new Set(['group-bots'])
               }
+      },
+      events: {
+        clientEvents: {
+          on: (listener: (event: { type: string; repoId?: string }) => void) => {
+            clientEventListeners.add(listener)
+            return () => {
+              clientEventListeners.delete(listener)
+            }
+          }
+        },
+        subscriptions: { registerOwned: () => ({ releaseIfCurrent: () => {} }) }
       }
-    },
-    onClientEvent: (listener: (event: { type: string; repoId?: string }) => void) => {
-      clientEventListeners.add(listener)
-      return () => {
-        clientEventListeners.delete(listener)
-      }
-    },
-    registerSubscriptionCleanup: () => {},
-    cleanupSubscription: () => {}
+    }
   }
 
   const streamMethod = STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS.find(

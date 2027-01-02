@@ -7,6 +7,7 @@ import type {
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTerminalTab
 } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { balanceChangedGroupRuns } from '#shared/workspace-layout/tab-groups/tab-group-balance'
 import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 import { appendRetiredTerminalSurfaceProofs } from '#shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
@@ -23,8 +24,15 @@ export type RetiredTerminalSurface = {
 
 export function pruneTabGroupLayoutAfterRetirement(
   layout: TabGroupLayoutNode | undefined,
-  retainedGroupIds: ReadonlySet<string>
+  retainedGroupIds: ReadonlySet<string>,
+  equalize = false
 ): TabGroupLayoutNode | undefined {
+  if (equalize) {
+    return balanceChangedGroupRuns(
+      layout,
+      pruneTabGroupLayoutAfterRetirement(layout, retainedGroupIds)
+    )
+  }
   if (!layout) {
     return undefined
   }
@@ -77,7 +85,7 @@ export function repairMobileSessionTabGroupsAfterRetirement(
 }
 
 /** A tab group lists a terminal by its parent tab, every other tab by its own id. */
-export function topLevelTabId(tab: RuntimeMobileSessionSnapshotTab): string {
+function topLevelTabId(tab: RuntimeMobileSessionSnapshotTab): string {
   return tab.type === 'terminal' ? tab.parentTabId : tab.id
 }
 
@@ -228,7 +236,8 @@ export function retireTerminalSurfacesFromSnapshot(args: {
         ? {
             tabGroupLayout: pruneTabGroupLayoutAfterRetirement(
               args.snapshot.tabGroupLayout,
-              retainedGroupIds
+              retainedGroupIds,
+              args.equalize
             )
           }
         : {}),

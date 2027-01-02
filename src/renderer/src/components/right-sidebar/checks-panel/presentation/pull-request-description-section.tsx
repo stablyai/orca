@@ -37,26 +37,15 @@ type PullRequestDescriptionSectionProps = {
   onRetry: () => void
 }
 
-function LoadedDescription({
-  reviewKey,
-  data,
-  empty,
-  githubRepo,
-  canEdit,
+function DescriptionEditor({
+  edit,
   onSave
-}: Omit<PullRequestDescriptionSectionProps, 'description' | 'onRetry'> & {
-  data: SidebarDescriptionData
-  empty: boolean
+}: {
+  edit: ReturnType<typeof useGitHubDescriptionEdit>
+  onSave: PullRequestDescriptionSectionProps['onSave']
 }): React.JSX.Element {
   const t = useTranslate()
   const [error, setError] = useState<string | null>(null)
-  const edit = useGitHubDescriptionEdit(data.body, reviewKey)
-  const editLabel = t('auto.components.PullRequestPage.da9aaa8bcf', 'Edit description')
-
-  const closeEdit = (): void => {
-    setError(null)
-    edit.close()
-  }
   const save = async (): Promise<void> => {
     setError(null)
     try {
@@ -68,63 +57,133 @@ function LoadedDescription({
       )
     }
   }
-
-  if (canEdit && edit.editing) {
-    return (
-      <>
-        <Textarea
-          variant="reading"
-          autoFocus={edit.startedHere}
-          rows={14}
-          aria-label={t('auto.components.PullRequestPage.778683ec84', 'Description')}
-          value={edit.draft}
-          disabled={edit.saving}
-          onChange={(event) => edit.setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              closeEdit()
-            } else if (isScreenSubmitShortcut(event)) {
-              event.preventDefault()
-              if (!event.repeat) {
-                void save()
-              }
+  return (
+    <>
+      <Textarea
+        variant="reading"
+        autoFocus={edit.startedHere}
+        rows={14}
+        aria-label={t('auto.components.PullRequestPage.778683ec84', 'Description')}
+        value={edit.draft}
+        disabled={edit.saving}
+        onChange={(event) => edit.setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            edit.close()
+          } else if (isScreenSubmitShortcut(event)) {
+            event.preventDefault()
+            if (!event.repeat) {
+              void save()
             }
-          }}
-        />
-        {error ? (
-          <p role="alert" className="mt-2 flex items-start gap-2 text-[13px] leading-5">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-            <span className="min-w-0 wrap-anywhere">{error}</span>
-          </p>
-        ) : null}
-        <div className="mt-2 flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sidebar-form"
-            disabled={edit.saving}
-            onClick={closeEdit}
-          >
-            {t('common.cancel', 'Cancel')}
-          </Button>
-          <Button
-            type="button"
-            size="sidebar-form"
-            disabled={edit.saving}
-            onClick={() => void save()}
-          >
-            {edit.saving ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
-            {t('common.save', 'Save')}
-          </Button>
-        </div>
-      </>
+          }
+        }}
+      />
+      {error ? (
+        <p role="alert" className="mt-2 flex items-start gap-2 text-[13px] leading-5">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+          <span className="min-w-0 wrap-anywhere">{error}</span>
+        </p>
+      ) : null}
+      <div className="mt-2 flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sidebar-field"
+          className="font-medium"
+          disabled={edit.saving}
+          onClick={edit.close}
+        >
+          {t('common.cancel', 'Cancel')}
+        </Button>
+        <Button
+          type="button"
+          size="sidebar-field"
+          className="font-medium"
+          disabled={edit.saving}
+          onClick={() => void save()}
+        >
+          {edit.saving ? (
+            <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />
+          ) : null}
+          {t('common.save', 'Save')}
+        </Button>
+      </div>
+    </>
+  )
+}
+
+function DescriptionBody({
+  description,
+  githubRepo,
+  onRetry
+}: Pick<
+  PullRequestDescriptionSectionProps,
+  'description' | 'githubRepo' | 'onRetry'
+>): React.JSX.Element {
+  const t = useTranslate()
+  if (description.status === 'loading') {
+    return (
+      <div
+        role="status"
+        aria-label={t('pullRequestSidebar.loadingDescription', 'Loading description')}
+      >
+        <DescriptionBodyLoading />
+      </div>
+    )
+  }
+  if (description.status === 'error') {
+    return (
+      <div
+        role="alert"
+        className="flex flex-wrap gap-x-2 text-[13px] leading-5 text-muted-foreground"
+      >
+        <span>{t('pullRequestSidebar.couldNotLoadDescription', "Couldn't load description")}</span>
+        <Button type="button" variant="link-quiet" size="inlineInherit" onClick={onRetry}>
+          {t('common.retry', 'Retry')}
+        </Button>
+        <p className="w-full text-xs wrap-anywhere">{description.message}</p>
+      </div>
+    )
+  }
+  if (description.empty) {
+    return (
+      <p className="text-[13px] leading-5 text-muted-foreground">
+        {t('auto.components.PullRequestPage.c8ea6c7c4c', 'No description provided.')}
+      </p>
     )
   }
   return (
+    <NativeChatMarkdown
+      content={description.data.body}
+      bodyImageUrls={description.data.bodyImageUrls}
+      githubRepo={githubRepo}
+      variant="document"
+      chatSyntax={false}
+      extension={DESCRIPTION_MARKDOWN}
+      className="pull-request-markdown"
+    />
+  )
+}
+
+function LoadedDescription({
+  reviewKey,
+  body,
+  canEdit,
+  onSave,
+  ...shown
+}: PullRequestDescriptionSectionProps & { body: string }): React.JSX.Element {
+  const t = useTranslate()
+  const edit = useGitHubDescriptionEdit(body, reviewKey)
+  const editLabel = t('auto.components.PullRequestPage.da9aaa8bcf', 'Edit description')
+  // Losing the permission never closes an editor opened here; saving then says why it is refused.
+  if (edit.startedHere || (canEdit && edit.editing)) {
+    return <DescriptionEditor edit={edit} onSave={onSave} />
+  }
+  return (
     <>
-      {canEdit ? (
+      {canEdit && shown.description.status === 'loaded' ? (
         // Lies over the first line on hover; without hover it always shows, so it takes its own row.
         <span className="-mt-2 -mr-1 flex justify-end can-hover:absolute can-hover:top-2 can-hover:-right-1 can-hover:z-10 can-hover:m-0 can-hover:rounded-md can-hover:bg-sidebar can-hover:opacity-0 group-hover/description:opacity-100 has-focus-visible:opacity-100">
           <Tooltip>
@@ -143,62 +202,37 @@ function LoadedDescription({
           </Tooltip>
         </span>
       ) : null}
-      {empty ? (
-        <p className="text-muted-foreground">
-          {t('auto.components.PullRequestPage.c8ea6c7c4c', 'No description provided.')}
-        </p>
-      ) : (
-        <NativeChatMarkdown
-          content={data.body}
-          bodyImageUrls={data.bodyImageUrls}
-          githubRepo={githubRepo}
-          variant="document"
-          chatSyntax={false}
-          extension={DESCRIPTION_MARKDOWN}
-          className="pull-request-markdown"
-        />
-      )}
+      <DescriptionBody {...shown} />
     </>
   )
 }
 
+function ReviewDescription(props: PullRequestDescriptionSectionProps): React.JSX.Element {
+  const { description } = props
+  const loadedBody = description.status === 'loaded' ? description.data.body : null
+  const [body, setBody] = useState(loadedBody)
+  // A hidden panel reads as loading, and a failed read as an error: an open editor stays through both.
+  if (loadedBody !== null && loadedBody !== body) {
+    setBody(loadedBody)
+  }
+  return body === null ? (
+    <DescriptionBody {...props} />
+  ) : (
+    <LoadedDescription {...props} body={body} />
+  )
+}
+
 /** The Overview tab's description. The pane around it owns the 12px page edge. */
-export function PullRequestDescriptionSection({
-  description,
-  onRetry,
-  ...loaded
-}: PullRequestDescriptionSectionProps): React.JSX.Element {
+export function PullRequestDescriptionSection(
+  props: PullRequestDescriptionSectionProps
+): React.JSX.Element {
   const t = useTranslate()
   return (
     <section
       aria-label={t('auto.components.PullRequestPage.778683ec84', 'Description')}
       className="group/description relative max-w-[720px] pt-4 pb-6 text-sm leading-[22px] text-foreground"
     >
-      {description.status === 'loading' ? (
-        <div
-          role="status"
-          aria-label={t('pullRequestSidebar.loadingDescription', 'Loading description')}
-        >
-          <DescriptionBodyLoading />
-        </div>
-      ) : description.status === 'error' ? (
-        <div className="flex flex-wrap gap-x-2 text-muted-foreground">
-          <span>
-            {t('pullRequestSidebar.couldNotLoadDescription', "Couldn't load description")}
-          </span>
-          <Button type="button" variant="link-quiet" size="inlineInherit" onClick={onRetry}>
-            {t('common.retry', 'Retry')}
-          </Button>
-          <p className="w-full text-xs wrap-anywhere">{description.message}</p>
-        </div>
-      ) : (
-        <LoadedDescription
-          key={loaded.reviewKey}
-          {...loaded}
-          data={description.data}
-          empty={description.empty}
-        />
-      )}
+      <ReviewDescription key={props.reviewKey} {...props} />
     </section>
   )
 }

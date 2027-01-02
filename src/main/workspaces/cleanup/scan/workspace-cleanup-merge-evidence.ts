@@ -1,6 +1,9 @@
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../../git/command-runner/git-environment/git-process-env'
-import { resolveDefaultBaseRefViaExec } from '#shared/git/refs/git-default-base-ref'
+import {
+  readRecordedDefaultBaseRefViaExec,
+  readUnrecordedDefaultBranchViaExec
+} from '#shared/git/refs/git-default-base-ref'
 import { localBranchHasNoUnmergedChanges } from '../../../git/refs/resolution/local-branch-merge-proof'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { Repo } from '#shared/repository/repo-types'
@@ -20,6 +23,10 @@ import {
   WorkspaceCleanupScanCancelledError,
   withWorkspaceCleanupTimeout
 } from './workspace-cleanup-scan-primitives'
+import {
+  readWorkspaceCleanupRemoteRefs,
+  type WorkspaceCleanupRemoteRefs
+} from './workspace-cleanup-remote-refs'
 
 type CleanupGit = (argv: string[]) => Promise<{ stdout: string }>
 
@@ -27,6 +34,7 @@ type CleanupGit = (argv: string[]) => Promise<{ stdout: string }>
 export type WorkspaceCleanupRepoRefs = {
   defaultBaseRef: () => Promise<string | null>
   commitOid: (qualifiedRef: string) => Promise<string | null>
+  remoteRefs: () => Promise<WorkspaceCleanupRemoteRefs | null>
 }
 
 function cleanupGit(cwd: string, signal: AbortSignal | undefined): CleanupGit {
@@ -40,6 +48,15 @@ function cleanupGit(cwd: string, signal: AbortSignal | undefined): CleanupGit {
     })
 }
 
+/** With a remote, a guessed default could report a workspace as landed that never reached the real one. */
+async function readCleanupDefaultBaseRef(git: CleanupGit): Promise<string | null> {
+  const recorded = await readRecordedDefaultBaseRefViaExec(git)
+  if (recorded || (await git(['remote'])).stdout.trim()) {
+    return recorded
+  }
+  return readUnrecordedDefaultBranchViaExec(git)
+}
+
 /** Runs under the scan's signal, not a row's deadline, so one slow row cannot leave a cancelled answer for the rest. */
 export function createWorkspaceCleanupRepoRefs(
   repo: Repo,
@@ -47,9 +64,10 @@ export function createWorkspaceCleanupRepoRefs(
 ): WorkspaceCleanupRepoRefs {
   const git = cleanupGit(repo.path, signal)
   let defaultBaseRef: Promise<string | null> | undefined
+  let remoteRefs: Promise<WorkspaceCleanupRemoteRefs | null> | undefined
   const commitOids = new Map<string, Promise<string | null>>()
   return {
-    defaultBaseRef: () => (defaultBaseRef ??= resolveDefaultBaseRefViaExec(git)),
+    defaultBaseRef: () => (defaultBaseRef ??= readCleanupDefaultBaseRef(git).catch(() => null)),
     commitOid: (qualifiedRef) => {
       let oid = commitOids.get(qualifiedRef)
       if (!oid) {
@@ -57,7 +75,8 @@ export function createWorkspaceCleanupRepoRefs(
         commitOids.set(qualifiedRef, oid)
       }
       return oid
-    }
+    },
+    remoteRefs: () => (remoteRefs ??= readWorkspaceCleanupRemoteRefs(repo.path, signal))
   }
 }
 
@@ -74,15 +93,7 @@ export async function readWorkspaceCleanupMergeEvidence(
   try {
     return await withWorkspaceCleanupTimeout(
       (signal) =>
-        readMergeEvidence(
-          worktree,
-          repoRefs,
-          repo,
-          prCache,
-          signal,
-          coordinatorBranch,
-          options?.missingCheckout === true
-        ),
+        readMergeEvidence(worktree, repoRefs, repo, prCache, signal, coordinatorBranch, options),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out reading merge evidence.',
       signal
@@ -96,7 +107,7 @@ export async function readWorkspaceCleanupMergeEvidence(
 }
 
 /** Resolves a missing worktree's commit from the main repo without reading the main checkout's HEAD. */
-export async function resolveWorkspaceCleanupMissingCheckoutHeadOid(
+async function resolveWorkspaceCleanupMissingCheckoutHeadOid(
   worktree: Pick<Worktree, 'branch' | 'head'>,
   repoRefs: WorkspaceCleanupRepoRefs
 ): Promise<string | null> {
@@ -121,8 +132,9 @@ async function readMergeEvidence(
   prCache: PRCacheView<PRInfo>,
   signal: AbortSignal,
   coordinatorBranch: string | null | undefined,
-  missingCheckout: boolean
+  options?: { missingCheckout?: boolean }
 ): Promise<WorkspaceCleanupMergeEvidence | undefined> {
+  const missingCheckout = options?.missingCheckout === true
   const gitCwd = missingCheckout ? repo.path : worktree.path
   const git = cleanupGit(gitCwd, signal)
   const baseOid = await resolveWorkspaceCleanupBaseOid(worktree, repo, repoRefs)
@@ -133,10 +145,13 @@ async function readMergeEvidence(
   if (!baseOid || !headOid) {
     return undefined
   }
-  const aheadOfDefault = Number.parseInt(
-    (await git(['rev-list', '--count', `${baseOid}..${headOid}`])).stdout.trim(),
-    10
-  )
+  const aheadOfDefault =
+    baseOid === headOid
+      ? 0
+      : Number.parseInt(
+          (await git(['rev-list', '--count', `${baseOid}..${headOid}`])).stdout.trim(),
+          10
+        )
   if (!Number.isFinite(aheadOfDefault)) {
     return undefined
   }
@@ -162,7 +177,6 @@ async function readMergeEvidence(
       refreshRemoteTargets: false,
       options: { signal }
     })
-  const headInDefaultBranch = aheadOfDefault === 0 || (await headLandedIn(baseOid))
   const review = readWorkspaceReviewPR(worktree, repo, prCache)
   const head = headOid.toLowerCase()
   const reviewContainsHead =
@@ -170,6 +184,9 @@ async function readMergeEvidence(
     [review.headSha, review.confirmedContainedHeadOid].some(
       (oid) => oid?.trim().toLowerCase() === head
     )
+  // The review already proves the landing; a slow Git proof could time out and lose it.
+  const headInDefaultBranch =
+    aheadOfDefault === 0 || (!reviewContainsHead && (await headLandedIn(baseOid)))
   const mergedReview =
     review?.state === 'merged'
       ? {
@@ -197,8 +214,10 @@ async function readMergeEvidence(
   const headInCoordinatorBranch =
     coordinatorOid === null
       ? undefined
-      : (await git(['rev-list', '--count', `${coordinatorOid}..${headOid}`])).stdout.trim() ===
-          '0' || (await headLandedIn(coordinatorOid))
+      : coordinatorOid === headOid ||
+        (await git(['rev-list', '--count', `${coordinatorOid}..${headOid}`])).stdout.trim() ===
+          '0' ||
+        (await headLandedIn(coordinatorOid))
   return {
     headInDefaultBranch,
     aheadOfDefault,
@@ -270,6 +289,32 @@ async function resolveCommitOid(git: CleanupGit, ref: string): Promise<string | 
   }
 }
 
+const MAX_LIVE_REMOTE_REF_HINTS = 4
+
+// `rev-parse <ref>` would fall back to a branch or tag named `refs/remotes/...` once the ref is pruned; ref patterns never do.
+async function isCommitOnLiveRemoteRef(
+  git: CleanupGit,
+  commitOid: string,
+  remoteRefs: readonly string[]
+): Promise<boolean> {
+  if (remoteRefs.length === 0) {
+    return false
+  }
+  try {
+    const { stdout } = await git([
+      'for-each-ref',
+      '--count=1',
+      '--format=%(refname)',
+      '--contains',
+      commitOid,
+      ...remoteRefs
+    ])
+    return stdout.trim().length > 0
+  } catch {
+    return false
+  }
+}
+
 export async function readWorkspaceCleanupUnpushedCommitCount(
   worktree: Worktree,
   repo: Repo,
@@ -279,30 +324,39 @@ export async function readWorkspaceCleanupUnpushedCommitCount(
 ): Promise<number | null> {
   try {
     const cwd = missingCheckout ? repo.path : worktree.path
-    const result = await withWorkspaceCleanupTimeout(
+    return await withWorkspaceCleanupTimeout(
       async (timeoutSignal) => {
-        const commitRef = missingCheckout
+        const git = cleanupGit(cwd, timeoutSignal)
+        const commitOid = missingCheckout
           ? await resolveWorkspaceCleanupMissingCheckoutHeadOid(worktree, repoRefs)
-          : 'HEAD'
-        if (!commitRef) {
+          : await resolveCommitOid(git, 'HEAD')
+        if (!commitOid) {
           return null
         }
-        return gitExecFileAsync(['rev-list', '--count', commitRef, '--not', '--remotes'], {
-          cwd,
-          env: offlineGitEnv(),
-          admissionTier: 'background',
-          signal: timeoutSignal
-        })
+        // Use the shared remote-ref snapshot only as a hint, then live-verify the matching
+        // remote ref so a concurrent `git fetch --prune` cannot mask unpushed commits.
+        const remotes = await repoRefs.remoteRefs()
+        if (remotes) {
+          const branchName = worktree.branch.replace(/^refs\/heads\//, '').trim()
+          const hints = [
+            ...(remotes.tipRefsByOid.get(commitOid.toLowerCase()) ?? []).slice(
+              0,
+              MAX_LIVE_REMOTE_REF_HINTS
+            ),
+            ...(remotes.refsByBranch.get(branchName) ?? []).slice(0, MAX_LIVE_REMOTE_REF_HINTS)
+          ]
+          if (await isCommitOnLiveRemoteRef(git, commitOid, hints)) {
+            return 0
+          }
+        }
+        const result = await git(['rev-list', '--count', commitOid, '--not', '--remotes'])
+        const count = Number.parseInt(result.stdout.trim(), 10)
+        return Number.isFinite(count) ? count : null
       },
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out checking unpushed commits.',
       signal
     )
-    if (!result) {
-      return null
-    }
-    const count = Number.parseInt(result.stdout.trim(), 10)
-    return Number.isFinite(count) ? count : null
   } catch (error) {
     if (error instanceof WorkspaceCleanupScanCancelledError) {
       throw error

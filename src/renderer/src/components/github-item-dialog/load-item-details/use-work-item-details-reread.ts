@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react'
 import { useAppStore } from '@/store'
 import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import {
   invalidateWorkItemDetailsCacheByMatch,
   invalidateWorkItemDetailsCacheForKey

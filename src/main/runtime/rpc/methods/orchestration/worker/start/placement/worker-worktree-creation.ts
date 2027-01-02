@@ -183,8 +183,12 @@ export async function createWorkerWorktree(args: {
     db.workerStages.recordWorkerStage({ ...creating, residualResources })
   }
   let terminalCreation: RuntimeTerminalCreate | undefined
+  const provisioned = new Set<string>()
   db.workerStages.recordWorkerStage({ ...creating, effects })
   const created = await runtime.parts.workspaceCreation.createManagedWorktree({
+    onProvisionedTerminal: (handle) => {
+      provisioned.add(handle)
+    },
     onStartupTerminalCreated: (terminal) => {
       terminalCreation = terminal
       // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
@@ -288,13 +292,22 @@ export async function createWorkerWorktree(args: {
   })
   const setupTerminalHandle = created.setupReceipt?.terminalHandle
   for (const terminal of listed.terminals) {
+    // A shell someone opened in the new workspace while setup ran is not this worker's to close.
+    if (
+      terminal.handle !== terminalHandle &&
+      terminal.handle !== setupTerminalHandle &&
+      !provisioned.has(terminal.handle)
+    ) {
+      continue
+    }
     const role =
       terminal.handle === terminalHandle
         ? 'agent'
         : terminal.handle === setupTerminalHandle
           ? 'setup'
           : 'configured_tab'
-    const paneKey = role === 'agent' ? null : runtime.getTerminalPaneKey(terminal.handle)
+    const paneKey =
+      role === 'agent' ? null : runtime.parts.records.getTerminalPaneKey(terminal.handle)
     if (role !== 'agent' && paneKey) {
       // They close with the worker; release checks each handle still names this pane.
       bindWorkerTerminal(db, { dispatchId, terminalHandle: terminal.handle, paneKey, role })

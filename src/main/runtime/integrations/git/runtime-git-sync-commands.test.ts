@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { clearEffectiveUpstreamStatusCaches } from '../../../git/source-control/upstream/effective-upstream-status-cache'
 import { invalidateGitUpstreamStatusReads } from '../../../git/source-control/upstream/upstream'
 import type { RuntimeGitCommandHost, RuntimeGitTarget } from './runtime-git-command-target'
@@ -197,5 +197,22 @@ describe('RuntimeGitSyncCommands default pushTarget (real Git)', () => {
     expect(await s.sync.getRuntimeGitUpstreamStatus(s.sel)).toEqual(noUp)
     await expect(s.sync.pushRuntimeGit(s.sel)).rejects.toThrow()
     expect(s.git(s.fork, 'rev-parse', 'refs/heads/fix-typo').trim()).toBe(s.prHeadSha)
+  })
+
+  it('refuses an explicit pushTarget saved for a branch that is no longer checked out', async () => {
+    const s = setupForkPrWorktree()
+    const saved = { ...FORK_PUSH_TARGET, localBranchName: 'fix-typo' }
+    s.git(s.wt, 'checkout', '-q', '-b', 'followup')
+    s.commit(s.wt, 'follow-up work')
+    const followup = s.git(s.wt, 'rev-parse', 'HEAD').trim()
+    await expect(s.sync.pullRuntimeGit(s.sel, saved)).rejects.toThrow()
+    await expect(s.sync.fastForwardRuntimeGit(s.sel, saved)).rejects.toThrow()
+    await expect(s.sync.pushRuntimeGit(s.sel, false, saved)).rejects.toThrow()
+    expect(s.git(s.fork, 'rev-parse', 'refs/heads/fix-typo').trim()).toBe(s.prHeadSha)
+
+    s.git(s.wt, 'checkout', '-q', 'fix-typo')
+    s.git(s.wt, 'merge', '-q', '--ff-only', 'followup')
+    await s.sync.pushRuntimeGit(s.sel, false, saved)
+    expect(s.git(s.fork, 'rev-parse', 'refs/heads/fix-typo').trim()).toBe(followup)
   })
 })

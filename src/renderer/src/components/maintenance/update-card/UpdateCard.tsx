@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import type { RetainedUpdateTarget } from '../../../store/slices/ui/retained-update-target'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store/index'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import type { AppState } from '@/store/types'
+import { agentCliUpdateBusy } from '#shared/agent-launch/installation/agent-cli-update-runs'
 import { Card } from '../../ui/card'
-import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
@@ -12,7 +14,13 @@ import { UpdateCardStateContent } from './UpdateCardStateContent'
 import { buildUpdateCardErrorModel } from './update-card-error-model'
 import { getUpdateCardAriaLabel, isUpdateCardVisible } from './update-card-visibility'
 import { appStoreActions } from '@/store/actions'
+import { useOrcaUpdateHold } from '@/lib/notifications/corner-card-turns'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+
+const isLocalAgentCliBusy = (agentCliUpdates: AppState['agentCliUpdates']): boolean => {
+  const runs = agentCliUpdates.get('')?.runs
+  return runs ? Object.values(runs).some((run) => agentCliUpdateBusy({ run: run ?? null })) : false
+}
 
 export function UpdateCard(): React.JSX.Element | null {
   const t = useTranslate()
@@ -22,6 +30,17 @@ export function UpdateCard(): React.JSX.Element | null {
   const dismissedVersion = useAppStoreKey('dismissedUpdateVersion')
   const dismissUpdate = appStoreActions.dismissUpdate
   const collapsed = useAppStoreKey('updateCardCollapsed')
+  const readyCardVisible =
+    status.state === 'downloaded' &&
+    !status.installing &&
+    !status.teamRestart &&
+    (Boolean(status.requiredByTeam) || !collapsed)
+  const localCliBusy = useAppStoreKeyWhen(
+    readyCardVisible,
+    'agentCliUpdates',
+    isLocalAgentCliBusy,
+    false
+  )
   const setCollapsed = appStoreActions.setUpdateCardCollapsed
   const reassuranceSeen = useAppStoreKey('updateReassuranceSeen')
   const markReassuranceSeen = appStoreActions.markUpdateReassuranceSeen
@@ -79,26 +98,29 @@ export function UpdateCard(): React.JSX.Element | null {
     return () => window.clearTimeout(timer)
   }, [shouldAutoDismissLatest])
   const installRequestPending = useRef(false)
-  const requestInstall = useCallback((target: RetainedUpdateTarget | null): void => {
-    if (installRequestPending.current) {
-      return
-    }
-    installRequestPending.current = true
-    setInstallFailure(null)
-    void window.api.updater
-      .quitAndInstall()
-      .catch((error: unknown) => {
-        if (target) {
-          setInstallFailure({
-            target,
-            message: readIpcErrorDetail(error) ?? String(error)
-          })
-        }
-      })
-      .finally(() => {
-        installRequestPending.current = false
-      })
-  }, [])
+  const requestInstall = useCallback(
+    (target: RetainedUpdateTarget | null, options?: { afterDownload: true }): void => {
+      if (installRequestPending.current) {
+        return
+      }
+      installRequestPending.current = true
+      setInstallFailure(null)
+      void window.api.updater
+        .quitAndInstall(options)
+        .catch((error: unknown) => {
+          if (target) {
+            setInstallFailure({
+              target,
+              message: readIpcErrorDetail(error) ?? String(error)
+            })
+          }
+        })
+        .finally(() => {
+          installRequestPending.current = false
+        })
+    },
+    []
+  )
   useEffect(() => {
     // macOS may still finish this download later; that must not restart Orca unasked.
     if (status.state === 'error' && status.messageCode === 'macStagingTimeout') {
@@ -108,8 +130,13 @@ export function UpdateCard(): React.JSX.Element | null {
       return
     }
     hasStartedDownload.current = false
-    if (!status.installing && !status.automaticDownload && !status.requiredByTeam) {
-      requestInstall(installTarget)
+    if (
+      !status.installing &&
+      !status.automaticDownload &&
+      !status.requiredByTeam &&
+      !isLocalAgentCliBusy(useAppStore.getState().agentCliUpdates)
+    ) {
+      requestInstall(installTarget, { afterDownload: true })
     }
   }, [status, installTarget, requestInstall])
 
@@ -133,16 +160,16 @@ export function UpdateCard(): React.JSX.Element | null {
     [clearAnimationTimers]
   )
   const cachedVersion = versionRef.current
-  if (
-    !isUpdateCardVisible({
-      status,
-      dismissedVersion,
-      cachedVersion,
-      updateUserInitiatedCycle,
-      autoDismissed,
-      collapsed
-    })
-  ) {
+  const visible = isUpdateCardVisible({
+    status,
+    dismissedVersion,
+    cachedVersion,
+    updateUserInitiatedCycle,
+    autoDismissed,
+    collapsed
+  })
+  useOrcaUpdateHold(visible)
+  if (!visible) {
     return null
   }
 
@@ -179,6 +206,12 @@ export function UpdateCard(): React.JSX.Element | null {
       })
   }
   const handleInstallRetry = (): void => requestInstall(installTarget)
+  const handleReadyRestart = (): void => {
+    if (localCliBusy || isLocalAgentCliBusy(useAppStore.getState().agentCliUpdates)) {
+      return
+    }
+    requestInstall(installTarget)
+  }
   const errorCard = buildUpdateCardErrorModel(
     {
       status,
@@ -254,6 +287,7 @@ export function UpdateCard(): React.JSX.Element | null {
       linuxPackageRecovery={linuxPackageRecovery}
       isLocalBuild={isLocalBuild}
       hasStartedDownload={hasStartedDownload.current}
+      localCliBusy={localCliBusy}
       prefersReducedMotion={prefersReducedMotion}
       mediaFailed={mediaFailed}
       mediaLoaded={mediaLoaded}
@@ -261,6 +295,7 @@ export function UpdateCard(): React.JSX.Element | null {
       onMediaLoad={() => setMediaLoaded(true)}
       onUpdate={handleUpdate}
       onInstallRetry={handleInstallRetry}
+      onReadyRestart={handleReadyRestart}
       onDismiss={handleDismissWithAnimation}
       onCollapse={handleCollapseWithAnimation}
     />
@@ -279,29 +314,7 @@ export function UpdateCard(): React.JSX.Element | null {
     !reassuranceSeen &&
     ((status.state === 'available' && !status.externallyManaged) || status.state === 'downloading')
   return (
-    <div ref={cardRootRef} className="flex flex-col gap-3">
-      {showReassurance && (
-        <Card size="notice" className={`relative ${animationClass}`}>
-          <NoticeCloseButton
-            label={t('auto.components.UpdateCard.7274ef6e59', 'Dismiss tip')}
-            onClick={markReassuranceSeen}
-          />
-          <div className="p-3">
-            <p className="text-xs text-muted-foreground">
-              {/* Chats are kept through an update only where the terminal host keeps their agents. */}
-              {isWindowsUserAgent()
-                ? t(
-                    'auto.components.UpdateCard.b1d867f4fb',
-                    "Your terminal sessions won't be interrupted during the update."
-                  )
-                : t(
-                    'auto.components.UpdateCard.2d6c3703a9',
-                    "Your terminal sessions and most chats won't be interrupted during the update."
-                  )}
-            </p>
-          </div>
-        </Card>
-      )}
+    <div ref={cardRootRef}>
       <Card
         size="notice"
         role="complementary"
@@ -312,6 +325,20 @@ export function UpdateCard(): React.JSX.Element | null {
         className={`relative ${animationClass}`}
       >
         {cardContent}
+        {showReassurance && (
+          <p className="border-t border-(--notice-border) px-3.5 py-2.5 text-xs text-muted-foreground">
+            {/* Chats are kept through an update only where the terminal host keeps their agents. */}
+            {isWindowsUserAgent()
+              ? t(
+                  'auto.components.UpdateCard.b1d867f4fb',
+                  "Your terminal sessions won't be interrupted during the update."
+                )
+              : t(
+                  'auto.components.UpdateCard.2d6c3703a9',
+                  "Your terminal sessions and most chats won't be interrupted during the update."
+                )}
+          </p>
+        )}
       </Card>
     </div>
   )

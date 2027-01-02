@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { GitHubDescriptionEdit } from '../../../../shared/work-items/issue-mutation-types'
+import type { GitHubDescriptionEdit } from '#shared/work-items/issue-mutation-types'
 import { GitHubDescriptionNotSentError } from './github-work-item-edit-mutations'
 import { useUnsentGitHubText } from './use-unsent-github-text'
 
@@ -17,8 +17,14 @@ export function useGitHubDescriptionEdit(body: string, reviewKey?: string) {
     discard
   } = useUnsentGitHubText('description', reviewKey)
   const [startedHere, setStartedHere] = useState(false)
+  const [reopened, setReopened] = useState(false)
   // Text typed over an older description must not come back and hide the newer one.
-  const current = edited && (startedHere || original === body)
+  const current = edited && (startedHere || reopened || original === body)
+  // A sidebar revisit shows kept text, then reads again: a newer description must not take it away.
+  const staysOpen = reviewKey !== undefined && current && unsent !== body
+  if (reopened !== staysOpen) {
+    setReopened(staysOpen)
+  }
   const draft = current ? unsent : body
   const close = (): void => {
     setStartedHere(false)

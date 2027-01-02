@@ -5,7 +5,7 @@ import {
   notifyTerminalInputNotSent,
   notifyTerminalTypingDiscardedBeforeBind
 } from '../input/terminal-input-not-sent-notice'
-import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { mirroredPaneResumeHint } from './startup/mirrored-pane-resume-hint'
 import { shouldRetainDisposedPaneSpawn } from './spawn/disposed-spawn-retention'
 import { findColdRestoreResumeSource } from './startup/cold-restore-resume-startup'
@@ -190,6 +190,7 @@ export function buildPaneTransportOptions(
     ...(session.deps.onPreconnectInput
       ? { onPreconnectInput: session.deps.onPreconnectInput }
       : {}),
+    onDiscardPreconnectInput: session.deps.onDiscardPreconnectInput,
     onTypingDiscardedBeforeBind: () => {
       session.interruptedLine.onTerminalReplaced()
       notifyTerminalTypingDiscardedBeforeBind(session.deps.tabId)

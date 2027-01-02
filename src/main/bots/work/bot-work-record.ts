@@ -1,5 +1,6 @@
 // A bot's work record: which worker each conversation's code work went to, checked against
 // orchestration on every use. A row closes only on proof; anything unknown keeps it.
+import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { BotWorkerSummary } from '#shared/bots/work/bot-work-list'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
@@ -20,10 +21,15 @@ export type { BotTurnAddress, BotWorkWorker, BotWorkWorkspace } from './bot-work
 
 // A stalled host never holds a message back: past this, the turn goes without a note.
 export const BOT_WORK_NOTE_TIMEOUT_MS = 1_500
+// Bound per-dispatch continuation tracking; older reads conservatively defer superseded closes.
+const MAX_CONTINUED_DISPATCHES = 4_096
 
 export class BotWorkRecord {
   // Each session's current turn, as its handover named it; cleared when the turn ends.
   private readonly turns = new Map<string, Promise<BotTurnAddress | null>>()
+  private reopenSeq = 0
+  private evictedReopenSeq = 0
+  private readonly continuedAt = new Map<string, number>()
 
   constructor(private readonly deps: BotWorkRecordDeps) {}
 
@@ -71,6 +77,41 @@ export class BotWorkRecord {
     await store.makeCurrent(bind)
   }
 
+  /** Reopens superseded rows for a continued worker lineage without touching any current row. */
+  reopenSuperseded(dispatchIds: readonly string[]): Promise<number> {
+    if (dispatchIds.length === 0) {
+      return Promise.resolve(0)
+    }
+    this.noteContinued(dispatchIds)
+    return this.deps.store().reopenSuperseded(dispatchIds)
+  }
+
+  private noteContinued(dispatchIds: readonly string[]): void {
+    this.reopenSeq += 1
+    for (const id of dispatchIds) {
+      this.continuedAt.delete(id)
+      this.continuedAt.set(id, this.reopenSeq)
+      if (this.continuedAt.size > MAX_CONTINUED_DISPATCHES) {
+        const oldest = this.continuedAt.entries().next()
+        if (!oldest.done) {
+          this.continuedAt.delete(oldest.value[0])
+          this.evictedReopenSeq = Math.max(this.evictedReopenSeq, oldest.value[1])
+        }
+      }
+    }
+  }
+
+  private wasContinuedSince(dispatchId: string, sinceSeq: number): boolean {
+    if (this.reopenSeq === sinceSeq) {
+      return false
+    }
+    if (sinceSeq < this.evictedReopenSeq) {
+      return true
+    }
+    const seq = this.continuedAt.get(dispatchId)
+    return seq !== undefined && seq > sinceSeq
+  }
+
   /** Whether the record still holds any worker the bot started. */
   hasStarted(botId: string): Promise<boolean> {
     return this.deps.store().hasAny(botId)
@@ -84,14 +125,21 @@ export class BotWorkRecord {
     return null
   }
 
-  private async closeBatchBestEffort(entries: readonly BotWorkCloseEntry[]): Promise<void> {
-    if (entries.length === 0) {
+  private async closeBatchBestEffort(
+    entries: readonly BotWorkCloseEntry[],
+    sinceSeq: number
+  ): Promise<void> {
+    const toClose = entries.filter(
+      (entry) =>
+        entry.reason !== 'superseded' || !this.wasContinuedSince(entry.ref.dispatchId, sinceSeq)
+    )
+    if (toClose.length === 0) {
       return
     }
     // A failed close leaves the rows live for the next read; the other rows still count.
     await this.deps
       .store()
-      .closeBatch(entries)
+      .closeBatch(toClose)
       .catch(() => {})
   }
 
@@ -101,10 +149,12 @@ export class BotWorkRecord {
     if (rows.length === 0) {
       return
     }
+    const sinceSeq = this.reopenSeq
     const workspace = this.deps.workspaces()
     const readDeps = {
       workers: this.deps.workers,
-      closeBatch: (entries: readonly BotWorkCloseEntry[]) => this.closeBatchBestEffort(entries)
+      closeBatch: (entries: readonly BotWorkCloseEntry[]) =>
+        this.closeBatchBestEffort(entries, sinceSeq)
     }
     for await (const batch of streamBotWorkRowBatches(readDeps, rows, workspace, 'all')) {
       // The reads await, and a close may have landed meanwhile.
@@ -120,7 +170,8 @@ export class BotWorkRecord {
   /** What a turn from a conversation with live work is told: which worker to send follow-ups to. */
   async turnNote(
     sessionId: string,
-    message: Pick<AgentJournalMessageItem, 'origin'>
+    message: Pick<AgentJournalMessageItem, 'origin'>,
+    choices: (botId: string) => BotWorkChoices | undefined
   ): Promise<string | null> {
     this.handedOver(sessionId, message)
     const turn = await this.turnOf(sessionId)
@@ -130,10 +181,12 @@ export class BotWorkRecord {
     }
     // The store's read is within the wait too: a stalled worker never holds the turn back.
     const checked = turn && (await withTimeout(read(), BOT_WORK_NOTE_TIMEOUT_MS, null))
-    return checked ? botWorkTurnNote(checked, this.deps.cliCommand?.(sessionId)) : null
+    const how = checked && choices(checked.row.botId)
+    return how ? botWorkTurnNote(checked, this.deps.cliCommand?.(sessionId), how) : null
   }
 
   private async listRows(botId: string, mode: BotWorkReadMode): Promise<BotWorkerSummary[]> {
+    const sinceSeq = this.reopenSeq
     const rows = await this.deps.store().liveRows(botId)
     if (rows.length === 0) {
       return []
@@ -141,7 +194,8 @@ export class BotWorkRecord {
     const workspace = this.deps.workspaces()
     const readDeps = {
       workers: this.deps.workers,
-      closeBatch: (entries: readonly BotWorkCloseEntry[]) => this.closeBatchBestEffort(entries)
+      closeBatch: (entries: readonly BotWorkCloseEntry[]) =>
+        this.closeBatchBestEffort(entries, sinceSeq)
     }
     const hostResults = await Promise.all(
       [...groupBotWorkRowsByHost(rows).values()].map((hostRows) =>
@@ -238,16 +292,14 @@ export class BotWorkRecord {
     return [...found]
   }
 
-  /** Closes superseded rows too; a turn no connector named uses `prepareBotWorkerStart`'s chat address. */
+  /** Closes live rows and prevents retired superseded rows from reopening for this conversation. */
   async forget(sessionId: string, fallbackBotId?: string): Promise<boolean> {
     const turn: Pick<BotTurnAddress, 'botId' | 'address'> | null =
       (await this.turnOf(sessionId)) ??
       (fallbackBotId
         ? { botId: fallbackBotId, address: { source: 'chat', externalId: sessionId } }
         : null)
-    const store = this.deps.store()
-    const rows = turn ? await store.addressRows(turn.botId, turn.address) : []
-    return (await store.closeBatch(rows.map((row) => ({ ref: row, reason: 'owner_reset' })))) > 0
+    return turn ? (await this.deps.store().forgetAddress(turn.botId, turn.address)) > 0 : false
   }
 
   /** A deleted bot's rows; never rejects, so its caller needn't wait. Rows a failure leaves open

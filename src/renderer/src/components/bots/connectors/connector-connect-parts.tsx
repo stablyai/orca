@@ -11,7 +11,7 @@ import { BotAppBrandLogo, BotAppBrandMark } from '../apps/BotAppBrandLogo'
 import { BotAppLogoBadge } from '../apps/BotAppStepParts'
 
 /** How long a trip waits before its `help` shows: past a normal sign-in, short of the trip's expiry. */
-export const CONNECT_HELP_AFTER_MS = 30_000
+const CONNECT_HELP_AFTER_MS = 30_000
 
 /** The trip is in the browser: what to finish there, and a way to stop waiting (or `action` instead). */
 export function ConnectWaiting({
@@ -22,20 +22,21 @@ export function ConnectWaiting({
 }: {
   label: string
   /** Shown once the trip has waited CONNECT_HELP_AFTER_MS, for a browser page that never returns. */
-  help?: string
+  help?: React.ReactNode
 } & (
   | { onCancel: () => void; action?: undefined }
   | { onCancel?: undefined; action: React.ReactNode }
 )): React.JSX.Element {
   const t = useTranslate()
   const [late, setLate] = useState(false)
+  const hasHelp = Boolean(help)
   useEffect(() => {
-    if (!help) {
+    if (!hasHelp) {
       return undefined
     }
     const timer = setTimeout(() => setLate(true), CONNECT_HELP_AFTER_MS)
     return () => clearTimeout(timer)
-  }, [help])
+  }, [hasHelp])
   const waiting = (
     <div className="flex items-center gap-3">
       <p
@@ -57,7 +58,7 @@ export function ConnectWaiting({
   return late && help ? (
     <div className="space-y-2">
       {waiting}
-      <p className="text-sm text-muted-foreground">{help}</p>
+      <div className="space-y-4 text-sm text-muted-foreground">{help}</div>
     </div>
   ) : (
     waiting
@@ -65,7 +66,7 @@ export function ConnectWaiting({
 }
 
 /** A link that opens the browser to add more of a service, e.g. another workspace. */
-export type ConnectorMore = { label: string; onClick: () => void }
+type ConnectorMore = { label: string; onClick: () => void }
 
 export function ConnectorMoreLink({ more }: { more: ConnectorMore }): React.JSX.Element {
   return (

@@ -4,12 +4,14 @@ import { ChatSettingsSection } from '../chat/ChatSettingsSection'
 import { InputPane } from '../input/InputPane'
 import { NotificationsPane } from '../notifications/NotificationsPane'
 import { ServerNotificationsPane } from '../notifications/ServerNotificationsPane'
+import { KeybindingsFileActions } from '../shortcuts/KeybindingsFileActions'
 import { ShortcutsPane } from '../shortcuts/ShortcutsPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { savedHostName } from '@/runtime/hosts/display/saved-host-name'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 
 export function renderAppearanceSettingsSection(
@@ -150,13 +152,10 @@ export function renderShortcutsSettingsSection(
     <SettingsSection
       id="shortcuts"
       title={t('auto.components.settings.Settings.23bf7a1ad4', 'Shortcuts')}
-      description={t(
-        'auto.components.settings.Settings.a737a4bb22',
-        'Keyboard shortcuts for common actions.'
-      )}
+      headerAction={<KeybindingsFileActions />}
       searchEntries={navigation.getSectionSearchEntries('shortcuts')}
       className={
-        view.isFocusedShortcutsPane ? 'flex min-h-0 flex-1 flex-col space-y-0 gap-6' : undefined
+        view.isFocusedShortcutsPane ? 'flex min-h-0 flex-1 flex-col space-y-0 gap-4' : undefined
       }
       bodyClassName={view.isFocusedShortcutsPane ? 'min-h-0 flex-1 overflow-hidden' : undefined}
     >
@@ -173,9 +172,7 @@ export function renderStatsSettingsSection(
   const hostTarget = model.settingsHostScope.target
   const hostName =
     hostTarget.kind === 'environment'
-      ? (model.runtimeEnvironments.find(
-          (environment) => environment.id === hostTarget.environmentId
-        )?.name ?? hostTarget.environmentId)
+      ? (savedHostName(model, hostTarget.environmentId) ?? hostTarget.environmentId)
       : null
   return (
     <SettingsSection

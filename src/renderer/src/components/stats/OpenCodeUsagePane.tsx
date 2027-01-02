@@ -4,7 +4,7 @@ import { Activity, Brain, Coins, DatabaseZap, FolderKanban, Sparkles } from 'luc
 import type {
   OpenCodeUsageRange,
   OpenCodeUsageScope
-} from '../../../../shared/agent-usage/analytics/opencode-usage-types'
+} from '#shared/agent-usage/analytics/opencode-usage-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
 import { OpenCodeUsageDetails } from './OpenCodeUsageDetails'
@@ -80,16 +80,6 @@ export function OpenCodeUsagePane(): React.JSX.Element {
     'auto.components.stats.OpenCodeUsagePane.f04131b3be',
     'Enable OpenCode usage analytics'
   )
-
-  if (scanState === null && !failureMessage) {
-    return (
-      <ClaudeUsageLoadingState
-        title={title}
-        summaryCardCount={6}
-        summaryGridClassName="md:grid-cols-3"
-      />
-    )
-  }
 
   if (!scanState?.enabled) {
     return (
@@ -212,7 +202,7 @@ export function OpenCodeUsagePane(): React.JSX.Element {
           />
           <StatCard
             label={t('auto.components.stats.OpenCodeUsagePane.15c34d4b08', 'Recorded cost')}
-            value={formatCost(summary?.estimatedCostUsd ?? null)}
+            value={formatCost(summary?.estimatedCostUsd ?? null, intlLocale)}
             icon={<Coins className="size-4" />}
           />
         </div>

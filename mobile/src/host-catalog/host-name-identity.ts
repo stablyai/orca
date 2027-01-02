@@ -1,9 +1,6 @@
 import { GENERATED_HOST_NAME_PATTERN, getNextHostNameFromHosts } from './host-names'
 import type { StoredHostProfile } from './host-profile'
-import {
-  sameHostMachine,
-  type HostMachine
-} from '../../../src/shared/execution-host/host-machine-line'
+import { sameHostMachine, type HostMachine } from '#shared/execution-host/host-machine-line'
 
 // Resolve name identity inside host-store’s serialized mutation so display name and sources commit together; see withReportedDescriptor’s omission exception.
 
@@ -37,24 +34,23 @@ export function classifyLegacyHostName<T extends HostNameIdentity>(profile: T): 
   return { ...profile, personalName: profile.name }
 }
 
-// Preserve stored identity during save because incoming pairing/connection snapshots may predate renames and descriptor reads.
+// Preserve stored identity during save because the incoming snapshot may predate renames; the machine name in it was just reported.
 export function mergeHostNameIdentity(
   incoming: StoredHostProfile,
   existing: StoredHostProfile
 ): StoredHostProfile {
   const {
     personalName: _personalName,
-    lastKnownMachineName: _machineName,
+    lastKnownMachineName = existing.lastKnownMachineName,
     lastKnownHostPlatform: _platform,
     lastKnownHostMachine: _machine,
     lastKnownInstallationId: _installationId,
     ...rest
   } = incoming
-  const { personalName, lastKnownMachineName, lastKnownHostPlatform, lastKnownHostMachine } =
-    existing
+  const { personalName, lastKnownHostPlatform, lastKnownHostMachine } = existing
   return {
     ...rest,
-    name: existing.name,
+    name: personalName ?? incoming.lastKnownMachineName ?? existing.name,
     ...(personalName !== undefined ? { personalName } : {}),
     ...(lastKnownMachineName !== undefined ? { lastKnownMachineName } : {}),
     ...(lastKnownHostPlatform !== undefined ? { lastKnownHostPlatform } : {}),

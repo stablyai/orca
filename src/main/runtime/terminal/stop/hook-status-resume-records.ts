@@ -4,6 +4,7 @@ import {
   liveResumeRecord,
   liveResumeRecordChange,
   recordLaunchConfigForStatus,
+  savedConversationAccount,
   statusRetainsResumableIdentity,
   type ResumeRecordStatus,
   type ResumeRecordTab
@@ -15,6 +16,7 @@ import {
   type SleepingAgentSessionRecord
 } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type {
   AgentStatusClearIpcPayload,
   AgentStatusIpcPayload
@@ -52,7 +54,7 @@ export function matchesHookStatusClear(
     refused.expectedStatus &&
     status.updatedAt <= refused.expectedStatus.receivedAt &&
     status.stateStartedAt === refused.expectedStatus.stateStartedAt &&
-    status.agentType === refused.agent &&
+    conversationAgentOf(status.agentType, status.harness) === refused.agent &&
     agentProviderSessionsEqual(status.agentType, status.providerSession, refused.providerSession)
   )
 }
@@ -73,7 +75,7 @@ function statusLaunchConfig(
 ): SleepingAgentLaunchConfig | undefined {
   return statement === undefined && keepsEarlier
     ? recordLaunchConfigForStatus(existing, status)
-    : (statement ?? undefined)
+    : (statement ?? savedConversationAccount(existing, status))
 }
 
 /** A sleep's snapshot of this session waits for its wake; a status from no Orca launch neither
@@ -106,6 +108,7 @@ export function resumeStatusFromHookRow(
   return {
     paneKey: row.paneKey,
     agentType: row.agentType,
+    ...(row.harness ? { harness: row.harness } : {}),
     state: row.state,
     prompt: row.prompt,
     updatedAt: row.receivedAt,

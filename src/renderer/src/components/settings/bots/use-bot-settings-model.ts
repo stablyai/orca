@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { readAgentPickerLaunchSupport } from '@/components/agent/agent-launch-picker-host-reads'
+import { readAgentPickerLaunchSupport } from '@/components/agent/picker-catalog/agent-launch-picker-host-reads'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { readModelMenuCatalog } from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
 import { modelMenuRequestContext } from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'
-import type { Bot } from '../../../../../shared/bot-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { Bot } from '#shared/bot-types'
 import { botSettingsModelLabel } from './bot-settings-model-label'
 
 export function useBotSettingsModel(
@@ -43,7 +44,9 @@ export function useBotSettingsModel(
       readModelMenuCatalog({ target, agent, worktree }, true, controller.signal).catch(
         () => undefined
       ),
-      readAgentPickerLaunchSupport(target, worktree, agent)
+      isTuiAgent(agent)
+        ? readAgentPickerLaunchSupport(target, worktree, agent)
+        : Promise.resolve(null)
     ])
       .then(([catalog, seed]) => {
         if (!controller.signal.aborted && context === modelMenuRequestContext(target)) {

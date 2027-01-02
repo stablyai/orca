@@ -18,6 +18,7 @@ import {
 } from '../../ssh/port-forwarding/ssh-port-forward-unrestored'
 import { PortForwardTornDownError } from '../../ssh/port-forwarding/ssh-port-forward'
 import { addForwardOnFreeLocalPort } from '../../ssh/port-forwarding/forward-local-port-choice'
+import { assertNoLocalServerShadowed } from '../../ssh/port-forwarding/local-server-shadow-check'
 import { savedForwardLocalPorts } from '../../ports/paired-forwards/paired-port-forward-saved'
 import { sshLoopbackPortForwardHost } from '#shared/workspace/ports/port-forward-loopback-host'
 import { broadcastPortForwards, enrichDetected } from '../../ssh/application/ssh-renderer-broadcast'
@@ -40,6 +41,7 @@ export function registerSshPortForwardHandlers(handle: RegisterSshRequest): void
         if (!conn) {
           throw new Error(`SSH connection "${args.targetId}" not found`)
         }
+        await assertNoLocalServerShadowed(args.localPort)
         const entry = await portForwardManager!.addForward(
           args.targetId,
           conn,
@@ -154,7 +156,9 @@ export function registerSshPortForwardHandlers(handle: RegisterSshRequest): void
               isOpen: async (started) =>
                 connectionManager!.getConnection(targetId) === conn &&
                 !conn.isDisposed() &&
-                portForwardManager!.isForwardOpen(started.id, conn)
+                portForwardManager!.isForwardOpen(started.id, conn),
+              // An ssh2 forward already listens; probing it would use up the remote's first connection.
+              listensOnStart: (started) => portForwardManager!.forwardListensOnStart(started.id)
             }
           })
         } catch (error) {
@@ -199,6 +203,10 @@ export function registerSshPortForwardHandlers(handle: RegisterSshRequest): void
         const previous = portForwardManager!
           .listForwards(args.targetId)
           .find((forward) => forward.id === args.id)
+        // Before the edit touches anything, so a refusal leaves the current forward as it was.
+        if (previous && previous.localPort !== args.localPort) {
+          await assertNoLocalServerShadowed(args.localPort)
+        }
         try {
           const entry = await portForwardManager!.updateForward(
             args.id,

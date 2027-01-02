@@ -2,10 +2,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { refuseUnclassified } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { orchestrationMailNotice } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { refuseUnclassified } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_NOW,
@@ -99,6 +99,23 @@ class Runtime extends OrcaRuntimeService {
     )
   }
 
+  observeTurn(db: OrchestrationDb, dispatch: DispatchContextRow, turn: 'begins' | 'ends'): void {
+    const from = dispatch.assignee_handle ?? WORKER_ADDRESS
+    observeWorker(
+      db,
+      { kind: 'local', dispatch },
+      turn === 'begins'
+        ? { presence: 'working' }
+        : {
+            presence: 'at-rest',
+            fence: 'turn:1',
+            legacyStopKey: 'turn:1',
+            rest: { from, reason: 'finished', lastOutput: undefined }
+          },
+      this.parts.workers.workerTurnStopReportDeps
+    )
+  }
+
   pointerDeliveries() {
     return this.parts.mail.orchestrationMailboxPointerDelivery
   }
@@ -109,7 +126,7 @@ class Runtime extends OrcaRuntimeService {
 
   stopMail(): void {
     this.parts.mail.mailPointerRepointScheduler.clear()
-    this.stopRestoredMailRedrive()
+    this.parts.mail.stopRestoredMailRedrive()
   }
 
   redeliver(mailbox: string): Promise<void> {
@@ -243,4 +260,35 @@ it('offers a failed escalation to the replacement coordinator on takeover after 
   })
   await expectOneWake()
   expect(rig.dispatch.mock.calls[0]?.[0].sessionId).toBe(SECOND_COORDINATOR)
+})
+
+it('tells of a worker that stopped on a full disk once there is room, but not if it went on', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const other = db.dispatches.createDispatchContext({
+    taskId: db.tasks.createTask({ spec: 'Check another exit', runId: dispatch.run_id }).id,
+    assigneeHandle: formatOrcaSessionAddress(SECOND_COORDINATOR),
+    creator: { kind: 'session', orcaSessionId: testOrcaSessionId(HOST_TEST_SESSION) },
+    maxDepth: 10
+  })
+  const workers = [dispatch, other]
+  workers.forEach((worker) => runtime.observeTurn(db, worker, 'begins'))
+  const tables = ['messages', 'worker_presence']
+  for (const write of ['INSERT', 'UPDATE']) {
+    for (const table of tables) {
+      db.db.exec(`CREATE TRIGGER full_${table}_${write} BEFORE ${write} ON ${table}
+        BEGIN SELECT RAISE(ROLLBACK, 'database or disk is full'); END;`)
+    }
+  }
+  workers.forEach((worker) => runtime.observeTurn(db, worker, 'ends'))
+  await vi.advanceTimersByTimeAsync(2 * 60_000)
+  runtime.observeTurn(db, other, 'begins')
+  tables.forEach((table) =>
+    db.db.exec(`DROP TRIGGER full_${table}_INSERT; DROP TRIGGER full_${table}_UPDATE;`)
+  )
+
+  await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
+  const told = db.inbox.getAllMessages(mailbox)
+  expect(told.map(({ from_handle, subject }) => [from_handle, subject])).toEqual([
+    [WORKER_ADDRESS, 'Worker stopped without reporting']
+  ])
 })

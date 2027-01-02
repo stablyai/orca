@@ -1,7 +1,7 @@
 import React from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
 import { ConflictSummaryCard } from './conflict-status-cards'
 import { EmptyState } from './empty-state'
 import { StatusRetryButton } from './status-retry-button'
@@ -9,7 +9,7 @@ import { TooManyChangesBanner } from './too-many-changes-banner'
 import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 import { WslHostStoppedNotice } from '../../../wsl-host-stopped/WslHostStoppedNotice'
 import { useIsSourceControlCard } from '../panel/worktree-scope'
-import { shortRefLabel } from '../../../../../../shared/source-control/short-ref-label'
+import { shortRefLabel } from '#shared/source-control/short-ref-label'
 
 export function SourceControlContentStatus({
   unresolvedConflictCount,
@@ -21,6 +21,7 @@ export function SourceControlContentStatus({
   repositoryHuge,
   statusReadError,
   worktreeId,
+  retryScopeKey,
   onRetryStatus,
   onStageAllChanges,
   isExecutingBulk,
@@ -42,6 +43,7 @@ export function SourceControlContentStatus({
   repositoryHuge: { limit: number } | null | undefined
   statusReadError?: string
   worktreeId: string
+  retryScopeKey: string
   onRetryStatus: (signal: AbortSignal) => Promise<void>
   onStageAllChanges: () => Promise<void>
   isExecutingBulk: boolean
@@ -86,7 +88,7 @@ export function SourceControlContentStatus({
         <div className="px-3 pb-2">
           {/* Key retry state so slow SSH results cannot disable Retry in the next workspace. */}
           <TooManyChangesBanner
-            key={worktreeId}
+            key={retryScopeKey}
             limit={repositoryHuge.limit}
             onRetry={onRetryStatus}
             onStageAll={onStageAllChanges}
@@ -112,7 +114,7 @@ export function SourceControlContentStatus({
               </pre>
             )}
             <div className="flex justify-end">
-              <StatusRetryButton key={worktreeId} onRetry={onRetryStatus} />
+              <StatusRetryButton key={retryScopeKey} onRetry={onRetryStatus} />
             </div>
           </div>
         </div>

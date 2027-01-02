@@ -9,18 +9,18 @@ import {
   wslDriveRuntimeAskProjects,
   wslDriveRuntimeAsksGlobalDefault,
   type WslDriveRuntimeAskProject
-} from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+} from '#shared/wsl-move/wsl-drive-runtime-ask'
 import {
   planGlobalSwitchAfterAsks,
   type GlobalSwitchPlan
-} from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
+} from '#shared/wsl-move/wsl-drive-runtime-global-switch'
 import {
   useDriveShares,
   useFocusClock,
   useReleaseAccountHold,
   useWorktreePathsByRepo
 } from './use-wsl-drive-runtime-ask-inputs'
-import { useWslSidebarAskTurn } from '../wsl-move/wsl-sidebar-ask-order'
+import { useWslSidebarAskTurn } from '../wsl-move/sidebar-prompts/wsl-sidebar-ask-order'
 import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
 import { WslDriveRuntimeProjectAsk } from './WslDriveRuntimeProjectAsk'
 import {

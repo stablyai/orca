@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { FileClock, Trash2 } from 'lucide-react-native'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
+import { ReadFirst } from '../../../components/bottom-drawer/ReadFirst'
+import { useHoldTaps } from '../../../components/bottom-drawer/second-tap-guard'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { SwipeRowActions } from '../../../components/list/SwipeRowActions'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
@@ -89,6 +91,7 @@ export function MobileTerminalHistorySheet({
     >
       {/* A closed drawer renders nothing, so each opening reads what other screens saved since. */}
       <HistoryContent
+        key={pendingMultiline ? 'confirm' : 'list'}
         t={t}
         canSend={canSend}
         pendingMultiline={pendingMultiline?.text ?? null}
@@ -242,11 +245,16 @@ function HistoryMultilineConfirm({
   const styles = useThemedStyles(stylesSheet)
   const previewText = formatTerminalHistoryPreviewText(text)
   const trailingBreak = hasTrailingTerminalHistoryLineBreak(text)
+  const holdTaps = useHoldTaps()
+  const cancel = () => {
+    holdTaps()
+    onCancel()
+  }
   return (
     <View style={styles.confirm}>
       <SheetHeader
         title={t('session.terminalHistory.multilineConfirmTitle', 'Send multiline entry?')}
-        onBack={{ label: t('common.back', 'Back'), onPress: onCancel }}
+        onBack={{ label: t('common.back', 'Back'), onPress: cancel }}
       />
       <Text style={styles.confirmMessage} accessibilityLiveRegion="polite" aria-live="polite">
         {t(
@@ -274,14 +282,17 @@ function HistoryMultilineConfirm({
           )}
         </Text>
       ) : null}
-      <View style={styles.confirmActions}>
+      <ReadFirst style={styles.confirmActions}>
         <SheetPrimaryButton
           label={t('session.terminalHistory.multilineConfirmAction', 'Send anyway')}
           disabled={!canSend}
-          onPress={onConfirm}
+          onPress={() => {
+            holdTaps()
+            onConfirm()
+          }}
         />
-        <SheetSecondaryButton label={t('common.cancel', 'Cancel')} onPress={onCancel} />
-      </View>
+        <SheetSecondaryButton label={t('common.cancel', 'Cancel')} onPress={cancel} />
+      </ReadFirst>
     </View>
   )
 }

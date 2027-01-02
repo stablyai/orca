@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { prepareNativeChatCliFork } from '@/components/tab-bar/session-actions/native-chat-cli-fork-preparation'
 import type { NativeChatCliForkSubject } from '@/components/tab-bar/session-actions/native-chat-cli-fork-preparation'
 import {
@@ -34,9 +34,9 @@ import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-
 import { moveStructuredAgentLaunchDraft } from '@/lib/agent-session/launch/structured-agent-session-launch-draft'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import type { AppState } from '@/store/types'
-import type { AiVaultAgent } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
 
 export { useNativeChatCliForkPending }
 

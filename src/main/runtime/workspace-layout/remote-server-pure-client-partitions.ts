@@ -41,6 +41,7 @@ export class RemoteServerPureClientPartitions {
   private readonly handoverSettledEnvs = new Set<string>()
   private readonly settledWindowsByEnv = new Map<string, Set<string>>()
   private readonly verifiedNonPureEnvs = new Set<string>()
+  private readonly retired = new Set<string>()
   private readonly exclusionListeners = new Set<(hostId: ExecutionHostId) => void>()
   private readonly downgrades = new DeferredDowngradeCoordinator()
   private hooks: PureClientPartitionsHooks = {}
@@ -80,6 +81,7 @@ export class RemoteServerPureClientPartitions {
   onPureClientActivated(environmentId: string): void {
     this.downgrades.delete(environmentId)
     const hadActive = this.activePureEnvs.has(environmentId)
+    this.retired.delete(environmentId)
     this.activePureEnvs.add(environmentId)
     if (this.verifiedNonPureEnvs.delete(environmentId) || !hadActive) {
       this.notifyExclusion(environmentId)
@@ -108,6 +110,7 @@ export class RemoteServerPureClientPartitions {
   }
 
   onEnvironmentRemoved = (environmentId: string, keeps?: 'texts' | 'all'): void => {
+    this.retired.add(environmentId)
     this.downgrades.delete(environmentId, true)
     this.clearEnvironment(environmentId, false, keeps)
   }
@@ -127,7 +130,9 @@ export class RemoteServerPureClientPartitions {
       this.settledWindowsByEnv.get(environmentId)?.delete(windowKey)
       if (this.handoverSettledEnvs.delete(environmentId)) {
         this.notifyExclusion(environmentId)
-        this.hooks.onFreezeChanged?.(environmentId, false)
+        if (!this.isFrozenEnv(environmentId)) {
+          this.hooks.onFreezeChanged?.(environmentId, false)
+        }
       }
       return false
     }
@@ -163,6 +168,9 @@ export class RemoteServerPureClientPartitions {
 
   private isKnownPureOrFrozen = (envId: string): boolean =>
     this.handoverSettledEnvs.has(envId) || this.lastSeen.has(envId)
+
+  private isFrozenEnv = (envId: string): boolean =>
+    !this.verifiedNonPureEnvs.has(envId) && this.isKnownPureOrFrozen(envId)
 
   private canTrack = (envId: string): boolean =>
     this.downgrades.isLoaded &&
@@ -207,11 +215,28 @@ export class RemoteServerPureClientPartitions {
     patch: PureClientDesktopOverlayPatch,
     heldOutside?: Parameters<RemoteServerDesktopOverlayStore['applyPatch']>[4]
   ): boolean {
-    if (
-      this.verifiedNonPureEnvs.has(envId) ||
-      (!this.activePureEnvs.has(envId) && !this.isKnownPureOrFrozen(envId))
-    ) {
-      return false
+    const known = this.activePureEnvs.has(envId) || this.isKnownPureOrFrozen(envId)
+    if (this.verifiedNonPureEnvs.has(envId) || !known) {
+      if (!this.overlay.inDesktopRun || !patch.draftsSet) {
+        if (
+          Object.keys(patch.draftsSet ?? {}).length ||
+          patch.draftsRemove?.length ||
+          patch.draftsEnded?.length ||
+          Object.keys(patch.draftsRecovered ?? {}).length
+        ) {
+          throw new Error('Server is not accepting desktop edits')
+        }
+        return false
+      }
+      // A replacement backend can receive the window's own texts before any saved or live layout.
+      if (
+        this.verifiedNonPureEnvs.has(envId) ||
+        this.retired.has(envId) ||
+        Object.keys(patch).length !== 1 ||
+        !Object.values(patch.draftsSet).every((file) => file.startedHere)
+      ) {
+        throw new Error('Server is not accepting desktop edits')
+      }
     }
     if (this.isKnownPureOrFrozen(envId)) {
       this.ensureOverlayMigrated(envId)
@@ -289,8 +314,8 @@ export class RemoteServerPureClientPartitions {
     markVerifiedNonPure: boolean | null,
     keeps: 'nothing' | 'texts' | 'all' = 'nothing'
   ): void {
-    const wasFrozen = this.isKnownPureOrFrozen(envId)
-    const wasExcluded = this.activePureEnvs.delete(envId) || wasFrozen
+    const wasFrozen = this.isFrozenEnv(envId)
+    const wasExcluded = this.activePureEnvs.delete(envId) || this.isKnownPureOrFrozen(envId)
     this.handoverSettledEnvs.delete(envId)
     this.settledWindowsByEnv.delete(envId)
     if (keeps !== 'all') {
@@ -309,7 +334,7 @@ export class RemoteServerPureClientPartitions {
     if (wasExcluded) {
       this.notifyExclusion(envId)
     }
-    if (wasFrozen) {
+    if (wasFrozen && !this.isFrozenEnv(envId)) {
       this.hooks.onFreezeChanged?.(envId, false)
     }
   }

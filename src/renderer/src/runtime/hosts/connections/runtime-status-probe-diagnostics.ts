@@ -1,4 +1,4 @@
-import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+import type { RemoteRuntimeSharedConnectionDiagnostics } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 
 export function extractRuntimeTransportDiagnostics(

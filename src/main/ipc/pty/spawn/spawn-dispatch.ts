@@ -40,7 +40,7 @@ export async function dispatchPtySpawn<State extends PtySpawnOperationState>(
     adapter.adoption?.().validateAttach?.(args.sessionId)
   }
   const target = spawnWorktreeTarget(args.worktreeId, args.connectionId)
-  const ownership = runtime?.windowOwnership
+  const ownership = runtime?.parts.window.windowOwnership
   const workspace = target && workspaceIdentityOf(target.hostId, target.id)
   const minted = ctx.ownsNewIncarnation && !args.sessionId && !args.agentSessionCreateOperationId
   try {

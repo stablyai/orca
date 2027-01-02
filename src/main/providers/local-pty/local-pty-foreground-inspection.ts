@@ -1,11 +1,15 @@
-import type { PtyChildProcessVerdict } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
-import { getCheapProcessTableSnapshot } from '../../../shared/process-observation/tables/cheap-process-table-snapshot-reader'
+import type { IPty } from 'node-pty'
+import type { PtyChildProcessVerdict } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
+import { getCheapProcessTableSnapshot } from '#shared/process-observation/tables/cheap-process-table-snapshot-reader'
 import {
   getProcessTableSnapshot,
   getStrictProcessTableSnapshotWithAge
-} from '../../../shared/process-observation/tables/process-table-snapshot-reader'
-import { confirmShellForegroundProcess } from '../foreground/agent-process'
+} from '#shared/process-observation/tables/process-table-snapshot-reader'
+import {
+  confirmShellForegroundProcess,
+  type AgentForegroundProcessResolution
+} from '../foreground/agent-process'
 import { confirmFreshPtyForeground } from '../foreground/pty-confirmation'
 import {
   createPtyForegroundResolver,
@@ -111,6 +115,91 @@ async function revalidateCachedPosixAgent(
   }
 }
 
+type RecognizedForeground = NonNullable<ReturnType<typeof ptyLastRecognizedForeground.get>>
+
+type JobEvidence =
+  /** The cached agent still runs; no scan is needed. */
+  | 'stands'
+  /** Its process is alive but was last recognized too long ago. */
+  | 'alive'
+  | 'unavailable'
+  /** The job proves nothing for the cached agent, so the scan decides alone. */
+  | 'none'
+  | 'pty-replaced'
+
+/** Job membership revalidates cached Windows agents without a fragile whole-table scan or console helper (#10857). */
+async function checkCachedAgentInWindowsJob(
+  id: string,
+  proc: IPty,
+  cachedEntry: RecognizedForeground | undefined
+): Promise<JobEvidence> {
+  try {
+    const paneProcessIds = await readWindowsPtyJobProcessIdsAsync(proc)
+    if (ptyProcesses.get(id) !== proc) {
+      return 'pty-replaced'
+    }
+    const verdict = judgeCachedAgentJobEvidence({
+      jobProcessIds: paneProcessIds,
+      jobSupported: isWindowsPtyJobReadable(),
+      shellPid: ptyShellProcessId(proc) ?? proc.pid,
+      anchorProcessId: cachedEntry?.pid ?? null,
+      identityAgeMs: Date.now() - (cachedEntry?.at ?? 0)
+    })
+    if (verdict === 'confirmed' || verdict === 'unproven') {
+      return 'stands'
+    }
+    if (verdict === 'exited') {
+      // Complete, inescapable job membership proves only the shell remains; retire identity before scanning.
+      ptyLastRecognizedForeground.delete(id)
+    } else if (verdict === 'anchor-exited' && cachedEntry) {
+      // Other members may include a restarted successor; retain age-bounded unanchored identity across a degraded scan.
+      ptyLastRecognizedForeground.set(id, { ...cachedEntry, pid: null })
+    }
+    return verdict === 'recheck' ? 'alive' : verdict === 'unavailable' ? 'unavailable' : 'none'
+  } catch {
+    return 'unavailable'
+  }
+}
+
+/** Updates the remembered agent from a scan. False when the PTY was replaced meanwhile. */
+async function rememberScannedForeground(
+  id: string,
+  proc: IPty,
+  fallbackProcess: string | null,
+  scan: {
+    resolution: AgentForegroundProcessResolution
+    /** Null when the scan settles that no agent runs. */
+    agent: string | null
+    conclusive: boolean
+    /** The Windows job proved the remembered agent alive and the scan didn't contradict it. */
+    aliveInJob: boolean
+  }
+): Promise<boolean> {
+  const { resolution, agent, conclusive, aliveInJob } = scan
+  if (!agent) {
+    ptyLastRecognizedForeground.delete(id)
+  } else if (conclusive) {
+    const steady = await readPosixSteadyState(proc.pid, fallbackProcess)
+    if (ptyProcesses.get(id) !== proc) {
+      return false
+    }
+    // Only a positive recognition restarts the age bound.
+    ptyLastRecognizedForeground.set(id, {
+      name: agent,
+      pid: agent === resolution.processName ? (resolution.processId ?? null) : null,
+      at: Date.now(),
+      steady
+    })
+  } else if (aliveInJob) {
+    // Refresh confirmed anchor liveness so the cheap path resumes after this scan.
+    const entry = ptyLastRecognizedForeground.get(id)
+    if (entry) {
+      ptyLastRecognizedForeground.set(id, { ...entry, at: Date.now() })
+    }
+  }
+  return true
+}
+
 export async function getLocalPtyForegroundProcess(id: string): Promise<string | null> {
   const proc = ptyProcesses.get(id)
   if (!proc) {
@@ -123,39 +212,17 @@ export async function getLocalPtyForegroundProcess(id: string): Promise<string |
   )
   const cachedEntry = ptyLastRecognizedForeground.get(id)
   const cachedAgent = cachedEntry?.name ?? null
-  let paneMembershipUnavailable = false
-  let cachedAgentAliveInJob = false
-  // Job membership revalidates cached Windows agents without a fragile whole-table scan or console helper (#10857).
+  let jobEvidence: JobEvidence = 'none'
   if (
     process.platform === 'win32' &&
     canRevalidateCachedAgentWithoutScan(cachedAgent, fallbackProcess)
   ) {
-    try {
-      const paneProcessIds = await readWindowsPtyJobProcessIdsAsync(proc)
-      if (ptyProcesses.get(id) !== proc) {
-        return null
-      }
-      const verdict = judgeCachedAgentJobEvidence({
-        jobProcessIds: paneProcessIds,
-        jobSupported: isWindowsPtyJobReadable(),
-        shellPid: ptyShellProcessId(proc) ?? proc.pid,
-        anchorProcessId: cachedEntry?.pid ?? null,
-        identityAgeMs: Date.now() - (cachedEntry?.at ?? 0)
-      })
-      if (verdict === 'confirmed' || verdict === 'unproven') {
-        return cachedAgent
-      }
-      if (verdict === 'exited') {
-        // Complete, inescapable job membership proves only the shell remains; retire identity before scanning.
-        ptyLastRecognizedForeground.delete(id)
-      } else if (verdict === 'anchor-exited' && cachedEntry) {
-        // Other members may include a restarted successor; retain age-bounded unanchored identity across a degraded scan.
-        ptyLastRecognizedForeground.set(id, { ...cachedEntry, pid: null })
-      }
-      cachedAgentAliveInJob = verdict === 'recheck'
-      paneMembershipUnavailable = verdict === 'unavailable'
-    } catch {
-      paneMembershipUnavailable = true
+    jobEvidence = await checkCachedAgentInWindowsJob(id, proc, cachedEntry)
+    if (jobEvidence === 'pty-replaced') {
+      return null
+    }
+    if (jobEvidence === 'stands') {
+      return cachedAgent
     }
   }
   if (
@@ -189,38 +256,16 @@ export async function getLocalPtyForegroundProcess(id: string): Promise<string |
     // A scan proving anchor PID reuse overrides otherwise valid job membership.
     const anchorContradicted = resolution.anchorPidForeign === true
     // An unavailable job read cannot prove exit; a live job anchor outranks a snapshot missing its row.
-    const stableResolution =
-      (paneMembershipUnavailable || cachedAgentAliveInJob) &&
-      !anchorContradicted &&
-      resolvedAgent === null
-        ? { ...resolution, available: false }
-        : resolution
+    const jobOutranksScan = jobEvidence !== 'none' && !anchorContradicted && resolvedAgent === null
+    const stableResolution = jobOutranksScan ? { ...resolution, available: false } : resolution
     const stable = resolveStableForegroundProcess(stableResolution, lastRecognizedAgent)
-    if (stable.lastRecognizedAgent && stableResolution.available) {
-      const steady = await readPosixSteadyState(proc.pid, fallbackProcess)
-      if (ptyProcesses.get(id) !== proc) {
-        return null
-      }
-      // Only a positive recognition restarts the age bound.
-      ptyLastRecognizedForeground.set(id, {
-        name: stable.lastRecognizedAgent,
-        pid:
-          stable.lastRecognizedAgent === resolution.processName
-            ? (resolution.processId ?? null)
-            : null,
-        at: Date.now(),
-        steady
-      })
-    } else if (stable.lastRecognizedAgent && cachedAgentAliveInJob && !anchorContradicted) {
-      // Refresh confirmed anchor liveness so the cheap path resumes after this scan.
-      const entry = ptyLastRecognizedForeground.get(id)
-      if (entry) {
-        ptyLastRecognizedForeground.set(id, { ...entry, at: Date.now() })
-      }
-    } else if (!stable.lastRecognizedAgent) {
-      ptyLastRecognizedForeground.delete(id)
-    }
-    return stable.processName
+    const isCurrent = await rememberScannedForeground(id, proc, fallbackProcess, {
+      resolution,
+      agent: stable.lastRecognizedAgent,
+      conclusive: stableResolution.available,
+      aliveInJob: jobEvidence === 'alive' && !anchorContradicted
+    })
+    return isCurrent ? stable.processName : null
   } catch {
     if (ptyProcesses.get(id) !== proc) {
       return null
