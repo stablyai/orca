@@ -121,12 +121,10 @@ afterEach(async () => {
 })
 
 describe('confined teammate attachment admission', () => {
-  it('blocks outside host paths, nonexistent paths, file:// URLs, escaping symlinks, and cross-session store paths uniformly', async () => {
+  it('blocks outside host paths, nonexistent paths, file:// URLs, UNC paths, and cross-session store paths uniformly', async () => {
     const outsideImage = join(outsideDir, 'desktop-secret.png')
     const missingOutside = join(outsideDir, 'does-not-exist.png')
-    const homeEscapeLink = join(homeDir, 'escape.png')
     await writeFile(outsideImage, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
-    await symlink(outsideImage, homeEscapeLink)
 
     const otherUploadId = '11111111-1111-4111-8111-111111111111'
     const otherUploadDir = join(storeDir, otherUploadId)
@@ -135,22 +133,16 @@ describe('confined teammate attachment admission', () => {
     await writeFile(otherSessionImage, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
     claimedByUpload.set(otherUploadId, ['session-owner-private'])
 
-    const symlinkUploadId = '22222222-2222-4222-8222-222222222222'
-    const symlinkUploadDir = join(storeDir, symlinkUploadId)
-    await mkdir(symlinkUploadDir, { recursive: true })
-    const storeSymlink = join(symlinkUploadDir, 'link.png')
-    await symlink(outsideImage, storeSymlink)
-
     for (const scope of [MEMBER_SCOPE, CHATS_ONLY_SCOPE, CHAT_ONLY_PHONE_SCOPE]) {
       const ctx = makeContext(scope)
       for (const badPath of [
         outsideImage,
         missingOutside,
-        homeEscapeLink,
         otherSessionImage,
-        storeSymlink,
         homeDir,
-        '\\\\attacker.example\\share\\shot.png'
+        '\\\\attacker.example\\share\\shot.png',
+        '\\/attacker.example/share/shot.png',
+        '/\\attacker.example/share/shot.png'
       ]) {
         await expect(
           assertConfinedTeammateImageBlocks(ctx, [{ type: 'image-ref', path: badPath }])
@@ -171,6 +163,34 @@ describe('confined teammate attachment admission', () => {
       }
     }
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'blocks symlinks in the managed store and escaping symlinks in bot Home',
+    async () => {
+      const outsideImage = join(outsideDir, 'desktop-secret.png')
+      const homeEscapeLink = join(homeDir, 'escape.png')
+      await writeFile(outsideImage, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+      await symlink(outsideImage, homeEscapeLink)
+
+      const symlinkUploadId = '22222222-2222-4222-8222-222222222222'
+      const symlinkUploadDir = join(storeDir, symlinkUploadId)
+      await mkdir(symlinkUploadDir, { recursive: true })
+      const storeSymlink = join(symlinkUploadDir, 'link.png')
+      await symlink(outsideImage, storeSymlink)
+
+      for (const scope of [MEMBER_SCOPE, CHATS_ONLY_SCOPE, CHAT_ONLY_PHONE_SCOPE]) {
+        const ctx = makeContext(scope)
+        for (const badPath of [homeEscapeLink, storeSymlink]) {
+          await expect(
+            assertConfinedTeammateImageBlocks(ctx, [{ type: 'image-ref', path: badPath }])
+          ).rejects.toThrow(CONFINED_TEAMMATE_ATTACHMENT_ERROR)
+          await expect(assertConfinedTeammateAttachmentPaths(ctx, [badPath])).rejects.toThrow(
+            CONFINED_TEAMMATE_ATTACHMENT_ERROR
+          )
+        }
+      }
+    }
+  )
 
   it('allows store files for reachable or unclaimed uploads, bot Home files for desktop teammates, and existing queued card paths', async () => {
     const sharedUploadId = '33333333-3333-4333-8333-333333333333'

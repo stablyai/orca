@@ -10,7 +10,7 @@ import { InvalidArgumentError, type RpcContext } from '../../../core'
 export const CONFINED_TEAMMATE_ATTACHMENT_ERROR = 'Attachment path is not allowed for this caller.'
 
 const ALLOWED_IMAGE_URL_SCHEME_RE = /^(?:data|https?):/i
-const UNC_OR_DEVICE_PATH_RE = /^(?:\\\\|\/\/)/
+const UNC_OR_DEVICE_PATH_RE = /^[\\/]{2}/
 
 function isAllowedImageUrl(url: string): boolean {
   // Strip ASCII C0 controls and whitespace to match WHATWG URL normalization (Node URL / Rust url).
