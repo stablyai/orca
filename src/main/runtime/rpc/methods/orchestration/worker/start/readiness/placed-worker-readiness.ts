@@ -284,28 +284,12 @@ async function settleReadinessWait(
       : unobserved
         ? `Orca lost sight of Setup (${wait.reason}), so it never sent the brief; Setup may still be running.`
         : structuredSession
-          ? structuredSetupFailureMessage(wait)
+          ? wait.exitCode
+            ? `Setup failed (exit ${wait.exitCode}) before the structured worker started.`
+            : `Setup did not finish before the structured worker started (${wait.status}).`
           : `Agent did not become ready (${wait.status}).`,
     'exitCause' in wait ? wait.exitCause : undefined
   )
-}
-
-function structuredSetupFailureMessage(
-  wait: Pick<StructuredWorkerSetupGate, 'status' | 'exitCode'>
-): string {
-  if (wait.status === 'exited') {
-    if (
-      typeof wait.exitCode === 'number' &&
-      Number.isFinite(wait.exitCode) &&
-      wait.exitCode !== 0
-    ) {
-      return `Setup failed (exit ${wait.exitCode}) before the structured worker started.`
-    }
-    if (wait.exitCode === null) {
-      return 'Setup terminal closed before the structured worker started.'
-    }
-  }
-  return `Setup did not finish before the structured worker started (${wait.status}).`
 }
 
 /** The background wait on a structured worker's Setup; a stop during it releases the session. */
