@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../../../runtime/browser/commands/browser-commands'
 import { notifyRuntimeBrowserEngineTabsChanged } from '../../../runtime/browser/installation/runtime-browser-engine-tab-events'
@@ -10,13 +10,17 @@ import {
   ExternalChromiumBrowserSession,
   type ExternalChromiumLaunch
 } from './external-chromium-browser-session'
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { ExternalChromiumIntercepts } from './external-chromium-intercepts'
 import { externalChromiumWaitCommand } from './external-chromium-command-arguments'
 import type { ExternalChromiumPageRecord as PageRecord } from './external-chromium-tab-projection'
 import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
 import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
-import { runExternalChromiumPageInput, type PageInputSession } from './external-chromium-page-input'
+import {
+  createSelectorCheckingSession,
+  runExternalChromiumPageInput,
+  type PageInputSession
+} from './external-chromium-page-input'
 import {
   runExternalChromiumCommandTrackingFrame,
   runExternalChromiumHistoryOrReload
@@ -249,6 +253,10 @@ export class ExternalChromiumBrowserProcess {
       const { args, processTimeoutMs } = externalChromiumWaitCommand(params)
       await this.session.run(args, { timeoutMs: processTimeoutMs })
       return { waited: true }
+    }
+    const { what, element, selector, from, to } = params
+    if (what !== 'title' && what !== 'url' && what !== 'cdp-url') {
+      session = createSelectorCheckingSession(session, [element, selector, from, to])
     }
     const input = await runExternalChromiumPageInput(session, method, params, {
       withPageCdp: (run) =>

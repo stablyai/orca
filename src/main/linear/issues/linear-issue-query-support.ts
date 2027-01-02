@@ -45,7 +45,8 @@ export function mapRawIssueForWorkspace(
     state: {
       name: issue.state?.name ?? '',
       type: issue.state?.type ?? '',
-      color: issue.state?.color ?? ''
+      color: issue.state?.color ?? '',
+      ...(typeof issue.state?.position === 'number' ? { position: issue.state.position } : {})
     },
     team: {
       id: issue.team?.id ?? '',

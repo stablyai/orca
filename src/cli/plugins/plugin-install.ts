@@ -49,7 +49,7 @@ function looksLikePath(value: string): boolean {
 }
 
 /** Sorts what the caller typed into a catalog id, a Git source or a folder on the Orca host. */
-export function classifyPluginInstallSource(ctx: HandlerContext, value: string): InstallSpec {
+function classifyPluginInstallSource(ctx: HandlerContext, value: string): InstallSpec {
   const ref = getPresentNonBlankStringFlag(ctx.flags, 'ref')
   const catalog = getPresentNonBlankStringFlag(ctx.flags, 'catalog')
   const localFolder =
@@ -120,8 +120,12 @@ function formatInstall(
     result.previousVersion && result.previousVersion !== result.version
       ? ` (was ${result.previousVersion})`
       : ''
+  const approval =
+    result.approvedDevCopy && result.approval === 'not-approved'
+      ? ''
+      : `: ${approvalText(result.approval)}`
   return [
-    `${verb} ${result.pluginKey} ${result.version}${from}: ${approvalText(result.approval)}.`,
+    `${verb} ${result.pluginKey} ${result.version}${from}${approval}.`,
     ...pluginInstallSourceLines(result.source),
     result.plugin ? formatPluginRow(result.plugin) : ''
   ]
@@ -130,9 +134,17 @@ function formatInstall(
 }
 
 function formatUpdate(result: PluginCliUpdateOutcome): string {
-  return result.status === 'updated'
-    ? formatInstall(result, 'Updated')
-    : `${result.pluginKey} ${result.version} is ${result.status}: ${result.reason}${result.approval ? `\nApproval: ${approvalText(result.approval)}.` : ''}`
+  if (result.status === 'updated') {
+    return formatInstall(result, 'Updated')
+  }
+  const line = `${result.pluginKey} ${result.version} is ${result.status}: ${result.reason}`
+  if (!result.approval) {
+    return line
+  }
+  // Older hosts omit it.
+  const copy = result.approvedCopy
+  const named = copy?.isDev ? `, for the development copy ${copy.version}` : ''
+  return `${line}\nApproval: ${approvalText(result.approval)}${named}.${copy?.enabled ? ' It is enabled.' : ''}`
 }
 
 function formatFailedUpdates(failed: UpdateFailure[]): string[] {
@@ -203,7 +215,7 @@ export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
   },
   'plugin update': async (ctx) => {
     const all = ctx.flags.get('all') === true
-    if (all === (stringFlag(ctx, 'plugin') !== undefined)) {
+    if (all === (getPresentNonBlankStringFlag(ctx.flags, 'plugin') !== undefined)) {
       throw new RuntimeClientError('invalid_argument', 'Pass a plugin key or --all, not both.')
     }
     if (all) {

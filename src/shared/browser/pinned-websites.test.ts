@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest'
+import { getDefaultSettings } from '../orca-profiles/constants'
+import {
+  sanitizeLoadedGlobalSettings,
+  validateDesktopSettingsUpdate
+} from '../desktop-settings/desktop-settings-update-schema'
+import { parsePinnedWebsiteAddress, type PinnedWebsite } from './pinned-websites'
+
+const site = (id: string, url: string): PinnedWebsite => ({
+  id,
+  url,
+  name: id,
+  icon: 'site',
+  iconUrl: null,
+  customIconUrl: null,
+  color: '#8b5cf6',
+  profileId: null,
+  links: 'orca'
+})
+
+describe('pinned websites', () => {
+  it('pins only https, or http on this computer and its network', () => {
+    const kinds = Object.fromEntries(
+      [
+        'linear.app/team',
+        'example.com:8443/a',
+        'localhost:3000',
+        'http://192.168.1.4:8080/',
+        'http://[::1]:3000/',
+        'http://example.com/',
+        'javascript:alert(1)',
+        'file:///etc/passwd',
+        'data:text/html,hi',
+        'https://user:secret@example.com/',
+        'linear dot app',
+        'intranet'
+      ].map((text) => {
+        const address = parsePinnedWebsiteAddress(text)
+        return [text, address.kind === 'ok' ? address.url : address.kind]
+      })
+    )
+    expect(kinds).toEqual({
+      'linear.app/team': 'https://linear.app/team',
+      'example.com:8443/a': 'https://example.com:8443/a',
+      'localhost:3000': 'http://localhost:3000/',
+      'http://192.168.1.4:8080/': 'http://192.168.1.4:8080/',
+      'http://[::1]:3000/': 'http://[::1]:3000/',
+      'http://example.com/': 'insecure',
+      'javascript:alert(1)': 'blocked-scheme',
+      'file:///etc/passwd': 'blocked-scheme',
+      'data:text/html,hi': 'blocked-scheme',
+      'https://user:secret@example.com/': 'credentials',
+      'linear dot app': 'not-address',
+      intranet: 'not-address'
+    })
+  })
+
+  it('keeps the other websites when one saved entry is damaged, and refuses to save a bad one', () => {
+    const defaults = getDefaultSettings('/home')
+    const good = [site('a', 'https://a.example/'), site('b', 'https://b.example/')]
+    const damaged = [good[0], site('bad', 'javascript:alert(1)'), good[1]]
+    const loaded = sanitizeLoadedGlobalSettings({ ...defaults, pinnedWebsites: damaged }, defaults)
+    expect(loaded.settings.pinnedWebsites).toEqual(good)
+    const nameless = Object.assign(site('a', 'https://a.example/'), { name: 7 })
+    expect(
+      sanitizeLoadedGlobalSettings({ ...defaults, pinnedWebsites: [nameless, good[1]] }, defaults)
+        .settings.pinnedWebsites?.[0].name
+    ).toBe('A')
+    expect(() => validateDesktopSettingsUpdate({ pinnedWebsites: damaged })).toThrow(
+      'pinnedWebsites'
+    )
+    expect(validateDesktopSettingsUpdate({ pinnedWebsites: good })).toEqual({
+      pinnedWebsites: good
+    })
+  })
+})

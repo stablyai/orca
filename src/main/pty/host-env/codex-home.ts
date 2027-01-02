@@ -4,15 +4,25 @@ import {
   isCodexHomeAuthReadyForLaunch,
   waitForManagedCodexAuthReady
 } from '../../codex-accounts/credentials/managed-codex-auth-readiness'
-import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
+import {
+  getCodexSelectionLaneKey,
+  type CodexAccountSelectionTarget
+} from '#shared/agent-accounts/codex/codex-selection-lane'
 import {
   forgetCodexPaneAccount,
   getCodexPaneAccount,
   recordCodexPaneAccount
 } from '../../codex/configuration/homes/codex-pane-account-registry'
-import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
+import type {
+  CodexPaneAccountRecord,
+  CodexPaneHomeRoute
+} from '../../codex/configuration/homes/codex-pane-account-registry-types'
 import { resolveCodexPaneLaunchAccount } from '../../codex/configuration/homes/codex-pane-launch-account'
-import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
+import { getSelectedCodexAccountIdForTarget } from '../../codex-accounts/account-management/runtime-selection'
+import {
+  getSystemCodexHomePath,
+  resolveOrcaManagedCodexHomePath
+} from '../../codex/configuration/homes/codex-home-paths'
 import { isHostCodexHomeForWsl, isWslCodexHomeForHost } from '../shell-startup/codex-home-wsl-env'
 import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
@@ -85,7 +95,7 @@ export function getCompatibleSelectedCodexHomePath(
     : selectedCodexHomePath
 }
 
-export const MANAGED_CODEX_AUTH_UNAVAILABLE_MESSAGE =
+const MANAGED_CODEX_AUTH_UNAVAILABLE_MESSAGE =
   'The selected Codex account credentials are temporarily unavailable. Try opening the terminal again.'
 export const CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE =
   'The Codex account credentials for this session are temporarily unavailable. Try opening the terminal again.'
@@ -181,7 +191,7 @@ async function continueCodexHomeAfterManagedAuthWait(
   throw new Error(MANAGED_CODEX_AUTH_UNAVAILABLE_MESSAGE)
 }
 
-export function codexHomeSelectionsEqual(left: string | null, right: string | null): boolean {
+function codexHomeSelectionsEqual(left: string | null, right: string | null): boolean {
   return (
     left === right ||
     (left !== null &&
@@ -199,28 +209,100 @@ export function recordCodexPaneAccountForSpawn(args: {
   ptyId: string | undefined
   isDaemonHostSpawn: boolean
   isReattach: boolean
-  pinnedByResume: boolean
-  launchCodexHomePath: string | null
-  target: CodexAccountSelectionTarget
-  settings: GlobalSettings | undefined
+  account: CodexPaneAccountRecord | null
 }): void {
   if (!args.ptyId || !args.isDaemonHostSpawn || args.isReattach) {
     return
   }
-  const record = args.settings
-    ? resolveCodexPaneLaunchAccount({
-        pinnedByResume: args.pinnedByResume,
-        launchCodexHomePath: args.launchCodexHomePath,
-        systemCodexHomePath: getSystemCodexHomePath(),
-        settings: args.settings,
-        target: args.target
-      })
-    : null
-  if (!record) {
+  if (!args.account) {
     forgetCodexPaneAccount(args.ptyId)
     return
   }
-  recordCodexPaneAccount(args.ptyId, record)
+  recordCodexPaneAccount(args.ptyId, { ...args.account, fromLaunchEnv: true })
+}
+
+export function selectedCodexAccountId(
+  settings: GlobalSettings | undefined,
+  target: CodexAccountSelectionTarget
+): string | null | undefined {
+  return settings && getSelectedCodexAccountIdForTarget(settings, target)
+}
+
+/** The account of the home a new terminal gets; null when a switch meanwhile leaves it unproven. */
+export function codexAccountOfLaunchHome(args: {
+  launchCodexHomePath: string | null
+  pinnedByResume: boolean
+  selectedBefore: string | null | undefined
+  target: CodexAccountSelectionTarget
+  settings: GlobalSettings | undefined
+}): CodexPaneAccountRecord | null {
+  if (!args.settings) {
+    return null
+  }
+  const selected = selectedCodexAccountId(args.settings, args.target)
+  const steadySelection = args.selectedBefore === selected ? selected : undefined
+  // Orca's shared home holds the System default login.
+  const unclaimedHomeAccountId = codexHomePathsEqual(
+    args.launchCodexHomePath,
+    resolveOrcaManagedCodexHomePath()
+  )
+    ? null
+    : steadySelection
+  return resolveCodexPaneLaunchAccount({
+    launchCodexHomePath: args.launchCodexHomePath,
+    systemCodexHomePath: getSystemCodexHomePath(),
+    settings: args.settings,
+    target: args.target,
+    unclaimedHomeAccountId: args.pinnedByResume ? undefined : unclaimedHomeAccountId
+  })
+}
+
+/** Undefined when unproven: shell startup restores CODEX_HOME from ORCA_CODEX_HOME, so both must agree. */
+export function codexHomeOfSpawn(spawn: {
+  env?: Record<string, string>
+  envToDelete?: readonly string[]
+}): string | null | undefined {
+  const names = Object.keys(spawn.env ?? {}).filter((key) => !spawn.envToDelete?.includes(key))
+  if (
+    process.platform === 'win32' &&
+    names.some((key) => /^(ORCA_)?CODEX_HOME$/i.test(key) && key !== key.toUpperCase())
+  ) {
+    return undefined
+  }
+  const [home, orcaHome] = CODEX_HOME_ENV_KEYS.map((key) =>
+    names.includes(key) ? (spawn.env?.[key] ?? null) : null
+  )
+  if (home === orcaHome) {
+    return home
+  }
+  return orcaHome === null && codexHomeSelectionsEqual(home, getSystemCodexHomePath())
+    ? null
+    : undefined
+}
+
+/** Callers and projects can still replace or delete the prepared home, so the final launch decides. */
+export function codexAccountOfSpawn(args: {
+  spawn: Parameters<typeof codexHomeOfSpawn>[0]
+  preparedCodexHomePath: string | null
+  preparedAccount: CodexPaneAccountRecord | null
+  target: CodexAccountSelectionTarget
+}): CodexPaneAccountRecord | null {
+  const home = codexHomeOfSpawn(args.spawn)
+  if (home === null) {
+    return {
+      selectionKey: getCodexSelectionLaneKey(args.target),
+      accountId: null,
+      homeRoute: 'real-home'
+    }
+  }
+  // A daemon that outlived an update may still drop a home whose distro is spelled differently.
+  const homeDistro = home && args.target.wslDistro ? parseWslPath(home)?.distro : undefined
+  if (homeDistro && homeDistro !== args.target.wslDistro) {
+    return null
+  }
+  return home !== undefined && codexHomeSelectionsEqual(home, args.preparedCodexHomePath)
+    ? args.preparedAccount
+    : null
 }
 
 export function snapshotCodexPaneHomeRoutes(

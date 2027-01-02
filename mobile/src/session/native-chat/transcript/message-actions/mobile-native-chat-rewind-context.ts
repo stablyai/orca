@@ -2,7 +2,7 @@ import { createContext } from 'react'
 import type {
   AgentSessionRewindNotice,
   AgentSessionRewindSurface
-} from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+} from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 
 export type MobileNativeChatRewindUnavailable =
   | { kind: 'host-update' }

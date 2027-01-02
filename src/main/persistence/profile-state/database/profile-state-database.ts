@@ -18,7 +18,7 @@ import {
   verifyProfileStateSchema
 } from './profile-state-database-validation'
 
-export const PROFILE_STATE_BUSY_TIMEOUT_MS = 5_000
+const PROFILE_STATE_BUSY_TIMEOUT_MS = 5_000
 
 export type OpenProfileStateDatabase = {
   db: Database.Database
@@ -26,7 +26,7 @@ export type OpenProfileStateDatabase = {
   profileId: string
 }
 
-export type OpenWritableProfileStateDatabaseOptions = {
+type OpenWritableProfileStateDatabaseOptions = {
   probeWrite?: boolean
 }
 
@@ -129,15 +129,19 @@ export function openProfileStateDatabase(
   }
 }
 
-export type OpenProfileStateDatabaseReadOnlyOptions = {
+type OpenProfileStateDatabaseReadOnlyOptions = {
   verifyIntegrity?: boolean
+  busyTimeoutMs?: number
 }
 
 /** No migrations or journal changes; GC must fail closed when an authoritative database cannot be read. */
 export function openProfileStateDatabaseReadOnly(
   dbPath: string,
   profileId: string,
-  { verifyIntegrity = true }: OpenProfileStateDatabaseReadOnlyOptions = {}
+  {
+    verifyIntegrity = true,
+    busyTimeoutMs = PROFILE_STATE_BUSY_TIMEOUT_MS
+  }: OpenProfileStateDatabaseReadOnlyOptions = {}
 ): OpenProfileStateDatabase {
   if (profileId.length === 0) {
     throw new ProfileStateDatabaseOpenError('invalid-profile-id', 'Profile ID cannot be empty')
@@ -154,7 +158,7 @@ export function openProfileStateDatabaseReadOnly(
     db = new Database(dbPath, {
       readonly: true,
       fileMustExist: true,
-      timeout: PROFILE_STATE_BUSY_TIMEOUT_MS
+      timeout: busyTimeoutMs
     })
   } catch (error) {
     throw toProfileStateOpenError(
@@ -191,7 +195,7 @@ export function openProfileStateDatabaseReadOnly(
 
 const WAL_SHM_CODES = new Set([15, 4618, 4874, 5130, 5386])
 
-export function isSqliteWalShmUnsupportedError(error: unknown): boolean {
+function isSqliteWalShmUnsupportedError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
     return false
   }
@@ -224,7 +228,7 @@ function toProfileStateOpenError(
   return new ProfileStateDatabaseOpenError('unreadable', fallbackMessage, error)
 }
 
-export function profileStatePragmaNumber(db: Database.Database, name: string): number {
+function profileStatePragmaNumber(db: Database.Database, name: string): number {
   return Number(db.pragma(name, { simple: true }) ?? 0)
 }
 

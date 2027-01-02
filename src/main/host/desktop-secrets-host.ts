@@ -5,7 +5,7 @@ import {
   type DesktopSecretsSealResult,
   type DesktopSecretsStatus,
   type DesktopSecretsUnsealResult
-} from '../../shared/backend/desktop-secrets-contract'
+} from '#shared/backend/desktop-secrets-contract'
 import { assessSecretProtection, type SecretProtectionAssessment } from './electron-secret-store'
 import { guardedSafeStorage, SafeStorageWithheldError } from './safe-storage-availability'
 

@@ -247,6 +247,9 @@ public static class OrcaDesktopWin32 {
     public static extern void mouse_event(uint dwFlags, uint dx, uint dy, int dwData, UIntPtr dwExtraInfo);
 
     [DllImport("user32.dll")]
+    public static extern int GetSystemMetrics(int index);
+
+    [DllImport("user32.dll")]
     public static extern uint SendInput(uint count, INPUT[] inputs, int size);
 
     [DllImport("user32.dll")]
@@ -266,6 +269,12 @@ public static class OrcaDesktopWin32 {
 
     [DllImport("user32.dll")]
     private static extern bool ClientToScreen(IntPtr hwnd, ref POINT point);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindowDpiAwarenessContext(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool AreDpiAwarenessContextsEqual(IntPtr left, IntPtr right);
 
     [DllImport("user32.dll")]
     private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
@@ -513,8 +522,12 @@ public static class OrcaDesktopWin32 {
     private static System.Drawing.Bitmap RenderWindow(IntPtr hwnd, int width, int height) {
         var previousDpiContext = IntPtr.Zero;
         try {
-            // Per-monitor-aware V2: a DPI-unaware caller would get a scaled rect but a full-size render.
-            previousDpiContext = SetThreadDpiAwarenessContext(new IntPtr(-4));
+            // PrintWindow paints in the target's DPI space; measure the bitmap in that same space.
+            var context = GetWindowDpiAwarenessContext(hwnd);
+            // Why: PrintWindow renders GDI-scaled (-5) windows at physical size, so they keep the per-monitor measurement.
+            if (context == IntPtr.Zero || AreDpiAwarenessContextsEqual(context, new IntPtr(-5))) { context = new IntPtr(-4); }
+            previousDpiContext = SetThreadDpiAwarenessContext(context);
+            if (previousDpiContext == IntPtr.Zero) { previousDpiContext = SetThreadDpiAwarenessContext(new IntPtr(-4)); }
         } catch (EntryPointNotFoundException) {}
         System.Drawing.Bitmap rendered = null;
         try {
@@ -1874,6 +1887,14 @@ function Get-OrcaBoundedScreenshotPayload([System.Drawing.Bitmap]$Bitmap, $Reque
 
 function Get-OrcaScreenshot($ScreenshotRequest, $WindowFrame, [IntPtr]$WindowHandle) {
     if ($null -eq $ScreenshotRequest -or $null -eq $WindowFrame) { return $null }
+    if ([OrcaDesktopWin32]::IsIconic($WindowHandle)) {
+        return [pscustomobject]@{
+            error = [pscustomobject]@{
+                code = "screenshot_failed"
+                message = "the window is minimized; its contents are unavailable for capture"
+            }
+        }
+    }
     $bitmap = $null
     try {
         $width = [int][Math]::Max(1, [Math]::Round($WindowFrame.width))
@@ -1965,7 +1986,7 @@ function Get-OrcaWindowList([string]$Query) {
             y = $y
             width = $width
             height = $height
-            isMinimized = $false
+            isMinimized = [OrcaDesktopWin32]::IsIconic($handle)
             isOffscreen = $false
             screenIndex = $null
             platform = [pscustomobject]@{ backend = "uia"; nativeWindowHandle = [int64]$handle }
@@ -2590,15 +2611,24 @@ function Get-OrcaElementScreenPoint($Element) {
     $null
 }
 
-function Send-OrcaMouseClick([int]$ScreenX, [int]$ScreenY, [string]$Button, [int]$Count, [string]$Modifiers) {
-    [void][OrcaDesktopWin32]::SetCursorPos($ScreenX, $ScreenY)
+# Returns the down and up events that reach the app as the requested button.
+function Get-OrcaMouseButtonEvents([string]$Button) {
     $buttonName = if ([string]::IsNullOrWhiteSpace($Button)) { "left" } else { $Button.ToLowerInvariant() }
+    # Why: Windows also swaps injected buttons when SM_SWAPBUTTON (23) is set, and that can change while -Serve runs.
+    if ([OrcaDesktopWin32]::GetSystemMetrics(23) -ne 0) {
+        if ($buttonName -eq "left") { $buttonName = "right" } elseif ($buttonName -eq "right") { $buttonName = "left" }
+    }
     switch ($buttonName) {
-        "left" { $down = $MouseEvents.LeftDown; $up = $MouseEvents.LeftUp }
-        "right" { $down = $MouseEvents.RightDown; $up = $MouseEvents.RightUp }
-        "middle" { $down = $MouseEvents.MiddleDown; $up = $MouseEvents.MiddleUp }
+        "left" { $MouseEvents.LeftDown, $MouseEvents.LeftUp }
+        "right" { $MouseEvents.RightDown, $MouseEvents.RightUp }
+        "middle" { $MouseEvents.MiddleDown, $MouseEvents.MiddleUp }
         default { throw "unsupported mouse button: $Button" }
     }
+}
+
+function Send-OrcaMouseClick([int]$ScreenX, [int]$ScreenY, [string]$Button, [int]$Count, [string]$Modifiers) {
+    [void][OrcaDesktopWin32]::SetCursorPos($ScreenX, $ScreenY)
+    $down, $up = Get-OrcaMouseButtonEvents $Button
 
     $modifierKeys = @(Get-OrcaClickModifierVirtualKeys $Modifiers)
     $clickCount = Get-OrcaPositiveInteger $Count "click_count"
@@ -2627,8 +2657,9 @@ function Send-OrcaDrag($From, $To) {
     $startY = [int]$From.y
     $endX = [int]$To.x
     $endY = [int]$To.y
+    $down, $up = Get-OrcaMouseButtonEvents "left"
     [void][OrcaDesktopWin32]::SetCursorPos($startX, $startY)
-    [OrcaDesktopWin32]::mouse_event($MouseEvents.LeftDown, 0, 0, 0, [UIntPtr]::Zero)
+    [OrcaDesktopWin32]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero)
     # Apps that sample input once per frame must see the press before the pointer moves.
     Start-Sleep -Milliseconds 50
     for ($step = 1; $step -le 12; $step++) {
@@ -2637,7 +2668,7 @@ function Send-OrcaDrag($From, $To) {
         [void][OrcaDesktopWin32]::SetCursorPos($x, $y)
         Start-Sleep -Milliseconds 20
     }
-    [OrcaDesktopWin32]::mouse_event($MouseEvents.LeftUp, 0, 0, 0, [UIntPtr]::Zero)
+    [OrcaDesktopWin32]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
 }
 
 function Send-OrcaText([IntPtr]$WindowHandle, [string]$Text) {

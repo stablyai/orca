@@ -4,13 +4,14 @@ import { FolderMinus, House, Star, Trash2, X } from 'lucide-react'
 import { ProjectPeekPopover } from '@/components/repo/project-peek/ProjectPeekPopover'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
+import { detachedHeadTooltip } from '@/components/source-control/detached-head-labels'
 import { Badge, badgeVariants } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { formatSparseDirectoryPreview } from '../controller/worktree-card-model'
 import { DetachedHeadIcon } from './worktree-card-glyphs'
@@ -330,16 +331,18 @@ export function WorktreeCardDetachedHeadBadge({
 }: IdentityBadgeProps & {
   display: Extract<WorktreeGitIdentityDisplay, { kind: 'detached' }>
 }): React.JSX.Element {
+  const t = useTranslate()
   if (!card.newCardStyle) {
     return <DetachedHeadBadge display={display} label="sidebar" side="right" className="h-[16px]" />
   }
 
+  const tooltip = detachedHeadTooltip(t, display.shortHead)
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         {renderIdentityIcon(
           { card, hasHoverDetails },
-          display.tooltip,
+          tooltip,
           <DetachedHeadIcon className="size-3.5" />
         )}
       </TooltipTrigger>
@@ -348,17 +351,19 @@ export function WorktreeCardDetachedHeadBadge({
         sideOffset={8}
         className={cn(hasHoverDetails && card.detailsHoverControl.hoverOpen && 'hidden')}
       >
-        {display.tooltip}
+        {tooltip}
       </TooltipContent>
     </Tooltip>
   )
 }
 
 export function WorktreeCardDeleteQuickAction({
+  thread,
   onPointerDown,
   onClick,
   closesTab = false
 }: {
+  thread: boolean
   onPointerDown: React.PointerEventHandler<HTMLButtonElement>
   onClick: React.MouseEventHandler<HTMLButtonElement>
   /** On a card that is one tab, it closes that tab. */
@@ -367,7 +372,9 @@ export function WorktreeCardDeleteQuickAction({
   const t = useTranslate()
   const label = closesTab
     ? t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')
-    : t('auto.components.sidebar.WorktreeCard.6f09f58541', 'Delete workspace')
+    : thread
+      ? t('threads.deleteMenu', 'Delete Thread')
+      : t('auto.components.sidebar.WorktreeCard.6f09f58541', 'Delete workspace')
   const Icon = closesTab ? X : Trash2
   return (
     <Tooltip>

@@ -4,7 +4,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { validateSkillPackageName } from '../../skills/packages/skill-package-manifest'
-import { BOT_AGENTS, BotNameSchema } from '../../bot-types'
+import { BotAgentSchema, BotNameSchema } from '../../bot-types'
 import { BotLinkedProjectListSchema } from './bot-linked-projects'
 
 export const BOT_PORTABLE_DEFINITION_SCHEMA_VERSION = 1
@@ -132,7 +132,7 @@ const BotPortableDefinitionSchema = lazyZodSchema(() =>
     schemaVersion: z.literal(BOT_PORTABLE_DEFINITION_SCHEMA_VERSION),
     kind: z.literal(BOT_PORTABLE_DEFINITION_KIND),
     name: BotNameSchema,
-    agentHint: z.enum(BOT_AGENTS),
+    agentHint: BotAgentSchema,
     soul: z.string().max(BOT_PORTABLE_DEFINITION_SOUL_BYTES_MAX),
     skills: z
       .array(BotDefinitionSkillSchema)

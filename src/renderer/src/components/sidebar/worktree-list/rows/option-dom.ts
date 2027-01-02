@@ -45,6 +45,7 @@ export function getMountedWorktreeOptionsById(
 /** The card that opens with the row; a thread's row can hold one for each tab. */
 function primaryCardSurface(option: HTMLElement): HTMLElement | null {
   return (
+    option.querySelector<HTMLElement>('[data-option-press-target]') ??
     option.querySelector<HTMLElement>('[data-front-tab-card] [data-worktree-card-surface]') ??
     option.querySelector<HTMLElement>('[data-worktree-card-surface]')
   )
@@ -85,6 +86,9 @@ export function markSidebarWorktreeActiveImmediately(
       }
     })
   for (const option of nextOptions) {
+    if (option.querySelector('[data-shared-home-thread]')) {
+      continue
+    }
     const activeSurfaceVariant =
       primaryRowKey !== undefined
         ? option.dataset.worktreeRowKey === primaryRowKey

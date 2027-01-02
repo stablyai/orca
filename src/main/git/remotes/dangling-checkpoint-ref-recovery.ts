@@ -1,6 +1,6 @@
 import { open, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { CHECKPOINT_REFS_PREFIX } from '../../native-chat/checkpoints/git-checkpoint-env'
+import { CHECKPOINT_REFS_PREFIX } from '../../native-chat/checkpoints/git/git-checkpoint-env'
 import { errorMessage } from '#shared/errors/error-message'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
@@ -17,7 +17,7 @@ const CHECKPOINT_REF_PREFIX = `${CHECKPOINT_REFS_PREFIX}/`
 const DANGLING_CHECKPOINT_REF_PATTERN = /^fatal: bad object refs\/orca\/checkpoints\//m
 
 /** Whether Git refused an operation because an Orca checkpoint ref points at a missing object. */
-export function isDanglingCheckpointRefFailure(error: unknown): boolean {
+function isDanglingCheckpointRefFailure(error: unknown): boolean {
   return DANGLING_CHECKPOINT_REF_PATTERN.test(errorMessage(error))
 }
 

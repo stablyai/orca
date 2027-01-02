@@ -1,12 +1,12 @@
-import { SETUP_WAIT_GATE_MAX_MS } from '../../../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
+import { SETUP_WAIT_GATE_MAX_MS } from '#shared/agent-launch/startup/setup-wait-output-gate'
 import {
   readTerminalStartFailure,
   terminalExitError
-} from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+} from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import type {
   RuntimeTerminalWait,
   RuntimeTerminalWaitBlockedReason
-} from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { TerminalRecordsPart } from '../../../../../../terminal/records/terminal-records-part'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
@@ -93,7 +93,9 @@ export type AwaitingWorkerStart = {
   /** Settles the start from the wait's verdict as a start ready in time does: types the brief, or
    *  fails on a Setup that did not succeed or could not be watched. Throws, with nothing typed, when
    *  a reused terminal's composer turns out to hold a draft. */
-  handOver: (ready: RuntimeTerminalWait | Awaited<ReturnType<StructuredSetupWait>>) => Promise<void>
+  handOver: (
+    ready?: RuntimeTerminalWait | Awaited<ReturnType<StructuredSetupWait>>
+  ) => Promise<void>
   /** Records the terminal as this worker's own, as a hand-over does before it types. */
   bindTerminal: () => void
   /** Fails the start as the caller's own failure would. */
@@ -175,6 +177,10 @@ async function watch(
     }
     return hold
   }
+  // A carried brief can be read before the answered dialog clears from the terminal's tail.
+  const carried = start.readiness.carriedPrompt
+  const fetched = new AbortController()
+  const unsubscribeBrief = carried?.onBriefFetched(() => fetched.abort())
   try {
     if (setupEnd) {
       try {
@@ -197,14 +203,15 @@ async function watch(
       await reportBlocked(blocked)
     }
     for (;;) {
-      if (blocked) {
+      if (blocked && !carried?.hasFetchedBrief()) {
+        const waiting = AbortSignal.any([signal, clock.expired, fetched.signal])
         // A screen only a person answers changes only when they do: each repaint gets one tail read,
         // and the full wait starts again only once that screen is gone. Armed before each check, so
         // a repaint during the check (or the report before it) is not missed. An answered screen
         // reads as gone only once the pane is quiet, so the last repaint (or one during the report
         // above) is read once more then.
         let quietReadOwed = true
-        while (awaiting() && !clock.expired.aborted) {
+        while (awaiting() && !waiting.aborted) {
           const checked = new AbortController()
           const quiet = new AbortController()
           const quietTimer = quietReadOwed
@@ -214,7 +221,7 @@ async function watch(
             runtime,
             terminalHandle,
             ptyId(),
-            AbortSignal.any([signal, checked.signal, clock.expired, quiet.signal])
+            AbortSignal.any([waiting, checked.signal, quiet.signal])
           )
           const gone =
             !(await readLeftOpenHold(start)) &&
@@ -284,6 +291,7 @@ async function watch(
       blocked = held
     }
   } finally {
+    unsubscribeBrief?.()
     clock.dispose()
   }
 }
@@ -295,6 +303,11 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   if (!isAwaitingAgent(db, dispatchId)) {
     return
   }
+  // The worker may have taken the brief while its final screen was being read.
+  if (start.readiness.carriedPrompt?.hasFetchedBrief()) {
+    await start.handOver()
+    return
+  }
   // The terminal stays open, so worker-release must find it as this worker's to close it.
   try {
     start.bindTerminal()
@@ -304,7 +317,9 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   const failed = db.workerDispatches.failWorkerStart(
     dispatchId,
     'agent_readiness',
-    `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`
+    start.readiness.carriedPrompt
+      ? `The worker didn't read its brief within ${deadlineText()}.`
+      : `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`
   )
   reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
     runtime.parts.mail.notifyMessageArrived(handle, type)

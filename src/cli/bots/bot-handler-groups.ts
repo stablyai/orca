@@ -25,6 +25,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('./bot-set.js')).BOT_SET_HANDLERS
   },
   {
+    name: 'bot-change',
+    keys: ['bot change'],
+    load: async () => (await import('./bot-change.js')).BOT_CHANGE_HANDLERS
+  },
+  {
     name: 'bot-projects',
     keys: ['bot projects', 'bot project link', 'bot project unlink', 'bot backup', 'bot restore'],
     load: async () => (await import('./bot-projects.js')).BOT_PROJECT_HANDLERS
@@ -196,6 +201,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'lark post',
       'lark attach',
       'lark react',
+      'lark pin',
       'lark edit',
       'lark delete'
     ],
@@ -203,12 +209,17 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   },
   {
     name: 'telegram',
-    keys: ['telegram find', 'telegram read', 'telegram post'],
+    keys: ['telegram find', 'telegram read', 'telegram post', 'telegram attach'],
     load: async () => (await import('../telegram/telegram.js')).TELEGRAM_HANDLERS
   },
   {
+    name: 'chat-app',
+    keys: ['chat-app find', 'chat-app post'],
+    load: async () => (await import('../chat-apps/plugin-chat-app.js')).PLUGIN_CHAT_APP_HANDLERS
+  },
+  {
     name: 'teams',
-    keys: ['teams post'],
+    keys: ['teams find', 'teams read', 'teams post', 'teams react'],
     load: async () => (await import('../teams/teams.js')).TEAMS_HANDLERS
   }
 ]

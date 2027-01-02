@@ -26,7 +26,7 @@ const UNREADABLE_LEASE_GRACE_MS = 60_000
 
 type LeaseRecord = { pid: number; linuxStartTicks: string; bootId: string }
 
-export type ProcessStartTicksRead =
+type ProcessStartTicksRead =
   | { status: 'present'; startTicks: string }
   | { status: 'missing' }
   | { status: 'unavailable' }
@@ -36,7 +36,7 @@ export type AppImageLeaseProcessReader = {
   readBootId(): Promise<string | undefined>
 }
 
-export function resolveAppImageGenerationOfRoot(
+function resolveAppImageGenerationOfRoot(
   cacheRootPath: string,
   rootPath: string
 ): AppImageGenerationLocation | null {
@@ -64,16 +64,26 @@ function leasePrefix(location: AppImageGenerationLocation): string {
 }
 
 // A window can lease its own generation and several downloaded updates. Clean each up once.
-const ownedLeases = new Set<string>()
-if (process.platform === 'linux') {
-  process.once('exit', () => {
-    for (const path of ownedLeases) {
+class OwnedGenerationLeases {
+  private readonly paths = new Set<string>()
+
+  add(path: string): void {
+    if (this.paths.size === 0) {
+      process.once('exit', () => this.releaseAll())
+    }
+    this.paths.add(path)
+  }
+
+  private releaseAll(): void {
+    for (const path of this.paths) {
       try {
         unlinkSync(path)
       } catch {}
     }
-  })
+  }
 }
+
+const ownedLeases = new OwnedGenerationLeases()
 
 /** The JIT daemon's own file is outside the copy whose resources it uses, so it names that copy's Node. */
 function ownExecPath(): string {
@@ -129,7 +139,7 @@ export async function leaseAppImageGenerationForCurrentProcess(
     )
     return null
   }
-  if (pid === process.pid) {
+  if (pid === process.pid && process.platform === 'linux') {
     ownedLeases.add(leasePath)
   }
   return leasePath
@@ -215,7 +225,7 @@ async function isOlderThan(path: string, ageMs: number): Promise<boolean> {
   }
 }
 
-export const linuxLeaseProcessReader: AppImageLeaseProcessReader = {
+const linuxLeaseProcessReader: AppImageLeaseProcessReader = {
   async readStartTicks(pid) {
     try {
       const startTicks = parseLinuxStartTicks(await readFile(`/proc/${pid}/stat`, 'utf8'))

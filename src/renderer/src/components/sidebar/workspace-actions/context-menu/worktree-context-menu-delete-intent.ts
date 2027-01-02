@@ -3,21 +3,24 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { deleteFolderWorkspaceUnlessUnsaved } from '../deletion/folder-workspace-delete'
+import { requestThreadDelete, type ThreadDeleteTarget } from '../deletion/thread-workspace-delete'
 import {
   toWorktreeDeleteIdentities,
-  type WorktreeDeleteIdentity
+  type WorktreeDeleteIdentity,
+  type WorktreeDeleteSource
 } from '../deletion/worktree-delete-request'
 import type * as DeleteWorktreeFlowModule from '../deletion/delete-worktree-flow'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type WorktreeContextMenuDeleteIntent =
   | { kind: 'worktree'; worktree: WorktreeDeleteIdentity }
   | { kind: 'batch'; worktrees: readonly WorktreeDeleteIdentity[] }
+  | { kind: 'threads'; targets: readonly ThreadDeleteTarget[] }
   | { kind: 'folder'; folderWorkspaceId: string; executionHostId?: ExecutionHostId }
 
 export function createWorktreeContextMenuDeleteIntent(args: {
-  worktree: WorktreeDeleteIdentity
-  batchDeleteWorktrees: readonly WorktreeDeleteIdentity[]
+  worktree: WorktreeDeleteSource
+  batchDeleteWorktrees: readonly WorktreeDeleteSource[]
   isMultiContext: boolean
   folderWorkspaceId?: string
 }): WorktreeContextMenuDeleteIntent {
@@ -62,6 +65,10 @@ function withDeleteWorktreeFlow(run: (flow: DeleteWorktreeFlow) => void): Promis
 function dispatchWorktreeContextMenuDeleteIntent(
   intent: WorktreeContextMenuDeleteIntent
 ): Promise<void> {
+  if (intent.kind === 'threads') {
+    void requestThreadDelete(intent.targets)
+    return Promise.resolve()
+  }
   if (intent.kind === 'batch') {
     return withDeleteWorktreeFlow((flow) => flow.runWorktreeBatchDelete(intent.worktrees))
   }

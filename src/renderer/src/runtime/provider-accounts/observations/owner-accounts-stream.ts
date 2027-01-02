@@ -5,15 +5,16 @@ import {
 import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   type AutomaticAccountSwitchProvider
-} from '../../../../../shared/agent-accounts/automatic-switch-providers'
+} from '#shared/agent-accounts/automatic-switch-providers'
+import { isSharedBotEnvironment } from '@/runtime/hosts/shared-bot-hosts/shared-bot-environment'
 import { hostWindowEvent } from '@/lib/host-window-event'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PausedAccounts } from '../../../../../shared/settings/paused-accounts'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PausedAccounts } from '#shared/settings/paused-accounts'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE,
   isHostAccountsManagedByDesktopMessage
-} from '../../../../../shared/agent-launch/startup/host-account-launch-env'
+} from '#shared/agent-launch/startup/host-account-launch-env'
 
 // Why: older hosts never poll for a paired stream, so a long-lived one would freeze the meters.
 const STALE_REOPEN_MS = 5 * 60_000
@@ -155,6 +156,11 @@ function snapshotState(
 }
 
 function connect(environmentId: string, stream: Stream): void {
+  // A shared bot's computer keeps its accounts to its owner, so there is nothing to ask for or retry.
+  if (isSharedBotEnvironment(environmentId)) {
+    publish(environmentId, stream, { snapshot: null, failure: 'unreachable' })
+    return
+  }
   let closed = false
   let disconnected = false
   let retry: ReturnType<typeof setTimeout> | undefined

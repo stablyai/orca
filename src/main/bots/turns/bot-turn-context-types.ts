@@ -8,6 +8,8 @@ import type { BotLaunchedRules } from './bot-turn-rules-update'
 import type { BotTurnProjectContextLaunch } from './bot-turn-project-context'
 
 export type BotTurnContext = StructuredAgentSessionTurnContext & {
+  /** Any session's agent is starting, a bot's or not: what it was told once counts as unknown. */
+  starting: (sessionId: string) => void
   /** The session's agent started; `delivered` when its instructions carried these files, `resumed`
    *  when it carries on its earlier conversation. */
   launched: (

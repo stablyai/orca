@@ -2,13 +2,13 @@ import {
   isTerminalLeafId,
   makePaneKey,
   parsePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/stable-pane-id'
 import type {
   RuntimeTerminalListHostScope,
   RuntimeTerminalListResultWithoutPreview,
   RuntimeTerminalSummaryWithoutPreview
-} from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 
 /** The exact surface the execution host records as owning a live PTY. */
@@ -19,7 +19,7 @@ export type LiveTerminalSurfaceOwner = {
 }
 
 /** Host-observed live PTY with no surface. recorded names its former pane, which this renderer may retain despite its absence from the mounted/live host graph. */
-export type UnownedLiveTerminal = { unowned: true; recorded: LiveTerminalSurfaceOwner | null }
+type UnownedLiveTerminal = { unowned: true; recorded: LiveTerminalSurfaceOwner | null }
 
 /** Host PTY ownership is authoritative; renderer projections can be empty during hydration, multiwindow or client-created tabs. Only UnownedLiveTerminal proves a live unowned PTY; null/missing entries are unverifiable, and earlier inventories may name retired PTYs. */
 type LiveTerminalSurfaceOwnership = LiveTerminalSurfaceOwner | UnownedLiveTerminal | null
@@ -78,7 +78,7 @@ function ownershipPaneKey(ownership: LiveTerminalSurfaceOwnership | undefined): 
   return 'unowned' in ownership ? 'unowned' : ownership.paneKey
 }
 
-export function indexLiveTerminalSurfaceOwners(
+function indexLiveTerminalSurfaceOwners(
   terminals: readonly RuntimeTerminalSummaryWithoutPreview[],
   worktreeId: string
 ): Map<string, LiveTerminalSurfaceOwnership> {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Pressable, Text, View, useWindowDimensions } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { MobileNativeChatMarkdown } from '../../session/native-chat/transcript/message-content/MobileNativeChatMarkdown'
 import { textCollapses } from '../../../../src/shared/list-overflow'
 import {
@@ -10,6 +10,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
 import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useSystemTextScale } from '../../theme/use-system-text-scale'
 
 const DESCRIPTION_LINES = 3
 // The row itself is the 44pt tap target: hitSlop works on native only, and this page also renders on the web.
@@ -26,11 +27,11 @@ export function MobileBotItemDescription({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const markdownStyles = useThemedStyles(markdownStylesSheet)
-  const { fontScale } = useWindowDimensions()
+  const systemScale = useSystemTextScale()
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
   const [height, setHeight] = useState(0)
-  const scale = (fontScale > 0 ? fontScale : 1) * textScale
+  const scale = systemScale * textScale
   const lineHeight =
     scaledMarkdownText(markdownStyles.paragraph, scale)?.lineHeight ??
     markdownStyles.paragraph.lineHeight

@@ -1,7 +1,7 @@
-import type { ConnectorFailure } from '../../../../shared/connectors/connector-cloud-contract'
+import type { ConnectorFailure } from '#shared/connectors/connector-cloud-contract'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   answersThroughOutbox,
   type JournalConnectorFilledReply,
@@ -10,7 +10,7 @@ import {
   type JournalConnectorReplyFill,
   type JournalConnectorReplyKey,
   type JournalConnectorReplyRetryRows
-} from '../../../../shared/agent-session/journal/journal-connector-reply'
+} from '#shared/agent-session/journal/journal-connector-reply'
 
 // The reply outbox's writes. Each runs on the journal's writer connection,
 // inside the command or maintenance transaction that owns the change it follows.
@@ -316,13 +316,14 @@ export function enqueueFilledJournalConnectorReply(
 ): boolean {
   db.prepare(`INSERT INTO journal_connector_replies
       (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,binding_id,outcome,answer_delivery_id,prose,filled_at,turn_started_at)
-      VALUES(?,?,?,?,?,'','',0,?,'answered',?,?,?,?) ON CONFLICT(account,delivery_id) DO NOTHING`).run(
+      VALUES(?,?,?,?,?,'','',0,?,?,?,?,?,?) ON CONFLICT(account,delivery_id) DO NOTHING`).run(
     row.account,
     row.deliveryId,
     row.conversation.source,
     row.conversation.externalId,
     row.sessionId,
     row.bindingId ?? null,
+    row.outcome ?? 'answered',
     row.deliveryId,
     row.prose,
     row.filledAt,

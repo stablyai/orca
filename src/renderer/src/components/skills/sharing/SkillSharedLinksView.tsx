@@ -1,4 +1,9 @@
 import { useMemo } from 'react'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -6,13 +11,9 @@ import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '@/components/settings/section-l
 import { SkillSharedLinkRow } from './SkillSharedLinkRow'
 import type { OwnedSkillShares } from './use-owned-skill-shares'
 
-function matchesQuery(name: string, query: string): boolean {
-  return !query || name.toLocaleLowerCase('en-US').includes(query.toLocaleLowerCase('en-US').trim())
-}
-
 export function SkillSharedLinksView({
   query,
-  shares: { shares, loading, error, busyShareIds, revoke, refresh },
+  shares: { shares, loading, error, busyShareIds, revoke, refresh, packageDeleted },
   bounded = false
 }: {
   query: string
@@ -21,10 +22,15 @@ export function SkillSharedLinksView({
   bounded?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const visible = useMemo(
-    () => shares.filter((share) => matchesQuery(share.name, query)),
-    [query, shares]
-  )
+  const visible = useMemo(() => {
+    const words = toSearchWords(query)
+    if (words.length === 0) {
+      return shares
+    }
+    return shares.filter((share) =>
+      words.every((word) => includesComposedSearchText(foldSearchText(share.name), word))
+    )
+  }, [query, shares])
 
   if (error) {
     return (
@@ -89,7 +95,7 @@ export function SkillSharedLinksView({
             share={share}
             busy={busyShareIds.has(share.id)}
             onRevoke={() => void revoke(share)}
-            onDeleted={refresh}
+            onDeleted={() => packageDeleted(share.packageId)}
           />
         ))}
       </ul>

@@ -4,7 +4,7 @@ import { OptionalString, requiredString } from '../rpc-param-primitives'
 import { WorkerApprovalAnswerDecisionSchema } from '../../orchestration/approvals/worker-approval-payload'
 
 // One screenful; the reason reaches the worker's agent as text.
-export const APPROVAL_REASON_MAX_CHARS = 4_000
+const APPROVAL_REASON_MAX_CHARS = 4_000
 
 export const ApprovalAnswerParams = lazyZodSchema(() =>
   z.object({

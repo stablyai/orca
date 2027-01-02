@@ -15,9 +15,10 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../../shared/execution-host/execution-host'
-import type { AiVaultListResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/execution-host/execution-host'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
+import type { AiVaultListResult } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { AiVaultSessionResumeTargetState } from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
@@ -28,13 +29,15 @@ import type { Translate } from '@/i18n/use-translate'
 export type AiVaultHostScopeOption = {
   id: ExecutionHostScope
   label: string
+  renamed?: boolean
 }
 
 export function aiVaultHostScopeLabel(
   option: AiVaultHostScopeOption,
   t: Translate = translate
 ): string {
-  return option.id === LOCAL_EXECUTION_HOST_ID || option.id === ALL_EXECUTION_HOSTS_SCOPE
+  return !option.renamed &&
+    (option.id === LOCAL_EXECUTION_HOST_ID || option.id === ALL_EXECUTION_HOSTS_SCOPE)
     ? getTranslatedExecutionHostLabel(option.id, t)
     : option.label
 }
@@ -131,10 +134,21 @@ export function useAiVaultPanelHostScope(
     availableExecutionHostScopes
   })
   const { activeExecutionHostScope } = hostScope
-  const hostScopeOptions = useMemo(
-    () => buildAiVaultHostScopeOptions({ activeExecutionHostScope, runtimeHostOptions }),
-    [activeExecutionHostScope, runtimeHostOptions]
+  const hostSettingOverrides = useAppStoreKey(
+    'settings',
+    (settings) => settings?.hostSettingOverrides
   )
+  const hostScopeOptions = useMemo(() => {
+    const renames: ReadonlyMap<ExecutionHostScope, string> = getHostDisplayLabelOverrides({
+      hostSettingOverrides
+    })
+    return buildAiVaultHostScopeOptions({ activeExecutionHostScope, runtimeHostOptions }).map(
+      (option) => {
+        const label = renames.get(option.id)
+        return label ? { ...option, label, renamed: true } : option
+      }
+    )
+  }, [activeExecutionHostScope, hostSettingOverrides, runtimeHostOptions])
   return { ...hostScope, hostScopeOptions }
 }
 

@@ -1,4 +1,4 @@
-import { RelayDirectorHttpError } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import { RelayDirectorHttpError } from '#shared/remote-runtime/relay/client/relay-director-resolve'
 import { RELAY_HOST_REACHABILITY_STREAK } from './relay-host-reachability-latch'
 import type { RelayRetryDelays } from './mobile-relay-retry-delays'
 

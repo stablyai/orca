@@ -168,6 +168,8 @@ export type RpcContext = {
   pairedDeviceId?: string
   // The paired device's own socket, signed in with a credential no other client holds.
   pairedDeviceHeldByOneClient?: boolean
+  // When that device was first paired, in epoch ms.
+  pairedDeviceSince?: () => number
   // Delegated phones use their parent desktop's workspaces.
   pairedDeviceParentId?: string
   // Host-assigned transport identity; absent means the caller could not be established.
@@ -237,6 +239,7 @@ export type RpcContext = {
     ): Promise<MobileRelayHostWorktreesResult>
     projectCatalogs(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]>
     pauseProjectCatalogs?(): void
+    unreachedServerIds(): Promise<string[]>
     releaseRowHolds?(connectionId: string): void
   }
   // Authenticated runtime devices see which other desktops share this server.

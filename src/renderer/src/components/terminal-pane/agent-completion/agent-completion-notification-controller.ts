@@ -2,17 +2,17 @@ import type {
   AgentCompletionCoordinatorOptions,
   AgentCompletionStatusSnapshot
 } from './agent-completion-coordinator-types'
-import type { RecognizedAgentProcess } from '../../../../../shared/agent-status/process/agent-process-recognition'
+import type { RecognizedAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
 import type {
   AgentCompletionIdentityScope,
   LastCompletionIdentity
 } from './agent-completion-identity-store'
-import { sameAgentIdentity } from '../../../../../shared/agent-status/title/agent-title-owner'
-import { isPiCompatibleAgentType } from '../../../../../shared/agent-launch/catalog/pi-agent-kind'
+import { sameAgentIdentity } from '#shared/agent-status/title/agent-title-owner'
+import { isPiCompatibleAgentType } from '#shared/agent-launch/catalog/pi-agent-kind'
 import {
-  AGENT_DONE_QUIET_MS,
+  agentDoneQuietMs,
   createAttentionQuietGate
-} from '../../../../../shared/agent-status/lifecycle/agent-transitions'
+} from '#shared/agent-status/lifecycle/agent-transitions'
 import { hookCompletionTitle } from './agent-completion-hook-title'
 import * as announce from './agent-completion-announce-refusal'
 import {
@@ -26,7 +26,6 @@ import {
 type CompletionSource = 'hook' | 'title' | 'process-exit'
 
 const COMPLETION_REPLAY_GUARD_MS = 1_000
-const HOOK_DONE_QUIET_MS = AGENT_DONE_QUIET_MS
 
 export type CompletionState = {
   currentTurn: number
@@ -81,7 +80,9 @@ export function createAgentCompletionNotificationController({
   function doneShouldUseQuietWindow(payload: AgentCompletionStatusSnapshot): boolean {
     // Why: Pi/OMP emit milestone 'done' while still working, so route it through the quiet window so later work can cancel it.
     return (
-      state.workingStatusObserved || isPiCompatibleAgentType(hookCompletionAgentIdentity(payload))
+      payload.mainAgent?.limitSwitchRegistered ||
+      state.workingStatusObserved ||
+      isPiCompatibleAgentType(hookCompletionAgentIdentity(payload))
     )
   }
 
@@ -279,6 +280,12 @@ export function createAgentCompletionNotificationController({
     // Why: a same-end restatement refreshes the pending banner (reply text, verdict) but can omit
     // the agent; merge so the banner keeps a known agent and takes the newer content.
     const pending = state.pendingHookDonePayload
+    if (payload.mainAgent?.limitSwitchRegistered && !pending?.mainAgent?.limitSwitchRegistered) {
+      clearPendingHookDone()
+      if (identityScope.getLast()?.source === 'title') {
+        identityScope.deleteLast()
+      }
+    }
     const merged = carryHookAgent(pending, mergeSameHookEnd(pending, payload))
     state.pendingHookDoneTitle = merged.agentType ?? title
     state.pendingHookDonePayload = merged
@@ -289,26 +296,34 @@ export function createAgentCompletionNotificationController({
     state.pendingHookDoneTimer = setTimeout(() => {
       state.pendingHookDoneTimer = null
       const pendingTitle = state.pendingHookDoneTitle
-      const pendingPayload = state.pendingHookDonePayload
+      const row = state.pendingHookDonePayload
+      const held = row?.state === 'working'
+      const pendingPayload = held
+        ? { ...row, state: 'done' as const, stateStartedAt: row.turnCompletedAt }
+        : row
       state.pendingHookDoneTitle = null
       state.pendingHookDonePayload = null
       if (pendingTitle) {
         const hookIdentity = pendingPayload ? hookCompletionIdentity(pendingPayload) : null
         dispatchCompletion('hook', pendingTitle, {
           quietedHookDone: true,
+          notifyWithoutLifecycle: held,
           ...(pendingPayload ? { agentStatus: pendingPayload } : {}),
           ...(hookIdentity
             ? {
                 completionIdentity: {
                   source: 'hook',
                   identity: hookIdentity,
+                  lastTurnCompletedAtNotified: pendingPayload?.mainAgent?.limitSwitchRegistered
+                    ? pendingPayload.turnCompletedAt
+                    : undefined,
                   agentIdentity: pendingPayload ? hookCompletionAgentIdentity(pendingPayload) : null
                 }
               }
             : {})
         })
       }
-    }, HOOK_DONE_QUIET_MS)
+    }, agentDoneQuietMs(payload))
   }
 
   function clearPendingHookDone(): void {

@@ -12,7 +12,7 @@ import {
 } from '../arguments/flags'
 import { resolveRepoPathArgument } from './repo-path-arguments'
 import { withWslProjectHostNextStep } from './wsl-project-host-next-step'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { attachCliErrorData } from '../workspaces/worktree-setup-decision-recovery'
 import { resolveHostFlagTarget } from '../hosts/execution-host-flag'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
@@ -49,6 +49,23 @@ async function setRepoHidden(
   printResult(result, json, formatRepoShow)
 }
 
+/** Git reports a mistyped path as "no repository"; the host that looked there knows better. */
+async function describeUnusableFolder(
+  client: HandlerContext['client'],
+  path: string
+): Promise<string | null> {
+  const status = await client.call('folderWorkspace.getPathStatus', { scope: 'path', path }).then(
+    (response) => response.result.status,
+    () => null
+  )
+  if (status?.reason === 'missing') {
+    return `Folder does not exist: ${path}. Choose an existing folder.`
+  }
+  return status?.reason === 'not-directory'
+    ? `Path is not a folder: ${path}. Choose a folder instead.`
+    : null
+}
+
 export const REPO_HANDLERS: Record<string, CommandHandler> = {
   'repo list': async ({ client, json }) => {
     const response =
@@ -61,17 +78,23 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
   'repo add': async ({ flags, client, cwd, json }) => {
     const repoPath = getRequiredStringFlag(flags, 'path')
     const kind = getOptionalRepoKind(flags)
+    const path = resolveRepoPathArgument(repoPath, cwd, client.isRemote, 'Remote repo add')
     const result = await client
-      .call('repo.add', {
-        path: resolveRepoPathArgument(repoPath, cwd, client.isRemote, 'Remote repo add'),
-        ...(kind === undefined ? {} : { kind })
-      })
+      .call('repo.add', { path, ...(kind === undefined ? {} : { kind }) })
       .catch(async (error: unknown) => {
         if (
           error instanceof RuntimeClientError &&
           kind !== 'folder' &&
           error.message.startsWith('Not a valid git repository:')
         ) {
+          const problem = await describeUnusableFolder(client, path)
+          if (problem && error instanceof RuntimeRpcFailureError) {
+            const { response } = error
+            throw new RuntimeRpcFailureError({
+              ...response,
+              error: { ...response.error, message: problem }
+            })
+          }
           throw attachCliErrorData(error, {
             ...(error.data && typeof error.data === 'object' ? error.data : {}),
             nextSteps: [

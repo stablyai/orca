@@ -5,11 +5,7 @@ import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import {
-  AddProjectView,
-  addProjectViewBusy,
-  addProjectViewFills
-} from '../../project-admission/AddProjectView'
+import { AddProjectView, addProjectViewHeld } from '../../project-admission/AddProjectView'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../task-list/mobile-tasks-options'
 import type { ProjectRowOwner } from './project-row-sheet-model'
 import type { MobileTasksAddProject } from './use-mobile-tasks-add-project'
@@ -25,7 +21,6 @@ export function renderMobileTasksProjectMissingRepoDrawer(
   // Only an item whose repository is known can be cloned or matched to a folder; older hosts can't add one.
   const addHere = projectRepoNotInOrca?.row ? addProject.hostLabel : null
   const adding = addProject.flow.page !== null
-  const fills = addProjectViewFills(addProject.flow.page)
   return (
     <BottomDrawer
       visible={taskUiReady && (projectRepoNotInOrca != null || adding)}
@@ -38,10 +33,7 @@ export function renderMobileTasksProjectMissingRepoDrawer(
       // Layer above the project detail rendered later in the shared host.
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX}
       // Clone and Choose its folder are this drawer's own views, never a sheet over it.
-      dismissible={!addProjectViewBusy(addProject.flow)}
-      fillAvailable={fills}
-      contentScrollable={!fills}
-      dragContentToDismiss={!fills}
+      dismissible={!addProjectViewHeld(addProject.flow)}
     >
       {adding ? (
         <AddProjectView flow={addProject.flow} />

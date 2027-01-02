@@ -7,6 +7,7 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { resolveGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
+import { customAcpLaunchSpecFor } from '../../../../../acp/launch/custom-acp-launch-registry'
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
 import {
   resolveBareOrchestrationRecipient,
@@ -31,7 +32,7 @@ import {
 } from './send-delivery-admission'
 
 import type { SendParams } from './send-params'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
@@ -125,6 +126,8 @@ export async function sendGroupMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   withSendWarnings: SendReceipt
+  /** `joinsWorkersItMails` */
+  joinWorker?: (mail: { to: string; redirectedDispatchId?: string }) => void
 }): Promise<OrchestrationSendResult> {
   const {
     params,
@@ -228,7 +231,8 @@ export async function sendGroupMessage(args: {
     groupAddress,
     from,
     candidates,
-    (handle: string) => statuses.get(handle) ?? null
+    (handle: string) => statuses.get(handle) ?? null,
+    (agentId: string) => customAcpLaunchSpecFor(agentId) !== null
   )
   if (handles.length === 0) {
     // Preserve the recovery addresses even when every worker was skipped.
@@ -316,6 +320,7 @@ export async function sendGroupMessage(args: {
       delegation: false
     }))
   )
+  uniqueRecipients.forEach((recipient) => args.joinWorker?.(recipient))
   groupWarnings.push(
     ...resolvedRecipients.flatMap((resolution) =>
       resolution.ok ? (resolution.warning ? [resolution.warning] : []) : [resolution.warning]

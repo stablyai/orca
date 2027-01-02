@@ -1,5 +1,5 @@
 /** A cookie as CDP's Network domain reports it: unlike `cookies.get()`, with its partition key. */
-export type CdpCookiePartitionKey = {
+type CdpCookiePartitionKey = {
   topLevelSite?: string
   hasCrossSiteAncestor?: boolean
 }

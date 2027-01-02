@@ -12,7 +12,7 @@ export type WorkspaceCreationHandle = {
   close: () => void
 }
 
-export type CreationQueuePort<Token> = {
+type CreationQueuePort<Token> = {
   revision: ProducerRevision
   membership: () => LifecycleMembership
   deletePending: (key: string) => boolean

@@ -20,22 +20,25 @@ export class BotWorkStores {
     botSessions: () => BotSessionHooks,
     changed: (scope: BotChangeScope) => void
   ) {
-    // The runtime's one bots DB worker: every bot store's SQL runs in it, off this thread.
+    // The runtime's one bots DB worker: the SQL for items and the work record runs in it, off this thread.
     const db = new BotsDbWorkerClient()
     const workRuntime = botWorkRuntime(deps)
-    this.botWork = runtimeBotWork(workRuntime, db)
     // Reads `botItems` only once items change.
     this.journal = journaledItemsNotice(this, changed)
     this.botItems = runtimeBotItems({
       db,
       workRuntime,
       bots: () => bots.list(),
+      restingBots: () => bots.restingHere(),
       store: () => deps.host.store,
       notify: (scope) => this.journal(scope),
       announcedQuestions: deps.events.mobileNotifications,
       sendMail: (mail) => botSessions().sendItemMail(mail),
       orchestrationDb: () => deps.orchestration.getExistingOrchestrationDb()
     })
+    this.botWork = runtimeBotWork(workRuntime, db, (dispatchIds) =>
+      this.botItems.join.readWorkers(dispatchIds)
+    )
   }
 
   /** Sends the item mail a restart left owed and journals what closed while Orca was off. */

@@ -133,15 +133,18 @@ function holdOlderReads(live: number): () => void {
   return () => reads.splice(0).forEach(({ read, resolve }) => resolve(beforePage(read, live)))
 }
 
+const SHOWN: { isVisible: boolean; fillsWhileWaiting?: boolean } = { isVisible: true }
+
 /** The transcript's own history hooks over a real read owner. */
 function showTranscript(owner: Owner) {
   const root = document.createElement('div')
   Object.defineProperty(root, 'clientHeight', { value: 900 })
-  Object.defineProperty(root, 'scrollHeight', { value: 900 })
+  let scrollHeight = 900
+  Object.defineProperty(root, 'scrollHeight', { get: () => scrollHeight })
   const sentinel = document.createElement('div')
   const work = { commits: 0 }
   const { result, rerender } = renderHook(
-    ({ isVisible }) => {
+    ({ isVisible, fillsWhileWaiting = false }) => {
       const scrollRef = useRef<HTMLElement | null>(root)
       const { state, ...snapshot } = useSyncExternalStore(owner.subscribe, owner.getSnapshot)
       const catchUp = nativeChatCatchUp({
@@ -160,6 +163,7 @@ function showTranscript(owner: Owner) {
       })
       const history = useNativeChatOlderHistoryAutoload({
         scrollRef,
+        fillsWhileWaiting,
         historyKey: `chat:${snapshot.olderHistoryGeneration}`,
         isVisible,
         hasMore: state.hasOlder,
@@ -185,9 +189,16 @@ function showTranscript(owner: Owner) {
       })
       return { history, jump, retention }
     },
-    { initialProps: { isVisible: true } }
+    { initialProps: SHOWN }
   )
-  return { result, rerender, work }
+  return {
+    result,
+    rerender,
+    work,
+    growHeight: (px: number): void => {
+      scrollHeight += px
+    }
+  }
 }
 
 const JUMP_ROW = 'item-100'
@@ -262,6 +273,145 @@ describe('older history on return to a chat', () => {
     answerOlderReads()
     await settle(0)
     expect(oldestRow(owner)).toBe(61)
+  })
+
+  it('caps short fill and its top-scroll renewal at four reads each over 300 rows and 10x', async () => {
+    const io = countIo()
+    try {
+      await expectIoAtScale(
+        async (size) => {
+          const newest = 2_000 + size
+          const { owner, leave } = await keptChat(2_001, newest)
+          leave()
+          host.history.mockClear()
+          const answerOlderReads = holdOlderReads(newest + 1)
+          const { result } = showTranscript(owner)
+          act(() => result.current.retention.returnToEnd())
+          return { owner, answerOlderReads, result }
+        },
+        async ({ owner, answerOlderReads, result }, size) => {
+          owner.activate(EFFECTS)
+          stream().deliver(missedRows(2_001 + size, 2_001 + size))
+          const drainBatch = async (priorReads: number) => {
+            for (let read = 0; read < 8; read++) {
+              await settle(100)
+              expect(host.history.mock.calls.length).toBeLessThanOrEqual(priorReads + read + 1)
+              answerOlderReads()
+            }
+            await settle(5000)
+            expect(result.current.history.isAutoLoadEnabled).toBe(false)
+          }
+          await drainBatch(0)
+          expect(host.history).toHaveBeenCalledTimes(4)
+          const firstCursor = host.history.mock.calls[0]![0].cursor.sequence
+          expect(oldestRow(owner)).toBe(firstCursor - 800)
+
+          const beforeScroll = io.read()
+          act(() => {
+            expect(result.current.history.onTopScrollIntent()).toBe(true)
+          })
+          await drainBatch(4)
+          expect(io.delta(beforeScroll)).toEqual({ fs: 0, rpc: 4, sql: 0 })
+          expect(host.history).toHaveBeenCalledTimes(8)
+          expect(oldestRow(owner)).toBe(firstCursor - 1_600)
+          expect(result.current.retention.browsing).toBe(false)
+        },
+        {
+          n: 300,
+          io,
+          ceiling: { fs: 0, rpc: 9, sql: 0 },
+          cleanup: () => {
+            cleanup()
+            resetStructuredAgentSessionReadOwnersForTests()
+          }
+        }
+      )
+    } finally {
+      io.restore()
+    }
+  })
+
+  it('fills a short page while the newest rows are slow, with four reads at most', async () => {
+    const { owner, leave } = await keptChat(2_001, 2_300)
+    leave()
+    const answerOlderReads = holdOlderReads(2_301)
+    const { rerender } = showTranscript(owner)
+    owner.activate(EFFECTS)
+    await settle(400)
+    expect(host.history).not.toHaveBeenCalled()
+    rerender({ isVisible: true, fillsWhileWaiting: true })
+    for (let read = 0; read < 8; read++) {
+      await settle(100)
+      answerOlderReads()
+    }
+    await settle(5000)
+    expect(host.history).toHaveBeenCalledTimes(4)
+    expect(oldestRow(owner)).toBe(1_201)
+
+    // Catching up must not unlatch the four-page fill cap into unbounded cold-open paging.
+    stream().deliver(missedRows(2_301, 2_301))
+    for (let read = 0; read < 4; read++) {
+      await settle(100)
+      answerOlderReads()
+    }
+    await settle(5000)
+    expect(host.history).toHaveBeenCalledTimes(4)
+    expect(oldestRow(owner)).toBe(1_201)
+  })
+
+  it('keeps zero-growth browsing capped through top scroll until manual load', async () => {
+    const { owner, leave } = await keptChat(2_001, 2_300)
+    leave()
+    host.history.mockClear()
+    const answerOlderReads = holdOlderReads(2_301)
+    const { result } = showTranscript(owner)
+    act(() => result.current.retention.leaveEnd())
+    owner.activate(EFFECTS)
+    stream().deliver(missedRows(2_301, 2_301))
+    for (let read = 0; read < 8; read++) {
+      await settle(100)
+      answerOlderReads()
+    }
+    await settle(5000)
+    expect(host.history).toHaveBeenCalledTimes(4)
+    expect(oldestRow(owner)).toBe(1_201)
+    expect(result.current.history.isAutoLoadEnabled).toBe(false)
+
+    act(() => {
+      result.current.history.onTopScrollIntent()
+    })
+    await settle(5000)
+    expect(host.history).toHaveBeenCalledTimes(4)
+    expect(result.current.history.isAutoLoadEnabled).toBe(false)
+
+    act(() => result.current.history.loadEarlierManually())
+    for (let read = 0; read < 8; read++) {
+      await settle(100)
+      answerOlderReads()
+    }
+    await settle(5000)
+    expect(host.history).toHaveBeenCalledTimes(8)
+    expect(oldestRow(owner)).toBe(401)
+    expect(result.current.history.isAutoLoadEnabled).toBe(false)
+  })
+
+  it('keeps auto-loading while browsing when each page adds scroll height', async () => {
+    const { owner, leave } = await keptChat(2_001, 2_300)
+    leave()
+    host.history.mockClear()
+    const answerOlderReads = holdOlderReads(2_301)
+    const { result, growHeight } = showTranscript(owner)
+    act(() => result.current.retention.leaveEnd())
+    owner.activate(EFFECTS)
+    stream().deliver(missedRows(2_301, 2_301))
+    for (let read = 0; read < 6; read++) {
+      await settle(100)
+      answerOlderReads()
+      growHeight(200)
+    }
+    await settle(100)
+    expect(oldestRow(owner)).toBe(801)
+    expect(result.current.history.isAutoLoadEnabled).toBe(true)
   })
 
   it('offers a manual load only once catching up fails, and until it is current', async () => {

@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { Bot } from '#shared/bot-types'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { buildCustomAcpLaunchSpec } from '../acp/launch/custom-acp-launch-spec'
+import { acpStructuredAgentDefinition } from '../acp/session/acp-structured-agent-definitions'
 import { runtimeBotConversations } from '../bots/chats/bot-conversations'
+import { CLAUDE_STRUCTURED_AGENT } from '../claude/structured/claude-structured-agent-definition'
+import { CODEX_STRUCTURED_AGENT } from '../codex/structured/launch/codex-structured-agent-definition'
 import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD_HANDLE
@@ -16,6 +21,7 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { structuredAgentsDeclaringNothing } from '../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
@@ -27,6 +33,7 @@ import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import type { ConversationKey } from './external-conversation-types'
 
 const FOLDER_ID = 'bot-home-alpha'
@@ -115,7 +122,8 @@ async function createHarness(
     linkOverrides?: Partial<ExternalConversationLink>
     botOverrides?: Partial<Bot>
     beforeChatEnsure?: () => Promise<void>
-    resolveSwitchAccountHome?: (agent: string) => Promise<typeof CLAUDE_HOME | typeof CODEX_HOME>
+    resolveSwitchAccountHome?: (agent: string) => Promise<AgentSessionAccountHome>
+    agents?: ReturnType<typeof structuredAgentsDeclaringNothing>
   } = {}
 ): Promise<Harness> {
   const initialAgent = options.initialAgent ?? 'claude'
@@ -161,15 +169,14 @@ async function createHarness(
   let chat: ConversationChat | null = null
   const makeSeam = () => {
     const onLinked = vi.fn()
-    const instance = new ExternalConversationSeam({
-      store,
-      receipts: new DeliveryReceipts(() => db),
-      onWorkspaceRemoved: () => () => {},
-      readHookRow: () => null,
-      onAgentPaneChange: () => () => {},
-      onLinked,
-      chatHost: () => chat
-    })
+    const instance = new ExternalConversationSeam(
+      quietSeamDeps({
+        store,
+        receipts: new DeliveryReceipts(() => db),
+        onLinked,
+        chatHost: () => chat
+      })
+    )
     return { seam: instance, onLinked }
   }
   let active = makeSeam()
@@ -183,6 +190,7 @@ async function createHarness(
       workspaceKind: 'folder'
     },
     hostDeps: {
+      ...(options.agents ? { agents: options.agents } : {}),
       isProviderSwitchReleased: () => true,
       resolveSwitchAccountHome:
         options.resolveSwitchAccountHome ??
@@ -394,5 +402,39 @@ describe('connector thread agent switch on next inbound message', () => {
         agentSwitchFence: h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
       })
     })
+  })
+
+  it('follows the bot to a custom ACP agent and on to the next one', async () => {
+    const h = await createHarness({
+      agents: structuredAgentsDeclaringNothing([
+        CLAUDE_STRUCTURED_AGENT,
+        CODEX_STRUCTURED_AGENT,
+        acpStructuredAgentDefinition(
+          buildCustomAcpLaunchSpec({ id: 'my-acp', name: 'My ACP', command: 'my-acp', args: [] })
+        )
+      ]),
+      resolveSwitchAccountHome: async (agent) =>
+        agent === 'codex' ? CODEX_HOME : { variable: 'HOME', path: '/private-fixture' }
+    })
+    await settleInitialTurn(h)
+
+    for (const [index, agent] of ['my-acp', 'codex'].entries()) {
+      h.setBot({ agent, launch: undefined })
+      expect(
+        await h.seam.send(h.host, SLACK_THREAD, `d-${agent}`, { text: `Ask ${agent}` })
+      ).toEqual({ outcome: 'accepted' })
+      await eventually(() => {
+        expect(h.rig.dispatch.mock.calls).toHaveLength(index + 2)
+        expect(h.rig.store.getRecord(SESSION)?.provider).toBe(agent)
+        expect(h.link()).toMatchObject({
+          agent,
+          agentSwitchFence: h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
+        })
+      })
+      await h.rig.settleAccepted(
+        h.rig.dispatch.mock.calls[index + 1]![0].clientMessageId,
+        `turn-${index + 2}`
+      )
+    }
   })
 })

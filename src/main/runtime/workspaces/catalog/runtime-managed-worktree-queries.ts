@@ -1,3 +1,4 @@
+import { composeWorktreeId } from '#shared/worktree/id'
 import { readRuntimeListingMetadata, readRuntimeWorktreeMetadata } from './runtime-listing-metadata'
 import type { RuntimeManagedWorktreeQueryDependencies } from './runtime-managed-worktree-query-dependencies'
 import { resolveWorktreeHostRouting } from './worktree-launch-host-repo'
@@ -11,6 +12,7 @@ import {
   withoutHiddenHosts
 } from './runtime-visible-catalog'
 import { localWorktreeCatalogVersionAt } from '../../../workspaces/catalog/local-worktree-scan-generation'
+import { peekSelectedCheckoutCanonicalPath } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RuntimeWorktreeListResult } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -78,6 +80,7 @@ export class RuntimeManagedWorktreeQueries {
       this.visibilityDefaults(defaultsSupported)
     )
     const hiddenRepos = runtimeHiddenRepos(this.deps.getStore())
+    const canonicalPathByRepoHost = new Map<string, string | undefined>()
     const worktrees = resolved.filter((worktree) => {
       const routing = resolveWorktreeHostRouting(repos, worktree, repoLookup)
       if (hiddenRepos.hasWorktree(worktree) || routing.kind === 'ambiguous') {
@@ -92,15 +95,19 @@ export class RuntimeManagedWorktreeQueries {
       ) {
         return false
       }
-      return this.toDetected(
-        routing.repo,
-        worktree,
-        matchers.get(getRepoHostIdentityForParts(worktree.repoId, routing.hostId)),
+      const repoHostIdentity = getRepoHostIdentityForParts(worktree.repoId, routing.hostId)
+      if (!canonicalPathByRepoHost.has(repoHostIdentity)) {
+        canonicalPathByRepoHost.set(
+          repoHostIdentity,
+          peekSelectedCheckoutCanonicalPath(routing.repo)
+        )
+      }
+      return this.toDetected(routing.repo, worktree, {
+        matcher: matchers.get(repoHostIdentity),
         defaultsSupported,
-        undefined,
-        undefined,
-        repoLookup.rowsFor(routing.repo.id).length
-      ).visible
+        repoOwnerCount: repoLookup.rowsFor(routing.repo.id).length,
+        selectedCheckoutCanonicalPath: canonicalPathByRepoHost.get(repoHostIdentity)
+      }).visible
     })
     // Scoped reads must name requested hosts even without rows; hidden retained repos must never reenter scope.
     const knownHostIds = withoutHiddenHosts(
@@ -150,7 +157,12 @@ export class RuntimeManagedWorktreeQueries {
         visibilityDefaults,
         acceptRepoCatalogKind,
         (worktree, matcher, meta) =>
-          this.toDetected(repo, worktree, matcher, defaultsSupported, visibilitySettings, meta)
+          this.toDetected(repo, worktree, {
+            matcher,
+            defaultsSupported,
+            settingsOverride: visibilitySettings,
+            providedMeta: meta
+          })
       )
     }
     const scan = await scanRuntimeWorktreesUntilNotOvertaken(store, repo, this.deps.scanRepo)
@@ -189,21 +201,22 @@ export class RuntimeManagedWorktreeQueries {
     const expectedHostId = getRepoExecutionHostId(repo)
     const listed = readRuntimeListingMetadata(store, repo, scan)
     const repoOwnerCount = listed.repoOwnerCount
+    const selectedCheckoutCanonicalPath =
+      scan.selectedCheckoutCanonicalPath ?? peekSelectedCheckoutCanonicalPath(repo)
     const detected = scan.worktrees.map((gitWorktree) => {
-      const id = `${repo.id}::${gitWorktree.path}`
+      const id = composeWorktreeId(repo.id, gitWorktree.path)
       const meta = readWorktreeMetaForHost(store, id, expectedHostId) ?? listed.ownedMeta(id)
       const worktree = {
         ...mergeWorktree(repo.id, gitWorktree, meta, repo.displayName),
         hostId: repoOwnerCount === 1 ? (meta?.hostId ?? expectedHostId) : expectedHostId
       }
-      const result = this.toDetected(
-        repo,
-        worktree,
+      const result = this.toDetected(repo, worktree, {
         matcher,
         defaultsSupported,
-        visibilitySettings,
-        meta ?? null
-      )
+        settingsOverride: visibilitySettings,
+        providedMeta: meta ?? null,
+        selectedCheckoutCanonicalPath
+      })
       return scan.ok ? result : applyMetadataFallbackVisibility(result)
     })
     const authoritative = scan.ok && !scan.superseded && scan.authorityCurrent()
@@ -235,15 +248,13 @@ export class RuntimeManagedWorktreeQueries {
     const routing = resolveWorktreeHostRouting<Repo>([], worktree, repoLookup)
     const repo = routing.kind === 'resolved' ? routing.repo : undefined
     return repo
-      ? this.toDetected(
-          repo,
-          worktree,
+      ? this.toDetected(repo, worktree, {
           matcher,
           defaultsSupported,
           settingsOverride,
-          undefined,
-          repoLookup.rowsFor(repo.id).length
-        ).visible
+          repoOwnerCount: repoLookup.rowsFor(repo.id).length,
+          selectedCheckoutCanonicalPath: peekSelectedCheckoutCanonicalPath(repo)
+        }).visible
       : true
   }
 
@@ -262,12 +273,23 @@ export class RuntimeManagedWorktreeQueries {
   private toDetected(
     repo: Repo,
     worktree: Worktree,
-    matcher?: WorktreeVisibilitySourceMatcher,
-    defaultsSupported = true,
-    settingsOverride?: ReturnType<RuntimeStore['getSettings']>,
-    providedMeta?: WorktreeMeta | null,
-    repoOwnerCount?: number
+    options: {
+      matcher?: WorktreeVisibilitySourceMatcher
+      defaultsSupported?: boolean
+      settingsOverride?: ReturnType<RuntimeStore['getSettings']>
+      providedMeta?: WorktreeMeta | null
+      repoOwnerCount?: number
+      selectedCheckoutCanonicalPath?: string
+    } = {}
   ) {
+    const {
+      matcher,
+      defaultsSupported = true,
+      settingsOverride,
+      providedMeta,
+      repoOwnerCount,
+      selectedCheckoutCanonicalPath
+    } = options
     const store = this.deps.getStore()
     const settings = settingsOverride ?? store?.getSettings()
     if (!settings) {
@@ -291,7 +313,8 @@ export class RuntimeManagedWorktreeQueries {
       settings: { ...settings, worktreeVisibilityDefaults: visibilityDefaults },
       knownOrcaLayouts: buildKnownOrcaWorkspaceLayouts(settings, repo),
       isLegacyRepoForVisibility: isLegacyRepoForExternalWorktreeVisibility(repo),
-      worktreeVisibilitySourceMatcher: matcher
+      worktreeVisibilitySourceMatcher: matcher,
+      selectedCheckoutCanonicalPath
     })
   }
 

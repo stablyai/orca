@@ -2,18 +2,18 @@ import {
   createPairedE2EEClientHandshake,
   PairedE2EEDowngradeError,
   type PairedE2EEFraming
-} from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
+} from '#shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from '../encryption/mobile-paired-e2ee-primitives'
 import {
   PairedE2EEAuthenticationError,
   PairedE2EEV2PhysicalChannel,
   type PairedE2EEClientCredential
-} from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
+} from '#shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import { inflateMobileCompressedFrame } from '../encryption/compressed-frame-inflate'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
 import { websocketPayloadToUint8SyncOrAsync } from '../encryption/websocket-payload-bytes'
 
-export type DirectSocketFramingEvents = {
+type DirectSocketFramingEvents = {
   onReadyAccepted: () => void
   onAuthenticated: () => void
   onText: (plaintext: string) => void

@@ -2,7 +2,7 @@ import { constants as fsConstants } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { hasErrorCode } from '#shared/errors/errno-code'
-import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
+import { parseOrcaYaml } from '#shared/workspace-setup/orca-yaml'
 import { resolveWorktreeIncludePaths } from '../../../git/worktrees/content-paths/worktree-include-file'
 import { formatWorktreeIncludeCopyWarning } from '../../../workspaces/linked-paths/worktree-include-copy-budget'
 import { createWorktreeCopiedPaths } from '../../../workspaces/linked-paths/worktree-symlinks'
@@ -47,7 +47,7 @@ export async function copyWorktreeIncludedFiles(
       /^[a-zA-Z]:/.test(normalized) ||
       normalized
         .split('/')
-        .some((seg) => seg === '' || seg === '.' || seg === '..' || seg === '.git')
+        .some((seg) => seg === '' || seg === '.' || seg === '..' || seg.toLowerCase() === '.git')
     ) {
       continue
     }

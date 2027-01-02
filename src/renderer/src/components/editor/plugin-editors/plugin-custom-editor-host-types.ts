@@ -1,18 +1,18 @@
-import type { CustomEditorKeyChord } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
+import type { CustomEditorKeyChord } from '#shared/plugins/frames/plugin-custom-editor-bridge'
 import type { PluginFrameEditorChannel } from '../../plugins/frames/plugin-frame-host'
 import type {
   PluginFrameMessageContext,
   PluginFrameWindow
 } from '../../plugins/frames/plugin-frame-host-lanes'
-import type { PanelMessageBudget } from '../../../../../shared/plugins/frames/plugin-panel-message-budget'
+import type { PanelMessageBudget } from '#shared/plugins/frames/plugin-panel-message-budget'
+import type { CustomEditorBinaryDocument } from '@/store/slices/editor/buffers/editor-bytes-document-boxes'
+
+export type { CustomEditorBinaryDocument }
 
 export type CustomEditorEditRefusal = 'oversized' | 'rate_limited'
 
 /** Why an edit has not reached the buffer: held for the rate limit, or lost for size. */
 export type CustomEditorUnappliedEdit = 'held' | 'lost' | null
-
-/** A binary editor's document; a new object means new bytes to send. */
-export type CustomEditorBinaryDocument = { bytes: Uint8Array<ArrayBuffer>; fileType: string }
 
 export type CustomEditorHostOptions = {
   getFrameWindow: () => PluginFrameWindow | null

@@ -5,16 +5,17 @@ import {
   parseOrcadLiveness,
   type OrcadLaunchSpec,
   type OrcadReadinessParse
-} from '../install/orcad-remote-launch'
+} from '../install/launch/orcad-remote-launch'
 import {
   execOrcadRemote,
+  readOrcadRemote,
   launchOrcadAndAwaitReadiness,
   type OrcadRemoteExecTarget
 } from '../install/orcad-remote-runtime-control'
 import {
   parseOrcadReadinessWaitOutput,
   readOrcadReadinessNowCommand
-} from '../install/orcad-remote-readiness-wait'
+} from '../install/launch/orcad-remote-readiness-wait'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { withOrcadLogTail } from '../install/orcad-remote-log-tail'
 import {
@@ -138,7 +139,7 @@ export async function probeActiveOrcadReadiness(
     )
   } else {
     const [liveness = '', readiness = ''] = orcadActiveProbeSections(
-      await execOrcadRemote(target, orcadActiveProbeCommand(host, remoteInstallDir)),
+      await readOrcadRemote(target, orcadActiveProbeCommand(host, remoteInstallDir)),
       2,
       expectation.fullVersion
     )

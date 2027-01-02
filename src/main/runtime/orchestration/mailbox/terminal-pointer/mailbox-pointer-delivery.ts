@@ -24,6 +24,12 @@ import {
 import { stageOrchestrationMailboxPointer } from './mailbox-pointer-stage'
 import { OrchestrationMailboxPointerHolds } from './mailbox-pointer-holds'
 
+type MailboxOffer = {
+  mailboxHandle: string
+  reservedTypes?: ReadonlySet<string>
+  skipTerminalProbe?: boolean
+}
+
 export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMessageWaiter> {
   private readonly state = new OrchestrationMailboxPointerState()
   private readonly staleFlightContext: StaleDeferredFlightReleaseContext
@@ -41,8 +47,9 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
   }
 
   deliverForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
+    let terminal: OrchestrationMailboxTerminal | null = null
     try {
-      const terminal = this.deps.deliveryTarget.resolveTerminal(handle)
+      terminal = this.deps.deliveryTarget.resolveTerminal(handle)
       this.deps.wakeSleepingRecipient?.(handle, reservedTypes)
       // Skip ownership resolution, and the reconciliation it schedules, for a terminal deliver() would refuse.
       if (!terminal || !isMailboxTerminalTakingInput(terminal)) {
@@ -52,19 +59,22 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       if (mailboxHandle) {
         this.deliver(terminal, { mailboxHandle, reservedTypes })
       }
-    } catch {
-      // Persisted mail remains available to explicit check or the terminal's next input edge.
+    } catch (error) {
+      if (terminal) {
+        this.deps.retryFailedWrite(terminal.ptyId, error)
+      }
     }
   }
 
-  deliver(
-    terminal: OrchestrationMailboxTerminal,
-    options: {
-      mailboxHandle: string
-      reservedTypes?: ReadonlySet<string>
-      skipTerminalProbe?: boolean
+  deliver(terminal: OrchestrationMailboxTerminal, options: MailboxOffer): void {
+    try {
+      this.offer(terminal, options)
+    } catch (error) {
+      this.deps.retryFailedWrite(terminal.ptyId, error)
     }
-  ): void {
+  }
+
+  private offer(terminal: OrchestrationMailboxTerminal, options: MailboxOffer): void {
     const db = this.deps.getDb()
     const mailboxHandle = options.mailboxHandle
     const isOwnDirectMailbox = mailboxHandle === terminal.handle
@@ -204,8 +214,8 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       releaseStaleDeferredMailboxFlight(this.staleFlightContext, ptyId)
       return
     }
-    if (!this.canResumeDeferredEnter(ptyId)) {
-      this.deps.armDeliveryRecheck?.(ptyId)
+    if (!this.deps.canResumeDeferredEnter(ptyId)) {
+      this.deps.armDeliveryRecheck(ptyId)
       return
     }
     this.state.takeDeferredEnter(ptyId)?.({ deferred: true })
@@ -245,12 +255,6 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     return this.state.isDeferred(ptyId)
   }
 
-  private canResumeDeferredEnter(ptyId: string): boolean {
-    return this.deps.canResumeDeferredEnter
-      ? this.deps.canResumeDeferredEnter(ptyId)
-      : !this.deps.isPtyAwaitingUserInput(ptyId)
-  }
-
   private ownsDeferredFlightMailbox(terminal: OrchestrationMailboxTerminal): boolean {
     const mailboxHandle = this.state.deferredMailboxHandle(terminal.ptyId)
     return !mailboxHandle || terminalOwnsMailbox(this.deps.mailboxOwner, terminal, mailboxHandle)
@@ -271,11 +275,11 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       onResumed()
       return 'none'
     }
-    if (!isMailboxTerminalTakingInput(terminal) || !this.canResumeDeferredEnter(ptyId)) {
+    if (!isMailboxTerminalTakingInput(terminal) || !this.deps.canResumeDeferredEnter(ptyId)) {
       if (onHeld) {
         onHeld()
       } else {
-        this.deps.armDeliveryRecheck?.(ptyId)
+        this.deps.armDeliveryRecheck(ptyId)
       }
       return 'held'
     }

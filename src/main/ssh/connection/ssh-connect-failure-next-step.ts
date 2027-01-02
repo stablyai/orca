@@ -1,5 +1,12 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
-import { isAuthError, isPassphraseError } from './reconnect/ssh-reconnect-error-classification'
+import {
+  isAuthError,
+  isPassphraseError,
+  isUnansweredAgentSignatureError
+} from './reconnect/ssh-reconnect-error-classification'
+import { SshConnectHeldError } from './ssh-connect-held-error'
+import { isSshSessionStartFailure } from './ssh-session-start-failure'
 
 type FailureKind =
   | 'host-key'
@@ -39,8 +46,16 @@ const SHELL_COMMAND_MISSING =
 
 // SSH's own wording, raw or through system ssh, names the failure; match it, not exact codes alone.
 function classify(error: Error): FailureKind | null {
-  // Orca's own host-key refusals already name their exact fix.
-  if (isHostKeyVerificationError(error) || /cancel/i.test(error.message)) {
+  // Orca's own holds and host-key refusals already explain what to do.
+  if (
+    error instanceof SshConnectHeldError ||
+    isHostKeyVerificationError(error) ||
+    /cancel/i.test(error.message)
+  ) {
+    return null
+  }
+  // The host refused nothing; the agent's approval went unanswered.
+  if (isUnansweredAgentSignatureError(error)) {
     return null
   }
   if (/host key verification failed/i.test(error.message)) {
@@ -87,4 +102,11 @@ function classify(error: Error): FailureKind | null {
 export function describeSshConnectFailure(error: Error): string {
   const kind = classify(error)
   return kind ? `${NEXT_STEPS[kind]} (${error.message})` : error.message
+}
+
+/** For a rejected connect, which can also fail after SSH was up; those keep their own words. */
+export function describeRejectedSshConnect(error: unknown): string {
+  return error instanceof Error && isSshSessionStartFailure(error)
+    ? describeSshConnectFailure(error)
+    : errorMessage(error)
 }

@@ -10,7 +10,10 @@ import {
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import { basename, dirname, join, posix, resolve } from 'node:path'
-import { UNIT_INCLUDE } from '../../ci/unit-selection/dependency-graph/ci-unit-files.mjs'
+import {
+  IGNORED_UNIT_DIRECTORIES,
+  UNIT_INCLUDE
+} from '../../ci/unit-selection/dependency-graph/ci-unit-files.mjs'
 
 const require = createRequire(new URL('../../vitest-sqlite-runtime-scan.mjs', import.meta.url))
 export const UNIT_ROOT = resolve(import.meta.dirname, '../../../..')
@@ -40,6 +43,7 @@ const SQLITE_HARNESSES = new Set([
 ])
 export const SQLITE_MODULES = [
   'src/main/sqlite/sync-database',
+  'src/main/sqlite/row-cache/keyed-json-row-cache',
   'src/main/agent-hooks/server/agent-hook-server',
   'src/main/ai-vault-search/storage/session-search-schema',
   'src/main/ai-vault-search/storage/session-search-store',
@@ -145,8 +149,7 @@ function walkFiles(directory, files) {
       files.push(`${path}/`)
     } else if (!entry.isDirectory()) {
       files.push(path)
-    } else if (entry.name !== 'node_modules' && entry.name !== '.git') {
-      // Vitest's defaultExclude, pruned instead of matched per file.
+    } else if (!IGNORED_UNIT_DIRECTORIES.includes(entry.name)) {
       walkFiles(path, files)
     }
   }

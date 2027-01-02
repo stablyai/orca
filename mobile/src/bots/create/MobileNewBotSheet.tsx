@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { View } from 'react-native'
+import { Keyboard, View } from 'react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../../components/bottom-drawer/bottom-drawer-modal-host'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup } from '../../components/list/ListGroup'
+import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { MobileBotFormHeader } from '../core/MobileBotFormHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
@@ -48,6 +49,11 @@ import {
   useNewBotAgentChoices,
   useOtherOrcaAccount
 } from './MobileNewBotPickers'
+import {
+  MobileAgentHostContext,
+  mobileAgentHostKey,
+  useMobileAgentHostScope
+} from '../../agents/mobile-agent-host-context'
 
 type NewBotSheetProps = {
   visible: boolean
@@ -121,6 +127,17 @@ function NewBotForm(props: NewBotSheetProps) {
   const [importing, setImporting] = useState(false)
   // From a link stays under the computer and agent pickers it opens.
   const [receiving, setReceiving] = useState(false)
+  const typed = Boolean(typedName?.trim() || purpose.trim())
+  const [askingToDiscard, setAskingToDiscard] = useState(false)
+  const leave = () => {
+    if (!typed) {
+      props.onClose()
+      return
+    }
+    // The app's own sheets open at the bottom edge, under a keyboard that is already up.
+    Keyboard.dismiss()
+    setAskingToDiscard(true)
+  }
   const listed = props.computers.find((entry) => entry.id === computerId)
   // A chosen computer that drops out keeps its name, unreachable, so Runs on can move the draft.
   const [lastChosen, setLastChosen] = useState(listed)
@@ -142,7 +159,7 @@ function NewBotForm(props: NewBotSheetProps) {
   )
   // Runs on shows when there is another computer to pick, and, locked, for a seed's pinned one.
   const choosesComputer = props.computers.length > 1 || seed !== undefined || !listed
-  const locked = seed !== undefined || Boolean(proposal?.worktrees?.length)
+  const locked = seed !== undefined
   const canSwitch =
     !locked &&
     props.computers.some((entry) => entry.id !== computerId && entry.refusal === undefined)
@@ -250,7 +267,7 @@ function NewBotForm(props: NewBotSheetProps) {
     />
   ]
   const note =
-    computer?.refusal ??
+    listed?.refusal ??
     newBotComputerNote(t, {
       host: computer?.label ?? t('bots.link.computer', 'your computer'),
       reachable: client !== null,
@@ -260,180 +277,205 @@ function NewBotForm(props: NewBotSheetProps) {
     })
   const pickerNote = note ? <SettingsNote>{note}</SettingsNote> : null
 
+  const contextHost = useMobileAgentHostScope()
+  const agentHost =
+    client?.getHostScope?.() ??
+    (computer
+      ? computer.id.includes('\n')
+        ? mobileAgentHostKey(computer.id)
+        : mobileAgentHostKey(contextHost, computer.hostId)
+      : contextHost)
   return (
-    // iOS cannot present over a closing sibling Modal; the form and its pickers share one.
-    <BottomDrawerModalHost>
-      <MobileBotTemplatesSheet
-        visible={props.visible && picking === 'template'}
-        botNames={
-          picking === 'template' && computer ? props.botsOn(computer.id).map((bot) => bot.name) : []
-        }
-        onClose={() => setPicking(null)}
-        onPick={(pick) => {
-          setPicking(null)
-          if ('blank' in pick) {
-            removeTemplate()
-            return
+    <MobileAgentHostContext.Provider value={agentHost}>
+      {/* iOS cannot present over a closing sibling Modal; the form and its pickers share one. */}
+      <BottomDrawerModalHost>
+        <MobileBotTemplatesSheet
+          visible={props.visible && picking === 'template'}
+          botNames={
+            picking === 'template' && computer
+              ? props.botsOn(computer.id).map((bot) => bot.name)
+              : []
           }
-          setError(null)
-          setPurposeRefusedBy(null)
-          if (!trimmed) {
-            setTypedName(null)
-          }
-          setChoice({
-            proposal: pick.proposal,
-            avatar: pick.proposal.mascot ? mascotAvatar(pick.proposal.mascot) : draftAvatar
-          })
-        }}
-      />
-      <NewBotComputerSheet
-        visible={props.visible && picking === 'computer'}
-        computers={props.computers}
-        chosen={computerId}
-        onPick={(id) => {
-          setError(null)
-          setComputerId(id)
-        }}
-        onClose={() => setPicking(null)}
-      />
-      <NewBotAgentSheet
-        visible={props.visible && picking === 'agent'}
-        hostLabel={computer?.label ?? ''}
-        agents={choices?.length ? choices : [agent]}
-        chosen={agent}
-        onPick={setPicked}
-        onClose={() => setPicking(null)}
-      />
-      <MobileBotImportSheet
-        // A folder or pick from one computer never goes to another.
-        key={computerId ?? ''}
-        visible={props.visible && importing && picking === null}
-        hostLabel={computer?.label ?? ''}
-        updateNotice={<NewBotImportUpdateNotice computer={computer} />}
-        client={client}
-        read={importRead}
-        picture={pictureView}
-        pickerRows={pickerRows}
-        pickerNote={pickerNote}
-        ready={agentsReady}
-        bots={computer ? props.botsOn(computer.id) : []}
-        onUpdate={
-          props.onOpenBot && computer
-            ? (bot, draft) => props.onOpenBot?.(bot, computer, draft)
-            : null
-        }
-        creating={creating}
-        error={error}
-        onBack={leaveImport}
-        onClose={leaveImport}
-        onAfterClose={props.onAfterClose}
-        onCreate={(importName, importFrom) => void create({ name: importName, importFrom })}
-      />
-      {props.onOpenBot ? (
-        <MobileBotShareReceiveSheet
-          visible={props.visible && receiving && picking === null}
+          onClose={() => setPicking(null)}
+          onPick={(pick) => {
+            setPicking(null)
+            if ('blank' in pick) {
+              removeTemplate()
+              return
+            }
+            setError(null)
+            setPurposeRefusedBy(null)
+            if (!trimmed) {
+              setTypedName(null)
+            }
+            setChoice({
+              proposal: pick.proposal,
+              avatar: pick.proposal.mascot ? mascotAvatar(pick.proposal.mascot) : draftAvatar
+            })
+          }}
+        />
+        <NewBotComputerSheet
+          visible={props.visible && picking === 'computer'}
+          computers={props.computers}
+          chosen={computerId}
+          onPick={(id) => {
+            setError(null)
+            setComputerId(id)
+          }}
+          onClose={() => setPicking(null)}
+        />
+        <NewBotAgentSheet
+          visible={props.visible && picking === 'agent'}
+          hostLabel={computer?.label ?? ''}
+          agents={choices?.length ? choices : [agent]}
+          chosen={agent}
+          onPick={setPicked}
+          onClose={() => setPicking(null)}
+        />
+        <MobileBotImportSheet
+          // A folder or pick from one computer never goes to another.
+          key={computerId ?? ''}
+          visible={props.visible && importing && picking === null}
+          hostLabel={computer?.label ?? ''}
+          updateNotice={<NewBotImportUpdateNotice computer={computer} />}
           client={client}
-          bots={computer ? props.botsOn(computer.id) : []}
-          agent={agent}
+          read={importRead}
+          picture={pictureView}
           pickerRows={pickerRows}
           pickerNote={pickerNote}
           ready={agentsReady}
+          bots={computer ? props.botsOn(computer.id) : []}
+          onUpdate={
+            props.onOpenBot && computer
+              ? (bot, draft) => props.onOpenBot?.(bot, computer, draft)
+              : null
+          }
           creating={creating}
-          setCreating={setCreating}
-          onBack={() => setReceiving(false)}
+          error={error}
+          onBack={leaveImport}
+          onClose={leaveImport}
+          onAfterClose={props.onAfterClose}
+          onCreate={(importName, importFrom) => void create({ name: importName, importFrom })}
+        />
+        {props.onOpenBot ? (
+          <MobileBotShareReceiveSheet
+            visible={props.visible && receiving && picking === null}
+            client={client}
+            bots={computer ? props.botsOn(computer.id) : []}
+            agent={agent}
+            pickerRows={pickerRows}
+            pickerNote={pickerNote}
+            ready={agentsReady}
+            creating={creating}
+            setCreating={setCreating}
+            onBack={() => setReceiving(false)}
+            // Text typed before it stays: closing goes back to that form.
+            onClose={typed ? () => setReceiving(false) : props.onClose}
+            onAfterClose={props.onAfterClose}
+            onCreated={(bot) => computer && props.onCreated(bot, computer)}
+            onOpenBot={(bot) => computer && props.onOpenBot?.(bot, computer)}
+          />
+        ) : null}
+        <BottomDrawer
+          visible={props.visible && !importing && !receiving && picking === null}
+          interactive={!askingToDiscard}
+          dismissible={!creating && !typed}
+          onDismissBlocked={creating ? undefined : leave}
           onClose={props.onClose}
           onAfterClose={props.onAfterClose}
-          onCreated={(bot) => computer && props.onCreated(bot, computer)}
-          onOpenBot={(bot) => computer && props.onOpenBot?.(bot, computer)}
-        />
-      ) : null}
-      <BottomDrawer
-        visible={props.visible && !importing && !receiving && picking === null}
-        dismissible={!creating && !typedName?.trim() && !purpose.trim()}
-        onClose={props.onClose}
-        onAfterClose={props.onAfterClose}
-      >
-        <MobileBotFormHeader
-          title={t('bots.new.title', 'New bot')}
-          subtitle={
-            seed?.origin ??
-            (choosesComputer
-              ? undefined
-              : t('bots.new.runsOnHost', 'Runs on {{host}}', { host: computer?.label ?? '' }))
-          }
-          leading={{
-            label: t('common.cancel', 'Cancel'),
-            onPress: props.onClose,
-            disabled: creating
-          }}
-          trailing={{
-            label: t('bots.new.create', 'Create'),
-            onPress: () => void create(),
-            disabled: !ready,
-            busy: creating
-          }}
-        />
-        <View style={styles.picture}>{pictureView}</View>
-        <ListGroup>
-          <TextField
-            key="name"
-            value={name}
-            onChangeText={setTypedName}
-            label={proposal ? t('bots.picture.nameLabel', 'Bot name') : undefined}
-            accessibilityLabel={t('bots.picture.nameLabel', 'Bot name')}
-            placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
-            maxLength={BOT_NAME_MAX_LENGTH}
-            autoFocus={!proposal && !trimmed}
-            editable={!creating}
-            autoCorrect={false}
-            returnKeyType="done"
-            onSubmitEditing={() => void create()}
-            style={groupFieldStyles.line}
+        >
+          <MobileBotFormHeader
+            title={t('bots.new.title', 'New bot')}
+            subtitle={
+              seed?.origin ??
+              (choosesComputer
+                ? undefined
+                : t('bots.new.runsOnHost', 'Runs on {{host}}', { host: computer?.label ?? '' }))
+            }
+            leading={{
+              label: t('common.cancel', 'Cancel'),
+              onPress: leave,
+              disabled: creating
+            }}
+            trailing={{
+              label: t('bots.new.create', 'Create'),
+              onPress: () => void create(),
+              disabled: !ready,
+              busy: creating
+            }}
           />
-          {proposal ? null : (
-            <MessageBox
-              key="purpose"
-              value={purpose}
-              onChangeText={(text) => {
-                setPurpose(text)
-                setPurposeRefusedBy(null)
-              }}
+          <View style={styles.picture}>{pictureView}</View>
+          <ListGroup>
+            <TextField
+              key="name"
+              value={name}
+              onChangeText={setTypedName}
+              label={proposal ? t('bots.picture.nameLabel', 'Bot name') : undefined}
+              accessibilityLabel={t('bots.picture.nameLabel', 'Bot name')}
+              placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
+              maxLength={BOT_NAME_MAX_LENGTH}
+              autoFocus={!proposal && !trimmed}
               editable={!creating}
-              maxLength={BOT_PURPOSE_MAX_LENGTH}
-              placeholder={t('bots.new.purposePlaceholder', 'Who it is and what it does')}
-              accessibilityLabel={t('bots.new.purposeLabel', 'Identity')}
-              style={groupFieldStyles.lines}
+              autoCorrect={false}
+              returnKeyType="done"
+              onSubmitEditing={() => void create()}
+              style={groupFieldStyles.line}
+            />
+            {proposal ? null : (
+              <MessageBox
+                key="purpose"
+                value={purpose}
+                onChangeText={(text) => {
+                  setPurpose(text)
+                  setPurposeRefusedBy(null)
+                }}
+                editable={!creating}
+                maxLength={BOT_PURPOSE_MAX_LENGTH}
+                placeholder={t('bots.new.purposePlaceholder', 'Who it is and what it does')}
+                accessibilityLabel={t('bots.new.purposeLabel', 'Identity')}
+                style={groupFieldStyles.lines}
+              />
+            )}
+            {pickerRows}
+          </ListGroup>
+          {pickerNote}
+          <NewBotAskedAgentNote seed={seed} picked={picked} answer={answer} on={computer?.label} />
+          {proposal?.worktrees?.length ? (
+            <SettingsNote>
+              {t('bots.new.takesOverList', 'Takes over {{names}}. Their agents keep running.', {
+                names: proposal.worktrees.map((entry) => entry.name).join(', ')
+              })}
+            </SettingsNote>
+          ) : null}
+          <NewBotPurposeUpdateNotice computer={computer} refusedBy={purposeRefusedBy} />
+          {error ? <SettingsNote error>{error}</SettingsNote> : null}
+          {seed ? null : (
+            <MobileNewBotSources
+              creating={creating}
+              template={template}
+              importRead={importRead}
+              onTemplate={() => pick('template')}
+              onRemove={removeTemplate}
+              onImport={() => {
+                setError(null)
+                setImporting(true)
+              }}
+              onReceive={props.onOpenBot ? () => setReceiving(true) : undefined}
             />
           )}
-          {pickerRows}
-        </ListGroup>
-        {pickerNote}
-        <NewBotAskedAgentNote seed={seed} picked={picked} answer={answer} on={computer?.label} />
-        {proposal?.worktrees?.length ? (
-          <SettingsNote>
-            {t('bots.new.takesOverList', 'Takes over {{names}}. Their agents keep running.', {
-              names: proposal.worktrees.map((entry) => entry.name).join(', ')
-            })}
-          </SettingsNote>
-        ) : null}
-        <NewBotPurposeUpdateNotice computer={computer} refusedBy={purposeRefusedBy} />
-        {error ? <SettingsNote error>{error}</SettingsNote> : null}
-        {seed ? null : (
-          <MobileNewBotSources
-            creating={creating}
-            template={template}
-            importRead={importRead}
-            onTemplate={() => pick('template')}
-            onRemove={removeTemplate}
-            onImport={() => {
-              setError(null)
-              setImporting(true)
-            }}
-            onReceive={props.onOpenBot ? () => setReceiving(true) : undefined}
-          />
-        )}
-      </BottomDrawer>
-    </BottomDrawerModalHost>
+        </BottomDrawer>
+        <ConfirmModal
+          visible={props.visible && askingToDiscard}
+          title={t('automations.mobile.discardChangesTitle', 'Discard changes?')}
+          message={t('bots.new.title', 'New bot')}
+          confirmLabel={t('automations.mobile.discard', 'Discard')}
+          cancelLabel={t('automations.mobile.keepEditing', 'Keep editing')}
+          destructive
+          onConfirm={props.onClose}
+          onCancel={() => setAskingToDiscard(false)}
+        />
+      </BottomDrawerModalHost>
+    </MobileAgentHostContext.Provider>
   )
 }
 

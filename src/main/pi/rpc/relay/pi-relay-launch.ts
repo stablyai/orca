@@ -28,7 +28,7 @@ import {
   PI_RPC_SUBAGENTS_CHANNEL
 } from '../rpc-child-work-roster'
 import { PI_RELAY_WORK_MARKERS } from './pi-relay-markers'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const PROBE_RE = /^[0-9]+-[A-Za-z0-9-]+$/
 const KEEP_LINES = [

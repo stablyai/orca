@@ -479,6 +479,7 @@ it('applies a shared hold taken before lazy reconciler start until released', as
   const release = holds.hold(`session:${OLD_HOME}`)
   const told: string[] = []
   const reconciler = new QuestionReconciler(db, {
+    readable: () => true,
     holds,
     reads: {
       liveSession: (root) => root,

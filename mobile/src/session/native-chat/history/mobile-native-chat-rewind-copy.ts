@@ -1,8 +1,8 @@
 import type {
   AgentSessionRewindCheckpointUnavailableReason,
   AgentSessionRewindPartlyRestored
-} from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type { AgentSessionRewindNotice } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+} from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindNotice } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { translate } from '../../../i18n/mobile-i18n'
 
 const copy = {

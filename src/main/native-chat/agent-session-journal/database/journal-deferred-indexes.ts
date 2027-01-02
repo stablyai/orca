@@ -71,7 +71,7 @@ export function buildJournalDeferredIndexes(db: Database.Database): boolean {
 }
 
 /** One missing index per idle turn after serving; returns a cancel handle and notifies `onAfterBuild` after each DDL attempt. */
-export function startJournalDeferredIndexes(
+function startJournalDeferredIndexes(
   db: Database.Database,
   busy: () => boolean,
   delayMs = FIRST_TRY_MS,

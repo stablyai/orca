@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { sharedBotOnHost } from '@/lib/workspace/ownership/bot-member-limit'
 import { useNativeChatViewGuard } from './pane/ownership/native-chat-view-memory'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -31,6 +32,8 @@ import type { AutomationRun } from '../../../../shared/automations/history/autom
 import { useNow } from '@/lib/window-activity/use-now'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useAutomationCardDetails } from './use-automation-card-details'
 
 function whenLines(automation: Automation): string[] {
@@ -132,6 +135,11 @@ function ReadyDetails({
   onRan: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const hostId = getRuntimeTargetHostId(target)
+  const { revision, statuses } = useHostAgentCatalogRevision(hostId)
+  const agentLabel = recomputeOn([revision, statuses], () =>
+    automationAgentLabel(automation, hostId, statuses)
+  )
   const botName = useBots(useBotsEnabled() && automation.bot !== undefined).find(
     (bot) => bot.id === automation.bot?.botId
   )?.name
@@ -179,14 +187,10 @@ function ReadyDetails({
             {resultsPlace(automation.bot?.resultsTo)}
           </NativeChatCardFact>
           <NativeChatCardFact label={t('components.native-chat.automationSaved.agent', 'Agent')}>
-            {automationAgentLabel(automation)}
+            {agentLabel}
           </NativeChatCardFact>
         </dl>
-        <RecentRuns
-          hostId={getRuntimeTargetHostId(target)}
-          automationId={automation.id}
-          runs={runs}
-        />
+        <RecentRuns hostId={hostId} automationId={automation.id} runs={runs} />
       </div>
       {automation.prompt ? (
         <p className="mt-3 line-clamp-6 whitespace-pre-wrap break-words rounded-md border border-border px-3 py-2 text-sm text-foreground">
@@ -238,6 +242,9 @@ export function NativeChatAutomationCardDetails({
   const { details, reload, replace } = useAutomationCardDetails(environmentId, automationId)
   const target: AutomationHostTarget =
     environmentId === null ? { kind: 'local' } : { kind: 'environment', environmentId }
+  const hostId = getRuntimeTargetHostId(target)
+  // On a shared bot one that is somebody else's answers as a deleted one does.
+  const deleted = details.status === 'deleted' && sharedBotOnHost(hostId) === null
   return (
     <div className="@container mt-3 border-t border-border pt-3">
       {details.status === 'loading' ? (
@@ -245,11 +252,11 @@ export function NativeChatAutomationCardDetails({
           className="size-4 animate-spin text-muted-foreground"
           aria-label={t('components.native-chat.automationSaved.loading', 'Loading')}
         />
-      ) : details.status === 'deleted' ? (
+      ) : deleted ? (
         <p className="text-sm text-muted-foreground">
           {t('components.native-chat.automationSaved.deleted', 'This automation was deleted')}
         </p>
-      ) : details.status === 'error' ? (
+      ) : details.status === 'error' || details.status === 'deleted' ? (
         <p className="text-sm text-muted-foreground">
           {t('components.native-chat.automationSaved.loadFailed', 'Couldn’t read this automation')}
         </p>
@@ -269,7 +276,7 @@ export function NativeChatAutomationCardDetails({
           variant="link"
           size="inlineText"
           className="mt-3"
-          onClick={() => openBotAutomation(getRuntimeTargetHostId(target), automationId, null)}
+          onClick={() => openBotAutomation(hostId, automationId, null)}
         >
           {t('components.native-chat.automationSaved.openFullPage', 'Open page')}
         </Button>

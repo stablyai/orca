@@ -20,7 +20,7 @@ export type BotProjectRuntimeEnvStore = Partial<ProjectRuntimeContextStore> & {
   getRepos?: () => readonly Repo[]
 }
 
-export type ResolvedBotProjectRuntimeEnv = {
+type ResolvedBotProjectRuntimeEnv = {
   env: Record<string, string>
   effectiveSkillRepoIds: string[]
 }

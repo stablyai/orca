@@ -3,6 +3,7 @@
  * scheduler skips them anyway, and an "on" copy beside the host's reads as a second live one.
  * Undo gives them the host's state back (wsl-move-undo-host-automations.ts).
  */
+import { flushWslMoveProfile } from './wsl-move-main-rewrite-stores'
 import type { StorePartsPick } from '../../loading-store/store-parts'
 import { WSL_MOVE_CUTOVER_PHASES, type WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import type { Store } from '../../loading-store/store'
@@ -13,7 +14,7 @@ import {
 import { runWslMoveHostAutomationsExclusive } from '../cutover-recovery/wsl-move-host-automations-lock'
 import { registerWslMoveDesktopRewriteStore } from './wsl-move-desktop-rewrite-stores'
 
-export const WSL_MOVE_LOCAL_AUTOMATIONS_STORE_ID = 'local-automations'
+const WSL_MOVE_LOCAL_AUTOMATIONS_STORE_ID = 'local-automations'
 
 export type WslMoveLocalAutomationsProfile = Pick<Store, 'flushPendingOrThrowAsync'> &
   StorePartsPick<{ automations: 'disableAutomations' }>
@@ -50,7 +51,7 @@ export function registerWslMoveLocalAutomationsStore(
     id: WSL_MOVE_LOCAL_AUTOMATIONS_STORE_ID,
     side: 'main',
     run: ({ cutover }) => disableWhileMoved(userDataPath, profile, cutover.migrationId),
-    flush: () => profile.flushPendingOrThrowAsync()
+    flush: () => flushWslMoveProfile(profile)
   })
 }
 
@@ -78,7 +79,7 @@ export async function disableLocalAutomationsOfEarlierWslMoves(
     try {
       await disableWhileMoved(userDataPath, profile, migrationId, async (move) => {
         // The disable is on disk before the mark: a crash between them only repeats it.
-        await profile.flushPendingOrThrowAsync()
+        await flushWslMoveProfile(profile)
         writeWslMoveCutover(userDataPath, {
           ...move,
           localAutomationsCaughtUp: true,
