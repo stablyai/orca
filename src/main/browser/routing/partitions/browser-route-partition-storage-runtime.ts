@@ -32,11 +32,7 @@ export type BrowserRoutePartitionStorageClear = {
 
 // Require the SSH target list so uninitialized SSH state cannot make live storage look orphaned.
 export async function collectOrphanedBrowserRoutePartitionStorage(
-  listLocalSshTargetIds?: () => string[] | Promise<string[]>,
-  liveLocalSshFingerprints?: (
-    orcaProfileId: string,
-    targetIds: readonly string[]
-  ) => Promise<ReadonlyMap<string, string> | null>
+  listLocalSshTargetIds?: () => string[] | Promise<string[]>
 ): Promise<string[]> {
   const orcaProfileId = activeBrowserRoutePartitionOrcaProfileId()
   if (!orcaProfileId) {
@@ -74,27 +70,12 @@ export async function collectOrphanedBrowserRoutePartitionStorage(
   }
   const targetIdsResult = listLocalSshTargetIds()
   const targetIds = Array.isArray(targetIdsResult) ? targetIdsResult : await targetIdsResult
-  const liveLocalSshScopes = new Set(
-    targetIds.map((targetId) =>
+  for (const targetId of targetIds) {
+    liveStorageScopes.add(
       deriveLocalSshBrowserRoutePartitionStorageScope({ orcaProfileId, targetId })
     )
-  )
-  liveLocalSshScopes.forEach((scope) => liveStorageScopes.add(scope))
-  const orphans = findOrphanedBrowserRoutePartitions(dependencies, liveStorageScopes)
-  const fingerprints = await liveLocalSshFingerprints?.(orcaProfileId, targetIds)
-  if (fingerprints) {
-    for (const [partition, binding] of dependencies.bindings.listBindings()) {
-      if (
-        !dependencies.isPartitionLive(partition) &&
-        binding.storageScope !== null &&
-        liveLocalSshScopes.has(binding.storageScope) &&
-        fingerprints.get(partition) !== binding.fingerprint &&
-        !orphans.includes(partition)
-      ) {
-        orphans.push(partition)
-      }
-    }
   }
+  const orphans = findOrphanedBrowserRoutePartitions(dependencies, liveStorageScopes)
   if (orphans.length === 0) {
     return []
   }

@@ -35,7 +35,6 @@ let profilesRead = false
 export async function initializeBrowserSessionsForApp(
   activeProfile?: BrowserSessionRegistryProfileOptions & {
     listLocalSshTargetIds?: () => string[] | Promise<string[]>
-    sweepMissingLocalSshProfiles?: boolean
     routeMaintenance: boolean
   }
 ): Promise<void> {
@@ -69,46 +68,16 @@ export async function initializeBrowserSessionsForApp(
     configurePairedRuntimeBrowserClientHostsForOrcaProfile({
       orcaProfileId: activeProfile.orcaProfileId
     })
-    const profilesReady = activeProfile.sweepMissingLocalSshProfiles
-      ? Promise.withResolvers<boolean>()
-      : undefined
     if (activeProfile.routeMaintenance) {
       startBrowserRoutePartitionCleanup(async () => {
         const { collectOrphanedBrowserRoutePartitionStorage } =
           await import('../routing/partitions/browser-route-partition-storage-runtime')
-        const liveLocalSshFingerprints = profilesReady
-          ? async (orcaProfileId: string, targetIds: readonly string[]) => {
-              if (!(await profilesReady.promise)) {
-                return null
-              }
-              const { deriveLocalSshBrowserPartition } =
-                await import('../routing/local-host-partitions/local-ssh-browser-partition-bindings')
-              return new Map(
-                targetIds.flatMap((targetId) =>
-                  browserSessionRegistry.listProfiles().map((profile) => {
-                    const d = deriveLocalSshBrowserPartition(orcaProfileId, targetId, profile.id)
-                    return [d.partition, d.bindingFingerprint] as const
-                  })
-                )
-              )
-            }
-          : undefined
-        await collectOrphanedBrowserRoutePartitionStorage(
-          activeProfile.listLocalSshTargetIds,
-          liveLocalSshFingerprints
-        )
+        await collectOrphanedBrowserRoutePartitionStorage(activeProfile.listLocalSshTargetIds)
       })
     }
-    let read = false
-    try {
-      read = await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
-      profilesRead = read
-    } finally {
-      profilesReady?.resolve(read)
-    }
-  } else {
-    profilesRead = await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
   }
+
+  profilesRead = await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
   setBrowserSessionClassifier(
     (candidate) =>
       browserSessionRegistry.profileIdForSession(candidate) !== null ||

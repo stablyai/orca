@@ -308,7 +308,6 @@ async function prepareFresh(
     if (verdict === 'ssh-unavailable') {
       throw new Error('browser_local_route_ssh_unavailable')
     }
-    proxyEndpoint = latestEndpointByTarget.get(input.targetId) ?? proxyEndpoint
   }
   const targetPartition = deriveLocalSshBrowserPartition(
     orcaProfileId,
