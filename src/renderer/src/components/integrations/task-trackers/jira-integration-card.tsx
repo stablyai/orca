@@ -26,7 +26,7 @@ import {
 import { useIntegrationSubordinateRowClass } from '../presentation/integration-card-presentation'
 import { RecheckButton } from '../source-control/cli-source-control-integration-cards'
 import { errorMessage } from '#shared/errors/error-message'
-import { isJiraAccessRefused } from '#shared/jira/jira-site-access'
+import { hasUsableJiraAccess } from '#shared/jira/jira-site-access'
 import type { JiraConnectionStatus } from '#shared/jira/jira-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
@@ -127,7 +127,7 @@ function JiraIntegrationCardView({
 
   const sites = jiraStatus.sites ?? []
   // Refused sites stay listed so they can be tested or removed.
-  const usable = connected && !isJiraAccessRefused(sites, 'all')
+  const usable = hasUsableJiraAccess({ connected, sites })
   const siteCount = sites.length || (connected ? 1 : 0)
   const subordinateRowClass = useIntegrationSubordinateRowClass(
     'flex flex-wrap items-center gap-x-3 gap-y-2'

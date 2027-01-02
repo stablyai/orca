@@ -17,6 +17,7 @@ import {
   isAccessRefused,
   readToken,
   saveToken,
+  withListedSites,
   writeSiteFile,
   getSiteTokenProtection
 } from './site-credential-store'
@@ -72,14 +73,24 @@ async function readClients(
   return clients.flat()
 }
 
-export async function getStatus(): Promise<JiraConnectionStatus> {
-  const file = await getSiteFile()
+/** hideRefused: leaves out sites whose login Jira refused, for clients that cannot show them. */
+export type JiraStatusOptions = { hideRefused?: boolean }
+
+export async function getStatus({
+  hideRefused = false
+}: JiraStatusOptions = {}): Promise<JiraConnectionStatus> {
   // getSiteFile already filters out sites without a stored token.
-  const sites = await Promise.all(
-    file.sites.map(async (site) =>
+  const saved = await getSiteFile()
+  const marked: JiraSite[] = await Promise.all(
+    saved.sites.map(async (site) =>
       (await isAccessRefused(site.id)) ? { ...site, accessRefused: true } : site
     )
   )
+  const file = withListedSites(
+    saved,
+    hideRefused ? marked.filter((site) => !site.accessRefused) : marked
+  )
+  const { sites } = file
   const activeSite = sites.find((site) => site.id === file.activeSiteId) ?? sites[0] ?? null
   const credentialError = sites.length
     ? (await Promise.all(sites.map((site) => getCredentialError(site.id)))).find(
@@ -182,18 +193,21 @@ export async function disconnect(siteId?: string): Promise<void> {
   })
 }
 
-export async function selectSite(siteId: JiraSiteSelection): Promise<JiraConnectionStatus> {
+export async function selectSite(
+  siteId: JiraSiteSelection,
+  options?: JiraStatusOptions
+): Promise<JiraConnectionStatus> {
   return inSiteRegistryOrder(async () => {
     const file = await getSiteFile()
     if (siteId !== 'all' && !file.sites.some((site) => site.id === siteId)) {
-      return getStatus()
+      return getStatus(options)
     }
     await writeSiteFile({
       ...file,
       activeSiteId: siteId === 'all' ? file.activeSiteId : siteId,
       selectedSiteId: siteId
     })
-    return getStatus()
+    return getStatus(options)
   })
 }
 

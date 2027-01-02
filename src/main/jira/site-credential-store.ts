@@ -154,7 +154,14 @@ export async function getSiteFile(): Promise<JiraSiteFile> {
 
 async function selectableSiteFile(file: JiraSiteFile): Promise<JiraSiteFile> {
   const presence = await Promise.all(file.sites.map((site) => hasStoredToken(site.id)))
-  const sites = file.sites.filter((_, index) => presence[index])
+  return withListedSites(
+    file,
+    file.sites.filter((_, index) => presence[index])
+  )
+}
+
+/** The file left with only `sites`: a selection outside them moves to one that is listed. */
+export function withListedSites(file: JiraSiteFile, sites: JiraSite[]): JiraSiteFile {
   const activeSiteId =
     file.activeSiteId && sites.some((site) => site.id === file.activeSiteId)
       ? file.activeSiteId

@@ -24,6 +24,7 @@ import {
 import { createIntegrationTokenFileCache } from './integration-token-file-cache'
 import { setJiraFetchTransport } from '../jira/authenticated-request'
 import { connect, getStatus } from '../jira/client'
+import { jiraStatusOptions } from '../runtime/rpc/methods/integrations/jira/jira-refused-sites'
 import { addIssueComment } from '../jira/jira-issue-mutations'
 
 const home = vi.hoisted(() => ({ dir: '' }))
@@ -194,6 +195,10 @@ describe('integration-credential-file async secret sealing', () => {
       expect(after.selectedSiteId).toBe(before.selectedSiteId)
       expect(after.credentialError).toBeUndefined()
       expect(await refused()).toEqual(['https://main.example.com'])
+      // A paired client from before refusals were kept must still see the site as gone.
+      const older = await getStatus(jiraStatusOptions({ clientKind: 'runtime' }))
+      expect(older.sites?.map((site) => site.siteUrl)).toEqual(['https://side.example.com'])
+      expect(older.selectedSiteId).toBe(older.sites?.[0]?.id)
 
       const hosts: string[] = []
       setJiraFetchTransport(async (url) => {
