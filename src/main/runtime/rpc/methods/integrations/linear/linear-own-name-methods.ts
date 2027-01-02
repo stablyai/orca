@@ -15,6 +15,10 @@ const ANSWER_BOTS: ReadonlySet<string> = new Set([
   'linear.agentSearchIssues',
   'linear.mcpListIssues',
   'linear.agentTeamList',
+  'linear.issueAddComment',
+  'linear.issueCreate',
+  'linear.issueSetState',
+  'linear.issueUpdateTask',
   'linear.resolveCurrentIssue'
 ])
 

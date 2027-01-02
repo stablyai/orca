@@ -20,7 +20,8 @@ function useSearchFilterSummary(includePattern: string, excludePattern: string):
 export function useSearchFiltersDisclosure(
   worktreeId: string | null,
   includePattern: string,
-  excludePattern: string
+  excludePattern: string,
+  filtersSeedRevision?: number
 ): {
   queryRow: {
     filtersOpen: boolean
@@ -33,18 +34,33 @@ export function useSearchFiltersDisclosure(
   const regionId = useId()
   const filterSummary = useSearchFilterSummary(includePattern, excludePattern)
   const hasFilters = filterSummary.length > 0
-  const [state, setState] = useState({ worktreeId, open: hasFilters })
-  // Why: each visit to a worktree starts open only if it has filters, as the old remount did.
-  if (state.worktreeId !== worktreeId) {
-    setState({ worktreeId, open: hasFilters })
+  const [state, setState] = useState({
+    worktreeId,
+    open: hasFilters,
+    revealedSeedRevision: filtersSeedRevision
+  })
+  const switchedWorktree = state.worktreeId !== worktreeId
+  const seededFilters =
+    !switchedWorktree &&
+    filtersSeedRevision !== undefined &&
+    filtersSeedRevision !== state.revealedSeedRevision &&
+    hasFilters
+  const open = switchedWorktree ? hasFilters : seededFilters ? true : state.open
+  // Why: each visit to a worktree starts open only if it has filters, and a Find in Folder seed reveals them while open.
+  if (switchedWorktree || seededFilters) {
+    setState({ worktreeId, open, revealedSeedRevision: filtersSeedRevision })
   }
-  const open = state.worktreeId === worktreeId ? state.open : hasFilters
   return {
     queryRow: {
       filtersOpen: open,
       filterSummary,
       filtersRegionId: regionId,
-      onToggleFilters: () => setState({ worktreeId, open: !open })
+      onToggleFilters: () =>
+        setState({
+          worktreeId,
+          open: !open,
+          revealedSeedRevision: filtersSeedRevision ?? state.revealedSeedRevision
+        })
     },
     filters: { open, regionId }
   }

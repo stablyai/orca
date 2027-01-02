@@ -3,7 +3,7 @@ import type {
   ConnectorItemAskContent,
   ConnectorItemAskSyncRequest,
   ConnectorItemAskTerminalReason
-} from '#shared/connector-item-ask-contract'
+} from '#shared/connectors/connector-item-ask-contract'
 import { formatBotItemNumber } from '#shared/bots/items/bot-items'
 import {
   sanitizeSlackItemAskPayload,

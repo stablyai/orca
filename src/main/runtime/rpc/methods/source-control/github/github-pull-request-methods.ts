@@ -92,6 +92,7 @@ export const GITHUB_PULL_REQUEST_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.rerunRepoPRChecks(params.repo, params.prNumber, {
         headSha: params.headSha,
+        expectedHeadSha: params.expectedHeadSha,
         failedOnly: params.failedOnly,
         prRepo: params.prRepo ?? null
       })

@@ -16,9 +16,10 @@ type BotItemNumberTarget<H, B> =
 
 /**
  * An agent's link to its tracked work (`item:<n>`), read on `client`'s computer as desktop's
- * openBotItemNumber reads it. Item numbers are unique per computer, so no bot is named. An item
- * whose owner that computer doesn't list says it isn't there, as on desktop. `hostBots` is read
- * once the answer lands, so a list that loaded meanwhile counts.
+ * openBotItemNumber reads it. Item numbers are unique per computer, but the chat's bot may have
+ * written one on another, before it moved, so that bot is named. An item whose owner that computer
+ * doesn't list says it isn't there, as on desktop. `hostBots` is read once the answer lands, so a
+ * list that loaded meanwhile counts.
  */
 export async function readBotItemNumberTarget<H extends { id: string }, B extends { id: string }>(
   client: RpcClient,
@@ -28,7 +29,7 @@ export async function readBotItemNumberTarget<H extends { id: string }, B extend
   hostBots: () => readonly B[],
   t: Translate
 ): Promise<BotItemNumberTarget<H, B>> {
-  const read = await readBotItem(client, String(number), { newest: true })
+  const read = await readBotItem(client, String(number), { newest: true, saidBy: home.id })
   if (read.kind !== 'read') {
     // Only the computer's answer that it has no such item says so; anything else is reach.
     return {

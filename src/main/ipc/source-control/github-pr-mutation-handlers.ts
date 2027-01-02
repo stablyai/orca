@@ -171,6 +171,7 @@ export function registerGitHubPRMutationHandlers(
       args: GitHubRepoScopedArgs & {
         prNumber: number
         headSha?: string
+        expectedHeadSha?: string
         failedOnly?: boolean
         prRepo?: GitHubOwnerRepo | null
       }
@@ -186,7 +187,12 @@ export function registerGitHubPRMutationHandlers(
       return rerunPRChecks(
         repo.path,
         args.prNumber,
-        { headSha: args.headSha, failedOnly: args.failedOnly, prRepo: args.prRepo ?? null },
+        {
+          headSha: args.headSha,
+          expectedHeadSha: args.expectedHeadSha,
+          failedOnly: args.failedOnly,
+          prRepo: args.prRepo ?? null
+        },
         getGitHubRepoConnectionId(repo),
         ...getGitHubLocalGitOptionArgs(store, repo)
       )

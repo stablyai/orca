@@ -19,6 +19,8 @@ export type JournalOutgrownChildRead = {
 
 export type JournalOutgrownChild = {
   refusedModels?: string[]
+  /** The CLI version the saved refusals name, for an agent that has not reported its own yet. */
+  refusedCliVersion?: string
   signedOut: boolean
   limitedTurn?: { turnItemId: string; resetsAt?: number }
   newestTurnCompletedAt: number | undefined

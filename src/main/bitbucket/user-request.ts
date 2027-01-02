@@ -4,14 +4,14 @@ import { mainSessionFetch } from '../network/main-session-fetch'
 
 const USER_REQUEST_TIMEOUT_MS = 4000
 
-export type RawBitbucketUser = {
+type RawBitbucketUser = {
   username?: string | null
   display_name?: string | null
   account_id?: string | null
 }
 
 /** Network, server and decode failures do not prove the credentials are invalid. */
-export type BitbucketUserResult =
+type BitbucketUserResult =
   | { ok: true; user: RawBitbucketUser | null }
   | { ok: false; reason: 'rejected' | 'unreachable' }
 

@@ -192,104 +192,130 @@ function trimTrailingBlanksTo(state: RowSimState, minCol: number): boolean {
   return true
 }
 
-export function applyRowOp(state: RowSimState, op: PredictionOp, cols: number): boolean {
-  const { widths, edits, segStart, segLimit, segRightmostWide } = state
+/** Trims `segLastText` first. Null when the trim ran out of steps, so the text's end is unknown. */
+function hasTextFrom(state: RowSimState, col: number): boolean | null {
+  if (state.segLastText >= col && !trimTrailingBlanksTo(state, col)) {
+    return null
+  }
+  return state.segLastText >= col
+}
+
+function noteCellsChanged(state: RowSimState, first: number, last: number): void {
+  if (first < state.dirtyMin) {
+    state.dirtyMin = first
+  }
+  if (last > state.dirtyMax) {
+    state.dirtyMax = last
+  }
+}
+
+function applyInsert(state: RowSimState, char: string, cols: number): boolean {
+  const { widths, edits, segStart, segLimit } = state
   const col = state.cursorCol
-
-  if (op.kind === 'insert') {
-    if (col < segStart || col >= cols - 1 || widths[col] !== 1 || segLimit <= col + 1) {
-      return false
-    }
-    if (state.segLastText >= col && !trimTrailingBlanksTo(state, col)) {
-      return false
-    }
-    if (state.segLastText >= col) {
-      const maxShiftedCol = segLimit === cols ? cols - 2 : segLimit - 1
-      if (
-        segRightmostWide >= col ||
-        state.segLastText >= maxShiftedCol ||
-        state.segLastText - col > MAX_MIDLINE_SHIFT_COLS
-      ) {
-        return false
-      }
-      const newLast = state.segLastText + 1
-      for (let c = newLast; c > col; c -= 1) {
-        edits.set(c, readSimChar(state, c - 1))
-      }
-      state.segLastText = newLast
-      if (newLast > state.dirtyMax) {
-        state.dirtyMax = newLast
-      }
-    } else if (op.char !== ' ') {
-      state.segLastText = col
-    }
-    edits.set(col, op.char)
-    state.cursorCol = col + 1
-    if (col < state.dirtyMin) {
-      state.dirtyMin = col
-    }
-    if (col > state.dirtyMax) {
-      state.dirtyMax = col
-    }
-    noteCursorVisited(state, state.cursorCol, cols)
-    return true
+  if (col < segStart || col >= cols - 1 || widths[col] !== 1 || segLimit <= col + 1) {
+    return false
   }
-
-  if (op.kind === 'backspace') {
-    const target = col - 1
-    if (target < segStart || col >= segLimit || widths[target] !== 1) {
-      return false
-    }
-    if (state.segLastText >= col && !trimTrailingBlanksTo(state, col)) {
-      return false
-    }
-    if (state.segLastText >= col) {
-      if (segRightmostWide >= col || state.segLastText - col > MAX_MIDLINE_SHIFT_COLS) {
-        return false
-      }
-      for (let c = target; c < state.segLastText; c += 1) {
-        edits.set(c, readSimChar(state, c + 1))
-      }
-      edits.set(state.segLastText, ' ')
-      if (state.segLastText > state.dirtyMax) {
-        state.dirtyMax = state.segLastText
-      }
-      state.segLastText -= 1
-    } else {
-      edits.set(target, ' ')
-      if (target > state.dirtyMax) {
-        state.dirtyMax = target
-      }
-      if (state.segLastText === target) {
-        state.segLastText = target - 1
-      }
-    }
-    state.cursorCol = target
-    if (target < state.dirtyMin) {
-      state.dirtyMin = target
-    }
-    noteCursorVisited(state, target, cols)
-    return true
+  const pushesText = hasTextFrom(state, col)
+  if (pushesText === null) {
+    return false
   }
-
-  if (op.kind === 'cursor-left') {
+  let lastChanged = col
+  if (pushesText) {
+    const maxShiftedCol = segLimit === cols ? cols - 2 : segLimit - 1
     if (
-      col <= segStart ||
-      col >= segLimit ||
-      widths[col - 1] !== 1 ||
-      (col < cols && widths[col] !== 1)
+      state.segRightmostWide >= col ||
+      state.segLastText >= maxShiftedCol ||
+      state.segLastText - col > MAX_MIDLINE_SHIFT_COLS
     ) {
       return false
     }
-    state.cursorCol = col - 1
-    noteCursorVisited(state, state.cursorCol, cols)
-    return true
+    lastChanged = state.segLastText + 1
+    for (let c = lastChanged; c > col; c -= 1) {
+      edits.set(c, readSimChar(state, c - 1))
+    }
+    state.segLastText = lastChanged
+  } else if (char !== ' ') {
+    state.segLastText = col
   }
+  edits.set(col, char)
+  noteCellsChanged(state, col, lastChanged)
+  state.cursorCol = col + 1
+  return true
+}
 
+function applyBackspace(state: RowSimState): boolean {
+  const { widths, edits, segStart, segLimit } = state
+  const col = state.cursorCol
+  const target = col - 1
+  if (target < segStart || col >= segLimit || widths[target] !== 1) {
+    return false
+  }
+  const pullsText = hasTextFrom(state, col)
+  if (pullsText === null) {
+    return false
+  }
+  let lastChanged = target
+  if (pullsText) {
+    if (state.segRightmostWide >= col || state.segLastText - col > MAX_MIDLINE_SHIFT_COLS) {
+      return false
+    }
+    lastChanged = state.segLastText
+    for (let c = target; c < lastChanged; c += 1) {
+      edits.set(c, readSimChar(state, c + 1))
+    }
+  }
+  edits.set(lastChanged, ' ')
+  if (state.segLastText === lastChanged) {
+    state.segLastText = lastChanged - 1
+  }
+  noteCellsChanged(state, target, lastChanged)
+  state.cursorCol = target
+  return true
+}
+
+function applyCursorLeft(state: RowSimState, cols: number): boolean {
+  const { widths, segStart, segLimit } = state
+  const col = state.cursorCol
+  if (
+    col <= segStart ||
+    col >= segLimit ||
+    widths[col - 1] !== 1 ||
+    (col < cols && widths[col] !== 1)
+  ) {
+    return false
+  }
+  state.cursorCol = col - 1
+  return true
+}
+
+function applyCursorRight(state: RowSimState, cols: number): boolean {
+  const { widths, segLimit } = state
+  const col = state.cursorCol
   if (col >= cols - 1 || col + 1 >= segLimit || widths[col] !== 1 || widths[col + 1] !== 1) {
     return false
   }
   state.cursorCol = col + 1
+  return true
+}
+
+function applyOpOfKind(state: RowSimState, op: PredictionOp, cols: number): boolean {
+  switch (op.kind) {
+    case 'insert':
+      return applyInsert(state, op.char, cols)
+    case 'backspace':
+      return applyBackspace(state)
+    case 'cursor-left':
+      return applyCursorLeft(state, cols)
+    case 'cursor-right':
+      return applyCursorRight(state, cols)
+  }
+}
+
+/** False when the row cannot take the op, which ends the prediction. */
+export function applyRowOp(state: RowSimState, op: PredictionOp, cols: number): boolean {
+  if (!applyOpOfKind(state, op, cols)) {
+    return false
+  }
   noteCursorVisited(state, state.cursorCol, cols)
   return true
 }

@@ -56,9 +56,9 @@ export function wireStructuredAgentSessionQueuedMessages(
   const mailHolds = new WeakMap<object, 'held' | 'released'>()
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     sessions,
-    assertQueuedMessageAllowed: (sessionId, messageId) =>
-      context().deps.assertQueuedMessageAllowed?.(sessionId, messageId),
-    chatPaused: (sessionId) => context().deps.chatPaused?.(sessionId) === true,
+    assertQueuedMessageAllowed: (sessionId, messageId, typedBy) =>
+      context().deps.assertQueuedMessageAllowed?.(sessionId, messageId, typedBy),
+    chatPaused: (sessionId) => context().deps.chatPaused?.(sessionId) ?? false,
     getRecord: (sessionId) => context().deps.store.getRecord(sessionId),
     serialize: (sessionId, task) => context().serialize(sessionId, task),
     conversationFence: (sessionId) =>
@@ -96,8 +96,9 @@ export function wireStructuredAgentSessionQueuedMessages(
         mailJoinsTurn:
           !record ||
           (!approvalModeDiffers &&
-            (ctx.deps.adapter.steeringMode?.(sessionId) ??
-              ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
+            (ctx.deps.adapter.takesMailNow?.(sessionId) ||
+              (ctx.deps.adapter.steeringMode?.(sessionId) ??
+                ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue') &&
             (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),

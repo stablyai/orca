@@ -1,4 +1,4 @@
-import type { BrowserWindow, IpcMain, WebContents } from 'electron'
+import type { BrowserWindow, IpcMain, IpcMainInvokeEvent, WebContents } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { WslMovePresence } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 import type { WslMoveReloadableWindow } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
@@ -20,6 +20,10 @@ export type WslMoveWindows = {
 export type WslMoveRegistrar = Pick<IpcMain, 'handle' | 'removeHandler'>
 
 export type WslMovePorts = {
+  restart: (
+    event: IpcMainInvokeEvent,
+    reason: 'wsl-drive-conversion' | 'distro-worktree-move'
+  ) => void
   registrar: WslMoveRegistrar
   windows: WslMoveWindows
   userDataPath: string

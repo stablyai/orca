@@ -11,11 +11,14 @@ import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-la
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
-import { AgentLaunchInstallPrompt } from './AgentLaunchInstallPrompt'
-import { AgentLaunchSetupSearchInput } from './AgentLaunchSetupSearchInput'
-import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
-import { offeredSurface } from './AgentLaunchOpenIn'
-import { AgentPickerCatalogStatus, AgentPickerModelSkeleton } from './AgentPickerCatalogStatus'
+import { AgentLaunchInstallPrompt } from './launch-setup/AgentLaunchInstallPrompt'
+import { AgentLaunchSetupSearchInput } from './launch-setup/AgentLaunchSetupSearchInput'
+import { useScrollRevealScrollbar } from './launch-picker/agent-picker-rail-scroll'
+import { offeredSurface } from './launch-setup/AgentLaunchOpenIn'
+import {
+  AgentPickerCatalogStatus,
+  AgentPickerModelSkeleton
+} from './picker-catalog/AgentPickerCatalogStatus'
 import {
   AgentPickerChoiceRows,
   AgentPickerCommandChoices,

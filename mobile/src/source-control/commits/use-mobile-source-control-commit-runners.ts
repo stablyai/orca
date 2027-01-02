@@ -12,7 +12,7 @@ import { isOfflineRefusal, lostWriteText } from '../../query/offline-refusal'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
 import { UnconfirmedCommitError } from './unconfirmed-commit'
-import type { RecoveredCommit, SentCommit } from './use-sent-commit'
+import { matchesSentCommitMessage, type RecoveredCommit, type SentCommit } from './use-sent-commit'
 import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
@@ -109,13 +109,13 @@ export function useMobileSourceControlCommitRunners(params: Params) {
   }, [commitMessage, recordCommitFailure, runGitWorkflow, sendCommitRequest, stagedEntries])
 
   // Its hooks may run for minutes, so the screen stays usable; only a commit that was made changes anything.
-  const recoverCommit = useEffectEvent(async ({ id, message }: SentCommit) => {
-    const { wasMade, isLatest } = await recoverCommitRequest(id)
+  const recoverCommit = useEffectEvent(async (sent: SentCommit) => {
+    const { wasMade, isLatest } = await recoverCommitRequest(sent.id)
     if (!wasMade) {
       return
     }
     if (isLatest) {
-      setCommitMessage((current) => (current.trim() === message ? '' : current))
+      setCommitMessage((current) => (matchesSentCommitMessage(sent, current) ? '' : current))
     }
     if (mountedRef.current) {
       await loadStatus({ force: true, clearActionErrorOnSuccess: false })

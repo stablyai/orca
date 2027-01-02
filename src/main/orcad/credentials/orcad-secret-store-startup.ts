@@ -10,5 +10,5 @@ export async function prepareOrcadSecretStoreAndMigrate(userDataPath: string): P
   if (await prepareOrcadSecretStore(orcadCredentialRoot(), userDataPath)) {
     await migratePlaintextCredentials(getSecretStore())
   }
-  reportSecretProtectionGap({ dataFile: join(userDataPath, 'orca-data.json') })
+  await reportSecretProtectionGap({ dataFile: join(userDataPath, 'orca-data.json') })
 }

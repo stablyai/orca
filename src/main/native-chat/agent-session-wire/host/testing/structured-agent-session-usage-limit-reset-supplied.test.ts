@@ -2,6 +2,10 @@ import { afterEach, expect, it } from 'vitest'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
+  usageLimitContinueAtForCut,
+  usageLimitContinueResetForCut
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
+import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
@@ -240,3 +244,21 @@ it.each(['claude', 'codex'] as const)(
     expect(cur.store.getRecord(SESSION)?.launchedAccount?.accountId).toBe('a')
   }
 )
+
+it('publishes the move of a limit that names no reset only while the new account has room', async () => {
+  const { host, pickB, pass } = await manualPickChat({ reset: null, continueOn: false, read: true })
+  const spent = reading(100, NOW + 20_000)
+  const published = () => host.readStatusSummary(SESSION)?.usageLimitContinue
+  await pickB(1_000, false)
+  await pass(20_000, {
+    ...spent,
+    weekly: { ...spent.weekly!, resetsAt: null }
+  })
+  expect(published()).toBeUndefined()
+  await pass(40_000, reading(0, NOW + 40_000))
+  expect(published()).toMatchObject({ state: 'off', resetsAt: NOW + 20_000 })
+  // A phone that knows no reset still learns when the chat can go on: once room was read.
+  const { turnItemId } = published()!
+  const resetsAt = usageLimitContinueResetForCut(published(), { turnItemId })
+  expect(usageLimitContinueAtForCut(published(), { turnItemId, resetsAt })).toBe(NOW + 40_000)
+})
