@@ -1,11 +1,14 @@
 import { Check } from 'lucide-react'
-import React, { useState } from 'react'
+import React, { createContext, useContext, useState } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { useUsageReadingSurface } from '../usage/UsageReadingTooltip'
 import { PausedAccountBadge } from '../../settings/accounts/paused-account-badge'
+import type { AccountUsageRowLayout } from './account-usage-list-presentation'
+
+export const AccountUsageRowLayoutContext = createContext<AccountUsageRowLayout>('default')
 
 export function AccountSwitchRowItem({
   label,
@@ -18,6 +21,7 @@ export function AccountSwitchRowItem({
   className,
   onFocus,
   onBlur,
+  onSelect,
   ...props
 }: Omit<React.ComponentProps<typeof DropdownMenuItem>, 'children'> & {
   label: string
@@ -33,6 +37,8 @@ export function AccountSwitchRowItem({
 }): React.JSX.Element {
   const t = useTranslate()
   const inSurface = useUsageReadingSurface()
+  const rowLayout = useContext(AccountUsageRowLayoutContext)
+  const hideInlineLabel = rowLayout === 'single-account' && !paused && !action
   const fullName = detail ? `${label}\n${detail}` : label
   const [keyboardFocused, setKeyboardFocused] = useState(false)
   return (
@@ -40,12 +46,24 @@ export function AccountSwitchRowItem({
     <div
       data-current={active ? 'true' : undefined}
       data-paused={paused ? 'true' : undefined}
-      className="flex flex-wrap items-center rounded-[8px] data-[current=true]:bg-accent data-[current=true]:has-[[data-current]:focus-visible]:inset-ring data-[current=true]:has-[[data-current]:focus-visible]:inset-ring-muted-foreground not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-black/8 not-data-[current=true]:has-[[data-highlighted]]:bg-black/8 dark:not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-white/14 dark:not-data-[current=true]:has-[[data-highlighted]]:bg-white/14"
+      className={cn(
+        'flex flex-wrap items-center rounded-[8px]',
+        hideInlineLabel
+          ? 'has-[[role=menuitem]:focus-visible]:inset-ring has-[[role=menuitem]:focus-visible]:inset-ring-muted-foreground'
+          : 'data-[current=true]:bg-accent data-[current=true]:has-[[data-current]:focus-visible]:inset-ring data-[current=true]:has-[[data-current]:focus-visible]:inset-ring-muted-foreground not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-black/8 not-data-[current=true]:has-[[data-highlighted]]:bg-black/8 dark:not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-white/14 dark:not-data-[current=true]:has-[[data-highlighted]]:bg-white/14'
+      )}
     >
       <DropdownMenuItem
         // Why: a title on the whole row would open beside the usage tooltip, so there the name has it.
-        title={inSurface ? undefined : fullName}
+        title={inSurface || hideInlineLabel ? undefined : fullName}
         {...props}
+        onSelect={(event) => {
+          if (hideInlineLabel) {
+            event.preventDefault()
+            return
+          }
+          onSelect?.(event)
+        }}
         onFocus={(event) => {
           onFocus?.(event)
           if (paused) {
@@ -66,41 +84,63 @@ export function AccountSwitchRowItem({
         variant="account-row"
         className={cn('min-w-0 flex-1 @max-[320px]/accounts:flex-wrap', className)}
       >
-        <span className={cn('flex w-4 shrink-0 justify-center', paused && 'opacity-60')}>
-          {active ? (
-            <>
-              <Check className="size-3.5" />
-              <span className="sr-only">
-                {t('auto.components.status.bar.StatusBar.ff0fbe9311', 'Active')}
-              </span>
-            </>
-          ) : null}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span
-              title={inSurface ? fullName : undefined}
-              className={cn(
-                'min-w-0 truncate',
-                inSurface && 'pointer-events-auto',
-                paused && 'opacity-60'
-              )}
-            >
-              {label}
-            </span>
-            {paused ? <PausedAccountBadge keyboardOpen={keyboardFocused} /> : null}
+        {hideInlineLabel ? (
+          <span className="sr-only">
+            {active
+              ? `${t('auto.components.status.bar.StatusBar.ff0fbe9311', 'Active')} ${fullName}`
+              : fullName}
           </span>
-          {detail ? (
-            <span className={cn('truncate text-2xs text-muted-foreground', paused && 'opacity-60')}>
-              {detail}
+        ) : (
+          <>
+            <span className={cn('flex w-4 shrink-0 justify-center', paused && 'opacity-60')}>
+              {active ? (
+                <>
+                  <Check className="size-3.5" />
+                  <span className="sr-only">
+                    {t('auto.components.status.bar.StatusBar.ff0fbe9311', 'Active')}
+                  </span>
+                </>
+              ) : null}
             </span>
-          ) : null}
-        </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span
+                  title={inSurface ? fullName : undefined}
+                  className={cn(
+                    'min-w-0 truncate',
+                    inSurface && 'pointer-events-auto',
+                    paused && 'opacity-60'
+                  )}
+                >
+                  {label}
+                </span>
+                {paused ? <PausedAccountBadge keyboardOpen={keyboardFocused} /> : null}
+              </span>
+              {detail ? (
+                <span
+                  title={inSurface ? fullName : undefined}
+                  className={cn(
+                    'truncate text-2xs text-muted-foreground',
+                    inSurface && 'pointer-events-auto',
+                    paused && 'opacity-60'
+                  )}
+                >
+                  {detail}
+                </span>
+              ) : null}
+            </span>
+          </>
+        )}
         {/* Why: a disabled (current) row drops hit testing, which would hide its meters' hover reasons. */}
         {children ? (
           <div
             className={cn(
-              'pointer-events-auto @container/usage flex min-h-7 w-1/2 max-w-48 @max-[320px]/accounts:w-full @max-[320px]/accounts:max-w-none shrink-0 flex-col justify-center text-xs transition-[height] duration-150 ease-out [interpolate-size:allow-keywords] motion-reduce:transition-none',
+              'pointer-events-auto @container/usage flex min-h-7 shrink-0 flex-col justify-center text-xs transition-[height] duration-150 ease-out [interpolate-size:allow-keywords] motion-reduce:transition-none',
+              hideInlineLabel
+                ? 'w-full'
+                : rowLayout === 'multi-account'
+                  ? 'w-[54%] max-w-58 @max-[320px]/accounts:w-full @max-[320px]/accounts:max-w-none'
+                  : 'w-1/2 max-w-48 @max-[320px]/accounts:w-full @max-[320px]/accounts:max-w-none',
               paused && 'opacity-60'
             )}
           >
@@ -109,7 +149,11 @@ export function AccountSwitchRowItem({
         ) : null}
       </DropdownMenuItem>
       {action ? <div className="shrink-0">{action}</div> : null}
-      {footer ? <div className="basis-full pr-2.5 pb-1.5 pl-[34px]">{footer}</div> : null}
+      {footer ? (
+        <div className={cn('basis-full pb-1.5', hideInlineLabel ? 'px-2.5' : 'pr-2.5 pl-[34px]')}>
+          {footer}
+        </div>
+      ) : null}
     </div>
   )
 }

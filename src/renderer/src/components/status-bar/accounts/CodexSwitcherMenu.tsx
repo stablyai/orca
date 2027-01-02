@@ -20,6 +20,7 @@ import { useResetExpiryClock } from '../usage/useResetCountdownClock'
 import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { formatDetailWithPlan } from '@/lib/provider-accounts/usage-roster-formatting'
 import { hasAccountLimits, LiveAccountUsage, UnlistedAccountUsage } from './AccountUsageList'
+import { shouldHideInlineAccountLabel } from './account-usage-list-presentation'
 import { AccountSignedOutNote } from './claude-account-card-sign-in'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { AccountSwitchSection } from './AccountSwitchList'
@@ -31,6 +32,19 @@ import { findLiveUsage, getCodexStatusRuntimeKey } from './status-bar-runtime-ta
 import { scopeCodexAuthFailure } from './status-bar-codex-accounts'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { getAccountOwnerKey } from './owner-account-rows'
+
+function isPausedCodexAccount(
+  owner: AccountOwner,
+  pausedAccounts: OwnerUsageRateLimits['pausedAccounts'],
+  target: { id: string | null; runtimeTarget: { runtime: 'host' | 'wsl' } }
+): boolean {
+  return (
+    owner.wslHostDistro === null &&
+    target.runtimeTarget.runtime === 'host' &&
+    target.id !== null &&
+    Boolean(pausedAccounts?.codex?.has(target.id))
+  )
+}
 
 type CodexSwitcherProps = {
   codex: ProviderRateLimits
@@ -171,6 +185,13 @@ function CodexSwitcherForOwner({
   const isUnavailableUsageRow = (row: (typeof rows)[number]): boolean =>
     row.showSignInAction && !row.target.active
   const unavailableUsageRows = rows.filter(isUnavailableUsageRow)
+  const onlyActiveAccount = rows.length === 1 && rows[0].target.active && !rows[0].showSignInAction
+  const hideInlineAccountLabel = shouldHideInlineAccountLabel({
+    rowCount: (live.target ? 0 : 1) + (rosterKnown ? rows.length : 0),
+    singleActiveRow: !live.target || onlyActiveAccount,
+    hasRowBadgeOrAction:
+      onlyActiveAccount && isPausedCodexAccount(owner, ownerUsage.pausedAccounts, rows[0].target)
+  })
   const renderRow = ({
     target,
     inactiveUsage,
@@ -182,12 +203,7 @@ function CodexSwitcherForOwner({
       label={target.name}
       detail={formatDetailWithPlan(target.detail, limits)}
       active={target.active}
-      paused={
-        owner.wslHostDistro === null &&
-        target.runtimeTarget.runtime === 'host' &&
-        target.id !== null &&
-        ownerUsage.pausedAccounts?.codex?.has(target.id)
-      }
+      paused={isPausedCodexAccount(owner, ownerUsage.pausedAccounts, target)}
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       onSelect={(event) => {
         // Why: keep the menu open so the follow-up "restart live Codex tabs" prompt stays in this interaction.
@@ -271,6 +287,7 @@ function CodexSwitcherForOwner({
     <ProviderDetailsMenu
       provider={displayedCodex}
       variant="limits"
+      singleAccount={hideInlineAccountLabel}
       hasSavedLimits={
         rosterKnown && rows.some((row) => !row.showSignInAction && hasAccountLimits(row.limits))
       }
@@ -318,7 +335,8 @@ function CodexSwitcherForOwner({
           live.target ? null : <UnlistedAccountUsage limits={live.limits} footer={resetCredits} />
         }
         rosterKnown={rosterKnown}
-        onlyActiveAccount={rows.length === 1 && rows[0].target.active && !rows[0].showSignInAction}
+        onlyActiveAccount={onlyActiveAccount}
+        hideInlineAccountLabel={hideInlineAccountLabel}
         onOpenSettings={() => {
           openSettingsTarget({
             pane: 'accounts',
