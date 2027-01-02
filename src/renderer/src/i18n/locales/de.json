@@ -4406,6 +4406,7 @@
           "90d129b48b": "Ordner hinzugefügt",
           "8bb3ad7935": "Projekt hinzugefügt",
           "a8e4b3af5b": "Projekt bereits hinzugefügt",
+          "folderInAddedProject": "„{{folder}}“ ist Teil des Projekts „{{project}}“.",
           "6d3318e813": "Repositorys konnten nicht importiert werden",
           "3be0f7df04": "Ordner kann in der ausgewählten Laufzeitumgebung nicht geöffnet werden",
           "15cf5319ec": "{{path}} wurde auf {{hostName}} geprüft, aber der Host hat keinen verwendbaren Ordner gemeldet.",

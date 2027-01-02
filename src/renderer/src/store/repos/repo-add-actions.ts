@@ -3,6 +3,10 @@ import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '#shared/repository/repo-types'
 import { getRepoKind, isGitRepoKind } from '#shared/repository/repo-kind'
 import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
+import {
+  getRuntimePathBasename,
+  relativePathInsideRoot
+} from '#shared/file-access/cross-platform-path'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
 import { defaultCreationHost } from '@/runtime/hosts/selection/default-creation-host'
@@ -152,7 +156,14 @@ export function createRepoAddActions(
         })
         if (alreadyAdded) {
           toast.info(translate('auto.store.slices.repos.a8e4b3af5b', 'Project already added'), {
-            description: repo.displayName
+            // Git resolves a folder tracked by a repository to that repository's root.
+            description: relativePathInsideRoot(repo.path, path)
+              ? translate(
+                  'auto.store.slices.repos.folderInAddedProject',
+                  '“{{folder}}” is part of the project “{{project}}”.',
+                  { folder: getRuntimePathBasename(path), project: repo.displayName }
+                )
+              : repo.displayName
           })
         } else {
           toast.success(

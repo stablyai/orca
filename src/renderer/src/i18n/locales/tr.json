@@ -4406,6 +4406,7 @@
           "90d129b48b": "Klasör eklendi",
           "8bb3ad7935": "Proje eklendi",
           "a8e4b3af5b": "Proje zaten eklenmiş",
+          "folderInAddedProject": "“{{folder}}”, “{{project}}” projesinin bir parçası.",
           "6d3318e813": "Repository'ler içe aktarılamadı",
           "3be0f7df04": "Seçilen çalışma zamanında klasör açılamıyor",
           "15cf5319ec": "{{path}}, {{hostName}} üzerinde kontrol edildi, ancak bu sunucu kullanılabilir bir klasör bildirmedi.",
