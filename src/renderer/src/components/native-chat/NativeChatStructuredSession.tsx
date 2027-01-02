@@ -60,6 +60,9 @@ import { useNativeChatStartingActivity } from './session/status/use-native-chat-
 import { NativeChatRewindDialogHost } from '@/components/native-chat/messages/actions/NativeChatRewindDialog'
 import { NativeChatDockTranscript } from './pane/dock/NativeChatDock'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useNativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/use-native-chat-structured-composer-transport'
 import { BotChatSwitchScopeContext, useBotChatHarnessSwitch } from '../bots/chats/bot-chat-switch'
 import { NativeChatStructuredComposerTrayStack } from '@/components/native-chat/pane/actions/NativeChatStructuredComposerTabStrips'
@@ -126,8 +129,12 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     activeAgent,
     hostOutage === null
   )
+  const agentsVersion = useHostStructuredAgentsVersion()
+  const executionHostId = getRuntimeTargetHostId(props.target)
   const movedPlace = useNativeChatMovedPlace(props, ownerWorktreeId)
-  const agentLabel = structuredAgentLabel(activeAgent)
+  const agentLabel = recomputeOn([agentsVersion], () =>
+    structuredAgentLabel(activeAgent, executionHostId)
+  )
   const startingActivity = useNativeChatStartingActivity(
     hostExecution.startingMcpServers,
     agentLabel
@@ -165,7 +172,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const deliveryNotices = useStructuredAgentSessionDeliveryNotices({
     ...controller,
     startFailures,
-    agentName: agentLabel
+    agentName: agentLabel,
+    executionHostId
   })
   // A lost contact is the host notice's to say; the read adds only a refusal the host sent.
   const readFailure =
@@ -396,6 +404,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                     stopping={bot.stopControls.stopping}
                                     structuredAttachments
                                     runtimeContext={imageRuntimeContext}
+                                    executionHostId={executionHostId}
                                     deliveryNotices={deliveryNotices}
                                     {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
                                     workflowAgents={subagents.workflowAgents}
