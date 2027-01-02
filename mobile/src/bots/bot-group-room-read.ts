@@ -41,7 +41,7 @@ const roomFamily: PersistedHostFamily<BotGroupTranscript> = {
 const ROOM_META = { streamBacked: true, persist: roomFamily.persist }
 
 /** The original room's last read, or a thread's; null before its first. */
-export function useBotGroupRoomRead(
+export function useKeptBotGroupRoom(
   { pairedHostId, executionHost, groupId }: BotGroupRoomPlace,
   threadId: string | undefined
 ) {

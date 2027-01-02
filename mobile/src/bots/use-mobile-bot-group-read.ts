@@ -6,7 +6,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
 /** Reads the group's unread once its room is loaded or comes back to the front, and at each reply
  *  while it is there. As on the desktop, that is the whole group's, wherever the room is scrolled. */
-export function useMobileBotGroupRead(
+export function useMarkBotGroupRead(
   client: RpcClient,
   worktreeId: string | undefined,
   messages: readonly BotGroupMessage[] | undefined,
