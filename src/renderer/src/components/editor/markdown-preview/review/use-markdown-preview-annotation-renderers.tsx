@@ -51,7 +51,6 @@ export function useMarkdownPreviewAnnotationRenderers({
 }) {
   const {
     commentOwner,
-    sourceWorktree,
     sourceRelativePath,
     activeAnnotationBlockKey,
     activeAnnotationId,
@@ -84,7 +83,7 @@ export function useMarkdownPreviewAnnotationRenderers({
       blockKey: string,
       annotationQuote?: MarkdownPreviewAnnotationQuote
     ): React.ReactNode => {
-      if (!commentOwner || !sourceWorktree || sourceRelativePath === null) {
+      if (!commentOwner || sourceRelativePath === null) {
         return null
       }
       if (!markdownAnnotationsEnabled) {
@@ -108,7 +107,7 @@ export function useMarkdownPreviewAnnotationRenderers({
         const completeQuote = noteQuote?.isCut ? undefined : noteQuote?.cardText
         const selectedText = activeSelectedText ?? completeQuote ?? getNoteText()
         const result = await addDiffComment(commentOwner, {
-          worktreeId: sourceWorktree.id,
+          worktreeId: commentOwner.worktreeId,
           filePath: sourceRelativePath,
           source: 'markdown',
           startLine,
@@ -244,7 +243,7 @@ export function useMarkdownPreviewAnnotationRenderers({
                       </button>
                       <MarkdownPreviewSingleNoteSendMenu
                         owner={commentOwner}
-                        worktreeId={sourceWorktree.id}
+                        worktreeId={commentOwner.worktreeId}
                         filePath={filePath}
                         content={renderedContent}
                         note={comment as MarkdownReviewNote}
@@ -287,7 +286,6 @@ export function useMarkdownPreviewAnnotationRenderers({
       renderedContent,
       sourceRelativePath,
       commentOwner,
-      sourceWorktree,
       updateDiffComment
     ]
   )
@@ -304,8 +302,7 @@ export function useMarkdownPreviewAnnotationRenderers({
       }
       const blockKey = `${tagName}:${range.startLine}-${range.endLine}`
       const canRenderControls =
-        Boolean(commentOwner && sourceWorktree && sourceRelativePath !== null) &&
-        markdownAnnotationsEnabled
+        Boolean(commentOwner && sourceRelativePath !== null) && markdownAnnotationsEnabled
       const controls = canRenderControls
         ? renderAnnotationControls(range, blockKey, getMarkdownPreviewAnnotationQuote(rendered))
         : null
@@ -343,8 +340,7 @@ export function useMarkdownPreviewAnnotationRenderers({
       handleAnnotatedMarkdownBlockClick,
       markdownAnnotationsEnabled,
       renderAnnotationControls,
-      sourceRelativePath,
-      sourceWorktree
+      sourceRelativePath
     ]
   )
 

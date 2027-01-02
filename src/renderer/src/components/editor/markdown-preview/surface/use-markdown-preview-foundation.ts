@@ -103,7 +103,9 @@ export function useMarkdownPreviewFoundation({
     [renderedContent, unsentMarkdownReviewNotes, languageRevision, t]
   )
   const canShowReviewTools = Boolean(
-    markdownAnnotationsEnabled && sourceWorktree && sourceRelativePath !== null
+    markdownAnnotationsEnabled &&
+    (sourceWorktree || source.commentOwner) &&
+    sourceRelativePath !== null
   )
 
   return {

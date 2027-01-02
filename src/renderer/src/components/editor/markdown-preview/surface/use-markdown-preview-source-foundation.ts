@@ -1,6 +1,7 @@
 import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
+import { findOwnedFolder } from '@/store/slices/diff-comments/diff-comment-owner'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { computeEditorFontSize } from '#shared/editor/editor-font-zoom'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
@@ -98,13 +99,15 @@ export function useMarkdownPreviewSourceFoundation({
     resolvedSourceWorktreeId,
     filePath
   )
-  // Notes and their owner come from the copy this preview's content does: its source tab's own
-  // provenance and host. The row lookup above only supplies the id and path every copy shares.
+  const sourceRoutingWorktreeId = sourceWorktree?.id ?? resolvedSourceWorktreeId
+  // The tab identifies the copy that owns the notes, including folder workspaces without a Git row.
   const { owner: commentOwner, comments: allDiffComments } = useDiffCommentView(
-    sourceWorktree?.id,
+    sourceRoutingWorktreeId,
     sourceOpenFile ?? { runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId }
   )
-  const sourceRoutingWorktreeId = sourceWorktree?.id ?? resolvedSourceWorktreeId
+  const notesFolderRoot = useAppStore((s) =>
+    commentOwner?.kind === 'folder' ? findOwnedFolder(s, commentOwner)?.folderPath || null : null
+  )
   const runtimeOwnerId = resolvedSourceRuntimeEnvironmentId?.trim()
   const folderWorkspaceRoot = useAppStore((s) => {
     if (!sourceRoutingWorktreeId) {
@@ -181,11 +184,33 @@ export function useMarkdownPreviewSourceFoundation({
     [runtimeOwnerId, sourceConnectionId, sourceRuntimeExecutionHostId]
   )
   const sourceRelativePath = useMemo(() => {
-    if (!sourceWorktree) {
+    // The source lookup can fall back to an id alone. Only annotate this exact copy.
+    if (
+      sourceOpenFile &&
+      (sourceOpenFile.filePath !== filePath ||
+        sourceOpenFile.worktreeId !== sourceRoutingWorktreeId ||
+        (sourceOpenFile.runtimeEnvironmentId ?? null) !==
+          (resolvedSourceRuntimeEnvironmentId ?? null))
+    ) {
       return null
     }
-    return getMarkdownPreviewSourceRelativePath(filePath, sourceWorktree.path)
-  }, [filePath, sourceWorktree])
+    const gitPath =
+      sourceWorktree && getMarkdownPreviewSourceRelativePath(filePath, sourceWorktree.path)
+    if (gitPath !== null || !sourceOpenFile) {
+      return gitPath
+    }
+    // A tab's short path may be relative to another root, so only its full path is trusted as a key.
+    return sourceOpenFile.relativePath === filePath
+      ? filePath
+      : notesFolderRoot && getMarkdownPreviewSourceRelativePath(filePath, notesFolderRoot)
+  }, [
+    filePath,
+    notesFolderRoot,
+    resolvedSourceRuntimeEnvironmentId,
+    sourceOpenFile,
+    sourceRoutingWorktreeId,
+    sourceWorktree
+  ])
   const markdownComments = useMemo(() => {
     if (sourceRelativePath === null) {
       return []
