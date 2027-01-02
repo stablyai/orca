@@ -31,6 +31,8 @@ export type UnifiedPtySpawnOptions = RustPtySpawnOptions & {
 
 // Allow cold macOS Gatekeeper / Windows Defender scans on newly-updated binaries to complete before falling back.
 const INITIAL_HOST_PING_TIMEOUT_MS = 10_000
+const TAKE_BACK_TIMEOUT_MS = 2_000
+const OWNER_RECHECK_MS = 1_000
 
 let sharedClient: RustPtyHostClient | null = null
 let sharedClientInit: Promise<{
@@ -248,6 +250,35 @@ export async function adoptSharedRustPtyHostClient(
   sharedClient = client
   launchStatus.resetRustPtyHostFailureCache()
   return client
+}
+
+/**
+ * Asks for the terminals back after a successor's claim evicted `evicted`. Never forced: the host
+ * refuses while any other controller is connected, and an accepted request ends the claim window.
+ */
+export async function takeBackSharedRustPtyHostClient(evicted: RustPtyHostClient): Promise<void> {
+  if (!evicted.endpoint || sharedClientInit || (sharedClient && !sharedClient.isClosed)) {
+    throw new Error('Another terminal host connection is in use')
+  }
+  const client = await adoptDetachedRustPtyHost({
+    endpoint: evicted.endpoint,
+    claimController: false,
+    startBuffered: true,
+    timeoutMs: TAKE_BACK_TIMEOUT_MS,
+    onClosed: clearSharedClient,
+    notifyHostControllerChange: async (pid) => {
+      await notifyHostControllerChange(pid)
+    }
+  })
+  sharedClient = client
+  await client.takeBackPtys(evicted)
+  const commit = (): Promise<void> =>
+    commitDetachedRustPtyHostOwnership().catch((error) => {
+      console.warn('[rust-pty-host] Failed to record ownership after a takeback:', error)
+    })
+  await commit()
+  // A successor that lost the host while writing its own record can land after ours.
+  setTimeout(() => void (sharedClient === client && commit()), OWNER_RECHECK_MS).unref()
 }
 
 async function teardownSharedClient(close: (target: RustPtyHostClient) => Promise<void>) {

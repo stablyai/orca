@@ -49,6 +49,7 @@ export class RustPtyHostClient {
   private shuttingDown = false
   private detaching = false
   private handoverPrepared = false
+  private suspended: readonly RustPtyHandle[] = []
   private readonly onClosed: () => void
   private readonly exitHook: () => void
 
@@ -184,6 +185,45 @@ export class RustPtyHostClient {
     return Buffer.from(payload.dataBase64, 'base64')
   }
 
+  /** Moves the PTYs a successor's claim took from `evicted` to this connection, then resumes their output. */
+  async takeBackPtys(evicted: RustPtyHostClient): Promise<void> {
+    const live = new Map(this.initialSessions.map((s) => [s.ptyId, s]))
+    const exited = new Map(this.initialExitedSessions.map((s) => [s.ptyId, s]))
+    const handles = evicted.suspended.filter((handle) => !handle.hasExited)
+    // Losing this connection too must leave the PTYs waiting, not end them.
+    this.handoverPrepared = true
+    try {
+      for (const handle of handles) {
+        this.handles.set(handle.handleId, handle)
+        handle.takeBack(this.transport, live.get(handle.handleId)?.fgPgid ?? 0)
+      }
+      await this.resumeStream()
+      for (const { handleId } of handles) {
+        if (live.has(handleId)) {
+          // Clears the mark that lets the host end a dead controller's PTYs after a minute.
+          await this.getReplayBuffer(handleId)
+        }
+      }
+      // Its reply follows every kept frame, so an exit still missing went to the dead successor.
+      await this.ping()
+    } catch (error) {
+      await this.rpc.call({ op: 'detach' }, 2_000).catch(() => {})
+      this.closeInternal(error instanceof Error ? error : new Error(String(error)))
+      throw error
+    }
+    this.handoverPrepared = false
+    evicted.suspended = []
+    for (const handle of handles) {
+      handle.sendMissed(live.get(handle.handleId))
+      const exit = exited.get(handle.handleId)
+      if (exit) {
+        handle.handleExit(exit.exitCode, exit.signal)
+      } else if (!live.has(handle.handleId)) {
+        handle.handleHostLost()
+      }
+    }
+  }
+
   adoptPty(params: {
     ptyId: number
     pid: number
@@ -307,9 +347,12 @@ export class RustPtyHostClient {
           `[rust-pty-host] bridge lost (${error.message}); ending ${liveHandles.length} live PTY(s) as host loss`
         )
       }
+      this.suspended = this.handoverPrepared && !this.detaching ? liveHandles : []
       for (const handle of liveHandles) {
         try {
-          if (detachOnly) {
+          if (this.handoverPrepared && !this.detaching) {
+            handle.suspend()
+          } else if (detachOnly) {
             handle.detachLocally()
           } else {
             handle.handleHostLost()

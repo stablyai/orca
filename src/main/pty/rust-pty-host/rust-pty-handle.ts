@@ -37,7 +37,7 @@ export class RustPtyHandle implements pty.IPty {
   private processName: string
   private lastFgPgid: number | null = null
   readonly hasJob: boolean
-  private readonly transport: RustPtyBridgeTransport
+  private transport: RustPtyBridgeTransport
   private readonly decoder: Utf8CarryDecoder
   private readonly dataListeners = new Set<(data: string) => void>()
   private readonly exitListeners = new Set<(event: { exitCode: number; signal?: number }) => void>()
@@ -47,6 +47,8 @@ export class RustPtyHandle implements pty.IPty {
   private exitEvent: { exitCode: number; signal?: number } | null = null
   private disposed = false
   private hostLost = false
+  /** Set while a successor may hold the PTY: the newest request of each kind, for a takeback to send. */
+  private missed: Map<unknown, Record<string, unknown>> | null = null
 
   constructor(params: {
     handleId: number
@@ -80,12 +82,56 @@ export class RustPtyHandle implements pty.IPty {
     return this.decoder.peekCarry()
   }
 
+  get hasExited(): boolean {
+    return this.exited
+  }
+
+  /** A successor claimed the host. Listeners stay until this PTY is taken back or detached. */
+  suspend(): void {
+    if (!this.disposed && !this.exited) {
+      this.missed ??= new Map()
+    }
+  }
+
+  /** Before output resumes; `sendMissed` follows once the host answers this controller again. */
+  takeBack(transport: RustPtyBridgeTransport, fgPgid: number): void {
+    this.transport = transport
+    if (process.platform !== 'win32') {
+      this.lastFgPgid = fgPgid > 0 ? fgPgid : null
+    }
+  }
+
+  sendMissed(size?: { cols: number; rows: number }): void {
+    const missed = this.missed
+    this.missed = null
+    if (!missed || this.exited) {
+      return
+    }
+    if (size && !this.disposed && (size.cols !== this.cols || size.rows !== this.rows)) {
+      const resize = { op: 'resize', ptyId: this.handleId, cols: this.cols, rows: this.rows }
+      missed.set('resize', missed.get('resize') ?? resize)
+    }
+    for (const command of missed.values()) {
+      this.transport.sendControl(command)
+    }
+  }
+
+  private sendControl(command: Record<string, unknown>): void {
+    if (this.missed) {
+      this.missed.delete(command.op)
+      this.missed.set(command.op, command)
+    } else {
+      this.transport.sendControl(command)
+    }
+  }
+
   detachLocally(): void {
     if (this.disposed) {
       return
     }
     this.disposed = true
     this._writable = false
+    this.missed = null
     this.lastFgPgid = null
     this.transport.unregisterHandle(this.handleId)
     this.clearListeners()
@@ -132,14 +178,14 @@ export class RustPtyHandle implements pty.IPty {
   }
 
   write(data: string): void | false {
-    if (this._writable && !this.exited && !this.disposed && data.length > 0) {
+    if (this._writable && !this.missed && !this.exited && !this.disposed && data.length > 0) {
       return this.transport.writePty(this.handleId, data)
     }
     return false
   }
 
   fencedWrite(expectedFgPgid: number, data: string): void {
-    if (this._writable && !this.exited && !this.disposed && data.length > 0) {
+    if (this._writable && !this.missed && !this.exited && !this.disposed && data.length > 0) {
       this.transport.fencedWritePty(this.handleId, expectedFgPgid, data)
     }
   }
@@ -150,7 +196,7 @@ export class RustPtyHandle implements pty.IPty {
     }
     this.cols = Math.max(1, Math.trunc(cols))
     this.rows = Math.max(1, Math.trunc(rows))
-    this.transport.sendControl({
+    this.sendControl({
       op: 'resize',
       ptyId: this.handleId,
       cols: this.cols,
@@ -161,25 +207,25 @@ export class RustPtyHandle implements pty.IPty {
 
   pause(): void {
     if (!this.exited && !this.disposed) {
-      this.transport.sendControl({ op: 'pause', ptyId: this.handleId })
+      this.sendControl({ op: 'pause', ptyId: this.handleId })
     }
   }
 
   resume(): void {
     if (!this.exited && !this.disposed) {
-      this.transport.sendControl({ op: 'resume', ptyId: this.handleId })
+      this.sendControl({ op: 'resume', ptyId: this.handleId })
     }
   }
 
   clear(): void {
     if (!this.exited && !this.disposed && process.platform === 'win32' && !this.usesSystemConpty) {
-      this.transport.sendControl({ op: 'clear', ptyId: this.handleId })
+      this.sendControl({ op: 'clear', ptyId: this.handleId })
     }
   }
 
   kill(signal?: string): void {
     if (!this.exited && !this.disposed) {
-      this.transport.sendControl({
+      this.sendControl({
         op: 'kill',
         ptyId: this.handleId,
         ...(signal ? { signal } : {})
@@ -189,7 +235,7 @@ export class RustPtyHandle implements pty.IPty {
 
   signalProcess(signal: string): void {
     if (!this.exited && !this.disposed) {
-      this.transport.sendControl({ op: 'signal', ptyId: this.handleId, signal })
+      this.sendControl({ op: 'signal', ptyId: this.handleId, signal })
     }
   }
 
@@ -200,7 +246,7 @@ export class RustPtyHandle implements pty.IPty {
     this.disposed = true
     this._writable = false
     this.lastFgPgid = null
-    this.transport.sendControl({ op: 'dispose', ptyId: this.handleId })
+    this.sendControl({ op: 'dispose', ptyId: this.handleId })
     this.transport.unregisterHandle(this.handleId)
     this.clearListeners()
   }
