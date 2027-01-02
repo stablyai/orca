@@ -93,7 +93,8 @@ const EXTRA_CARRIERS: Partial<Record<TuiAgent, readonly string[]>> = {
   antigravity: ['-mode', '-dangerously-skip-permissions'],
   // Why: Kimi rejects --yolo (and its aliases) combined with --auto.
   kimi: ['-y', '--yolo', '--yes', '--auto-approve'],
-  copilot: COPILOT_PERMISSION_CARRIERS
+  copilot: COPILOT_PERMISSION_CARRIERS,
+  empryo: ['--yolo']
 }
 const EXTRA_VALUES: Partial<Record<TuiAgent, readonly string[]>> = {
   codex: CODEX_LAUNCH_VALUE_OPTIONS,

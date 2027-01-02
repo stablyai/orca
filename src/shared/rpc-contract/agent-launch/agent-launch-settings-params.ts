@@ -78,7 +78,7 @@ export const AgentLaunchSettingsMutation = lazyZodSchema(() =>
       .object({
         type: z.literal('seed-permission'),
         choice: z.enum(AGENT_PERMISSION_CHOICES),
-        // Agents this host doesn't know are dropped by the host, not refused.
+        // Agents this host doesn't know are kept for its next upgrade, not refused.
         overrides: z
           .record(z.string().max(64), z.enum(AGENT_PERMISSION_CHOICES))
           .refine((value) => Object.keys(value).length <= 128)
