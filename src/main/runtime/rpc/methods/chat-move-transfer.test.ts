@@ -20,6 +20,7 @@ import { CHAT_MOVE_METHODS } from './chat-move'
 const here = randomUUID()
 const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), host: vi.fn() }))
 vi.mock('../../hosts/platform-probe/host-descriptor', () => ({
+  knownHostInstallationId: () => 'this-computer',
   loadOrCreateHostInstallationId: async () => here
 }))
 vi.mock('../../environments/catalog/runtime-environment-registry-root', () => ({
@@ -170,16 +171,24 @@ describe('files of a move on this computer', () => {
       await writeFile(join(bots, 'scout', name), '{}')
     }
     const taken: unknown[] = []
-    const keepHome = async (input: unknown, copy: number, unpack: (to: string) => unknown) => {
+    const keepHome = async (
+      input: unknown,
+      copy: number,
+      unpack: (to: string, records: string) => unknown
+    ) => {
       if (taken.length) {
         throw new Error('bot_move_changed')
       }
       taken.push(input, copy)
-      return unpack(join(root, 'arrived'))
+      return unpack(join(root, 'arrived'), join(root, 'records'))
     }
     const list = () => [{ id: botId, folder: 'scout' }]
     const host = { getRuntimeId: () => '', requireStore: () => ({}) }
-    const both = { host, bots: { records: { list, arrivals: { keepHome } } } }
+    const botItems = {
+      existingStore: async () => null,
+      chatRootOf: (id: string) => `root of ${id}`
+    }
+    const both = { host, bots: { records: { list, arrivals: { keepHome } }, botItems } }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these steps only read the bots, the store and the runtime id
     const withBots = { runtime: { parts: both } } as unknown as RpcContext
     installFakeAppEnvironment({ getPath: () => root })
@@ -197,13 +206,15 @@ describe('files of a move on this computer', () => {
           const run = there ? transferStep : source.transferStep
           return run(withBots, { ...params, installationId: here }, signal)
         },
-        { move, copy },
+        { move, copy, sessionIds: ['chat'] },
         { from: null, to: null },
         new AbortController().signal
       )
     expect(await send(3)).toEqual({ leftOut: [] })
     expect(taken).toEqual([move, 3])
     expect(await readFile(join(root, 'arrived', 'MEMORY.md'), 'utf8')).toBe(memory)
+    const records = JSON.parse(await readFile(join(root, 'records'), 'utf8'))
+    expect(records).toMatchObject({ items: null, chats: { chat: 'root of chat' } })
     expect(await send(3)).toEqual({ reason: 'changed' })
     await rm(join(bots, 'scout', 'SOUL.md'))
     expect(await send(4)).toEqual({ reason: 'changed', path: 'SOUL.md' })

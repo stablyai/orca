@@ -258,9 +258,9 @@ describe('a bot that moves here', () => {
     const kept = () => first.store.parts.bots.getBotOfferRow('botArrival', move.moveId)?.home?.copy
     expect(kept()).toBe(2)
     const copies = () => readdirSync(join(root, 'arriving-bots', waiting()[0]!))
-    expect(copies()).toEqual(['home-2'])
+    expect(copies()).toEqual(['copy-2'])
     await sendHome(first, 3, 'newest')
-    expect(copies()).toEqual(['home-3'])
+    expect(copies()).toEqual(['copy-3'])
     expect(await arrivals.open(move)).toBe('arrived')
     expect(textOf('bots', 'scout', 'SOUL.md')).toBe('newest')
     await expect(sendHome(first, 4, 'late')).rejects.toThrow('bot_move_changed')
@@ -408,13 +408,17 @@ describe('a bot that moves here', () => {
         expect(worktree).toMatch(/^id:folder:/)
         installed.push(`${readFileSync(file, 'utf8')}, bots ${first.live().length}`)
       }
+    const opened: string[] = []
+    const openMovedCards = async () => void opened.push(installed.join())
+    Object.assign(first.deps, { openMovedCards })
     first.deps.installArrivedChat = install('two')
     expect(await first.arrivals.open(move)).toBe('arrived')
     expect([first.live().length, installed]).toEqual([1, ['rows of new, bots 0']])
-    expect(waiting()).toHaveLength(1)
+    expect([waiting().length, opened]).toEqual([1, []])
     await first.stop()
 
     const second = start()
+    Object.assign(second.deps, { openMovedCards })
     second.deps.installArrivedChat = install('none')
     // Its file is damaged: only the same copy of this chat is taken again, also under the same name.
     const kept = join(root, 'arriving-bots', waiting()[0], 'chats', 'two')
@@ -430,6 +434,7 @@ describe('a bot that moves here', () => {
     const asked = [second.arrivals.settled(moveId), second.arrivals.settled(moveId)]
     expect(await Promise.all(asked)).toEqual([true, true])
     expect(installed).toEqual(['rows of new, bots 0', 'rows of again, bots 1'])
+    expect(opened).toEqual([installed.join()])
     expect([second.live().length, waiting()]).toEqual([1, []])
     expect(second.store.parts.bots.getBotArrivals()).toEqual([])
   })
@@ -498,6 +503,44 @@ describe('a bot that moves here', () => {
       expect(await first.arrivals[other](move)).toBe(other === 'open' ? 'arrived' : 'cancelled')
     }
   )
+
+  it('is there although Orca stopped once its files were gone, and its records are written once', async () => {
+    const first = start()
+    const written: string[] = []
+    const writeMovedRecords = async (_move: typeof move, path: string) => {
+      written.push(readFileSync(path, 'utf8'))
+    }
+    // A card whose bot isn't there is given up for good.
+    const opened: string[][][] = []
+    const openMovedCards = async () => void opened.push(first.live())
+    Object.assign(first.deps, { writeMovedRecords, openMovedCards })
+    await first.arrivals.arrive(move, input)
+    await first.arrivals.keepHome(move, 1, async (folder, records) => {
+      mkdirSync(folder)
+      writeFileSync(join(folder, 'SOUL.md'), 'I am Scout')
+      writeFileSync(records, 'its items')
+    })
+    first.deps.filesystem.removeTree = async (path) => {
+      await localBotHomeFilesystem.removeTree(path)
+      if (basename(path) === move.moveId) {
+        throw new Error('stopped')
+      }
+    }
+    await first.arrivals.open(move)
+    expect(opened).toEqual([[[BOT_ID, 'Scout']]])
+    await first.stop()
+
+    const second = start()
+    Object.assign(second.deps, { writeMovedRecords })
+    await second.arrivals.resume()
+    expect([second.live(), homes(), written]).toEqual([
+      [[BOT_ID, 'Scout']],
+      ['scout'],
+      ['its items']
+    ])
+    const { path } = second.store.parts.bots.getBotOfferRow('botArrival', move.moveId)!
+    expect(path).toBeUndefined()
+  })
 
   it('has its workspace on disk before a chat names it', async () => {
     const first = start()
