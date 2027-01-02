@@ -37,16 +37,19 @@ export function filterNativeChatRailItems(
   items: readonly NativeChatRailItem[],
   query: string
 ): readonly NativeChatRailResult[] {
-  const words = buildLocaleLowercaseIndex(query).text.split(/\s+/).filter(Boolean)
+  const phrase = buildLocaleLowercaseIndex(query).text
+  const words = phrase.split(/\s+/)
   const results: NativeChatRailResult[] = []
   for (const item of items) {
     const index = searchIndexOf(item)
-    const hits = words.map((word) => ({ at: index.text.indexOf(word), length: word.length }))
-    if (hits.some(({ at }) => at === -1)) {
+    // A typed phrase marks itself, not earlier copies of its words.
+    const terms = index.text.includes(phrase) ? [phrase] : words
+    if (!terms.every((term) => index.text.includes(term))) {
       continue
     }
-    const matches = hits.map(({ at, length }) => {
-      const last = at + length - 1
+    const matches = terms.map((term) => {
+      const at = index.text.indexOf(term)
+      const last = at + term.length - 1
       return {
         start: index.originalStartByNormalizedOffset?.[at] ?? at,
         end: index.originalEndByNormalizedOffset?.[last] ?? last + 1
