@@ -128,7 +128,8 @@ describe('pinned websites', () => {
     expect(parsePinnedWebsiteAddress(`http://example.com/${'a'.repeat(4077)}`)).toEqual({
       kind: 'too-long'
     })
-    expect(parsePinnedWebsiteAddress(`http://example.com/${'a'.repeat(4076)}`).kind).toBe('insecure')
+    const insecure = `http://example.com/${'a'.repeat(4076)}`
+    expect(parsePinnedWebsiteAddress(insecure).kind).toBe('insecure')
     expect(parsePinnedWebsiteAddress('word '.repeat(900))).toEqual({ kind: 'not-address' })
   })
 })
