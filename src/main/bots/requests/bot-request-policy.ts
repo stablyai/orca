@@ -3,6 +3,7 @@
 // Whom the request is for travels with it as information and never refuses it: every bot runs as the owner.
 import type { Bot } from '../../../shared/bot-types'
 import {
+  BOT_ADDRESS_PREFIX,
   botAddressArgument,
   botOfAddress,
   botSendTarget,
@@ -75,11 +76,17 @@ function movedAwayText(
   { id, name, label }: MovedAwayBot,
   paired: readonly CachedPairedBotRoster[] = []
 ) {
-  const there = paired.find(({ bots }) => bots.some((bot) => bot.id === id))
-  const moved = `${safeLine(name, id)} moved to ${safeLine(label ?? '', 'another computer')}`
-  return there
-    ? `${moved}: use ${botSendTarget(pairedBotAddressArgument({ id, name }), there.server)}.`
-    : `${moved}. \`orca bot list\` shows how to reach it if that computer is paired with this one. If not, do the work yourself or tell the asker where ${safeLine(name, id)} is.`
+  const was = safeLine(name, id)
+  for (const { server, bots } of paired) {
+    const bot = bots.find((each) => each.id === id)
+    if (bot) {
+      const now = safeLine(bot.name, id)
+      const renamed = now === was ? '' : ` and is called ${now} there`
+      // By id: another bot there can have the name it had here.
+      return `${was} moved to ${safeLine(server.name, server.on)}${renamed}: use ${botSendTarget(`${BOT_ADDRESS_PREFIX}${id}`, server)}.`
+    }
+  }
+  return `${was} moved to ${safeLine(label ?? '', 'another computer')}. \`orca bot list\` shows how to reach it if that computer is paired with this one. If not, do the work yourself or tell the asker where ${was} is.`
 }
 
 const safeLine = (text: string, otherwise: string): string =>
