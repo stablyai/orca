@@ -2799,7 +2799,7 @@ var init_install_sibling_require = __esm(() => {
 });
 
 // src/main/windows/windows-native-registry.ts
-var __dirname = "/src/src/main/windows", __filename = "/src/src/main/windows/windows-native-registry.ts";
+var __dirname = "src/main/windows", __filename = "src/main/windows/windows-native-registry.ts";
 var init_windows_native_registry = __esm(() => {
   init_orcad_artifacts();
   init_bun_compiled_executable();
@@ -3325,7 +3325,7 @@ async function resolveRustPtyHostBinaryCandidates(layout) {
   }
   return found;
 }
-var __dirname = "/src/src/main/pty/rust-pty-host", isInAppImageMount = (candidate) => process.platform === "linux" && appImageEphemeralRootOf(candidate) !== null, RUST_PTY_HOST_TRANSIENT_SPAWN_CODES;
+var __dirname = "src/main/pty/rust-pty-host", isInAppImageMount = (candidate) => process.platform === "linux" && appImageEphemeralRootOf(candidate) !== null, RUST_PTY_HOST_TRANSIENT_SPAWN_CODES;
 var init_rust_pty_binary_path = __esm(() => {
   init_run_process();
   init_bun_compiled_executable();
@@ -3739,6 +3739,47 @@ var init_daemon_appimage_launch = __esm(() => {
 // src/main/cli/packaged-assets/bundled-cli-launcher-path.ts
 var init_bundled_cli_launcher_path = () => {};
 
+// src/main/filesystem/asar-transparent-fs.ts
+import * as nodeFs from "node:fs";
+import { createRequire as createRequire3 } from "node:module";
+import { promisify } from "node:util";
+function loadOriginalFs() {
+  try {
+    return createRequire3(__filename)("original-fs");
+  } catch {
+    return nodeFs;
+  }
+}
+function nativeFs() {
+  if (!resolved) {
+    const fs = loadOriginalFs();
+    resolved = {
+      promises: fs.promises,
+      stat: promisify(fs.stat),
+      lstat: promisify(fs.lstat),
+      realpath: promisify(fs.realpath.native)
+    };
+  }
+  return resolved;
+}
+var __filename = "src/main/filesystem/asar-transparent-fs.ts", resolved, rm = (path, options) => nativeFs().promises.rm(path, options);
+var init_asar_transparent_fs = () => {};
+
+// src/main/cli/appimage/appimage-payload-removal.ts
+var init_appimage_payload_removal = __esm(() => {
+  init_asar_transparent_fs();
+});
+
+// src/main/cli/appimage/appimage-extract-runner.ts
+var init_appimage_extract_runner = __esm(() => {
+  init_run_process();
+  init_appimage_cache_identity();
+  init_appimage_descriptor();
+  init_appimage_runtime_identity();
+  init_bundled_cli_launcher_path();
+  init_appimage_payload_removal();
+});
+
 // src/main/cli/appimage/appimage-cache-layout.ts
 var init_appimage_cache_layout = __esm(() => {
   init_appimage_cache_identity();
@@ -3778,37 +3819,6 @@ var init_appimage_generation_lease = __esm(() => {
 // src/main/cli/appimage/appimage-generation-residency.ts
 var init_appimage_generation_residency = __esm(() => {
   init_errno_code();
-});
-
-// src/main/filesystem/asar-transparent-fs.ts
-import * as nodeFs from "node:fs";
-import { createRequire as createRequire3 } from "node:module";
-import { promisify } from "node:util";
-function loadOriginalFs() {
-  try {
-    return createRequire3(__filename)("original-fs");
-  } catch {
-    return nodeFs;
-  }
-}
-function nativeFs() {
-  if (!resolved) {
-    const fs = loadOriginalFs();
-    resolved = {
-      promises: fs.promises,
-      stat: promisify(fs.stat),
-      lstat: promisify(fs.lstat),
-      realpath: promisify(fs.realpath.native)
-    };
-  }
-  return resolved;
-}
-var __filename = "/src/src/main/filesystem/asar-transparent-fs.ts", resolved, rm = (path, options) => nativeFs().promises.rm(path, options);
-var init_asar_transparent_fs = () => {};
-
-// src/main/cli/appimage/appimage-payload-removal.ts
-var init_appimage_payload_removal = __esm(() => {
-  init_asar_transparent_fs();
 });
 // src/main/cli/appimage/appimage-stable-launcher.ts
 var LAUNCHER_MAX_BYTES;
@@ -4640,7 +4650,7 @@ function createChildProcessWorker(mode) {
     resourceLimits: { codeRangeSizeMb: 16, maxYoungGenerationSizeMb: 2 }
   });
 }
-var __dirname = "/src/src/main/worker-thread-child-process", CHILD_PROCESS_WORKER_ENTRY = "worker-thread-child-process-entry.js";
+var __dirname = "src/main/worker-thread-child-process", CHILD_PROCESS_WORKER_ENTRY = "worker-thread-child-process-entry.js";
 var init_child_process_worker_factory = __esm(() => {
   init_worker_thread_spawn();
   init_worker_thread_entry_path();
@@ -4680,7 +4690,7 @@ function replaceWhenStalled(create) {
     return current;
   };
 }
-var __dirname = "/src/src/main/worker-thread-child-process", MAX_HELPER_LOSSES = 3, enabled = false, losses = 0;
+var __dirname = "src/main/worker-thread-child-process", MAX_HELPER_LOSSES = 3, enabled = false, losses = 0;
 var init_child_process_helper = __esm(() => {
   init_worker_thread_entry_path();
   init_child_process_helper_transport();
@@ -5092,16 +5102,6 @@ var init_appimage_running_copy = __esm(() => {
   init_appimage_running_generation();
 });
 
-// src/main/cli/appimage/appimage-extract-runner.ts
-var init_appimage_extract_runner = __esm(() => {
-  init_run_process();
-  init_appimage_cache_identity();
-  init_appimage_descriptor();
-  init_appimage_runtime_identity();
-  init_bundled_cli_launcher_path();
-  init_appimage_payload_removal();
-});
-
 // src/main/cli/appimage/appimage-extracted-root.ts
 var init_appimage_extracted_root = __esm(() => {
   init_appimage_cache_layout();
@@ -5137,6 +5137,7 @@ var init_daemon_appimage_generation_launch = __esm(() => {
   init_appimage_node_runtime();
   init_desktop_bun_aot_runtime();
   init_orcad_internal_child();
+  init_appimage_extract_runner();
   init_appimage_extraction_pruning();
   init_appimage_running_copy();
   init_appimage_runtime_identity();
@@ -5820,7 +5821,7 @@ async function resolveProcessQueryBinaryPath(options = {}) {
   }
   return null;
 }
-var __dirname = "/src/src/shared/process-observation/darwin", PROCESS_QUERY_BINARY_NAME = "orca-process-query";
+var __dirname = "src/shared/process-observation/darwin", PROCESS_QUERY_BINARY_NAME = "orca-process-query";
 var init_process_query_binary_path = __esm(() => {
   init_process_query_protocol();
 });
@@ -6479,7 +6480,7 @@ function loadLibprocAddon() {
   cachedAddon = createHelperBackedReader(createProcessQueryClient(), loadLegacyPtyAddon);
   return cachedAddon;
 }
-var __filename = "/src/src/shared/process-observation/darwin/libproc-addon.ts", cachedAddon, cachedLegacyAddon;
+var __filename = "src/shared/process-observation/darwin/libproc-addon.ts", cachedAddon, cachedLegacyAddon;
 var init_libproc_addon = __esm(() => {
   init_bun_compiled_executable();
   init_install_sibling_require();
@@ -7751,7 +7752,7 @@ async function readCimRows() {
   }
   return rows;
 }
-var __filename = "/src/src/main/windows/windows-process-table.ts", cachedRequireNative, PROCESS_DATA_FLAG, RELAY_ADDON_FILENAME, FLAGGED_ADDON_IMPORT = "ReadProcessMemory", warnedAboutCimFallback = false, cachedModule, moduleLoader, cimScan, WINDOWS_PROCESS_QUERY_TIMEOUT_MS = 3000, unreturnedReads, readSequence = 0, nativeReaderEpoch = 0, nativeReadGate, IDENTITY_PROJECTION, DETAILED_PROJECTION, identityReader, detailedReader, readWindowsProcessTable, readWindowsProcessTableFresh;
+var __filename = "src/main/windows/windows-process-table.ts", cachedRequireNative, PROCESS_DATA_FLAG, RELAY_ADDON_FILENAME, FLAGGED_ADDON_IMPORT = "ReadProcessMemory", warnedAboutCimFallback = false, cachedModule, moduleLoader, cimScan, WINDOWS_PROCESS_QUERY_TIMEOUT_MS = 3000, unreturnedReads, readSequence = 0, nativeReaderEpoch = 0, nativeReadGate, IDENTITY_PROJECTION, DETAILED_PROJECTION, identityReader, detailedReader, readWindowsProcessTable, readWindowsProcessTableFresh;
 var init_windows_process_table = __esm(() => {
   init_install_sibling_require();
   init_process_snapshot_cache();
@@ -16943,45 +16944,39 @@ function watchDaemonStartup({ pid }, { timeoutMs, mayLoadUntilMs }, onTimeout) {
     const timer = setTimeout(() => onTimeout(false), timeoutMs);
     return () => clearTimeout(timer);
   }
-  const endsAt = Math.min(performance.now() + BUN_SLOW_START_TIMEOUT_MS, mayLoadUntilMs);
+  const startedAt = performance.now();
+  const answerBy = startedAt + timeoutMs;
+  const loadedBy = Math.max(answerBy, Math.min(startedAt + BUN_SLOW_START_TIMEOUT_MS, mayLoadUntilMs));
   let counters = null;
   let movedAt = -Infinity;
-  let isSampling = false;
-  const sample = async () => {
-    if (isSampling) {
+  let isStopped = false;
+  const check = async () => {
+    const next = await withTimeout(readLoadCounters(pid), READ_TIMEOUT_MS, null);
+    if (isStopped) {
       return;
     }
-    isSampling = true;
-    const next = await readLoadCounters(pid);
-    isSampling = false;
+    const now = performance.now();
     if (next === null) {
       movedAt = -Infinity;
     } else if (counters !== null && next !== counters) {
-      movedAt = performance.now();
+      movedAt = now;
     }
     counters = next;
-  };
-  let sampler = setTimeout(() => {
-    sample();
-    sampler = setInterval(() => void sample(), SAMPLE_MS);
-  }, Math.max(0, timeoutMs - LOAD_WINDOW_MS));
-  const decide = () => {
-    const now = performance.now();
     const isStillLoading = now - movedAt <= LOAD_WINDOW_MS;
-    if (isStillLoading && now < endsAt) {
-      decider = setTimeout(decide, Math.min(SAMPLE_MS, endsAt - now));
+    const endsAt = isStillLoading ? loadedBy : answerBy;
+    if (now >= endsAt) {
+      onTimeout(isStillLoading);
       return;
     }
-    clearTimeout(sampler);
-    onTimeout(isStillLoading);
+    timer = setTimeout(() => void check(), Math.min(SAMPLE_MS, endsAt - now));
   };
-  let decider = setTimeout(decide, timeoutMs);
+  let timer = setTimeout(() => void check(), Math.max(0, timeoutMs - LOAD_WINDOW_MS));
   return () => {
-    clearTimeout(sampler);
-    clearTimeout(decider);
+    isStopped = true;
+    clearTimeout(timer);
   };
 }
-var LOAD_WINDOW_MS = 2000, SAMPLE_MS = 250;
+var LOAD_WINDOW_MS = 2000, SAMPLE_MS = 250, READ_TIMEOUT_MS = 1000;
 var init_daemon_startup_watch = __esm(() => {
   init_daemon_startup_timeout();
 });
@@ -17603,7 +17598,7 @@ var init_wsl_interop_spawn_directory = () => {};
 function registerWslConsolePtyBackend(backend) {
   registeredPtyBackend = backend;
 }
-var __filename = "/src/src/main/wsl/discovery/wsl-console-running-distros.ts", MAX_OUTPUT_CHARS, registeredPtyBackend = null;
+var __filename = "src/main/wsl/discovery/wsl-console-running-distros.ts", MAX_OUTPUT_CHARS, registeredPtyBackend = null;
 var init_wsl_console_running_distros = __esm(() => {
   init_windows_system_binary();
   init_ansi_escape_sequences();
@@ -20195,7 +20190,7 @@ var require_utils = __commonJS(function(exports) {
 
 // ../../../../../.local/share/pnpm/store/v11/links/@/node-pty/1.1.0/b1e8d8ff868a6a51d552107b931d4448fb730f87cced1d534694314779377e05/node_modules/node-pty/lib/unixTerminal.js
 var require_unixTerminal = __commonJS(function(exports) {
-  var __dirname = "/home/u/.local/share/pnpm/store/v11/links/@/node-pty/1.1.0/b1e8d8ff868a6a51d552107b931d4448fb730f87cced1d534694314779377e05/node_modules/node-pty/lib";
+  var __dirname = "/store/v11/links/@/node-pty/1.1.0/b1e8d8ff868a6a51d552107b931d4448fb730f87cced1d534694314779377e05/node_modules/node-pty/lib";
   var __extends = exports && exports.__extends || /* @__PURE__ */ function() {
     var extendStatics = function(d, b) {
       extendStatics = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(d, b) {
@@ -20632,7 +20627,7 @@ function resolveBundledConptyDllPath(binaryPath) {
   conptyDllCache.set(binaryPath, pending);
   return pending;
 }
-var __filename = "/src/src/main/pty/rust-pty-host/rust-pty-conpty-path.ts", conptyDllCache, requireFromWire;
+var __filename = "src/main/pty/rust-pty-host/rust-pty-conpty-path.ts", conptyDllCache, requireFromWire;
 var init_rust_pty_conpty_path = __esm(() => {
   init_install_sibling_require();
   conptyDllCache = new Map;
@@ -22042,7 +22037,7 @@ var require_conout = __commonJS(function(exports) {
 
 // ../../../../../.local/share/pnpm/store/v11/links/@/node-pty/1.1.0/b1e8d8ff868a6a51d552107b931d4448fb730f87cced1d534694314779377e05/node_modules/node-pty/lib/windowsConoutConnection.js
 var require_windowsConoutConnection = __commonJS(function(exports) {
-  var __dirname = "/home/u/.local/share/pnpm/store/v11/links/@/node-pty/1.1.0/b1e8d8ff868a6a51d552107b931d4448fb730f87cced1d534694314779377e05/node_modules/node-pty/lib";
+  var __dirname = "/store/v11/links/@/node-pty/1.1.0/b1e8d8ff868a6a51d552107b931d4448fb730f87cced1d534694314779377e05/node_modules/node-pty/lib";
   var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
     function adopt(value) {
       return value instanceof P ? value : new P(function(resolve) {
@@ -22235,7 +22230,7 @@ var require_windowsConoutConnection = __commonJS(function(exports) {
 
 // ../../../../../.local/share/pnpm/store/v11/links/@/node-pty/1.1.0/b1e8d8ff868a6a51d552107b931d4448fb730f87cced1d534694314779377e05/node_modules/node-pty/lib/windowsPtyAgent.js
 var require_windowsPtyAgent = __commonJS(function(exports) {
-  var __dirname = "/home/u/.local/share/pnpm/store/v11/links/@/node-pty/1.1.0/b1e8d8ff868a6a51d552107b931d4448fb730f87cced1d534694314779377e05/node_modules/node-pty/lib";
+  var __dirname = "/store/v11/links/@/node-pty/1.1.0/b1e8d8ff868a6a51d552107b931d4448fb730f87cced1d534694314779377e05/node_modules/node-pty/lib";
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.argsToCommandLine = exports.WindowsPtyAgent = undefined;
   var fs = __require("fs");
@@ -23171,7 +23166,7 @@ var init_windows_host_job = __esm(() => {
 });
 
 // src/main/windows/windows-pty-job.ts
-var __filename = "/src/src/main/windows/windows-pty-job.ts";
+var __filename = "src/main/windows/windows-pty-job.ts";
 var init_windows_pty_job = __esm(() => {
   init_windows_command_line();
   init_pty_shell_job_preservation();
@@ -42665,7 +42660,7 @@ function prepare(raw) {
     }
   };
 }
-var __dirname = "/src/src/shared/secure-storage", __filename = "/src/src/shared/secure-storage/windows-security-addon.ts", WINDOWS_FILE_ALL_ACCESS = 2032127, compiledExecutable, nativeLookupDirectory, cachedRequireFromHere, loaded = null, loading;
+var __dirname = "src/shared/secure-storage", __filename = "src/shared/secure-storage/windows-security-addon.ts", WINDOWS_FILE_ALL_ACCESS = 2032127, compiledExecutable, nativeLookupDirectory, cachedRequireFromHere, loaded = null, loading;
 var init_windows_security_addon = __esm(() => {
   init_orcad_artifacts();
   init_bun_compiled_executable();
@@ -65564,9 +65559,9 @@ async function readStore() {
 function readClaudeWindowsLoginStore() {
   return withTimeout(readStore().catch(() => {
     return;
-  }), READ_TIMEOUT_MS, undefined);
+  }), READ_TIMEOUT_MS2, undefined);
 }
-var READ_TIMEOUT_MS = 2000, STORE, BY_WEIGHT;
+var READ_TIMEOUT_MS2 = 2000, STORE, BY_WEIGHT;
 var init_claude_windows_login_props = __esm(() => {
   init_claude_profile_installed_router();
   init_claude_profile_paths();
@@ -67383,7 +67378,7 @@ var init_command_path_directory = __esm(() => {
 });
 
 // src/main/command-path/command-path-directory-worker-client.ts
-var __dirname = "/src/src/main/command-path";
+var __dirname = "src/main/command-path";
 var init_command_path_directory_worker_client = __esm(() => {
   init_worker_thread_spawn();
   init_lazy_worker_thread_host();
