@@ -54,6 +54,12 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
       android: { elevation: 8 }
     })
   },
+  // With nothing dimmed behind it, the sheet needs an edge of its own.
+  drawerUndimmed: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 0,
+    borderColor: colors.composerBorder
+  },
   drawerFill: {
     // Give flex results/dock a height budget; fill height alone leaves staticContent content-sized.
     overflow: 'hidden',

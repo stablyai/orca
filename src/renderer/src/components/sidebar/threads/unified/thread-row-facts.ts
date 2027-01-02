@@ -70,7 +70,10 @@ export function useThreadRowFacts(
   const t = useTranslate()
   const { worktree, repo } = thread
   const executionHostId = getWorktreeExecutionHostId(worktree, repo ?? undefined)
-  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
+  const { revision, statuses } = useHostAgentCatalogRevision(
+    executionHostId,
+    thread.plainTerminal ? null : thread.agentType
+  )
   const workspace = isThreadHomeWorktree(worktree)
     ? t('startPage.noProject', 'No project')
     : sidebarWorkspaceName(worktree, t).trim() || worktree.branch?.trim()

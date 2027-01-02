@@ -47,7 +47,10 @@ function ResetTime({
   const reason = blockedReason?.(now)
   return (
     <>
-      <span aria-hidden={Boolean(reason)} className="min-w-[6ch] text-right tabular-nums">
+      <span
+        aria-hidden={Boolean(reason)}
+        className="min-w-[6ch] whitespace-nowrap text-right tabular-nums"
+      >
         {formatLocalizedResetDuration(at, now, locale)}
       </span>
       {reason ? <span className="sr-only">{reason}</span> : null}

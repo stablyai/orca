@@ -90,7 +90,7 @@ export function botStructuredSessionWiring(
     /** First-run setup's end, each bot's MEMORY.md, Home Chat switch/clear saves, and fallback default sync. */
     bots: Pick<
       BotController,
-      'endFirstRun' | 'memory' | 'setHome' | 'homeCleared' | 'update' | 'agentChanges'
+      'endFirstRun' | 'memory' | 'soul' | 'setHome' | 'homeCleared' | 'update' | 'agentChanges'
     >
     /** The bot's chats as a turn end reads them. */
     chats: BotChatJournal
@@ -194,7 +194,7 @@ export function botStructuredSessionWiring(
     deps.chats,
     (sessionId, message) =>
       deps.work.turnNote(sessionId, message, (botId) => rulesOwner(botId)?.choices),
-    deps.bots.memory,
+    deps.bots,
     {
       projects: (botId) => {
         const bot = botById(botId)
