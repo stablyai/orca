@@ -3,9 +3,13 @@ import { answerSecondTabTap, type SecondTabTaps } from '../../components/nav-bar
 import { ListFoldContext } from '../../layout/list-fold'
 import { endHomeTabRequest, useHomeTabRequest } from '../../navigation/home-tab-request'
 import { recordHomeTab, takeLaunchHomeTab } from '../../navigation/restore/launch-place-session'
+import { noteHomeTouched } from '../../whats-new/use-launch-announcement'
+import type { OpenHomeLink } from './home-link'
 import { HOME_TABS, type HomeTabId } from './home-tabs'
+import type { UsageRefreshRequest } from './usage-widget-refresh-request'
+import { useHomeLink } from './use-home-link'
 
-/** Home's tabs: Feed, or the tab the app was closed on. */
+/** Home's tabs: Feed, the tab the app was closed on, or the one a ?tab= link names. */
 export function useHomeTabs() {
   const [tab, setTab] = useState<HomeTabId>('feed')
   // A tab mounts on first visit and then stays mounted, keeping its scroll and data.
@@ -57,5 +61,23 @@ export function useHomeTabs() {
   }, [showTab])
   useEffect(() => recordHomeTab(tab), [tab])
 
-  return { tab, visitedTabs, selectTab, secondTaps }
+  // The usage widget opens ?tab=usage&host=<desktop it shows>; it can't fetch, so landing there
+  // refreshes that desktop.
+  const [usageRefresh, setUsageRefresh] = useState<UsageRefreshRequest>({ id: 0, hostId: null })
+  useHomeLink(
+    useCallback<OpenHomeLink>(
+      (linked, hostId) => {
+        // An announcement would cover the tab the link asked for.
+        noteHomeTouched()
+        answered.current = true
+        showTab(linked)
+        if (linked === 'usage') {
+          setUsageRefresh((request) => ({ id: request.id + 1, hostId }))
+        }
+      },
+      [showTab]
+    )
+  )
+
+  return { tab, visitedTabs, selectTab, secondTaps, usageRefresh }
 }

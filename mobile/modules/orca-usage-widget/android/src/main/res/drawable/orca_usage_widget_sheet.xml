@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- radii.sheet, inset by SHEET_FLOAT_GAP so the sheet floats clear of the screen's edges -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetLeft="8dp" android:insetRight="8dp" android:insetBottom="8dp">
+  <shape android:shape="rectangle">
+    <solid android:color="@color/orca_usage_widget_sheet" />
+    <corners android:radius="38dp" />
+  </shape>
+</inset>

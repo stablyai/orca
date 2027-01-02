@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One agent to choose, led by its mark as the app's agent rows are: tapping the row checks it, and the arrows move a checked agent up or down the widget. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?android:attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:minHeight="56dp"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp">
+
+  <FrameLayout
+      android:layout_width="24dp"
+      android:layout_height="24dp"
+      android:padding="2dp">
+
+    <ImageView
+        android:id="@+id/orca_usage_widget_icon"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter" />
+
+    <TextView
+        android:id="@+id/orca_usage_widget_letter"
+        style="@style/OrcaUsageWidgetCaption"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/orca_usage_widget_letter_tile"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:textColor="@color/orca_usage_widget_text_secondary" />
+  </FrameLayout>
+
+  <TextView
+      android:id="@+id/orca_usage_widget_title"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="12dp"
+      android:layout_weight="1"
+      android:importantForAccessibility="no"
+      android:lineHeight="22sp"
+      android:paddingTop="8dp"
+      android:paddingBottom="8dp"
+      android:textColor="@color/orca_usage_widget_text_primary"
+      android:textSize="17sp" />
+
+  <ImageButton
+      android:id="@+id/orca_usage_widget_config_agent_up"
+      android:layout_width="44dp"
+      android:layout_height="48dp"
+      android:background="?android:attr/selectableItemBackgroundBorderless"
+      android:src="@drawable/orca_usage_widget_config_up" />
+
+  <ImageButton
+      android:id="@+id/orca_usage_widget_config_agent_down"
+      android:layout_width="44dp"
+      android:layout_height="48dp"
+      android:background="?android:attr/selectableItemBackgroundBorderless"
+      android:src="@drawable/orca_usage_widget_config_down" />
+
+  <ImageView
+      android:id="@+id/orca_usage_widget_config_agent_check"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="12dp"
+      android:importantForAccessibility="no"
+      android:src="@drawable/orca_usage_widget_config_check" />
+</LinearLayout>

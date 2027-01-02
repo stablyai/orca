@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SheetHeaderAction's filled symbol: a 44dp circle, inset so the tap target is 52dp -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="4dp">
+  <ripple android:color="?android:attr/colorControlHighlight">
+    <item>
+      <shape android:shape="oval">
+        <solid android:color="@color/orca_usage_widget_accent" />
+      </shape>
+    </item>
+  </ripple>
+</inset>

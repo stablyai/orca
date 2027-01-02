@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -61,6 +61,7 @@ import { useHomeBottomCover } from './use-home-bottom-cover'
 import { HomeTabPane } from './tabs/MobileHomeTabBar'
 import { AboveTabBar } from '../components/nav-bar/above-tab-bar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
+import { UsageWidgetSync } from './usage-widget/UsageWidgetSync'
 import { AnnouncingHome } from '../whats-new/AnnouncingHome'
 import { MobileHomeWorkspacesTab } from './tabs/MobileHomeWorkspacesTab'
 
@@ -69,7 +70,7 @@ const SEARCH_BAR_TABS: ReadonlySet<HomeTabId> = new Set(['feed', 'agents', 'work
 export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { tab, visitedTabs, selectTab: switchTab, secondTaps } = useHomeTabs()
+  const { tab, visitedTabs, selectTab: switchTab, secondTaps, usageRefresh } = useHomeTabs()
   const data = useMobileHomeData({ readAllBotAsks: tab === 'bots' })
   const signInFirst = startsWithSignIn(usePhoneAccountState())
   // A list that could not be read is empty too, but not proof that nothing is paired.
@@ -102,6 +103,8 @@ export function MobileHomeScreen() {
     },
     [cancelBot, switchTab]
   )
+  // The usage widget switches tabs without selectTab, and its tap is another choice too.
+  useEffect(cancelBot, [cancelBot, usageRefresh])
   const automationsHasFab =
     automationTarget != null && data.hostStates[automationTarget.hostId] === 'connected'
   const cover = useHomeBottomCover({
@@ -244,12 +247,19 @@ export function MobileHomeScreen() {
   )
 
   if (atStart) {
-    return <AccountStartScreen />
+    return (
+      <>
+        {/* Clears the widget once the last desktop is removed. */}
+        <UsageWidgetSync data={data} />
+        <AccountStartScreen />
+      </>
+    )
   }
 
   return (
     // Agent rows swipe; no gesture root sits above Home.
     <AnnouncingHome data={data} focused={focused} onOpenTab={selectTab}>
+      <UsageWidgetSync data={data} />
       <SafeAreaView style={styles.container} edges={['top']}>
         <AboveTabBar height={cover.tabBar} focused={focused}>
           {HOME_TABS.map((id) =>
@@ -324,6 +334,7 @@ export function MobileHomeScreen() {
                     accountsByHost={data.accountsByHost}
                     stats={data.stats}
                     bottomInset={cover.belowLists}
+                    refreshRequest={usageRefresh}
                     onOpenAccounts={openMobileAccounts}
                   />
                 ) : id === 'activity' ? (

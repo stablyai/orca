@@ -38,6 +38,8 @@ import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { useHomeTabHost } from './home-tab-host'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
+import type { UsageRefreshRequest } from './usage-widget-refresh-request'
+import { useUsageWidgetRefresh } from './use-usage-widget-refresh'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
 import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
@@ -70,6 +72,8 @@ export function MobileHomeUsageTab(props: {
   accountsByHost: Record<string, AccountsSnapshot>
   stats: HomeStatsSummary | null
   bottomInset: number
+  /** Bumped when the usage widget opens this tab: shows its desktop, then refreshes once connected. */
+  refreshRequest: UsageRefreshRequest
   onOpenAccounts: (hostId: string) => void
 }) {
   const styles = useThemedStyles(mobileHomeUsageStylesSheet)
@@ -108,6 +112,17 @@ export function MobileHomeUsageTab(props: {
     }
   }, [client, host, refreshing, snapshot])
 
+  const pickByUser = useUsageWidgetRefresh({
+    request: props.refreshRequest,
+    catalog: props.hostCatalog,
+    catalogAuthoritative: props.hostCatalogAuthoritative,
+    hosts: props.hosts,
+    shownHostId: host?.id ?? null,
+    connected: connected && client != null,
+    pick,
+    refresh
+  })
+
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.usage', 'Usage')
   const hostTitle = useHostDisplay(host).title
@@ -118,7 +133,7 @@ export function MobileHomeUsageTab(props: {
     pickerTitle: t('home.usage.showUsageFor', 'Show usage for'),
     options: computerOptions,
     selected: host?.id ?? '',
-    onPick: pick,
+    onPick: pickByUser,
     chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
       desktop: hostTitle
     })

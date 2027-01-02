@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's SheetHeader over its groups: the title and Done stay put while the settings scroll to the sheet's lower edge. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+  <!-- No handle: this window can't be dragged. Done's circle then sits 16dp from both edges, its curve parallel to the corner. -->
+  <FrameLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginBottom="4dp"
+      android:paddingTop="12dp"
+      android:paddingEnd="12dp">
+
+    <!-- As much room kept clear on the left as Done takes, so the title centers on the sheet. -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="68dp"
+        android:layout_marginEnd="56dp"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:lineHeight="21sp"
+        android:minHeight="52dp"
+        android:text="@string/orca_usage_widget_label"
+        android:textColor="@color/orca_usage_widget_text_primary"
+        android:textFontWeight="600"
+        android:textSize="17sp" />
+
+    <ImageButton
+        android:id="@+id/orca_usage_widget_config_done"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:layout_gravity="end"
+        android:background="@drawable/orca_usage_widget_config_done"
+        android:src="@drawable/orca_usage_widget_config_done_check" />
+  </FrameLayout>
+
+  <ScrollView
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:fadingEdgeLength="16dp"
+      android:requiresFadingEdge="vertical"
+      android:scrollbars="none">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="16dp">
+
+      <TextView
+          android:id="@+id/orca_usage_widget_config_desktops_title"
+          style="@style/OrcaUsageWidgetConfigSection"
+          android:paddingTop="4dp" />
+
+      <RadioGroup
+          android:id="@+id/orca_usage_widget_config_desktops"
+          style="@style/OrcaUsageWidgetConfigGroup" />
+
+      <TextView
+          android:id="@+id/orca_usage_widget_config_agent_mode_title"
+          style="@style/OrcaUsageWidgetConfigSection" />
+
+      <RadioGroup
+          android:id="@+id/orca_usage_widget_config_agent_mode"
+          style="@style/OrcaUsageWidgetConfigGroup" />
+
+      <!-- Shown while agents are chosen: a check per agent, and arrows to order the checked ones. -->
+      <LinearLayout
+          android:id="@+id/orca_usage_widget_config_agents"
+          style="@style/OrcaUsageWidgetConfigGroup"
+          android:layout_marginTop="8dp"
+          android:divider="@drawable/orca_usage_widget_config_agent_separator"
+          android:orientation="vertical"
+          android:visibility="gone" />
+
+      <TextView
+          android:id="@+id/orca_usage_widget_config_windows_title"
+          style="@style/OrcaUsageWidgetConfigSection" />
+
+      <RadioGroup
+          android:id="@+id/orca_usage_widget_config_windows"
+          style="@style/OrcaUsageWidgetConfigGroup" />
+
+      <TextView
+          android:id="@+id/orca_usage_widget_config_layouts_title"
+          style="@style/OrcaUsageWidgetConfigSection" />
+
+      <RadioGroup
+          android:id="@+id/orca_usage_widget_config_layouts"
+          style="@style/OrcaUsageWidgetConfigGroup" />
+
+      <TextView
+          android:id="@+id/orca_usage_widget_config_resets_title"
+          style="@style/OrcaUsageWidgetConfigSection" />
+
+      <RadioGroup
+          android:id="@+id/orca_usage_widget_config_resets"
+          style="@style/OrcaUsageWidgetConfigGroup" />
+    </LinearLayout>
+  </ScrollView>
+</LinearLayout>

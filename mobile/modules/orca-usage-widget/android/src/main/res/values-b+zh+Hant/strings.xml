@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="orca_usage_widget_label">代理程式用量</string>
+  <string name="orca_usage_widget_label_small">代理程式用量（小）</string>
+  <string name="orca_usage_widget_description">已配對電腦上的代理程式帳戶限額</string>
+  <string name="orca_usage_widget_description_small">最常用代理程式的帳戶限額</string>
+  <string name="orca_usage_widget_open_app">開啟 Orca 以載入用量。</string>
+</resources>

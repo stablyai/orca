@@ -18,6 +18,8 @@ import {
 } from './home-launch'
 import type * as BuiltInHomeModule from './MobileHomeScreen'
 import { homeFilled, onLaunchTap, readLaunchTap } from './launch-cover'
+import { usePageHomeLink } from './tabs/use-home-link'
+import { UsageWidgetPageSync } from './usage-widget/UsageWidgetPageSync'
 import { useAppInForeground } from './use-app-in-foreground'
 import { useHomePageSwap, type HomePage } from './use-home-page-swap'
 import { useHomeSparePage } from './use-home-spare-page'
@@ -126,6 +128,7 @@ function PageHome(props: {
   useSentTrayInView(useIsFocused())
   useHomeSparePage(props.hostIds)
   const { shown } = props
+  const link = usePageHomeLink(shown.page.buildId)
   const swap = useHomePageSwap(props.onSwapped)
   const launchTap = useSyncExternalStore(onLaunchTap, readLaunchTap)
   // Keyed by build, so the page that takes over is the one already drawn, not a new one.
@@ -135,6 +138,7 @@ function PageHome(props: {
   ]
   return (
     <View style={{ flex: 1 }}>
+      <UsageWidgetPageSync />
       {pages.map(({ page, tab, waiting }) => (
         <View
           key={page.buildId}
@@ -146,6 +150,7 @@ function PageHome(props: {
           <AppPageScreen
             pathname="/"
             {...(tab === null ? {} : { params: { [HOME_TAB_ROUTE_PARAM]: tab } })}
+            {...(waiting || link === null ? {} : { params: link })}
             generation={page}
             waiting={waiting}
             onPainted={waiting ? swap.onIncomingPainted : () => homePageDrawn(page.buildId)}

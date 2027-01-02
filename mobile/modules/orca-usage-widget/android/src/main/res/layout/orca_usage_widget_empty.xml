@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/orca_usage_widget_bg"
+    android:clipToOutline="true"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+  <ImageView
+      android:layout_width="40dp"
+      android:layout_height="40dp"
+      android:background="@drawable/orca_usage_widget_tile"
+      android:importantForAccessibility="no"
+      android:padding="10dp"
+      android:src="@drawable/orca_usage_widget_gauge" />
+
+  <TextView
+      android:id="@+id/orca_usage_widget_empty_title"
+      style="@style/OrcaUsageWidgetTitle"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="12dp"
+      android:gravity="center"
+      android:text="@string/orca_usage_widget_label" />
+
+  <TextView
+      android:id="@+id/orca_usage_widget_empty_body"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="4dp"
+      android:ellipsize="end"
+      android:gravity="center"
+      android:lineSpacingExtra="2sp"
+      android:maxLines="3"
+      android:maxWidth="240dp"
+      android:text="@string/orca_usage_widget_open_app"
+      android:textColor="@color/orca_usage_widget_text_secondary"
+      android:textSize="12sp" />
+</LinearLayout>
