@@ -222,7 +222,7 @@ export class NativeChatResetContinueTracker {
         this.earlyContinues.delete(id)
       }
       if (gate !== 'sent' && gate !== 'ended') {
-        if (!chat.heldReported) {
+        if (gate && !chat.heldReported) {
           chat.heldReason = gate
         }
         return
