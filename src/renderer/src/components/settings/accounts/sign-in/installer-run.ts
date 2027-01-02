@@ -133,8 +133,14 @@ export function startInstaller(agent: HostAccountSignInProvider): InstallerRun {
     syncPty()
     return () => ((finished = true), stopBinding(), stopStore())
   }
-  const close = () =>
-    useAppStore.getState().tabsByWorktree[worktreeId] &&
-    appStoreActions.closeTab(tabId, { recordInteraction: false, reason: 'cleanup' })
+  const close = (): void => {
+    const state = useAppStore.getState()
+    if (state.tabsByWorktree[worktreeId]?.length) {
+      appStoreActions.closeTab(tabId, { recordInteraction: false, reason: 'cleanup' })
+    }
+    if (worktreeId in state.tabsByWorktree) {
+      appStoreActions.purgeWorktreeTerminalState([worktreeId])
+    }
+  }
   return { tabId, worktreeId, onEnded, close }
 }

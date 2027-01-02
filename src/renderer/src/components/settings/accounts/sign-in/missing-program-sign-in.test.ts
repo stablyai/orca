@@ -736,3 +736,30 @@ it('retires prior observers and timers when the installer terminal is replaced t
     vi.useRealTimers()
   }
 })
+
+// Repeated Install -> Cancel attempts must leave zero synthetic workspace entries behind.
+it('leaves zero synthetic workspace entries after ten closed install attempts', async () => {
+  installer.useReal = true
+  const created: string[] = []
+  for (let i = 0; i < 10; i += 1) {
+    const flow = start(false, ['missing'])
+    await vi.waitFor(() => expect(flow.last()?.step).toMatchObject({ phase: 'offered' }))
+    flow.last()?.proceed()
+    await vi.waitFor(() => expect(flow.last()?.step).toMatchObject({ phase: 'running' }))
+    const step = flow.last()?.step
+    if (step?.kind === 'install' && step.installer) {
+      created.push(step.installer.worktreeId)
+    }
+    flow.controller.abort(new Error('cancelled'))
+    await expect(flow.result).rejects.toThrow('cancelled')
+  }
+  expect(created).toHaveLength(10)
+  const state = useAppStore.getState()
+  for (const worktreeId of created) {
+    expect(worktreeId in state.tabsByWorktree).toBe(false)
+    expect(worktreeId in state.unifiedTabsByWorktree).toBe(false)
+    expect(worktreeId in state.groupsByWorktree).toBe(false)
+    expect(worktreeId in state.layoutByWorktree).toBe(false)
+    expect(worktreeId in state.activeTabIdByWorktree).toBe(false)
+  }
+})
