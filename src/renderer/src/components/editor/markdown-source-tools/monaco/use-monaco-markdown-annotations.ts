@@ -33,7 +33,10 @@ import {
   type MarkdownReviewNote
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import type { DiffCommentLineTarget } from '../../../diff-comments/diff-comment-line-range'
-import { remapDiffCommentDraft } from '../../../diff-comments/diff-comment-draft-remap'
+import {
+  mapDiffCommentDraftThroughEdit,
+  remapDiffCommentDraft
+} from '../../../diff-comments/diff-comment-draft-remap'
 import { useDiffCommentDecorator } from '../../../diff-comments/useDiffCommentDecorator'
 import {
   getDiffCommentPopoverLeft,
@@ -270,7 +273,7 @@ export function useMonacoMarkdownAnnotations(params: {
       noted = remapDiffCommentDraft(base.noted, base.lines, lines)
       const isDeleted =
         lines.length < base.lines.length &&
-        lines[noted.lineNumber - 1] !== base.lines[base.noted.lineNumber - 1]
+        mapDiffCommentDraftThroughEdit(base.noted, base.lines, lines) === null
       // Comparing with the text before a deletion lets Undo bring the note back to its lines.
       if (!isDeleted) {
         base = { noted, lines }
