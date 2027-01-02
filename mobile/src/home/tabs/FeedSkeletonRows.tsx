@@ -88,7 +88,7 @@ const skeletonSheet = themedStyleSheet((colors) => ({
   botDivider: {
     position: 'absolute',
     top: 0,
-    right: spacing.lg,
+    right: 0,
     left: BOT_DIVIDER_INSET,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator

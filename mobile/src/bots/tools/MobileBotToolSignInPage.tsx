@@ -1,6 +1,6 @@
 // Signing a tool in from the phone, set up before Orca opens the browser, so the page that won't
 // load at the end isn't a surprise; the address it lands on is pasted back here.
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { ArrowUpRight, Check, Copy } from 'lucide-react-native'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
@@ -21,7 +21,7 @@ export function StepNumber({ n, done = false }: { n: number; done?: boolean }) {
   return (
     <View style={[styles.number, done && styles.numberDone]}>
       {done ? (
-        <Check size={14} color={colors.onAccent} strokeWidth={3} />
+        <Check size={14} color={colors.bgBase} strokeWidth={3} />
       ) : (
         <Text style={styles.numberText}>{n}</Text>
       )}
@@ -36,6 +36,8 @@ export function MobileBotToolSignInPage(props: {
   disabled: boolean
   banner: ReactNode
   onClose: () => void
+  /** Whether closing now would lose a pasted address or a finish. */
+  onHoldChange?: (held: boolean) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -44,6 +46,12 @@ export function MobileBotToolSignInPage(props: {
   const [address, setAddress] = useState('')
   const attempt = signIn.attempt
   const pasted = address.trim()
+  const held = attempt !== null && (pasted !== '' || attempt.finishing)
+  const { onHoldChange } = props
+  useEffect(() => {
+    onHoldChange?.(held)
+    return () => onHoldChange?.(false)
+  }, [held, onHoldChange])
   const finish = () => {
     if (pasted && attempt && !attempt.finishing) {
       signIn.finish(pasted)
@@ -78,10 +86,9 @@ export function MobileBotToolSignInPage(props: {
     <>
       <SheetHeader
         title={t('bots.tools.signIn.title', 'Sign in to {{app}}', { app: props.app })}
-        leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: props.onClose }}
+        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onClose }}
         trailing={{
           label: t('bots.tools.signIn.finish', 'Finish'),
-          symbol: 'check',
           onPress: finish,
           disabled: props.disabled || !attempt || !pasted,
           busy: attempt?.finishing
@@ -173,7 +180,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  numberDone: { backgroundColor: colors.accentBlue },
+  numberDone: { backgroundColor: colors.textPrimary },
   numberText: { fontSize: 13, fontWeight: '600', color: colors.textPrimary },
   paste: { marginTop: spacing.lg }
 }))

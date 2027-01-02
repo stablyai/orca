@@ -10,6 +10,7 @@ import {
   PERSONS_SSH_ENV
 } from '#shared/bots/connectors/bot-github-stand-in-env'
 import { errorMessage } from '#shared/errors/error-message'
+import { gitCredentialPromptGuardEnv } from '#shared/git/commands/git-credential-prompt-env'
 import type { AskSignIn } from './bot-gh'
 import { repositoryNamed } from './gh-command'
 
@@ -24,20 +25,9 @@ export async function runBotGitCredential(
   ask: AskSignIn,
   request = readFileSync(0, 'utf8')
 ): Promise<void> {
-  const fields = new Map(
-    request.split('\n').flatMap((line): [string, string][] => {
-      const at = line.indexOf('=')
-      return at > 0 ? [[line.slice(0, at), line.slice(at + 1)]] : []
-    })
-  )
+  const fields = credentialFields(request)
   if (operation !== 'get') {
-    const store = operation === 'store'
-    // Orca's is kept nowhere. A refused one may still be the person's own, under the same name.
-    const isOrcas = fields.get('username') === TOKEN_USER_NAME
-    // A connected account's goes to no other helper, not even to be forgotten.
-    if (!isOrcas || (!store && !neverComputers(await ask(null)))) {
-      await personsGit(store ? 'approve' : 'reject', request)
-    }
+    await storeOrForget(operation === 'store', request, fields, ask)
     return
   }
   if (fields.get('protocol') !== 'https') {
@@ -71,22 +61,7 @@ export async function runBotGitCredential(
   }
   const signIn = await asked(target.repository)
   if (signIn.as === 'app') {
-    // Git asks in the same words for a fetch and a push, so this says it before both.
-    const later = `After an owner of ${target.repository.split('/')[0]} allows it on GitHub, try again in a minute.`
-    if (signIn.code === 'none') {
-      refuse(`orca-bots can't read or change code in ${target.repository} yet. ${later}`)
-      return
-    }
-    if (signIn.code === 'read') {
-      process.stderr.write(
-        `orca-bots can only read code in ${target.repository}, so a push won't work yet. ${later}\n`
-      )
-    } else if (await changesWorkflows()) {
-      process.stderr.write(
-        "If GitHub refuses this push: orca-bots can't change files in .github/workflows. A person has to push that change.\n"
-      )
-    }
-    answer(signIn.token)
+    await answerAsApp(signIn, target.repository)
   } else if (signIn.as === 'account') {
     answer(signIn.token)
   } else if (signIn.as === 'nobody') {
@@ -97,6 +72,54 @@ export async function runBotGitCredential(
       "This chat can no longer use the bot's GitHub sign-in. Start this chat again to go on with your own."
     )
   }
+}
+
+/** Git's request, one key=value a line. */
+function credentialFields(request: string): Map<string, string> {
+  return new Map(
+    request.split('\n').flatMap((line): [string, string][] => {
+      const at = line.indexOf('=')
+      return at > 0 ? [[line.slice(0, at), line.slice(at + 1)]] : []
+    })
+  )
+}
+
+/** Git says a sign-in worked (store) or was refused (forget); only the person's own helpers keep any. */
+async function storeOrForget(
+  store: boolean,
+  request: string,
+  fields: ReadonlyMap<string, string>,
+  ask: AskSignIn
+): Promise<void> {
+  // Orca's is kept nowhere. A refused one may still be the person's own, under the same name.
+  const isOrcas = fields.get('username') === TOKEN_USER_NAME
+  // A connected account's goes to no other helper, not even to be forgotten.
+  if (!isOrcas || (!store && !neverComputers(await ask(null)))) {
+    await personsGit(store ? 'approve' : 'reject', request)
+  }
+}
+
+/** Signs in as the Orca app, saying first what it can't do in this repository. */
+async function answerAsApp(
+  signIn: Extract<BotGitHubSignIn, { as: 'app' }>,
+  repository: string
+): Promise<void> {
+  // Git asks in the same words for a fetch and a push, so this says it before both.
+  const later = `After an owner of ${repository.split('/')[0]} allows it on GitHub, try again in a minute.`
+  if (signIn.code === 'none') {
+    refuse(`orca-bots can't read or change code in ${repository} yet. ${later}`)
+    return
+  }
+  if (signIn.code === 'read') {
+    process.stderr.write(
+      `orca-bots can only read code in ${repository}, so a push won't work yet. ${later}\n`
+    )
+  } else if (await changesWorkflows()) {
+    process.stderr.write(
+      "If GitHub refuses this push: orca-bots can't change files in .github/workflows. A person has to push that change.\n"
+    )
+  }
+  answer(signIn.token)
 }
 
 function neverComputers(signIn: BotGitHubSignIn): boolean {
@@ -112,6 +135,7 @@ function refuse(message: string): void {
   process.stdout.write('quit=1\n')
 }
 
+/** Their login for `fill`, if a helper has one; none may open a window or ask for a password. */
 async function personsGit(
   operation: 'fill' | 'approve' | 'reject',
   request: string
@@ -125,16 +149,17 @@ async function personsGit(
     .trim()
   const asked = await runProcess({
     program: 'git',
-    args: ['credential', operation],
+    args: ['-c', 'credential.interactive=false', 'credential', operation],
     input: request,
-    // A person's helper may wait for them, as it does without Orca.
     timeoutMs: null,
-    env: {
+    env: gitCredentialPromptGuardEnv({
       ...env,
       ...(own ? { GIT_CONFIG_PARAMETERS: own } : {}),
       [ASKS_PERSONS_GIT]: '1',
-      GIT_TERMINAL_PROMPT: '0'
-    }
+      // Even an askpass program of the person's own is a window.
+      GIT_ASKPASS: '',
+      SSH_ASKPASS: ''
+    })
   })
   return asked.code === 0 && /^password=./m.test(asked.stdout) ? asked.stdout : null
 }

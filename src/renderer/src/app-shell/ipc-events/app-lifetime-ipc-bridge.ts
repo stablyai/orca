@@ -1,5 +1,3 @@
-import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import * as overlay from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { installBrowserInitializationPresentationLifetime } from '@/runtime/web-session-tabs-sync/tab-projection/browser-initialization-presentation'
 import { installAppBrowserClientHostReclaim } from '@/runtime/browser/client-hosting/app-browser-client-host-reclaim'
 import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
@@ -35,6 +33,7 @@ import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/provider-accounts/
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { emitThreadsChangedWindowEvent } from '@/lib/threads-changed-window-event'
 import { installBotHostListing } from '@/lib/bot-host-listing'
+import { installEndedChatShares } from '@/components/bots/chat-tree/ended-chat-shares'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { installSharedBotHomeCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-home-catalog'
 import { installSharedBotNewChatSwap } from '@/runtime/hosts/shared-bot-hosts/shared-bot-new-chat-swap'
@@ -134,7 +133,8 @@ export function installAppLifetimeIpcEvents(): () => void {
     unsubs.push(
       installSharedBotHostCatalog(followSharedHostsInRepoCatalog(useAppStore)),
       installSharedBotHomeCatalog(useAppStore),
-      installSharedBotNewChatSwap()
+      installSharedBotNewChatSwap(),
+      installEndedChatShares()
     )
   }
   unsubs.push(installBotHostListing(useAppStore, isPairedWebClientWindow()))
@@ -212,12 +212,7 @@ export function installAppLifetimeIpcEvents(): () => void {
     void readStatuses()
     if (window.api.ssh.onBackendConnectionChanged) {
       unsubs.push(
-        subscribeAppStoreKeys(
-          ['openFiles', 'editorDrafts', 'strandedEditorDrafts'],
-          overlay.scheduleRecoveringTexts
-        ),
         window.api.ssh.onBackendConnectionChanged((connected) => {
-          overlay.onOverlayBackendConnection(connected, useAppStore.getState)
           if (!connected) {
             lost = true
             generation++

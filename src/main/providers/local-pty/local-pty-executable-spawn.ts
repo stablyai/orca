@@ -11,6 +11,7 @@ import {
 } from '../shell-launch/macos/tcc-login-shell'
 import { windowsAttemptEnv } from '../shell-launch/windows/shell-fallback-chain'
 import { createFallbackShellPreparation, UNIX_SHELL_FALLBACKS } from './local-pty-fallback-shell'
+import { resolveSafePtyDefaultCwd } from '../working-directory/default-cwd'
 import { formatLocalPtyEnvironmentDiag } from '../working-directory/validation'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 
@@ -61,17 +62,25 @@ export function getShellValidationError(shellPath: string): string | null {
  *  since the child can only exit. */
 export function resolveUnixShell(
   shellPath: string,
+  cwd: string | undefined,
   pathEnv = process.env.PATH
 ): { path: string; isFallback: boolean } {
   // Only execvp knows the folder that another relative path starts from.
   if (shellPath.includes('/') && !/^~?\//.test(shellPath)) {
     return { path: shellPath, isFallback: false }
   }
-  const candidates = [shellPath, ...UNIX_SHELL_FALLBACKS]
-  for (const candidate of candidates) {
-    const path = resolveExecutableCommand(candidate, { pathEnv })
+  // `..` stays in the path, since only the file system knows where it leads after a symlink.
+  const named = shellPath.includes('/')
+    ? []
+    : (pathEnv || '/usr/bin:/bin').split(':').map((entry) => {
+        const folder = entry.startsWith('/') ? '' : `${cwd || resolveSafePtyDefaultCwd()}/`
+        return `${folder}${entry}/${shellPath}`.replace(/\/+/g, '/')
+      })
+  const candidates = [...named, shellPath, ...UNIX_SHELL_FALLBACKS]
+  for (const [index, candidate] of candidates.entries()) {
+    const path = resolveExecutableCommand(candidate, { pathEnv: '' })
     if (path) {
-      return { path, isFallback: candidate !== shellPath }
+      return { path, isFallback: index > named.length }
     }
   }
   throw new Error(`No executable Unix shell found (tried: ${candidates.join(', ')})`)

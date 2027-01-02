@@ -3,15 +3,13 @@
 import { useContext } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
 import { connectorDescription } from '../bots/connectors/bot-connector-descriptions'
 import { BotAppBrandLogo } from '../bots/apps/BotAppBrandLogo'
 import { BOT_CONNECTORS } from '../bots/connectors/bot-connectors'
 import { useConnectorSetup } from '../bots/connectors/ConnectorSetupDialogs'
-import { botErrorMessage } from '../bots/core/bot-presentation'
-import { refreshGoogle, useGoogleHost } from '../bots/google/google-connect-client'
-import { tellGoogleConnected } from '../bots/google/google-connected-answer'
+import { useGoogleHost } from '../bots/google/google-connect-client'
 import { googleSignInChoices } from '../bots/google/google-account-readiness'
 import { GoogleSignInWaiting } from '../bots/google/GoogleSignInWaiting'
 import { GoogleSignInFailed } from '../bots/google/GoogleSignInTrouble'
@@ -20,7 +18,6 @@ import { startGoogleSetupInChat } from '../bots/google/setup-cards/google-setup-
 import { useGoogleNewApp } from '../bots/google/use-google-new-app'
 import { useGoogleSignIn } from '../bots/google/use-google-sign-in'
 import { useTurnOnBotGoogle } from '../bots/google/use-turn-on-bot-google'
-import { giveBotGoogleAccount, readFreshBot } from '../bots/google/give-bot-google-account'
 import type { Bot } from '#shared/bot-types'
 import { errorMessage } from '#shared/errors/error-message'
 import {
@@ -29,11 +26,12 @@ import {
   NativeChatCardStatus
 } from './NativeChatCardFrame'
 import {
-  callOfferAnswer,
   NativeChatOfferActions,
-  useNativeChatOffer
+  useNativeChatOffer,
+  type NativeChatOffer
 } from './NativeChatOfferActions'
-import { googleOfferFace, googleOfferSignedInAnswer } from './google-offer-face'
+import { googleOfferFace, type GoogleOfferFace } from './google-offer-face'
+import { signInForGoogleOffer } from './google-offer-sign-in'
 import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
 
 export function NativeChatGoogleOfferCard({
@@ -59,56 +57,8 @@ export function NativeChatGoogleOfferCard({
   const added = answering.sent?.[0] ?? null
   const shown = added ?? defaultAccount
 
-  const signInThenTurnOn = async (account?: string): Promise<void> => {
-    const connected = await signIn.connect(choices, account)
-    if (
-      !connected ||
-      !(await giveBotGoogleAccount(bot, connected.email, turnOnGoogle, readFreshBot))
-    ) {
-      return
-    }
-    // The sign-in can take minutes; compare with the default as it is now, not at the click.
-    const latest = await refreshGoogle(botTarget(bot))
-    const answer = googleOfferSignedInAnswer(connected.email, {
-      added,
-      defaultAccount: latest.status === 'ready' ? (latest.google.defaultAccount ?? null) : null
-    })
-    if (!answer) {
-      return
-    }
-    const chosen = [connected.email]
-    const again = answer === 'again'
-    await tellGoogleConnected(botTarget(bot), {
-      // A hidden card answer: the Connected card already shows the account, and the bot reads a fact.
-      hidden: () =>
-        answering.answer(
-          () =>
-            callOfferAnswer(bot, 'google.bot.connected', {
-              botId: bot.id,
-              account: connected.email,
-              ...(chat?.sessionId ? { sessionId: chat.sessionId } : {})
-            }),
-          chosen,
-          again
-        ),
-      // An older host's bot still reads the typed line.
-      typed: () => {
-        const text = t(
-          'components.native-chat.googleOffer.useAccount',
-          'Use {{email}} for Google.',
-          {
-            email: connected.email
-          }
-        )
-        if (again) {
-          answering.sendAgain(text, chosen)
-        } else {
-          answering.send(text, chosen)
-        }
-      },
-      failed: (error) => toast.error(botErrorMessage(error))
-    })
-  }
+  const signInThenTurnOn = (account?: string): Promise<void> =>
+    signInForGoogleOffer({ bot, chat, signIn, choices, added, turnOnGoogle, answering, t }, account)
 
   const { newApp, updateNotice } = useGoogleNewApp(botTarget(bot), signIn, () => {
     void startGoogleSetupInChat(bot, 'chat', { newApp: true }).catch((error: unknown) =>
@@ -116,47 +66,17 @@ export function NativeChatGoogleOfferCard({
     )
   })
 
-  const waiting = signIn.state.kind === 'waiting'
-  const footer = waiting ? undefined : face.kind === 'connected' ? (
-    face.canAdd ? (
-      <NativeChatCardActions>
-        <GoogleUseAnotherAccountMenu onSignIn={() => void signInThenTurnOn()} onNewApp={newApp} />
-      </NativeChatCardActions>
-    ) : undefined
-  ) : face.kind === 'choose' ? (
-    <NativeChatOfferActions
-      offer={answering}
-      start={
-        <GoogleUseAnotherAccountMenu
-          variant="ghost"
-          onSignIn={() => void signInThenTurnOn()}
-          onNewApp={newApp}
-        />
-      }
-    >
-      {face.reconnect ? (
-        <Button type="button" size="sm" onClick={() => void signInThenTurnOn(face.defaultAccount)}>
-          {t('components.native-chat.googleOffer.reconnect', 'Reconnect {{email}}', {
-            email: face.defaultAccount
-          })}
-        </Button>
-      ) : (
-        <Button type="button" size="sm" onClick={() => setup.start('google')}>
-          {t('components.native-chat.googleOffer.use', 'Use {{email}}', {
-            email: face.defaultAccount
-          })}
-        </Button>
-      )}
-    </NativeChatOfferActions>
-  ) : (
-    <NativeChatOfferActions offer={answering}>
-      <Button type="button" size="sm" onClick={() => setup.start('google')}>
-        {t('components.native-chat.connectorOffer.connectService', 'Connect {{service}}', {
-          service: 'Google'
-        })}
-      </Button>
-    </NativeChatOfferActions>
-  )
+  const footer =
+    signIn.state.kind === 'waiting' || (face.kind === 'connected' && !face.canAdd) ? undefined : (
+      <GoogleOfferActions
+        t={t}
+        face={face}
+        offer={answering}
+        onSignIn={(account) => void signInThenTurnOn(account)}
+        onUseHostAccount={() => setup.start('google')}
+        onNewApp={newApp}
+      />
+    )
   const connector = BOT_CONNECTORS.find((entry) => entry.id === 'google')
   const label = connector?.label
   return (
@@ -207,5 +127,61 @@ export function NativeChatGoogleOfferCard({
       {updateNotice ? <div className="mt-1">{updateNotice}</div> : null}
       {setup.dialogs}
     </NativeChatCardFrame>
+  )
+}
+
+/** The card's buttons: another account once connected, else the host's account or a first one. */
+function GoogleOfferActions({
+  t,
+  face,
+  offer,
+  onSignIn,
+  onUseHostAccount,
+  onNewApp
+}: {
+  t: Translate
+  face: GoogleOfferFace
+  offer: NativeChatOffer
+  onSignIn: (account?: string) => void
+  onUseHostAccount: () => void
+  onNewApp: () => void
+}): React.JSX.Element {
+  return face.kind === 'connected' ? (
+    <NativeChatCardActions>
+      <GoogleUseAnotherAccountMenu onSignIn={() => onSignIn()} onNewApp={onNewApp} />
+    </NativeChatCardActions>
+  ) : face.kind === 'choose' ? (
+    <NativeChatOfferActions
+      offer={offer}
+      start={
+        <GoogleUseAnotherAccountMenu
+          variant="ghost"
+          onSignIn={() => onSignIn()}
+          onNewApp={onNewApp}
+        />
+      }
+    >
+      {face.reconnect ? (
+        <Button type="button" size="sm" onClick={() => onSignIn(face.defaultAccount)}>
+          {t('components.native-chat.googleOffer.reconnect', 'Reconnect {{email}}', {
+            email: face.defaultAccount
+          })}
+        </Button>
+      ) : (
+        <Button type="button" size="sm" onClick={onUseHostAccount}>
+          {t('components.native-chat.googleOffer.use', 'Use {{email}}', {
+            email: face.defaultAccount
+          })}
+        </Button>
+      )}
+    </NativeChatOfferActions>
+  ) : (
+    <NativeChatOfferActions offer={offer}>
+      <Button type="button" size="sm" onClick={onUseHostAccount}>
+        {t('components.native-chat.connectorOffer.connectService', 'Connect {{service}}', {
+          service: 'Google'
+        })}
+      </Button>
+    </NativeChatOfferActions>
   )
 }

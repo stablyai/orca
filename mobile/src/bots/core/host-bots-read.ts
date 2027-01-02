@@ -40,7 +40,8 @@ import type { BotListWaits } from '#shared/bots/automations/bot-list-waits'
 import { translate } from '../../i18n/mobile-i18n'
 
 /** What a link or count needs of a bot; every reader gets the full `PhoneBot`. */
-export type HostBot = Pick<PhoneBot, 'id' | 'name' | 'folderWorkspaceId'>
+export type HostBot = Pick<PhoneBot, 'id' | 'name' | 'folderWorkspaceId'> &
+  Partial<Pick<PhoneBot, 'shareViewer'>>
 
 export type HostBotsRead =
   | {
@@ -76,6 +77,8 @@ export type HostBotsRead =
       threadReplies?: boolean
       /** Whether its Orca account has Microsoft Teams, where the host knows. */
       teams?: boolean
+      /** The folders here of the bots that another computer has now. */
+      movedHomes?: readonly string[]
     }
   | { kind: 'no-capability' }
   | { kind: 'unreadable' }

@@ -26,6 +26,14 @@ export function createEditableMarkdownLinkBubble(
   }
 }
 
+export function createNewMarkdownLinkBubble(
+  editor: Editor,
+  position: Pick<LinkBubbleState, 'left' | 'top'>
+): LinkBubbleState {
+  const { from, to } = editor.state.selection
+  return { ...createEditableMarkdownLinkBubble('', position), newLinkAt: { from, to } }
+}
+
 // A caret at a link's edge types outside the link, so isActive('link') is false there.
 export function getRichMarkdownSelectedLinkAttributes(editor: Editor): Attrs | undefined {
   if (editor.isActive('link')) {

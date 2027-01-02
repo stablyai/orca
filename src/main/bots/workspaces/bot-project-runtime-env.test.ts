@@ -5,6 +5,7 @@ import type {
   ProjectRuntimeContextStore,
   ResolveProjectRuntimeContextArgs
 } from '../../runtime/project-context/project-runtime-context-resolver'
+import { botProjectChoices } from './bot-project-choices'
 import { resolveBotProjectRuntimeEnv } from './bot-project-runtime-env'
 
 const sampleProject: Project = {
@@ -112,4 +113,22 @@ describe('resolveBotProjectRuntimeEnv', () => {
       })
     ).rejects.toThrow(/UNBOUND_SECRET/)
   })
+})
+
+it('tells a teammate only of projects on this computer, and never a value', () => {
+  const setup = makeStore().getProjectHostSetups()[0]
+  const elsewhere = { ...sampleProject, id: 'proj_ssh', displayName: 'Elsewhere' }
+  const read = (projectId?: string) =>
+    botProjectChoices(
+      { projectId },
+      [sampleProject, elsewhere],
+      [setup, { ...setup, id: 'setup-2', projectId: 'proj_ssh', hostId: 'ssh:target-1' }],
+      []
+    )
+  const drawn = { id: 'proj_bot', displayName: 'Bot Project', badgeColor: '#3b82f6' }
+  expect(read()).toEqual({ projects: [drawn], repos: [] })
+  const secretDeclarations = [{ name: 'API_KEY' }, { name: 'UNBOUND_SECRET' }]
+  expect(read('proj_bot').projects).toEqual([{ ...drawn, config: { secretDeclarations } }])
+  // The one the owner gave it is named wherever it is.
+  expect(read('proj_ssh').projects.map(({ id }) => id)).toEqual(['proj_bot', 'proj_ssh'])
 })

@@ -54,8 +54,6 @@ vi.mock('../../components/bottom-drawer/second-tap-guard', () => ({
 vi.mock('../../components/list/use-tap-after-flick', () => ({
   useTapAfterFlick: (onPress: () => void) => ({ onPress })
 }))
-vi.mock('../../components/glass/glass-surface', () => ({ glassFillEdge: () => ({}) }))
-vi.mock('../../components/sheets/AlertCard', () => ({ AlertCard: () => null }))
 vi.mock('../../platform/haptics/haptics', () => ({ triggerMediumImpact: () => {} }))
 vi.mock('../../components/icons/MobileRepoIcon', () => ({ MobileRepoIcon: () => null }))
 vi.mock('../../new-workspace/creation/modal/NewWorktreeModalController', () => ({
@@ -234,4 +232,19 @@ it('drops the failures of a replaced connection, and keeps those of a live one',
   show({ client: otherClient })
   show({ client })
   expect(failures.deleteFailure).toBeNull()
+})
+
+it('explains why a timed-out archive kept the workspace without offering another delete', () => {
+  act(() =>
+    failures.reportDeleteFailure(client, row('one'), {
+      message:
+        'The archive script timed out and Orca could not confirm that its processes stopped. Check them before retrying removal. Branch kept.'
+    })
+  )
+  expect(texts()).toContain(
+    'The archive script timed out and Orca could not confirm that it stopped, so the workspace was kept. Check for running processes, then try again. Branch kept.'
+  )
+  expect(offersDelete()).toBe(false)
+  act(() => pressOf('OK')?.())
+  expect(deleted).toEqual([])
 })

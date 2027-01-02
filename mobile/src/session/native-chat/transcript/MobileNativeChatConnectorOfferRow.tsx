@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
+import { triggerError } from '../../../platform/haptics/haptics'
 import {
   CONNECTOR_OFFER_NAMES,
   connectorOfferWorkspace,
@@ -131,7 +132,7 @@ export function MobileNativeChatConnectorOfferRow({
   const bot = useHostBotById(offer.botId)
   const answer = useMobileBotOfferAnswer(offer.botId, cardId, offer.source)
   const clipboard = useClipboardWriter()
-  const [copied, setCopied] = useState(false)
+  const [copyResult, setCopyResult] = useState<'copied' | 'failed' | null>(null)
   const name = CONNECTOR_OFFER_NAMES[offer.source]
   const connected = connectorOfferConnected(bot, offer)
   // The offer is in the bot's own chat, so the chat's host runs it. Google events don't go through Orca Cloud.
@@ -187,16 +188,29 @@ export function MobileNativeChatConnectorOfferRow({
         icon={icon}
         title={title}
         text={t('bots.connectorOffer.ghRunLogin', 'Run gh auth login there.')}
+        problem={
+          copyResult === 'failed'
+            ? {
+                tone: 'red',
+                text: t('bots.settings.copyFailed', 'Couldn’t copy'),
+                keepText: true
+              }
+            : null
+        }
         later={{ label: title, icon: mark }}
         actions={[
           {
-            label: copied
-              ? t('chat.botCards.webhook.copied', 'Copied')
-              : t('bots.connectorOffer.copyCommand', 'Copy command'),
+            label:
+              copyResult === 'copied'
+                ? t('chat.botCards.webhook.copied', 'Copied')
+                : t('bots.connectorOffer.copyCommand', 'Copy command'),
             onPress: () =>
               void clipboard.writeText(GH_AUTH_LOGIN).then(
-                () => setCopied(true),
-                () => {}
+                () => setCopyResult('copied'),
+                () => {
+                  triggerError()
+                  setCopyResult('failed')
+                }
               )
           },
           addsAccess &&

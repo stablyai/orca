@@ -62,7 +62,10 @@ export async function scanWorkspaceCleanup(
 ): Promise<WorkspaceCleanupScanResult> {
   throwIfWorkspaceCleanupScanAborted(options.signal)
   const scannedAt = Date.now()
-  const targetWorktreeIdsByRepo = getTargetWorktreeIdsByRepo(args)
+  const targetWorktreeIdsByRepo = getTargetWorktreeIdsByRepo(
+    args,
+    options.allowUnboundedTargets ? Number.POSITIVE_INFINITY : undefined
+  )
   if (hasTargetedWorkspaceCleanupScan(args) && targetWorktreeIdsByRepo.size === 0) {
     return { scannedAt, candidates: [], errors: [] }
   }

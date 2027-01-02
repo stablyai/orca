@@ -5,7 +5,8 @@ import {
 import { isAskUserQuestionTool } from '../../../agent-status/lifecycle/agent-question-answered-intent'
 import {
   continueMainAgentStatus,
-  foldAgentLeadStatus
+  foldAgentLeadStatus,
+  type AgentLeadStatusResolution
 } from '../../../agent-status/lifecycle/agent-lead-status-fold'
 import {
   agentChildWorkLiveness,
@@ -124,6 +125,107 @@ function isGrokSessionBoundary(eventName: unknown, hookPayload: Record<string, u
   return isGrokEvent(eventName, 'stop') && (reason === 'shutdown' || reason === 'channel_closed')
 }
 
+type GrokMainAgentStatus = ReturnType<typeof continueMainAgentStatus>
+
+/** What an event says Grok itself is doing; null for one that says nothing about it. */
+function grokLeadState(
+  eventName: unknown,
+  event: {
+    isUserInputPreTool: boolean
+    isTurnEnd: boolean
+    isIdlePrompt: boolean
+    afterCancel: boolean
+    notificationType: ReturnType<typeof getGrokNotificationType>
+    notificationMessage: string | undefined
+    notificationLevel: string | undefined
+  }
+): 'working' | 'waiting' | 'done' | null {
+  const { isUserInputPreTool, isTurnEnd, isIdlePrompt, afterCancel } = event
+  const { notificationType, notificationMessage, notificationLevel } = event
+  if (
+    isGrokEvent(eventName, 'user_prompt_submit', 'post_tool_use', 'post_tool_use_failure') ||
+    (isGrokEvent(eventName, 'pre_tool_use') && !isUserInputPreTool)
+  ) {
+    return 'working'
+  }
+  if (isUserInputPreTool) {
+    return 'waiting'
+  }
+  if (isTurnEnd || isGrokEvent(eventName, 'session_end') || isIdlePrompt) {
+    return 'done'
+  }
+  if (isGrokEvent(eventName, 'notification') && isGrokEvent(notificationType, 'task_complete')) {
+    // Why: after a normal turn Grok wakes itself and restates its inventory when a task ends.
+    if (!afterCancel) {
+      return null
+    }
+    return 'done'
+  }
+  if (
+    isGrokEvent(eventName, 'notification') &&
+    isGrokRoutinePermissionPromptNotification(
+      notificationType,
+      notificationMessage,
+      notificationLevel
+    )
+  ) {
+    return null
+  }
+  if (isGrokEvent(eventName, 'notification') && isGrokPermissionNotification(notificationMessage)) {
+    return 'waiting'
+  }
+  return null
+}
+
+/** Records Grok's own state, and folds in the tasks still running to get the row's. */
+function settleGrokMainAgent(
+  state: HookListenerState,
+  paneKey: string,
+  eventName: unknown,
+  hookPayload: Record<string, unknown>,
+  event: {
+    leadState: 'working' | 'waiting' | 'done'
+    previousMainAgent: GrokMainAgentStatus | undefined
+    afterCancel: boolean
+    isTurnEnd: boolean
+    sessionBoundary: boolean
+  }
+): { resolution: AgentLeadStatusResolution; mainAgent: GrokMainAgentStatus } {
+  const { leadState, previousMainAgent, afterCancel, isTurnEnd, sessionBoundary } = event
+  // Why: only Grok's own cancel and failure events carry a verdict — a plain `stop` stays absent.
+  const outcome = isGrokEvent(eventName, 'stop_cancelled')
+    ? ('cancellation' as const)
+    : isGrokEvent(eventName, 'stop_failure')
+      ? ('failure' as const)
+      : undefined
+  // A cancel report omits the inventory, so it and every later restatement of that cancel read the tracked tasks.
+  const readsTrackedTasks =
+    isGrokEvent(eventName, 'stop_cancelled') || (afterCancel && !isTurnEnd && leadState === 'done')
+  const resolution = foldAgentLeadStatus({
+    leadState,
+    childWorkLiveness: sessionBoundary
+      ? null
+      : readsTrackedTasks
+        ? grokBackgroundTaskLiveness(state, paneKey)
+        : isTurnEnd
+          ? grokChildWorkLivenessAfterTurnEnd(hookPayload)
+          : null
+  })
+  // Why: an idle prompt or session end restates the same finished turn, so its verdict stands.
+  const mainAgentOutcome =
+    outcome ??
+    (!isTurnEnd && leadState === 'done' && previousMainAgent?.state === 'done'
+      ? previousMainAgent.outcome
+      : undefined)
+  const mainAgent = continueMainAgentStatus(
+    previousMainAgent,
+    { state: leadState, outcome: mainAgentOutcome },
+    Date.now()
+  )
+  state.grokMainAgentStatusByPaneKey.set(paneKey, mainAgent)
+  return { resolution, mainAgent }
+}
+
 export function normalizeGrokEvent(
   state: HookListenerState,
   eventName: unknown,
@@ -177,75 +279,25 @@ export function normalizeGrokEvent(
   if (sessionBoundary) {
     state.grokBackgroundTasksByPaneKey.delete(paneKey)
   }
-  let leadState: 'working' | 'waiting' | 'done' | null = null
-  if (
-    isGrokEvent(eventName, 'user_prompt_submit', 'post_tool_use', 'post_tool_use_failure') ||
-    (isGrokEvent(eventName, 'pre_tool_use') && !isUserInputPreTool)
-  ) {
-    leadState = 'working'
-  } else if (isUserInputPreTool) {
-    leadState = 'waiting'
-  } else if (isTurnEnd || isGrokEvent(eventName, 'session_end') || isIdlePrompt) {
-    leadState = 'done'
-  } else if (
-    isGrokEvent(eventName, 'notification') &&
-    isGrokEvent(notificationType, 'task_complete')
-  ) {
-    // Why: after a normal turn Grok wakes itself and restates its inventory when a task ends.
-    if (!afterCancel) {
-      return null
-    }
-    leadState = 'done'
-  } else if (
-    isGrokEvent(eventName, 'notification') &&
-    isGrokRoutinePermissionPromptNotification(
-      notificationType,
-      notificationMessage,
-      notificationLevel
-    )
-  ) {
-    return null
-  } else if (
-    isGrokEvent(eventName, 'notification') &&
-    isGrokPermissionNotification(notificationMessage)
-  ) {
-    leadState = 'waiting'
-  }
+  const leadState = grokLeadState(eventName, {
+    isUserInputPreTool,
+    isTurnEnd,
+    isIdlePrompt,
+    afterCancel,
+    notificationType,
+    notificationMessage,
+    notificationLevel
+  })
   if (!leadState) {
     return null
   }
-  // Why: only Grok's own cancel and failure events carry a verdict — a plain `stop` stays absent.
-  const outcome = isGrokEvent(eventName, 'stop_cancelled')
-    ? ('cancellation' as const)
-    : isGrokEvent(eventName, 'stop_failure')
-      ? ('failure' as const)
-      : undefined
-  // A cancel report omits the inventory, so it and every later restatement of that cancel read the tracked tasks.
-  const readsTrackedTasks =
-    isGrokEvent(eventName, 'stop_cancelled') || (afterCancel && !isTurnEnd && leadState === 'done')
-  const resolution = foldAgentLeadStatus({
+  const { resolution, mainAgent } = settleGrokMainAgent(state, paneKey, eventName, hookPayload, {
     leadState,
-    childWorkLiveness: sessionBoundary
-      ? null
-      : readsTrackedTasks
-        ? grokBackgroundTaskLiveness(state, paneKey)
-        : isTurnEnd
-          ? grokChildWorkLivenessAfterTurnEnd(hookPayload)
-          : null
-  })
-  const stateName = resolution.stateName
-  // Why: an idle prompt or session end restates the same finished turn, so its verdict stands.
-  const mainAgentOutcome =
-    outcome ??
-    (!isTurnEnd && leadState === 'done' && previousMainAgent?.state === 'done'
-      ? previousMainAgent.outcome
-      : undefined)
-  const mainAgent = continueMainAgentStatus(
     previousMainAgent,
-    { state: leadState, outcome: mainAgentOutcome },
-    Date.now()
-  )
-  state.grokMainAgentStatusByPaneKey.set(paneKey, mainAgent)
+    afterCancel,
+    isTurnEnd,
+    sessionBoundary
+  })
 
   const snapshot = resolveToolState(
     state,
@@ -259,7 +311,7 @@ export function normalizeGrokEvent(
     isChild || isGrokEvent(eventName, 'notification') ? '' : stripGrokUserQueryWrapper(promptText)
 
   return normalizeAgentStatusPayload({
-    state: stateName,
+    state: resolution.stateName,
     prompt: resolvePrompt(state, paneKey, effectivePrompt, {
       resetOnNewTurn: isNewTurnEvent('grok', eventName)
     }),

@@ -1,188 +1,293 @@
 // Closed-enum, non-throwing telemetry for native chat usage-limit reset continuation.
 // Never include names, ids, paths, prompts or error text.
 
-import * as agents from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import {
+  isNativeChatAgent,
+  type NativeChatAgent
+} from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
-import type * as schema from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import type {
+  ResetContinueBucket,
+  ResetContinueHeldReason
+} from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { track } from './client'
 
-const RESET_CONTINUE_HELD_MS = 10 * 60_000
-export type ResetContinueGate = 'sent' | 'ended' | schema.ResetContinueHeldReason
-type Gate = ResetContinueGate | (() => ResetContinueGate)
+const ONE_MINUTE_MS = 60_000
+const THREE_MINUTES_MS = 180_000
+const TEN_MINUTES_MS = 10 * 60_000
 
-const bucketResetContinueMs = (ms: number): schema.ResetContinueBucket =>
-  !Number.isFinite(ms) || ms < 60_000
-    ? '<1m'
-    : ms < 180_000
-      ? '1-3m'
-      : ms < RESET_CONTINUE_HELD_MS
-        ? '3-10m'
-        : '>10m'
+export type ResetContinueGate = 'sent' | 'ended' | ResetContinueHeldReason
+type GateOrReader = ResetContinueGate | (() => ResetContinueGate)
 
-const safe = (fn: () => void): void => {
+function bucketResetContinueMs(ms: number): ResetContinueBucket {
+  if (!Number.isFinite(ms) || ms < ONE_MINUTE_MS) {
+    return '<1m'
+  }
+  if (ms < THREE_MINUTES_MS) {
+    return '1-3m'
+  }
+  return ms < TEN_MINUTES_MS ? '3-10m' : '>10m'
+}
+
+function neverThrow(run: () => void): void {
   try {
-    fn()
+    run()
   } catch {}
 }
-const emit = (p: Parameters<typeof track<'native_chat_reset_continue'>>[1]): void =>
-  safe(() => track('native_chat_reset_continue', p))
 
-type Rec = { provider: string; location: { executionHostId: string; workspaceId: string } }
-type LogFields = { scope: string; sessionId: string; [k: string]: unknown }
-type Host = {
-  store: { hostId: string; getRecord: (id: string) => Rec | null }
-  isBotHome?: (workspaceId: string) => boolean
-  logger?: { warn: (msg: string, fields: LogFields) => void }
+type SessionRecord = {
+  provider: string
+  location: { executionHostId: string; workspaceId: string }
 }
-type Cut = { turnEndedAt?: number; chain?: number }
-type Read = Cut & { turnItemId: string; resetsAt?: number; signedOut?: unknown; switchOnly?: true }
-type Early = { turn: string; at: number; provider: Entry['provider']; named: boolean }
-const emitEarly = (p: Early, result: 'sent' | 'refused'): void =>
-  safe(() => track('native_chat_early_continue', { provider: p.provider, named: p.named, result }))
-type Entry = {
+type LogFields = { scope: string; sessionId: string; [field: string]: unknown }
+type Host = {
+  store: { hostId: string; getRecord: (id: string) => SessionRecord | null }
+  isBotHome?: (workspaceId: string) => boolean
+  logger?: { warn: (message: string, fields: LogFields) => void }
+}
+
+/** The usage-limit stop a chat's journal shows now. */
+type ObservedCut = {
+  turnItemId: string
+  turnEndedAt?: number
+  /** Automatic continues already spent before this stop. */
+  chain?: number
+  resetsAt?: number
+  signedOut?: unknown
+  switchOnly?: true
+}
+
+/** A chat waiting for its limit to reset. */
+type WaitingChat = {
   turnItemId: string
   resetsAt: number
-  dueAt?: number
-  goneAt?: number
-  provider: agents.NativeChatAgent | 'other'
+  /** When the reset was first seen to have passed. */
+  dueSince?: number
+  /** When the chat was first seen without its stop. */
+  missingSince?: number
+  provider: NativeChatAgent | 'other'
   bot: boolean
-  held: boolean
-  gate?: schema.ResetContinueHeldReason
+  heldReported: boolean
+  /** What held the continue back in this pass. */
+  heldReason?: ResetContinueHeldReason
 }
 
-const validAt = (r: Read | null) =>
-  r && !r.signedOut && !r.switchOnly && Number.isFinite(r.resetsAt ?? Number.NaN)
-    ? r.resetsAt
-    : undefined
+/** A continue sent before the limit's reset. */
+type EarlyContinue = {
+  turnItemId: string
+  sentAt: number
+  provider: WaitingChat['provider']
+  /** Whether the stop said which limit had run out. */
+  named: boolean
+}
+
+function emitResetContinue(event: Parameters<typeof track<'native_chat_reset_continue'>>[1]): void {
+  neverThrow(() => track('native_chat_reset_continue', event))
+}
+
+function emitEarlyContinue(early: EarlyContinue, result: 'sent' | 'refused'): void {
+  neverThrow(() =>
+    track('native_chat_early_continue', { provider: early.provider, named: early.named, result })
+  )
+}
+
+function readResetTime(cut: ObservedCut | null): number | undefined {
+  if (!cut || cut.signedOut || cut.switchOnly) {
+    return undefined
+  }
+  return Number.isFinite(cut.resetsAt) ? cut.resetsAt : undefined
+}
 
 /** In-memory tracker emitting once per (chat, limit), plus one "sent" if held sends later. */
 export class NativeChatResetContinueTracker {
   private disposed = false
-  private readonly active = new Map<string, Entry>()
-  private readonly early = new Map<string, Early>()
+  private readonly waitingChats = new Map<string, WaitingChat>()
+  private readonly earlyContinues = new Map<string, EarlyContinue>()
   constructor(
     private readonly now: () => number,
     private readonly host: Host
   ) {}
 
-  private each(scoped: ReadonlySet<string> | undefined, fn: (e: Entry, id: string) => void): void {
-    for (const id of scoped ?? this.active.keys()) {
-      const e = this.active.get(id)
-      if (e) {
-        fn(e, id)
+  private forEachWaiting(
+    scoped: ReadonlySet<string> | undefined,
+    visit: (chat: WaitingChat, id: string) => void
+  ): void {
+    for (const id of scoped ?? this.waitingChats.keys()) {
+      const chat = this.waitingChats.get(id)
+      if (chat) {
+        visit(chat, id)
       }
     }
   }
+
   beginPass = (scoped?: ReadonlySet<string>): void =>
-    safe(() => this.each(scoped, (e) => (e.gate = undefined)))
+    neverThrow(() =>
+      this.forEachWaiting(scoped, (chat) => {
+        chat.heldReason = undefined
+      })
+    )
+
   retain = (shown: ReadonlySet<string>): void =>
-    safe(() => {
-      this.active.forEach((e, id) => !shown.has(id) && this.settle(id, e, 'ended', this.now()))
-      this.early.forEach((_, id) => !shown.has(id) && this.early.delete(id))
+    neverThrow(() => {
+      this.waitingChats.forEach((chat, id) => {
+        if (!shown.has(id)) {
+          this.settle(id, chat, 'ended', this.now())
+        }
+      })
+      this.earlyContinues.forEach((_early, id) => {
+        if (!shown.has(id)) {
+          this.earlyContinues.delete(id)
+        }
+      })
     })
+
   clear = (): void =>
-    safe(() => {
+    neverThrow(() => {
       this.disposed = true
-      this.active.clear()
-      this.early.clear()
+      this.waitingChats.clear()
+      this.earlyContinues.clear()
     })
 
-  observe = (id: string, read: Read | null, register = false): void =>
-    safe(() => {
+  observe = (id: string, cut: ObservedCut | null, register = false): void =>
+    neverThrow(() => {
       const now = this.now()
-      const p = this.early.get(id)
-      if (p && read && read.turnItemId !== p.turn) {
-        this.early.delete(id)
-        const refused = !read.signedOut && !read.switchOnly && (read.chain ?? 0) > 0
-        if (refused && (read.turnEndedAt ?? now) - p.at <= RESET_CONTINUE_HELD_MS) {
-          emitEarly(p, 'refused')
+      this.settleEarlyContinue(id, cut, now)
+      const chat = this.waitingChats.get(id)
+      const resetsAt = readResetTime(cut)
+      if (!chat) {
+        if (register && cut && resetsAt !== undefined && resetsAt > now) {
+          this.startWaiting(id, cut.turnItemId, resetsAt)
         }
+        return
       }
-      const e = this.active.get(id)
-      const at = validAt(read)
-      if (!e) {
-        if (this.disposed || !register || !read || at === undefined || !(at > now)) {
-          return
+      if (!cut) {
+        if (chat.missingSince === undefined && now >= chat.resetsAt) {
+          chat.dueSince ??= now
         }
-        const { store, isBotHome } = this.host
-        const rec = store.getRecord(id)
-        if (rec?.location.executionHostId === store.hostId) {
-          this.active.set(id, {
-            turnItemId: read.turnItemId,
-            resetsAt: at,
-            provider: agents.isNativeChatAgent(rec.provider) ? rec.provider : 'other',
-            bot: isBotHome?.(rec.location.workspaceId) === true || isBotGroupMemberSession(id),
-            held: false
-          })
-        }
-      } else if (!read) {
-        e.dueAt ??= e.goneAt === undefined && now >= e.resetsAt ? now : undefined
-        e.goneAt ??= now
-      } else if (e.turnItemId !== read.turnItemId || e.resetsAt !== at) {
-        this.settle(id, e, 'ended', now)
-      } else {
-        e.goneAt = undefined
-        e.dueAt ??= now >= e.resetsAt ? now : undefined
+        chat.missingSince ??= now
+        return
+      }
+      if (chat.turnItemId !== cut.turnItemId || chat.resetsAt !== resetsAt) {
+        this.settle(id, chat, 'ended', now)
+        return
+      }
+      chat.missingSince = undefined
+      if (now >= chat.resetsAt) {
+        chat.dueSince ??= now
       }
     })
 
-  report = (id: string, gate: Gate, kind?: 'named' | 'unnamed'): void =>
-    safe(() => {
-      const e = this.active.get(id)
-      const g = e ? (typeof gate === 'function' ? gate() : gate) : undefined
-      if (gate === 'sent' || g === 'sent') {
-        this.early.delete(id)
-      }
-      if (g === 'sent' || g === 'ended') {
-        const now = this.now()
-        this.settle(id, e!, g, now)
-        if (g === 'sent' && kind && now < e!.resetsAt) {
-          const p = { turn: e!.turnItemId, at: now, provider: e!.provider, named: kind === 'named' }
-          this.early.set(id, p)
-          emitEarly(p, 'sent')
-        }
-      } else if (e && g && !e.held) {
-        e.gate = g
-      }
-    })
-
-  private settle(id: string, e: Entry, outcome: 'sent' | 'ended', now: number): void {
-    this.active.delete(id)
-    if (now < e.resetsAt || (e.goneAt !== undefined && e.dueAt === undefined)) {
+  /** A new stop soon after an early continue means the provider refused it. */
+  private settleEarlyContinue(id: string, cut: ObservedCut | null, now: number): void {
+    const early = this.earlyContinues.get(id)
+    if (!early || !cut || cut.turnItemId === early.turnItemId) {
       return
     }
-    const base = { provider: e.provider, bot: e.bot }
-    if (outcome === 'sent') {
-      return emit({
-        ...base,
-        result: 'sent',
-        bucket: bucketResetContinueMs(now - (e.dueAt ?? now))
-      })
+    this.earlyContinues.delete(id)
+    const isRefusal = !cut.signedOut && !cut.switchOnly && (cut.chain ?? 0) > 0
+    if (isRefusal && (cut.turnEndedAt ?? now) - early.sentAt <= TEN_MINUTES_MS) {
+      emitEarlyContinue(early, 'refused')
     }
-    const rec = this.host.store.getRecord(id)
-    if (!e.held && (!rec || rec.location.executionHostId === this.host.store.hostId)) {
-      emit({ ...base, result: 'ended' })
+  }
+
+  private startWaiting(id: string, turnItemId: string, resetsAt: number): void {
+    if (this.disposed) {
+      return
+    }
+    const { store, isBotHome } = this.host
+    const record = store.getRecord(id)
+    if (record?.location.executionHostId !== store.hostId) {
+      return
+    }
+    this.waitingChats.set(id, {
+      turnItemId,
+      resetsAt,
+      provider: isNativeChatAgent(record.provider) ? record.provider : 'other',
+      bot: isBotHome?.(record.location.workspaceId) === true || isBotGroupMemberSession(id),
+      heldReported: false
+    })
+  }
+
+  report = (id: string, gateOrReader: GateOrReader, kind?: 'named' | 'unnamed'): void =>
+    neverThrow(() => {
+      const chat = this.waitingChats.get(id)
+      if (gateOrReader === 'sent') {
+        this.earlyContinues.delete(id)
+      }
+      if (!chat) {
+        return
+      }
+      const gate = typeof gateOrReader === 'function' ? gateOrReader() : gateOrReader
+      if (gate === 'sent') {
+        this.earlyContinues.delete(id)
+      }
+      if (gate !== 'sent' && gate !== 'ended') {
+        if (gate && !chat.heldReported) {
+          chat.heldReason = gate
+        }
+        return
+      }
+      const now = this.now()
+      this.settle(id, chat, gate, now)
+      if (gate === 'sent' && kind && now < chat.resetsAt) {
+        const early = {
+          turnItemId: chat.turnItemId,
+          sentAt: now,
+          provider: chat.provider,
+          named: kind === 'named'
+        }
+        this.earlyContinues.set(id, early)
+        emitEarlyContinue(early, 'sent')
+      }
+    })
+
+  private settle(id: string, chat: WaitingChat, outcome: 'sent' | 'ended', now: number): void {
+    this.waitingChats.delete(id)
+    const wentMissingBeforeDue = chat.missingSince !== undefined && chat.dueSince === undefined
+    if (now < chat.resetsAt || wentMissingBeforeDue) {
+      return
+    }
+    const { provider, bot } = chat
+    if (outcome === 'sent') {
+      const bucket = bucketResetContinueMs(now - (chat.dueSince ?? now))
+      emitResetContinue({ provider, bot, result: 'sent', bucket })
+      return
+    }
+    const { store } = this.host
+    const record = store.getRecord(id)
+    if (!chat.heldReported && (!record || record.location.executionHostId === store.hostId)) {
+      emitResetContinue({ provider, bot, result: 'ended' })
     }
   }
 
   finishPass = (scoped?: ReadonlySet<string>): void =>
-    safe(() => {
+    neverThrow(() => {
       const now = this.now()
-      this.each(scoped, (e, id) => {
-        if (e.goneAt !== undefined) {
-          if (now >= e.goneAt + RESET_CONTINUE_HELD_MS) {
-            this.settle(id, e, 'ended', now)
+      this.forEachWaiting(scoped, (chat, id) => {
+        if (chat.missingSince !== undefined) {
+          if (now >= chat.missingSince + TEN_MINUTES_MS) {
+            this.settle(id, chat, 'ended', now)
           }
           return
         }
-        if (!e.gate || e.held || e.dueAt === undefined || now < e.dueAt + RESET_CONTINUE_HELD_MS) {
+        const { provider, bot, heldReason, dueSince } = chat
+        if (!heldReason || chat.heldReported || dueSince === undefined) {
           return
         }
-        e.held = true
-        const p = { provider: e.provider, bot: e.bot, reason: e.gate }
-        emit({ ...p, result: 'held' })
-        const log = { scope: 'usage-limit-continue', sessionId: id, ...p }
-        safe(() => this.host.logger?.warn('reset continue held', log))
+        if (now < dueSince + TEN_MINUTES_MS) {
+          return
+        }
+        chat.heldReported = true
+        emitResetContinue({ provider, bot, reason: heldReason, result: 'held' })
+        neverThrow(() =>
+          this.host.logger?.warn('reset continue held', {
+            scope: 'usage-limit-continue',
+            sessionId: id,
+            provider,
+            bot,
+            reason: heldReason
+          })
+        )
       })
     })
 }

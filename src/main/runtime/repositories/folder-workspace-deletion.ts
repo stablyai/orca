@@ -91,7 +91,7 @@ export async function deleteFolderWorkspaceRow(
   }
   const local = workspace && isLocalWslMoveRow(workspace)
   if (workspace && !options.allowBotHome) {
-    const bots = store.getBotsIncludingPending()
+    const bots = store.getBotsWithHome()
     if (
       bots.some(
         (bot) =>

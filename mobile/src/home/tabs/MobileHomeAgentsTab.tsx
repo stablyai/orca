@@ -8,6 +8,7 @@ import {
   DEFAULT_AGENT_LIST_VIEW,
   isThreadPlaceSection
 } from '../../agents/agent-list-model'
+import { useMobileRegisteredAgentLabelsVersion } from '../../agents/use-mobile-tui-agent-label'
 import { loadAgentListView, saveAgentListView } from '../../agents/agent-list-preferences'
 import {
   AGENT_LIST_PAGE,
@@ -61,7 +62,7 @@ const clearsHere = (row: AgentListRow) => row.clearable && !row.thread
 export function MobileHomeAgentsTab(props: {
   data: MobileHomeData
   handlers: AgentListRowHandlers
-  /** The tab is showing; a hidden tab keeps its list but drops its bar. */
+  /** The tab is showing. */
   active: boolean
   /** What the bar and keyboard cover, for Home's toasts. */
   onBarHeightChange: (height: number) => void
@@ -114,9 +115,13 @@ export function MobileHomeAgentsTab(props: {
     useWhileActive(agentList, props.active),
     orderHold.holding
   )
+  const agentLabelsVersion = useMobileRegisteredAgentLabelsVersion()
   const list = useMemo(
-    () => buildAgentList(activeAgentList, { view, hostFilter, query: filterQuery }),
-    [activeAgentList, view, hostFilter, filterQuery]
+    () =>
+      recomputeOn([agentLabelsVersion], () =>
+        buildAgentList(activeAgentList, { view, hostFilter, query: filterQuery })
+      ),
+    [activeAgentList, agentLabelsVersion, view, hostFilter, filterQuery]
   )
   // Bulk actions reach every row the list holds, never only the shown slice.
   const listed = useMemo(() => agentListRowsIn(list.sections), [list.sections])
@@ -362,19 +367,17 @@ export function MobileHomeAgentsTab(props: {
         refreshControl={refreshControl}
       />
       <SearchScroll query={filterQuery} list={tabTitle.list} />
-      {props.active ? (
-        <MobileHomeAgentsBottomBar
-          query={query}
-          onQueryChange={onQueryChange}
-          onCoveredHeightChange={onBarHeight}
-          onNewWorkspace={props.onNewWorkspace}
-          hosts={hosts}
-          view={view}
-          onViewChange={setView}
-          agentList={activeAgentList}
-          hostFilter={hostFilter}
-        />
-      ) : null}
+      <MobileHomeAgentsBottomBar
+        query={query}
+        onQueryChange={onQueryChange}
+        onCoveredHeightChange={onBarHeight}
+        onNewWorkspace={props.onNewWorkspace}
+        hosts={hosts}
+        view={view}
+        onViewChange={setView}
+        agentList={activeAgentList}
+        hostFilter={hostFilter}
+      />
       <PullDownMenu
         visible={menuOpen}
         anchorRef={moreRef}

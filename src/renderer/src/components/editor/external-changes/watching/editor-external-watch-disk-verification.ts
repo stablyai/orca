@@ -1,3 +1,5 @@
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { joinPath } from '@/lib/path'
@@ -10,6 +12,7 @@ import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signa
 import {
   clearSelfWrite,
   getRecentSelfWrite,
+  hasRecentSelfWrite,
   type RecentSelfWrite
 } from '@/lib/editor/external-changes/editor-self-write-registry'
 import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
@@ -20,7 +23,9 @@ export type EditorExternalWatchNotification = {
   worktreeId: string
   worktreePath: string
   relativePath: string
+  connectionId: string | undefined
   runtimeEnvironmentId: string | null
+  access?: EditorExternalWatchTarget['access']
   allowLocalWindowsWslAliases?: true
   /** Set when a single-file watch reported this change; `worktreePath` is then the file's folder. */
   documentPath?: string
@@ -73,9 +78,23 @@ function armExternalReload(notification: EditorExternalWatchNotification): void 
     const latest = pendingExternalReloads.get(key)
     pendingExternalReloads.delete(key)
     if (latest) {
-      notifyEditorExternalFileChange(latest)
+      compareNewlyUnsavedTabs(latest)
+      notifyEditorExternalFileChange(withoutUnsavedTabs(latest))
     }
   }, EXTERNAL_RELOAD_DEBOUNCE_MS)
+}
+
+/** A tab first edited after the event was clean when the watch compared the unsaved ones. */
+function compareNewlyUnsavedTabs(notification: EditorExternalWatchNotification): void {
+  const newlyUnsaved = getOpenFilesForExternalFileChange(
+    useAppStore.getState().openFiles,
+    notification
+  ).filter((file) => file.isDirty && !hasRecentSelfWrite(file.filePath, file.runtimeEnvironmentId))
+  scheduleEditorChangedOnDiskMark(
+    notification,
+    notification,
+    newlyUnsaved.map((file) => file.id)
+  )
 }
 
 type EchoVerificationRead = ReturnType<typeof readEditorRuntimeFileContent>
@@ -155,6 +174,7 @@ const liveDiskVerifyGeneration = new Map<string, number>()
 let liveDiskVerifyCounter = 0
 
 type LiveDiskVerifyCandidate = {
+  paired?: (files: OpenFile[]) => OpenFile | undefined
   fileId: string
   baseline: string | undefined
   generation: number
@@ -175,7 +195,9 @@ function resolveLiveDiskVerification(
   }
   liveDiskVerifyGeneration.delete(fileId)
   const state = useAppStore.getState()
-  const file = state.openFiles.find((candidateFile) => candidateFile.id === fileId)
+  const file = candidate.paired
+    ? candidate.paired(state.openFiles)
+    : state.openFiles.find((candidateFile) => candidateFile.id === fileId)
   if (
     !file ||
     !file.isDirty ||
@@ -202,8 +224,9 @@ function scheduleDirtyTabDiskVerification(
     operationId?: string
     consumeProvenance?: boolean
     resync?: boolean
+    paired?: LiveDiskVerifyCandidate['paired']
   } = {}
-): void {
+): Promise<void> {
   const {
     expectedSelfWriteContent = null,
     operationId,
@@ -213,13 +236,14 @@ function scheduleDirtyTabDiskVerification(
   const generation = ++liveDiskVerifyCounter
   liveDiskVerifyGeneration.set(file.id, generation)
   const candidate: LiveDiskVerifyCandidate = {
+    paired: opts.paired,
     fileId: file.id,
     baseline: file.lastKnownDiskSignature,
     generation,
     operationId
   }
   const runtimeEnvironmentId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
-  void readFileForEchoVerification(target, file, runtimeEnvironmentId)
+  return readFileForEchoVerification(target, file, runtimeEnvironmentId)
     .then((result) => {
       const matchesDisk =
         !result.isBinary &&
@@ -268,7 +292,7 @@ export function scheduleEditorChangedOnDiskMark(
       markFileChangedOnDisk(state, file, { connectionId: target.connectionId, origin: 'live' })
       continue
     }
-    scheduleDirtyTabDiskVerification(target, file, { expectedSelfWriteContent })
+    void scheduleDirtyTabDiskVerification(target, file, { expectedSelfWriteContent })
   }
 }
 
@@ -304,12 +328,55 @@ export function scheduleEditorSelfMoveEchoVerification(
     if (!file || !file.isDirty || file.externalMutation === 'changed') {
       continue
     }
-    scheduleDirtyTabDiskVerification(target, file, {
+    void scheduleDirtyTabDiskVerification(target, file, {
       operationId: file.pendingSelfMoveEcho?.operationId,
       consumeProvenance,
       resync
     })
   }
+}
+
+const pendingResumes = new Map<string, (() => Promise<void>) | undefined>()
+
+export async function verifyPairedDrafts(
+  target: EditorExternalWatchTarget,
+  snapshot: OpenFile[],
+  drafts: OpenFile[],
+  queuedAt = liveDiskVerifyCounter
+): Promise<void> {
+  const key = JSON.stringify([target.runtimeEnvironmentId, target.worktreeId])
+  if (pendingResumes.has(key)) {
+    pendingResumes.set(key, () => verifyPairedDrafts(target, snapshot, drafts, queuedAt))
+    return
+  }
+  const pathKey = (f: OpenFile): string => JSON.stringify([f.filePath, f.externalSshTargetId])
+  const verify = async (view: OpenFile): Promise<void> => {
+    const files = useAppStore.getState().openFiles
+    const file = files === snapshot ? view : firstOpenFileById(files, view.id)
+    if (
+      !file?.isDirty ||
+      file.externalMutation === 'changed' ||
+      file.worktreeId !== target.worktreeId ||
+      file.runtimeEnvironmentId?.trim() !== target.runtimeEnvironmentId ||
+      (file !== view && pathKey(file) !== pathKey(view)) ||
+      (liveDiskVerifyGeneration.get(view.id) ?? 0) > queuedAt
+    ) {
+      return
+    }
+    return scheduleDirtyTabDiskVerification(target, file, {
+      operationId: file.pendingSelfMoveEcho?.operationId,
+      resync: true,
+      paired: (live) => (live === files ? file : firstOpenFileById(live, file.id))
+    })
+  }
+  pendingResumes.set(key, undefined)
+  await forEachWithConcurrency([...Map.groupBy(drafts, pathKey).values()], 3, async (views) => {
+    await Promise.all(views.map(verify))
+  }).finally(() => {
+    const next = pendingResumes.get(key)
+    pendingResumes.delete(key)
+    return next?.()
+  })
 }
 
 export function scheduleSelfWriteAwareEditorExternalReload(

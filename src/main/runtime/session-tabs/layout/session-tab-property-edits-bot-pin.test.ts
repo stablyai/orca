@@ -1,6 +1,6 @@
 // Regression guard: session.tabs.setTabProps pins main-owned Bot side chats while keeping Home first,
 // still refuses Home unpins and teammate/non-layout side-chat pins.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -73,8 +73,7 @@ function savedChatList(workspace: string, groupId: string, chats: SavedChat[]) {
   }
 }
 
-async function createRuntimeRig(options?: { mainOwned?: boolean }) {
-  const mainOwned = options?.mainOwned ?? true
+async function createRuntimeRig() {
   const sessions = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>([
     ['local', savedChatList(BOT_WORKSPACE, 'group-1', OWNER_CHATS)],
     [TEAM, savedChatList(TEAMMATE_WORKSPACE, 'group-t', TEAMMATE_CHATS)]
@@ -164,47 +163,13 @@ async function createRuntimeRig(options?: { mainOwned?: boolean }) {
   })
 
   const runtime = new OrcaRuntimeService(store)
-  if (mainOwned) {
-    await runtime.parts.graph.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
-  } else {
-    runtime.parts.tabs.storeMobileSessionSnapshot(BOT_WORKSPACE, {
-      worktree: BOT_WORKSPACE,
-      publicationEpoch: 'epoch-1',
-      snapshotVersion: 1,
-      activeGroupId: 'group-1',
-      activeTabId: `agent-session:${HOME_SESSION_ID}`,
-      activeTabType: 'agent-session',
-      tabs: [
-        {
-          type: 'agent-session',
-          id: `agent-session:${HOME_SESSION_ID}`,
-          sessionId: HOME_SESSION_ID,
-          agent: 'codex',
-          title: 'Home',
-          isPinned: true,
-          isActive: true
-        },
-        {
-          type: 'agent-session',
-          id: `agent-session:${SIDE_1_SESSION_ID}`,
-          sessionId: SIDE_1_SESSION_ID,
-          agent: 'codex',
-          title: 'Side 1',
-          isPinned: false,
-          isActive: false
-        }
-      ]
-    })
-  }
+  await runtime.parts.graph.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
 
-  return {
-    runtime,
-    session: sessionOf
-  }
+  return { runtime, session: sessionOf }
 }
 
 describe('SessionTabPropertyEdits bot side-chat pin rules', () => {
-  it('pins and unpins a main-owned bot side chat via session.tabs.setTabProps while keeping Home first', async () => {
+  it('pins and unpins a main-owned bot side chat via session.tabs.setTabProps while keeping Home first and pinned', async () => {
     const { runtime, session } = await createRuntimeRig()
 
     await expect(
@@ -238,11 +203,8 @@ describe('SessionTabPropertyEdits bot side-chat pin rules', () => {
       'tab-side-2',
       'tab-side-1'
     ])
-  })
 
-  it('still refuses unpinning the bot Home chat', async () => {
-    const { runtime, session } = await createRuntimeRig()
-
+    const saved = session()
     await expect(
       runtime.parts.tabEdits.setMobileSessionTabProps(BOT_WORKSPACE, {
         tabId: `agent-session:${HOME_SESSION_ID}`,
@@ -252,9 +214,7 @@ describe('SessionTabPropertyEdits bot side-chat pin rules', () => {
       code: 'capability_unsupported',
       message: "A bot's Home chat stays pinned"
     })
-    expect(
-      session().unifiedTabs?.[BOT_WORKSPACE]?.find((tab) => tab.id === 'tab-home')?.isPinned
-    ).toBe(true)
+    expect(session()).toBe(saved)
   })
 
   it('refuses a side-chat pin and a Home unpin in the teammate list main holds', async () => {
@@ -288,8 +248,9 @@ describe('SessionTabPropertyEdits bot side-chat pin rules', () => {
     expect(session(TEAM)).toBe(saved)
   })
 
-  it('still refuses pinning a bot side chat on the legacy non-main-layout fallback path', async () => {
-    const { runtime } = await createRuntimeRig({ mainOwned: false })
+  it('still refuses a side-chat pin when main does not hold the tab', async () => {
+    const { runtime } = await createRuntimeRig()
+    vi.spyOn(runtime.parts.tabs.mainLayoutRenames, 'setTabProps').mockResolvedValue(false)
 
     await expect(
       runtime.parts.tabEdits.setMobileSessionTabProps(BOT_WORKSPACE, {

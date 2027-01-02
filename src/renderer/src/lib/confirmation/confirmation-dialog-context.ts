@@ -16,7 +16,7 @@ export type ConfirmationDialogOptions = {
   media?: ReactNode
   /** One muted line under the title that is not the description, e.g. who and where. */
   subtitle?: ReactNode
-  description?: string
+  description?: ReactNode
   descriptionClassName?: string
   /** Shown under the description, for facts the decision rests on. Without a `description`, it may
    *  hold the dialog's own `DialogDescription`, so the dialog is described by that line. */
@@ -45,6 +45,8 @@ export type ConfirmationDialogOptions = {
     inputs: ConfirmationDialogField[]
     onConfirmed: (values: Record<string, string>) => void
   }
+  /** For a question asked from a list's menu: takes the keyboard on close when the opener is gone, before the front tab may. */
+  returnFocus?: () => void
   /** Aborting dismisses the prompt, queued or showing, and resolves it as cancelled. */
   signal?: AbortSignal
 }

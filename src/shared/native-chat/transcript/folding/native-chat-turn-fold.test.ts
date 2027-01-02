@@ -83,6 +83,68 @@ it("keeps the first reply after a person's steer, but not after an opener or ano
   ])
 })
 
+it('folds the first progress after an option picked on a question card, but keeps the reply to any other message', () => {
+  const visible = (reply: string, options: readonly string[] = ['Upgrades', 'APIs']) => {
+    const messages: NativeChatMessage[] = [
+      row('opener', 'user', 'Review the changes.'),
+      {
+        ...row('question', 'assistant', 'Which area\nfirst?'),
+        blocks: [
+          { type: 'text', text: 'Which area\nfirst?' },
+          {
+            type: 'tool-call',
+            name: 'request_user_input_async',
+            input: { questions: [{ title: 'Which area\nfirst?', options }] }
+          }
+        ]
+      },
+      row('progress-before', 'assistant', 'I will inspect the files.'),
+      work('work-before'),
+      row('reply', 'user', reply),
+      row('progress-after', 'assistant', 'I will compare the APIs.'),
+      work('work-after'),
+      row('final', 'assistant', 'The upgrade steps are ready.')
+    ]
+    const { foldedRows } = nativeChatTurnFold({
+      rows: messages.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
+      settledTurnKeys: new Set(['opener']),
+      expandedTurnKeys: new Set()
+    })
+    return messages.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)
+  }
+  expect(visible('> Which area first?\n\nUpgrades')).toEqual([
+    'opener',
+    'question',
+    'progress-before',
+    'reply',
+    'final'
+  ])
+  // The card offers "Upgrades "; the send stores "Upgrades" with its line end trimmed.
+  expect(visible('> Which area first?\n\nUpgrades', ['Upgrades ', 'APIs'])).toEqual([
+    'opener',
+    'question',
+    'progress-before',
+    'reply',
+    'final'
+  ])
+  expect(visible('> Which area first?\n\nWhat is the difference?')).toEqual([
+    'opener',
+    'question',
+    'progress-before',
+    'reply',
+    'progress-after',
+    'final'
+  ])
+  expect(visible('> I will inspect the files.\n\nWhy?')).toEqual([
+    'opener',
+    'question',
+    'progress-before',
+    'reply',
+    'progress-after',
+    'final'
+  ])
+})
+
 type TurnItem = [itemId: string, turnItemId: string | null, body: AgentJournalItemBody]
 
 function projectTurnItems(bodies: TurnItem[]) {
@@ -408,6 +470,33 @@ describe('background commands in a settled turn', () => {
       blocks: [{ type: 'tool-result', callId: 'cmd', output: 'Late' }]
     }
     expect(foldToolMessages([call, task, late]).map(({ id }) => id)).toEqual(['call', 'result'])
+  })
+
+  it('gives a folded tool row the last tool end time, not the assistant row own end', () => {
+    const reply: NativeChatMessage = {
+      ...row('reply', 'assistant', 'Checking'),
+      completedAt: 1_000,
+      blocks: [
+        { type: 'text', text: 'Checking' },
+        { type: 'tool-call', name: 'Bash', input: {}, callId: 'tool-1' },
+        { type: 'tool-call', name: 'Bash', input: {}, callId: 'tool-2' }
+      ]
+    }
+    const result = (callId: string, completedAt: number): NativeChatMessage => ({
+      ...row(callId, 'tool', ''),
+      completedAt,
+      blocks: [{ type: 'tool-result', callId, output: callId }]
+    })
+    const folded = foldToolMessages([reply, result('tool-1', 4_500), result('tool-2', 9_000)])
+    expect(folded).toHaveLength(1)
+    expect(folded[0]?.id).toBe('reply')
+    expect(folded[0]?.completedAt).toBe(9_000)
+    // Overlapping tools can finish out of row order; the latest end still anchors the pause.
+    const overlapping = foldToolMessages([reply, result('tool-2', 9_000), result('tool-1', 4_500)])
+    expect(overlapping[0]?.completedAt).toBe(9_000)
+    // An older host sends no tool end; the reply's own end would count the tool's run as thinking.
+    const unknown = foldToolMessages([reply, { ...result('tool-1', 0), completedAt: undefined }])
+    expect(unknown[0]?.completedAt).toBeUndefined()
   })
 
   it('does not let an ended command break a bot reply kept before a quiet marker', () => {

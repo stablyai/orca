@@ -16,6 +16,7 @@ import {
 } from '../../shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
 import {
   startOrcadAgentSessionRecordStoreOpen,
+  stopFailedOrcadStart,
   stopOrcadStructuredAgentSessions
 } from '../orcad/host-lifecycle/orcad-lifecycle'
 import type { BackendServiceCleanup } from './service-composition'
@@ -53,6 +54,7 @@ import {
   sweepOrcadWorktreeTrash
 } from '../orcad/host-runtime/orcad-runtime-attachments'
 import { startBackendRuntimeRpc } from './backend-runtime-rpc-startup'
+import { publishWithinDeadline } from '../orcad/serve-startup/orcad-publish-deadline'
 
 export async function activateBackendRuntime(
   host: BackendCoreHost,
@@ -63,11 +65,11 @@ export async function activateBackendRuntime(
   const { time: timed, report } = createOrcadStartupTimingForHost(host.onProgress)
   // Overlap login-shell probing with imports and store startup.
   const loginEnvironment = timed('login-env', adoptWslHostLoginEnvironmentLogged)
-  const { ready: daemonStartup } = await prepareBackendDaemon(
+  const { ready: daemonStartup, waitReady: waitDaemonStartup } = await prepareBackendDaemon(
     loginEnvironment,
     timed,
     registerCleanup,
-    host.helperRuntime?.beforeDaemonSpawn
+    host
   )
   // A failed profile open must release a pending cold launch before daemon cleanup waits for it.
   if (host.helperRuntime) {
@@ -233,7 +235,7 @@ export async function activateBackendRuntime(
   const chatJournal = await startOrcadAgentSessionRecordStoreOpen(profileStore)
 
   // Install the daemon provider before PTY handlers can route their first call.
-  await daemonStartup
+  await waitDaemonStartup()
   if (host.elevatedTerminalRestart && getDaemonProvider()) {
     const { signal, confirm } = host.elevatedTerminalRestart
     await timed('administrator-terminals', async () => {
@@ -280,10 +282,7 @@ export async function activateBackendRuntime(
           desktopHome = home
         }
       )
-    : {
-        accountLaunch: createAccounts(),
-        desktopTerminal: host.desktopTerminal
-      }
+    : { accountLaunch: createAccounts(), desktopTerminal: host.desktopTerminal }
   const { loadAgentSessionClaimSigner } =
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
   const { createOrcadPairedEnvironmentOptions } =
@@ -349,7 +348,8 @@ export async function activateBackendRuntime(
     store: profileStore,
     userDataPath: runtimeUserDataPath,
     registerCleanup,
-    attachAccounts: () => accountLaunch?.attachToRuntime(runtime)
+    attachAccounts: () => accountLaunch?.attachToRuntime(runtime),
+    serving: chatJournal.maintenanceAfter
   })
   // Restore prior desktop-pushed account selection before automations or CLI launches.
   const { restoreOrcadHostAccountLaunchEnv } =
@@ -380,7 +380,7 @@ export async function activateBackendRuntime(
     profileStore,
     accountLaunch?.prepareCodexSessionResume,
     desktopTerminal,
-    isDesktop
+    isDesktop ? { trustSavedRows: !host.windowRestoresTerminals } : undefined
   )
 
   // Recover browser/orchestration authority before clients attach to the runtime graph.
@@ -498,14 +498,12 @@ export async function activateBackendRuntime(
     console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
   }
 
-  const readiness = await buildOrcadServeReadiness({
-    options: host.options,
-    host: runtime.parts.host,
-    rpc,
-    collectHealth
-  })
-
-  await new ServeReadinessPublisher().publish(readiness, servePublishMode(host.options))
+  const { options } = host
+  const readiness = await publishWithinDeadline(
+    () => buildOrcadServeReadiness({ options, host: runtime.parts.host, rpc, collectHealth }),
+    (built) => new ServeReadinessPublisher().publish(built, servePublishMode(options)),
+    stopFailedOrcadStart
+  )
   if (host.startedByOrcaServe) {
     await markProfileServedByOrcaServe(runtimeUserDataPath)
   }
