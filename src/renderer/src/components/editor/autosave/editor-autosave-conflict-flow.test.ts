@@ -3,6 +3,19 @@ import {
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
   requestEditorFileSave
 } from '@/lib/editor/autosave/editor-autosave'
+import { parseCsvTextDocument } from '@/lib/editor/csv/csv-text-document'
+import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
+import {
+  getInFlightEditorSaveContent,
+  notifyPendingEditorAutosaveChange,
+  registerPendingEditorFlush
+} from '@/store/slices/editor/buffers/editor-pending-flush'
+import {
+  cancelCsvCellEdit,
+  isCsvSessionAlignedToDocument,
+  pendingCsvCellEdit,
+  stageCsvCellEdit
+} from '../csv/editing/useCsvPendingCell'
 import { attachEditorAutosaveController } from './editor-autosave-controller'
 import {
   __clearSelfWriteRegistryForTests,
@@ -16,6 +29,7 @@ import {
   withLoadedBaselines
 } from './editor-autosave-controller-test-fixture'
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 
 const mocks = vi.hoisted(() => ({
   getConnectionIdForFile: vi.fn()
@@ -99,6 +113,257 @@ describe('editor autosave changed-on-disk conflict flow', () => {
         externalMutation: 'changed'
       })
     } finally {
+      cleanup()
+    }
+  })
+
+  it('autosaves a pending CSV cell edit after switching to another app without closing it, and cancels if focus returns early', async () => {
+    const csvPath = '/repo/data.csv'
+    const disk = stubEditorWindowWithDisk(createFakeEditorDisk({ [csvPath]: 'a,b\n1,2' }))
+    const store = createEditorStore()
+    store.getState().openFile({
+      filePath: csvPath,
+      relativePath: 'data.csv',
+      worktreeId: 'wt-1',
+      language: 'plaintext',
+      mode: 'edit'
+    })
+    store.getState().markFileDirty(csvPath, true)
+
+    let appSwitched = false
+    const doc = parseCsvTextDocument('a,b\n1,2', ',', csvPath)
+    let session = {
+      position: { row: 1, column: 1 },
+      sourceRow: 1,
+      source: doc.source,
+      baseValue: '2',
+      originSource: doc.source,
+      wasDirty: false,
+      value: '99'
+    }
+    const commit = vi.fn()
+    const onContentChange = (content: string): void => {
+      store.getState().setEditorDraft(csvPath, content)
+      store.getState().markFileDirty(csvPath, true)
+    }
+    const unregister = registerPendingEditorFlush(
+      csvPath,
+      commit,
+      () => pendingCsvCellEdit(doc, session) !== null,
+      undefined,
+      {
+        flush: () => {
+          if (!appSwitched) {
+            return
+          }
+          stageCsvCellEdit({
+            document: doc,
+            currentSource: doc.source,
+            draft: session,
+            onContentChange,
+            onStructureChange: () => undefined,
+            onSelectionSource: () => {},
+            onSessionChange: (next) => {
+              session = next
+            },
+            isFileDirty: () => store.getState().openFiles[0]?.isDirty === true
+          })
+        },
+        hasChange: () => appSwitched && pendingCsvCellEdit(doc, session) !== null
+      }
+    )
+    const cleanup = attachEditorAutosaveController(withLoadedBaselines(store, disk))
+    try {
+      // While focused in Orca, an open uncommitted CSV cell is left alone.
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(disk.files.get(csvPath)).toBe('a,b\n1,2')
+      expect(commit).not.toHaveBeenCalled()
+
+      // Switching away and returning before the autosave delay cancels the save.
+      appSwitched = true
+      notifyPendingEditorAutosaveChange()
+      await vi.advanceTimersByTimeAsync(500)
+      appSwitched = false
+      notifyPendingEditorAutosaveChange()
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(disk.files.get(csvPath)).toBe('a,b\n1,2')
+
+      // Staying in another app past the delay stages and writes the edited cell without closing it.
+      appSwitched = true
+      notifyPendingEditorAutosaveChange()
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(commit).not.toHaveBeenCalled()
+      expect(disk.files.get(csvPath)).toBe('a,b\n1,99')
+      expect(store.getState().openFiles[0]?.isDirty).toBe(false)
+      expect(store.getState().editorDrafts[csvPath]).toBeUndefined()
+      // Even before React re-renders `doc`, the staged session stays aligned and reports no unstaged change.
+      expect(isCsvSessionAlignedToDocument(session, doc.source)).toBe(true)
+      expect(pendingCsvCellEdit(doc, session)).toBeNull()
+      expect(pendingCsvCellEdit(doc, { ...session, value: '990' })).toEqual({
+        row: 1,
+        column: 1,
+        value: '990'
+      })
+
+      // Returning and pressing Escape (even before `doc` re-renders) restores originSource and autosaves it back.
+      appSwitched = false
+      notifyPendingEditorAutosaveChange()
+      cancelCsvCellEdit({
+        previous: session,
+        documentSource: doc.source,
+        onContentChange,
+        onRowsRestore: () => {},
+        onSelectionSource: () => {}
+      })
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(disk.files.get(csvPath)).toBe('a,b\n1,2')
+      expect(store.getState().openFiles[0]?.isDirty).toBe(false)
+    } finally {
+      unregister()
+      cleanup()
+    }
+  })
+
+  it('never writes an empty file if pending CSV autosave staging skips or fails, and respects disabled/suspended autosave', async () => {
+    const csvPath = '/repo/guarded.csv'
+    const disk = stubEditorWindowWithDisk(createFakeEditorDisk({ [csvPath]: 'a,b\n1,2' }))
+    const store = createEditorStore()
+    store.getState().openFile({
+      filePath: csvPath,
+      relativePath: 'guarded.csv',
+      worktreeId: 'wt-1',
+      language: 'plaintext',
+      mode: 'edit'
+    })
+    store.getState().markFileDirty(csvPath, true)
+
+    const unregister = registerPendingEditorFlush(csvPath, vi.fn(), () => true, undefined, {
+      flush: () => {},
+      hasChange: () => true
+    })
+    const cleanup = attachEditorAutosaveController(withLoadedBaselines(store, disk))
+    try {
+      // Staging leaves editorDrafts undefined (e.g. size-limit error): must NOT write empty fallback.
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(disk.fs.writeFile).not.toHaveBeenCalled()
+      expect(disk.files.get(csvPath)).toBe('a,b\n1,2')
+
+      // Autosave OFF must not write.
+      store.setState({
+        settings: {
+          ...getDefaultSettings('/home'),
+          editorAutoSave: false,
+          editorAutoSaveDelayMs: 1000
+        }
+      })
+      notifyPendingEditorAutosaveChange()
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(disk.fs.writeFile).not.toHaveBeenCalled()
+
+      // Suspended autosave (external conflict) must not write.
+      store.setState({
+        settings: {
+          ...getDefaultSettings('/home'),
+          editorAutoSave: true,
+          editorAutoSaveDelayMs: 1000
+        }
+      })
+      store.getState().setExternalMutation(csvPath, 'changed')
+      notifyPendingEditorAutosaveChange()
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(disk.fs.writeFile).not.toHaveBeenCalled()
+    } finally {
+      unregister()
+      cleanup()
+    }
+  })
+
+  it('autosaves a pending CSV cell on app switch when an earlier committed draft timer is running, and tracks in-flight writes', async () => {
+    const csvPath = '/repo/prior-draft.csv'
+    const disk = stubEditorWindowWithDisk(createFakeEditorDisk({ [csvPath]: 'a,b\n1,2' }))
+    const writeGate = Promise.withResolvers<void>()
+    disk.fs.writeFile.mockImplementationOnce(
+      async ({ filePath, content }: { filePath: string; content: string }) => {
+        await writeGate.promise
+        disk.files.set(filePath, content)
+        return { ok: true }
+      }
+    )
+    const store = createEditorStore()
+    store.getState().openFile({
+      filePath: csvPath,
+      relativePath: 'prior-draft.csv',
+      worktreeId: 'wt-1',
+      language: 'plaintext',
+      mode: 'edit'
+    })
+    store.getState().setEditorDraft(csvPath, 'a,b\n10,2')
+    store.getState().markFileDirty(csvPath, true)
+
+    let appSwitched = false
+    const doc = parseCsvTextDocument('a,b\n10,2', ',', csvPath)
+    let session = {
+      position: { row: 1, column: 1 },
+      sourceRow: 1,
+      source: doc.source,
+      baseValue: '2',
+      originSource: doc.source,
+      wasDirty: true,
+      value: '99'
+    }
+    const unregister = registerPendingEditorFlush(
+      csvPath,
+      vi.fn(),
+      () => pendingCsvCellEdit(doc, session) !== null,
+      undefined,
+      {
+        flush: () => {
+          if (!appSwitched) {
+            return
+          }
+          stageCsvCellEdit({
+            document: doc,
+            currentSource: doc.source,
+            draft: session,
+            onContentChange: (content) => {
+              store.getState().setEditorDraft(csvPath, content)
+              store.getState().markFileDirty(csvPath, true)
+            },
+            onStructureChange: () => undefined,
+            onSelectionSource: () => {},
+            onSessionChange: (next) => {
+              session = next
+            },
+            isFileDirty: () => store.getState().openFiles[0]?.isDirty === true
+          })
+        },
+        hasChange: () => appSwitched && pendingCsvCellEdit(doc, session) !== null
+      }
+    )
+    const cleanup = attachEditorAutosaveController(withLoadedBaselines(store, disk))
+    try {
+      // Switch to another app halfway through the earlier committed draft's timer: timer resets to include pending cell.
+      await vi.advanceTimersByTimeAsync(500)
+      appSwitched = true
+      notifyPendingEditorAutosaveChange()
+      await vi.advanceTimersByTimeAsync(600)
+      expect(disk.fs.writeFile).not.toHaveBeenCalled()
+
+      // Past the reset delay, the staged edit begins writing and is visible as in-flight content.
+      await vi.advanceTimersByTimeAsync(500)
+      const recordId = editorBufferIdOfView(store.getState(), csvPath)
+      expect(getInFlightEditorSaveContent(recordId)).toBe('a,b\n10,99')
+
+      // Even if the user reverts while the write is in flight, keeping the draft causes autosave to write the revert next.
+      store.getState().setEditorDraft(csvPath, 'a,b\n10,2')
+      store.getState().markFileDirty(csvPath, true)
+      writeGate.resolve()
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(getInFlightEditorSaveContent(recordId)).toBeUndefined()
+      expect(disk.files.get(csvPath)).toBe('a,b\n10,2')
+      expect(store.getState().openFiles[0]?.isDirty).toBe(false)
+    } finally {
+      unregister()
       cleanup()
     }
   })
