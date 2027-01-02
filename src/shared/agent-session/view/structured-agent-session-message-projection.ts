@@ -116,19 +116,19 @@ export function structuredAgentSessionRejectedShownInPlace(
   return { shown, resent }
 }
 
-/** Start-failure rows answering these sends: after one, before the next send. The resend's own
- *  outcome replaces them, as its copy replaces the send. */
+/** Start-failure rows answering these sends, each with its send: after one, before the next send.
+ *  The resend's own outcome replaces them, as its copy replaces the send. */
 function startFailureRowsAfter(
   items: readonly AgentJournalRenderItem[],
   sends: ReadonlySet<string>
-): Set<string> {
-  const rows = new Set<string>()
-  let after = false
+): Map<string, string> {
+  const rows = new Map<string, string>()
+  let answered: string | undefined
   for (const item of items) {
     if (item.body.kind === 'message' && item.body.role === 'user' && isRootAgentJournalItem(item)) {
-      after = sends.has(item.itemId)
-    } else if (after && isStructuredAgentSessionStartFailureRow(item.itemId)) {
-      rows.add(item.itemId)
+      answered = sends.has(item.itemId) ? item.itemId : undefined
+    } else if (answered !== undefined && isStructuredAgentSessionStartFailureRow(item.itemId)) {
+      rows.set(item.itemId, answered)
     }
   }
   return rows
@@ -147,7 +147,7 @@ export function structuredAgentSessionReplacedStartFailureRowIds(
     structuredAgentSessionCommandItemIds(items),
     items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
   )
-  return resent.size > 0 ? startFailureRowsAfter(items, resent) : resent
+  return resent.size > 0 ? new Set(startFailureRowsAfter(items, resent).keys()) : resent
 }
 
 export function projectStructuredAgentSessionMessages(
@@ -205,6 +205,13 @@ export function projectStructuredAgentSessionMessageRows(
           items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
         )
   const replacedFailures = resent.size > 0 ? startFailureRowsAfter(items, resent) : resent
+  // Only a client's send is the person's message; Orca's own, such as a restart continuation, is hidden.
+  const unsentByPerson = (inPlace.size > 0 ? submissions : [])
+    .filter((submission) => submission.origin === 'client')
+    .map((submission) => agentJournalSubmissionKey(submission.clientMessageId))
+    .filter((itemId) => inPlace.has(itemId))
+  const unsentFailures =
+    unsentByPerson.length > 0 ? startFailureRowsAfter(items, new Set(unsentByPerson)) : undefined
   const visibleItems: AgentJournalRenderItem[] = []
   const unsentItems: AgentJournalRenderItem[] = []
   let pairDshResults = false
@@ -246,7 +253,9 @@ export function projectStructuredAgentSessionMessageRows(
           }
         : submission?.queuedMessageId && row.from
           ? deliveredAgentMailRow(row, submission.queuedMessageId)
-          : withNotAnswered(row, submission)
+          : unsentFailures?.has(row.id)
+            ? { ...row, answersUnsent: unsentFailures.get(row.id) }
+            : withNotAnswered(row, submission)
     // Until handover, queued sends have no conversation position.
     if (
       submission &&

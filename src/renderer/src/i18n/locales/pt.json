@@ -27518,6 +27518,22 @@
         "website": "Abre o site do {{agent}}.",
         "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
         "checkCommand": "Verifique seu Comando em Configurações › Agentes"
+      },
+      "startNotice": {
+        "notSent": "Sua mensagem não foi enviada.",
+        "sendItAgain": "Envie-a novamente.",
+        "tookTooLong": "Demorou demais.",
+        "tookTooLongNotSent": "Demorou demais, então sua mensagem não foi enviada.",
+        "mayStillBeClosing": "{{agent}} ainda pode estar fechando. Aguarde um momento e tente novamente.",
+        "closeOtherCodexChats": "Feche seus outros chats do Codex, aguarde dois minutos e tente novamente.",
+        "programMissing": "Falta algo necessário em {{host}}.",
+        "notAllowed": "Verifique as permissões do Orca em {{host}}.",
+        "storageFull": "Libere espaço de armazenamento em {{host}}.",
+        "folderNotPrivate": "Outros usuários podem abrir a pasta de dados do Orca em {{host}}.",
+        "exitedWhileStarting": "{{agent}} foi encerrado durante a inicialização {{status}}.",
+        "keepFolderPrivate": "Deixe que somente o usuário que executa o Orca seja o dono e possa abri-la.",
+        "heldByOrcaServer": "O próprio servidor Codex do Orca ainda mantém esta conversa.",
+        "couldNotContinue": "{{agent}} não conseguiu continuar após a reinicialização."
       }
     },
     "tab": {

@@ -24717,6 +24717,22 @@
         "website": "打开 {{agent}} 的网站。",
         "orCheckCommand": "或检查设置 › 智能体中的命令",
         "checkCommand": "检查设置 › 智能体中的命令"
+      },
+      "startNotice": {
+        "notSent": "你的消息未发送",
+        "sendItAgain": "请重新发送",
+        "tookTooLong": "启动时间过长",
+        "tookTooLongNotSent": "启动时间过长，因此你的消息未发送",
+        "mayStillBeClosing": "{{agent}} 可能仍在关闭。请稍等片刻后重试",
+        "closeOtherCodexChats": "请关闭其他 Codex 聊天，等待两分钟后重试",
+        "programMissing": "{{host}} 上缺少所需的内容",
+        "notAllowed": "请检查 Orca 在 {{host}} 上的权限",
+        "storageFull": "请在 {{host}} 上释放存储空间",
+        "folderNotPrivate": "其他用户可以打开 {{host}} 上的 Orca 数据文件夹",
+        "exitedWhileStarting": "{{agent}} 在启动时退出了 {{status}}",
+        "keepFolderPrivate": "请设置为仅运行 Orca 的用户拥有并可打开",
+        "heldByOrcaServer": "Orca 内置的 Codex 服务器仍占用着此对话",
+        "couldNotContinue": "{{agent}} 在重启后无法继续"
       }
     },
     "tab": {

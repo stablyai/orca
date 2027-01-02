@@ -26172,6 +26172,22 @@
         "website": "開啟 {{agent}} 的網站。",
         "orCheckCommand": "或檢查「設定 › 代理程式」中的命令",
         "checkCommand": "檢查「設定 › 代理程式」中的命令"
+      },
+      "startNotice": {
+        "notSent": "你的訊息未傳送。",
+        "sendItAgain": "請重新傳送。",
+        "tookTooLong": "啟動時間過長。",
+        "tookTooLongNotSent": "啟動時間過長，因此你的訊息未傳送。",
+        "mayStillBeClosing": "{{agent}} 可能仍在關閉。請稍候片刻再重試。",
+        "closeOtherCodexChats": "請關閉其他 Codex 聊天，等待兩分鐘後再重試。",
+        "programMissing": "{{host}} 上缺少所需的項目。",
+        "notAllowed": "請檢查 Orca 在 {{host}} 上的權限。",
+        "storageFull": "請在 {{host}} 上釋出儲存空間。",
+        "folderNotPrivate": "其他使用者可以開啟 {{host}} 上的 Orca 資料目錄。",
+        "exitedWhileStarting": "{{agent}} 在啟動過程中結束執行 {{status}}。",
+        "keepFolderPrivate": "請設定為僅執行 Orca 的使用者擁有並可開啟。",
+        "heldByOrcaServer": "Orca 自己的 Codex 伺服器仍佔用此對話。",
+        "couldNotContinue": "{{agent}} 在重新啟動後無法繼續。"
       }
     },
     "tab": {

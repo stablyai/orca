@@ -26175,6 +26175,22 @@
         "website": "{{agent}} web sitesini açar.",
         "orCheckCommand": "Ya da Ayarlar › Ajanlar bölümündeki Komut ayarını kontrol edin",
         "checkCommand": "Ayarlar › Ajanlar bölümündeki Komut ayarını kontrol edin"
+      },
+      "startNotice": {
+        "notSent": "Mesajınız gönderilmedi.",
+        "sendItAgain": "Yeniden gönderin.",
+        "tookTooLong": "Çok uzun sürdü.",
+        "tookTooLongNotSent": "Çok uzun sürdüğü için mesajınız gönderilmedi.",
+        "mayStillBeClosing": "{{agent}} hâlâ kapanıyor olabilir. Biraz bekleyip yeniden deneyin.",
+        "closeOtherCodexChats": "Diğer Codex sohbetlerinizi kapatın, iki dakika bekleyip yeniden deneyin.",
+        "programMissing": "{{host}} üzerinde gerekli bir şey eksik.",
+        "notAllowed": "{{host}} üzerinde Orca'nın izinlerini kontrol edin.",
+        "storageFull": "{{host}} üzerinde depolama alanı açın.",
+        "folderNotPrivate": "Diğer kullanıcılar {{host}} üzerindeki Orca veri klasörünü açabilir.",
+        "exitedWhileStarting": "{{agent}} başlatılırken sonlandı {{status}}.",
+        "keepFolderPrivate": "Klasörün sahibi yalnızca Orca’yı çalıştıran kullanıcı olsun ve klasörü yalnızca o açabilsin.",
+        "heldByOrcaServer": "Orca'nın kendi Codex sunucusu bu konuşmayı hâlâ tutuyor.",
+        "couldNotContinue": "{{agent}} yeniden başlatmanın ardından devam edemedi."
       }
     },
     "tab": {

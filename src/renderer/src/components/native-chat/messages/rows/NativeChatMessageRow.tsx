@@ -111,6 +111,8 @@ export type MessageRowProps = {
   /** Align this message's top to the top of the scroll viewport. */
   onScrollMessageToTop: (el: HTMLElement) => void
   deliveryNotice?: NativeChatDeliveryNotice
+  /** On a failed start's row: its message wasn't sent; `said` when the line under it says so. */
+  unsentMessage?: 'said' | 'unsaid'
   /** On a roster row: opens one of its subagents in its own view. */
   onOpenSubagent?: (agentId: string) => void
   structuredAttachments?: boolean
@@ -359,6 +361,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
             agentName={agentName}
             hostAgentName={hostAgentName}
             suppressUsageLimitRow={blocks.length === 1}
+            unsentMessage={props.unsentMessage}
           />
         )}
       </div>

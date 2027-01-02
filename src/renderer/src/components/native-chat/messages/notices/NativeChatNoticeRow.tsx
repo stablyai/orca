@@ -59,11 +59,9 @@ import {
   isNativeChatSetupFailureKind,
   useNativeChatHostSetupView
 } from '../../host-access/native-chat-host-setup'
-import { agentSessionFailureDetails } from '../../../../../../shared/agent-session/failures/agent-session-start-problem-words'
-import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { NativeChatBotAnswerContext } from '../rows/native-chat-bot-answer-context'
-import { nativeChatFailureNoticeText } from './native-chat-failure-notice-text'
+import { nativeChatFailureNotice } from './native-chat-failure-notice-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in-notice'
@@ -102,7 +100,8 @@ export function NativeChatNoticeRow({
   timestamp = null,
   agentName,
   hostAgentName,
-  suppressUsageLimitRow = true
+  suppressUsageLimitRow = true,
+  unsentMessage
 }: {
   block: NativeChatTextBlock
   /** The transcript row's message, so a plan's code blocks keep their wrap past the row's mount. */
@@ -113,6 +112,8 @@ export function NativeChatNoticeRow({
   hostAgentName?: string
   /** Pure usage-limit rows live in the dock card; mixed-block system notices keep their full text. */
   suppressUsageLimitRow?: boolean
+  /** The person's message this failure answers wasn't sent; `said` when the line under it says so. */
+  unsentMessage?: 'said' | 'unsaid'
 }): React.JSX.Element | null {
   const t = useTranslate()
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
@@ -326,21 +327,20 @@ export function NativeChatNoticeRow({
         t
       )
     : undefined
-  const text = stopWords
-    ? stopWords.title
-    : (hostCopyStatusRowText(block, t) ??
-      nativeChatFailureNoticeText({
-        text: block.text,
-        failure,
-        agentName,
-        hostAgentName,
-        view: inGroupRoom ? 'group' : inSubagentSheet ? undefined : 'chat',
-        hostLabel,
-        remoteHost,
-        wslDistro,
-        t
-      }))
-  const failureDetail = agentSessionFailureDetails(failure, sayAgentSessionFailureTranslated)
+  const failureNotice = nativeChatFailureNotice({
+    text: block.text,
+    failure,
+    agentName,
+    hostAgentName,
+    view: inGroupRoom ? 'group' : inSubagentSheet ? undefined : 'chat',
+    hostLabel,
+    remoteHost,
+    wslDistro,
+    unsentMessage,
+    t
+  })
+  const text = stopWords ? stopWords.title : (hostCopyStatusRowText(block, t) ?? failureNotice.text)
+  const failureDetail = failureNotice.details
   // The dock's card says the chat's current stop, and a past one leaves only Antigravity's sign-in
   // offer; a current notice the card is not saying (e.g. a /compact's) keeps its full row.
   // Mixed-block system messages and subagent sheets (no dock card) keep their full text and details.

@@ -26190,6 +26190,22 @@
         "website": "Opens {{agent}}'s website.",
         "orCheckCommand": "Or check its Command in Settings › Agents",
         "checkCommand": "Check its Command in Settings › Agents"
+      },
+      "startNotice": {
+        "notSent": "Your message wasn't sent.",
+        "sendItAgain": "Send it again.",
+        "tookTooLong": "It took too long.",
+        "tookTooLongNotSent": "It took too long, so your message wasn't sent.",
+        "mayStillBeClosing": "{{agent}} may still be closing. Wait a moment, then retry.",
+        "closeOtherCodexChats": "Close your other Codex chats, wait two minutes, then retry.",
+        "programMissing": "Something it needs is missing on {{host}}.",
+        "notAllowed": "Check Orca's permissions on {{host}}.",
+        "storageFull": "Free up storage on {{host}}.",
+        "folderNotPrivate": "Other users can open Orca's data folder on {{host}}.",
+        "exitedWhileStarting": "{{agent}} exited while starting {{status}}.",
+        "keepFolderPrivate": "Let only the user who runs Orca own and open it.",
+        "heldByOrcaServer": "Orca's own Codex server still holds this conversation.",
+        "couldNotContinue": "{{agent}} couldn't continue after the restart."
       }
     },
     "tab": {

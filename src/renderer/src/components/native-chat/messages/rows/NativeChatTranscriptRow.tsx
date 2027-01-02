@@ -149,6 +149,12 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   // Rows drawn from the slot's own list: a note cluster's or a fold's members.
   const members = itemNotes ?? updates ?? [message]
   const deliveryNotice = context.deliveryNotices?.get(message.id)
+  const unsentMessage =
+    message.answersUnsent === undefined
+      ? undefined
+      : context.deliveryNotices?.get(message.answersUnsent)?.text === undefined
+        ? 'unsaid'
+        : 'said'
   const predecessors = context.taskListPredecessors.get(message.id)
   const expanded = turnKey ? context.expandedTurnIds.has(turnKey) : undefined
   const marker = newRowsMarker ? (
@@ -272,6 +278,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           latestResponse={slot.latestResponse === true}
           onScrollMessageToTop={context.onScrollMessageToTop}
           deliveryNotice={deliveryNotice}
+          unsentMessage={unsentMessage}
           onOpenSubagent={context.onOpenSubagent}
           runtimeContext={context.runtimeContext}
           structuredAttachments={context.structuredAttachments}

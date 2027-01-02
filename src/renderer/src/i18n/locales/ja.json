@@ -24834,6 +24834,22 @@
         "website": "{{agent}} のウェブサイトを開きます。",
         "orCheckCommand": "または、設定 › Agent の「コマンド」を確認してください",
         "checkCommand": "設定 › Agent の「コマンド」を確認してください"
+      },
+      "startNotice": {
+        "notSent": "メッセージは送信されませんでした。",
+        "sendItAgain": "もう一度送信してください。",
+        "tookTooLong": "時間がかかりすぎました。",
+        "tookTooLongNotSent": "時間がかかりすぎたため、メッセージは送信されませんでした。",
+        "mayStillBeClosing": "{{agent}} はまだ終了処理中の可能性があります。少し待ってから、もう一度お試しください。",
+        "closeOtherCodexChats": "他の Codex チャットを閉じて 2 分待ってから、もう一度お試しください。",
+        "programMissing": "{{host}} に必要なものがありません。",
+        "notAllowed": "{{host}} で Orca の権限を確認してください。",
+        "storageFull": "{{host}} の空き容量を増やしてください。",
+        "folderNotPrivate": "{{host}} の他のユーザーが Orca のデータフォルダーを開けます。",
+        "exitedWhileStarting": "{{agent}} は起動中に終了しました {{status}}。",
+        "keepFolderPrivate": "Orca を実行しているユーザーだけが所有し、開けるようにしてください。",
+        "heldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。",
+        "couldNotContinue": "再起動後、{{agent}} は続行できませんでした。"
       }
     },
     "tab": {

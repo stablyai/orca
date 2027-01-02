@@ -5,6 +5,11 @@ import {
   type AgentSessionFailureCopyId,
   type AgentSessionFailureCopyValues
 } from '#shared/agent-session/failures/agent-session-failure-copy'
+import {
+  AGENT_SESSION_START_NOTICE_COPY as NOTICE,
+  type AgentSessionStartNoticeCopyId,
+  type AgentSessionStartNoticeSay
+} from '#shared/agent-session/failures/agent-session-start-notice-words'
 
 export const START_FAILURE_PIECES = {
   wslOffline: (values) => wslBridgeOfflineRefusalText('project', values, translate),
@@ -162,3 +167,58 @@ export const START_FAILURE_PIECES = {
 } satisfies Partial<
   Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string>
 >
+
+const START_NOTICE_PIECES: Record<
+  AgentSessionStartNoticeCopyId,
+  (values: { agent?: string; host?: string; status?: string }) => string
+> = {
+  notSent: () => translate('components.native-chat.startNotice.notSent', NOTICE.notSent),
+  sendItAgain: () =>
+    translate('components.native-chat.startNotice.sendItAgain', NOTICE.sendItAgain),
+  tookTooLong: () =>
+    translate('components.native-chat.startNotice.tookTooLong', NOTICE.tookTooLong),
+  tookTooLongNotSent: () =>
+    translate('components.native-chat.startNotice.tookTooLongNotSent', NOTICE.tookTooLongNotSent),
+  mayStillBeClosing: (values) =>
+    translate(
+      'components.native-chat.startNotice.mayStillBeClosing',
+      NOTICE.mayStillBeClosing,
+      values
+    ),
+  closeOtherCodexChats: () =>
+    translate(
+      'components.native-chat.startNotice.closeOtherCodexChats',
+      NOTICE.closeOtherCodexChats
+    ),
+  programMissing: (values) =>
+    translate('components.native-chat.startNotice.programMissing', NOTICE.programMissing, values),
+  notAllowed: (values) =>
+    translate('components.native-chat.startNotice.notAllowed', NOTICE.notAllowed, values),
+  storageFull: (values) =>
+    translate('components.native-chat.startNotice.storageFull', NOTICE.storageFull, values),
+  folderNotPrivate: (values) =>
+    translate(
+      'components.native-chat.startNotice.folderNotPrivate',
+      NOTICE.folderNotPrivate,
+      values
+    ),
+  exitedWhileStarting: (values) =>
+    translate(
+      'components.native-chat.startNotice.exitedWhileStarting',
+      NOTICE.exitedWhileStarting,
+      values
+    ),
+  keepFolderPrivate: () =>
+    translate('components.native-chat.startNotice.keepFolderPrivate', NOTICE.keepFolderPrivate),
+  heldByOrcaServer: () =>
+    translate('components.native-chat.startNotice.heldByOrcaServer', NOTICE.heldByOrcaServer),
+  couldNotContinue: (values) =>
+    translate(
+      'components.native-chat.startNotice.couldNotContinue',
+      NOTICE.couldNotContinue,
+      values
+    )
+}
+
+export const sayAgentSessionStartNoticeTranslated: AgentSessionStartNoticeSay = (id, values = {}) =>
+  START_NOTICE_PIECES[id](values)

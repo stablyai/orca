@@ -1,0 +1,186 @@
+// The short card for an agent that didn't start. Hosts keep recording the longer sentence, which released
+// apps match and show; a reader that knows the host's name and the message's fate says this instead.
+import { joinSentences } from '../../text/sentence-joining'
+import { agent } from './agent-session-attachment-failure-words'
+import type { AgentSessionFailureFact } from './agent-session-failure'
+import {
+  agentCliInstallationFailureWords,
+  type AgentSessionFailureSay
+} from './agent-session-failure-copy'
+import type { AgentSessionFailureWordsContext } from './agent-session-failure-words'
+import { requestTimeoutSeconds } from './agent-session-request-timeout'
+import type { AgentSessionStartProblem } from './agent-session-start-problem'
+import { agentSessionFailureDetails } from './agent-session-start-problem-words'
+import { START_REFUSAL_RESUMABLE } from './agent-session-start-refusal-resumable'
+
+export const AGENT_SESSION_START_NOTICE_COPY = {
+  notSent: "Your message wasn't sent.",
+  sendItAgain: 'Send it again.',
+  tookTooLong: 'It took too long.',
+  tookTooLongNotSent: "It took too long, so your message wasn't sent.",
+  // Unused until the card has a Retry button.
+  mayStillBeClosing: '{{agent}} may still be closing. Wait a moment, then retry.',
+  closeOtherCodexChats: 'Close your other Codex chats, wait two minutes, then retry.',
+  programMissing: 'Something it needs is missing on {{host}}.',
+  notAllowed: "Check Orca's permissions on {{host}}.",
+  storageFull: 'Free up storage on {{host}}.',
+  folderNotPrivate: "Other users can open Orca's data folder on {{host}}.",
+  exitedWhileStarting: '{{agent}} exited while starting {{status}}.',
+  keepFolderPrivate: 'Let only the user who runs Orca own and open it.',
+  heldByOrcaServer: "Orca's own Codex server still holds this conversation.",
+  // Unused until the restart notices are joined.
+  couldNotContinue: "{{agent}} couldn't continue after the restart."
+} as const
+
+export type AgentSessionStartNoticeCopyId = keyof typeof AGENT_SESSION_START_NOTICE_COPY
+
+export type AgentSessionStartNoticeSay = (
+  id: AgentSessionStartNoticeCopyId,
+  values?: { agent?: string; host?: string; status?: string }
+) => string
+
+type AgentSessionStartNoticeContext = {
+  agentName?: string
+  /** Where the chat runs, as this reader names it. */
+  hostName: string
+  /** The person's message this start was for wasn't sent; `said` when a line above the card says so. */
+  unsentMessage?: 'said' | 'unsaid'
+  /** The command this start was for. */
+  command?: AgentSessionFailureWordsContext['command']
+}
+
+const CARD_OF_PROBLEM = {
+  programMissing: 'programMissing',
+  notAllowed: 'notAllowed',
+  storageFull: 'storageFull',
+  folderNotPrivate: 'folderNotPrivate',
+  noAnswer: 'tookTooLong',
+  serviceRestarted: 'plain',
+  other: 'plain'
+} as const satisfies Record<AgentSessionStartProblem['reason'], string>
+
+/** The card for a failed start; undefined where its own sentence has the only step that helps. */
+function startCardOf(fact: AgentSessionFailureFact, say: AgentSessionFailureSay) {
+  const { kind, refusal, startProblem } = fact
+  if (kind === 'hostStopped') {
+    return 'tookTooLong'
+  }
+  if (kind === 'conversationHeldByOrcaServer') {
+    return 'closeOtherCodexChats'
+  }
+  if (kind === 'providerStartFailed') {
+    return 'plain'
+  }
+  if (kind === 'launchPreparationFailed') {
+    return fact.wslOffline ? undefined : 'plain'
+  }
+  if (
+    (kind !== 'startFailed' && kind !== 'restartFailed') ||
+    fact.argumentProblem ||
+    agentCliInstallationFailureWords(refusal, say)
+  ) {
+    return undefined
+  }
+  if (fact.requestTimeout) {
+    return 'tookTooLong'
+  }
+  const refused = refusal?.details?.reason
+  if (
+    fact.failedMcpServer ||
+    refused === 'claimConflicted' ||
+    refused === 'previousExitUnverifiable' ||
+    (refusal && !START_REFUSAL_RESUMABLE[refusal.code])
+  ) {
+    return undefined
+  }
+  return CARD_OF_PROBLEM[startProblem?.reason ?? 'other']
+}
+
+// How a host opens the detail of a start whose agent it saw exit.
+const EXIT_STATUS = /^\((?:code|signal|no exit status)\b[^\n]*\)(?=\n|$)/
+
+/** What went wrong beyond the card's words, never the host's sentence: that repeats the advice. */
+function startFactDetails(
+  fact: AgentSessionFailureFact,
+  { agentName }: Pick<AgentSessionStartNoticeContext, 'agentName'>,
+  say: AgentSessionFailureSay,
+  sayNotice: AgentSessionStartNoticeSay
+): string {
+  const named = agent(say, { agentName })
+  const detail = agentSessionFailureDetails(fact, say) ?? ''
+  const withDetail = (...words: string[]) =>
+    [joinSentences(words), detail].filter(Boolean).join('\n')
+  if (fact.kind === 'hostStopped') {
+    return withDetail(say('hostStopped', named))
+  }
+  if (fact.kind === 'conversationHeldByOrcaServer') {
+    return withDetail(sayNotice('heldByOrcaServer'))
+  }
+  if (fact.kind === 'launchPreparationFailed') {
+    return withDetail(say('launchPreparationFailed', named))
+  }
+  if (fact.requestTimeout) {
+    return withDetail(
+      say('startTimedOut', {
+        ...named,
+        method: fact.requestTimeout.method,
+        seconds: requestTimeoutSeconds(fact.requestTimeout)
+      }),
+      say('startTimedOutKeepsHappening')
+    )
+  }
+  switch (fact.startProblem?.reason) {
+    case 'notAllowed':
+      return withDetail(say('startNotAllowed'))
+    case 'folderNotPrivate':
+      return withDetail(
+        say('startFolderNotPrivate', { folder: fact.startProblem.folder }),
+        sayNotice('keepFolderPrivate')
+      )
+    case 'noAnswer':
+      return withDetail(say('startTimedOutKeepsHappening'))
+    case 'serviceRestarted':
+      return withDetail(say('startServiceRestarted'))
+    case 'programMissing':
+    case 'storageFull':
+    case 'other':
+    case undefined:
+      return detail.replace(EXIT_STATUS, (status) =>
+        sayNotice('exitedWhileStarting', { ...named, status })
+      )
+  }
+}
+
+/** The card's words and its Details, or undefined where the failure keeps its own sentence. */
+export function agentSessionStartNotice(
+  fact: AgentSessionFailureFact,
+  context: AgentSessionStartNoticeContext,
+  say: AgentSessionFailureSay,
+  sayNotice: AgentSessionStartNoticeSay
+): { text: string; details?: string } | undefined {
+  const card = startCardOf(fact, say)
+  if (!card) {
+    return undefined
+  }
+  const { agentName, hostName, unsentMessage, command } = context
+  const plain = card === 'plain'
+  const words = [say('couldNotStart', agent(say, { agentName }))]
+  if (unsentMessage === 'unsaid' && !command && (plain || card === 'tookTooLong')) {
+    words.push(sayNotice(plain ? 'notSent' : 'tookTooLongNotSent'), sayNotice('sendItAgain'))
+  } else {
+    if (!plain) {
+      words.push(sayNotice(card, { host: hostName }))
+    }
+    if (command) {
+      words.push(say('runCommandAgain', { command }))
+      // A host stop's sentence is the same for a message and a command, so alone it can't name either.
+    } else if (
+      plain ||
+      (card === 'tookTooLong' && (unsentMessage || fact.kind !== 'hostStopped'))
+    ) {
+      words.push(say('sendToTryAgain'))
+    }
+  }
+  const details = startFactDetails(fact, context, say, sayNotice)
+  return { text: joinSentences(words), ...(details ? { details } : {}) }
+}

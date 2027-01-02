@@ -24836,6 +24836,22 @@
         "website": "{{agent}} 웹사이트를 엽니다.",
         "orCheckCommand": "또는 설정 › 에이전트에서 명령을 확인하세요",
         "checkCommand": "설정 › 에이전트에서 명령을 확인하세요"
+      },
+      "startNotice": {
+        "notSent": "메시지가 전송되지 않았습니다.",
+        "sendItAgain": "다시 보내세요.",
+        "tookTooLong": "시간이 너무 오래 걸렸습니다.",
+        "tookTooLongNotSent": "시간이 너무 오래 걸려 메시지가 전송되지 않았습니다.",
+        "mayStillBeClosing": "{{agent}}이(가) 아직 종료 중일 수 있습니다. 잠시 기다린 후 다시 시도하세요.",
+        "closeOtherCodexChats": "다른 Codex 채팅을 닫고 2분 기다린 후 다시 시도하세요.",
+        "programMissing": "{{host}}에 필요한 항목이 없습니다.",
+        "notAllowed": "{{host}}에서 Orca의 권한을 확인하세요.",
+        "storageFull": "{{host}}의 저장 공간을 확보하세요.",
+        "folderNotPrivate": "{{host}}의 다른 사용자가 Orca 데이터 폴더를 열 수 있습니다.",
+        "exitedWhileStarting": "{{agent}}이(가) 시작 중 종료되었습니다 {{status}}.",
+        "keepFolderPrivate": "Orca를 실행하는 사용자만 소유하고 열 수 있게 하세요.",
+        "heldByOrcaServer": "Orca의 자체 Codex 서버가 아직 이 대화를 점유하고 있습니다.",
+        "couldNotContinue": "다시 시작한 후 {{agent}}이(가) 계속하지 못했습니다."
       }
     },
     "tab": {
