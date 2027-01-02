@@ -9,6 +9,7 @@ import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
+import { launchedSelection } from './tabs/pending-session-selection'
 
 /** Makes an untitled Markdown note in the workspace and opens it. */
 export function useCreateMarkdownNote(
@@ -26,9 +27,9 @@ export function useCreateMarkdownNote(
   const { worktreeId } = scope.route
   const { client } = scope.connection
   const { creatingMarkdown, setCreatingMarkdown, setCreateError } = scope.creation
-  const { scheduleDelayedAction, showToast } = scope.feedback
-  const { switchSessionTabRef } = scope.selection
-  const { sessionTabsRef, tabSwitchSeqRef } = scope.tabState
+  const { showToast } = scope.feedback
+  const { pendingSelectionRef } = scope.selection
+  const { tabSwitchSeqRef } = scope.tabState
   const { fetchSessionTabs } = scope.tabReconciliation
   const hostUpdate = useHostUpdateToast()
   return async function handleCreateMarkdownNote() {
@@ -38,21 +39,7 @@ export function useCreateMarkdownNote(
 
     setCreatingMarkdown(true)
     setCreateError('')
-    const switchSeq = ++tabSwitchSeqRef.current
-    // The phone keeps its own tab when the computer opens one, so it picks the note itself, unless the
-    // person went to another tab meanwhile.
-    const showNote = async (relativePath: string): Promise<void> => {
-      if (tabSwitchSeqRef.current !== switchSeq) {
-        return
-      }
-      await fetchSessionTabs()
-      const note = sessionTabsRef.current.find(
-        (tab) => tab.type === 'markdown' && tab.relativePath === relativePath
-      )
-      if (note && tabSwitchSeqRef.current === switchSeq) {
-        switchSessionTabRef.current?.(note)
-      }
-    }
+    const switchSeq = tabSwitchSeqRef.current
 
     try {
       const worktree = `id:${worktreeId}`
@@ -84,10 +71,13 @@ export function useCreateMarkdownNote(
           { timeoutMs: 15_000 }
         )
         interpretOrThrowRefusalMessage(() => sourceFileOpenRun.interpret(openResponse), '')
-        // The computer lists the tab a moment after its answer.
-        for (const delayMs of [300, 900, 1800]) {
-          scheduleDelayedAction(() => void showNote(relativePath), delayMs)
+        // A tab picked meanwhile wins over the note.
+        if (tabSwitchSeqRef.current === switchSeq) {
+          pendingSelectionRef.current = launchedSelection('markdown-note', {
+            markdownPath: relativePath
+          })
         }
+        void fetchSessionTabs()
         return
       }
       throw new Error(

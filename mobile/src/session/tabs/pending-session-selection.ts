@@ -44,6 +44,7 @@ export type LaunchedSurface = {
   pane: { tabId: string; leafId: string } | null
   sessionId: string | null
   handle: string | null
+  markdownPath?: string
 }
 
 // Why: a launch or create reply can beat its tab's publication; a few snapshots cover that without a timer.
@@ -257,6 +258,9 @@ export function isLaunchedSurfaceListed(
 function isLaunchedTab(tab: MobileSessionTab, surface: LaunchedSurface): boolean {
   if (tab.type === 'agent-session') {
     return surface.sessionId !== null && tab.sessionId === surface.sessionId
+  }
+  if (tab.type === 'markdown') {
+    return tab.relativePath === surface.markdownPath
   }
   if (tab.type !== 'terminal') {
     return false
