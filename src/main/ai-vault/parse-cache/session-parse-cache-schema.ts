@@ -127,6 +127,11 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     'clipped_live_work_title_rows_version',
     `instr(rows.session, '"title":"[Orca: your live') > 0 OR instr(rows.session, '"title":"[Orca: you have') > 0 OR instr(rows.session, '"title":"[Orca: Worker status is unavailable. Earlier workers may still be running.]') > 0`
   ],
+  // Bot chats and group turns whose prompts and previews open with what Orca sends before a message.
+  [
+    'other_chats_context_rows_version',
+    `instr(rows.session, '[Orca: your other chats active') > 0 OR instr(rows.session, '[Orca: your live work now') > 0 OR instr(rows.session, '[Orca: you have no live work now') > 0 OR instr(rows.session, '[Orca: Worker status is unavailable') > 0 OR instr(rows.session, 'You are responding in the shared group') > 0 OR instr(rows.session, 'You are answering in the shared group') > 0`
+  ],
   // Claude and Qoder rows that previewed injected turns as the user's.
   [
     'claude_harness_preview_rows_version',

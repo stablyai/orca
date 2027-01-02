@@ -1,6 +1,6 @@
 import { createListenerSet } from '#shared/collections/listener-set'
 
-type RestartReason = 'installed-bundle-replaced' | 'renderer-launch-failed'
+type RestartReason = 'installed-bundle-replaced' | 'renderer-crash-loop' | 'renderer-launch-failed'
 
 export type InstalledBundleRestartGateDeps = {
   isInstalledBundleReplaced: () => Promise<boolean>
@@ -67,7 +67,7 @@ export function createInstalledBundleRestartGate(
       }
       relaunchRegistered = true
     }
-    if (reason === 'renderer-launch-failed') {
+    if (reason !== 'installed-bundle-replaced') {
       reloadSuppressed = true
     }
     // Stays latched until the quit is vetoed: cleanup can resolve long before the quit lands.

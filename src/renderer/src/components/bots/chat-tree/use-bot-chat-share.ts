@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
+import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BOTS_CHAT_SHARE_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { Bot } from '#shared/bot-types'
 import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
@@ -34,13 +35,19 @@ function isViewersSideChat(bot: Bot, chat: BotChatTreeChat): boolean {
   )
 }
 
+/** Whether the host takes a change of whom a chat is shared with. */
+export function useTakesChatShares(bot: Bot): boolean {
+  const offered = useTeamSharingOffered()
+  return useBotHostHas(bot.hostId, BOTS_CHAT_SHARE_CAPABILITY) && offered
+}
+
 /** The people it can be shared with; null where sharing isn't offered. */
 export function useBotChatSharePeople(
   bot: Bot,
   chat: BotChatTreeChat
 ): BotChatSharePerson[] | null {
   const entries = useBotPeoplePick(bot)
-  const takes = useBotHostHas(bot.hostId, BOTS_CHAT_SHARE_CAPABILITY)
+  const takes = useTakesChatShares(bot)
   if (!takes || !entries || !isViewersSideChat(bot, chat)) {
     return null
   }
@@ -60,32 +67,49 @@ export function useBotChatSharePeople(
   return people.length > 0 ? people : null
 }
 
-/** The ticks of one open menu, and how to change them. */
-export function useBotChatShare(
-  bot: Bot,
-  chat: BotChatTreeChat,
-  people: readonly BotChatSharePerson[]
-): { share: ChatShare; toggleEveryone: () => void; toggle: (accountId: string) => void } {
+const shareOf = ({ sharedWith }: BotChatTreeChat): ChatShare => ({
+  everyone: sharedWith?.everyone === true,
+  accountIds: sharedWith?.people.map(({ accountId }) => accountId) ?? []
+})
+
+const pickKey = (bot: Bot, chat: BotChatTreeChat): string => `${botRefKey(bot)}:${chat.chatId}`
+
+/** Saves whom a chat is shared with; nobody stops it. */
+export function useSaveChatShare(bot: Bot, chat: BotChatTreeChat): (next: ChatShare) => void {
   const t = useTranslate()
-  const key = `${botRefKey(bot)}:${chat.chatId}`
-  const picked = useSyncExternalStore(subscribeToChatSharePicks, () => chatSharePick(key))
-  const share = picked ?? {
-    everyone: chat.sharedWith?.everyone === true,
-    accountIds: chat.sharedWith?.people.map(({ accountId }) => accountId) ?? []
-  }
-  const save = (next: ChatShare): void => {
-    sendChatSharePick(key, next, () =>
+  return (next) => {
+    const send = () =>
       callBotRpc(bot, 'bots.chats.share', {
         botId: bot.id,
         chatId: chat.chatId,
         everyone: next.everyone,
         accountIds: [...next.accountIds]
       })
-    ).catch((error: unknown) => {
+    const readBack = async () => {
+      const { chats } = await callBotRpc(bot, 'bots.chatTree', {
+        botId: bot.id,
+        chatId: chat.chatId
+      })
+      const now = chats.find(({ chatId }) => chatId === chat.chatId)
+      return now ? shareOf(now) : null
+    }
+    sendChatSharePick(pickKey(bot, chat), next, send, readBack).catch((error: unknown) => {
       console.error('[bots] could not share a chat:', error)
       toast.error(t('bots.chatShare.failed', "Couldn't change who this chat is shared with"))
     })
   }
+}
+
+/** The ticks of one open menu, and how to change them. */
+export function useBotChatShare(
+  bot: Bot,
+  chat: BotChatTreeChat,
+  people: readonly BotChatSharePerson[]
+): { share: ChatShare; toggleEveryone: () => void; toggle: (accountId: string) => void } {
+  const key = pickKey(bot, chat)
+  const save = useSaveChatShare(bot, chat)
+  const picked = useSyncExternalStore(subscribeToChatSharePicks, () => chatSharePick(key))
+  const share = picked ?? shareOf(chat)
   return {
     share,
     toggleEveryone: () => save({ everyone: !share.everyone, accountIds: [] }),

@@ -19,33 +19,35 @@ import {
 } from '#shared/agent-launch/custom-cli-agents'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
+  agentSessionStartRefusalParts,
+  agentSessionWriteNoticeEnglish
+} from '#shared/agent-session/failures/agent-session-refusal-notice'
+import {
+  agentSessionRefusalFailure,
+  readAgentSessionErrorRefusal
+} from '#shared/agent-session/failures/agent-session-write-failure'
+import {
   AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY
 } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import {
   getRequiredWorktreeSelector,
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
 
-async function resolveCustomAgentTarget(
-  client: RuntimeClient,
+type CustomAgentEntry = { id: string; name: string }
+
+function matchCustomAgentTarget(
+  acpAgents: readonly CustomAgentEntry[],
+  cliAgents: readonly CustomAgentEntry[],
   rawAgent: string,
-  surface: 'chat' | 'terminal' | undefined,
-  hasCustomAcp: boolean
-): Promise<'acp' | 'cli'> {
-  if (surface === 'chat') {
-    return 'acp'
-  }
-  if (surface === 'terminal' || !hasCustomAcp) {
-    return 'cli'
-  }
-  const { settings } = (await client.call('settings.get')).result
-  const acpAgents = normalizeCustomAcpAgents(settings.customAcpAgents)
-  const cliAgents = normalizeCustomCliAgents(settings.customCliAgents)
+  remote: boolean
+): 'acp' | 'cli' {
   let acp = resolveCustomAcpAgentSelector(acpAgents, rawAgent, false)
   let cli = resolveCustomCliAgentSelector(cliAgents, rawAgent, false)
   // Fold only when neither list matches as typed, so a folded match cannot clash with a typed one.
@@ -76,8 +78,58 @@ async function resolveCustomAgentTarget(
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    `Unknown agent "${rawAgent}" on this host (not a built-in, custom CLI, or custom ACP agent). Pass a built-in agent id or configure a custom agent in Settings → Agents.`
+    remote
+      ? `Unknown agent "${rawAgent}" on the workspace host (not a built-in, custom CLI, or custom ACP agent). Pass a built-in agent id or configure a custom agent in Settings → Agents on that host.`
+      : `Unknown agent "${rawAgent}" on this host (not a built-in, custom CLI, or custom ACP agent). Pass a built-in agent id or configure a custom agent in Settings → Agents.`
   )
+}
+
+async function resolveCustomAgentTarget(
+  client: RuntimeClient,
+  rawAgent: string,
+  worktree: string
+): Promise<'acp' | 'cli'> {
+  if (!client.isRemote) {
+    try {
+      const { customAcpAgents, customCliAgents, remote } = (
+        await client.call('customAgent.list', { worktree })
+      ).result
+      return matchCustomAgentTarget(customAcpAgents, customCliAgents, rawAgent, remote)
+    } catch (error) {
+      if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_330)) {
+        throw error
+      }
+    }
+  }
+  const { settings } = (await client.call('settings.get')).result
+  return matchCustomAgentTarget(
+    normalizeCustomAcpAgents(settings.customAcpAgents),
+    normalizeCustomCliAgents(settings.customCliAgents),
+    rawAgent,
+    false
+  )
+}
+
+/** Words a refused chat launch; the code and data are unchanged, and older hosts' bare codes stay. */
+function explainChatLaunchRefusal(error: unknown): unknown {
+  const refusal = readAgentSessionErrorRefusal(error)
+  if (!refusal || !(error instanceof RuntimeRpcFailureError)) {
+    return error
+  }
+  // Without details the host named no cause (a wrong --worktree, say); the words would only advise a new chat.
+  if (refusal.code === 'structured_agent_session_unsupported' && !refusal.details) {
+    return error
+  }
+  const message = agentSessionWriteNoticeEnglish(
+    // The chat may exist, so never say it could not start: a caller would launch a second one.
+    refusal.code === 'agent_session_operation_unknown'
+      ? ['outcomeUnknown']
+      : agentSessionStartRefusalParts(agentSessionRefusalFailure(refusal))
+  )
+  return new RuntimeRpcFailureError({
+    ...error.response,
+    error: { ...error.response.error, message }
+  })
 }
 
 export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
@@ -95,14 +147,32 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
         readCliCustomAcpLaunch(flags)
       } else if (surface === 'terminal') {
         readCliCustomCliLaunch(flags)
+      } else if (flags.has('retry-launch')) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--retry-launch is not supported for custom agents.'
+        )
       }
       const capabilities = await getAgentLaunchCapabilities(client)
       const hasCustomAcp = Boolean(
         capabilities?.includes(AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY)
       )
-      const target = await resolveCustomAgentTarget(client, rawAgent, surface, hasCustomAcp)
       const selector = flags.get('worktree')
       const current = selector === undefined || selector === 'active' || selector === 'current'
+      const resolveWorktree = () =>
+        current
+          ? resolveCurrentWorktreeSelector(cwd, client)
+          : getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+      let resolvedWorktree: string | undefined
+      let target: 'acp' | 'cli'
+      if (surface === 'chat') {
+        target = 'acp'
+      } else if (surface === 'terminal' || !hasCustomAcp) {
+        target = 'cli'
+      } else {
+        resolvedWorktree = await resolveWorktree()
+        target = await resolveCustomAgentTarget(client, rawAgent, resolvedWorktree)
+      }
       if (target === 'acp') {
         const { prompt, model, effort } = readCliCustomAcpLaunch(flags)
         if (!hasCustomAcp) {
@@ -111,17 +181,19 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
             'This Orca host cannot launch custom ACP agents from the CLI. Update Orca on the execution host.'
           )
         }
-        const worktree = current
-          ? await resolveCurrentWorktreeSelector(cwd, client)
-          : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-        const reply = await client.call('customAcpAgent.launch', {
-          agent: rawAgent,
-          worktree,
-          ...(prompt !== undefined ? { prompt } : {}),
-          ...(model !== undefined ? { model } : {}),
-          ...(effort !== undefined ? { effort } : {}),
-          presentation: flags.get('focus') === true ? 'focused' : 'background'
-        })
+        const worktree = resolvedWorktree ?? (await resolveWorktree())
+        const reply = await client
+          .call('customAcpAgent.launch', {
+            agent: rawAgent,
+            worktree,
+            ...(prompt !== undefined ? { prompt } : {}),
+            ...(model !== undefined ? { model } : {}),
+            ...(effort !== undefined ? { effort } : {}),
+            presentation: flags.get('focus') === true ? 'focused' : 'background'
+          })
+          .catch((error: unknown) => {
+            throw explainChatLaunchRefusal(error)
+          })
         const summary = {
           customAgentId: reply.result.customAgentId,
           name: reply.result.customAgentName,
@@ -149,9 +221,7 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
           'This Orca host cannot launch custom CLI agents from the CLI. Update Orca on the execution host.'
         )
       }
-      const worktree = current
-        ? await resolveCurrentWorktreeSelector(cwd, client)
-        : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+      const worktree = resolvedWorktree ?? (await resolveWorktree())
       const reply = await client.call('customCliAgent.launch', {
         agent: rawAgent,
         worktree,

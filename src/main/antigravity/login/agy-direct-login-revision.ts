@@ -14,7 +14,7 @@ export type DirectLoginChangeOptions = {
   skipIdleRestart?: boolean
 }
 
-export type ObserveDirectLoginGrantOptions = DirectLoginChangeOptions & {
+type ObserveDirectLoginGrantOptions = DirectLoginChangeOptions & {
   /** True for an explicit in-app sign-in completion, or a moved desktop flag selecting a keyring
    *  login no watched store shows: always record a transition once even when the watched store
    *  attribute did not change (e.g. macOS Keychain `-U` in-place update preserving `cdat`), while
@@ -23,7 +23,7 @@ export type ObserveDirectLoginGrantOptions = DirectLoginChangeOptions & {
 }
 
 type DirectLoginListener = (options: DirectLoginChangeOptions) => void
-export type AgySharedServerRetireScope = AcpSharedServerRetireScope
+type AgySharedServerRetireScope = AcpSharedServerRetireScope
 type SharedServerRetireListener = (scope: AgySharedServerRetireScope) => void
 
 let bootId = randomBytes(4).toString('hex')

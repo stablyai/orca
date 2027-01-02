@@ -59,7 +59,7 @@ export function installPowerSignalBreadcrumbs(): void {
   })
 }
 
-export const EMPTY_PTY_RENDERER_DELIVERY_DEBUG_SNAPSHOT: PtyRendererDeliveryDebugSnapshot = {
+const EMPTY_PTY_RENDERER_DELIVERY_DEBUG_SNAPSHOT: PtyRendererDeliveryDebugSnapshot = {
   pendingPtyCount: 0,
   pendingChars: 0,
   maxPendingCharsByPty: 0,
@@ -91,7 +91,7 @@ export const EMPTY_PTY_RENDERER_DELIVERY_DEBUG_SNAPSHOT: PtyRendererDeliveryDebu
 let readPtyRendererDeliveryDebugSnapshotImpl: (() => PtyRendererDeliveryDebugSnapshot) | null = null
 let resetPtyRendererDeliveryDebugSnapshotImpl: (() => void) | null = null
 
-export function readPtyRendererDeliveryDebugSnapshot(): PtyRendererDeliveryDebugSnapshot {
+function readPtyRendererDeliveryDebugSnapshot(): PtyRendererDeliveryDebugSnapshot {
   return (
     readPtyRendererDeliveryDebugSnapshotImpl?.() ?? {
       ...EMPTY_PTY_RENDERER_DELIVERY_DEBUG_SNAPSHOT
@@ -99,7 +99,7 @@ export function readPtyRendererDeliveryDebugSnapshot(): PtyRendererDeliveryDebug
   )
 }
 
-export function resetPtyRendererDeliveryDebugSnapshot(): void {
+function resetPtyRendererDeliveryDebugSnapshot(): void {
   resetPtyRendererDeliveryDebugSnapshotImpl?.()
 }
 

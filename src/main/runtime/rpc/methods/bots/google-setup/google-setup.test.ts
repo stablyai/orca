@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GoogleSetupRuns } from '../../../../../google/google-setup-runs'
+import type { Bot } from '#shared/bot-types'
 import type { GoogleClientView } from '#shared/google/google-client-config'
 import type { GoogleAccountView } from '#shared/google/google-connect-types'
 import type { RpcContext } from '../../../core'
@@ -32,7 +33,10 @@ const state = vi.hoisted(
     duringCheck: null
   })
 )
-const BOT = {
+const BOT: Pick<Bot, 'id' | 'name' | 'google' | 'googleAccounts' | 'folderWorkspaceId'> & {
+  chatSessionId: string
+  shares: unknown[]
+} = {
   id: 'bot-1',
   name: 'Ada',
   google: true,
@@ -153,6 +157,8 @@ beforeEach(() => {
   state.accounts = []
   state.cards = []
   state.rewritten = []
+  BOT.google = true
+  delete BOT.googleAccounts
 })
 afterEach(async () => {
   await runs.settled()
@@ -185,6 +191,53 @@ describe('Stop setup', () => {
     expect(fresh?.id).not.toBe(stopped)
     expect(fresh).toMatchObject({ state: 'running', steps: {} })
     expect(fresh?.keyMissed).toBeUndefined()
+  })
+})
+
+describe('signed in, before the owner lets the bot use the account', () => {
+  const EMAIL = 'owner@example.com'
+  const ADD = { botId: BOT.id, card: 'step' as const, values: ['done', 'connect'] }
+  const signedIn = (): string => {
+    runs.apply(BOT.id, 'owner', { action: 'start', home: 'owner' })
+    runs.apply(BOT.id, 'owner', { action: 'answer', card: 'path', values: ['import'] })
+    runs.apply(BOT.id, 'owner', { action: 'answer', card: 'services', values: ['calendar'] })
+    state.accounts = [
+      {
+        email: EMAIL,
+        status: 'connected',
+        connectedAt: 5,
+        app: { clientId: OLD_CLIENT.clientId },
+        services: [{ service: 'calendar', state: 'ready' }]
+      }
+    ]
+    return runs.get(BOT.id)?.id ?? ''
+  }
+
+  it.each([
+    ['off', { google: false }],
+    ['kept to another account', { google: true, googleAccounts: ['other@example.com'] }]
+  ])('keeps the setup waiting on Add with Google %s', async (_name, access) => {
+    Object.assign(BOT, access)
+    signedIn()
+    const { run } = await read.handler({ botId: BOT.id }, context)
+    expect(run?.state).toBe('running')
+    expect(run?.steps.connect).toBeUndefined()
+    await expect(
+      write.handler({ botToken: 't', change: { action: 'done' } }, context)
+    ).rejects.toThrow()
+    expect(runs.get(BOT.id)?.state).toBe('running')
+    expect(state.cards).not.toContain('connected')
+    expect(BOT).toMatchObject(access)
+    Object.assign(BOT, { google: true, googleAccounts: [EMAIL] })
+    expect((await read.handler({ botId: BOT.id }, context)).run?.state).toBe('done')
+  })
+
+  it('takes Add on a run that already finished without it, and tells the bot', async () => {
+    const runId = signedIn()
+    await read.handler({ botId: BOT.id }, context)
+    expect(runs.get(BOT.id)?.state).toBe('done')
+    await answer.handler({ ...ADD, runId }, context)
+    expect(state.lines).toEqual(['Card google-setup/step answered: done, connect'])
   })
 })
 

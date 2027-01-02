@@ -4,7 +4,7 @@ import {
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
 
-export type GrokHookConfigCleanup = {
+type GrokHookConfigCleanup = {
   config: HooksConfig
   removedAny: boolean
 }
