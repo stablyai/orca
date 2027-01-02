@@ -4,7 +4,6 @@ import { SparsePresetChooser } from './SparsePresetChooser'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
-  focusSparseNameIfOwned,
   focusSparseSearchIfOwned,
   parseSparsePresetDirectories,
   resolveSparsePresetDraftState,
@@ -15,8 +14,9 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { SparsePreset } from '#shared/worktree/create-types'
 import { translate } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { SparsePresetDraft } from './SparseCheckoutPresetDraftForm'
+import { useSparsePresetNameFocus } from './use-sparse-preset-name-focus'
 import { SparsePresetInlineEditor } from './SparsePresetInlineEditor'
 import { appStoreActions } from '@/store/actions'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
@@ -40,6 +40,77 @@ type SparseCheckoutPresetSelectProps = {
   onDraftChange: (draft: SparsePresetDraft | null) => void
   onDraftStateChange?: (state: SparsePresetDraftState) => void
   labelId: string
+}
+
+type PresetLoadState = 'disabled' | 'loading' | 'failed' | 'not-loaded' | 'loaded'
+
+function presetTriggerLabel(
+  loadState: PresetLoadState,
+  selectedPresetName: string | null,
+  t: Translate
+): string {
+  switch (loadState) {
+    case 'disabled':
+      return t('auto.components.NewWorkspaceComposerCard.localOnly', 'Local only')
+    case 'loading':
+      return t('sparsePreset.loading', 'Loading presets...')
+    case 'failed':
+      return t(
+        'auto.components.sparse.SparseCheckoutPresetSelect.a683a4bc8e',
+        'Retry loading presets'
+      )
+    case 'not-loaded':
+      return t('auto.components.sparse.SparseCheckoutPresetSelect.16223dde6a', 'Load presets')
+    case 'loaded':
+      return selectedPresetName ? selectedPresetName : t('sparsePreset.fullShort', 'Full')
+  }
+}
+
+function PresetTriggerIcon({
+  loadState
+}: {
+  loadState: PresetLoadState
+}): React.JSX.Element | null {
+  switch (loadState) {
+    case 'disabled':
+      return null
+    case 'loading':
+      return <LoaderCircle className="size-3.5 shrink-0 animate-spin opacity-60" />
+    case 'failed':
+    case 'not-loaded':
+      return <RefreshCcw className="size-3.5 shrink-0 opacity-60" />
+    case 'loaded':
+      return <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
+  }
+}
+
+/** Takes the list's place until the project's presets are loaded. */
+function PresetLoadPanel({
+  error,
+  label,
+  onLoad
+}: {
+  error: string | null
+  label: string
+  onLoad: () => void
+}): React.JSX.Element {
+  return (
+    <div className="p-1">
+      {error ? (
+        <div className="px-2 py-1.5 text-[11px] text-destructive">
+          <span className="break-words">{error}</span>
+        </div>
+      ) : null}
+      <button
+        type="button"
+        className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-xs hover:bg-accent hover:text-accent-foreground"
+        onClick={onLoad}
+      >
+        <RefreshCcw className="size-3.5 text-muted-foreground" />
+        <span className="truncate">{label}</span>
+      </button>
+    </div>
+  )
 }
 
 export default function SparseCheckoutPresetSelect({
@@ -75,8 +146,7 @@ export default function SparseCheckoutPresetSelect({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const shouldFocusSearchAfterLoadRef = useRef(false)
-  const nameInputRef = useRef<HTMLInputElement>(null)
-  const nameInputFocusFrameRef = useRef<number | null>(null)
+  const { setNameInputNode, focusNameInputNextFrame } = useSparsePresetNameFocus(triggerRef)
   const mountedRef = useMountedRef()
   const valueId = `${useId()}value`
 
@@ -140,25 +210,6 @@ export default function SparseCheckoutPresetSelect({
     parsedDirectories !== null &&
     !parsedDirectories.error
 
-  const cancelNameInputFocusFrame = useCallback((): void => {
-    if (nameInputFocusFrameRef.current === null) {
-      return
-    }
-    cancelAnimationFrame(nameInputFocusFrameRef.current)
-    nameInputFocusFrameRef.current = null
-  }, [])
-
-  const setNameInputNode = useCallback(
-    (node: HTMLInputElement | null): void => {
-      // Why: the queued draft focus is only valid while this input is mounted.
-      if (!node) {
-        cancelNameInputFocusFrame()
-      }
-      nameInputRef.current = node
-    },
-    [cancelNameInputFocusFrame]
-  )
-
   const startDraft = useCallback(
     (nextDraft: SparsePresetDraft): void => {
       if (disabled || !presetsLoaded) {
@@ -168,13 +219,9 @@ export default function SparseCheckoutPresetSelect({
       setOperationError(null)
       setDraft(nextDraft)
       setEditorOpen(true)
-      cancelNameInputFocusFrame()
-      nameInputFocusFrameRef.current = requestAnimationFrame(() => {
-        nameInputFocusFrameRef.current = null
-        focusSparseNameIfOwned(nameInputRef.current, triggerRef.current)
-      })
+      focusNameInputNextFrame()
     },
-    [cancelNameInputFocusFrame, disabled, presetsLoaded, setDraft]
+    [disabled, focusNameInputNextFrame, presetsLoaded, setDraft]
   )
 
   const startNewPreset = useCallback((): void => {
@@ -279,25 +326,16 @@ export default function SparseCheckoutPresetSelect({
     [disabled, onSelectPreset, presetsLoaded, setDraft]
   )
 
-  const triggerLabel = disabled
-    ? t('auto.components.NewWorkspaceComposerCard.localOnly', 'Local only')
+  const loadState: PresetLoadState = disabled
+    ? 'disabled'
     : isLoadingPresets
-      ? t('sparsePreset.loading', 'Loading presets...')
+      ? 'loading'
       : hasPresetLoadError
-        ? t('auto.components.sparse.SparseCheckoutPresetSelect.a683a4bc8e', 'Retry loading presets')
-        : !presetsLoaded
-          ? t('auto.components.sparse.SparseCheckoutPresetSelect.16223dde6a', 'Load presets')
-          : selectedPresetName
-            ? selectedPresetName
-            : t('sparsePreset.fullShort', 'Full')
-
-  const triggerIcon = isLoadingPresets ? (
-    <LoaderCircle className="size-3.5 shrink-0 animate-spin opacity-60" />
-  ) : hasPresetLoadError || !presetsLoaded ? (
-    <RefreshCcw className="size-3.5 shrink-0 opacity-60" />
-  ) : (
-    <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
-  )
+        ? 'failed'
+        : presetsLoaded
+          ? 'loaded'
+          : 'not-loaded'
+  const triggerLabel = presetTriggerLabel(loadState, selectedPresetName, t)
 
   return (
     <>
@@ -330,7 +368,7 @@ export default function SparseCheckoutPresetSelect({
             <span id={valueId} className="truncate">
               {triggerLabel}
             </span>
-            {disabled ? null : triggerIcon}
+            <PresetTriggerIcon loadState={loadState} />
           </button>
         </PopoverTrigger>
         <PopoverContent
@@ -360,21 +398,11 @@ export default function SparseCheckoutPresetSelect({
           }}
         >
           {!presetsLoaded ? (
-            <div className="p-1">
-              {hasPresetLoadError ? (
-                <div className="px-2 py-1.5 text-[11px] text-destructive">
-                  <span className="break-words">{presetsLoadError}</span>
-                </div>
-              ) : null}
-              <button
-                type="button"
-                className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-xs hover:bg-accent hover:text-accent-foreground"
-                onClick={handleRetryLoadPresets}
-              >
-                <RefreshCcw className="size-3.5 text-muted-foreground" />
-                <span className="truncate">{triggerLabel}</span>
-              </button>
-            </div>
+            <PresetLoadPanel
+              error={hasPresetLoadError ? presetsLoadError : null}
+              label={triggerLabel}
+              onLoad={handleRetryLoadPresets}
+            />
           ) : (
             <SparsePresetChooser
               presets={visiblePresets}
