@@ -10944,6 +10944,7 @@
       "title": "{{person}}님이 {{bot}}에게 질문하려고 합니다"
     },
     "options": {
+      "includeWorking": "진행 중인 세션 표시",
       "localClear": "이 기기에서 지웠습니다. 다른 기기와의 동기화는 확인되지 않았습니다.",
       "clearRead": "읽은 항목 지우기"
     },

@@ -10860,6 +10860,7 @@
       "title": "{{person}}, {{bot}} adlı bota soru sormak istiyor"
     },
     "options": {
+      "includeWorking": "Çalışan oturumları göster",
       "localClear": "Burada temizlendi. Diğer cihazlarla eşitleme doğrulanamadı.",
       "clearRead": "Okunanları temizle"
     },

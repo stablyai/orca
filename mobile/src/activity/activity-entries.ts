@@ -1,4 +1,4 @@
-// The Activity tab's list: what waits on the owner and the turns that finished, across every computer,
+// The Activity tab's list: asks, finished turns and optionally working sessions across computers,
 // built from reads Home already holds plus each asking bot's Needs you items.
 import { botItemActivityAt, isBotItemSnoozed, type BotItem } from '#shared/bots/items/bot-items'
 import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
@@ -36,6 +36,7 @@ type ActivityList = {
 
 type ActivityListOptions = {
   hostFilter: string | null
+  includeWorking?: boolean
   now: number
 }
 
@@ -52,8 +53,8 @@ export function activityAskingBots(rows: readonly HomeBotRow[]): ActivityBotRow[
 const newestFirst = (a: ActivityEntry, b: ActivityEntry): number =>
   b.at - a.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
 
-/** A finished turn the desktop lists: done or failed, never a worker's, and a bot's own only if it failed. */
-function isUpdate(row: AgentListRow): boolean {
+/** Only top-level sessions produce updates. Workers can still appear when they need you. */
+function isUpdate(row: AgentListRow, includeWorking: boolean): boolean {
   // Clearing a coordinator temporarily promotes its workers to roots in the Agents list.
   const verdict = listedAgentVerdict(row.entry.agent)
   if (
@@ -66,6 +67,9 @@ function isUpdate(row: AgentListRow): boolean {
     return false
   }
   const group = agentStatusGroup(row.dotState)
+  if (group === 'working') {
+    return includeWorking
+  }
   return group === 'failed' || (group === 'done' && !row.entry.bot)
 }
 
@@ -83,7 +87,7 @@ export function buildActivityList(
   itemsOf: (bot: ActivityBotRow) => readonly BotItem[] | undefined,
   options: ActivityListOptions
 ): ActivityList {
-  const { hostFilter, now } = options
+  const { hostFilter, includeWorking = false, now } = options
   const entries: ActivityEntry[] = []
   let anyLive = false
   for (const host of agents.hosts) {
@@ -96,7 +100,7 @@ export function buildActivityList(
     }
     anyLive = true
     for (const row of everyRow(read.roots)) {
-      if (rowNeedsYou(row) || isUpdate(row)) {
+      if (rowNeedsYou(row) || isUpdate(row, includeWorking)) {
         entries.push({ kind: 'agent', key: row.key, at: row.timeAt, row: asTopLevel(row) })
       }
     }

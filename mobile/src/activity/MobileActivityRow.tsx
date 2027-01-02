@@ -72,7 +72,7 @@ function rowText(entry: ActivityEntry, project: ActivityProject | null, t: Trans
     title: row.title,
     // The dot's colour alone must not be what says a turn failed.
     preview: [
-      failed ? agentStateLabel(row.dotState, t) : '',
+      failed || group === 'working' ? agentStateLabel(row.dotState, t) : '',
       // An ask reads the same here as on Feed.
       rowNeedsYou(row)
         ? feedAskLine(row.entry.agent, t)

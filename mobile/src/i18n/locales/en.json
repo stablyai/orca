@@ -10879,6 +10879,7 @@
     },
     "options": {
       "localClear": "Cleared here. Sync with other devices wasn’t confirmed.",
+      "includeWorking": "Show working sessions",
       "clearRead": "Clear read"
     },
     "empty": {

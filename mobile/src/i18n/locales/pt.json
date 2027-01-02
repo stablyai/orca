@@ -11169,6 +11169,7 @@
       "title": "{{person}} quer fazer um pedido a {{bot}}"
     },
     "options": {
+      "includeWorking": "Mostrar sessões em andamento",
       "localClear": "Removido aqui. A sincronização com outros dispositivos não foi confirmada.",
       "clearRead": "Limpar itens lidos"
     },

@@ -10954,6 +10954,7 @@
       "title": "{{person}} möchte {{bot}} eine Frage stellen"
     },
     "options": {
+      "includeWorking": "Laufende Sitzungen anzeigen",
       "localClear": "Hier entfernt. Die Synchronisierung mit anderen Geräten wurde nicht bestätigt.",
       "clearRead": "Gelesene entfernen"
     },
