@@ -75,6 +75,9 @@ const buttonVariants = cva(
           'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-1 forced-colors:focus-visible:outline-[Highlight]',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
+        // `ghost-muted` that turns full foreground on hover, for a lone icon.
+        'ghost-muted-strong':
+          'text-muted-foreground hover:bg-accent hover:text-foreground dark:hover:bg-accent/50',
         // `ghost-muted` at the edge of a clipped pane, where an outset focus ring would lose a side.
         'ghost-muted-inset': `${mutedGhostButtonClasses} ${insetFocusRingClasses}`,
         // `ghost-muted` for a quiet Remove that turns red only while hovered.

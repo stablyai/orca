@@ -145,10 +145,9 @@ export function CommentReactions({
                 <Button
                   ref={addReactionButtonRef}
                   type="button"
-                  variant={pickerSlot ? 'muted-field-icon' : 'ghost'}
+                  variant={pickerSlot ? 'muted-field-icon' : 'ghost-muted-strong'}
                   size="icon-xs"
                   aria-disabled={pendingContent !== null}
-                  className={pickerSlot ? undefined : 'text-muted-foreground hover:text-foreground'}
                   aria-label={pickerLabel}
                 >
                   <SmilePlus className={pickerSlot ? 'size-4' : 'size-3.5'} />
