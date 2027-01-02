@@ -96,7 +96,11 @@ export function useStructuredAgentSessionQueuedMessages(args: {
 }) {
   const { admit, capturePresentation, isWorking, queuePause, steerInterrupts } = args
   const { chatAgent, enabled, mutate, nextWhileMonitoring, sending = NO_SENDS, submissions } = args
-  const { sessionId, sendFingerprintCapable = false } = args.editTransport
+  const {
+    sessionId,
+    sendFingerprintCapable = false,
+    deleteFingerprintCapable = false
+  } = args.editTransport
   const queueSource = useMemo(() => createQueueBatchCardSource(), [])
   const queuedMessages = queueSource(args.queuedMessages)
   const queuePaused = queuePause !== null
@@ -189,9 +193,15 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   const admitRemove = useCallback(
     (messageId: string) => {
       const action = cardAction(messageId, capturePresentation())
-      return () => deleteQueuedMessageCard(action)
+      return (expectedBodyFingerprint?: string) =>
+        deleteQueuedMessageCard({
+          ...action,
+          ...(deleteFingerprintCapable && expectedBodyFingerprint
+            ? { expectedBodyFingerprint }
+            : {})
+        })
     },
-    [capturePresentation, cardAction]
+    [capturePresentation, cardAction, deleteFingerprintCapable]
   )
 
   const editing = useStructuredAgentSessionQueuedEdit({

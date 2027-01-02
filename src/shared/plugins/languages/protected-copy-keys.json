@@ -2497,6 +2497,7 @@
     "jira.savedFilters.loading",
     "jira.savedFilters.noMatch",
     "jira.savedFilters.retry",
+    "languages.officialPacks",
     "localBuild.cancelButton",
     "localBuild.chooseButton",
     "localBuild.chooseTitle",

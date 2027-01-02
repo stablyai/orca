@@ -9,7 +9,7 @@ import {
 
 export type NativeChatAgentProfile = {
   skillPrefix: '$' | '/'
-  /** OpenClaude reads Claude-owned roots, so this can differ from the agent. */
+  /** OpenCode 2 reads OpenCode's folders, so this can differ from the agent. */
   skillSourceOwner: AgentType
   /** The agent reports and invokes each skill under this prefix, e.g. Pi's `skill:<name>`. */
   skillNamePrefix?: string
@@ -63,7 +63,8 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   },
   openclaude: {
     skillPrefix: '/',
-    skillSourceOwner: 'claude',
+    skillSourceOwner: 'openclaude',
+    readsSkillFoldersOf: ['claude'],
     expandsSlashCommandsFromText: true
   },
   opencode: OPENCODE_PROFILE,

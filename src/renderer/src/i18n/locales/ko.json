@@ -838,6 +838,10 @@
       "agentStatusHooks": {
         "wslDescription": "에이전트의 작업 중, 대기 중, 완료 상태를 표시합니다. 끄면 이 WSL 호스트에서 Orca의 상태 훅이 중지되며, Windows 브리지와 공유된 훅 항목은 그대로 유지됩니다."
       },
+      "codexAppVisibility": {
+        "title": "ChatGPT 앱에서 Codex 채팅 숨기기",
+        "description": "봇과 워커 채팅처럼 새 Codex 채팅도 Codex 및 ChatGPT 앱의 채팅 목록에 표시하지 않습니다. Codex 0.169 이상이 필요합니다."
+      },
       "codexHistorySharing": {
         "title": "계정 간 Codex 기록 공유",
         "description": "~/.codex를 포함한 여러 Codex 계정에서 채팅을 이어갑니다. 꺼도 공유된 기록은 유지됩니다.",
@@ -11093,7 +11097,6 @@
           "c40dadaac8": "모바일",
           "c2ee313198": "SSH를 통해 기존 머신의 파일, 터미널, Git, 워크스페이스를 사용합니다.",
           "7686cb5c36": "이 브라우저를 저장된 Orca 서버에 연결하세요.",
-          "a737a4bb22": "자주 쓰는 작업의 키보드 단축키입니다.",
           "23bf7a1ad4": "단축키",
           "7210ac09c4": "에이전트 활동과 터미널 이벤트에 대한 네이티브 데스크톱 알림입니다.",
           "9907545fa3": "알림",
@@ -11171,7 +11174,6 @@
           "progressComplete": "{{value0}}/{{value1}} 완료"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "상태",
           "8a1e78c14b": "단축키 상태 필터",
           "df8466f3fc": "단축키 검색 지우기",
           "f733c4b89f": "명령 또는 키 검색",
@@ -11187,13 +11189,10 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "터미널 우선",
           "63308571d8": "Orca 우선",
-          "c43c7ff5f9": "단축키 우선순위",
           "0f55c6f15c": "Orca와 터미널이 같은 단축키를 사용할 때 어느 쪽에서 처리할지 선택하세요.",
           "7d81bebd89": "터미널 단축키"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "파일을 직접 편집하세요.",
-          "38e86e206a": "단축키를 화면에서 바꾸거나",
           "f0b35b0b2e": "터미널 또는 TUI에 키보드 포커스가 있는 동안에는 비활성화됩니다.",
           "5c65d5db9d": "터미널 우선",
           "dfa8ff612f": "터미널이나 TUI에 키보드 포커스가 있는 동안에도 실행됩니다.",
@@ -11202,9 +11201,7 @@
           "25b0004fbf": "터미널 활성",
           "781cb74d22": "터미널 창에서 실행됩니다.",
           "cb02e00202": "터미널",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "단축키를 더 이상 사용할 수 없습니다.",
-          "9a3a3ca03d": "키보드 단축키",
           "errors": {
             "disableFailed": "단축키를 비활성화하지 못했습니다.",
             "launchFailed": "해당 편집기를 실행할 수 없습니다.",
@@ -21476,22 +21473,14 @@
         },
         "ArtifactPublishButton": {
           "a4a49da6af": "아티팩트로 공유",
-          "confirmTitle": "아티팩트로 공유",
-          "confirmDescription": "현재 파일이 URL을 아는 사람 누구나 볼 수 있는 링크에 게시됩니다.",
-          "accountTitle": "Orca 계정",
-          "accountDescription": "이 링크를 만들고 관리하려면 로그인하세요.",
-          "signInAgain": "다시 로그인",
-          "signIn": "로그인",
           "publishingOffTitle": "아티팩트 공유가 꺼져 있습니다",
           "publishingOffDescription": "공개 링크에 대해 알아보고 설정에서 공유를 활성화하세요.",
           "openSettings": "아티팩트 설정 열기",
-          "sharing": "공유 중…",
-          "sharePublicLink": "링크 생성",
           "shareAnyway": "그래도 공유",
-          "publishedDescription": "이 링크가 있는 사람 누구나 공유 파일을 볼 수 있습니다.",
           "checkingLink": "기존 링크를 확인하는 중…",
           "checkFailed": "기존 링크를 확인할 수 없습니다.",
-          "tryAgain": "다시 시도"
+          "tryAgain": "다시 시도",
+          "shareAndCopy": "아티팩트로 공유하고 공개 링크 복사"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "아티팩트 공유를 사용할 수 없습니다",
@@ -21507,10 +21496,17 @@
           "29a406be09": "아티팩트에는 텍스트가 포함되어야 합니다."
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "링크 복사",
           "openLink": "링크 열기",
-          "updating": "업데이트 중…",
-          "update": "공유 콘텐츠 업데이트"
+          "copied": "복사됨",
+          "updateAndCopy": "업데이트하고 링크 복사",
+          "manage": "아티팩트 관리",
+          "publishing": "게시 중…",
+          "shared": "공유 중인 파일입니다",
+          "live": "링크가 공개되었습니다",
+          "updated": "링크가 최신 상태입니다",
+          "copiedDescription": "복사됨. 링크가 있는 사람은 누구나 볼 수 있습니다.",
+          "publicDescription": "링크가 있는 사람은 누구나 볼 수 있습니다.",
+          "copy": "복사"
         },
         "copySuccess": "아티팩트 링크가 복사되었습니다.",
         "copyFailed": "아티팩트 링크를 복사할 수 없습니다.",
@@ -21577,6 +21573,16 @@
           "clear": "선택 해제",
           "selected_other": "{{count}}개 선택됨",
           "selected_one": "{{count}}개 선택됨"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "공유 켜고 링크 받기",
+          "getLink": "링크 받기",
+          "signInAndGet": "로그인하고 링크 받기",
+          "noticeTitle": "일부 이미지는 포함되지 않습니다",
+          "title": "이 파일을 링크로 공유하세요",
+          "description": "링크가 있는 사람은 누구나 브라우저에서 열 수 있습니다. Orca 계정이 필요 없습니다.",
+          "signInStep": "브라우저에서 로그인하세요. 링크를 받으려면 이 창을 열어 두세요.",
+          "turnOnStep": "이 기기에서 공유를 켭니다. 에이전트와 orca CLI도 공개 링크를 게시할 수 있게 됩니다. 아티팩트에서 삭제할 때까지 링크는 공개 상태로 유지됩니다."
         }
       },
       "ComposerParentWorktreePicker": {
@@ -25197,8 +25203,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "창 변경 애니메이션",
-        "animateSplitsDescription": "창을 분할, 확대, 복원하거나 터미널을 닫을 때 창 크기를 부드럽게 조정합니다.",
+        "animateSplits": "터미널 분할 애니메이션",
+        "animateSplitsDescription": "터미널을 분할하거나 닫을 때 창 크기를 부드럽게 조정합니다.",
         "equalizeSplits": "터미널 분할 균등화",
         "equalizeSplitsDescription": "창을 분할하거나 닫을 때 행 또는 열의 공간을 균등하게 공유합니다.",
         "balance": "균형",
@@ -38184,6 +38190,9 @@
     "baseBranchLookupFailedHelp": "다시 시도하거나 옵션에서 시작할 다른 브랜치를 선택하세요.",
     "missingBaseBranchHelp": "초기 커밋을 생성하거나(예: main) 옵션에서 시작할 다른 브랜치를 선택한 뒤 다시 시도하세요.",
     "moreProjects": "+{{count}}개 더",
+    "pinnedProjects": "고정됨",
+    "pinProject": "프로젝트 고정",
+    "unpinProject": "프로젝트 고정 해제",
     "projectOrFolder": "프로젝트 또는 폴더",
     "clearProject": "프로젝트 없이 작업",
     "startFrom": "시작 기준",

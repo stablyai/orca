@@ -92,7 +92,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginHorizontal: spacing.sm,
     paddingHorizontal: spacing.md,
     paddingVertical: 9,
-    borderRadius: radii.group
+    borderRadius: radii.control
   },
   marked: { backgroundColor: colors.translucentFill },
   status: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },

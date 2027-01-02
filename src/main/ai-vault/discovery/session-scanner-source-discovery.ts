@@ -1,6 +1,9 @@
-import { delimiter } from 'node:path'
+import { delimiter, win32 } from 'node:path'
 import type { AiVaultAgent, AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { parseCodexRolloutThreadId } from '../../codex/history/rollouts/codex-rollout-thread-id'
 import { discoverFiles } from './session-scanner-discovery'
+import type { SessionDiscoveryStatCache } from './session-discovery-stat-cache'
 import { opencodeDiscoveries } from '../scanners/opencode/session-scanner-opencode-sources'
 import { zcodeDiscoveries } from '../scanners/zcode/session-scanner-zcode-sources'
 import { devinDatabaseDiscoveries } from '../scanners/devin/session-scanner-devin-sources'
@@ -9,7 +12,8 @@ import { antigravityDiscoveries } from '../scanners/antigravity/session-scanner-
 import { cursorAcpDiscoveries } from '../scanners/cursor/session-scanner-cursor-acp-sessions'
 import {
   orcaJournalDiscoveries,
-  prepareOrcaJournalDiscovery
+  prepareOrcaJournalDiscovery,
+  type PreparedOrcaJournalDiscovery
 } from '../scanners/orca-journal/session-scanner-orca-journal-sources'
 import { AI_VAULT_AGENT_SOURCES } from './session-scanner-agent-sources'
 import type { AiVaultAgentSource } from './ai-vault-agent-source'
@@ -35,6 +39,11 @@ export async function discoverAiVaultSessionSources(args: {
   const wslHomeDirs = normalizedWslHomeDirs(options.wslHomeDirs)
 
   const preparedJournalPromise = prepareOrcaJournalDiscovery(options)
+  const activeJournalIdsPromise = options.statCache?.isReusing
+    ? preparedJournalPromise
+        .then((prepared) => buildActiveJournalNativeIdsByAgent(prepared, options.statCache!))
+        .catch(() => null)
+    : undefined
 
   const [custom, agents, preparedJournal] = await Promise.all([
     Promise.all([
@@ -62,8 +71,11 @@ export async function discoverAiVaultSessionSources(args: {
                 wslHomeDirs,
                 limitPerAgent,
                 issues,
-                args.excludeArchivedClaude === true,
-                unlimitedIndex
+                {
+                  excludeArchivedClaude: args.excludeArchivedClaude === true,
+                  unlimitedIndex,
+                  activeJournalIdsPromise
+                }
               )
             ]
           : []
@@ -85,6 +97,83 @@ export async function discoverAiVaultSessionSources(args: {
   return [...native, ...journal]
 }
 
+function buildActiveJournalNativeIdsByAgent(
+  prepared: PreparedOrcaJournalDiscovery | null,
+  statCache: SessionDiscoveryStatCache
+): Map<AiVaultAgent, Set<string>> | null {
+  if (!prepared || prepared.status !== 'ready' || prepared.rows.length === 0) {
+    return null
+  }
+  const byAgent = new Map<AiVaultAgent, Set<string>>()
+  for (const row of prepared.rows) {
+    if (!row.nativeId || statCache.isQuietTimestamp(row.mtimeMs)) {
+      continue
+    }
+    const targets: readonly AiVaultAgent[] = row.agent === 'omp' ? ['omp', 'pi'] : [row.agent]
+    for (const target of targets) {
+      const source = AI_VAULT_AGENT_SOURCES[target]
+      if (!source || source.contentDependencyPath || source.contentRevision) {
+        continue
+      }
+      const ids = byAgent.get(target) ?? new Set<string>()
+      ids.add(row.nativeId)
+      byAgent.set(target, ids)
+    }
+  }
+  return byAgent.size > 0 ? byAgent : null
+}
+
+function lowerFileStem(filePath: string): string {
+  const name = win32.basename(filePath)
+  const ext = win32.extname(name)
+  return (ext ? name.slice(0, -ext.length) : name).toLowerCase()
+}
+
+function matchesUnderscoreStem(stem: string, lowerIds: ReadonlySet<string>): boolean {
+  if (lowerIds.has(stem)) {
+    return true
+  }
+  const first = stem.indexOf('_')
+  if (first !== -1 && lowerIds.has(stem.slice(first + 1))) {
+    return true
+  }
+  const last = stem.lastIndexOf('_')
+  return last > first && lowerIds.has(stem.slice(last + 1))
+}
+
+function createActiveNativeIdMatcher(
+  agent: AiVaultAgent,
+  ids: ReadonlySet<string> | undefined
+): ((path: string) => boolean) | null {
+  if (!ids || ids.size === 0) {
+    return null
+  }
+  const lowerIds = new Set<string>()
+  const normalizedPaths = agent === 'pi' ? new Set<string>() : null
+  for (const id of ids) {
+    lowerIds.add(id.toLowerCase())
+    if (normalizedPaths && (id.includes('/') || id.includes('\\'))) {
+      normalizedPaths.add(normalizeRuntimePathForComparison(id))
+    }
+  }
+  if (agent === 'codex') {
+    return (path) => {
+      const parsed = parseCodexRolloutThreadId(path)
+      return (parsed !== null && lowerIds.has(parsed.threadId)) || lowerIds.has(lowerFileStem(path))
+    }
+  }
+  if (agent === 'pi' || agent === 'omp') {
+    return (path) =>
+      (normalizedPaths !== null &&
+        normalizedPaths.size > 0 &&
+        normalizedPaths.has(normalizeRuntimePathForComparison(path))) ||
+      matchesUnderscoreStem(lowerFileStem(path), lowerIds)
+  }
+  return (path) =>
+    lowerIds.has(lowerFileStem(path)) ||
+    lowerIds.has(win32.basename(win32.dirname(path)).toLowerCase())
+}
+
 async function agentDiscoveries(
   agent: AiVaultAgent,
   source: AiVaultAgentSource,
@@ -92,9 +181,13 @@ async function agentDiscoveries(
   wslHomeDirs: readonly string[],
   limit: number,
   issues: AiVaultScanIssue[],
-  excludeArchivedClaude: boolean,
-  unlimitedIndex?: UnlimitedSessionIndex
+  scan: {
+    excludeArchivedClaude: boolean
+    unlimitedIndex?: UnlimitedSessionIndex
+    activeJournalIdsPromise?: Promise<Map<AiVaultAgent, Set<string>> | null>
+  }
 ): Promise<SessionFileDiscovery[]> {
+  const { excludeArchivedClaude, unlimitedIndex, activeJournalIdsPromise } = scan
   const declaredRootDirs = source.rootDirs(options, wslHomeDirs)
   const aliases = source.dedupeRealRootDirs ? await realDirAliases(declaredRootDirs) : null
   const rootDirs = aliases ? [...aliases.keys()] : declaredRootDirs
@@ -110,6 +203,12 @@ async function agentDiscoveries(
   const scanAdmits = source.scanFilePredicate?.(options)
   // Shared by every root, so a live copy in one outweighs an archived copy in another.
   const archives = agent === 'claude' && excludeArchivedClaude ? claudeArchiveFilter() : undefined
+  const bypassStatReuse =
+    activeJournalIdsPromise && !source.contentDependencyPath && !source.contentRevision
+      ? activeJournalIdsPromise.then((byAgent) =>
+          createActiveNativeIdMatcher(agent, byAgent?.get(agent))
+        )
+      : undefined
   const discover = async (rootDir: string): Promise<SessionFileDiscovery> => {
     // WSL roots keep the whole listing (a refused distro drops every file it gave), as do Pi and OMP,
     // whose shared roots are deduplicated across both listings. Codex with several homes keeps a
@@ -142,6 +241,7 @@ async function agentDiscoveries(
       keepScopeFiles: scopeWalksAgentFiles(agent, options.scopePaths),
       overflow,
       statCache: options.statCache,
+      bypassStatReuse,
       signal: options.signal
     })
     const aliasRootDirs = aliases?.get(rootDir)

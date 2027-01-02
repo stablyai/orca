@@ -21,16 +21,15 @@ export function renderMobileTasksProjectMissingRepoDrawer(
   // Only an item whose repository is known can be cloned or matched to a folder; older hosts can't add one.
   const addHere = projectRepoNotInOrca?.row ? addProject.hostLabel : null
   const adding = addProject.flow.page !== null
-  const close = () => {
-    setProjectRepoNotInOrca(null)
-    if (adding) {
-      addProject.flow.exit()
-    }
-  }
   return (
     <BottomDrawer
       visible={taskUiReady && (projectRepoNotInOrca != null || adding)}
-      onClose={close}
+      onClose={() => {
+        setProjectRepoNotInOrca(null)
+        if (adding) {
+          addProject.flow.exit()
+        }
+      }}
       // Layer above the project detail rendered later in the shared host.
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX}
       // Clone and Choose its folder are this drawer's own views, never a sheet over it.
@@ -65,19 +64,18 @@ export function renderMobileTasksProjectMissingRepoDrawer(
               <View style={styles.groupGap} />
             </>
           ) : (
-            <>
-              <SheetHeader
-                title={t('tasks.projectDetailDrawer.repositoryNotInOrca', 'Repository not in Orca')}
-                onClose={close}
-              />
-              <Text style={styles.sheetNote}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>
+                {t('tasks.projectDetailDrawer.repositoryNotInOrca', 'Repository not in Orca')}
+              </Text>
+              <Text style={styles.sheetSubtitle}>
                 {t(
                   'tasks.projectDetailDrawer.addRepositoryFromDesktop',
                   '{{repository}} is not added to Orca. Add this repository from the desktop app, then refresh mobile Tasks.',
                   { repository: `${projectRepoNotInOrca.owner}/${projectRepoNotInOrca.repo}` }
                 )}
               </Text>
-            </>
+            </View>
           )}
 
           <ListGroup separatorInset={LIST_LEADING_INSET}>

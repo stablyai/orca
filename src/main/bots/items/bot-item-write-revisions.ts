@@ -133,6 +133,21 @@ function reachedUids(reach: BotItemMarkReach, args: readonly unknown[]): readonl
   }
 }
 
+/** The items a write names; none for a read, and for a write that finds its items itself. */
+export function itemsWrittenBy(op: BotItemsOp, args: readonly unknown[] = []): readonly string[] {
+  const reach = OP_MARK_REACH[op]
+  const uids = reach === 'add' ? [] : reachedUids(reach, args)
+  return uids === 'all' ? [] : uids
+}
+
+/** The bot an added item is for, or an item is handed to. */
+export function botGivenItem(op: BotItemsOp, args: readonly unknown[] = []): string | undefined {
+  const given = op === 'add' ? args[0] : op === 'reassign' ? args[1] : undefined
+  const name = op === 'add' ? 'ownerBotId' : 'botId'
+  const botId: unknown = typeof given === 'object' && given ? Reflect.get(given, name) : undefined
+  return typeof botId === 'string' ? botId : undefined
+}
+
 /** What an items read was sent against: the shared revision, and each named item's slot. */
 export type BotItemsRevision = {
   readonly all: number

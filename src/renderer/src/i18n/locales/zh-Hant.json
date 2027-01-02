@@ -2183,6 +2183,10 @@
       "agentStatusHooks": {
         "wslDescription": "顯示代理程式工作中、等待中與完成的狀態。關閉後會停止此 WSL 主機上的 Orca 狀態掛鉤；與 Windows 橋接共用的掛鉤項目仍會保留。"
       },
+      "codexAppVisibility": {
+        "title": "在 ChatGPT 應用程式中隱藏 Codex 聊天",
+        "description": "新的 Codex 聊天不會出現在 Codex 和 ChatGPT 應用程式的聊天清單中，機器人和 worker 聊天已是如此。需要 Codex 0.169 或更新版本"
+      },
       "codexHistorySharing": {
         "title": "在帳戶之間共用 Codex 歷史記錄",
         "description": "跨 Codex 帳戶繼續聊天，包括 ~/.codex。關閉後仍會保留已共用的記錄。",
@@ -12490,7 +12494,6 @@
           "c40dadaac8": "行動版",
           "c2ee313198": "透過 SSH 使用已有機器處理檔案、終端機、Git 和工作區。",
           "7686cb5c36": "將此瀏覽器連線到已儲存的 Orca 伺服器。",
-          "a737a4bb22": "常見操作的鍵盤快速鍵。",
           "23bf7a1ad4": "快速鍵",
           "7210ac09c4": "針對代理程式活動和終端機事件的原生桌面通知。",
           "9907545fa3": "通知",
@@ -12568,7 +12571,6 @@
           "progressComplete": "已完成 {{value0}}/{{value1}}"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "狀態",
           "8a1e78c14b": "快速鍵狀態篩選條件",
           "df8466f3fc": "清除快速鍵搜尋",
           "f733c4b89f": "搜尋命令或按鍵",
@@ -12584,13 +12586,10 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "終端機優先",
           "63308571d8": "Orca 優先",
-          "c43c7ff5f9": "快速鍵優先順序",
           "0f55c6f15c": "當 Orca 與終端機使用相同快速鍵時，選擇由誰處理。",
           "7d81bebd89": "終端機快速鍵"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "。",
-          "38e86e206a": "透過圖形介面自訂快速鍵，或直接編輯",
           "f0b35b0b2e": "當終端機或 TUI 具有鍵盤焦點時停用。",
           "5c65d5db9d": "終端機優先",
           "dfa8ff612f": "也在終端機或 TUI 具有鍵盤焦點時執行。",
@@ -12599,9 +12598,7 @@
           "25b0004fbf": "終端機作用中",
           "781cb74d22": "從終端機窗格執行。",
           "cb02e00202": "終端機",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "此快速鍵已不再可用。",
-          "9a3a3ca03d": "鍵盤快速鍵",
           "errors": {
             "disableFailed": "無法停用快速鍵。",
             "launchFailed": "無法啟動該編輯器。",
@@ -22870,22 +22867,14 @@
         "expires": "連結將於 {{when}} 到期",
         "ArtifactPublishButton": {
           "a4a49da6af": "分享為成品",
-          "confirmTitle": "分享為成品",
-          "confirmDescription": "這會發布目前檔案，任何取得連結的人都能檢視。",
-          "accountTitle": "Orca 帳戶",
-          "accountDescription": "登入以建立及管理此連結。",
-          "signInAgain": "重新登入",
-          "signIn": "登入",
           "publishingOffTitle": "成品分享已停用",
           "publishingOffDescription": "瞭解公開連結，並在「設定」中啟用分享。",
           "openSettings": "開啟成品設定",
-          "sharing": "正在分享…",
-          "sharePublicLink": "產生連結",
           "shareAnyway": "仍要分享",
-          "publishedDescription": "任何取得此連結的人都能檢視分享的檔案。",
           "checkingLink": "正在檢查是否已有連結…",
           "checkFailed": "無法檢查是否已有連結。",
-          "tryAgain": "重試"
+          "tryAgain": "重試",
+          "shareAndCopy": "分享為成品並複製公開連結"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "無法使用成品分享功能",
@@ -22901,10 +22890,17 @@
           "29a406be09": "成品必須包含文字。"
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "複製連結",
           "openLink": "開啟連結",
-          "updating": "正在更新…",
-          "update": "更新分享內容"
+          "copied": "已複製",
+          "updateAndCopy": "更新並複製連結",
+          "manage": "管理成品",
+          "publishing": "正在發布…",
+          "shared": "此檔案已分享",
+          "live": "連結已上線",
+          "updated": "連結已是最新",
+          "copiedDescription": "已複製。任何取得連結的人都能檢視。",
+          "publicDescription": "任何取得連結的人都能檢視。",
+          "copy": "複製"
         },
         "ArtifactDetailDrawer": {
           "description": "預覽及管理此分享成品。"
@@ -22947,6 +22943,16 @@
           "clear": "清除",
           "selected_other": "已選取 {{count}} 項",
           "selected_one": "已選取 {{count}} 項"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "開啟分享並取得連結",
+          "getLink": "取得連結",
+          "signInAndGet": "登入並取得連結",
+          "noticeTitle": "部分圖片不會包含在內",
+          "title": "用連結分享此檔案",
+          "description": "任何取得連結的人都能在瀏覽器中開啟，無須 Orca 帳戶。",
+          "signInStep": "請在瀏覽器中登入。保持此視窗開啟以取得連結。",
+          "turnOnStep": "在這部裝置上啟用分享。代理程式和 orca CLI 也將可以發布公開連結。從「成品」中刪除前，連結會持續公開。"
         }
       },
       "native": {
@@ -26531,8 +26537,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "窗格動畫",
-        "animateSplitsDescription": "分割、展開、還原窗格或關閉終端機時，平順地調整窗格大小。",
+        "animateSplits": "終端機分割動畫",
+        "animateSplitsDescription": "分割或關閉終端機時，平順地調整窗格大小。",
         "equalizeSplits": "平均分配終端機窗格大小",
         "equalizeSplitsDescription": "分割或關閉窗格時，平均分配同一列或同一欄的空間。",
         "balance": "平衡",
@@ -38192,6 +38198,9 @@
     "baseBranchLookupFailedHelp": "請再試一次，或在選項中選擇其他起始分支。",
     "missingBaseBranchHelp": "請先建立初始提交（例如在 main 上），或在選項中選擇其他起始分支後再試一次。",
     "moreProjects": "另有 {{count}} 個",
+    "pinnedProjects": "已釘選",
+    "pinProject": "釘選專案",
+    "unpinProject": "取消釘選專案",
     "projectOrFolder": "專案或資料夾",
     "clearProject": "不使用專案",
     "startFrom": "起始於",
