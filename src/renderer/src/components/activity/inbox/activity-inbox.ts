@@ -145,24 +145,33 @@ type AgentAttentionSource = Pick<
 /**
  * Whether any agent waits on you or has an outcome you haven't read; stops at the first. `isBotRow` says
  * whether a row's workspace is a bot's: a bot's finished turns are not listed, so they don't light the dot.
- * `isOrphanedRow` mirrors the list's deleted-checkout filter for settled chats.
+ * `isOrphanedRow` mirrors the list's deleted-checkout filter for settled chats; `isDeletedCheckout` says whether
+ * a workspace is gone, where a clear also hides a live ask.
  */
 export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
   isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null,
-  isOrphanedRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null
+  isOrphanedRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null,
+  isDeletedCheckout: ((worktreeId: string) => boolean) | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
   const runtimeOrchestration =
     source.runtimeAgentOrchestrationByPaneKey &&
     reportingAgentOrchestration(source.runtimeAgentOrchestrationByPaneKey)
+  // The list keeps a cleared ask of a live workspace, so only a deleted one's clear turns the dot off.
+  const isClearedOrphanAsk = (worktreeId: string, paneKey: string, startedAt: number): boolean =>
+    startedAt <= (readWebChatMark(source, 'activityClearedAtByPaneKey', paneKey) ?? 0) &&
+    isDeletedCheckout?.(worktreeId) === true
   for (const unsupported of Object.values(source.migrationUnsupportedByPtyId)) {
     // Only a pane with a workspace row has an Activity row to show it; child workers are never listed.
-    const paneKey = migrationUnsupportedToAgentStatusEntry(unsupported)?.paneKey
+    const blocked = migrationUnsupportedToAgentStatusEntry(unsupported)
+    const paneKey = blocked?.paneKey
+    const worktreeId = paneKey && projection.rowWorktree(paneKey)
     if (
       paneKey &&
-      projection.rowWorktree(paneKey) &&
+      worktreeId &&
+      !isClearedOrphanAsk(worktreeId, paneKey, blocked.stateStartedAt) &&
       !isChildWorkerEntry(source.agentStatusByPaneKey.get(paneKey)) &&
       runtimeOrchestration?.[paneKey] === undefined
     ) {
@@ -175,13 +184,11 @@ export function hasActivityInboxAgentAttention(
     if (!worktreeId || isChildWorkerEntry(entry) || runtimeOrchestration?.[paneKey] !== undefined) {
       continue
     }
-    const mutedAt = Math.max(
-      source.acknowledgedAgentsByPaneKey[paneKey] ?? 0,
-      readWebChatMark(source, 'activityClearedAtByPaneKey', paneKey) ?? 0
-    )
+    const clearedAt = readWebChatMark(source, 'activityClearedAtByPaneKey', paneKey) ?? 0
+    const mutedAt = Math.max(source.acknowledgedAgentsByPaneKey[paneKey] ?? 0, clearedAt)
     const kind = paneAttention(entry, mutedAt, now)
     // The bot and orphan checks run only for a pane that would otherwise light the dot, so they cost nothing per heartbeat.
-    if (kind === 'ask') {
+    if (kind === 'ask' && !isClearedOrphanAsk(worktreeId, paneKey, entry.stateStartedAt)) {
       return true
     }
     if (

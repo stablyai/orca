@@ -9,6 +9,8 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 const STANDALONE_ACTIVITY_WORKTREE_REPO_ID = '__activity_standalone__'
 const STANDALONE_ACTIVITY_WORKTREES_CAP = 200
 const standaloneActivityWorktrees = new Map<string, Worktree>()
+// Stand-ins keep the deleted checkout's repo id and name, so only identity tells them apart.
+const standInWorktrees = new WeakSet<Worktree>()
 // The cached rows carry a localized displayName, so they cannot outlive a language switch.
 let cachedDisplayNameScope: string | undefined
 
@@ -49,6 +51,11 @@ function buildStandaloneActivityWorktree(
   }
 }
 
+/** True for the stand-in owner of a pane whose workspace is gone; the floating terminal is a real surface. */
+export function isOrphanedActivityWorktree(worktree: Worktree): boolean {
+  return standInWorktrees.has(worktree) && worktree.id !== FLOATING_TERMINAL_WORKTREE_ID
+}
+
 /** Synthetic rows change with this scope, so cached Activity owners must too. */
 export function standaloneActivityWorktreeScope(): string {
   return `${i18n.language}\0${getTranslationResourceVersion()}`
@@ -73,6 +80,7 @@ export function standaloneActivityWorktree(
     }
     worktree = buildStandaloneActivityWorktree(worktreeId, executionHostId, t)
     standaloneActivityWorktrees.set(cacheKey, worktree)
+    standInWorktrees.add(worktree)
   }
   return worktree
 }

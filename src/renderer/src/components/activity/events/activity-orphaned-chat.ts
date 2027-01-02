@@ -1,3 +1,4 @@
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { findIndexedRepoOwner } from '@/lib/workspace/ownership/repo-owner-index'
 import {
   activityTabHostsOf,
@@ -66,6 +67,11 @@ export function isOrphanedCompletedActivityChat({
     !hasUnsettledOrchestrationDispatch(orchestration) &&
     !hasUnsettledOrchestrationDispatch(rowOrchestration)
   )
+}
+
+/** True when no workspace backs `worktreeId`, so the list shows its panes under a stand-in. */
+export function isDeletedActivityCheckout(state: AppState, worktreeId: string): boolean {
+  return worktreeId !== FLOATING_TERMINAL_WORKTREE_ID && !state.getKnownWorktreeById(worktreeId)
 }
 
 /** The same for the rail dot and the unread badge, which read panes without building their rows. */

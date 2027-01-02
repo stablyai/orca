@@ -17,6 +17,7 @@ import {
 import type { ActivityTabHostIndex } from '@/lib/workspace/activity/activity-tab-hosts'
 import { activityLiveAgentState } from './activity-event-state'
 import { isOrphanedCompletedActivityChat } from './activity-orphaned-chat'
+import { isOrphanedActivityWorktree } from './activity-standalone-worktree'
 import type { LivePaneCacheSlot } from './activity-live-pane-slot-cache'
 
 function emptyLiveSlot(
@@ -124,9 +125,14 @@ export function buildLiveActivityPaneSlot(
   const orchestration = args.runtimeAgentOrchestrationByPaneKey?.[paneKey]
   const hasLivePty = tabHasLivePty(ctx.ptyIdsByTabId, context.tab.id)
   // Only fresh raw live state proves working; history and orchestration enrichment cannot establish liveness.
-  const liveState = activityLiveAgentState(entry, args.now, hasLivePty)
+  const rawLiveState = activityLiveAgentState(entry, args.now, hasLivePty)
   const acknowledgedAt = args.acknowledgedAgentsByPaneKey[paneKey] ?? 0
   const clearedAt = readWebChatMark(args, 'activityClearedAtByPaneKey', paneKey) ?? 0
+  // A cleared pane of a deleted workspace stays hidden until it changes state again.
+  const liveState =
+    isOrphanedActivityWorktree(owner.worktree) && entry.stateStartedAt <= clearedAt
+      ? null
+      : rawLiveState
   const build = resolvePaneBuild(
     {
       cacheKey,

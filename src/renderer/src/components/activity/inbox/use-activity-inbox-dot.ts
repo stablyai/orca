@@ -4,12 +4,17 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import type { AppState } from '@/store/types'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
   createOrphanedActivityRowCheck,
+  isDeletedActivityCheckout,
   isOrphanedActivityAgentRow
 } from '../events/activity-orphaned-chat'
 import { isBotAgentRow, selectBotWorkspaceIdsKey } from './activity-inbox-bot-workspace'
@@ -38,7 +43,10 @@ function createAgentAttentionSelector() {
       ptyIdsByTabId: AppState['ptyIdsByTabId'],
       // Empty without bots. Only changes when the set of bot-owned workspaces changes.
       botWorkspaceKey: string,
-      _orphanedRowsRevision: number
+      _orphanedRowsRevision: number,
+      // A workspace that appears or goes changes which cleared asks still light the dot.
+      _worktreesByRepo: AppState['worktreesByRepo'],
+      _folderWorkspaces: AppState['folderWorkspaces']
     ) =>
       hasActivityInboxAgentAttention(
         {
@@ -51,7 +59,8 @@ function createAgentAttentionSelector() {
         },
         getAgentStatusEpochNow(state.agentStatusEpoch),
         botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null,
-        orphanedRows.startScan(state)
+        orphanedRows.startScan(state),
+        (id) => isDeletedActivityCheckout(state, id)
       )
   )
   return (state: AppState, botWorkspaceKey: string): boolean =>
@@ -64,7 +73,9 @@ function createAgentAttentionSelector() {
       state.agentStatusByPaneKey.projection.rowOwnersRevision(),
       state.ptyIdsByTabId,
       botWorkspaceKey,
-      orphanedRows.revision(state)
+      orphanedRows.revision(state),
+      selectWorktreesByRepo(state),
+      selectFolderWorkspaces(state)
     )
 }
 
@@ -104,7 +115,8 @@ export function readActivityInboxAttention(state: AppState): boolean {
       state,
       getAgentStatusEpochNow(state.agentStatusEpoch),
       bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null,
-      (id, entry) => isOrphanedActivityAgentRow(state, id, entry)
+      (id, entry) => isOrphanedActivityAgentRow(state, id, entry),
+      (id) => isDeletedActivityCheckout(state, id)
     ) ||
     (enabled &&
       (hasActivityInboxBotAttention(enabled) ||
