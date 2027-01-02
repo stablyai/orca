@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react'
 import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
+import { typingFocusTarget } from '@/components/languages/focus-return'
 import { getWorktreeMetaDialogOwner } from './worktree-meta-dialog-owner'
 import { Plus } from 'lucide-react'
 import { useAppStore } from '@/store/index'
@@ -50,7 +51,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   useUiLanguageRevision()
   const activeModal = useAppStoreKey('activeModal')
   const modalData = useAppStoreKey('modalData')
-  const { markCancelled, focusProps } = useCancelledDialogFocus()
+  const { markCancelled, focusProps } = useCancelledDialogFocus(typingFocusTarget)
   // After a save, too, nothing else takes the keyboard.
   const close = (): void => {
     markCancelled()

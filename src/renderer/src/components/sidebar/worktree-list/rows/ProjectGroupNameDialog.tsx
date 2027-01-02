@@ -9,6 +9,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
+import { typingFocusTarget } from '@/components/languages/focus-return'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -41,7 +42,7 @@ export function ProjectGroupNameDialog({
   const [submitting, setSubmitting] = useState(false)
   const [previousOpenState, setPreviousOpenState] = useState({ open, initialName })
   const mountedRef = useRef(true)
-  const { markCancelled, focusProps } = useCancelledDialogFocus()
+  const { markCancelled, focusProps } = useCancelledDialogFocus(typingFocusTarget)
   // After a save, too, nothing else takes the keyboard.
   const close = useCallback((): void => {
     markCancelled()

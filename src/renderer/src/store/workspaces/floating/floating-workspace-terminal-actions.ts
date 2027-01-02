@@ -153,6 +153,7 @@ export function isFloatingWorkspacePanelFocused(
   return active instanceof HTMLElement && active.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
 }
 
+// Menus, dialogs and sidebar presses can hide which workspace was used last.
 let floatingWorkspaceInUse = false
 
 export function isFloatingWorkspaceInUse(): boolean {
