@@ -4,6 +4,7 @@ import {
   TerminalStreamOpcode,
   decodeTerminalInputAck,
   decodeTerminalStreamFrame,
+  decodeTerminalStreamJson,
   decodeTerminalStreamText,
   encodeTerminalStreamJson,
   encodeTerminalStreamText
@@ -15,11 +16,13 @@ import {
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import { setupTerminals } from '../../../terminal/layout/orca-runtime-layout-owner-start-fixture'
 import type { RuntimePtyController } from '../../../terminal/lifecycle/runtime-pty-controller-contract'
 import { installMultiplexCleanup } from './terminal-multiplex-cleanup'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import { installMultiplexFlowControl } from './terminal-multiplex-flow-control'
 import { installMultiplexFrameDelivery } from './terminal-multiplex-frame-delivery'
+import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
 import { installMultiplexSlotFrames } from './terminal-multiplex-slot-frames'
 import { initializeMultiplexStream } from './terminal-multiplex-stream-initialization'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
@@ -538,4 +541,80 @@ it('tells a pane hidden meanwhile that the end of its flood was dropped', async 
 
   // Without the notice the pane reveals the old screen and never asks for a new one.
   expect(opcodes).toContain(TerminalStreamOpcode.PausedOutputDropped)
+})
+
+it('falls back to retained output on an empty snapshot only after the PTY exits', async () => {
+  const { runtime, terminals } = await setupTerminals(1)
+  const ptyId = 'pty-1'
+  runtime.parts.ptyHost.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    getSize: () => ({ cols: 80, rows: 24 }),
+    hasRendererSerializer: () => true,
+    serializeBuffer: async () => ({
+      data: '',
+      cols: 80,
+      rows: 24,
+      seq: 42,
+      cwd: '/workspace',
+      pendingEscapeTailAnsi: '\x1b[38;2;255'
+    })
+  })
+  let active: { meta: Record<string, unknown>; data: string } | null = null
+  let last: { meta: Record<string, unknown>; data: string } | null = null
+  let nextStreamId = 1
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: initial snapshot publication only reads these connection fields.
+  const state = {
+    runtime,
+    streams: new Map(),
+    registerBinaryStreamHandler: () => () => {},
+    emit: () => {},
+    sendFrame: (_streamId: number, opcode: TerminalStreamOpcode, payload?: Uint8Array) => {
+      if (opcode === TerminalStreamOpcode.SnapshotStart && payload) {
+        active = { meta: decodeTerminalStreamJson<Record<string, unknown>>(payload)!, data: '' }
+      } else if (opcode === TerminalStreamOpcode.SnapshotChunk && payload && active) {
+        active.data += decodeTerminalStreamText(payload)
+      } else if (opcode === TerminalStreamOpcode.SnapshotEnd && active) {
+        last = active
+        active = null
+      }
+      return true
+    }
+  } as unknown as TerminalMultiplexConnection
+  const publishInitial = async () => {
+    last = null
+    const request = {
+      streamId: nextStreamId++,
+      terminal: terminals[0]!.handle,
+      client: { id: 'desktop', type: 'desktop' }
+    } as const
+    const stream = (await initializeMultiplexStream(state, request, ptyId, () => {}))!
+    await publishMultiplexInitialSnapshot(state, request, stream)
+    return last!
+  }
+  runtime.parts.ingestion.onPtyData(ptyId, 'first line\r\nsecond line\r\n\x1b[2J\x1b[3J\x1b[H', 1)
+
+  const live = await publishInitial()
+  await runtime.parts.exits.onPtyExit(ptyId, 0)
+  const exited = await publishInitial()
+
+  expect(live).toEqual({
+    data: '',
+    meta: expect.objectContaining({
+      kind: 'scrollback',
+      seq: 42,
+      cwd: '/workspace',
+      source: 'renderer',
+      scrollbackRows: expect.any(Number),
+      pendingEscapeTailAnsi: '\x1b[38;2;255'
+    })
+  })
+  expect(Number(live.meta.scrollbackRows)).toBeGreaterThan(0)
+  expect(exited).toEqual({
+    data: 'first line\r\nsecond line\r\n',
+    meta: expect.objectContaining({ kind: 'scrollback', cols: 80, rows: 24 })
+  })
+  const omitted = ['seq', 'cwd', 'source', 'scrollbackRows', 'pendingEscapeTailAnsi']
+  expect(omitted.filter((key) => key in exited.meta)).toEqual([])
 })
