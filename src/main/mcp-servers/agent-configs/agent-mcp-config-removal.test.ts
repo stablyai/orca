@@ -7,6 +7,7 @@ import { previewMcpServersPaste } from '../mcp-server-paste'
 import { discoverAgentMcpServers, readAgentMcpServers } from './agent-mcp-config-read'
 import { AgentMcpConfigEditError, removeAgentMcpServerEntries } from './agent-mcp-config-removal'
 import {
+  copyAgentMcpServer,
   listAgentMcpServers,
   moveAgentMcpServer,
   type AgentMcpImportHost
@@ -90,7 +91,7 @@ afterEach(() => {
 })
 
 describe('agent MCP config discovery and move', () => {
-  it('keeps enabled sources when a merged row also has a disabled Antigravity source', async () => {
+  it('keeps enabled sources and the off state beside a disabled Antigravity source', async () => {
     write(
       '.gemini/config/mcp_config.json',
       JSON.stringify({
@@ -113,9 +114,14 @@ describe('agent MCP config discovery and move', () => {
     }
 
     const rows = await listAgentMcpServers(host)
+    const github = rows.find((row) => row.name === 'github')!
 
-    expect(rows.find((row) => row.name === 'github')?.agents).toEqual(['claude', 'codex'])
+    expect(github.agents).toEqual(['claude', 'codex'])
+    expect(github.removesFrom).toEqual(['claude', 'codex'])
     expect(rows.some((row) => row.name === 'antigravity-only')).toBe(false)
+
+    const scope = await copyAgentMcpServer(host, github.key, async (_server, scope) => scope)
+    expect(scope.agentsOff).toContain('antigravity')
   })
 
   it('never exposes a project OpenCode file as a movable user source via a relative Windows override', async () => {

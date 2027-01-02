@@ -93,8 +93,12 @@ function isOrcaDataProject(projectPath: string): boolean {
   )
 }
 
+type ImportableAgentMcpServer = DiscoveredAgentMcpServer & {
+  switchedOff: readonly string[]
+}
+
 type ImportRow = {
-  found: DiscoveredAgentMcpServer
+  found: ImportableAgentMcpServer
   /** The copies Move takes out: those of agents Orca's list reaches. */
   removing: AgentMcpConfigSource[]
   row: AgentMcpServerRow
@@ -119,7 +123,7 @@ const agentsOf = (sources: readonly AgentMcpConfigSource[]): string[] =>
 type MappedPath = { path: string; workspace: ReturnType<WorkspaceForPath> }
 
 function importRow(
-  found: DiscoveredAgentMcpServer,
+  found: ImportableAgentMcpServer,
   mapped: MappedPath[] | null,
   listReaches: AgentMcpReach
 ): ImportRow {
@@ -132,9 +136,14 @@ function importRow(
     removing,
     scope: {
       workspaces: mapped ? { later: false, on: keys, off: [] } : null,
-      agentsOff: agents.filter((agent) =>
-        found.sources.every((source) => source.agent !== agent || source.disabled)
-      )
+      agentsOff: [
+        ...new Set([
+          ...agents.filter((agent) =>
+            found.sources.every((source) => source.agent !== agent || source.disabled)
+          ),
+          ...found.switchedOff
+        ])
+      ]
     },
     row: {
       key: found.key,
@@ -160,7 +169,7 @@ function importRow(
  */
 async function importRows(
   host: AgentMcpImportHost,
-  found: readonly DiscoveredAgentMcpServer[],
+  found: readonly ImportableAgentMcpServer[],
   removals: boolean | readonly string[] = true
 ): Promise<ImportRow[]> {
   const limits = found.map(limitedTo)
@@ -184,16 +193,25 @@ async function importRows(
   )
 }
 
-const importable = (servers: readonly DiscoveredAgentMcpServer[]): DiscoveredAgentMcpServer[] =>
+const importable = (servers: readonly DiscoveredAgentMcpServer[]): ImportableAgentMcpServer[] =>
   servers.flatMap((server) => {
-    // Antigravity does not load a switched-off entry, so it is not a server to import or show.
+    // Antigravity does not load a switched-off entry, but importing another copy still leaves it off.
+    const antigravity = server.sources.filter((source) => source.agent === 'antigravity')
     const sources = server.sources.filter(
       (source) => source.agent !== 'antigravity' || !source.disabled
     )
-    return sources.length > 0 ? [{ ...server, sources }] : []
+    if (sources.length === 0) {
+      return []
+    }
+    const switchedOff =
+      antigravity.some((source) => source.disabled) &&
+      !antigravity.some((source) => !source.disabled)
+        ? ['antigravity']
+        : []
+    return [{ ...server, sources, switchedOff }]
   })
 
-const discover = async (host: AgentMcpImportHost): Promise<DiscoveredAgentMcpServer[]> =>
+const discover = async (host: AgentMcpImportHost): Promise<ImportableAgentMcpServer[]> =>
   importable(await discoverAgentMcpServers(host.context, host.isOrcaProject))
 
 export async function listAgentMcpServers(host: AgentMcpImportHost): Promise<AgentMcpServerRow[]> {
