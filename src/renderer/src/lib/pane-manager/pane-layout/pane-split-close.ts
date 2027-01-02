@@ -328,7 +328,22 @@ function removePaneContainer(
     const run = equalize ? findSameAxisRunRoot(parent) : null
     promoteSibling(sibling, parent, args.root)
     if (run) {
-      equalizePaneSplitSizes(run === parent ? sibling : run, getSplitDirection(parent))
+      const direction = getSplitDirection(parent)
+      const siblingParent = sibling?.parentElement
+      if (
+        sibling?.classList.contains('pane-split') &&
+        siblingParent?.classList.contains('pane-split')
+      ) {
+        const siblingDirection = getSplitDirection(sibling)
+        if (
+          siblingDirection !== direction &&
+          getSplitDirection(siblingParent) === siblingDirection
+        ) {
+          equalizePaneSplitSizes(findSameAxisRunRoot(sibling), siblingDirection)
+          return
+        }
+      }
+      equalizePaneSplitSizes(run === parent ? sibling : run, direction)
     }
   } else {
     paneContainer.remove()
