@@ -335,11 +335,11 @@ describe('Hermes at-rest history refresh', () => {
     insert.run(
       providerSessionId,
       'user',
-      `${skill}\n\n${marker}Summarize the trend\n\n[Runtime note: sample]`,
+      `${skill}\n\n${marker}Summarize the trend\n[Skill directory: example]\n\n[Runtime note: sample]`,
       BASE_TS + 2
     )
     // An example inside the manual is not an argument to the bare command.
-    const bare = `${header}\n\n${marker}Example only\n\n[Skill directory: /skills/chart]`
+    const bare = `${header}\n\n${marker}Example only\n\n[Skill directory: /skills/chart]\nResolve any relative paths in this skill (e.g. scripts) against that directory.`
     insert.run(providerSessionId, 'user', bare, BASE_TS + 3)
     insert.run(providerSessionId, 'user', `Quoting: ${header}`, BASE_TS + 4)
     insert.run(providerSessionId, 'assistant', `${header}\n\nExample`, BASE_TS + 5)
@@ -347,7 +347,7 @@ describe('Hermes at-rest history refresh', () => {
     await chat.refresh()
     expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
       'Ready',
-      '/chart Summarize the trend',
+      '/chart Summarize the trend [Skill directory: example]',
       '/chart',
       `Quoting: ${header}`,
       `${header}\n\nExample`

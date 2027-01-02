@@ -296,6 +296,9 @@ function bodyColumns(
 
 const SKILL_HEADER =
   /^\[IMPORTANT: The user has invoked the "([^"\n]+)" skill, indicating they want you to follow its instructions\. The full skill content is loaded below\.\]\n\n/
+// Hermes follows its directory path with this guidance. The path line alone
+// can also be an example pasted into the user's instruction.
+const SKILL_FOOTER = ']\nResolve any relative paths in this skill'
 const SKILL_INSTRUCTION =
   '\n\nThe user has provided the following instruction alongside the skill invocation: '
 
@@ -320,15 +323,15 @@ function skillCommand(db: SyncDatabase, row: MessageRow, textChars?: number): st
       .prepare(
         `WITH skill AS (SELECT ${source} AS value FROM messages m WHERE m.id = ?),
            payload AS MATERIALIZED (
-             SELECT substr(value, max(1, instr(value, char(10) || '[Skill directory: '))) AS body FROM skill
+             SELECT substr(value, max(1, instr(value, ?))) AS body FROM skill
            )
          SELECT CASE WHEN instr(body, ?) > 0 THEN substr(body, instr(body, ?), ?) END AS tail FROM payload`
       )
-      .get(row.id, SKILL_INSTRUCTION, SKILL_INSTRUCTION, limit)
+      .get(row.id, SKILL_FOOTER, SKILL_INSTRUCTION, SKILL_INSTRUCTION, limit)
     tail = typeof result?.tail === 'string' ? result.tail : ''
   } else {
     // Match the clipped read's boundary even when the manual fits in memory.
-    tail = content.slice(Math.max(0, content.indexOf('\n[Skill directory: ')))
+    tail = content.slice(Math.max(0, content.indexOf(SKILL_FOOTER)))
   }
   // A manual may quote an example invocation before the real instruction.
   const start = tail.lastIndexOf(SKILL_INSTRUCTION)
