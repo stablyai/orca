@@ -30,7 +30,7 @@ import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   type ComposedSearchQuery,
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { BotMemberAvatar } from '../connectors/bot-connector-people'
 import { LarkFindColleaguesNote } from '../lark/LarkFindColleaguesNote'
@@ -78,8 +78,10 @@ function useMemberSearch(
   return { search, seen, retry: () => setAttempt((count) => count + 1) }
 }
 
-const matches = (name: string, needle: ComposedSearchQuery): boolean =>
-  includesComposedSearchText(foldSearchText(name), needle)
+const matches = (name: string, searchWords: readonly ComposedSearchQuery[]): boolean => {
+  const text = foldSearchText(name)
+  return searchWords.every((word) => includesComposedSearchText(text, word))
+}
 
 function PersonLabel({
   name,
@@ -178,7 +180,7 @@ export function BotWhoCanAskPicker({
   const [query, setQuery] = useState('')
   const [pressed, setPressed] = useState<BotMemberTicks>(new Map())
   const { search, seen, retry } = useMemberSearch(service, query)
-  const needle = toComposedSearchQuery(foldSearchText(memberSearchText(query)))
+  const searchWords = toSearchWords(memberSearchText(query))
   const listed = service.listed(bot.members)
   const [opened] = useState(listed)
   const ticks = openMemberTicks(pressed, listed)
@@ -201,7 +203,7 @@ export function BotWhoCanAskPicker({
     ticks,
     found,
     isOwner: (id) => id === service.ownerId || (service.otherOwnerIds?.includes(id) ?? false),
-    matches: (member) => matches(member.name || member.id, needle)
+    matches: (member) => matches(member.name || member.id, searchWords)
   })
   const shown = [...rows.first, ...rows.found.map((person) => foundAsMember(person, service.stamp))]
   const groups = [
@@ -257,7 +259,7 @@ export function BotWhoCanAskPicker({
 
   const searchError = searchErrorOf(search, service)
   const note = (): React.JSX.Element | null => {
-    if (needle.lower === '' && service.idleHint) {
+    if (searchWords.length === 0 && service.idleHint) {
       return <PickerNote {...service.idleHint} />
     }
     if (search.status === 'loading') {
@@ -279,7 +281,7 @@ export function BotWhoCanAskPicker({
       return null
     }
     const { title, detail } = service.noMatch(query.trim(), findsColleagues)
-    return <PickerNote title={needle.lower === '' ? undefined : title} detail={detail} />
+    return <PickerNote title={searchWords.length === 0 ? undefined : title} detail={detail} />
   }
 
   return (

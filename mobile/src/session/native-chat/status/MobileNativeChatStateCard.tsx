@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { X, type LucideIcon } from 'lucide-react-native'
 import { paddedIconButton } from '../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -26,12 +26,15 @@ export const MobileNativeChatDockedContext = createContext(false)
 export function MobileNativeChatStateCard({
   icon: Icon,
   text,
+  balanced = false,
   actions: offered,
   onOpen,
   onDismiss
 }: {
   icon: LucideIcon
   text: string
+  /** Two lines of about the same length, where the platform can. */
+  balanced?: boolean
   /** One sits beside the sentence; two go below it, the main one first. */
   actions?: readonly (MobileNativeChatStateCardAction | null | false)[]
   /** A tap on the sentence: the full story. */
@@ -57,8 +60,10 @@ export function MobileNativeChatStateCard({
           style={[
             styles.text,
             words,
+            balanced && webBalanced,
             { flexBasis: below ? '100%' : 130 * fontScale * systemScale }
           ]}
+          textBreakStrategy={balanced ? 'balanced' : undefined}
           accessibilityRole={onOpen ? 'button' : undefined}
           onPress={onOpen}
         >
@@ -84,6 +89,8 @@ export function MobileNativeChatStateCard({
     </View>
   )
 }
+
+const webBalanced: object | false = Platform.OS === 'web' && { textWrap: 'balance' }
 
 /** The main way on is filled; the other is plain. */
 function StateCardButton({
