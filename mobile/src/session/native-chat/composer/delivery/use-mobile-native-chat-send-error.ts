@@ -8,6 +8,8 @@ type MobileNativeChatSendErrorDetails = {
   refusedWhile?: StructuredAgentSessionCommandRefusalCause
   /** The message itself says it was not sent, so the composer need not. */
   shownInChat?: true
+  /** Sending the same message again can't work, so it isn't offered. */
+  sameMessageFails?: true
 }
 
 export type MobileNativeChatSendErrorReporter = (
@@ -28,6 +30,7 @@ type MobileNativeChatUnsentMessage = { box: string; sentAs: NativeChatFollowUpBe
 export type MobileNativeChatFailedSend = {
   /** Its error stays while the box still holds it. */
   unsent: MobileNativeChatUnsentMessage | null
+  sameMessageFails: boolean
   keepUnsent: (message: MobileNativeChatUnsentMessage) => void
   clear: () => void
   /** Holds the error while another state has the card it shows in. */
@@ -119,6 +122,7 @@ export function useMobileNativeChatSendError(args: {
   return {
     message: visibleError?.message ?? null,
     unsent: visibleError?.unsent ?? null,
+    sameMessageFails: visibleError?.sameMessageFails === true,
     keepUnsent,
     show,
     clear,
