@@ -114,11 +114,12 @@ export function assertGroupPeerScope(groups: BotGroupRuntime, scope: GroupPeerSc
   }
 }
 
+/** Whether a request still stands for the member that gets its mail. The one who asked also hears from a member that was
+ *  stopped or left meanwhile, or it would wait for it forever. */
 const rootActive = (group: BotGroup, member: BotGroupMember, root: BotGroupPeerScope) =>
   root.id === group.id &&
   activeAt(group, root.sourceSessionId, root.rootSequence) &&
-  activeAt(group, root.targetSessionId, root.rootSequence) &&
-  root.rootSequence > (member.stoppedThroughSequence ?? 0)
+  activeAt(group, member.sessionId, root.rootSequence)
 
 /** Narrows a member's mail to the earliest active group request, so one notice never mixes
  *  requests. Mail of a stopped or retired request comes back as ended, for the caller to retire;
