@@ -103,15 +103,18 @@ export function mergeHostWebUIState(
     manuallyUnreadTurnsByPaneKey: local.manuallyUnreadTurnsByPaneKey,
     teammateActivityMarks: local.teammateActivityMarks,
     threadNotificationSnoozes: local.threadNotificationSnoozes,
+    threadRecords: local.threadRecords,
+    threadRecordsFloor: local.threadRecordsFloor,
+    mobileAnnouncementsSeen: local.mobileAnnouncementsSeen,
     wslMovedSectionCollapsed: local.wslMovedSectionCollapsed,
     hiddenWslMovedProjectKeys: local.hiddenWslMovedProjectKeys,
+    pinnedProjectIds: local.pinnedProjectIds,
     usageMachine: local.usageMachine
   } satisfies Record<PairingLocalUiField, unknown> & Partial<PersistedUIState>
   return {
     ...mergeWebUIState(local, incoming),
     ...pinned,
     // Old hosts omit these fields; cached false values must not misclassify them or make strict ui.set reject writes.
-    statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false,
     onboardingSettled: incoming.onboardingSettled !== false,
     localBaseRefSuggestionFirstSkipped: incoming.localBaseRefSuggestionFirstSkipped !== false
   }

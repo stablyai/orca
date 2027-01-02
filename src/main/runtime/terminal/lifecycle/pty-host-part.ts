@@ -43,6 +43,8 @@ export class PtyHostPart implements PtyHost {
     hasMainTerminalState: (ptyId) =>
       this.deps.screens().headlessTerminals.has(ptyId) ||
       this.deps.screens().prefersProviderSnapshot(ptyId),
+    forgetAttachScreen: (ptyId) =>
+      this.deps.screens().headlessRetention.attachScreens.delete(ptyId),
     attachProvider: (ptyId) => this.ptyController?.attach?.(ptyId) ?? null
   })
   readonly endpointReattachWait: EndpointReattachWait
@@ -65,6 +67,14 @@ export class PtyHostPart implements PtyHost {
       this.deps.startupPrompts().watchLaunchComposer(ptyId, agent),
     readLaunchedAgentForeground: (ptyId, agent, exact) =>
       this.deps.agents().readLaunchedAgentForeground(ptyId, agent, exact),
+    retireLaunch: (ptyId, confirmedExit) => {
+      this.deps.orchestration.retirePtyAgentLaunchAuthority(ptyId, confirmedExit)
+      const pty = this.deps.records.ptysById.get(ptyId)
+      if (pty) {
+        pty.foregroundAgent = null
+      }
+      this.deps.tabs().touchMobileSessionSnapshotsForPty(ptyId)
+    },
     retireLaunchlessAgent: (paneKey) =>
       this.deps.orchestration.retireHookAuthority(paneKey, { launchRetired: true })
   })
@@ -200,8 +210,8 @@ export class PtyHostPart implements PtyHost {
   }
 
   // Whether a terminal is alive.
-  markPtyLivenessUnverifiable(ptyId: string, reason: string): void {
-    this.ptyLiveness.markUnverifiable(ptyId, reason)
+  markPtyLivenessUnverifiable(...args: Parameters<PtyLiveness['markUnverifiable']>): void {
+    this.ptyLiveness.markUnverifiable(...args)
   }
 
   markPtyLivenessLive(ptyId: string, observedNoLaterThan?: number): void {

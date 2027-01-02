@@ -1,14 +1,19 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../../../../../shared/connectors/local-connector-host-contract'
-import { setSecretStore } from '../../../../../../shared/secure-storage/secret-store'
+import { larkMembersOf, type Bot } from '#shared/bot-types'
+import { larkAppKey } from '#shared/connector-bot-lark-contract'
+import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '#shared/connectors/local-connector-host-contract'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { LarkCredentialStore } from '../../../../../lark/lark-credential-store'
 import { LarkHostService } from '../../../../../lark/lark-host-service'
 import { LarkApiError, LarkRestClient } from '../../../../../lark/lark-rest-client'
+import { listLarkDirectory } from '../../../../../lark/lark-people-directory'
+import { reportLarkConnectError } from '../../../../../lark/lark-probe-error'
+import { pullLarkWsEndpoint } from '../../../../../lark/lark-ws-endpoint'
 import { LarkStateStore } from '../../../../../lark/lark-state-store'
+import { getMainHttpClient } from '../../../../../network/http-client'
 import { setActiveSink } from '../../../../../observability/tracer'
 import type { RpcContext } from '../../../core'
 import { BOT_LARK_METHODS } from './bots-lark'
@@ -161,7 +166,7 @@ describe('BOT_LARK_METHODS', () => {
         : ctx
       const started = Promise.withResolvers<void>()
       const resume = Promise.withResolvers<void>()
-      vi.spyOn(globalThis, 'fetch')
+      vi.spyOn(getMainHttpClient(), 'fetch')
         .mockResolvedValueOnce(jsonResponse({ ok: true }))
         .mockResolvedValueOnce(
           jsonResponse({
@@ -214,7 +219,7 @@ describe('BOT_LARK_METHODS', () => {
       return { status: 'ready', host } as const
     })
     const recoveryCtx = makeRecoveryCtx(recoverWith)
-    vi.spyOn(globalThis, 'fetch')
+    vi.spyOn(getMainHttpClient(), 'fetch')
       .mockResolvedValueOnce(jsonResponse({ ok: true }))
       .mockResolvedValueOnce(
         jsonResponse({
@@ -248,6 +253,139 @@ describe('BOT_LARK_METHODS', () => {
     expect(recoverWith).toHaveBeenCalledTimes(1)
     expect(await store.getApp(APP_ID_QR)).toBeNull()
     expect(bots[0]?.larkApps).toEqual([])
+  })
+
+  describe("a company's own server", () => {
+    const A = 'open.feishu.example.com'
+    const B = 'open.feishu.example.org'
+    let sentTo: string[]
+
+    beforeEach(() => {
+      sentTo = []
+      vi.spyOn(getMainHttpClient(), 'fetch').mockImplementation(async (address, init) => {
+        const url = new URL(address)
+        if (String(init?.body).includes(APP_SECRET)) {
+          sentTo.push(url.host)
+        }
+        return jsonResponse({
+          code: 0,
+          tenant_access_token: 'token',
+          bot: { open_id: 'ou_bot', app_name: 'Scout', activate_status: 2 },
+          data: { app: { creator_id: 'ou_owner' }, items: [] }
+        })
+      })
+    })
+
+    const connect = (more: object, on = ctx) =>
+      callMethod<{ ok: boolean }>(
+        'bots.lark.connectManual',
+        { botId: 'bot-scout', region: 'feishu', appId: APP_ID, appSecret: APP_SECRET, ...more },
+        on
+      )
+    const linkIds = () => bots[0]!.larkApps!.map((app) => app.appId)
+
+    it('is not taken over by a public app with the same App ID', async () => {
+      await host.start()
+      expect(await connect({ serverAddress: A })).toMatchObject({ ok: true })
+      // An older Orca removes the link and leaves the login it doesn't know of.
+      bots = [makeBot()]
+      sentTo = []
+      expect(await connect({})).toMatchObject({ ok: true })
+      expect(new Set(sentTo)).toEqual(new Set(['open.feishu.cn']))
+    })
+
+    it('is never named by what is typed as the App ID', async () => {
+      await host.start()
+      for (const serverAddress of [undefined, A]) {
+        expect(await connect({ appId: `${APP_ID}@${B}`, serverAddress })).toMatchObject({
+          value: { status: 'auth_error' }
+        })
+      }
+      expect(sentTo).toEqual([])
+      expect(await store.listApps()).toEqual([])
+    })
+
+    it('offers the app of another server that has the same App ID as an own one', async () => {
+      const data = {
+        items: [{ chat_id: 'oc_1', name: 'Demo' }],
+        bots: [APP_ID, APP_ID_QR].map((id) => ({ member_id: `ou_${id}`, name: id, app_id: id }))
+      }
+      vi.spyOn(getMainHttpClient(), 'fetch').mockImplementation(async () =>
+        jsonResponse({ code: 0, tenant_access_token: 'token', data })
+      )
+      const appId = larkAppKey(APP_ID_QR, B)
+      const client = new LarkRestClient({ appId, appSecret: APP_SECRET, region: 'feishu' })
+      const on = { stateStore, getRestClient: () => client }
+      const found = await listLarkDirectory(on, appId, [{ appId: larkAppKey(APP_ID, A) }], '')
+      expect(found.people.map((person) => person.name)).toEqual([APP_ID])
+    })
+
+    it('stays the server of every app after an unreadable login is replaced', async () => {
+      await host.start()
+      await connect({ serverAddress: A })
+      await connect({ appId: APP_ID_QR, serverAddress: B })
+      const [first, second] = linkIds()
+      const files = readdirSync(tmpDir).filter((name) => name.endsWith('.enc'))
+      files.forEach((name) => writeFileSync(join(tmpDir, name), 'damaged'))
+      const again = (appId: string) => connect({ appId, replaceAppId: appId })
+      const recovery = makeRecoveryCtx(async (overwrite) => {
+        await overwrite()
+        return { status: 'ready', host }
+      })
+      sentTo = []
+      expect(await connect({ appId: first, replaceAppId: first }, recovery)).toMatchObject({
+        ok: true
+      })
+      expect(await again(second!)).toMatchObject({ ok: true })
+      expect([...new Set(sentTo)]).toEqual([A, B])
+    })
+
+    it('gives nobody access to the same App ID on another server', async () => {
+      await host.start()
+      await connect({ serverAddress: A })
+      const [onA] = linkIds()
+      bots = [
+        {
+          ...bots[0]!,
+          members: [{ source: 'lark', id: 'ou_same', name: 'Daniel', workspaceId: onA }]
+        }
+      ]
+      await connect({ serverAddress: B })
+      const onB = linkIds().at(-1)!
+      expect(larkMembersOf(bots[0]!.members, onB)).toEqual([])
+    })
+
+    it.each([
+      [A, 'wss://msg-frontier.feishu.example.com/ws?service_id=1', true],
+      [A, 'wss://collector.example.net/ws?service_id=1', false],
+      [A, 'ws://open.feishu.example.com/ws?service_id=1', false],
+      // Two customers of one hosting company.
+      ['demo.github.io', 'wss://other.github.io/ws?service_id=1', false],
+      ['open.demo.co.uk', 'wss://ws.other.co.uk/ws?service_id=1', false]
+    ])('of %s opens the live connection %s: %s', async (serverAddress, URL, ok) => {
+      vi.spyOn(getMainHttpClient(), 'fetch').mockResolvedValue(
+        jsonResponse({ code: 0, data: { URL } })
+      )
+      const login = { appId: APP_ID, appSecret: APP_SECRET, serverAddress }
+      const domain = `https://${serverAddress}`
+      expect(await pullLarkWsEndpoint({ ...login, domain })).toMatchObject({ ok })
+    })
+
+    it('names a certificate that is not trusted, also as Node and Bun report it', () => {
+      const code = 'DEPTH_ZERO_SELF_SIGNED_CERT'
+      const cause = Object.assign(new Error('self-signed certificate'), { code })
+      for (const error of [
+        new TypeError('fetch failed', { cause }),
+        new TypeError('self signed certificate'),
+        Object.assign(new Error('unable to verify the first certificate'), {
+          code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'
+        })
+      ]) {
+        expect(reportLarkConnectError('feishu', error, APP_SECRET, true).error).toBe(
+          'certificate_error'
+        )
+      }
+    })
   })
 
   it('saves no secret on manual connect for an unknown agent, an App ID another agent holds, or a malformed App ID', async () => {

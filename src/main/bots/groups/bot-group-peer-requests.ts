@@ -5,17 +5,14 @@ import {
   isBotGroupMemberSession,
   type BotGroup,
   type BotGroupMember
-} from '../../../shared/bots/groups/bot-group'
+} from '#shared/bots/groups/bot-group'
 import {
   guessedOperation,
   sendingGroupOperation,
   type GroupTurnOperation
 } from './bot-group-turn-operation'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
-import {
-  startsBotGroupRequest,
-  type BotGroupPeerScope
-} from '../../../shared/bots/groups/bot-group-schema'
+import { startsBotGroupRequest, type BotGroupPeerScope } from '#shared/bots/groups/bot-group-schema'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import type { StructuredMailboxPointerHost } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -117,11 +114,11 @@ export function assertGroupPeerScope(groups: BotGroupRuntime, scope: GroupPeerSc
   }
 }
 
+/** The asker still gets mail about a member that was stopped or left, or it would wait forever. */
 const rootActive = (group: BotGroup, member: BotGroupMember, root: BotGroupPeerScope) =>
   root.id === group.id &&
   activeAt(group, root.sourceSessionId, root.rootSequence) &&
-  activeAt(group, root.targetSessionId, root.rootSequence) &&
-  root.rootSequence > (member.stoppedThroughSequence ?? 0)
+  activeAt(group, member.sessionId, root.rootSequence)
 
 /** Narrows a member's mail to the earliest active group request, so one notice never mixes
  *  requests. Mail of a stopped or retired request comes back as ended, for the caller to retire;

@@ -10,7 +10,7 @@ import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-ter
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { track } from '../../../telemetry/client'
 
-export function isSavedResumeRefused(
+function isSavedResumeRefused(
   result: RuntimeTerminalCreate,
   expected:
     | { launchAgent?: string; resumeProviderSession?: AgentProviderSessionMetadata }

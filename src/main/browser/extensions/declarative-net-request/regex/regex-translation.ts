@@ -277,7 +277,7 @@ class Re2ToJs {
   }
 }
 
-export type Re2Translation = {
+type Re2Translation = {
   source: string
   cost: number
   requiredLiteral: string

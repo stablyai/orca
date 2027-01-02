@@ -1,5 +1,7 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { CloudSessionServerReply } from '../cloud-session/profile-cloud-session-owner'
-import { mainSessionFetch } from '../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../network/main-session-fetch'
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
 import { parseRetryAfterHeaderMs } from '../../../shared/network/retry-after-header'
 import { collectAuthorizedDesktopReport } from './desktop-client-report'
@@ -16,6 +18,7 @@ import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-st
 import type { OrcaCloudSessionExchangeResponse } from '../cloud-session/profile-cloud-session-exchange'
 import { readWakeToken, wakeTokenRequest } from './profile-cloud-refresh-wake-token'
 import { OrcaCloudRequestError } from './profile-cloud-request-error'
+import { thisComputerKey } from '../../phone-account-access/this-computer-key'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
@@ -66,12 +69,15 @@ function normalizeCapabilities(
   const record = isPlainRecord(value) ? value : {}
   const rawFlags = record.flags
   const flags: Record<string, boolean> = {}
+  let invalidEnterpriseSso = false
   let validFlags = false
   if (isPlainRecord(rawFlags)) {
     validFlags = true
     for (const [key, flag] of Object.entries(rawFlags)) {
       if (typeof flag === 'boolean') {
         flags[key] = flag
+      } else if (key === 'enterprise.sso') {
+        invalidEnterpriseSso = true
       } else if (key === ORCA_CLOUD_TEAM_SETTINGS) {
         validFlags = false
       }
@@ -90,6 +96,7 @@ function normalizeCapabilities(
   const trusted = typeof timestamp === 'number' && Number.isFinite(timestamp) && timestamp > 0
   return {
     flags,
+    ...(invalidEnterpriseSso ? { invalidEnterpriseSso: true } : {}),
     receivedAt:
       trusted && previous?.refreshedAtSource === 'server' && previous.refreshedAt === timestamp
         ? previous.receivedAt
@@ -148,6 +155,15 @@ function normalizeCloudSummary(value: unknown): OrcaProfileCloudSummary {
   }
 }
 
+const TakeOver = lazyZodSchema(() =>
+  z.object({
+    ownerId: z.string().min(1),
+    owner: z.string().trim().min(1),
+    orgId: z.string().min(1),
+    botIds: z.array(z.string())
+  })
+)
+
 function normalizeSessionResponse(
   value: unknown,
   previous?: OrcaCloudCapabilities
@@ -157,7 +173,9 @@ function normalizeSessionResponse(
   }
   const record = value as Record<string, unknown>
   const wakeToken = readWakeToken(record.wakeToken)
+  const takeOver = TakeOver.safeParse(record.takeOver).data
   return {
+    ...(takeOver ? { takeOver } : {}),
     ...(wakeToken ? { wakeToken } : {}),
     accessToken: assertString(record.accessToken, 'access_token'),
     refreshToken: assertString(record.refreshToken, 'refresh_token'),
@@ -197,7 +215,7 @@ async function readCloudErrorCode(response: Response): Promise<string | undefine
 }
 
 async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions): Promise<T> {
-  const response = await mainSessionFetch(url, {
+  const response = await cloudSessionFetch(url, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -223,21 +241,31 @@ async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions
   return (await response.json()) as T
 }
 
+/** Each request for a session tells this computer's key, so the account's phones can check it. */
+async function requestSession(
+  url: string,
+  body: object,
+  options?: PostJsonOptions,
+  previous?: OrcaCloudCapabilities
+): Promise<OrcaCloudSessionExchangeResponse> {
+  const computerKey = thisComputerKey()
+  const response = await postJson(url, { ...body, computerKey }, options)
+  return { ...normalizeSessionResponse(response, previous), computerKey }
+}
+
 export async function exchangeOrcaCloudAuthCode(
   config: OrcaCloudAuthConfig,
   args: ExchangeCodeArgs
 ): Promise<OrcaCloudSessionExchangeResponse> {
-  return normalizeSessionResponse(
-    await postJson(config.sessionEndpoint, {
-      code: args.code,
-      codeVerifier: args.codeVerifier,
-      nonce: args.nonce,
-      redirectUri: args.redirectUri,
-      state: args.state,
-      localProfileId: args.localProfileId,
-      ...wakeTokenRequest(args.machineId)
-    })
-  )
+  return await requestSession(config.sessionEndpoint, {
+    code: args.code,
+    codeVerifier: args.codeVerifier,
+    nonce: args.nonce,
+    redirectUri: args.redirectUri,
+    state: args.state,
+    localProfileId: args.localProfileId,
+    ...wakeTokenRequest(args.machineId)
+  })
 }
 
 export async function refreshOrcaCloudCapabilities(
@@ -277,12 +305,10 @@ export async function refreshOrcaCloudSession(
   session: OrcaCloudSession,
   machineId?: string | null
 ): Promise<OrcaCloudSessionExchangeResponse> {
-  return normalizeSessionResponse(
-    await postJson(
-      config.refreshEndpoint,
-      { refreshToken: session.refreshToken, ...wakeTokenRequest(machineId) },
-      { timeoutMs: CLOUD_REFRESH_TIMEOUT_MS }
-    ),
+  return await requestSession(
+    config.refreshEndpoint,
+    { refreshToken: session.refreshToken, ...wakeTokenRequest(machineId) },
+    { timeoutMs: CLOUD_REFRESH_TIMEOUT_MS },
     session.capabilities
   )
 }
@@ -292,13 +318,11 @@ export async function createOrcaCloudProfile(
   session: OrcaCloudSession,
   args: CreateCloudProfileArgs
 ): Promise<OrcaCloudSessionExchangeResponse> {
-  return normalizeSessionResponse(
-    await postJson(
-      config.profileEndpoint,
-      // The refresh token proves the long-lived sign-in, not just a short-lived access token.
-      { orgId: args.orgId, name: args.name, refreshToken: session.refreshToken },
-      { accessToken: session.accessToken }
-    )
+  return await requestSession(
+    config.profileEndpoint,
+    // The refresh token proves the long-lived sign-in, not just a short-lived access token.
+    { orgId: args.orgId, name: args.name, refreshToken: session.refreshToken },
+    { accessToken: session.accessToken }
   )
 }
 

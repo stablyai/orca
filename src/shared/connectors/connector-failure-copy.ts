@@ -5,7 +5,6 @@ import type { ConnectorFailure } from './connector-failure-contract'
 const OWNER = 'the bot’s owner'
 // Further off than this, a reset time names its day.
 const SAME_DAY_MS = 20 * 60 * 60 * 1000
-const WEEKLY_WINDOWS = new Set(['weekly', 'weeklyModel'])
 
 const machineWord = (platform: string | undefined) =>
   platform === 'darwin' ? 'Mac' : platform === 'win32' ? 'PC' : 'computer'
@@ -51,11 +50,11 @@ export function connectorFailureSentence(
         return `${account} is out of usage for now. Try again later.`
       }
       const until = zonedResetTime(resetsAt, at, failure.timeZone)
-      const model = failure.usageLimit?.model
+      const { window, model } = failure.usageLimit ?? {}
       const hit =
-        model && failure.usageLimit?.window === 'weeklyModel'
-          ? `hit its ${model} limit`
-          : WEEKLY_WINDOWS.has(failure.usageLimit?.window ?? '')
+        window === 'weeklyModel'
+          ? `hit its ${model ?? 'weekly model'} limit`
+          : window === 'weekly'
             ? 'hit its weekly limit'
             : undefined
       return hit
@@ -74,6 +73,25 @@ export function connectorFailureSentence(
       return `Lost track of this on ${ownersMachine}. It may still finish. Check Orca.`
     case 'agent_error':
       return `${agent} ran into an error, so ${actor} stopped. Send again to retry.`
+  }
+}
+
+/** Why a message never got into its chat; null when nobody is to be told (a Stop, connectors off) or
+ *  a failed reply says it (`failure`: the chat did take the message). */
+export function connectorRefusalSentence(
+  refused: { reason: string; failure?: ConnectorFailure },
+  platform: string | undefined
+): string | null {
+  if (refused.failure) {
+    return null
+  }
+  switch (refused.reason) {
+    case 'agent_not_reachable':
+      return `Couldn’t reach the agent in Orca on ${OWNER}’s ${machineWord(platform)}.`
+    case 'disk_full':
+      return `The bot’s owner’s ${machineWord(platform)} is out of disk space.`
+    default:
+      return null
   }
 }
 

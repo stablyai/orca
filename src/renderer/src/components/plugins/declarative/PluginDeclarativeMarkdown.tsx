@@ -3,7 +3,7 @@ import type { Components } from 'react-markdown'
 import CommentMarkdown, {
   type CommentMarkdownExtension
 } from '@/components/comment-markdown/CommentMarkdown'
-import { isPluginDeclarativeImagePath } from '../../../../../shared/plugins/declarative/plugin-declarative-content-props'
+import { isPluginDeclarativeImagePath } from '#shared/plugins/declarative/plugin-declarative-content-props'
 import {
   pluginDeclarativeGestureId,
   useGestureTrackRef

@@ -13,6 +13,12 @@ type SpeechWarmupStore = {
   onSettingsChanged?(listener: (updates: Partial<GlobalSettings>) => void): unknown
 }
 
+let rewarm: (() => void) | undefined
+
+export function onSpeechWindowFocus(): void {
+  rewarm?.()
+}
+
 /**
  * Keeps this host's selected on-device model loaded while voice is on, so the first dictation
  * does not wait for it. Returns a call that re-warms it when the user is likely to dictate.
@@ -68,5 +74,6 @@ export function startSpeechModelWarmup(store: SpeechWarmupStore): () => void {
     }
   })
   sync(true)
-  return () => sync(false)
+  rewarm = () => sync(false)
+  return rewarm
 }

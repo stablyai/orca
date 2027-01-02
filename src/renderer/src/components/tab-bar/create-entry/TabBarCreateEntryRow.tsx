@@ -19,7 +19,8 @@ import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
 import { cn } from '@/lib/class-names'
 import {
   FilePathCursorTooltip,
-  FilenameFirstPath
+  FilenameFirstPath,
+  splitTrailingSegment
 } from '@/components/file-actions/file-path-cursor-tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -309,10 +310,18 @@ function getActionPresentation(
     }
   }
   if (option.kind === 'tab') {
+    const { matchedText, matchedTexts, title } = option.option
+    const documentPath = option.option.source === 'browser' ? option.option.documentPath : undefined
+    // A page title is the tab's name, and the menu is too narrow to fit a path beside it.
+    const showPath =
+      documentPath && (matchedText || title === splitTrailingSegment(documentPath).filename)
     return {
-      detail: option.option.matchedTexts?.length
-        ? option.option.matchedTexts.join(' · ')
-        : (option.option.matchedText ?? option.option.title),
+      detail: showPath
+        ? documentPath
+        : matchedTexts?.length
+          ? matchedTexts.join(' · ')
+          : (matchedText ?? title),
+      prioritizeFilename: Boolean(showPath),
       icon: getOpenTabIcon(option.option),
       label: t('auto.components.tab.bar.TabBarCreateEntry.8f0a1c4d92', 'Switch to tab'),
       showDetail: true
@@ -334,7 +343,7 @@ function getActionPresentation(
     return {
       // The bot's name stands in for the list's "<bot> · Side chats" heading, which a search hides.
       detail: option.option.reason ?? bot.name,
-      icon: <AgentIcon agent={agent} size={14} />,
+      icon: <AgentIcon agent={agent} executionHostId={bot.hostId} size={14} />,
       label: option.option.label,
       showDetail: true
     }
@@ -348,7 +357,7 @@ function getActionPresentation(
       ]
         .filter(Boolean)
         .join(' · '),
-      icon: <AgentIcon agent={option.option.agent} size={14} />,
+      icon: <AgentIcon agent={option.option.agent} icon={option.option.row?.icon} size={14} />,
       label:
         labelOverride ?? t('auto.components.tab.bar.TabBarCreateEntry.b27864279e', 'Launch agent'),
       showDetail: true

@@ -37,12 +37,13 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
       activeGroupOf: (key) =>
         this.savedPartitionOf(key)?.desktopView?.activeGroupIdByWorktree?.[key]
     })
+    const resolveWorkspace = (key: string) => deps.catalog.resolveWorkspaceIdentity(key)
     this.splitWorkspaces = new RuntimeSplitWorkspaces({
       ownership: deps.window.windowOwnership,
       sessionHostOf: (key) => deps.sessions.findSessionHostId(key),
       readPartition: (hostId) => this.workspaceLayoutStream.readPartition(hostId),
       remoteLayouts: () => this.remoteServerLayouts,
-      resolveWorkspace: (key) => deps.catalog.resolveWorkspaceIdentity(key),
+      resolveWorkspace,
       apply: (command, run) => this.applySplitWorkspaceCommand(command, run)
     })
     this.workspaceLayoutStream = new WorkspaceLayoutStream({
@@ -53,8 +54,11 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
       isExcludedPartition: (hostId) => deps.sessions.isLayoutPartitionExcluded(hostId),
       refreshRetainedSourceExclusions: (invalidation) =>
         deps.sessions.refreshRetainedSourcePartitionExclusions(invalidation),
+      remoteGroupIds: (key) =>
+        deps.window.windowOwnership.groups.remoteView(key, resolveWorkspace)?.groupIds,
       remoteTerminalHandle: (ptyId) => deps.records.resolveRemotePaneTerminalHandle(ptyId),
       isQuitting: () => deps.window.isFrozenForQuit(),
+      equalizeSplits: () => deps.host.store?.getSettings().terminalEqualizeSplits !== false,
       ...deps.records.paneStarts.sources()
     })
   }

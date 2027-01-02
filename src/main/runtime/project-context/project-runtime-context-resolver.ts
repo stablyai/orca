@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { AGENT_OWN_FOLDER_ENV } from '../../ai-vault/scan-service/session-scanner-service-env'
+import { isProjectEnvIgnored } from '#shared/project/ignored-project-env'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Project } from '../../../shared/project/project-types'
 import type {
@@ -17,7 +17,7 @@ import {
 } from '../../credentials/project-secrets/project-runtime-secret-env'
 import type { ProjectSecretReadinessResult } from '../../../shared/project/secrets/project-secret-types'
 
-export type ProjectRuntimePrincipal =
+type ProjectRuntimePrincipal =
   | { kind: 'user-terminal' }
   | { kind: 'agent' }
   | { kind: 'chat' }
@@ -36,6 +36,7 @@ export type ResolveProjectRuntimeContextArgs = {
   stage?: 'build' | 'runtime'
   /** Optional wall-clock budget for external secret resolution so interactive terminals never hang. */
   timeoutMs?: number
+  loadHooks?: (path: string) => Promise<ReturnType<typeof parseOrcaYaml>>
   resolveSecrets?: (args: {
     projectId: string
     declarations: readonly ProjectSecretDeclaration[]
@@ -44,7 +45,7 @@ export type ResolveProjectRuntimeContextArgs = {
   }) => Promise<ProjectSecretReadinessResult>
 }
 
-export type ResolvedProjectRuntimeContext = {
+type ResolvedProjectRuntimeContext = {
   project: Project | null
   env: Record<string, string>
   missingRequiredSecrets: string[]
@@ -57,21 +58,8 @@ export type ResolvedProjectRuntimeContext = {
   primaryMemberRepoIds: string[]
 }
 
-// Projects share one config across hosts, and Codex refuses to start on a missing CODEX_HOME.
-const UNUSABLE_WITH_WINDOWS_PATH = new Set<string>([
-  ...AGENT_OWN_FOLDER_ENV,
-  'CODEX_SQLITE_HOME',
-  'MIMOCODE_HOME',
-  'OPENCODE_CONFIG_DIR',
-  'SSL_CERT_FILE',
-  'SSL_CERT_DIR'
-])
-
-// Only `C:\x`, `C:/x` and `\\server\x`: a value starting with slashes is an ordinary POSIX path.
 const isWindowsPathOnPosix = (name: string, value: string): boolean =>
-  process.platform !== 'win32' &&
-  UNUSABLE_WITH_WINDOWS_PATH.has(name) &&
-  /^(?:[a-z]:[\\/]|\\\\)/i.test(value)
+  isProjectEnvIgnored(name, value, process.platform)
 
 const EMPTY_CONTEXT: ResolvedProjectRuntimeContext = {
   project: null,
@@ -129,7 +117,8 @@ function resolvePrimaryMemberRepoIds(
 
 async function readLocalOrcaYamlSecrets(
   store: ProjectRuntimeContextStore,
-  repoId: string | undefined
+  repoId: string | undefined,
+  loadHooks?: ResolveProjectRuntimeContextArgs['loadHooks']
 ): Promise<ProjectSecretDeclaration[] | undefined> {
   if (!repoId) {
     return undefined
@@ -139,6 +128,9 @@ async function readLocalOrcaYamlSecrets(
     return undefined
   }
   try {
+    if (loadHooks) {
+      return (await loadHooks(repo.path))?.secrets
+    }
     const raw = await fs.readFile(path.join(repo.path, 'orca.yaml'), 'utf8')
     return parseOrcaYaml(raw)?.secrets
   } catch {
@@ -188,6 +180,20 @@ async function resolveWithOptionalTimeout<T>(
   }
 }
 
+/** Windows variable names ignore case, so two spellings are one variable there. */
+const envNameIdentity = (name: string): string =>
+  process.platform === 'win32' ? name.toUpperCase() : name
+
+function projectEnvMissingFrom(
+  env: Record<string, string | undefined> | undefined,
+  projectEnv: Record<string, string>
+): Record<string, string> {
+  const present = new Set(Object.keys(env ?? {}).map(envNameIdentity))
+  return Object.fromEntries(
+    Object.entries(projectEnv).filter(([key]) => !present.has(envNameIdentity(key)))
+  )
+}
+
 export function mergeProjectEnvDefaults(
   projectEnv: Record<string, string>,
   spawnOptions: { env?: Record<string, string> },
@@ -196,14 +202,12 @@ export function mergeProjectEnvDefaults(
   if (Object.keys(projectEnv).length === 0) {
     return
   }
-  spawnOptions.env = { ...projectEnv, ...spawnOptions.env }
-  if (!processEnv) {
-    return
+  spawnOptions.env = {
+    ...projectEnvMissingFrom(spawnOptions.env, projectEnv),
+    ...spawnOptions.env
   }
-  for (const [key, value] of Object.entries(projectEnv)) {
-    if (!(key in processEnv)) {
-      processEnv[key] = value
-    }
+  if (processEnv) {
+    Object.assign(processEnv, projectEnvMissingFrom(processEnv, projectEnv))
   }
 }
 
@@ -224,7 +228,7 @@ export async function resolveProjectRuntimeContext(
   const yamlSecrets =
     args.principal.kind === 'chat'
       ? undefined
-      : await readLocalOrcaYamlSecrets(args.store, yamlRepoId)
+      : await readLocalOrcaYamlSecrets(args.store, yamlRepoId, args.loadHooks)
   const mergedDeclarations = mergeSecretDeclarations(
     project.config?.secretDeclarations,
     yamlSecrets
@@ -232,9 +236,16 @@ export async function resolveProjectRuntimeContext(
   const effectiveDeclarations = filterDeclarationsForPrincipal(mergedDeclarations, args.principal)
 
   const env: Record<string, string> = {}
+  const spellings = new Map<string, string>()
+  const setEnv = (key: string, value: string): void => {
+    const identity = envNameIdentity(key)
+    delete env[spellings.get(identity) ?? key]
+    spellings.set(identity, key)
+    env[key] = value
+  }
   for (const [key, value] of Object.entries(project.config?.envVars ?? {})) {
     if (isAllowedProjectSecretEnvName(key) && !isWindowsPathOnPosix(key, value)) {
-      env[key] = value
+      setEnv(key, value)
     }
   }
 
@@ -306,7 +317,7 @@ export async function resolveProjectRuntimeContext(
   }
   for (const [key, value] of Object.entries(resolved)) {
     if (isAllowedProjectSecretEnvName(key)) {
-      env[key] = value
+      setEnv(key, value)
     }
   }
 

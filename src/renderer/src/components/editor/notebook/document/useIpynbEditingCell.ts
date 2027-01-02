@@ -2,11 +2,11 @@ import { useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { editor } from 'monaco-editor'
 import { setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import { focusLeftView } from '../../save/flush/editor-stale-view-edit'
-import type { ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
+import type { IpynbCell, ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import { getIpynbCellKey } from './ipynb-source-drafts'
 import { hasIpynbSourceDraft } from './useIpynbDocumentEditing'
 
-export type IpynbEditingCell = { key: string; viewState?: editor.ICodeEditorViewState }
+export type IpynbEditingCell = { key: string; viewState?: editor.ICodeEditorViewState | null }
 type RetainedEditingCell = Required<IpynbEditingCell> & { kind: string; source: string }
 
 const retainedEditingCells = new Map<string, RetainedEditingCell>()
@@ -23,6 +23,38 @@ export function retainedIpynbEditingCell(
   return retained && cell?.kind === retained.kind && cell.source === retained.source
     ? retained
     : null
+}
+
+const sameCellText = (a?: IpynbCell, b?: IpynbCell): boolean =>
+  a?.kind === b?.kind && a?.source === b?.source
+
+/** Keeps the open editor with its cell when another program moves a cell that has no id. */
+export function followIpynbEditingCell(
+  editing: IpynbEditingCell | null,
+  earlier: ParsedIpynb,
+  latest: ParsedIpynb,
+  viewState: IpynbEditingCell['viewState']
+): IpynbEditingCell | null {
+  const index = earlier.cells.findIndex((cell, at) => getIpynbCellKey(cell, at) === editing?.key)
+  const edited = earlier.cells[index]
+  if (!edited || edited.id !== null) {
+    return editing
+  }
+  const positionsOfText = ({ cells }: ParsedIpynb): number[] =>
+    cells.flatMap((cell, at) => (sameCellText(cell, edited) ? [at] : []))
+  const before = positionsOfText(earlier)
+  const after = positionsOfText(latest)
+  if (before.length !== after.length) {
+    const grownBy = latest.cells.length - earlier.cells.length
+    const unchangedAbove = earlier.cells
+      .slice(0, index)
+      .every((cell, at) => sameCellText(cell, latest.cells[at]))
+    // Why: the next cell moving up into this position means this one was removed.
+    const stillHere = grownBy > 0 || !sameCellText(latest.cells[index], earlier.cells[index + 1])
+    return grownBy === 0 || (unchangedAbove && stillHere) ? editing : null
+  }
+  const at = after[before.indexOf(index)]
+  return at === index ? editing : { key: getIpynbCellKey(latest.cells[at], at), viewState }
 }
 
 export function useIpynbEditingCellRetention({

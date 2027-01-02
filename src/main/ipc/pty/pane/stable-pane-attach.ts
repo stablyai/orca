@@ -14,9 +14,16 @@ import {
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { keepAbsentPaneBindingForSwap, releaseAbsentPaneOwner } from './absent-pane-owner'
 import { excludeReplacedPaneOwner } from './replaced-pane-owner'
-import { mayUnaskedDaemonOwnMissedPane } from './unasked-daemon-pane-owner'
+import type { DaemonProvider } from '../../../daemon/providers/lifecycle/daemon-provider-routing'
+import { getDaemonProvider } from '../../../daemon/providers/lifecycle/daemon-provider-state'
+import { adoptUnaskedOlderDaemons } from '../../../daemon/providers/lifecycle/daemon-unasked-rescan'
+import { mayUnaskedDaemonOwnMissedPane } from '../../../pty/pane/unasked-daemon-pane-owner'
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
-import { PANE_OWNER_UNASKED_DAEMON_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
+import { getSilentDaemon } from '../../../daemon/launch/silent-daemon'
+import {
+  PANE_OWNER_SILENT_DAEMON_ERROR,
+  PANE_OWNER_UNASKED_DAEMON_ERROR
+} from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import type { StablePaneOwner, StablePaneSpawnContext } from './stable-owner'
 import { TerminalKilledError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
 
@@ -91,7 +98,9 @@ export async function attemptStablePaneAttach(
     }
     // Hold rather than start a second copy; a vanished owner keeps its existing outcome.
     if (unaskedMayOwn && ownerBeforeRetire !== null) {
-      throw new Error(PANE_OWNER_UNASKED_DAEMON_ERROR)
+      throw new Error(
+        getSilentDaemon() ? PANE_OWNER_SILENT_DAEMON_ERROR : PANE_OWNER_UNASKED_DAEMON_ERROR
+      )
     }
     // The adoption holds the pane's reservation, so its fresh bind can swap the dead binding.
     const kept = args.keepAbsentBinding ? keepAbsentPaneBindingForSwap(args, owner) : null
@@ -115,6 +124,22 @@ export async function attemptStablePaneAttach(
   return { attached: { result, owner } }
 }
 
+/** Whether an attach held for an unasked daemon can now ask more daemons than it did. */
+async function canAskMoreDaemons(error: unknown, asked: DaemonProvider | null): Promise<boolean> {
+  if (!(error instanceof Error)) {
+    return false
+  }
+  // Another pane's rescan or a late start may have landed while this attach asked the older provider.
+  const replaced = getDaemonProvider() !== asked
+  if (error.message === PANE_OWNER_SILENT_DAEMON_ERROR) {
+    return replaced
+  }
+  return (
+    error.message === PANE_OWNER_UNASKED_DAEMON_ERROR &&
+    (replaced || (await adoptUnaskedOlderDaemons()))
+  )
+}
+
 export async function reconcilePaneOwner<T>(args: {
   owner: StablePaneOwner | null
   resolveOwner: () => StablePaneOwner | null
@@ -127,6 +152,7 @@ export async function reconcilePaneOwner<T>(args: {
   let losses = args.losses ?? 0
   let retriedAttach = false
   for (;;) {
+    const asked = getDaemonProvider()
     try {
       if (owner) {
         const attached = await args.attach(owner)
@@ -138,7 +164,11 @@ export async function reconcilePaneOwner<T>(args: {
       return await args.fresh()
     } catch (error) {
       // Pre-RPC refusals can retry under the same reservation. Fresh starts retry in runPtySpawn.
-      if (owner && !retriedAttach && error instanceof LocalPtyProviderChangedError) {
+      if (
+        owner &&
+        !retriedAttach &&
+        (error instanceof LocalPtyProviderChangedError || (await canAskMoreDaemons(error, asked)))
+      ) {
         retriedAttach = true
         await settledDaemonRestart()
         if (args.signal?.aborted) {

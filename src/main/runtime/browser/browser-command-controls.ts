@@ -40,7 +40,7 @@ type BrowserCommandOwner = Pick<
     readonly emulatorBinding: RuntimeEmulatorBinding
   }
 
-export type BrowserCommandControls = {
+type BrowserCommandControls = {
   edgeCommands: RuntimeEdgeCommandController
   browserDrivers: RuntimeBrowserDriverController
   browserRpcRouting: BrowserRpcRouting
@@ -106,8 +106,8 @@ function createBrowserCommandHost(
     markHeadlessBrowserSessionTabActive: (
       ...page: Parameters<CreatedBrowserTabSelection['select']>
     ) => tabEdits().markHeadlessBrowserSessionTabActive(...page),
-    notifyBrowserDefaultProfileSet: () =>
-      deps.events.emitClientEvent({ type: 'browserProfilesChanged', defaultProfileSet: true }),
+    notifyBrowserProfilesChanged: (change) =>
+      deps.events.emitClientEvent({ type: 'browserProfilesChanged', ...change }),
     notifyHeadlessBrowserSessionTabsChanged: (worktreeId) =>
       tabs().notifyMobileSessionTabsChanged(worktreeId),
     notifyBrowserPageList: (page) => owner.notifyBrowserPageList(page),
@@ -152,7 +152,7 @@ function createRpcRouting(
     pages: getRuntimeBrowserPageRegistry(host.key),
     leases: hostLeases,
     notifyPageList: notifyBrowserPageList,
-    getDesktopBridge: () => getDesktopBrowserBridgeRegistry(host.service),
+    getDesktopBridge: () => getDesktopBrowserBridgeRegistry(host.key),
     pageAliases: {
       getAgentBrowserBridge: () => browserHostBindings.agentBridge,
       getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(host.key),

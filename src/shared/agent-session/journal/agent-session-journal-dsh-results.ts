@@ -73,87 +73,133 @@ type CallGroup<T> = {
   calls: { task?: T; index: number; answered: number; depth?: number }[]
 }
 
+/** Calls and results of one imported call ID share a group; null for rows that need no pairing. */
+function dshCallGroupKey(item: Row, callId: string): string | null {
+  const identity = 'identity' in item ? item.identity : parseAgentJournalItemKey(item.itemId)
+  if (!identity || identity.provider !== 'legacy' || identity.agent !== 'dsh') {
+    return null
+  }
+  const { body } = item
+  // ACP settles the call itself, even when its ID reuses an unanswered import.
+  if (body.kind === 'tool-call' && body.dshPrecedingCalls === undefined && isAcpTool(identity)) {
+    return null
+  }
+  return JSON.stringify([identity.sessionId, callId])
+}
+
+function addCall<T extends Row>(
+  group: CallGroup<T>,
+  item: T,
+  body: AgentJournalToolCallItem,
+  index: number
+): void {
+  group.scoped ||= body.dshPrecedingCalls !== undefined && /^dsh:\d+:\d+:/.test(body.callId ?? '')
+  const slot = group.calls.length
+  const answered = group.results.length
+  if (body.dshPrecedingCalls) {
+    group.preceding = Math.max(group.preceding, answered + body.dshPrecedingCalls - slot)
+  }
+  group.calls.push({
+    task: isDshTodoWriteName(body.name) ? item : undefined,
+    index,
+    answered,
+    depth: body.dshPrecedingCalls
+  })
+}
+
+function addResult<T>(group: CallGroup<T>, index: number, failed: boolean): void {
+  group.results.push({ index, failed })
+  // In an older retained suffix, surplus results reveal missing earlier calls.
+  group.preceding = Math.max(group.preceding, group.results.length - group.calls.length)
+}
+
+/** The task's body once its result is known to have failed or to follow earlier calls, else null. */
+function settledTaskBody(
+  body: AgentJournalToolCallItem,
+  failed: boolean | undefined,
+  isLost: boolean,
+  inferredDepth: number
+): AgentJournalToolCallItem | null {
+  if (failed || (isLost && (body.taskInputShortened || dshTodoInput(body.input)))) {
+    return { ...body, state: 'failed' }
+  }
+  return failed === false && inferredDepth > 0
+    ? { ...body, dshPrecedingCalls: inferredDepth }
+    : null
+}
+
+type ReportTask<T> = (item: T, body: AgentJournalToolCallItem, index: number) => void
+type PairCall = (call: number, result?: number) => void
+
+function pairGroupWithoutTasks<T>(
+  { calls, results, preceding }: CallGroup<T>,
+  pair: PairCall | undefined
+): void {
+  for (let i = Math.max(0, results.length - preceding); pair && i < calls.length; i++) {
+    pair(calls[i]!.index)
+  }
+}
+
+// Raw IDs can span steps. Only attach a result if every valid ordering pairs it here.
+function settleTaskGroup<T extends Row>(
+  { calls, results, preceding, scoped }: CallGroup<T>,
+  completeImport: boolean,
+  report: ReportTask<T>,
+  pair: PairCall | undefined
+): void {
+  let needed = scoped ? preceding + calls.length : results.length
+  let lastSuccess = needed < preceding + calls.length ? results.length - 1 : -1
+  for (let slot = calls.length - 1; slot >= 0; slot--) {
+    const { task, index, answered, depth } = calls[slot]!
+    const position = depth === undefined ? preceding + slot : answered + depth
+    const result = needed > position ? results[position] : undefined
+    needed = Math.max(answered, needed - 1)
+    while (lastSuccess >= 0 && (lastSuccess > position || results[lastSuccess]!.failed)) {
+      lastSuccess--
+    }
+    if (task && task.body.kind === 'tool-call' && task.body.state !== 'failed') {
+      const failed = result?.failed
+      const isLost = completeImport && failed === undefined && lastSuccess < needed
+      const inferredDepth = completeImport && depth === undefined ? position - answered : 0
+      const settled = settledTaskBody(task.body, failed, isLost, inferredDepth)
+      if (settled) {
+        report(task, settled, index)
+      }
+    }
+    if (pair && (!result || preceding || calls.length > 1)) {
+      pair(index, result?.index)
+    }
+  }
+}
+
 // A retained suffix can start after a same-ID call, leaving its result ahead of this task's.
-export function trackDshTasks<T extends Row>(
-  report: (item: T, body: AgentJournalToolCallItem, index: number) => void
-) {
+export function trackDshTasks<T extends Row>(report: ReportTask<T>) {
   const groups = new Map<string, CallGroup<T>>()
   function observe(item: T, index: number): void {
     const { body } = item
     const result = toolResult(body)
     const callId = body.kind === 'tool-call' ? body.callId : result?.callId
-    const identity =
-      callId && ('identity' in item ? item.identity : parseAgentJournalItemKey(item.itemId))
-    if (!callId || !identity || identity.provider !== 'legacy' || identity.agent !== 'dsh') {
+    const key = callId ? dshCallGroupKey(item, callId) : null
+    if (key === null) {
       return
     }
-    // ACP settles the call itself, even when its ID reuses an unanswered import.
-    if (body.kind === 'tool-call' && body.dshPrecedingCalls === undefined && isAcpTool(identity)) {
-      return
-    }
-    const key = JSON.stringify([identity.sessionId, callId])
     let group = groups.get(key)
     if (!group) {
       group = { scoped: false, preceding: 0, results: [], calls: [] }
       groups.set(key, group)
     }
     if (body.kind === 'tool-call') {
-      group.scoped ||= body.dshPrecedingCalls !== undefined && /^dsh:\d+:\d+:/.test(callId)
-      const slot = group.calls.length
-      const answered = group.results.length
-      if (body.dshPrecedingCalls) {
-        group.preceding = Math.max(group.preceding, answered + body.dshPrecedingCalls - slot)
-      }
-      group.calls.push({
-        task: isDshTodoWriteName(body.name) ? item : undefined,
-        index,
-        answered,
-        depth: body.dshPrecedingCalls
-      })
+      addCall(group, item, body, index)
     } else {
-      group.results.push({ index, failed: result?.isError === true })
-      // In an older retained suffix, surplus results reveal missing earlier calls.
-      group.preceding = Math.max(group.preceding, group.results.length - group.calls.length)
+      addResult(group, index, result?.isError === true)
     }
   }
-  function finish(completeImport = false, pair?: (call: number, result?: number) => void): void {
-    for (const { calls, results, preceding, scoped } of groups.values()) {
-      if (!calls.some(({ task }) => task)) {
-        for (let i = Math.max(0, results.length - preceding); pair && i < calls.length; i++) {
-          pair(calls[i]!.index)
-        }
-        continue
-      }
-      // Raw IDs can span steps. Only attach a result if every valid ordering pairs it here.
-      let needed = scoped ? preceding + calls.length : results.length
-      let lastSuccess = needed < preceding + calls.length ? results.length - 1 : -1
-      for (let slot = calls.length - 1; slot >= 0; slot--) {
-        const { task: item, index, answered, depth } = calls[slot]!
-        const position = depth === undefined ? preceding + slot : answered + depth
-        const result = needed > position ? results[position] : undefined
-        needed = Math.max(answered, needed - 1)
-        while (lastSuccess >= 0 && (lastSuccess > position || results[lastSuccess]!.failed)) {
-          lastSuccess--
-        }
-        const failed = result?.failed
-        if (item && item.body.kind === 'tool-call' && item.body.state !== 'failed') {
-          const { body } = item
-          const inferredDepth = depth === undefined ? position - answered : 0
-          if (
-            failed ||
-            (completeImport &&
-              failed === undefined &&
-              lastSuccess < needed &&
-              (body.taskInputShortened || dshTodoInput(body.input)))
-          ) {
-            report(item, { ...body, state: 'failed' }, index)
-          } else if (completeImport && failed === false && inferredDepth > 0) {
-            report(item, { ...body, dshPrecedingCalls: inferredDepth }, index)
-          }
-        }
-        if (pair && (!result || preceding || calls.length > 1)) {
-          pair(index, result?.index)
-        }
+  function finish(completeImport = false, pair?: PairCall): void {
+    for (const group of groups.values()) {
+      if (group.calls.some(({ task }) => task)) {
+        settleTaskGroup(group, completeImport, report, pair)
+      } else {
+        pairGroupWithoutTasks(group, pair)
       }
     }
   }

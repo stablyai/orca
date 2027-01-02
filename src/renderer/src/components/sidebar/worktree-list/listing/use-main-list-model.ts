@@ -28,19 +28,19 @@ import {
 import {
   getLocalExecutionHostLabel,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
-import { EMPTY_SIDEBAR_FEED_DOMAINS } from '../../../../../../shared/sidebar-feed-client/sidebar-feed-snapshot'
+} from '#shared/execution-host/execution-host'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
+import { EMPTY_SIDEBAR_FEED_DOMAINS } from '#shared/sidebar-feed-client/sidebar-feed-snapshot'
 import {
   planSidebarFeedRows,
   renderSidebarFeedRows,
   type SidebarFeedView
-} from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
+} from '#shared/sidebar-list/feed/sidebar-feed-rows'
 import {
   rankSidebarFeedDoneLane,
   rankSidebarFeedWorktrees
-} from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
-import { mergeDraggedHostSectionOrder } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
+} from '#shared/sidebar-list/feed/sidebar-feed-index'
+import { mergeDraggedHostSectionOrder } from '#shared/sidebar-list/hosts/host-section-order'
 import { sidebarWorkspaceRowFilters } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { withWindowCreations } from './window-worktree-creations'
@@ -299,7 +299,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       rows: rendered.rows,
       sectionRows,
       allRepoIds,
-      placeholderRepoIds: planned.placeholderRepoIds,
+      placeholderRepos: planned.placeholderRepos,
       hostDragActive,
       handleReorderHostSections,
       setHostDragActive

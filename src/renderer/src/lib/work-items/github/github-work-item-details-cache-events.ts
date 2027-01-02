@@ -1,11 +1,13 @@
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
-export type GitHubWorkItemDetailsCacheMutation = {
+type GitHubWorkItemDetailsCacheMutation = {
   repoPath: string
   repoId?: string
   sourceContext?: TaskSourceContext | null
   type: 'issue' | 'pr'
   number: number
+  /** Limits the details re-read to this entry; other listeners still match by repo and number. */
+  detailsCacheKey?: string | null
 }
 
 const GITHUB_WORK_ITEM_DETAILS_CACHE_MUTATED_EVENT = 'orca:github-work-item-details-cache-mutated'

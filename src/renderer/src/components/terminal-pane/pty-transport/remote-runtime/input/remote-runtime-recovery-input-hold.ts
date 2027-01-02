@@ -39,7 +39,7 @@ export type RestoredInputExpectation = {
   readonly newTerminal?: true
 }
 
-export type RemoteRuntimeRecoveryInputHold = {
+type RemoteRuntimeRecoveryInputHold = {
   isHolding: () => boolean
   hasPendingInput: () => boolean
   isHoldingBeforeBind: () => boolean

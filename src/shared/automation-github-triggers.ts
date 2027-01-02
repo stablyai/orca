@@ -19,13 +19,21 @@ export const GITHUB2_EVENT_KINDS: readonly string[] = [
 
 /** A pull request's state, which Orca Cloud reads only for one it is told to follow: subject= names
  *  it, and nobody "does" it, so from= has nothing to match. */
-export const PR_STATE_EVENT_KINDS: readonly string[] = ['ci_passed', 'ci_finished', 'pr_conflicted']
+const PR_STATE_EVENT_KINDS: readonly string[] = ['ci_passed', 'ci_finished', 'pr_conflicted']
 
 /** GitHub events only an Orca Cloud listing `triggers.workflows` sends. */
 export const WORKFLOW_EVENT_KINDS: readonly string[] = ['workflow_finished']
 
 /** GitHub events only an Orca Cloud listing `triggers.ci_finished` sends. */
 export const CI_FINISHED_EVENT_KINDS: readonly string[] = ['ci_finished']
+
+/** GitHub events only an Orca Cloud listing `triggers.releases` sends. */
+export const RELEASE_EVENT_KINDS: readonly string[] = ['release_published']
+
+/** Whether a rule needs an Orca Cloud that lists `triggers.releases`. */
+export function needsReleases(trigger: AutomationEventTrigger): boolean {
+  return trigger.source === 'github' && RELEASE_EVENT_KINDS.includes(trigger.event)
+}
 
 /** Whether a rule needs an Orca Cloud that lists `triggers.ci_finished`. */
 export function needsCiFinished(trigger: AutomationEventTrigger): boolean {
@@ -102,7 +110,7 @@ export function assertWorkflowRepoRef(place: string): void {
   }
 }
 
-export const WORKFLOW_WAIT_NEEDS_DEADLINE =
+const WORKFLOW_WAIT_NEEDS_DEADLINE =
   'github.workflow_finished is a wait with a deadline: add --once --by <when the run should be done, plus a margin>, so it still wakes then if the event never comes.'
 
 /** A finished run is heard only live, so a wait on one always has its deadline to fall back on. */

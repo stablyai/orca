@@ -5,7 +5,7 @@ import {
   type WriteSettlement
 } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
-export type OrchestrationPointerWriteArgs = {
+type OrchestrationPointerWriteArgs = {
   ptyId: string
   data: string
   controller: RuntimePtyController | null | undefined

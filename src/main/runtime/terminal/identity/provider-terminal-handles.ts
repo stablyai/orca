@@ -5,7 +5,7 @@ import { runtimeLeafKey } from '../records/runtime-leaf-record-projection'
 import type { TerminalHandleRetirement } from './terminal-handle-retirement'
 import type { TerminalHandles } from './terminal-handles'
 
-export type ProviderTerminalHandlesHost = {
+type ProviderTerminalHandlesHost = {
   getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
   /** A stopped process gives up the name an Agent-slept pane now uses. */
   releaseStoppedName(ptyId: string, handle: string): void

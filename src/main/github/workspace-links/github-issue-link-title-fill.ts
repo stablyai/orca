@@ -14,7 +14,7 @@ import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { WorktreeMetaWriteListener } from '../../persistence/loading-store/profile-writing/write-scheduling'
 import { findRepoRowForHostScopedWrite } from '../../persistence/tracking-repos/repo-update-operations'
 
-export type GitHubIssueLinkTitleFillStore = {
+type GitHubIssueLinkTitleFillStore = {
   onWorktreeMetaWritten: (listener: WorktreeMetaWriteListener) => () => void
   getWorktreeMetaForHost: (worktreeId: string, hostId: ExecutionHostId) => WorktreeMeta | undefined
   setWorktreeMeta: (

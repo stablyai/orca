@@ -19,7 +19,7 @@ import {
   framesShowTabRekeys,
   type TabRekey
 } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
-import type { EditorFileRename } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { EditorFileRename } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import type {
@@ -32,7 +32,7 @@ import { restorableEditorFile } from './editor-tab-layout-owner'
 import { layoutEditorViewOfOpenFile } from './open-file-layout-view'
 import { editorFileWorkspaces } from './workspace-editor-files'
 import { rekeyVideoTabNotes } from '@/components/editor/document-media/video-tab-notes'
-import { rekeyEditorBytesDocuments } from '@/components/editor/save/bytes/editor-bytes-document-boxes'
+import { rekeyEditorBytesDocuments } from '../buffers/editor-bytes-document-boxes'
 import { handOffRenamedEditorModels } from '@/lib/editor/monaco/editor-model-rename-handoff'
 import { handOffRenamedNotebookKernels } from '@/lib/editor/notebook/ipynb-kernel-rename'
 import { editorNavigationHistory } from '@/lib/editor/navigation/navigation-history'

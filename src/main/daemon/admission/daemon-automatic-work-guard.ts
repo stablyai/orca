@@ -3,7 +3,7 @@ import type {
   AutomaticWorkResumeResult,
   AutomaticWorkStatus,
   HostPressureLevel
-} from '../../../shared/terminal/pty/admission/spawn-admission-contract'
+} from '#shared/terminal/pty/admission/spawn-admission-contract'
 import type { ProcessGrowthTrip } from './process-growth-breaker'
 import {
   AutomaticWorkRunMarker,

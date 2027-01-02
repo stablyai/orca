@@ -65,4 +65,35 @@ describe('multi-repo Source Control & nested .git discovery', () => {
       { path: 'extra.txt', untracked: true }
     ])
   })
+
+  it('reads only the named repositories inside the folder, never one outside it', async () => {
+    const base = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-selection-'))
+    tempDirs.push(base)
+    const root = path.join(base, 'folder')
+    const named = path.join(root, 'named')
+    const outside = path.join(base, 'outside')
+    const link = path.join(root, 'link')
+    await initGitRepo(named, 'main', 'a.txt')
+    await initGitRepo(path.join(root, 'other'), 'main', 'b.txt')
+    await initGitRepo(outside, 'main', 'c.txt')
+    await fs.symlink(outside, link, 'junction')
+    const alias = path.join(root, 'alias')
+    await fs.symlink(path.join(root, 'other'), alias, 'junction')
+
+    const { repositories } = await collectMultiRepoWorkspaceStatus({
+      workspaceRoot: root,
+      onlyRepositories: [named, outside, link, alias].map((rootPath) => ({ rootPath }))
+    })
+    expect(repositories.map((repo) => repo.rootPath)).toEqual([named])
+
+    const unlessGitState = repositories[0]?.gitState
+    const readIfMoved = () =>
+      collectMultiRepoWorkspaceStatus({
+        workspaceRoot: root,
+        onlyRepositories: [{ rootPath: named, unlessGitState }]
+      })
+    expect((await readIfMoved()).repositories).toEqual([])
+    await execFileAsync('git', ['commit', '--allow-empty', '-m', 'next'], { cwd: named })
+    expect((await readIfMoved()).repositories).toHaveLength(1)
+  })
 })

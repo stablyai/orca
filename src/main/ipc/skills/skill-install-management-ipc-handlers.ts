@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { app } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE } from '#shared/skills/capabilities/skill-install-capability'
@@ -16,10 +16,7 @@ import {
   SkillPackageIdentitySchema
 } from '#shared/skills/installation/skill-install-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import {
-  supportsSkillRuntimeBundleInstall,
-  supportsSkillRuntimeManagement
-} from '../../skills/runtime-transfer/skill-runtime-capability'
+import { isSkillRuntimeTooOld } from '../../skills/runtime-transfer/skill-runtime-capability'
 import { withKnownSkillDigests } from '../../skills/host-takeover/known-skill-digests'
 import { SkillKeptForWslHostError } from '../../skills/host-takeover/wsl-host-skill-takeover'
 import { listWslDistrosAsync } from '../../wsl/discovery/distro-catalog'
@@ -67,7 +64,7 @@ async function previewBundleInstall(runtime: OrcaRuntimeService, input: BundlePr
   const previews: z.infer<typeof SkillInstallPreviewSchema>[] = []
   const known = await withKnownSkillDigests(
     {
-      stateDirectory: join(app.getPath('userData'), 'skill-installs'),
+      stateDirectory: join(getAppEnvironment().getPath('userData'), 'skill-installs'),
       environmentId,
       scope: input.destination.scope,
       names: input.selectedSkills.map((skill) => skill.name)
@@ -149,8 +146,8 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
       }
     }
     await wakeHostForSkillInstall(input.environmentId)
-    const userDataPath = app.getPath('userData')
-    if (!(await supportsSkillRuntimeManagement(userDataPath, input.environmentId))) {
+    const userDataPath = getAppEnvironment().getPath('userData')
+    if (await isSkillRuntimeTooOld(userDataPath, input.environmentId)) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
     const response = await callRuntimeEnvironment(
@@ -186,14 +183,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
     await wakeHostForSkillInstall(parsed.environmentId)
     if (
       parsed.environmentId &&
-      (!(await supportsSkillRuntimeManagement(
-        getRuntimeEnvironmentRegistryRoot(),
-        parsed.environmentId
-      )) ||
-        !(await supportsSkillRuntimeBundleInstall(
-          getRuntimeEnvironmentRegistryRoot(),
-          parsed.environmentId
-        )))
+      (await isSkillRuntimeTooOld(getRuntimeEnvironmentRegistryRoot(), parsed.environmentId))
     ) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
@@ -221,8 +211,8 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
         throw error
       }
     }
-    const userDataPath = app.getPath('userData')
-    if (!(await supportsSkillRuntimeManagement(userDataPath, input.environmentId))) {
+    const userDataPath = getAppEnvironment().getPath('userData')
+    if (await isSkillRuntimeTooOld(userDataPath, input.environmentId)) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
     const response = await callRuntimeEnvironment(
@@ -248,8 +238,8 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
         const value = await runtime.listManagedSkillInstalls(environmentId.slice('ssh:'.length))
         return { status: 'ok' as const, value }
       }
-      const userDataPath = app.getPath('userData')
-      if (!(await supportsSkillRuntimeManagement(userDataPath, environmentId))) {
+      const userDataPath = getAppEnvironment().getPath('userData')
+      if (await isSkillRuntimeTooOld(userDataPath, environmentId)) {
         return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
       }
       const response = await callRuntimeEnvironment(

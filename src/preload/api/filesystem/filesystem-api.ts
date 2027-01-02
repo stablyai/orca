@@ -60,6 +60,7 @@ export type ExportApi = {
 
 export type FilesystemApi = {
   fs: FileWatchApi & {
+    onPortReplaced?: (listener: () => void) => () => void
     getPathForFile?: (file: File) => string
     prepareDroppedPaths: (args: PrepareDroppedPathsRequest) => Promise<PreparedDroppedPaths>
     readFileChunk: (args: {
@@ -261,6 +262,7 @@ export type FilesystemApi = {
     stageExternalPathsForRuntimeUpload: (args: {
       sourcePaths: string[]
       nameExtensionlessImages?: boolean
+      skipNestedSymlinks?: boolean
     }) => Promise<{ sources: StagedExternalImportSource[] }>
     uploadExternalFileToRuntime: (
       args: RuntimeUploadFileStreamRequest

@@ -1,5 +1,5 @@
 /** Give health-check timeouts a longer second opinion without spending the whole recovery budget. */
-export const DAEMON_RECOVERY_PROBE_MS = 8_000
+const DAEMON_RECOVERY_PROBE_MS = 8_000
 
 /**
  * Leave 25.5s of the 60s startup gate for kill (10.5s), readiness (10s), and adoption/connects (5s).

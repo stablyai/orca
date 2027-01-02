@@ -16,17 +16,18 @@ import {
   type BotSlackResult,
   type ConnectorBotAvatarRequest,
   type ConnectorBotSlackPostAsRequest
-} from '../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 import {
   BOT_LINEAR_OFF,
   ConnectorLinearMembersResponse,
   ConnectorLinearState
-} from '../../shared/connector-bot-linear-contract'
+} from '#shared/connector-bot-linear-contract'
 import {
   BOT_GITHUB_OFF,
   ConnectorGitHubState,
   ConnectorGitHubUsersResponse
-} from '../../shared/connector-bot-github-contract'
+} from '#shared/connector-bot-github-contract'
+import { ConnectorGitHubBotSignIn } from '#shared/bots/connectors/bot-github-sign-in'
 import { discordCloudAnswer, discordCloudClient } from './connector-discord-cloud-client'
 import { connectStartFields, type ConnectStartOptions } from './connector-connect-start'
 import { teamsAnswer, teamsCloudClient } from './connector-teams-cloud-client'
@@ -34,17 +35,19 @@ import {
   ConnectorAccessRequest,
   ConnectorAccessRequestList,
   type BotAccessDecision
-} from '../../shared/connector-bot-access-contract'
+} from '#shared/connector-bot-access-contract'
 import {
   CONNECTOR_PATHS,
   type ConnectorConnectSource
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   ConnectorConnectRedeemRequestSchema,
   ConnectorConnectRedeemSchema,
   ConnectorConnectStartRequestSchema,
-  ConnectorConnectStartSchema
+  ConnectorConnectStartSchema,
+  type ConnectorConnectStart
 } from '../../../cloud/packages/connector-contract/src/connect-messages'
+import type { SlackPerson } from '#shared/rpc-contract/bots-connector-setup-params'
 import { botsCloudAnswer as answer, offAnswer } from './bots-cloud-answer'
 import { connectorLinksClient } from './connector-links-cloud-client'
 import type { ConnectorCallOptions } from './connector-transport'
@@ -230,20 +233,27 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
       options: ConnectStartOptions & {
         loginKey?: string
         addAccess?: { workspace?: string }
+        slackPerson?: SlackPerson
+        beforeSend?: ConnectorCallOptions['beforeSend']
       }
-    ) =>
-      sourceAnswer(source)(
+    ): Promise<BotSlackResult<ConnectorConnectStart>> => {
+      return sourceAnswer(source)(
         await cloud.call(
           `${CONNECTOR_PATHS[source]}/connect`,
           // The contract's own check: a loopback whole or not at all, switchAccount only when set.
-          ConnectorConnectStartRequestSchema.parse({
-            ...connectStartFields(options),
-            ...(options.loginKey ? { loginKey: options.loginKey } : {}),
-            ...(options.addAccess ? { addAccess: options.addAccess } : {})
-          }),
-          ConnectorConnectStartSchema
+          {
+            ...ConnectorConnectStartRequestSchema.parse({
+              ...connectStartFields(options),
+              ...(options.loginKey ? { loginKey: options.loginKey } : {}),
+              ...(options.addAccess ? { addAccess: options.addAccess } : {})
+            }),
+            ...options.slackPerson
+          },
+          ConnectorConnectStartSchema,
+          { beforeSend: options.beforeSend }
         )
-      ),
+      )
+    },
     /** Spends the trip's one-time result and links its account, in one step. */
     redeemConnect: async (source: ConnectorConnectSource, result: string) =>
       sourceAnswer(source)(
@@ -302,6 +312,15 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           undefined,
           ConnectorGitHubUsersResponse,
           { method: 'GET' }
+        )
+      ),
+    /** The Orca app's one-hour sign-in for this bot and repository, also where it may not change code. */
+    gitHubBotSignIn: async (botId: string, repository: string) =>
+      gitHubAnswer(
+        await cloud.call(
+          `${CONNECTOR_PATHS.github}/bots/${encodeURIComponent(botId)}/sign-in?withoutCode=1`,
+          { repository },
+          ConnectorGitHubBotSignIn
         )
       ),
     /** Null clears it, so a comment naming none asks which one; `userId` picks the linked user. */

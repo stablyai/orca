@@ -11,7 +11,7 @@ import {
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { nativeChatQuestionOptionLabel } from '../../../../../../src/shared/native-chat/input/questions/native-chat-question-option-label'
+import { nativeChatQuestionOptionLabel } from '#shared/native-chat/input/questions/native-chat-question-option-label'
 
 /** One choice in the card's group: a radio (or a check for pick-several), its title and hint. */
 export function MobileNativeChatAskOptionRow({
@@ -48,6 +48,7 @@ export function MobileNativeChatAskOptionRow({
       <Pressable
         accessibilityRole={multi ? 'checkbox' : 'radio'}
         accessibilityState={{ checked: selected, disabled }}
+        aria-checked={selected}
         style={({ pressed }) => [
           card.row,
           description ? card.rowTwoLine : null,
@@ -125,7 +126,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     columnGap: spacing.xsm,
     rowGap: spacing.xxs
   },
-  title: { flexShrink: 1 },
+  title: { flexShrink: 1, minWidth: 0 },
   badge: {
     ...type.badge,
     overflow: 'hidden',

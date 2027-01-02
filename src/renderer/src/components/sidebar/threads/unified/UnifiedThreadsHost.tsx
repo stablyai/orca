@@ -1,5 +1,6 @@
 import { newestClosed } from '../snooze/closed-snoozes'
 import { useSnoozedThreads } from '../snooze/use-snoozed-threads'
+import { useHostThreadSync } from '../host-sync/use-host-thread-sync'
 import { usePhoneSnoozes } from '../snooze/use-phone-snoozes'
 import { shareSnoozes } from '../snooze/shared-snoozes'
 import { useAcknowledgeWake } from '../snooze/use-acknowledge-wake'
@@ -228,6 +229,7 @@ export default function UnifiedThreadsHost(): null {
     present
   })
   usePhoneSnoozes(profile, history, snoozed, directHosts)
+  useHostThreadSync(profile, history, tabsRestored, directHosts)
   useEffect(() => {
     if (profile && ready && tabsRestored) {
       shareSnoozes(profile, snoozed, closedSnoozes)

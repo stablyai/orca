@@ -1,5 +1,6 @@
 import { AppState, Platform } from 'react-native'
 import * as z from 'zod'
+import { hostSnapshotAffirmsWorktreeContents } from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
 import { showPassOf } from '../../account/computers/phone-pass'
 import { processDeviceStore } from '../../device-store/device-store'
@@ -17,11 +18,14 @@ import { randomSecureBytes } from '../../platform/random-secure-bytes'
 import { hostObserverOptions } from '../../query/host-query'
 import {
   createHostQueryPersistence,
+  persistedHostQueryKey,
   type HostQueryPersistence
 } from '../../query/host-query-persistence'
 import { keepNativeHostQueries } from '../../query/native-query-persistence'
 import { createOrcaQueryClient, getActiveNativeQueryClient } from '../../query/orca-query-client'
+import { withRememberedNativeChatIdentity } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
 import { sessionTabsFamily, sessionTabsKey } from '../../session/tabs/mobile-session-last-tabs'
+import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import { sessionTabsListRead } from '../../session/tabs/mobile-session-tab-read-operations'
 import { prepareMobileDeviceKeyAuthSession } from '../../transport/encryption/mobile-device-key-auth-session'
 import { connectMobileRelayRpcSession } from '../../transport/relay/mobile-relay-rpc-session'
@@ -41,7 +45,8 @@ const inFlightByFingerprint = new Set<string>()
 const lastSyncByFingerprint = new Map<string, number>()
 
 const sessionTabsReplySchema = z.looseObject({
-  tabs: sessionTabsFamily.persist!.dataSchema
+  tabs: sessionTabsFamily.persist!.dataSchema,
+  publicationEpoch: z.string().optional()
 })
 
 function recordSyncAttempt(fingerprint: string, now: number): void {
@@ -237,7 +242,7 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
             { worktree: `id:${targetWorktreeId}` },
             { timeoutMs: BACKGROUND_SYNC_RPC_TIMEOUT_MS }
           )
-          .then((reply) => {
+          .then(async (reply) => {
             if (abortController.signal.aborted) {
               return
             }
@@ -245,12 +250,31 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
             if (!parsed.success) {
               return
             }
+            // An unpublished frame lists no tabs and proves none closed; keep the remembered strip.
+            if (
+              !hostSnapshotAffirmsWorktreeContents({
+                publicationEpoch: parsed.data.publicationEpoch,
+                snapshotVersion: 0
+              })
+            ) {
+              return
+            }
             const key = sessionTabsKey(host.id, 'local', targetWorktreeId)
+            const stored = persistedHostQueryKey(sessionTabsFamily, key)
+            await targetPersistence?.restore(stored ? [stored] : [])
+            if (abortController.signal.aborted) {
+              return
+            }
             targetQueryClient.getQueryCache().build(targetQueryClient, {
               queryKey: key,
               meta: { streamBacked: true, persist: tabsPersist }
             })
-            targetQueryClient.setQueryData(key, parsed.data.tabs)
+            const previous = targetQueryClient.getQueryData<MobileSessionTab[]>(key)
+            targetQueryClient.setQueryData(
+              key,
+              // The stored strip drops live state, which alone says which chat a terminal holds.
+              withRememberedNativeChatIdentity(parsed.data.tabs, previous ?? [])
+            )
           })
       )
     }

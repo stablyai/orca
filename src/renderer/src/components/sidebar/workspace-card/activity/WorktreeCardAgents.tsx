@@ -11,7 +11,7 @@ import { useUnarchivedAgentKeys } from '../../threads/unified/unarchived-agent-r
 import { useRowArchive } from '../../threads/unified/use-row-archive'
 import { KeyedSummary } from './worktree-card-agent-keyed-summary'
 import { isAgentRowUnvisited } from './worktree-card-agent-ack-inputs'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useWorktreeAgentDisplay } from './use-worktree-agent-display'
 import { cn } from '@/lib/class-names'
 import { useFocusedAgentPaneKey } from './focused-agent-row-highlight'
@@ -28,6 +28,7 @@ import {
 } from './use-worktree-agent-send-targets'
 import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
+import { useAgentElsewhereLabel } from '../../use-agent-elsewhere-label'
 import { closeAgentRow } from './close-agent-row'
 import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { workspaceHomeSessionId } from '#shared/bots/work/workspace-agent-resolution'
@@ -184,6 +185,7 @@ function WorktreeCardAgentsBody({
   const context = useMemo(
     () => ({
       worktreeId,
+      hostId: executionHostId,
       agentActivityDisplayMode: display.agentActivityDisplayMode,
       showAgentModels: display.showAgentModels,
       expansion,
@@ -200,6 +202,7 @@ function WorktreeCardAgentsBody({
     }),
     [
       worktreeId,
+      executionHostId,
       display.agentActivityDisplayMode,
       display.showAgentModels,
       expansion,
@@ -240,6 +243,7 @@ function WorktreeCardAgentsBody({
         >
           <KeyedSummary
             worktreeId={worktreeId}
+            executionHostId={executionHostId}
             roots={roots}
             hostFiltered={hostFiltered}
             expanded={expansion.compactRootListExpanded}
@@ -322,7 +326,13 @@ const AgentBranch = React.memo(function AgentBranch({
     )
   )
   const acknowledgedAt = useAppStoreEntry('acknowledgedAgentsByPaneKey', paneKey) ?? 0
-  const archive = useRowArchive(paneKey)
+  const archive = useRowArchive(paneKey, Boolean(row?.entry.orchestration))
+  // A sub-agent's row speaks for its parent's session.
+  const elsewhereLabel = useAgentElsewhereLabel(
+    row?.rowSource === 'subagent' ? null : row?.entry,
+    context.worktreeId,
+    context.hostId
+  )
   const t = useTranslate()
   if (!row) {
     return null
@@ -343,7 +353,9 @@ const AgentBranch = React.memo(function AgentBranch({
   const threads = root ? context.threads : undefined
   const common = {
     agent: row,
+    executionHostId: context.hostId,
     showModel: context.showAgentModels,
+    elsewhereLabel,
     isUnvisited: isAgentRowUnvisited(row, acknowledgedAt),
     onActivate: context.onActivate,
     childAgentCount: hasChildren ? children.keys.length : undefined,

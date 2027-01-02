@@ -1,11 +1,8 @@
-import type {
-  AiVaultListArgs,
-  AiVaultListResult
-} from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultListArgs, AiVaultListResult } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   parseRoutableExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { AiVaultSessionLimit } from './ai-vault-session-limit'
 import {
   aiVaultSessionResultCacheKey,

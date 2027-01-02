@@ -2,6 +2,7 @@ import { getStoredRepoExecutionHostId } from '../execution-host/repo-execution-h
 import type { BranchPrefixStrategy } from '#shared/ui-chrome/ui-chrome-types'
 import { isPosixAbsolutePath } from '#shared/file-access/cross-platform-path'
 import type { Repo } from '#shared/repository/repo-types'
+import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
 import type { Worktree } from '#shared/worktree/types'
 import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
@@ -17,6 +18,7 @@ import {
   type BranchConflictKind
 } from '../../git/refs/resolution/repo-branch-conflict'
 import { getLocalGitHubPrForBranch } from '../../github/client/lookup/local-worktree-branch-pr'
+import { findCompanionBranchConflict, type CompanionRepo } from './worktree-create-candidates'
 import { exactNameBranchConflict } from './worktree-create-exact-name'
 import { listWorktrees } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { computeValidatedBranchName } from './worktree-branch-name'
@@ -159,6 +161,17 @@ export async function canCheckoutExistingLocalBranch(
   return !busy
 }
 
+/** Nobody asked for a generated name's branch, so one already there is a leftover to skip. */
+export function allowsImplicitBranchReuse(
+  request: Pick<CreateWorktreeArgs, 'branchIntent' | 'branchNameOverride' | 'nameWasGenerated'>
+): boolean {
+  return (
+    request.branchIntent !== 'create-new' &&
+    request.branchIntent !== 'create-exact' &&
+    (request.nameWasGenerated !== true || Boolean(request.branchNameOverride))
+  )
+}
+
 export async function resolveCandidateBranchConflict(args: {
   repoPath: string
   branchName: string
@@ -169,6 +182,7 @@ export async function resolveCandidateBranchConflict(args: {
   preferExistingBranch: boolean
   allowImplicitReuse: boolean
   gitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier }
+  companions: readonly CompanionRepo[]
 }): Promise<{
   branchName: string
   conflict: BranchConflictKind | null
@@ -226,7 +240,13 @@ export async function resolveCandidateBranchConflict(args: {
         [candidateBranch, configuredBranch]
       )
   })
-  return { ...resolved, checkoutExistingBranch }
+  const companionConflict =
+    resolved.conflict === null
+      ? await findCompanionBranchConflict(args.companions, resolved.branchName, args.baseBranch)
+      : null
+  return companionConflict
+    ? { ...resolved, conflict: companionConflict, checkoutExistingBranch: false }
+    : { ...resolved, checkoutExistingBranch }
 }
 
 async function getSelectedHostedReviewForBranch(

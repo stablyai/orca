@@ -71,7 +71,7 @@ export function requireRetainedWorkerTerminal(
 }
 
 /** The pane and process a new Dispatch would claim, as its custody row records them. */
-export type NewWorkAssignee = {
+type NewWorkAssignee = {
   assigneeHandle: string
   assigneePaneKey?: string
   processIncarnation?: string

@@ -1,9 +1,9 @@
 import { realpath, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { gitRepositoryPathKey } from '../../../../shared/git/metadata/git-repository-path-key'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import { resolveGitCommonDirectory } from '#shared/git/metadata/git-common-directory'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import { gitRepositoryPathKey } from '#shared/git/metadata/git-repository-path-key'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { prepareWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import {

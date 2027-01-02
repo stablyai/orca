@@ -196,7 +196,7 @@ it.skipIf(process.platform === 'win32')(
       const legacyRequest = legacy.client.request.bind(legacy.client)
       const calls: string[] = []
       let rows = 0
-      let legacyBudget: number | undefined
+      let legacyBudget: number | null | undefined
       vi.spyOn(current.client, 'request').mockImplementation(
         async (type, payload, timeout, signal) => {
           calls.push(`current ${type}`)

@@ -1,3 +1,4 @@
+import { BotDeletePlanSchema } from '../bots/deletion/bot-delete-plan'
 import { BotWorkChoicesEditSchema } from '../bots/settings/bot-work-choices'
 import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
@@ -5,7 +6,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/create/bot-import'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import {
-  BOT_AGENTS,
+  BotAgentSchema,
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
@@ -64,7 +65,7 @@ export const BotCreate = lazyZodSchema(() =>
   z.object({
     clientWriteId: ClientWriteId.optional(),
     name: NewBotNameSchema,
-    agent: z.enum(BOT_AGENTS).optional(),
+    agent: BotAgentSchema.optional(),
     /** The model and options picked for `agent`; absent, its chats start on the native chat defaults. */
     launch: BotLaunchSchema.optional(),
     /** Absent, its chats follow the native chat permission default. */
@@ -168,7 +169,7 @@ const BotSetupEditChoice = lazyZodSchema(() =>
 export const BotSetupEditSchema = lazyZodSchema(() =>
   z
     .object({
-      agent: z.enum(BOT_AGENTS).optional(),
+      agent: BotAgentSchema.optional(),
       model: BotSetupEditChoice.nullable().optional(),
       effort: BotSetupEditChoice.nullable().optional()
     })
@@ -185,10 +186,12 @@ export const BotUpdate = lazyZodSchema(() =>
     botId: requiredString('Missing bot id'),
     /** Local CLI bot tool token for host-verified provenance only; ignored across paired hosts. */
     botToken: OptionalString,
+    /** The project the edit was made for (null: none), refused once the bot has another. */
+    forProjectId: z.string().min(1).max(256).nullable().optional(),
     updates: z
       .object({
         name: BotNameSchema.optional(),
-        agent: z.enum(BOT_AGENTS).optional(),
+        agent: BotAgentSchema.optional(),
         /** Transient partial agent/launch edit resolved atomically on the host; never persisted. */
         setupEdit: BotSetupEditSchema.optional(),
         avatar: SettableBotAvatar.optional(),
@@ -209,7 +212,7 @@ export const BotUpdate = lazyZodSchema(() =>
         members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
         /** Takes one person off Who can ask, on the host, so a concurrent edit is kept. */
         removeMember: BotMemberKeySchema.optional(),
-        /** Several people off at once, as removeMember does each (Keep only me). */
+        /** Several people off at once, as removeMember does each. */
         removeMembers: z.array(BotMemberKeySchema).max(BOT_MAX_MEMBERS).optional(),
         /** People added on the host to whoever can ask now, so a concurrent removal isn't undone. */
         addMembers: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
@@ -284,6 +287,13 @@ export const BotDelete = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
     /** The home folder, soul and memory included, is kept unless this is set. */
-    deleteFolder: OptionalBoolean
+    deleteFolder: OptionalBoolean,
+    /** The `bots.deletePlan` answer the person confirmed: its chats and folder go too, unless what would
+     *  happen has changed. Older hosts have no plan and ignore this. */
+    confirmed: BotDeletePlanSchema.optional()
   })
+)
+
+export const BotDeletePlanRead = lazyZodSchema(() =>
+  z.object({ botId: requiredString('Missing bot id') })
 )

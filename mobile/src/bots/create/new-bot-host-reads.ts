@@ -4,14 +4,12 @@ import {
   forgetSettledBotOfferRead,
   sharedBotOfferRead,
   type BotOfferReadEntry
-} from '../../../../src/shared/bots/requests/bot-offer-agent-read-cache'
-import type { BotNewChatAgent } from '../../../../src/shared/bots/settings/bot-agent-choices'
-import {
-  BOT_AGENTS,
-  BOT_NEW_AGENT_PRIORITY,
-  isBotAgent,
-  type BotAgent
-} from '../../../../src/shared/bot-types'
+} from '#shared/bots/requests/bot-offer-agent-read-cache'
+import type { BotNewChatAgent } from '#shared/bots/settings/bot-agent-choices'
+import { BOT_AGENTS, BOT_NEW_AGENT_PRIORITY, isBotAgent, type BotAgent } from '#shared/bot-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { readMobileRegisteredAgents } from '../../session/native-chat/agent-session/use-mobile-registered-agent'
+import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
@@ -47,12 +45,16 @@ const botAgentChoicesRead = bindDeferredRpcOperation(
           if (!agents) {
             return { agents: [...BOT_AGENTS], failed: true, ...newChat }
           }
-          // A newer host's agent this build can't name or draw is left out.
-          const known = BOT_AGENTS.filter((agent) => agents.includes(agent))
+          const knownBuiltIn: BotAgent[] = BOT_AGENTS.filter((agent) => agents.includes(agent))
+          const customAgents = agents.filter(
+            (agent): agent is BotAgent => !knownBuiltIn.includes(agent) && isBotAgent(agent)
+          )
+          const known = [...knownBuiltIn, ...customAgents]
           // An older host sends no default: pick as the host's New bot does, not by display order.
           const picked =
             known.find((agent) => agent === defaultAgent) ??
-            BOT_NEW_AGENT_PRIORITY.find((agent) => known.includes(agent))
+            BOT_NEW_AGENT_PRIORITY.find((agent) => known.includes(agent)) ??
+            known[0]
           return {
             agents: known,
             defaultAgent: picked,
@@ -85,10 +87,24 @@ export type NewBotAgentChoices = {
 
 /** The agents the host's own New bot offers there. A host that can't say (an older build, a failed
  *  read) keeps every agent, as the desktop keeps a failed check choosable. */
-export async function readNewBotAgentChoices(client: RpcClient): Promise<NewBotAgentChoices> {
+export async function readNewBotAgentChoices(
+  client: RpcClient,
+  signal?: AbortSignal
+): Promise<NewBotAgentChoices> {
   try {
-    return botAgentChoicesRead.interpret(await botAgentChoicesRead.request(client))
-  } catch {
+    const response = signal
+      ? await readAcrossReconnect(client, () => botAgentChoicesRead.request(client), signal)
+      : await botAgentChoicesRead.request(client)
+    const choices = botAgentChoicesRead.interpret(response)
+    if (choices.agents.some((agent) => !isTuiAgent(agent))) {
+      // Names the computer's custom agents before a list of them shows.
+      await readMobileRegisteredAgents(client)
+    }
+    return choices
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error
+    }
     return { agents: [...BOT_AGENTS], failed: true }
   }
 }
@@ -116,8 +132,11 @@ export function forgetOfferAgentChoices(client: RpcClient, stale: NewBotAgentCho
   forgetSettledBotOfferRead(offerChoiceReads, client, stale)
 }
 
-export async function readBotAgentChoices(client: RpcClient): Promise<BotAgent[]> {
-  return (await readNewBotAgentChoices(client)).agents
+export async function readBotAgentChoices(
+  client: RpcClient,
+  signal?: AbortSignal
+): Promise<BotAgent[]> {
+  return (await readNewBotAgentChoices(client, signal)).agents
 }
 
 /** The agents the host's + menu offers a side chat with a bot on `ownAgent`; null when the host
@@ -126,9 +145,10 @@ export async function readBotAgentChoices(client: RpcClient): Promise<BotAgent[]
  *  off; the oldest, which don't say why, give New bot's list. */
 export async function readHostNewChatAgents(
   client: RpcClient,
-  ownAgent: string
+  ownAgent: string,
+  signal?: AbortSignal
 ): Promise<BotNewChatAgent<string, string>[] | null> {
-  const choices = await readNewBotAgentChoices(client)
+  const choices = await readNewBotAgentChoices(client, signal)
   if (choices.newChatAgents) {
     return choices.newChatAgents
   }
@@ -159,17 +179,27 @@ const orcaAccountStatusRead = bindDeferredRpcOperation(
 
 /** The host's Orca sign-in, as its status says it; null when it can't say (an older host, a failed read). */
 export async function readOrcaAccount(
-  client: RpcClient
+  client: RpcClient,
+  signal?: AbortSignal
 ): Promise<{ state: string; email?: string } | null> {
   try {
-    return orcaAccountStatusRead.interpret(await orcaAccountStatusRead.request(client))
-  } catch {
+    const response = signal
+      ? await readAcrossReconnect(client, () => orcaAccountStatusRead.request(client), signal)
+      : await orcaAccountStatusRead.request(client)
+    return orcaAccountStatusRead.interpret(response)
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error
+    }
     return null
   }
 }
 
 /** The account a host is signed in to, or null when it isn't (or can't say). */
-export async function readSignedInEmail(client: RpcClient): Promise<string | null> {
-  const account = await readOrcaAccount(client)
+export async function readSignedInEmail(
+  client: RpcClient,
+  signal?: AbortSignal
+): Promise<string | null> {
+  const account = await readOrcaAccount(client, signal)
   return account?.state === 'signed-in' && account.email ? account.email : null
 }

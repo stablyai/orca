@@ -1,4 +1,5 @@
 import {
+  RESET_BRACKETED_PASTE,
   RESET_GRAPHIC_RENDITION,
   RESET_MOUSE_TRACKING,
   RELEASE_SYNCHRONIZED_OUTPUT
@@ -13,6 +14,7 @@ import {
   resolvePositiveTerminalDimensions,
   shouldSkipAltFrameForWidthMismatch
 } from '../../snapshots/terminal-snapshot-replay-paint'
+import { scrollEndedPaneOutputAway } from './kept-pane-output'
 import { ackPaintedColdRestore } from './painted-cold-restore-ack'
 import type { createPlaceholderImageReplay } from './placeholder-image-restore'
 import { noteReattachAltFrameSkip, resizePaneForReplay } from './reattach-grid-fit'
@@ -55,10 +57,15 @@ export async function paintDaemonSnapshot(
     result.snapshotCols,
     result.snapshotRows
   )
-  if (snapshotDimensions) {
-    resizePaneForReplay(session, snapshotDimensions.cols, snapshotDimensions.rows)
+  // A narrower grid would rewrap output that stays in the pane and push its oldest lines out.
+  if (!scrollEndedPaneOutputAway(session)) {
+    if (snapshotDimensions) {
+      resizePaneForReplay(session, snapshotDimensions.cols, snapshotDimensions.rows)
+    }
+    session.writeReplayData(
+      `${CLEAR_SCREEN_AND_SCROLLBACK}${RESET_MOUSE_TRACKING}${RESET_BRACKETED_PASTE}`
+    )
   }
-  session.writeReplayData(`${CLEAR_SCREEN_AND_SCROLLBACK}${RESET_MOUSE_TRACKING}`)
   // Why: re-arm the kitty keyboard mirror from the snapshot preamble so Option chords keep their encoding after a window reload.
   session.applySnapshotKittyKeyboardModes(daemonSnapshotReplay, {
     kittyKeyboardFlags: snapshotKittyKeyboardFlags,
@@ -104,6 +111,8 @@ export async function paintDaemonSnapshot(
     ? { ...earlyOutput, streamGeneration: ctx.attemptGeneration }
     : null
   // The initial attach backlog can contain bytes already painted by this snapshot.
+  // Output that arrived during this attach is still held back.
+  session.restoredSnapshot.noteAsked(ctx.ptyId)
   session.restoredSnapshot.set(ctx.ptyId, { seq: snapshotSeq }, paintsContent)
   session.rendererSequence.record({ seq: snapshotSeq })
   if (typeof snapshotSeq === 'number') {
@@ -167,6 +176,7 @@ export async function paintParkedModelSnapshot(
     writeEscapeTail(modelSnapshot.pendingEscapeTailAnsi)
   }
   // Why: main sampled its delivery backlog with the snapshot; the baseline drops/slices deferred and live chunks the snapshot already covers.
+  session.restoredSnapshot.noteAsked(ctx.ptyId)
   session.restoredSnapshot.set(
     ctx.ptyId,
     modelSnapshot,

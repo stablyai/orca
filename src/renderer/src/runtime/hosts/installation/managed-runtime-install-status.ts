@@ -1,12 +1,13 @@
-import type { ManagedRuntimeInstallState } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
+import type { ManagedRuntimeInstallState } from '#shared/agent-launch/installation/managed-runtime-install'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   createRevisionedHostStateStore,
   type RevisionedHostSnapshot
 } from '../observations/revisioned-host-state-store'
+import { isSharedBotEnvironment } from '../shared-bot-hosts/shared-bot-environment'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscribe'
 
@@ -33,8 +34,14 @@ const installs = createRevisionedHostStateStore<
 >({
   key: (subject) => `${hostAgentKey(subject)}\u0000${subject.runtimeId ?? ''}`,
   hostKey: hostAgentKey,
-  subscribe: ({ target, agent }, handlers) =>
-    subscribeRuntimeRpc(target, 'managedRuntime.subscribe', { agent }, handlers)
+  subscribe: async ({ target, agent }, handlers) => {
+    // A shared bot's computer keeps its installs to its owner: unread without a call or a retry.
+    if (target.kind === 'environment' && isSharedBotEnvironment(target.environmentId)) {
+      handlers.onLost?.()
+      return { unsubscribe: () => {} }
+    }
+    return subscribeRuntimeRpc(target, 'managedRuntime.subscribe', { agent }, handlers)
+  }
 })
 
 export const readManagedRuntimeInstall = installs.read

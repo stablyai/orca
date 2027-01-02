@@ -1,4 +1,5 @@
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
 import { clearClaudeToolCard } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
 import {
   claudeUserStoppedTurn,
@@ -10,7 +11,7 @@ import { type EnrichedAgentHookEventPayload, isServerRow } from '../rows/status-
 // Claude's transcript flush can trail OSC 7501 idle by milliseconds; retry briefly, then stop.
 const DISMISSAL_RETRY_DELAYS_MS = [50, 100, 150, 250, 400]
 
-export type ClaudePermissionDismissalHost = {
+type ClaudePermissionDismissalHost = {
   isActive: (paneKey: string) => boolean
   soleLeadPermissionCallId: (paneKey: string) => string | undefined
   onUserStopped: (row: EnrichedAgentHookEventPayload, toolUseId: string) => void
@@ -113,7 +114,7 @@ export class ClaudePermissionDismissalCheck {
       row.restoredUnconfirmed ||
       row.structuredHost ||
       row.paneSleep ||
-      row.payload.agentType !== 'claude' ||
+      statusHarnessOf(row.payload) !== 'claude' ||
       row.providerSession?.transcriptPath !== transcriptPath
     ) {
       return null

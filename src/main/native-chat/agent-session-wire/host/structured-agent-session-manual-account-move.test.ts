@@ -8,7 +8,7 @@ import {
 import { AgentSessionAcquisitionRootExitObservedError } from '../acquisition/structured-agent-session-acquisition-errors'
 import { moving } from './structured-agent-session-account-move-transition'
 import { expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { QUEUED_RIG_CALLER } from './testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_NOW,
@@ -96,9 +96,11 @@ it.each(['approval', 'question'] as const)(
     expect(rig.store.getRecord(id)?.launchedAccount?.accountId).toBe('b')
     expect((await rig.journal().stopMarks.latest())?.event.reason).toBe('host-stop')
     for (const messageId of ids) {
+      // Saved as handed over comes first; settle only once the provider has the message.
       await eventually(async () =>
-        expect((await rig.handoff(messageId))?.handedOverAt).toBeDefined()
+        expect(rig.dispatch.mock.lastCall?.[0].clientMessageId).toBe(await rig.handoffId(messageId))
       )
+      expect((await rig.handoff(messageId))?.handedOverAt).toBeDefined()
       await rig.settleAccepted(await rig.handoffId(messageId), messageId)
     }
     expect(rig.dispatch.mock.calls.slice(2).map(([call]) => call.clientMessageId)).toEqual(
