@@ -85,6 +85,22 @@ function notePromptEdits(entry: Given, rows: readonly AgentJournalRenderItem[]):
   }
 }
 
+async function noteSoulEdit(
+  soul: Pick<BotSoulRecord, 'look' | 'wrote'>,
+  { botId, folder }: Given,
+  ended: readonly AgentJournalRenderItem[],
+  { sessionId, turnItemId }: { sessionId: string; turnItemId: string | undefined },
+  alone: () => Promise<boolean>
+): Promise<void> {
+  // Only its edit of the file is proof: another program may have written it meanwhile.
+  if (!writtenHomeFileText(ended, folder, 'SOUL.md')) {
+    soul.look(botId, folder)
+    return
+  }
+  const turn = (await alone()) ? { turnItemId } : {}
+  soul.wrote(botId, folder, { kind: 'chat', sessionId, ...turn })
+}
+
 async function memoryWriter(
   chats: BotChatJournal,
   alongside: () => Promise<readonly BotTurnBeside[]>,
@@ -195,14 +211,9 @@ export function endBotTurnMemory(
         if (windowEdited) {
           notePromptEdits(entry, ownRows)
         }
+        const turnItemId = endedChatTurnRow(items, turnId)?.itemId
         if (soul && edited) {
-          // Only its edit of the file is proof: another program may have written it meanwhile.
-          if (writtenHomeFileText(ended, entry.folder, 'SOUL.md')) {
-            const turnItemId = (await alone()) ? endedChatTurnRow(items, turnId)?.itemId : undefined
-            soul.wrote(entry.botId, entry.folder, { kind: 'chat', sessionId, turnItemId })
-          } else {
-            soul.look(entry.botId, entry.folder)
-          }
+          await noteSoulEdit(soul, entry, ended, { sessionId, turnItemId }, alone)
         }
         const topics = edited ? await readTopics(entry.folder) : new Map()
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
