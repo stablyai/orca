@@ -111,7 +111,8 @@ it('switches 4 concurrent unselected chats past paused B to C, skips cooldown fa
   expect(handledIds).toEqual(['c1', 'c2', 'c3', 'c4'])
   expect(h.vault().selectedAccountId).toBe('c')
   expect(await h.tokenContents()).toBe(THIRD)
-  expect(h.settings().accountCooldowns?.antigravity).toBeUndefined()
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({})
+  expect(h.settings().accountFallbackCooldowns?.antigravity).toEqual({})
 
   const onwardCut: AutomaticAccountSwitchCut = {
     ...cuts[0],

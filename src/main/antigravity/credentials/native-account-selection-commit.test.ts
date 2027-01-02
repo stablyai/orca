@@ -606,19 +606,20 @@ describe('unselected pending automatic selection reconciliation', () => {
   ] as const)(
     'fails closed on %s without clearing pendingAutomaticSelection',
     async (_, native) => {
-    const h = createServiceHarness(
-      { accounts: twoAccounts(), selectedAccountId: null, pendingAutomaticSelection: 'b' },
-      native
-    )
-    const prepare = vi.fn(async () => () => {})
+      const h = createServiceHarness(
+        { accounts: twoAccounts(), selectedAccountId: null, pendingAutomaticSelection: 'b' },
+        native
+      )
+      const prepare = vi.fn(async () => () => {})
 
-    await expect(
-      h.service.selectAccount('b', undefined, { source: 'a', prepare })
-    ).rejects.toBeInstanceOf(AntigravitySelectionSuperseded)
+      await expect(
+        h.service.selectAccount('b', undefined, { source: 'a', prepare })
+      ).rejects.toBeInstanceOf(AntigravitySelectionSuperseded)
 
-    expect(prepare).not.toHaveBeenCalled()
-    expect(h.backend.write).not.toHaveBeenCalled()
-    expect(h.getVault().selectedAccountId).toBeNull()
-    expect(h.getVault().pendingAutomaticSelection).toBe('b')
-  })
+      expect(prepare).not.toHaveBeenCalled()
+      expect(h.backend.write).not.toHaveBeenCalled()
+      expect(h.getVault().selectedAccountId).toBeNull()
+      expect(h.getVault().pendingAutomaticSelection).toBe('b')
+    }
+  )
 })
