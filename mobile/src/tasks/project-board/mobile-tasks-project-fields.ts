@@ -4,7 +4,11 @@ import {
 } from '#shared/github/projects/project-content-field'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { GitHubProjectTable as SharedGitHubProjectTable } from '#shared/github/projects/project-types'
-import { isIterationCurrent, type ProjectGroup } from '#shared/github/projects/project-group-sort'
+import {
+  deriveStringValue,
+  isIterationCurrent,
+  type ProjectGroup
+} from '#shared/github/projects/project-group-sort'
 
 import type { ProjectSortOverride } from '../task-list/mobile-tasks-options'
 import type {
@@ -15,24 +19,7 @@ import type {
 
 function projectFieldValueLabel(row: GitHubProjectRow, field: GitHubProjectField): string {
   const value = row.fieldValuesByFieldId?.[field.id]
-  switch (value?.kind) {
-    case 'single-select':
-      return value.name
-    case 'iteration':
-      return value.title
-    case 'text':
-      return value.text
-    case 'number':
-      return String(value.number)
-    case 'date':
-      return value.date
-    case 'labels':
-      return value.labels.map((label) => label.name).join(', ')
-    case 'users':
-      return value.users.map((user) => user.login).join(', ')
-    case undefined:
-      return ''
-  }
+  return value ? deriveStringValue(value) : ''
 }
 
 function projectFieldLabel(t: Translate, row: GitHubProjectRow, field: GitHubProjectField): string {
