@@ -4,6 +4,7 @@ import {
   projectionBesideStreamedText,
   stageBesideStreamedText
 } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { useNativeChatRailGlide } from './use-native-chat-rail-glide'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { findActiveNativeChatRailItem } from './native-chat-active-rail-item'
@@ -35,6 +36,8 @@ export type NativeChatMessageRailState = {
   activeId: string | null
   /** Light a tick now, ahead of the scroll that is taking the reader to it. */
   onActivate: (id: string) => void
+  /** End the slide of the last pick, before the next landing measures the rows. */
+  stopGlide: () => void
   visible: boolean
   previewId: string | null
   focusId: string | null
@@ -90,7 +93,9 @@ export function useNativeChatMessageRail({
   // Keep a clicked tick lit at its settled row offset; clamped jumps cannot place the row at the fold.
   const clickedRef = useRef<{ id: string; offset: number | null } | null>(null)
 
+  const { rest, glide, stop: stopGlide } = useNativeChatRailGlide(scrollRef)
   const readActiveId = useCallback(() => {
+    rest()
     const element = scrollRef.current
     if (!element) {
       return
@@ -121,7 +126,7 @@ export function useNativeChatMessageRail({
         previousActiveId: previous
       })
     )
-  }, [scrollRef])
+  }, [rest, scrollRef])
 
   const idleTimerRef = useRef<number | null>(null)
   const scheduleRead = useCallback(() => {
@@ -189,11 +194,12 @@ export function useNativeChatMessageRail({
   // Jumps that do not move the view fire no scroll event; schedule their landing read here.
   const onActivate = useCallback(
     (id: string) => {
+      glide()
       clickedRef.current = { id, offset: null }
       setActiveId(id)
       scheduleRead()
     },
-    [scheduleRead]
+    [glide, scheduleRead]
   )
   // The hovered turn is found on the saved rows, then its reply read from the newest rows within it.
   const savedRows = projectionBesideStreamedText(turnRows.messages)
@@ -216,6 +222,7 @@ export function useNativeChatMessageRail({
       maxTicks,
       activeId,
       onActivate,
+      stopGlide,
       visible: wideEnough && items.length > 0,
       previewId,
       previewReply,
@@ -223,6 +230,6 @@ export function useNativeChatMessageRail({
       focusId,
       onFocusItem: setFocusId
     }),
-    [items, activeId, onActivate, wideEnough, maxTicks, previewId, previewReply, focusId]
+    [items, activeId, onActivate, stopGlide, wideEnough, maxTicks, previewId, previewReply, focusId]
   )
 }
