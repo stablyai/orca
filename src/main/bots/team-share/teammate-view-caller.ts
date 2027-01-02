@@ -3,26 +3,26 @@
 // workspace by the window's key for it (`person:`) where the teammate's devices name the Home. Another
 // teammate's connection that names them (`teammateView` on its auth) is one more such device, its
 // viewer that teammate.
-import { pairedTeammateViewHost } from '../../../shared/remote-runtime/pairing/paired-teammate-views'
+import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
 import { teamSharingOn } from './team-sharing-switch'
-import type { Bot } from '../../../shared/bot-types'
-import { botShareUsable } from '../../../shared/bots/bot-team-shares'
+import type { Bot } from '#shared/bot-types'
+import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
 import {
   homeOfPersonWorkspace,
   parsePersonWorkspaceKey,
   OWNER_VIEW_ACCOUNT,
   personWorkspaceKey,
   type PersonWorkspaceKey
-} from '../../../shared/workspace/identity/person-workspace-key'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { isTeammateViewOwner } from '../../../shared/workspace/identity/teammate-view-owner-name'
+} from '#shared/workspace/identity/person-workspace-key'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
 import type {
   BotShareCallerScope,
   RpcCallerScope
 } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { withWorkspaceIds } from './teammate-wire-workspace-values'
-import { sharedHostKey } from '../../../shared/remote-runtime/pairing/shared-host-keys'
-import type { TeammateViewAuth } from '../../../shared/remote-runtime/pairing/teammate-view-auth'
+import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
+import type { TeammateViewAuth } from '#shared/remote-runtime/pairing/teammate-view-auth'
 
 const VIEW_DEVICE_PREFIX = 'owner-view:'
 const PEER_VIEW_DEVICE_PREFIX = 'peer-view:'
@@ -126,7 +126,9 @@ export function actingShareScopeOf(scope: RpcCallerScope | undefined): BotShareC
     kind: 'bot-share',
     botId: scope.botId,
     accountId: scope.viewedBy.accountId,
-    ...(scope.workspaceTier ? { workspaceTier: true as const } : {})
+    ...(scope.workspaceTier ? { workspaceTier: true as const } : {}),
+    ...(scope.member ? { member: true as const } : {}),
+    ...(scope.paused ? { paused: true as const } : {})
   }
 }
 
@@ -173,7 +175,7 @@ export function teammateViewCaller(
 
 /** The caller a teammate's connection naming another teammate's workspace runs as: that teammate's
  *  view, as the owner's window has it, viewed by the caller. Null unless the caller works in the
- *  agent's workspaces and names someone else whose share is accepted and usable. */
+ *  agent's workspaces, is no Member, and names someone else whose share is accepted and usable. */
 export function peerTeammateViewCaller(
   viewer: BotShareCallerScope,
   viewerDeviceId: string,
@@ -181,7 +183,7 @@ export function peerTeammateViewCaller(
   bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId' | 'shares'>[]
 ): (TeammateViewCaller & { key: PersonWorkspaceKey }) | null {
   const agent = bots.find((bot) => bot.id === viewer.botId)
-  if (!agent || !viewer.workspaceTier || view.accountId === viewer.accountId) {
+  if (!agent || !viewer.workspaceTier || viewer.member || view.accountId === viewer.accountId) {
     return null
   }
   const key = personWorkspaceKey({
@@ -203,7 +205,12 @@ export function peerTeammateViewCaller(
     ? {
         key,
         home: caller.home,
-        callerScope: { ...caller.callerScope, viewedBy: { accountId: viewer.accountId } },
+        callerScope: {
+          ...caller.callerScope,
+          viewedBy: { accountId: viewer.accountId },
+          // What the viewer may do, not whose list it is.
+          ...(viewer.paused ? { paused: true as const } : {})
+        },
         pairedDeviceId: peerViewDeviceId(viewerDeviceId, key)
       }
     : null

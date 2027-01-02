@@ -1,10 +1,11 @@
 import React from 'react'
+import { BOT_ROW_END_CLASS_NAME } from '@/components/bots/sidebar/rows/BotRowText'
 import { LoaderCircle } from 'lucide-react'
 
 import { cn } from '@/lib/class-names'
 import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
-import { useIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
+import { useIsSleepingWorktree } from '@/lib/workspace/sleep/use-worktree-sleep-state'
 import {
   getWorktreeCardFrameGeometry,
   WORKTREE_CARD_SURFACE_CLASS_NAME
@@ -13,6 +14,11 @@ import type { WorktreeCardController } from '../controller/use-worktree-card-con
 import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-card'
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
+import { SharedHomeThreads, useSplitsIntoThreads } from '../../threads/unified/SharedHomeThreads'
+import { TabCards } from '../../threads/unified/TabCards'
+import { useCardThreadRows } from '../../threads/unified/use-card-thread-rows'
+import { useIsUnnamedThread } from '../../threads/unified/use-thread-home-tabs'
+import { agentThreadName } from '../../threads/unified/unnamed-thread-name'
 import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
 
 let contentObserver: ResizeObserver | undefined
@@ -45,7 +51,51 @@ function trackGridTransition(event: React.TransitionEvent<HTMLDivElement>): void
   }
 }
 
-export function WorktreeCardSurface({ card }: { card: WorktreeCardController }): React.JSX.Element {
+type CardSurfaceProps = { card: WorktreeCardController }
+
+export function WorktreeCardSurface({ card }: CardSurfaceProps): React.JSX.Element {
+  return card.settings?.experimentalUnifiedSidebar === true ? (
+    <UnifiedCardSurface card={card} />
+  ) : (
+    <CardSurface card={card} />
+  )
+}
+
+const drawTabCard = (card: WorktreeCardController): React.JSX.Element => <CardSurface card={card} />
+
+function UnifiedCardSurface({ card }: CardSurfaceProps): React.JSX.Element {
+  const ownCard = <UnifiedCard card={card} />
+  return useSplitsIntoThreads(card) ? (
+    <SharedHomeThreads card={card} drawTab={drawTabCard} fallback={ownCard} />
+  ) : (
+    ownCard
+  )
+}
+
+function UnifiedCard({ card }: CardSurfaceProps): React.JSX.Element {
+  const threadRows = useCardThreadRows(card)
+  const unnamed = useIsUnnamedThread(card.worktree)
+  if (threadRows?.replacesTitle) {
+    return <TabCards card={card} rows={threadRows} draw={drawTabCard} />
+  }
+  const [agent] = card.inlineAgentRows
+  const name = unnamed && agent ? agentThreadName(agent.entry) : null
+  return (
+    <CardSurface
+      card={
+        threadRows || name
+          ? {
+              ...card,
+              ...(threadRows ? { threadRows } : {}),
+              ...(name ? { visibleCardTitle: name } : {})
+            }
+          : card
+      }
+    />
+  )
+}
+
+function CardSurface({ card }: CardSurfaceProps): React.JSX.Element {
   const {
     worktree,
     selectedWorktrees,
@@ -79,7 +129,11 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     windowMarkerOwnerKey
   } = card
   const isWindowMarker = Boolean(windowMarkerOwnerKey || windowMarkerLabel)
-  const isSleeping = useIsSleepingWorktree(worktree.id) && !isWindowMarker
+  // Only a terminal can sleep; a thread that is just a file or page has nothing to wake.
+  const tabs = card.tab ? [card.tab.tab] : card.threadRows?.tabs
+  const nothingToWake =
+    !!tabs?.length && tabs.every(({ contentType }) => contentType !== 'terminal')
+  const isSleeping = useIsSleepingWorktree(worktree.id) && !isWindowMarker && !nothingToWake
   const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
     getWorktreeCardFrameGeometry({
@@ -100,14 +154,15 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       }
     }
   )
-  const parentCardContent = newCardStyle ? (
-    // One roll-up per card feeds the status lane, the title and the title's right-hand slot.
-    <WorktreeCardTitleStatusProvider card={card} sleeping={isSleeping}>
-      {templateContent}
-    </WorktreeCardTitleStatusProvider>
-  ) : (
-    templateContent
-  )
+  const parentCardContent =
+    newCardStyle || isWindowMarker ? (
+      // One roll-up per card feeds the status lane, the title and the title's right-hand slot.
+      <WorktreeCardTitleStatusProvider card={card} sleeping={isSleeping}>
+        {templateContent}
+      </WorktreeCardTitleStatusProvider>
+    ) : (
+      templateContent
+    )
   const { cardStyle } = geometryFor(frame.statusLane)
   const titleOnlyCard = frame.singleLine
 
@@ -120,11 +175,15 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         titleOnlyCard
           ? card.compactLine
             ? 'py-px'
-            : 'py-2'
+            : card.tab?.minimalList === false
+              ? 'pt-1.25 pb-1.5'
+              : 'py-2'
           : newCardStyleV2
             ? 'py-1.5'
             : 'pt-1.25 pb-1.5',
-        newCardStyleV2 && !frame.statusLane && 'pr-2',
+        card.compactLine
+          ? BOT_ROW_END_CLASS_NAME.card
+          : newCardStyleV2 && !frame.statusLane && 'pr-2',
         flushSurface && 'w-[calc(100%-0.25rem)]',
         // Navigation updates the live attribute before React; it must own the complete active style.
         isLineageDropTarget
@@ -146,7 +205,6 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       data-worktree-card-marker={isWindowMarker ? 'true' : undefined}
       data-worktree-owner-window={windowMarkerOwnerKey ?? undefined}
       data-worktree-card-v2={newCardStyleV2 ? '' : undefined}
-      data-worktree-card-v2-active-paint={card.v2ActivePaint ? '' : undefined}
       data-worktree-card-single-line={titleOnlyCard || undefined}
       data-worktree-card-active={
         !isWindowMarker && isActiveSurface && !isLineageDropTarget
@@ -183,27 +241,29 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         onTransitionRun={trackGridTransition}
         onTransitionCancel={trackGridTransition}
         onTransitionEnd={trackGridTransition}
-        data-worktree-sleeping-dim={newCardStyle && isSleeping && !isDeleting ? '' : undefined}
+        data-worktree-sleeping-dim={
+          newCardStyle && !card.compactLine && isSleeping && !isDeleting ? '' : undefined
+        }
       >
         {parentCardContent}
       </div>
     </div>
   )
 
-  const cardTrigger =
-    affiliateListMode || isWindowMarker ? (
-      cardBody
-    ) : (
-      <WorktreeContextMenu
-        worktree={worktree}
-        selectedWorktrees={selectedWorktrees}
-        onContextMenuSelect={handleContextMenuSelect}
-        onAssignWorkspaceStatus={onAssignWorkspaceStatus}
-        onOpenChange={card.detailsHoverControl.setContextMenuOpen}
-      >
-        {cardBody}
-      </WorktreeContextMenu>
-    )
+  const cardTrigger = affiliateListMode ? (
+    cardBody
+  ) : (
+    <WorktreeContextMenu
+      worktree={worktree}
+      selectedWorktrees={selectedWorktrees}
+      onContextMenuSelect={handleContextMenuSelect}
+      onAssignWorkspaceStatus={onAssignWorkspaceStatus}
+      onOpenChange={card.detailsHoverControl.setContextMenuOpen}
+      windowMarker={isWindowMarker}
+    >
+      {cardBody}
+    </WorktreeContextMenu>
+  )
 
   const parentPaddingLeft = cardStyle?.paddingLeft ?? 0
   const childMarginLeft = lineageChildrenStyle?.marginLeft ?? 0
@@ -215,7 +275,10 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       {cardTrigger}
       {lineageChildren ? (
         <div
-          className={cn('relative space-y-1', newCardStyle ? 'mt-1.5' : 'mt-3')}
+          className={cn(
+            'relative space-y-1 has-[>[data-slot=collapsible]]:mt-0',
+            newCardStyle ? 'mt-1.5' : 'mt-3'
+          )}
           data-worktree-lineage-children=""
           style={{
             marginLeft: fullWidthChildMarginLeft,

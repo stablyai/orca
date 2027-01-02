@@ -1,5 +1,5 @@
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { isAbsolute, join } from 'node:path'
 import { homedir } from 'node:os'
 import {
@@ -11,11 +11,11 @@ import {
   mkdirSync,
   readdirSync,
   renameSync,
-  statSync,
-  writeFileSync
+  statSync
 } from 'node:fs'
 import { getOpenCodeFamilyPluginSource } from '../opencode/status-hooks/plugin-source/status-plugin-module-source'
 import { sourceOverlayDirName } from '../opencode/status-hooks/overlay-dir-names'
+import { writeOverlayOpenCodePluginAtomically } from '#shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import {
   clearOpenCodeOverlayManifestEntries,
   readOpenCodeOverlayManifest,
@@ -87,7 +87,7 @@ function ensureRealDirectory(path: string): boolean {
   return isSafeDescendCandidate(lstatSync(path))
 }
 
-export class MimoCodeHookService {
+class MimoCodeHookService {
   clearPty(_ptyId: string): void {}
 
   /** MIMOCODE_CONFIG_DIR adds a config layer; MIMOCODE_HOME would also move auth and session data. */
@@ -98,7 +98,7 @@ export class MimoCodeHookService {
       ? join(root, SOURCE_CONFIG_OVERLAYS_DIR, sourceOverlayDirName(existingConfigDir))
       : join(root, PLUGIN_ONLY_CONFIG_DIR)
     try {
-      if (!ensureRealDirectory(root) || !ensureRealDirectory(overlay)) {
+      if (![root, overlay].every(ensureRealDirectory)) {
         return fallback
       }
       if (existingConfigDir && existsSync(existingConfigDir)) {
@@ -108,9 +108,11 @@ export class MimoCodeHookService {
       if (!ensureRealDirectory(pluginsDir)) {
         return fallback
       }
-      writeFileSync(
+      // Atomic: a torn write would leave MiMo a plugin it cannot load. One attempt, so a lock cannot stall the launch.
+      writeOverlayOpenCodePluginAtomically(
         join(pluginsDir, ORCA_MIMOCODE_PLUGIN_FILE),
-        getOpenCodeFamilyPluginSource('/hook/mimo-code', { emitSessionStart: false })
+        getOpenCodeFamilyPluginSource('/hook/mimo-code', { emitSessionStart: false }),
+        1
       )
     } catch {
       return fallback

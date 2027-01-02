@@ -1,25 +1,32 @@
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import type {
   PluginMarketplaceHostListing,
   PluginMarketplaceHostSourceState
 } from '../../../../../preload/api/plugins/plugin-host-api'
-import { satisfiesOrcaEngineRange } from '../../../../../shared/plugins/manifest/plugin-manifest'
+import { satisfiesOrcaEngineRange } from '#shared/plugins/manifest/plugin-manifest'
 import {
   pluginCatalogReleaseTypes,
   type PluginCatalogType
-} from '../../../../../shared/plugins/catalog/plugin-catalog-release'
-import { compareAppVersions } from '../../../../../shared/app-lifecycle/identity/app-version'
+} from '#shared/plugins/catalog/plugin-catalog-release'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import {
   gitRepositoryOwnerLabel,
   splitQualifiedPluginKey
-} from '../../../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/catalog/plugin-marketplace'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import { isPublicCatalogListing } from './plugin-public-catalog'
 import { ownCatalogListing } from './plugin-own-catalog-listing'
 import { pluginDisplayNameFromKey } from './plugin-display-name'
-import { sanitizePluginDisplayText } from '../../../../../shared/plugins/manifest/plugin-display-text'
-import type { PluginAutoUpdateState } from '../../../../../shared/plugins/catalog/plugin-update-policy'
-import { withDisambiguatedPluginNames } from '../presentation/plugin-name-disambiguation'
+import { sanitizePluginDisplayText } from '#shared/plugins/manifest/plugin-display-text'
+import type { PluginAutoUpdateState } from '#shared/plugins/catalog/plugin-update-policy'
+import { withDisambiguatedPluginNames } from '@/lib/plugins/plugin-name-disambiguation'
 import type { Translate } from '../../../i18n/use-translate'
+import { pluginCategoryLabel } from './plugin-category-label'
+import { pluginFilterKinds } from './plugin-list-filter'
 
 /** One plugin as the list and detail page show it, whether installed, listed, or both. */
 export type PluginListEntry = {
@@ -53,7 +60,7 @@ export type PluginListEntry = {
   /** `name` ends with " (publisher)" because another listed plugin shares the name. */
   nameShowsPublisher?: boolean
   /** Listed by (and if installed, installed from) the official or community catalog, so a public
-   *  install count may show. Never for dev, local or Git installs. */
+   *  install count and orca.dev page may show. Never for dev, local or Git installs. */
   installCountEligible?: boolean
 }
 
@@ -315,18 +322,26 @@ export function buildPluginListEntries(
   )
 }
 
+const SEARCH_WORD_SEPARATOR = /\s+/
+
 /** Search across what a user can see or would type: name, key, publisher, description, categories. */
-export function matchesPluginSearch(entry: PluginListEntry, search: string): boolean {
-  const query = search.trim().toLowerCase()
-  if (!query) {
+export function matchesPluginSearch(entry: PluginListEntry, search: string, t: Translate): boolean {
+  const trimmed = search.trim()
+  if (!trimmed) {
     return true
   }
-  return [
-    entry.name,
-    entry.pluginKey,
-    entry.publisher ?? '',
-    entry.description ?? '',
-    entry.listing?.marketplaceName ?? '',
-    ...entry.categories
-  ].some((value) => value.toLowerCase().includes(query))
+  // Why per word: a person may combine words from different fields or type them in another order.
+  const words = foldSearchText(trimmed).split(SEARCH_WORD_SEPARATOR).map(toComposedSearchQuery)
+  const haystack = foldSearchText(
+    [
+      entry.name,
+      entry.pluginKey,
+      entry.publisher ?? '',
+      entry.description ?? '',
+      entry.listing?.marketplaceName ?? '',
+      ...entry.categories,
+      ...[...pluginFilterKinds(entry)].map((kind) => pluginCategoryLabel(kind, t))
+    ].join(' ')
+  )
+  return words.every((word) => includesComposedSearchText(haystack, word))
 }

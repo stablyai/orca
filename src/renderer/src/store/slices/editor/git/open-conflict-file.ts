@@ -3,7 +3,6 @@ import {
   buildEditorActiveResult,
   resolveEditorOpenTargetGroupId
 } from '../tabs/editor-open-target-group'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { resolveEditorFileIdForOwner } from '../file-ids/editor-file-ids'
 import { editorOpenOwner } from './editor-open-owner'
@@ -16,16 +15,20 @@ import {
   openWorkspaceEditorItem,
   removeEditorStateForReplacedPreview
 } from '../tabs/workspace-editor-item'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createOpenConflictFile(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'openConflictFile'> {
   return {
     openConflictFile: (worktreeId, worktreePath, entry, language, options) => {
       const absolutePath = joinGitFilePath(worktreePath, entry.path)
       const placementId = options?.placementWorkspaceId ?? worktreeId
-      const intent = editorPlacementIntent(get, placementId)
+      const intent = editorPlacementIntent(get, placementId, {
+        action: 'openConflictFile',
+        args: [worktreeId, worktreePath, entry, language, options]
+      })
       const isPreview = resolveEditorPreviewIntent(get(), options?.preview)
       let editorItemTargetGroupId = options?.targetGroupId
       let openedConflictFile = true
@@ -39,7 +42,7 @@ export function createOpenConflictFile(
         conflictFileId = id
         intent.register(id)
         const existing = s.openFiles.find((f) => f.id === id)
-        const conflict = toOpenConflictMetadata(entry, existing)
+        const conflict = toOpenConflictMetadata(entry, existing?.isDirty)
         const targetGroupId =
           resolveEditorOpenTargetGroupId(s, placementId, options?.targetGroupId) ?? undefined
         editorItemTargetGroupId = targetGroupId

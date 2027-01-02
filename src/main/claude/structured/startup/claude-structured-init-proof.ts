@@ -1,4 +1,4 @@
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../launch/claude-discovery-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import type { ClaudeAuthDiagnostic } from '../lifecycle/claude-structured-session-event'
@@ -8,6 +8,8 @@ import {
   type AgentSessionStartReplayKey
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { providerStartupFailureFact } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
+import { claudeCustomHeadersCarryCredential } from '#shared/agent-accounts/claude/claude-custom-headers'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ClaudeInitObservation = {
   providerSessionId: string
@@ -15,10 +17,6 @@ export type ClaudeInitObservation = {
   /** Only `system/init` reports the running model. */
   model: string | null
   message: Record<string, unknown>
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function readClaudeFrameString(source: Record<string, unknown>, key: string): string | null {
@@ -112,13 +110,13 @@ export function observeClaudeReportedPermissionMode(
 
 /** Initialize answers before Orca's first message can switch the mode; older CLIs omit it. */
 export function readClaudeOpenedPermissionMode(initialization: unknown): string | null {
-  return isRecord(initialization)
+  return isPlainRecord(initialization)
     ? readClaudeFrameString(initialization, 'current_permission_mode')
     : null
 }
 
 export function readClaudeModels(initialization: unknown): unknown[] {
-  return isRecord(initialization) && Array.isArray(initialization.models)
+  return isPlainRecord(initialization) && Array.isArray(initialization.models)
     ? initialization.models
     : []
 }
@@ -129,7 +127,7 @@ export function readClaudeCapabilities(
   ...reports: unknown[]
 ): readonly string[] {
   for (const report of reports) {
-    const advertised = isRecord(report) ? report.capabilities : undefined
+    const advertised = isPlainRecord(report) ? report.capabilities : undefined
     const capabilities = Array.isArray(advertised)
       ? advertised.filter((value): value is string => typeof value === 'string')
       : []
@@ -145,7 +143,9 @@ export function claudeInitializationAuthError(
   accountKind?: AgentSessionAccountKind
 ): AgentSessionAcquisitionRefusal | null {
   const account =
-    isRecord(initialization) && isRecord(initialization.account) ? initialization.account : {}
+    isPlainRecord(initialization) && isPlainRecord(initialization.account)
+      ? initialization.account
+      : {}
   // An API key (ANTHROPIC_API_KEY or a Console /login key) reports tokenSource "none".
   const apiKeySource = readClaudeFrameString(account, 'apiKeySource')
   return readClaudeFrameString(account, 'tokenSource') === 'none' &&
@@ -158,22 +158,15 @@ export function claudeInitializationAuthError(
     : null
 }
 
-/** Claude sends ANTHROPIC_CUSTOM_HEADERS' Authorization or X-Api-Key line without a login. */
-export function claudeCustomHeadersCarryCredential(headers: unknown): boolean {
-  return (
-    typeof headers === 'string' &&
-    /^[ \t]*(?:authorization|x-api-key)[ \t]*:[ \t]*\S/im.test(headers)
-  )
-}
-
 /** Whether Claude sends a credential header without a login; its settings env outranks the
  *  launch env's verdict, taken once at launch so the session keeps no credential. */
 export function claudeSendsCustomAuthHeader(
   settings: unknown,
   launchSendsCustomAuthHeader: boolean
 ): boolean {
-  const effective = isRecord(settings) && isRecord(settings.effective) ? settings.effective : {}
-  const settingsHeaders = isRecord(effective.env)
+  const effective =
+    isPlainRecord(settings) && isPlainRecord(settings.effective) ? settings.effective : {}
+  const settingsHeaders = isPlainRecord(effective.env)
     ? effective.env.ANTHROPIC_CUSTOM_HEADERS
     : undefined
   return settingsHeaders === undefined || settingsHeaders === null
@@ -210,11 +203,14 @@ export function isClaudeNoLoginStartFailure(error: unknown): error is AgentSessi
 export function claudeAuthDiagnostic(
   initialization: unknown,
   init: ClaudeInitObservation | null,
-  settings: unknown
+  settings: unknown,
+  settingSources: readonly string[] = CLAUDE_DEFAULT_SETTING_SOURCES
 ): ClaudeAuthDiagnostic {
-  const env = isRecord(settings) && isRecord(settings.env) ? settings.env : {}
+  const env = isPlainRecord(settings) && isPlainRecord(settings.env) ? settings.env : {}
   const account =
-    isRecord(initialization) && isRecord(initialization.account) ? initialization.account : {}
+    isPlainRecord(initialization) && isPlainRecord(initialization.account)
+      ? initialization.account
+      : {}
   const apiKeySource =
     readClaudeFrameString(account, 'apiKeySource') ??
     (init ? readClaudeFrameString(init.message, 'apiKeySource') : null)
@@ -226,7 +222,7 @@ export function claudeAuthDiagnostic(
     baseUrlConfigured: configured('ANTHROPIC_BASE_URL'),
     authTokenConfigured: configured('ANTHROPIC_AUTH_TOKEN'),
     apiKeyConfigured: configured('ANTHROPIC_API_KEY'),
-    settingSources: CLAUDE_DEFAULT_SETTING_SOURCES
+    settingSources
   }
 }
 

@@ -1,8 +1,5 @@
 import { cleanGeneratedCommitMessage } from './commit-message-agent-output'
 import { limitSection, truncateDiffForPrompt } from './commit-message-prompt'
-import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
-
-export type CommitMessageDraftAgent = TuiAgent | 'custom'
 
 export type CommitMessageDraftContext = {
   branch: string | null
@@ -12,7 +9,7 @@ export type CommitMessageDraftContext = {
   linkedIssue?: number | null
 }
 
-export type GeneratedCommitMessage = {
+type GeneratedCommitMessage = {
   subject: string
   body: string
   message: string
@@ -56,11 +53,20 @@ export function buildCommitMessagePrompt(
   return [base, '', 'Additional user prompt:', limitSection(trimmedPrompt, 4_000)].join('\n')
 }
 
+/** Strips a sentence's final period, but keeps a path or wildcard such as `./...` or ` ..`. */
+export function stripFinalPeriod(line: string): string {
+  return line
+    .trim()
+    .replace(/(?<=[^\s/\\.])\.+$/, '')
+    .replace(/^\.+$/, '')
+    .trimEnd()
+}
+
 export function splitGeneratedCommitMessage(message: string): GeneratedCommitMessage {
   const normalized = cleanGeneratedCommitMessage(message)
   const firstNewline = normalized.indexOf('\n')
   const subjectLine = firstNewline === -1 ? normalized : normalized.slice(0, firstNewline)
-  const subject = subjectLine.trim().replace(/[.]+$/g, '').trimEnd()
+  const subject = stripFinalPeriod(subjectLine)
   const body = firstNewline === -1 ? '' : normalized.slice(firstNewline + 1).trim()
   const safeSubject = subject.length > 0 ? subject : 'Update project files'
   return {

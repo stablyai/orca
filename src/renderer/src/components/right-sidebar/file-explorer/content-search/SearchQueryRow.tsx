@@ -18,7 +18,7 @@ import {
   EXPLORER_QUERY_INPUT_CLASS
 } from '../panel/explorer-query-field-class'
 
-export type SearchQueryRowProps = {
+type SearchQueryRowProps = {
   inputRef: React.Ref<HTMLInputElement>
   query: string
   loading: boolean
@@ -75,7 +75,12 @@ export function SearchQueryRow({
     if (event.key !== 'Escape' || event.target instanceof HTMLInputElement) {
       return
     }
-    if (event.target instanceof HTMLElement) {
+    if (query) {
+      // Clearing keeps search open, so return focus to the input for typing or a second Escape.
+      event.currentTarget
+        .querySelector<HTMLInputElement>('[data-file-search-input]')
+        ?.focus({ preventScroll: true })
+    } else if (event.target instanceof HTMLElement) {
       event.target.blur()
     }
     onKeyDown(event)
@@ -88,7 +93,7 @@ export function SearchQueryRow({
         data-combined-search-field=""
         onKeyDown={handleFieldKeyDown}
       >
-        <SearchIcon className="size-3 shrink-0 text-muted-foreground/80" />
+        <SearchIcon className="size-3 shrink-0 text-muted-foreground opacity-80 forced-colors:opacity-100" />
         <ImeInput
           ref={inputRef}
           type="text"

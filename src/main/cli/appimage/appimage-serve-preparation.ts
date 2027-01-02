@@ -3,10 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, stat, statfs, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import {
-  openAppImageDescriptor,
-  type AppImageDescriptor
-} from '../../updater/linux-package/appimage-descriptor'
+import { openAppImageDescriptor, type AppImageDescriptor } from './appimage-descriptor'
 import {
   ensureAppImageExtractedRoot,
   isAppImageExtractionComplete,
@@ -15,22 +12,28 @@ import {
   type AppImageExtractionOptions
 } from './appimage-extracted-root'
 import { APPIMAGE_EXTRACTION_TIMEOUT_MS } from './appimage-extraction-pruning'
+import { tightenGroupWritableCache } from './appimage-group-write-risk'
+import { rememberRunningAppImageCopy } from './appimage-running-copy'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
+import { errorMessage } from '#shared/errors/error-message'
+import type { AppImageCopyProblem } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 
-export const APPIMAGE_SERVE_PREPARATION_BUDGET_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS
+const APPIMAGE_SERVE_PREPARATION_BUDGET_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS
 const PROGRESS_INTERVAL_MS = 15_000
 // An extracted payload is about 2.7x the AppImage file; leave headroom for the staging copy.
 const FREE_SPACE_FACTOR = 3
 
-export type AppImageServePreparation =
+export type AppImageCacheRefusal = { problem: AppImageCopyProblem; text: string }
+
+type AppImageServePreparation =
   | { status: 'ready'; deadlineAt: number }
   | { status: 'unavailable'; reason: string; deadlineAt: number }
 
-export type AppImageServePreparationOptions = Omit<AppImageExtractionOptions, 'deadlineAt'> & {
+type AppImageServePreparationOptions = Omit<AppImageExtractionOptions, 'deadlineAt'> & {
   budgetMs?: number
   progressIntervalMs?: number
   log?: (line: string) => void
-  probeCache?: (cacheRootPath: string, appImagePath: string) => Promise<string | null>
+  probeCache?: typeof probeAppImageCache
 }
 
 export async function prepareAppImageCopyForServe(
@@ -53,6 +56,7 @@ export async function prepareAppImageCopyForServe(
       return { status: 'unavailable', reason: 'the AppImage file is not readable', deadlineAt }
     }
     if (isAppImageExtractionComplete(root) && descriptor.matchesCurrentStats()) {
+      void rememberRunningAppImageCopy(root.rootPath)
       return { status: 'ready', deadlineAt }
     }
     const cacheRootPath = resolveAppImageCacheRootPath(boundOptions)
@@ -67,8 +71,8 @@ export async function prepareAppImageCopyForServe(
       descriptor
     )
     if (refusal) {
-      log(`[serve] Cannot unpack the AppImage copy: ${refusal}`)
-      return { status: 'unavailable', reason: refusal, deadlineAt }
+      log(`[serve] Cannot unpack the AppImage copy: ${refusal.text}`)
+      return { status: 'unavailable', reason: refusal.text, deadlineAt }
     }
     const progress = setInterval(
       () =>
@@ -93,9 +97,10 @@ export async function prepareAppImageCopyForServe(
         return { status: 'unavailable', reason, deadlineAt }
       }
       log(`[serve] AppImage copy ready after ${formatSeconds(Date.now() - startedAt)}`)
+      void rememberRunningAppImageCopy(root.rootPath)
       return { status: 'ready', deadlineAt }
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       log(`[serve] Cannot unpack the AppImage copy: ${reason}`)
       return { status: 'unavailable', reason, deadlineAt }
     } finally {
@@ -111,16 +116,20 @@ export async function probeAppImageCache(
   cacheRootPath: string,
   appImagePath: string,
   appImageDescriptor?: AppImageDescriptor
-): Promise<string | null> {
+): Promise<AppImageCacheRefusal | null> {
+  const refuse = (text: string, problem: AppImageCopyProblem = 'other') => ({ problem, text })
   try {
     await mkdir(cacheRootPath, { recursive: true, mode: 0o700 })
     const stats = await stat(cacheRootPath)
     const uid = process.getuid?.()
     if (uid !== undefined && stats.uid !== uid) {
-      return `${cacheRootPath} belongs to another user`
+      return refuse(`${cacheRootPath} belongs to another user`)
     }
     if ((stats.mode & 0o022) !== 0) {
-      return `${cacheRootPath} is writable by other users`
+      const risk = await tightenGroupWritableCache(cacheRootPath)
+      if (risk) {
+        return refuse(risk)
+      }
     }
     const fileSize = appImageDescriptor
       ? Number(appImageDescriptor.snapshot.size)
@@ -128,23 +137,31 @@ export async function probeAppImageCache(
     const needed = fileSize * FREE_SPACE_FACTOR
     const fsStats = await statfs(cacheRootPath)
     if (fsStats.bavail * fsStats.bsize < needed) {
-      return `${cacheRootPath} needs about ${Math.ceil(needed / 1024 / 1024)} MB free`
+      return refuse(
+        `${cacheRootPath} needs about ${Math.ceil(needed / 1024 / 1024)} MB free`,
+        'disk_space'
+      )
     }
   } catch (error) {
-    return `${cacheRootPath} is not usable (${describeError(error)})`
+    return refuse(`${cacheRootPath} is not usable (${describeError(error)})`)
   }
   const probePath = join(cacheRootPath, `.exec-probe-${process.pid}-${randomUUID()}`)
   try {
     try {
       await writeFile(probePath, '#!/bin/sh\nexit 0\n', { mode: 0o700 })
     } catch (error) {
-      return `${cacheRootPath} is not writable (${describeError(error)})`
+      return refuse(`${cacheRootPath} is not writable (${describeError(error)})`)
     }
     try {
       const result = await runProcess({ program: probePath, args: [], timeoutMs: 5_000 })
-      return result.code === 0 ? null : `${cacheRootPath} cannot run programs`
+      return result.code === 0
+        ? null
+        : refuse(`${cacheRootPath} cannot run programs`, 'cannot_run_programs')
     } catch (error) {
-      return `${cacheRootPath} cannot run programs (${describeError(error)}; is it mounted noexec?)`
+      return refuse(
+        `${cacheRootPath} cannot run programs (${describeError(error)}; is it mounted noexec?)`,
+        'cannot_run_programs'
+      )
     }
   } finally {
     await unlink(probePath).catch(() => {})
@@ -155,7 +172,7 @@ function describeError(error: unknown): string {
   if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
     return error.code
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 function formatSeconds(ms: number): string {

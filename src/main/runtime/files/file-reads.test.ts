@@ -1,20 +1,21 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, assert, expect, it } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
-import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../shared/file-access/local-file-access'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+} from '#shared/execution-host/execution-host'
+import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '#shared/file-access/local-file-access'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { RuntimeFileAccess } from './file-access'
 import { RuntimeFileMutations } from './file-mutations'
 import { RuntimeFileReads } from './file-reads'
+import { DOC_PREVIEW_PATH_AUTHORIZATION_ERROR } from '#shared/document-preview/doc-preview-file-access'
 import type { ResolvedRuntimeFileWorktree } from './file-target'
 import { RuntimeFileWatches } from './watch/file-watches'
 
@@ -22,6 +23,36 @@ let base: string
 
 afterEach(async () => {
   await rm(base, { recursive: true, force: true })
+})
+
+it('refuses to join chat image ranges across a same-size replacement', async () => {
+  base = await realpath(await mkdtemp(join(tmpdir(), 'orca-chat-image-')))
+  installFakeAppEnvironment({ getPath: (name) => join(base, name) })
+  const store = partialRuntimeStore({
+    getSettings: () => ({ floatingTerminalCwd: base, floatingTerminalTrustedCwds: [base] })
+  })
+  const reads = new RuntimeFileReads({
+    requireStore: () => store,
+    resolveRuntimeFileTarget: async () => ({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat image reads use only the execution host.
+      worktree: { id: 'wt', path: base } as ResolvedRuntimeFileWorktree,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+  })
+  const path = join(base, 'image.png')
+  await writeFile(path, 'abc123')
+  const first = await reads.readChatImagePreview('id:wt', path, 512, { offset: 0, length: 3 })
+  expect(first).toMatchObject({ contentBase64: 'YWJj', eof: false })
+  assert('snapshot' in first)
+  await writeFile(join(base, 'new.png'), 'def456')
+  await rename(join(base, 'new.png'), path)
+  await expect(
+    reads.readChatImagePreview('id:wt', path, 512, {
+      offset: 3,
+      length: 3,
+      expectedSnapshot: first.snapshot
+    })
+  ).rejects.toThrow('Attachment changed')
 })
 
 it.skipIf(process.platform === 'win32')('rejects a FIFO without waiting for a writer', async () => {
@@ -73,9 +104,14 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
   if (process.platform !== 'win32') {
     await symlink(join(base, 'does-not-exist'), join(botHome, 'broken-link'))
     await symlink('loop-link', join(botHome, 'loop-link'))
+    await mkdir(join(botHome, 'docs'))
+    await symlink('./docs/', join(botHome, 'local-link'))
+    await symlink('local-link', join(botHome, 'indirect-link'))
   }
 
   const store = partialRuntimeStore({
+    getProjectGroups: () => [],
+    getProjects: () => [],
     getFolderWorkspaces: () => [
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: allowed-root authorization reads only folderPath, projectGroupId, and host fields.
       { id: 'folder:bot', folderPath: botHome, projectGroupId: 'bots' } as FolderWorkspace
@@ -87,17 +123,21 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
     })
   })
   const executionHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
-  const hostFor = (id: string, path: string) => ({
-    getRuntimeId: () => 'local',
-    requireStore: () => store,
-    resolveRuntimeFileTarget: async () => ({
+  const hostFor = (id: string, path: string) => {
+    const resolveTarget = async () => ({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests use only id and path.
       worktree: { id, path } as ResolvedRuntimeFileWorktree,
       executionHostId
-    }),
-    openFile: async () => undefined,
-    openDiff: async () => undefined
-  })
+    })
+    return {
+      getRuntimeId: () => 'local',
+      requireStore: () => store,
+      resolveRuntimeFileTarget: resolveTarget,
+      resolveRuntimeGitTarget: resolveTarget,
+      openFile: async () => undefined,
+      openDiff: async () => undefined
+    }
+  }
 
   const botHost = hostFor('folder:bot', botHome)
   const watches = new RuntimeFileWatches(botHost)
@@ -134,6 +174,15 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
     isDirectory: true,
     isSymlink: true
   })
+
+  if (process.platform !== 'win32') {
+    expect(followed.find((entry) => entry.name === 'local-link')).toMatchObject({
+      symlinkTargetName: 'docs'
+    })
+    expect(followed.find((entry) => entry.name === 'indirect-link')).not.toHaveProperty(
+      'symlinkTargetName'
+    )
+  }
 
   // Stat, directory listing, nested listing, text read, image preview, and chunk read all follow the link.
   expect(
@@ -214,4 +263,53 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
       allowLinks
     )
   ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
+})
+
+it('serves a linked HTML report but keeps unselected Git roots out of its assets', async () => {
+  base = await realpath(await mkdtemp(join(tmpdir(), 'orca-task-preview-')))
+  const project = join(base, 'project')
+  const task = join(base, 'task')
+  const reports = join(project, 'reports')
+  await mkdir(join(reports, 'excluded', '.git'), { recursive: true })
+  await mkdir(task)
+  await writeFile(join(reports, 'index.html'), 'report')
+  await writeFile(join(reports, 'style.css'), 'style')
+  await writeFile(join(reports, 'excluded', 'style.css'), 'other')
+  await symlink(reports, join(task, 'reports'), 'junction')
+  await writeFile(
+    join(task, '.orca-task-folder.json'),
+    JSON.stringify({ id: 'task', taskRootPath: task, linkedRootEntries: ['reports'] })
+  )
+
+  const store = partialRuntimeStore({
+    getRepoForHost: () => ({
+      kind: 'folder',
+      id: 'project',
+      path: project,
+      displayName: 'project',
+      badgeColor: '',
+      addedAt: 0
+    })
+  })
+  const reads = new RuntimeFileReads({
+    requireStore: () => store,
+    resolveRuntimeFileTarget: async () => ({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: preview resolves the task from these fields.
+      worktree: {
+        id: 'wt',
+        repoId: 'project',
+        path: task,
+        taskFolderRoot: task,
+        taskFolderId: 'task'
+      } as ResolvedRuntimeFileWorktree,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+  })
+  const preview = (file: string) =>
+    reads.readDocPreviewFile('id:wt', file, 'reports/index.html', 'reports', [])
+  await expect(preview('reports/index.html')).resolves.toMatchObject({ content: 'report' })
+  await expect(preview('reports/style.css')).resolves.toMatchObject({ content: 'style' })
+  await expect(preview('reports/excluded/style.css')).rejects.toThrow(
+    DOC_PREVIEW_PATH_AUTHORIZATION_ERROR
+  )
 })

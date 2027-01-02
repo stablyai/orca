@@ -1,5 +1,6 @@
 import { AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY } from '../../../../src/shared/ai-vault/contracts/ai-vault-runtime-capabilities'
 import {
+  AGENT_SESSION_CODEX_PROVIDER_MODELS_CLIENT_CAPABILITY,
   AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY,
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
@@ -35,6 +36,7 @@ import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../../src/shar
 export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities([
   AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY,
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
+  AGENT_SESSION_CODEX_PROVIDER_MODELS_CLIENT_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
   AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY,
   AGENT_SESSION_PENDING_SEND_RESULT_RUNTIME_CAPABILITY,
@@ -83,29 +85,4 @@ export function mobileRuntimeClientCapabilityUpdateParams(
   clientCapabilities: string[]
 } {
   return { clientCapabilities: [...MOBILE_RUNTIME_CLIENT_CAPABILITIES, ...pageCapabilities] }
-}
-
-export function mobileRuntimeClientCapabilityUpdateRequest(args: {
-  id: string
-  deviceToken: string
-}): {
-  id: string
-  deviceToken: string
-  method: typeof MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD
-  params: { clientCapabilities: string[] }
-} {
-  return {
-    id: args.id,
-    deviceToken: args.deviceToken,
-    method: MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD,
-    params: mobileRuntimeClientCapabilityUpdateParams()
-  }
-}
-
-export function advertiseMobileRuntimeClientCapabilities(
-  send: (request: unknown) => boolean | void,
-  id: string,
-  deviceToken: string
-): void {
-  send(mobileRuntimeClientCapabilityUpdateRequest({ id, deviceToken }))
 }

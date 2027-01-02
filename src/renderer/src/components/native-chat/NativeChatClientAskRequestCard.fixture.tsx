@@ -1,7 +1,7 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { BotRequestCard } from '../../../../shared/bots/bot-request-card'
+import type { BotRequestCard } from '#shared/bots/requests/bot-request-card'
 import { NativeChatBotRequestCard } from './NativeChatBotRequestCard'
-import { NativeChatVisualOwnerContext } from './media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   FIXTURE_AT,
   fixtureParam,
@@ -77,9 +77,6 @@ function setup(): void {
       if (fixtureParam(params, 'messageId') === 'mail-declined') {
         return { outcome: 'dropped', answer: 'Declined on Studio Mac.', mailIds: [] }
       }
-      if (fixtureParam(params, 'messageId') === 'mail-delivered') {
-        return { outcome: null, answer: null, mailIds: [], delivered: true }
-      }
       return { outcome: null, answer: null, mailIds: [] }
     }
   })
@@ -96,7 +93,6 @@ export const heldBehindOnePrompt = defineFixture({
           card={card}
           cardId={`held-${index}`}
           timestamp={FIXTURE_AT + index * 60_000}
-          fallback={card.subject}
         />
       ))}
     </div>
@@ -110,17 +106,11 @@ export const afterAllowOnceAndNotNow = defineFixture({
   render: () => (
     <NativeChatVisualOwnerContext.Provider value={VISUAL_OWNER}>
       <div className="native-chat-appearance flex flex-col gap-2 bg-chat-pane p-4">
-        <NativeChatBotRequestCard
-          card={delivered}
-          cardId="delivered-0"
-          timestamp={FIXTURE_AT}
-          fallback={delivered.subject}
-        />
+        <NativeChatBotRequestCard card={delivered} cardId="delivered-0" timestamp={FIXTURE_AT} />
         <NativeChatBotRequestCard
           card={declined}
           cardId="declined-1"
           timestamp={FIXTURE_AT + 60_000}
-          fallback={declined.subject}
         />
       </div>
     </NativeChatVisualOwnerContext.Provider>

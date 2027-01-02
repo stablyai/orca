@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { ExperimentalPane } from './ExperimentalPane'
 import { getOptInOnlyExperimentVisibility } from './experimental-search'
 

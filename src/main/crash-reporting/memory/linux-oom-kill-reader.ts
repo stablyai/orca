@@ -1,22 +1,23 @@
 import { readFile } from 'node:fs/promises'
 import { isDaemonScopeUnit } from '../../daemon/process-scopes/daemon-cgroup-scope'
 import { getKnownLocalDaemonPid } from '../../memory/local-daemon-pid'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 // Non-blocking Linux procfs/cgroupfs reader for distinguishing kernel OOM kills from external SIGKILLs.
 
 const CGROUP_V2_MOUNT = '/sys/fs/cgroup'
 const BYTES_PER_MB = 1024 * 1024
 
-export type LinuxCgroupLeafKind = 'orca' | 'login-session' | 'root' | 'other'
+type LinuxCgroupLeafKind = 'orca' | 'login-session' | 'root' | 'other'
 
-export type MemoryStallAverages = {
+type MemoryStallAverages = {
   someAvg10?: number
   someAvg60?: number
   fullAvg10?: number
   fullAvg60?: number
 }
 
-export type LinuxCgroupMemoryLimit = {
+type LinuxCgroupMemoryLimit = {
   dir: string
   maxMB: number
   /** memory.events.local `oom`: this cgroup's own limit was hit (kernel 5.2+), not a descendant's. */
@@ -65,25 +66,12 @@ let fileReader: AsyncFileReader = readRawFileFromDisk
 let counterPlatform: NodeJS.Platform = process.platform
 let cachedDaemon: { pid: number; cgroupPath: string } | null = null
 
-export function setLinuxOomKillFileReaderForTest(
-  reader: AsyncFileReader | null,
-  platform: NodeJS.Platform = process.platform
-): void {
-  fileReader = reader ?? readRawFileFromDisk
-  counterPlatform = platform
-  cachedDaemon = null
-}
-
-function isEnoentError(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && 'code' in err && err.code === 'ENOENT'
-}
-
 async function readPseudoFileResult(filePath: string): Promise<FileReadResult> {
   try {
     const content = await fileReader(filePath)
     return content === undefined ? { kind: 'enoent' } : { kind: 'ok', content }
   } catch (err) {
-    return isEnoentError(err) ? { kind: 'enoent' } : { kind: 'error' }
+    return isFileMissing(err) ? { kind: 'enoent' } : { kind: 'error' }
   }
 }
 
@@ -92,7 +80,7 @@ async function readPseudoFile(filePath: string): Promise<string | undefined> {
   return result.kind === 'ok' ? result.content : undefined
 }
 
-export function parseKeyedCounter(text: string | undefined, key: string): number | undefined {
+function parseKeyedCounter(text: string | undefined, key: string): number | undefined {
   if (text === undefined) {
     return undefined
   }
@@ -107,7 +95,7 @@ export function parseKeyedCounter(text: string | undefined, key: string): number
 }
 
 /** Unified-hierarchy cgroup v2 path from the `0::/path` line; v1-only hosts have none. */
-export function parseCgroupV2Path(procCgroup: string | undefined): string | undefined {
+function parseCgroupV2Path(procCgroup: string | undefined): string | undefined {
   if (procCgroup === undefined) {
     return undefined
   }
@@ -121,7 +109,7 @@ export function parseCgroupV2Path(procCgroup: string | undefined): string | unde
 }
 
 /** Lines are `some avg10=1.23 avg60=4.56 avg300=0.00 total=123456`. */
-export function parseMemoryPressureStall(raw: string | undefined): MemoryStallAverages | undefined {
+function parseMemoryPressureStall(raw: string | undefined): MemoryStallAverages | undefined {
   if (raw === undefined) {
     return undefined
   }
@@ -149,7 +137,7 @@ function cgroupDirForPath(cgroupPath: string): string {
   return `${CGROUP_V2_MOUNT}${cgroupPath === '/' ? '' : cgroupPath}`
 }
 
-export function classifyCgroupLeafKind(cgroupPath: string): LinuxCgroupLeafKind {
+function classifyCgroupLeafKind(cgroupPath: string): LinuxCgroupLeafKind {
   const leaf = cgroupPath.split('/').findLast(Boolean)
   if (!leaf) {
     return 'root'
@@ -160,7 +148,7 @@ export function classifyCgroupLeafKind(cgroupPath: string): LinuxCgroupLeafKind 
   return /orca/i.test(leaf) ? 'orca' : 'other'
 }
 
-export function cgroupV2AncestorDirs(dir: string): string[] {
+function cgroupV2AncestorDirs(dir: string): string[] {
   if (dir !== CGROUP_V2_MOUNT && !dir.startsWith(`${CGROUP_V2_MOUNT}/`)) {
     return [dir]
   }

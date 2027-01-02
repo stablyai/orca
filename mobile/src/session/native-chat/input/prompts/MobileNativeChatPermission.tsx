@@ -9,9 +9,12 @@ import {
   type LayoutChangeEvent
 } from 'react-native'
 import { Ellipsis } from 'lucide-react-native'
-import { isCommandToolName } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-activity'
+import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
+import { MobileEdgeFadeScrollView } from '../../../../components/list/MobileEdgeFadeScrollView'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
+import { useReadBeforePress } from '../../../../components/bottom-drawer/second-tap-guard'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { feedback, pressedStyle, radii, spacing, type } from '../../../../theme/mobile-theme'
@@ -24,7 +27,7 @@ import {
   isUrlApprovalSubject,
   URL_APPROVAL_DECLINE_OPTION_ID,
   URL_APPROVAL_OPEN_OPTION_ID
-} from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
+} from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import {
   isApprovalStopOption,
   splitTwoButtonApproval,
@@ -44,7 +47,7 @@ import {
 // Option sends are keyed by their payload; the cancel action by a key no payload can take.
 const CANCEL = '\0cancel'
 const CARD_PADDING = spacing.lg
-const BUTTON_MIN_HEIGHT = 46
+const BUTTON_MIN_HEIGHT = 48
 const MIN_TOUCH_TARGET = 44
 const MORE_ICON_SIZE = 18
 
@@ -79,6 +82,7 @@ function MobileNativeChatPermissionImpl({
   // An accepted answer keeps the card locked until the host retires it (the card remounts).
   const { pending, run } = useMobilePendingControl<string>({ holdAccepted: true })
   const submitting = pending !== null
+  const wasRead = useReadBeforePress()
   const answersFloor = useAnswersHalfCardFloor()
   const [menuOpen, setMenuOpen] = useState(false)
   const moreAnchorRef = useRef<HostInstance | null>(null)
@@ -105,18 +109,21 @@ function MobileNativeChatPermissionImpl({
         : structuredApprovalOptionId(option.send) === URL_APPROVAL_DECLINE_OPTION_ID
           ? t('chat.urlRequest.decline', 'Decline')
           : option.label
+  // The next request's card comes up where this one's Allow was.
+  const answer: typeof run = async (control, send) => wasRead() && run(control, send)
   const respond = (option: PermissionOption, opensUrl: boolean) =>
-    void run(option.send, () => {
+    void answer(option.send, () => {
       if (opensUrl) {
         openUrlRequestPage(url!)
       }
       return onRespond(option.send)
     })
-  const cancel = onCancel && (() => void run(CANCEL, () => onCancel(permission.prompt)))
+  const cancel = onCancel && (() => void answer(CANCEL, () => onCancel(permission.prompt)))
   const decline = useMobileNativeChatPermissionDeclineWords(permission, pending, run, onRespond)
   const footerFold = hideCollapseFooter ? undefined : onCollapse
   const twoButton = splitTwoButtonApproval(permission)
-  const stackedStop = twoButton ? undefined : permission.options.find(isApprovalStopOption)
+  const stackedStop =
+    twoButton || newerSubject ? undefined : permission.options.find(isApprovalStopOption)
   const stackedOptions = stackedStop
     ? permission.options.filter((option) => option !== stackedStop)
     : permission.options
@@ -213,7 +220,7 @@ function MobileNativeChatPermissionImpl({
       contentStyle={askStyles.rowBody}
       spinnerColor={
         primary
-          ? colors.bgBase
+          ? colors.onAccent
           : option.declines
             ? colors.answerCardDestructiveText
             : colors.textPrimary
@@ -223,7 +230,7 @@ function MobileNativeChatPermissionImpl({
       onPress={() => respond(option, opensUrl)}
     >
       <Text
-        numberOfLines={split ? 2 : undefined}
+        numberOfLines={split ? 3 : undefined}
         style={[
           askStyles.rowTitle,
           styles.optionTitle,
@@ -242,10 +249,9 @@ function MobileNativeChatPermissionImpl({
       style={[askStyles.card, styles.card]}
       onLayout={twoButton ? undefined : answersFloor.onCardLayout}
     >
-      <ScrollView
-        style={styles.scroll}
+      <MobileEdgeFadeScrollView
+        fadeColor={colors.answerCardSurface}
         contentContainerStyle={styles.scrollContent}
-        nestedScrollEnabled
       >
         <MobileNativeChatPromptCardTitle
           flush
@@ -261,15 +267,15 @@ function MobileNativeChatPermissionImpl({
           onOpenWorker={onOpenWorker}
           note={note}
         />
-      </ScrollView>
+      </MobileEdgeFadeScrollView>
       {twoButton ? (
         <View testID="native-chat-approval-actions" style={styles.answers}>
           {decline.hint}
           {!decline.typed ? (
-            <View style={styles.twoButtonRow}>
+            <ReadFirst style={styles.twoButtonRow}>
               {renderChoice(twoButton.deny, { primary: false, opensUrl: false, split: true })}
               {renderChoice(twoButton.allow, { primary: true, opensUrl: false, split: true })}
-            </View>
+            </ReadFirst>
           ) : null}
         </View>
       ) : (
@@ -284,14 +290,17 @@ function MobileNativeChatPermissionImpl({
           {!decline.typed &&
           (stackedOptions.length > 0 || (permission.options.length === 0 && onAnswerInTerminal)) ? (
             <View style={styles.options}>
-              {stackedOptions.map((option, index) =>
-                renderChoice(option, {
-                  opensUrl:
-                    url !== null &&
-                    structuredApprovalOptionId(option.send) === URL_APPROVAL_OPEN_OPTION_ID,
-                  primary: index === 0 && !permission.neutralOptions && !option.declines
-                })
-              )}
+              {/* Each its own: one can still lie below what the card shows. */}
+              {stackedOptions.map((option, index) => (
+                <ReadFirst key={`${option.send}:${option.label}`}>
+                  {renderChoice(option, {
+                    opensUrl:
+                      url !== null &&
+                      structuredApprovalOptionId(option.send) === URL_APPROVAL_OPEN_OPTION_ID,
+                    primary: index === 0 && !permission.neutralOptions && !option.declines
+                  })}
+                </ReadFirst>
+              ))}
               {permission.options.length === 0 && onAnswerInTerminal ? (
                 <Pressable
                   key="terminal"
@@ -360,8 +369,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderWidth: 1,
     borderColor: colors.answerCardBorder
   },
-  scroll: { paddingHorizontal: CARD_PADDING, paddingTop: CARD_PADDING },
-  scrollContent: { gap: spacing.sm },
+  scrollContent: { gap: spacing.sm, paddingHorizontal: CARD_PADDING, paddingTop: CARD_PADDING },
   moreButton: {
     width: MIN_TOUCH_TARGET,
     height: MIN_TOUCH_TARGET,
@@ -377,12 +385,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
   options: { marginTop: spacing.sm, gap: spacing.sm },
   option: {
     minHeight: BUTTON_MIN_HEIGHT,
-    borderRadius: radii.control,
+    // A capsule on one line, and still round once a long label wraps.
+    borderRadius: radii.group,
     backgroundColor: colors.answerCardRow
   },
-  optionPrimary: { backgroundColor: colors.surfaceBright },
+  optionPrimary: { backgroundColor: colors.accentBlue },
   optionTitle: { textAlign: 'center' },
-  optionTitlePrimary: { color: colors.bgBase, fontWeight: '600' },
+  optionTitlePrimary: { color: colors.onAccent, fontWeight: '600' },
   optionTitleDestructive: { color: colors.answerCardDestructiveText },
   footer: {
     marginTop: spacing.sm,

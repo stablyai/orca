@@ -1,4 +1,4 @@
-// R3/D7.1: never combine runtime-host swaps with daemon protocol bumps; together they strand live terminals on upgrade and rollback.
+// Never combine runtime-host swaps with daemon protocol bumps; together they strand live terminals on upgrade and rollback.
 // Usage: node check-runtime-launcher-protocol-ratchet.mjs --base <ref>
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -14,13 +14,14 @@ import {
 export const RUNTIME_LAUNCHER_PATHS = [
   // orcad handoff to its bundled runtime, and the pinned runtimes it can hand off to.
   'src/main/orcad/runtime-launch/orcad-bundled-runtime.ts',
-  'src/main/orcad/launcher.ts',
+  'src/main/orcad/launcher.cjs',
+  'src/main/orcad/boot.ts',
   'config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs',
   'config/scripts/orcad-distribution/server-bundle/orcad-node-javascript.mjs',
   'src/shared/node-runtime/node-runtime-pin.ts',
   'src/main/node-runtime/pinned-runtime-materializer.ts',
   'src/main/node-runtime/runtime-archive-download.ts',
-  'src/main/managed-server/install/orcad-remote-node-runtime.ts',
+  'src/main/managed-server/install/node-runtime/orcad-remote-node-runtime.ts',
   // orcad slot layout: which runtime file a packaged slot carries.
   'src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts',
   'config/scripts/orcad-distribution/server-bundle/build-orcad.mjs',

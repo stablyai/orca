@@ -1,18 +1,16 @@
 // Composio setup in a bot's chat. The owner starts it from Add connector; the bot explains and asks
 // Orca for the card it needs; the owner's clicks reach the bot as hidden card answers, never bubbles.
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import {
   composioUserOfBot,
   type ComposioAppSignIn,
   type ComposioConnection
-} from '../../shared/composio/composio-apps'
-import type {
-  ComposioSetupApp,
-  ComposioSetupCardRef
-} from '../../shared/composio/composio-setup-card'
-import type { COMPOSIO_SETUP_STARTED_FROM } from '../../shared/rpc-contract/bots-composio-params'
+} from '#shared/composio/composio-apps'
+import type { ComposioSetupApp, ComposioSetupCardRef } from '#shared/composio/composio-setup-card'
+import type { COMPOSIO_SETUP_STARTED_FROM } from '#shared/rpc-contract/bots-composio-params'
 import type { ComposioBots } from './composio-bots'
 
-export type ComposioSetupStartedFrom = (typeof COMPOSIO_SETUP_STARTED_FROM)[number]
+type ComposioSetupStartedFrom = (typeof COMPOSIO_SETUP_STARTED_FROM)[number]
 
 const FROM_LABEL: Record<ComposioSetupStartedFrom, string> = {
   'add-connector': 'Add connector',
@@ -25,6 +23,8 @@ export type ComposioSetupChat = {
   tellBot: (botId: string, line: string) => Promise<{ sessionId: string }>
   /** The bot's chat, if it has one. */
   chatOf: (botId: string) => string | undefined
+  /** The two above for one person's Home. */
+  in: (home: BotHomeOf) => Pick<ComposioSetupChat, 'tellBot' | 'chatOf'>
   /** An Orca status line, or a setup card, in a chat. */
   write: (sessionId: string | undefined, item: ComposioSetupCardRef | string) => void
 }
@@ -49,7 +49,7 @@ const ownSetUpNote = (app: ComposioSetupApp) =>
 const appLabel = (app: ComposioSetupApp) => `${app.name} (${app.slug})`
 
 /** The line the bot reads when its owner starts a setup. */
-export function composioSetupStartLine(
+function composioSetupStartLine(
   from: ComposioSetupStartedFrom,
   app: ComposioSetupApp | undefined
 ): string {
@@ -60,27 +60,37 @@ export function composioSetupStartLine(
   return `Composio setup started by your owner from ${FROM_LABEL[from]}, ${what}. ${next}`
 }
 
-export function composioSetupAnswerLine(card: string, answer: string): string {
+function composioSetupAnswerLine(card: string, answer: string): string {
   return `Card composio-setup/${card} answered: ${answer}`
 }
+
+type SetupTrigger = NonNullable<ComposioSetupCardRef['trigger']>
 
 const ALREADY_SHOWN = 'That card is already in the chat. '
 
 // By reason too: a Connect the bot asks for while an expiry's card is up is its own card, and reports.
-const cardKey = (ref: ComposioSetupCardRef) =>
-  `${ref.card}:${ref.app?.slug ?? ''}:${ref.hookId ?? ''}:${ref.trigger?.slug ?? ''}:${ref.reason ?? ''}`
+const cardKey = (ref: ComposioSetupCardRef) => `${ref.card}:${ref.reason ?? ''}`
+/** What a card is about: its app, else its trigger on one webhook. */
+const cardTopic = (ref: ComposioSetupCardRef) =>
+  ref.app?.slug ?? `${ref.hookId ?? ''}:${ref.trigger?.slug ?? ''}`
 
 export class ComposioSetup {
-  /** Each bot's last card, so asking again doesn't stack a second copy under the live one. */
-  private readonly lastCard = new Map<string, string>()
-
   constructor(
     private readonly composio: Pick<
       ComposioBots,
       'keyState' | 'connections' | 'app' | 'ensureTool'
     >,
-    private readonly chat: ComposioSetupChat
+    private readonly chat: ComposioSetupChat,
+    /** Each chat's last card per topic, so asking again doesn't stack a second copy of a live one. */
+    private readonly lastCards = new Map<string, Map<string, string>>()
   ) {}
+
+  /** This setup answering a press in the presser's Home; null, in its own. */
+  in(home: BotHomeOf | null): ComposioSetup {
+    return home
+      ? new ComposioSetup(this.composio, { ...this.chat, ...this.chat.in(home) }, this.lastCards)
+      : this
+  }
 
   /** Owner: writes the "started from" line and hands the bot the setup. */
   async start(
@@ -88,7 +98,7 @@ export class ComposioSetup {
     from: ComposioSetupStartedFrom,
     app?: ComposioSetupApp
   ): Promise<void> {
-    this.lastCard.delete(botId)
+    this.lastCards.delete(this.chat.chatOf(botId) ?? botId)
     await this.chat.tellBot(botId, composioSetupStartLine(from, app))
   }
 
@@ -141,7 +151,7 @@ export class ComposioSetup {
       message:
         (shown ? '' : ALREADY_SHOWN) +
         (connected
-          ? `${app.name} is already connected${connected.label ? ` as ${connected.label}` : ''}. Use it through your Composio tool.`
+          ? `${app.name} is already connected${connected.label ? ` as ${connected.label}` : ''}. Use it through your Composio tool. If it refuses a call for its sign-in or key, your owner can choose Sign in again on the card, or in Connectors.`
           : connectNote(app, signIn))
     }
   }
@@ -158,7 +168,7 @@ export class ComposioSetup {
       return
     }
     // The app's next card, as the bot would ask for it, then what it shows.
-    this.lastCard.delete(botId)
+    this.forgetCard(botId, app.slug)
     const next = await this.card(botId, app, { index: 2, total: 2 })
     await this.chat.tellBot(
       botId,
@@ -174,6 +184,11 @@ export class ComposioSetup {
     await this.chat.tellBot(botId, composioSetupAnswerLine('key', 'not now'))
   }
 
+  /** Asking for the app again may show a new card, as once someone pressed its last one. */
+  forgetCard(botId: string, topic: string): void {
+    this.lastCards.get(this.chat.chatOf(botId) ?? botId)?.delete(topic)
+  }
+
   /** A Connect a card started ended: the connected line and Ready card, and the bot hears unless the
    *  card was an expiry's, which nobody asked the bot for. */
   async connectEnded(
@@ -186,9 +201,18 @@ export class ComposioSetup {
     const quiet = reason === 'expired'
     if (!connection) {
       if (!quiet) {
+        // Signing in again leaves the working sign-in as it was.
+        const kept = await this.connectedApp(botId, slug).catch(() => undefined)
         await this.chat.tellBot(
           botId,
-          composioSetupAnswerLine('connect', `${slug} not connected; the sign-in didn't finish`)
+          composioSetupAnswerLine(
+            'connect',
+            kept
+              ? `${slug} still connected; the new sign-in didn't finish, so nothing changed`
+              : kept === null
+                ? `${slug} not connected; the sign-in didn't finish`
+                : `${slug} sign-in didn't finish; Orca couldn't check whether an earlier one still works`
+          )
         )
       }
       return
@@ -196,7 +220,9 @@ export class ComposioSetup {
     const sessionId = this.chat.chatOf(botId)
     const as = connection.label ? ` as ${connection.label}` : ''
     this.chat.write(sessionId, `${app.name} connected${as}`)
-    this.writeCard(sessionId, { botId, card: 'ready', app })
+    this.forgetCard(botId, slug)
+    // Not remembered: when the app later refuses its sign-in, the bot's ask shows the card once more.
+    this.chat.write(sessionId, { botId, card: 'ready', app })
     if (!quiet) {
       await this.chat.tellBot(botId, composioSetupAnswerLine('connect', `${slug} connected${as}`))
     }
@@ -206,7 +232,7 @@ export class ComposioSetup {
   eventsCard(
     botId: string,
     hookId: string,
-    trigger: NonNullable<ComposioSetupCardRef['trigger']>,
+    trigger: SetupTrigger,
     /** The where= Orca just added to the hook's automation, so it takes only this bot's events. */
     addedFilter?: string
   ): { message: string } {
@@ -225,13 +251,14 @@ export class ComposioSetup {
   }
 
   /** Owner: the events card set everything up. */
-  async eventsSetUp(botId: string, hookId: string, triggerName: string): Promise<void> {
-    this.chat.write(this.chat.chatOf(botId), `Composio events set up · ${triggerName} is on`)
+  async eventsSetUp(botId: string, hookId: string, trigger: SetupTrigger): Promise<void> {
+    this.forgetCard(botId, cardTopic({ botId, card: 'events', hookId, trigger }))
+    this.chat.write(this.chat.chatOf(botId), `Composio events set up · ${trigger.name} is on`)
     await this.chat.tellBot(
       botId,
       composioSetupAnswerLine(
         'events',
-        `set up; ${triggerName} is on and its calls go to hook ${hookId}`
+        `set up; ${trigger.name} is on and its calls go to hook ${hookId}`
       )
     )
   }
@@ -241,7 +268,7 @@ export class ComposioSetup {
   signInExpired(botId: string, app: ComposioSetupApp): void {
     const sessionId = this.chat.chatOf(botId)
     this.chat.write(sessionId, `${app.name} sign-in expired · reconnect to keep using it`)
-    this.lastCard.delete(botId)
+    this.forgetCard(botId, app.slug)
     this.writeCard(sessionId, { botId, card: 'connect', app, reason: 'expired' })
   }
 
@@ -256,12 +283,14 @@ export class ComposioSetup {
     )
   }
 
-  /** Writes a card unless it is the bot's last one; true when written. */
+  /** Writes a card unless it is the last one on its topic in that chat; true when written. */
   private writeCard(sessionId: string | undefined, ref: ComposioSetupCardRef): boolean {
-    if (this.lastCard.get(ref.botId) === cardKey(ref)) {
+    const chat = sessionId ?? ref.botId
+    const cards = this.lastCards.get(chat) ?? new Map<string, string>()
+    if (cards.get(cardTopic(ref)) === cardKey(ref)) {
       return false
     }
-    this.lastCard.set(ref.botId, cardKey(ref))
+    this.lastCards.set(chat, cards.set(cardTopic(ref), cardKey(ref)))
     this.chat.write(sessionId, ref)
     return true
   }

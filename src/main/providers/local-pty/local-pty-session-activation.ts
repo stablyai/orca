@@ -1,3 +1,4 @@
+import { recordOpenCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import { ptyForegroundGroupReader } from '../../pty/process-retirement/pty-master-foreground-observation'
 import { createGitBashConsoleCapacityDetector } from '../../../shared/terminal/pty/lifecycle/git-bash-console-capacity'
 import { withInitialOutputDiagnostic } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
@@ -28,12 +29,11 @@ import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import {
   clearPtyState,
   dataListeners,
+  ensurePtyEnding,
   exitListeners,
   getLoadGeneration,
   ptyAgentForegroundContextPaths,
   ptyAgentSessionIds,
-  ptyDisposables,
-  ptyExitDisposables,
   ptyIncarnations,
   ptyInitialCwd,
   ptyLoadGeneration,
@@ -43,7 +43,6 @@ import {
   ptyReportsChildExitStatus,
   ptyShellPath,
   ptyTerminalHandle,
-  ptyTerminationMode,
   ptyWorktreeId,
   ptyWslDistroById,
   ptyWslGuestRootById,
@@ -69,7 +68,9 @@ export function activateLocalPtySession(args: {
 }): PtySpawnResult {
   const { id, incarnationId, spawn, getOptions, plan, env, proc, spawnedWslDistro } = args
   createPtyPhysicalExit(id)
+  const ending = ensurePtyEnding(id)
   ptyReportsChildExitStatus.set(id, args.reportsChildExitStatus)
+  recordOpenCodeTerminalProfile(proc, env)
   ptyProcesses.set(id, proc)
   ptyInitialCwd.set(id, plan.cwd)
   if (spawnedWslDistro !== undefined) {
@@ -164,7 +165,7 @@ export function activateLocalPtySession(args: {
   if (onDataDisposable) {
     disposables.push(onDataDisposable)
   }
-  ptyDisposables.set(id, disposables)
+  ending.disposables = disposables
 
   let exitedBeforeSpawnReply = false
   let exitCause: TerminalExitCause | undefined
@@ -178,7 +179,8 @@ export function activateLocalPtySession(args: {
       signal,
       hostReportsChildExitStatus: ptyReportsChildExitStatus.get(id)
     })
-    const wasTerminationRequested = ptyTerminationMode.has(id)
+    const wasTerminationRequested = ending.terminationMode !== undefined
+    const wasCloseAskedFor = wasTerminationRequested && !ending.isOrphanSweep
     const replacedByRestart = ptyReplacedByRestartIncarnations.get(id) === incarnationId
     if (replacedByRestart) {
       ptyReplacedByRestartIncarnations.delete(id)
@@ -194,12 +196,12 @@ export function activateLocalPtySession(args: {
     cause = replacedByRestart
       ? HOST_LOST_EXIT_CAUSE
       : withInitialOutputDiagnostic(
-          wasTerminationRequested ? { kind: 'operator_close' } : cause,
+          wasCloseAskedFor ? { kind: 'operator_close' } : cause,
           initialOutput?.detected() === true
         )
     exitCause = cause
     startupIngressByPty.delete(id)
-    // Release the natural-exit ptmx fd now instead of waiting for GC (docs/fix-pty-fd-leak.md).
+    // Release the natural-exit ptmx fd now instead of waiting for GC.
     destroyPtyProcess(proc, { alreadyKilled: wasTerminationRequested })
     ptyReportsChildExitStatus.delete(id)
     const { onExit } = getOptions()
@@ -222,7 +224,7 @@ export function activateLocalPtySession(args: {
     if (exitedBeforeSpawnReply) {
       onExitDisposable.dispose()
     } else {
-      ptyExitDisposables.set(id, onExitDisposable)
+      ending.exitDisposable = onExitDisposable
     }
   }
 
@@ -247,7 +249,8 @@ export function activateLocalPtySession(args: {
       command:
         windowsAttemptStartupCommand(plan.windowsFallbackAttempts, plan.shellPath) ?? spawn.command,
       shellPath: plan.shellPath,
-      orcaBuiltLine: spawn.launchAgent !== undefined
+      orcaBuiltLine: spawn.launchAgent !== undefined,
+      userWroteCommand: spawn.userWroteCommand
     })
     const notice = startupStagingFailureNotice(staging)
     if (notice) {
@@ -264,7 +267,8 @@ export function activateLocalPtySession(args: {
         readiness.setStartupCommandCleanup(cleanup)
       },
       {
-        bracketedPasteSafe
+        bracketedPasteSafe,
+        onWrite: readiness.noteStartupCommandTyped
       }
     )
   }

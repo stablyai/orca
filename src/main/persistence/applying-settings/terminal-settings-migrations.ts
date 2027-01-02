@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { getDefaultWorkspaceDir } from '../../../shared/orca-profiles/constants'
 import type { OrcaWorkspaceLayout } from '../../../shared/worktree/paths/orca-workspace-layout'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { parseAgentCommand } from '../../../shared/agent-launch/startup/agent-command-plan'
@@ -15,19 +16,25 @@ import {
 } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { normalizeWorkspaceDirInput } from '../../../shared/worktree/paths/workspace-dir-input'
+import {
+  isActualPlainObject,
+  sanitizeStringRecord
+} from '#shared/settings/desktop-settings-value-checks'
 import type { RetiredGlobalSettings } from './retired-global-settings'
 
-/** A raw ~ or padded absolute path resolves inside each repo (#34944, STA-14308); normalize at the store boundary. */
+/** A blank, raw ~ or padded absolute path resolves inside each repo (#23896, #34944, STA-14308); normalize at the store boundary. */
 export function normalizeWorkspaceDirSetting(
   settings: Partial<GlobalSettings>
 ): Partial<GlobalSettings> {
   return typeof settings.workspaceDir === 'string'
     ? {
         ...settings,
-        workspaceDir: expandLeadingHomePath(
-          normalizeWorkspaceDirInput(settings.workspaceDir, process.platform === 'win32'),
-          homedir()
-        )
+        workspaceDir: settings.workspaceDir.trim()
+          ? expandLeadingHomePath(
+              normalizeWorkspaceDirInput(settings.workspaceDir, process.platform === 'win32'),
+              homedir()
+            )
+          : getDefaultWorkspaceDir(homedir())
       }
     : settings
 }
@@ -109,11 +116,14 @@ function runsRetiredAgyCopy(command: string): boolean {
 function withoutRetiredAgyCommand(
   overrides: GlobalSettings['agentCmdOverrides'] | undefined
 ): GlobalSettings['agentCmdOverrides'] | undefined {
-  const command = overrides?.antigravity
+  if (!isActualPlainObject(overrides)) {
+    return overrides
+  }
+  const command = overrides.antigravity
   if (typeof command !== 'string' || !runsRetiredAgyCopy(command)) {
     return overrides
   }
-  const { antigravity: _retiredCopy, ...rest } = overrides ?? {}
+  const { antigravity: _retiredCopy, ...rest } = overrides
   void _retiredCopy
   return rest
 }
@@ -141,6 +151,11 @@ export function stripRetiredGlobalSettings(
     experimentalAccountSwitching: retiredAccountSwitchingExperiment,
     botsOnboardingCardHidden: _retiredBotsOnboardingCardHidden,
     experimentalTerminalAttention: _retiredTerminalAttentionExperiment,
+    terminalAttentionDeprecationNotice: _retiredTerminalAttentionDeprecationNotice,
+    experimentalActivity: _retiredExperimentalActivity,
+    experimentalActivityDefaultedOffForAllUsers: _retiredExperimentalActivityDefaultedOff,
+    agentsSidebarIntroShown: _retiredAgentsSidebarIntroShown,
+    agentsSidebarMigratedFromExperimental: _retiredAgentsSidebarMigratedFromExperimental,
     experimentalThreadsView,
     experimentalRustTerminalHost: _retiredRustTerminalHostExperiment,
     ...rest
@@ -163,6 +178,11 @@ export function stripRetiredGlobalSettings(
   void _retiredAntigravityUsageOptIn
   void _retiredBotsOnboardingCardHidden
   void _retiredTerminalAttentionExperiment
+  void _retiredTerminalAttentionDeprecationNotice
+  void _retiredExperimentalActivity
+  void _retiredExperimentalActivityDefaultedOff
+  void _retiredAgentsSidebarIntroShown
+  void _retiredAgentsSidebarMigratedFromExperimental
   void _retiredRustTerminalHostExperiment
   // The old section was visible only when the experiment was on and the section wasn't hidden.
   if (experimentalThreadsView === true) {
@@ -258,8 +278,12 @@ export function getWorkspaceLayoutHistoryKey(layout: OrcaWorkspaceLayout): strin
 export function migrateAgentYoloDefaults(
   settings: GlobalSettings | undefined
 ): Pick<GlobalSettings, 'agentDefaultArgs' | 'agentDefaultEnv' | 'agentYoloDefaultsMigrated'> {
-  const existingArgs = normalizeTuiAgentArgsRecord(settings?.agentDefaultArgs)
-  const existingEnv = normalizeTuiAgentEnvRecord(settings?.agentDefaultEnv)
+  const existingArgs: Partial<Record<string, string>> = normalizeTuiAgentArgsRecord(
+    settings?.agentDefaultArgs
+  )
+  const existingEnv: Partial<Record<string, Record<string, string>>> = normalizeTuiAgentEnvRecord(
+    settings?.agentDefaultEnv
+  )
   if (existingArgs.devin === '--permission-mode bypass') {
     existingArgs.devin = DEFAULT_TUI_AGENT_ARGS.devin
   }
@@ -267,12 +291,12 @@ export function migrateAgentYoloDefaults(
     // Pin newly added agents to manual; missing keys otherwise inherit current yolo defaults.
     for (const agent of Object.keys(DEFAULT_TUI_AGENT_ARGS)) {
       if (!(agent in existingArgs)) {
-        existingArgs[agent as keyof typeof DEFAULT_TUI_AGENT_ARGS] = ''
+        existingArgs[agent] = ''
       }
     }
     for (const agent of Object.keys(DEFAULT_TUI_AGENT_ENV)) {
       if (!(agent in existingEnv)) {
-        existingEnv[agent as keyof typeof DEFAULT_TUI_AGENT_ENV] = {}
+        existingEnv[agent] = {}
       }
     }
     return {
@@ -282,29 +306,29 @@ export function migrateAgentYoloDefaults(
     }
   }
 
-  const commandOverrides = settings?.agentCmdOverrides ?? {}
+  const commandOverrides = sanitizeStringRecord(settings?.agentCmdOverrides)
   const migratedArgs = { ...existingArgs }
   for (const [agent, args] of Object.entries(DEFAULT_TUI_AGENT_ARGS)) {
-    if (agent in migratedArgs) {
+    if (Object.hasOwn(migratedArgs, agent)) {
       continue
     }
-    if (agent in commandOverrides) {
-      migratedArgs[agent as keyof typeof DEFAULT_TUI_AGENT_ARGS] = ''
+    if (Object.hasOwn(commandOverrides, agent)) {
+      migratedArgs[agent] = ''
       continue
     }
-    migratedArgs[agent as keyof typeof DEFAULT_TUI_AGENT_ARGS] = args
+    migratedArgs[agent] = args
   }
 
   const migratedEnv = { ...existingEnv }
   for (const [agent, env] of Object.entries(DEFAULT_TUI_AGENT_ENV)) {
-    if (agent in migratedEnv) {
+    if (Object.hasOwn(migratedEnv, agent)) {
       continue
     }
-    if (agent in commandOverrides) {
-      migratedEnv[agent as keyof typeof DEFAULT_TUI_AGENT_ENV] = {}
+    if (Object.hasOwn(commandOverrides, agent)) {
+      migratedEnv[agent] = {}
       continue
     }
-    migratedEnv[agent as keyof typeof DEFAULT_TUI_AGENT_ENV] = { ...env }
+    migratedEnv[agent] = { ...env }
   }
 
   return {

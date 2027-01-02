@@ -5,7 +5,7 @@ import { constants } from 'node:os'
 export type ProviderLeaderOutcome = { code: number | null; signal: NodeJS.Signals | null }
 
 /** Only the native parent holds this pipe; EOF follows its actual CLI wait status. */
-export function readProviderLeaderOutcome(stream: Readable): Promise<ProviderLeaderOutcome | null> {
+function readProviderLeaderOutcome(stream: Readable): Promise<ProviderLeaderOutcome | null> {
   return new Promise((resolve) => {
     let buffer = ''
     let ended = false

@@ -1,6 +1,9 @@
-import type { BrowserWindow } from 'electron'
-import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
+import { app, type BrowserWindow } from 'electron'
+import { stat } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { isCrashReportReason } from '#shared/crash-reporting/crash-reporting'
 import * as RecoveryCircuitBreaker from '../../crash-reporting/recovery/renderer-recovery-circuit-breaker'
+import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { createLowCommitOomRecoveryGate } from '../../crash-reporting/recovery/low-commit-oom-recovery-gate'
 import { installLazyEditableContextMenu } from '../editing/lazy-editable-context-menu'
 import { installRendererFocusMirror } from '../renderer-focus-mirror'
@@ -10,7 +13,52 @@ import { registerRendererDocumentNavigation } from '../security/renderer-documen
 import { createLazyRendererRecoveryReloadWatchdog } from '../renderer-recovery/lazy-renderer-recovery-reload-watchdog'
 import { createRendererLaunchFailureBackoff } from '../renderer-recovery/renderer-launch-failure-backoff'
 import { trackRendererLivenessAtDeath } from '../renderer-recovery/renderer-liveness-at-death'
+import { getWindowCloseInFlight } from '../renderer-relays/native-unload-coordinator'
 import { dropUnreadDockBadgeWindow } from '../../dock/unread-dock-badge-coordinator'
+
+const STATUS_BREAKPOINT = 0x80000003
+const RUNTIME_FILE_POLL_MS = 500
+const RUNTIME_FILE_WAIT_MS = 10_000
+
+// Windows updates can briefly remove these files. Each new renderer then crashes before load.
+function startRuntimeFileProbe(): () => 'ready' | 'wait' | 'cancel' {
+  const directory = dirname(process.execPath)
+  const files = ['v8_context_snapshot.bin', 'ffmpeg.dll'].map((name) => ({
+    path: join(directory, name),
+    missing: false,
+    pending: false
+  }))
+  let waitedMs = 0
+  const probe = (): void => {
+    for (const file of files) {
+      if (file.pending) {
+        continue
+      }
+      file.pending = true
+      stat(file.path, (error) => {
+        file.pending = false
+        file.missing = error?.code === 'ENOENT'
+      })
+    }
+  }
+  probe()
+  return () => {
+    const missing = files.some((file) => file.missing)
+    // Only cancel the extra wait. Session end stays latched if the app survives shutdown.
+    if ((missing || waitedMs > 0) && isSystemSessionEnding()) {
+      return 'cancel'
+    }
+    // Only a confirmed absence can defer recovery. A slow follow-up keeps that verdict until the cap.
+    if (waitedMs >= RUNTIME_FILE_WAIT_MS || !missing) {
+      return 'ready'
+    }
+    waitedMs += RUNTIME_FILE_POLL_MS
+    if (waitedMs < RUNTIME_FILE_WAIT_MS) {
+      probe()
+    }
+    return 'wait'
+  }
+}
 
 export type MainWindowFocusLifecycle = {
   dispose: () => void
@@ -18,6 +66,7 @@ export type MainWindowFocusLifecycle = {
   isFloatingTerminalInputFocused: () => boolean
   isMarkdownEditorFocused: () => boolean
   isRendererProcessGone: () => boolean
+  notifyQuitAborted: () => void
   isShortcutRecorderFocused: () => boolean
   isTerminalInputFocused: () => boolean
   /** Relays powerMonitor 'resume' so a suspend-frozen recovery-reload timer does not fire against an unbudgeted load. */
@@ -52,6 +101,7 @@ export function installMainWindowFocusLifecycle(args: {
     focusMirror.reset()
   }
   let rendererProcessGone = false
+  let lastGoneDetails: Electron.RenderProcessGoneDetails | null = null
   installBrowserClientPagesWhenHubLoads(rendererWebContents, { primary: true })
   registerRendererDocumentNavigation(rendererWebContents, () => {
     resetAllFocus()
@@ -73,6 +123,9 @@ export function installMainWindowFocusLifecycle(args: {
   // A live blank load emits no failure and no renderer death; only the watchdog detects this stall.
   const recoveryReloadWatchdog = createLazyRendererRecoveryReloadWatchdog({
     isRecoveryPending: () => rendererRecoveryTimer !== null,
+    canRetryLaunch: () =>
+      lastGoneDetails !== null &&
+      opts?.shouldRecoverRenderer?.(lastGoneDetails, rendererWebContentsId) !== false,
     isWindowClosing,
     mainWindow,
     opts,
@@ -80,7 +133,9 @@ export function installMainWindowFocusLifecycle(args: {
     rendererWebContentsId
   })
   let recoveryEpoch = 0
+  let lastLoadedEpoch = 0
   let disposed = false
+  let retryAfterQuitAbort: (() => void) | null = null
   const scheduleRendererRecovery = (details: Electron.RenderProcessGoneDetails): void => {
     if (
       rendererRecoveryTimer ||
@@ -93,6 +148,25 @@ export function installMainWindowFocusLifecycle(args: {
     ) {
       return
     }
+    if (details.reason === 'launch-failed') {
+      const current = (): boolean => !disposed && rendererProcessGone && lastGoneDetails === details
+      const retry = (): void => {
+        if (current()) {
+          scheduleRendererRecovery(details)
+        }
+      }
+      const resume = (): void => {
+        // Another window can still cancel a Quit chosen in the low-memory dialog.
+        if (opts?.getIsQuitting?.()) {
+          retryAfterQuitAbort = retry
+        } else {
+          retry()
+        }
+      }
+      if (recoveryReloadWatchdog.deferLaunchForLowCommitPrompt({ current, resume })) {
+        return
+      }
+    }
     const epoch = ++recoveryEpoch
     // Preload during the recovery delay so the watchdog is ready before the timer fires.
     const watchdogReady = recoveryReloadWatchdog.load()
@@ -101,11 +175,33 @@ export function installMainWindowFocusLifecycle(args: {
     const goneAt = Date.now()
     // Read commit at death; the next sampler tick would see memory the dead renderer released.
     const lowCommit = lowCommitOomGate.assess(details, goneAt)
-    rendererRecoveryTimer = setTimeout(() => {
+    const checkRuntimeFiles =
+      process.platform === 'win32' &&
+      app.isPackaged &&
+      details.reason === 'crashed' &&
+      details.exitCode >>> 0 === STATUS_BREAKPOINT &&
+      !isSystemSessionEnding() &&
+      rendererRecoveryCircuitBreaker.recentRecoveryCount(goneAt) === 0
+        ? startRuntimeFileProbe()
+        : undefined
+    const launchState = (): 'exhausted' | 'recovered' | 'superseded' => {
+      // A workspace selection can reload this same window underneath the dialog.
+      if (!rendererProcessGone && rendererLiveness.hasLoadedDocument()) {
+        return 'recovered'
+      }
+      // Duplicate failures can also arrive after the prompt opens.
+      return lastLoadedEpoch < epoch &&
+        lastGoneDetails?.reason === details.reason &&
+        lastGoneDetails.exitCode === details.exitCode
+        ? 'exhausted'
+        : 'superseded'
+    }
+    const recover = (): void => {
       rendererRecoveryTimer = null
       void watchdogReady
         .then((watchdog) => {
           if (
+            !watchdog ||
             disposed ||
             recoveryEpoch !== epoch ||
             isWindowClosing() ||
@@ -113,6 +209,14 @@ export function installMainWindowFocusLifecycle(args: {
             opts?.shouldRecoverRenderer?.(details, rendererWebContentsId) === false ||
             mainWindow.isDestroyed()
           ) {
+            return
+          }
+          const runtimeFiles = checkRuntimeFiles?.()
+          if (runtimeFiles === 'cancel') {
+            return
+          }
+          if (runtimeFiles === 'wait') {
+            rendererRecoveryTimer = setTimeout(recover, RUNTIME_FILE_POLL_MS)
             return
           }
           lowCommitOomGate.recordRecoveredDeath(details, goneAt)
@@ -132,7 +236,7 @@ export function installMainWindowFocusLifecycle(args: {
           if (launchFailed) {
             const subject = { details, recentRecoveryCount: launchFailureBackoff.attempts() }
             if (launchRetryDelayMs === null) {
-              watchdog.escalate(subject, 'launch-failed')
+              watchdog.escalate({ ...subject, launchState }, 'launch-failed')
             } else {
               watchdog.issue(details, subject.recentRecoveryCount)
             }
@@ -142,7 +246,7 @@ export function installMainWindowFocusLifecycle(args: {
           if (!recovery.allowed) {
             // Stop repeated crashes through the one-prompt watchdog; it also watches manual retry so another stall cannot strand a blank window.
             watchdog.escalate(
-              { details, recentRecoveryCount: recovery.recentRecoveryCount },
+              { details, recentRecoveryCount: recovery.recentRecoveryCount, launchState },
               'crash-loop'
             )
             return
@@ -151,18 +255,26 @@ export function installMainWindowFocusLifecycle(args: {
           watchdog.issue(details, recovery.recentRecoveryCount)
         })
         .catch((error: unknown) =>
-          console.error('[window] Failed to load renderer recovery watchdog:', error)
+          console.error('[window] Failed to run renderer recovery:', error)
         )
-    }, launchRetryDelayMs ?? 250)
+    }
+    rendererRecoveryTimer = setTimeout(recover, launchRetryDelayMs ?? 250)
   }
-  let lastGoneDetails: Electron.RenderProcessGoneDetails | null = null
   // Re-runs recovery a held-back death skipped, through the same timer, breaker and watchdog.
   const unsubscribeRecoveryResume = opts?.subscribeRendererRecoveryResume?.(() => {
     if (!disposed && rendererProcessGone && lastGoneDetails && !mainWindow.isDestroyed()) {
       scheduleRendererRecovery(lastGoneDetails)
     }
   })
-  const rendererLiveness = trackRendererLivenessAtDeath(mainWindow)
+  const rendererLiveness = trackRendererLivenessAtDeath(
+    mainWindow,
+    Date.now,
+    () =>
+      !disposed &&
+      !isWindowClosing() &&
+      !getWindowCloseInFlight(rendererWebContents) &&
+      !opts?.getIsQuitting?.()
+  )
   rendererWebContents.on('render-process-gone', (_event, details) => {
     const liveness = rendererLiveness.takeAtRendererGone()
     rendererProcessGone = true
@@ -186,6 +298,7 @@ export function installMainWindowFocusLifecycle(args: {
   rendererWebContents.on('did-finish-load', () => {
     rendererProcessGone = false
     recoveryEpoch += 1
+    lastLoadedEpoch = recoveryEpoch
     clearRendererRecoveryTimer()
     launchFailureBackoff.reset()
     recoveryReloadWatchdog.notifyDocumentLoaded()
@@ -210,6 +323,11 @@ export function installMainWindowFocusLifecycle(args: {
     isRendererProcessGone: () => rendererProcessGone,
     isShortcutRecorderFocused: focusMirror.isShortcutRecorderFocused,
     isTerminalInputFocused: focusMirror.isTerminalInputFocused,
+    notifyQuitAborted: () => {
+      const retry = retryAfterQuitAbort
+      retryAfterQuitAbort = null
+      retry?.()
+    },
     notifySystemResume: recoveryReloadWatchdog.notifySystemResume
   }
 }

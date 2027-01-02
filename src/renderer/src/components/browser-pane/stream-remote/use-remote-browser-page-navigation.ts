@@ -1,35 +1,39 @@
-import { runRemoteBrowserNavigationCommand } from './remote-browser-page-navigation-command'
-import { clearRemoteBrowserPendingInitialOpen } from './remote-browser-initial-open'
+import {
+  type RemoteAddressSubmission,
+  runRemoteBrowserNavigationCommand
+} from './remote-browser-page-navigation-command'
+import { clearRemoteBrowserPendingInitialOpen } from '@/lib/browser/navigation/remote-browser-initial-open'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
 import { readRemoteBrowserPage } from './remote-browser-page-observation'
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
-import { browserNavigationLeavesFaviconOrigin } from '../../../../../shared/browser/browser-favicon-url'
-import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session/workspace-session-browser-history'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { browserNavigationLeavesFaviconOrigin } from '#shared/browser/browser-favicon-url'
+import {
+  fileRemoteBrowserHistory,
+  readFiledRemoteBrowserHistoryUrl
+} from '@/lib/browser/navigation/remote-browser-history'
 import { resolveBrowserAddressBarSubmission } from '../navigate/browser-address-bar-navigation'
 import { routeWorkspaceDocAddressSubmission } from '../navigate/workspace-doc-address-submission'
-import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
-import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
+import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserPage as BrowserPageState } from '#shared/browser/workspaces/browser-workspace-types'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
 import type {
   BrowserPageUrlSetter,
   BrowserPageStateWriter
 } from '../describe-page/browser-page-types'
-import { getBrowserDisplayTitle, toDisplayUrl } from '../describe-page/browser-page-url-display'
+import { getBrowserDisplayTitle } from '../describe-page/browser-page-url-display'
 import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
-import { appStoreActions } from '@/store/actions'
 
 export function useRemoteBrowserPageNavigation({
   browserTab,
   stagedPage,
   addressBarValue,
-  setAddressBarValueFromPage,
   lifecycle,
   runtimeWorktree,
   runtimeTarget,
@@ -45,7 +49,6 @@ export function useRemoteBrowserPageNavigation({
   /** The host has not minted this page yet, so nothing here may be sent to the runtime. */
   stagedPage: boolean
   addressBarValue: string
-  setAddressBarValueFromPage: (value: string) => void
   lifecycle: RemoteBrowserStreamLifecycle
   runtimeWorktree: string
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
@@ -57,6 +60,7 @@ export function useRemoteBrowserPageNavigation({
   setPaneNotice: (notice: RemoteBrowserPaneNotice | null) => void
   setPaneBusy: (busy: boolean) => void
 }): {
+  addressSubmission: RemoteAddressSubmission
   applyRemoteTabInfo: (tab: BrowserTabInfo) => void
   /** Ends the in-flight action's claim on the pane, whose RPC may outlive the load it started. */
   abandonRemoteNavigation: () => void
@@ -68,48 +72,35 @@ export function useRemoteBrowserPageNavigation({
     ignoreCache?: boolean
   ) => Promise<void>
   navigateToUrl: (url: string) => void
-  submitAddressBar: () => void
+  submitAddressBar: () => boolean
 } {
-  const addBrowserHistoryEntry = appStoreActions.addBrowserHistoryEntry
-  const lastFiledHistoryRef = useRef<{ url: string; title: string } | null>(null)
   const navigationSequence = useRef(0)
-
-  const fileRemoteHistory = useCallback(
-    (
-      safeUrl: string,
-      title: string,
-      page: BrowserPageState | undefined,
-      options: { bump: boolean }
-    ): void => {
-      lastFiledHistoryRef.current = { url: normalizeBrowserHistoryUrl(safeUrl), title }
-      addBrowserHistoryEntry(
-        safeUrl,
-        title,
-        // The host's icon belongs to this document only once the page already shows its URL.
-        page?.url === safeUrl ? page.faviconUrl : undefined,
-        options
-      )
-    },
-    [addBrowserHistoryEntry]
-  )
+  // Pointer and wheel events clear pane notices even when the rejected URL is still in the bar.
+  const [addressSubmission, setAddressSubmission] = useState<RemoteAddressSubmission>(null)
 
   const readFiledRemoteHistoryUrl = useCallback(
-    (): string | undefined => lastFiledHistoryRef.current?.url,
-    []
+    (): string | undefined => readFiledRemoteBrowserHistoryUrl(browserTab.id),
+    [browserTab.id]
   )
 
   // A goto or reload of the URL already filed changes neither URL nor title, so the command counts it here.
   const countRemoteRevisit = useCallback(
     (tab: Pick<BrowserTabInfo, 'url' | 'title'>): void => {
       const safeUrl = redactKagiSessionToken(tab.url || 'about:blank')
-      fileRemoteHistory(
+      const page = readRemoteBrowserPage(
+        useAppStore.getState(),
+        browserTab.workspaceId,
+        browserTab.id
+      )
+      fileRemoteBrowserHistory(
+        browserTab.id,
         safeUrl,
         getBrowserDisplayTitle(tab.title, safeUrl),
-        readRemoteBrowserPage(useAppStore.getState(), browserTab.workspaceId, browserTab.id),
-        { bump: true }
+        page?.url === safeUrl ? page.faviconUrl : undefined,
+        true
       )
     },
-    [browserTab.id, browserTab.workspaceId, fileRemoteHistory]
+    [browserTab.id, browserTab.workspaceId]
   )
 
   const applyRemoteTabMetadata = useCallback(
@@ -124,6 +115,7 @@ export function useRemoteBrowserPageNavigation({
         browserTab.id
       )
       if (page?.url !== safeUrl) {
+        setAddressSubmission(null)
         onSetUrl(browserTab.id, safeUrl, { preserveLoadError: true })
       }
       onUpdatePageState(browserTab.id, {
@@ -135,31 +127,34 @@ export function useRemoteBrowserPageNavigation({
           : {}),
         ...(tab.loadError !== undefined ? { loadError: tab.loadError } : {})
       })
-      // File remote navigations in client suggestion history only when URL/title changes; post-input tab reads must not rewrite the store.
-      const filed = lastFiledHistoryRef.current
-      const url = normalizeBrowserHistoryUrl(safeUrl)
-      const urlChanged = filed?.url !== url
-      if (urlChanged || filed.title !== title) {
-        fileRemoteHistory(safeUrl, title, page, { bump: urlChanged })
-      }
-      setAddressBarValueFromPage(toDisplayUrl(safeUrl))
+      fileRemoteBrowserHistory(
+        browserTab.id,
+        safeUrl,
+        title,
+        // The host's icon belongs to this document only once the page already shows its URL.
+        page?.url === safeUrl ? page.faviconUrl : undefined
+      )
     },
-    [
-      browserTab.id,
-      browserTab.workspaceId,
-      fileRemoteHistory,
-      onSetUrl,
-      onUpdatePageState,
-      setAddressBarValueFromPage
-    ]
+    [browserTab.id, browserTab.workspaceId, onSetUrl, onUpdatePageState]
   )
 
   const applyRemoteTabInfo = useCallback(
     (tab: BrowserTabInfo): void => {
       applyRemoteTabMetadata({ ...tab, loadError: tab.loadError ?? null })
-      useAppStore
-        .getState()
-        .setBrowserPageCertificateFailure(browserTab.id, tab.certificateFailure ?? null)
+      const state = useAppStore.getState()
+      state.setBrowserPageCertificateFailure(browserTab.id, tab.certificateFailure ?? null)
+      const handle = state.remoteBrowserPageHandlesByPageId[browserTab.id]
+      // Frames draw a streamed page without its profile; older hosts and unloaded pages report none.
+      if (
+        tab.profileId &&
+        handle?.remotePageId === tab.browserPageId &&
+        handle.browserProfileId !== tab.profileId
+      ) {
+        state.setRemoteBrowserPageHandle(browserTab.id, {
+          ...handle,
+          browserProfileId: tab.profileId
+        })
+      }
     },
     [applyRemoteTabMetadata, browserTab.id]
   )
@@ -173,6 +168,7 @@ export function useRemoteBrowserPageNavigation({
     lifecycle.session.invalidateTabInfoReads()
     setPaneBusy(false)
     setPaneNotice(null)
+    setAddressSubmission(null)
   }, [createRemoteOperationToken, lifecycle, onUpdatePageState, setPaneBusy, setPaneNotice])
 
   const stopRemotePage = useCallback(async (): Promise<void> => {
@@ -249,6 +245,7 @@ export function useRemoteBrowserPageNavigation({
           onUpdatePageState,
           setPaneNotice,
           setPaneBusy,
+          setAddressSubmission,
           navigationSequence,
           applyRemoteTabMetadata,
           readFiledRemoteHistoryUrl,
@@ -284,7 +281,7 @@ export function useRemoteBrowserPageNavigation({
     [runRemoteNavigation]
   )
 
-  const submitAddressBar = (): void => {
+  const submitAddressBar = (): boolean => {
     // Typed workspace paths convert the local preview rather than navigating the runtime guest.
     const consumedAsWorkspaceDoc = routeWorkspaceDocAddressSubmission({
       worktreeId: browserTab.worktreeId,
@@ -296,19 +293,21 @@ export function useRemoteBrowserPageNavigation({
       }
     })
     if (consumedAsWorkspaceDoc) {
-      return
+      return false
     }
     const submission = resolveBrowserAddressBarSubmission(addressBarValue, { allowFileUrls: false })
     if (submission.status === 'invalid') {
       // Direct validation is the only visible response to an empty submission, so it must outrank stream failures.
       setPaneNotice({ kind: 'direct', text: submission.loadError.description })
       onUpdatePageState(browserTab.id, { loadError: submission.loadError })
-      return
+      return false
     }
     navigateToUrl(submission.url)
+    return true
   }
 
   return {
+    addressSubmission,
     applyRemoteTabInfo,
     abandonRemoteNavigation,
     stopRemotePage,

@@ -1,10 +1,7 @@
-import type { BrowserWorkspace } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import type { ClientHostedBrowserRow } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
-import type {
-  Tab,
-  WorkspaceVisibleTabType
-} from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { ClientHostedBrowserRow } from '#shared/browser/client-hosting/client-hosted-browser-rows'
+import type { Tab, WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { OpenFile } from '../../store/slices/editor/types/open-file'
 import type { HoveredTabInsertion } from '../tab-group/drag/tab-insertion'
 import type { TabCreateEntryArgs } from './create-entry/tab-create-entry-action'
@@ -17,7 +14,7 @@ export type TabBarProps = {
   isFocused?: boolean
   worktreeId: string
   expandedPaneByTabId: Record<string, boolean>
-  onActivate: (tabId: string) => void
+  onActivate: (tabId: string, leafId?: string) => void
   onClose: (tabId: string) => void
   onCloseOthers: (tabId: string) => void
   onCloseToRight: (tabId: string) => void
@@ -27,7 +24,7 @@ export type TabBarProps = {
   onNewTerminalTab: () => void
   onNewTerminalWithShell?: (shell: string) => void
   onNewBrowserTab: () => void
-  onNewSimulatorTab?: () => void
+  onNewSimulatorTab?: (options?: { chooseDevice?: boolean }) => void
   onOpenEntry?: (args: TabCreateEntryArgs) => Promise<void>
   terminalOnly?: boolean
   showAgentLaunchItems?: boolean

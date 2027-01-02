@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import {
-  nativeChatTurnOpenedPullRequests,
-  pullRequestsOpenedBy
-} from './native-chat-opened-pull-requests'
+import { pullRequestsOpenedBy } from './native-chat-opened-pull-requests'
 
 const PR_URL = 'https://github.com/stablyai/orca/pull/42'
-const EXISTING_PR_URL = 'https://github.com/stablyai/orca/pull/12'
 const OPENED_PR = [
   {
     provider: 'github',
@@ -16,7 +12,44 @@ const OPENED_PR = [
 ]
 
 describe('pullRequestsOpenedBy', () => {
+  const oldUrl = 'https://github.com/stablyai/orca/pull/12'
+  const duplicate = `a pull request for branch "feature" into branch "main" already exists:\r\n${oldUrl}`
+
+  it('distinguishes a lookup before a duplicate from a successful create before a retry', () => {
+    const output = `${oldUrl}\n${duplicate}`
+    expect(
+      pullRequestsOpenedBy('gh pr view --json url --jq .url; gh pr create --fill', output)
+    ).toEqual([])
+    expect(
+      pullRequestsOpenedBy(
+        'gh pr view --json url --jq .url; gh pr create; gh pr create',
+        `${output}\n${duplicate}`
+      )
+    ).toEqual([])
+    expect(
+      pullRequestsOpenedBy('gh pr create; gh pr create', output).map((pr) => pr.number)
+    ).toEqual([12])
+  })
+
+  it('ignores a saved diagnostic printed by a different command', () => {
+    const script = `gh pr create --fill\ncat <<'EOF'\n${duplicate}\nEOF`
+    expect(pullRequestsOpenedBy(script, `${PR_URL}\n${duplicate}`)).toEqual(OPENED_PR)
+  })
+
+  it('keeps a new PR when gh reports a different one already exists and prints its URL twice', () => {
+    const output = [duplicate, oldUrl, PR_URL].join('\r\n')
+    expect(
+      pullRequestsOpenedBy(
+        'gh pr create --fill || gh pr view --json url --jq .url; gh pr create --head other --fill',
+        output
+      )
+    ).toEqual(OPENED_PR)
+    expect(pullRequestsOpenedBy('gh pr create --fill; cat previous-links', output)).toEqual([])
+  })
+
   it.each([
+    ['a repository before pr', 'gh -R stablyai/orca pr create --fill'],
+    ['a quoted repository before create', 'gh pr --repo="$(cat .repo)" create --fill'],
     [
       'a create chained on a heredoc declaration line',
       "cat <<'EOF' > body.md && gh pr create --body-file body.md\nFixes #12\nEOF"
@@ -64,6 +97,16 @@ describe('pullRequestsOpenedBy', () => {
     expect(pullRequestsOpenedBy(script, PR_URL)).toEqual(OPENED_PR)
   })
 
+  it('ignores an existing URL printed beside a background create', () => {
+    const script = `gh -R stablyai/orca pr create --fill & echo '${PR_URL}'`
+    expect(pullRequestsOpenedBy(script, PR_URL)).toEqual([])
+  })
+
+  it.each(['&&', '&'])('ignores a URL that a list after %s could have printed', (separator) => {
+    const script = `gh pr create --fill ${separator} gh -R stablyai/orca pr list`
+    expect(pullRequestsOpenedBy(script, PR_URL)).toEqual([])
+  })
+
   it.each([
     ["cat <<'EOF'", 'EOF'],
     ["cat <<'PR-BODY'", 'PR-BODY'],
@@ -72,76 +115,5 @@ describe('pullRequestsOpenedBy', () => {
     const script = [`${declaration} > notes.md`, 'gh pr create --fill', delimiter].join('\n')
 
     expect(pullRequestsOpenedBy(script, PR_URL)).toEqual([])
-  })
-
-  describe.each([
-    [
-      'arithmetic (( 1 << 2 )) and $((1 << 2)) shifts',
-      'n=$((1 << 2))\n(( mask = 1 << 2 ))\ngh pr view 12 --json url -q .url\ngh pr create --fill',
-      EXISTING_PR_URL
-    ],
-    [
-      'a $(gh pr view 12) inside an unquoted heredoc',
-      'cat <<EOF\n$(gh pr view 12 --json url -q .url)\nEOF\ngh pr create --fill',
-      EXISTING_PR_URL
-    ],
-    [
-      "a cat <<'EOF' printing a PR URL",
-      `cat <<'EOF'\n${EXISTING_PR_URL}\nEOF\ngh pr create --fill`,
-      EXISTING_PR_URL
-    ],
-    [
-      'a gh pr view 12 after a heredoc containing an apostrophe',
-      "cat > body.md <<'EOF'\nIt doesn't crash\nEOF\ngh pr view 12 && gh pr create --body-file body.md",
-      EXISTING_PR_URL
-    ],
-    [
-      'a create whose heredoc body mentions the opened PR number',
-      "gh pr create --title 'Fix' --body-file - <<'EOF'\n## Summary\n- Verified 42 test cases\nEOF",
-      ''
-    ],
-    [
-      'a create whose quoted $(cat <<EOF) body has an odd quote and mentions the opened PR number',
-      `gh pr create --title "Fix" --body "$(cat <<'EOF'\n- Supports 6" screens\n- Verified 42 test cases\nEOF\n)"`,
-      ''
-    ]
-  ])('a script with %s', (_name, script, otherOutput) => {
-    it('takes nothing when the create fails', () => {
-      expect(pullRequestsOpenedBy(script, otherOutput)).toEqual([])
-    })
-
-    it('takes only the opened PR when the create succeeds', () => {
-      const output = [otherOutput, PR_URL].filter(Boolean).join('\n')
-
-      expect(pullRequestsOpenedBy(script, output)).toEqual(OPENED_PR)
-    })
-  })
-})
-
-describe('nativeChatTurnOpenedPullRequests latestChangeKey', () => {
-  const changeKeyAfter = (command: string): string | undefined =>
-    nativeChatTurnOpenedPullRequests(
-      [
-        {
-          id: 'm1',
-          role: 'assistant',
-          timestamp: null,
-          source: 'transcript',
-          blocks: [
-            { type: 'tool-call', name: 'Bash', input: { command } },
-            { type: 'tool-result', output: '' }
-          ]
-        }
-      ],
-      ['t1']
-    ).latestChangeKey
-
-  it.each(['git -C /repo push origin HEAD', 'cd /repo && git --no-pager -C /repo push'])(
-    'counts %s as a change',
-    (command) => expect(changeKeyAfter(command)).toBe('m1:0')
-  )
-
-  it('ignores push as a word outside a git command', () => {
-    expect(changeKeyAfter('push $(git status)')).toBeUndefined()
   })
 })

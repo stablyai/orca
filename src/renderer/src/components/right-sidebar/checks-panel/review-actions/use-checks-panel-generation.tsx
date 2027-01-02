@@ -1,22 +1,22 @@
 import {
   hostedReviewBaseForGeneration,
   hostedReviewBaseNeedsExactRefSupport
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { getWorkspaceJiraIssueKey } from '../../../../../../shared/jira/jira-review-title'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
+import { appStoreActions } from '@/store/actions'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { getWorkspaceJiraIssueKey } from '#shared/jira/jira-review-title'
 import { useCallback } from 'react'
 import type { PullRequestGenerationOutcome } from '../../hosted-review/creation/create-pull-request-dialog-field-model'
 import { settlePullRequestGenerationRequest } from '../../hosted-review/creation/pull-request-generation-request-outcome'
 import { useAppStore } from '@/store/index'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   generateRuntimePullRequestFields,
   cancelRuntimeGeneratePullRequestFields
 } from '@/runtime/source-control/git/runtime-git-generation-client'
 import type { RuntimeGeneratePullRequestFieldsOverrides } from '@/runtime/source-control/git/runtime-git-client-context'
-import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import {
   createRunningPullRequestGenerationRecord,
   markPullRequestGenerationTerminalSeedRestored,
@@ -30,45 +30,28 @@ import type {
   PullRequestGenerationFields
 } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-type ChecksPanelGenerationInput = Pick<
-  ChecksPanelReviewState,
-  | 'activePullRequestGenerationKey'
-  | 'activePullRequestGenerationRecord'
-  | 'handleBranchChangedByPullRequestGeneration'
-  | 'hostedReviewCreateProvider'
-  | 'prCreationDefaults'
-> &
-  Pick<
-    ChecksPanelControllerState,
-    | 'activeWorktreeId'
-    | 'activeWorktreePath'
-    | 'allocatePullRequestGenerationRequestId'
-    | 'branch'
-    | 'ownerTarget'
-    | 'prGenerationRecords'
-    | 'repo'
-    | 'setPullRequestGenerationRecord'
-    | 'updatePullRequestGenerationRecord'
-  >
-
-export function useChecksPanelGeneration(model: ChecksPanelGenerationInput) {
+export function useChecksPanelGeneration({
+  workspace,
+  creation,
+  eligibility
+}: Pick<ChecksPanelGroups, 'workspace' | 'creation' | 'eligibility'>) {
+  const { activeWorktreeId, activeWorktreePath, branch, ownerCopyHostId, ownerTarget, repo } =
+    workspace
+  const { prGenerationRecords } = creation
+  const {
+    allocatePullRequestGenerationRequestId,
+    setPullRequestGenerationRecord,
+    updatePullRequestGenerationRecord
+  } = appStoreActions
   const {
     activePullRequestGenerationKey,
     activePullRequestGenerationRecord,
-    activeWorktreeId,
-    activeWorktreePath,
-    allocatePullRequestGenerationRequestId,
-    branch,
     handleBranchChangedByPullRequestGeneration,
     hostedReviewCreateProvider,
-    ownerTarget,
-    prCreationDefaults,
-    prGenerationRecords,
-    repo,
-    setPullRequestGenerationRecord,
-    updatePullRequestGenerationRecord
-  } = model
+    prCreationDefaults
+  } = eligibility
   const handleGeneratePullRequestFieldsForActive = useCallback(
     async (
       fields: PullRequestGenerationFields,
@@ -93,7 +76,9 @@ export function useChecksPanelGeneration(model: ChecksPanelGenerationInput) {
       }
       const requestId = allocatePullRequestGenerationRequestId()
       // Why one resolution: the result must land on this copy, not a same-path twin.
-      const copy = activeWorktreeId ? resolveWorktreeGitCopyNow(activeWorktreeId) : null
+      const copy = activeWorktreeId
+        ? resolveWorktreeGitCopyNow(activeWorktreeId, ownerCopyHostId)
+        : null
       const context: PullRequestGenerationContext = {
         worktreeId: activeWorktreeId,
         worktreePath: activeWorktreePath,
@@ -186,8 +171,7 @@ export function useChecksPanelGeneration(model: ChecksPanelGenerationInput) {
             resolvePullRequestGenerationFailure({
               record,
               requestId,
-              error:
-                error instanceof Error ? error.message : 'Failed to generate pull request details'
+              error: readIpcErrorDetail(error) ?? 'Failed to generate pull request details'
             })
           )
         }
@@ -202,6 +186,7 @@ export function useChecksPanelGeneration(model: ChecksPanelGenerationInput) {
       branch,
       handleBranchChangedByPullRequestGeneration,
       hostedReviewCreateProvider,
+      ownerCopyHostId,
       ownerTarget,
       prCreationDefaults.useTemplate,
       repo,
@@ -238,7 +223,7 @@ export function useChecksPanelGeneration(model: ChecksPanelGenerationInput) {
         return {
           ...current,
           status: 'failed',
-          error: error instanceof Error ? error.message : 'Failed to stop pull request generation',
+          error: readIpcErrorDetail(error) ?? 'Failed to stop pull request generation',
           hydrated: false
         }
       })

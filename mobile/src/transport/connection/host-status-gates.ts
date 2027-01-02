@@ -26,10 +26,15 @@ export type HostStatusGates = {
   statusPending: boolean
   // Distinguish readable old-host status from no usable answer; only the former may justify a terminal compatibility wall.
   statusReadable: boolean
+  statusRetrying?: boolean
   /** The host's store identity, which cross-store parent records name; absent when unknown. */
   hostInstallationId?: string
+  /** Source of this route's runtime proof. Pending until its own read settles, null on failure. */
+  runtimeSource?: RpcClient | null
   /** The executing host's OS; absent when unknown. */
   hostPlatform?: NodeJS.Platform
+  /** The paired Windows host's configured terminal shell; absent when unreported. */
+  terminalWindowsShell?: string | null
   /** Whether and how the host updates itself; absent from hosts that predate it. */
   hostUpdateSupport?: HostUpdateSupport
   /** This phone paired with a desktop link, so the host shows it no chats; absent from hosts that predate it. */
@@ -46,10 +51,7 @@ type LoadedHostStatusGates = Omit<HostStatusGates, 'statusPending'> & {
   client: RpcClient
 }
 
-export type HostProtocolWindow = Pick<
-  HostStatusReply,
-  'protocolVersion' | 'minCompatibleMobileVersion'
->
+type HostProtocolWindow = Pick<HostStatusReply, 'protocolVersion' | 'minCompatibleMobileVersion'>
 
 const EMPTY_HOST_CAPABILITIES: string[] = []
 // Keep sentinel identity stable for consumers; explicit undefined keys match salvaged reply fields and mean oldest host/no floor.
@@ -68,7 +70,7 @@ const UNREADABLE_STATUS_GATES: Omit<HostStatusGates, 'statusPending'> = {
 }
 
 /** What a readable status means to this client: the verdict is this build's own window check. */
-export function hostStatusGatesFromStatus(
+function hostStatusGatesFromStatus(
   status: HostStatusReply
 ): Omit<HostStatusGates, 'statusPending'> {
   return {
@@ -88,6 +90,9 @@ export function hostStatusGatesFromStatus(
       ? { hostInstallationId: status.hostDescriptor.installationId }
       : {}),
     ...(status.hostPlatform ? { hostPlatform: status.hostPlatform } : {}),
+    ...(status.terminalWindowsShell !== undefined
+      ? { terminalWindowsShell: status.terminalWindowsShell }
+      : {}),
     ...(status.remoteUpdateSupport ? { hostUpdateSupport: status.remoteUpdateSupport } : {}),
     ...(status.agentSessionsHidden === true ? { agentSessionsHidden: true as const } : {})
   }
@@ -197,21 +202,30 @@ export function useHostStatusGates(args: {
     connectedClient &&
     !unverified &&
     (proven?.statusReadable === true || (hasCompleteSeed && !dropped))
+  const runtimeSource = statusRefreshed
+    ? client
+    : (proven && !unverified) || connState === 'auth-failed' || connState === 'disconnected'
+      ? null
+      : undefined
   const probed = readProbedGates(client, connState)
   const probedWithHost = useMemo(
     () =>
       probed
         ? {
             ...probed,
+            runtimeSource,
             ...(hostId ? { hostId } : {}),
             ...(statusRefreshed ? { statusRefreshed: true as const } : {})
           }
         : null,
-    [probed, hostId, statusRefreshed]
+    [probed, hostId, statusRefreshed, runtimeSource]
   )
   const fallbackGates = useMemo<HostStatusGates>(() => {
-    const withHost = (gates: HostStatusGates): HostStatusGates =>
-      hostId ? { ...gates, hostId } : gates
+    const withHost = (gates: HostStatusGates): HostStatusGates => ({
+      ...gates,
+      runtimeSource,
+      ...(hostId ? { hostId } : {})
+    })
     // The seed stands only for the connection the shell proved it on; after a drop the page reads again.
     if (
       (!proven || (!proven.statusReadable && hasCompleteSeed && !dropped)) &&
@@ -243,10 +257,14 @@ export function useHostStatusGates(args: {
       compatVerdict: proven.compatVerdict,
       hostProtocolWindow: proven.hostProtocolWindow,
       statusReadable: proven.statusReadable,
+      statusRetrying: proven.statusRetrying,
       statusPending: connState === 'connected' && unverified,
       ...(statusRefreshed ? { statusRefreshed: true as const } : {}),
       ...(proven.hostInstallationId ? { hostInstallationId: proven.hostInstallationId } : {}),
       ...(proven.hostPlatform ? { hostPlatform: proven.hostPlatform } : {}),
+      ...(proven.terminalWindowsShell !== undefined
+        ? { terminalWindowsShell: proven.terminalWindowsShell }
+        : {}),
       ...(proven.hostUpdateSupport ? { hostUpdateSupport: proven.hostUpdateSupport } : {}),
       ...(proven.agentSessionsHidden ? { agentSessionsHidden: true as const } : {})
     })
@@ -259,7 +277,8 @@ export function useHostStatusGates(args: {
     connState,
     hasCompleteSeed,
     dropped,
-    statusRefreshed
+    statusRefreshed,
+    runtimeSource
   ])
 
   return probedWithHost ?? fallbackGates
@@ -271,12 +290,12 @@ function startHostStatusRead(
   hostId: string | undefined,
   settle: (gates: Omit<HostStatusGates, 'statusPending'>) => void
 ): () => void {
-  let settledClosed = false
+  let reportedRetry = false
   // Settle conservative gates once so transient failures cannot trap navigation or repeatedly rerender identical state.
-  const settleClosed = () => {
-    if (!settledClosed) {
-      settledClosed = true
-      settle(UNREADABLE_STATUS_GATES)
+  const reportRetry = () => {
+    if (!reportedRetry) {
+      reportedRetry = true
+      settle({ ...UNREADABLE_STATUS_GATES, statusRetrying: true })
     }
   }
   return startRuntimeStatusProbe(
@@ -284,7 +303,7 @@ function startHostStatusRead(
     (status) => {
       // A status this app cannot decode reads the same on every retry, so the probe stops on it.
       if (!status) {
-        settleClosed()
+        settle(UNREADABLE_STATUS_GATES)
         return
       }
       const gates = hostStatusGatesFromStatus(status)
@@ -307,6 +326,6 @@ function startHostStatusRead(
         })
       }
     },
-    settleClosed
+    reportRetry
   )
 }

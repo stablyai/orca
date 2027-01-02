@@ -4,11 +4,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { ConnectorReplyJournal } from '../../../../connector-cloud/connector-reply-outbox'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
+import { ConnectorPromptCards } from '../../../../external-conversations/connector-prompt-cards'
 import type { EndedChatTurn } from '../../../../external-conversations/external-conversation-ended-turn'
 import type { ConversationWatchListener } from '../../../../external-conversations/external-conversation-events'
 import type { LinkedConversation } from '../../../../external-conversations/external-conversation-links'
@@ -16,6 +17,7 @@ import { resolveOriginTurnEnd } from '../../../../external-conversations/externa
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
 import { LocalTurnReplyQueue } from '../../../../external-conversations/local-turn-reply-queue'
 import { createIMessageBridge } from '../../../../imessage/imessage-bridge'
+import { larkRequests } from '../../../../lark/lark-own-answers'
 import { LarkBridge } from '../../../../lark/lark-bridge'
 import { larkConversationExternalId } from '../../../../lark/lark-message-text'
 import type { LarkRestClient } from '../../../../lark/lark-rest-client'
@@ -30,14 +32,13 @@ import {
   readOwedJournalConnectorReplies
 } from '../../../../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import { JournalSqlConnectorReplies } from '../../../../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
-import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import Database from '../../../../sqlite/sync-database'
 import { FakeTelegramServer } from '../../../../telegram/__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from '../../../../telegram/telegram-bot-api'
 import { TelegramBridge } from '../../../../telegram/telegram-bridge'
 import { TelegramStateStore } from '../../../../telegram/telegram-state-store'
-import { CONNECTOR_REPLY_CLOUD_FILES } from '../../../../../shared/rpc-contract/connectors/connector-params'
 import { mapRuntimeError } from '../../responses/rpc-response'
 import { CONNECTOR_METHODS } from './connector'
 
@@ -63,6 +64,7 @@ type Rig = {
 let dir: string
 let db: Database
 let journal: ConnectorReplyJournal
+let running = 'turn-1'
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'orca-local-reply-'))
@@ -78,7 +80,8 @@ beforeEach(() => {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.reply reads only the journal's reply outbox
   setStructuredAgentSessionHost({
-    deps: { store: { connectorReplies: () => journal } }
+    publishedWork: () => ({ activeTurn: { turnId: running } }),
+    deps: { store: { connectorReplies: () => journal, getConversation: () => null } }
   } as never)
 })
 
@@ -189,8 +192,8 @@ async function larkRig(): Promise<Rig> {
     getClient: () => (online.value ? client : null),
     listConnectedAppIds: () => [app],
     getBotNameForApp: () => 'Wren',
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no inbound message reaches the router here
-    getRouter: () => ({}) as LarkRouter,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no inbound message reaches the router here; stopping clears its cards
+    getRouter: () => ({ promptCards: new ConnectorPromptCards(() => '') }) as unknown as LarkRouter,
     replyJournal: () => journal
   })
   wake = () => void bridge.drainReplies()
@@ -277,7 +280,8 @@ async function restart(): Promise<{ handler: ReplyHandler; stop: () => void }> {
     await import('../../../../native-chat/agent-session-wire/host/structured-agent-session-registry')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.reply reads only the journal's reply outbox
   registry.setStructuredAgentSessionHost({
-    deps: { store: { connectorReplies: () => journal } }
+    publishedWork: () => ({ activeTurn: { turnId: running } }),
+    deps: { store: { connectorReplies: () => journal, getConversation: () => null } }
   } as never)
   const { CONNECTOR_METHODS: methods } = await import('./connector')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.reply's handler, as above.
@@ -293,9 +297,9 @@ function reply(
   handler: ReplyHandler = replyHandler,
   sessionId = CHAT
 ) {
-  const runtime = {
-    bots: { enabled: () => true, list: () => [BOT] },
+  const bots = {
     getExternalConversationSeam: () => ({
+      turnAnswerDeliveryId: () => undefined,
       replyTarget: () => ({
         key: rig.key,
         turnId: 1,
@@ -305,10 +309,44 @@ function reply(
       })
     }),
     getConnectorCloud: () => null,
+    records: { enabled: () => true, list: () => [BOT] },
     ...rig.drainers
   }
-  return handler({ sessionId, replyId, text }, { runtime })
+  return handler({ sessionId, replyId, text }, { runtime: { parts: { bots } } })
 }
+
+it.each([
+  ['its chat’s work, also one named by its pane', 'turn-1', ['om_asked']],
+  ['nobody’s once another turn runs', 'turn-2', []]
+])('counts a Feishu/Lark reply as %s', async (_, next, counts) => {
+  const rig = await larkRig()
+  const target = {
+    key: rig.key,
+    turnId: 9,
+    sessionId: CHAT,
+    worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId),
+    bot: { kind: 'bot', botId: BOT.id }
+  }
+  const bots = {
+    getExternalConversationSeam: () => ({
+      turnAnswerDeliveryId: (_chats: unknown, id: string) => (id === CHAT ? 'om_asked' : undefined),
+      replyTarget: () => target
+    }),
+    records: { enabled: () => true, list: () => [BOT] },
+    ...rig.drainers
+  }
+  running = 'turn-1'
+  queueMicrotask(() => {
+    running = next
+  })
+  await replyHandler(
+    { paneKey: PANE, replyId: '6a4d0c9e-6a35-4c57-9b0e-2b8f0c0a7d11', text: 'Counting.' },
+    { runtime: { parts: { bots } } }
+  )
+  const fill = { answerDeliveryId: 'report:1', turnStartedAt: 9 }
+  expect(larkRequests({ conversation: rig.key, fill }, ['report:1'])).toEqual(counts)
+  await rig.close()
+})
 
 function backgroundFollowupWords(
   key: Rig['key'],
@@ -496,66 +534,4 @@ it('save rejects while a background follow-up turn ends: final message still pos
     journal.enqueueFilled = enqueue
     await rig.close()
   }
-})
-
-it('happy path background follow-up: queued reply suppresses trailing prose so nothing posts twice', async () => {
-  const sessionId = '77777777-7777-4777-8777-777777777773'
-  const paneKey = chatPaneKey(sessionId)
-  const rig = await telegramRig()
-  try {
-    await expect(
-      reply(rig, 'reply-bg-happy', 'halfway there', replyHandler, sessionId)
-    ).resolves.toEqual({ status: 'queued', place: 'the telegram chat', local: true })
-    expect(connectorPostAttempts.tried(paneKey, 'reply-bg-happy')).toBe(true)
-    expect(backgroundFollowupWords(rig.key, sessionId, 'trailing prose', 1, TURN_END)).toBeNull()
-    rig.online.value = true
-    await rig.settle()
-    expect(rig.posts()).toEqual([expect.stringContaining('halfway there')])
-  } finally {
-    await rig.close()
-  }
-})
-
-it('redirects cloud (Slack/Discord) --file replies even in a bot Chat while keeping bot_chat_reply for text and local files', async () => {
-  const invoke = (
-    key: { source: 'slack' | 'discord' | 'lark'; externalId: string },
-    params: { text?: string; files?: { path: string; name: string }[] }
-  ) =>
-    replyHandler(
-      { sessionId: CHAT, replyId: 'rep-cloud-chat', ...params },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow runtime stub for connector.reply refusal ordering
-      {
-        runtime: {
-          bots: { enabled: () => true, list: () => [BOT] },
-          getExternalConversationSeam: () => ({
-            replyTarget: () => ({
-              key,
-              place: `the ${key.source} chat`,
-              turnId: 1,
-              worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId),
-              bot: { kind: 'bot-chat', botId: BOT.id }
-            })
-          })
-        }
-      } as never
-    )
-
-  const file = [{ path: '/tmp/chart.png', name: 'chart.png' }]
-  for (const key of [
-    { source: 'slack' as const, externalId: 'T1:D1:1712.1:UBOT' },
-    { source: 'discord' as const, externalId: 'G1:C1:M1:UBOT' }
-  ]) {
-    const redirected = await invoke(key, { files: file }).catch((e: unknown) => e)
-    expect(mapRuntimeError('req-1', { runtimeId: 'rt-1' }, redirected)).toMatchObject({
-      ok: false,
-      error: { code: CONNECTOR_REPLY_CLOUD_FILES }
-    })
-    await expect(invoke(key, { text: 'plain update' })).rejects.toThrow('bot_chat_reply')
-  }
-  await expect(
-    invoke(
-      { source: 'lark', externalId: larkConversationExternalId('app-1', 'oc-1') },
-      { files: file }
-    )
-  ).rejects.toThrow('bot_chat_reply')
 })

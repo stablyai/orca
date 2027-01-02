@@ -7,10 +7,10 @@ import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
-} from '../../../shared/agent-accounts/claude/claude-profile-routing'
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/agent-accounts/claude/claude-profile-routing'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { getCachedWslHome } from '../../wsl/discovery/wsl-home-cache'
-import { claudeServerConfig } from '../../bots/bot-tools-claude'
+import { claudeServerConfigs } from '../../bots/tools/bot-tools-claude'
 import { forgetClaudeNeedsAuth } from '../../claude/configuration/claude-needs-auth-cache'
 import {
   claudeRefusesMcpConfig,
@@ -88,41 +88,49 @@ function wslRelativePath(home: string, relativePath: string): string | null {
   return win32.join(home, relativePath)
 }
 
-function wslConfigDir(guestPath: string, home: string | undefined, distro: string): string | null {
+function windowsPathOfGuest(
+  guestPath: string,
+  home: string | undefined,
+  distro: string
+): string | null {
   if (guestPath.startsWith('/')) {
     return toWindowsWslPath(guestPath, distro)
   }
   return home && guestPath.startsWith('~/') ? wslRelativePath(home, guestPath.slice(2)) : null
 }
 
-/** The config dir this launch's Claude runs with, matching its pane's `claude` shell function;
- *  in WSL, using only an already-cached guest home so launches never spawn a cold `wsl.exe` probe. */
-async function launchConfigDir(launch: TerminalMcpLaunch): Promise<string | null> {
-  if (!launch.wsl) {
-    const win = process.platform === 'win32'
-    const env = effectiveLaunchEnv(launch)
-    const configured = envValue(env, 'CLAUDE_CONFIG_DIR', win)
-    const homeDir = envValue(env, win ? 'USERPROFILE' : 'HOME', win) ?? homedir()
-    const defaultDir = join(homeDir, '.claude')
-    const pointer = envValue(env, CLAUDE_PROFILE_POINTER_ENV, win)
-    const injected = envValue(env, CLAUDE_INJECTED_CONFIG_DIR_ENV, win)
-    const userDir = envValue(env, CLAUDE_USER_CONFIG_DIR_ENV, win)
-    if (!pointer || hasPaneConfigOverride(configured, injected, userDir, win)) {
-      const chosen = configured ?? userDir
-      return chosen ? (isAbsolute(chosen) ? chosen : null) : defaultDir
-    }
-    const pointerFile = pointer.startsWith('~/') ? join(homeDir, pointer.slice(2)) : pointer
-    const routed = await readPointerFile(pointerFile)
-    if (routed === null) {
-      return null
-    }
-    if (routed) {
-      return isAbsolute(routed) ? routed : null
-    }
-    return userDir ? (isAbsolute(userDir) ? userDir : null) : defaultDir
+/** The config dir this launch's Claude runs with, matching its pane's `claude` shell function. */
+function launchConfigDir(launch: TerminalMcpLaunch): Promise<string | null> {
+  return launch.wsl ? wslLaunchConfigDir(launch, launch.wsl.distro) : hostLaunchConfigDir(launch)
+}
+
+async function hostLaunchConfigDir(launch: TerminalMcpLaunch): Promise<string | null> {
+  const win = process.platform === 'win32'
+  const env = effectiveLaunchEnv(launch)
+  const configured = envValue(env, 'CLAUDE_CONFIG_DIR', win)
+  const homeDir = envValue(env, win ? 'USERPROFILE' : 'HOME', win) ?? homedir()
+  const pointer = envValue(env, CLAUDE_PROFILE_POINTER_ENV, win)
+  const injected = envValue(env, CLAUDE_INJECTED_CONFIG_DIR_ENV, win)
+  const userDir = envValue(env, CLAUDE_USER_CONFIG_DIR_ENV, win)
+  const defaultDir = join(homeDir, '.claude')
+  const usable = (dir: string | undefined): string | null =>
+    dir ? (isAbsolute(dir) ? dir : null) : defaultDir
+
+  if (!pointer || hasPaneConfigOverride(configured, injected, userDir, win)) {
+    return usable(configured ?? userDir)
   }
+  const routed = await readPointerFile(
+    pointer.startsWith('~/') ? join(homeDir, pointer.slice(2)) : pointer
+  )
+  return routed === null ? null : usable(routed || userDir)
+}
+
+/** Uses only an already-cached guest home so launches never spawn a cold `wsl.exe` probe. */
+async function wslLaunchConfigDir(
+  launch: TerminalMcpLaunch,
+  wslDistro: string | null
+): Promise<string | null> {
   // Snapshot env synchronously before the caller mutates launch.env after deliver() returns.
-  const wslDistro = launch.wsl.distro
   const configured = envValue(launch.env, 'CLAUDE_CONFIG_DIR', false)
   const pointer = envValue(launch.env, CLAUDE_PROFILE_POINTER_ENV, false)
   const injected = envValue(launch.env, CLAUDE_INJECTED_CONFIG_DIR_ENV, false)
@@ -132,26 +140,19 @@ async function launchConfigDir(launch: TerminalMcpLaunch): Promise<string | null
     return null
   }
   const home = getCachedWslHome(distro)
+  const usable = (dir: string | undefined): string | null =>
+    dir ? windowsPathOfGuest(dir, home, distro) : home ? win32.join(home, '.claude') : null
+
   if (!pointer || hasPaneConfigOverride(configured, injected, userDir, false)) {
-    const chosen = configured ?? userDir
-    return chosen ? wslConfigDir(chosen, home, distro) : home ? win32.join(home, '.claude') : null
+    return usable(configured ?? userDir)
   }
   // A WSL pane's account pointer is relative to the guest home and names a guest path.
-  const pointerFile = pointer.startsWith('~/')
-    ? home
-      ? wslRelativePath(home, pointer.slice(2))
-      : null
-    : pointer.startsWith('/')
-      ? toWindowsWslPath(pointer, distro)
-      : null
+  const pointerFile = windowsPathOfGuest(pointer, home, distro)
   const routed = pointerFile ? await readPointerFile(pointerFile) : ''
-  if (routed === null) {
-    return null
-  }
   if (routed) {
     return routed.startsWith('/') ? toWindowsWslPath(routed, distro) : null
   }
-  return userDir ? wslConfigDir(userDir, home, distro) : home ? win32.join(home, '.claude') : null
+  return routed === null ? null : usable(userDir)
 }
 
 async function deliverToClaude(
@@ -163,9 +164,7 @@ async function deliverToClaude(
     return skip('Claude Code’s organization settings refuse --mcp-config', true)
   }
   const platform = platformOf(launch)
-  const mcpServers = Object.fromEntries(
-    launch.servers.map((server) => [server.name, claudeServerConfig(server, platform)])
-  )
+  const mcpServers = await claudeServerConfigs(launch.servers, platform)
   const path = await launchFilePath(launch, 'claude', { mcpServers })
   // One token: --mcp-config takes every value after it, so a prompt after it would be read as one.
   // After the launch's own options: Claude Code can refuse an option after a userData path (#69344).

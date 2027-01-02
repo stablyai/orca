@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { prepareGroupMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
+import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -17,12 +17,16 @@ import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import { peerMailLocalCaller } from './peer-mail-local-caller'
 import { peerMailSendingAskers } from './peer-mail-sending-askers'
+import { receivePeerQuestionNotice } from './receive-peer-question-notice'
 import { sendClientAsk } from './client-ask-send'
+import { clientAskCard } from './client-ask-card'
+import { pairedServerLabel } from '../../../../orchestration/federation/paired-server-asks/paired-server-display-name'
 import type { SendParams } from './send-params'
 import {
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
-} from '../../../../../bots/bot-request-pending-view'
+} from '../../../../../bots/requests/bot-request-pending-view'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { SendRecipientWarning } from './recipient-routing'
 import { uploadPeerMailFiles } from './peer-mail-files'
 import { PeerMailMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -33,6 +37,16 @@ import {
 
 const NOTHING_SENT = { effectsApplied: false } as const
 
+function appliedNothing(error: unknown): boolean {
+  const data = error instanceof OrchestrationError ? error.data : null
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'effectsApplied' in data &&
+    data.effectsApplied === false
+  )
+}
+
 /** `send --on <server>`: this Orca carries the mail and keeps the conversation the replies come back on. */
 export async function sendPeerMail(args: {
   params: z.infer<typeof SendParams> & { on: string }
@@ -41,7 +55,7 @@ export async function sendPeerMail(args: {
   attestedCaller: OrchestrationCompatibilityCallerAuthority | undefined
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
-}): Promise<unknown> {
+}): Promise<OrchestrationSendResult> {
   const { params, runtime } = args
   const to = params.to
   if (!to || /^(run|dispatch|task):/.test(to) || to.startsWith('@')) {
@@ -72,16 +86,23 @@ export async function sendPeerMail(args: {
   const toBot =
     parseBotAddress(to) !== null || params.chat !== undefined || params.item !== undefined
   const server = await requirePeerMailServer(runtime, params.on, toBot, type)
-  const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, {
-    ...params,
-    to
-  })
-  const conversation = runtime.getOrchestrationDb().openHomePeerMailConversation({
-    environmentId: server.environmentId,
-    peerFingerprint: peerMailPairing(server),
-    localParty: caller.address,
-    localPaneKey: caller.paneKey
-  })
+  const { sendingFor, recordAsk, onCard } = await peerMailSendingAskers(
+    runtime,
+    args.orchestrationCaller,
+    caller,
+    {
+      ...params,
+      to
+    }
+  )
+  const conversation = runtime.parts.orchestration
+    .getOrchestrationDb()
+    .peerMail.openHomePeerMailConversation({
+      environmentId: server.environmentId,
+      peerFingerprint: peerMailPairing(server),
+      localParty: caller.address,
+      localPaneKey: caller.paneKey
+    })
   const id = peerMailMessageId(args.orchestrationMutation)
   // An Orca from before files keeps the words and drops the files, so they go only where they're taken.
   const files = server.takesFiles ? params.files : undefined
@@ -96,10 +117,12 @@ export async function sendPeerMail(args: {
           }
         ]
       : []
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const bindGroupMail = await groupMailBinding
   bindGroupMail(id)
-  if (type === 'question') {
+  const forgetAsk = recordAsk(id, type, conversation.conversation_id)
+  const keptForAnswer = type === 'question' || type === 'handoff'
+  if (keptForAnswer) {
     // Kept until its answer or notice comes back, so an unpair can tell the asker none will;
     // recorded first, so an answer pulled before delivery returns still settles it.
     recordPeerQuestionOut(db, {
@@ -108,7 +131,8 @@ export async function sendPeerMail(args: {
       environmentId: server.environmentId,
       peerFingerprint: conversation.peer_fingerprint,
       asker: caller.address,
-      threadId: params.threadId
+      threadId: params.threadId,
+      handoff: type === 'handoff'
     })
   }
   try {
@@ -125,14 +149,32 @@ export async function sendPeerMail(args: {
       item: params.item,
       attachments,
       sender: peerMailSender(runtime, caller.address),
-      ...(askers ? { askers } : {})
+      ...sendingFor,
+      ...(onCard ? { card: true as const } : {})
     })
     warnings.push(...held)
   } catch (error) {
-    if (type === 'question') {
+    // A send that may have arrived keeps its records: its answer can still come.
+    if (appliedNothing(error)) {
       forgetPeerQuestionOut(db, id)
+      forgetAsk()
     }
     throw error
+  }
+  if (onCard) {
+    clientAskCard({
+      asker: caller.address,
+      to,
+      type,
+      subject: params.subject,
+      client: {
+        installationId: server.environmentId,
+        computer: pairedServerLabel(server).name
+      },
+      bots: runtime.parts.bots.pairedBotRosters
+        .lastRead()
+        .find((roster) => roster.environmentId === server.environmentId)?.bots
+    }).write({ messageId: id })
   }
   return recordReceiptBeforeNudge(
     args.recordMutationReceipt,
@@ -142,7 +184,7 @@ export async function sendPeerMail(args: {
       ...(toBot && sentRequestAwaitsWord(type) ? { next: BOT_REQUEST_UNREAD_NOTE_PAIRED } : {}),
       ...(warnings.length > 0 ? { warnings } : {})
     },
-    () => runtime.ensureOrchestrationPeerMailRelay(server.environmentId),
+    () => runtime.parts.mail.ensureOrchestrationPeerMailRelay(server.environmentId),
     { kind: 'federation', environmentId: server.environmentId }
   )
 }
@@ -153,8 +195,15 @@ type SendInput = z.infer<typeof SendParams>
  *  send, and every replay, runs `send`. */
 export function withPeerMailSend<R>(
   send: (params: SendInput, ctx: RpcContext) => Promise<R>
-): (params: SendInput, ctx: RpcContext) => Promise<unknown> {
+): (
+  params: SendInput,
+  ctx: RpcContext
+) => Promise<R | OrchestrationSendResult | { expired: true }> {
   return async (params, ctx) => {
+    const notice = receivePeerQuestionNotice(params, ctx)
+    if (notice) {
+      return notice
+    }
     const { on, onClient } = params
     if ((on === undefined && onClient === undefined) || ctx.replayedMutationReceipt !== undefined) {
       return await send(params, ctx)

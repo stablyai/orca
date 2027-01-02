@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { access, constants, mkdir, rm, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { currentWorkerEntryLayout } from '../../../worker-threads/worker-thread-entry-path'
 import {
   hashMachineIdentityTag,
@@ -59,9 +60,9 @@ const EX_UNSUPPORTED = 10
 const EX_EXISTS = 11
 const EX_INDEX_UNSUPPORTED = 12
 
-export type CowSupportKind = 'apfs' | 'reflink' | null
-export type CowCloneTreeOutcome = 'cloned' | 'exists' | 'unsupported'
-export type CowCloneWorktreeOutcome = 'cloned' | 'exists' | 'unsupported' | 'index-unsupported'
+type CowSupportKind = 'apfs' | 'reflink' | null
+type CowCloneTreeOutcome = 'cloned' | 'exists' | 'unsupported'
+type CowCloneWorktreeOutcome = 'cloned' | 'exists' | 'unsupported' | 'index-unsupported'
 
 let helperPathOverride: string | null = null
 let resolvedHelperPathPromise: Promise<string | null> | null = null
@@ -95,10 +96,9 @@ async function locateWorktreeCowHelperPath(): Promise<string | null> {
   try {
     const layout = currentWorkerEntryLayout(__dirname)
     if (layout.isPackaged) {
-      if (!layout.resourcesPath) {
-        return null
-      }
-      const packaged = join(layout.resourcesPath, 'bin', HELPER_EXECUTABLE)
+      // orcad is packaged without Electron resources; its helpers sit beside the server entry.
+      const root = layout.resourcesPath ?? getAppEnvironment().getAppPath()
+      const packaged = join(root, 'bin', HELPER_EXECUTABLE)
       await access(packaged, constants.X_OK)
       return packaged
     }

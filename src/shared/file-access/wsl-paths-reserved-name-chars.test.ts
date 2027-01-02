@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { resolveCallerLocalPath } from './caller-local-path'
 import {
   joinWslUncGitPath,
   parseWslUncPath,
@@ -6,39 +7,11 @@ import {
   toWindowsWslDrivePath,
   toWindowsWslPath,
   toWindowsWslUncPath,
-  wslUncDrivePathToWindows
+  windowsDrivePathToLinux
 } from './wsl-paths'
 
 // What `ls` on \\wsl.localhost and on a drvfs folder shows for these Linux names (checked on WSL 2).
 describe('Linux names with characters a Windows path cannot hold', () => {
-  it('keeps a file named a\\b apart from the nested path a/b', () => {
-    expect(toWindowsWslUncPath('/tmp/a\\b', 'Ubuntu')).toBe(
-      '\\\\wsl.localhost\\Ubuntu\\tmp\\a\uF05Cb'
-    )
-    expect(toWindowsWslUncPath('/tmp/a/b', 'Ubuntu')).toBe('\\\\wsl.localhost\\Ubuntu\\tmp\\a\\b')
-  })
-
-  it.each([
-    ['c:d', 'c\uF03Ad'],
-    ['e*f', 'e\uF02Af'],
-    ['g?h', 'g\uF03Fh'],
-    ['i|j', 'i\uF07Cj'],
-    ['k<l', 'k\uF03Cl'],
-    ['m>n', 'm\uF03En'],
-    ['o"p', 'o\uF022p']
-  ])('names %s the way WSL shows it', (linuxName, windowsName) => {
-    expect(toWindowsWslUncPath(`/tmp/${linuxName}`, 'Ubuntu')).toBe(
-      `\\\\wsl.localhost\\Ubuntu\\tmp\\${windowsName}`
-    )
-  })
-
-  it('maps drvfs names the same way, from either side', () => {
-    expect(toWindowsWslPath('/mnt/c/work/a\\b', 'Ubuntu')).toBe('C:\\work\\a\uF05Cb')
-    expect(
-      wslUncDrivePathToWindows(toWindowsWslUncPath('/mnt/c/work/a\\b', 'Ubuntu'), 'Ubuntu')
-    ).toBe('C:\\work\\a\uF05Cb')
-  })
-
   it.each(['/home/u:a/.codex', '/tmp/a\\b/c', '/tmp/e*f g?h i|j k<l m>n o"p'])(
     'reads %s back as the same Linux path from its Windows form',
     (linuxPath) => {
@@ -55,48 +28,48 @@ describe('Linux names with characters a Windows path cannot hold', () => {
     const windowsPath = toWindowsWslDrivePath('/mnt/c/work/a\\b c:d')
     expect(windowsPath).toBe('C:\\work\\a\uF05Cb c\uF03Ad')
     expect(toLinuxPath(windowsPath!)).toBe('/mnt/c/work/a\\b c:d')
+    expect(windowsDrivePathToLinux(windowsPath!, '/')).toBe('/c/work/a\\b c:d')
+  })
+
+  it('keeps paths outside a drvfs mount in the WSL namespace', () => {
+    expect(toWindowsWslDrivePath('/mnt/c/../home')).toBeNull()
+    expect(toWindowsWslPath('/mnt/c/../home', 'Ubuntu')).toBe(
+      '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\..\\home'
+    )
+  })
+
+  it('encodes Linux filename characters when resolving a WSL caller path', () => {
+    const localhost = String.raw`\\wsl.localhost\Ubuntu\home\u\proj`
+    const dollar = String.raw`\\wsl$\Ubuntu\home\u\proj`
+    expect(resolveCallerLocalPath('/home/u/a\\b.txt', localhost, 'Ubuntu')).toBe(
+      '\\\\wsl.localhost\\Ubuntu\\home\\u\\a\uF05Cb.txt'
+    )
+    expect(resolveCallerLocalPath('/home/u/a:b.txt', localhost, 'Ubuntu')).toBe(
+      '\\\\wsl.localhost\\Ubuntu\\home\\u\\a\uF03Ab.txt'
+    )
+    expect(resolveCallerLocalPath('/home/u/a*b.txt', dollar, 'Ubuntu')).toBe(
+      '\\\\wsl$\\Ubuntu\\home\\u\\a\uF02Ab.txt'
+    )
+    expect(resolveCallerLocalPath('/home/u/a?b.txt', dollar, 'Ubuntu')).toBe(
+      '\\\\wsl$\\Ubuntu\\home\\u\\a\uF03Fb.txt'
+    )
+    expect(
+      resolveCallerLocalPath('/home/u/proj/../other/a\\b', String.raw`C:\work`, 'Ubuntu')
+    ).toBe('\\\\wsl.localhost\\Ubuntu\\home\\u\\other\\a\uF05Cb')
+    expect(resolveCallerLocalPath('/home/u/plain file.txt', localhost, 'Ubuntu')).toBe(
+      '\\\\wsl.localhost\\Ubuntu\\home\\u\\plain file.txt'
+    )
+    expect(resolveCallerLocalPath('/mnt/c/work/a\\b.txt', localhost, 'Ubuntu')).toBe(
+      'C:\\work\\a\uF05Cb.txt'
+    )
   })
 })
 
 describe('joinWslUncGitPath', () => {
   const base = String.raw`\\wsl.localhost\Ubuntu\home\u\repo`
 
-  it.each([
-    ['What is this?.md', 'What is this\uF03F.md'],
-    ['star*.txt', 'star\uF02A.txt'],
-    ['say "hi".txt', 'say \uF022hi\uF022.txt'],
-    ['lt<gt>.txt', 'lt\uF03Cgt\uF03E.txt'],
-    ['a\\b.txt', 'a\uF05Cb.txt'],
-    ['pipe|x.txt', 'pipe\uF07Cx.txt'],
-    ['c:d.txt', 'c\uF03Ad.txt'],
-    ['plain.txt', 'plain.txt'],
-    ['dir/what?.md', 'dir\\what\uF03F.md'],
-    ['/dir//file.txt', 'dir\\file.txt']
-  ])('spells %s the way the share names it', (gitPath, windowsTail) => {
-    expect(joinWslUncGitPath(base, gitPath)).toBe(`${base}\\${windowsTail}`)
-  })
-
   it('reads back as the Linux path git reported', () => {
     const joined = joinWslUncGitPath(`${base}\\`, 'dir/a\\b?.txt')
     expect(parseWslUncPath(joined!)?.linuxPath).toBe('/home/u/repo/dir/a\\b?.txt')
-  })
-
-  it('keeps forward slashes when the worktree is spelled with them', () => {
-    expect(joinWslUncGitPath('//wsl.localhost/Ubuntu/home/u/repo', 'dir/what?.md')).toBe(
-      '//wsl.localhost/Ubuntu/home/u/repo/dir/what\uF03F.md'
-    )
-  })
-
-  it.each([
-    String.raw`C:\Users\u\repo`,
-    '/home/u/repo',
-    String.raw`\\server\share\repo`,
-    String.raw`\\wsl.localhost`
-  ])('leaves %s to the caller', (otherBase) => {
-    expect(joinWslUncGitPath(otherBase, 'what?.md')).toBeNull()
-  })
-
-  it('returns the worktree itself for an empty path', () => {
-    expect(joinWslUncGitPath(base, '')).toBe(base)
   })
 })

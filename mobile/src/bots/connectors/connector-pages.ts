@@ -1,5 +1,5 @@
 // The pages Connectors opens in place of its list; `from` is where a setup's Close returns.
-import type { GoogleServiceChoice } from '../../../../src/shared/google/google-scopes'
+import type { GoogleServiceChoice } from '#shared/google/google-scopes'
 
 /** What Google's sign-in asks for; absent services: what the account has, else all. */
 export type GoogleSignInAsk = {
@@ -9,9 +9,21 @@ export type GoogleSignInAsk = {
   currentApp?: boolean
 }
 
+type GoogleSignInPage = {
+  kind: 'google-sign-in'
+  ask: GoogleSignInAsk
+  from: ConnectorPage
+  next?: 'connect' | 'setup'
+  setupRunId?: string
+  /** Google warns about an app that is the person's own and brand new. */
+  newApp?: true
+}
+
 export type ConnectorPage =
   | { kind: 'list' }
   | { kind: 'add' }
+  /** Who can ask for one connector the phone can't set up; `key` is its row's. */
+  | { kind: 'people'; key: string }
   /** No team: a bot whose app was removed but whose Slack people remain. */
   | { kind: 'slack'; teamId: string | undefined }
   | { kind: 'slack-setup'; teamId: string | undefined; from: ConnectorPage }
@@ -26,24 +38,19 @@ export type ConnectorPage =
   /** `account`: opens on that account's page. */
   | { kind: 'google'; account?: string }
   /** `signedIn`: back from Google's sign-in, which never opens again from here; `setup` when the chat's setup
-   *  asked for it, so turning Google on also answers its step. */
+   *  asked for it, so turning Google on also answers its step. `account`: the one that step adds.
+   *  `setupSignIn`: the setup's own sign-in, for when that account has to sign in first. */
   | {
       kind: 'google-connect'
       from: ConnectorPage
       signedIn?: 'connect' | 'setup'
       setupRunId?: string
+      account?: string
+      setupSignIn?: GoogleSignInPage
     }
   /** Google's sign-in, as Reconnect, Allow again and Add another account start it. `next`: `connect` goes
    *  on to turn Google on, `setup` also answers the chat's setup. */
-  | {
-      kind: 'google-sign-in'
-      ask: GoogleSignInAsk
-      from: ConnectorPage
-      next?: 'connect' | 'setup'
-      setupRunId?: string
-      /** Google warns about an app that is the person's own and brand new. */
-      newApp?: true
-    }
+  | GoogleSignInPage
   | { kind: 'composio'; app: string; label: string | null }
   | { kind: 'composio-connect'; app: { slug: string; name: string }; from: ConnectorPage }
   /** The desktop's Fix key: a new key for the one Composio refuses. */
@@ -90,12 +97,14 @@ export function connectorPageLevel(page: ConnectorPage): string {
           ? page.installationId
           : 'account' in page
             ? page.account
-            : 'app' in page
-              ? typeof page.app === 'string'
-                ? page.app
-                : page.app.slug
-              : 'name' in page
-                ? `${page.name}${page.editing ? ':edit' : ''}`
-                : ''
+            : 'key' in page
+              ? page.key
+              : 'app' in page
+                ? typeof page.app === 'string'
+                  ? page.app
+                  : page.app.slug
+                : 'name' in page
+                  ? `${page.name}${page.editing ? ':edit' : ''}`
+                  : ''
   return `${connectorPageDepth(page)}:${page.kind}:${whose ?? ''}`
 }

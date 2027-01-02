@@ -1,22 +1,25 @@
-import type { EnrichedAgentHookEventPayload } from '../server/server-types'
-import { toAgentStatusIpcPayload } from '../server/server-status-identity'
-import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { EnrichedAgentHookEventPayload } from '../server/rows/status-row-types'
+import { toAgentStatusIpcPayload } from '../server/rows/status-ipc-payload'
+import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentAwakeStatus } from '../../power/agent-awake-status-lease'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
+import type { TerminalLaunches } from '../../runtime/terminal/launch/terminal-launches-contract'
 import {
   ownerWindowShowsAgentPane,
   type OwnerWindowAgentStatusRuntime
 } from './owner-window-agent-status'
 
-export type AgentStatusWindowPushRuntime = Partial<
-  Pick<
-    OrcaRuntimeService,
-    | 'getLaunchStatementForPaneKey'
-    | 'getAgentStatusOrchestrationContextForPaneKey'
-    | 'getAgentStatusTerminalHandleForPaneKey'
-  > &
-    OwnerWindowAgentStatusRuntime
->
+export type AgentStatusWindowPushRuntime = OwnerWindowAgentStatusRuntime & {
+  parts: {
+    agents: Pick<
+      PaneAgentsPart,
+      | 'agentTransitions'
+      | 'getAgentStatusOrchestrationContextForPaneKey'
+      | 'getAgentStatusTerminalHandleForPaneKey'
+    >
+    launches: Pick<TerminalLaunches, 'getLaunchStatementForPaneKey'>
+  }
+}
 
 export type AgentStatusWindowPush = {
   kind: 'structured' | 'providerSessionOnly' | 'live'
@@ -58,7 +61,12 @@ export function buildAgentStatusWindowPush(
           }
         }
   }
-  const launchConfig = runtime?.getLaunchStatementForPaneKey?.(paneKey, payload.agentType)
+  const launchConfig = runtime?.parts.launches.getLaunchStatementForPaneKey(paneKey, {
+    agentType: payload.agentType,
+    harness: payload.harness,
+    launchToken: row.launchToken,
+    providerSession: row.providerSession
+  })
   const base = toAgentStatusIpcPayload(row)
   if (row.providerSessionOnly) {
     return row.agentPresence?.ended
@@ -73,8 +81,8 @@ export function buildAgentStatusWindowPush(
           }
         }
   }
-  const orchestration = runtime?.getAgentStatusOrchestrationContextForPaneKey?.(paneKey)
-  const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey?.(paneKey)
+  const orchestration = runtime?.parts.agents.getAgentStatusOrchestrationContextForPaneKey(paneKey)
+  const terminalHandle = runtime?.parts.agents.getAgentStatusTerminalHandleForPaneKey(paneKey)
   const paneOwner =
     row.agentPresence?.session && !row.agentPresence.ended
       ? { agent: row.agentPresence.agent, session: row.agentPresence.session }
@@ -84,7 +92,7 @@ export function buildAgentStatusWindowPush(
     worktreeId,
     connectionId,
     statusEvent: {
-      ...base,
+      ...(runtime?.parts.agents.agentTransitions.withLimitSwitch(base) ?? base),
       ...(row.authorityRestartId &&
         row.isReplay !== true && { authorityRestartId: row.authorityRestartId }),
       ...(launchConfig !== undefined && { launchConfig }),

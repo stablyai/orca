@@ -1,9 +1,11 @@
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
-import { findTabAndWorktree, findTabByEntityInGroup } from './tab-group-state'
+import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
+import { isGroupUnderStartPage } from '@/lib/workspace/creation/worktree-creation-surface'
+import type { TabsSlice } from './tabs-slice-contract'
+import { findTabAndWorktree, findTabByEntityInGroup, withoutServerMark } from './tab-group-state'
 import { recordRecentTabActivation } from './tab-selection-history'
 import { selectActiveTabForWorktree } from './active-tab-selection'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { AppState } from '../../types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import {
   clearCreatedTabSelectionsForWorktree,
   expectCreatedTabSelection,
@@ -11,6 +13,8 @@ import {
   pendingCreatedTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
+import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 import { focusedTabSelectionKey } from './focused-tab-selection-key'
 import { withPreviewEnded } from './tab-preview-flag'
 import { endsPreviewHere, promotePreviewTabsThroughLayoutOwner } from './preview-tab-promotion'
@@ -113,9 +117,12 @@ export function tabActivationPatch(
 }
 
 export function createTabsFocusActions(
-  _set: TabsSliceSet,
-  get: TabsSliceGet
-): Pick<TabsSlice, 'getTab' | 'getActiveTab' | 'findTabForEntityInGroup' | 'activateTab'> & {
+  _set: AppStoreSet,
+  get: AppStoreGet
+): Pick<
+  TabsSlice,
+  'getTab' | 'getActiveTab' | 'findTabForEntityInGroup' | 'activateTab' | 'keepReopenedTab'
+> & {
   invalidateGroupFocus: (worktreeId: string) => void
 } {
   const set = _set
@@ -145,10 +152,13 @@ export function createTabsFocusActions(
         contentType
       ),
 
+    keepReopenedTab: (tabId, worktreeId) =>
+      set((s) => withoutServerMark(s.unifiedTabsByWorktree, worktreeId, tabId)),
+
     activateTab: (tabId, opts) => {
       const promoted: Tab[] = []
       const outcome: {
-        activated: { worktreeId: string; tabId: string } | null
+        activated: { worktreeId: string; tabId: string; tab: Tab; groupId: string } | null
         pendingActivate: { worktreeId: string; tabId: string; selection: string } | null
       } = { activated: null, pendingActivate: null }
       set((state) => {
@@ -180,7 +190,7 @@ export function createTabsFocusActions(
           return state
         }
         const { tab, worktreeId } = found
-        outcome.activated = { worktreeId, tabId: tab.id }
+        outcome.activated = { worktreeId, tabId: tab.id, tab, groupId: tab.groupId }
         const promotesPreview = Boolean(tab.isPreview && !opts?.preservePreview)
         if (promotesPreview) {
           promoted.push(tab)
@@ -193,8 +203,11 @@ export function createTabsFocusActions(
           lastFocusRecorded?.worktreeId === worktreeId &&
           lastFocusRecorded.tabId === tab.id &&
           lastFocusRecorded.stampedAt === tab.lastFocusedAt
+        const kept = opts?.keepHere
+          ? withoutServerMark(state.unifiedTabsByWorktree, worktreeId, tabId)
+          : undefined
         const patch = tabActivationPatch(
-          state,
+          kept ? { ...state, ...kept } : state,
           tab,
           worktreeId,
           opts,
@@ -203,16 +216,31 @@ export function createTabsFocusActions(
           stampFocus
         )
         if (
+          !kept &&
           patch.unifiedTabsByWorktree === undefined &&
           patch.groupsByWorktree === state.groupsByWorktree &&
           patch.activeGroupIdByWorktree === state.activeGroupIdByWorktree
         ) {
           return state
         }
-        return patch
+        return kept ? { ...kept, ...patch } : patch
       })
 
+      // Picking a tab under the start page goes there, the one already in front included.
+      if (
+        opts?.recordFocus !== false &&
+        !isAutomaticWorkspaceOpen() &&
+        outcome.activated &&
+        isGroupUnderStartPage(get(), outcome.activated.worktreeId)
+      ) {
+        get().leaveStartPage()
+      }
+
       if (outcome.activated) {
+        const { tab } = outcome.activated
+        if (opts?.recordFocus !== false && isEditorTabContentType(tab.contentType)) {
+          noteUserFilePick(tab.entityId)
+        }
         clearCreatedTabSelectionsForWorktree(outcome.activated.worktreeId, outcome.activated.tabId)
         clearPendingFrameDrawnFollow(outcome.activated.worktreeId)
       } else if (outcome.pendingActivate) {

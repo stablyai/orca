@@ -1,66 +1,83 @@
 import { useCallback } from 'react'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { toast } from 'sonner'
 import { mergePRCommentIntoList } from '@/store/github/comments/pr-comment-cache'
-import { githubProjectHost } from '../../../../../../shared/github/projects/project-identity'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
+import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
 import {
-  setReactionOnSubject,
-  restoreReactionOnSubject
-} from '@/lib/source-control/review/comments/pr-comment-reactions'
-import { buildPRCommentConversationReplyBody } from './pr-comment-conversation-reply-body'
+  buildPRCommentConversationReplyBody,
+  commentBodyKeepingBlockIndent
+} from '@/lib/source-control/review/comments/pr-comment-conversation-reply-body'
 import {
   attachPRReviewReplyParent,
   canPostPRReviewThreadReply,
   resolvePRReviewReplyThreadId
 } from './pr-comments-ai-launch-ack'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelCommentResolutionState } from './use-checks-panel-comment-resolution'
-import type { ChecksPanelComposerState } from '../review-actions/use-checks-panel-composer-state'
-import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
-import { isMutablePRConversationComment } from '../../../../../../shared/github/comments/pr-comment-mutability'
-import type {
-  GitHubReactionContent,
-  PRComment
-} from '../../../../../../shared/github/comments/comment-types'
+import { isMutablePRConversationComment } from '#shared/github/comments/pr-comment-mutability'
+import type { GitHubReactionContent, PRComment } from '#shared/github/comments/comment-types'
 import { translate } from '@/i18n/i18n'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { gitHubSlugApiForWorkspace } from '@/runtime/repository-github/github-slug-owner-api'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-type ChecksPanelCommentMutationsInput = Pick<
-  ChecksPanelControllerState,
-  | 'activeWorktree'
-  | 'addPRConversationComment'
-  | 'addPRReviewCommentReply'
-  | 'branch'
-  | 'commentsRef'
-  | 'confirm'
-  | 'repo'
-  | 'setComments'
-  | 'setPRCommentReaction'
-> &
-  Pick<ChecksPanelCommentResolutionState, 'commentsDisabledReason'> &
-  Pick<ChecksPanelComposerState, 'isCurrentAsyncResult'> &
-  Pick<ChecksPanelContextState, 'pr' | 'prCacheKey' | 'prNumber'>
+const commentEdits = new Map<string, Promise<void>>()
 
-export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutationsInput) {
-  const {
-    activeWorktree,
-    addPRConversationComment,
-    addPRReviewCommentReply,
-    branch,
-    commentsDisabledReason,
-    commentsRef,
-    confirm,
-    isCurrentAsyncResult,
-    pr,
-    prCacheKey,
-    prNumber,
-    repo,
-    setComments,
-    setPRCommentReaction
-  } = model
+function patchPRCommentsCache(
+  repo: NonNullable<ChecksPanelGroups['workspace']['repo']>,
+  prNumber: number,
+  prRepo: NonNullable<ChecksPanelGroups['review']['pr']>['prRepo'],
+  updater: (entries: PRComment[]) => PRComment[]
+): void {
+  appStoreActions.patchCachedPRComments(repo.path, prNumber, updater, {
+    repoId: repo.id,
+    repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
+    prRepo
+  })
+}
+
+function applyEditedComment(entries: PRComment[], commentId: number, body: string): PRComment[] {
+  let changed = false
+  const next = entries.map((entry) => {
+    if (entry.id !== commentId || entry.body === body) {
+      return entry
+    }
+    changed = true
+    return { ...entry, body }
+  })
+  return changed ? next : entries
+}
+
+function applyDeletedComment(entries: PRComment[], commentId: number): PRComment[] {
+  return entries.some((entry) => entry.id === commentId)
+    ? entries.filter((entry) => entry.id !== commentId)
+    : entries
+}
+
+export function useChecksPanelCommentMutations({
+  workspace,
+  panel,
+  commentsRead,
+  review,
+  activeRead,
+  commentResolution
+}: Pick<
+  ChecksPanelGroups,
+  'workspace' | 'panel' | 'commentsRead' | 'review' | 'activeRead' | 'commentResolution'
+>) {
+  const { activeWorktree, branch, repo } = workspace
+  const { confirm } = panel
+  const { commentsRef, setComments } = commentsRead
+  const { addPRConversationComment, addPRReviewCommentReply, setPRCommentReaction } =
+    appStoreActions
+  const { pr, prCacheKey, prNumber } = review
+  const { isCurrentAsyncResult } = activeRead
+  const { commentsDisabledReason } = commentResolution
   const handleAddPRComment = useCallback(
     async (body: string) => {
       if (!repo || !prNumber || !pr?.prRepo) {
@@ -81,7 +98,8 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
         toast.error(codeHostErrorText(failure))
         return failure
       }
-      const result = await addPRConversationComment(repo.path, prNumber, body.trim(), {
+      const commentBody = commentBodyKeepingBlockIndent(body)
+      const result = await addPRConversationComment(repo.path, prNumber, commentBody, {
         repoId: repo.id,
         repoOwnerExecutionHostId,
         prRepo: pr.prRepo
@@ -122,29 +140,34 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
         pr.prRepo,
         pr.headSha
       )
-      const result = await gitHubSlugApiForWorkspace(repo, activeWorktree)
-        .updateIssueCommentBySlug({
-          owner: pr.prRepo.owner,
-          repo: pr.prRepo.repo,
-          host: githubProjectHost(pr.prRepo.host),
+      const prRepo = pr.prRepo
+      const key = `${githubRepoIdentityKey(prRepo)}::${comment.id}`
+      const api = gitHubSlugApiForWorkspace(repo, activeWorktree)
+      const result = await runKeyedSerializedOperation(commentEdits, key, () =>
+        api.updateIssueCommentBySlug({
+          owner: prRepo.owner,
+          repo: prRepo.repo,
+          host: githubProjectHost(prRepo.host),
           commentId: comment.id,
           body,
           wakeWslDistro: true
         })
-        .catch((error: unknown) => ({
-          ok: false as const,
-          error: { message: errorMessage(error) }
-        }))
-      if (!isCurrentAsyncResult(requestKey)) {
-        return result.ok
-      }
+      ).catch((error: unknown) => ({
+        ok: false as const,
+        error: { message: errorMessage(error) }
+      }))
       if (!result.ok) {
-        toast.error(result.error.message)
+        if (isCurrentAsyncResult(requestKey)) {
+          toast.error(result.error.message)
+        }
         return false
       }
-      setComments((prev) =>
-        prev.map((entry) => (entry.id === comment.id ? { ...entry, body } : entry))
-      )
+      const applyEdit = (entries: PRComment[]) => applyEditedComment(entries, comment.id, body)
+      patchPRCommentsCache(repo, prNumber, pr.prRepo, applyEdit)
+      if (!isCurrentAsyncResult(requestKey)) {
+        return true
+      }
+      setComments(applyEdit)
       return true
     },
     [activeWorktree, branch, isCurrentAsyncResult, pr, prCacheKey, prNumber, repo, setComments]
@@ -186,14 +209,18 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
           ok: false as const,
           error: { message: errorMessage(error) }
         }))
+      if (!result.ok) {
+        if (isCurrentAsyncResult(requestKey)) {
+          toast.error(result.error.message)
+        }
+        return
+      }
+      const applyDelete = (entries: PRComment[]) => applyDeletedComment(entries, comment.id)
+      patchPRCommentsCache(repo, prNumber, pr.prRepo, applyDelete)
       if (!isCurrentAsyncResult(requestKey)) {
         return
       }
-      if (!result.ok) {
-        toast.error(result.error.message)
-        return
-      }
-      setComments((prev) => prev.filter((entry) => entry.id !== comment.id))
+      setComments(applyDelete)
     },
     [
       activeWorktree,
@@ -225,7 +252,6 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
         pr.prRepo,
         pr.headSha
       )
-      const previousReaction = comment.reactions?.find((reaction) => reaction.content === content)
       let optimisticApplied = false
       let ok: boolean
       try {
@@ -245,7 +271,7 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
       }
       if (optimisticApplied) {
         setComments((current) =>
-          restoreReactionOnSubject(current, reactionSubjectId, content, previousReaction)
+          setReactionOnSubject(current, reactionSubjectId, content, !reacted)
         )
       }
       toast.error(
@@ -298,8 +324,9 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
         }
         return failure
       }
+      const replyBody = commentBodyKeepingBlockIndent(body)
       const result = canPostPRReviewThreadReply(comment)
-        ? await addPRReviewCommentReply(repo.path, prNumber, comment.id, body.trim(), {
+        ? await addPRReviewCommentReply(repo.path, prNumber, comment.id, replyBody, {
             repoId: repo.id,
             repoOwnerExecutionHostId,
             prRepo: pr.prRepo,

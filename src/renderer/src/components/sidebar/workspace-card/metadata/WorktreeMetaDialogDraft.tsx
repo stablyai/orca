@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
+import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import { useWorktreeMetaWorkspace } from './use-worktree-meta-workspace'
 import {
   getScreenSubmitShortcutLabel,
@@ -27,20 +28,21 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { WorktreeDisplayNameField } from './WorktreeDisplayNameField'
 import { WorktreeLinkedItemsField } from './WorktreeLinkedItemsField'
-import { buildWorkspaceAttachmentEdits } from './worktree-attachment-editing'
+import { buildWorkspaceAttachmentEdits } from '@/lib/workspace/references/worktree-attachment-editing'
 import { resizeCommentTextarea } from './worktree-comment-textarea-sizing'
 import {
   isImeOwnedKeyboardEvent,
   useImeEnterGestureOwnership
 } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
+import { readUnnamedThreadName } from '../../threads/unified/shown-thread-name'
 
 const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const t = useTranslate()
@@ -87,10 +89,12 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     undefined
   )
   const [initial] = useState(() => ({
+    // The field says it is what the sidebar shows, and saving it unchanged still sets no name.
     displayName:
-      typeof modalData.currentDisplayName === 'string'
+      (worktree && readUnnamedThreadName(worktree, t)) ??
+      (typeof modalData.currentDisplayName === 'string'
         ? modalData.currentDisplayName
-        : (worktree?.displayName ?? ''),
+        : (worktree?.displayName ?? '')),
     comment:
       typeof modalData.currentComment === 'string'
         ? modalData.currentComment
@@ -98,6 +102,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     items: getWorkspaceAttachments(worktree ?? {})
   }))
   const [displayNameInput, setDisplayNameInput] = useState(initial.displayName)
+  const [pendingShortcodes] = useState(() => new PendingWorkspaceEmojiShortcodes())
   // Why: retyping the automatic branch name is still an explicit name, so editing pins it.
   const [displayNameEdited, setDisplayNameEdited] = useState(false)
   const [commentInput, setCommentInput] = useState(initial.comment)
@@ -106,6 +111,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     Boolean(initial.comment.trim()) || focusField === 'comment'
   )
   const [saving, setSaving] = useState(false)
+  const [awaitingEmoji, setAwaitingEmoji] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [dialogElement, setDialogElement] = useState<HTMLElement | null>(null)
   const displayNameInputRef = useRef<HTMLInputElement>(null)
@@ -115,6 +121,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const mountedRef = useMountedRef()
   const commentIme = useImeEnterGestureOwnership()
 
+  const attachmentEdits = buildWorkspaceAttachmentEdits({ initial: initial.items, draft: items })
   const handleSave = async (): Promise<void> => {
     if (!worktreeId || !worktree || saving) {
       return
@@ -123,15 +130,17 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     setSaveError(null)
     await runWithFinally(
       async () => {
+        let settledName = displayNameInput
+        if (displayNameEdited && pendingShortcodes.isAwaited(displayNameInput)) {
+          setAwaitingEmoji(true)
+          settledName = await pendingShortcodes.resolve(displayNameInput)
+          setAwaitingEmoji(false)
+        }
+        const displayName = settledName.trim()
         const updates = {
-          ...(displayNameEdited || displayNameInput.trim() !== initial.displayName
-            ? { displayName: displayNameInput.trim() }
-            : {}),
+          ...(displayNameEdited || displayName !== initial.displayName ? { displayName } : {}),
           ...(commentInput.trim() !== initial.comment ? { comment: commentInput.trim() } : {}),
-          ...buildWorkspaceAttachmentEdits({
-            initial: initial.items,
-            draft: items
-          })
+          ...attachmentEdits
         }
         const result =
           executionHostId || suppressHostedReviewRefresh
@@ -183,6 +192,11 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     [isOpen]
   )
 
+  const hasUnsavedEdits =
+    displayNameInput !== initial.displayName ||
+    commentInput !== initial.comment ||
+    attachmentEdits.linkedItems !== undefined
+
   return (
     <Dialog
       open={isOpen}
@@ -194,10 +208,14 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     >
       <DialogContent
         ref={setDialogElement}
+        data-unsaved-draft={hasUnsavedEdits || undefined}
         className="max-h-[calc(100vh-3rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-[640px]"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedEdits)}
         onEscapeKeyDown={(event) => {
           const search = linkInputRef.current
+          // Esc in the link search clears it first; a held key must not close the dialog after it clears.
           if (
+            event.repeat ||
             isImeOwnedKeyboardEvent(event) ||
             textareaRef.current?.dataset.imeComposing === 'true' ||
             search?.dataset.imeComposing === 'true' ||
@@ -236,7 +254,10 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
               setDisplayNameInput(value)
               setDisplayNameEdited(true)
             }}
+            pendingShortcodes={pendingShortcodes}
             portalContainer={dialogElement}
+            // Not disabled: that drops focus, so a failed save could not be retried from the keyboard.
+            readOnly={awaitingEmoji}
             value={displayNameInput}
           />
           <WorktreeLinkedItemsField

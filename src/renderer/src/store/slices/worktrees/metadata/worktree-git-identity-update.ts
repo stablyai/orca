@@ -1,15 +1,15 @@
 import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { normalizeWorkspaceAttachmentUpdate } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import type { Worktree } from '#shared/worktree/types'
+import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachments/workspace-attachments'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { deriveGitIdentityDisplayName } from './detached-head-display-name'
 import {
   hostedReviewClearUpdates,
+  savedHostedReviewOwner,
   type HostedReviewClearUpdates
-} from '../../../../../../shared/worktree/hosted-review/hosted-review-branch-ownership'
+} from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
 import { observeDetachedHostedReviewOwner } from './detached-hosted-review-owners'
 import {
   applyHostedReviewLinkClear,
@@ -23,7 +23,7 @@ import {
 import {
   canonicalHostedReviewBranchIdentity,
   CLEARED_HOSTED_REVIEW_LINK_UPDATES
-} from '../../../../../../shared/worktree/hosted-review/hosted-review-links'
+} from '#shared/worktree/hosted-review/hosted-review-links'
 import {
   reviewClearTombstoneKey,
   worktreeCopyOwnerKey,
@@ -31,14 +31,17 @@ import {
 } from './worktree-copy-review-clear'
 import { persistWorktreeMeta } from './worktree-meta-persist'
 import { withRepoHostOwnership } from '../listing/worktree-host-ownership'
-import { getRepoRegistrationHostIds } from '../../../../../../shared/repository/repo-host-identity'
+import { lastAppliedWorktreeScan, watchWorktreeScans } from '../listing/worktree-refresh-result'
+import { getRepoRegistrationHostIds } from '#shared/repository/repo-host-identity'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
 import {
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { worktreeGitRows } from '@/lib/workspace/ownership/worktree-git-rows'
 import { selectDetectedWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 /** The one host registering `repoId`, which its listings stamp rows with; else undefined. */
 function soleRegistrationHostId(
@@ -50,10 +53,99 @@ function soleRegistrationHostId(
 }
 
 export function createUpdateWorktreeGitIdentity(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['updateWorktreeGitIdentity'] {
-  return (worktreeId, identity, ownerHostId) => {
+  const rereads = new Map<string, Promise<boolean>>()
+  const failedRereads = new Map<string, { lastScan: number; stopWatching: () => void }>()
+  /** The branch Git last reported for each workspace copy whose re-read is running. */
+  const branchesDuringReread = new Map<string, string | null>()
+
+  const copyHostId = (
+    row: Worktree,
+    ownerHostId: ExecutionHostId | null
+  ): ExecutionHostId | undefined => {
+    // A paired server lists its SSH workspaces itself, so its listing is the one to ask for.
+    const pairedServerId = row.runtimeOwnerEnvironmentId?.trim()
+    return pairedServerId
+      ? toRuntimeExecutionHostId(pairedServerId)
+      : (ownerHostId ?? row.hostId ?? soleRegistrationHostId(get().repos, row.repoId))
+  }
+
+  /** A switch made while Orca was closed shows only as a saved owner that is not checked out. */
+  const clearAfterUnseenSwitch = (
+    worktreeId: string,
+    branch: string,
+    ownerHostId: ExecutionHostId | null
+  ): void => {
+    const readStaleRow = (): Worktree | null => {
+      const { row } = worktreeGitRows(get(), worktreeId, ownerHostId)
+      return row?.branch === branch &&
+        hostedReviewClearUpdates(savedHostedReviewOwner(row), branch, row) !== null
+        ? row
+        : null
+    }
+    const staleRow = readStaleRow()
+    if (!staleRow) {
+      return
+    }
+    const repoId = getRepoIdFromWorktreeId(worktreeId)
+    const hostId = copyHostId(staleRow, ownerHostId)
+    if (!hostId) {
+      return
+    }
+    const key = `${hostId}\0${repoId}`
+    const failed = failedRereads.get(key)
+    if (failed) {
+      // Status polls repeat the same evidence; only a newer real listing is worth another re-read.
+      if (lastAppliedWorktreeScan(repoId, hostId) === failed.lastScan) {
+        return
+      }
+      failed.stopWatching()
+      failedRereads.delete(key)
+    }
+    // One listing covers every stale workspace of the repo.
+    let reread = rereads.get(key)
+    if (!reread) {
+      // Another window or device may have linked a new review since this row was read.
+      reread = Promise.resolve()
+        .then(() =>
+          get().fetchWorktrees(repoId, {
+            forceFresh: true,
+            executionHostId: hostId
+          })
+        )
+        .then((listed) => {
+          rereads.delete(key)
+          if (!listed) {
+            const stopWatching = watchWorktreeScans(repoId, hostId)
+            const lastScan = lastAppliedWorktreeScan(repoId, hostId)
+            failedRereads.set(key, { lastScan, stopWatching })
+          }
+          return listed
+        })
+      rereads.set(key, reread)
+    }
+    const copyKey = `${hostId}\0${worktreeId}`
+    branchesDuringReread.set(copyKey, branch)
+    void reread.then((listed) => {
+      // The listing can be older than a switch back to the review's branch.
+      if (branchesDuringReread.get(copyKey) !== branch) {
+        return
+      }
+      branchesDuringReread.delete(copyKey)
+      if (listed && readStaleRow()) {
+        update(worktreeId, { branch }, ownerHostId, true)
+      }
+    })
+  }
+
+  const update = (
+    worktreeId: string,
+    identity: { head?: string; branch?: string | null },
+    ownerHostId: ExecutionHostId | null,
+    savedOwnerIsStale: boolean
+  ): void => {
     let shouldPersistHostedReviewClear = false
     let clearedBranch: string | null = null
     let clearedCopy: WorktreeCopyClear | undefined
@@ -71,7 +163,7 @@ export function createUpdateWorktreeGitIdentity(
     }
     const identityChanged = (row: Worktree): boolean =>
       nextHeadFor(row) !== row.head || nextBranchFor(row) !== row.branch
-    const changed = identityChanged(worktree)
+    const changed = savedOwnerIsStale || identityChanged(worktree)
     if (!changed && (!targets.detectedRow || !identityChanged(targets.detectedRow))) {
       return
     }
@@ -127,9 +219,11 @@ export function createUpdateWorktreeGitIdentity(
         hostId: worktree.hostId
       }
       // An unverified row's branch may predate the links it was joined with, so it owns none of them.
-      const owner = worktree.unverified
-        ? undefined
-        : observeDetachedHostedReviewOwner(worktreeId, copy.owner, worktree, nextBranch)
+      const owner = savedOwnerIsStale
+        ? savedHostedReviewOwner(worktree)
+        : worktree.unverified
+          ? undefined
+          : observeDetachedHostedReviewOwner(worktreeId, copy.owner, worktree, nextBranch)
       const clear = hostedReviewClearUpdates(owner, nextBranch, worktree)
       if (clear) {
         shouldPersistHostedReviewClear = true
@@ -278,5 +372,19 @@ export function createUpdateWorktreeGitIdentity(
         }
         console.error('Failed to persist branch-scoped review link clear:', err)
       })
+  }
+
+  return (worktreeId, identity, ownerHostId) => {
+    if (identity.branch !== undefined && branchesDuringReread.size > 0) {
+      const { row } = worktreeGitRows(get(), worktreeId, ownerHostId)
+      const copyKey = row && `${copyHostId(row, ownerHostId)}\0${worktreeId}`
+      if (copyKey && branchesDuringReread.has(copyKey)) {
+        branchesDuringReread.set(copyKey, identity.branch)
+      }
+    }
+    update(worktreeId, identity, ownerHostId, false)
+    if (identity.branch) {
+      clearAfterUnseenSwitch(worktreeId, identity.branch, ownerHostId)
+    }
   }
 }

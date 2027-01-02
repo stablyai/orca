@@ -14,12 +14,13 @@ import {
   layoutFramesFlowing
 } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   applyTabDropAsToday,
   tabDropCommandFor,
   type TabDrop
 } from './tab-group-layout-owner-commands'
+import { beginWebSessionTerminalUserMove } from '@/runtime/web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
 
 /** A drag drop whose pointerup teardown waits for main's answering frame so drag-end and move commit once. */
 export type HeldTabDragEnd = {
@@ -119,8 +120,10 @@ export function holdTabDropThroughLayoutOwner(
       dragEnd.onFrame()
     }
   })
+  const pendingMove = beginWebSessionTerminalUserMove(worktreeId, drop.tabId)
   const sent = sendLayoutCommandToOwner(worktreeId, command, {
     apply: (_result, origin) => {
+      pendingMove.commit()
       if (layoutFramesFlowing(origin.framesKey)) {
         forgetSelection()
       }
@@ -131,16 +134,21 @@ export function holdTabDropThroughLayoutOwner(
       }
     },
     asToday: () => {
-      forgetSelection()
-      if (!settled) {
-        settled = true
-        dropHold()
-        dragEnd.onSettled('asToday', () => applyTabDropAsToday(worktreeId, drop))
-      } else {
-        applyTabDropAsToday(worktreeId, drop)
+      try {
+        forgetSelection()
+        if (!settled) {
+          settled = true
+          dropHold()
+          dragEnd.onSettled('asToday', () => applyTabDropAsToday(worktreeId, drop))
+        } else {
+          applyTabDropAsToday(worktreeId, drop)
+        }
+      } finally {
+        pendingMove.cancel()
       }
     },
     refused: () => {
+      pendingMove.cancel()
       forgetSelection()
       if (!settled) {
         settled = true
@@ -150,6 +158,7 @@ export function holdTabDropThroughLayoutOwner(
     }
   })
   if (!sent) {
+    pendingMove.cancel()
     dropHold()
     forgetSelection()
     return null

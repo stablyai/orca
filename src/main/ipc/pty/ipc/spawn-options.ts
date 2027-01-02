@@ -1,9 +1,10 @@
-import { isRestoreSpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { beginPtySpawnForWorktree } from '../host-env/fresh-spawn-routing'
+import { isRestoreSpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { beginPtySpawnForWorktree } from '../../../pty/host-env/fresh-spawn-routing'
 import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
-import { assemblePtySpawnLaunchOptions, seedPtySpawnSize } from '../spawn/spawn-options-assembly'
+import { assemblePtySpawnLaunchOptions } from '../spawn/spawn-options-assembly'
+import { seedPtySpawnSize } from '../../../pty/delivery/spawn-size-seed'
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
-import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/native-account-launch'
+import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/accounts/native-account-launch'
 import type { PtyIpcSpawnState } from './spawn-state'
 
 /** Carries deletions to provider-owned environments, including persistent older daemons. */
@@ -52,6 +53,10 @@ export async function buildPtyIpcSpawnOptions(
     claudeAuth: ctx.claudeAuth
   })
   ctx.spawnOptions = launch.spawnOptions
+  if (ctx.dataAccountAttachOnly) {
+    ctx.spawnOptions.attachOnly = true
+  }
+  ctx.applyTeamRules = launch.applyTeamRules
   if (args.wslPassiveRestore === true) {
     ctx.spawnOptions.wslPassiveRestore = true
   }
@@ -60,9 +65,13 @@ export async function buildPtyIpcSpawnOptions(
   }
   ctx.spawnEnv = launch.env
   if (launch.env) {
-    ctx.deps.runtime?.shareClaudeAgentTeamsLeadMcpEnv(launch.env)
+    ctx.deps.runtime?.parts.crew.claudeTeamLeads.shareLeadMcpEnv(launch.env)
   }
   ctx.launchCommand = launch.launchCommand
+  if (launch.resumeArgvDropped) {
+    // Commit then treats the fresh Claude like a dropped Codex resume: nothing restored, nothing held.
+    ctx.codexResumeLaunch = { ...ctx.codexResumeLaunch, droppedResumeArgv: true }
+  }
   ctx.terminalMcp = launch.terminalMcp
   ctx.antigravityAccountNotice = ctx.preAdoptedStablePane
     ? undefined

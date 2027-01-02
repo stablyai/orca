@@ -1,4 +1,6 @@
 // Why: daemons survive app updates, so wire behavior must be version-gated.
+// v77 lets a daemon with chats give up its address to a same-version successor (see CHATS_ASIDE_PROTOCOL_VERSION).
+// v76 is never a daemon's own version: it is the address v77 daemons move aside to. Bump by two to keep one free.
 // v75 moves new terminals onto a fresh daemon and detached orca-terminal-host (pty-host-v2) with Unix PTY pixel reporting.
 // v74 bounds unendable detached relay work by the detached cap (`providerRelayUnendableCap`).
 // v73 sends openWorkTracked on relayAttach so flagless older daemons are treated as untracked.
@@ -33,8 +35,10 @@
 // v43 dropped it with the revert); v41 stages long startup commands as sourced scripts; v40 rolled
 // the #25130/#24636 shell-wrapper changes and the wider agent list into a fresh daemon; older owners
 // stay attachable.
-export const PROTOCOL_VERSION = 75
+export const PROTOCOL_VERSION = 77
 export const RUST_PTY_HANDOVER_PROTOCOL_VERSION = 75
+/** Address and hello version of a current daemon moved aside, so every scan for older daemons finds it. */
+export const CHATS_ASIDE_PROTOCOL_VERSION = PROTOCOL_VERSION - 1
 export const IDLE_FENCED_TERMINATION_PROTOCOL_VERSION = 67
 export const REPAINT_REQUEST_PROTOCOL_VERSION = 60
 export const FOCUS_LOSS_REPORT_PROTOCOL_VERSION = 56
@@ -47,12 +51,16 @@ export const CODEX_FISH_SHELL_FUNCTION_DAEMON_PROTOCOL_VERSION = 39
 // Why: older daemons reject `setColorQueryReplyColors` as an unknown request type.
 export const COLOR_QUERY_REPLY_COLORS_DAEMON_PROTOCOL_VERSION = 38
 export const CODEX_NO_DAEMON_SHELL_LAUNCH_DAEMON_PROTOCOL_VERSION = 37
-export const ASYNC_CWD_VALIDATION_DAEMON_PROTOCOL_VERSION = 35
 export const SNAPSHOT_SERIALIZER_FIDELITY_DAEMON_PROTOCOL_VERSION = 32
 export const STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION = 31
 export const HISTORY_SEED_TRANSFER_PROTOCOL_VERSION = 30
 export const COMPLETION_PROCESS_INSPECTION_PROTOCOL_VERSION = 27
+export const PTY_FLOW_CONTROL_PROTOCOL_VERSION = 19
+export const TAKE_PENDING_OUTPUT_PROTOCOL_VERSION = 13
+// First version whose every build reports drainedRecords; without them a rotation keeps only live rows.
+export const DRAINED_RECORDS_PROTOCOL_VERSION = 34
 export const GET_FOREGROUND_PROCESS_PROTOCOL_VERSION = 11
+export const GET_SNAPSHOT_PROTOCOL_VERSION = 4
 // Why: `getSize` landed in v18; older daemons reject it as an unknown request type.
 export const GET_SIZE_PROTOCOL_VERSION = 18
 export const PTY_STARTUP_INGRESS_PROTOCOL_VERSION = 25
@@ -71,11 +79,12 @@ export const CLEAN_DISCONNECT_PROTOCOL_VERSION = 24
 // authoritative over the whole stream. Filtering the subscribe fact alone would
 // not help, because the visible-era subscription is registered by main.
 export const MODE_2031_UNSUBSCRIBE_FACT_PROTOCOL_VERSION = 29
-export const PREVIOUS_DAEMON_PROTOCOL_VERSIONS = [
-  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
-  28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
-  52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74
-] as const
+/** Sessions of a daemon older than this would be lost on update; config/scripts/daemon-protocol reads the number from this line. */
+export const OLDEST_ADOPTED_DAEMON_PROTOCOL_VERSION = 1
+export const PREVIOUS_DAEMON_PROTOCOL_VERSIONS: readonly number[] = Array.from(
+  { length: PROTOCOL_VERSION - OLDEST_ADOPTED_DAEMON_PROTOCOL_VERSION },
+  (_, index) => OLDEST_ADOPTED_DAEMON_PROTOCOL_VERSION + index
+)
 
 export function supportsColorQueryReplyColors(protocolVersion: number): boolean {
   return protocolVersion >= COLOR_QUERY_REPLY_COLORS_DAEMON_PROTOCOL_VERSION

@@ -1,9 +1,9 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getAiVaultResumeWorkspaceExecutionHostId as getWorkspaceExecutionHostId,
   getAiVaultResumeWorkspaceTargetStatus as getWorkspaceTargetStatus,
   type AiVaultResumeTargetStatus
-} from '../../../../../../shared/ai-vault/resume/ai-vault-resume-target'
+} from '#shared/ai-vault/resume/ai-vault-resume-target'
 import type { AppState } from '@/store/types'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   RENAME_TERMINAL_TAB_EVENT,
   type RenameTerminalTabDetail
-} from './terminal-tab-rename-request'
+} from '@/lib/workspace/tabs/terminal-tab-rename-request'
 import { useBlurSaveOnUnmount } from '@/lib/text-input/focus/use-blur-save-on-unmount'
 
 /** Snapshot rename text once, commit at most once, and handle only events addressed to this tab. */
@@ -28,7 +28,7 @@ export function useSortableTabRename({
   const committedOrCancelledRef = useRef(false)
 
   const handleRenameOpen = useCallback(() => {
-    if (!renamable) {
+    if (!renamable || isEditing) {
       return
     }
     committedOrCancelledRef.current = false
@@ -37,7 +37,7 @@ export function useSortableTabRename({
     initialValueRef.current = initial
     setRenameValue(initial)
     setIsEditing(true)
-  }, [customTitle, title, renamable])
+  }, [customTitle, title, renamable, isEditing])
 
   const commitRename = useCallback(() => {
     if (committedOrCancelledRef.current) {
@@ -45,14 +45,14 @@ export function useSortableTabRename({
     }
     committedOrCancelledRef.current = true
     const trimmed = renameValue.trim()
-    // Why: leaving a prefilled display label untouched must not freeze synthetic titles (e.g. "orca · 2") as customTitle.
-    if (!customTitle && trimmed === initialValueRef.current.trim()) {
+    // Why: an untouched draft must not freeze synthetic titles (e.g. "orca · 2") or overwrite a name another client saved mid-edit.
+    if (trimmed === initialValueRef.current.trim()) {
       setIsEditing(false)
       return
     }
     onSetCustomTitle(tabId, trimmed.length > 0 ? trimmed : null)
     setIsEditing(false)
-  }, [renameValue, customTitle, onSetCustomTitle, tabId])
+  }, [renameValue, onSetCustomTitle, tabId])
 
   useBlurSaveOnUnmount(() => isEditing && !committedOrCancelledRef.current, commitRename)
 

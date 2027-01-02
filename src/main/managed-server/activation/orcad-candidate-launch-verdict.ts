@@ -1,6 +1,6 @@
 import { evaluateOrcadActivation, type OrcadActivationVerdict } from './orcad-activation-gate'
 import { orcadActivationTransactionRoot } from './orcad-activation-transaction'
-import type { OrcadReadinessParse } from '../install/orcad-remote-launch'
+import type { OrcadReadinessParse } from '../install/launch/orcad-remote-launch'
 import {
   launchOrcadAndAwaitReadiness,
   type OrcadLaunchOwnership,

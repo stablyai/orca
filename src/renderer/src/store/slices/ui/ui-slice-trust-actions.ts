@@ -1,9 +1,10 @@
-import { findLastVisitedLiveWorkspaceId } from './workspace-navigation-history'
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import { findLastVisitedLiveWorkspaceEntry } from './workspace-navigation-history'
+import type { UISlice } from './ui-slice-contract'
 import { getSetupScriptPromptDismissalKey } from '../../../runtime/repo-hooks/setup-script-prompt'
 import { createOrcaHookTrustActions } from './ui-slice-orca-hook-trust-actions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
-export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+export function createUiTrustActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
     ...createOrcaHookTrustActions(set, get),
     setupScriptPromptDismissedRepoIds: [],
@@ -18,14 +19,6 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
         return { setupScriptPromptDismissedRepoIds: next }
       }),
     setupGuideSidebarDismissed: false,
-    setSetupGuideSidebarDismissed: (dismissed) =>
-      set((s) => {
-        if (s.setupGuideSidebarDismissed === dismissed) {
-          return s
-        }
-        window.api.ui.set({ setupGuideSidebarDismissed: dismissed }).catch(console.error)
-        return { setupGuideSidebarDismissed: dismissed }
-      }),
     setupGuideBrowserMilestoneMigrated: true,
     setupGuideBrowserMilestoneLegacyComplete: false,
     markSetupGuideBrowserMilestoneMigrated: (legacyComplete) =>
@@ -70,36 +63,6 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
         window.api.ui.set({ mobileEmulatorAgentSetupDismissed: true }).catch(console.error)
         return { mobileEmulatorAgentSetupDismissed: true }
       }),
-    projectOrderManualDefaultNoticeDismissed: true,
-    dismissProjectOrderManualDefaultNotice: () =>
-      set((s) => {
-        if (s.projectOrderManualDefaultNoticeDismissed) {
-          return s
-        }
-        window.api.ui.set({ projectOrderManualDefaultNoticeDismissed: true }).catch(console.error)
-        return { projectOrderManualDefaultNoticeDismissed: true }
-      }),
-    // Why: default true so pre-hydration / new sessions never flash the change notice before persistence resolves.
-    usagePercentageDisplayChangeNoticeDismissed: true,
-    dismissUsagePercentageDisplayChangeNotice: () =>
-      set((s) => {
-        if (s.usagePercentageDisplayChangeNoticeDismissed) {
-          return s
-        }
-        window.api.ui
-          .set({ usagePercentageDisplayChangeNoticeDismissed: true })
-          .catch(console.error)
-        return { usagePercentageDisplayChangeNoticeDismissed: true }
-      }),
-    statusBarCompactChangeNoticeDismissed: true,
-    dismissStatusBarCompactChangeNotice: () =>
-      set((s) => {
-        if (s.statusBarCompactChangeNoticeDismissed) {
-          return s
-        }
-        window.api.ui.set({ statusBarCompactChangeNoticeDismissed: true }).catch(console.error)
-        return { statusBarCompactChangeNoticeDismissed: true }
-      }),
     // Why default false: no later nudge may show before hydration reads the persisted flag.
     onboardingSettled: false,
     usageEmptyStateDismissed: false,
@@ -120,15 +83,6 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
         }
         window.api.ui.set({ codexTerminalServerIsolationNoticeSeen: true }).catch(console.error)
         return { codexTerminalServerIsolationNoticeSeen: true }
-      }),
-    botFollowUpsChangeNoticeSeen: true,
-    markBotFollowUpsChangeNoticeSeen: () =>
-      set((s) => {
-        if (s.botFollowUpsChangeNoticeSeen) {
-          return s
-        }
-        window.api.ui.set({ botFollowUpsChangeNoticeSeen: true }).catch(console.error)
-        return { botFollowUpsChangeNoticeSeen: true }
       }),
     // Why default true: only a hydrated new profile's explicit false holds back the first prompt.
     localBaseRefSuggestionFirstSkipped: true,
@@ -178,8 +132,9 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
       }),
     appRailIntroSeen: true,
     markAppRailIntroSeen: async () => {
-      await window.api.ui.set({ appRailIntroSeen: true })
+      // First, so the card can't come back while this saves.
       set({ appRailIntroSeen: true })
+      await window.api.ui.set({ appRailIntroSeen: true })
     },
     appRailIntroStage: null,
     appRailPreview: null,
@@ -192,7 +147,7 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
                 activeView: s.activeView,
                 sidebarOpen: s.sidebarOpen,
                 sidebarBody: s.sidebarBody,
-                workspaceIdAtCursor: findLastVisitedLiveWorkspaceId(
+                workspaceEntryAtCursor: findLastVisitedLiveWorkspaceEntry(
                   s.worktreeNavHistory,
                   s.worktreeNavHistoryIndex,
                   s

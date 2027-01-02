@@ -23,7 +23,7 @@ import type { AgentProviderSessionMetadata } from '../../../../shared/agent-sess
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import type { PtyBindingSourceExpectation } from '../../../persistence/loading-store/store'
+import type { PtyBindingSourceExpectation } from '../../../persistence/loading-store/terminal-bindings/pty-binding-refusals'
 import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type {
@@ -59,10 +59,11 @@ export type RuntimePtyController = {
     resumeProviderSession: AgentProviderSessionMetadata | undefined
     command: string | undefined
     launchEnv?: NodeJS.ProcessEnv
+    pinDestination?: boolean
     beforeStop?: () => void
     stop: () => Promise<void>
     hasStopResult: () => boolean
-  }): Promise<{ release: () => void; keptOldAccount?: boolean }>
+  }): Promise<{ release: () => void; keptOldAccount?: boolean; transcriptPath?: string }>
   adoptStablePane?(opts: {
     onOutcome?: (outcome: PtySpawnOutcome, operation: PaneSpawnOperation) => void
     signal?: AbortSignal
@@ -98,6 +99,7 @@ export type RuntimePtyController = {
     launchToken?: string
     commandDelivery?: 'renderer' | 'provider'
     startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
+    userWroteCommand?: true
     env?: Record<string, string>
     envToDelete?: string[]
     resumeProviderSession?: AgentProviderSessionMetadata
@@ -130,6 +132,8 @@ export type RuntimePtyController = {
     launcherColorQueryReplies?: { foreground?: string; background?: string }
     /** That launcher's palette and cursor, so its PTY's OSC 4/12 agree with its OSC 10/11. */
     launcherViewAttributes?: TerminalViewAttributes
+    /** The launcher's paired device id, whose current theme the PTY's owner answers with. */
+    launcherColorKey?: string
     agentSessionEnsure?: {
       claim: AgentSessionExecutionClaim
       surface: AgentSessionSurfaceBinding
@@ -139,7 +143,7 @@ export type RuntimePtyController = {
     signal?: AbortSignal
     refuseSleptWorktree?: boolean
     onPtySpawnCommitted?: () => void
-    /** Layout-owner build: whether a fresh start resumed its agent, told before its bind is written. */
+    /** Whether a fresh start resumed its agent, told before its bind is written. */
     onResumeOutcome?: (ptyId: string, outcome: PaneResumeOutcome) => void
     paneSpawnOperation?: PaneSpawnOperation
     adoptedStablePane?: {
@@ -169,7 +173,8 @@ export type RuntimePtyController = {
   writeWithSettlement?(
     ptyId: string,
     data: string,
-    inputKind: TerminalInputKind
+    inputKind: TerminalInputKind,
+    policy?: 'typing'
   ): WriteSettlement | Promise<WriteSettlement>
   /** Attach existing local daemon output without creating, resizing or focusing; refuse uncertain, SSH-scoped or non-daemon sessions. */
   attach?(ptyId: string): Promise<boolean>
@@ -218,7 +223,7 @@ export type RuntimePtyController = {
       targetOwnerOnly?: boolean
     }
   ): Promise<PtyProcessInfo[]>
-  /** Local inventory from the provider that owns local PTYs, after startup; `inProcessOwner` marks this process's own provider. */
+  /** Local inventory from the provider that owns local PTYs, after startup; `inProcessOwner` marks an answer that cannot rule out terminals in a daemon. */
   listLocalProcessesForExitProof?(): Promise<{
     processes: PtyProcessInfo[]
     inProcessOwner: boolean
@@ -249,7 +254,7 @@ export type RuntimePtyController = {
   ): Promise<PtyProviderBufferSnapshot | null>
   supportsVisibleProjectionSnapshot?(ptyId: string): boolean
   canProvideAuthoritativeBufferSnapshot?(ptyId: string): boolean
-  // Probe renderer authority before hydration (docs/mobile-prefer-renderer-scrollback.md).
+  // Probe renderer authority before hydration.
   hasRendererSerializer?(ptyId: string): boolean
   getRendererSerializerGeneration?(ptyId: string): number
   waitForRendererSerializer?(
@@ -258,6 +263,8 @@ export type RuntimePtyController = {
     timeoutMs?: number,
     signal?: AbortSignal
   ): Promise<boolean>
+  /** The runtime dropped this terminal's record, so nobody can ask for its screen any more. */
+  forgetRendererSerializer?(ptyId: string): void
   getSize?(ptyId: string): { cols: number; rows: number } | null
   /** False only when the owning provider proved the PTY absent; null = unknown (never a denial). */
   probePtyLiveness?(ptyId: string): Promise<boolean | null>

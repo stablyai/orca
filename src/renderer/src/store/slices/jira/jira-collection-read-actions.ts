@@ -1,33 +1,33 @@
-import { normalizeJiraStatusSelection } from '../../../../../shared/jira/jira-quick-filters'
+import { normalizeJiraStatusSelection } from '#shared/jira/jira-quick-filters'
 import { jiraListIssuesForTarget, jiraSearchIssues } from '@/runtime/jira/runtime-jira-client'
 import { rowLessSourceTarget } from '@/runtime/hosts/selection/default-creation-host'
-import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
-import type { JiraIssue, JiraSiteSelection } from '../../../../../shared/jira/jira-types'
-import type { JiraSlice, JiraSliceGet, JiraSliceSet } from './jira-slice-contract'
+import { isIntegrationCredentialDecryptionError } from '#shared/secure-storage/integration-credential-errors'
+import type { JiraIssue, JiraSiteSelection } from '#shared/jira/jira-types'
+import type { JiraSlice } from './jira-slice-contract'
 import {
   canWriteJiraReadResult,
   createJiraAbortError,
   currentJiraMutationGeneration,
-  evictStaleJiraCacheEntries,
   getJiraReadScope,
   getSelectedJiraSiteId,
   inflightListRequests,
   inflightSearchRequests,
   isFreshJiraCacheEntry,
   looksLikeJiraAuthError,
-  markJiraConnectionLost,
   scopedJiraCacheKey,
   shouldRefreshJiraStatusAfterRead,
   type InflightJiraReadRequest,
   type JiraReadScope
 } from './jira-read-coordination'
+import type { AppStoreGet, AppStoreSet } from '../../types'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 type JiraCollectionReadActions = Pick<JiraSlice, 'searchJiraIssues' | 'listJiraIssues'>
 
 function canWriteCollectionResult(
   scope: JiraReadScope,
   mutationGeneration: number,
-  get: JiraSliceGet
+  get: AppStoreGet
 ): boolean {
   return canWriteJiraReadResult(
     scope.contextKey,
@@ -42,28 +42,26 @@ function handleJiraCollectionReadError(
   scope: JiraReadScope,
   siteId: JiraSiteSelection | null | undefined,
   mutationGeneration: number,
-  set: JiraSliceSet,
-  get: JiraSliceGet,
+  get: AppStoreGet,
   options: { abortable?: boolean; currentRequest: boolean }
 ): JiraIssue[] {
-  const canWrite =
-    options.currentRequest && canWriteCollectionResult(scope, mutationGeneration, get)
-  if (isIntegrationCredentialDecryptionError(error) && canWrite) {
-    if (!shouldRefreshJiraStatusAfterRead(siteId, get().jiraStatus, options)) {
-      void get().checkJiraConnection()
-    }
-  } else if (looksLikeJiraAuthError(error) && canWrite) {
-    markJiraConnectionLost(set, scope)
+  if (!isIntegrationCredentialDecryptionError(error) && !looksLikeJiraAuthError(error)) {
+    throw error
   }
-  if (isIntegrationCredentialDecryptionError(error) || looksLikeJiraAuthError(error)) {
-    return []
+  // Only the host knows whether the login is unreadable, refused or gone.
+  if (
+    options.currentRequest &&
+    canWriteCollectionResult(scope, mutationGeneration, get) &&
+    !shouldRefreshJiraStatusAfterRead(siteId, get().jiraStatus, options)
+  ) {
+    void get().checkJiraConnection()
   }
-  throw error
+  return []
 }
 
 export function createJiraCollectionReadActions(
-  set: JiraSliceSet,
-  get: JiraSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): JiraCollectionReadActions {
   return {
     searchJiraIssues: async (jql, limit = 30, options) => {
@@ -98,7 +96,7 @@ export function createJiraCollectionReadActions(
             canWriteCollectionResult(scope, requestMutationGeneration, get)
           ) {
             set((state) => ({
-              jiraSearchCache: evictStaleJiraCacheEntries({
+              jiraSearchCache: evictStaleEntries({
                 ...state.jiraSearchCache,
                 [cacheKey]: { data: issues, fetchedAt: Date.now() }
               })
@@ -111,12 +109,17 @@ export function createJiraCollectionReadActions(
             throw error
           }
           console.warn('[jira] searchJiraIssues failed:', error)
+          if (
+            options?.rejectCredentialError &&
+            (isIntegrationCredentialDecryptionError(error) || looksLikeJiraAuthError(error))
+          ) {
+            throw error
+          }
           return handleJiraCollectionReadError(
             error,
             scope,
             siteId,
             requestMutationGeneration,
-            set,
             get,
             {
               abortable,
@@ -192,7 +195,7 @@ export function createJiraCollectionReadActions(
             canWriteCollectionResult(scope, requestMutationGeneration, get)
           ) {
             set((state) => ({
-              jiraSearchCache: evictStaleJiraCacheEntries({
+              jiraSearchCache: evictStaleEntries({
                 ...state.jiraSearchCache,
                 [cacheKey]: { data: issues, fetchedAt: Date.now() }
               })
@@ -207,7 +210,6 @@ export function createJiraCollectionReadActions(
             scope,
             siteId,
             requestMutationGeneration,
-            set,
             get,
             { currentRequest: inflightListRequests.get(cacheKey) === entry }
           )

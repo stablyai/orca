@@ -1,91 +1,30 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
-  MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type GroupWindowClaim,
-  type WindowClaim,
   type WindowOwnershipSnapshot,
   type WorkspaceSplitWindow
-} from '../../../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
+import {
+  workspaceWindowKeyOf,
+  type TabWindowDestination,
+  type TabWindowWorkspace
+} from '#shared/window-ownership/tab-window-destinations'
 import type {
   WindowDropPoint,
   ClaimResult,
   TabWindowItem,
   WindowMoveTabsRequest
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/window-ownership/window-ownership-contracts'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { beginWebSessionTerminalUserMove } from '@/runtime/hosted-terminals/placement/web-session-terminal-placement'
 import { claimWindowItem, releaseWindowItem } from './window-ownership-rpc'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const NO_SPLIT_WINDOWS: readonly WorkspaceSplitWindow[] = []
 
-export type TabWindowWorkspace = {
-  readonly hostId: ExecutionHostId
-  readonly workspaceKey: string
-}
-
-/** Where a tab or group can go besides a new window: the workspace's window and its tab windows. */
-export type TabWindowDestination = {
-  readonly windowKey: string
-  /** The workspace's own window rather than one of its tab windows. */
-  readonly isWorkspaceWindow: boolean
-}
-
-function isGroupClaimOf(claim: WindowClaim, workspace: TabWindowWorkspace): boolean {
-  return (
-    claim.kind === 'group' &&
-    claim.hostId === workspace.hostId &&
-    claim.workspaceKey === workspace.workspaceKey
-  )
-}
-
-/** Window keys of the tab windows holding groups of this workspace, in window-number order. */
-export function tabWindowKeysOfWorkspace(
-  snapshot: WindowOwnershipSnapshot,
-  workspace: TabWindowWorkspace
-): string[] {
-  const keys: string[] = []
-  for (const entry of snapshot.claims) {
-    if (
-      entry.claims.length > 0 &&
-      entry.claims.every((claim) => isGroupClaimOf(claim, workspace))
-    ) {
-      keys.push(entry.windowKey)
-    }
-  }
-  return keys
-}
-
-/** The window that draws the workspace's unclaimed groups. */
-export function workspaceWindowKeyOf(
-  snapshot: WindowOwnershipSnapshot,
-  workspace: TabWindowWorkspace
-): string {
-  return (
-    snapshot.ownerByWorkspace[workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)] ??
-    MAIN_WINDOW_KEY
-  )
-}
-
-/** Move to Window targets seen from `fromWindowKey`: other tab windows of the workspace, then its own window. */
-export function tabWindowDestinations(
-  snapshot: WindowOwnershipSnapshot,
-  workspace: TabWindowWorkspace,
-  fromWindowKey: string
-): TabWindowDestination[] {
-  const destinations: TabWindowDestination[] = tabWindowKeysOfWorkspace(snapshot, workspace)
-    .filter((windowKey) => windowKey !== fromWindowKey)
-    .map((windowKey) => ({ windowKey, isWorkspaceWindow: false }))
-  const workspaceWindowKey = workspaceWindowKeyOf(snapshot, workspace)
-  if (workspaceWindowKey !== fromWindowKey) {
-    destinations.push({ windowKey: workspaceWindowKey, isWorkspaceWindow: true })
-  }
-  return destinations
-}
-
 /** Tab windows holding tabs of this workspace, as main last broadcast them. */
-export function splitWindowsOfWorkspace(
+function splitWindowsOfWorkspace(
   snapshot: WindowOwnershipSnapshot,
   workspace: TabWindowWorkspace
 ): readonly WorkspaceSplitWindow[] {
@@ -96,7 +35,7 @@ export function splitWindowsOfWorkspace(
 }
 
 /** The group claims a tab window holds, for Move back and chip placement. */
-export function groupClaimsOfWindow(
+function groupClaimsOfWindow(
   snapshot: WindowOwnershipSnapshot,
   windowKey: string
 ): GroupWindowClaim[] {
@@ -104,7 +43,7 @@ export function groupClaimsOfWindow(
   return (entry?.claims ?? []).filter((claim): claim is GroupWindowClaim => claim.kind === 'group')
 }
 
-export function groupClaimOf(workspace: TabWindowWorkspace, groupId: string): GroupWindowClaim {
+function groupClaimOf(workspace: TabWindowWorkspace, groupId: string): GroupWindowClaim {
   return {
     kind: 'group',
     hostId: workspace.hostId,
@@ -118,14 +57,23 @@ export async function moveTabToNewWindow(
   tabId: string,
   dropPoint?: WindowDropPoint
 ): Promise<ClaimResult> {
-  const item: TabWindowItem = { kind: 'tab', ...workspace, tabId }
-  return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.claim', {
-    item,
-    ...(dropPoint ? { dropPoint } : {}),
-    target: 'new-window',
-    cause: 'user',
-    select: true
-  })
+  const pendingMove = beginWebSessionTerminalUserMove(workspace.workspaceKey, tabId)
+  try {
+    const item: TabWindowItem = { kind: 'tab', ...workspace, tabId }
+    const result = await callRuntimeRpc(LOCAL_TARGET, 'window.claim', {
+      item,
+      ...(dropPoint ? { dropPoint } : {}),
+      target: 'new-window',
+      cause: 'user',
+      select: true
+    })
+    if (result.ok) {
+      pendingMove.commit()
+    }
+    return result
+  } finally {
+    pendingMove.cancel()
+  }
 }
 
 export async function moveTabsToWindow(
@@ -133,8 +81,23 @@ export async function moveTabsToWindow(
   tabIds: readonly string[],
   windowKey: string
 ): Promise<ClaimResult> {
-  const request: WindowMoveTabsRequest = { ...workspace, tabIds, target: { windowKey } }
-  return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.moveTabs', request)
+  const pendingMoves = tabIds.map((tabId) =>
+    beginWebSessionTerminalUserMove(workspace.workspaceKey, tabId)
+  )
+  try {
+    const request: WindowMoveTabsRequest = { ...workspace, tabIds, target: { windowKey } }
+    const result = await callRuntimeRpc(LOCAL_TARGET, 'window.moveTabs', request)
+    if (result.ok) {
+      for (const pendingMove of pendingMoves) {
+        pendingMove.commit()
+      }
+    }
+    return result
+  } finally {
+    for (const pendingMove of pendingMoves) {
+      pendingMove.cancel()
+    }
+  }
 }
 
 export async function moveGroupToNewWindow(

@@ -10,6 +10,7 @@ import {
   readDifferentLiveOwnerInPidFile,
   waitForTargetProcessExit
 } from './daemon-process-exit-probe'
+import { isFileMissing } from '#shared/errors/errno-code'
 export { isTargetDaemonProcessExited, waitForTargetProcessExit }
 
 export async function isDaemonProcessConfirmedExited(
@@ -51,11 +52,11 @@ export async function isDaemonProcessConfirmedExited(
     })
   } catch (error) {
     // Orderly daemon retirement unlinks pidPath (ENOENT) on exit.
-    return procInspect.hasErrorCode(error, 'ENOENT')
+    return isFileMissing(error)
   }
 }
 
-export type DaemonEndpointExitWaitStatus = 'exited' | 'replaced' | 'timeout'
+type DaemonEndpointExitWaitStatus = 'exited' | 'replaced' | 'timeout'
 
 export async function waitForDaemonEndpointAndProcessDeadStatus(
   socketPath: string,

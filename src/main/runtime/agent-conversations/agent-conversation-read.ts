@@ -6,6 +6,7 @@ import {
 } from '../../../shared/agent-conversations/agent-conversation-contracts'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
+import { isCodexScriptItemId } from '#shared/native-chat/tools/native-chat-codex-script-rows'
 import type { NativeChatTurnEvidence } from '../../native-chat/transcript-decoding/transcript-turn-evidence'
 import type { RpcContext } from '../rpc/core'
 import {
@@ -18,7 +19,7 @@ import {
   readWorkerTranscript
 } from '../orchestration/workers/transcripts/worker-transcript-read'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import type { TerminalAgentTranscriptSource } from '../../agent-hooks/server/server-agent-identities'
+import type { TerminalAgentTranscriptSource } from '../../agent-hooks/server/rows/terminal-agent-directory'
 import { sameProviderKey } from '../../agent-hooks/identity/agent-provider-key'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { needsWslHostTranslation } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
@@ -80,6 +81,7 @@ async function readChat(
     source: 'chat',
     entries: page.entries,
     limited: page.limited,
+    ...(page.retry ? { retry: page.retry } : {}),
     ...(page.state ? { state: page.state } : {})
   }
 }
@@ -94,7 +96,7 @@ async function readTerminalTranscript(
   ): Promise<TerminalAgentTranscriptSource | ReverseLookupUnavailable | null | undefined> =>
     agentHookServer.terminalAgentTranscriptSource(
       orcaSessionId,
-      () => ctx.runtime.readLocalSleepingAgentSessions(),
+      () => ctx.runtime.parts.sessions.readLocalSleepingAgentSessions(),
       known
     )
   const source = await locate()
@@ -159,7 +161,7 @@ async function readTerminalTranscript(
     )
   }
   const entries = transcriptEntries(transcript.messages)
-  const state = transcriptTurnState(transcript.turn, transcript.messages, entries)
+  const state = transcriptTurnState(transcript.turn, transcript.messages)
   return {
     orcaSessionId,
     kind: 'terminal',
@@ -175,14 +177,18 @@ async function readTerminalTranscript(
  *  needs an explicit end whose reply is the newest entry here. Anything else is unknown. */
 function transcriptTurnState(
   turn: NativeChatTurnEvidence | undefined,
-  messages: readonly NativeChatMessage[],
-  entries: readonly AgentReadEntry[]
+  messages: readonly NativeChatMessage[]
 ): AgentStatusState | undefined {
   if (turn?.state === 'working') {
     return 'working'
   }
-  const reply = entries.at(-1)
-  const newest = messages.findLastIndex((message) => transcriptEntries([message]).length > 0)
+  // A background command that ends after the reply does not reopen the turn.
+  const newest = messages.findLastIndex(
+    (message) =>
+      transcriptEntries([message]).length > 0 &&
+      !(isCodexScriptItemId(message.id) && message.blocks.some(({ type }) => type === 'tool-call'))
+  )
+  const [reply] = transcriptEntries(messages.slice(newest, newest + 1))
   return turn?.state === 'completed' &&
     turn.replyIndex === newest &&
     reply?.kind === 'message' &&

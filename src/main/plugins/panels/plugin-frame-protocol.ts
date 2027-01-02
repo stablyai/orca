@@ -3,21 +3,22 @@ import {
   PLUGIN_FRAME_ASSET_MAX_BYTES,
   PLUGIN_FRAME_CHECKED_MAX_BYTES,
   PLUGIN_SOURCE_MODULE_MAX_BYTES
-} from '../../../shared/plugins/frames/plugin-frame-entry-limits'
+} from '#shared/plugins/frames/plugin-frame-entry-limits'
 import {
   parsePluginFrameUrl,
   type PluginFrameUrlTarget,
   PLUGIN_DECLARATIVE_HOST_FILE,
   PLUGIN_DECLARATIVE_RUNTIME_FILE
-} from '../../../shared/plugins/frames/plugin-frame-guest'
-import { buildPluginDeclarativeHostBody } from '../../../shared/plugins/frames/plugin-declarative-host-document'
+} from '#shared/plugins/frames/plugin-frame-guest'
+import { buildPluginDeclarativeHostBody } from '#shared/plugins/frames/plugin-declarative-host-document'
 import {
   buildPluginGuestShellHtml,
   type PluginFrameSurface
-} from '../../../shared/plugins/frames/plugin-panel-shell'
-import type { PluginFrameTheme } from '../../../shared/plugins/frames/plugin-frame-bridge'
-import { isPluginSourceModulePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
-import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
+} from '#shared/plugins/frames/plugin-panel-shell'
+import type { PluginFrameTheme } from '#shared/plugins/frames/plugin-frame-bridge'
+import { isPluginSourceModulePath } from '#shared/plugins/frames/plugin-frame-source-modules'
+import { normalizePluginManifestEntryPath } from '#shared/plugins/installation/plugin-path-safety'
+import { errorMessage } from '#shared/errors/error-message'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import {
   readBoundedFileBytes,
@@ -54,12 +55,14 @@ import {
   pluginSourceModuleDocumentBody,
   PLUGIN_SOURCE_MODULE_QUERY
 } from './frame-serving/plugin-frame-source-serving'
+import { isFileMissing } from '#shared/errors/errno-code'
 
-export type PluginFrameProtocolDependencies = {
+type PluginFrameProtocolDependencies = {
   /** Installed, enabled and consented plugins only. */
   findApprovedPluginByFrameKey: (frameKey: string) => ValidDiscoveredPlugin | null
   /** Defaults to hashing the tree with per-file digests (plugin-frame-integrity.ts). */
   verifyTree?: PluginFrameTreeVerifier
+  stillApproved?: (plugin: ValidDiscoveredPlugin) => boolean
   log?: (pluginKey: string, line: string) => void
   now?: () => number
   /** The host's current theme, baked into each document so the first paint matches. */
@@ -238,10 +241,10 @@ export function createPluginFrameRequestHandler(
       return bufferedResponse(request, contentType, body)
     } catch (error) {
       // A missing file is an ordinary 404; only refusals are worth the plugin's log.
-      if (!isMissingFileError(error)) {
+      if (!isFileMissing(error)) {
         dependencies.log?.(
           plugin.pluginKey,
-          `frame asset ${relativePath} rejected: ${error instanceof Error ? error.message : String(error)}`
+          `frame asset ${relativePath} rejected: ${errorMessage(error)}`
         )
       }
       return notFound()
@@ -268,10 +271,17 @@ export function createPluginFrameRequestHandler(
     // A streamed body releases its slot when it ends; everything else is done once answered.
     let streaming = false
     try {
-      return await serve(request, asset, () => {
+      const approved =
+        dependencies.stillApproved && dependencies.findApprovedPluginByFrameKey(sessionFrameKey)
+      const response = await serve(request, asset, () => {
         streaming = true
         return admission.release
       })
+      if (approved && dependencies.stillApproved?.(approved) === false) {
+        await response.body?.cancel()
+        return notFound()
+      }
+      return response
     } finally {
       if (!streaming) {
         admission.release()
@@ -317,8 +327,4 @@ function isNavigationRequest(request: Request): boolean {
     destination === 'document' ||
     destination === 'iframe'
   )
-}
-
-function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }

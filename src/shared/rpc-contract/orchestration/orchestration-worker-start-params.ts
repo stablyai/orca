@@ -21,6 +21,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       task: OptionalString,
       spec: OptionalString,
       taskTitle: OptionalString,
+      /** Only from the paired Orca coordinating this Run: its Task's display name. */
+      taskDisplayName: OptionalString,
       deps: OptionalString,
       parent: OptionalString,
       on: OptionalString,
@@ -54,7 +56,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
       botOwner: WorkspaceBotOwnerSchema.optional(),
       /** Only from the paired Orca coordinating this Run: the start is in a chat lineage there, so it and
        *  the workers it starts start as chats here too. */
-      chatLineage: z.literal(true).optional()
+      chatLineage: z.literal(true).optional(),
+      /** Only from the paired Orca coordinating this Run: the worker's bot doesn't work as anybody here. */
+      withoutGitHub: z.literal(true).optional()
     })
     .superRefine((params, ctx) => {
       if (!params.task && !params.spec) {

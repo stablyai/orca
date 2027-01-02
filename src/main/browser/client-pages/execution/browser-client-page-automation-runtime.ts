@@ -1,6 +1,6 @@
-import type { BrowserClientAutomationMethod } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientAutomationMethod } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import type { AgentBrowserBridge } from '../../agent-browser/agent-browser-bridge'
-import type { BrowserGuestRegistration } from '../../guest-lifecycle/manager/registration/browser-manager-registration'
+import type { BrowserGuestRegistration } from '../../guest-lifecycle/manager/registration/browser-page-registration'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { BrowserClientPageCommandError } from './browser-client-page-command-failure'
 import type { BrowserRoutePageGuestIdentity } from '../../routing/guest-authority/browser-route-page-authority'
@@ -11,7 +11,8 @@ type AutomationPageInput = {
   browserProfileId: string
   method: BrowserClientAutomationMethod
   params: Record<string, unknown>
-  agent: boolean
+  /** Undefined when an older server does not say who called. */
+  agent: boolean | undefined
   registration: BrowserRoutePageGuestIdentity
 }
 
@@ -32,7 +33,7 @@ type AutomationRuntimeDependencies = {
 export type BrowserClientPageAutomationRpc = (
   method: BrowserClientAutomationMethod,
   params: Record<string, unknown>,
-  agent: boolean,
+  agent: boolean | undefined,
   signal: AbortSignal,
   beforeInvoke?: () => void
 ) => Promise<unknown>

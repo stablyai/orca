@@ -53,7 +53,9 @@ export function ZoomOverlay(): React.JSX.Element | null {
       ? t('auto.components.ZoomOverlay.uiZoom', 'UI Zoom')
       : detail.type === 'editor'
         ? t('auto.components.ZoomOverlay.editorZoom', 'Editor Zoom')
-        : t('auto.components.ZoomOverlay.terminalZoom', 'Terminal Zoom')
+        : detail.type === 'chat'
+          ? t('auto.components.ZoomOverlay.chatZoom', 'Chat Zoom')
+          : t('auto.components.ZoomOverlay.terminalZoom', 'Terminal Zoom')
 
   return (
     <div
@@ -62,7 +64,7 @@ export function ZoomOverlay(): React.JSX.Element | null {
       }`}
     >
       <div
-        className={`flex items-center gap-3 rounded-full bg-popover/95 px-5 py-2.5 text-popover-foreground shadow-2xl border border-border/50 backdrop-blur-md transition-transform duration-300 ease-out ${
+        className={`flex items-center gap-3 rounded-full border border-(--notice-border) bg-(--notice-surface) px-5 py-2.5 text-popover-foreground shadow-notice [--muted-foreground:var(--notice-muted-foreground)] transition-transform duration-300 ease-out ${
           visible ? 'scale-100 translate-y-0' : 'scale-95 translate-y-4'
         }`}
       >

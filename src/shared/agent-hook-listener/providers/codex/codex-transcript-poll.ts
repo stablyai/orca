@@ -17,13 +17,18 @@ import {
 } from './codex-subagent-transcript-reads'
 import {
   codexTranscriptTurnEnd,
+  consumeCodexFreshTurnModel,
   type CodexSubagentTranscriptState
 } from './codex-subagent-transcript'
 import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
 import type { AgentHookEventPayload } from '../../listener-event'
 import type { HookListenerState } from '../../listener-state'
 import { buildCodexChildDrivenStatusPayload } from './codex-events'
-import { getOrCreateCodexSubagentRoster, markCodexLeadTurnInterrupted } from './codex-state'
+import {
+  getOrCreateCodexSubagentRoster,
+  markCodexLeadTurnInterrupted,
+  setCodexMainAgentTurnState
+} from './codex-state'
 
 export type CodexTranscriptPollReads = {
   /** Holds the read buffers' share of the budget; callers release it once the reads are applied or dropped. */
@@ -66,7 +71,7 @@ export async function readCodexTranscriptPoll(
   }
 }
 
-/** Apply polled rollout records without replaying starting hooks; replay ended root turns as Stops skipped for internal subagents. Callers apply only while `original` is still the pane's row. */
+/** Apply polled rollout records without replaying starting hooks; replay ended root turns as the Stops, and rejected root questions as the PostToolUses, Codex never sent. Callers apply only while `original` is still the pane's row. */
 export function pollCodexTranscriptStatus(
   state: HookListenerState,
   original: AgentHookEventPayload,
@@ -93,10 +98,32 @@ export function pollCodexTranscriptStatus(
     reads.transcript === transcript && reads.transcriptReads !== undefined
       ? applyCodexSubagentTranscriptReads(transcript, roster, reads.transcriptReads)
       : false
-  const changed = applyIdentities() || reconciled
   const lead = state.codexLeadStateByPaneKey.get(original.paneKey)
+  const freshTurnModel = lead ? consumeCodexFreshTurnModel(transcript) : undefined
+  const modelChanged = Boolean(freshTurnModel && lead && lead.model !== freshTurnModel)
+  if (modelChanged && lead && freshTurnModel) {
+    setCodexMainAgentTurnState(state, original.paneKey, { ...lead, model: freshTurnModel })
+  }
+  const changed = applyIdentities() || reconciled || modelChanged
   const interrupted = transcript.rootTurn.interrupted && lead?.state !== 'done'
   const envelope = record(body)
+  const replayRootHook = (hook: Record<string, unknown>): AgentHookEventPayload | null => {
+    const replayed = {
+      ...envelope,
+      hook_event_name: undefined,
+      hookEventName: undefined,
+      payload: {
+        ...hook,
+        ...(lead?.sessionId ? { session_id: lead.sessionId } : {}),
+        turn_id: lead?.turnId,
+        transcript_path: transcript.parent.filePath
+      }
+    }
+    // The poll just read this rollout; a replayed hook must not reopen it on the main thread.
+    return withPrefetchedRolloutReads(createPrefetchedRolloutReads(), () =>
+      normalizeHookPayload(state, 'codex', replayed, env)
+    )
+  }
   if (
     !interrupted &&
     envelope &&
@@ -104,22 +131,16 @@ export function pollCodexTranscriptStatus(
     lead.state !== 'done' &&
     codexTranscriptTurnEnd(transcript, lead.turnId)
   ) {
-    const stop = {
-      ...envelope,
-      hook_event_name: undefined,
-      hookEventName: undefined,
-      payload: {
-        hook_event_name: 'Stop',
-        ...(lead.sessionId ? { session_id: lead.sessionId } : {}),
-        turn_id: lead.turnId,
-        transcript_path: transcript.parent.filePath
-      }
-    }
-    // The poll just read this rollout; its replayed Stop must not reopen it on the main thread.
+    return replayRootHook({ hook_event_name: 'Stop' }) ?? undefined
+  }
+  const question = transcript.openQuestion
+  if (!interrupted && envelope && lead?.state === 'waiting' && question?.over) {
     return (
-      withPrefetchedRolloutReads(createPrefetchedRolloutReads(), () =>
-        normalizeHookPayload(state, 'codex', stop, env)
-      ) ?? undefined
+      replayRootHook({
+        hook_event_name: 'PostToolUse',
+        tool_name: question.toolName,
+        tool_use_id: question.callId
+      }) ?? original
     )
   }
   if (!changed && !interrupted) {

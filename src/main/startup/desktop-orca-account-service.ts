@@ -1,8 +1,8 @@
 import { OrcaAccountService } from '../orca-profiles/orca-account-service'
-import { botAccountSwitchBlocker } from '../bots/bot-account-switch-blocker'
+import { botAccountSwitchBlocker } from '../bots/chats/bot-account-switch-blocker'
 import { mainProcessConnectorCloud, refreshSharedBotHosts } from './cloud-startup/cloud-lifecycle'
 import { mainProcessState as state } from './main-process-state'
-import { redeclarePairedDesktopAccounts } from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
+import { redeclarePairedDesktopAccounts } from '../runtime/environments/connections/runtime-environment-request-connections'
 import { broadcastOrcaProfileAuthStatusChanged } from '../ipc/profiles/orca-profile-auth-status-broadcast'
 import { scheduleTeamPolicyRefresh } from '../orca-profiles/cloud-auth/team-policy-refresh'
 import { demandBotSubsystemsIfSignedIn } from '../core-desktop/bot-subsystems-demand'
@@ -13,7 +13,7 @@ export function createDesktopOrcaAccountService(
   const account = new OrcaAccountService({
     openBrowser,
     accountBoundLinks: botAccountSwitchBlocker({
-      bots: () => state.core.runtime?.bots ?? null,
+      bots: () => state.core.runtime?.parts.bots.records ?? null,
       profileId: () => state.activeOrcaProfile?.profile.id ?? null
     }),
     hooks: {

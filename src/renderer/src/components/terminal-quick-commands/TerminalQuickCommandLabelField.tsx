@@ -1,6 +1,7 @@
 import { useFieldError } from '@/components/ui/field-error'
 import { useId, type Dispatch, type SetStateAction } from 'react'
-import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import { MAX_QUICK_COMMAND_LABEL_LENGTH } from '#shared/terminal/quick-commands/terminal-quick-commands'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
@@ -31,6 +32,7 @@ export function TerminalQuickCommandLabelField({
         id={inputId}
         {...error.props}
         value={label}
+        maxLength={MAX_QUICK_COMMAND_LABEL_LENGTH}
         onChange={(event) => setDraft((current) => ({ ...current, label: event.target.value }))}
         placeholder={t(
           'auto.components.terminal.quick.commands.TerminalQuickCommandLabelField.66ea254301',

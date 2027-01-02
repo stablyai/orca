@@ -3,7 +3,11 @@
 export class PluginWorkerHostCalls {
   private readonly calls = new Map<number, AbortController>()
 
-  start(id: number): AbortSignal {
+  /** Null while a call with this id is still open: one answer could not tell them apart. */
+  start(id: number): AbortSignal | null {
+    if (this.calls.has(id)) {
+      return null
+    }
     const controller = new AbortController()
     this.calls.set(id, controller)
     return controller.signal

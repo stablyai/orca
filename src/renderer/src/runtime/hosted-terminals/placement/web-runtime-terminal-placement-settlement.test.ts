@@ -1,351 +1,483 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import { useAppStore } from '@/store/index'
-import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
-import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { resetWebSessionFocusIntentForTests } from '../../web-session-tabs-sync/navigation/web-session-focus-intent'
+// @vitest-environment happy-dom
+
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeMobileSessionTerminalClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import { moveTabsToWindow, moveTabToNewWindow } from '@/lib/workspace/ownership/tab-window-moves'
+import { workspaceRefForRenderer } from '@/lib/workspace/ownership/window-ownership-snapshot-queries'
 import {
-  activateFrameDrawnCreatedTerminal,
-  captureTerminalCreateSelection
-} from './web-runtime-terminal-placement-settlement'
+  _resetLayoutFramePositionForTests,
+  beginLayoutFramePositions
+} from '@/runtime/workspace-layout/frames/layout-frame-position'
+import { takeMatchingHeldDragEnds } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+import { holdTabDropThroughLayoutOwner } from '@/runtime/workspace-layout/commands/tab-drag-layout-owner-hold'
+import { dropTabThroughLayoutOwner } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
+import { useAppStore } from '@/store/index'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { mirrorWebRuntimeTabMove } from '../../web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
+import { applyWebSessionTabsSnapshot } from '../../web-session-tabs-sync/snapshots/snapshot-api'
+import {
+  ENV,
+  LEAF_ID,
+  makeSnapshot,
+  NOW,
+  resetWebSessionTabsSyncTestState,
+  WT
+} from '../../web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
 import { createWebRuntimeSessionTerminalResult } from '../creation/web-runtime-terminal-create-operation'
-import { webTerminalMirroredTabId } from './web-session-terminal-placement'
+import { settleWebRuntimeTerminalPlacement } from './web-runtime-terminal-placement-settlement'
+import {
+  clearWebSessionTerminalPlacementsForWorktree,
+  currentWebSessionTerminalUserMoveSeq,
+  noteWebSessionTerminalUserMove,
+  recordWebSessionTerminalPlacement,
+  webTerminalMirroredTabId,
+  webTerminalPlacementParentTabId
+} from './web-session-terminal-placement'
 
-vi.mock('../../web-session-tabs-sync/inventory/web-runtime-session-snapshot', () => ({
-  refreshWebRuntimeSessionTabsSnapshot: async () => {}
-}))
+const HOST_ID = toRuntimeExecutionHostId(ENV)
 
-const worktreeId = 'repo::/worktree'
-const environmentId = 'server'
-const old = webTerminalMirroredTabId('old')
-const created = webTerminalMirroredTabId('new')
+const leaf = (groupId: string): TabGroupLayoutNode => ({ type: 'leaf', groupId })
+const split = (first: TabGroupLayoutNode, second: TabGroupLayoutNode): TabGroupLayoutNode => ({
+  type: 'split',
+  direction: 'horizontal',
+  first,
+  second,
+  ratio: 0.5
+})
+const group = (id: string, ...t: string[]) => ({ id, activeTabId: t[0] ?? null, tabOrder: t })
+const surface = (id: string, isActive = false): RuntimeMobileSessionTerminalClientTab => ({
+  type: 'terminal',
+  id: `${id}::${LEAF_ID}`,
+  title: id,
+  parentTabId: id,
+  leafId: LEAF_ID,
+  isActive,
+  status: 'ready',
+  terminal: `term-${id}`
+})
+const apply = (snapshot: RuntimeMobileSessionTabsResult) =>
+  useAppStore.setState(applyWebSessionTabsSnapshot(useAppStore.getState(), snapshot, ENV, NOW))
+const tabGroupOf = (id: string) =>
+  useAppStore.getState().unifiedTabsByWorktree[WT]?.find((tab) => tab.id === id)?.groupId
+const groupOrderOf = (id: string) =>
+  useAppStore.getState().groupsByWorktree[WT]?.find((candidate) => candidate.id === id)?.tabOrder
+const ok = (result: unknown) => ({ id: '1', ok: true, result, _meta: { runtimeId: ENV } })
+const flushMicrotasks = async (): Promise<void> => {
+  for (let i = 0; i < 8; i += 1) {
+    await Promise.resolve()
+  }
+}
 
+let savedApi: typeof window.api
+beforeEach(() => {
+  savedApi = window.api
+})
 afterEach(() => {
-  setFrameDrawnServerWorkspaces(environmentId, new Set())
-  resetWebSessionFocusIntentForTests()
+  _resetLayoutFramePositionForTests()
+  resetWebSessionTabsSyncTestState()
+  clearWebSessionTerminalPlacementsForWorktree(ENV, WT)
+  setFrameDrawnServerWorkspaces(ENV, new Set())
   useAppStore.setState(useAppStore.getInitialState(), true)
-  vi.unstubAllGlobals()
+  Object.assign(window, { api: savedApi })
 })
 
-it.each([
-  ['terminal', old, 'left', created],
-  ['browser', 'page', 'left', created],
-  ['anchor only', old, 'left', created],
-  ['background', 'page', 'left', 'page'],
-  ['switch tab', old, 'left', 'page'],
-  ['switch tab', old, 'right', 'page'],
-  ['switch group', old, 'left', 'other'],
-  ['switch group', old, 'right', 'other']
-])(
-  'respects caller selection on %s from %s with a frame in %s',
-  async (mode, initial, landed, expected) => {
-    setFrameDrawnServerWorkspaces(environmentId, new Set([worktreeId]))
-    const tab = (id: string, groupId: string) =>
-      makeUnifiedTab({
-        id,
-        groupId,
-        worktreeId,
-        contentType: id === 'page' ? 'browser' : 'terminal'
-      })
-    const tabs = [tab(old, 'left'), tab('page', 'left'), tab('other', 'right')]
-    const groups = [
-      { id: 'left', worktreeId, activeTabId: initial, tabOrder: [old, 'page'] },
-      { id: 'right', worktreeId, activeTabId: 'other', tabOrder: ['other'] }
-    ]
-    useAppStore.setState({
-      activeWorktreeId: worktreeId,
-      groupsByWorktree: { [worktreeId]: groups },
-      unifiedTabsByWorktree: { [worktreeId]: tabs }
+it('keeps early-snapshot placement repair and prevents post-split snap-back', () => {
+  Object.assign(window, {
+    api: { ...window.api, runtimeEnvironments: { call: async () => ok({ moved: true }) } }
+  })
+  const wt = makeWorktree({ id: WT, repoId: 'repo', path: '/worktree', hostId: HOST_ID })
+  useAppStore.setState({ worktreesByRepo: { repo: [wt] } })
+  const tNew = webTerminalMirroredTabId('t-new')
+  const tabs = [surface('t0', true), surface('t1'), surface('t-new')]
+  const groups = [group('G0', 't0', 't-new'), group('G2', 't1')]
+  const applyHost = (snapshotVersion: number) =>
+    apply(makeSnapshot(tabs, { snapshotVersion, activeGroupId: 'G0', tabGroups: groups }))
+
+  apply(
+    makeSnapshot([surface('t0', true), surface('t1')], {
+      activeGroupId: 'G0',
+      tabGroups: [group('G0', 't0'), group('G2', 't1')],
+      tabGroupLayout: split(leaf('G0'), leaf('G2'))
     })
-    useAppStore.getState().focusGroup(worktreeId, 'left')
-    expect(useAppStore.getState().activeTabType).toBe(initial === 'page' ? 'browser' : 'terminal')
-    const call = async () => ({ ok: true, result: { tab: { id: 'new' } } })
-    vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
-    const pending = createWebRuntimeSessionTerminalResult({
-      environmentId,
-      worktreeId,
-      selectWorktree: false,
-      activate: mode !== 'background',
-      ...(mode === 'anchor only' ? { afterTabId: old } : { targetGroupId: 'left' })
-    })
-    if (mode === 'switch tab') {
-      useAppStore.getState().activateTab('page', { worktreeId })
-      useAppStore.getState().focusGroup(worktreeId, 'left')
-    }
-    if (mode === 'switch group') {
-      useAppStore.getState().focusGroup(worktreeId, 'right')
-    }
-    // The layout frame adds the tab without changing the viewer's selection.
-    useAppStore.setState((state) => ({
-      unifiedTabsByWorktree: { [worktreeId]: [...tabs, tab(created, landed)] },
-      groupsByWorktree: {
-        [worktreeId]: state.groupsByWorktree[worktreeId].map((group) =>
-          group.id === landed ? { ...group, tabOrder: [...group.tabOrder, created] } : group
-        )
-      }
-    }))
-    expect((await pending).outcome.status).toBe('created')
-    const state = useAppStore.getState()
-    const [left, right] = state.groupsByWorktree[worktreeId]
-    expect(left.tabOrder).toContain(created)
-    expect(state.activeGroupIdByWorktree[worktreeId]).toBe(expected === 'other' ? 'right' : 'left')
-    expect((expected === 'other' ? right : left).activeTabId).toBe(expected)
-    expect(state.activeTabType).toBe(expected === 'page' ? 'browser' : 'terminal')
-    expect(state.activeTabTypeByWorktree[worktreeId]).toBe(state.activeTabType)
-    if (expected !== 'page') {
-      expect(state.activeTabId).toBe(expected)
-    }
-  }
-)
-
-it.each([
-  ['stays on bot home', false, created],
-  ['switches tab mid-create', true, 'page']
-])(
-  'activates when a workspace becomes frame-drawn mid-create (%s)',
-  async (_label, switchesAway, expected) => {
-    const botHome = 'structured-agent-session-bot-home'
-    const tab = (id: string, groupId: string) =>
-      makeUnifiedTab({
-        id,
-        groupId,
-        worktreeId,
-        contentType: id === botHome ? 'agent-session' : id === 'page' ? 'browser' : 'terminal'
-      })
-    const tabs = [tab(botHome, 'left'), tab('page', 'left')]
-    const groups = [{ id: 'left', worktreeId, activeTabId: botHome, tabOrder: [botHome, 'page'] }]
-    useAppStore.setState({
-      activeWorktreeId: worktreeId,
-      groupsByWorktree: { [worktreeId]: groups },
-      unifiedTabsByWorktree: { [worktreeId]: tabs }
-    })
-    useAppStore.getState().focusGroup(worktreeId, 'left')
-    expect(useAppStore.getState().activeTabType).toBe('agent-session')
-
-    // Start non-frame-drawn, then transition to frame-drawn before the create settles.
-    const call = async () => ({ ok: true, result: { tab: { id: 'new' } } })
-    vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
-    const pending = createWebRuntimeSessionTerminalResult({
-      environmentId,
-      worktreeId,
-      selectWorktree: false,
-      activate: true,
-      targetGroupId: 'left'
-    })
-    if (switchesAway) {
-      useAppStore.getState().activateTab('page', { worktreeId })
-      useAppStore.getState().focusGroup(worktreeId, 'left')
-    }
-    setFrameDrawnServerWorkspaces(environmentId, new Set([worktreeId]))
-    useAppStore.setState((state) => ({
-      unifiedTabsByWorktree: { [worktreeId]: [...tabs, tab(created, 'left')] },
-      groupsByWorktree: {
-        [worktreeId]: state.groupsByWorktree[worktreeId].map((group) =>
-          group.id === 'left' ? { ...group, tabOrder: [...group.tabOrder, created] } : group
-        )
-      }
-    }))
-    expect((await pending).outcome.status).toBe('created')
-    const state = useAppStore.getState()
-    expect(state.groupsByWorktree[worktreeId][0]?.activeTabId).toBe(expected)
-    expect(state.activeTabType).toBe(expected === 'page' ? 'browser' : 'terminal')
-    expect(state.activeTabTypeByWorktree[worktreeId]).toBe(state.activeTabType)
-    if (expected === created) {
-      expect(state.activeTabId).toBe(created)
-      expect(state.activeTabIdByWorktree[worktreeId]).toBe(created)
-    }
-  }
-)
-
-it('activates the second tab on rapid double create in a frame-drawn workspace', async () => {
-  setFrameDrawnServerWorkspaces(environmentId, new Set([worktreeId]))
-  const first = webTerminalMirroredTabId('first')
-  const second = webTerminalMirroredTabId('second')
-  const tab = (id: string) =>
-    makeUnifiedTab({ id, groupId: 'left', worktreeId, contentType: 'terminal' })
-  const baseTabs = [tab(old)]
-  useAppStore.setState({
-    activeWorktreeId: worktreeId,
-    groupsByWorktree: {
-      [worktreeId]: [{ id: 'left', worktreeId, activeTabId: old, tabOrder: [old] }]
-    },
-    unifiedTabsByWorktree: { [worktreeId]: baseTabs }
-  })
-  useAppStore.getState().focusGroup(worktreeId, 'left')
-  let count = 0
-  const call = async () => ({
-    ok: true,
-    result: { tab: { id: ++count === 1 ? 'first' : 'second' } }
-  })
-  vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
-
-  const p1 = createWebRuntimeSessionTerminalResult({
-    environmentId,
-    worktreeId,
-    selectWorktree: false,
-    activate: true,
-    targetGroupId: 'left'
-  })
-  const p2 = createWebRuntimeSessionTerminalResult({
-    environmentId,
-    worktreeId,
-    selectWorktree: false,
-    activate: true,
-    targetGroupId: 'left'
-  })
-  // Layout frames draw both tabs before settlement resolves.
-  useAppStore.setState((state) => ({
-    unifiedTabsByWorktree: { [worktreeId]: [...baseTabs, tab(first), tab(second)] },
-    groupsByWorktree: {
-      [worktreeId]: state.groupsByWorktree[worktreeId].map((group) => ({
-        ...group,
-        tabOrder: [...group.tabOrder, first, second]
-      }))
-    }
-  }))
-
-  await Promise.all([p1, p2])
-  const state = useAppStore.getState()
-  expect(state.groupsByWorktree[worktreeId][0].activeTabId).toBe(second)
-  expect(state.activeTabId).toBe(second)
-  expect(state.activeTabType).toBe('terminal')
-})
-
-it('updates activeTabType and activeTabId when creating without targetGroupId from a browser tab', async () => {
-  setFrameDrawnServerWorkspaces(environmentId, new Set([worktreeId]))
-  const page = makeUnifiedTab({ id: 'page', groupId: 'left', worktreeId, contentType: 'browser' })
-  const terminal = makeUnifiedTab({
-    id: created,
-    groupId: 'left',
-    worktreeId,
-    contentType: 'terminal'
-  })
-  useAppStore.setState({
-    activeWorktreeId: worktreeId,
-    groupsByWorktree: {
-      [worktreeId]: [{ id: 'left', worktreeId, activeTabId: 'page', tabOrder: ['page'] }]
-    },
-    unifiedTabsByWorktree: { [worktreeId]: [page] }
-  })
-  useAppStore.getState().focusGroup(worktreeId, 'left')
-  expect(useAppStore.getState().activeTabType).toBe('browser')
-  const call = async () => ({ ok: true, result: { tab: { id: 'new' } } })
-  vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
-
-  const pending = createWebRuntimeSessionTerminalResult({
-    environmentId,
-    worktreeId,
-    selectWorktree: false,
-    activate: true
-  })
-  useAppStore.setState((state) => ({
-    unifiedTabsByWorktree: { [worktreeId]: [page, terminal] },
-    groupsByWorktree: {
-      [worktreeId]: state.groupsByWorktree[worktreeId].map((group) => ({
-        ...group,
-        tabOrder: [...group.tabOrder, created]
-      }))
-    }
-  }))
-
-  expect((await pending).outcome.status).toBe('created')
-  const state = useAppStore.getState()
-  expect(state.groupsByWorktree[worktreeId][0].activeTabId).toBe(created)
-  expect(state.activeTabType).toBe('terminal')
-  expect(state.activeTabTypeByWorktree[worktreeId]).toBe('terminal')
-  expect(state.activeTabId).toBe(created)
-})
-
-it('selects the second tab when two empty-group creates settle out of order', async () => {
-  const firstId = webTerminalMirroredTabId('term-1')
-  const secondId = webTerminalMirroredTabId('term-2')
-  setFrameDrawnServerWorkspaces(environmentId, new Set([worktreeId]))
-  useAppStore.setState({
-    activeWorktreeId: worktreeId,
-    activeGroupIdByWorktree: { [worktreeId]: 'left' },
-    groupsByWorktree: {
-      [worktreeId]: [{ id: 'left', worktreeId, activeTabId: null, tabOrder: [] }]
-    },
-    unifiedTabsByWorktree: { [worktreeId]: [] }
-  })
-
-  const firstSelection = captureTerminalCreateSelection(worktreeId)
-  const secondSelection = captureTerminalCreateSelection(worktreeId)
-
-  // Layout auto-selects the first tab before either create settles, and the second settles first.
-  useAppStore.setState({
-    unifiedTabsByWorktree: {
-      [worktreeId]: [
-        makeUnifiedTab({ id: firstId, groupId: 'left', worktreeId, contentType: 'terminal' }),
-        makeUnifiedTab({ id: secondId, groupId: 'left', worktreeId, contentType: 'terminal' })
-      ]
-    },
-    groupsByWorktree: {
-      [worktreeId]: [
-        { id: 'left', worktreeId, activeTabId: firstId, tabOrder: [firstId, secondId] }
-      ]
-    }
-  })
-
-  const secondSettling = activateFrameDrawnCreatedTerminal(
-    environmentId,
-    worktreeId,
-    'term-2',
-    secondSelection
   )
-  // Let second settle past waitForMirroredTerminalTab into the batch wait before first reports its ID.
-  await Promise.resolve()
-  await Promise.resolve()
-  const firstSettling = activateFrameDrawnCreatedTerminal(
-    environmentId,
-    worktreeId,
-    'term-1',
-    firstSelection
+  applyHost(2)
+  recordWebSessionTerminalPlacement({
+    environmentId: ENV,
+    worktreeId: WT,
+    hostTabId: 't-new',
+    groupId: 'G2'
+  })
+  applyHost(3)
+  expect(tabGroupOf(tNew)).toBe('G2')
+
+  const splitDrop = { worktreeId: WT, groupId: 'G2', splitDirection: 'right' as const }
+  useAppStore.getState().dropUnifiedTab(tNew, splitDrop)
+  const splitId = tabGroupOf(tNew) ?? ''
+  mirrorWebRuntimeTabMove({
+    kind: 'split',
+    worktreeId: WT,
+    tabId: tNew,
+    targetGroupId: 'G2',
+    splitDirection: 'right'
+  })
+
+  applyHost(4)
+  expect(tabGroupOf(tNew)).toBe(splitId)
+  expect(groupOrderOf('G2')).toEqual([webTerminalMirroredTabId('t1')])
+  expect(groupOrderOf(splitId)).toEqual([tNew])
+  expect(useAppStore.getState().layoutByWorktree[WT]).toEqual(
+    split(leaf('G0'), split(leaf('G2'), leaf(splitId)))
   )
-  await Promise.all([secondSettling, firstSettling])
-  expect(useAppStore.getState().groupsByWorktree[worktreeId][0].activeTabId).toBe(secondId)
 })
 
-it('preserves explicit user navigation to an earlier batch terminal before settlement', async () => {
-  const firstId = webTerminalMirroredTabId('term-1')
-  const secondId = webTerminalMirroredTabId('term-2')
-  setFrameDrawnServerWorkspaces(environmentId, new Set([worktreeId]))
-  useAppStore.setState({
-    activeWorktreeId: worktreeId,
-    activeGroupIdByWorktree: { [worktreeId]: 'left' },
-    groupsByWorktree: {
-      [worktreeId]: [{ id: 'left', worktreeId, activeTabId: null, tabOrder: [] }]
-    },
-    unifiedTabsByWorktree: { [worktreeId]: [] }
+it('skips frame-drawn settlement snap-back after a user move', async () => {
+  const t0 = webTerminalMirroredTabId('t0')
+  const tNew = webTerminalMirroredTabId('t-new')
+  const splitLayout = split(leaf('G1'), leaf('G2'))
+  apply(
+    makeSnapshot([surface('t0'), surface('t-new', true)], {
+      activeGroupId: 'G2',
+      tabGroups: [group('G1', 't0'), group('G2', 't-new')],
+      tabGroupLayout: splitLayout
+    })
+  )
+  setFrameDrawnServerWorkspaces(ENV, new Set([WT]))
+
+  const seq1 = currentWebSessionTerminalUserMoveSeq()
+  noteWebSessionTerminalUserMove(WT, tNew)
+  await settleWebRuntimeTerminalPlacement(ENV, WT, 't-new', {
+    groupId: 'G1',
+    afterTabId: t0,
+    activate: true,
+    createMoveSeq: seq1
   })
+  expect(tabGroupOf(tNew)).toBe('G2')
+  expect(groupOrderOf('G1')).toEqual([t0])
+  expect(groupOrderOf('G2')).toEqual([tNew])
+  expect(useAppStore.getState().layoutByWorktree[WT]).toEqual(splitLayout)
+})
 
-  const firstSelection = captureTerminalCreateSelection(worktreeId)
-  const secondSelection = captureTerminalCreateSelection(worktreeId)
+type RpcCall = { method: string; params?: Record<string, unknown> }
 
-  // Layout initially auto-selects tab-2, then the user explicitly switches to tab-1 before settlement.
-  useAppStore.setState({
-    unifiedTabsByWorktree: {
-      [worktreeId]: [
-        makeUnifiedTab({ id: firstId, groupId: 'left', worktreeId, contentType: 'terminal' }),
-        makeUnifiedTab({ id: secondId, groupId: 'left', worktreeId, contentType: 'terminal' })
-      ]
-    },
-    groupsByWorktree: {
-      [worktreeId]: [
-        { id: 'left', worktreeId, activeTabId: secondId, tabOrder: [firstId, secondId] }
-      ]
+function setupEnsureAgentEnv(args: {
+  hostTabId: string
+  returnedTabId?: string
+  runtimeCall: (call: RpcCall) => Promise<ReturnType<typeof ok>>
+  onEnsure: () => Promise<void> | void
+}) {
+  const hostGroupByTab = new Map<string, string>()
+  let moveCalls = 0
+  const envCall = async ({ method, params }: RpcCall) => {
+    if (method === 'status.get') {
+      return ok({
+        runtimeId: ENV,
+        runtimeProtocolVersion: 3,
+        minCompatibleRuntimeClientVersion: 2,
+        hostPlatform: 'linux',
+        graphStatus: 'ready',
+        capabilities: [AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY]
+      })
+    }
+    if (method === 'terminal.ensureAgentSession') {
+      hostGroupByTab.set(args.hostTabId, 'G0')
+      await args.onEnsure()
+      return ok({
+        terminal: {
+          tabId: args.returnedTabId ?? args.hostTabId,
+          paneKey: `${args.hostTabId}:${LEAF_ID}`
+        }
+      })
+    }
+    if (method === 'session.tabs.move' && typeof params?.targetGroupId === 'string') {
+      moveCalls += 1
+      hostGroupByTab.set(
+        webTerminalPlacementParentTabId(String(params.tabId)),
+        params.targetGroupId
+      )
+      return ok({ moved: true })
+    }
+    if (method === 'session.tabs.list') {
+      const target = hostGroupByTab.get(args.hostTabId) ?? 'G0'
+      return ok(
+        makeSnapshot([surface(args.hostTabId, true)], {
+          activeGroupId: target,
+          tabGroups: [group(target, args.hostTabId)]
+        })
+      )
+    }
+    return ok({ ok: true })
+  }
+  Object.assign(window, {
+    api: {
+      ...window.api,
+      runtime: { call: args.runtimeCall },
+      runtimeEnvironments: { call: envCall }
     }
   })
-  useAppStore.setState({
-    groupsByWorktree: {
-      [worktreeId]: [
-        { id: 'left', worktreeId, activeTabId: firstId, tabOrder: [firstId, secondId] }
-      ]
+  return {
+    hostGroupByTab,
+    getMoveCalls: () => moveCalls,
+    runCreate: () =>
+      createWebRuntimeSessionTerminalResult({
+        environmentId: ENV,
+        worktreeId: WT,
+        targetGroupId: 'G1',
+        launchAgent: 'claude',
+        agentSessionKind: 'resume',
+        providerSession: { key: 'session_id', id: 'sess-1' },
+        activate: false,
+        selectWorktree: false
+      })
+  }
+}
+
+it('keeps a popped-out agent terminal out of targetGroupId after ensure', async () => {
+  const hostTabId = 't-resume'
+  const claimCalled = Promise.withResolvers<void>()
+  const claimReply = Promise.withResolvers<ReturnType<typeof ok>>()
+  let claimPromise: Promise<unknown> | undefined
+  const harness = setupEnsureAgentEnv({
+    hostTabId,
+    returnedTabId: `${hostTabId}::${LEAF_ID}`,
+    runtimeCall: async ({ method }) => {
+      if (method !== 'window.claim') {
+        return ok({ ok: true, windowKey: 'win-2' })
+      }
+      claimCalled.resolve()
+      return await claimReply.promise
+    },
+    onEnsure: () => {
+      claimPromise = moveTabToNewWindow(
+        workspaceRefForRenderer(WT, HOST_ID),
+        webTerminalMirroredTabId(hostTabId)
+      )
     }
   })
 
-  await Promise.all([
-    activateFrameDrawnCreatedTerminal(environmentId, worktreeId, 'term-2', secondSelection),
-    activateFrameDrawnCreatedTerminal(environmentId, worktreeId, 'term-1', firstSelection)
-  ])
-  expect(useAppStore.getState().groupsByWorktree[worktreeId][0].activeTabId).toBe(firstId)
+  const createPromise = harness.runCreate()
+  await claimCalled.promise
+  await flushMicrotasks()
+  expect(harness.getMoveCalls()).toBe(0)
+
+  harness.hostGroupByTab.set(hostTabId, 'G_POPOUT')
+  claimReply.resolve(ok({ ok: true, windowKey: 'win-2' }))
+  await Promise.all([claimPromise, createPromise])
+  expect(harness.getMoveCalls()).toBe(0)
+  expect(harness.hostGroupByTab.get(hostTabId)).toBe('G_POPOUT')
+  expect(tabGroupOf(webTerminalMirroredTabId(hostTabId))).toBe('G_POPOUT')
+})
+
+it('places a resumed agent terminal into targetGroupId after a refused window move', async () => {
+  for (const deferred of [false, true]) {
+    resetWebSessionTabsSyncTestState()
+    clearWebSessionTerminalPlacementsForWorktree(ENV, WT)
+    useAppStore.setState(useAppStore.getInitialState(), true)
+    const hostTabId = deferred ? 't-resume-deferred' : 't-resume-fast'
+    const claimCalled = Promise.withResolvers<void>()
+    const claimReply = Promise.withResolvers<ReturnType<typeof ok>>()
+    let claimPromise: Promise<unknown> | undefined
+    const harness = setupEnsureAgentEnv({
+      hostTabId,
+      returnedTabId: `${hostTabId}::${LEAF_ID}`,
+      runtimeCall: async () => {
+        claimCalled.resolve()
+        return deferred ? await claimReply.promise : ok({ ok: false, code: 'busy' })
+      },
+      onEnsure: async () => {
+        claimPromise = moveTabToNewWindow(
+          workspaceRefForRenderer(WT, HOST_ID),
+          webTerminalMirroredTabId(hostTabId)
+        )
+        if (!deferred) {
+          await claimPromise
+        }
+      }
+    })
+
+    const createPromise = harness.runCreate()
+    if (deferred) {
+      await claimCalled.promise
+      await flushMicrotasks()
+      expect(harness.getMoveCalls()).toBe(0)
+      claimReply.resolve(ok({ ok: false, code: 'target_failed' }))
+    }
+    await Promise.all([claimPromise, createPromise])
+    expect(harness.getMoveCalls()).toBe(1)
+    expect(harness.hostGroupByTab.get(hostTabId)).toBe('G1')
+    expect(tabGroupOf(webTerminalMirroredTabId(hostTabId))).toBe('G1')
+  }
+})
+
+it('pauses snapshot placement during moveTabsToWindow and settles after a thrown RPC', async () => {
+  const tNew = webTerminalMirroredTabId('t-new')
+  const tabs = [surface('t0', true), surface('t1'), surface('t-new')]
+  const groups = [group('G0', 't0', 't-new'), group('G2', 't1')]
+  const moveReply = Promise.withResolvers<ReturnType<typeof ok>>()
+  Object.assign(window, {
+    api: { ...window.api, runtime: { call: async () => await moveReply.promise } }
+  })
+  apply(
+    makeSnapshot(tabs, {
+      activeGroupId: 'G0',
+      tabGroups: groups,
+      tabGroupLayout: split(leaf('G0'), leaf('G2'))
+    })
+  )
+  const seq = currentWebSessionTerminalUserMoveSeq()
+  recordWebSessionTerminalPlacement({
+    environmentId: ENV,
+    worktreeId: WT,
+    hostTabId: 't-new',
+    groupId: 'G2'
+  })
+
+  const movePromise = moveTabsToWindow(workspaceRefForRenderer(WT, HOST_ID), [tNew], 'win-2')
+  const settlePromise = settleWebRuntimeTerminalPlacement(ENV, WT, 't-new', {
+    groupId: 'G2',
+    activate: false,
+    createMoveSeq: seq
+  })
+  apply(makeSnapshot(tabs, { snapshotVersion: 2, activeGroupId: 'G0', tabGroups: groups }))
+  await flushMicrotasks()
+  expect(tabGroupOf(tNew)).toBe('G0')
+
+  moveReply.reject(new Error('ipc lost'))
+  await expect(movePromise).rejects.toThrow('ipc lost')
+  await settlePromise
+  expect(tabGroupOf(tNew)).toBe('G2')
+})
+
+it('handles refused and applied layout-owner drops even after a held drag frame settles', async () => {
+  const tNew = webTerminalMirroredTabId('t-new')
+  const t2 = webTerminalMirroredTabId('t2')
+  const replies: PromiseWithResolvers<ReturnType<typeof ok>>[] = []
+  Object.assign(window, {
+    api: {
+      ...window.api,
+      runtime: {
+        call: async () => {
+          const deferred = Promise.withResolvers<ReturnType<typeof ok>>()
+          replies.push(deferred)
+          return await deferred.promise
+        }
+      }
+    }
+  })
+  const seed = () => {
+    resetWebSessionTabsSyncTestState()
+    clearWebSessionTerminalPlacementsForWorktree(ENV, WT)
+    useAppStore.setState(useAppStore.getInitialState(), true)
+    beginLayoutFramePositions()
+    apply(
+      makeSnapshot([surface('t0', true), surface('t1'), surface('t2'), surface('t-new')], {
+        activeGroupId: 'G0',
+        tabGroups: [group('G0', 't0', 't-new'), group('G1', 't1'), group('G2', 't2')],
+        tabGroupLayout: split(leaf('G0'), split(leaf('G1'), leaf('G2')))
+      })
+    )
+    return currentWebSessionTerminalUserMoveSeq()
+  }
+  const startHeldAndResolveFrame = () => {
+    const seq = seed()
+    expect(
+      holdTabDropThroughLayoutOwner(
+        WT,
+        { kind: 'move', tabId: tNew, groupId: 'G2' },
+        { snapshot: null, onFrame: () => {}, onSettled: () => {} }
+      )
+    ).not.toBeNull()
+    const held = takeMatchingHeldDragEnds([WT], {
+      [WT]: {
+        worktreeId: WT,
+        groups: [{ id: 'G2', tabIds: [t2, tNew] }],
+        tabs: [],
+        editorFiles: [],
+        browserTabs: []
+      }
+    })
+    expect(held).toHaveLength(1)
+    held[0]!.resolve()
+    return seq
+  }
+
+  const seq1 = seed()
+  expect(dropTabThroughLayoutOwner(WT, { kind: 'move', tabId: tNew, groupId: 'G2' })).toBe(true)
+  const settle1 = settleWebRuntimeTerminalPlacement(ENV, WT, 't-new', {
+    groupId: 'G1',
+    activate: false,
+    createMoveSeq: seq1
+  })
+  await flushMicrotasks()
+  expect(tabGroupOf(tNew)).toBe('G0')
+  replies.shift()!.resolve(ok({ ok: false, code: 'group_not_found' }))
+  await settle1
+  expect(tabGroupOf(tNew)).toBe('G1')
+
+  const seq2 = startHeldAndResolveFrame()
+  const settle2 = settleWebRuntimeTerminalPlacement(ENV, WT, 't-new', {
+    groupId: 'G1',
+    activate: false,
+    createMoveSeq: seq2
+  })
+  await flushMicrotasks()
+  expect(tabGroupOf(tNew)).toBe('G0')
+  replies.shift()!.resolve(ok({ ok: false, code: 'group_not_found' }))
+  await settle2
+  expect(tabGroupOf(tNew)).toBe('G1')
+
+  const seq3 = startHeldAndResolveFrame()
+  useAppStore.getState().moveUnifiedTabToGroup(tNew, 'G2')
+  const settle3 = settleWebRuntimeTerminalPlacement(ENV, WT, 't-new', {
+    groupId: 'G1',
+    activate: false,
+    createMoveSeq: seq3
+  })
+  replies.shift()!.resolve(ok({ ok: true, result: {} }))
+  await settle3
+  expect(tabGroupOf(tNew)).toBe('G2')
+})
+
+it('preserves a committed move when an overlapping move is refused busy', async () => {
+  const tNew = webTerminalMirroredTabId('t-new')
+  const workspace = workspaceRefForRenderer(WT, HOST_ID)
+  const claimReply = Promise.withResolvers<ReturnType<typeof ok>>()
+  const busyReply = Promise.withResolvers<ReturnType<typeof ok>>()
+  Object.assign(window, {
+    api: {
+      ...window.api,
+      runtime: {
+        call: async ({ method }: RpcCall) =>
+          method === 'window.claim' ? await claimReply.promise : await busyReply.promise
+      }
+    }
+  })
+  apply(
+    makeSnapshot([surface('t0', true), surface('t1'), surface('t-new')], {
+      activeGroupId: 'G2',
+      tabGroups: [group('G0', 't0'), group('G1', 't1'), group('G2', 't-new')],
+      tabGroupLayout: split(leaf('G0'), split(leaf('G1'), leaf('G2')))
+    })
+  )
+  const seq = currentWebSessionTerminalUserMoveSeq()
+  const claimPromise = moveTabToNewWindow(workspace, tNew)
+  const busyPromise = moveTabsToWindow(workspace, [tNew], 'win-2')
+  const settlePromise = settleWebRuntimeTerminalPlacement(ENV, WT, 't-new', {
+    groupId: 'G1',
+    activate: false,
+    createMoveSeq: seq
+  })
+
+  busyReply.resolve(ok({ ok: false, code: 'busy' }))
+  await busyPromise
+  await flushMicrotasks()
+  expect(tabGroupOf(tNew)).toBe('G2')
+
+  claimReply.resolve(ok({ ok: true, windowKey: 'win-3' }))
+  await Promise.all([claimPromise, settlePromise])
+  expect(tabGroupOf(tNew)).toBe('G2')
 })

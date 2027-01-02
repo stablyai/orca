@@ -3,11 +3,11 @@ import { create } from 'zustand'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import {
   editorModelSiblingTabs,
   setEditorDiskBaseline
@@ -16,7 +16,7 @@ import type { CustomEditorHost } from './plugin-custom-editor-host-types'
 import {
   ORCA_EDITOR_FILE_SAVED_EVENT,
   type EditorFileSavedDetail
-} from '../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 
 /**
  * A write to the file on disk while a custom editor tab holds unsaved edits, merged by the editor
@@ -35,7 +35,7 @@ type OutsideMergeState = {
   ancestors: Record<string, { text: string; signature: string }>
 }
 
-export const useCustomEditorOutsideMergeStore = create<OutsideMergeState>()(() => ({
+const useCustomEditorOutsideMergeStore = create<OutsideMergeState>()(() => ({
   views: {},
   busy: {},
   ancestors: {}
@@ -62,7 +62,23 @@ export function countCustomEditorMergingView(fileId: string, delta: 1 | -1): voi
   patch('views', fileId, count > 0 ? count : undefined)
 }
 
-export function recordCustomEditorAncestor(fileId: string, text: string): void {
+function forgetClosedCustomEditorAncestors(): void {
+  const open = new Set(useAppStore.getState().openFiles.map((file) => file.id))
+  for (const fileId of Object.keys(useCustomEditorOutsideMergeStore.getState().ancestors)) {
+    if (!open.has(fileId)) {
+      patch('ancestors', fileId, undefined)
+    }
+  }
+}
+
+let stopForgettingAncestors: (() => void) | undefined
+
+function recordCustomEditorAncestor(fileId: string, text: string): void {
+  // Why here, not on unmount: a hidden tab has no view when it closes.
+  stopForgettingAncestors ??= subscribeAppStoreKeys(
+    ['openFiles'],
+    forgetClosedCustomEditorAncestors
+  )
   patch('ancestors', fileId, { text, signature: getDiskBaselineSignature(text) })
 }
 
@@ -101,7 +117,7 @@ async function readDiskText(fileId: string): Promise<string | null> {
   if (!file || !target) {
     return null
   }
-  const result = await readRuntimeFileContent({
+  const result = await readEditorRuntimeFileContent({
     target,
     filePath: file.filePath,
     relativePath: file.relativePath,
@@ -119,7 +135,7 @@ const liveTab = (fileId: string): OpenFile | undefined =>
  * baseline and its text as the new ancestor; if the disk moved on meanwhile, marks the tab changed
  * again so the next round merges the newer write. Anything else leaves the conflict for the banner.
  */
-export async function mergeOutsideChangeIntoEditor(
+async function mergeOutsideChangeIntoEditor(
   fileId: string,
   host: Pick<CustomEditorHost, 'mergeOutsideChange'>,
   readDisk: (fileId: string) => Promise<string | null> = readDiskText

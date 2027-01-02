@@ -4,6 +4,7 @@
 export const DAEMON_REPLACE_REASONS = [
   'unhealthy_resolver',
   'stale_bundle',
+  'runtime_changed',
   'different_app_path',
   'failed_health_check',
   'severed_tcc_attribution',
@@ -19,11 +20,19 @@ export type DaemonRetireReason = (typeof DAEMON_RETIRE_REASONS)[number]
 export const DAEMON_RESPAWN_REFUSAL_REASONS = ['owner_unconfirmed'] as const
 export type DaemonRespawnRefusalReason = (typeof DAEMON_RESPAWN_REFUSAL_REASONS)[number]
 
-export const DAEMON_LIFECYCLE_TRANSITIONS = ['replaced', 'retired', 'respawn_refused'] as const
+// The user's Restart left an older macOS daemon running; counted once per restart.
+export const DAEMON_KEPT_REASONS = ['user_restart'] as const
+
+export const DAEMON_LIFECYCLE_TRANSITIONS = [
+  'replaced',
+  'retired',
+  'respawn_refused',
+  'kept'
+] as const
 
 // Bucket counts to avoid fingerprinting heavy users; unknown covers unverifiable wedged/dead targets.
 export const DAEMON_LIFECYCLE_SESSION_BUCKETS = ['0', '1', '2-5', '6+', 'unknown'] as const
-export type DaemonLifecycleSessionBucket = (typeof DAEMON_LIFECYCLE_SESSION_BUCKETS)[number]
+type DaemonLifecycleSessionBucket = (typeof DAEMON_LIFECYCLE_SESSION_BUCKETS)[number]
 
 export function bucketDaemonLiveSessionCount(count: number | null): DaemonLifecycleSessionBucket {
   if (count === null) {

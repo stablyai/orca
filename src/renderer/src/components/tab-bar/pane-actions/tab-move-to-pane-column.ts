@@ -2,7 +2,7 @@ import { useAppStore } from '../../../store/index'
 import type { TabSplitDirection } from '../../../store/slices/tabs/tabs-slice-contract'
 import { mirrorWebRuntimeTabMove } from '../../../runtime/web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
 import {
-  isDesktopCreatedTabInFrameDrawnServerWorkspace,
+  isTabUnplacedByServerFrames,
   serverTabCount
 } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 import {
@@ -37,7 +37,7 @@ function canMoveTabToNewPaneColumnFromState(
     }
     // A group needs two server-owned tabs to split; desktop-only tabs cannot populate the server’s new group.
     return (
-      !isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, unifiedTabId) &&
+      !isTabUnplacedByServerFrames(worktreeId, unifiedTabId) &&
       serverTabCount(worktreeId, group.tabOrder) > 1
     )
   }
@@ -85,6 +85,7 @@ export function moveTabToNewPaneColumn(args: {
     return 'owner'
   }
   const moved = state.dropUnifiedTab(args.unifiedTabId, {
+    worktreeId,
     groupId: args.groupId,
     splitDirection: args.direction
   })
@@ -118,7 +119,7 @@ export function moveTabToGroup(
   ) {
     return 'owner'
   }
-  if (!dropUnifiedTab(unifiedTabId, { groupId, ...at })) {
+  if (!dropUnifiedTab(unifiedTabId, { worktreeId, groupId, ...at })) {
     return false
   }
   mirrorWebRuntimeTabMove({

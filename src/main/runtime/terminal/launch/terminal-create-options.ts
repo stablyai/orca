@@ -1,21 +1,23 @@
+import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { WorktreeStartupFollowup } from '../../workspaces/startup/runtime-worktree-agent-startup'
-import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
+import type { WorktreeStartupLaunch } from '#shared/worktree/creation/launch-types'
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
-import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchRuntime } from '#shared/agent-launch/startup/agent-launch-runtime'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 import type {
   AgentLaunchPreferences,
   AgentSessionExecutionClaim
-} from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { AgentLaunchTabViewerRule } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
-import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+} from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { TerminalOscColorQueryReplyColors } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
+import type { RuntimeTerminalPresentation } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { AgentLaunchTabViewerRule } from '#shared/agent-launch/contracts/agent-launch-tab-publication'
+import type { SpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import type { ColorDevice } from '../view/terminal-view-attribute-store'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 
 export type TerminalCreateOptions = {
@@ -49,6 +51,8 @@ export type TerminalCreateOptions = {
   onStartupPromptCarry?: (carried: boolean) => void
   /** Host-owned post-start delivery when a forced launch line cannot carry its prompt. */
   startupFollowup?: WorktreeStartupFollowup & {
+    onHold?: (reason: TerminalHoldReason) => void
+    manualContinuation?: { signal: AbortSignal; unconfirmed: () => void }
     workerBound?: Promise<boolean>
     assertBeforePromptWrite?: () => void
     onSettled?: (accepted: boolean) => void
@@ -72,6 +76,8 @@ export type TerminalCreateOptions = {
   terminalColorQueryReplies?: TerminalOscColorQueryReplyColors
   /** Unvalidated wire value: the creator's palette and cursor, pinned with its colours on a windowed host. */
   terminalViewAttributes?: unknown
+  /** The paired device those came from; the terminal follows its later theme changes. */
+  colorDevice?: ColorDevice
   viewMode?: 'terminal' | 'chat'
   /** The tab group a background create joins; defaults to the first group. */
   targetGroupId?: string
@@ -80,6 +86,8 @@ export type TerminalCreateOptions = {
   /** The pane a CLI create ran in; the new tab goes last in the group of the tab showing it. */
   callerPaneKey?: string
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
+  /** Main-internal: a person wrote `command`, as in a default tab; see `PtySpawnOptions`. */
+  userWroteCommand?: true
   telemetry?: WorktreeStartupLaunch['telemetry']
   /** Attribute host-built startupAgent launches by surface; missing/unknown surface becomes unknown. Ignore without startupAgent. */
   launchSource?: string
@@ -87,12 +95,14 @@ export type TerminalCreateOptions = {
   focus?: boolean
   activate?: boolean
   presentation?: RuntimeTerminalPresentation
+  /** Main-internal: `title` names the tab although this host creates it in the background. */
+  saveTitle?: true
   surfaceOwner?: false
   /** Main-internal: recheck early publication when the host is ready to reveal its pane. */
   agentLaunchViewer?: () => AgentLaunchTabViewerRule
   tabId?: string
   leafId?: string
-  /** Layout-owner build: a pane this create writes stays when its start fails, showing why. */
+  /** A pane this create writes stays when its start fails, showing why. */
   keepPaneOnStartFailure?: true
   /** With `keepPaneOnStartFailure`: a start already known to fail; only its pane is written. */
   startFailure?: Error
@@ -125,6 +135,7 @@ export type TerminalCreateOptions = {
   onPtySpawnCommitted?: () => void
   /** Right before the provider spawn, after admission and preflight; a throw refuses the start. */
   onBeforeProviderSpawn?: () => void
+  assertManualResume?: () => void
   /** Called before the spawn request leaves this process; a throw before it proves nothing spawned. */
   onPtySpawnDispatched?: (launch?: {
     launchConfig?: SleepingAgentLaunchConfig

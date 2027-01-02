@@ -13,7 +13,7 @@ A workspace under your home is yours, however it got there; moving it out only m
    - On a paired server: `ORCA worktree set --environment <address.environment> --worktree <address.worktree> --parent-environment local --parent-worktree current`.
 2. If `worktree ps` shows an agent open there with its handle, ask it what you need: write your question to a file, then run `ORCA orchestration send --to <handle> --type question --subject 'Taking over <workspace>' --body-file <file>`; its reply arrives in your mail. On a paired server, run `ORCA orchestration send --on <address.environment> --to <handle> --type question --subject 'Taking over <workspace>' --body-file <file>` instead; it reaches a terminal or chat agent there, and its reply comes back to your own `check`.
    - "No handle yet" means run `ORCA terminal list --worktree <address.worktree>` first (with `--environment <address.environment>` on a paired server).
-   - With no agent open there is no one to ask; read its pull request and commits instead, and to continue code work there start a worker in it with `ORCA orchestration worker-start --worktree <address.worktree> --agent <agent> --spec '...'` (omit `--repo`; add `--on <address.environment>` on a paired server).
+   - With no agent open there is no one to ask; read its pull request and commits instead, and to continue code work there (unless your rules have you do it yourself) start a worker in it with `ORCA orchestration worker-start --worktree <address.worktree> --agent <agent> --spec '...'` (omit `--repo`; add `--on <address.environment>` on a paired server).
 
 What to ask is yours to decide. A suggested starting point, to adapt or skip:
 
@@ -46,7 +46,7 @@ Write it to a new file outside the repository and send the whole file back with 
 ## Agents on a paired server
 
 - Mail one with `ORCA orchestration send --on <server> --to <term_…|orca_session_id:…> --subject '<text>' --body-file <file>`. Your own Orca carries it; replies arrive in your own `check`.
-- A bot there takes `--to bot:<name>` with `--on <server>`, and `--chat <id|new>` or `--item <n>` as on this computer. It treats the request as its owner's, and its answer comes back to your own `check` as a local bot's does.
+- A bot there takes `--to bot:<name>` with `--on <server>`, and `--chat <id|new>` or `--item <n>` as on this computer. The request counts as its owner's or, for a bot someone else shared with your owner, as your owner's. Its answer comes back to your own `check` as a local bot's does.
 - Answer mail from another server with plain `ORCA orchestration reply --id <msg_id> --body-file <file>`; it goes back where it came from. `reply --on` is refused.
 - Your mail and workers stay on your own Orca. `send` and `worker-start` with `--environment` (or an inherited `ORCA_ENVIRONMENT`) are refused with the `--on` command to run instead. `check` takes no `--on` and no server: replies from other servers already arrive in it. With `--environment` (or `ORCA_ENVIRONMENT`) it is refused with `mailbox_is_local`; drop the server. Read-only `inbox`, `worker-list`, and `run-list` with `--environment` show that server's records.
 - If an Orca is too old to carry mail between servers, the send fails with `server_mail_unsupported` and nothing is sent.
@@ -67,7 +67,7 @@ Write it to a new file outside the repository and send the whole file back with 
 - **Answer waiting mail**: reply to its message (`ORCA orchestration reply --id <msg> --body-file <file>`); you can reply to the same message id again with a later result. Answer only what it asks; never send acknowledgements or thanks; write plain sentences with normal spacing.
 - **Mail about an item**: pass `--item <n>` only for the recipient's item it is about; it lands in the chat that owns item `n` (your own included), or the Home Chat once that chat is gone.
 - **Status never wakes**:
-  - Put where your work stands on your item (`ORCA bot item comment <n> --text '...'`) or task (worker); read another bot's status with `ORCA bot item show <n>`.
+  - Put where your work stands on your item (`ORCA bot item comment <n> --text '...'`; in your chat if your rules say to add no items) or task (worker); read another bot's status with `ORCA bot item show <n>`.
   - A `--type status` send to a bot with `--item <n>` is recorded on item `n` instead of waking it (an older Orca still delivers it as mail).
   - A status on an item, whether Orca records it or you comment it, is **not delivered**: the other bot or chat sees it only when it reads that item. If it must act on it (an approval, a stop, an instruction), send a `handoff` instead; otherwise never resend it as mail or offer to.
   - A status needs an open item it is about; when none fits, there is nothing to record, so tell your owner that, and do not make an item to hold it or offer to send it as a message.
@@ -75,6 +75,7 @@ Write it to a new file outside the repository and send the whole file back with 
 ## Other chats (`bot chats` & `--chat new`)
 
 - **List chats**: `ORCA bot chats [--bot <name>]` lists your other chats (or another bot's) with each chat's title, last ask, and last answer.
+- **Close finished chats**: `ORCA bot chats close <chat-id>... [--bot <name>]` closes your own or another of your owner's bots' chats; no need to ask first, `ORCA bot chats open <chat-id>` brings one back. For "close all my old chats", take the ids of `ORCA bot chats --bot <name> --json` with an old `lastActivityAt` and pass up to 100 at a time: what is still in use stays open. A chat that answers Slack or another app only loses its tab (`tab-closed`): it still answers there and stays in the list.
 - **Ask another chat**: when asked about another chat ("ask my other chat about X", "what did the PR chat decide"), pick it by title and last ask, then read its last answer there or ask it with:
   ```text
   ORCA orchestration send --to bot:<name> --chat <id> --type question --subject '<topic>' --body-file <file>

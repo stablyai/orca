@@ -22,13 +22,26 @@ import { WSL_GUEST_ROOT_MARKER_COMMAND } from '../../../../shared/shell/wsl/wsl-
 /** cmd.exe's own documented ceiling; callers that go through sshd budget below it. */
 export const CMD_EXE_COMMAND_LINE_MAX_CHARS = 8191
 const STARTUP_COMMAND_TEXT_MAX_CHARS = 6000
-// Includes ~400 encoded chars for the startup command mark so real commands keep the prior budget.
-const POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS = 28_400
-const CMD_UTF8_SETUP_COMMAND = 'chcp 65001 > nul'
+// CreateProcess takes 32,766 chars: the other switches need 35, leaving 731 for the exe path. cwd is already in the payload.
+const POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS = 32_000
+const POWERSHELL_STARTUP_COMMAND_ENV = 'ORCA_POWERSHELL_STARTUP_COMMAND'
+// Windows caps one variable, name included, at 32,767 chars.
+const POWERSHELL_STARTUP_COMMAND_ENV_MAX_CHARS = 32_000
+// Clears the variable before the command runs, so the agent does not inherit it.
+// Invoke-Expression resets $?, which the prompt reports as the agent's exit status, so restore it last.
+const POWERSHELL_RUN_STARTUP_COMMAND_FROM_ENV = `Invoke-Expression ((& { $env:${POWERSHELL_STARTUP_COMMAND_ENV}; $env:${POWERSHELL_STARTUP_COMMAND_ENV} = $null }) + "\`n\`$Global:__OrcaStartupOk = \`$?"); if (-not $Global:__OrcaStartupOk) { Write-Error "failure" -ea ignore }`
+// On CJK Windows (CP 932/936/949/950), chcp fills the screen with literal spaces on switch;
+// clear only the viewport (no CSI 3 J) for those four so non-CJK AutoRun banners stay intact.
+// `ver > nul` inside `&& (...)` resets set /p's ERRORLEVEL=1 so `|| chcp 65001` does not re-run.
+const CMD_UTF8_SETUP_COMMAND =
+  '(chcp | findstr /r /c:\\^<932\\^> /c:\\^<936\\^> /c:\\^<949\\^> /c:\\^<950\\^> > nul && (chcp 65001 > nul & (<nul set /p=\x1b[2J\x1b[H) & ver > nul) || chcp 65001 > nul)'
 export const ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV = 'ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE'
 const CMD_CODEX_LAUNCH_PREFLIGHT = `if defined ORCA_CODEX_LAUNCH_PREFLIGHT call %${ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV}%%ORCA_CODEX_LAUNCH_PREFLIGHT%%${ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV}% agent hooks prepare-codex > nul 2>&1`
-// Git Bash inherits OEM codepage; select UTF-8 before TUIs write bytes, but keep startup working if chcp.com is missing.
-const GIT_BASH_UTF8_LOGIN_COMMAND = 'chcp.com 65001 >/dev/null 2>&1; exec "$BASH" --login -i'
+// Git Bash inherits OEM codepage; select UTF-8 before TUIs write bytes, keep startup working if
+// chcp.com is missing, and clear chcp's CJK screen-fill only when leaving CP 932/936/949/950.
+const GIT_BASH_UTF8_SETUP_COMMAND =
+  'cp=$(chcp.com 2>/dev/null); case "${cp//[!0-9]/}" in 65001) ;; 932|936|949|950) chcp.com 65001 >/dev/null 2>&1; printf \'\\033[2J\\033[H\' ;; *) chcp.com 65001 >/dev/null 2>&1 ;; esac'
+const GIT_BASH_UTF8_LOGIN_COMMAND = `${GIT_BASH_UTF8_SETUP_COMMAND}; exec "$BASH" --login -i`
 
 // Every Bash pane needs account-following wrappers; the rcfile also owns login startup.
 function getGitBashLaunchCommand(): string {
@@ -40,7 +53,7 @@ function getGitBashLaunchCommand(): string {
   const bashArgs = [...wrapperArgs, '-i']
     .map((arg) => (arg.startsWith('-') ? arg : quotePosixShell(arg.replace(/\\/g, '/'))))
     .join(' ')
-  return `chcp.com 65001 >/dev/null 2>&1; exec "$BASH" ${bashArgs}`
+  return `${GIT_BASH_UTF8_SETUP_COMMAND}; exec "$BASH" ${bashArgs}`
 }
 
 /** Shared local/daemon resolution prevents shell-preference drift between execution paths. */
@@ -48,6 +61,8 @@ export type WindowsShellLaunchArgs = {
   shellArgs: string[]
   /** Startup is already in argv; suppress a second stdin write. */
   startupCommandDeliveredInShellArgs?: boolean
+  /** Extra variables shellArgs reads; add them to this shell's spawn only. */
+  spawnEnv?: Record<string, string>
   /** Native node-pty cwd; WSL launches from Windows home and performs guest cd through argv. */
   effectiveCwd: string
   /** Requested path to validate even when WSL launches from a different native cwd. */
@@ -89,22 +104,37 @@ function getPowerShellEncodedCommand(
 ): {
   encodedCommand: string
   startupCommandDeliveredInShellArgs?: boolean
+  spawnEnv?: Record<string, string>
 } {
   const bootstrap = `${getPowerShellOsc133Bootstrap()}${getPowerShellRestoreCwdCommand(cwd)}`
-  if (!startupCommand || startupCommand.length > STARTUP_COMMAND_TEXT_MAX_CHARS) {
+  if (!startupCommand || startupCommand.length > POWERSHELL_STARTUP_COMMAND_ENV_MAX_CHARS) {
     return { encodedCommand: encodePowerShellCommand(bootstrap) }
   }
 
-  const command = `${bootstrap}\n${getPowerShellOsc133StartupCommandMark()}\n${startupCommand}`
-  const encodedCommand = encodePowerShellCommand(command)
-  // UTF-16/base64 expands payloads; leave margin under CreateProcess 32,767-character limit.
-  if (encodedCommand.length > POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS) {
+  const startupScript = `${bootstrap}\n${getPowerShellOsc133StartupCommandMark()}\n`
+  const encodedCommand = encodePowerShellCommand(`${startupScript}${startupCommand}`)
+  // UTF-16/base64 expands each payload char to 2.67 argument chars.
+  if (encodedCommand.length <= POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS) {
+    return { encodedCommand, startupCommandDeliveredInShellArgs: true }
+  }
+
+  const encodedEnvCommand = encodePowerShellCommand(
+    `${startupScript}${POWERSHELL_RUN_STARTUP_COMMAND_FROM_ENV}`
+  )
+  // An environment variable cannot hold a NUL, and the terminal host rejects unpaired surrogates in its JSON.
+  if (
+    startupCommand.includes('\0') ||
+    !startupCommand.isWellFormed() ||
+    encodedEnvCommand.length > POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS
+  ) {
     return { encodedCommand: encodePowerShellCommand(bootstrap) }
   }
 
+  // Typing a long command crashes PSReadLine (#31540).
   return {
-    encodedCommand,
-    startupCommandDeliveredInShellArgs: true
+    encodedCommand: encodedEnvCommand,
+    startupCommandDeliveredInShellArgs: true,
+    spawnEnv: { [POWERSHELL_STARTUP_COMMAND_ENV]: startupCommand }
   }
 }
 
@@ -149,13 +179,14 @@ export function resolveWindowsShellLaunchArgs(
   }
 
   if (shellBasename === 'powershell.exe' || shellBasename === 'pwsh.exe') {
-    const powerShellCommand = getPowerShellEncodedCommand(nativeCwd, startupCommand)
+    const { encodedCommand, ...startupDelivery } = getPowerShellEncodedCommand(
+      nativeCwd,
+      startupCommand
+    )
     // Windows status requires OSC 133 prompt/readline hooks after profiles; encoded delivery follows powershell-osc133-bootstrap.ts MDE review.
     return {
-      shellArgs: ['-NoLogo', '-NoExit', '-EncodedCommand', powerShellCommand.encodedCommand],
-      ...(powerShellCommand.startupCommandDeliveredInShellArgs
-        ? { startupCommandDeliveredInShellArgs: true }
-        : {}),
+      shellArgs: ['-NoLogo', '-NoExit', '-EncodedCommand', encodedCommand],
+      ...startupDelivery,
       effectiveCwd: nativeCwd,
       validationCwd: nativeCwd
     }

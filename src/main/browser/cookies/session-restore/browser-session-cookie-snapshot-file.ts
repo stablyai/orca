@@ -1,10 +1,14 @@
 import { app } from 'electron'
 import { access, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { BROWSER_SIDECAR_COOKIE_WARNING } from '#shared/browser/runtime/browser-sidecar-lifetime'
+import { readLinuxBackend } from '../../../host/electron-secret-store'
+import { getBrowserEngineSidecarAppName } from '../../../runtime/rpc/callers/browser-engine-sidecar-launch'
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
-import { getSecretStore, hasSecretStore } from '../../../../shared/secure-storage/secret-store'
-import { writeSecureFile } from '../../../../shared/secure-storage/secure-file'
+import { getSecretStore, hasSecretStore } from '#shared/secure-storage/secret-store'
+import { writeSecureFile } from '#shared/secure-storage/secure-file'
 import { isValidCdpCookie, type CdpCookie } from '../browser-cdp-cookie'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const SNAPSHOT_FORMAT = 'orca-browser-session-cookies-v1'
 const SNAPSHOT_DIRECTORY = 'browser-session-cookies'
@@ -50,10 +54,6 @@ export type SessionCookieSnapshot = {
   alternates: string[]
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
 }
@@ -97,6 +97,45 @@ export type SessionCookieSnapshotUnreadReason =
   | 'io_error'
   | 'invalid_rows'
 
+type CookieKeyringIssue = 'keychain_locked' | 'keychain_unavailable'
+let sidecarKeyring: Promise<CookieKeyringIssue | null> | undefined
+let sidecarFailureAt: number | undefined
+let warnedAboutKeyring = false
+
+// Share failures within a save window or overlapping reads. New reads and durable saves retry immediately.
+function sidecarCookieKeyringFailure(
+  retryFailure: boolean
+): Promise<CookieKeyringIssue | null> | undefined {
+  const application = getBrowserEngineSidecarAppName()
+  if (application === undefined || readLinuxBackend() !== 'gnome_libsecret') {
+    return
+  }
+  if (retryFailure && sidecarFailureAt !== undefined) {
+    sidecarKeyring = undefined
+    sidecarFailureAt = undefined
+  }
+  return (sidecarKeyring ??= (async () => {
+    const state = await import('../../../linux-secret-service/secret-service-unlock')
+      .then(({ probeApplicationWithoutPrompt }) => probeApplicationWithoutPrompt(application))
+      .catch(() => 'unavailable')
+    if (state === 'unlocked') {
+      // Electron reuses its first successful Linux lookup for the life of the process.
+      return null
+    }
+    sidecarFailureAt = performance.now()
+    if (!warnedAboutKeyring) {
+      warnedAboutKeyring = true
+      try {
+        console.warn(BROWSER_SIDECAR_COOKIE_WARNING)
+        process.send?.(BROWSER_SIDECAR_COOKIE_WARNING, () => {})
+      } catch {
+        // A failed warning must still leave the unread snapshot protected.
+      }
+    }
+    return state === 'locked' ? 'keychain_locked' : 'keychain_unavailable'
+  })())
+}
+
 type SessionCookieSnapshotReadOutcome =
   | { ok: true; snapshot: SessionCookieSnapshot }
   | { ok: false; reason: SessionCookieSnapshotUnreadReason }
@@ -110,11 +149,12 @@ type SessionCookieSnapshotReadOutcome =
 export async function readSessionCookieSnapshotOutcome(
   filePath: string
 ): Promise<SessionCookieSnapshotReadOutcome> {
+  const failedProbe = sidecarFailureAt === undefined ? undefined : sidecarKeyring
   let raw: string
   try {
     raw = await readFile(filePath, 'utf8')
   } catch (error) {
-    return isRecord(error) && error.code === 'ENOENT'
+    return isPlainRecord(error) && error.code === 'ENOENT'
       ? { ok: true, snapshot: { cookies: [], alternates: [] } }
       : { ok: false, reason: 'io_error' }
   }
@@ -125,12 +165,16 @@ export async function readSessionCookieSnapshotOutcome(
     return { ok: true, snapshot: { cookies: [], alternates: [] } }
   }
   if (
-    !isRecord(persisted) ||
+    !isPlainRecord(persisted) ||
     persisted.format !== SNAPSHOT_FORMAT ||
     typeof persisted.cookies !== 'string' ||
     (persisted.alternates !== undefined && !isStringArray(persisted.alternates))
   ) {
     return { ok: false, reason: 'unsupported_format' }
+  }
+  const blocked = await sidecarCookieKeyringFailure(sidecarKeyring === failedProbe)
+  if (blocked) {
+    return { ok: false, reason: blocked }
   }
   const rawAlternates = persisted.alternates
     ? persisted.alternates.slice(0, MAX_ALTERNATE_SNAPSHOTS)
@@ -200,8 +244,14 @@ function keychainProbeFailure(): 'keychain_unavailable' | 'keychain_locked' | nu
   }
 }
 
-export function canSealSessionCookies(): boolean {
-  return hasSecretStore() && getSecretStore().isEncryptionAvailable()
+export async function canSealSessionCookies(retryDelayMs = 0): Promise<boolean> {
+  const retry =
+    sidecarFailureAt !== undefined && performance.now() - sidecarFailureAt >= retryDelayMs
+  return (
+    hasSecretStore() &&
+    !(await sidecarCookieKeyringFailure(retry)) &&
+    getSecretStore().isEncryptionAvailable()
+  )
 }
 
 /** An empty set removes the file unless alternate keychain blobs remain; unusable rows fail before touching disk. */
@@ -229,7 +279,7 @@ export async function writeSessionCookieSnapshot(
     }
     // Session cookies never sit on disk in the clear. Why fail rather than remove the file: it may
     // hold other sites' sign-ins, which an unrelated write must not drop.
-    if (!canSealSessionCookies()) {
+    if (!(await canSealSessionCookies())) {
       throw new Error('browser_session_cookies_unsealable')
     }
     persisted = {
@@ -251,6 +301,6 @@ export async function isSessionCookieSnapshotAbsent(filePath: string): Promise<b
     await access(filePath)
     return false
   } catch (error) {
-    return isRecord(error) && error.code === 'ENOENT'
+    return isPlainRecord(error) && error.code === 'ENOENT'
   }
 }

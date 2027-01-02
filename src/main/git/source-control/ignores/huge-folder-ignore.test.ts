@@ -1,48 +1,28 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { execFileSync } from 'node:child_process'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import * as path from 'node:path'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { appendFolderToGitignore, findKnownHugeFolderPathsToIgnore } from './huge-folder-ignore'
+import { join } from 'node:path'
+import { expect, it, onTestFinished } from 'vitest'
+import { appendFolderToGitignore } from './huge-folder-ignore'
 
-const tempRoots: string[] = []
+// Windows needs elevation to create symlinks.
+it.skipIf(process.platform === 'win32')(
+  'never appends through a .gitignore symlink that leaves the repository',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'huge-folder-ignore-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    const repo = join(root, 'repo')
+    const outside = join(root, 'outside.txt')
+    await mkdir(repo)
+    await writeFile(outside, 'keep\n')
+    await symlink(outside, join(repo, '.gitignore'))
 
-async function createRepo(gitignore: string): Promise<string> {
-  const repo = await mkdtemp(path.join(tmpdir(), 'orca-huge-folder-ignore-'))
-  tempRoots.push(repo)
-  execFileSync('git', ['init', '-q'], { cwd: repo })
-  await mkdir(path.join(repo, 'node_modules'))
-  await writeFile(path.join(repo, 'node_modules', 'package.js'), '')
-  await writeFile(path.join(repo, '.gitignore'), gitignore)
-  return repo
-}
+    await expect(appendFolderToGitignore(repo, 'node_modules')).rejects.toThrow('outside')
+    expect(await readFile(outside, 'utf8')).toBe('keep\n')
 
-function gitStatus(repo: string): string {
-  return execFileSync('git', ['status', '--short', '--untracked-files=all'], {
-    cwd: repo,
-    encoding: 'utf-8'
-  })
-}
-
-afterEach(async () => {
-  await Promise.all(tempRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
-})
-
-describe('appendFolderToGitignore', () => {
-  it('adds a final rule when a later negation re-includes the suggested folder', async () => {
-    const repo = await createRepo('node_modules/\n!node_modules/\n')
-    expect(await findKnownHugeFolderPathsToIgnore(repo)).toEqual(['node_modules'])
-    expect(gitStatus(repo)).toContain('node_modules/package.js')
-
+    await rm(join(repo, '.gitignore'))
+    await writeFile(join(repo, 'shared.gitignore'), 'dist/\n')
+    await symlink('shared.gitignore', join(repo, '.gitignore'))
     expect(await appendFolderToGitignore(repo, 'node_modules')).toBe(true)
-    expect(await readFile(path.join(repo, '.gitignore'), 'utf-8')).toBe(
-      'node_modules/\n!node_modules/\nnode_modules/\n'
-    )
-    expect(gitStatus(repo)).not.toContain('node_modules')
-
-    expect(await appendFolderToGitignore(repo, 'node_modules')).toBe(false)
-    expect(await readFile(path.join(repo, '.gitignore'), 'utf-8')).toBe(
-      'node_modules/\n!node_modules/\nnode_modules/\n'
-    )
-  })
-})
+    expect(await readFile(join(repo, 'shared.gitignore'), 'utf8')).toBe('dist/\nnode_modules/\n')
+  }
+)

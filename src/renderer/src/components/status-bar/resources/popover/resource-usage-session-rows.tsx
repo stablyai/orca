@@ -3,9 +3,9 @@ import { ChevronDown, ChevronRight, Globe, Trash2, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { ORPHAN_WORKTREE_ID } from '../../../../../../shared/terminal/pty/orphan-worktree-id'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import { ORPHAN_WORKTREE_ID } from '#shared/terminal/pty/orphan-worktree-id'
+import type { Worktree } from '#shared/worktree/types'
 import { UNATTRIBUTED_REPO_ID } from '../workspace-attribution/merge-snapshot-and-sessions'
 import type {
   UnifiedSessionRow,
@@ -52,6 +52,11 @@ export function RuntimePaneTitlesProvider({
 
 const ROW_NAME_CLS = 'min-w-0 flex-1 truncate'
 
+function useLiveSessionTitle(tabId: string, fallback: string): string {
+  const baseline = React.useContext(RuntimePaneTitlesContext)[tabId]
+  return firstRuntimePaneTitle(useLiveRuntimePaneTitles(tabId, baseline)) || fallback
+}
+
 /** A label named by a live pane title; a title change re-renders just these labels. */
 function LiveTitleLabel({
   tabId,
@@ -60,9 +65,7 @@ function LiveTitleLabel({
   tabId: string
   fallback: string
 }): React.JSX.Element {
-  const baseline = React.useContext(RuntimePaneTitlesContext)[tabId]
-  const liveTitles = useLiveRuntimePaneTitles(tabId, baseline)
-  const label = firstRuntimePaneTitle(liveTitles) || fallback
+  const label = useLiveSessionTitle(tabId, fallback)
   return (
     <span className={ROW_NAME_CLS} title={label}>
       {label}
@@ -82,7 +85,7 @@ function currentLabel(session: UnifiedSessionRow): string {
 }
 
 // The row keeps one element type whether or not its label is live, so a sample never remounts it.
-export function SessionRow({
+function SessionRow({
   session,
   worktreeId,
   level,
@@ -196,8 +199,8 @@ function LiveTitleKillButton({
   session: UnifiedSessionRow
   onKill: (session: UnifiedSessionRow) => void
 }): React.JSX.Element {
-  const liveTitle = firstRuntimePaneTitle(React.useContext(RuntimePaneTitlesContext)[tabId])
-  return <SessionKillButton name={liveTitle || session.label} session={session} onKill={onKill} />
+  const name = useLiveSessionTitle(tabId, session.label)
+  return <SessionKillButton name={name} session={session} onKill={onKill} />
 }
 
 function BrowserRow({

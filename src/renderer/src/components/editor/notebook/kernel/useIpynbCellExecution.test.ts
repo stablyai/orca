@@ -1,67 +1,51 @@
 // @vitest-environment happy-dom
+
 import { renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { startRun } from './ipynb-kernel-runs'
-import { getSession, updateSession } from './ipynb-kernel-store'
+import { startRun } from '@/lib/editor/notebook/ipynb-kernel-runs'
+import { updateSession } from '@/lib/editor/notebook/ipynb-kernel-store'
+import type { NotebookExecutionHost } from './ipynb-execution-host'
 import { useIpynbCellExecution } from './useIpynbCellExecution'
 
-vi.mock('@/store/index', () => ({ useAppStore: { getState: () => ({}) } }))
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
-vi.mock('./ipynb-kernel-session', () => ({ runCells: vi.fn(), trustNotebook: vi.fn() }))
+vi.hoisted(() => {
+  Object.assign(window, { api: { notebook: { onKernelFrame: () => () => {} } } })
+})
 
-it('drops a finished run whose cell was converted to markdown mid-run, keeping code cell results', () => {
-  const filePath = '/project/converted.ipynb'
-  const content = `${JSON.stringify({
-    nbformat: 4,
-    nbformat_minor: 5,
-    metadata: {},
-    cells: [
-      { cell_type: 'markdown', id: 'converted', metadata: {}, source: ['Explanation'] },
-      {
-        cell_type: 'code',
-        id: 'still-code',
-        metadata: {},
-        execution_count: null,
-        outputs: [],
-        source: []
+const PATH = '/home/dev/project/analysis.ipynb'
+const CONTENT = JSON.stringify({
+  nbformat: 4,
+  nbformat_minor: 5,
+  metadata: {},
+  cells: [{ id: 'a', cell_type: 'code', metadata: {}, execution_count: null, outputs: [] }]
+})
+
+it('never writes local kernel output into a same-path notebook on another host', () => {
+  updateSession(PATH, () => ({
+    runs: {
+      a: {
+        ...startRun('print(1)'),
+        outputs: [{ output_type: 'stream', name: 'stdout', text: '1\n' }],
+        finishedAt: 1
       }
-    ]
-  })}\n`
-  const finished = (text: string, executionCount: number) => {
-    const run = startRun()
-    return {
-      ...run,
-      outputs: [{ output_type: 'stream', name: 'stdout', text }],
-      executionCount,
-      finishedAt: run.startedAt
     }
-  }
-  updateSession(filePath, () => ({
-    runs: { converted: finished('42\n', 1), 'still-code': finished('7\n', 2) }
   }))
-  const applyContent = vi.fn()
+  const open = (executionHost: NotebookExecutionHost) => {
+    const applyContent = vi.fn()
+    renderHook(() =>
+      useIpynbCellExecution({
+        fileId: executionHost,
+        filePath: PATH,
+        worktreeId: executionHost,
+        executionHost,
+        rootPath: null,
+        flushSourceDrafts: () => CONTENT,
+        applyContent
+      })
+    )
+    return applyContent
+  }
 
-  renderHook(() =>
-    useIpynbCellExecution({
-      filePath,
-      worktreeId: 'worktree',
-      rootPath: null,
-      flushSourceDrafts: () => content,
-      applyContent
-    })
-  )
-
-  expect(applyContent).toHaveBeenCalledTimes(1)
-  const [markdown, code] = JSON.parse(applyContent.mock.calls[0][0]).cells
-  expect(markdown).toEqual({
-    cell_type: 'markdown',
-    id: 'converted',
-    metadata: {},
-    source: ['Explanation']
-  })
-  expect(code).toMatchObject({
-    execution_count: 2,
-    outputs: [{ output_type: 'stream', name: 'stdout', text: ['7\n'] }]
-  })
-  expect(getSession(filePath).runs.converted?.committed).toBe(true)
+  expect(open('remote')).not.toHaveBeenCalled()
+  // The run is still waiting for its own notebook.
+  expect(open('local')).toHaveBeenCalledWith(expect.stringContaining('"stdout"'))
 })

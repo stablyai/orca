@@ -1,4 +1,4 @@
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { createBrowserClientPageCleanup } from './browser-client-page-cleanup'
 import type { BrowserClientPageNetworkRoute as RetainedNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
@@ -32,7 +32,8 @@ type BrowserClientPageCreationDependencies = BrowserClientPageAuthorityIdentity 
   routeWebContents: BrowserClientPageLifecycleRegistry
   guestBinding: BrowserClientPageGuestBinding
   retainFailedCleanup?: (cleanup: () => Promise<void>) => void
-  initialMetadataRevision?: number
+  /** Leaves the guest without a first load, the only state Chromium restores a history into. */
+  restoresHistory?: boolean
 }
 
 export async function createReservedBrowserClientPage(
@@ -89,7 +90,7 @@ export async function createReservedBrowserClientPage(
       browserPageId: event.browserPageId,
       pageHostGeneration: event.pageHostGeneration,
       rendererWebContentsId: renderer.rendererWebContentsId,
-      proxyEndpoint: route.proxyEndpoint,
+      proxy: route.proxy,
       viewer: route.viewer
     })
     assertBrowserClientPageCommandNotAborted(signal)
@@ -97,7 +98,9 @@ export async function createReservedBrowserClientPage(
     assertCurrentBrowserClientPageRenderer(renderer)
     const page = browserClientPageIdentity(event, routeSession.partition)
     mountAttempted = true
-    const mounted = await renderer.mountPage(page, signal, dependencies.initialMetadataRevision)
+    const mounted = await renderer.mountPage(page, signal, {
+      restoresHistory: dependencies.restoresHistory
+    })
     registration = {
       ...page,
       rendererWebContentsId: renderer.rendererWebContentsId,
@@ -106,6 +109,10 @@ export async function createReservedBrowserClientPage(
     lifecycleClaim = dependencies.routeWebContents.claimGuestLifecycle(registration)
     if (!lifecycleClaim) {
       throw new BrowserClientPageCommandError('browser_client_page_guest_observation_failed')
+    }
+    if (dependencies.restoresHistory) {
+      // The blank bootstrap load waits for extensions; without one, wait here.
+      await dependencies.routeWebContents.whenGuestExtensionsReady?.(lifecycleClaim)
     }
     assertBrowserClientPageCommandNotAborted(signal)
     assertAvailable()
@@ -137,10 +144,7 @@ export async function createReservedBrowserClientPage(
       route,
       routeSession,
       retiring: null,
-      reconciling: false,
-      ...(dependencies.initialMetadataRevision
-        ? { metadataRevision: dependencies.initialMetadataRevision }
-        : {})
+      reconciling: false
     }
     commit(retainedPage)
     return retainedPage

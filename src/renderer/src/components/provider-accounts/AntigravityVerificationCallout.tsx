@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { ExternalLink, RefreshCw, ShieldAlert, X } from 'lucide-react'
+import { ExternalLink, ShieldAlert, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { AntigravityVerificationTarget } from '../../../../shared/agent-accounts/antigravity/antigravity-account-verification'
+import type { AntigravityVerificationTarget } from '#shared/agent-accounts/antigravity/antigravity-account-verification'
 import { Button } from '../ui/button'
 
 /** Guided account-verification recovery shown when Google requires verification during agy sign-in. */
@@ -74,14 +74,6 @@ export function AntigravityVerificationCallout({
             : t('accounts.antigravity.googleVerificationHelp', 'Google verification help')}
         </a>
       </Button>
-      {hasDirectLink && (
-        <CopyTextButton
-          variant="outline"
-          size="icon-xs"
-          text={verification.href}
-          label={t('accounts.antigravity.copyVerificationLink', 'Copy link')}
-        />
-      )}
       <Button
         type="button"
         size="xs"
@@ -89,10 +81,29 @@ export function AntigravityVerificationCallout({
         disabled={retryDisabled}
         onClick={onRetry}
       >
-        <RefreshCw />
         {t('accounts.antigravity.signInAgain', 'Sign in again')}
       </Button>
-      {extraAction}
+      {extraAction ? <div className="ml-auto">{extraAction}</div> : null}
+    </div>
+  )
+
+  const linkMeta = (
+    <div className="flex min-w-0 items-center gap-1 text-2xs text-muted-foreground">
+      <span className="min-w-0">
+        {hasDirectLink
+          ? t(
+              'accounts.antigravity.verificationLinkMeta',
+              '{{host}} · Verification links expire after a few minutes.',
+              { host: verification.host }
+            )
+          : verification.host}
+      </span>
+      {hasDirectLink ? (
+        <CopyTextButton
+          text={verification.href}
+          label={t('accounts.antigravity.copyVerificationLink', 'Copy link')}
+        />
+      ) : null}
     </div>
   )
 
@@ -108,15 +119,7 @@ export function AntigravityVerificationCallout({
         <p className="text-xs text-muted-foreground">{description}</p>
         {actions}
         {retryErrorLine}
-        <p className="text-2xs text-muted-foreground">
-          {hasDirectLink
-            ? t(
-                'accounts.antigravity.verificationLinkMeta',
-                '{{host}} · Verification links expire after a few minutes.',
-                { host: verification.host }
-              )
-            : verification.host}
-        </p>
+        {linkMeta}
       </div>
     )
   }
@@ -152,15 +155,7 @@ export function AntigravityVerificationCallout({
           </div>
           {actions}
           {retryErrorLine}
-          <p className="text-2xs text-muted-foreground">
-            {hasDirectLink
-              ? t(
-                  'accounts.antigravity.verificationLinkMeta',
-                  '{{host}} · Verification links expire after a few minutes.',
-                  { host: verification.host }
-                )
-              : verification.host}
-          </p>
+          {linkMeta}
         </div>
       </div>
     </div>

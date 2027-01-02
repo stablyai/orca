@@ -4,16 +4,16 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type {
   BrowserPasswordEntrySummary,
   BrowserPasswordImportResult,
   BrowserPasswordsStatus
-} from '../../../../../../shared/browser/passwords/browser-passwords-types'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+} from '#shared/browser/passwords/browser-passwords-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { BrowserPasswordPreferences } from './BrowserPasswordPreferences'
@@ -95,6 +95,9 @@ function BrowserPasswordsProfile({
       neverOrigins: neverOrigins ?? [],
       loadedAt: Date.now()
     })
+    if (entries?.length === 0) {
+      setQuery('')
+    }
   }, [api, browserProfileId])
 
   useEffect(() => {
@@ -137,6 +140,9 @@ function BrowserPasswordsProfile({
     if (!details.ok) {
       if (details.reason === 'auth-failed') {
         authFailed()
+      } else {
+        // The row may be stale: another window can have changed the saved logins.
+        await refresh()
       }
       return
     }
@@ -161,6 +167,9 @@ function BrowserPasswordsProfile({
       )
     } else if (result.reason === 'auth-failed') {
       authFailed()
+    } else {
+      toast.error(t('browser.grabToast.copyFailed', "Couldn't copy"))
+      await refresh()
     }
   }
 
@@ -178,15 +187,20 @@ function BrowserPasswordsProfile({
       confirmLabel: t('settings.browser.passwords.deleteConfirm', 'Delete'),
       confirmVariant: 'destructive'
     })
-    if (confirmed && (await api.deleteEntry({ browserProfileId, entryId: item.id }))) {
-      await refresh()
+    if (!confirmed) {
+      return
     }
+    if (!(await api.deleteEntry({ browserProfileId, entryId: item.id }))) {
+      toast.error(t('settings.browser.passwords.deleteAllFailed', 'Could not delete password data'))
+    }
+    await refresh()
   }
 
   const removeNever = async (origin: string): Promise<void> => {
-    if (await api.removeNever({ browserProfileId, origin })) {
-      await refresh()
+    if (!(await api.removeNever({ browserProfileId, origin }))) {
+      toast.error(t('sessionHistory.settings.saveError', 'Could not save. Try again.'))
     }
+    await refresh()
   }
 
   const deleteAll = async (): Promise<void> => {
@@ -277,7 +291,7 @@ function BrowserPasswordsProfile({
 
       {ready && view.entries.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-6 text-center">
-          <KeyRound className="size-5 text-muted-foreground/60" />
+          <KeyRound className="size-5 text-muted-foreground opacity-60 forced-colors:opacity-100" />
           <div className="space-y-1">
             <p className="text-sm">
               {t('settings.browser.passwords.emptyTitle', 'No saved passwords yet')}
@@ -294,7 +308,7 @@ function BrowserPasswordsProfile({
 
       {ready && view.entries.length > 0 ? (
         <div className="space-y-2">
-          {view.entries.length > SEARCH_THRESHOLD ? (
+          {view.entries.length > SEARCH_THRESHOLD || query.length > 0 ? (
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}

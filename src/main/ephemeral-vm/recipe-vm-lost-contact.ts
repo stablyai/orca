@@ -1,5 +1,5 @@
-import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import type { SshConnectionStatus } from '../../shared/remote-runtime/ssh/ssh-types'
+import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 
 /** Recorded as up, but its host stopped answering. */
 const RECOVERABLE_STATUSES: ReadonlySet<EphemeralVmRuntimeRecord['status']> = new Set([
@@ -7,7 +7,7 @@ const RECOVERABLE_STATUSES: ReadonlySet<EphemeralVmRuntimeRecord['status']> = ne
   'suspend_failed'
 ])
 
-export type RecipeVmContactEvidence = {
+type RecipeVmContactEvidence = {
   readSshStatus: (targetId: string) => SshConnectionStatus | undefined
   /** Every contact with the paired server failed for minutes, it is not ready now, and the user
    *  did not disconnect it. */

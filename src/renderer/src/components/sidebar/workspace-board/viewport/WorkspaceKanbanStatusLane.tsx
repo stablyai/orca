@@ -1,21 +1,15 @@
 import React, { useMemo, useRef } from 'react'
 import { Plus } from 'lucide-react'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type {
-  WorkspaceStatus,
-  WorkspaceStatusDefinition,
-  Worktree
-} from '../../../../../../shared/worktree/types'
-import {
-  WORKSPACE_BOARD_COLUMN_WIDTH_MAX,
-  WORKSPACE_BOARD_COLUMN_WIDTH_MIN
-} from '../../../../../../shared/workspace/status/workspace-statuses'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceStatus, WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import WorkspaceKanbanLaneCardList from './WorkspaceKanbanLaneCardList'
+import { WorkspaceKanbanColumnResizeHandle } from './WorkspaceKanbanColumnResizeHandle'
+import { WorkspaceKanbanLaneHeader } from './WorkspaceKanbanLaneHeader'
 import { serializeWorkspaceLaneFullIds } from '../drag/workspace-kanban-filtered-drop-index'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { getWorkspaceStatusVisualMeta } from '../../workspace-status/presentation/workspace-status'
 import { translateWorkspaceBoardStatusLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 import { useTranslate } from '@/i18n/use-translate'
@@ -46,7 +40,7 @@ type WorkspaceKanbanStatusLaneProps = {
     event: React.MouseEvent<HTMLElement>,
     worktree: Worktree
   ) => readonly Worktree[]
-  onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: WorkspaceStatus) => void
+  onAssignWorkspaceStatus?: (worktreeKeys: readonly string[], status: WorkspaceStatus) => void
   onCreateWorktree: (statusId: string) => void
   onColumnResizeStart: (event: React.PointerEvent<HTMLElement>) => void
   onColumnResizeKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
@@ -101,23 +95,11 @@ function WorkspaceKanbanStatusLane({
     'New workspace in {{status}}',
     { status: statusLabel }
   )
-  const createButton = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      className="size-6 text-muted-foreground"
-      aria-label={createTooltip}
-      onClick={() => onCreateWorktree(status.id)}
-    >
-      <Plus className="size-3.5" />
-    </Button>
-  )
-
   return (
     <section
       data-workspace-status-drop-target=""
       data-workspace-status={status.id}
+      aria-label={statusLabel}
       // Filtered drag/drop needs full membership beyond rendered cards; omit the extra DOM payload when unfiltered.
       data-workspace-lane-full-ids={laneFullIdsAttribute}
       data-contextual-tour-target={
@@ -135,52 +117,19 @@ function WorkspaceKanbanStatusLane({
       onDragLeave={onDragLeave}
       onDrop={(event) => onDrop(event, status.id)}
     >
-      <div
-        data-workspace-board-column-resize-handle=""
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={t(
-          'auto.components.sidebar.WorkspaceKanbanStatusLane.3611d1ae7f',
-          'Resize workspace board columns'
-        )}
-        aria-valuemin={WORKSPACE_BOARD_COLUMN_WIDTH_MIN}
-        aria-valuemax={WORKSPACE_BOARD_COLUMN_WIDTH_MAX}
-        aria-valuenow={columnWidth}
-        tabIndex={0}
-        className={cn(
-          'group absolute right-0 top-0 z-20 h-9 w-2 cursor-col-resize outline-none',
-          'focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
-          isResizingColumn && 'cursor-col-resize'
-        )}
-        onPointerDown={onColumnResizeStart}
-        onKeyDown={onColumnResizeKeyDown}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <span
-          className={cn(
-            'absolute inset-y-2 left-1/2 w-px -translate-x-1/2 rounded-full bg-transparent transition-colors',
-            'group-hover:bg-worktree-sidebar-ring/55 group-focus-visible:bg-worktree-sidebar-ring',
-            isResizingColumn && 'bg-worktree-sidebar-ring'
-          )}
-        />
-      </div>
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border/70 py-0 pl-3 pr-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <meta.icon className={cn('size-3.5 shrink-0', meta.tone)} />
-          <div className="min-w-0 truncate text-[12px] font-semibold text-foreground">
-            {statusLabel}
-          </div>
-          <div className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium leading-none text-muted-foreground">
-            {isFiltered ? `${items.length} / ${laneTotalCount}` : items.length}
-          </div>
-        </div>
-        <Tooltip>
-          <TooltipTrigger asChild>{createButton}</TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={6}>
-            {createTooltip}
-          </TooltipContent>
-        </Tooltip>
-      </div>
+      <WorkspaceKanbanColumnResizeHandle
+        columnWidth={columnWidth}
+        isResizing={isResizingColumn}
+        onResizeStart={onColumnResizeStart}
+        onResizeKeyDown={onColumnResizeKeyDown}
+      />
+      <WorkspaceKanbanLaneHeader
+        status={status}
+        label={statusLabel}
+        count={isFiltered ? `${items.length} / ${laneTotalCount}` : items.length}
+        createTooltip={createTooltip}
+        onCreateWorktree={onCreateWorktree}
+      />
 
       <div
         ref={laneScrollRef}

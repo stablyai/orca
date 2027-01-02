@@ -1,20 +1,22 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import { isFullTrustUIRendererMainFrame } from './ui'
 import { writeFile } from 'node:fs/promises'
 import { ExportTimeoutError, htmlToPdf } from '../lib/html-to-pdf'
+import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   pdfExportFailure,
   type PdfExportResult
-} from '../../shared/document-preview/pdf-export-failure-copy'
+} from '#shared/document-preview/pdf-export-failure-copy'
 
-export type ExportHtmlToPdfArgs = {
+type ExportHtmlToPdfArgs = {
   html: string
   title: string
 }
 
-export type ExportHtmlToPdfResult = PdfExportResult
+type ExportHtmlToPdfResult = PdfExportResult
 
 export function registerExportHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   if (ipc === ipcMain) {
@@ -23,6 +25,9 @@ export function registerExportHandlers(ipc: IpcHandleRegistrar = ipcMain): void 
   ipc.handle(
     'export:html-to-pdf',
     async (event, args: ExportHtmlToPdfArgs): Promise<ExportHtmlToPdfResult> => {
+      if (!isFullTrustUIRendererMainFrame(event)) {
+        return pdfExportFailure('failed')
+      }
       const { html, title } = args
       if (!html.trim()) {
         return pdfExportFailure('noContent')
@@ -53,7 +58,14 @@ export function registerExportHandlers(ipc: IpcHandleRegistrar = ipcMain): void 
         }
 
         lifetime.dispose()
-        await writeFile(filePath, pdfBuffer)
+        const written = await replaceLocalFileBytesIfUnchanged(
+          filePath,
+          (tempPath, options) => writeFile(tempPath, pdfBuffer, options),
+          {}
+        )
+        if (!written.ok) {
+          return pdfExportFailure('failed')
+        }
         return { success: true, filePath }
       } catch (error) {
         if (lifetime.signal.aborted) {

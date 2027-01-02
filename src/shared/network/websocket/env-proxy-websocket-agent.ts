@@ -19,14 +19,11 @@ import {
 } from './http-connect-tunnel'
 
 export {
-  buildProxyAuthorizationHeader,
   formatHostForAuthority,
   invokeConnectError,
-  openHttpConnectTunnel,
   targetTlsOptions,
   unbracketHost,
-  type ConnectRequestOptions,
-  type HttpConnectTunnelParams
+  type ConnectRequestOptions
 } from './http-connect-tunnel'
 
 const SECURE_PROXY_ENV_KEYS = ['https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY'] as const
@@ -35,6 +32,12 @@ const ALL_PROXY_ENV_KEYS = [...SECURE_PROXY_ENV_KEYS, 'http_proxy', 'HTTP_PROXY'
 const ALLOWED_TARGET_PROTOCOLS = new Set(['wss:', 'ws:', 'https:', 'http:'])
 
 type WebSocketClientOptions = ClientOptions & ClientRequestArgs
+
+/**
+ * Node abandons each resolved address except the last after 250 ms by default, so on a slow link
+ * a reachable IPv4 address is dropped and the dial ends on an IPv6 one that may go nowhere.
+ */
+export const WEBSOCKET_DIAL_OPTIONS = { autoSelectFamilyAttemptTimeout: 1000 } as const
 
 export function resolveEnvProxyForUrl(
   targetUrl: string | URL,
@@ -160,11 +163,16 @@ export function createEnvProxiedWebSocket(
   env: Record<string, string | undefined> = process.env
 ): WebSocket {
   if (options?.agent !== undefined) {
-    return new WebSocket(url, options)
+    // A socket closed while it dials has no connection to destroy yet, so it tells the agent.
+    const closed = new AbortController()
+    const dialOptions: ConnectRequestOptions = { connectSignal: closed.signal }
+    const socket = new WebSocket(url, { ...options, ...dialOptions })
+    socket.once('close', () => closed.abort())
+    return socket
   }
   const resolved = resolveEnvProxyForUrl(url, env)
   if (!resolved) {
-    return new WebSocket(url, options)
+    return new WebSocket(url, { ...WEBSOCKET_DIAL_OPTIONS, ...options })
   }
   const agent = new HttpConnectProxyAgent(resolved.proxyUrl, resolved.targetUrl)
   const proxiedOptions: WebSocketClientOptions = { ...options, agent }

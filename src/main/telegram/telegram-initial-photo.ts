@@ -1,8 +1,9 @@
 // Non-blocking, one-time initial Telegram profile photo upload for newly created one-tap agents.
-import { extractTelegramBotIdFromToken } from '../../shared/connector-bot-telegram-contract'
-import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
-import { readRasterImageDimensions } from '../../shared/file-preview/raster-image-dimensions'
-import { TELEGRAM_INITIAL_PHOTO_MAX_BYTES } from '../../shared/rpc-contract/bots-connector-setup-params'
+import { extractTelegramBotIdFromToken } from '#shared/connector-bot-telegram-contract'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
+import { readRasterImageDimensions } from '#shared/file-preview/raster-image-dimensions'
+import { TELEGRAM_INITIAL_PHOTO_MAX_BYTES } from '#shared/rpc-contract/bots-connector-setup-params'
+import { errorMessage } from '#shared/errors/error-message'
 import type { LocalConnectorConnectHost } from '../connector-cloud/local-connector-host-rpc'
 import { redactTelegramTokenFromText } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
@@ -14,7 +15,7 @@ const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/
 const pendingPhotos = new Map<string, { jpeg: Uint8Array; account?: string | null }>()
 
 /** Decodes and validates a bounded `.JPG` base64 payload; returns undefined if absent or invalid. */
-export function decodeInitialTelegramJpeg(base64?: string): Uint8Array | undefined {
+function decodeInitialTelegramJpeg(base64?: string): Uint8Array | undefined {
   if (!base64 || base64.length % 4 !== 0 || !BASE64_PATTERN.test(base64)) {
     return undefined
   }
@@ -70,7 +71,7 @@ export async function wasConnected(
 }
 
 /** Uploads the initial photo once if Telegram has none; never overwrites and never throws. */
-export async function applyInitialTelegramProfilePhoto(params: {
+async function applyInitialTelegramProfilePhoto(params: {
   api: Pick<TelegramBotApiClient, 'getUserProfilePhotos' | 'setMyProfilePhoto'>
   telegramUserId: number
   photoJpeg: Uint8Array
@@ -100,7 +101,7 @@ export async function applyInitialTelegramProfilePhoto(params: {
       signal
     })
   } catch (error) {
-    const msg = redactTelegramTokenFromText(error instanceof Error ? error.message : String(error))
+    const msg = redactTelegramTokenFromText(errorMessage(error))
     console.warn('[telegram-setup] initial profile photo upload skipped:', msg)
     return false
   }

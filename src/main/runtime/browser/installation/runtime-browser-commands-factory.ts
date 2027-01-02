@@ -1,3 +1,4 @@
+import type { respondToStreamedBrowserPagePrompt } from '../../../browser/guest-lifecycle/prompts/browser-page-prompts'
 import type {
   BrowserExtensionListParams,
   BrowserExtensionReloadParams,
@@ -17,6 +18,7 @@ import type { RuntimeBrowserUnavailableReason } from '../../../../shared/remote-
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../commands/browser-commands'
 import { closeBrowserPageWithoutEngine } from '../client-pages/browser-client-page-close'
+import { notifyRuntimeBrowserEngineTabsChanged } from './runtime-browser-engine-tab-events'
 
 /** Inject Electron browser construction to keep Chromium imports out of Node hosts; type imports remain safe.
  * Node hosts use external providers or reject browser_unavailable and hide capability; never silently succeed with a stub. */
@@ -42,6 +44,7 @@ const emptyEngineSessionTabsReader: RuntimeBrowserEngineSessionTabsReader = () =
   EMPTY_ENGINE_SESSION_TABS
 
 export type RuntimeBrowserCommandsFactoryOptions = {
+  answerPagePrompt?: typeof respondToStreamedBrowserPagePrompt
   /** The provider creates pages against this runtime's client-host lease registry. */
   clientHosting?: boolean
   /** Only the desktop installs access to its local extension manager. */
@@ -77,9 +80,13 @@ export function setRuntimeBrowserCommandsFactory(
   factory: RuntimeBrowserCommandsFactory | null,
   options: RuntimeBrowserCommandsFactoryOptions = {}
 ): void {
+  const changed = currentFactory !== factory
   currentFactory = factory
   currentOptions = factory ? options : {}
   activeEngineSessionTabsReader = null
+  if (changed) {
+    notifyRuntimeBrowserEngineTabsChanged()
+  }
 }
 export function runtimeBrowserCommandsFactoryIsAvailable(): boolean {
   if (!currentFactory) {
@@ -105,7 +112,7 @@ export function runtimeBrowserCommandsFactorySupportsClientHosting(): boolean {
 
 /** Desktop-hosted pages here take the Default profile only, so the host's Profile switcher cannot apply. */
 export function runtimeBrowserCommandsFactoryLimitsClientPagesToDefaultProfile(): boolean {
-  // Matches supportsClientHosting: an engine-less host declares hosting statically, a probe only gates engine-backed hosts.
+  // As in runtimeBrowserCommandsFactorySupportsClientHosting: an engine-less host declares hosting statically, a probe only gates engine-backed hosts.
   if (currentOptions.clientHostingWithoutEngine === true) {
     return currentOptions.limitsClientPagesToDefaultProfile === true
   }
@@ -284,16 +291,19 @@ export function createRuntimeBrowserCommands(
 }
 
 export function browserUnavailableError(): BrowserError {
+  const { reason } = runtimeBrowserUnavailableCause()
   return new BrowserError(
     BROWSER_UNAVAILABLE_ERROR_CODE,
     'Browser automation is unavailable on this host.',
-    runtimeBrowserUnavailableCause().reason === 'unconfigured'
-      ? { reason: 'unconfigured' }
-      : undefined
+    reason === 'unconfigured' || reason === 'driver_missing' ? { reason } : undefined
   )
 }
 
 /** Requires an available desktop extension provider; headless and remote browser providers are unsupported. */
+export function runtimeBrowserPagePromptAnswer() {
+  return currentOptions.answerPagePrompt
+}
+
 export function getRuntimeBrowserExtensions(): NonNullable<
   RuntimeBrowserCommandsFactoryOptions['extensions']
 > {

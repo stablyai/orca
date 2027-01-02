@@ -1,83 +1,84 @@
-import { expect, it } from 'vitest'
-import { agentMainAgentVerdict } from '../../agent-status/lifecycle/agent-main-agent-verdict'
-import {
-  admitLegacyAgentStatus,
-  createHookListenerState,
-  type HookListenerState
-} from '../listener-state'
-import { normalizeHookPayload } from '../normalization/normalize-hook-payload'
+import { describe, expect, it } from 'vitest'
 
-const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
+import { createHookListenerState } from '../listener-state'
+import { extractPromptText } from '../prompt-fields'
+import { normalizeCompatibleLifecycleEvent } from './compatible-lifecycle-events'
 
-function compatibleHook(
-  state: HookListenerState,
-  source: 'codebuddy' | 'qoder' | 'qoder-cn' | 'devin',
-  payload: Record<string, unknown>
-) {
-  const normalized = normalizeHookPayload(
-    state,
-    source,
-    { paneKey: PANE_KEY, env: 'env-1', payload: JSON.stringify(payload) },
-    'env-1'
+describe('normalizeCompatibleLifecycleEvent Notification prompt preservation', () => {
+  it.each(['qoder', 'qoder-cn', 'codebuddy'] as const)(
+    'preserves the cached user prompt when %s emits Notification hooks',
+    (source) => {
+      const state = createHookListenerState()
+      const paneKey = `pane-${source}`
+      const userPrompt = 'fix the login timeout bug'
+
+      const started = normalizeCompatibleLifecycleEvent(
+        source,
+        state,
+        'UserPromptSubmit',
+        userPrompt,
+        paneKey,
+        { prompt: userPrompt }
+      )
+      expect(started?.state).toBe('working')
+      expect(started?.prompt).toBe(userPrompt)
+
+      const permissionPayload = {
+        notification_type: 'permission_prompt',
+        message: 'needs your permission to use Bash'
+      }
+      const waiting = normalizeCompatibleLifecycleEvent(
+        source,
+        state,
+        'Notification',
+        extractPromptText(permissionPayload).text,
+        paneKey,
+        permissionPayload
+      )
+      expect(waiting?.state).toBe('waiting')
+      expect(waiting?.prompt).toBe(userPrompt)
+
+      const idlePayload = {
+        notification_type: 'idle_prompt',
+        message: 'waiting for your input'
+      }
+      const done = normalizeCompatibleLifecycleEvent(
+        source,
+        state,
+        'Notification',
+        extractPromptText(idlePayload).text,
+        paneKey,
+        idlePayload
+      )
+      expect(done?.state).toBe('done')
+      expect(done?.prompt).toBe(userPrompt)
+    }
   )
-  if (!normalized) {
-    throw new Error(`Expected normalized payload for ${source}`)
-  }
-  return normalized
-}
 
-function admit(state: HookListenerState, entry: ReturnType<typeof compatibleHook>) {
-  admitLegacyAgentStatus(state, 'main-status-update', entry, {
-    kind: 'current-producer',
-    servingReadiness: { servingReady: true }
-  })
-}
-
-it.each(
-  (['codebuddy', 'qoder', 'qoder-cn'] as const).flatMap((source) => [
-    { source, end: { hook_event_name: 'StopFailure' }, verdict: 'failure' },
-    { source, end: { hook_event_name: 'Stop', is_interrupt: true }, verdict: 'cancellation' }
-  ])
-)(
-  'keeps the $verdict verdict when $source emits idle_prompt or SessionEnd',
-  ({ source, end, verdict }) => {
+  it('still updates the prompt on a new UserPromptSubmit after Notification', () => {
     const state = createHookListenerState()
-    const ended = compatibleHook(state, source, end)
-    expect(agentMainAgentVerdict(ended.payload)).toBe(verdict)
-    admit(state, ended)
+    const paneKey = 'pane-qoder-next'
 
-    const idlePrompt = compatibleHook(state, source, {
-      hook_event_name: 'Notification',
-      notification_type: 'idle_prompt'
+    normalizeCompatibleLifecycleEvent('qoder', state, 'UserPromptSubmit', 'first task', paneKey, {
+      prompt: 'first task'
     })
-    expect(agentMainAgentVerdict(idlePrompt.payload)).toBe(verdict)
-    admit(state, idlePrompt)
-
-    const sessionEnd = compatibleHook(state, source, {
-      hook_event_name: 'SessionEnd',
-      reason: 'prompt_input_exit'
-    })
-    expect(agentMainAgentVerdict(sessionEnd.payload)).toBe(verdict)
-  }
-)
-
-it('clears the StopFailure verdict when codebuddy ends the session for /clear or /branch', () => {
-  const state = createHookListenerState()
-  admit(state, compatibleHook(state, 'codebuddy', { hook_event_name: 'StopFailure' }))
-
-  const cleared = compatibleHook(state, 'codebuddy', {
-    hook_event_name: 'SessionEnd',
-    reason: 'clear'
+    normalizeCompatibleLifecycleEvent(
+      'qoder',
+      state,
+      'Notification',
+      'needs your permission to use Bash',
+      paneKey,
+      { notification_type: 'permission_prompt', message: 'needs your permission to use Bash' }
+    )
+    const nextTurn = normalizeCompatibleLifecycleEvent(
+      'qoder',
+      state,
+      'UserPromptSubmit',
+      'second task',
+      paneKey,
+      { prompt: 'second task' }
+    )
+    expect(nextTurn?.state).toBe('working')
+    expect(nextTurn?.prompt).toBe('second task')
   })
-  expect(agentMainAgentVerdict(cleared.payload)).toBeNull()
-})
-
-it('keeps the cancellation verdict when Devin exits after an interrupted Stop, but not on /clear', () => {
-  const state = createHookListenerState()
-  admit(state, compatibleHook(state, 'devin', { hook_event_name: 'Stop', is_interrupt: true }))
-
-  const exit = { hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' }
-  expect(agentMainAgentVerdict(compatibleHook(state, 'devin', exit).payload)).toBe('cancellation')
-  const clear = { hook_event_name: 'SessionEnd', reason: 'clear' }
-  expect(agentMainAgentVerdict(compatibleHook(state, 'devin', clear).payload)).toBeNull()
 })

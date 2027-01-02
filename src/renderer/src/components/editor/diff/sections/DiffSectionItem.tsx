@@ -1,15 +1,16 @@
 import { afterDiffModelEdit } from './diff-section-bom-history'
-import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { NO_RESOURCE_EVIDENCE } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DiffOnMount } from '@monaco-editor/react'
 import type { editor as monacoEditor } from 'monaco-editor'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import { useDiffCommentDecorator } from '../../../diff-comments/useDiffCommentDecorator'
+import type { SubmittedDiffComment } from '../../../diff-comments/diff-comment-view-zone-entry'
 import { applyDiffEditorLineNumberOptions } from '../monaco-view/diff-editor-line-number-options'
 import { DiffSectionHeader } from './DiffSectionHeader'
 import { isDiffComment } from '@/lib/source-control/review/comments/diff-comment-compat'
@@ -34,6 +35,7 @@ import {
   diffSectionSavedContent,
   isEditableDiffSection
 } from './diff-section-types'
+import { currentGitDiscardCount } from '../../autosave/editor-autosave-holds'
 import { isEditorContentAtBaseline } from '../../model-lifetime/buffer-text/editor-content-dirty-state'
 import { appStoreActions } from '@/store/actions'
 
@@ -46,6 +48,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   sectionHeight,
   worktreeId,
   noteSource = NO_RESOURCE_EVIDENCE,
+  draftScope,
   newModelLineEnding = null,
   loadSection,
   loadDeferredSection,
@@ -89,15 +92,22 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   }, [allDiffComments, section.path, worktreeId])
   const language = detectLanguage(section.path)
   const isEditable = isEditableDiffSection(section)
+  // Monaco reuses a live model by path. Working-tree rows share one so unsaved edits stay in step.
+  const modelScope = section.area ? '' : draftScope
   const modelPathBase = useMemo(
     () =>
-      `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,
-    [section.contentGeneration, section.key, worktreeId]
+      `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(modelScope)}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,
+    [modelScope, section.contentGeneration, section.key, worktreeId]
   )
 
   const [modifiedEditor, setModifiedEditor] = useState<monacoEditor.ICodeEditor | null>(null)
   useDiffModelLineEnding(isEditable ? modifiedEditor : null, newModelLineEnding, language)
   const diffEditorRef = useRef<monacoEditor.IStandaloneDiffEditor | null>(null)
+  const [lineChanges, setLineChanges] = useState<monacoEditor.ILineChange[] | null>(null)
+  const commentableLineNumbers = useMemo(
+    () => getCommentableLineNumbers?.(section, lineChanges),
+    [getCommentableLineNumbers, section, lineChanges]
+  )
   const lineNumberOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
   const hasLineCommentAction = Boolean(worktreeId || onAddLineComment)
 
@@ -121,21 +131,13 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   }, [scrollToDiffCommentId, diffComments])
 
   const handleCreateComment = useCallback(
-    async ({
-      lineNumber,
-      startLine,
-      body
-    }: {
-      lineNumber: number
-      startLine?: number
-      body: string
-    }): Promise<boolean> => {
+    async ({ body, ...target }: SubmittedDiffComment): Promise<boolean> => {
       return submitDiffSectionComment({
         owner: commentOwner,
         addDiffComment,
         body,
         onAddLineComment,
-        target: { lineNumber, startLine },
+        target,
         section,
         worktreeId
       })
@@ -144,6 +146,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   )
 
   useDiffCommentDecorator({
+    draftKey: `${draftScope}\0${section.key}`,
     imageUploadAddress,
     captureCreateComment: !onAddLineComment,
     commentOwner,
@@ -152,7 +155,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     filePath: section.path,
     worktreeId: worktreeId ?? '',
     comments: inlineComments ?? (worktreeId ? diffComments : []),
-    commentableLineNumbers: getCommentableLineNumbers?.(section),
+    commentableLineNumbers,
     addButtonLabel: addLineCommentLabel,
     addNoteShortcutEnabled: hasLineCommentAction,
     onCreateComment: handleCreateComment,
@@ -225,6 +228,9 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     }
     const markDiffLayoutReady = (): void => {
       diffLayoutReady = true
+      if (getCommentableLineNumbers) {
+        setLineChanges(editor.getLineChanges())
+      }
       requestHeightUpdate()
     }
     const contentSizeSub = modified.onDidContentSizeChange(() => {
@@ -253,6 +259,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
         modifiedEditorsRef.current.delete(index)
       }
       setModifiedEditor(null)
+      setLineChanges(null)
       disposeDiffModels()
     })
 
@@ -274,6 +281,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
         return
       }
       const version = model.getAlternativeVersionId()
+      const typedAtGitDiscardCount = currentGitDiscardCount()
       setSections((prev) => {
         let changed = false
         const next = prev.map((s, i) => {
@@ -309,6 +317,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
             modifiedContent: current,
             bom,
             dirty,
+            typedAtGitDiscardCount,
             largeDiffRenderLimit: getLiveDiffSectionRenderLimit({
               section: s,
               modifiedEditor: modified,
@@ -339,8 +348,8 @@ export const DiffSectionItem = memo(function DiffSectionItem({
         path={section.path}
         dirty={section.dirty}
         collapsed={section.collapsed}
-        added={lineStats?.added ?? section.added ?? 0}
-        removed={lineStats?.removed ?? section.removed ?? 0}
+        added={lineStats?.added ?? 0}
+        removed={lineStats?.removed ?? 0}
         onToggle={() => toggleSection(index)}
         onOpenSection={(event) => {
           event.stopPropagation()
@@ -355,12 +364,12 @@ export const DiffSectionItem = memo(function DiffSectionItem({
         trailingContent={renderHeaderTrailingContent?.(section, index)}
       />
 
-      {section.saveConflict && (
+      <Collapse open={Boolean(section.saveConflict)}>
         <DiffSectionSaveConflictBar
           onReload={() => retrySection(index)}
           onOverwrite={() => void handleSectionSaveRef.current(index, 'overwrite')}
         />
-      )}
+      </Collapse>
       <Collapse open={!section.collapsed}>
         <DiffSectionBody
           key={modelPathBase}

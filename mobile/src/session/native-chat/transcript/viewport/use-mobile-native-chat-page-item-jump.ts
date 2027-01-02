@@ -38,9 +38,13 @@ export function useMobileNativeChatPageItemJump({
       return
     }
     forgetPlace()
-    if (box.top < view.top + spacing.lg || box.bottom > view.bottom) {
+    // Where the header or the composer covers the list, a row counts as seen only clear of both.
+    const style = s instanceof HTMLElement ? getComputedStyle(s) : null
+    const top = view.top + (Number.parseFloat(style?.scrollPaddingTop ?? '') || 0) + spacing.lg
+    const bottom = view.bottom - (Number.parseFloat(style?.paddingBottom ?? '') || 0)
+    if (box.top < top || box.bottom > bottom) {
       itemJump.beforeScroll()
-      write(s, s.scrollTop + box.top - view.top - spacing.lg)
+      write(s, s.scrollTop + box.top - top)
     }
     keepDrawn(first)
     itemJump.complete()

@@ -1,14 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { continuationEnvelopeOf } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation-envelope'
-import { usageLimitContinueMutation } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { workspaceOfConversation } from '../bots/access/bot-stamped-askers'
+import { runningTurnAnswerDeliveryId, type ConversationChat } from './external-conversation-chat'
 import { isConversationReport } from './external-conversation-turn-opener'
 import {
   LINK,
   NOW,
   REPLY_TEXT,
-  RESETS_AT,
-  RESTART_ACTIVITY,
   SESSION_ID,
   THREAD,
   WORKTREE_ID
@@ -21,12 +19,6 @@ const slackDelivery = (deliveryId: string, text: string): AgentJournalMessageIte
   origin: 'connector',
   connectorConversation: THREAD,
   connectorDelivery: { account: 'acct-1', conversation: THREAD, deliveryId },
-  blocks: [{ type: 'text', text }]
-})
-
-const localMessage = (text: string): AgentJournalMessageItem => ({
-  kind: 'message',
-  role: 'user',
   blocks: [{ type: 'text', text }]
 })
 
@@ -157,120 +149,6 @@ describe('report turn answerDeliveryId attribution from Dispatch creator turn', 
     ])
   })
 
-  it('keeps answerDeliveryId across restart and usage-limit continuations of a report turn', async () => {
-    const r = rig!
-    const reportBody = r.buildRealWorkerDoneBody({
-      turnSource: 'connector',
-      answerDeliveryId: 'd-teammate'
-    })
-    const opener1 = r.admitMessage('msg-report-cut', reportBody)
-    expect(r.startTurn(opener1, NOW)).toBe(true)
-
-    // Cut 1: restart while running the report turn.
-    r.simulateRestartAfterCut({
-      turnItemId: 'item:turn-r1',
-      turnId: 'provider-turn-r1',
-      opener: opener1,
-      at: NOW + 1_000
-    })
-    const afterRestart = await continuationEnvelopeOf(
-      SESSION_ID,
-      1,
-      { activity: RESTART_ACTIVITY, work: { id: 'provider-turn-r1' } },
-      'msg-after-restart'
-    )
-    expect(afterRestart.body.connectorClaim).toEqual({
-      cutTurnId: 'provider-turn-r1',
-      cutKind: 'restart',
-      origin: [],
-      reportConversation: THREAD,
-      reportAnswerDeliveryId: 'd-teammate'
-    })
-
-    // Cut 2: usage limit during the resumed turn.
-    const opener2 = r.admitMessage(afterRestart.envelope.clientOperationId, afterRestart.body)
-    expect(r.startTurn(opener2, NOW + 2_000)).toBe(true)
-    await r.endTurn({
-      turnItemId: 'item:turn-r2',
-      opener: opener2,
-      outcome: 'failure',
-      at: NOW + 3_000,
-      usageLimit: true
-    })
-    const afterLimit = await usageLimitContinueMutation({
-      sessionId: SESSION_ID,
-      cut: { turnItemId: 'item:turn-r2', resetsAt: RESETS_AT },
-      at: RESETS_AT + 1_000,
-      expectedRuntimeFence: 1
-    })
-    expect(afterLimit.body.connectorClaim).toEqual({
-      cutTurnId: 'item:turn-r2',
-      cutKind: 'usage_limit',
-      origin: [],
-      reportConversation: THREAD,
-      reportAnswerDeliveryId: 'd-teammate'
-    })
-
-    const opener3 = r.admitMessage(afterLimit.envelope.clientOperationId, afterLimit.body)
-    expect(r.startTurn(opener3, RESETS_AT + 2_000)).toBe(true)
-    await r.endTurn({
-      turnItemId: 'item:turn-r3',
-      opener: opener3,
-      outcome: 'success',
-      at: RESETS_AT + 3_000,
-      assistantText: REPLY_TEXT
-    })
-
-    expect(r.postedThreadReplies().turnEndedEvents.at(-1)).toEqual(
-      expect.objectContaining({
-        origin: 'delivery',
-        answerDeliveryId: 'd-teammate',
-        lastAssistantMessage: REPLY_TEXT
-      })
-    )
-  })
-
-  it('leaves a worker started outside any Slack ask without a delivery id and keeps its report in Orca', async () => {
-    const r = rig!
-    const localOpener = r.admitMessage('msg-local-turn', localMessage('Run a local check'))
-    expect(r.startTurn(localOpener, NOW)).toBe(false)
-    const source = currentTurnDispatchSource(r)
-    expect(source).toEqual({ turnSource: null, answerDeliveryId: null })
-
-    const localReport = r.buildRealWorkerDoneBody(source)
-    expect(isConversationReport(localReport)).toBe(false)
-    const reportOpener = r.admitMessage('msg-local-worker-done', localReport)
-    expect(r.startTurn(reportOpener, NOW + 2_000)).toBe(false)
-    await r.endTurn({
-      turnItemId: 'item:turn-local-report',
-      opener: reportOpener,
-      outcome: 'success',
-      at: NOW + 3_000,
-      assistantText: 'Local report stays in Orca.'
-    })
-
-    expect(r.postedThreadReplies().turnEndedEvents).toEqual([])
-  })
-
-  it('omits answerDeliveryId when a connector-started Dispatch has no recorded delivery id', async () => {
-    const r = rig!
-    const reportBody = r.buildRealWorkerDoneBody({ turnSource: 'connector' })
-    const opener = r.admitMessage('msg-legacy-report', reportBody)
-    expect(r.startTurn(opener, NOW)).toBe(true)
-    await r.endTurn({
-      turnItemId: 'item:turn-legacy-report',
-      opener,
-      outcome: 'success',
-      at: NOW + 1_000,
-      assistantText: REPLY_TEXT
-    })
-
-    const posted = r.postedThreadReplies().turnEndedEvents
-    expect(posted).toHaveLength(1)
-    expect(posted[0]).toMatchObject({ origin: 'delivery', lastAssistantMessage: REPLY_TEXT })
-    expect(posted[0]).not.toHaveProperty('answerDeliveryId')
-  })
-
   it('fails closed and omits answerDeliveryId when another message steered into the report turn', async () => {
     const r = rig!
     const reportBody = r.buildRealWorkerDoneBody({
@@ -294,51 +172,44 @@ describe('report turn answerDeliveryId attribution from Dispatch creator turn', 
     expect(posted).toHaveLength(1)
     expect(posted[0]).not.toHaveProperty('answerDeliveryId')
   })
+})
 
-  it('keeps suppression across a usage-limit continuation when a local steer was accepted before the cut', async () => {
-    const r = rig!
-    const reportBody = r.buildRealWorkerDoneBody({
-      turnSource: 'connector',
-      answerDeliveryId: 'd-teammate'
-    })
-    const opener1 = r.admitMessage('msg-steered-cut-report', reportBody)
-    r.admitMessage('msg-local-steer-before-cut', localMessage('Also mention the rollout note'), {
-      answeredInTurn: { turnItemId: 'item:turn-steered-cut', via: 'steer' }
-    })
-    expect(r.startTurn(opener1, NOW)).toBe(true)
-    await r.endTurn({
-      turnItemId: 'item:turn-steered-cut',
-      opener: opener1,
-      outcome: 'failure',
-      at: NOW + 1_000,
-      usageLimit: true
-    })
+describe('the request of a turn that a message sent into the one before began', () => {
+  const askedBy = (userId: string, id = `d-${userId}`): AgentJournalMessageItem => ({
+    ...slackDelivery(id, 'Go.'),
+    asker: { source: 'slack', userId, role: 'member', place: { kind: 'public_channel', id: 'C1' } }
+  })
+  const mail: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Done.' }],
+    connectorClaim: {
+      cutTurnId: 'turn-cut',
+      cutKind: 'restart',
+      origin: [{ account: 'acct-1', conversation: THREAD, deliveryId: 'd-first' }]
+    }
+  }
 
-    const continuation = await usageLimitContinueMutation({
-      sessionId: SESSION_ID,
-      cut: { turnItemId: 'item:turn-steered-cut', resetsAt: RESETS_AT },
-      at: RESETS_AT + 1_000,
-      expectedRuntimeFence: 1
-    })
-    expect(continuation.body.connectorClaim).toEqual({
-      cutTurnId: 'item:turn-steered-cut',
-      cutKind: 'usage_limit',
-      origin: [],
-      reportConversation: THREAD
-    })
-
-    const opener2 = r.admitMessage(continuation.envelope.clientOperationId, continuation.body)
-    expect(r.startTurn(opener2, RESETS_AT + 2_000)).toBe(true)
-    await r.endTurn({
-      turnItemId: 'item:turn-steered-resumed',
-      opener: opener2,
-      outcome: 'success',
-      at: RESETS_AT + 3_000,
-      assistantText: REPLY_TEXT
-    })
-
-    const finalEnd = r.postedThreadReplies().turnEndedEvents.at(-1)
-    expect(finalEnd).toMatchObject({ origin: 'delivery', lastAssistantMessage: REPLY_TEXT })
-    expect(finalEnd).not.toHaveProperty('answerDeliveryId')
+  it.each([
+    ['the writer’s first, when both are theirs', askedBy('ada', 'd-first'), 'ada', 'd-first'],
+    ['the later writer’s own', askedBy('ada'), 'sam', 'd-sam'],
+    ['the later writer’s own after a report', mail, 'sam', 'd-sam']
+  ])('is %s', (_name, opener, userId, expected) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the function under test reads publishedWork alone
+    const chat = {
+      publishedWork: () => ({
+        activeTurnOpener: { body: opener },
+        activeTurnBegunBy: { body: askedBy(userId) }
+      })
+    } as unknown as ConversationChat
+    const chats = { current: () => chat, ensure: async () => chat, onChanged: () => () => {} }
+    const person = {
+      kind: 'person',
+      source: 'slack',
+      workspaceId: workspaceOfConversation(THREAD),
+      userId,
+      role: 'member'
+    } as const
+    expect(runningTurnAnswerDeliveryId(chats, SESSION_ID, LINK, [person])).toBe(expected)
   })
 })

@@ -1,23 +1,40 @@
-import { resolveRuntimePath } from '../../../../shared/file-access/cross-platform-path'
-import { annotateWorktreeLocksFromAdmin } from '../../../../shared/git/worktrees/git-worktree-admin'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { toWslExecutionSpace } from '../../../../shared/file-access/wsl-paths'
+import { join } from 'node:path'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import {
+  readAdminRefFile,
+  UNRESOLVED_HEAD_REF
+} from '#shared/git/worktrees/git-worktree-ref-reader'
+import { resolveRuntimePath } from '#shared/file-access/cross-platform-path'
+import { annotateWorktreeLocksFromAdmin } from '#shared/git/worktrees/git-worktree-admin'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { toWslExecutionSpace } from '#shared/file-access/wsl-paths'
 import {
   hasUnsupportedRevParsePathFormatEcho,
   isUnsupportedRevParsePathFormatError,
   isUnsupportedWorktreeListZError
-} from '../../../../shared/git/worktrees/git-worktree-command-capabilities'
+} from '#shared/git/worktrees/git-worktree-command-capabilities'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
-import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
+import { parseWorktreeList } from '#shared/git/worktrees/git-worktree-porcelain-parser'
+import { isIncompleteChildOutput } from '#shared/process-streams/bounded-child-output-drain'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
-import { WORKTREE_LIST_TIMEOUT_MS, gitExecOptions } from '../worktree-operation-options'
+import {
+  WORKTREE_LIST_TIMEOUT_MS,
+  getErrorCode,
+  gitExecOptions
+} from '../worktree-operation-options'
 import {
   areWorktreePathsEqual,
   resolveRevParsePath,
   translateWorktreePath
 } from './worktree-path-comparison'
+import { withCheckoutIds } from './checkout-id'
 import { annotatePrunableByExistence } from './worktree-prunable-probe'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import {
+  listWorktreesFromRecordsWhileDistroStopped,
+  rememberListedPrunableWorktrees
+} from './worktree-list-from-records'
+import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 
 type RepoLocation = { topLevel: string; commonDir: string; gitDir: string }
@@ -126,6 +143,39 @@ export async function readRepoCommonDirFromGit(
   }
 }
 
+export async function readWorktreeAdminHead(
+  adminDir: string,
+  options: GitWorktreeExecOptions
+): Promise<string | undefined> {
+  const head = await readAdminRefFile(join(adminDir, 'HEAD'), options.signal)
+  if (head.kind === 'missing' && !head.directory) {
+    return undefined
+  }
+  if (head.kind === 'missing' || (head.kind === 'unresolved' && !head.invalidEncoding)) {
+    throw new Error('Cannot verify the registered worktree HEAD.')
+  }
+  if (head.kind === 'value' && head.value !== UNRESOLVED_HEAD_REF) {
+    return head.value
+  }
+  // Ask Git about reftable placeholders and non-UTF-8 branch names, even after the checkout vanishes.
+  const execOptions = gitExecOptions(adminDir, options)
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['--git-dir=.', 'symbolic-ref', '--quiet', 'HEAD'],
+      execOptions
+    )
+    return `ref: ${stdout.replace(/\r?\n$/, '')}`
+  } catch (error) {
+    throwIfSignalAborted(options.signal)
+    if (getErrorCode(error) !== '1') {
+      throw error
+    }
+  }
+  return (
+    await gitExecFileAsync(['--git-dir=.', 'rev-parse', '--verify', 'HEAD'], execOptions)
+  ).stdout.trim()
+}
+
 /** Detached HEAD returns undefined. */
 export async function readCheckedOutBranchRef(
   worktreePath: string,
@@ -136,7 +186,7 @@ export async function readCheckedOutBranchRef(
       ['symbolic-ref', '--quiet', 'HEAD'],
       gitExecOptions(worktreePath, options)
     )
-    return stdout.trim() || undefined
+    return stdout.replace(/\r?\n$/, '') || undefined
   } catch {
     return undefined
   }
@@ -192,6 +242,18 @@ async function normalizeMainWorktreePath(
   return normalized
 }
 
+/** Removal deletes files between listings, so one held pipe must not strand it; fresh pipes can still reach EOF. */
+async function readWorktreeListOutput(args: string[], options: GitExecOptions): Promise<string> {
+  try {
+    return (await gitExecFileAsync(args, options)).stdout
+  } catch (error) {
+    if (!isIncompleteChildOutput(error) || options.signal?.aborted) {
+      throw error
+    }
+    return (await gitExecFileAsync(args, options)).stdout
+  }
+}
+
 export async function readWorktreeList(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
@@ -207,7 +269,7 @@ export async function readWorktreeList(
       capabilities.runWithFallback(
         'worktree-list-z',
         async () => {
-          const { stdout } = await gitExecFileAsync(
+          const stdout = await readWorktreeListOutput(
             ['worktree', 'list', '--porcelain', '-z'],
             execOptions
           )
@@ -219,7 +281,7 @@ export async function readWorktreeList(
         },
         async () => {
           // Git <2.36 rejects -z, which preserves embedded newlines in paths.
-          const { stdout } = await gitExecFileAsync(
+          const stdout = await readWorktreeListOutput(
             ['worktree', 'list', '--porcelain'],
             execOptions
           )
@@ -248,8 +310,22 @@ export async function readTranslatedWorktreeGraph(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
-  return (await readWorktreeList(repoPath, options)).map((worktree) => {
+  const recorded =
+    options.keepDistrosStopped && process.platform === 'win32'
+      ? await listWorktreesFromRecordsWhileDistroStopped(repoPath, options)
+      : null
+  if (recorded) {
+    return withCheckoutIds(
+      repoPath,
+      await normalizeMainWorktreePath(repoPath, recorded, options),
+      options
+    )
+  }
+  const listed = await readWorktreeList(repoPath, options)
+  rememberListedPrunableWorktrees(repoPath, listed)
+  const translated = listed.map((worktree) => {
     const translatedPath = translateWorktreePath(worktree.path, repoPath, options)
     return translatedPath === worktree.path ? worktree : { ...worktree, path: translatedPath }
   })
+  return withCheckoutIds(repoPath, translated, options)
 }

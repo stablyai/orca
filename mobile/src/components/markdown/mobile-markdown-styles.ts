@@ -75,6 +75,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.translucentFill,
     borderRadius: radii.mark
   },
+  invocation: { color: colors.skillToken, backgroundColor: colors.skillTokenSurface },
   // The code face of a link without its fill: the underline marks it.
   inlineCodeLink: {
     backgroundColor: 'transparent',
@@ -107,6 +108,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.surface
   },
   codeHeader: {
+    // On web, leaving the action buttons selectable adds blank lines to copied text.
+    userSelect: 'none',
     zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -211,21 +214,15 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     borderBottomWidth: 1,
     borderColor: colors.borderSubtle,
     ...tableCellPadding,
-    fontSize: 12,
-    lineHeight: 17,
-    color: colors.textPrimary,
     // Every row grows its cells from the same widths, so a short table fills the message aligned.
     flexGrow: 1,
     flexShrink: 0
   },
   tableCellLastColumn: { borderRightWidth: 0 },
   tableCellLastRow: { borderBottomWidth: 0 },
-  tableHeader: {
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: '600',
-    backgroundColor: colors.bgRaised
-  },
+  tableHeader: { backgroundColor: colors.bgRaised },
+  tableCellText: { fontSize: 12, lineHeight: 17, color: colors.textPrimary },
+  tableHeaderText: { fontSize: 12, lineHeight: 17, fontWeight: '600' },
   list: { gap: LIST_GAP },
   listItem: {
     flexDirection: 'row',

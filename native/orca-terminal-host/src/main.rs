@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod mac_responsibility;
 mod process_inspect;
 mod pty_session;
 mod server;
@@ -72,6 +74,8 @@ enum CommandOp {
         handover_id: Option<String>,
         #[serde(default)]
         start_buffered: bool,
+        #[serde(default = "default_true")]
+        retain_replay_buffers: bool,
     },
     Ping,
     #[serde(rename_all = "camelCase")]
@@ -842,6 +846,7 @@ fn handle_server_connection(
         claim_controller,
         handover_id,
         start_buffered,
+        retain_replay_buffers,
     } = envelope.op
     else {
         return;
@@ -866,6 +871,7 @@ fn handle_server_connection(
         claim_controller,
         handover_id,
         start_buffered,
+        retain_replay_buffers,
         writer: conn.writer,
         cancel: conn.cancel,
         sessions_snapshot: &sessions_snapshot,
@@ -1025,6 +1031,8 @@ fn main() {
     let mut listen_endpoint: Option<String> = None;
     let mut token_file: Option<PathBuf> = None;
     let mut pid_file: Option<PathBuf> = None;
+    #[cfg(target_os = "macos")]
+    let mut own_terminal_identity = false;
     let mut idle_timeout_ms: u64 = DEFAULT_IDLE_TIMEOUT_MS;
     let mut crash_orphan_ttl_ms: u64 = DEFAULT_CRASH_ORPHAN_TTL_MS;
 
@@ -1037,6 +1045,8 @@ fn main() {
             }
             "--kill-on-close-job" => kill_on_close_job_mode = Some(true),
             "--strict-kill-on-close-job" => kill_on_close_job_mode = Some(false),
+            #[cfg(target_os = "macos")]
+            "--own-terminal-identity" => own_terminal_identity = true,
             "--listen" => listen_endpoint = args.next(),
             "--token-file" => token_file = args.next().map(PathBuf::from),
             "--pid-file" => pid_file = args.next().map(PathBuf::from),
@@ -1082,6 +1092,10 @@ fn main() {
             eprintln!("orca-terminal-host: --listen requires --token-file");
             std::process::exit(1);
         };
+        #[cfg(target_os = "macos")]
+        if own_terminal_identity {
+            mac_responsibility::take_responsibility_for_terminals();
+        }
         run_server(ServerCliConfig {
             endpoint,
             token_file: token_path,

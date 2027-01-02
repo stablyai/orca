@@ -1,6 +1,9 @@
 import { z } from 'zod'
+import { yieldToEventLoop } from '../../concurrency/event-loop-yield'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import { isAllowedPluginGitUrl } from '../installation/plugin-install-lockfile'
+import { parsePluginGitUrl } from '../installation/plugin-git-url'
 import { isQualifiedPluginKey } from '../manifest/plugin-manifest'
 import { pluginCatalogReleaseSchema } from './plugin-catalog-release'
 import { pluginFieldDoc, PLUGIN_MANIFEST_V2_SINCE } from '../manifest/plugin-schema-field-docs'
@@ -9,7 +12,6 @@ import {
   PLUGIN_REPOSITORY_PATH_RE
 } from '../installation/plugin-path-safety'
 import { isReservedPluginPublisher } from './plugin-publisher-reservation'
-import { parseGitRepositoryIdentity } from './plugin-git-repository-identity'
 
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
 
@@ -20,32 +22,36 @@ export const PLUGIN_MARKETPLACE_ENTRY_LIMIT = 2_048
 export const PLUGIN_MARKETPLACE_CATEGORY_LIMIT = 16
 
 export const OFFICIAL_PLUGIN_PUBLISHER = 'stablyai'
-export const OFFICIAL_PLUGIN_ID_PREFIX = 'orca-'
+const OFFICIAL_PLUGIN_ID_PREFIX = 'orca-'
 export const OFFICIAL_MARKETPLACE_OWNER = 'stablyai'
-export const OFFICIAL_MARKETPLACE_REPOSITORY = 'orca-plugins'
+const OFFICIAL_MARKETPLACE_REPOSITORY = 'orca-plugins'
 
 // Why: skill contributions are not supported, so a plugin declaring one fails to install.
 // Shared catalogs this build does not control still list such packs; hide them so users never
 // reach a dead install.
-export const UNSUPPORTED_MARKETPLACE_CATEGORIES: readonly string[] = ['skills']
+const UNSUPPORTED_MARKETPLACE_CATEGORIES: readonly string[] = ['skills']
 
 export function isMarketplaceListingSupported(categories: readonly string[]): boolean {
   return !categories.some((category) => UNSUPPORTED_MARKETPLACE_CATEGORIES.includes(category))
 }
 
-export const marketplaceOwnerSchema = z
-  .string()
-  .min(1)
-  .max(128)
-  .regex(/^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/, 'invalid marketplace owner')
+const marketplaceOwnerSchema = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(128)
+    .regex(/^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/, 'invalid marketplace owner')
+)
 
-export const marketplaceCategorySchema = z
-  .string()
-  .min(1)
-  .max(64)
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'categories must be lowercase slugs')
+export const marketplaceCategorySchema = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'categories must be lowercase slugs')
+)
 
-const gitSourceFields = {
+const createGitSourceFields = () => ({
   kind: z.literal('git').meta(pluginFieldDoc('Source kind. Only `git` is supported.', NEXT)),
   url: z
     .string()
@@ -72,13 +78,15 @@ const gitSourceFields = {
         ['main']
       )
     )
-}
+})
 
-export const pluginMarketplaceGitSourceSchema = z.strictObject(gitSourceFields)
+export const pluginMarketplaceGitSourceSchema = lazyZodSchema(() =>
+  z.strictObject(createGitSourceFields())
+)
 
 // Why v2 only: the frozen v1 file cannot carry it, and an old client would install the repository root.
-const catalogGitSourceFields = {
-  ...gitSourceFields,
+const createCatalogGitSourceFields = () => ({
+  ...createGitSourceFields(),
   path: z
     .string()
     .max(1_024)
@@ -95,47 +103,53 @@ const catalogGitSourceFields = {
         ['plugins/gleam-syntax']
       )
     )
-}
+})
 
 // Why strip-unknown in v2: a later optional source field must not make older clients drop the entry.
-export const catalogV2GitSourceSchema = z
-  .object(catalogGitSourceFields)
-  .meta({ id: 'CatalogGitSource', description: 'Where the plugin source lives.' })
+export const catalogV2GitSourceSchema = lazyZodSchema(() =>
+  z
+    .object(createCatalogGitSourceFields())
+    .meta({ id: 'CatalogGitSource', description: 'Where the plugin source lives.' })
+)
 
 // Why regex then refine: the regex is the published `pattern`; the refine adds length and
 // reserved-name rules without reporting a bad key twice.
 const QUALIFIED_PLUGIN_KEY_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-export const marketplaceEntryFields = {
-  /** Canonical `<publisher>.<id>` install identity; the manifest must carry the same `id`. */
-  id: z
-    .string()
-    .regex(QUALIFIED_PLUGIN_KEY_RE, 'invalid qualified plugin key')
-    .refine(
-      (key) => !QUALIFIED_PLUGIN_KEY_RE.test(key) || isQualifiedPluginKey(key),
-      'invalid qualified plugin key'
-    )
-    .meta(
-      pluginFieldDoc(
-        "`<publisher>.<id>`: the publisher is the repository owner, lowercased (Orca installs under this key, whatever the manifest's deprecated `publisher` says), and the id is the manifest's `id`. Each half is at most 64 characters, and the reserved names `constructor` and `prototype` are refused.",
-        NEXT,
-        ['acme.gleam-syntax']
+export function createMarketplaceEntryFields() {
+  return {
+    /** Canonical `<publisher>.<id>` install identity; the manifest must carry the same `id`. */
+    id: z
+      .string()
+      .regex(QUALIFIED_PLUGIN_KEY_RE, 'invalid qualified plugin key')
+      .refine(
+        (key) => !QUALIFIED_PLUGIN_KEY_RE.test(key) || isQualifiedPluginKey(key),
+        'invalid qualified plugin key'
       )
-    ),
-  source: pluginMarketplaceGitSourceSchema,
-  description: safePluginDisplayText(z.string().min(1).max(4_096))
-    .optional()
-    .meta(pluginFieldDoc('Listing text shown in the marketplace.', NEXT)),
-  categories: z
-    .array(marketplaceCategorySchema)
-    .max(PLUGIN_MARKETPLACE_CATEGORY_LIMIT)
-    .default([])
-    .meta({
-      ...pluginFieldDoc('Lowercase slugs used to filter the marketplace, each listed once.', NEXT, [
-        ['themes']
-      ]),
-      uniqueItems: true
-    })
+      .meta(
+        pluginFieldDoc(
+          "`<publisher>.<id>`: the publisher is the repository owner, lowercased (Orca installs under this key, whatever the manifest's deprecated `publisher` says), and the id is the manifest's `id`. Each half is at most 64 characters, and the reserved names `constructor` and `prototype` are refused.",
+          NEXT,
+          ['acme.gleam-syntax']
+        )
+      ),
+    source: pluginMarketplaceGitSourceSchema,
+    description: safePluginDisplayText(z.string().min(1).max(4_096))
+      .optional()
+      .meta(pluginFieldDoc('Listing text shown in the marketplace.', NEXT)),
+    categories: z
+      .array(marketplaceCategorySchema)
+      .max(PLUGIN_MARKETPLACE_CATEGORY_LIMIT)
+      .default([])
+      .meta({
+        ...pluginFieldDoc(
+          'Lowercase slugs used to filter the marketplace, each listed once.',
+          NEXT,
+          [['themes']]
+        ),
+        uniqueItems: true
+      })
+  }
 }
 
 function rejectDuplicateCategories(
@@ -172,57 +186,167 @@ function rejectDuplicatePluginIds(
   }
 }
 
-export const pluginMarketplaceEntrySchema = z
-  .strictObject(marketplaceEntryFields)
-  .superRefine(rejectDuplicateCategories)
+const pluginMarketplaceEntrySchema = lazyZodSchema(() =>
+  z.strictObject(createMarketplaceEntryFields()).superRefine(rejectDuplicateCategories)
+)
 
 /** Normalized entry held in memory and in the snapshot cache, from either catalog file. */
-const pluginMarketplaceListingEntrySchema = z
-  .strictObject({
-    ...marketplaceEntryFields,
-    source: z.strictObject(catalogGitSourceFields),
-    releases: z.array(pluginCatalogReleaseSchema).min(1).optional()
-  })
-  .superRefine(rejectDuplicateCategories)
+const pluginMarketplaceListingEntrySchema = lazyZodSchema(() =>
+  z
+    .strictObject({
+      ...createMarketplaceEntryFields(),
+      source: z.strictObject(createCatalogGitSourceFields()),
+      releases: z.array(pluginCatalogReleaseSchema).min(1).optional()
+    })
+    .superRefine(rejectDuplicateCategories)
+)
 
-export const marketplaceHeaderFields = {
-  name: safePluginDisplayText(z.string().min(1).max(256)).meta(
-    pluginFieldDoc('Catalog display name.', NEXT, ['Orca Plugins'])
-  ),
-  owner: marketplaceOwnerSchema.meta(
-    pluginFieldDoc('Account that publishes the catalog.', NEXT, ['stablyai'])
-  )
+export function createMarketplaceHeaderFields() {
+  return {
+    name: safePluginDisplayText(z.string().min(1).max(256)).meta(
+      pluginFieldDoc('Catalog display name.', NEXT, ['Orca Plugins'])
+    ),
+    owner: marketplaceOwnerSchema.meta(
+      pluginFieldDoc('Account that publishes the catalog.', NEXT, ['stablyai'])
+    )
+  }
 }
 
-export const pluginMarketplaceSchema = z
-  .strictObject({
-    ...marketplaceHeaderFields,
-    plugins: z.array(pluginMarketplaceEntrySchema).max(PLUGIN_MARKETPLACE_ENTRY_LIMIT)
-  })
-  .superRefine(rejectDuplicatePluginIds)
+export const pluginMarketplaceSchema = lazyZodSchema(() =>
+  z
+    .strictObject({
+      ...createMarketplaceHeaderFields(),
+      plugins: z.array(pluginMarketplaceEntrySchema).max(PLUGIN_MARKETPLACE_ENTRY_LIMIT)
+    })
+    .superRefine(rejectDuplicatePluginIds)
+)
 
-export const pluginMarketplaceListingSchema = z
-  .strictObject({
-    ...marketplaceHeaderFields,
-    plugins: z.array(pluginMarketplaceListingEntrySchema).max(PLUGIN_MARKETPLACE_ENTRY_LIMIT)
-  })
-  .superRefine(rejectDuplicatePluginIds)
-
-/** Host-derived trust metadata. Marketplace JSON cannot self-award either bit. */
-export const pluginMarketplaceTrustMetadataSchema = z
-  .strictObject({
-    official: z.boolean(),
-    bundled: z.boolean()
-  })
-  .refine((metadata) => !metadata.bundled || metadata.official, {
-    message: 'bundled plugins must be official',
-    path: ['bundled']
-  })
+export const pluginMarketplaceListingSchema = lazyZodSchema(() =>
+  z
+    .strictObject({
+      ...createMarketplaceHeaderFields(),
+      plugins: z.array(pluginMarketplaceListingEntrySchema).max(PLUGIN_MARKETPLACE_ENTRY_LIMIT)
+    })
+    .superRefine(rejectDuplicatePluginIds)
+)
 
 export type PluginMarketplace = z.infer<typeof pluginMarketplaceListingSchema>
+export type PluginMarketplaceV1 = z.infer<typeof pluginMarketplaceSchema>
 export type PluginMarketplaceEntry = z.infer<typeof pluginMarketplaceListingEntrySchema>
 export type PluginMarketplaceGitSource = z.infer<typeof pluginMarketplaceGitSourceSchema>
 export type PluginCatalogGitSource = z.infer<typeof catalogV2GitSourceSchema>
+
+export type AsyncCatalogParseOptions = { sliceBudgetMs?: number }
+
+export type AsyncCatalogParseResult<T> =
+  | { success: true; data: T }
+  | { success: false; error: z.ZodError }
+
+const marketplaceHeaderSchema = lazyZodSchema(() =>
+  z.strictObject({
+    ...createMarketplaceHeaderFields(),
+    plugins: z.array(z.unknown()).max(PLUGIN_MARKETPLACE_ENTRY_LIMIT)
+  })
+)
+
+export function shouldYieldCatalogSlice(
+  index: number,
+  total: number,
+  sliceStart: number,
+  sliceBudgetMs = 8
+): boolean {
+  return (
+    index + 1 < total &&
+    (index === 0 || (index + 1) % 8 === 0) &&
+    performance.now() - sliceStart >= sliceBudgetMs
+  )
+}
+
+const MAX_ASYNC_MARKETPLACE_ISSUES = PLUGIN_MARKETPLACE_ENTRY_LIMIT
+
+async function parseMarketplaceWithEntriesAsync<TEntry extends { id: string }>(
+  raw: unknown,
+  entrySchema: z.ZodType<TEntry>,
+  options?: AsyncCatalogParseOptions
+): Promise<AsyncCatalogParseResult<{ name: string; owner: string; plugins: TEntry[] }>> {
+  if (
+    typeof raw !== 'object' ||
+    raw === null ||
+    Array.isArray(raw) ||
+    !('plugins' in raw) ||
+    !Array.isArray(raw.plugins) ||
+    raw.plugins.length > PLUGIN_MARKETPLACE_ENTRY_LIMIT
+  ) {
+    const header = marketplaceHeaderSchema.safeParse(raw)
+    return { success: false, error: new z.ZodError(header.success ? [] : header.error.issues) }
+  }
+  const rawPlugins = raw.plugins
+  const header = marketplaceHeaderSchema.safeParse({ ...raw, plugins: [] })
+  const plugins: TEntry[] = []
+  const seenIds = new Set<string>()
+  const entryIssues: z.core.$ZodIssue[] = []
+  const duplicateIssues: z.core.$ZodIssue[] = []
+  let sliceStart = performance.now()
+  for (let index = 0; index < rawPlugins.length; index++) {
+    const entry = entrySchema.safeParse(rawPlugins[index])
+    if (!entry.success) {
+      for (const issue of entry.error.issues) {
+        if (entryIssues.length < MAX_ASYNC_MARKETPLACE_ISSUES) {
+          entryIssues.push({ ...issue, path: ['plugins', index, ...issue.path] })
+        }
+      }
+      if (entryIssues.length >= MAX_ASYNC_MARKETPLACE_ISSUES) {
+        break
+      }
+    } else if (seenIds.has(entry.data.id)) {
+      if (duplicateIssues.length < MAX_ASYNC_MARKETPLACE_ISSUES) {
+        duplicateIssues.push({
+          code: 'custom',
+          path: ['plugins', index, 'id'],
+          message: `duplicate plugin id: ${entry.data.id}`
+        })
+      }
+    } else {
+      seenIds.add(entry.data.id)
+      if (header.success && entryIssues.length === 0 && duplicateIssues.length === 0) {
+        plugins.push(entry.data)
+      }
+    }
+    if (shouldYieldCatalogSlice(index, rawPlugins.length, sliceStart, options?.sliceBudgetMs)) {
+      await yieldToEventLoop()
+      sliceStart = performance.now()
+    }
+  }
+  if (header.success && entryIssues.length === 0 && duplicateIssues.length === 0) {
+    return { success: true, data: { name: header.data.name, owner: header.data.owner, plugins } }
+  }
+  const headerIssues = header.success ? [] : header.error.issues
+  const headerFieldIssues = headerIssues.filter((issue) => issue.path.length > 0)
+  const headerRootIssues = headerIssues.filter((issue) => issue.path.length === 0)
+  return {
+    success: false,
+    error: new z.ZodError([
+      ...headerFieldIssues,
+      ...entryIssues,
+      ...headerRootIssues,
+      ...(entryIssues.length === 0 ? duplicateIssues : [])
+    ])
+  }
+}
+
+export function parsePluginMarketplaceAsync(
+  raw: unknown,
+  options?: AsyncCatalogParseOptions
+): Promise<AsyncCatalogParseResult<PluginMarketplaceV1>> {
+  return parseMarketplaceWithEntriesAsync(raw, pluginMarketplaceEntrySchema, options)
+}
+
+export function parsePluginMarketplaceListingAsync(
+  raw: unknown,
+  options?: AsyncCatalogParseOptions
+): Promise<AsyncCatalogParseResult<PluginMarketplace>> {
+  return parseMarketplaceWithEntriesAsync(raw, pluginMarketplaceListingEntrySchema, options)
+}
 
 export const OFFICIAL_MARKETPLACE_GIT_SOURCE: PluginMarketplaceGitSource = {
   kind: 'git',
@@ -259,6 +383,7 @@ export function hasOfficialPluginPublisher(pluginKey: string): boolean {
 }
 
 export {
+  githubUrlFromSshOver443,
   gitRepositoryOwnerLabel,
   isSameGitRepository,
   isSamePluginSource,
@@ -266,15 +391,39 @@ export {
   pluginSourceLabel
 } from './plugin-git-repository-identity'
 
+function parseOfficialGitHubSource(url: string): { owner: string; repository: string } | null {
+  const parsed = parsePluginGitUrl(url)
+  if (
+    !parsed ||
+    parsed.host !== 'github.com' ||
+    parsed.rawPath.includes('//') ||
+    parsed.segments.length !== 2
+  ) {
+    return null
+  }
+  const canonicalAuth =
+    (parsed.protocol === 'https' && parsed.username === '') ||
+    (parsed.protocol === 'ssh' && parsed.username === 'git')
+  const defaultPort = parsed.port === '' || (parsed.protocol === 'ssh' && parsed.port === '22')
+  if (!canonicalAuth || !defaultPort) {
+    return null
+  }
+  const repository = parsed.segments[1]!.replace(/\.git$/i, '')
+  if (!repository) {
+    return null
+  }
+  return { owner: parsed.segments[0]!, repository }
+}
+
 export function isOfficialOrganizationGitSource(url: string): boolean {
-  const source = parseGitRepositoryIdentity(url)
-  return source?.host === 'github.com' && source.owner.toLowerCase() === OFFICIAL_PLUGIN_PUBLISHER
+  const source = parseOfficialGitHubSource(url)
+  return source !== null && source.owner.toLowerCase() === OFFICIAL_PLUGIN_PUBLISHER
 }
 
 export function isOfficialMarketplaceGitSource(url: string): boolean {
-  const source = parseGitRepositoryIdentity(url)
+  const source = parseOfficialGitHubSource(url)
   return (
-    source?.host === 'github.com' &&
+    source !== null &&
     source.owner.toLowerCase() === OFFICIAL_MARKETPLACE_OWNER &&
     source.repository.toLowerCase() === OFFICIAL_MARKETPLACE_REPOSITORY
   )

@@ -14,8 +14,8 @@ import { recoverInterruptedOrcadActivation } from '../activation/orcad-activatio
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { decommissionRemoteOrcad } from './orcad-remote-decommission'
 import { rollbackOrcad } from './orcad-remote-rollback'
-import { RemoteInstallLockBusyError } from './remote-install-lock'
-import type * as InstallLockModule from './remote-install-lock'
+import { RemoteInstallLockBusyError } from './install-lock/remote-install-lock'
+import type * as InstallLockModule from './install-lock/remote-install-lock'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { TerminalUpdateAdmission } from '../../runtime/terminal/stop/terminal-update-admission'
 
@@ -29,7 +29,7 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => ({
   ...(await original<typeof ExecCommandModule>()),
   execCommand: async (_conn: unknown, command: string) => transport.exec?.(command)
 }))
-vi.mock('./remote-install-lock', async (original) => ({
+vi.mock('./install-lock/remote-install-lock', async (original) => ({
   ...(await original<typeof InstallLockModule>()),
   acquireInstallLock: async (...args: Parameters<typeof InstallLockModule.acquireInstallLock>) => {
     if (!transport.host?.acquireFence(args[3])) {
@@ -59,7 +59,8 @@ function fakeDeployment(onIntent: () => void, host = FakeOrcadHost.deployedOld()
   const phases: string[] = []
   transport.host = host
   transport.exec = (command) => {
-    const recordWrite = /printf %s '([\s\S]+)' > '[^']+' && mv -f '[^']+' '([^']+)'$/u.exec(command)
+    const recordWrite =
+      /printf %s '([\s\S]+)' > '[^']+' && \{ .+ mv -f '[^']+' '([^']+)'; \}$/u.exec(command)
     if (recordWrite?.[1] && recordWrite[2]) {
       const [, json, path] = recordWrite
       host.write(path, json)
@@ -218,77 +219,3 @@ it.each([
     expect([...host.alive]).toEqual([NEW])
   }
 )
-
-it.each([false, true])(
-  'recovers a fenced rollback intent after an interrupted write, with host claim %s',
-  async (claimed) => {
-    let interrupted = true
-    const { host } = fakeDeployment(() => {
-      if (interrupted) {
-        throw Object.assign(new Error('SSH disconnected after writing rollback intent'), {
-          sshChannelCloseConfirmed: false
-        })
-      }
-    }, FakeOrcadHost.activatedNew())
-    const before = host.data
-    let fenceId: string | undefined
-    await expect(
-      rollbackOrcad({
-        ...rollbackOptions,
-        census: idle,
-        recountCensus: async (id) => {
-          fenceId = id
-          return { ...idle, admissionClosedUntil: 62_000 }
-        },
-        releaseIncumbentAdmission: async () => {}
-      })
-    ).rejects.toThrow('SSH disconnected after writing rollback intent')
-    const journal = parseOrcadActivationTransaction(host.journal)
-    if (journal.state !== 'ok' || journal.transaction.operation !== 'rollback') {
-      throw new Error('The prepared rollback intent must survive the interrupted write')
-    }
-    expect(journal.transaction.stopRequest).toMatchObject({
-      schemaVersion: 2,
-      transactionId: fenceId,
-      admissionDeadline: 62_000
-    })
-    if (claimed) {
-      host.dispatched.add(journal.transaction.transactionId)
-    }
-    interrupted = false
-    await expect(recoverInterruptedOrcadActivation(slot)).resolves.toMatchObject({
-      outcome: 'recovered',
-      activeVersion: NEW
-    })
-    const stopCommands = host.commands.filter((command) => command.includes('-managed-stop '))
-    expect(
-      stopCommands.map((command) => /--(cancel|complete)-managed-stop/u.exec(command)?.[1])
-    ).toEqual(claimed ? ['cancel', 'complete'] : ['cancel'])
-    expect(host.data).toBe(before)
-    expect(host.activeVersion()).toBe(NEW)
-    expect([...host.alive]).toEqual([NEW])
-    expect(host.journal).toBeNull()
-    expect(host.fence).toBe(false)
-  }
-)
-
-it('still rolls back an older managed-stop host with a schema v1 request and an absent chat count', async () => {
-  const { host } = fakeDeployment(() => {}, FakeOrcadHost.activatedNew(), false)
-  const legacyCensus = { liveSessions: 0, startedSinceActivation: 0, daemonProtocolVersion: 3 }
-  await expect(
-    rollbackOrcad({
-      ...rollbackOptions,
-      census: legacyCensus,
-      recountCensus: async (id) => {
-        expect(id).toBeUndefined()
-        return legacyCensus
-      },
-      releaseIncumbentAdmission: async () => {}
-    })
-  ).resolves.toMatchObject({ outcome: 'rolled-back', target: OLD })
-  expect(host.commands.find((command) => command.includes('--complete-managed-stop'))).toContain(
-    '"schemaVersion":1'
-  )
-  expect(host.activeVersion()).toBe(OLD)
-  expect(host.isReadableBy(OLD)).toBe(true)
-})

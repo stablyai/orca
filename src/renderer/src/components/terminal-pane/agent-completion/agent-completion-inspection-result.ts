@@ -1,14 +1,14 @@
 import {
   type RecognizedAgentProcess,
   recognizeAgentProcess
-} from '../../../../../shared/agent-status/process/agent-process-recognition'
-import { isShellProcess } from '../../../../../shared/agent-status/process/shell-process-detection'
-import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { admitRemoteForegroundEvidence } from '../../../../../shared/terminal/pty/foreground/remote-foreground-evidence-admission'
+} from '#shared/agent-status/process/agent-process-recognition'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { admitRemoteForegroundEvidence } from '#shared/terminal/pty/foreground/remote-foreground-evidence-admission'
 import {
   isClientOnlyUnverifiableInspection,
   type TerminalProcessInspection as RuntimeTerminalProcessInspection
-} from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { getRemoteRuntimeTerminalHandle } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 
 import type { AgentCompletionCoordinatorOptions } from './agent-completion-coordinator-types'
@@ -102,17 +102,19 @@ export function handleAgentCompletionInspectionResult(args: {
     remoteInspection.knownAuthorityGenerations.add(admitted.authorityGeneration)
     if (admitted.verdict === 'exited') {
       const exited = state.lastForegroundAgent
-      if (exited && state.hasAgentRunEvidence) {
-        if (options.shouldSuppressConfirmedProcessExitCompletion?.(exited) !== true) {
-          dispatchCompletion('process-exit', exited.processName, {
-            terminalIdleConfirmed: true,
-            completionIdentity: {
-              source: 'process-exit',
-              identity: `${exited.agent}:${exited.processName}`,
-              agentIdentity: exited.agent
-            }
-          })
-        }
+      if (
+        exited &&
+        state.hasAgentRunEvidence &&
+        options.shouldSuppressConfirmedProcessExitCompletion?.(exited) !== true
+      ) {
+        dispatchCompletion('process-exit', exited.processName, {
+          terminalIdleConfirmed: true,
+          completionIdentity: {
+            source: 'process-exit',
+            identity: `${exited.agent}:${exited.processName}`,
+            agentIdentity: exited.agent
+          }
+        })
       }
       state.lastForegroundAgent = null
       clearAgentRunEvidence()

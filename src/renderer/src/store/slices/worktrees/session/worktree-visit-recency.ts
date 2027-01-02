@@ -1,15 +1,11 @@
 import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { linkRecordWrite } from '../../../record-transitions/keyed-record-transitions'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { AppState } from '../../../types'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import {
-  parseWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
-import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { parseWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getWorktreeIdFromVisitKey,
   getWorktreeVisitKey,
@@ -21,8 +17,8 @@ import {
 } from '../../../workspaces/catalog/workspace-record-fields'
 
 export function createMarkWorktreeVisited(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['markWorktreeVisited'] {
   return (worktreeId, visitedAt, executionHostId) => {
     set((s) => {
@@ -57,7 +53,7 @@ export function stampWorktreeVisit(
   if (isPersonWorkspaceKey(worktreeId)) {
     return s.lastVisitedAtByWorktreeId
   }
-  // Cmd+J needs user-focus recency independent of PTY activity; racing CLI/IPC timestamps must not regress (cmd-j-empty-query-ordering.md).
+  // Cmd+J needs user-focus recency independent of PTY activity; racing CLI/IPC timestamps must not regress.
   const now = visitedAt ?? Date.now()
   const ownerHostId =
     executionHostId ??
@@ -80,31 +76,34 @@ export function stampWorktreeVisit(
 }
 
 export function createPruneLastVisitedTimestamps(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['pruneLastVisitedTimestamps'] {
   const prune = () => {
     set((s) => {
       // Prune only hydrated repo entries; global pruning would erase disconnected SSH recency before its rows load.
       const validIdsByRepo = new Map<string, Set<string>>()
-      const validWorktreeIds = new Set<string>()
+      const listedIds = new Set<string>()
       const validVisitKeys = new Set<string>()
+      const keptIds = new Set<string>()
       const addValidWorktree = (worktree: { id: string; hostId?: ExecutionHostId }): void => {
-        validWorktreeIds.add(worktree.id)
+        listedIds.add(worktree.id)
         validVisitKeys.add(getWorktreeVisitKey(worktree.id, worktree.hostId))
       }
       for (const [repoId, list] of Object.entries(selectWorktreesByRepo(s))) {
+        // A worktree created during startup can be listed before the next scan sees it.
+        list.forEach(addValidWorktree)
         // An empty list is the not-yet-hydrated shape, not an authoritative "no worktrees".
         if (selectDetectedWorktreesByRepo(s)[repoId] || list.length === 0) {
           continue
         }
         validIdsByRepo.set(repoId, new Set(list.map((worktree) => worktree.id)))
-        list.forEach(addValidWorktree)
       }
       for (const [repoId, result] of Object.entries(selectDetectedWorktreesByRepo(s))) {
         if (result.authoritative) {
           validIdsByRepo.set(repoId, new Set(result.worktrees.map((worktree) => worktree.id)))
           result.worktrees.forEach(addValidWorktree)
+          result.keptWorktreeIds?.forEach((id) => keptIds.add(id))
         }
       }
       let changed = false
@@ -113,27 +112,18 @@ export function createPruneLastVisitedTimestamps(
         const id = getWorktreeIdFromVisitKey(key)
         const repoId = getRepoIdFromWorktreeId(id)
         const repoIds = validIdsByRepo.get(repoId)
-        if (!repoIds) {
+        if (!repoIds || keptIds.has(id)) {
           // Repo not yet hydrated (e.g. SSH not connected). Keep the entry.
           next[key] = ts
           continue
         }
         // Legacy bare keys remain valid when any host still publishes the id;
         // qualified keys must match the exact host-qualified row.
-        if (getWorktreeIdFromVisitKey(key) === key ? repoIds.has(id) : validVisitKeys.has(key)) {
+        if (id === key ? listedIds.has(id) : validVisitKeys.has(key)) {
           next[key] = ts
         } else {
           changed = true
         }
-      }
-      // Default-tab admission is a write-once guard: drop it only when no list still shows the id,
-      // since a just-created worktree or a restored placeholder can be missing from the scan.
-      const listedIds = new Set<string>()
-      for (const list of Object.values(selectWorktreesByRepo(s))) {
-        list.forEach((worktree) => listedIds.add(worktree.id))
-      }
-      for (const result of Object.values(selectDetectedWorktreesByRepo(s))) {
-        result.worktrees.forEach((worktree) => listedIds.add(worktree.id))
       }
       let defaultsChanged = false
       const nextDefaults: Record<string, true> = {}
@@ -142,7 +132,7 @@ export function createPruneLastVisitedTimestamps(
         const id = scope?.type === 'worktree' ? scope.worktreeId : key
         const repoIds =
           scope?.type === 'folder' ? undefined : validIdsByRepo.get(getRepoIdFromWorktreeId(id))
-        if (repoIds && !repoIds.has(id) && !listedIds.has(id)) {
+        if (repoIds && !repoIds.has(id) && !listedIds.has(id) && !keptIds.has(id)) {
           defaultsChanged = true
         } else {
           nextDefaults[key] = applied
@@ -189,8 +179,8 @@ export function createPruneLastVisitedTimestamps(
 }
 
 export function createSeedActiveWorktreeLastVisitedIfMissing(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['seedActiveWorktreeLastVisitedIfMissing'] {
   return () => {
     set((s) => {

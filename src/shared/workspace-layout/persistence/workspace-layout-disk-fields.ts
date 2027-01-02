@@ -21,7 +21,6 @@ import type {
   LayoutClosedTab,
   LayoutContentTab,
   LayoutEditorFile,
-  LayoutGroup,
   LayoutLeaf,
   LayoutSleepingRecord,
   LayoutTerminalCreation,
@@ -61,7 +60,7 @@ type PartSources = {
       >
     | Prefixed<'tab.terminal', keyof LayoutTerminalCreation>
     | Prefixed<'tab.panes', keyof LayoutTerminalPanes>
-    | Prefixed<'group', keyof LayoutGroup>
+    | Prefixed<'group', keyof WorkspaceLayout['groups'][number]>
     | Prefixed<'file', keyof LayoutEditorFile>
     | Prefixed<'browserTab', keyof LayoutBrowserTab>
     // `$key`: the map key the entry is stored under.
@@ -87,12 +86,12 @@ type PartSources = {
 }
 
 /** Every field of the model and of the side data. A new part of a loaded layout fails here. */
-export type LayoutSource = {
+type LayoutSource = {
   [Part in keyof LoadedWorkspaceLayout]: PartSources[Part]
 }[keyof LoadedWorkspaceLayout]
 
 /** from names the writer; via only selects/validates. orFrom permits a second holder, but each record belongs to exactly one. */
-export type DiskFieldWritten =
+type DiskFieldWritten =
   | { from: LayoutSource; orFrom?: LayoutSource; via?: readonly LayoutSource[] }
   | 'unwritten'
   /** A map of per-workspace lists: only which keys it holds is compared. */
@@ -149,7 +148,8 @@ const ENTRY_FIELDS = {
   isPreview: tab('isPreview'),
   sourceControlOwnerHostId: tab('sourceControlOwnerHostId'),
   agentSessionAgent: tab('agentSessionAgent'),
-  lastFocusedAt: own('view', 'lastFocusedAt')
+  lastFocusedAt: own('view', 'lastFocusedAt'),
+  serverEntityId: 'unwritten'
 } as const
 
 const TERMINAL_ENTRY = {
@@ -184,7 +184,8 @@ const LAYOUT = {
   buffersByLeafId: { from: 'scrollback.buffer', via: ['tab.panes.root'] },
   scrollbackRefsByLeafId: { from: 'scrollback.scrollbackRef', via: ['tab.panes.root'] },
   titlesByLeafId: { from: 'leaf.title', via: ['tab.panes.root'] },
-  lastGridsByLeafId: { from: 'leaf.lastGrid', via: ['tab.panes.root'] }
+  lastGridsByLeafId: { from: 'leaf.lastGrid', via: ['tab.panes.root'] },
+  movedPtyIdsByLeafId: { from: 'leaf.movedPtyId', via: ['tab.panes.root'] }
 } as const satisfies Record<keyof TerminalLayoutSnapshot, DiskFieldWritten>
 
 const FILE = {
@@ -198,6 +199,9 @@ const FILE = {
   externalSshTargetId: own('file', 'externalSshTargetId'),
   dirtyDraftContent: own('editorDraft', 'dirtyDraftContent'),
   lastKnownDiskSignature: own('editorDraft', 'lastKnownDiskSignature'),
+  strandedDrafts: own('editorDraft', 'strandedDrafts'),
+  fromProjectMove: own('editorDraft', 'fromProjectMove'),
+  workspaceMissing: own('editorDraft', 'workspaceMissing'),
   readOnly: own('file', 'readOnly'),
   liveTail: own('file', 'liveTail'),
   isUntitled: own('file', 'isUntitled'),
@@ -213,6 +217,7 @@ const BROWSER = {
   pageIds: own('browserTab', 'pageIds'),
   createdAt: own('browserTab', 'createdAt'),
   clientHost: own('browserTab', 'clientHost'),
+  isPairedDesktopPage: own('browserLive', 'isPairedDesktopPage'),
   activePageId: own('browserLive', 'activePageId'),
   url: own('browserLive', 'url'),
   title: own('browserLive', 'title'),
@@ -306,7 +311,7 @@ function sessionFields(): Record<string, DiskFieldWritten> {
   return fields
 }
 
-export const DISK_TABLES = {
+const DISK_TABLES = {
   row: ROW,
   terminalEntry: TERMINAL_ENTRY,
   entry: CONTENT_ENTRY,
@@ -322,11 +327,10 @@ export const DISK_TABLES = {
 
 export type DiskTable = keyof typeof DISK_TABLES
 
+type RecordTable = Exclude<DiskTable, 'session'>
 type TableEntry = {
-  [
-    Table in Exclude<DiskTable, 'session'>
-  ]: (typeof DISK_TABLES)[Table][keyof (typeof DISK_TABLES)[Table]]
-}[Exclude<DiskTable, 'session'>]
+  [Table in RecordTable]: (typeof DISK_TABLES)[Table][keyof (typeof DISK_TABLES)[Table]]
+}[RecordTable]
 type FromOf<Entry> = Entry extends { from: infer From }
   ? From | (Entry extends { orFrom: infer OrFrom } ? OrFrom : never)
   : never

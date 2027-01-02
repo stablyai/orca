@@ -1,5 +1,6 @@
-import { memo, useContext, useState } from 'react'
-import { View, Text, Pressable } from 'react-native'
+import type { MobileSessionGroups } from './mobile-session-groups'
+import { memo, useCallback, useContext, useEffect, useState, type RefObject } from 'react'
+import { Keyboard, StyleSheet, View, Text, Pressable, type HostInstance } from 'react-native'
 import { AlertTriangle, X } from 'lucide-react-native'
 import { SessionDockColumn } from './SessionDockColumn'
 import { SidebarPageDragContext } from './tabs/sidebar-page-drag'
@@ -9,41 +10,84 @@ import { pressedStyle } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-session-styles'
-import type { MobileSessionController } from './use-mobile-session-controller'
+import type { PendingNewTab } from './tabs/pending-new-tab'
+import { SessionPageStage } from './motion/SessionPageStage'
+import type { SessionPageMotion } from './motion/use-session-page-motion'
+import { TerminalRailScheme } from '../terminal/session/accessory-keys/TerminalRailScheme'
+import { useTerminalRailGround } from '../terminal/session/accessory-keys/terminal-rail-ground'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
-import { MobileSessionCommandDock } from './MobileSessionCommandDock'
-import { MobileSessionConnectionBanner } from './MobileSessionConnectionBanner'
+import {
+  MobileSessionCommandDock,
+  type MobileSessionCommandDockController
+} from './MobileSessionCommandDock'
+import {
+  MobileSessionConnectionBanner,
+  type MobileSessionConnectionBannerController
+} from './MobileSessionConnectionBanner'
+import { MobileBotPausedContext, type MobilePausedBot } from './native-chat/use-mobile-paused-bot'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+import { MobileSessionColumnContext } from './mobile-session-column'
 import { MobileSessionDockOverlapContext } from './mobile-session-dock-overlap'
+import type { MobileSessionActiveContentController } from './mobile-session-active-content-controller'
+
+export type MobileSessionContentRowController = Pick<
+  MobileSessionGroups,
+  | 'route'
+  | 'workspace'
+  | 'screenLayout'
+  | 'creation'
+  | 'presentation'
+  | 'sheets'
+  | 'selection'
+  | 'feedback'
+  | 'dictationControls'
+  | 'nativeChat'
+  | 'tabState'
+  | 'bulkClose'
+  | 'panelRoutes'
+  | 'bot'
+> &
+  MobileSessionActiveContentController &
+  MobileSessionCommandDockController &
+  MobileSessionConnectionBannerController
 
 // Memoized so sidebar shown/open transitions never re-render the live chat or terminal subtree.
 export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   controller,
-  connectionIssue
+  columnRef,
+  margin,
+  motion,
+  connectionIssue,
+  pausedBot
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionContentRowController
+  columnRef: RefObject<HostInstance | null>
+  /** Beside the tab, to keep a wide chat readable. */
+  margin: number
+  motion: SessionPageMotion
   connectionIssue: boolean
+  pausedBot: MobilePausedBot | null
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const {
-    hostId,
-    worktreeId,
-    worktreeName,
-    activePanel,
-    setActivePanel,
-    sessionContentRowWidth,
-    canDockPanel,
-    setCreateWarningState,
-    createWarning,
-    dictation,
-    cancelDictation,
-    handleSessionContentRowLayout
-  } = controller
+  const { hostId, worktreeId } = controller.route
+  const terminalGround = useTerminalRailGround(controller)
+  const { worktreeName } = controller.workspace
+  const { activePanel, setActivePanel, sessionContentRowWidth, canDockPanel } =
+    controller.screenLayout
+  const { setCreateWarningState } = controller.creation
+  const { createWarning } = controller.feedback
+  const { pendingTab, pendingTabCovers } = controller.presentation
+  const opening = pendingTabCovers ? pendingTab : null
+  const { dictation, cancelDictation } = controller.dictationControls
+  const { handleSessionContentRowLayout } = controller.panelRoutes
+  // Read before the JSX so the docked panel re-renders for these two values, not for their whole groups.
+  const { botPanel } = controller.bot
+  const { botItemsPageSlot } = controller.sheets
   const dictationLive = useMobileDictationLive(dictation, cancelDictation, hostId)
   // The phone dock's open keys cover the terminal's bottom; its output lifts by that much.
   const [dockOverlap, setDockOverlap] = useState(0)
@@ -52,13 +96,23 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   // its own touches and hands the swipe over). A browser tab's page and diffs take their own swipes.
   const swipeOpensSidebar = useSidebarContentSwipe(
     useContext(SidebarPageDragContext),
-    controller.showNativeChat ||
-      controller.activeMarkdownTab != null ||
-      controller.activeSessionTab?.type === 'terminal'
+    controller.nativeChat.showNativeChat ||
+      controller.bulkClose.activeMarkdownTab != null ||
+      controller.selection.activeSessionTab?.type === 'terminal'
+  )
+  const setColumn = useCallback(
+    (node: HostInstance | null) => {
+      columnRef.current = node
+      swipeOpensSidebar(node)
+    },
+    [columnRef, swipeOpensSidebar]
   )
   return (
     <View style={styles.sessionContentRow} onLayout={handleSessionContentRowLayout}>
-      <View ref={swipeOpensSidebar} style={styles.sessionContentMain}>
+      <View
+        ref={setColumn}
+        style={[styles.sessionContentMain, margin > 0 && { paddingHorizontal: margin }]}
+      >
         {createWarning.setupUpdate ? (
           <View style={styles.createWarningNotice}>
             <View style={styles.createWarningNoticeRow}>
@@ -97,30 +151,57 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
             />
           </View>
         ) : null}
-        <MobileDictationLiveContext.Provider value={dictationLive}>
-          <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-            <MobileSessionActiveContent
-              controller={controller}
-              onTerminalHeightChange={setTerminalHeight}
-            />
-          </MobileSessionDockOverlapContext.Provider>
-          {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
-          <MobileSessionCommandDock
-            controller={controller}
-            terminalHeight={terminalHeight}
-            onOverlapChange={setDockOverlap}
-          />
-        </MobileDictationLiveContext.Provider>
+        <MobileSessionColumnContext.Provider value={columnRef}>
+          <MobileDictationLiveContext.Provider value={dictationLive}>
+            <SessionPageStage
+              motion={motion}
+              tabId={opening?.key ?? controller.tabState.activeSessionTabId}
+              view={!opening && controller.nativeChat.showNativeChat ? 'chat' : 'tab'}
+              opening={opening !== null}
+            >
+              {terminalGround === null ? null : (
+                // Shows round the keyboard's corners; notices above the terminal keep the app's own.
+                <View
+                  pointerEvents="none"
+                  style={[StyleSheet.absoluteFill, { backgroundColor: terminalGround }]}
+                />
+              )}
+              <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
+                <MobileBotPausedContext.Provider value={pausedBot}>
+                  <MobileSessionActiveContent
+                    controller={controller}
+                    onTerminalHeightChange={setTerminalHeight}
+                  />
+                </MobileBotPausedContext.Provider>
+              </MobileSessionDockOverlapContext.Provider>
+              {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
+              <TerminalRailScheme controller={controller}>
+                <MobileSessionCommandDock
+                  controller={controller}
+                  terminalHeight={terminalHeight}
+                  onOverlapChange={setDockOverlap}
+                />
+              </TerminalRailScheme>
+              {opening ? (
+                <PendingTabPage
+                  tab={opening}
+                  terminals={controller.terminalState.terminals}
+                  ground={terminalGround}
+                />
+              ) : null}
+            </SessionPageStage>
+          </MobileDictationLiveContext.Provider>
+        </MobileSessionColumnContext.Provider>
         <MobileSessionConnectionBanner controller={controller} connectionIssue={connectionIssue} />
       </View>
-      {canDockPanel && activePanel !== null && (
+      {canDockPanel && (
         <SessionDockColumn
           activePanel={activePanel}
           hostId={hostId}
           worktreeId={worktreeId}
           name={worktreeName || ''}
-          itemsOpen={controller.botPanel}
-          itemsSlot={controller.botItemsPageSlot}
+          itemsOpen={botPanel}
+          itemsSlot={botItemsPageSlot}
           availableWidth={sessionContentRowWidth}
           onRequestClose={() => setActivePanel(null)}
         />
@@ -129,6 +210,35 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   )
 })
 
+// Keeps typing and touches from the tab under it, which is no longer the one in front.
+function PendingTabPage({
+  tab,
+  terminals,
+  ground: around
+}: {
+  tab: PendingNewTab
+  terminals: MobileSessionContentRowController['terminalState']['terminals']
+  /** What the bar and strip around it still show, until its tab opens. */
+  ground: string | null
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  // Until a terminal here has told the computer's colours, the page's own ground.
+  const ground = terminals[0]?.terminalTheme?.theme.background
+  useEffect(() => Keyboard.dismiss(), [])
+  return (
+    <View
+      style={[
+        styles.pendingTabPage,
+        tab.type === 'terminal' &&
+          !tab.agentId &&
+          ground !== undefined && { backgroundColor: ground },
+        around !== null && { backgroundColor: around }
+      ]}
+      accessibilityState={{ busy: true }}
+    />
+  )
+}
+
 function CreateWarningDismiss(props: { label: string; onPress: () => void }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -136,6 +246,7 @@ function CreateWarningDismiss(props: { label: string; onPress: () => void }) {
     <Pressable
       style={({ pressed }) => [styles.createWarningDismiss, pressed && pressedStyle]}
       onPress={props.onPress}
+      accessibilityRole="button"
       accessibilityLabel={props.label}
       hitSlop={8}
     >

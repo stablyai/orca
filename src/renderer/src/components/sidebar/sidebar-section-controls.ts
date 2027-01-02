@@ -1,10 +1,13 @@
-import { Bot, FolderClosed, MessagesSquare } from 'lucide-react'
+import { FolderClosed, MessagesSquare } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { SIDEBAR_SECTIONS_ID, sidebarSectionVisibility } from './sidebar-section-visibility'
+import { useSidebarListTitle } from './use-sidebar-list-title'
 
 export function openSidebarSectionsSettings(): void {
   appStoreActions.openSettingsTarget({
@@ -21,20 +24,30 @@ export function useSidebarSectionControls(
   update: (patch: Partial<GlobalSettings>) => void
 ) {
   const t = useTranslate()
+  const listTitle = useSidebarListTitle(showsThreadListOnly(settings))
   const botsEnabled = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsEnabled)
   const { projects, bots, threads } = sidebarSectionVisibility(settings, botsEnabled)
   return {
     projects: {
       icon: FolderClosed,
-      label: t('dashboard.sidebar.projects', 'Projects'),
+      label: listTitle,
+      badge: undefined,
       description: undefined,
       checked: projects,
       disabled: !bots && !threads,
-      onChange: (checked: boolean) => update({ showProjectsSection: checked })
+      onChange: (checked: boolean) =>
+        update(
+          settings?.experimentalUnifiedSidebar === true
+            ? {
+                unifiedSidebarView: { ...settings.unifiedSidebarView, showProjectsSection: checked }
+              }
+            : { showProjectsSection: checked }
+        )
     },
     bots: {
-      icon: Bot,
+      icon: BotFaceIcon,
       label: t('bots.section.title', 'Bots'),
+      badge: undefined,
       description: !botsEnabled
         ? t('settings.sidebarSections.botsUnavailable', 'Bots are turned off.')
         : undefined,
@@ -45,6 +58,7 @@ export function useSidebarSectionControls(
     threads: {
       icon: MessagesSquare,
       label: t('threads.title', 'Threads'),
+      badge: t('terminal.attentionDeprecated.badge', 'Experimental'),
       description: undefined,
       checked: threads,
       disabled: !projects && !bots,

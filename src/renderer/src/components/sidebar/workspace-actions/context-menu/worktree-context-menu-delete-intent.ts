@@ -1,34 +1,37 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { deleteFolderWorkspaceUnlessUnsaved } from '../deletion/folder-workspace-delete'
-import type { WorktreeDeleteIdentity } from '../deletion/worktree-delete-request'
+import { requestThreadDelete, type ThreadDeleteTarget } from '../deletion/thread-workspace-delete'
+import {
+  toWorktreeDeleteIdentities,
+  type WorktreeDeleteIdentity,
+  type WorktreeDeleteSource
+} from '../deletion/worktree-delete-request'
 import type * as DeleteWorktreeFlowModule from '../deletion/delete-worktree-flow'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type WorktreeContextMenuDeleteIntent =
   | { kind: 'worktree'; worktree: WorktreeDeleteIdentity }
   | { kind: 'batch'; worktrees: readonly WorktreeDeleteIdentity[] }
+  | { kind: 'threads'; targets: readonly ThreadDeleteTarget[] }
   | { kind: 'folder'; folderWorkspaceId: string; executionHostId?: ExecutionHostId }
 
 export function createWorktreeContextMenuDeleteIntent(args: {
-  worktree: Pick<Worktree, 'id' | 'instanceId' | 'hostId'>
-  batchDeleteWorktrees: readonly Pick<Worktree, 'id' | 'instanceId' | 'hostId'>[]
+  worktree: WorktreeDeleteSource
+  batchDeleteWorktrees: readonly WorktreeDeleteSource[]
   isMultiContext: boolean
   folderWorkspaceId?: string
 }): WorktreeContextMenuDeleteIntent {
   if (args.isMultiContext && args.batchDeleteWorktrees.length === 1) {
-    const { id, instanceId, hostId } = args.batchDeleteWorktrees[0]
-    return { kind: 'worktree', worktree: { id, instanceId, hostId } }
+    const [worktree] = toWorktreeDeleteIdentities(args.batchDeleteWorktrees)
+    return { kind: 'worktree', worktree }
   }
   if (args.isMultiContext) {
     return {
       kind: 'batch',
-      worktrees: args.batchDeleteWorktrees.map(({ id, instanceId, hostId }) => ({
-        id,
-        instanceId,
-        hostId
-      }))
+      worktrees: toWorktreeDeleteIdentities(args.batchDeleteWorktrees)
     }
   }
   if (args.folderWorkspaceId) {
@@ -38,8 +41,8 @@ export function createWorktreeContextMenuDeleteIntent(args: {
       ...(args.worktree.hostId ? { executionHostId: args.worktree.hostId } : {})
     }
   }
-  const { id, instanceId, hostId } = args.worktree
-  return { kind: 'worktree', worktree: { id, instanceId, hostId } }
+  const [worktree] = toWorktreeDeleteIdentities([args.worktree])
+  return { kind: 'worktree', worktree }
 }
 
 type DeleteWorktreeFlow = typeof DeleteWorktreeFlowModule
@@ -62,13 +65,17 @@ function withDeleteWorktreeFlow(run: (flow: DeleteWorktreeFlow) => void): Promis
 function dispatchWorktreeContextMenuDeleteIntent(
   intent: WorktreeContextMenuDeleteIntent
 ): Promise<void> {
+  if (intent.kind === 'threads') {
+    void requestThreadDelete(intent.targets)
+    return Promise.resolve()
+  }
   if (intent.kind === 'batch') {
     return withDeleteWorktreeFlow((flow) => flow.runWorktreeBatchDelete(intent.worktrees))
   }
   if (intent.kind === 'worktree') {
     return withDeleteWorktreeFlow((flow) =>
       flow.runWorktreeDelete(intent.worktree.id, {
-        expectedInstanceId: intent.worktree.instanceId,
+        expectedIdentity: intent.worktree,
         ...(intent.worktree.hostId ? { expectedHostId: intent.worktree.hostId } : {})
       })
     )
@@ -85,9 +92,15 @@ export function runWorktreeContextMenuDeleteIntent(
   intent: WorktreeContextMenuDeleteIntent,
   onDispatched?: () => void
 ): void {
-  dispatchWorktreeContextMenuDeleteIntent(intent).then(onDispatched, (error: unknown) =>
+  dispatchWorktreeContextMenuDeleteIntent(intent).then(onDispatched, (error: unknown) => {
     console.error('[worktree-delete] failed to start delete:', error)
-  )
+    toast.error(translate('sidebar.workspaceDelete.startFailed', "Couldn't start the delete"), {
+      description: translate(
+        'sidebar.workspaceDelete.startFailedDetail',
+        'Nothing was deleted. Try again.'
+      )
+    })
+  })
 }
 
 export function deferWorktreeContextMenuDeleteIntent(

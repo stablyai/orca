@@ -1,26 +1,27 @@
 // Open forwards prove no identity; require an authenticated status call from the pinned server.
-import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
 import {
   pairedRuntimeConnectionFromOffer,
   type PairedRuntimeConnection
-} from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { ORCAD_MANAGED_REMOTE_PORT } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../shared/remote-runtime/remote-runtime-client-error-classification'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { verifyRuntimePairingIdentity } from '../../runtime/hosts/identity/runtime-environment-identity-verification'
 import type { ServeReadiness } from '../../server/serve-readiness'
-import { orcadBoundPort } from './orcad-managed-bound-port'
+import { orcadBoundPort } from '../install/orcad-endpoint-port'
 import { tunneledOrcadPairingCode } from './orcad-tunneled-pairing'
 import { OrcadManagedPairingRepairFailedError } from './orcad-managed-pairing-repair-failure'
-import { quotePosixShellUnlessPlain } from '../../../shared/shell/launch/shell-argument-quoting'
-import { RUNTIME_SERVER_REPLACED_STATUS_CODE } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
+import { RUNTIME_SERVER_REPLACED_STATUS_CODE } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Unreachable proves no identity; unpaired is a refusal sealed by the pinned server key. */
 export type OrcadTunnelIdentity =
@@ -159,7 +160,7 @@ export function orcadIdentityRefusal(
 const FOREIGN_CLOSE_CODES = new Set([4001, 4003])
 
 export function classifyOrcadTunnelIdentityFailure(error: unknown): OrcadTunnelIdentity {
-  const detail = error instanceof Error ? error.message : String(error)
+  const detail = errorMessage(error)
   // Only sealed access-grant refusals prove the pinned server answered.
   if (
     error instanceof RemoteRuntimeClientError &&
@@ -198,6 +199,17 @@ export function verifyManagedOrcadTunnelIdentity(
   return verifyOrcadPairingIdentity(getPreferredPairedRuntimeConnection(environment), {
     runtimeId: null
   })
+}
+
+/** `environment` under the id of the server answering now, for a move to hold to: the saved id may be a stopped one's. */
+export async function answeringManagedOrcadServer(
+  environment: KnownRuntimeEnvironment
+): Promise<KnownRuntimeEnvironment> {
+  const { verifiedRuntimeId } = await verifyRuntimePairingIdentity(
+    getPreferredPairedRuntimeConnection(environment),
+    { runtimeId: null }
+  )
+  return { ...environment, runtimeId: verifiedRuntimeId }
 }
 
 /** Fresh deploys have no saved pairing; reread readiness after foreign answers to follow port changes. */

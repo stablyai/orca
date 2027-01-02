@@ -1,8 +1,8 @@
-import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   isPosixAbsolutePath,
   isWindowsAbsolutePathLike
-} from '../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import { worktreePathComparisonKey } from '../../../workspaces/catalog/worktree-path-comparison-key'
 import { worktreeRetentionPathComparisonKey } from '../../../workspaces/catalog/worktree-retention-path-comparison'
 import { parseRuntimeWorktreeId } from '../catalog/runtime-worktree-path-identity'
@@ -10,9 +10,9 @@ import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/execution-host/execution-host'
+import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 type RuntimeWorktreeSummaryPathCandidate = { summary: RuntimeWorktreePsSummary; order: number }
 /** One candidate per host, first registration first. */
@@ -153,7 +153,7 @@ export function createRuntimeWorktreePsSummaryLookup(
   }
 }
 
-export function findRuntimeWorktreeSummaryByPath(
+function findRuntimeWorktreeSummaryByPath(
   index: RuntimeWorktreeSummaryPathIndex,
   repoId: string,
   worktreePath: string,
@@ -212,7 +212,7 @@ function runtimeWorktreeSummaryPathKey(
   return `${repoId}\0${key}`
 }
 
-/** Mark active workspaces: local-only with host stamp when main owns layout; per-partition when switch is off. */
+/** Mark the local session's active workspace, on the host it is stamped with (local when unstamped). */
 export function markActiveWorktreePsSummaries(
   sessionsByHostId: ReadonlyMap<ExecutionHostId, WorkspaceSessionState>,
   readSession: (hostId?: ExecutionHostId) => WorkspaceSessionState | undefined,

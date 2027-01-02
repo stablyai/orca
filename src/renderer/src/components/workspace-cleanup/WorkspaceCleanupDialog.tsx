@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { ignoreRepeatedClick } from '@/components/ui/held-key-guard'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { WorkspaceCleanupConfirmStep } from './removal/workspace-cleanup-confirm-step'
@@ -17,7 +18,7 @@ import {
 } from './removal/workspace-cleanup-deletion-phases'
 import { WorkspaceCleanupDialogBanners } from './dialog/workspace-cleanup-dialog-notices'
 import { formatWorkspaceCleanupScanNotice } from './scanning/workspace-cleanup-scan-notice'
-import { applyWorkspaceCleanupGitEvidence } from './candidate-evidence/workspace-cleanup-git-evidence'
+import { applyWorkspaceCleanupGitEvidence } from '@/store/slices/workspace-cleanup/workspace-cleanup-git-evidence'
 import {
   useWorkspaceCleanupDialogLifecycle,
   type WorkspaceCleanupDialogLifecycle
@@ -174,6 +175,10 @@ function WorkspaceCleanupDialogContent({
         showCloseButton={false}
         size="flush"
         className="flex h-[min(720px,90vh)] w-[calc(100vw-3rem)] max-w-[calc(100vw-3rem)] flex-col overflow-hidden sm:w-[640px] sm:max-w-[640px]"
+        // "Delete permanently" takes the place of the list's Delete button.
+        // Mouse down too: it would move the focus there, for the next Enter.
+        onMouseDownCapture={ignoreRepeatedClick}
+        onClickCapture={ignoreRepeatedClick}
       >
         {stopRequest && !stopEmptied ? (
           <WorkspaceCleanupConfirmStopAgents

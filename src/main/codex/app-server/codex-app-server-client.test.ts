@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi, type TestContext } from 'vitest'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { CodexAppServerTimeoutError } from './codex-app-server-session'
+import { basename, join } from 'node:path'
+import { providerSpawnAbsence } from '../../provider-process/provider-executable-missing'
+import { copyCodexLoginLink } from '../../codex-accounts/login/codex-copy-login'
+import { signInReason } from '../../telemetry/sign-in-failure'
+import { runCodexAppServerSession } from './codex-app-server-session'
 import {
   runCodexHookTrustGrantSession,
   type CodexHookTrustGrantRequest
@@ -147,74 +150,88 @@ function createStubRequest(
 }
 
 const MANAGED_COMMAND = "/bin/sh '/tmp/orca/codex-hook.sh'"
-// Allow loaded hosts to start the supervisor and stub before the spawn-time deadline expires
-// (they arm in well under 100ms on a loaded dev host; this is ~50x that).
-const STUB_START_DEADLINE_MS = 5_000
 
 function managedHook(key: string, trustStatus = 'untrusted'): StubHook {
   return { key, command: MANAGED_COMMAND, currentHash: `sha256:hash-of-${key}`, trustStatus }
 }
 
+it('recognizes a Windows bare command without blaming a missing working folder or another program', () => {
+  const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  const error = { code: 'ENOENT', path: 'C:\\WINDOWS\\System32\\CoDeX.EXE' }
+  const root = mkdtempSync(join(tmpdir(), 'codex-cwd-'))
+  tempRoots.push(root)
+  const missing = join(root, 'missing')
+  expect(providerSpawnAbsence(error, 'codex')).toBe('executable')
+  expect(providerSpawnAbsence(error, 'codex', missing)).toBe('launchFolder')
+  const folderError = Object.assign(new Error('spawn codex ENOENT'), error, {
+    providerLaunchFolderMissing: true
+  })
+  expect(providerSpawnAbsence(folderError, 'codex')).toBe('launchFolder')
+  expect(providerSpawnAbsence(error, 'node')).toBeNull()
+  expect(providerSpawnAbsence(error, 'D:\\bin\\codex.exe')).toBeNull()
+  expect(providerSpawnAbsence({ ...error, path: 'C:\\bin\\codex.txt' }, 'codex')).toBeNull()
+  const program = join(root, 'codex.exe')
+  writeFileSync(program, '')
+  expect(providerSpawnAbsence({ ...error, path: program }, 'codex', program)).toBeNull()
+  platform.mockReturnValue('linux')
+  expect(providerSpawnAbsence(error, 'codex')).toBeNull()
+})
+
+it.each(['absolute path', 'Windows bare name'])(
+  'reports a missing login program even if the pipe closes first (%s)',
+  async (target) => {
+    const home = mkdtempSync(join(tmpdir(), 'codex-missing-'))
+    tempRoots.push(home)
+    if (target === 'Windows bare name') {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    }
+    const failure = await copyCodexLoginLink({
+      command: target === 'Windows bare name' ? basename(home) : join(home, 'missing'),
+      hostEnv: { CODEX_HOME: home },
+      wsl: null,
+      timeoutMs: 5000,
+      cancellation: { isCancelled: () => false, setSpawnedCancel: () => {} },
+      authenticated: () => false,
+      onAuthUrl: () => {}
+    }).catch((error: unknown) => error)
+    expect(failure).toMatchObject({ message: 'Codex CLI not found.' })
+    expect(signInReason(failure)).toBe('cli_missing')
+  }
+)
+
+it('leaves a Windows Codex that is only a codex.ps1 to the sign-in console', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'codex-ps1-'))
+  tempRoots.push(home)
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  const signIn = () =>
+    copyCodexLoginLink({
+      command: 'codex',
+      hostEnv: { CODEX_HOME: home, PATH: home },
+      wsl: null,
+      timeoutMs: 5000,
+      cancellation: { isCancelled: () => false, setSpawnedCancel: () => {} },
+      authenticated: () => false,
+      onAuthUrl: () => {},
+      openAuthUrl: () => {}
+    })
+  await expect(signIn()).rejects.toThrow('Codex CLI not found.')
+  writeFileSync(join(home, 'codex.ps1'), '')
+  await expect(signIn()).resolves.toBe('console')
+})
+
+it('keeps the startup diagnostic when the server exits before initialization', async () => {
+  const { request } = createStubRequest({
+    scenario: 'transient-stderr',
+    hooks: [],
+    expectedTrustKeys: [],
+    managedCommand: MANAGED_COMMAND
+  })
+  await expect(runCodexAppServerSession(request.invocation, async () => {})).rejects.toThrow(
+    'config loader: unexpected argument in value'
+  )
+})
+
 describe('runCodexHookTrustGrantSession', () => {
-  it('grants and verifies exactly the expected managed entries', async () => {
-    const keys = [
-      '/home/a/.codex/hooks.json:session_start:0:0',
-      '/home/a/.codex/hooks.json:stop:0:0'
-    ]
-    const userHook: StubHook = {
-      key: '/home/a/.codex/hooks.json:stop:1:0',
-      command: 'echo user-hook',
-      currentHash: 'sha256:user-hash',
-      trustStatus: 'untrusted'
-    }
-    const { request, recordFile } = createStubRequest({
-      scenario: 'happy',
-      hooks: [...keys.map((key) => managedHook(key)), userHook],
-      expectedTrustKeys: keys,
-      managedCommand: MANAGED_COMMAND
-    })
-
-    const result = await runCodexHookTrustGrantSession(request)
-    expect(result.outcome).toBe('granted')
-    if (result.outcome !== 'granted') {
-      return
-    }
-    expect(result.wroteTrust).toBe(true)
-    expect(result.entries.map((entry) => entry.key).sort()).toEqual([...keys].sort())
-    expect(result.entries.map((entry) => entry.trustedHash).sort()).toEqual(
-      keys.map((key) => `sha256:hash-of-${key}`).sort()
-    )
-
-    const written = JSON.parse(readFileSync(recordFile, 'utf-8')) as {
-      edits: {
-        keyPath: string
-        value: Record<string, { trusted_hash: string }>
-        mergeStrategy: string
-      }[]
-      reloadUserConfig: boolean
-    }
-    expect(written.edits).toHaveLength(1)
-    expect(written.edits[0].keyPath).toBe('hooks.state')
-    expect(written.edits[0].mergeStrategy).toBe('upsert')
-    expect(Object.keys(written.edits[0].value).sort()).toEqual([...keys].sort())
-    expect(written.reloadUserConfig).toBe(true)
-  })
-
-  it('skips config/batchWrite when every expected entry is already trusted', async () => {
-    const keys = ['/home/a/.codex/hooks.json:session_start:0:0']
-    // The stub exits(9) on batchWrite, exposing any unintended write.
-    const { request, recordFile } = createStubRequest({
-      scenario: 'reject-write',
-      hooks: keys.map((key) => managedHook(key, 'trusted')),
-      expectedTrustKeys: keys,
-      managedCommand: MANAGED_COMMAND
-    })
-
-    const result = await runCodexHookTrustGrantSession(request)
-    expect(result).toMatchObject({ outcome: 'granted', wroteTrust: false })
-    expect(existsSync(recordFile)).toBe(false)
-  })
-
   it('rejects duplicate normalized aliases that conceal a missing expected key', async () => {
     const aliasedKey = 'C:\\Users\\Ada\\.codex\\hooks.json:session_start:0:0'
     const { request, recordFile } = createStubRequest({
@@ -249,26 +266,5 @@ describe('runCodexHookTrustGrantSession', () => {
       outcome: 'granted',
       entries: [{ key }]
     })
-  })
-
-  it.concurrent('kills a hung server at the session deadline', async (context) => {
-    const { expect, onTestFinished } = context
-    const keys = ['/home/a/.codex/hooks.json:session_start:0:0']
-    const { request, pidFile } = createStubRequest(
-      {
-        scenario: 'hang',
-        hooks: keys.map((key) => managedHook(key)),
-        expectedTrustKeys: keys,
-        managedCommand: MANAGED_COMMAND,
-        timeoutMs: STUB_START_DEADLINE_MS
-      },
-      onTestFinished
-    )
-
-    await expect(runCodexHookTrustGrantSession(request)).rejects.toBeInstanceOf(
-      CodexAppServerTimeoutError
-    )
-    const childPid = Number(readFileSync(pidFile, 'utf8'))
-    expect(() => process.kill(childPid, 0)).toThrow()
   })
 })

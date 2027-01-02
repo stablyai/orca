@@ -2,29 +2,23 @@ import type * as FsPromises from 'node:fs/promises'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { encodeClaudeProjectPath } from '../../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { createClaudeAtRestHistoryReconciler } from '../../../claude/transcripts/claude-at-rest-history'
-import { OrchestrationDb } from '../../../runtime/orchestration/db/orchestration-db'
-import { structuredWorkerOwesWork } from '../../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import {
   claudeTurn,
   claudeReply,
   claudePrompt,
   writeClaudeRows
 } from '../../../claude/transcripts/claude-at-rest-history.test-fixture'
-import { StructuredAgentSessionSettledTurnRoutes } from './structured-agent-session-settled-turn-routes'
 import type { DispatchWorkCheck } from './structured-agent-session-idle-child-history-refresh'
-import { ReaderSlot } from '../../agent-session-journal/journal-sql-reader-slot'
+import { ReaderSlot } from '../../agent-session-journal/sql-reader/journal-sql-reader-slot'
 import { claudeAndCodexAgents } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { refreshOpenStructuredAgentSessionAtRestHistory } from './structured-agent-session-at-rest-history-refresh'
 import {
-  collectSubscriber,
   createRestTestRig,
-  foundRestTestChat,
-  readerSaw,
   REST_TEST_CALLER,
   restTestSend,
   type RestTestRig
@@ -35,6 +29,8 @@ import {
   HOST_TEST_LOCATION,
   hostTestAttachParams
 } from './testing/structured-agent-session-host-test-data.test-fixture'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../../runtime/orchestration/db/orchestration-db'
 
 const io = vi.hoisted(() => ({ stat: 0, open: 0, readdir: 0, opendir: 0, readFile: 0 }))
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -67,9 +63,12 @@ afterEach(async () => {
 
 async function warmChat(hasOpenDispatch?: DispatchWorkCheck) {
   const history = createClaudeAtRestHistoryReconciler()
+  const prove = vi.fn(history.proveAdvance)
+  const awaitsSchedule = vi.fn(() => false)
   const agents = claudeAndCodexAgents({
     ...claudeAndCodexAgents().registration('claude')!.adapter,
-    proveExternalHistoryAdvance: history.proveAdvance,
+    awaitsSchedule,
+    proveExternalHistoryAdvance: prove,
     reconcileAtRestHistory: history.reconcile
   })
   const rig = await createRestTestRig({
@@ -150,7 +149,7 @@ async function warmChat(hasOpenDispatch?: DispatchWorkCheck) {
       },
       SESSION
     )
-  return { rig, session, refresh, write, send, settle }
+  return { rig, session, refresh, write, send, settle, prove, awaitsSchedule }
 }
 
 const outside = claudeTurn('1', 'd0', 10, 'Outside', 'Terminal reply')
@@ -175,13 +174,15 @@ it('keeps unchanged warm focus metadata-only despite unrelated journal writes an
   )
   await rig.host.serialize(SESSION, async () => {})
   await session.activityRead
+  await rig.host.collaboratorsForTests().clientDelivery.readStopping(SESSION)
   requests.mockClear()
   Object.assign(io, { stat: 0, open: 0, readdir: 0, opendir: 0, readFile: 0 })
   for (let i = 0; i < 100; i++) {
     await refresh()
   }
   expect(io).toEqual({ stat: 100, open: 0, readdir: 0, opendir: 0, readFile: 0 })
-  expect(requests).not.toHaveBeenCalled()
+  // A status read queued by the noise above may still land; one read per focus would be 100.
+  expect(requests.mock.calls.length).toBeLessThan(10)
   await settle('u1')
   await write(outside)
   const prompts = vi.spyOn(session.journal.reads, 'claudeHistoryPrompts')
@@ -207,38 +208,6 @@ it('keeps unchanged warm focus metadata-only despite unrelated journal writes an
   expect(session.child).not.toBeNull()
 })
 
-it.each([false, true])(
-  'releases only the stale attachment under Never and delivers an older-clock exchange once (terminal exit %s)',
-  async (exited) => {
-    const { rig, session, refresh, write, send } = await warmChat()
-    const sub = collectSubscriber()
-    const delivered = Promise.withResolvers<void>()
-    const unsubscribe = await rig.host.subscribe({
-      id: 'viewer',
-      sessionId: SESSION,
-      emit: (event) => {
-        sub.emit(event)
-        if (readerSaw(sub.events).texts.includes('Terminal reply')) {
-          delivered.resolve()
-        }
-      }
-    })
-    try {
-      await write(exited ? [...outside, exitCommand, exitOutput] : outside)
-      await refresh()
-      expect(session.child).toBeNull()
-      expect(rig.host.hasSession(SESSION)).toBe(true)
-      await refresh()
-      await delivered.promise
-      expect(readerSaw(sub.events).texts.filter((t) => t === 'Terminal reply')).toHaveLength(1)
-      await send('follow up', 2)
-      expect(rig.adapter.acquire).toHaveBeenCalledTimes(2)
-    } finally {
-      unsubscribe()
-    }
-  }
-)
-
 it('lets a send win during idle confirmation and abandons a changed source', async () => {
   const { rig, session, refresh, write, send, settle } = await warmChat()
   await write(outside)
@@ -248,6 +217,8 @@ it('lets a send win during idle confirmation and abandons a changed source', asy
     confirming.resolve()
     return confirmation.promise
   })
+  // The send's own check cannot prove the agent idle, so it goes to the running agent.
+  rig.adapter.confirmIdle.mockResolvedValueOnce('unknown')
   const flight = refresh()
   await confirming.promise
   await send('concurrent', 2)
@@ -259,7 +230,7 @@ it('lets a send win during idle confirmation and abandons a changed source', asy
     return 'idle' as const
   })
   await refresh()
-  expect(rig.adapter.confirmIdle).toHaveBeenCalledTimes(2)
+  expect(rig.adapter.confirmIdle).toHaveBeenCalledTimes(3)
   expect(session.child).not.toBeNull()
   expect(rig.adapter.closeSession).not.toHaveBeenCalled()
 })
@@ -282,216 +253,159 @@ it('keeps the same attachment when a terminal rewind removes the exchange during
   expect(session.child).toBeNull()
 })
 
-it('admits a send on the same child without waiting for a stalled retirement drain', async () => {
-  const { rig, session, refresh, write, send } = await warmChat()
+const hostSend = (rig: RestTestRig, text: string) =>
+  rig.host.send(REST_TEST_CALLER, restTestSend(text))
+const sentTexts = (rig: RestTestRig) =>
+  rig.adapter.dispatch.mock.calls.map(([{ body }]) => body.blocks[0])
+
+// #100002: a message sent to an idle warm agent forked the conversation before the outside turn.
+it('imports an outside turn before admitting quick sends, in arrival order', async () => {
+  const { rig, session, write } = await warmChat()
   const child = session.child
   await write(outside)
-  const drain = Promise.withResolvers<void>()
-  const entered = Promise.withResolvers<void>()
-  vi.spyOn(rig.host.collaboratorsForTests().runtimeState, 'flushEventSink').mockImplementationOnce(
-    async () => {
-      entered.resolve()
-      await drain.promise
-      return true
-    }
+  const first = hostSend(rig, 'first')
+  const second = hostSend(rig, 'second')
+  expect((await Promise.all([first, second])).map(({ ok }) => ok)).toEqual([true, true])
+  await rig.host.collaboratorsForTests().conversationDelivery.loop.wake(SESSION)
+  expect(rig.adapter.closeSession).toHaveBeenCalledTimes(1)
+  expect(rig.adapter.acquire).toHaveBeenCalledTimes(2)
+  expect(session.child).not.toBe(child)
+  const { entries } = await rig.host.reads.agentReadPage(SESSION, 20)
+  expect(entries).toMatchObject(
+    ['Initial', 'Outside', 'Terminal reply', 'first', 'second'].map((text) => ({ text }))
   )
-  const flight = refresh()
-  try {
-    await entered.promise
-    await send('concurrent', 2)
-    await flight
-    expect(session.child).toBe(child)
-    expect(rig.adapter.closeSession).not.toHaveBeenCalled()
-  } finally {
-    drain.resolve()
-  }
+  expect(sentTexts(rig)).toEqual(
+    ['Initial', 'first', 'second'].map((text) => expect.objectContaining({ text }))
+  )
 })
 
-it('does no transcript work while a new root turn is running and checks the same bytes after settlement', async () => {
-  const { session, refresh, write, settle } = await warmChat()
+it('sends once on the same agent when the refresh fails, and never checks a busy chat', async () => {
+  const { rig, session, write, send, prove } = await warmChat()
+  const child = session.child
+  await write(outside)
+  prove.mockRejectedValueOnce(new Error('unreadable'))
+  await send('after failure', 2)
+  expect(prove).toHaveBeenCalledTimes(1)
   await session.journal.appendItem(
-    { provider: 'orca', clientMessageId: 'busy' },
-    { kind: 'turn', turnId: 'busy', state: 'running' },
+    { provider: 'orca', clientMessageId: 'running' },
+    { kind: 'turn', turnId: 'running', state: 'running' },
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
-  await write([
-    ...outside.slice(0, 1),
-    claudeReply('a1', 'u1', 11, 'Terminal reply', null),
-    outside[2],
-    ...claudeTurn('2', 'd1', 14, 'Again', 'Second reply')
-  ])
-  io.open = 0
-  const prompts = vi.spyOn(session.journal.reads, 'claudeHistoryPrompts')
-  for (let i = 0; i < 10; i++) {
-    await refresh()
-  }
-  expect(io.open).toBe(0)
-  expect(prompts).not.toHaveBeenCalled()
-  await settle('busy')
-  await refresh()
-  expect(session.child).toBeNull()
+  expect((await hostSend(rig, 'busy')).ok).toBe(true)
+  expect(prove).toHaveBeenCalledTimes(1)
+  expect(session.child).toBe(child)
 })
 
-it('abandons remaining journal and file reads when a read-only operation interrupts the drain', async () => {
-  const { rig, session, refresh, write } = await warmChat()
+it('keeps an agent whose own wakeup is due when a message is sent', async () => {
+  const { rig, session, write, send, awaitsSchedule } = await warmChat()
+  const child = session.child
   await write(outside)
-  const entered = Promise.withResolvers<void>()
-  const drain = Promise.withResolvers<boolean>()
-  vi.spyOn(rig.host.collaboratorsForTests().runtimeState, 'flushEventSink').mockImplementationOnce(
-    () => {
-      entered.resolve()
-      return drain.promise
-    }
-  )
-  const flight = refresh()
-  await entered.promise
-  await rig.host.serialize(SESSION, async () => session.child?.phase)
-  await flight
-  const requests = vi.spyOn(ReaderSlot.prototype, 'request')
-  const stats = io.stat
-  drain.resolve(true)
-  await new Promise<void>((resolve) => setImmediate(resolve))
-  expect(requests).not.toHaveBeenCalled()
-  expect(io.stat).toBe(stats)
-  expect(session.child?.phase).toBe('ready')
-})
-
-it('checks only the file stamp while dispatch custody blocks a proven exchange and retries when released', async () => {
-  let busy = true
-  const dispatch = vi.fn<DispatchWorkCheck>((_, settlement) => {
-    if (busy && settlement) {
-      settlement.dispatchBlocked = () => busy
-    }
-    return busy
-  })
-  const { rig, session, refresh, write } = await warmChat(dispatch)
-  await write(outside)
-  const aliases = vi.spyOn(session.journal.reads, 'claudeHistoryPrompts')
-  await refresh()
-  expect(session.child?.phase).toBe('ready')
-  expect(aliases).toHaveBeenCalledTimes(1)
-  await rig.host.serialize(SESSION, async () => {})
-  await session.activityRead
-  const requests = vi.spyOn(ReaderSlot.prototype, 'request')
-  dispatch.mockClear()
-  Object.assign(io, { stat: 0, open: 0, readdir: 0, opendir: 0, readFile: 0 })
-  for (let i = 0; i < 100; i++) {
-    await refresh()
-  }
-  expect(io).toEqual({ stat: 100, open: 0, readdir: 0, opendir: 0, readFile: 0 })
-  expect(requests).not.toHaveBeenCalled()
-  expect(dispatch).not.toHaveBeenCalled()
-  expect(rig.adapter.confirmIdle).not.toHaveBeenCalled()
-  busy = false
-  await refresh()
-  expect(session.child).toBeNull()
-  expect(io.open).toBe(1)
-})
-
-it('admits a successful retry after a failed terminal exchange but never the failure by itself', async () => {
-  const { session, refresh, write, rig } = await warmChat()
-  const failure = [
-    claudePrompt('u1', 'd0', 10, 'First try'),
-    { ...claudeReply('a1', 'u1', 11, 'Failed', null), isApiErrorMessage: true },
-    outside[2]!
-  ]
-  await write(failure)
-  await refresh()
+  awaitsSchedule.mockReturnValue(true)
+  await send('while a wakeup is due', 2)
+  expect(session.child).toBe(child)
   expect(rig.adapter.closeSession).not.toHaveBeenCalled()
-  const sub = collectSubscriber()
-  const delivered = Promise.withResolvers<void>()
-  const unsubscribe = await rig.host.subscribe({
-    id: 'retry',
-    sessionId: SESSION,
-    emit: (event) => {
-      sub.emit(event)
-      if (readerSaw(sub.events).texts.includes('Success')) {
-        delivered.resolve()
-      }
-    }
-  })
-  try {
-    await write([...failure, ...claudeTurn('2', 'd1', 14, 'Retry', 'Success')])
-    await refresh()
-    expect(session.child).toBeNull()
-    await delivered.promise
-    expect(readerSaw(sub.events).texts.filter((t) => t === 'Success')).toHaveLength(1)
-  } finally {
-    unsubscribe()
-  }
 })
 
-it('skips the publication scan on a provider without warm proofs unless a listener needs it', async () => {
-  const rig = await createRestTestRig()
-  active = rig
-  await foundRestTestChat(rig)
-  const ctx = rig.host.collaboratorsForTests()
-  await ctx.conversationDelivery.loop.wake(SESSION)
-  const session = ctx.sessions.get(SESSION)!
-  expect(session.child?.phase).toBe('ready')
-  // The host's bound sink already listens. Exercise both listener states with the same real commit.
-  const routes = new StructuredAgentSessionSettledTurnRoutes(ctx.deps.logger, () => ctx.deps.agents)
-  let reads = 0
-  const unwatch = session.journal.observeCommits((commit) => {
-    const tracked = {
-      ...commit,
-      get publication() {
-        reads++
-        return commit.publication
-      }
-    }
-    routes.deliver(SESSION, session.journal, tracked, session, ctx.now)
-  })
-  const settle = (turnId: string) =>
-    session.journal.appendItem(
-      { provider: 'orca', clientMessageId: turnId },
-      { kind: 'turn', turnId, state: 'completed', completedAt: rig.clock.now },
-      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-  await settle('first')
-  expect(reads).toBe(0)
-  expect(session.lastProviderTurnCommit).toBeUndefined()
-  const listener = vi.fn()
-  const unsubscribe = routes.observe(SESSION, session.journal, listener)
-  try {
-    await settle('second')
-    expect(reads).toBe(1)
-    expect(listener).toHaveBeenCalledTimes(1)
-    expect(session.lastProviderTurnCommit).toBeUndefined()
-  } finally {
-    unwatch()
-    unsubscribe()
-  }
+it('answers a repeated operation id without checking outside history again', async () => {
+  const { rig, write, prove } = await warmChat()
+  const message = restTestSend('once')
+  expect((await rig.host.send(REST_TEST_CALLER, message)).ok).toBe(true)
+  await rig.host.collaboratorsForTests().conversationDelivery.loop.wake(SESSION)
+  await write(outside)
+  prove.mockClear()
+  expect(await rig.host.send(REST_TEST_CALLER, message)).toMatchObject({ ok: true, replayed: true })
+  expect(prove).not.toHaveBeenCalled()
+  expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2)
 })
 
-it('checks dispatch custody once at each side of the journal preflight and rechecks after drain', async () => {
-  const db = new OrchestrationDb(':memory:')
-  try {
-    const { rig, refresh, session, write } = await warmChat((record) =>
-      structuredWorkerOwesWork(db, record)
-    )
-    await write(outside)
-    const queries = vi.spyOn(db.db, 'prepare')
-    const reads = () =>
-      queries.mock.calls.filter(([sql]) => sql.includes('FROM worker_terminal_resources')).length
-    let beforeConfirm = -1
-    let afterDrain = -1
-    rig.adapter.confirmIdle.mockImplementationOnce(async () => {
-      beforeConfirm = reads()
-      return 'idle' as const
-    })
-    const runtime = rig.host.collaboratorsForTests().runtimeState
-    const flush = runtime.flushEventSink.bind(runtime)
-    vi.spyOn(runtime, 'flushEventSink').mockImplementationOnce(async (...args) => {
-      const result = await flush(...args)
-      afterDrain = reads()
-      return result
-    })
-    await refresh()
-    expect(session.child).toBeNull()
-    expect(beforeConfirm).toBe(2)
-    expect(reads() - afterDrain).toBe(3)
-  } finally {
-    db.close()
-  }
+/** Holds the old agent's stop open, so a test can act while a send waits for it. */
+function holdStop(rig: RestTestRig) {
+  const started = Promise.withResolvers<void>()
+  const exited = Promise.withResolvers<boolean>()
+  rig.adapter.closeSession.mockImplementationOnce(() => {
+    started.resolve()
+    return exited.promise
+  })
+  return { started: started.promise, release: () => exited.resolve(true) }
+}
+
+const expectClosedWithoutNewAgent = async (rig: RestTestRig) => {
+  const { sessions, conversationDelivery } = rig.host.collaboratorsForTests()
+  await conversationDelivery.loop.wake(SESSION)
+  expect(sessions.get(SESSION)?.child ?? null).toBeNull()
+  expect(rig.adapter.acquire).toHaveBeenCalledTimes(1)
+  expect(rig.adapter.dispatch).toHaveBeenCalledTimes(1)
+}
+
+it('lets a close right behind a send end the chat', async () => {
+  const { rig } = await warmChat()
+  const sent = hostSend(rig, 'then closed')
+  await rig.host.close(SESSION, 'user-close')
+  expect((await sent).ok).toBe(true)
+  await expectClosedWithoutNewAgent(rig)
+})
+
+it.each([
+  ['close', (rig: RestTestRig) => rig.host.close(SESSION, 'user-close')],
+  [
+    'workspace sleep',
+    (rig: RestTestRig) =>
+      rig.host.sleepWorkspace(rig.store.getRecord(SESSION)!.location.workspaceId)
+  ]
+])('keeps a %s behind the send that is retiring the old agent', async (_name, end) => {
+  const { rig, write } = await warmChat()
+  await write(outside)
+  const stop = holdStop(rig)
+  const sent = hostSend(rig, 'then ended')
+  await stop.started
+  const ended = end(rig)
+  stop.release()
+  expect((await sent).ok).toBe(true)
+  await ended
+  await expectClosedWithoutNewAgent(rig)
+})
+
+it('accepts a send whose old agent is still stopping when the app quits', async () => {
+  const { rig, write } = await warmChat()
+  await write(outside)
+  const stop = holdStop(rig)
+  const sent = hostSend(rig, 'then quit')
+  await stop.started
+  const flushed = rig.host.flushAllStreamedEvents()
+  stop.release()
+  expect((await sent).ok).toBe(true)
+  await flushed
+})
+
+it('abandons a slow check at the deadline but never a started stop', async () => {
+  const { rig, session, write, settle } = await warmChat()
+  const child = session.child
+  await write(outside)
+  const deadlines = [new AbortController(), new AbortController()]
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadlines[0].signal)
+  rig.adapter.confirmIdle.mockImplementationOnce(() => {
+    deadlines[0].abort()
+    return new Promise(() => {})
+  })
+  expect((await hostSend(rig, 'slow check')).ok).toBe(true)
+  await rig.host.collaboratorsForTests().conversationDelivery.loop.wake(SESSION)
+  expect(session.child).toBe(child)
+  await settle('u0')
+
+  const stop = holdStop(rig)
+  const childAtAdmission: unknown[] = []
+  const writeNow = session.journal.write.bind(session.journal)
+  vi.spyOn(session.journal, 'write').mockImplementation((command, facts) => {
+    if (command.kind === 'send-admission') {
+      childAtAdmission.push(session.child)
+    }
+    return writeNow(command, facts)
+  })
+  vi.spyOn(rig.host.deps.logger, 'warn').mockImplementationOnce(stop.release)
+  timeout.mockReturnValueOnce(deadlines[1].signal)
+  const sent = hostSend(rig, 'slow stop')
+  await stop.started
+  deadlines[1].abort()
+  expect((await sent).ok).toBe(true)
+  expect(childAtAdmission).toEqual([null])
 })

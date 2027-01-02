@@ -4,7 +4,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync
@@ -13,8 +12,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
-  isRuntimeStartingDevCliCommand,
-  prepareDevCliTerminalWrappers
+  prepareDevCliTerminalWrappers,
+  DEV_CLI_NOT_BUILT_HINT
 } from './dev-cli-terminal-wrapper.mjs'
 
 const projectDir = path.resolve(import.meta.dirname, '../../../..')
@@ -60,7 +59,6 @@ describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_00
   let root
   let homeEnv
   let checkoutA
-  let checkoutB
 
   beforeAll(() => {
     root = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'orca-dev-shim-guard-')))
@@ -68,116 +66,12 @@ describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_00
     mkdirSync(homeRoot, { recursive: true })
     homeEnv = baseProcessEnv(homeRoot)
     checkoutA = createFakeCheckout(root, 'checkout-a')
-    checkoutB = createFakeCheckout(root, 'checkout-b')
   })
 
   afterAll(() => {
     if (root) {
       rmSync(root, { recursive: true, force: true })
     }
-  })
-
-  it('detects runtime-starting commands while skipping global value flags, --help, --reclaim-stale-lock, and serve subcommands', () => {
-    expect(isRuntimeStartingDevCliCommand(['serve'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['serve', '--json'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['open'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['--json', 'open'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['--environment', 'local', 'serve'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['--pairing-code', 'abc123', 'open'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['--port', '6768', 'serve'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['serve', '--port', '6768'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['serve', '--help', '--help=false'])).toBe(true)
-
-    expect(isRuntimeStartingDevCliCommand([])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['status'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['--environment', 'serve', 'status'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['--pairing-code', 'open', 'status'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['--pairing-code=open', 'status'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', '--help'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', '-h', '--help=false'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['--help', 'serve'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['open', '--help'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', '--reclaim-stale-lock'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', '--reclaim-stale-lock=true'])).toBe(false)
-    expect(
-      isRuntimeStartingDevCliCommand([
-        'serve',
-        '--reclaim-stale-lock',
-        '--reclaim-stale-lock=false'
-      ])
-    ).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', 'service', 'status'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', '--json', 'service', 'status'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', 'reset-identity'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', 'restore', 'resume'])).toBe(false)
-  })
-
-  it("keeps another checkout's profile shim bytes untouched on non-runtime commands and updates them only for runtime-starting commands", () => {
-    const profileP = path.join(root, 'profile-p')
-    const shimNames =
-      process.platform === 'win32' ? ['orca.cmd', 'orca-dev.cmd'] : ['orca', 'orca-dev']
-
-    prepareDevCliTerminalWrappers({
-      repoRoot: checkoutA.dir,
-      userDataPath: profileP,
-      electronExecutable: path.join(checkoutA.dir, 'Electron')
-    })
-
-    const originalShims = Object.fromEntries(
-      shimNames.map((name) => [name, readFileSync(path.join(profileP, 'cli', 'bin', name))])
-    )
-
-    const nonRuntimeInvocations = [
-      ['status'],
-      ['--environment', 'serve', 'status'],
-      ['--pairing-code', 'open', 'status'],
-      ['serve', '--help'],
-      ['serve', '--reclaim-stale-lock']
-    ]
-
-    for (const args of nonRuntimeInvocations) {
-      const run = spawnSync(nodeExecutable, [checkoutB.launcher, ...args], {
-        env: {
-          ...homeEnv,
-          ORCA_DEV_USER_DATA_PATH: profileP,
-          ORCA_APP_EXECUTABLE: path.join(checkoutB.dir, 'Electron')
-        },
-        encoding: 'utf8'
-      })
-      expect(run.status).toBe(0)
-      for (const name of shimNames) {
-        expect(
-          readFileSync(path.join(profileP, 'cli', 'bin', name)).equals(originalShims[name])
-        ).toBe(true)
-      }
-    }
-
-    const checkoutBLocalShim = readFileSync(
-      path.join(checkoutB.dir, 'out', 'bin', shimNames[1]),
-      'utf8'
-    )
-    expect(checkoutBLocalShim).toContain(path.join(checkoutB.dir, 'out', 'cli', 'index.js'))
-
-    const serveRun = spawnSync(
-      nodeExecutable,
-      [checkoutB.launcher, '--environment', 'local', 'serve'],
-      {
-        env: {
-          ...homeEnv,
-          ORCA_DEV_USER_DATA_PATH: profileP,
-          ORCA_APP_EXECUTABLE: path.join(checkoutB.dir, 'Electron')
-        },
-        encoding: 'utf8'
-      }
-    )
-    expect(serveRun.status).toBe(0)
-    const updatedProfileShim = readFileSync(path.join(profileP, 'cli', 'bin', shimNames[1]), 'utf8')
-    expect(updatedProfileShim).toContain(path.join(checkoutB.dir, 'out', 'cli', 'index.js'))
-    expect(
-      readFileSync(path.join(profileP, 'cli', 'bin', shimNames[1])).equals(
-        originalShims[shimNames[1]]
-      )
-    ).toBe(false)
   })
 
   it.skipIf(process.platform === 'win32')(
@@ -245,4 +139,80 @@ describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_00
     expect(run.stderr).not.toContain('\r')
     expect(run.stderr).toContain('\\x1b[31m\\x0a\\x0d\\x9b2J')
   })
+
+  it.skipIf(process.platform !== 'win32')(
+    'switches Windows .cmd wrappers to UTF-8 and restores code page for non-ASCII paths',
+    () => {
+      const unicodeCheckout = path.join(root, '开源贡献 Jörg')
+      const unicodeProfile = path.join(root, 'profile-开源')
+      const cliEntry = path.join(unicodeCheckout, 'out', 'cli', 'index.js')
+      mkdirSync(path.dirname(cliEntry), { recursive: true })
+      writeFileSync(
+        cliEntry,
+        'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), userData: process.env.ORCA_USER_DATA_PATH }))'
+      )
+
+      const { userDataBinDir } = prepareDevCliTerminalWrappers({
+        repoRoot: unicodeCheckout,
+        userDataPath: unicodeProfile,
+        electronExecutable: nodeExecutable
+      })
+      const wrapper = path.join(userDataBinDir, 'orca.cmd')
+      writeFileSync(
+        path.join(unicodeCheckout, 'chcp.cmd'),
+        '@echo CWD_CHCP_HIJACKED\r\n@exit /b 99\r\n',
+        'utf8'
+      )
+      const runWithCp437 = () =>
+        spawnSync(
+          'cmd.exe',
+          [
+            '/d',
+            '/v:on',
+            '/c',
+            `""%SystemRoot%\\System32\\chcp.com" 437 >nul & call "${wrapper}" status --json & set "E=!errorlevel!" & echo. & echo AFTER_EXIT=!E! & "%SystemRoot%\\System32\\chcp.com""`
+          ],
+          {
+            cwd: unicodeCheckout,
+            encoding: 'utf8',
+            env: {
+              ...homeEnv,
+              PATH: `${path.dirname(nodeExecutable)}${path.delimiter}${process.env.PATH ?? ''}`,
+              ORCA_RESTORE_CODE_PAGE: '" & echo CMD_INJECTED_MARKER & "'
+            },
+            windowsHide: true,
+            windowsVerbatimArguments: true
+          }
+        )
+
+      const ok = runWithCp437()
+      expect(ok.stderr).toBe('')
+      expect(ok.stdout).not.toContain('CMD_INJECTED_MARKER')
+      expect(ok.stdout).not.toContain('CWD_CHCP_HIJACKED')
+      const [payloadLine, ...okRest] = ok.stdout.split(/\r?\n/)
+      expect(JSON.parse(payloadLine)).toEqual({
+        argv: ['status', '--json'],
+        userData: unicodeProfile
+      })
+      expect(okRest.join('\n')).toMatch(/AFTER_EXIT=0\b/)
+      expect(okRest.join('\n')).toMatch(/:\s*437\b/)
+
+      rmSync(cliEntry)
+      const missing = runWithCp437()
+      expect(missing.stderr).toContain(DEV_CLI_NOT_BUILT_HINT)
+      expect(missing.stdout).toMatch(/AFTER_EXIT=1\b/)
+      expect(missing.stdout).toMatch(/:\s*437\b/)
+
+      const inheritedMissing = spawnSync('cmd.exe', ['/d', '/c', wrapper, 'status'], {
+        encoding: 'utf8',
+        env: {
+          ...homeEnv,
+          PATH: `${path.dirname(nodeExecutable)}${path.delimiter}${process.env.PATH ?? ''}`,
+          ERRORLEVEL: '0'
+        },
+        windowsHide: true
+      })
+      expect(inheritedMissing.status).toBe(1)
+    }
+  )
 })

@@ -1,24 +1,25 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, type UtilityProcess } from 'electron'
 import {
   BACKGROUND_WORKER_IS_PAUSED_CHANNEL,
   BACKGROUND_WORKER_PAUSED_CHANNEL,
   BACKGROUND_WORKER_RESUMED_CHANNEL,
   BACKGROUND_WORKER_RETRY_CHANNEL
-} from '../../shared/background-worker/background-worker-pause-channels'
+} from '#shared/background-worker/background-worker-pause-channels'
+import { BackendHeavyWorkerRequestSchema } from '#shared/backend/backend-runtime-contract'
 import { UtilityWorkerHost } from '../utility-worker-host/utility-worker-host'
 import type { HostedWorkerThread } from '../utility-worker-host/utility-worker-host-protocol'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../worker-threads/worker-thread-entry-path'
-import { JOURNAL_SQL_READER_HOST_NAME } from '../native-chat/agent-session-journal/journal-sql-reader-host-name'
-import { setJournalSqlReaderSpawner } from '../native-chat/agent-session-journal/journal-sql-reader-spawn'
-import { JOURNAL_READER_REPLY_CREDIT_BYTES } from '../native-chat/agent-session-journal/journal-sql-reader-reply-credit'
+import { JOURNAL_SQL_READER_HOST_NAME } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-host-name'
+import { setJournalSqlReaderSpawner } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-spawn'
+import { JOURNAL_READER_REPLY_CREDIT_BYTES } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-reply-credit'
 import {
   journalReaderRequestData,
   readJournalReaderRequests
-} from '../native-chat/agent-session-journal/journal-sql-reader-requests'
+} from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-requests'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { resolveObservabilityConsent } from '../observability'
 import { getLogsDirectory } from '../observability/logs-directory'
@@ -31,6 +32,71 @@ import {
 } from '../workspaces/catalog/worker/worktree-catalog-host-transport'
 
 const WORKTREE_CATALOG_REPLY_CREDIT_BYTES = 32 * 2 ** 20
+
+let heavyHost: UtilityWorkerHost | undefined
+
+export function createBackendHeavyWorkers(child: UtilityProcess) {
+  const jobs = new Map<number, ReturnType<UtilityWorkerHost['spawnRemote']>>()
+  let closed = false
+  return {
+    dispose(): void {
+      closed = true
+      for (const end of jobs.values()) {
+        end('exit')
+      }
+      jobs.clear()
+    },
+    handle(params: unknown): string | null {
+      const request = BackendHeavyWorkerRequestSchema.parse(params)
+      if (!heavyHost || closed) {
+        throw new Error(`${HEAVY_WORKER_HOST_NAME} stopped`)
+      }
+      if (request.op === 'retry') {
+        heavyHost.retry()
+        return null
+      }
+      if (request.op === 'status') {
+        return heavyHost.pauseMessage
+      }
+      const { id } = request
+      if (request.op === 'terminating') {
+        jobs.get(id)?.(request.unanswered ? 'unanswered' : 'terminating')
+        return null
+      }
+      if (request.op === 'ended') {
+        jobs.get(id)?.(request.reason)
+        jobs.delete(id)
+        return null
+      }
+      if (heavyHost.pauseMessage) {
+        return heavyHost.pauseMessage
+      }
+      if (jobs.has(id)) {
+        throw new Error('Duplicate background worker')
+      }
+      const filename = resolveWorkerThreadEntryPath(
+        currentWorkerEntryLayout(__dirname),
+        request.name === 'orca-claude-rewind-transcript'
+          ? 'claude-conversation-fork-worker-entry.js'
+          : 'workspace-space-scan-worker-entry.js'
+      )
+      const end = heavyHost.spawnRemote(
+        { filename, name: request.name, workerData: request.workerData, ...largeSendLog() },
+        (port) => child.postMessage({ type: 'heavy-worker', id }, [port]),
+        (error) => {
+          jobs.delete(id)
+          try {
+            child.postMessage({ type: 'heavy-worker', id, error: error.message })
+          } catch {
+            // The backend has already gone away.
+          }
+        }
+      )
+      jobs.set(id, end)
+      return null
+    }
+  }
+}
 
 const CRASH_LIMIT = 3
 const CRASH_WINDOW_MS = 5 * 60_000
@@ -74,7 +140,9 @@ export function installElectronJournalReaderHost(): void {
     (workers) => journalReaderRequestData(readJournalReaderRequests(workers)),
     undefined,
     // Hosted replies past this wait in the reader process; in-process readers use shared credit.
-    JOURNAL_READER_REPLY_CREDIT_BYTES
+    JOURNAL_READER_REPLY_CREDIT_BYTES,
+    'chat_reader',
+    { keepThread: true, refusals: 0, replacesBusyHost: true }
   )
   setJournalSqlReaderSpawner((filename, workerData, inProcessWorkerData) =>
     host.spawn({
@@ -112,8 +180,11 @@ export function installElectronHeavyWorkerHost(): void {
         }
         broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
       }
-    }
+    },
+    undefined,
+    'heavy_worker'
   )
+  heavyHost = host
   app.once('will-quit', shutdownWorktreeCatalogWorkerTransport)
   ipcMain.removeHandler(BACKGROUND_WORKER_RETRY_CHANNEL)
   ipcMain.handle(BACKGROUND_WORKER_RETRY_CHANNEL, () => host.retry())

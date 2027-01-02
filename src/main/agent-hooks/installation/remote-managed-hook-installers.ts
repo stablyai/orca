@@ -5,12 +5,12 @@ import type { SFTPWrapper } from 'ssh2'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { ampHookService } from '../../amp/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
-import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { geminiHookService } from '../../gemini/hook-service'
-import { antigravityHookService } from '../../antigravity/hook-service'
+import { antigravityHookService } from '../../antigravity/hooks/hook-service'
 import { cursorHookService } from '../../cursor/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'
 import { copilotHookService } from '../../copilot/hook-service'
@@ -26,11 +26,7 @@ import { museHookService } from '../../muse/hook-service'
 import { zcodeHookService } from '../../zcode/hook-service'
 import { openClaudeHookService } from '../../openclaude/hook-service'
 
-export type RemoteManagedHookInstallOptions = {
-  /** Redirected runtime CODEX_HOME, including managed WSL homes. */
-  codexHomeDir?: string
-  /** Skip the trust write when a redirected runtime config is seeded by the launch path. */
-  deferTrustUntilConfigToml?: boolean
+type RemoteManagedHookInstallOptions = {
   grokHomeDir?: string
   /** Login-shell KIRO_HOME on the execution host; it replaces ~/.kiro outright. */
   kiroHomeDir?: string
@@ -62,14 +58,6 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
       })
   ],
   ['openclaude', (sftp, remoteHome) => openClaudeHookService.installRemote(sftp, remoteHome)],
-  [
-    'codex',
-    (sftp, remoteHome, options) =>
-      codexHookService.installRemote(sftp, remoteHome, {
-        codexHomeDir: options?.codexHomeDir,
-        deferTrustUntilConfigToml: options?.deferTrustUntilConfigToml
-      })
-  ],
   ['gemini', (sftp, remoteHome) => geminiHookService.installRemote(sftp, remoteHome)],
   ['qoder', (sftp, remoteHome) => qoderHookService.installRemote(sftp, remoteHome)],
   ['qoder-cn', (sftp, remoteHome) => qoderCnHookService.installRemote(sftp, remoteHome)],
@@ -100,9 +88,6 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
   ]
 ]
 
-export const REMOTE_MANAGED_HOOK_INSTALLER_AGENTS: readonly AgentHookTarget[] =
-  REMOTE_MANAGED_HOOK_INSTALLERS.map(([agent]) => agent)
-
 export async function installRemoteManagedAgentHooks(
   sftp: SFTPWrapper,
   remoteHome: string,
@@ -132,7 +117,7 @@ export async function installRemoteManagedAgentHooks(
       }
     } catch (error) {
       // Hook failures must not prevent SSH terminals, files, and Git from becoming available.
-      const detail = error instanceof Error ? error.message : String(error)
+      const detail = errorMessage(error)
       console.warn(`[agent-hooks] Remote ${agent} managed hook install threw: ${detail}`)
       results.push({
         agent,

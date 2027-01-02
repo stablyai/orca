@@ -10,7 +10,7 @@ import {
   isBotItemStale,
   parseBotItemEventId,
   type BotItem
-} from './bot-items'
+} from './items/bot-items'
 
 /** Rows a group shows before "Show N more". */
 export const BOT_ITEM_GROUP_ROWS = 5
@@ -76,13 +76,32 @@ export function botItemStaleDays(stale: BotItemsStale | undefined): number | nul
   return stale === 'never' ? null : (stale ?? BOT_ITEM_DEFAULT_STALE_DAYS)
 }
 
-/** Changed by anyone but the owner since the owner last opened this bot's Items tab. */
+/** The newest event read in each item opened since the list opened, by uid. */
+export type BotItemReadMarks = ReadonlyMap<string, string>
+
+export const NO_BOT_ITEM_READ_MARKS: BotItemReadMarks = new Map()
+
+const isLaterEvent = (eventId: string, than: string): boolean =>
+  (parseBotItemEventId(eventId) ?? 0) > (parseBotItemEventId(than) ?? 0)
+
+export function withBotItemRead(
+  marks: BotItemReadMarks,
+  { uid, lastEventId }: Pick<BotItem, 'uid' | 'lastEventId'>
+): BotItemReadMarks {
+  return isLaterEvent(lastEventId, marks.get(uid) ?? '')
+    ? new Map(marks).set(uid, lastEventId)
+    : marks
+}
+
+/** Changed by anyone but the owner since the owner last opened this bot's Items tab, or the item itself. */
 export function isBotItemUnseen(
-  item: Pick<BotItem, 'othersLastEventId'>,
-  seenEventId: string
+  item: Pick<BotItem, 'uid' | 'othersLastEventId'>,
+  seenEventId: string,
+  readMarks: BotItemReadMarks = NO_BOT_ITEM_READ_MARKS
 ): boolean {
   return (
-    (parseBotItemEventId(item.othersLastEventId) ?? 0) > (parseBotItemEventId(seenEventId) ?? 0)
+    isLaterEvent(item.othersLastEventId, seenEventId) &&
+    isLaterEvent(item.othersLastEventId, readMarks.get(item.uid) ?? '')
   )
 }
 

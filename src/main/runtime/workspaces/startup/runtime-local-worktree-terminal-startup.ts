@@ -12,6 +12,7 @@ import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup
 import { createSequencedSetupAgentCommands } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { getSetupRunnerCommandPlatformForPath } from '../../../../shared/agent-launch/startup/setup-runner-command'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 import { ownerSurfacing } from '../../terminal/launch/terminal-presentation'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
@@ -60,6 +61,28 @@ export type RuntimeLocalWorktreeTerminalStartupResult = {
   startupTerminalPtyId: string | null
 }
 
+type SetupObservation = Pick<
+  RuntimeManagedWorktreeCreateArgs,
+  'activate' | 'runHooks' | 'awaitTerminalProvisioning' | 'observeSetupCompletion'
+>
+
+/** A caller that opens the agent itself after the create needs the Setup terminal to wait on. */
+export function observeSetupForCallersAgent<Request extends SetupObservation>(
+  request: Request,
+  started: Pick<
+    Parameters<typeof startRuntimeLocalWorktreeTerminals>[0],
+    'setup' | 'startup' | 'createdWithAgent'
+  >
+): Request {
+  return started.setup?.waitForAgentStartup &&
+    started.createdWithAgent &&
+    !started.startup &&
+    !request.activate &&
+    !request.runHooks
+    ? { ...request, awaitTerminalProvisioning: true, observeSetupCompletion: true }
+    : request
+}
+
 export async function startRuntimeLocalWorktreeTerminals(args: {
   request: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>
   repo: Pick<Repo, 'id'>
@@ -95,6 +118,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
     const sequenced = createSequencedSetupAgentCommands({
       runnerScriptPath: setup.runnerScriptPath,
       startupCommand: startup.command,
+      launchAgent: args.createdWithAgent,
       platform,
       shell: setup.shell,
       ...(completionToken ? { completionToken } : {})
@@ -287,7 +311,7 @@ function appendFailure(
   error: unknown
 ): string {
   const message = readableWslDistroHoldText(
-    formatTerminalStartFailure(error) ?? (error instanceof Error ? error.message : String(error))
+    formatTerminalStartFailure(error) ?? errorMessage(error)
   )
   const failure = `failed to create the ${kind} terminal for ${path}: ${message}`
   const combined = warning

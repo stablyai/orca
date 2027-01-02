@@ -13,18 +13,16 @@ import {
   COMBOBOX_MENU_ROW,
   COMBOBOX_POPOVER_SURFACE
 } from '../type-ahead/type-ahead-combobox-styles'
-import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDistro } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   useWslHostsAcceptNewWork,
   useWslHostsPaused
 } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { getWslHostsPausedShortLabel } from '@/components/sidebar/host-admission/wsl/wsl-host-row-status'
+import { getWslHostsPausedShortLabel } from '@/runtime/hosts/wsl/wsl-host-row-status'
 import { WslDistroSubmenuRow } from './WslDistroSubmenuRow'
 import { stepSubmenuOptionFocus } from './submenu-option-focus'
-import { pointerHeadsFor, useDelayedSubmenuClose } from './use-delayed-submenu-close'
+import { useWslSubmenu } from './use-wsl-submenu'
 
-/** How long a pointer may cross other Add host rows on its way into the WSL list. */
-const WSL_CLOSE_DELAY_MS = 200
 const SUBMENU_CONTENT = cn('w-72 p-1', COMBOBOX_POPOVER_SURFACE)
 
 /** The "Per-Workspace Environment" row and its nested recipe list. */
@@ -131,36 +129,20 @@ export function AddHostSubmenuRow({
   const wslAcceptsNewWork = useWslHostsAcceptNewWork()
   const wslPaused = useWslHostsPaused()
   const showWsl = Boolean(onAddWslDistro) && wslAcceptsNewWork
-  // Its own state, not the highlight: crossing the gap to the nested list leaves this list's rows.
-  const [wslOpenedBy, setWslOpenedBy] = React.useState<'pointer' | 'keyboard' | null>(null)
-  if (!open && wslOpenedBy !== null) {
-    setWslOpenedBy(null)
-  }
-  const wslOpen = open && showWsl && wslOpenedBy !== null
+  const {
+    open: wslOpen,
+    openedByKeyboard: wslOpenedByKeyboard,
+    setOpen: setWslOpen,
+    openByPointer: openWslByPointer,
+    openByKeyboard: openWslByKeyboard,
+    keepOpen: keepWslOpen,
+    trackPointer,
+    onOtherRow: leaveWslRow
+  } = useWslSubmenu({ parentOpen: open, available: showWsl })
   const listRef = React.useRef<HTMLDivElement>(null)
-  // A pointer heading diagonally for a lower distro crosses SSH and Remote; close only if it stays.
-  const closeWsl = React.useCallback(() => setWslOpenedBy(null), [])
-  const { schedule: scheduleWslClose, cancel: keepWslOpen } = useDelayedSubmenuClose(
-    closeWsl,
-    WSL_CLOSE_DELAY_MS
-  )
-  // While the pointer keeps closing in on the open list, its close waits (a light safe triangle).
-  const lastPointer = React.useRef<{ x: number; y: number } | null>(null)
-  const headingForWsl = React.useRef(false)
-  const trackPointer = (event: React.MouseEvent): void => {
-    const to = { x: event.clientX, y: event.clientY }
-    const list = document.querySelector('[data-wsl-distro-menu]')?.getBoundingClientRect()
-    headingForWsl.current = Boolean(
-      list && lastPointer.current && pointerHeadsFor(list, lastPointer.current, to)
-    )
-    lastPointer.current = to
-  }
   const armOther = (key: string): void => {
     setHoveredKey(key)
-    if (headingForWsl.current) {
-      keepWslOpen()
-    }
-    scheduleWslClose()
+    leaveWslRow()
   }
   React.useEffect(() => {
     if (open && focusOnOpen) {
@@ -235,19 +217,15 @@ export function AddHostSubmenuRow({
           {showWsl && onAddWslDistro ? (
             <WslDistroSubmenuRow
               open={wslOpen}
-              focusOnOpen={wslOpenedBy === 'keyboard'}
-              onOpenChange={(next) => setWslOpenedBy(next ? (wslOpenedBy ?? 'pointer') : null)}
+              focusOnOpen={wslOpenedByKeyboard}
+              onOpenChange={setWslOpen}
               armed={hoveredKey === 'wsl' || wslOpen}
               onArm={() => setHoveredKey('wsl')}
               onHoverOpen={() => {
-                keepWslOpen()
                 setHoveredKey('wsl')
-                setWslOpenedBy((current) => current ?? 'pointer')
+                openWslByPointer()
               }}
-              onKeyboardOpen={() => {
-                keepWslOpen()
-                setWslOpenedBy('keyboard')
-              }}
+              onKeyboardOpen={openWslByKeyboard}
               onPointerEnterList={keepWslOpen}
               onReturnFocus={() =>
                 listRef.current

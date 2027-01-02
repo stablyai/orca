@@ -7,7 +7,7 @@ import {
   OctagonAlert,
   TriangleAlert
 } from 'lucide-react-native'
-import type { GitHubCalloutKind } from '../../../../../src/shared/github/markdown/github-callouts'
+import type { GitHubCalloutKind } from '#shared/github/markdown/github-callouts'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { MarkdownStyles } from '../mobile-markdown-styles'
@@ -68,11 +68,14 @@ function CalloutIcon({
 /** A GitHub alert (`> [!NOTE]`): its kind's colour, icon and title over ordinary body text. */
 export function MobileMarkdownCallout({
   kind,
+  title,
   styles,
   textScale,
   children
 }: {
   kind: GitHubCalloutKind
+  /** Replaces the kind's own label (Note, Tip, ...). */
+  title?: string
   /** The ramp's styles, for the title's size and the mark's. */
   styles: MarkdownStyles
   textScale: number
@@ -89,10 +92,10 @@ export function MobileMarkdownCallout({
         <Text
           style={[
             styles.calloutTitleText,
-            { color: color, fontSize: styles.calloutTitleText.fontSize * textScale }
+            { color, fontSize: styles.calloutTitleText.fontSize * textScale }
           ]}
         >
-          {callout.label(t)}
+          {title ?? callout.label(t)}
         </Text>
       </View>
       {children}

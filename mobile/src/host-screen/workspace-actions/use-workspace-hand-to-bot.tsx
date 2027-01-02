@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   suggestedBotAgent,
   suggestedBotName,
   suggestedBotPurpose
-} from '../../../../src/shared/bots/hand-over-workspace'
-import { MobileNewBotSheet } from '../../bots/MobileNewBotSheet'
+} from '#shared/bots/work/hand-over-workspace'
+import { MobileNewBotSheet } from '../../bots/create/MobileNewBotSheet'
 import type { ListedHostBots } from '../../bots/host-bot-listing'
-import { botHomeWorktreeId } from '../../bots/host-bots-read'
-import { newBotComputers } from '../../bots/new-bot-computers'
+import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
+import { newBotComputers } from '../../bots/create/new-bot-computers'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenController } from '../use-host-screen-controller'
@@ -30,6 +30,7 @@ export function useWorkspaceHandToBot(args: {
   const [seed, setSeed] = useState<HandToBotSeed | null>(null)
   const [newBotFor, setNewBotFor] = useState<{ row: Worktree; goal: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [hasGoal, setHasGoal] = useState(false)
   const [collapseEpoch, setCollapseEpoch] = useState(0)
   const [wasHidden, setWasHidden] = useState(controller.hidden)
   if (controller.hidden !== wasHidden) {
@@ -198,6 +199,8 @@ export function useWorkspaceHandToBot(args: {
     target,
     /** A hand-over in flight keeps the drawer open, as the desktop's dialog does. */
     busy,
+    /** A typed request keeps it open too. */
+    hasGoal,
     reset: () => {
       setTarget(null)
       setSeed(null)
@@ -218,6 +221,7 @@ export function useWorkspaceHandToBot(args: {
               setBusy(nextBusy)
             }
           }}
+          setHasGoal={setHasGoal}
           onNewBot={(goal) =>
             closeMenuThen(() => {
               if (collapseEpochRef.current === epoch) {

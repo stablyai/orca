@@ -7,7 +7,8 @@ export type MetricEvent =
   | 'control_active'
   | 'control_close'
   // A control gone before activation: label = phase reached ('hello' | 'checking' | 'proof'),
-  // value 1, double2 = ms since the upgrade (-1 if unknown), reason = close code.
+  // value 1, double2 = ms since the upgrade (-1 if unknown), reason = close code. A 4401 in 'proof'
+  // adds detail (blob6) = why it ended (host-relay/challenge-rejection.ts).
   | 'control_handshake_end'
   // A handshake the relay could not finish (storage or RPC failure), closed 4429: label = phase, reason = error name.
   | 'control_handshake_error'
@@ -29,7 +30,7 @@ export type MetricEvent =
   | 'splice_bytes'
   // Every close the edge sends: label '<role>:<code>', reason in blob 4. Alerts: 4401 share, 4429/4503 spikes.
   | 'refuse'
-  // One per database operation: label 'ok' | 'transient' | 'error', value = ms (Hyperdrive latency, R6).
+  // One per database operation: label 'ok' | 'transient' | 'error', value = ms (Hyperdrive latency).
   | 'db_op'
   // Object backend daily sweep: label 'swept' | 'wiped'.
   | 'sweep'
@@ -61,13 +62,19 @@ export type MetricEvent =
   // ends that way: value = seconds past the held exp. A hold that runs out is auth_expired_close
   // 'keys_unavailable'. Reason 'keepalive' | 'legacy'.
   | 'auth_expired_held'
-  // Control closed for silence (deadControlMetric, host-relay-control.ts).
+  // Control closed for silence (host-relay/control-liveness.ts).
   | 'silence_close'
   // A host's control came back after its last control closed: value = seconds from when that
   // control was last known alive (silence closes) or closed (others) to this activation; label =
   // that close code; double2 = seconds between last-known-alive and the actual close.
   // reason 'keepalive' | 'legacy' of the new control.
   | 'reconnect_gap'
+  // A host's control came back although its last one never closed here: the object was reset (code
+  // update, runtime restart), which drops sockets without close events. Written instead of
+  // reconnect_gap. A count only: the object cannot know when it was reset, and it usually starts
+  // again only when the desktop returns. For the same reason label 'rebind' (else 'new') does not
+  // mean a quick return. reason 'keepalive' | 'legacy'.
+  | 'control_lost'
   // Pre-auth socket refused by the per-source limiter: label 'phone' | 'data' | 'health' | 'resolve'. Unpushed-host phones: 'not_on_edge'.
   | 'preauth_limited'
   | 'not_on_edge'
@@ -80,15 +87,37 @@ export type MetricEvent =
   // Edge-native director endpoints (director.ts): label '<route>:<status>' ('assign:200',
   // 'connect:101'), or 'config:<problem>' for a malformed DIRECTOR_* setup (per isolate). Also,
   // besides the status: 'resolve:unassigned' (a host not held here), and from the host object
-  // 'assign:elsewhere' / 'assign:take_back'. Alerts: alerts-rules.ts (DIRECTOR_NON_STATUS_LABELS).
+  // 'assign:elsewhere' / 'assign:take_back' / 'assign:owner_claim' (another account asked for the
+  // host), and 'owner_transferred' once such a claim is proven. Alerts: alerts-rules.ts
+  // (DIRECTOR_NON_STATUS_LABELS).
   // From the legacy director's pushes: 'legacy_<op>:refused' (DIRECTOR_TAKE_BACK), and
-  // 'legacy_assign:devices_kept' (a push onto a natively assigned host left its devices alone).
+  // 'legacy_assign:devices_kept' (a push onto a natively assigned host left its devices alone) or
+  // 'legacy_assign:owner_claim' (a push for another account, recorded as a claim).
   | 'director'
   // Director calls through a front door (front-door-director.ts): label '<route>:<status>', or
   // 'config:<problem>' for a malformed FRONT_DOOR_DIRECTOR (per isolate).
   | 'front_door_director'
+  // A phone met a full host (32 live slots): label 'refused' (4429) | 'reclaimed' (it replaced its own
+  // silent splice, SLOT_RECLAIM_SILENT_MS), reason = its credential kind, place = the desktop's.
+  // value = distinct devices holding slots; double2 = slots of the dialing device; double3 = age of
+  // the oldest slot in s (-1 unknown); double4..7 = slots whose phone last spoke < 1 min, < 5 min,
+  // < 30 min, >= 30 min ago; double8 = unknown (older version, or still attaching); double9 = slots
+  // silent both ways past the threshold (the reclaim one, else SILENCE_TIMEOUT_MS); double10 = those
+  // of the dialing device; double11 = slots still waiting for the desktop.
+  | 'slots_full'
+  // A desktop's data socket refused before it could attach: label 'late:timeout' | 'late:phone_gone' |
+  // 'late:data_gone' | 'late:closed' (value = ms since that connection ended) | 'duplicate' |
+  // 'not_pending' | 'bad_ticket' | 'unknown' (value -1; includes a late one after the object slept) |
+  // 'host_refused' (value -1): its ticket was good but the host object did not confirm it; reason
+  // '4401' (the host no longer holds that connection) | '4429' (the call or its write failed).
+  | 'data_refused'
+  // A phone closed 4404 attach-timeout: label 'no_data' | 'data_unproven' (a data socket was
+  // open but had not attached), reason = the desktop control's place, double2 = alarm lag in ms.
+  | 'attach_timeout'
+  // SPLICE_COLO_SAMPLE: label = the splice object's own colo, reason = the desktop's place.
+  | 'splice_colo'
 
-// blobs: [event, label, version, reason, place]; doubles: [value, ...extra]. place is the
+// blobs: [event, label, version, reason, place, detail?]; doubles: [value, ...extra]. place is the
 // client's ingress '<continent>/<colo>' (e.g. 'AS/HKG'), '' where no client is involved. A verified
 // ingress hop appends the client's country (as the ingress reports it, else the hop's) and the hop's
 // name: 'AS/HKG/CN/cn' (continent/colo are then the hop's). One index per event for sampling.
@@ -98,13 +127,24 @@ export type MetricEvent =
 // is sum(_sample_interval * double2). No other event has it.
 const HEARTBEAT_FACTOR = 10
 
-export function metric(env: Env, event: MetricEvent, value = 1, label = '', extra: number[] = [], reason = '', place = ''): void {
+export function metric(
+  env: Env,
+  event: MetricEvent,
+  value = 1,
+  label = '',
+  extra: number[] = [],
+  reason = '',
+  place = '',
+  detail = ''
+): void {
   const heartbeat = event === 'alarm_lag_ms' || event === 'pong_rtt_ms'
-  if (heartbeat && Math.random() >= 1 / HEARTBEAT_FACTOR) { return }
+  if (heartbeat && Math.random() >= 1 / HEARTBEAT_FACTOR) {
+    return
+  }
   try {
     env.METRICS?.writeDataPoint({
       indexes: [event],
-      blobs: [event, label, env.EDGE_VERSION ?? 'dev', reason, place],
+      blobs: [event, label, env.EDGE_VERSION ?? 'dev', reason, place, ...(detail ? [detail] : [])],
       doubles: heartbeat ? [value, ...extra, HEARTBEAT_FACTOR] : [value, ...extra]
     })
   } catch {
@@ -113,9 +153,15 @@ export function metric(env: Env, event: MetricEvent, value = 1, label = '', extr
 }
 
 // From the Worker's request (cf is absent in local dev).
-export function requestPlace(request: Request, ingress?: { name: string; country?: string } | null): string {
-  const cf = (request as Request & { cf?: { colo?: string; continent?: string; country?: string } }).cf
-  if (!cf) { return ingress ? `local/${ingress.name}` : 'local' }
+export function requestPlace(
+  request: Request,
+  ingress?: { name: string; country?: string } | null
+): string {
+  const cf = (request as Request & { cf?: { colo?: string; continent?: string; country?: string } })
+    .cf
+  if (!cf) {
+    return ingress ? `local/${ingress.name}` : 'local'
+  }
   const place = `${cf.continent ?? '?'}/${cf.colo ?? '?'}`
   return ingress ? `${place}/${ingress.country ?? cf.country ?? '?'}/${ingress.name}` : place
 }

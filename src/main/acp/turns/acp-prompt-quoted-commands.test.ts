@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { withStoppedHistory } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import { connectorAskerPrompt } from '../../../shared/connector-asker-prompt'
-import type { ConnectorAsker } from '../../../shared/connectors/connector-cloud-contract'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { withStoppedHistory } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
 import { dispatchedBody } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-handover-dispatch'
 import { acpDispatchPrompt } from './acp-prompt-content'
 
@@ -88,4 +88,18 @@ it("sends no quoted spans where the words moved, so they never land on the owner
   const dispatched = dispatchedBody(own, sent)
   expect(dispatched.body.quoted).toBeUndefined()
   expect(await agyText(dispatched.body, dispatched.prependedContext)).toContain('/plan ship it.')
+})
+
+it('still withholds /logout when context rides ahead of it', async () => {
+  const context = 'Earlier: /goal old\n\n'
+  const merged = (words: string): AgentJournalMessageItem => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: `${context}${words}` }]
+  })
+  const prepended = { textChars: context.length }
+  await expect(agyText(merged('/logout'), prepended)).rejects.toThrow('prompt refused')
+  expect(await agyText(merged('/my-skill go'), prepended)).toBe(
+    `Earlier: /${ZWSP}goal old\n\n/my-skill go`
+  )
 })

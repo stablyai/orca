@@ -7,16 +7,22 @@ import { readFileSync, renameSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { writeDurableSecureJsonFile } from '#shared/secure-storage/secure-file'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import {
+  WSL_MOVE_OPEN_TERMINAL_NAME_MAX,
+  WSL_MOVE_OPEN_TERMINALS_MAX,
+  type WslMoveOrchestratorRecord
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import {
   parkReason,
   wslMoveOrchestratorNoticeSchema,
-  wslMoveOrchestratorToldSkippedSchema
+  wslMoveOrchestratorToldSkippedSchema,
+  wslMoveUnlistedWorkspacesSchema
 } from './wsl-move-orchestrator-notice-schema'
+import { knownWslMoveCauses } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import type { WslMoveOrchestratorLoad } from './wsl-move-orchestrator-ports'
 
 const FILE_NAME = 'wsl-move-orchestrator.json'
@@ -33,7 +39,18 @@ const blockerSchema = lazyZodSchema(() =>
       'scrollback-too-large'
     ]),
     ids: z.array(z.string()),
-    actions: z.array(z.enum(['wait', 'end', 'skip-project', 'clear-scrollback']))
+    actions: z.array(z.enum(['wait', 'end', 'skip-project', 'clear-scrollback'])),
+    chats: z
+      .array(
+        z.object({ sessionId: z.string(), workspaceId: z.string(), title: z.string().nullable() })
+      )
+      .optional(),
+    waitingIds: z.array(z.string()).optional(),
+    causes: z
+      .record(z.string(), z.unknown())
+      .transform(knownWslMoveCauses)
+      .optional()
+      .catch(undefined)
   })
 )
 
@@ -43,6 +60,14 @@ function namesDistro(value: unknown): boolean {
     typeof value === 'object' && value !== null && 'distro' in value ? value.distro : null
   return typeof distro === 'string' && distro.length > 0
 }
+
+const openTerminalsSchema = lazyZodSchema(() =>
+  z
+    .array(z.string().max(WSL_MOVE_OPEN_TERMINAL_NAME_MAX))
+    .max(WSL_MOVE_OPEN_TERMINALS_MAX)
+    .optional()
+    .catch(undefined)
+)
 
 const stateSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
@@ -64,7 +89,12 @@ const stateSchema = lazyZodSchema(() =>
       nextAttemptAt: z.number(),
       reason: z.string(),
       waits: z.number().int().nonnegative().optional(),
-      retries: z.number().int().nonnegative().optional().catch(undefined)
+      retries: z.number().int().nonnegative().optional().catch(undefined),
+      error: z.string().max(2_000).optional().catch(undefined),
+      detail: z.string().max(200).optional().catch(undefined),
+      openTerminals: openTerminalsSchema,
+      openTerminalsMore: z.number().int().positive().optional().catch(undefined),
+      hostSetup: z.literal(true).optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('parked'),
@@ -72,7 +102,9 @@ const stateSchema = lazyZodSchema(() =>
       until: z.number().optional(),
       cause: z.enum(['released-here', 'removed', 'not-asked']).optional(),
       stateLost: z.literal(true).optional(),
-      conflictPath: z.string().max(4_096).optional().catch(undefined)
+      conflictPath: z.string().max(4_096).optional().catch(undefined),
+      openTerminals: openTerminalsSchema,
+      openTerminalsMore: z.number().int().positive().optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('done'),
@@ -86,11 +118,11 @@ const stateSchema = lazyZodSchema(() =>
       unreachable: z.literal(true).optional().catch(undefined),
       error: z.string().max(2_000).optional().catch(undefined),
       failed: z
-        .enum(['folders-unreadable', 'registry-unreadable', 'move-running'])
+        .enum(['folders-unreadable', 'registry-unreadable', 'move-running', 'window-not-saved'])
         .optional()
         .catch(undefined)
     }),
-    // Older builds' R38 Restore offer: the Restore is retired, so it offers the new host instead.
+    // Older builds' Restore offer for a replaced distro: the Restore is retired, so it offers the new host instead.
     z.object({ kind: z.literal('restore-offered') }).transform(() => ({
       kind: 'distro-replaced' as const
     }))
@@ -103,6 +135,22 @@ const recordSchema = lazyZodSchema(() =>
     state: stateSchema,
     attempts: z.number().int().nonnegative(),
     appVersion: z.string(),
+    oneMoreTryUsed: z
+      .union([z.literal(true), z.literal('cut-off')])
+      .optional()
+      .catch(undefined),
+    lostMove: z.string().optional().catch(undefined),
+    failing: z
+      .object({
+        tries: z.number().int().nonnegative(),
+        since: z.number(),
+        last: z.number(),
+        checks: z.literal(true).optional().catch(undefined),
+        passed: z.enum(['check', 'move']).optional().catch(undefined),
+        hostSetup: z.literal(true).optional().catch(undefined)
+      })
+      .optional()
+      .catch(undefined),
     updatedAt: z.number(),
     // An answer this build can't read is dropped, never the record; the parked state still holds.
     answer: z
@@ -122,6 +170,7 @@ const recordSchema = lazyZodSchema(() =>
       .catch(undefined),
     retakeAutomations: z.array(z.string()).max(1_000).optional().catch(undefined),
     notice: wslMoveOrchestratorNoticeSchema(),
+    unlistedWorkspaces: wslMoveUnlistedWorkspacesSchema(),
     toldOf: parkReason().optional().catch(undefined),
     toldSkipped: wslMoveOrchestratorToldSkippedSchema(),
     newDistroProjects: z
@@ -282,21 +331,40 @@ export async function readWslMoveOrchestratorRecords(
   userDataPath: string,
   { everyRecord = false }: { everyRecord?: boolean } = {}
 ): Promise<WslMoveOrchestratorRecord[] | null> {
+  const saved = await readSavedWslMoveOrchestrator(userDataPath)
+  return saved && !(everyRecord && saved.unknownKeys.length > 0) ? saved.records : null
+}
+
+/** As `readWslMoveOrchestratorRecords`, with the keys of the records that don't parse. */
+export async function readSavedWslMoveOrchestrator(userDataPath: string): Promise<{
+  records: WslMoveOrchestratorRecord[]
+  unknownKeys: string[]
+  holdDistrosOnceListed?: boolean
+  missing?: true
+} | null> {
   let text: string
   try {
     text = await readFile(wslMoveOrchestratorStorePath(userDataPath), 'utf8')
   } catch (error) {
-    return errnoCodeOrUnknown(error) === 'ENOENT' ? [] : null
+    return errnoCodeOrUnknown(error) === 'ENOENT'
+      ? { records: [], unknownKeys: [], missing: true }
+      : null
   }
   const read = parseSidecar(text)
   if (read.kind !== 'readable') {
     return null
   }
-  const parsed = Object.values(read.distros).map((value) => recordSchema.safeParse(value))
-  if (everyRecord && parsed.some((record) => !record.success)) {
-    return null
+  const records: WslMoveOrchestratorRecord[] = []
+  const unknownKeys: string[] = []
+  for (const [key, value] of Object.entries(read.distros)) {
+    const record = recordSchema.safeParse(value)
+    if (record.success) {
+      records.push(record.data)
+    } else {
+      unknownKeys.push(key)
+    }
   }
-  return parsed.flatMap((record) => (record.success ? [record.data] : []))
+  return { records, unknownKeys, holdDistrosOnceListed: read.holdDistrosOnceListed === true }
 }
 
 function parseSidecar(text: string): SidecarRead {

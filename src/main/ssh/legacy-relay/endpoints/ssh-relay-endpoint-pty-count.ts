@@ -1,7 +1,7 @@
 /** Ask via the relay's own bridge/hash when process-table evidence is incomplete. pty.listProcesses needs no owner role and cannot take another desktop's PTYs. */
 import type { SshConnection } from '../../connection/ssh-connection'
 import { SshChannelMultiplexer } from '../../protocol/ssh-channel-multiplexer'
-import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { SHORT_RELAY_SOCKET_DIR_PREFIX } from './relay-socket-path-limit'
 import { waitForSentinel } from '../handshake/ssh-relay-sentinel'
 
@@ -19,7 +19,7 @@ export async function countRelayEndpointPtys(
 }
 
 /** Short /tmp sockets name no build; leave them unasked rather than guess the relay's own bridge directory. */
-export function relayBridgeConnectCommand(nodePath: string, sockPath: string): string | null {
+function relayBridgeConnectCommand(nodePath: string, sockPath: string): string | null {
   const slash = sockPath.lastIndexOf('/')
   const relayDir = sockPath.slice(0, slash)
   const dirName = relayDir.slice(relayDir.lastIndexOf('/') + 1)

@@ -1,5 +1,13 @@
-import { readSourceControlLaunchRecipeAgentId } from '../../../../../../shared/source-control/ai/source-control-launch-agent-selection'
-import { SourceControlDialogLayer } from './dialog-layer'
+import { toast } from 'sonner'
+import { BaseRefPicker } from '@/components/source-control/BaseRefPicker'
+import { useTranslate } from '@/i18n/use-translate'
+import { toastFailedWorkspaceChange } from '@/store/slices/worktrees/metadata/workspace-change-not-saved-toast'
+import { readSourceControlLaunchRecipeAgentId } from '#shared/source-control/ai/source-control-launch-agent-selection'
+import { SourceControlAgentActionDialog } from '../ai/SourceControlAgentActionDialog'
+import { SourceControlTextGenerationDialog } from '../ai/text-generation-dialog'
+import { SourceControlDiscardDialog } from '../commit/discard-dialog'
+import { ClearNotesDialog } from '../notes/clear-notes-dialog'
+import { BaseRefDialog } from './base-ref-dialog'
 import type { SourceControlPanelReadyProps } from './panel-props'
 
 /** Every modal the panel can raise, kept outside the scrolling surface so none of them clip. */
@@ -8,6 +16,7 @@ export function SourceControlPanelDialogs({
   activeWorktree,
   model
 }: SourceControlPanelReadyProps) {
+  const t = useTranslate()
   const {
     activeConnectionId,
     activeGroupId,
@@ -16,19 +25,22 @@ export function SourceControlPanelDialogs({
     baseRefDialogOpen,
     baseRefOwnedByWorktree,
     cancelPendingDiscard,
+    canUsePrimaryBaseRef,
     commitGenerationDialogOpen,
+    commitMessageGeneration,
     confirmPendingDiscard,
     getLaunchActionRecipe,
     handleConfirmDiffCommentsClear,
-    handleGenerate,
     handleGeneratePullRequestFields,
     handleSaveCommitMessageGenerationDefaults,
     handleSavePullRequestGenerationDefaults,
     isClearingDiffComments,
+    normalizedWorktreeBaseRef,
     openSourceControlAiSettings,
     pendingDiffCommentsClearCount,
     pendingDiffCommentsClearDescription,
     pendingDiscard,
+    pickedBaseRefSavesToWorktree,
     pickerBaseRef,
     pullRequestGenerationDialogOpen,
     refreshBranchCompare,
@@ -37,6 +49,7 @@ export function SourceControlPanelDialogs({
     resolveConflictsPrompt,
     resolveConflictsRecoveryContext,
     resolvedPendingDiffCommentsClear,
+    reviewSetsBaseRef,
     saveLaunchActionDefault,
     setBaseRefDialogOpen,
     setCommitGenerationDialogOpen,
@@ -49,77 +62,160 @@ export function SourceControlPanelDialogs({
     updateRepo,
     updateWorktreeMeta
   } = model
+  const { handleGenerate } = commitMessageGeneration
+  const toastFailedDefaultBranch = (updated: boolean): void => {
+    if (!updated) {
+      toast.error(
+        t(
+          'auto.components.NewWorkspaceComposerCard.defaultBranchUpdateFailed',
+          'Could not update the project default branch. Try again.'
+        )
+      )
+    }
+  }
 
   return (
-    <SourceControlDialogLayer
-      clearNotesOpen={resolvedPendingDiffCommentsClear !== null}
-      clearNotesDescription={pendingDiffCommentsClearDescription}
-      clearNotesCount={pendingDiffCommentsClearCount}
-      isClearingNotes={isClearingDiffComments}
-      onDismissClearNotes={() => setPendingDiffCommentsClear(null)}
-      onConfirmClearNotes={() => void handleConfirmDiffCommentsClear()}
-      pendingDiscard={pendingDiscard}
-      onCancelDiscard={cancelPendingDiscard}
-      onConfirmDiscard={confirmPendingDiscard}
-      baseRefDialogOpen={baseRefDialogOpen}
-      onBaseRefDialogOpenChange={setBaseRefDialogOpen}
-      baseRefRepoId={activeRepo.id}
-      baseRefHostId={model.scope?.executionHostId ?? undefined}
-      pickerBaseRef={pickerBaseRef}
-      onSelectBaseRef={(ref) => {
-        if (baseRefOwnedByWorktree && activeWorktreeId) {
-          void updateWorktreeMeta(activeWorktreeId, { baseRef: ref })
-        } else {
-          void updateRepo(activeRepo.id, { worktreeBaseRef: ref })
+    <>
+      <ClearNotesDialog
+        open={resolvedPendingDiffCommentsClear !== null}
+        description={pendingDiffCommentsClearDescription}
+        count={pendingDiffCommentsClearCount}
+        isClearing={isClearingDiffComments}
+        onDismiss={() => setPendingDiffCommentsClear(null)}
+        onConfirm={() => void handleConfirmDiffCommentsClear()}
+      />
+
+      <SourceControlDiscardDialog
+        pendingDiscard={pendingDiscard}
+        onCancel={cancelPendingDiscard}
+        onConfirm={confirmPendingDiscard}
+      />
+
+      <BaseRefDialog open={baseRefDialogOpen} onOpenChange={setBaseRefDialogOpen}>
+        <BaseRefPicker
+          repoId={activeRepo.id}
+          hostId={model.scope?.executionHostId ?? undefined}
+          currentBaseRef={pickerBaseRef}
+          currentBaseRefFromReview={reviewSetsBaseRef}
+          currentBaseRefFromWorktree={normalizedWorktreeBaseRef !== null}
+          onSelect={(ref) => {
+            if (pickedBaseRefSavesToWorktree && activeWorktreeId) {
+              void updateWorktreeMeta(activeWorktreeId, { baseRef: ref }).then(
+                toastFailedWorkspaceChange
+              )
+            } else {
+              void updateRepo(activeRepo.id, { worktreeBaseRef: ref }).then(
+                toastFailedDefaultBranch
+              )
+            }
+            setBaseRefDialogOpen(false)
+            window.setTimeout(() => void refreshBranchCompare(), 0)
+          }}
+          onUsePrimary={
+            canUsePrimaryBaseRef
+              ? () => {
+                  if (baseRefOwnedByWorktree && activeWorktreeId) {
+                    void updateWorktreeMeta(activeWorktreeId, { baseRef: undefined }).then(
+                      toastFailedWorkspaceChange
+                    )
+                  } else {
+                    void updateRepo(activeRepo.id, { worktreeBaseRef: undefined }).then(
+                      toastFailedDefaultBranch
+                    )
+                  }
+                  setBaseRefDialogOpen(false)
+                  window.setTimeout(() => void refreshBranchCompare(), 0)
+                }
+              : undefined
+          }
+        />
+      </BaseRefDialog>
+
+      <SourceControlAgentActionDialog
+        open={sourceControlAiActionsVisible && resolveConflictsComposerOpen}
+        onOpenChange={setResolveConflictsComposerOpen}
+        actionId="resolveConflicts"
+        recoveryContext={resolveConflictsRecoveryContext}
+        title={t(
+          'auto.components.right.sidebar.SourceControl.19652ddd76',
+          'Resolve Conflicts With AI'
+        )}
+        description={t(
+          'auto.components.right.sidebar.SourceControl.901140f47d',
+          'Review and edit the full command input before starting an agent.'
+        )}
+        baseCommandInput={resolveConflictsPrompt}
+        worktreeId={activeWorktreeId}
+        groupId={activeGroupId ?? activeWorktreeId}
+        connectionId={activeConnectionId}
+        repoId={activeRepo.id}
+        promptDelivery="submit-after-ready"
+        launchPlatform={activeSourceControlLaunchPlatform}
+        launchSource="conflict_resolution"
+        savedAgentId={readSourceControlLaunchRecipeAgentId(
+          getLaunchActionRecipe('resolveConflicts')
+        )}
+        savedCommandInputTemplate={
+          getLaunchActionRecipe('resolveConflicts').commandInputTemplate ?? null
         }
-        setBaseRefDialogOpen(false)
-        window.setTimeout(() => void refreshBranchCompare(), 0)
-      }}
-      onUsePrimaryBaseRef={() => {
-        if (baseRefOwnedByWorktree && activeWorktreeId) {
-          void updateWorktreeMeta(activeWorktreeId, { baseRef: undefined })
-        } else {
-          void updateRepo(activeRepo.id, { worktreeBaseRef: undefined })
+        savedAgentArgs={getLaunchActionRecipe('resolveConflicts').agentArgs ?? null}
+        onSaveAgentDefault={saveLaunchActionDefault}
+        onOpenSettings={openSourceControlAiSettings}
+        {...resolveConflictsEditor}
+        onLaunched={(backgroundWorkspaceId) =>
+          !backgroundWorkspaceId &&
+          toast.success(
+            t(
+              'auto.components.right.sidebar.SourceControl.e48caaf0dd',
+              'Started an AI agent for the conflicts.'
+            )
+          )
         }
-        setBaseRefDialogOpen(false)
-        window.setTimeout(() => void refreshBranchCompare(), 0)
-      }}
-      sourceControlAiActionsVisible={sourceControlAiActionsVisible}
-      resolveConflictsEditor={resolveConflictsEditor}
-      resolveConflictsComposerOpen={resolveConflictsComposerOpen}
-      recoveryContext={resolveConflictsRecoveryContext}
-      onResolveConflictsComposerOpenChange={setResolveConflictsComposerOpen}
-      resolveConflictsPrompt={resolveConflictsPrompt}
-      worktreeId={activeWorktreeId}
-      groupId={activeGroupId ?? activeWorktreeId}
-      connectionId={activeConnectionId}
-      repoId={activeRepo.id}
-      launchPlatform={activeSourceControlLaunchPlatform}
-      savedResolveConflictsAgentId={readSourceControlLaunchRecipeAgentId(
-        getLaunchActionRecipe('resolveConflicts')
-      )}
-      savedResolveConflictsCommandInputTemplate={
-        getLaunchActionRecipe('resolveConflicts').commandInputTemplate ?? null
-      }
-      savedResolveConflictsAgentArgs={getLaunchActionRecipe('resolveConflicts').agentArgs ?? null}
-      onSaveAgentDefault={saveLaunchActionDefault}
-      onOpenSourceControlAiSettings={openSourceControlAiSettings}
-      commitGenerationDialogOpen={commitGenerationDialogOpen}
-      onCommitGenerationDialogOpenChange={setCommitGenerationDialogOpen}
-      pullRequestGenerationDialogOpen={pullRequestGenerationDialogOpen}
-      onPullRequestGenerationDialogOpenChange={setPullRequestGenerationDialogOpen}
-      settings={settings}
-      repo={activeRepo}
-      discoveryHostKey={sourceControlAiDiscoveryHostKey}
-      linkedIssue={activeWorktree.linkedIssue ?? null}
-      onGenerateCommitMessage={(params) => {
-        void handleGenerate({ sourceControlAiResolvedParams: params })
-      }}
-      onSaveCommitMessageDefaults={handleSaveCommitMessageGenerationDefaults}
-      onGeneratePullRequestFields={(params) => {
-        void handleGeneratePullRequestFields({ sourceControlAiResolvedParams: params })
-      }}
-      onSavePullRequestDefaults={handleSavePullRequestGenerationDefaults}
-    />
+      />
+      <SourceControlTextGenerationDialog
+        open={sourceControlAiActionsVisible && commitGenerationDialogOpen}
+        onOpenChange={setCommitGenerationDialogOpen}
+        actionId="commitMessage"
+        title={t(
+          'auto.components.right.sidebar.SourceControl.6b122529d4',
+          'Generate Commit Message'
+        )}
+        description={t(
+          'auto.components.right.sidebar.SourceControl.f4c766f1ca',
+          'Choose the agent and command template for this run.'
+        )}
+        generateLabel={t('auto.components.right.sidebar.SourceControl.aee92f8684', 'Generate')}
+        settings={settings}
+        repo={activeRepo}
+        discoveryHostKey={sourceControlAiDiscoveryHostKey}
+        linkedIssue={activeWorktree.linkedIssue ?? null}
+        onGenerate={(params) => {
+          void handleGenerate({ sourceControlAiResolvedParams: params })
+        }}
+        onSaveDefaults={handleSaveCommitMessageGenerationDefaults}
+      />
+      <SourceControlTextGenerationDialog
+        open={sourceControlAiActionsVisible && pullRequestGenerationDialogOpen}
+        onOpenChange={setPullRequestGenerationDialogOpen}
+        actionId="pullRequest"
+        title={t(
+          'auto.components.right.sidebar.SourceControl.1a6a6e0bc5',
+          'Generate Hosted Review Details'
+        )}
+        description={t(
+          'auto.components.right.sidebar.SourceControl.f4c766f1ca',
+          'Choose the agent and command template for this run.'
+        )}
+        generateLabel={t('auto.components.right.sidebar.SourceControl.aee92f8684', 'Generate')}
+        settings={settings}
+        repo={activeRepo}
+        discoveryHostKey={sourceControlAiDiscoveryHostKey}
+        linkedIssue={activeWorktree.linkedIssue ?? null}
+        onGenerate={(params) => {
+          void handleGeneratePullRequestFields({ sourceControlAiResolvedParams: params })
+        }}
+        onSaveDefaults={handleSavePullRequestGenerationDefaults}
+      />
+    </>
   )
 }

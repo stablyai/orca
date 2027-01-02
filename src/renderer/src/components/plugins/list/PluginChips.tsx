@@ -6,7 +6,7 @@ import { Badge } from '../../ui/badge'
 import type { PluginListEntry, PluginVerifiedSource } from './plugin-list-entries'
 
 /** Where a plugin's trust comes from; null when the Official mark or Bundled chip already says it. */
-export function pluginVerifiedSourceLabel(
+function pluginVerifiedSourceLabel(
   source: PluginVerifiedSource,
   t: Translate = translate
 ): string | null {

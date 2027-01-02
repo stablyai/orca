@@ -7,8 +7,7 @@ import {
   sortReleaseBuildsNewestFirst,
   type ReleaseBuild,
   type ReleaseChannel
-} from '../../../shared/updater/release-channel'
-import { parseRetryAfterHeaderMs } from '../../../shared/network/retry-after-header'
+} from '#shared/updater/release-channel'
 import { getMainHttpClient } from '../../network/http-client'
 import {
   getGhRateLimitBlockedUntilMs,
@@ -17,6 +16,7 @@ import {
 import { isValidVersion } from './updater-fallback'
 import { rejectReleaseApiToken, resolveReleaseApiToken } from './updater-release-api-token'
 import { UpdaterCodedError } from '../lifecycle/updater-coded-error'
+import { rateLimitResetAtMs } from '../../github/api/github-rate-limit-reset'
 
 const FETCH_TIMEOUT_MS = 8000
 const MAX_LISTED_BUILDS = 100
@@ -24,7 +24,6 @@ const MAX_LISTED_BUILDS = 100
 const DELAY_LOOKUP_PAGE_SIZE = 20
 // Atom, these pages and manifest probes share the 45 s update-check stall budget.
 const DELAY_LOOKUP_BUDGET_MS = 15_000
-const RETRY_AFTER_MAX_MS = 60 * 60_000
 
 type ReleasePage = { perPage: number; page: number }
 
@@ -63,20 +62,6 @@ function isPrimaryRateLimited(res: Response): boolean {
   return res.headers.get('x-ratelimit-remaining') === '0' && !res.headers.has('retry-after')
 }
 
-// Retry-After gives the requested wait; the primary reset can overstate a secondary throttle.
-export function rateLimitResetAtMs(headers: Headers, nowMs: number): number | null {
-  const retryAfterMs = parseRetryAfterHeaderMs(
-    headers.get('retry-after'),
-    RETRY_AFTER_MAX_MS,
-    nowMs
-  )
-  if (retryAfterMs !== null) {
-    return nowMs + retryAfterMs
-  }
-  const resetEpochSeconds = Number(headers.get('x-ratelimit-reset'))
-  return resetEpochSeconds > 0 ? resetEpochSeconds * 1000 : null
-}
-
 function rateLimitError(resetAtMs: number | null, nowMs: number, signedIn: boolean): Error {
   if (resetAtMs === null) {
     return new UpdaterCodedError(signedIn ? 'rateLimitedSoon' : 'rateLimitedSoonSignedOut')
@@ -107,7 +92,7 @@ function releaseListError(
   return new UpdaterCodedError('releaseListFailed', { channel, status: res.status })
 }
 
-export function getReleaseDownloadUrlForRepo(repo: string, tag: string): string {
+function getReleaseDownloadUrlForRepo(repo: string, tag: string): string {
   return `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}`
 }
 
@@ -268,7 +253,7 @@ export async function listMainRepoReleaseBuildsUntil(
   return builds
 }
 
-export type ResolvedTargetBuild = {
+type ResolvedTargetBuild = {
   tag: string
   version: string
   feedUrl: string

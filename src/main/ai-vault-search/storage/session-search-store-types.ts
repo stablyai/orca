@@ -13,8 +13,24 @@ export type SessionSearchFileRow = {
   state: SessionSearchFileState
   failCount: number
   failedMtimeMs: number | null
+  /** Committed byte offset (null for partial cursors); avoids N+1 indexedFile queries when populated. */
+  byteOffset?: number | null
   sessionRowId?: number | null
   cwdMissing?: boolean
+  /** Antigravity rows only: its renames never touch the transcript, so passes compare titles. */
+  title?: string | null
+}
+
+export type SessionSearchRecentRetirementArgs = {
+  limit: number
+  roots: readonly string[]
+  exclude: (path: string) => boolean
+  signal?: AbortSignal
+}
+
+export type AntigravityColumnUpdate = {
+  column: 'cwd' | 'title'
+  values: readonly (readonly [path: string, value: string])[]
 }
 
 export type SessionSearchResumableCursor = TranscriptResumableCursor
@@ -46,7 +62,13 @@ export type SessionSearchIndexStore = Pick<
   | 'setRetentionCutoffMs'
 > & {
   readonly acceptingReads?: boolean
-  updateSessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): Promise<boolean>
+  updateAntigravitySessions(update: AntigravityColumnUpdate): Promise<boolean>
   prepare?(): Promise<void>
   flush?(): Promise<void>
+  /** Read metadata rows for a bounded set of paths without scanning the full files table. */
+  filesByPaths?(paths: readonly string[]): SessionSearchFileRow[]
+  /** Read every file row in event-loop-yielding pages so full sweeps never starve concurrent IPC. */
+  filesPaged?(signal?: AbortSignal): Promise<SessionSearchFileRow[]>
+  /** Read newest undiscovered paths under `roots` using `files_mtime` without joining `sessions`. */
+  recentRetirementPaths?(args: SessionSearchRecentRetirementArgs): Promise<string[]>
 }

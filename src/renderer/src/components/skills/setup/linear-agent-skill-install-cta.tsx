@@ -1,4 +1,4 @@
-import { bundledSkillSetupActionLabel } from './bundled-skill-setup-copy'
+import { bundledSkillSetupActionLabel } from '@/lib/skills/presentation/bundled-skill-setup-copy'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { WslLinearAgentSkillInstallCta } from './WslLinearAgentSkillInstallCta'
 import { useCallback, useMemo } from 'react'
@@ -19,7 +19,7 @@ import {
   LINEAR_AGENT_SKILL_NAMES,
   ORCA_LINEAR_SKILL_NAME
 } from '@/lib/skills/installation/agent-feature-skill-names'
-import { getLinearAgentSkillUpdateTarget } from '@/lib/skills/installation/linear-agent-skill-update-target'
+import { getLinearAgentSkillUpdateTarget } from '@/hooks/skills/installation/linear-agent-skill-update-target'
 import { cn } from '@/lib/class-names'
 import { useIntegrationSubordinateRowClass } from '../../integrations/presentation/integration-card-presentation'
 import { BundledSkillInstallStatus } from './BundledSkillInstallStatus'

@@ -3,20 +3,20 @@ import {
   RuntimeSshAccessUnlinkRequestSchema,
   type RuntimeSshAccessLinkRequest,
   type RuntimeSshAccessUnlinkRequest
-} from '../../../shared/remote-runtime/host-catalog/runtime-ssh-access'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { assertRuntimeEnvironmentNotReconciling } from '../../../shared/remote-runtime/host-catalog/runtime-environment-reconciliation-record'
-import { redactRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-ssh-access'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { assertRuntimeEnvironmentNotReconciling } from '#shared/remote-runtime/host-catalog/runtime-environment-reconciliation-record'
+import { redactRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   cancelRuntimeEnvironmentSshAccessLink,
   completeRuntimeEnvironmentSshAccessUnlink,
   linkVerifiedRuntimeEnvironmentSshAccess,
   prepareRuntimeEnvironmentSshAccessLink,
   prepareRuntimeEnvironmentSshAccessUnlink
-} from '../../../shared/remote-runtime/host-store/runtime-environment-ssh-access-store'
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { runTargetLifecycle } from '../../ipc/ssh/ssh-target-lifecycle-queue'
+} from '#shared/remote-runtime/host-store/runtime-environment-ssh-access-store'
+import { getManagedOrcadFenceEnvironmentId } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { runTargetLifecycle } from '../targets/ssh-target-lifecycle-queue'
 import { requireManagedOrcadInfrastructure } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
 import {
   closeOrcadManagedTunnel,
@@ -27,7 +27,7 @@ import { verifyRuntimeEnvironmentSshTunnel } from './runtime-ssh-access-verifica
 import { fingerprintRuntimeSshTarget } from './runtime-ssh-target-fingerprint'
 import { orcadTargetBlockerMessage } from '../targets/ssh-target-orcad-claims'
 import { dependentStateSummary } from '../targets/ssh-target-orcad-dependents'
-import type { OrcadMigrationBlocker } from '../../../shared/orcad-migration/orcad-migration-preflight'
+import type { OrcadMigrationBlocker } from '#shared/orcad-migration/orcad-migration-preflight'
 
 type TargetClaims = ReturnType<typeof requireManagedOrcadInfrastructure>['claims']
 

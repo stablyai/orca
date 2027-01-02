@@ -1,20 +1,16 @@
 import { useState, type ReactElement } from 'react'
-import { AgentLaunchSetupSubmenu } from './AgentLaunchSetupSubmenu'
+import { AgentLaunchSetupSubmenu } from './launch-setup/AgentLaunchSetupSubmenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchCard, preloadAgentLaunchPrompt } from './AgentLaunchCard'
 import type {
   AgentPickerDraft,
   AgentPickerEntry,
   AgentPickerDraftOwner
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 import { useAgentPickerSetup, type AgentPickerSetupIdentity } from './agent-launch-picker-drafts'
 
-export {
-  invalidateAgentPickerDrafts,
-  retireAgentPickerDrafts,
-  useAgentPickerDraftScope
-} from './agent-launch-picker-drafts'
+export { retireAgentPickerDrafts, useAgentPickerDraftScope } from './agent-launch-picker-drafts'
 export type { AgentPickerSetupIdentity } from './agent-launch-picker-drafts'
 
 export function AgentLaunchSetupButton({

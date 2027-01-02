@@ -52,7 +52,7 @@ type TerminalInternalCore = {
   buffers?: { active?: BufferInternals; normal?: BufferInternals; alt?: BufferInternals }
   _charsetService?: CharsetServiceCore
   _inputHandler?: {
-    _parser?: { precedingJoinState?: number }
+    _parser?: { currentState?: number; precedingJoinState?: number }
     _curAttrData?: SavedAttrDataCore
   }
 }
@@ -79,6 +79,8 @@ export type HeadlessEmulatorExtraSuspendState = {
   modifyOtherKeys?: { level: number; armed: boolean }
   convertEol?: boolean
   precedingJoinState?: number
+  parserPending?: true
+  oscScanTail?: string
   curAttr?: { fg: number; bg: number; ext: number }
   activeCursor?: { x: number; y: number }
   charset?: { glevel: number; charset: CharsetMap | null; charsets: (CharsetMap | null)[] }
@@ -208,7 +210,11 @@ export function readHeadlessExtraSuspendState(
   if (terminal.options.convertEol) {
     state.convertEol = true
   }
-  const pjs = core?._inputHandler?._parser?.precedingJoinState
+  const parser = core?._inputHandler?._parser
+  if (parser?.currentState) {
+    state.parserPending = true
+  }
+  const pjs = parser?.precedingJoinState
   if (typeof pjs === 'number') {
     state.precedingJoinState = pjs
   }
@@ -238,10 +244,13 @@ export function readHeadlessExtraSuspendState(
   if (altTabs) {
     state.altTabs = altTabs
   }
-  if (normal && typeof normal.scrollTop === 'number' && typeof normal.scrollBottom === 'number') {
-    if (normal.scrollTop !== 0 || normal.scrollBottom !== terminal.rows - 1) {
-      state.normalScrollRegion = { top: normal.scrollTop, bottom: normal.scrollBottom }
-    }
+  if (
+    normal &&
+    typeof normal.scrollTop === 'number' &&
+    typeof normal.scrollBottom === 'number' &&
+    (normal.scrollTop !== 0 || normal.scrollBottom !== terminal.rows - 1)
+  ) {
+    state.normalScrollRegion = { top: normal.scrollTop, bottom: normal.scrollBottom }
   }
   // Always capture saved cursor registers (including home 0,0) so ?47h/?1047h replays never clobber them.
   state.normalSavedCursor = readSavedCursor(normal)

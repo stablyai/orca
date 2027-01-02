@@ -6,12 +6,17 @@ import {
 } from './definitions-support'
 import { hasModifier, parseKeybinding } from './parser'
 import {
+  accentedLetterFromInput,
+  macOptionLayoutKeyToken,
+  macOptionPositionKeyToken,
   canFallBackToPhysicalCode,
   logicalKeyTokenFromInput,
   physicalCodeKeyTokenFromInput,
   numpadCodeKeyTokenFromInput,
   shouldUseMacOptionComposedCaptureFallback,
-  isPunctuationKeyToken
+  isPunctuationKeyToken,
+  isWindowsAltCodeDigit,
+  keyStandsInForKeycap
 } from './input-key-identities'
 
 export function platformModifiers(
@@ -58,7 +63,8 @@ export function shouldUseMacOptionLetterPhysicalFallback(
     getKeybindingPlatform(platform) === 'darwin' &&
     parsed.alt &&
     hasModifier(input, 'alt') &&
-    logicalKeyTokenFromInput(input) === null
+    logicalKeyTokenFromInput(input) === null &&
+    keyStandsInForKeycap(input.key ?? '')
   )
 }
 
@@ -72,7 +78,8 @@ export function shouldUseMacOptionPunctuationPhysicalFallback(
     getKeybindingPlatform(platform) === 'darwin' &&
     parsed.alt &&
     hasModifier(input, 'alt') &&
-    logicalKeyTokenFromInput(input) === null
+    logicalKeyTokenFromInput(input) === null &&
+    keyStandsInForKeycap(input.key ?? '')
   )
 }
 
@@ -100,12 +107,16 @@ export function digitKeyMatches(
 ): boolean {
   const logicalKey = logicalKeyTokenFromInput(input)
   if (logicalKey && logicalKey.length === 1 && logicalKey >= '0' && logicalKey <= '9') {
-    return logicalKey === digit
+    return logicalKey === digit && !isWindowsAltCodeDigit(input, platform)
   }
-  const macOptionDigit =
-    logicalKey === null && shouldUseMacOptionComposedCaptureFallback(input, platform)
+  // Range probes try all nine digits per keydown; reject other codes before the fallbacks, without building strings.
+  const code = input.code ?? ''
+  if (code.length !== 6 || !code.startsWith('Digit') || code[5] !== digit) {
+    return false
+  }
   return (
-    (canFallBackToPhysicalCode(input, platform) || macOptionDigit) && input.code === `Digit${digit}`
+    canFallBackToPhysicalCode(input, platform) ||
+    (logicalKey === null && shouldUseMacOptionComposedCaptureFallback(input, platform))
   )
 }
 
@@ -119,7 +130,7 @@ export function physicalPunctuationKey(input: KeybindingInput): string | null {
   return isPunctuationKeyToken(physicalKey) ? physicalKey : null
 }
 
-export function shouldUseSemanticPunctuation(
+export function canMatchPunctuationChord(
   parsed: ParsedKeybinding,
   input: KeybindingInput,
   platform: NodeJS.Platform
@@ -138,9 +149,10 @@ export function shouldUseSemanticPunctuation(
       return false
     }
     const physicalKey = physicalPunctuationKey(input)
+    const semanticKey = semanticPunctuationKey(input)
     if (
       physicalKey === null ||
-      (altGraphState === undefined && physicalKey !== semanticPunctuationKey(input))
+      (altGraphState === undefined && semanticKey !== null && physicalKey !== semanticKey)
     ) {
       return false
     }
@@ -154,11 +166,24 @@ export function keyMatches(
   parsed: ParsedKeybinding,
   platform: NodeJS.Platform
 ): boolean {
+  const layoutKey = macOptionLayoutKeyToken(input, platform)
+  if (layoutKey !== undefined) {
+    // Why: no German key is labelled ], so the + key in its position keeps the ] shortcuts.
+    return (
+      layoutKey === parsedKey ||
+      (physicalCodeKeyTokenFromInput(input) === parsedKey &&
+        macOptionPositionKeyToken(input, layoutKey) !== null)
+    )
+  }
   if (parsedKey.length === 1 && parsedKey >= 'A' && parsedKey <= 'Z') {
     return letterKeyMatches(input, parsedKey, parsed, platform)
   }
   if (parsedKey.length === 1 && parsedKey >= '0' && parsedKey <= '9') {
     return digitKeyMatches(input, parsedKey, platform)
+  }
+  // A–Z and 0–9 are handled above, so a one-character token is an accented letter.
+  if (parsedKey.length === 1) {
+    return accentedLetterFromInput(input, platform) === parsedKey
   }
 
   if (parsedKey === 'NumpadAdd' || parsedKey === 'NumpadSubtract') {
@@ -169,12 +194,12 @@ export function keyMatches(
   }
 
   if (isPunctuationKeyToken(parsedKey)) {
+    if (!canMatchPunctuationChord(parsed, input, platform)) {
+      return false
+    }
     // Why: shortcut labels name logical punctuation, but international layouts can report it from different physical codes.
     const semanticKey = semanticPunctuationKey(input)
     if (semanticKey !== null) {
-      if (!shouldUseSemanticPunctuation(parsed, input, platform)) {
-        return false
-      }
       return semanticKey === parsedKey
     }
     return (
@@ -213,25 +238,23 @@ export function resolveModifierToken(
 
 export function keybindingConflictIdentityForParsed(
   parsed: ParsedKeybinding,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  keyOverride?: string
 ): string {
   if (parsed.doubleTapModifier) {
     return `DoubleTap:${resolveModifierToken(parsed.doubleTapModifier, platform)}`
   }
+  const key = keyOverride ?? parsed.key
   const modifiers = platformModifiers(parsed, platform)
-  return [
-    modifiers.meta ? 'Meta' : '',
-    modifiers.control ? 'Control' : '',
-    modifiers.alt ? 'Alt' : '',
-    modifiers.shift && !isShiftAgnosticKeyToken(parsed.key) ? 'Shift' : '',
-    parsed.key
-  ].join('+')
+  return `${modifiers.meta ? 'Meta' : ''}+${modifiers.control ? 'Control' : ''}+${modifiers.alt ? 'Alt' : ''}+${modifiers.shift && !isShiftAgnosticKeyToken(key) ? 'Shift' : ''}+${key}`
 }
 
 export function getKeybindingConflictIdentity(binding: string, platform: NodeJS.Platform): string {
   const parsed = parseKeybinding(binding)
   return parsed ? keybindingConflictIdentityForParsed(parsed, platform) : binding
 }
+
+const DIGIT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
 
 export function keybindingConflictIdentities(
   actionId: KeybindingActionId,
@@ -246,7 +269,9 @@ export function keybindingConflictIdentities(
   if (!parsed || parsed.doubleTapModifier || !DIGIT_INDEX_KEY_PATTERN.test(parsed.key)) {
     return [exact]
   }
-  return Array.from({ length: 9 }, (_, index) =>
-    keybindingConflictIdentityForParsed({ ...parsed, key: String(index + 1) }, platform)
-  )
+  const results: string[] = []
+  for (let index = 0; index < DIGIT_KEYS.length; index += 1) {
+    results.push(keybindingConflictIdentityForParsed(parsed, platform, DIGIT_KEYS[index]))
+  }
+  return results
 }

@@ -1,9 +1,12 @@
 // Share single-line previews and multiline bodies with surrogate-safe cuts; agent-status-types.ts owns payload shapes and caps.
 
+import { chatPromptTextWithoutAttachments } from '../../native-chat/attachments/chat-attachment-tokens'
 import { flattenRetainedSlice } from '../../text/flatten-retained-slice'
+import { ownRetainedString } from '../../text/own-retained-string'
 import { compactDispatchPromptForStatus } from '../../orchestration/workers/orca-dispatch-status-prompt'
 import { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff } from '../../bot-created-kickoff'
 import { tookOverStatusLabel } from '../../native-chat/took-over-notice'
+import { isWhitespaceCode } from '../../text/whitespace-code'
 
 /** Maximum character length for the prompt field. Truncated on parse. */
 export const AGENT_STATUS_MAX_FIELD_LENGTH = 200
@@ -39,7 +42,7 @@ function normalizeField(value: unknown, maxLength: number = AGENT_STATUS_MAX_FIE
 }
 
 /** Normalize the agent prompt field, compacting Orca dispatch preambles. */
-export function normalizePromptField(value: unknown): string {
+export function normalizePromptField(value: unknown, preview = normalizeSingleLinePreview): string {
   if (typeof value !== 'string') {
     return ''
   }
@@ -48,25 +51,32 @@ export function normalizePromptField(value: unknown): string {
   }
   const tookOver = tookOverStatusLabel(value)
   if (tookOver !== null) {
-    return normalizeSingleLinePreview(tookOver, AGENT_STATUS_MAX_FIELD_LENGTH)
+    return preview(tookOver, AGENT_STATUS_MAX_FIELD_LENGTH)
   }
   return (
-    compactDispatchPromptForStatus(
-      value,
-      AGENT_STATUS_MAX_FIELD_LENGTH,
-      normalizeSingleLinePreview
-    ) ?? normalizeSingleLinePreview(value, AGENT_STATUS_MAX_FIELD_LENGTH)
+    compactDispatchPromptForStatus(value, AGENT_STATUS_MAX_FIELD_LENGTH, preview) ??
+    preview(value, AGENT_STATUS_MAX_FIELD_LENGTH)
   )
 }
 
+// Live status also supplies first-work naming. Other readers need the original prompt preview.
+export function normalizeStatusPromptField(value: unknown): string {
+  return normalizePromptField(value, (text, maxLength) => {
+    const source = text.slice(0, previewScanLimit(maxLength))
+    const mode = source.length < text.length ? 'clipped-preview' : 'preview'
+    return normalizeSingleLinePreview(chatPromptTextWithoutAttachments(source, mode), maxLength)
+  })
+}
+
+// Bound attachment scans and whitespace folding even for paste-sized prompts.
+function previewScanLimit(maxLength: number): number {
+  return maxLength * SINGLE_LINE_FIELD_SCAN_MULTIPLIER + SINGLE_LINE_FIELD_SCAN_OVERHEAD
+}
+
 function normalizeSingleLinePreview(value: string, maxLength: number): string {
-  // Bound source scans before folding previews so paste-sized text cannot force full regex passes for a short label.
-  const scanEnd = Math.min(
-    value.length,
-    maxLength * SINGLE_LINE_FIELD_SCAN_MULTIPLIER + SINGLE_LINE_FIELD_SCAN_OVERHEAD
-  )
+  const scanEnd = Math.min(value.length, previewScanLimit(maxLength))
   let index = 0
-  while (index < scanEnd && isEcmaTrimWhitespace(value.charCodeAt(index))) {
+  while (index < scanEnd && isWhitespaceCode(value.charCodeAt(index))) {
     index++
   }
 
@@ -143,7 +153,7 @@ function normalizeSeparators(
 
 function trimTrailingWhitespace(value: string): string {
   let end = value.length
-  while (end > 0 && isEcmaTrimWhitespace(value.charCodeAt(end - 1))) {
+  while (end > 0 && isWhitespaceCode(value.charCodeAt(end - 1))) {
     end--
   }
   return end === value.length ? value : value.slice(0, end)
@@ -151,22 +161,6 @@ function trimTrailingWhitespace(value: string): string {
 
 function isSingleLineSeparator(code: number): boolean {
   return code === 13 || code === 10 || code === 0x2028 || code === 0x2029
-}
-
-function isEcmaTrimWhitespace(code: number): boolean {
-  return (
-    code === 0x20 ||
-    (code >= 0x09 && code <= 0x0d) ||
-    code === 0xa0 ||
-    code === 0x1680 ||
-    (code >= 0x2000 && code <= 0x200a) ||
-    code === 0x2028 ||
-    code === 0x2029 ||
-    code === 0x202f ||
-    code === 0x205f ||
-    code === 0x3000 ||
-    code === 0xfeff
-  )
 }
 
 // Only provided strings update optional fields; absence must not erase cached state. Preserve option labels and shorten presentation fields (and previews) only.
@@ -255,13 +249,13 @@ export function normalizeInteractivePromptField(
   }
   const fitted = fitInteractivePrompt(value, (candidate) => candidate.length <= maxLength)
   if (fitted !== null) {
-    return fitted
+    return ownRetainedString(fitted)
   }
   // Why: labels alone over the cap keep the plain cut; readers treat unparseable JSON as capped.
   console.warn(
     `[agent-status] interactivePrompt of ${value.length} chars cannot fit ${maxLength} with its option labels; no card will show`
   )
-  return truncatePreservingSurrogates(value, maxLength)
+  return ownRetainedString(truncatePreservingSurrogates(value, maxLength))
 }
 
 export function normalizeOptionalField(value: unknown, maxLength: number): string | undefined {

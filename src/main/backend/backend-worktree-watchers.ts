@@ -1,5 +1,5 @@
 import { BackendWindowVisibilityStateSchema } from '../../shared/backend/backend-window-host-contract'
-import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
+import type { FanoutEventSource } from '../runtime/events/event-listener-fanout'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
 import { AgentAwakeStatusLease } from '../power/agent-awake-status-lease'
@@ -9,7 +9,7 @@ import {
   disposeWorktreeBaseDirectoryWatchers,
   scheduleCurrentWorktreeBaseDirectoryWatcherSync,
   setWorktreeBaseDirectoryWatcherSyncContext
-} from '../ipc/worktrees/creation/worktree-base-directory-watcher'
+} from '../workspaces/watchers/base-directory/worktree-base-directory-watcher'
 import {
   notifyMainWindowBecameVisible,
   notifyMainWindowFocused,
@@ -19,14 +19,24 @@ import {
   onMainWindowHidden
 } from '../window/visibility/main-window-visibility'
 
+function isWindowlessBackendLaunch(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.ORCA_BACKGROUND_LAUNCH === '1' || env.ORCA_ORCAD_SIDECAR === '1') {
+    return true
+  }
+  return (
+    env.ORCA_E2E_FOREGROUND !== '1' && env.ORCA_E2E_HEADLESS === '1' && env.ORCA_E2E_HEADFUL !== '1'
+  )
+}
+
 export function installBackendWorktreeWatchers(
   store: Store,
   reconcile: () => Promise<void>,
-  registrar: AgentHookIpcRegistrar,
+  registrar: Pick<FanoutEventSource, 'on'> & Partial<Pick<FanoutEventSource, 'removeListener'>>,
   rewatchMountedPaths: (paths: ReadonlySet<string>) => void
 ) {
   let live = false
   let visible = false
+  let lastFocusRank = -1
   let battery = true
   let closing = Promise.resolve()
   let disposed = false
@@ -55,7 +65,8 @@ export function installBackendWorktreeWatchers(
     },
     getWorkingAgentCount: () => lease.countEligible(),
     getActiveAgentWorktreeIds: () => lease.listActiveMaintenanceWorktreeIds(),
-    getRepoPathById: (id) => store.getRepo(id)?.path
+    getRepoPathById: (id) => store.getRepo(id)?.path,
+    isShallowRepackEnabled: () => store.getSettings().experimentalShallowCloneRepack === true
   })
   const onVisibility = (_event: unknown, payload: unknown): void => {
     if (disposed) {
@@ -89,9 +100,17 @@ export function installBackendWorktreeWatchers(
         notifyMainWindowHidden()
       }
     }
-    if (next.focused) {
+    // The queue can fold a blur and return into a single focused table.
+    let focusRank = -1
+    for (const row of next.windows) {
+      if (row.focused) {
+        focusRank = Math.max(focusRank, row.focusRank ?? row.windowId)
+      }
+    }
+    if (next.focused && (focusRank === -1 || focusRank !== lastFocusRank)) {
       notifyMainWindowFocused()
     }
+    lastFocusRank = focusRank
     if (closed) {
       closing = Promise.all([closing, disposeWorktreeBaseDirectoryWatchers()]).then(() => {})
     }
@@ -99,9 +118,11 @@ export function installBackendWorktreeWatchers(
   registrar.on('window:visibility', onVisibility)
   return {
     hasLiveWindow: () => live,
+    anyWindowVisible: () => !live || visible || isWindowlessBackendLaunch(),
     async dispose() {
       disposed = true
       live = false
+      visible = false
       registrar.removeListener?.('window:visibility', onVisibility)
       stopAgentActivity()
       lease.dispose()

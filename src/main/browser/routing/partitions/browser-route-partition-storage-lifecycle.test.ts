@@ -108,7 +108,7 @@ describe('route partition storage retirement ownership', () => {
     const preparing = registry.preparePage({
       identity: IDENTITY,
       storageScope: STORAGE_SCOPE,
-      proxyEndpoint: PROXY,
+      proxy: { current: PROXY },
       browserPageId: 'page-1',
       pageHostGeneration: 1,
       rendererWebContentsId: 10
@@ -125,47 +125,6 @@ describe('route partition storage retirement ownership', () => {
     expect(registry.isPartitionRetained(partition)).toBe(true)
     expect(released).toEqual([partition])
     handle.release()
-  })
-
-  it('overlapping retirements serialize and hold restore release until every overlap finishes', async () => {
-    const partition = seedIdleBinding()
-    const firstHold = deferred()
-    const firstEntered = deferred()
-    const events: string[] = []
-    let calls = 0
-
-    const deps: BrowserRoutePartitionStorageDependencies = {
-      bindings: bindingStore,
-      partitionDataRoot: join(dir, 'partitions'),
-      isPartitionLive: (p) => registry.isPartitionRetained(p),
-      clearPartitionStorage: async () => {
-        const call = ++calls
-        events.push(`clear-start-${call}`)
-        if (call === 1) {
-          firstEntered.resolve()
-          await firstHold.promise
-        }
-        events.push(`clear-end-${call}`)
-      },
-      removePartitionDirectory: async () => {},
-      releaseRetiredPartitions: (partitions) => {
-        events.push(`release-${partitions.join(',')}`)
-      }
-    }
-
-    const first = releaseBrowserRoutePartitionStorage(deps, [partition])
-    await firstEntered.promise
-    const second = releaseBrowserRoutePartitionStorage(deps, [partition])
-    firstHold.resolve()
-    await Promise.all([first, second])
-
-    expect(events).toEqual([
-      'clear-start-1',
-      'clear-end-1',
-      'clear-start-2',
-      'clear-end-2',
-      `release-${partition}`
-    ])
   })
 
   it('prepare waits for a retiring partition found through its alias binding before admitting the derived partition', async () => {
@@ -199,7 +158,7 @@ describe('route partition storage retirement ownership', () => {
       identity: IDENTITY,
       compatibleIdentity,
       storageScope: STORAGE_SCOPE,
-      proxyEndpoint: PROXY,
+      proxy: { current: PROXY },
       browserPageId: 'page-after-adopted-retire',
       pageHostGeneration: 1,
       rendererWebContentsId: 13

@@ -1,17 +1,23 @@
-import { rebindKeptStructuredAgentSessionAgent } from '../startup/structured-agent-session-kept-agent'
+import {
+  rebindKeptStructuredAgentSessionAgent,
+  retryKeptStructuredAgentSessionAgent
+} from '../startup/structured-agent-session-kept-agent'
 import {
   cancelStructuredAgentSessionTurn,
   respondToStructuredAgentSessionPrompt,
   setStructuredAgentSessionOption,
   changeStructuredAgentSessionThreadGoal
 } from '../operations/structured-agent-session-host-mutations'
+import type { ChatStopSurface } from '../operations/structured-agent-session-chat-stop'
 import { setStructuredAgentSessionTargetSelection } from '../operations/structured-agent-session-target-selection'
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { RemovedStatusSession } from '../observations/structured-agent-session-status-feed-deps'
 import type {
+  SetUserConversationName,
   StructuredAgentSessionCaller,
   StructuredAgentSessionHostDeps,
+  StructuredAgentSessionHostSession,
   StructuredAgentSessionConversationLifetime
 } from './structured-agent-session-host-types'
 import { readStructuredAgentSessionOptions } from '../options/structured-agent-session-options-read'
@@ -28,6 +34,7 @@ import {
 import * as agentStart from '../startup/structured-agent-session-agent-start'
 import { joinClosingStructuredAgentSessionChild } from '../termination/structured-agent-session-child-close'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
+import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
 import type { AgentSessionRewindParams } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { rewindStructuredAgentSession } from '../rewind/structured-agent-session-rewind'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
@@ -35,6 +42,7 @@ import type { StructuredAgentSessionClientDelivery } from '../publication/subscr
 import type { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 import type * as conversation from '../delivery/structured-agent-session-host-delivery'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
+import { showLeftOutMail } from '../delivery/structured-agent-session-queued-publication'
 import type { wireStructuredAgentSessionQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
@@ -55,9 +63,12 @@ type Inputs = {
   rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
 }
 
-/** What mutation operations read, plus the host-only status removal the delegates expose. */
+/** What mutation operations read, plus the host-only status writes the delegates need. */
 type HostMutationContext = StructuredAgentSessionMutationContext &
-  Pick<StructuredAgentSessionClientDelivery, 'removeStatus' | 'publishRecordNotes'>
+  Pick<
+    StructuredAgentSessionClientDelivery,
+    'removeStatus' | 'publishRecordNotes' | 'reobserveTurnEnd'
+  >
 
 export function createStructuredAgentSessionHostMutationContext(
   input: Inputs
@@ -88,6 +99,7 @@ export function createStructuredAgentSessionHostMutationContext(
       ),
     publishWorkChanged: (sessionId) => input.clientDelivery.publishGenerationEnded(sessionId),
     publishRecordNotes: input.clientDelivery.publishRecordNotes,
+    reobserveTurnEnd: input.clientDelivery.reobserveTurnEnd,
     removeStatus: input.clientDelivery.removeStatus,
     sealEventSink: (sessionId) => input.runtimeState.sealEventSink(sessionId),
     captureChildWorkStops: input.clientDelivery.captureChildWorkStops,
@@ -113,10 +125,17 @@ export function createStructuredAgentSessionHostMutationContext(
     joinChildClose: (sessionId) =>
       joinClosingStructuredAgentSessionChild(input.attachContext(), sessionId),
     readStopping: input.clientDelivery.readStopping,
+    readStatusSummary: input.clientDelivery.readStatusSummary,
     wakeDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     awaitDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
     wakeQueuedDrain: (sessionId) => input.queued.drain.schedule(sessionId),
+    publishLeftOut: (sessionId) => {
+      const journal = input.sessions.get(sessionId)?.journal
+      if (journal && showLeftOutMail(journal)) {
+        input.clientDelivery.subscribers.deliverFrames(sessionId, journal)
+      }
+    },
     acquireAborts: input.runtimeState.acquireAborts,
     now: input.now,
     ...((input.rewindCheckpoints ?? input.deps.rewindCheckpoints)
@@ -130,11 +149,14 @@ export function structuredAgentSessionMutationDelegates(
   context: () => HostMutationContext,
   attachContext: () => StructuredAgentSessionAttachContext
 ) {
+  const setUserConversationName: SetUserConversationName = (...args) =>
+    context().deps.conversationNaming?.setUserName(...args) ?? Promise.resolve(null)
   return {
     cancel: (
       caller: StructuredAgentSessionCaller,
-      params: Parameters<typeof cancelStructuredAgentSessionTurn>[2]
-    ) => cancelStructuredAgentSessionTurn(context(), caller, params),
+      params: Parameters<typeof cancelStructuredAgentSessionTurn>[2],
+      surface?: ChatStopSurface
+    ) => cancelStructuredAgentSessionTurn(context(), caller, params, surface),
     supportsTurnInterrupt: (sessionId: string): boolean => {
       const { deps } = context()
       return structuredSessionSupportsTurnInterrupt(deps.store, deps.adapter, sessionId)
@@ -186,11 +208,50 @@ export function structuredAgentSessionMutationDelegates(
         sessionId,
         agentStart.startStructuredAgentSessionAgentForOperation
       ),
+    reattachKept: (
+      sessionId: string,
+      open: StructuredAgentSessionHostSession,
+      wanted: () => boolean
+    ) =>
+      retryKeptStructuredAgentSessionAgent(
+        attachContext(),
+        sessionId,
+        open,
+        wanted,
+        agentStart.startStructuredAgentSessionAgentForOperation
+      ),
     // Only in-process readers omit client identity.
     readOptions: (
       sessionId: string,
       reader: StructuredAgentSessionOptionsReader = IN_PROCESS_OPTIONS_READER
     ) => readStructuredAgentSessionOptions(context(), sessionId, reader),
+    regenerateConversationName: (sessionId: string): boolean =>
+      context().deps.conversationNaming?.regenerate(sessionId) ?? false,
+    setUserConversationName,
+    /** Skip on an async question card: saved on the chat, so every device and the status agree.
+     *  Only moves forward: a device that has not loaded the newest question cannot bring it back. */
+    skipAsyncQuestions: async (sessionId: string, itemId: string) => {
+      // Opening serializes on this chat too, so it runs before the write takes the slot.
+      await context().conversation(sessionId)
+      return context().serialize(sessionId, async () => {
+        const { deps, sessions, reobserveTurnEnd } = context()
+        const reads = sessions.get(sessionId)?.journal.reads
+        if (!reads) {
+          return
+        }
+        const saved = deps.store.getRecord(sessionId)?.asyncQuestionsSkippedThrough
+        const [previous, next] = await Promise.all([
+          saved === undefined ? undefined : reads.item(saved),
+          reads.item(itemId)
+        ])
+        if (!next || (previous && compareAgentJournalItems(previous, next) >= 0)) {
+          return
+        }
+        await deps.store.skipAsyncQuestions(sessionId, itemId)
+        // Whoever waits on the skipped question decides again.
+        void reobserveTurnEnd(sessionId)
+      })
+    },
     settleLateDispatch: (input: Parameters<typeof settleStructuredAgentSessionLateDispatch>[1]) =>
       settleStructuredAgentSessionLateDispatch(context(), input),
     removeStatus: (sessions: readonly RemovedStatusSession[]) => context().removeStatus(sessions)

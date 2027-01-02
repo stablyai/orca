@@ -1,8 +1,8 @@
-import { botCodedText } from '../../../../../shared/bots/bot-failure-copy'
-import { useState } from 'react'
-import { useBotActivity } from '@/components/bots/use-bot-activity'
-import { lookNow } from '@/components/bots/bot-up-next-actions'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
+import { botCodedText } from '#shared/bots/core/bot-failure-copy'
+import { useRef, useState } from 'react'
+import { useBotActivity } from '@/components/bots/work/use-bot-activity'
+import { lookNow } from '@/components/bots/automations/bot-up-next-actions'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { formatAutomationDateTime } from '@/components/automations/automation-page-parts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/select'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   botLookAround,
   LOOK_AROUND_EVERY_CHOICES,
@@ -25,17 +25,18 @@ import {
   type BotLookAround,
   type LookAroundEvery,
   type UpNextState
-} from '../../../../../shared/bots/bot-look-around'
-import { lookAroundEveryLabel } from '../../../../../shared/bots/bot-look-around-every-label'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+} from '#shared/bots/look-around/bot-look-around'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { Switch } from '@/components/ui/switch'
-import { lookAroundLine } from '@/components/bots/bot-settings-row-states'
+import { everyLabel } from '@/components/bots/automations/bot-upcoming-copy'
+import { lookAroundLine } from '@/components/bots/settings-view/bot-settings-row-states'
 import {
   SettingsRow,
   SettingsSubsectionHeader,
   SettingsSwitchRow
 } from '../form-controls/SettingsFormControls'
-import { useSaveOnClose } from './use-save-on-close'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 
 function isEvery(value: string): value is LookAroundEvery {
   return LOOK_AROUND_EVERY_CHOICES.some((choice) => choice === value)
@@ -85,11 +86,19 @@ export function BotLookAroundSection({
       setFocus(setting.focus)
     }
   }
+  const lastChange = useRef<Promise<unknown>>(null)
   // Only the changed field, so quick edits and the bot's own chat edits never undo each other.
   const change = (next: Partial<BotLookAround>): void => {
-    void update({ lookAround: next })
+    lastChange.current = update({ lookAround: next })
   }
   const typedFocus = focus.trim()
+  useSaveBeforeWindowClose(focus, async () => {
+    if (typedFocus !== setting.focus) {
+      change({ focus: typedFocus })
+    }
+    // The setting shows a change before the host has it.
+    await lastChange.current
+  })
   useSaveOnClose(typedFocus !== setting.focus ? () => change({ focus: typedFocus }) : null)
 
   if (!lookAroundSupported(bot.agent)) {
@@ -139,7 +148,8 @@ export function BotLookAroundSection({
               >
                 <SelectTrigger
                   size="sm"
-                  className="w-64 max-w-full"
+                  wrap
+                  className="min-h-8 w-72 max-w-full"
                   aria-label={t('settings.bots.lookAround.every', 'How often')}
                 >
                   <SelectValue />
@@ -147,7 +157,7 @@ export function BotLookAroundSection({
                 <SelectContent>
                   {LOOK_AROUND_EVERY_CHOICES.map((choice) => (
                     <SelectItem key={choice} value={choice}>
-                      {lookAroundEveryLabel(choice, t)}
+                      {everyLabel(choice)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -192,38 +202,41 @@ export function BotLookAroundSection({
               )}
             </p>
           </div>
-          <SettingsRow
-            label={t('settings.bots.lookAround.lastLooked', 'Last looked')}
-            description={
-              <>
-                {lastLookedText(state, upNext?.items.length ?? 0)}
-                {state?.error ? (
-                  <>
-                    <br />
-                    {botCodedText(state.error, state.failure, t)}
-                  </>
-                ) : null}
-                <br />
-                {t(
-                  'settings.bots.lookAround.whileRunning',
-                  'Orca must be running on this computer.',
-                  { name: bot.name }
-                )}
-              </>
-            }
-            control={
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={state?.running === true || bot.paused}
-                onClick={() => void lookNow(bot)}
-              >
-                {state?.running
-                  ? t('settings.bots.lookAround.looking', 'Looking…')
-                  : t('bots.upNext.lookNow', 'Look now')}
-              </Button>
-            }
-          />
+          {/* A teammate isn't told how the last look went; they start one from the bot's Home. */}
+          {bot.shareViewer ? null : (
+            <SettingsRow
+              label={t('settings.bots.lookAround.lastLooked', 'Last looked')}
+              description={
+                <>
+                  {lastLookedText(state, upNext?.items.length ?? 0)}
+                  {state?.error ? (
+                    <>
+                      <br />
+                      {botCodedText(state.error, state.failure, t)}
+                    </>
+                  ) : null}
+                  <br />
+                  {t(
+                    'settings.bots.lookAround.whileRunning',
+                    'Orca must be running on this computer.',
+                    { name: bot.name }
+                  )}
+                </>
+              }
+              control={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={state?.running === true || bot.paused}
+                  onClick={() => void lookNow(bot)}
+                >
+                  {state?.running
+                    ? t('settings.bots.lookAround.looking', 'Looking…')
+                    : t('bots.upNext.lookNow', 'Look now')}
+                </Button>
+              }
+            />
+          )}
         </>
       ) : null}
     </section>

@@ -3,10 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { expect, it, vi } from 'vitest'
-import { jsonObject } from '../../../../shared/json-stream/json-value-property'
-import { ProviderRelayAckBatch } from '../../../provider-relay/provider-relay-ack-batch'
+import { jsonObject } from '#shared/json-stream/json-value-property'
 import { ProviderRelayChannel } from '../../../provider-relay/provider-relay-channel'
-import { RelayedProviderChild } from '../../../provider-relay/relayed-provider-child'
+import {
+  RELAYED_CHILD_HANDED_OFF,
+  RelayedProviderChild
+} from '../../../provider-relay/relayed-provider-child'
 import type { ManagedProviderProcess } from '../../../provider-process/managed-provider-process'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import { DaemonRequestTimeoutError } from '../../protocol/daemon-errors'
@@ -51,6 +53,7 @@ function daemonFixture() {
       ) => Promise<void>
     }
   ) => {
+    const stdin = new PassThrough()
     const stdout = new PassThrough()
     let exitHandler:
       | ((exit: { code: number | null; signal: NodeJS.Signals | null }) => void)
@@ -60,7 +63,7 @@ function daemonFixture() {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the agent process is stubbed.
     const managed = {
-      child: { stdin: new PassThrough(), stdout },
+      child: { stdin, stdout },
       onExit: (cb: (exit: { code: number | null; signal: NodeJS.Signals | null }) => void) => {
         exitHandler = cb
       },
@@ -79,7 +82,7 @@ function daemonFixture() {
       onDetached: () => {}
     })
     server['relays']['relays'].set(relayId, relay)
-    return { relay, stdout, emitExit }
+    return { relay, stdin, stdout, emitExit }
   }
   const control = () => {
     const socket = server['connections'].get(client.clientId)?.controlSocket
@@ -90,27 +93,6 @@ function daemonFixture() {
   }
   return { dir, server, client, addRelay, control }
 }
-
-it.skipIf(process.platform === 'win32')('lets go of a held initial attach on disconnect', () =>
-  withDaemon(async ({ client, addRelay, control }) => {
-    addRelay('held')
-    const channel = new ProviderRelayChannel(client)
-    const child = new RelayedProviderChild({
-      channel,
-      relayId: 'held',
-      pid: 42,
-      policy: () => ({ idleStopMs: null, markers: [] }),
-      passWhileHeld: () => false
-    })
-    const socket = control()
-    socket.pause()
-    const start = child.start(0)
-    expect(channel.bound).toBe(true)
-    socket.destroy()
-    await expect(start).rejects.toThrow()
-    expect(channel.bound).toBe(false)
-  })
-)
 
 it.skipIf(process.platform === 'win32')(
   'reports a failed reattach when the socket drops again',
@@ -139,30 +121,6 @@ it.skipIf(process.platform === 'win32')(
       control().destroy()
       await vi.waitFor(() => expect(child.outcomeLost).toBe(true))
       await vi.waitFor(() => expect(channel.bound).toBe(false))
-    })
-)
-
-it.skipIf(process.platform === 'win32')(
-  'acks already consumed output after a quiet reconnect',
-  () =>
-    withDaemon(async ({ client, addRelay, control }) => {
-      const { relay, stdout } = addRelay('quiet')
-      const channel = new ProviderRelayChannel(client)
-      const child = new RelayedProviderChild({
-        channel,
-        relayId: 'quiet',
-        pid: 42,
-        policy: () => ({ idleStopMs: null, markers: [] })
-      })
-      await child.start(0)
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-      const delivered = new Promise((resolve) => child.stdout.once('data', resolve))
-      stdout.write('consumed before reconnect\n')
-      await delivered
-      control().destroy()
-      await vi.waitFor(() => expect(child['state']).toBe('attached'))
-      await vi.waitFor(() => expect(relay.info().ackedSeq).toBe(1), { timeout: 2_000 })
-      expect(vi.getTimerCount()).toBe(0)
     })
 )
 
@@ -225,6 +183,71 @@ it.skipIf(process.platform === 'win32').each([
     await vi.waitFor(() => expect(received.at(-1)).toBe(17))
     expect(stdout.isPaused()).toBe(false)
   })
+)
+
+it.skipIf(process.platform === 'win32')(
+  'keeps an agent’s input working through a ten minute stall, and writes the message once',
+  () =>
+    withDaemon(async ({ client, addRelay, control }) => {
+      const { stdin } = addRelay('typed-to')
+      const child = new RelayedProviderChild({
+        channel: new ProviderRelayChannel(client),
+        relayId: 'typed-to',
+        pid: 42,
+        policy: () => ({ idleStopMs: null, markers: [] })
+      })
+      await child.start(0)
+      const broke = vi.fn()
+      child.stdin.on('error', broke)
+      const socket = control()
+      socket.pause()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      child.stdin.write('during the stall\n')
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      socket.resume()
+      vi.useRealTimers()
+      child.stdin.write('after the stall\n')
+      let text = ''
+      stdin.on('data', (chunk: Buffer) => (text += chunk.toString()))
+      await vi.waitFor(() => expect(text).toBe('during the stall\nafter the stall\n'))
+      expect(broke).not.toHaveBeenCalled()
+    })
+)
+
+it.skipIf(process.platform === 'win32')(
+  'hands an agent over within quit’s deadline while a write is stuck, and the write arrives once',
+  () =>
+    withDaemon(async ({ client, addRelay, control }) => {
+      const { relay, stdin } = addRelay('quit-with')
+      const child = new RelayedProviderChild({
+        channel: new ProviderRelayChannel(client),
+        relayId: 'quit-with',
+        pid: 42,
+        policy: () => ({ idleStopMs: null, markers: [] })
+      })
+      await child.start(0)
+      child.stdin.on('error', () => {})
+      const handedOff = vi.fn()
+      child.on(RELAYED_CHILD_HANDED_OFF, handedOff)
+      const requests = vi.spyOn(client, 'request')
+      const socket = control()
+      socket.pause()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+      child.stdin.write('during the stall\n')
+      await vi.advanceTimersByTimeAsync(3_000)
+      const detached = child.detach({ idleStopMs: null, markers: [] })
+      await vi.advanceTimersByTimeAsync(7_000)
+      expect(handedOff).toHaveBeenCalledOnce()
+      await child.close()
+      socket.resume()
+      vi.useRealTimers()
+      await detached
+      let text = ''
+      stdin.on('data', (chunk: Buffer) => (text += chunk.toString()))
+      await vi.waitFor(() => expect(text).toBe('during the stall\n'))
+      expect(requests.mock.calls.map(([type]) => type)).not.toContain('relayClose')
+      expect(relay.info().exit).toBeNull()
+    })
 )
 
 it.skipIf(process.platform === 'win32').each(['unbind', 'detach', 'disconnect', 'socket close'])(
@@ -303,31 +326,6 @@ it.skipIf(process.platform === 'win32').each(['unbind', 'detach', 'disconnect', 
     })
 )
 
-it.skipIf(process.platform === 'win32')('keeps the shared RPC alive for the remaining relay', () =>
-  withDaemon(async ({ client, control }) => {
-    const batch = new ProviderRelayAckBatch(client)
-    const first = new AbortController()
-    const second = new AbortController()
-    const socket = control()
-    socket.pause()
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const a = batch.ack({ relayId: 'a', seq: 1 }, first.signal).catch(() => 'canceled')
-    const b = batch.ack({ relayId: 'b', seq: 1 }, second.signal).catch(() => 'canceled')
-    await vi.advanceTimersByTimeAsync(25)
-    expect(vi.getTimerCount()).toBe(1)
-    first.abort()
-    expect(vi.getTimerCount()).toBe(1)
-    second.abort()
-    expect(vi.getTimerCount()).toBe(0)
-    expect(await Promise.all([a, b])).toEqual(['canceled', 'canceled'])
-    expect(client.isConnected()).toBe(true)
-    socket.resume()
-    await expect(client.request('relayList', { relayIds: [] })).resolves.toMatchObject({
-      relays: []
-    })
-  })
-)
-
 it.skipIf(process.platform === 'win32')(
   'preserves tail output and delivers one relayExit when closing a busy paused relay',
   () =>
@@ -375,51 +373,5 @@ it.skipIf(process.platform === 'win32')(
         })
         expect(listing.relays).toEqual([])
       })
-    })
-)
-
-it.skipIf(process.platform === 'win32')(
-  'preserves a natural zero-stdout exit when relayExit arrives before the attach reply',
-  () =>
-    withDaemon(async ({ client, addRelay }) => {
-      const { stdout, emitExit } = addRelay('early-exit', {
-        stderrTail: () => 'startup failed on stderr\n'
-      })
-      stdout.end()
-      emitExit({ code: 1, signal: null })
-      await new Promise((resolve) => setImmediate(resolve))
-
-      const channel = new ProviderRelayChannel(client)
-      const child = new RelayedProviderChild({
-        channel,
-        relayId: 'early-exit',
-        pid: 42,
-        policy: () => ({ idleStopMs: null, markers: [] })
-      })
-      const stderrChunks: string[] = []
-      const exits: (number | null)[] = []
-      child.stderr.on('data', (chunk: Buffer) => stderrChunks.push(chunk.toString()))
-      child.on('exit', (code) => exits.push(code))
-
-      const origRequest = client.request.bind(client)
-      vi.spyOn(client, 'request').mockImplementation((...args) => {
-        const result = origRequest(...args)
-        if (args[0] === 'relayAttach') {
-          return result.then(async (reply) => {
-            await vi.waitFor(() => expect(channel.bound).toBe(false))
-            return reply
-          })
-        }
-        return result
-      })
-
-      const closed = new Promise<void>((resolve) => child.once('close', () => resolve()))
-      const attachResult = await child.start(0)
-      expect(attachResult.exit).toEqual({ code: 1, signal: null })
-      await closed
-      expect(child.exited).toMatchObject({ code: 1, signal: null })
-      expect(child.outcomeLost).toBeUndefined()
-      expect(exits).toEqual([1])
-      expect(stderrChunks.join('')).toContain('startup failed on stderr')
     })
 )

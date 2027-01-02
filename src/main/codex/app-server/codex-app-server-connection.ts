@@ -4,12 +4,9 @@ import { spawnManagedProviderProcess } from '../../provider-process/managed-prov
 import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
 import { createClaudeChildTreeReaper } from '../../claude/child-process/claude-agent-sdk-exit-proof'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
-import {
-  buildCodexAppServerExitError,
-  codexAppServerExitFacts
-} from './codex-app-server-exit-error'
+import * as exits from './codex-app-server-exit-error'
 import { afterProviderOutputDrains } from '../../provider-process/provider-exit-output-drain'
-import { initializeCodexAppServerConnection } from './codex-app-server-handshake'
+import * as handshake from './codex-app-server-handshake'
 import { CodexAppServerHandshakeExitUnprovenError } from './codex-app-server-handshake-exit-proof'
 import {
   CodexAppServerTimeoutError,
@@ -19,10 +16,7 @@ import { createCodexAppServerRecordDispatcher } from './codex-app-server-record-
 import { createCodexRecordReader } from './codex-agent-message-delta-merging'
 import { withProviderRequestTimeout } from '../../provider-process/provider-request-timeout'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
-import {
-  directProviderSpawnAdmission,
-  spawnWithProviderAdmission
-} from '../../provider-relay/provider-relay-route'
+import * as admission from '../../provider-relay/provider-relay-route'
 import type {
   CodexAppServerConnection,
   CodexAppServerRequestOptions,
@@ -34,6 +28,7 @@ import {
   openRelayedCodexAppServer,
   type CodexAppServerRelayAs
 } from './codex-app-server-relay'
+import { readCodexLaunchLoginKey } from './codex-launch-login'
 
 // Structured chat needs a persistent transport for approvals and streamed turns.
 export type CodexAppServerLaunch = ProviderProcessLaunch
@@ -50,21 +45,34 @@ async function connectCodexAppServer(
 ): Promise<CodexAppServerConnection> {
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let requestFloor = Number.POSITIVE_INFINITY
+  // Started before the spawn: a later sign-in to the same home isn't this server's.
+  const startLogin = initialize ? undefined : readCodexLaunchLoginKey(launch)
   const relayed = relayAs
-    ? await openRelayedCodexAppServer(launch, relayAs, () => requestFloor)
+    ? await openRelayedCodexAppServer(launch, { ...relayAs, login: startLogin }, () => requestFloor)
     : null
+  const launchLogin = relayed?.reattached ? Promise.resolve(relayed.keptLogin ?? null) : startLogin
   const direct = () =>
     spawnManagedProviderProcess(launch, { spawnImpl, site: 'codex-app-server-teardown' })
-  const admit = directProviderSpawnAdmission()
+  const admit = admission.directProviderSpawnAdmission()
   const managed =
-    relayed?.managed ?? (admit ? await spawnWithProviderAdmission(admit, direct) : direct())
+    relayed?.managed ??
+    (admit || launch.beforeSpawn
+      ? await admission.spawnWithProviderAdmission(admit, direct, launch.beforeSpawn)
+      : direct())
+  if (launch.beforeSpawn) {
+    delete launch.beforeSpawn
+  }
   const { child } = managed
+  const dedicatedWindows = process.platform === 'win32' && !handlers.sharedServer
   // The daemon reaps a relayed agent's group itself.
   const tree = relayed
     ? undefined
     : createClaudeChildTreeReaper(child, {
         site: 'codex-app-server-child-close',
         exited: () => managed.rootVerdict === 'exited',
+        ...(dedicatedWindows
+          ? { windowsRootExit: managed.exitPromise, captureBeforeEof: true }
+          : {}),
         supervised: managed.supervised
       })
   const keptInitialize = relayed?.reattached === true ? keptInitializeResult(relayed.child) : null
@@ -80,7 +88,7 @@ async function connectCodexAppServer(
   let terminalError: Error | null = null
 
   const buildExitError = (cause?: Error, protocolFailure?: boolean): Error =>
-    buildCodexAppServerExitError(managed, cause, protocolFailure)
+    exits.buildCodexAppServerExitError(managed, cause, protocolFailure)
 
   const dispatcher = createCodexAppServerRecordDispatcher({
     handlers,
@@ -111,7 +119,7 @@ async function connectCodexAppServer(
     withLostProviderOutcome(terminalError, child)
     if (managed.rootVerdict === 'exited' && closesInFlight === 0 && !exitReported) {
       exitReported = true
-      handlers.onExit?.(terminalError, codexAppServerExitFacts(managed, closing, endedBy))
+      handlers.onExit?.(terminalError, exits.codexAppServerExitFacts(managed, closing, endedBy))
     }
   }
 
@@ -154,7 +162,7 @@ async function connectCodexAppServer(
       return
     }
     // The kept agent was initialized by the app that started it.
-    if (keptInitialize !== null && method === 'initialized') {
+    if (handshake.observeCodexInitialized(method, keptInitialize, handlers.onInitialized)) {
       return
     }
     try {
@@ -236,7 +244,7 @@ async function connectCodexAppServer(
       .then((result) => {
         if (result.root === 'exited' && !exitReported) {
           exitReported = true
-          const exit = codexAppServerExitFacts(managed, closing, endedBy)
+          const exit = exits.codexAppServerExitFacts(managed, closing, endedBy)
           handlers.onExit?.(terminalError ?? buildExitError(), exit)
         }
         dispatcher.failPending(new Error('codex app-server connection closed'))
@@ -277,6 +285,13 @@ async function connectCodexAppServer(
     pauseReading: recordReader.pause,
     resumeReading: recordReader.resume,
     close,
+    ...(dedicatedWindows
+      ? {
+          captureBeforeDelete: () =>
+            relayed ? relayed.child.captureBeforeDelete() : tree!.capture()
+        }
+      : {}),
+    ...(launchLogin ? { launchLogin } : {}),
     ...(relayed ? { relay: relayed.connectionRelay } : {})
   }
 
@@ -295,7 +310,7 @@ async function connectCodexAppServer(
     if (initialize) {
       handshaking = true
       // Direct opens cannot expose the connection for cancellation until initialization finishes.
-      await initializeCodexAppServerConnection(connection, 15_000)
+      await handshake.initializeCodexAppServerConnection(connection, 15_000)
     }
   } catch (error) {
     if ((await close()) !== true) {

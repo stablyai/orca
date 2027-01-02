@@ -1,12 +1,15 @@
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
 import { invalidateSparseCheckoutState } from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
 import { tryRemoveEmptyHostDirectory } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
-import { cleanupCompanionMembersForWorktree } from '../task-folder/project-worktree-companion-cleanup'
+import {
+  assertStoredWorktreeCompanionsClean,
+  cleanupCompanionMembersForWorktree
+} from '../task-folder/project-worktree-companion-cleanup'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { GitPushTarget, GitWorktreeInfo } from '#shared/worktree/types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   resolveWorktreeRemovalHome,
@@ -22,7 +25,8 @@ import {
   type ProvenOrphanCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
-import { cleanupUnusedWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
+import { shouldDeleteWorkspaceBranch } from '../../../workspaces/removal/should-delete-workspace-branch'
+import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
   canCleanupUnregisteredOrcaWorktreeDirectory,
@@ -31,7 +35,7 @@ import {
   UNREGISTERED_MISSING_WORKTREE_MESSAGE
 } from '../../../workspaces/removal/worktree-removal-safety'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
 import { isLocalRuntimeWorktreePathMissing } from '../catalog/runtime-worktree-filesystem'
@@ -48,6 +52,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   removedPushTarget: GitPushTarget | undefined
   force: boolean
   allowUnverifiedPtyStop: boolean
+  keepCompanionChanges?: boolean
   requireMissingCheckout?: boolean
   /** One resolved host for the whole removal. */
   route: WorktreeRemovalRoute
@@ -56,6 +61,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   acquireWatcherRemoval: (path: string) => Promise<RemovalGate>
   /** `accepted` is what an early reply to a caller inside the target reports (replyBeforeCallerStop). */
   stopPtys: (worktreeId: string, allow: boolean, accepted?: CallerStopAccepted) => Promise<void>
+  retirePreservedBranch?: () => void
   finishRemoval: () => void | Promise<void>
 }): Promise<RemoveWorktreeResult> {
   const { repo, target, registeredWorktrees, removedMeta, route } = args
@@ -63,13 +69,12 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   let orphanGuard: ProvenOrphanCheckoutGuard | null = null
   if (
     !args.requireMissingCheckout &&
-    canCleanupUnregisteredOrcaWorktreeDirectory({ meta: removedMeta })
+    canCleanupUnregisteredOrcaWorktreeDirectory({ meta: removedMeta }) &&
+    !isDangerousWorktreeRemovalPath(target.path, repo.path, removalHome)
   ) {
-    if (!isDangerousWorktreeRemovalPath(target.path, repo.path, removalHome)) {
-      orphanGuard = await proveOrphanedCheckoutGuard(target.path, args.localOptions, () =>
-        provesLocalOrphanedWorktree(target.path, repo.path, args.localOptions, removalHome)
-      )
-    }
+    orphanGuard = await proveOrphanedCheckoutGuard(target.path, args.localOptions, () =>
+      provesLocalOrphanedWorktree(target.path, repo.path, args.localOptions, removalHome)
+    )
   }
   const canCleanOrphanedDirectory = orphanGuard !== null
   const native = usesNativeWindowsRemoval(target.path, args.localOptions)
@@ -106,6 +111,16 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     if (!args.force && !removedMeta) {
       throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
     }
+    // The other repositories are still on disk even though this checkout is gone.
+    await assertStoredWorktreeCompanionsClean(
+      args.store,
+      target.id,
+      target.path,
+      args.force,
+      route.hostId,
+      args.allowUnverifiedPtyStop,
+      args.keepCompanionChanges
+    )
     const gate = await args.acquireWatcherRemoval(target.path)
     let finalized = false
     try {
@@ -123,8 +138,11 @@ export async function removeRuntimeUnregisteredWorktree(args: {
           taskFolderRoot: removedMeta.taskFolderRoot,
           members: removedMeta.taskFolderMembers,
           anchorCheckoutPath: target.path,
+          worktreeId: target.id,
+          discardSubmoduleWork: args.allowUnverifiedPtyStop,
+          keepCompanionChanges: args.keepCompanionChanges,
           force: args.force,
-          deleteBranch: removedMeta.preserveBranchOnDelete !== true,
+          deleteBranch: shouldDeleteWorkspaceBranch(removedMeta),
           isRetry: true,
           onRemainingMembers: (remaining) => {
             args.store.setWorktreeMeta(
@@ -208,6 +226,7 @@ async function deleteUnregisteredDirectory(
       archiveSkippedFields(args.repo, 'not-attempted')
     )
     await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.target)
+    args.retirePreservedBranch?.()
     await (usesNativeWindowsRemoval(args.target.path, args.localOptions)
       ? removeWorktree(args.repo.path, args.target.path, args.force, {
           ...args.localOptions,
@@ -235,7 +254,10 @@ async function cleanupPushTarget(
   await cleanupUnusedWorktreePushTargetRemote(
     args.repo.path,
     args.target.id,
-    args.removedPushTarget,
+    {
+      pushTarget: args.removedPushTarget,
+      instanceId: args.target.instanceId ?? args.removedMeta?.instanceId
+    },
     args.store,
     args.localOptions
   )

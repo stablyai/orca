@@ -4,8 +4,8 @@ import { hostSessionTabIdsByLocalTabForWorktree } from '../web-session-tabs-sync
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '../native-chat/local-sessions/local-structured-session-owner'
 import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { nativeChatLaunchAgentForLeaf } from '../../components/native-chat/pane/routing/native-chat-leaf-routing'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { nativeChatLaunchAgentForLeaf } from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   EMPTY_NARROWED_BY_KEY,
@@ -182,7 +182,7 @@ function narrowMapByKeys<T>(
   return narrowed ?? EMPTY_NARROWED_BY_KEY
 }
 
-export function buildMobileLaunchDraftsByPaneKey(args: {
+function buildMobileLaunchDraftsByPaneKey(args: {
   terminalTabs: AppState['tabsByWorktree'][string]
   terminalLayoutByTabId: MobileSessionWorktreeInputs['terminalLayoutByTabId']
   mountedSurfaceCaptureByTabId: MobileSessionWorktreeInputs['mountedSurfaceCaptureByTabId']

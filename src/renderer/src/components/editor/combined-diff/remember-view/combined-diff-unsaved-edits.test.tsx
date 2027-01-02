@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { useCallback, useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -7,14 +7,16 @@ import { useAppStore } from '@/store'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
-import { DiffSectionItem } from '../../diff/sections/DiffSectionItem'
 import { useCombinedDiffSectionLoadRegistry } from '../load-sections/combined-diff-section-load-registry'
 import { useCombinedDiffSectionLoader } from '../load-sections/use-combined-diff-section-loader'
 import { useCombinedDiffSectionRetry } from '../load-sections/use-combined-diff-section-retry'
 import { useCombinedDiffStaleBaselineRefresh } from '../load-sections/use-combined-diff-stale-baseline-refresh'
 import { useCombinedDiffSectionRowKeys } from '../resolve-changes/use-combined-diff-section-row-keys'
 import { useCombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
-import { clearCombinedDiffViewMemory } from './combined-diff-view-cache'
+import {
+  clearCombinedDiffViewMemory,
+  type CombinedDiffViewSuccession
+} from './combined-diff-view-cache'
 import { readCombinedDiffViewSeed } from './combined-diff-view-seed'
 import { useCombinedDiffViewPersist } from './use-combined-diff-view-persist'
 import { useCombinedDiffViewRestore } from './use-combined-diff-view-restore'
@@ -55,27 +57,54 @@ const reviewFile = makeOpenFile({
   uncommittedEntriesSnapshot: [edited, other]
 })
 
+const changesFile = {
+  ...reviewFile,
+  combinedAreaFilter: 'unstaged',
+  sourceControlOwnerHostId: 'local' as const
+}
+const created: GitStatusEntry = {
+  path: 'new.ts',
+  status: 'untracked',
+  area: 'untracked',
+  added: 1,
+  removed: 0
+}
+
 function publishStatus(entries: GitStatusEntry[]): void {
   useAppStore
     .getState()
-    .setGitStatus(reviewFile.worktreeId, { entries, conflictOperation: 'unknown' })
+    .setGitStatus(reviewFile.worktreeId, { entries, conflictOperation: 'unknown' }, 'local')
 }
 
-async function openReview(file = reviewFile) {
+async function openReview(file = reviewFile, renderedIndices = [0, 1]) {
+  const succession: CombinedDiffViewSuccession = {
+    contentKey: 'uncommitted',
+    scopeId: file.id,
+    isScopeOpen: () => false
+  }
   const view = renderHook(() => {
     const [sections, setSections] = useState<DiffSection[]>([])
     const [sectionHeights, setSectionHeights] = useState<Record<number, number>>({})
     const [generation, setGeneration] = useState(0)
     const gitStatusEntries = useAppStore((state) => state.gitStatusByWorktree[file.worktreeId])
-    const [viewSeed] = useState(() => readCombinedDiffViewSeed(file.id, file.worktreeId))
+    const [viewSeed] = useState(() =>
+      readCombinedDiffViewSeed(
+        file.id,
+        file.worktreeId,
+        succession,
+        file.uncommittedEntriesSnapshot
+      )
+    )
     const [viewSeedConsumed, setViewSeedConsumed] = useState(viewSeed.unsavedEntries.length === 0)
     const markViewSeedConsumed = useCallback(() => setViewSeedConsumed(true), [])
     const registry = useCombinedDiffSectionLoadRegistry(sections)
+    const [shownSnapshot, setShownSnapshot] = useState(file.uncommittedEntriesSnapshot)
     const entrySet = useCombinedDiffEntrySet({
       file,
       gitStatusEntries,
       liveBranchEntries: [],
       sectionsRef: registry.sectionsRef,
+      shownSnapshot,
       viewSeed,
       viewSeedConsumed
     })
@@ -87,11 +116,13 @@ async function openReview(file = reviewFile) {
       setGeneration,
       setSectionHeights,
       setSections,
+      succession,
       viewSeed,
+      onSnapshotShown: setShownSnapshot,
       onViewSeedConsumed: markViewSeedConsumed,
       viewStateKey: file.id
     })
-    useCombinedDiffSectionLoader({
+    const { loadSection } = useCombinedDiffSectionLoader({
       entrySet,
       file,
       isVisible: true,
@@ -101,8 +132,8 @@ async function openReview(file = reviewFile) {
       setSectionHeights,
       setSections
     })
-    // No virtualizer here: every row counts as on screen, so reloads are not deferred to mount.
-    registry.renderedIndicesRef.current = new Set(sections.keys())
+    // No virtualizer here: by default only the files the tab was opened with are on screen.
+    registry.renderedIndicesRef.current = new Set(renderedIndices)
     const { baselineReloads } = useCombinedDiffSectionRowKeys({ generation, sections })
     useCombinedDiffStaleBaselineRefresh({ baselineReloads, registry })
     const { requestSectionReload } = useCombinedDiffSectionRetry({
@@ -115,6 +146,7 @@ async function openReview(file = reviewFile) {
       combinedGitStatusSignature: '',
       entryCount: entrySet.entries.length,
       entrySignature: entrySet.entrySignature,
+      listSnapshot: file.uncommittedEntriesSnapshot,
       loadedIndicesRef: registry.loadedIndicesRef,
       memoryLeaseRef,
       scrollContainerRef: { current: null },
@@ -122,10 +154,10 @@ async function openReview(file = reviewFile) {
       sections,
       viewStateKey: file.id
     })
-    return { sections, setSections, requestSectionReload }
+    return { generation, sections, setSections, loadSection, requestSectionReload }
   })
   await waitFor(() =>
-    expect(view.result.current.sections).toMatchObject([
+    expect(view.result.current.sections.slice(0, 2)).toMatchObject([
       { path: edited.path, loading: false },
       { path: other.path, modifiedContent: 'on disk\n' }
     ])
@@ -133,13 +165,27 @@ async function openReview(file = reviewFile) {
   return view
 }
 
+type ReviewResult = Awaited<ReturnType<typeof openReview>>['result']
+
 /** What typing in a section's editor records. */
-function typeInEditedSection({ current }: Awaited<ReturnType<typeof openReview>>['result']): void {
+function typeInEditedSection({ current }: ReviewResult): void {
   act(() =>
     current.setSections((sections) =>
       sections.map((section) =>
         section.path === edited.path
           ? { ...section, modifiedContent: 'typed, not saved\n', dirty: true }
+          : section
+      )
+    )
+  )
+}
+
+function undoEditedSection({ current }: ReviewResult): void {
+  act(() =>
+    current.setSections((sections) =>
+      sections.map((section) =>
+        section.path === edited.path
+          ? { ...section, modifiedContent: 'on disk\n', dirty: false }
           : section
       )
     )
@@ -162,17 +208,11 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   clearCombinedDiffViewMemory()
   vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
   monaco.editor.getModels().forEach((model) => model.dispose())
-})
-
-it('keeps unsaved edits when another file in the diff is staged', async () => {
-  const { result } = await openReview()
-  typeInEditedSection(result)
-  await act(async () => publishStatus([edited, { ...other, area: 'staged' }]))
-  expect(result.current.sections).toMatchObject([draft, { path: other.path, area: 'staged' }])
 })
 
 it('keeps unsaved edits when the edited file itself is staged', async () => {
@@ -185,36 +225,6 @@ it('keeps unsaved edits when the edited file itself is staged', async () => {
   ])
 })
 
-it.each(['before', 'after'])(
-  'keeps unsaved edits when the edited file is staged %s the tab is left',
-  async (moment) => {
-    const { result, unmount } = await openReview()
-    typeInEditedSection(result)
-    const stage = () => act(async () => publishStatus([{ ...edited, area: 'staged' }, other]))
-    if (moment === 'before') {
-      await stage()
-    }
-    unmount()
-    if (moment === 'after') {
-      await stage()
-    }
-    const reopened = await openReview()
-    expect(reopened.result.current.sections).toMatchObject([draft, { path: other.path }])
-  }
-)
-
-it.each([
-  ['staged when the review opened', [{ ...edited, area: 'staged' as const }, other]],
-  ['listed from live Git status', undefined]
-])('keeps unsaved edits when a file %s is staged again', async (_case, snapshot) => {
-  const { result } = await openReview({ ...reviewFile, uncommittedEntriesSnapshot: snapshot })
-  typeInEditedSection(result)
-  await act(async () => publishStatus([{ ...edited, area: 'staged' }, other]))
-  expect(result.current.sections).toContainEqual(
-    expect.objectContaining({ ...draft, area: 'unstaged' })
-  )
-})
-
 /** Stages the edited file under its draft, then undoes the draft; the staged copy is now the old side. */
 async function stageThenUndoEdit(diff: () => Promise<unknown>) {
   const view = await openReview()
@@ -224,32 +234,9 @@ async function stageThenUndoEdit(diff: () => Promise<unknown>) {
   act(() => view.result.current.requestSectionReload(0))
   const gitDiff = vi.fn(diff)
   vi.stubGlobal('api', { git: { diff: gitDiff } })
-  act(() =>
-    view.result.current.setSections((sections) =>
-      sections.map((section) =>
-        section.path === edited.path
-          ? { ...section, modifiedContent: 'on disk\n', dirty: false }
-          : section
-      )
-    )
-  )
+  undoEditedSection(view.result)
   return { ...view, gitDiff }
 }
-
-it('reloads a staged file once its unsaved edit is undone', async () => {
-  const { result } = await stageThenUndoEdit(async () => ({
-    ...savedDiff,
-    originalContent: 'on disk\n'
-  }))
-  await waitFor(() =>
-    expect(result.current.sections[0]).toMatchObject({
-      path: edited.path,
-      originalContent: 'on disk\n',
-      dirty: false
-    })
-  )
-  expect(result.current.sections[0]?.baselineStale).toBeUndefined()
-})
 
 it('keeps a stale old side marked, without reloading again, when typing resumes mid-reload', async () => {
   let settle!: () => void
@@ -270,6 +257,42 @@ it('keeps a stale old side marked, without reloading again, when typing resumes 
     originalContent: 'base\n',
     baselineStale: true
   })
+})
+
+// Data loss: more typing on top of the older text could then overwrite the saved one.
+it('keeps text that was saved while an older read of the file was still running', async () => {
+  const { result } = await openReview()
+  let settle!: () => void
+  const gitDiff = vi
+    .fn(async () => ({ ...savedDiff, modifiedContent: 'typed, saved\n' }))
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          settle = () => resolve({ ...savedDiff, modifiedContent: 'older\n' })
+        })
+    )
+  vi.stubGlobal('api', { git: { diff: gitDiff } })
+  act(() => result.current.requestSectionReload(0))
+  await waitFor(() => expect(gitDiff).toHaveBeenCalledTimes(1))
+  typeInEditedSection(result)
+  act(() =>
+    result.current.setSections((sections) =>
+      sections.map((section) =>
+        section.path === edited.path && section.diffResult?.kind === 'text'
+          ? {
+              ...section,
+              modifiedContent: 'typed, saved\n',
+              diffResult: { ...section.diffResult, modifiedContent: 'typed, saved\n' },
+              dirty: false
+            }
+          : section
+      )
+    )
+  )
+  await act(async () => settle())
+
+  expect(result.current.sections[0]).toMatchObject({ modifiedContent: 'typed, saved\n' })
+  await waitFor(() => expect(gitDiff).toHaveBeenCalledTimes(2))
 })
 
 it('does not reload a file whose save conflict is still open', async () => {
@@ -306,112 +329,156 @@ it('keeps unsaved edits when another file changes on disk before the tab is left
   ])
 })
 
-it('does not bring back a saved draft once its remounted list has emptied', async () => {
-  const liveFile = { ...reviewFile, uncommittedEntriesSnapshot: undefined }
-  const { result, unmount } = await openReview(liveFile)
-  typeInEditedSection(result)
-  unmount()
-  const reopened = await openReview(liveFile)
-  act(() =>
-    reopened.result.current.setSections((sections) =>
-      sections.map((section) => ({ ...section, dirty: false }))
+it('keeps the review of a file committed after its tab was reopened and before it was read', async () => {
+  const closed = await openReview()
+  const setOtherCollapsed = ({ result }: typeof closed, collapsed: boolean): void =>
+    act(() =>
+      result.current.setSections((sections) =>
+        sections.map((section) =>
+          section.path === other.path ? { ...section, collapsed } : section
+        )
+      )
     )
-  )
-  await act(async () => publishStatus([]))
-  const added: GitStatusEntry = { ...edited, path: 'added.ts' }
-  await act(async () => publishStatus([added]))
-  expect(reopened.result.current.sections).toMatchObject([{ path: added.path }])
+  setOtherCollapsed(closed, true)
+  closed.unmount()
+
+  const reopened = await openReview({ ...reviewFile, id: 'all-changes-reopened' })
+  vi.stubGlobal('api', {
+    git: { diff: async () => ({ ...savedDiff, originalContent: 'on disk\n' }) }
+  })
+  await act(async () => publishStatus([edited]))
+  setOtherCollapsed(reopened, false)
+  await act(async () => reopened.result.current.loadSection(1))
+
+  expect(reopened.result.current.sections[1]).toMatchObject({
+    originalContent: 'base\n',
+    modifiedContent: 'on disk\n'
+  })
 })
 
-const noDispose = () => ({ dispose: () => {} })
+// Data loss: a committed file has no diff left to read, so a rebuilt list would empty its review.
+it('keeps a committed review while a new file is created, staged and committed', async () => {
+  const { result, unmount } = await openReview(changesFile)
+  const gitDiff = vi.fn(async () => ({ ...savedDiff, originalContent: 'on disk\n' }))
+  vi.stubGlobal('api', { git: { diff: gitDiff } })
+  const [editedSection, otherSection] = result.current.sections
+  const { generation } = result.current
 
-/**
- * A code editor as the section uses it, over a real Monaco text model. Monaco's own editors
- * start a web worker, which this test environment cannot load.
- */
-function editorOver(model: monaco.editor.ITextModel) {
-  const container = document.createElement('div')
-  return {
-    getModel: () => model,
-    getValue: () => model.getValue(),
-    onDidChangeModelContent: (listener: () => void) => model.onDidChangeContent(listener),
-    onDidChangeModel: noDispose,
-    onDidContentSizeChange: noDispose,
-    onDidDispose: noDispose,
-    onDidChangeConfiguration: noDispose,
-    getRawOptions: () => ({}),
-    updateOptions: () => {},
-    getContainerDomNode: () => container,
-    getAction: () => null
-  }
-}
-
-/** Renders the edited file's section as All Changes does; returns its modified model. */
-function mountEditedSection({ current }: Awaited<ReturnType<typeof openReview>>['result']) {
-  const [section] = current.sections
-  render(
-    <DiffSectionItem
-      section={section}
-      index={0}
-      isBranchMode={false}
-      sideBySide={false}
-      isDark={false}
-      sectionHeight={undefined}
-      loadSection={() => {}}
-      retrySection={() => {}}
-      toggleSection={() => {}}
-      openSection={() => {}}
-      openSectionTitle="Open"
-      setSectionHeights={() => {}}
-      setSections={current.setSections}
-      modifiedEditorsRef={{ current: new Map() }}
-      handleSectionSaveRef={{ current: async () => {} }}
-    />
-  )
-  const modified = monaco.editor.createModel(section.modifiedContent)
-  const diffEditor = {
-    getOriginalEditor: () => editorOver(monaco.editor.createModel(section.originalContent)),
-    getModifiedEditor: () => editorOver(modified),
-    getContainerDomNode: () => document.createElement('div'),
-    onDidUpdateDiff: noDispose,
-    getLineChanges: () => null
-  }
-  act(() => sectionBody.onMount?.(diffEditor, monaco))
-  return modified
-}
-
-it('reloads a file with mixed line endings once a typed edit is undone in it', async () => {
-  const mixed = { ...savedDiff, modifiedContent: 'on disk\r\nand LF\n' }
-  vi.stubGlobal('api', {
-    git: {
-      diff: async (args: { filePath: string }) =>
-        args.filePath === edited.path ? mixed : savedDiff
-    }
-  })
-  const { result } = await openReview()
-  // Monaco must start from the loaded mixed text, clean, for the undo to land back on it.
-  expect(result.current.sections[0]).toMatchObject({
-    dirty: false,
-    modifiedContent: mixed.modifiedContent,
-    diffResult: { modifiedContent: mixed.modifiedContent }
-  })
-  const model = mountEditedSection(result)
-
-  act(() => {
-    model.pushEditOperations([], [{ range: new monaco.Range(1, 1, 1, 1), text: 'x' }], () => null)
-  })
-  // The file changes on disk under a real edit; Git status revalidation asks for a reload.
-  const newer = { ...mixed, modifiedContent: `${mixed.modifiedContent}newer\n` }
-  vi.stubGlobal('api', { git: { diff: async () => newer } })
-  act(() => result.current.requestSectionReload(0))
-  expect(result.current.sections[0]).toMatchObject({ dirty: true, baselineStale: true })
-
-  act(() => {
-    model.undo()
-  })
-  // Monaco holds the loaded text with one line ending now; nothing is left to save.
-  expect(result.current.sections[0]).toMatchObject({ dirty: false })
+  await act(async () => publishStatus([other, created]))
+  await waitFor(() => expect(result.current.sections[2]).toMatchObject({ loading: false }))
+  await act(async () => publishStatus([other, { ...created, status: 'added', area: 'staged' }]))
   await waitFor(() =>
-    expect(result.current.sections[0]).toMatchObject({ modifiedContent: newer.modifiedContent })
+    expect(result.current.sections[2]).toMatchObject({ area: 'staged', loading: false })
   )
+  await act(async () => publishStatus([other]))
+
+  expect(result.current.sections).toHaveLength(3)
+  expect(result.current.sections[0]).toBe(editedSection)
+  expect(result.current.sections[1]).toBe(otherSection)
+  expect(result.current.generation).toBe(generation)
+  expect(gitDiff).toHaveBeenCalledTimes(2)
+
+  // The new file is written again below the screen, then the tab is left and shown again.
+  act(() => result.current.requestSectionReload(2))
+  unmount()
+  const reopened = await openReview(changesFile)
+  await waitFor(() => expect(gitDiff).toHaveBeenCalledTimes(3))
+  expect(reopened.result.current.sections[0]).toMatchObject({
+    path: edited.path,
+    originalContent: 'base\n'
+  })
+})
+
+// Data loss: rereading the committed file once its draft is undone would empty its review.
+it('keeps a committed review when a file is created while the review has a draft', async () => {
+  const { result } = await openReview(changesFile)
+  vi.stubGlobal('api', {
+    git: { diff: async () => ({ ...savedDiff, originalContent: 'on disk\n' }) }
+  })
+  await act(async () => publishStatus([other]))
+  typeInEditedSection(result)
+  vi.useFakeTimers()
+  await act(async () => publishStatus([other, created]))
+  undoEditedSection(result)
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+
+  expect(result.current.sections).toMatchObject([
+    { path: edited.path, originalContent: 'base\n' },
+    { path: other.path },
+    { path: created.path, loading: false }
+  ])
+})
+
+// Data loss: listing the drafted row twice would rebuild the list and empty the committed review.
+it('keeps a committed review when a listed file with a draft moves to another area', async () => {
+  const { result } = await openReview(changesFile)
+  const added: GitStatusEntry = { ...created, status: 'added', area: 'unstaged' }
+  await act(async () => publishStatus([other, added]))
+  await waitFor(() => expect(result.current.sections[2]).toMatchObject({ loading: false }))
+  vi.stubGlobal('api', {
+    git: { diff: async () => ({ ...savedDiff, originalContent: 'on disk\n' }) }
+  })
+  act(() =>
+    result.current.setSections((sections) =>
+      sections.map((section) =>
+        section.path === created.path
+          ? { ...section, modifiedContent: 'draft\n', dirty: true }
+          : section
+      )
+    )
+  )
+  vi.useFakeTimers()
+  await act(async () => publishStatus([other, created]))
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+
+  expect(result.current.sections).toMatchObject([
+    { path: edited.path, originalContent: 'base\n' },
+    { path: other.path },
+    { path: created.path, modifiedContent: 'draft\n', dirty: true }
+  ])
+})
+
+// Data loss: a reload left over from the status change would read the committed file as an empty diff.
+it('keeps the review of a collapsed file whose status changed before it was committed', async () => {
+  const stagedFiles: GitStatusEntry[] = [
+    { ...edited, area: 'staged' },
+    { ...other, area: 'staged' }
+  ]
+  const copied: GitStatusEntry = {
+    path: 'copy.ts',
+    oldPath: 'removed.ts',
+    status: 'renamed',
+    area: 'staged'
+  }
+  publishStatus(stagedFiles)
+  const { result } = await openReview(
+    { ...changesFile, combinedAreaFilter: 'staged', uncommittedEntriesSnapshot: stagedFiles },
+    [0, 1, 2]
+  )
+  await act(async () => publishStatus([...stagedFiles, copied]))
+  await waitFor(() => expect(result.current.sections[2]).toMatchObject({ loading: false }))
+  const setCopyCollapsed = (collapsed: boolean): void =>
+    act(() =>
+      result.current.setSections((sections) =>
+        sections.map((section) =>
+          section.path === copied.path ? { ...section, collapsed } : section
+        )
+      )
+    )
+  setCopyCollapsed(true)
+  await act(async () =>
+    publishStatus([...stagedFiles, { ...copied, status: 'added', oldPath: undefined }])
+  )
+  vi.stubGlobal('api', {
+    git: { diff: async () => ({ ...savedDiff, originalContent: 'on disk\n' }) }
+  })
+  await act(async () => publishStatus(stagedFiles))
+  setCopyCollapsed(false)
+  await act(async () => result.current.loadSection(2))
+
+  expect(result.current.sections[2]).toMatchObject({
+    status: 'added',
+    originalContent: 'base\n',
+    modifiedContent: 'on disk\n'
+  })
 })

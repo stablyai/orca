@@ -1,38 +1,50 @@
+import { BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL } from './backend-wsl-ipc-channels'
+import { NOTIFICATION_PHONE } from './backend-notifications'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
-  BACKEND_SESSION_IPC_INVOKE_CHANNELS,
-  BACKEND_UI_IPC_INVOKE_CHANNELS
-} from './backend-desktop-state-ipc-channels'
+  BACKEND_RENDERER_NOTIFY_CHANNELS,
+  BACKEND_RUNTIME_CONTROL_INVOKE_CHANNELS
+} from './backend-control-lane-channels'
 import { BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS } from './backend-window-graph-ipc-channels'
-import { BACKEND_WINDOW_HOST_CORE_CHANNEL } from './backend-window-host-contract'
+
+export {
+  BACKEND_DESKTOP_CORE_CHANNEL,
+  BACKEND_RENDERER_NOTIFY_CHANNELS,
+  BACKEND_RUNTIME_CONTROL_INVOKE_CHANNELS,
+  BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
+} from './backend-control-lane-channels'
 
 export const BACKEND_RUNTIME_CONTROL_INVOKE_METHOD = 'runtime-control.invoke'
-export const BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD = 'runtime-control.notify'
-export const BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL = 'app:stageBeforeUnloadCheckpoint' as const
-
-export const BACKEND_RUNTIME_CONTROL_INVOKE_CHANNELS = [
-  ...BACKEND_SESSION_IPC_INVOKE_CHANNELS,
-  ...BACKEND_UI_IPC_INVOKE_CHANNELS,
-  'runtime:syncWindowGraph',
-  BACKEND_WINDOW_HOST_CORE_CHANNEL,
-  BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
-] as const
+export { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from './backend-document-ipc'
+export const BACKEND_SYSTEM_APPEARANCE_NOTIFY_CHANNEL = 'system:appearance' as const
+export const BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL = 'wsl:windowFocused' as const
+export { BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL }
+export const BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL = 'system:suspend' as const
+export const BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL = 'system:unlock' as const
+export const BACKEND_DRIVE_MOUNTED_NOTIFY_CHANNEL = 'system:driveMounted' as const
+export const BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL = 'system:resume' as const
 
 export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [
+  ...BACKEND_RENDERER_NOTIFY_CHANNELS,
+  NOTIFICATION_PHONE,
   'window:visibility',
+  'wsl:desktopState',
+  BACKEND_SYSTEM_APPEARANCE_NOTIFY_CHANNEL,
+  'system:presence',
+  BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL,
+  BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
+  BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
+  BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
+  BACKEND_DRIVE_MOUNTED_NOTIFY_CHANNEL,
+  BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL,
   ...BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS
 ] as const
 
 const CONTROL_INVOKE_CHANNELS = new Set<string>(BACKEND_RUNTIME_CONTROL_INVOKE_CHANNELS)
-const CONTROL_NOTIFY_CHANNELS = new Set<string>(BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS)
 
 export function isBackendRuntimeControlInvokeChannel(channel: string): boolean {
   return CONTROL_INVOKE_CHANNELS.has(channel)
-}
-
-export function isBackendRuntimeControlNotifyChannel(channel: string): boolean {
-  return CONTROL_NOTIFY_CHANNELS.has(channel)
 }
 
 export function backendIpcNotifyParamsSchema<const T extends readonly [string, ...string[]]>(

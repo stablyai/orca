@@ -107,7 +107,7 @@ async function savedAttachments(api: GoogleApi, message: Message): Promise<MimeA
     return {
       name: got.name,
       ...(got.type ? { type: got.type } : {}),
-      data: Buffer.from(got.data, 'base64')
+      data: got.bytes
     }
   })
 }
@@ -119,7 +119,12 @@ function replyReferences(parent: Message, messageId: string | undefined): string
   return [ancestry, messageId].filter(Boolean).join(' ') || undefined
 }
 
-export type Composed = { mime: MimeDraft; threadId?: string; kind: GmailDraftView['kind'] }
+export type Composed = {
+  mime: MimeDraft
+  threadId?: string
+  kind: GmailDraftView['kind']
+  answersSpam?: boolean
+}
 
 const hasNoRecipients = (args: GmailDraftArgs) =>
   args.to.length + args.cc.length + args.bcc.length === 0
@@ -152,6 +157,7 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
   const references = replyReferences(original, messageId)
   return {
     kind: 'reply',
+    answersSpam: original.labelIds?.includes('SPAM') ?? false,
     threadId: original.threadId,
     mime: {
       to,
@@ -186,7 +192,16 @@ export async function composeForward(api: GoogleApi, args: GmailDraftArgs): Prom
   }
 }
 
-/** A revision keeps the draft's recipients, subject, thread, body and files unless given new ones. */
+export function revisionMail(args: GmailDraftArgs, existing: Message) {
+  return {
+    to: args.to.length > 0 ? args.to : splitAddresses(header(existing, 'To')),
+    cc: args.cc.length > 0 ? args.cc : splitAddresses(header(existing, 'Cc')),
+    bcc: args.bcc.length > 0 ? args.bcc : splitAddresses(header(existing, 'Bcc')),
+    subject: args.subject ?? header(existing, 'Subject') ?? ''
+  }
+}
+
+/** Compose a revision that rebuilds the MIME for a body or attachment edit. */
 export async function composeRevision(
   api: GoogleApi,
   args: GmailDraftArgs,
@@ -198,10 +213,7 @@ export async function composeRevision(
     kind: inReplyTo ? 'reply' : 'new',
     threadId: existing.threadId,
     mime: {
-      to: args.to.length > 0 ? args.to : splitAddresses(header(existing, 'To')),
-      cc: args.cc.length > 0 ? args.cc : splitAddresses(header(existing, 'Cc')),
-      bcc: args.bcc.length > 0 ? args.bcc : splitAddresses(header(existing, 'Bcc')),
-      subject: args.subject ?? header(existing, 'Subject') ?? '',
+      ...revisionMail(args, existing),
       body: args.body ?? (await gmailBodyText(api, existing, { preserveWhitespace: true })),
       ...(inReplyTo ? { inReplyTo } : {}),
       ...(references ? { references } : {}),

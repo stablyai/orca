@@ -45,6 +45,7 @@ import {
   setPaneRatios,
   splitPane
 } from './commands/workspace-layout-pane-commands'
+import { movePaneToTab } from './commands/workspace-layout-move-pane-to-tab'
 import { restartPane, sleep, startPane, wake } from './commands/workspace-layout-process-commands'
 import {
   closeTabs,
@@ -82,11 +83,22 @@ export function applyLayoutCommand(
   command: LayoutCommand,
   context: LayoutContext
 ): Applied {
+  if (context.visibility?.resolve) {
+    context = { ...context, visibility: context.visibility.resolve(model) }
+  }
+  const refusal = context.visibility?.validate?.(command)
+  if (refusal) {
+    return refuse(refusal)
+  }
   const translated = clientLayoutCommand(model, command, context.visibility, context.mintId)
   if (translated.type === 'refused') {
     return refuse(translated.code)
   }
   const result = applyCommand(model, translated, context)
+  const hiddenResult = result.ok && context.visibility?.validate?.(command, result.result)
+  if (hiddenResult) {
+    return refuse(hiddenResult)
+  }
   // An unchanged model stays the same object, so callers can tell a no-op from a write.
   if (!result.ok || result.model === model) {
     return result
@@ -145,6 +157,8 @@ function applyCommand(
       return setPaneRatios(model, command)
     case 'movePane':
       return movePane(model, command)
+    case 'movePaneToTab':
+      return movePaneToTab(model, command, context)
     case 'equalizePanes':
       return equalizePanes(model, command)
     case 'movePaneToNewTab':
@@ -192,7 +206,7 @@ function applyCommand(
     case 'restartPane':
       return restartPane(model, command)
     case 'sleep':
-      return sleep(model, command)
+      return sleep(model, command, context)
     case 'wake':
       return wake(model, command)
   }

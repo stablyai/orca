@@ -1,13 +1,19 @@
-import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
+import { BACKEND_OUTCOME_UNKNOWN_CODE } from '#shared/backend/backend-document-ipc'
+import { verifyMemberProof } from '../panel/verify-member-proof'
+import { useTaskFolderMemberReview, type MemberProof } from '../panel/task-folder-member-review'
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
 import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
-import type { GitCommitOutcome } from '../../../../../../shared/host-copy/host-copy'
+import type { GitCommitOutcome } from '#shared/host-copy/host-copy'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import { translate } from '@/i18n/i18n'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import {
+  failureToastText,
+  outcomeUnknownText,
+  readIpcErrorDetail
+} from '@/runtime/errors/ipc-error'
 import {
   commitRuntimeGit,
   completeRuntimeGitMerge
@@ -18,6 +24,8 @@ import type { SourceControlWorktreeContext } from '../listing/use-worktree-conte
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { recordSentCommit } from './sent-commit'
+import { writeSentCommit } from '../panel/worktree-operation-store'
 
 /** Explicit targets keep Create PR commits on their starting worktree after navigation. */
 export function useSourceControlCommitAction({
@@ -30,7 +38,10 @@ export function useSourceControlCommitAction({
   refreshActiveGitStatusAfterMutation,
   refreshBranchCompareRef,
   refreshGitHistoryRef,
-  stagedCount,
+  head,
+  branchName,
+  entries,
+  displayedUpstream,
   unresolvedConflictCount,
   updateCommitDraft,
   worktreePath
@@ -44,7 +55,10 @@ export function useSourceControlCommitAction({
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   refreshBranchCompareRef: React.RefObject<() => Promise<void>>
   refreshGitHistoryRef: React.RefObject<() => Promise<void>>
-  stagedCount: number
+  head: string | null
+  branchName: string
+  entries: SourceControlWorktreeContext['entries']
+  displayedUpstream: SourceControlWorktreeContext['remoteStatus']
   unresolvedConflictCount: number
   updateCommitDraft: SourceControlWorktreeOperationState['updateCommitDraft']
   worktreePath: string | null
@@ -56,6 +70,7 @@ export function useSourceControlCommitAction({
       messageOverride?: string,
       options?: {
         skipStagedSnapshotCheck?: boolean
+        memberProof?: MemberProof
         skipActiveConflictCheck?: boolean
         target?: SourceControlOperationTarget
       }
@@ -77,7 +92,7 @@ export function useSourceControlCommitAction({
       const message = (messageOverride ?? operationStore.getState().draft).trim()
       if (
         !message ||
-        (!options?.skipStagedSnapshotCheck && stagedCount === 0) ||
+        (!options?.skipStagedSnapshotCheck && !entries.some((entry) => entry.area === 'staged')) ||
         (!options?.skipActiveConflictCheck && unresolvedConflictCount > 0)
       ) {
         return false
@@ -87,29 +102,50 @@ export function useSourceControlCommitAction({
       if (operationStore.getState().isCommitting) {
         return false
       }
+      // Create PR stages and refreshes after this render, so read the status it ended with.
+      const { observedStatus } = operationStore.getState()
       operationStore.setState({ isCommitting: true, commitError: null })
+      writeSentCommit(operationStore, observedStatus && recordSentCommit(message, observedStatus))
       return runWithFinally(
         async () => {
           try {
-            const commitResult =
-              memberReview && memberReview.memberRootPath === target.worktreePath
-                ? await memberReview.commit(message)
-                : await commitRuntimeGit(
-                    {
-                      // Route commits through workspace ownership rather than focused runtime.
-                      target: requireGitOwnerTarget(target.target),
-                      worktreeId: target.worktreeId,
-                      worktreePath: target.worktreePath,
-                      connectionId: target.connectionId
-                    },
-                    message
-                  )
-            if (!commitResult.success) {
-              operationStore.setState({
-                commitError: hostCopyCodedText(
-                  commitResult.errorCode,
-                  commitResult.error ?? 'Commit failed'
+            const member =
+              memberReview?.memberRootPath === target.worktreePath ? memberReview : null
+            const proof = options?.memberProof ?? member?.capture?.()
+            if (member && proof && !options?.target) {
+              await verifyMemberProof(
+                proof,
+                target,
+                head,
+                branchName,
+                entries,
+                options?.memberProof
+                  ? { kind: 'commit_push', upstream: displayedUpstream }
+                  : { kind: 'commit' }
+              )
+            }
+            const commitResult = member
+              ? await member.commit(message, proof)
+              : await commitRuntimeGit(
+                  {
+                    // Route commits through workspace ownership rather than focused runtime.
+                    target: requireGitOwnerTarget(target.target),
+                    worktreeId: target.worktreeId,
+                    worktreePath: target.worktreePath,
+                    connectionId: target.connectionId
+                  },
+                  message
                 )
+            if (!commitResult.success) {
+              const commitMayBeDone = commitResult.errorCode === BACKEND_OUTCOME_UNKNOWN_CODE
+              operationStore.setState({
+                commitError: commitMayBeDone
+                  ? outcomeUnknownText()
+                  : hostCopyCodedText(
+                      commitResult.errorCode,
+                      commitResult.error ?? 'Commit failed'
+                    ),
+                commitMayBeDone
               })
               return false
             }
@@ -117,6 +153,7 @@ export function useSourceControlCommitAction({
             // Clear only an unchanged submitted draft so typing during commit cannot lose new edits.
             updateCommitDraft((current) => (current.trim() !== message ? current : ''))
             operationStore.setState({ commitError: null })
+            writeSentCommit(operationStore, null)
             if (!options?.target) {
               void refreshActiveGitStatusAfterMutation()
             }
@@ -137,8 +174,12 @@ export function useSourceControlCommitAction({
             }
             return true
           } catch (error) {
+            if (memberReview && !options?.target) {
+              void refreshActiveGitStatusAfterMutation()
+            }
             operationStore.setState({
-              commitError: readIpcErrorDetail(error) ?? 'Commit failed'
+              commitError: readIpcErrorDetail(error) ?? 'Commit failed',
+              commitMayBeDone: false
             })
             return false
           }
@@ -160,7 +201,10 @@ export function useSourceControlCommitAction({
       refreshActiveGitStatusAfterMutation,
       refreshBranchCompareRef,
       refreshGitHistoryRef,
-      stagedCount,
+      head,
+      branchName,
+      entries,
+      displayedUpstream,
       updateCommitDraft,
       unresolvedConflictCount,
       worktreePath
@@ -196,11 +240,14 @@ export function useSourceControlCommitAction({
     if (!result.success) {
       // The commit area and its inline error stay hidden while the merge is paused.
       toast.error(
-        translate(
-          'auto.components.right.sidebar.source.control.commit.completeMergeFailed',
-          'Complete merge failed'
-        ),
-        { description: result.error && hostCopyCodedText(result.errorCode, result.error) }
+        ...failureToastText(
+          result.errorCode === BACKEND_OUTCOME_UNKNOWN_CODE,
+          translate(
+            'auto.components.right.sidebar.source.control.commit.completeMergeFailed',
+            'Complete merge failed'
+          ),
+          result.error && hostCopyCodedText(result.errorCode, result.error)
+        )
       )
       return
     }

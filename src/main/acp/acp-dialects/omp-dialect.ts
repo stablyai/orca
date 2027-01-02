@@ -6,7 +6,7 @@ import type { AcpCompactionReply, AcpDialect } from './acp-dialect'
 import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
 import type { AcpModelCommandReply } from './acp-model-command-dialect'
 import { ompAsyncInputSchema, ompToolBackgroundState, ompToolIdleWork } from './omp-idle-work'
-import { readOmpContextReport } from './omp-context-report'
+import { OMP_CONTEXT_REPORT } from './omp-context-report'
 import { ompFailureNotification, ompPromptFailure } from './omp-rate-limit'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
@@ -137,6 +137,7 @@ function compactionReplyTokens(reply: string): AgentSessionCompactionTokens | un
 
 // `/model` (builtin-modes.ts) says "Model set to p/id." only after the model and any :level apply.
 const MODEL_SET = /^Model set to (\S+)\.$/
+const UNKNOWN_MODEL = /^Unknown model: /
 
 function modelCommandReply(text: string): AcpModelCommandReply {
   const reply = text.trim()
@@ -144,10 +145,15 @@ function modelCommandReply(text: string): AcpModelCommandReply {
   if (applied) {
     return { applied }
   }
+  if (/\bNo API key\b/.test(reply)) {
+    return { refused: 'notSignedIn', detail: reply }
+  }
   // A failure after the switch still says "Failed to set model"; the value stays unapplied.
+  // OMP reads models.yml only at session/new, so "Unknown model" may name a model added since.
   return {
-    refused: /\bNo API key\b/.test(reply) ? 'notSignedIn' : 'modelUnavailable',
-    detail: reply
+    refused: 'modelUnavailable',
+    detail: reply,
+    ...(UNKNOWN_MODEL.test(reply) ? { unlisted: true as const } : {})
   }
 }
 
@@ -166,7 +172,8 @@ export function reportsNoApiKey(error: AcpAgentError): boolean {
 }
 
 export const OMP_ACP_DIALECT: AcpDialect = {
-  sessionSteering: ACP_EXTENSION_SESSION_STEERING,
+  // OMP 18.12.6+ advertises `_meta.steering.supported`; older supported versions stay queue-only.
+  sessionSteering: { ...ACP_EXTENSION_SESSION_STEERING, live: true },
   // OMP resolves any thinking level against the selected model (model-controls.ts setThinkingLevel).
   clampsUnlistedEffort: true,
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
@@ -181,7 +188,7 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,
   compactionReply,
   compactionReplyTokens,
-  contextReport: { name: 'context', read: readOmpContextReport },
+  contextReport: OMP_CONTEXT_REPORT,
   // Skills arrive as `skill:<name>` when `skills.enableSkillCommands` is enabled.
   skillDescription: ({ name, description }) =>
     name.startsWith('skill:') && name.length > 'skill:'.length ? (description ?? '') : null,

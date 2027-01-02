@@ -2,9 +2,9 @@ import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-con
 import {
   getOpenFilesForExternalFileChange,
   type EditorPathMutationTarget
-} from '../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
-import { hasRecentSelfWrite } from './editor-self-write-registry'
+import { hasRecentSelfWrite } from '@/lib/editor/external-changes/editor-self-write-registry'
 import type { AppStoreApi } from '../save/queue/editor-save-queue-contract'
 import { isEditorModelDirty } from '../save/queue/editor-save-disk-precondition'
 
@@ -23,7 +23,7 @@ export function createEditorExternalChangeTabReset(store: AppStoreApi): (event: 
     }
 
     // Keep model-level dirty drafts on external writes (#7265); clean sibling tabs show the same unsaved model text.
-    // Mark changed-on-disk too for tabs becoming dirty during notify debounce.
+    // Mark them changed-on-disk too: Discard sends this without a disk check; the watch leaves out tabs it compares.
     const modelDirty = new Set(
       matchingFiles.filter((file) => isEditorModelDirty(state, file)).map((file) => file.id)
     )

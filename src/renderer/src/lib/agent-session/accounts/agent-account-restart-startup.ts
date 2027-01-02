@@ -1,3 +1,4 @@
+import { withoutBlockedFullAccess } from '../../../../../shared/agent-launch/permissions/agent-full-access-args'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { useAppStore } from '@/store/index'
@@ -10,7 +11,10 @@ import {
 } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import type { AgentResumeLaunchTarget } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import {
+  clientRunsWorkspace,
+  runtimeEnvironmentIdUnlessTwin
+} from '@/lib/workspace/ownership/resolve-owner'
 import {
   createLocalRuntimeProjectLookup,
   getLocalProjectExecutionRuntimeContext,
@@ -20,6 +24,10 @@ import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { isSessionHeldByAnotherPane } from '@/lib/agent-session/identity/claude-session-pane-holders'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import {
+  conversationAgentOf,
+  savedLaunchConfigOf
+} from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { normalizeAgentProviderSession } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type {
   AgentProviderSessionMetadata,
@@ -29,18 +37,15 @@ import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/ch
 import { resolveAgentLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { withPowerShellCallOperator } from '../../../../../shared/agent-launch/startup/powershell-call-operator'
+import { recordedFreshAntigravityRestartStartup } from './antigravity-fresh-restart-startup'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
 export {
-  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
   CODEX_WINDOWS_RESTART_UNAVAILABLE,
   isWindowsCodexRestartKeptRunning,
   notifyWindowsCodexRestartKeptOldAccount,
-  readWindowsCodexRestartRefusal,
-  settleKeptWindowsCodexRestartPty,
-  showWindowsCodexRestartRefusal,
-  windowsCodexRestartRefusalText
+  showWindowsCodexRestartRefusal
 } from './windows-codex-restart-refusal'
 
 export type AgentAccountRestartStartup = {
@@ -114,8 +119,11 @@ export function resolveAgentAccountRestartResumeStartup(
   const paneKey = makePaneKey(args.tabId, args.leafId)
   const entry = state.agentStatusByPaneKey.get(paneKey)
   const sleeping = state.sleepingAgentSessionsByPaneKey[paneKey]
-  const agentType = entry?.agentType ?? sleeping?.agent
+  const agentType = conversationAgentOf(entry?.agentType ?? sleeping?.agent, entry?.harness)
   if (agentType !== agent) {
+    return null
+  }
+  if (agent === 'claude' && entry?.executionHost === 'shared') {
     return null
   }
   const providerSession =
@@ -135,7 +143,11 @@ export function resolveAgentAccountRestartResumeStartup(
   }
   // A live invocation takes the one decision's answer, none included.
   const launchConfig = entry
-    ? state.getAgentLaunchConfigForStatusEntry(entry)
+    ? savedLaunchConfigOf(
+        entry.agentType,
+        state.getAgentLaunchConfigForStatusEntry(entry),
+        entry.harness
+      )
     : sleeping?.agent === agent
       ? sleeping.launchConfig
       : undefined
@@ -148,7 +160,13 @@ export function resolveAgentAccountRestartResumeStartup(
     agent,
     providerSession,
     cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-    ...resolveResumeLaunchRecipe(launchConfig, agent, providerSession),
+    ...resolveResumeLaunchRecipe(
+      launchConfig,
+      agent,
+      providerSession,
+      // Why null: this client's proxy and CA paths are wrong on a paired server.
+      clientRunsWorkspace(state, args.worktreeId) ? state.settings : null
+    ),
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,
@@ -197,8 +215,21 @@ export function buildPaneAccountRestartStartup(
     return resume
   }
   // Why: a fresh agy replaces whatever runs there, so the pane must still show agy, not another agent or its shell.
-  if (agent === 'antigravity' && !paneStillRunsAgent(agent, args)) {
-    return null
+  if (agent === 'antigravity') {
+    if (!paneStillRunsAgent(agent, args)) {
+      return null
+    }
+    const state = useAppStore.getState()
+    const recorded = recordedFreshAntigravityRestartStartup(state, args, () =>
+      resolveAccountRestartLaunchTarget(
+        state,
+        args,
+        readCachedLocalProjectRuntime(state, args.worktreeId, args.lookupCache)
+      )
+    )
+    if (recorded) {
+      return recorded
+    }
   }
   return buildFreshAccountRestartStartup(agent, args)
 }
@@ -230,12 +261,16 @@ export function buildFreshAccountRestartStartup(
     args,
     getLocalProjectExecutionRuntimeContext(state, args.worktreeId)
   )
+  const shell = resolveStartupShell(target.platform, target.shell)
   const command = resolveAgentLaunchCommand({
+    ...withoutBlockedFullAccess(
+      { cmdOverrides: state.settings?.agentCmdOverrides ?? {} },
+      { agent, platform: target.platform, shell }
+    ),
     agent,
-    cmdOverrides: state.settings?.agentCmdOverrides ?? {},
     platform: target.platform,
     agentHostPlatform: target.agentHostPlatform,
-    shell: resolveStartupShell(target.platform, target.shell)
+    shell
   })
   if (!command.ok) {
     throw new Error(command.error)

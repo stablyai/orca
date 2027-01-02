@@ -3,6 +3,7 @@ import path from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { ghosttyConfigHome } from './discovery'
 import { parseGhosttyConfig } from './parser'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 // Bound theme reads to keep large or misidentified files out of main-process memory.
 const MAX_THEME_BYTES = 262_144
@@ -61,7 +62,7 @@ function resourceThemeDirs(home: string, plat: NodeJS.Platform): string[] {
 }
 
 // User themes shadow bundled themes, matching Ghostty lookup order; a picked config's sibling themes dir only fills gaps.
-export function getGhosttyThemeSearchDirs(pickedConfigDir?: string): string[] {
+function getGhosttyThemeSearchDirs(pickedConfigDir?: string): string[] {
   const home = homedir()
   const plat = platform()
   return [
@@ -69,14 +70,6 @@ export function getGhosttyThemeSearchDirs(pickedConfigDir?: string): string[] {
     ...(pickedConfigDir ? [pathFor(plat).join(pickedConfigDir, 'themes')] : []),
     ...resourceThemeDirs(home, plat)
   ]
-}
-
-function isMissingThemeError(err: unknown): boolean {
-  if (typeof err !== 'object' || err === null || !('code' in err)) {
-    return false
-  }
-  const code = (err as { code?: unknown }).code
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
 function isRelativeThemeName(name: string): boolean {
@@ -103,7 +96,7 @@ async function readThemeColors(themePath: string): Promise<ThemeReadResult> {
     }
     content = await readFile(themePath, 'utf-8')
   } catch (err) {
-    return { status: isMissingThemeError(err) ? 'missing' : 'invalid' }
+    return { status: isDefinitiveAbsence(err) ? 'missing' : 'invalid' }
   }
 
   return { status: 'found', colors: themeColorsFromContent(content) }

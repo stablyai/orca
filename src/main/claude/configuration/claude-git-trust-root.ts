@@ -1,16 +1,14 @@
 import { lstat, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath, toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
-import {
-  isMissingGitAdminEntry,
-  readGitAdminFile
-} from '../../../shared/git/metadata/git-common-directory'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
+import { readGitAdminFile } from '#shared/git/metadata/git-common-directory'
 import {
   resolveGitMetadataPath,
   type GitMetadataPathOptions
-} from '../../../shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '../../../shared/git/metadata/gitdir-marker-payload'
+} from '#shared/git/metadata/git-metadata-path'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 function isDotGitBasename(filePath: string): boolean {
   const name = basename(filePath)
@@ -66,6 +64,23 @@ async function isSameOrAncestorDirectory(ancestor: string, descendant: string): 
       return false
     }
     current = parent
+  }
+}
+
+/** The nearest folder at or above this one holding a `.git`; one that can't be read counts. */
+export async function enclosingCheckoutRoot(folder: string): Promise<string | null> {
+  for (let dir = folder; ; dir = dirname(dir)) {
+    if (
+      await lstat(join(dir, '.git')).then(
+        () => true,
+        (error) => !isDefinitiveAbsence(error)
+      )
+    ) {
+      return dir
+    }
+    if (dirname(dir) === dir) {
+      return null
+    }
   }
 }
 
@@ -137,7 +152,7 @@ export async function resolveClaudeGitTrustRoot(workspacePath: string): Promise<
       }
       return null
     } catch (error) {
-      if (!isMissingGitAdminEntry(error)) {
+      if (!isDefinitiveAbsence(error)) {
         return null
       }
     }

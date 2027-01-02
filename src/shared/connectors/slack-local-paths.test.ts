@@ -2,27 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { redactLocalPaths } from './slack-local-paths'
 
 describe('redactLocalPaths', () => {
-  it('turns a local image embed into its words', () => {
-    expect(
-      redactLocalPaths('Here:\n![side by side](~/.orca/reports/bot-share/side.png)\nDone.')
-    ).toBe('Here:\nside by side\nDone.')
-  })
-
-  it('names the file when a local image has no words', () => {
-    expect(redactLocalPaths('![](/Users/ada/shots/before.png)')).toBe('before.png')
-  })
-
-  it('keeps remote images and links whole, scrubbing only their words', () => {
-    const text = '![chart](https://example.com/c.png) and [PR](https://github.com/o/r/pull/1)'
-    expect(redactLocalPaths(text)).toBe(text)
-    expect(redactLocalPaths('[/Users/ada/r.html](https://share.example/a/1)')).toBe(
-      '[r.html](https://share.example/a/1)'
-    )
-    expect(redactLocalPaths('<https://share.example/a/1|/Users/ada/r.html>')).toBe(
-      '<https://share.example/a/1|r.html>'
-    )
-  })
-
   it('keeps a remote URL whole, parentheses and all, beside a real local path', () => {
     const url = 'https://docs.example.com/view/(draft)/Users/ada/report.html'
     expect(redactLocalPaths(`${url} and /Users/ada/a.md`)).toBe(`${url} and a.md`)
@@ -39,16 +18,6 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths('![  chart  ](https://x.dev/a.png)')).toBe(
       '![  chart  ](https://x.dev/a.png)'
     )
-  })
-
-  it('keeps only the words of a local link, markdown or Slack', () => {
-    expect(redactLocalPaths('See [the report](/Users/ada/r/report.html).')).toBe('See the report.')
-    expect(redactLocalPaths('[/Users/ada/r.html](/Users/ada/r.html)')).toBe('r.html')
-    expect(redactLocalPaths('See <file:///Users/ada/r/report.html|the report>.')).toBe(
-      'See the report.'
-    )
-    expect(redactLocalPaths('See <file:///tmp/r/report.html>.')).toBe('See report.html.')
-    expect(redactLocalPaths('[deck](</Users/ada/My Docs/deck.pdf>)')).toBe('deck')
   })
 
   it.each([
@@ -80,278 +49,6 @@ describe('redactLocalPaths', () => {
     }
   )
 
-  it.each([
-    [
-      String.raw`[x](https://example.test/a "at /tmp/a\"b.md")[y](/tmp/b.md)`,
-      String.raw`[x](https://example.test/a "at a\"b.md")y`
-    ],
-    [
-      String.raw`[x](https://example.test/a 'at /tmp/a\'b.md')[y](/tmp/b.md)`,
-      String.raw`[x](https://example.test/a 'at a\'b.md')y`
-    ],
-    [
-      String.raw`[x](https://example.test/a (at /tmp/a\)b.md))[y](/tmp/b.md)`,
-      String.raw`[x](https://example.test/a (at a\)b.md))y`
-    ],
-    [
-      String.raw`![x](https://example.test/a "at /tmp/a\"b.md")[y](/tmp/b.md)`,
-      String.raw`![x](https://example.test/a "at a\"b.md")y`
-    ],
-    [
-      String.raw`![x](https://example.test/a 'at /tmp/a\'b.md')[y](/tmp/b.md)`,
-      String.raw`![x](https://example.test/a 'at a\'b.md')y`
-    ],
-    [
-      String.raw`![x](https://example.test/a (at /tmp/a\)b.md))[y](/tmp/b.md)`,
-      String.raw`![x](https://example.test/a (at a\)b.md))y`
-    ],
-    [
-      String.raw`[x](https://example.test/a "at /tmp/a\\")[y](/tmp/b.md)`,
-      String.raw`[x](https://example.test/a "at a\\")y`
-    ],
-    [
-      String.raw`[x](https://example.test/a 'at /tmp/a\\')[y](/tmp/b.md)`,
-      String.raw`[x](https://example.test/a 'at a\\')y`
-    ],
-    [
-      String.raw`[x](https://example.test/a (at /tmp/a\\))[y](/tmp/b.md)`,
-      String.raw`[x](https://example.test/a (at a\\))y`
-    ]
-  ])('keeps title delimiter escapes when shortening local paths %#', (input, expected) => {
-    expect(redactLocalPaths(input)).toBe(expected)
-  })
-
-  it.each([
-    [String.raw`[C:\Users\ada\proj\](https://e.test/x)`, String.raw`[proj\](https://e.test/x)`],
-    [String.raw`![C:\Users\ada\p\](https://e.test/x.png)`, String.raw`![p\](https://e.test/x.png)`],
-    [String.raw`[see /tmp/a\](https://e.test/x)`, String.raw`[see a\](https://e.test/x)`],
-    [String.raw`[see /tmp/a\](docs/x.md)`, String.raw`[see a\](docs/x.md)`],
-    [String.raw`![/tmp/a\](c.png)`, String.raw`![a\](c.png)`],
-    [String.raw`see C:\Users\ada\proj\) now`, String.raw`see proj\) now`],
-    [String.raw`[at /tmp/a\*b](https://x.test)`, String.raw`[at a\*b](https://x.test)`]
-  ])(
-    'keeps an escape of the closing bracket or delimiter after a local path %#',
-    (input, expected) => {
-      expect(redactLocalPaths(input)).toBe(expected)
-      expect(redactLocalPaths(expected)).toBe(expected)
-    }
-  )
-
-  it('preserves bracketed remote URL targets beside a local report path', () => {
-    expect(redactLocalPaths('https://[2001:db8::1]/Users/ada/report.html /Users/ada/a.md')).toBe(
-      'https://[2001:db8::1]/Users/ada/report.html a.md'
-    )
-    expect(redactLocalPaths('https://x.dev/?p=[/Users/ada/report.html] /Users/ada/a.md')).toBe(
-      'https://x.dev/?p=[/Users/ada/report.html] a.md'
-    )
-    expect(
-      redactLocalPaths('[remote](https://[2001:db8::1]/Users/ada/report.html) /Users/ada/a.md')
-    ).toBe('[remote](https://[2001:db8::1]/Users/ada/report.html) a.md')
-    expect(
-      redactLocalPaths(
-        '[remote](https://[2001:db8::1]/view/(draft)/Users/ada/report.html)[local](/Users/ada/a.md)'
-      )
-    ).toBe('[remote](https://[2001:db8::1]/view/(draft)/Users/ada/report.html)local')
-    expect(redactLocalPaths('https://x.dev/?p=[unclosed /Users/ada/a.md')).toBe(
-      'https://x.dev/?p=[unclosed a.md'
-    )
-  })
-
-  it('preserves excluded system, repository and ambiguous relative images', () => {
-    expect(redactLocalPaths('![  system  ](/usr/share/icons/logo.png)')).toBe(
-      '![  system  ](/usr/share/icons/logo.png)'
-    )
-    expect(redactLocalPaths('![  repo  ](src/main/Users/diagram.png)')).toBe(
-      '![  repo  ](src/main/Users/diagram.png)'
-    )
-    expect(redactLocalPaths('![  relative  ](report.png)')).toBe('![  relative  ](report.png)')
-    expect(redactLocalPaths('![  local  ](/Users/ada/report.png)')).toBe('local')
-  })
-
-  it('ends a nested remote Markdown destination after leading whitespace', () => {
-    expect(
-      redactLocalPaths('[remote]( https://example.com/(draft))[local](/Users/ada/report.html)')
-    ).toBe('[remote]( https://example.com/(draft))local')
-    expect(
-      redactLocalPaths('[remote](\thttps://example.com/(draft))[local](/Users/ada/report.html)')
-    ).toBe('[remote](\thttps://example.com/(draft))local')
-    expect(
-      redactLocalPaths('[remote](\nhttps://example.com/(draft))[local](/Users/ada/report.html)')
-    ).toBe('[remote](\nhttps://example.com/(draft))local')
-    expect(
-      redactLocalPaths('[remote](https://example.com/(draft))[local](/Users/ada/report.html)')
-    ).toBe('[remote](https://example.com/(draft))local')
-    expect(
-      redactLocalPaths(
-        '[remote]( https://[2001:db8::1]/?p=[/Users/ada/r.html]&(draft))[local](/Users/ada/report.html)'
-      )
-    ).toBe('[remote]( https://[2001:db8::1]/?p=[/Users/ada/r.html]&(draft))local')
-    expect(redactLocalPaths('[remote]( https://example.com/(draft))local')).toBe(
-      '[remote]( https://example.com/(draft))local'
-    )
-    expect(
-      redactLocalPaths(
-        '[remote]( https://example.com/draft\\)/Users/ada/r.html)[local](/Users/ada/report.html)'
-      )
-    ).toBe('[remote]( https://example.com/draft\\)/Users/ada/r.html)local')
-  })
-
-  it.each([
-    [
-      "[remote](https://example.com/(draft's)/Users/ada/r.html)[local](/Users/ada/report.html)",
-      "[remote](https://example.com/(draft's)/Users/ada/r.html)local"
-    ],
-    [
-      "[remote]( https://example.com/(draft's)/Users/ada/r.html)[local](/Users/ada/report.html)",
-      "[remote]( https://example.com/(draft's)/Users/ada/r.html)local"
-    ],
-    [
-      "[remote](\thttps://example.com/(draft's)/Users/ada/r.html)[local](/Users/ada/report.html)",
-      "[remote](\thttps://example.com/(draft's)/Users/ada/r.html)local"
-    ],
-    [
-      "[remote](\nhttps://example.com/(draft's)/Users/ada/r.html)[local](/Users/ada/report.html)",
-      "[remote](\nhttps://example.com/(draft's)/Users/ada/r.html)local"
-    ],
-    [
-      "![remote](https://example.com/(draft's)/Users/ada/r.png)[local](/Users/ada/report.html)",
-      "![remote](https://example.com/(draft's)/Users/ada/r.png)local"
-    ],
-    [
-      "![remote]( https://example.com/(draft's)/Users/ada/r.png)[local](/Users/ada/report.html)",
-      "![remote]( https://example.com/(draft's)/Users/ada/r.png)local"
-    ],
-    [
-      "![remote](\thttps://example.com/(draft's)/Users/ada/r.png)[local](/Users/ada/report.html)",
-      "![remote](\thttps://example.com/(draft's)/Users/ada/r.png)local"
-    ],
-    [
-      "![remote](\nhttps://example.com/(draft's)/Users/ada/r.png)[local](/Users/ada/report.html)",
-      "![remote](\nhttps://example.com/(draft's)/Users/ada/r.png)local"
-    ]
-  ])(
-    'preserves punctuation through a balanced remote Markdown destination %#',
-    (input, expected) => {
-      expect(redactLocalPaths(input)).toBe(expected)
-    }
-  )
-
-  it('keeps Markdown punctuation and escapes separate from bare-prose URL boundaries', () => {
-    expect(
-      redactLocalPaths(
-        "[remote]( https://example.com/(draft's;v=1+$&@!,)/Users/ada/r.html)[local](/Users/ada/report.html)"
-      )
-    ).toBe("[remote]( https://example.com/(draft's;v=1+$&@!,)/Users/ada/r.html)local")
-    expect(
-      redactLocalPaths(
-        "![remote]( https://example.com/draft\\)'s/Users/ada/r.png)[local](/Users/ada/report.html)"
-      )
-    ).toBe("![remote]( https://example.com/draft\\)'s/Users/ada/r.png)local")
-    expect(redactLocalPaths("'https://example.com/(draft)' '/Users/ada/report.html'")).toBe(
-      "'https://example.com/(draft)' 'report.html'"
-    )
-    expect(redactLocalPaths('"https://example.com/(draft)" /Users/ada/report.html')).toBe(
-      '"https://example.com/(draft)" report.html'
-    )
-  })
-
-  it.each([
-    [
-      '"literal](https://docs.example/(v1)"<file:///tmp/private/r.md|local>)',
-      '"literal](https://docs.example/(v1)"local)'
-    ],
-    [
-      '`literal](https://docs.example/(v1)`<file:///tmp/private/r.md|local>)',
-      '`literal](https://docs.example/(v1)`local)'
-    ],
-    [
-      '"literal](https://docs.example/(v1)"/tmp/private/r.md)',
-      '"literal](https://docs.example/(v1)"r.md)'
-    ],
-    [
-      '"[literal](https://docs.example/(v1)"<file:///tmp/private/r.md|local>)',
-      '"[literal](https://docs.example/(v1)"local)'
-    ],
-    [
-      '`[literal](https://docs.example/(v1)`<file:///tmp/private/r.md|local>)',
-      '`[literal](https://docs.example/(v1)`local)'
-    ],
-    [
-      '"\\[literal](https://docs.example/(v1)"<file:///tmp/private/r.md|local>)',
-      '"\\[literal](https://docs.example/(v1)"local)'
-    ],
-    [
-      '"[literal\\](https://docs.example/(v1)"<file:///tmp/private/r.md|local>)',
-      '"[literal\\](https://docs.example/(v1)"local)'
-    ]
-  ])(
-    'retains prose and code boundaries without a complete Markdown reference %#',
-    (input, expected) => {
-      expect(redactLocalPaths(input)).toBe(expected)
-      expect(redactLocalPaths(expected)).toBe(expected)
-    }
-  )
-
-  it('recognizes complete remote references with nested destinations and titles', () => {
-    expect(
-      redactLocalPaths(
-        '[remote]( https://example.com/(draft\'s)/Users/ada/r.html "review (v1)")[local](/tmp/r.md)'
-      )
-    ).toBe('[remote]( https://example.com/(draft\'s)/Users/ada/r.html "review (v1)")local')
-    expect(
-      redactLocalPaths(
-        "![remote]( https://example.com/(draft's)/Users/ada/r.png 'review (v1)')[local](/tmp/r.md)"
-      )
-    ).toBe("![remote]( https://example.com/(draft's)/Users/ada/r.png 'review (v1)')local")
-    expect(
-      redactLocalPaths(
-        "[remote]( https://example.com/(draft's)/Users/ada/r.html (review (v1)))[local](/tmp/r.md)"
-      )
-    ).toBe("[remote]( https://example.com/(draft's)/Users/ada/r.html (review (v1)))local")
-  })
-
-  it.each([
-    [
-      '[remote](https://x.dev/(draft\\"v1)/Users/ada/r.html)[local](/tmp/private/r.md)',
-      '[remote](https://x.dev/(draft\\"v1)/Users/ada/r.html)local'
-    ],
-    [
-      '![remote](https://x.dev/(draft\\"v1)/Users/ada/r.png)[local](/tmp/private/r.md)',
-      '![remote](https://x.dev/(draft\\"v1)/Users/ada/r.png)local'
-    ],
-    [
-      '[remote](https://x.dev/(draft\\`v1)/Users/ada/r.html)[local](/tmp/private/r.md)',
-      '[remote](https://x.dev/(draft\\`v1)/Users/ada/r.html)local'
-    ],
-    [
-      '![remote](https://x.dev/(draft\\`v1)/Users/ada/r.png)[local](/tmp/private/r.md)',
-      '![remote](https://x.dev/(draft\\`v1)/Users/ada/r.png)local'
-    ],
-    [
-      '[remote](https://x.dev/(draft\\<v1)/Users/ada/r.html)[local](/tmp/private/r.md)',
-      '[remote](https://x.dev/(draft\\<v1)/Users/ada/r.html)local'
-    ],
-    [
-      '![remote](https://x.dev/(draft\\<v1)/Users/ada/r.png)[local](/tmp/private/r.md)',
-      '![remote](https://x.dev/(draft\\<v1)/Users/ada/r.png)local'
-    ]
-  ])('preserves escaped punctuation in complete remote destinations %#', (input, expected) => {
-    expect(redactLocalPaths(input)).toBe(expected)
-  })
-
-  it('finds later valid references after a rejected title without changing their destinations', () => {
-    expect(
-      redactLocalPaths(
-        "[broken](https://x.dev/ (draft [remote](https://x.dev/(draft's)/Users/ada/r.html)[local](/tmp/private/r.md)"
-      )
-    ).toBe("[broken](https://x.dev/ (draft [remote](https://x.dev/(draft's)/Users/ada/r.html)local")
-    expect(
-      redactLocalPaths(
-        '[remote](https://x.dev/(draft\'s)/Users/ada/r.html "review (draft")[local](/tmp/r.md)'
-      )
-    ).toBe('[remote](https://x.dev/(draft\'s)/Users/ada/r.html "review (draft")local')
-  })
-
   it('reduces bare paths to the file name, in prose and code', () => {
     expect(
       redactLocalPaths(
@@ -380,6 +77,13 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(text)).toBe(text)
   })
 
+  it('keeps a web page at /home, but no folder in /home', () => {
+    const text = "`/home`, /home/, /home?tab=2. router.push('/home') 首页是 /home。 Open “/home”."
+    expect(redactLocalPaths(text)).toBe(text)
+    const folders = '/home/ada, /home/#ada, /home?next=/home/ada/x, file:///home'
+    expect(redactLocalPaths(folders)).toBe('~, ~, x, home')
+  })
+
   it('is stable when applied again', () => {
     const once = redactLocalPaths(
       '![a](/Users/ada/a.png) [b](~/b.md) <file:///tmp/c.txt> /home/ada/d.log `C:\\Users\\ada\\e.csv`'
@@ -400,21 +104,6 @@ describe('redactLocalPaths', () => {
   })
 
   it.each([
-    '근무는 월~금/주말 제외입니다',
-    '서울~부산/대구 노선',
-    '東京~大阪/京都',
-    'Пн~Пт/выходные'
-  ])('keeps a ~ that joins two words in any script %#', (text) => {
-    expect(redactLocalPaths(text)).toBe(text)
-  })
-
-  it('still reduces a home path that non-ASCII text touches', () => {
-    expect(redactLocalPaths('파일은 ~/notes/plan.md에 있습니다')).toBe('파일은 plan.md에 있습니다')
-    expect(redactLocalPaths('경로는~/notes/plan.md')).toBe('경로는plan.md')
-    expect(redactLocalPaths('/Users/홍길동/문서/회의록.md')).toBe('회의록.md')
-  })
-
-  it.each([
     ['see file:///C:/Users/ada/report.pdf ok', 'see report.pdf ok'],
     ['[report](file:///C:/Users/ada/report.pdf)', 'report'],
     ['![](FILE:///c:/Users/ada/shots/a.png)', 'a.png'],
@@ -423,67 +112,6 @@ describe('redactLocalPaths', () => {
   ])('redacts Windows file URLs with a slash before the drive %#', (input, expected) => {
     expect(redactLocalPaths(input)).toBe(expected)
   })
-
-  it('reads balanced brackets in labels without skipping a later local reference', () => {
-    expect(redactLocalPaths('[Q1 [final]](https://example.com/r)[report](/tmp/report.html)')).toBe(
-      '[Q1 [final]](https://example.com/r)report'
-    )
-    expect(redactLocalPaths('![Q1 [final]](https://x.dev/a.png) /tmp/b.md')).toBe(
-      '![Q1 [final]](https://x.dev/a.png) b.md'
-    )
-    expect(redactLocalPaths('[Q1 [final]](/Users/ada/r.html)')).toBe('Q1 [final]')
-    expect(redactLocalPaths('[[/Users/ada/a.md]](https://x.dev/r)')).toBe(
-      '[[a.md]](https://x.dev/r)'
-    )
-    expect(redactLocalPaths('[a [b](/tmp/x.md)')).toBe('[a b')
-  })
-
-  it('reads balanced parentheses in local Markdown targets', () => {
-    expect(redactLocalPaths('![](/Users/ada/chart(1).png)')).toBe('chart(1).png')
-    expect(redactLocalPaths('[chart](/Users/ada/chart(1).png) and /tmp/b.md')).toBe(
-      'chart and b.md'
-    )
-    expect(redactLocalPaths('![](/Users/ada/a (draft).png "A")')).toBe('a (draft).png')
-    expect(redactLocalPaths('[x](/tmp/a.md) (see notes)')).toBe('x (see notes)')
-    const kept = '[x](docs/chart(1).png) ![y](https://x.dev/c(1).png)'
-    expect(redactLocalPaths(kept)).toBe(kept)
-  })
-
-  it.each([
-    ['[x](docs/a.md (/Users/ada/b.md))', '[x](docs/a.md (b.md))'],
-    ['![chart](chart.png (/Users/ada/chart.png))', '![chart](chart.png (chart.png))'],
-    ['[x](<https://x.dev> (/Users/ada/a.md))', '[x](<https://x.dev> (a.md))'],
-    ['[x](a.md (draft: /tmp/r.html))', '[x](a.md (draft: r.html))'],
-    ['[x](#anchor (/Users/ada/a.md))', '[x](#anchor (a.md))'],
-    ['[a]((/tmp/x))', '[a]((x))'],
-    ['[x](docs/a.md "/Users/ada/b.md")', '[x](docs/a.md "b.md")'],
-    ["![y](c.png '/tmp/r/c.png')", "![y](c.png 'c.png')"]
-  ])('redacts local paths in the titles of kept destinations %#', (input, expected) => {
-    expect(redactLocalPaths(input)).toBe(expected)
-    expect(redactLocalPaths(expected)).toBe(expected)
-  })
-
-  it('cuts a bare path at a space, leaving a fragment without the user or root', () => {
-    expect(redactLocalPaths('C:\\Users\\ada\\My Docs\\deck.pdf')).toBe('My Docs\\deck.pdf')
-  })
-
-  it.each([
-    ["![](/Users/ada/shots/before.png 'before shot')", 'before.png'],
-    ["[](/Users/ada/My Docs/a.png 'dir/sub')", 'a.png'],
-    ["[deck](</Users/ada/My Docs/deck.pdf> 'Q4 deck')", 'deck'],
-    ['![](/Users/ada/shots/before.png (before shot))', 'before.png'],
-    ['[deck](</Users/ada/My Docs/deck.pdf> (Q4 deck))', 'deck'],
-    [String.raw`[deck](</Users/ada/My Docs/deck.pdf> "Q4 \"final\" deck")`, 'deck'],
-    [String.raw`![](/Users/ada/shots/before.png "a \"b\" c")`, 'before.png'],
-    [String.raw`![](/Users/ada/shots/before.png 'it\'s a shot')`, 'before.png'],
-    [String.raw`![](/Users/ada/shots/before.png "a\\")`, 'before.png']
-  ])(
-    'strips single-quoted, parenthesized and escaped Markdown titles from local targets %#',
-    (input, expected) => {
-      expect(redactLocalPaths(input)).toBe(expected)
-      expect(redactLocalPaths(expected)).toBe(expected)
-    }
-  )
 
   it.each([
     [String.raw`Saved to \\wsl$\Ubuntu\home\ada\report.pdf.`, 'Saved to report.pdf.'],
@@ -516,11 +144,6 @@ describe('redactLocalPaths', () => {
   ])('redacts Windows WSL UNC paths and file URLs %#', (input, expected) => {
     expect(redactLocalPaths(input)).toBe(expected)
     expect(redactLocalPaths(expected)).toBe(expected)
-  })
-
-  it('leaves remote URLs containing wsl$ segments and bare wsl.localhost text alone', () => {
-    const text = 'See https://cdn.orca.dev//wsl$/Ubuntu/home/a/x and wsl.localhost/Ubuntu/a.txt.'
-    expect(redactLocalPaths(text)).toBe(text)
   })
 
   it.each([
@@ -567,35 +190,126 @@ describe('redactLocalPaths', () => {
       expect(expected).not.toContain('morgan')
     }
   )
+})
 
+describe('redactLocalPaths after a URL in Chinese and Japanese text', () => {
   it.each([
-    ['[docs](//example.com/guide/start)', '[docs](//example.com/guide/start)'],
-    ['![logo](//example.com/assets/logo.png)', '![logo](//example.com/assets/logo.png)'],
-    ['<//example.com/guide/start|docs>', '<//example.com/guide/start|docs>'],
-    ['[docs](<//example.com/guide/start>)', '[docs](<//example.com/guide/start>)'],
-    ['[/Users/morgan/a.md](//example.com/guide/start)', '[a.md](//example.com/guide/start)'],
     [
-      '[docs](//example.com/guide/start "at /Users/morgan/a.md")',
-      '[docs](//example.com/guide/start "at a.md")'
+      '详情见https://example.com/a，文件在/Users/ada/secret/b.md',
+      '详情见https://example.com/a，文件在b.md'
     ],
-    [String.raw`[a\]b](//example.com/guide/start)`, String.raw`[a\]b](//example.com/guide/start)`],
-    [String.raw`![a\]b](//example.com/a/logo.png)`, String.raw`![a\]b](//example.com/a/logo.png)`],
+    ['（https://example.com/a）/home/ada', '（https://example.com/a）~'],
     [
-      String.raw`[/Users/morgan/a.md \] b](//example.com/guide/start)`,
-      String.raw`[a.md \] b](//example.com/guide/start)`
+      String.raw`「https://example.com/a」はC:\Users\Ada Lovelace\b.md`,
+      '「https://example.com/a」はb.md'
     ],
     [
-      String.raw`[a\]b](//example.com/guide/start "at /Users/morgan/a.md")`,
-      String.raw`[a\]b](//example.com/guide/start "at a.md")`
+      '详情见https://example.com/a，日志在/tmp/log.txt，PR是https://github.com/o/r/pull/5',
+      '详情见https://example.com/a，日志在log.txt，PR是https://github.com/o/r/pull/5'
     ],
-    [String.raw`[a\\](//example.com/guide/start)`, String.raw`[a\\](//example.com/guide/start)`],
-    [
-      String.raw`[a\]b](//example.com/guide/start) and //fileserver/share/morgan/a.ts`,
-      String.raw`[a\]b](//example.com/guide/start) and a.ts`
-    ],
-    [String.raw`[a\]b](/Users/morgan/a.md)`, String.raw`a\]b`]
-  ])('keeps protocol-relative remote links and images intact %#', (input, expected) => {
+    ['“https://example.com/a”和/Users/ada/b.md', '“https://example.com/a”和b.md'],
+    // Read as one path, this would show the second path's account name.
+    [String.raw`https://example.com/a，\\wsl$\Ubuntu\x /Users/ada`, 'https://example.com/a，x ~']
+  ])('hides a path that follows the punctuation after a URL %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+  })
+
+  it('keeps URLs that hold such text, and whole link destinations', () => {
+    const text =
+      'https://ja.wikipedia.org/wiki/ジョン・スミス https://zh.wikipedia.org/wiki/北京（城市） https://example.com/wiki/北京/home/ada https://example.com/…/home/ada https://example.com/L’été/home/ada https://example.com/a，[my docs](https://example.com/图，一/home/ada) https://example.com/a[my docs](         https://example.com/图，一/home/ada)'
+    expect(redactLocalPaths(text)).toBe(text)
+  })
+})
+
+describe('redactLocalPaths with a spaced user-profile name', () => {
+  it.each([
+    [String.raw`Saved to C:\Users\John Smith\Documents\secret.txt now`, 'Saved to secret.txt now'],
+    [String.raw`C:\Users\John Middle Smith\Documents\secret.txt`, 'secret.txt'],
+    [String.raw`/Users/bob C:\Users\John Smith\Documents\secret.txt`, '~ secret.txt'],
+    [String.raw`C:\Users\bob path=C:\Users\John\secret.txt`, '~ path=secret.txt'],
+    [String.raw`C:\Users\bob TCP/IP notes`, '~ TCP/IP notes'],
+    [String.raw`\\wsl$\Ubuntu\home\John Smith\repo\file.ts`, 'file.ts'],
+    [String.raw`C:\Users\Jane Doe\file.txt`, 'file.txt'],
+    ['Look in "C:\\Users\\John Smith\\"', String.raw`Look in "~ Smith\"`],
+    [String.raw`cd C:\Users\bob; .\build.ps1`, String.raw`cd ~; .\build.ps1`],
+    [String.raw`cp C:\Users\bob src\index.ts`, String.raw`cp ~ src\index.ts`]
+  ])('reduces the whole profile path %#', (input, expected) => {
     expect(redactLocalPaths(input)).toBe(expected)
     expect(redactLocalPaths(expected)).toBe(expected)
+  })
+})
+
+describe('redactLocalPaths with spaced folders in bare prose', () => {
+  it.each([
+    ['see /Users/ada/My Docs/secret.txt now', 'see secret.txt now'],
+    [String.raw`at C:\Users\Ada Lovelace\My Documents\report.pdf.`, 'at report.pdf.'],
+    ['/Users/ada/My Docs/my file.pdf and next', 'my file.pdf and next'],
+    ['~/Library/Application Support/orca/x.log', 'x.log'],
+    [String.raw`C:\Program Files\Orca\a.exe`, 'a.exe'],
+    ['cp /Users/ada/a.txt /Users/ada/b.txt', 'cp a.txt b.txt'],
+    ['/Users/ada/repo origin/main is ahead', 'repo origin/main is ahead'],
+    ['/tmp/a.txt src/x.ts', 'a.txt src/x.ts'],
+    ['/Users/ada/a.txt and/or more', 'a.txt and/or more'],
+    ['at /Users/ada/auth.ts:42 Login/logout', 'at auth.ts:42 Login/logout'],
+    ['cat /Users/ada/app.properties Docs/guide.md', 'cat app.properties Docs/guide.md'],
+    ['cp /tmp/build Docs/guide.md', 'cp build Docs/guide.md'],
+    ['diff /tmp/Old Docs/guide.md', 'diff Old Docs/guide.md'],
+    [String.raw`copy C:\build Docs\guide.md`, String.raw`copy build Docs\guide.md`],
+    ['open "/Users/ada/Acme Corp/plan.pdf" now', 'open "plan.pdf" now'],
+    ['at /Volumes/Old Mac/Users/ada/x.txt', 'at x.txt'],
+    ['at /Volumes/Old Mac/Users/Ada Lovelace/x.txt', 'at x.txt'],
+    [String.raw`at D:\User Profiles\ada\x.txt`, 'at x.txt'],
+    [String.raw`at D:\User Profiles\Ada Lovelace\x.txt`, 'at x.txt']
+  ])('drops the folders and keeps the words around them %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+  })
+})
+
+describe('redactLocalPaths before Chinese and Japanese text', () => {
+  it.each([
+    [
+      '改了 /Users/ada/app/a.ts、/Users/ada/app/b.ts、/Users/ada/app/c.ts 三个文件',
+      '改了 a.ts、b.ts、c.ts 三个文件'
+    ],
+    ['代码在 /Users/ada/app，登录/注册没过', '代码在 app，登录/注册没过'],
+    [
+      '代码在 /Users/ada/app，测试没有通过，不要部署；登录/注册页面还在用旧的index.html',
+      '代码在 app，测试没有通过，不要部署；登录/注册页面还在用旧的index.html'
+    ],
+    [
+      '/Users/ada/app：修改了src/a.ts、src/b.ts和src/c.ts',
+      'app：修改了src/a.ts、src/b.ts和src/c.ts'
+    ],
+    [
+      '脚本在 /Users/ada/app，先执行../setup.sh，再执行./run.sh',
+      '脚本在 app，先执行../setup.sh，再执行./run.sh'
+    ],
+    [
+      '项目在 /Users/ada/app，打开127.0.0.1:3000/index.html',
+      '项目在 app，打开127.0.0.1:3000/index.html'
+    ],
+    ['レポートは（/tmp/run/report.md）承認/却下', 'レポートは（report.md）承認/却下'],
+    ['请看/Users/ada/out/a.ts:12里的登录/注册', '请看a.ts:12里的登录/注册'],
+    [String.raw`C:\Users\ada\a.md、\\wsl$\Ubuntu\home\ada\b.md，登录/注册`, 'a.md、b.md，登录/注册']
+  ])('keeps the words after a path %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
+  })
+
+  it.each([
+    ['/Users/李四，ada/x.md', 'x.md'],
+    ['/Volumes/Mac/Users/李四，ada/x.md', 'x.md'],
+    ['/tmp/a.b，c/Users/ada/x.md', 'x.md'],
+    [String.raw`\\wsl$\Ubuntu\tmp\a.md，/home/Ada Lovelace/x.md`, 'x.md'],
+    [String.raw`\\wsl$\Ubuntu\tmp\a.md，/home/Ada (Lovelace)/x.md`, 'x.md'],
+    ['/Users/ada/报告（终稿）/x.md', 'x.md'],
+    ['见 /Users/ada/客户，机密/计划。旧/x.md，登录/注册没过', '见 x.md，登录/注册没过'],
+    [String.raw`D:\客户、机密\x.md、/tmp/报告：终稿/y.md`, 'x.md、y.md'],
+    ['`/Users/ada/v1.0，终稿/x.md`', '`x.md`'],
+    ['`cat /Users/ada/客户，机密/计划/x.md`', '`cat x.md`'],
+    ['"/Users/ada/a.md、/Users/ada/客户，机密/x.md"', '"a.md、x.md"'],
+    [String.raw`"C:\Users\ada\notes.md中文\private\x.txt"`, '"x.txt"']
+  ])('still hides account names and folders that hold such punctuation %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
   })
 })

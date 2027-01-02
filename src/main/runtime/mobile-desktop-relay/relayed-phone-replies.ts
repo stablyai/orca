@@ -1,19 +1,19 @@
-import { withRelayedHostedPageCapabilities } from '../../../shared/browser/runtime/page-hosting-runtime-capabilities'
+import { RELAY_REQUEST_NOT_FORWARDED } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { withRelayedHostedPageCapabilities } from '#shared/browser/runtime/page-hosting-runtime-capabilities'
 import {
   readTerminalStreamFrameId,
   writeTerminalStreamFrameId
-} from '../../../shared/terminal/stream/terminal-stream-protocol'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Late replies to timed-out or aborted internal probes are swallowed for 60s without background timers. */
-export const RELAY_SWALLOW_TOMBSTONE_TTL_MS = 60_000
+const RELAY_SWALLOW_TOMBSTONE_TTL_MS = 60_000
 /** Maximum retained swallow tombstones per live relay link (oldest evicted FIFO). */
-export const RELAY_MAX_SWALLOW_TOMBSTONES = 256
+const RELAY_MAX_SWALLOW_TOMBSTONES = 256
 
-export type RelayedPhoneTextReply = {
+type RelayRedemption = { forwarded: boolean }
+
+type RelayedPhoneTextReply = {
   frame: string
   method?: string
 }
@@ -26,7 +26,10 @@ export class RelayedPhoneReplies {
     {
       hostStreamIds: number[]
       swallow: boolean
+      ambiguous?: boolean
+      redemption?: RelayRedemption
       method?: string
+      onBinaryChannel?: boolean
       browserScreencast?: () => boolean
       rewriteStatusResult?: (result: Record<string, unknown>) => boolean
       settle?: (reply: unknown) => void
@@ -45,11 +48,16 @@ export class RelayedPhoneReplies {
     requestId: string,
     options: {
       method?: string
+      onBinaryChannel?: boolean // its binary frames keep the host's stream ids, so its events do
       swallowReplies?: boolean
       browserScreencast?: () => boolean
       rewriteStatusResult?: (result: Record<string, unknown>) => boolean
     } = {}
-  ): void {
+  ): RelayRedemption | undefined {
+    const previous = this.openRequests.get(requestId)
+    if (previous && !previous.swallow) {
+      previous.cancel?.()
+    }
     if (options.swallowReplies === true) {
       this.openRequests.delete(requestId)
       this.recordSwallowTombstone(requestId)
@@ -57,13 +65,22 @@ export class RelayedPhoneReplies {
     }
     this.pruneSwallowTombstones()
     this.swallowTombstones.delete(requestId)
+    // Reusing an in-flight ID makes it impossible to say which request was refused.
+    const redemption =
+      options.method === 'bots.access.redeem' && !this.openRequests.has(requestId)
+        ? { forwarded: false }
+        : undefined
     this.openRequests.set(requestId, {
       hostStreamIds: [],
+      redemption,
       swallow: false,
+      ambiguous: previous !== undefined,
       method: options.method,
+      onBinaryChannel: options.onBinaryChannel,
       browserScreencast: options.browserScreencast,
       rewriteStatusResult: options.rewriteStatusResult
     })
+    return redemption
   }
 
   request(
@@ -142,8 +159,18 @@ export class RelayedPhoneReplies {
     this.finishHooks.set(requestId, hook)
   }
 
-  takeOpenRequestIds(): string[] {
-    const ids = [...this.openRequests].filter(([, open]) => !open.swallow).map(([id]) => id)
+  observeReply(requestId: string, settle: (reply: unknown) => void): void {
+    const open = this.openRequests.get(requestId)
+    if (!open || open.swallow || open.ambiguous) {
+      settle(undefined)
+      return
+    }
+    open.settle = settle
+    open.cancel = () => settle(undefined)
+  }
+
+  takeOpenRequests(): [string, { redemption?: RelayRedemption; method?: string }][] {
+    const requests = [...this.openRequests].filter(([, open]) => !open.swallow)
     for (const open of this.openRequests.values()) {
       open.cancel?.()
     }
@@ -151,7 +178,7 @@ export class RelayedPhoneReplies {
     this.swallowTombstones.clear()
     this.desktopStreamIds.clear()
     this.finishHooks.clear()
-    return ids
+    return requests
   }
 
   /** Return the phone frame and originating RPC method (omitted for stream events/unmatched frames), or null to drop it. */
@@ -163,15 +190,25 @@ export class RelayedPhoneReplies {
     } catch {
       return { frame: plaintext }
     }
-    if (!isRecord(parsed) || typeof parsed.id !== 'string') {
+    if (!isPlainRecord(parsed) || typeof parsed.id !== 'string') {
       return { frame: plaintext }
+    }
+    // A reply from the target cannot establish that the desktop never forwarded a request.
+    if (
+      parsed.ok === false &&
+      isPlainRecord(parsed.error) &&
+      typeof parsed.error.data === 'string' &&
+      parsed.error.data.startsWith(RELAY_REQUEST_NOT_FORWARDED)
+    ) {
+      delete parsed.error.data
+      plaintext = JSON.stringify(parsed)
     }
     const open = this.openRequests.get(parsed.id)
     if (!open) {
       if (this.swallowTombstones.has(parsed.id)) {
         if (
           parsed.streaming !== true ||
-          (isRecord(parsed.result) && parsed.result.type === 'end')
+          (isPlainRecord(parsed.result) && parsed.result.type === 'end')
         ) {
           this.swallowTombstones.delete(parsed.id)
         }
@@ -185,7 +222,7 @@ export class RelayedPhoneReplies {
     if (
       open.browserScreencast?.() &&
       parsed.ok === true &&
-      isRecord(result) &&
+      isPlainRecord(result) &&
       Array.isArray(result.capabilities)
     ) {
       // This desktop renders the host's pages and serves their screencast and page controls itself.
@@ -195,15 +232,15 @@ export class RelayedPhoneReplies {
         rewritten = true
       }
     }
-    if (parsed.ok === true && isRecord(result) && open.rewriteStatusResult?.(result)) {
+    if (parsed.ok === true && isPlainRecord(result) && open.rewriteStatusResult?.(result)) {
       rewritten = true
     }
-    if (isRecord(result) && typeof result.streamId === 'number') {
+    if (!open.onBinaryChannel && isPlainRecord(result) && typeof result.streamId === 'number') {
       result.streamId = this.desktopStreamId(result.streamId, open.hostStreamIds)
       rewritten = true
     }
     // Unsubscribe sends no end; cap retained streams until link closure.
-    if (parsed.streaming !== true || (isRecord(result) && result.type === 'end')) {
+    if (parsed.streaming !== true || (isPlainRecord(result) && result.type === 'end')) {
       this.finish(parsed.id, open.hostStreamIds)
     }
     if (open.swallow) {

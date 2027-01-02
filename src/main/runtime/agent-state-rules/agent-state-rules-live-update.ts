@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { readFetchResponseTextWithinLimit } from '../../../shared/network/fetch-response-body'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { getVersionChannel, MAIN_RELEASE_REPO } from '../../../shared/updater/release-channel'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { readFetchResponseTextWithinLimit } from '#shared/network/fetch-response-body'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { getVersionChannel, MAIN_RELEASE_REPO } from '#shared/updater/release-channel'
+import { errorMessage } from '#shared/errors/error-message'
 import { getMainHttpClient } from '../../network/http-client'
 import { writePluginFileAtomically } from '../../plugins/installation/plugin-atomic-file-write'
 import {
@@ -25,11 +26,9 @@ import { AGENT_STATE_RULES_ENGINE_VERSION } from './agent-state-rules-schema'
 const REFRESH_INTERVAL_MS = 4 * 60 * 60 * 1000
 const FETCH_TIMEOUT_MS = 30_000
 
-export type AgentStateRulesChannel = 'next' | 'stable'
+type AgentStateRulesChannel = 'next' | 'stable'
 
-export function agentStateRulesChannelForAppVersion(
-  appVersion: string
-): AgentStateRulesChannel | null {
+function agentStateRulesChannelForAppVersion(appVersion: string): AgentStateRulesChannel | null {
   const channel = getVersionChannel(appVersion)
   if (!channel) {
     return null
@@ -38,19 +37,19 @@ export function agentStateRulesChannelForAppVersion(
 }
 
 // Fixed download URLs avoid API rate limits and latest-release redirects.
-export function agentStateRulesDownloadUrl(channel: AgentStateRulesChannel): string {
+function agentStateRulesDownloadUrl(channel: AgentStateRulesChannel): string {
   const tag = `agent-state-rules-engine-${AGENT_STATE_RULES_ENGINE_VERSION}-${channel}`
   return `https://github.com/${MAIN_RELEASE_REPO}/releases/download/${tag}/agent-state-rules.json`
 }
 
 // Shared userData must not expose next-only rules to stable builds.
-export function agentStateRulesCacheFileName(channel: AgentStateRulesChannel): string {
+function agentStateRulesCacheFileName(channel: AgentStateRulesChannel): string {
   return `agent-state-rules-${channel}.json`
 }
 
 type LiveUpdateSettings = Pick<GlobalSettings, 'agentStateRulesPath' | 'agentStateRulesLiveUpdates'>
 
-export type AgentStateRulesLiveUpdateDeps = {
+type AgentStateRulesLiveUpdateDeps = {
   userDataPath: string
   appVersion: string
   /** Unpackaged dev and test runs never download. */
@@ -62,10 +61,6 @@ export type AgentStateRulesLiveUpdateDeps = {
 
 function warn(message: string): void {
   console.warn(`[agent-state-rules] ${message}`)
-}
-
-function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 function parseOrWarn(
@@ -92,14 +87,14 @@ async function readBundleFile(
   } catch (error) {
     const missing = error instanceof Error && 'code' in error && error.code === 'ENOENT'
     if (!missing || warnIfMissing) {
-      warn(`${label} unreadable: ${describeError(error)}`)
+      warn(`${label} unreadable: ${errorMessage(error)}`)
     }
     return null
   }
 }
 
 /** Prefer override, then newer download, then bundled rules; failures retain the last good copy. */
-export class AgentStateRulesLiveUpdater {
+class AgentStateRulesLiveUpdater {
   private override: AgentStateRulesBundle | null = null
   /** Newer than bundled; also the download version floor. */
   private downloaded: AgentStateRulesBundle | null = null
@@ -169,7 +164,7 @@ export class AgentStateRulesLiveUpdater {
     try {
       await writePluginFileAtomically(this.cachePath(run.channel), text)
     } catch (error) {
-      warn(`downloaded rules not cached: ${describeError(error)}`)
+      warn(`downloaded rules not cached: ${errorMessage(error)}`)
     }
   }
 
@@ -192,7 +187,7 @@ export class AgentStateRulesLiveUpdater {
       }
       return await readFetchResponseTextWithinLimit(response, AGENT_STATE_RULES_BUNDLE_MAX_BYTES)
     } catch (error) {
-      warn(`download failed: ${describeError(error)}`)
+      warn(`download failed: ${errorMessage(error)}`)
       return null
     }
   }

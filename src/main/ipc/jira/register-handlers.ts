@@ -1,3 +1,4 @@
+import { commentBodyKeepingBlockIndent } from '#shared/github/comments/comment-body-indent'
 import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
 import { JiraIssueListFiltersParam } from '../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import { JiraFavouriteFilterParams } from '../../../shared/rpc-contract/jira/jira-favourite-filter-params'
@@ -209,20 +210,27 @@ export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
       if (typeof args?.body !== 'string' || !args.body.trim()) {
         return taskProviderFailure('jira.commentBodyRequired', 'Comment body is required.')
       }
-      return addIssueComment(args.key.trim(), args.body.trim(), normalizeJiraSiteId(args.siteId))
+      return addIssueComment(
+        args.key.trim(),
+        commentBodyKeepingBlockIndent(args.body),
+        normalizeJiraSiteId(args.siteId)
+      )
     }
   )
 
   ipc.handle(
     'jira:issueComments',
-    async (_event, args: { key: string; siteId?: string; mediaFormat?: JiraMediaFormat }) => {
+    async (
+      _event,
+      args: { key: string; siteId?: string; strict?: boolean; mediaFormat?: JiraMediaFormat }
+    ) => {
       if (typeof args?.key !== 'string' || !args.key.trim()) {
         return []
       }
       return getIssueComments(
         args.key.trim(),
         normalizeJiraSiteId(args.siteId),
-        false,
+        args.strict === true,
         args.mediaFormat === 'reference' ? 'reference' : undefined
       )
     }

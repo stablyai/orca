@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
-import type { GhAccountBinding } from '../../../../../../shared/github/accounts/account-binding'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { GhAccountBindingInventory } from '../../../../../../shared/github/accounts/auth-types'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GhAccountBindingInventory } from '#shared/github/accounts/auth-types'
 import { Button } from '../../../ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useAppStore } from '@/store/index'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import {
@@ -74,7 +74,7 @@ export function RepositoryGitHubAccountSection({
         if (generation !== loadGenerationRef.current) {
           return
         }
-        setError(err instanceof Error ? err.message : String(err))
+        setError(readIpcErrorDetail(err) ?? errorMessage(err))
         setInventory(null)
       } finally {
         if (generation === loadGenerationRef.current) {
@@ -158,12 +158,16 @@ export function RepositoryGitHubAccountSection({
         )
         return
       }
-      const echoed = useAppStore.getState().repos.find((entry) => entry.id === repo.id)?.ghAccount
+      // Why: another host may register the same repo id with its own binding.
+      const hostId = getRepoExecutionHostId(repo)
+      const echoed = useAppStore
+        .getState()
+        .repos.find((entry) => repoMatchesHostIdentity(entry, repo.id, hostId))?.ghAccount
       if (!isGhAccountBindingEnforced(resolved, echoed)) {
         setNotEnforced(true)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(readIpcErrorDetail(err) ?? errorMessage(err))
     } finally {
       setSaving(false)
     }
@@ -182,26 +186,11 @@ export function RepositoryGitHubAccountSection({
       keywords={searchKeywords(
         [
           repo.displayName,
-          {
-            key: 'auto.components.settings.repository.search.9dc60d7f6d',
-            fallback: 'github'
-          },
-          {
-            key: 'auto.components.settings.repository.search.ghAccount',
-            fallback: 'gh account'
-          },
-          {
-            key: 'auto.components.settings.repository.search.githubAccountKeyword',
-            fallback: 'github account'
-          },
-          {
-            key: 'auto.components.settings.repository.search.login',
-            fallback: 'login'
-          },
-          {
-            key: 'auto.components.settings.repository.search.token',
-            fallback: 'token'
-          }
+          ['auto.components.settings.repository.search.9dc60d7f6d', 'github'],
+          ['auto.components.settings.repository.search.ghAccount', 'gh account'],
+          ['auto.components.settings.repository.search.githubAccountKeyword', 'github account'],
+          ['auto.components.settings.repository.search.login', 'login'],
+          ['auto.components.settings.repository.search.token', 'token']
         ],
         t
       )}

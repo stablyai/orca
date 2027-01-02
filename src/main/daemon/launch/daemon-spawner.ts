@@ -11,7 +11,10 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
+import {
+  loadDaemonSocketBindRefusal,
+  resolveDaemonUnixSocketPath
+} from '../endpoint/publication/daemon-unix-socket-path'
 import { DaemonCrashLoopError, DaemonRespawnThrottle } from './daemon-respawn-throttle'
 import type {
   DaemonConnectionInfo,
@@ -54,6 +57,10 @@ export class DaemonSpawner {
     this.pidPath = getDaemonPidPath(this.runtimeDir)
   }
 
+  get endpoint(): DaemonConnectionInfo {
+    return { socketPath: this.socketPath, tokenPath: this.tokenPath }
+  }
+
   async ensureRunning(
     signal?: AbortSignal,
     restartOwner?: DaemonEndpointIdentity | null,
@@ -61,7 +68,7 @@ export class DaemonSpawner {
     options?: DaemonEnsureRunningOptions
   ): Promise<DaemonConnectionInfo> {
     if (!options?.clearHandleOnAdmit && this.handle) {
-      return { socketPath: this.socketPath, tokenPath: this.tokenPath }
+      return this.endpoint
     }
     if (this.startingPromise) {
       return this.startingPromise
@@ -89,19 +96,26 @@ export class DaemonSpawner {
 
     void (async () => {
       try {
-        const launched = await this.launcher(
+        const launched = await launchAtResolvedSocket(
+          this.runtimeDir,
           this.socketPath,
-          this.tokenPath,
-          this.pidPath,
-          randomUUID(),
-          signal,
-          restartOwner,
-          isRestartCanceled,
-          options?.replaceReason,
-          options?.onIncumbentReplaced,
-          options?.knownOwner,
-          options?.restartOwnerStopped,
-          options?.getKnownOwner
+          (socketPath) => {
+            this.socketPath = socketPath
+            return this.launcher({
+              socketPath,
+              tokenPath: this.tokenPath,
+              pidPath: this.pidPath,
+              launchNonce: randomUUID(),
+              signal,
+              restartOwner,
+              isRestartCanceled,
+              replaceReason: options?.replaceReason,
+              onIncumbentReplaced: options?.onIncumbentReplaced,
+              knownOwner: options?.knownOwner,
+              restartOwnerStopped: options?.restartOwnerStopped,
+              getKnownOwner: options?.getKnownOwner
+            })
+          }
         )
         if (this.shutdownGeneration !== startGeneration) {
           launched.releaseAdoptionLease?.()
@@ -118,7 +132,7 @@ export class DaemonSpawner {
           throw new Error('Daemon spawner shut down during startup')
         }
         this.handle = launched
-        resolveStart({ socketPath: this.socketPath, tokenPath: this.tokenPath })
+        resolveStart(this.endpoint)
       } catch (error) {
         rejectStart(error)
       } finally {
@@ -185,6 +199,24 @@ export function getDaemonSocketPath(
     return `\\\\?\\pipe\\orca-terminal-host-v${protocolVersion}-${suffix}`
   }
   return resolveDaemonUnixSocketPath(runtimeDir, `daemon-v${protocolVersion}.sock`)
+}
+
+/** A daemon refused its socket records that before exiting; launch once more where it now resolves. */
+export async function launchAtResolvedSocket<T>(
+  runtimeDir: string,
+  socketPath: string,
+  launch: (socketPath: string) => Promise<T>
+): Promise<T> {
+  try {
+    return await launch(socketPath)
+  } catch (error) {
+    await loadDaemonSocketBindRefusal(runtimeDir)
+    const resolved = getDaemonSocketPath(runtimeDir)
+    if (resolved === socketPath) {
+      throw error
+    }
+    return launch(resolved)
+  }
 }
 
 export function getDaemonTokenPath(runtimeDir: string, protocolVersion = PROTOCOL_VERSION): string {
@@ -261,14 +293,6 @@ export function unlinkOwnedDaemonPidFile(
   })
 }
 
-/** Claim before checking content so concurrent valid replacements survive cleanup. */
-export function unlinkDaemonPidFileWhen(
-  pidPath: string,
-  matches: (content: string) => boolean
-): boolean {
-  return claimAndUnlinkOwnedFile(pidPath, matches)
-}
-
 export function unlinkOwnedDaemonTokenFile(tokenPath: string, expectedToken: string): boolean {
   return claimAndUnlinkOwnedFile(tokenPath, (content) => content.trim() === expectedToken)
 }
@@ -303,7 +327,7 @@ function claimAndUnlinkOwnedFile(
   return false
 }
 
-export function restoreClaimedDaemonArtifact(
+function restoreClaimedDaemonArtifact(
   claimedPath: string,
   canonicalPath: string,
   operations: {

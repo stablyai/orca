@@ -1,10 +1,10 @@
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import type { z } from 'zod'
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
   AcpAuthRequiredError,
   AcpRpcError,
@@ -25,17 +25,17 @@ import { isStdioMcpServer } from '../launch/acp-mcp-server'
 
 const newSessionSchema = lazyZodSchema(() =>
   NewSessionResponseSchema.extend({
-    models: SessionModelStateSchema.optional()
+    models: SessionModelStateSchema.nullish()
   })
 )
 const loadSessionSchema = lazyZodSchema(() =>
   LoadSessionResponseSchema.extend({
-    models: SessionModelStateSchema.optional()
+    models: SessionModelStateSchema.nullish()
   })
 )
 const resumeSessionSchema = lazyZodSchema(() =>
   ResumeSessionResponseSchema.extend({
-    models: SessionModelStateSchema.optional()
+    models: SessionModelStateSchema.nullish()
   })
 )
 
@@ -117,13 +117,17 @@ async function authenticateAcpSession(
 
 // An absent field keeps every server, unlike the spec's stdio-only default:
 // Hermes and Droid omit it yet take http.
-function advertisedMcpServers(servers: McpServer[], initialized: InitializeResponse): McpServer[] {
+export function acpAgentTakesMcpServer(
+  server: McpServer,
+  initialized: InitializeResponse
+): boolean {
   const transports = initialized.agentCapabilities?.mcpCapabilities
-  if (!transports) {
-    return servers
-  }
+  return !transports || isStdioMcpServer(server) || transports[server.type] === true
+}
+
+function advertisedMcpServers(servers: McpServer[], initialized: InitializeResponse): McpServer[] {
   return servers.filter((server) => {
-    if (isStdioMcpServer(server) || transports[server.type] === true) {
+    if (isStdioMcpServer(server) || acpAgentTakesMcpServer(server, initialized)) {
       return true
     }
     console.warn(

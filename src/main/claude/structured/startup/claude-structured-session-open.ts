@@ -5,11 +5,15 @@ import type {
   StructuredAgentSessionProviderOpenInput,
   StructuredAgentSessionProviderOpenResult
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { readClaudeStructuredSessionSettings } from '../launch/claude-structured-session-acquisition-options'
 import { openClaudeSession, readClaudeStartupFacts } from './claude-structured-session-startup'
-import { seedRetiredClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch-waiters'
+import {
+  holdKeptClaudeSends,
+  seedRetiredClaudeDispatchWaiters
+} from '../dispatch/claude-structured-dispatch-waiters'
 import { catchUpClaudeTranscript } from '../../transcripts/claude-transcript-catch-up'
+import { adoptClaudeImportedResumePoint } from '../turns/claude-structured-resume-point'
 import { readyClaudePromptSuggestionPause } from '../claude-prompt-suggestion-pause'
 import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { applyKeptClaudeModeOwed, noteKeptClaudeReattach } from '../../relay/claude-kept-permission'
@@ -130,7 +134,10 @@ async function openStartingClaudeSession(
     // The journal holds the kept agent's output through the last ack and the replay brings the
     // rest, so its turn ends may move the resume point (or the next cold resume re-imports them).
     history.covered = true
-    const items = (await events?.journalHistory?.()?.reads.generation())?.items ?? []
+    const saved = await events?.journalHistory?.()?.reads.generation()
+    const items = saved?.items ?? []
+    const pending = saved?.submissions.filter((send) => send.dispatchState === 'pending') ?? []
+    holdKeptClaudeSends(session, new Set(pending.map((send) => send.clientMessageId)))
     const keptTurn = keptClaudeTurn(items, session.providerSessionId)
     const backgroundTasks = keptClaudeBackgroundTasks(items)
     const subagentLaunches = keptClaudeSubagentLaunches(items)
@@ -138,6 +145,7 @@ async function openStartingClaudeSession(
       turn: keptTurn?.kind === 'turn' ? keptTurn.turn : null,
       tools: keptClaudeToolCalls(items),
       backgroundTasks,
+      ...(kept.workCarried ? { openTaskIds: new Set(kept.taskIds) } : {}),
       subagentLaunches
     })
     if (keptTurn?.kind === 'command') {
@@ -147,7 +155,17 @@ async function openStartingClaudeSession(
     const taskIds = kept.workCarried
       ? kept.taskIds
       : [...new Set([...kept.taskIds, ...backgroundTasks.map((row) => row.block.taskId)])]
-    restateKeptClaudeBackgroundTasks(session, taskIds, keptTurn !== null, subagentLaunches)
+    const ended = new Set(kept.endedTaskIds)
+    const endedCommands = backgroundTasks.flatMap(({ block }) =>
+      block.kind === 'command' && ended.has(block.taskId) ? [block.taskId] : []
+    )
+    restateKeptClaudeBackgroundTasks(
+      session,
+      taskIds,
+      keptTurn !== null,
+      subagentLaunches,
+      new Set(endedCommands)
+    )
     // Claude's own last word on its mode (Plan included) outranks what its launch reported.
     if (kept.confirmedMode !== undefined) {
       session.reportedOptions.reportedPermissionMode = kept.confirmedMode
@@ -168,6 +186,7 @@ async function openStartingClaudeSession(
   // With no turn end saved (the first turn never finished here), what came after its prompt.
   const fromFirstPrompt = !leafUuid && origin?.kind !== 'native_copy'
   if (!kept && resumesTranscript && events) {
+    let windowLeaf: string | undefined
     const catchUp = withStructuredHistoryInvocation(
       session,
       request.signal,
@@ -183,6 +202,9 @@ async function openStartingClaudeSession(
             cwd: session.initialization.cwd,
             sink: events,
             skipEmptyCommit: true,
+            newestWindow: (leaf) => {
+              windowLeaf = leaf
+            },
             externalAuth: () => session.usesExternalAuth === true,
             signal,
             assertCurrent: () => {
@@ -208,6 +230,10 @@ async function openStartingClaudeSession(
     // A first turn's import is display only: the resume point stays the chat's start.
     history.covered = fromFirstPrompt ? history.covered : caughtUp
     current()
+    // Rows a window skipped are never read again, so the next open starts after the window.
+    if (caughtUp && windowLeaf && !fromFirstPrompt) {
+      adoptClaudeImportedResumePoint(session, windowLeaf)
+    }
   }
   startup.open()
   // A pick saved since this agent's launch reaches it at ready; until then nothing but Full access
@@ -217,5 +243,11 @@ async function openStartingClaudeSession(
     claudePermissionPickedWhileStarting(session, false)
   }
   kept?.releaseOutput()
-  return { ...result, link: session.link, newConversation: !resumesTranscript }
+  // After a resume Claude may switch from the recorded prompt to this launch's on compaction.
+  return {
+    ...result,
+    link: session.link,
+    newConversation: !resumesTranscript,
+    ...(!kept ? { promptAfterCompaction: 'opening-or-launch' as const } : {})
+  }
 }

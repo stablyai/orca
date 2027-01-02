@@ -9,7 +9,6 @@ import {
   applyOwnerAccountsSnapshot,
   currentOwnerAccountsStream
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
-import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import type {
   ProviderRateLimits,
   RateLimitState
@@ -19,9 +18,13 @@ import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/u
 import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
+import { needsKeychainPermission } from '../../../status-bar/usage/usage-roster-row-state'
+import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
+import { AccountUsagePercentage } from '../AccountUsagePercentage'
 import { CopilotCachedUsageNote } from './CopilotCachedUsageNote'
+import { GrokUsageSetting } from './GrokUsageSetting'
 import {
   REMOTE_CLI_PROVIDER_META,
   remoteCliHeaderCopy,
@@ -54,7 +57,7 @@ export async function refreshRemoteCliUsage(args: {
 }): Promise<void> {
   const startedOn = currentOwnerAccountsStream(args.environmentId)
   try {
-    const snapshot = await callRuntimeRpc<ProviderAccountsSnapshot>(
+    const snapshot = await callRuntimeRpc(
       { kind: 'environment', environmentId: args.environmentId },
       'accounts.list',
       { refreshUsage: true, refreshProvider: args.provider },
@@ -93,6 +96,10 @@ export function RemoteCliUsageAccountsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const { limits, now } = useUsageAfterReset(usage)
+  // "Last known usage" must sit beside a number that was really read.
+  const keepLastRead = provider !== 'grok' && usage?.status === 'error'
+  const drawnUsage = keepLastRead ? usage : limits
   const [refreshing, setRefreshing] = useState(false)
   const mountedRef = useRef(true)
   const envRef = useRef(environmentId)
@@ -123,20 +130,17 @@ export function RemoteCliUsageAccountsSection({
   const meta = REMOTE_CLI_PROVIDER_META[provider]
   const keywords = remoteCliSearchKeywords(provider)
   const header = remoteCliHeaderCopy(provider, hostLabel, t)
-  const grokWindow = provider === 'grok' ? (usage?.weekly ?? usage?.monthly ?? null) : null
-  const cursorPools = provider === 'cursor' ? (usage?.buckets ?? []) : []
-  const cursorMonthly = provider === 'cursor' ? (usage?.monthly ?? null) : null
-  const copilotBuckets = provider === 'copilot' ? (usage?.buckets ?? []) : []
+  const hasGrokWindow = provider === 'grok' && Boolean(drawnUsage?.weekly || drawnUsage?.monthly)
+  const cursorPools = provider === 'cursor' ? (drawnUsage?.buckets ?? []) : []
+  const cursorMonthly = provider === 'cursor' ? (drawnUsage?.monthly ?? null) : null
+  const copilotBuckets = provider === 'copilot' ? (drawnUsage?.buckets ?? []) : []
   const copilotAic =
     copilotBuckets.find((bucket) => bucket.name === COPILOT_AIC_BUCKET_NAME) ?? null
   const copilotSecondary = copilotBuckets.filter(
     (bucket) => bucket.name !== COPILOT_AIC_BUCKET_NAME
   )
   const hasReadings =
-    grokWindow !== null ||
-    cursorPools.length > 0 ||
-    cursorMonthly !== null ||
-    copilotBuckets.length > 0
+    hasGrokWindow || cursorPools.length > 0 || cursorMonthly !== null || copilotBuckets.length > 0
   const signedIn =
     authConfigured ||
     hasReadings ||
@@ -157,9 +161,10 @@ export function RemoteCliUsageAccountsSection({
       ? formatRateLimitUserFacingError(usage.error, t) || null
       : null
   const signedOut = remoteCliSignedOutCopy(provider, hostLabel, t)
+  const copilotResetsAt = copilotAic?.resetsAt ?? copilotBuckets[0]?.resetsAt ?? null
   const copilotResetDate =
-    provider === 'copilot'
-      ? formatResetDate(copilotAic?.resetsAt ?? copilotBuckets[0]?.resetsAt ?? null, intlLocale)
+    copilotResetsAt !== null && (keepLastRead || copilotResetsAt > now)
+      ? formatResetDate(copilotResetsAt, intlLocale)
       : null
 
   return (
@@ -201,6 +206,22 @@ export function RemoteCliUsageAccountsSection({
             <p className="text-xs text-muted-foreground">
               {t('auto.components.settings.GrokAccountsSection.ad47a33f72', 'Loading…')}
             </p>
+          ) : usage && needsKeychainPermission(usage) ? (
+            <>
+              <p className="text-xs font-medium">
+                {t(
+                  'auto.components.settings.CursorAccountsSection.permissionNeeded',
+                  'Click Refresh usage to read your Cursor usage'
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'auto.components.settings.RemoteCliUsageAccountsSection.permissionNeededHelp',
+                  "macOS may ask about Cursor's Keychain entry on {{server}}. Answer there, and choose Always Allow to be asked only once.",
+                  { server: hostLabel }
+                )}
+              </p>
+            </>
           ) : signedIn ? (
             <>
               <p className="truncate text-xs font-medium">
@@ -247,45 +268,12 @@ export function RemoteCliUsageAccountsSection({
         </Button>
       </div>
 
-      {provider === 'grok' && grokWindow ? (
-        <SearchableSetting
-          title={
-            usage?.weekly
-              ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits')
-              : t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')
-          }
-          description={
-            usage?.weekly
-              ? t(
-                  'auto.components.settings.GrokAccountsSection.b7e2d9f0a3',
-                  'Same weekly credit % as the grok /usage screen in the terminal.'
-                )
-              : t(
-                  'auto.components.settings.GrokAccountsSection.75e396bf42',
-                  'Included monthly usage for Grok unified-billing accounts.'
-                )
-          }
-          keywords={keywords}
-          className="py-3"
-        >
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs">
-              <Badge variant="secondary">
-                <span className="tabular-nums">{Math.round(grokWindow.usedPercent)}%</span>
-              </Badge>
-              {grokWindow.resetDescription ? (
-                <span className="text-muted-foreground">
-                  {t('auto.components.settings.GrokAccountsSection.c6d1a8f4e2', 'Resets {{when}}', {
-                    when: grokWindow.resetDescription
-                  })}
-                </span>
-              ) : null}
-            </div>
-            {statusError && usage?.status === 'error' ? (
-              <p className="text-xs text-destructive">{statusError}</p>
-            ) : null}
-          </div>
-        </SearchableSetting>
+      {drawnUsage && hasGrokWindow ? (
+        <GrokUsageSetting usage={drawnUsage} keywords={keywords}>
+          {statusError && usage?.status === 'error' ? (
+            <p className="text-xs text-destructive">{statusError}</p>
+          ) : null}
+        </GrokUsageSetting>
       ) : null}
 
       {provider === 'cursor' && (cursorPools.length > 0 || cursorMonthly) ? (
@@ -302,7 +290,7 @@ export function RemoteCliUsageAccountsSection({
             {cursorPools.map((pool) => (
               <div key={pool.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(pool.usedPercent)}%</span>
+                  <AccountUsagePercentage usedPercent={pool.usedPercent} />
                 </Badge>
                 <span className="text-muted-foreground">{pool.name}</span>
               </div>
@@ -310,7 +298,7 @@ export function RemoteCliUsageAccountsSection({
             {cursorMonthly ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(cursorMonthly.usedPercent)}%</span>
+                  <AccountUsagePercentage usedPercent={cursorMonthly.usedPercent} />
                 </Badge>
                 <span className="text-muted-foreground">
                   {t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')}

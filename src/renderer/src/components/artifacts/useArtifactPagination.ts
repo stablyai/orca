@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type {
-  ArtifactCloudOperation,
-  ArtifactListItem,
-  ArtifactListPage
-} from '../../../../shared/artifacts/artifacts'
-import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orca-profiles'
+import type { ArtifactListItem, ArtifactListPage } from '#shared/artifacts/artifacts'
+import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store'
@@ -48,8 +44,12 @@ export function useArtifactPagination(
   loading: boolean
   loadingMore: boolean
   nextCursor?: string
+  /** When the last full load succeeded, so date filters can move past midnight on Refresh. */
+  refreshedAtMs: number
   loadArtifacts: () => Promise<void>
   loadMoreArtifacts: () => Promise<void>
+  /** Asks again for the page that failed. */
+  retryLoad: () => Promise<void>
   removeArtifact: (identity: string, slug: string) => void
   setError: React.Dispatch<React.SetStateAction<string | null>>
 } {
@@ -57,10 +57,12 @@ export function useArtifactPagination(
   const [artifactState, setArtifactState] = useState<{
     identity: string | null
     page: ArtifactListPage
-  }>({ identity: null, page: { artifacts: [] } })
+    refreshedAtMs: number
+  }>({ identity: null, page: { artifacts: [] }, refreshedAtMs: 0 })
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
   const loadSequence = useRef(0)
   const loadingCursor = useRef<string | null>(null)
   const currentPage = artifactState.identity === accountIdentity ? artifactState.page : null
@@ -70,8 +72,9 @@ export function useArtifactPagination(
     const sequence = ++loadSequence.current
     loadingCursor.current = null
     setLoadingMore(false)
+    setLoadMoreError(null)
     if (!accountIdentity) {
-      setArtifactState({ identity: null, page: { artifacts: [] } })
+      setArtifactState({ identity: null, page: { artifacts: [] }, refreshedAtMs: 0 })
       setError(null)
       setLoading(false)
       return
@@ -79,16 +82,16 @@ export function useArtifactPagination(
     setLoading(true)
     setError(null)
     try {
-      const result = await callRuntimeRpc<ArtifactCloudOperation<ArtifactListPage>>(
-        LOCAL_RUNTIME,
-        'artifacts.list',
-        {}
-      )
+      const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.list', {})
       if (!artifactRequestIsCurrent(sequence, loadSequence.current, accountIdentity)) {
         return
       }
       if (result.status === 'ok') {
-        setArtifactState({ identity: accountIdentity, page: result.value })
+        setArtifactState({
+          identity: accountIdentity,
+          page: result.value,
+          refreshedAtMs: Date.now()
+        })
       } else {
         await refreshAuth()
         if (!artifactRequestIsCurrent(sequence, loadSequence.current, accountIdentity)) {
@@ -125,19 +128,16 @@ export function useArtifactPagination(
 
   const loadMoreArtifacts = useCallback(async (): Promise<void> => {
     const cursor = currentPage?.nextCursor
-    if (!accountIdentity || !cursor || loadingCursor.current) {
+    if (!accountIdentity || !cursor || loading || loadingCursor.current) {
       return
     }
     const sequence = loadSequence.current
     loadingCursor.current = cursor
     setLoadingMore(true)
     setError(null)
+    setLoadMoreError(null)
     try {
-      const result = await callRuntimeRpc<ArtifactCloudOperation<ArtifactListPage>>(
-        LOCAL_RUNTIME,
-        'artifacts.list',
-        { cursor }
-      )
+      const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.list', { cursor })
       if (!artifactRequestIsCurrent(sequence, loadSequence.current, accountIdentity)) {
         return
       }
@@ -146,7 +146,7 @@ export function useArtifactPagination(
         if (!artifactRequestIsCurrent(sequence, loadSequence.current, accountIdentity)) {
           return
         }
-        setError(
+        setLoadMoreError(
           translate(
             'auto.components.artifacts.ArtifactsPage.signInAgain',
             'Sign in to Orca again to load artifacts.'
@@ -158,6 +158,7 @@ export function useArtifactPagination(
         current.identity === accountIdentity
           ? {
               identity: current.identity,
+              refreshedAtMs: current.refreshedAtMs,
               page: {
                 artifacts: appendArtifactPage(current.page.artifacts, result.value.artifacts),
                 ...(result.value.nextCursor && result.value.nextCursor !== cursor
@@ -172,7 +173,7 @@ export function useArtifactPagination(
         return
       }
       console.error('Failed to load more artifacts:', loadError)
-      setError(
+      setLoadMoreError(
         translate(
           'auto.components.artifacts.ArtifactsPage.loadMoreFailed',
           'Could not load more artifacts.'
@@ -184,7 +185,7 @@ export function useArtifactPagination(
         setLoadingMore(false)
       }
     }
-  }, [accountIdentity, currentPage?.nextCursor, refreshAuth])
+  }, [accountIdentity, currentPage?.nextCursor, loading, refreshAuth])
 
   const removeArtifact = useCallback((identity: string, slug: string): void => {
     loadSequence.current += 1
@@ -208,12 +209,14 @@ export function useArtifactPagination(
     accountIdentity,
     artifacts,
     hasLoadedCurrentPage: currentPage !== null && accountIdentity !== null,
-    error,
+    error: error ?? loadMoreError,
     loading,
     loadingMore,
     nextCursor: currentPage?.nextCursor,
+    refreshedAtMs: artifactState.refreshedAtMs,
     loadArtifacts,
     loadMoreArtifacts,
+    retryLoad: error === null && loadMoreError !== null ? loadMoreArtifacts : loadArtifacts,
     removeArtifact,
     setError
   }

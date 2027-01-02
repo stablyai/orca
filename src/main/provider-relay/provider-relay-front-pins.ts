@@ -1,6 +1,18 @@
-import { providerDiagnostic } from '../../shared/agent-session/failures/agent-session-failure'
-import { BoundedMap } from '../../shared/collections/bounded-map'
-import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  providerDiagnostic,
+  withProviderDiagnostic
+} from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionStartProblem } from '#shared/agent-session/failures/agent-session-start-problem'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { withProviderSpawnAbsence } from '../provider-process/provider-executable-missing'
+import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
+import {
+  providerRelayRefusalCode,
+  providerRelayStartProblem,
+  startProblemServerLog,
+  type ProviderRelayRefusal
+} from './provider-relay-refusal'
 import type {
   ToolRelayFrontCaller,
   ToolRelayFrontGrant,
@@ -21,7 +33,7 @@ type Pin = {
 }
 
 /** Names one launch attempt: its spawn token when it has one, else its chat (one launch at a time). */
-export type ProviderRelayFrontLaunch = { chatKey: string; spawnToken?: string | undefined }
+type ProviderRelayFrontLaunch = { chatKey: string; spawnToken?: string | undefined }
 
 const keyOf = (launch: ProviderRelayFrontLaunch): string =>
   launch.spawnToken ? `launch:${launch.spawnToken}` : `chat:${launch.chatKey}`
@@ -177,25 +189,20 @@ export function takeProviderRelayFrontPin(
   return pinned
 }
 
-const FRONT_MOVED_DETAIL =
-  "Orca's background service restarted while this chat was starting, so nothing ran. Send again."
-const FRONT_UNUSED_DETAIL =
-  "Orca couldn't start this chat under its background service, so nothing ran. Send again."
-
 /** The daemon start changed between the launch's tools and its spawn; the next send starts afresh. */
 export type ProviderRelayNoSpawnReason = 'daemon-pre-spawn-refusal' | 'no-control-socket'
 
 export class ProviderRelayFrontMovedError extends Error {
-  readonly providerDiagnostic: ReturnType<typeof providerDiagnostic>
-
   constructor(
     readonly chatKey: string,
-    detail = FRONT_MOVED_DETAIL,
+    readonly startProblem: AgentSessionStartProblem = {
+      reason: 'serviceRestarted',
+      ...startProblemServerLog()
+    },
     readonly noSpawnReason?: ProviderRelayNoSpawnReason
   ) {
     super('agent_tool_front_moved')
     this.name = 'ProviderRelayFrontMovedError'
-    this.providerDiagnostic = providerDiagnostic(detail, 'person')
   }
 }
 
@@ -210,6 +217,29 @@ export function takeProviderRelayFrontRefused(chatKey: string): boolean {
   return frontRefused.delete(chatKey)
 }
 
+function refusedFront(
+  chatKey: string,
+  known?: ProviderRelayRefusal,
+  noSpawnReason?: ProviderRelayNoSpawnReason
+): Error {
+  const refusal = known ?? { code: 'agent not under the background service' }
+  if (!known) {
+    traceProviderRelayLaunchFallback(refusal.code, noSpawnReason)
+  }
+  const error = new ProviderRelayFrontMovedError(
+    chatKey,
+    providerRelayStartProblem(refusal),
+    noSpawnReason
+  )
+  return withProviderSpawnAbsence(
+    withProviderDiagnostic(
+      error,
+      providerDiagnostic(providerRelayRefusalCode(refusal) ?? '', 'log')
+    ),
+    refusal.absence ?? null
+  )
+}
+
 /**
  * A launch given a daemon start's front whose agent didn't start under that start (no relay, or a
  * fallback after the pin was taken) never runs: its tools would name an address the start's exit
@@ -219,20 +249,21 @@ export function refuseUnrelayedFront<R>(
   relay: { chatKey: string; only?: 'spawn' | 'reattach' },
   front: ProviderRelayFrontPin | null,
   relayed: R | null,
-  noSpawnReason?: ProviderRelayNoSpawnReason
+  noSpawnReason?: ProviderRelayNoSpawnReason,
+  refusal?: ProviderRelayRefusal
 ): R | null {
   if (relayed !== null || front === null || relay.only === 'reattach') {
     return relayed
   }
   frontRefused.set(relay.chatKey, true)
-  throw new ProviderRelayFrontMovedError(relay.chatKey, FRONT_UNUSED_DETAIL, noSpawnReason)
+  throw refusedFront(relay.chatKey, refusal, noSpawnReason)
 }
 
 /** A launch that never relays (a pooled thread) refuses a front any launch of the chat was given. */
 export function refuseFrontOutsideRelay(chatKey: string): void {
   if (dropChatPins(chatKey)) {
     frontRefused.set(chatKey, true)
-    throw new ProviderRelayFrontMovedError(chatKey, FRONT_UNUSED_DETAIL)
+    throw refusedFront(chatKey)
   }
 }
 
@@ -250,5 +281,6 @@ export async function refuseMovedProviderRelayFront(
     return
   }
   await undo?.().catch(() => {})
+  traceProviderRelayLaunchFallback('background service restarted')
   throw new ProviderRelayFrontMovedError(chatKey)
 }

@@ -8,6 +8,7 @@ import {
 
 const TIME_ORIGIN = performance.timeOrigin
 let recording = false
+let recordingCpu = false
 /** Calls main is nested inside; the innermost is published, and its caller again once it returns. */
 const MAX_NESTED_CALLS = 8
 const nestedSources: string[] = Array.from({ length: MAX_NESTED_CALLS }, () => '')
@@ -43,8 +44,9 @@ function readThreadCpuMs(): number {
 }
 
 /** Only the main thread records; worker threads would keep a record nobody reads. */
-export function recordSyncCallsOnThisThread(enabled: boolean): void {
+export function recordSyncCallsOnThisThread(enabled: boolean, withCpu = enabled): void {
   recording = enabled
+  recordingCpu = withCpu
 }
 
 /** enterSyncCall's result when nothing reads the call: no stall probe and no watchdog slot (workers). */
@@ -70,7 +72,7 @@ export function enterSyncCall(source: string, label: string): number {
     nestedSources[depth] = source
     nestedLabels[depth] = shown
     nestedStarts[depth] = startedAt
-    nestedCpuStarts[depth] = recording ? readThreadCpuMs() : -1
+    nestedCpuStarts[depth] = recordingCpu ? readThreadCpuMs() : -1
     publishMainBlockingCall(source, shown, startedAt, isPathSource(source))
   }
   depth += 1
@@ -165,10 +167,4 @@ function fileName(path: string): string {
 
 function isPathSource(source: string): boolean {
   return source === 'fsync' || source.startsWith('fs.') || source.startsWith('child_process.')
-}
-
-export function resetSyncCallsForTests(): void {
-  depth = 0
-  resetSyncCalls()
-  recording = false
 }

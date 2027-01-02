@@ -2,28 +2,38 @@ import {
   isHiddenPtyTailReplayEnabled,
   recordHiddenRendererPtyDataDrop,
   shouldDropHiddenRendererPtyData
-} from './pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import {
   rendererVisibilityKnownPtys,
   visibleRendererPtys,
   activeRendererPtys
-} from './visibility-state'
-import { INTERACTIVE_REDRAW_MAX_CHARS, PTY_BATCH_INTERVAL_MS } from './constants'
+} from '../../../pty/delivery/visibility-state'
+import {
+  INTERACTIVE_REDRAW_MAX_CHARS,
+  PTY_BATCH_INTERVAL_MS
+} from '../../../pty/delivery/constants'
 import { appendPendingPtyData, makeDroppedOutputPayload, toDroppedOutputSentinel } from './pending'
-import { pendingPtyDataLength, pendingPtyDataText } from './pending-pty-chunks'
+import { pendingPtyDataLength, pendingPtyDataText } from '../../../pty/delivery/pending-pty-chunks'
 import {
   sendModelRestoreNeededMarker,
   sendPtyDataToRenderer,
   sendPtyHiddenOutputActivity
 } from './payload'
-import { shouldSendInteractiveOutputNow } from './interactive'
+import { shouldSendInteractiveOutputNow } from '../../../pty/delivery/interactive'
 import { requestDeliveryResyncForGatedPty } from './accounting'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
 import { clearFlushTimerIfIdle } from './flush'
 import { invalidateHiddenRendererPtyTail } from './hidden-transition'
-import { advancePtyEscapeBoundary, escapeBoundaryFields } from './pty-escape-boundary'
+import {
+  advancePtyEscapeBoundary,
+  escapeBoundaryFields
+} from '../../../pty/delivery/pty-escape-boundary'
+import {
+  hasInlineImageOutput,
+  pendingDrewInlineImage
+} from '../../../pty/delivery/pty-inline-image-output'
 import type { PtyIpcSession } from '../session'
-import type { PendingPtyData } from './pty-pending-data-drain-contract'
+import type { PendingPtyData } from '../../../pty/delivery/pty-pending-data-drain-contract'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function rendererPtyIsKnownHidden(id: string): boolean {
@@ -84,7 +94,7 @@ export function acceptPtyDataForRenderer(
     : advancePtyEscapeBoundary(
         payload.id,
         payload.data,
-        session.runtime?.consumeLastPtyEscapeBoundary?.(payload.id, payload.data)
+        session.runtime?.parts.output.consumeLastPtyEscapeBoundary(payload.id, payload.data)
       )
   const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
   if (!slot) {
@@ -116,17 +126,27 @@ export function acceptPtyDataForRenderer(
   const settings = session.getSettings?.()
   if (shouldDropHiddenRendererPtyData(payload.id, settings)) {
     // Bytes still queued are dropped with this chunk, so a tail starting here would skip them.
+    const queued = session.pendingData.get(payload.id)
     const tailChunk =
       isHiddenPtyTailReplayEnabled(settings) &&
       preservesSeq &&
       startSeq !== undefined &&
       !isQueryCopy &&
-      !session.pendingData.get(payload.id)
+      !queued
         ? { data: payload.data, startSeq, startsAtGround: startEscapeBoundary === '' }
         : undefined
+    const drewInlineImage =
+      hasInlineImageOutput(payload.data, startEscapeBoundary) ||
+      (queued !== undefined && pendingDrewInlineImage(queued))
     discardPendingPtyDataAcrossGap(session, payload.id)
     const droppedChars = payload.data.length
-    const drop = recordHiddenRendererPtyDataDrop(payload.id, droppedChars, undefined, tailChunk)
+    const drop = recordHiddenRendererPtyDataDrop(
+      payload.id,
+      droppedChars,
+      undefined,
+      tailChunk,
+      drewInlineImage
+    )
     warnIfDroppingHiddenBytesForVisiblePty(session, payload.id, droppedChars)
     if (drop.shouldEmitActivityNotice) {
       sendPtyHiddenOutputActivity(session, payload.id, slot)

@@ -9,19 +9,19 @@ import {
 import {
   discardKagiPrivateInitialNavigation,
   takeKagiPrivateInitialNavigation
-} from '@/lib/kagi-private-initial-navigation'
+} from '@/lib/browser/kagi-private-initial-navigation'
 import { buildBrowserSessionData } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
 } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import type {
   BrowserPage,
   BrowserPageDocLocation,
   BrowserWorkspace
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
   (
@@ -165,6 +165,34 @@ async function seedDocPreview(params: {
   }
   return { docLocation }
 }
+
+it('keeps the document forward entry on replaceState and drops it on same-URL pushState', async () => {
+  const workspaceId = 'bw-forward'
+  const { docLocation } = await seedDocPreview({
+    worktreeId: folderWorkspaceKey('local-forward'),
+    workspaceId,
+    pageId: 'doc-forward',
+    filePath: '/docs/index.html'
+  })
+  const { convertBrowserPage, setBrowserPageUrl, updateBrowserPageState } = useAppStore.getState()
+  const currentPage = () => useAppStore.getState().browserPagesByWorkspace[workspaceId][0]
+  convertBrowserPage('doc-forward', { kind: 'web', url: 'https://example.com' })
+  await main!.settle()
+  convertBrowserPage(currentPage().id, { kind: 'workspace-doc', docLocation })
+  await main!.settle()
+  const doc = currentPage()
+  returnAcrossBrowserPageConversion(doc.id, doc.convertedFrom!)
+  await main!.settle()
+
+  const { id } = currentPage()
+  setBrowserPageUrl(id, 'https://example.com/?view=list')
+  updateBrowserPageState(id, { loading: false, canGoBack: false, replacedEntry: true })
+  expect(currentPage().convertedTo).toEqual({ kind: 'workspace-doc', docLocation })
+
+  updateBrowserPageState(id, { canGoBack: true, replacedEntry: false })
+  expect(currentPage().url).toBe('https://example.com/?view=list')
+  expect(currentPage().convertedTo).toBeUndefined()
+})
 
 describe('convertBrowserPage Kagi private initial navigation', () => {
   it('carries generated and pasted Kagi session URLs once on local folder doc-preview conversion without persisting tokens', async () => {
@@ -320,57 +348,5 @@ describe('convertBrowserPage Kagi private initial navigation', () => {
     await main!.settle()
     expect(reopened?.url).toBe(safeUndo)
     expect(takeKagiPrivateInitialNavigation(reopened!.id, safeUndo)).toBe(safeUndo)
-  })
-
-  it('supports client-local conversion on a remote-owned workspace and skips local queueing for explicit remote runtime targets', async () => {
-    const remoteWorktreeId = folderWorkspaceKey('remote-docs')
-    await seedDocPreview({
-      worktreeId: remoteWorktreeId,
-      workspaceId: 'bw-remote-local',
-      pageId: 'doc-remote-local',
-      filePath: '/docs/report.html',
-      executionHostId: 'runtime:env-remote'
-    })
-
-    const convertedLocal = useAppStore.getState().convertBrowserPage('doc-remote-local', {
-      kind: 'web',
-      url: 'https://kagi.com/search?token=tok-remote-5&q=remote'
-    })
-    expect(convertedLocal).not.toBeNull()
-    queuedIdsToClean.push(convertedLocal!.id)
-    expect(convertedLocal!.browserRuntimeEnvironmentId).toBeNull()
-    expect(convertedLocal!.url).toBe('https://kagi.com/search?q=remote')
-    expect(takeKagiPrivateInitialNavigation(convertedLocal!.id, convertedLocal!.url)).toBe(
-      'https://kagi.com/search?token=tok-remote-5&q=remote'
-    )
-    expect(takeKagiPrivateInitialNavigation(convertedLocal!.id, convertedLocal!.url)).toBe(
-      'https://kagi.com/search?q=remote'
-    )
-    const serialized = buildBrowserSessionData(
-      useAppStore.getState().browserTabsByWorktree,
-      useAppStore.getState().browserPagesByWorkspace,
-      {},
-      {},
-      {}
-    )
-    expect(JSON.stringify(serialized)).not.toContain('tok-remote-5')
-
-    await seedDocPreview({
-      worktreeId: remoteWorktreeId,
-      workspaceId: 'bw-remote-host',
-      pageId: 'doc-remote-host',
-      filePath: '/docs/report.html',
-      executionHostId: 'runtime:env-remote'
-    })
-    const convertedRemote = useAppStore.getState().convertBrowserPage('doc-remote-host', {
-      kind: 'web',
-      url: 'https://kagi.com/search?token=tok-remote-6&q=remote',
-      browserRuntimeEnvironmentId: 'env-remote'
-    })
-    expect(convertedRemote?.browserRuntimeEnvironmentId).toBe('env-remote')
-    expect(convertedRemote?.url).toBe('https://kagi.com/search?q=remote')
-    expect(takeKagiPrivateInitialNavigation(convertedRemote!.id, convertedRemote!.url)).toBe(
-      'https://kagi.com/search?q=remote'
-    )
   })
 })

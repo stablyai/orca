@@ -3,13 +3,12 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import '../../../components/terminal-pane/layout/terminal-layout-leaf-traversal'
-import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AppState } from '../../../store/types'
 
 type AgentStatusPaneResolution = {
@@ -46,20 +45,12 @@ export type AgentStatusPaneRoutingIndex = {
 }
 
 /** Deterministic build accounting for the memoization ratchet test and the routing benchmark. */
-export const agentStatusPaneRoutingIndexCounters = {
+const agentStatusPaneRoutingIndexCounters = {
   indexBuilds: 0,
   tabIndexBuilds: 0,
   tabVisits: 0,
   unifiedLabelIndexBuilds: 0,
   leafSetBuilds: 0
-}
-
-export function resetAgentStatusPaneRoutingIndexCounters(): void {
-  agentStatusPaneRoutingIndexCounters.indexBuilds = 0
-  agentStatusPaneRoutingIndexCounters.tabIndexBuilds = 0
-  agentStatusPaneRoutingIndexCounters.tabVisits = 0
-  agentStatusPaneRoutingIndexCounters.unifiedLabelIndexBuilds = 0
-  agentStatusPaneRoutingIndexCounters.leafSetBuilds = 0
 }
 
 // Immutable layout roots keep cached leaf membership valid without rewalking each commit.

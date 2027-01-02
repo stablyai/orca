@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
   PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
-} from '../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+} from '#shared/remote-runtime/protocol/account-runtime-capabilities'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import {
   getOptionalEmailAccountInlineLabel,
   getOptionalEmailAccountPrimaryLabel
-} from '../../../src/shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/managed-account-display-names'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -22,16 +22,17 @@ import {
 } from './provider-account-operations'
 import { useThemedStyles } from '../theme/themed-styles'
 import { stylesSheet } from './mobile-accounts-screen-styles'
-import { hasUsageData } from '../../../src/shared/agent-usage/display/usage-provider-windows'
+import { hasWindowsOrPrepaidBalance } from '#shared/agent-usage/display/usage-provider-windows'
 import type {
   AntigravityAccountRowUsage,
   AntigravityAccountSectionView,
   PendingAntigravityMobileSwitch
 } from './antigravity-account-usage-view'
-import { ProviderUsageWindows } from './ProviderUsageWindows'
+import { EarlierUsageContext, ProviderUsageWindows } from './ProviderUsageWindows'
 import { UsageStatusNote } from './usage/UsageStatusNote'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
-export type ProviderAccountSwitch = {
+type ProviderAccountSwitch = {
   /** The host takes a phone's OpenCode, Devin and Antigravity switches. */
   supported: boolean
   /** Saved agy accounts on the host, or null where the phone can't switch them. */
@@ -39,7 +40,7 @@ export type ProviderAccountSwitch = {
   pendingSwitch: PendingAntigravityMobileSwitch | null
   replaceAntigravity: (next: AntigravityAccountState, priorStreamActiveId: string | null) => void
   clearPendingSwitch: () => void
-  reloadAntigravity: () => void
+  reloadAntigravity: (() => void) | null
 }
 
 export function useProviderAccountSwitch(
@@ -50,6 +51,7 @@ export function useProviderAccountSwitch(
   const [supported, setSupported] = useState(false)
   const [antigravity, setAntigravity] = useState<AntigravityAccountState | null>(null)
   const [pendingSwitch, setPendingSwitch] = useState<PendingAntigravityMobileSwitch | null>(null)
+  const [listing, setListing] = useState(false)
   const [antigravityReloadKey, setAntigravityReloadKey] = useState(0)
   // A select replaces the list. A list that started earlier must not write back over it.
   const generation = useRef(0)
@@ -74,10 +76,12 @@ export function useProviderAccountSwitch(
 
   useEffect(() => {
     if (!client || !live) {
+      setListing(false)
       setPendingSwitch(null)
       return
     }
     let cancelled = false
+    setListing(true)
     // Older hosts list these accounts but refuse a phone's switch, so they get no section.
     const stop = startRuntimeCapabilityProbe(client, (capabilities) => {
       if (cancelled) {
@@ -86,6 +90,7 @@ export function useProviderAccountSwitch(
       const switchable = capabilities.includes(PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY)
       setSupported(switchable)
       if (!switchable || !capabilities.includes(ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY)) {
+        setListing(false)
         setAntigravity(null)
         setPendingSwitch(null)
         return
@@ -104,6 +109,11 @@ export function useProviderAccountSwitch(
         })
         // A failed read keeps the last list.
         .catch(() => {})
+        .finally(() => {
+          if (!cancelled) {
+            setListing(false)
+          }
+        })
     })
     return () => {
       cancelled = true
@@ -116,50 +126,44 @@ export function useProviderAccountSwitch(
     pendingSwitch,
     replaceAntigravity,
     clearPendingSwitch,
-    reloadAntigravity
+    reloadAntigravity: listing ? null : reloadAntigravity
   }
-}
-
-export function antigravityBusyId(accountId: string): string {
-  return `antigravity:${accountId}`
 }
 
 export function AntigravityAccountSection({
   view,
   now,
-  busyAccountId,
+  picked,
   switchBlocked,
   onSelect
 }: {
   view: AntigravityAccountSectionView
   now: number
-  busyAccountId: string | null
+  /** The account tapped last, while it is being switched to. */
+  picked: string | null | undefined
   switchBlocked: boolean
   onSelect: (accountId: string) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const earlier = useContext(EarlierUsageContext)
   if (view.rows.length === 0) {
     return null
   }
   const renderUsageDetail = (usage: AntigravityAccountRowUsage) => {
-    if (usage.kind === 'none') {
+    if (usage.kind === 'none' || (usage.kind === 'fetching' && earlier)) {
       return undefined
     }
     if (usage.kind === 'fetching') {
-      return (
-        <View style={styles.fetchingDetail}>
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-        </View>
-      )
+      return <WaitSpinner style={styles.fetchingDetail} />
     }
     if (usage.kind === 'cached') {
       return <ProviderUsageWindows limits={usage.limits} now={now} />
     }
     return (
       <>
-        {hasUsageData(usage.limits) ? (
+        {hasWindowsOrPrepaidBalance(usage.limits) ? (
           <ProviderUsageWindows
             limits={usage.limits}
             now={now}
@@ -199,12 +203,16 @@ export function AntigravityAccountSection({
               accessibilityLabel={getOptionalEmailAccountInlineLabel(row, savedLabel)}
               detail={renderUsageDetail(row.usage)}
               accessory={
-                busyAccountId === antigravityBusyId(row.id) ? (
+                picked === row.id ? (
                   <ActivityIndicator size="small" color={colors.textSecondary} />
                 ) : undefined
               }
               selected={row.active}
-              onPress={switchBlocked || row.current ? undefined : () => onSelect(row.id)}
+              onPress={
+                switchBlocked || (picked === undefined ? row.current : picked === row.id)
+                  ? undefined
+                  : () => onSelect(row.id)
+              }
             />
           )
         })}

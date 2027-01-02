@@ -1,11 +1,15 @@
 import type { LinearIssueAttributeFilter } from '../../../shared/linear/issue-attribute-filter'
+import { COMMENT_AUTHOR_FIELDS, type RawCommentActors } from './linear-comment-author'
 import type { LinearIssueWriteRecord } from './linear-issue-write-support'
 
 export type LinearIssueListOptions = {
   teamId?: string
+  teamIds?: string[]
   attributeFilter?: LinearIssueAttributeFilter | null
   /** Skip description and labels when the caller only returns summaries. */
   summaryOnly?: boolean
+  /** Return an error for each workspace whose saved login cannot be read ("all" only). */
+  reportUnreadableWorkspaces?: boolean
   signal?: AbortSignal
 }
 
@@ -19,12 +23,14 @@ export type LinearIssueNode = {
   dueDate?: string | null
   estimate?: number | null
   priority: number
+  createdAt?: string | null
   updatedAt: string
   labelIds?: string[] | null
   state?: {
     name?: string | null
     type?: string | null
     color?: string | null
+    position?: number | null
   } | null
   team?: {
     id?: string | null
@@ -80,11 +86,13 @@ const LINEAR_ISSUE_SUMMARY_FIELDS = `
   dueDate
   priority
   estimate
+  createdAt
   updatedAt
   state {
     name
     type
     color
+    position
   }
   team {
     id
@@ -130,8 +138,8 @@ const LINEAR_ISSUE_LIST_FIELDS = `
 `
 
 export const SEARCH_ISSUES_QUERY = `
-  query OrcaLinearIssueSearch($term: String!, $first: Int) {
-    searchIssues(term: $term, first: $first) {
+  query OrcaLinearIssueSearch($term: String!, $first: Int, $filter: IssueFilter) {
+    searchIssues(term: $term, first: $first, filter: $filter) {
       nodes {
         ${LINEAR_ISSUE_NODE_FIELDS}
       }
@@ -261,10 +269,7 @@ export const ISSUE_COMMENTS_QUERY = `
           id
           body
           createdAt
-          user {
-            displayName
-            avatarUrl
-          }
+          ${COMMENT_AUTHOR_FIELDS}
         }
         pageInfo { hasNextPage endCursor }
       }
@@ -303,12 +308,11 @@ export type LinearIssueCommentsResponse = {
   issue?: {
     comments?: {
       nodes?:
-        | {
+        | (RawCommentActors & {
             id: string
             body?: string | null
             createdAt?: string | null
-            user?: { displayName?: string | null; avatarUrl?: string | null } | null
-          }[]
+          })[]
         | null
       pageInfo?: { hasNextPage?: boolean | null; endCursor?: string | null } | null
     } | null

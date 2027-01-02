@@ -4,24 +4,20 @@ import {
   BROWSER_EXTENSION_WORKER_TOKEN_FILE,
   decodeBrowserExtensionWireJson,
   encodeBrowserExtensionWireJson
-} from '../shared/browser/extensions/browser-extension-worker-api'
+} from '#shared/browser/extensions/browser-extension-worker-api'
 import {
-  BROWSER_EXTENSION_API_SURFACE,
-  PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
-  PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE
-} from './browser/extensions/api/browser-extension-api-surface'
+  BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
+  BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE,
+  FIRST_DISCARDED_BROWSER_TAB_ID
+} from '#shared/browser/extensions/browser-extension-channels'
+import { BROWSER_EXTENSION_API_SURFACE } from './browser/extensions/api/browser-extension-api-surface'
 import {
   createContentScriptSyncForward,
   installContentScriptRelayFilter
 } from './browser/extensions/messaging/browser-extension-content-script-relay'
-import {
-  installBrowserExtensionSenderTabActive,
-  type BrowserExtensionActiveTabsSync
-} from './browser/extensions/messaging/browser-extension-runtime-messaging'
-import {
-  installBrowserExtensionDocumentTargets,
-  PRELOAD_FIRST_DISCARDED_TAB_ID
-} from './browser/extensions/documents/browser-extension-document-targets'
+import { installBrowserExtensionSenderTabActive } from './browser/extensions/messaging/browser-extension-runtime-messaging'
+import { createWorkerActiveTabsController } from './browser/extensions/messaging/browser-extension-worker-active-tabs'
+import { installBrowserExtensionDocumentTargets } from './browser/extensions/documents/browser-extension-document-targets'
 import { installBrowserExtensionActiveTabScripting } from './browser/extensions/documents/browser-extension-active-tab-scripting'
 import { passesBrowserExtensionEventFilter } from './browser/extensions/api/browser-extension-event-filters'
 import { installBrowserExtensionInertApis } from './browser/extensions/api/browser-extension-inert-apis'
@@ -36,6 +32,7 @@ import {
   installBrowserExtensionStorageSync,
   PRELOAD_STORAGE_SYNC_CONSTANTS
 } from './browser/extensions/storage/browser-extension-storage-sync'
+import { isRecord } from '#shared/validation/record'
 
 /**
  * Orca's API shim for extension service workers, bundled into one standalone script that the
@@ -51,9 +48,6 @@ const RECONNECT_DELAY_MS = 1000
 
 // Why captured now: extension code that wraps fetch later must not see or break Orca's calls.
 const nativeFetch = globalThis.fetch.bind(globalThis)
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object'
 
 function isReply(value: unknown): value is BrowserExtensionInvokeReply {
   return (
@@ -97,14 +91,7 @@ async function invoke(request: unknown): Promise<BrowserExtensionInvokeReply> {
 }
 
 const dispatchers: ((namespace: string, event: string, args: unknown[]) => void)[] = []
-const ACTIVE_TABS_READY_TIMEOUT_MS = 500
-let latestActiveTabIds: number[] | null = null
-let activeTabsSynced = false
-const activeTabsListeners: ((tabIds: number[] | null) => void)[] = []
-let resolveActiveTabsReady: () => void = () => {}
-const activeTabsReady = new Promise<void>((resolve) => {
-  resolveActiveTabsReady = resolve
-})
+const activeTabs = createWorkerActiveTabsController(tokenReady, post)
 
 function deliver(line: string): void {
   let payload: unknown
@@ -120,18 +107,12 @@ function deliver(line: string): void {
     Array.isArray(payload.args)
   ) {
     if (
-      payload.namespace === PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE &&
-      payload.event === PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_EVENT
+      payload.namespace === BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE &&
+      payload.event === BROWSER_EXTENSION_ACTIVE_TABS_EVENT
     ) {
       const raw = payload.args[0]
       if (Array.isArray(raw)) {
-        const ids = raw.filter((id): id is number => typeof id === 'number')
-        latestActiveTabIds = ids
-        activeTabsSynced = true
-        for (const listener of activeTabsListeners) {
-          listener(ids)
-        }
-        resolveActiveTabsReady()
+        activeTabs.onSnapshotPush(raw.filter((id): id is number => typeof id === 'number'))
       }
       return
     }
@@ -183,9 +164,13 @@ async function connectEvents(): Promise<void> {
   const token = await tokenReady
   let connectedBefore = false
   while (token) {
+    const subscribedOnOpen = activeTabs.isRequested()
     let response: Response | null = null
     try {
-      response = await post(BROWSER_EXTENSION_API_EVENTS_URL, { token })
+      response = await post(BROWSER_EXTENSION_API_EVENTS_URL, {
+        token,
+        ...(subscribedOnOpen ? { activeTabs: true } : {})
+      })
     } catch {
       response = null
     }
@@ -193,6 +178,7 @@ async function connectEvents(): Promise<void> {
       break
     }
     if (response?.body) {
+      activeTabs.onStreamOpened(subscribedOnOpen)
       if (!connectedBefore) {
         connectedBefore = true
         markConnected()
@@ -202,40 +188,14 @@ async function connectEvents(): Promise<void> {
         }
       }
       await readLines(response.body)
-      // Fail closed if the event stream drops while the worker stays alive; reconnect sends a fresh snapshot.
-      latestActiveTabIds = null
-      activeTabsSynced = false
-      for (const listener of activeTabsListeners) {
-        listener(null)
-      }
+      activeTabs.onStreamDropped()
+    } else {
+      activeTabs.onConnectAttemptFailed()
     }
-    resolveActiveTabsReady()
     await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS))
   }
-  resolveActiveTabsReady()
+  activeTabs.onEventsStopped()
   markConnected()
-}
-
-const activeTabsSync: BrowserExtensionActiveTabsSync = {
-  subscribe: () => latestActiveTabIds,
-  onChange: (handler) => {
-    activeTabsListeners.push(handler)
-  },
-  whenReady: () => {
-    if (activeTabsSynced) {
-      return Promise.resolve()
-    }
-    return new Promise<void>((resolve) => {
-      const timer = setTimeout(() => {
-        console.warn('[browser-extensions] Active tab sync timed out on worker start')
-        resolve()
-      }, ACTIVE_TABS_READY_TIMEOUT_MS)
-      void activeTabsReady.then(() => {
-        clearTimeout(timer)
-        resolve()
-      })
-    })
-  }
 }
 
 const bridge: BrowserExtensionMainWorldBridge = {
@@ -267,8 +227,8 @@ if (
   installBrowserExtensionApis(bridge, BROWSER_EXTENSION_API_SURFACE)
   installBrowserExtensionStorageRelay(bridge, 'worker')
   installBrowserExtensionNativeMessaging(bridge, 'worker')
-  installBrowserExtensionDocumentTargets(bridge, PRELOAD_FIRST_DISCARDED_TAB_ID)
-  installBrowserExtensionActiveTabScripting(bridge, PRELOAD_FIRST_DISCARDED_TAB_ID)
+  installBrowserExtensionDocumentTargets(bridge, FIRST_DISCARDED_BROWSER_TAB_ID)
+  installBrowserExtensionActiveTabScripting(bridge, FIRST_DISCARDED_BROWSER_TAB_ID)
   installBrowserExtensionInertApis('worker')
   installContentScriptRelayFilter(
     installBrowserExtensionStorageSync(
@@ -277,5 +237,5 @@ if (
       createContentScriptSyncForward() ?? undefined
     ) ?? undefined
   )
-  installBrowserExtensionSenderTabActive(activeTabsSync)
+  installBrowserExtensionSenderTabActive(activeTabs.sync)
 }

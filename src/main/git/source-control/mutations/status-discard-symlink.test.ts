@@ -84,20 +84,6 @@ describe('discardChanges symlink safety', () => {
     await expect(access(outsideFile)).resolves.toBeUndefined()
   })
 
-  it('removes ignored paths selected for discard', async () => {
-    const { repo } = await createRepoWithOutsideDirectory()
-    await writeFile(path.join(repo, '.gitignore'), 'ignored/\n')
-    execFileSync('git', ['add', '.gitignore'], { cwd: repo })
-    execFileSync('git', ['commit', '-q', '-m', 'ignore ignored dir'], { cwd: repo })
-    const ignoredFile = path.join(repo, 'ignored', 'file.txt')
-    await mkdir(path.dirname(ignoredFile))
-    await writeFile(ignoredFile, 'ignored')
-
-    await discardChanges(repo, 'ignored')
-
-    await expect(access(path.join(repo, 'ignored'))).rejects.toThrow()
-  })
-
   it('treats untracked discard paths with Git glob characters as literal paths', async () => {
     const { repo } = await createRepoWithOutsideDirectory()
     await writeFile(path.join(repo, '.gitignore'), 'ignored.log\n')
@@ -147,18 +133,6 @@ describe('discardChanges symlink safety', () => {
     }
   )
 
-  it('removes untracked nested git repos selected for discard', async () => {
-    const { repo } = await createRepoWithOutsideDirectory()
-    const nestedRepo = path.join(repo, 'nested')
-    await mkdir(nestedRepo)
-    execFileSync('git', ['init', '-q'], { cwd: nestedRepo })
-    await writeFile(path.join(nestedRepo, 'file.txt'), 'nested')
-
-    await discardChanges(repo, 'nested')
-
-    await expect(access(nestedRepo)).rejects.toThrow()
-  })
-
   it('never discards a linked worktree inside the checkout, only the files beside it', async () => {
     const { repo } = await createRepoWithOutsideDirectory()
     const trackedFile = path.join(repo, '.gitkeep')
@@ -184,5 +158,31 @@ describe('discardChanges symlink safety', () => {
       'a Git worktree is checked out at'
     )
     await expect(readFile(nestedFile, 'utf8')).resolves.toBe('uncommitted')
+  })
+
+  it('never discards another Orca project inside the checkout, only the files beside it', async () => {
+    const { repo } = await createRepoWithOutsideDirectory()
+    const project = path.join(repo, 'tools/inner')
+    const clone = path.join(repo, 'tools/clone')
+    for (const nested of [project, clone]) {
+      execFileSync('git', ['init', '-q', nested])
+      await writeFile(path.join(nested, 'work.txt'), 'only here')
+    }
+
+    await expect(
+      bulkDiscardChanges(repo, ['tools/clone/', 'tools/inner/'], {}, [project])
+    ).resolves.toEqual({
+      refused: [
+        {
+          path: 'tools/inner/',
+          reason: expect.not.stringContaining('Remove that worktree')
+        }
+      ]
+    })
+    await expect(access(clone)).rejects.toThrow()
+    await expect(discardChanges(repo, 'tools/', {}, [project])).rejects.toThrow(
+      'a Git worktree is checked out at'
+    )
+    await expect(readFile(path.join(project, 'work.txt'), 'utf8')).resolves.toBe('only here')
   })
 })

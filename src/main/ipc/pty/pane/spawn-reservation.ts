@@ -1,6 +1,6 @@
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import { isWorktreeTerminalsSleepingError } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import type { PaneSpawnOperation } from './pane-spawn-operation'
 
@@ -11,7 +11,7 @@ export type PaneSpawnReservation = {
   outcome?: PtySpawnOutcome
   operation?: PaneSpawnOperation
 }
-export type PaneSpawnReservationResult = {
+type PaneSpawnReservationResult = {
   id: string
   launchConfig?: SleepingAgentLaunchConfig
   stablePaneOwner?: {
@@ -23,11 +23,11 @@ export type PaneSpawnReservationResult = {
 
 // Pane coordinates belong to independent owners across worktrees and execution hosts.
 export const paneSpawnReservationsByOwnerKey = new Map<string, PaneSpawnReservation>()
-export type PendingRuntimePaneCreate = {
+type PendingRuntimePaneCreate = {
   count: number
   promise: Promise<PaneSpawnReservationResult | undefined>
   resolve: () => void
-  /** The terminal the create started, for a view that waited on it (layout-owner build). */
+  /** The terminal the create started, for a view that waited on it. */
   result?: PaneSpawnReservationResult
   operation?: PaneSpawnOperation
 }
@@ -129,7 +129,7 @@ function runtimePaneCreateRelease(ownerKey: string, claim: PendingRuntimePaneCre
   })
 }
 
-export function releaseRuntimePaneCreate(ownerKey: string, claim: PendingRuntimePaneCreate): void {
+function releaseRuntimePaneCreate(ownerKey: string, claim: PendingRuntimePaneCreate): void {
   if (pendingRuntimePaneCreatesByOwnerKey.get(ownerKey) !== claim) {
     return
   }

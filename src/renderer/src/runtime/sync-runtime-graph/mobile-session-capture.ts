@@ -1,6 +1,5 @@
-import '../../components/terminal-pane/layout/terminal-layout-leaf-traversal'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { serializePaneTree } from '@/components/terminal-pane/layout/terminal-layout-dom-serialization'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { serializePaneTree } from '@/lib/terminal/layout/terminal-layout-dom-serialization'
 import type { AppState } from '@/store/types'
 import type { MobileSessionWorktreeInputs, MountedTerminalSurfaceCapture } from './types'
 import { EMPTY_NARROWED_BY_KEY, jsonContentEquals } from './graph-state'
@@ -8,7 +7,7 @@ import {
   findRegisteredTerminalTab,
   type RegisteredTerminalTab
 } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
-import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 
 export function narrowRecordByKeys<T>(
   source: Record<string, T> | undefined,
@@ -113,7 +112,7 @@ function mountedTerminalSurfaceCaptureEquals(
   )
 }
 
-export function mountedSurfaceCapturesEqual(
+function mountedSurfaceCapturesEqual(
   a: ReadonlyMap<string, MountedTerminalSurfaceCapture>,
   b: ReadonlyMap<string, MountedTerminalSurfaceCapture>
 ): boolean {

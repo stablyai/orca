@@ -24,10 +24,11 @@ export function claimProcessTree(
 export function claimPtyProcessTrees(
   index: ProcIndex,
   ptys: readonly PtyRegistration[],
-  claimed = new Set<number>()
+  claimed = new Set<number>(),
+  checkStartOrder = false
 ): { pty: PtyRegistration; rows: ProcRow[] }[] {
   return ptys.map((pty) => ({
     pty,
-    rows: pty.pid != null ? claimProcessTree(index, pty.pid, claimed) : []
+    rows: pty.pid != null ? claimProcessTree(index, pty.pid, claimed, checkStartOrder) : []
   }))
 }

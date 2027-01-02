@@ -1,7 +1,10 @@
 import { ensureSessionSearchQuerySchema } from './session-search-query-schema'
+import { upgradeSessionSearchTitleIndex } from './session-search-title-index'
 import type {
+  AntigravityColumnUpdate,
   SessionSearchFileRow,
   SessionSearchFileState,
+  SessionSearchRecentRetirementArgs,
   SessionSearchResumableCursor,
   SessionSearchStateCounts
 } from './session-search-store-types'
@@ -61,6 +64,7 @@ export class SessionSearchStore {
   ) {
     this.db = openSessionSearchDatabase(path)
     ensureSessionSearchQuerySchema(this.db)
+    upgradeSessionSearchTitleIndex(this.db)
     seedSessionSearchDeletedRows(this.db)
     this.orphanCleanup = new SessionSearchOrphanCleanup(
       this.db,
@@ -215,6 +219,18 @@ export class SessionSearchStore {
     return this.records.files()
   }
 
+  filesByPaths(paths: readonly string[]): SessionSearchFileRow[] {
+    return this.closed ? [] : this.records.filesByPaths(paths)
+  }
+
+  filesPaged(signal?: AbortSignal): Promise<SessionSearchFileRow[]> {
+    return this.closed ? Promise.resolve([]) : this.records.filesPaged(signal)
+  }
+
+  recentRetirementPaths(args: SessionSearchRecentRetirementArgs): Promise<string[]> {
+    return this.closed ? Promise.resolve([]) : this.records.recentRetirementPaths(args)
+  }
+
   setFileState(path: string, state: SessionSearchFileState, atMtimeMs?: number): void {
     try {
       if (state === 'failed') {
@@ -254,23 +270,23 @@ export class SessionSearchStore {
     }
   }
 
-  applySessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): string[] {
-    if (this.closed || updates.length === 0) {
+  applyAntigravityUpdate(update: AntigravityColumnUpdate): string[] {
+    if (this.closed || update.values.length === 0) {
       return []
     }
-    const updated = this.records.updateSessionCwds(updates)
+    const updated = this.records.updateAntigravitySessions(update)
     if (updated.length > 0) {
       this.scheduleIdleShrink()
     }
     return updated
   }
 
-  updateSessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): Promise<boolean> {
+  updateAntigravitySessions(update: AntigravityColumnUpdate): Promise<boolean> {
     if (this.closed) {
       return Promise.resolve(false)
     }
     try {
-      this.applySessionCwds(updates)
+      this.applyAntigravityUpdate(update)
       return Promise.resolve(true)
     } catch (error) {
       this.onError(error)

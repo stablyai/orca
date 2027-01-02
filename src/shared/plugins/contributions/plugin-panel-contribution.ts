@@ -103,9 +103,12 @@ export function canonicalPluginPanelIcon(name: string): PluginPanelIconName | nu
 /** `html`: the entry is a web page in an isolated frame. `components`: the entry is a module whose
  *  component tree Orca draws with its own controls. */
 export const PLUGIN_PANEL_UI_KINDS = ['html', 'components'] as const
-export type PluginPanelUi = (typeof PLUGIN_PANEL_UI_KINDS)[number]
 /** What happens to a panel page while it is hidden; an enum so a later mode is additive. */
 export const PLUGIN_PANEL_WHEN_HIDDEN = ['close', 'keep'] as const
+/** Where a panel opens: a right-sidebar tab, or a full-width page with its own navigation icon. */
+const PLUGIN_PANEL_PLACEMENTS = ['sidebar', 'page'] as const
+/** First release that reads panel `placement`. */
+export const PLUGIN_PANEL_PLACEMENT_SINCE = '1.4.330'
 const COMPONENTS_PANEL_ENTRY = /\.(?:m?js|tsx?|mts|jsx)$/i
 
 /** A built-in icon name, or (format 2) one inline SVG path drawn in the theme color. */
@@ -162,6 +165,16 @@ export const pluginPanelContributionSchema = z
           PLUGIN_PANEL_WHEN_HIDDEN_SINCE,
           ['keep']
         )
+      ),
+    placement: z
+      .enum(PLUGIN_PANEL_PLACEMENTS)
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          'Where the panel opens. `sidebar` (default) is a tab in the right sidebar; `page` is a full-width page in the main window, with an icon Orca adds to its navigation and an entry in Back and Forward. A plugin can have one page. A page closes when the person leaves it, so `whenHidden` has no effect on it.',
+          PLUGIN_PANEL_PLACEMENT_SINCE,
+          ['page']
+        )
       )
   })
   .strict()
@@ -171,7 +184,8 @@ export const pluginPanelContributionSchema = z
   })
   .meta({
     id: 'PanelContribution',
-    description: 'A sidebar panel. Requires the `sandboxed-ui` execution profile or higher.'
+    description:
+      'A sidebar panel or a full page. Requires the `sandboxed-ui` execution profile or higher.'
   })
 
 export type PluginPanelContribution = z.infer<typeof pluginPanelContributionSchema>

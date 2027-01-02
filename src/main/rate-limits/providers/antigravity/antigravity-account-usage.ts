@@ -4,13 +4,14 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { probeAntigravityUsageVault } from '../../../antigravity/native-account-vault-probe'
+import { probeAntigravityUsageVault } from '../../../antigravity/accounts/native-account-vault-probe'
 import { credentialFileExists } from '../../../credentials/credential-file-io'
 import {
   getAntigravityAccountService,
   getAntigravityAccountVaultPath
-} from '../../../antigravity/native-account-host'
+} from '../../../antigravity/accounts/native-account-host'
 import {
+  AntigravityAccountsUnreadableError,
   readAntigravityUsageSnapshot,
   recordAntigravityUsageReading,
   resolvePromptFreeLogin,
@@ -18,15 +19,15 @@ import {
   type AntigravityUsageLoginToken,
   type AntigravityUsageRecordResult,
   type AntigravityUsageSnapshot
-} from '../../../antigravity/native-account-usage-reading'
+} from '../../../antigravity/accounts/native-account-usage-reading'
 import {
   readInactiveAntigravityAccounts,
   recordInactiveAntigravityUsageReadings,
   type InactiveAntigravityCandidatesSnapshot,
   type InactiveAntigravityUsageRecordInput
-} from '../../../antigravity/native-account-inactive-usage'
-import { sweepStaleInactiveAntigravityHomes } from './antigravity-inactive-account-usage'
-import type { AntigravityAccountService } from '../../../antigravity/native-account-service'
+} from '../../../antigravity/accounts/native-account-inactive-usage'
+import { sweepStaleInactiveAntigravityHomes } from './antigravity-inactive-homes'
+import type { AntigravityAccountService } from '../../../antigravity/accounts/native-account-service'
 import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT
@@ -59,6 +60,11 @@ export type AntigravityAccountUsageRecorder = {
     target: RateLimitRuntimeTarget,
     signal?: AbortSignal
   ): Promise<InactiveAntigravityCandidatesSnapshot>
+  readSavedLogin?<T>(
+    target: RateLimitRuntimeTarget,
+    id: string,
+    read: () => Promise<T>
+  ): Promise<T | null>
   recordInactiveReadings?(
     target: RateLimitRuntimeTarget,
     inputs: readonly InactiveAntigravityUsageRecordInput[]
@@ -121,10 +127,11 @@ export function createAntigravityAccountUsageRecorderForService(
         'parallel',
         signal
       )) ?? { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] },
+    readSavedLogin: async (_target, id, read) => service.readSavedLogin(id, read),
     recordInactiveReadings: async (target, inputs) =>
       (await service.runPromptFreeUsageOp(
         (deps) => recordInactiveAntigravityUsageReadings(deps, target, inputs),
-        'skip'
+        inputs.some((input) => input.refreshedCredentials) ? 'parallel' : 'skip'
       )) ?? null
   }
 }
@@ -148,7 +155,8 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         return { accounts: [], login: null }
       }
       if (vault.status === 'error') {
-        throw vault.error
+        const service = await getAntigravityAccountService(resolved.serviceTarget)
+        throw new AntigravityAccountsUnreadableError(vault.error, service.savedAccounts)
       }
       const { serviceTarget } = resolved
       // Without a verified login, sample it only after the CLI and credentials pass preflight.
@@ -271,6 +279,11 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         resolved.serviceTarget,
         signal
       )
+    },
+    async readSavedLogin(target, id, read) {
+      const resolved = await resolveVaultTarget(target)
+      const service = resolved && (await getAntigravityAccountService(resolved.serviceTarget))
+      return service?.readSavedLogin(id, read) ?? null
     },
     async recordInactiveReadings(target, inputs) {
       const resolved = await resolveVaultTarget(target)

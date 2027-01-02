@@ -1,7 +1,7 @@
 import { translate } from '../../../i18n/mobile-i18n'
 import { buildMobileDiffChanges, type MobileDiffChange } from './mobile-diff-line-changes'
 
-export type MobileDiffLineKind = 'context' | 'add' | 'delete' | 'no-final-newline'
+type MobileDiffLineKind = 'context' | 'add' | 'delete' | 'no-final-newline'
 
 export type MobileDiffLine = {
   kind: MobileDiffLineKind
@@ -18,14 +18,16 @@ export function buildMobileDiffLines(
   modifiedContent: string,
   options?: { ignoreTrimWhitespace?: boolean }
 ): { lines: MobileDiffLine[]; truncated: boolean } {
-  const originalLines = splitContentLines(originalContent)
-  const modifiedLines = splitContentLines(modifiedContent)
+  // Git counts lines by LF only, so a lone CR ends a line only when neither side has LF.
+  const newline = originalContent.includes('\n') || modifiedContent.includes('\n') ? '\n' : '\r'
+  const originalLines = splitContentLines(originalContent, newline)
+  const modifiedLines = splitContentLines(modifiedContent, newline)
   // Desktop's diff hides leading/trailing-whitespace-only edits unless whitespace is shown.
   const originalKeys = options?.ignoreTrimWhitespace
-    ? originalLines.map((line) => line.trim())
+    ? originalLines.map(trimDiffKey)
     : originalLines
   const modifiedKeys = options?.ignoreTrimWhitespace
-    ? modifiedLines.map((line) => line.trim())
+    ? modifiedLines.map(trimDiffKey)
     : modifiedLines
   // Trim identical leading and trailing lines before sizing or filling the DP table.
   let prefix = 0
@@ -84,18 +86,22 @@ function* wrapTrimmedDiffChanges(
   }
 }
 
-function splitContentLines(content: string): string[] {
+function splitContentLines(content: string, newline: '\n' | '\r'): string[] {
   if (content.length === 0) {
     return []
   }
   // NUL ends a last line that lacks a newline so it never matches one that has it; text diffs hold no NUL.
-  const lines = content.includes('\r\n') ? content.split(/\r?\n/) : content.split('\n')
-  if (content.endsWith('\n')) {
+  const lines = content.includes('\r\n') ? content.split(/\r?\n/) : content.split(newline)
+  if (content.endsWith(newline)) {
     lines.pop()
   } else {
     lines[lines.length - 1] += '\0'
   }
   return lines
+}
+
+function trimDiffKey(line: string): string {
+  return line.endsWith('\0') ? `${line.slice(0, -1).trim()}\0` : line.trim()
 }
 
 // Keys are the lines compared for equality; the lines themselves are what the diff shows.

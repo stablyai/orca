@@ -1,11 +1,9 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
-  BROWSER_EXTENSION_WEB_STORE_CHANNEL,
   isChromeWebStoreUrl,
   type ChromeWebStoreReply
-} from '../../../../shared/browser/extensions/browser-extension-webstore'
+} from '#shared/browser/extensions/browser-extension-webstore'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { getBrowserExtensionProfileIdForSession } from '../api-runtime/browser-extension-api-host'
@@ -70,7 +68,7 @@ const defaultLookups: StoreSenderLookups = {
  * The caller must be the top frame of an Orca browser tab, in a session that runs
  * extensions, whose document is exactly https://chromewebstore.google.com.
  */
-export function resolveChromeWebStoreFrame(
+function resolveChromeWebStoreFrame(
   event: { sender: Electron.WebContents; senderFrame: Electron.WebFrameMain | null },
   lookups: StoreSenderLookups = defaultLookups
 ): ChromeWebStoreFrame | null {
@@ -163,9 +161,4 @@ export function handleChromeWebStoreBridgeRequest(
     return { error: 'Not allowed' } satisfies ChromeWebStoreReply
   }
   return dispatch(frame, request)
-}
-
-export function installChromeWebStoreBridgeHost(): void {
-  ipcMain.removeHandler(BROWSER_EXTENSION_WEB_STORE_CHANNEL)
-  ipcMain.handle(BROWSER_EXTENSION_WEB_STORE_CHANNEL, handleChromeWebStoreBridgeRequest)
 }

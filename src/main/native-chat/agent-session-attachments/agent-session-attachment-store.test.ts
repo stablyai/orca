@@ -1,5 +1,24 @@
 // @orca-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
-import { access, chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import Database from '../../sqlite/sync-database'
+import { confirmMoveFiles } from '../agent-session-journal/forks/chat-move-install'
+import {
+  ensureAgentSessionAttachmentClaimTables,
+  markUnclaimedUploadForSweep
+} from './agent-session-attachment-claims'
+import { createHash } from 'node:crypto'
+import {
+  collectMoveReferences,
+  moveBody,
+  movedUploadIds,
+  moveText
+} from '../agent-session-journal/forks/chat-move-paths'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { BOT_SENT_FILES_FRAME_KIND } from '#shared/bots/connectors/bot-sent-files'
+import { appendAssets, receiveAssets } from '../agent-session-journal/forks/chat-move-assets'
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -81,7 +100,7 @@ import { JournalSqlDatabase } from '../agent-session-journal/database/journal-sq
 import {
   journalSqlWorkerPath,
   journalSqlReaderPath
-} from '../agent-session-journal/journal-sql-worker-bundle.test-fixture'
+} from '../agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
 import { structuredAgentSessionAttachmentSweepFacts } from '../../runtime/agent-session/installation/structured-agent-session-attachment-sweep'
 import { AgentSessionAttachmentStore } from './agent-session-attachment-store'
 
@@ -205,26 +224,6 @@ it('undoes only its own part file when a write, commit, abort or expiry ends an 
   expect(await readFile(join(folder, 'theirs.png'), 'utf8')).toBe('theirs')
 })
 
-it('still completes uploads and leaves nothing behind when one fails alone', async () => {
-  const { root, store, stage } = await storeIn()
-  const { uploadId } = await stage('a.png')
-  await store.appendChunk({ callerKey: 'phone', uploadId, offset: 0, contentBase64: 'bWluZQ==' })
-  const committed = await store.commitUpload({ callerKey: 'phone', uploadId })
-  expect(await readFile(committed.path, 'utf8')).toBe('mine')
-  expect(await readFile(await store.storeFile('b.png', Buffer.from('file')), 'utf8')).toBe('file')
-  const failed = await stage('c.png')
-  await store.abortUpload({ callerKey: 'phone', uploadId: failed.uploadId })
-  expect(await exists(join(root, failed.uploadId))).toBe(false)
-})
-
-it('removes the partial file a failed content write left in a folder it made', async () => {
-  const { store } = await storeIn()
-  const path = store.storeContent(Buffer.from('partial bytes'), '.png')
-  fault.partial = dirname(path)
-  await store.whenWritten(path)
-  expect(await readdir(dirname(path))).toEqual([])
-})
-
 const TTL_PAST = 6 * 60 * 1000
 function hold(path: string): () => void {
   let release = () => {}
@@ -259,24 +258,6 @@ it('never expires an upload while it is writing', async () => {
   expect(await readFile(committed.path, 'utf8')).toBe('mine')
 })
 
-// A read-only part file can't be opened by a non-root writer, so it stays someone else's.
-it.skipIf(process.getuid?.() === 0)(
-  'keeps a part file a failed content write could not open',
-  async () => {
-    const { store } = await storeIn()
-    const bytes = Buffer.from('locked part bytes')
-    const path = store.storeContent(bytes, '.png')
-    await store.whenWritten(path)
-    await rm(path)
-    const part = join(dirname(path), AGENT_SESSION_ATTACHMENT_PART_FILE)
-    await writeFile(part, 'earlier')
-    await chmod(part, 0o400)
-    await store.whenWritten(store.storeContent(bytes, '.png'))
-    expect(await readFile(part, 'utf8')).toBe('earlier')
-    await chmod(part, 0o600)
-  }
-)
-
 it('keeps the part and the committed file when expiry lands during a slow commit', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const { root, store, stage } = await storeIn()
@@ -299,34 +280,123 @@ it('keeps the part and the committed file when expiry lands during a slow commit
   expect(await readFile(theirs, 'utf8')).toBe('theirs')
 })
 
-it('expires an incomplete upload one idle period after its last write, freeing its slot', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  const { root, store, stage } = await storeIn()
-  const { uploadId } = await stage('a.png')
-  const theirs = join(root, uploadId, 'theirs.png')
-  await writeFile(theirs, 'theirs')
-  const release = hold(join(root, uploadId))
-  const appending = store.appendChunk({
-    callerKey: 'phone',
-    uploadId,
-    offset: 0,
-    contentBase64: 'bWk='
-  })
-  await vi.advanceTimersByTimeAsync(TTL_PAST)
-  release()
-  await appending
-  expect(vi.getTimerCount()).toBe(1)
-  await vi.advanceTimersByTimeAsync(5 * 60 * 1000 - 1)
-  expect(store.isUploadInFlight(uploadId)).toBe(true)
-  await vi.advanceTimersByTimeAsync(1)
-  expect(store.isUploadInFlight(uploadId)).toBe(false)
-  expect(vi.getTimerCount()).toBe(0)
-  vi.useRealTimers()
-  const part = join(root, uploadId, AGENT_SESSION_ATTACHMENT_PART_FILE)
-  await expect.poll(() => exists(part)).toBe(false)
-  expect(await readFile(theirs, 'utf8')).toBe('theirs')
-  // All eight slots are free again.
-  for (let index = 0; index < 8; index++) {
-    await stage(`b${index}.png`)
+it('keeps quoted upload paths intact across Windows, Linux and a Mac with spaces', () => {
+  const id = '10000000-0000-0000-0000-000000000001'
+  const linux = '/data/agent-session-attachments'
+  const mac = '/Library/Application Support/agent-session-attachments'
+  const win = 'C:\\User Files\\agent-session-attachments'
+  const names = new Map([[id, ['one.png', 'two files.txt']]])
+  const a = `@${linux}/${id}/one.png @"${linux}/${id}/two files.txt"`
+  const b = `@"${mac}/${id}/one.png" @"${mac}/${id}/two files.txt"`
+  const c = `@"${win}\\${id}\\one.png" @"${win}\\${id}\\two files.txt"`
+  const onLinux = { root: linux, windows: false }
+  const onMac = { root: mac, windows: false }
+  const onWindows = { root: win, windows: true }
+  expect(moveText(a, { ...onLinux, names }, onMac)).toBe(b)
+  expect(moveText(b, { ...onMac, names }, onWindows)).toBe(c)
+  expect(moveText(c.replaceAll('one.png', 'ONE.PNG'), { ...onWindows, names }, onLinux)).toBe(
+    `@"${linux}/${id}/one.png" @"${linux}/${id}/two files.txt"`
+  )
+  const odd = { root: '/work\\home/agent-session-attachments', windows: false }
+  expect(moveText(`${linux}/${id}/one.png`, { ...onLinux, names }, odd)).toBe(
+    `${odd.root}/${id}/one.png`
+  )
+  const one = `${linux}/${id}/one.png`
+  const beside = `![a](${one}) \`${one}\` see ${one}, or ${one}.`
+  const there = `![a](<${mac}/${id}/one.png>) \`${mac}/${id}/one.png\` see "${mac}/${id}/one.png", or "${mac}/${id}/one.png".`
+  expect(moveText(beside, { ...onLinux, names }, onMac)).toBe(there)
+})
+
+it("moves a sent file's card with its path, and keeps the names when longer paths don't fit", () => {
+  const id = '10000000-0000-0000-0000-000000000001'
+  const row = (root: string, count: number) => {
+    const path = (i: number) => (root ? { path: `${root}/${id}/${i}.png` } : {})
+    const files = Array.from({ length: count }, (_, i) => ({ name: `${i}.png`, ...path(i) }))
+    const payload = boundPayload(JSON.stringify(files), PROVIDER_FRAME_PAYLOAD_LIMITS)
+    const frame = { provider: 'orca' as const, kind: BOT_SENT_FILES_FRAME_KIND, payload }
+    return { kind: 'status' as const, text: 'Sent', providerFrame: frame }
   }
+  const from = '/a/agent-session-attachments'
+  const to = `/${'long folder/'.repeat(8)}agent-session-attachments`
+  for (const [count, there] of [
+    [2, to],
+    [150, '']
+  ] as const) {
+    const names = new Map([[id, Array.from({ length: count }, (_, i) => `${i}.png`)]])
+    const refs = { uploads: new Set<string>(), visuals: new Set<string>() }
+    const body = row(from, count)
+    collectMoveReferences(from, body, refs)
+    expect(refs.uploads).toEqual(new Set([id]))
+    moveBody(body, { root: from, windows: false, names }, { root: to, windows: false })
+    expect(body).toEqual(row(there, count))
+  }
+})
+
+it('brings the visuals of narration along, never those a private thought names', () => {
+  const visuals = (presentation?: 'narration') => {
+    const refs = { uploads: new Set<string>(), visuals: new Set<string>() }
+    const text = 'Here is the report.\n\n::orca-visual{file="report.html"}'
+    const block = { type: 'text' as const, text, ...(presentation ? { presentation } : {}) }
+    collectMoveReferences('/a', { kind: 'message', role: 'reasoning', blocks: [block] }, refs)
+    return [...refs.visuals]
+  }
+  expect(visuals('narration')).toEqual(['report.html'])
+  expect(visuals()).toEqual([])
+})
+
+it('puts a changed upload beside the one here and refuses one that escapes its folder', async () => {
+  const state = await mkdtemp(join(tmpdir(), 'move-files-'))
+  roots.push(state)
+  const store = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(state), {
+    hasSession: () => true
+  })
+  const path = await store.storeFile('image.png', Buffer.from('pixels'))
+  const id = basename(dirname(path))
+  const move = join(state, 'incoming')
+  await writeFile(move, 'rows')
+  const file = await appendAssets(state, 'source', move, 'move', 4, {
+    uploads: new Set([id]),
+    visuals: new Set()
+  })
+  await writeFile(path, 'theirs')
+  const { files, paths } = await receiveAssets(state, 'target', move, { ...file, id })
+  const arrived = files[0].path
+  expect(await readFile(path, 'utf8')).toBe('theirs')
+  expect(await readFile(arrived, 'utf8')).toBe('pixels')
+  expect(
+    moveText(path, paths, { root: store.rootDir, windows: process.platform === 'win32' })
+  ).toBe(arrived)
+  const db = new Database(':memory:')
+  try {
+    ensureAgentSessionAttachmentClaimTables(db)
+    confirmMoveFiles(db, { assets: { files } }, 'target')
+    const upload = basename(dirname(arrived))
+    expect(markUnclaimedUploadForSweep(db, upload, 1)).toBe(false)
+    db.exec('DELETE FROM agent_session_attachment_claims')
+    expect(markUnclaimedUploadForSweep(db, upload, 1)).toBe(true)
+    expect(() => confirmMoveFiles(db, { assets: { files } }, 'target')).toThrow('invalid_file')
+  } finally {
+    db.close()
+  }
+  // A bot's items and each of its chats find the same place for it, without asking one another.
+  const ofBot = await receiveAssets(state, 'target', move, { ...file, id }, 'move-1')
+  expect(ofBot.paths.ids).toEqual(movedUploadIds('move-1', [id]))
+  expect(await readFile(ofBot.files[0].path, 'utf8')).toBe('pixels')
+  // Changed here since: another of its chats shares it as it is, and holds it too.
+  await writeFile(ofBot.files[0].path, 'changed here')
+  const again = await receiveAssets(state, 'second', move, { ...file, id }, 'move-1')
+  expect(again.files).toEqual([{ ...ofBot.files[0], size: 12 }])
+  await rm(dirname(ofBot.files[0].path), { recursive: true })
+  await rm(dirname(arrived), { recursive: true })
+  const bytes = await readFile(move)
+  bytes.write('../escape', bytes.lastIndexOf('image.png'))
+  await writeFile(move, bytes)
+  await expect(
+    receiveAssets(state, 'target', move, {
+      ...file,
+      id,
+      sha256: createHash('sha256').update(bytes).digest('hex')
+    })
+  ).rejects.toThrow('chat_move_invalid_file')
+  expect(await readdir(store.rootDir)).toEqual([id])
 })

@@ -3,7 +3,7 @@ import { app, webContents, type Session, type WebContents, type WebFrameMain } f
 import {
   BROWSER_SHARED_WORKER_GUARD_PRELOAD_FILE as PRELOAD_FILE,
   BROWSER_SHARED_WORKER_POISONED_CHANNEL as POISONED_CH
-} from '../../../shared/browser/guest-lifecycle/browser-guest-shared-worker-guard'
+} from '#shared/browser/guest-lifecycle/browser-guest-shared-worker-guard'
 import { installBrowserGuestSharedWorkerGuard } from '../../../preload/browser/workers/browser-guest-shared-worker-guard'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 

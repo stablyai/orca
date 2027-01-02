@@ -1,4 +1,4 @@
-import { advanceBotPaletteGeneration } from '@/components/bots/reveal-bot-sidebar-row'
+import { advanceBotPaletteGeneration } from '@/components/bots/sidebar/reveal-bot-sidebar-row'
 import type { WorktreeJumpPaletteBotScope } from '../use-worktree-jump-palette-bot-scope'
 import { skipPaletteExitAnimation } from './worktree-jump-palette-exit-animation'
 import { useWorktreeJumpPaletteTaskSelection } from '../tasks/use-worktree-jump-palette-task-selection'
@@ -16,8 +16,11 @@ import type { WorkspaceTabPaletteSearchResult } from '@/lib/workspace/search/tab
 import type { CmdJActionResult, CmdJSettingsResult } from '@/components/cmd-j/palette-results'
 import { getUnavailableQuickActionMessage } from '../../cmd-j/quick-action-context'
 import { getSettingsTargetFromSectionId } from '../worktree-jump-palette-settings-target'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
+import { errorMessage } from '#shared/errors/error-message'
 import { useAppStore } from '@/store/index'
+import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
 import {
@@ -176,6 +179,12 @@ export function useWorktreeJumpPaletteSelectionActions({
         return
       }
       dismissForSelection()
+      if (isEditorTabContentType(result.contentType)) {
+        // An editor takes focus only as it mounts, and this one may already be on screen.
+        requestAnimationFrame(() =>
+          focusFrontPane(result.worktreeId, null, { waitForContent: true })
+        )
+      }
     },
     [dismissForSelection]
   )
@@ -217,7 +226,7 @@ export function useWorktreeJumpPaletteSelectionActions({
         })
         .catch((error: unknown) => {
           if (!action.id.startsWith('plugin:')) {
-            toast.error(error instanceof Error ? error.message : String(error))
+            toast.error(errorMessage(error))
             return
           }
           toast.error(

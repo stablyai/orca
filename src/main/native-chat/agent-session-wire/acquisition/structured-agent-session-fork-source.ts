@@ -1,3 +1,4 @@
+import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import { isInheritedAgentSessionItem } from '../../../../shared/agent-session/lifecycle/records/agent-session-fork'
 import {
@@ -84,7 +85,6 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         | 'rewindUnconfirmed'
         | 'turnActive'
         | 'savedConversationMissing'
-        | 'providerRejected'
         | 'launchFolderMissing' = 'savedConversationMissing'
     ): never => {
       const refusal =
@@ -201,7 +201,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
     }
     const admissions = host.deps.store.admittedSendCount(record.sessionId)
     const cwd =
-      record.launchDirectory ??
+      agentSessionPinnedLaunchDirectory(record) ??
       (await host.deps.resolveWorkspacePath?.(record.location.workspaceId))
     if (!cwd) {
       fail(
@@ -222,7 +222,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       selected.latest &&
       !selected.checkpoint.settled
     ) {
-      const launchEnv = { ...process.env, ...(await host.deps.resolveLaunchEnv?.(input.agent)) }
+      const launchEnv = (await host.deps.resolveLaunchEnv?.(input.agent)) ?? process.env
       selected.checkpoint.settled = await importedAgentSessionForkTipSettled({
         record,
         providerSessionId,

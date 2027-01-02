@@ -1,57 +1,41 @@
 import { useCallback } from 'react'
+import { appStoreActions } from '@/store/actions'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { resolveCreatedHostedReviewLink } from '../../source-control/review/source-control-created-review-link'
-import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
-import type { ChecksPanelPollingState } from '../refresh/use-checks-panel-polling'
-import type { ChecksPanelCheckAndReviewActionsState } from './use-checks-panel-check-and-review-actions'
+import { forgetCreateReviewDraft } from '../../source-control/panel/worktree-operation-store'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import { matchesCreatedGitLabReview } from '../refresh/checks-panel-git-status-snapshot'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-export type ChecksPanelCreatedReviewInput = Pick<
-  ChecksPanelControllerState,
-  | 'activeWorktree'
-  | 'activeWorktreeId'
-  | 'branch'
-  | 'fetchHostedReviewForBranch'
-  | 'repo'
-  | 'setRightSidebarOpen'
-  | 'setRightSidebarTab'
-  | 'updateWorktreeMeta'
-> &
-  Pick<
-    ChecksPanelContextState,
-    | 'fallbackGitHubPRNumber'
-    | 'linkedAzureDevOpsPR'
-    | 'linkedBitbucketPR'
-    | 'linkedGiteaPR'
-    | 'linkedGitLabMR'
-    | 'linkedPR'
-  > &
-  Pick<ChecksPanelPollingState, 'fetchGitLabDetails'> &
-  Pick<ChecksPanelCheckAndReviewActionsState, 'refreshLinkedGitHubPullRequest'>
-
-export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput) {
+export function useChecksPanelCreatedReview({
+  workspace,
+  panel,
+  review,
+  polling,
+  reviewActions
+}: Pick<ChecksPanelGroups, 'workspace' | 'panel' | 'review' | 'polling' | 'reviewActions'>) {
+  const { activeWorktree, activeWorktreeId, branch, operationStore, repo } = workspace
   const {
-    activeWorktree,
-    activeWorktreeId,
-    branch,
-    fallbackGitHubPRNumber,
-    fetchGitLabDetails,
     fetchHostedReviewForBranch,
+    setRightSidebarOpen,
+    setRightSidebarTab,
+    updateWorktreeMeta
+  } = appStoreActions
+  const {
+    fallbackGitHubPRNumber,
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGiteaPR,
     linkedGitLabMR,
-    linkedPR,
-    refreshLinkedGitHubPullRequest,
-    repo,
-    setRightSidebarOpen,
-    setRightSidebarTab,
-    updateWorktreeMeta
-  } = model
+    linkedPR
+  } = review
+  const { fetchGitLabDetails } = polling
+  const { refreshLinkedGitHubPullRequest } = reviewActions
   // Read outside the callback so its deps name exactly what it uses.
   const currentHeadOid = activeWorktree?.head ?? null
+  const activeWorktreeHostId = activeWorktree?.hostId
   return useCallback(
     async (
       result: {
@@ -65,6 +49,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       if (!repo || !branch) {
         return
       }
+      forgetCreateReviewDraft(operationStore, branch)
       if (createdReviewIsForeground(activeWorktreeId, panelShowsReview)) {
         setRightSidebarOpen(true)
         setRightSidebarTab('checks')
@@ -72,7 +57,9 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       try {
         const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
         if (activeWorktreeId && result.provider !== 'unsupported') {
-          await updateWorktreeMeta(activeWorktreeId, createdLink.worktree)
+          await updateWorktreeMeta(activeWorktreeId, createdLink.worktree, {
+            executionHostId: activeWorktreeHostId
+          })
         }
         const linkedReviewNumbers = {
           linkedGitHubPR: linkedPR,
@@ -87,6 +74,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
           const refreshedReview = await refreshHostedReviewCard(fetchHostedReviewForBranch, {
             repoPath: repo.path,
             repoId: repo.id,
+            repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
             branch,
             currentHeadOid,
             ...linkedReviewNumbers
@@ -100,7 +88,14 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
             mrNumberOverride: result.number,
             headShaOverride: refreshedGitLabReview?.headSha,
             projectRefOverride: refreshedGitLabReview?.gitlabProject,
-            commitAsCurrent: true
+            commitAsCurrent: true,
+            isRequestCurrent: () =>
+              panel.mountedRef.current &&
+              matchesCreatedGitLabReview(
+                panel.panelContextKey,
+                panel.panelContextKeyRef.current,
+                result.number
+              )
           })
           return
         }
@@ -108,6 +103,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
           await refreshHostedReviewCard(fetchHostedReviewForBranch, {
             repoPath: repo.path,
             repoId: repo.id,
+            repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
             branch,
             currentHeadOid,
             ...linkedReviewNumbers
@@ -121,6 +117,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
     },
     [
       currentHeadOid,
+      activeWorktreeHostId,
       activeWorktreeId,
       branch,
       fallbackGitHubPRNumber,
@@ -131,6 +128,8 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       linkedGiteaPR,
       linkedGitLabMR,
       linkedPR,
+      operationStore,
+      panel,
       refreshLinkedGitHubPullRequest,
       repo,
       setRightSidebarOpen,

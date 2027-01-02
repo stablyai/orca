@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { areSelectionsEqual } from '@/lib/list-interaction/list-multi-selection'
 import { useAppStore } from '@/store'
 import { watchPendingSidebarRename } from './watch-pending-sidebar-rename'
+import { selectProjectsListed } from '../../sidebar-section-visibility'
 import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
 import { toastSidebarRowRevealMissing } from './sidebar-row-reveal-missing'
 import {
@@ -16,15 +16,15 @@ import {
 } from './mounted-row-reveal'
 import { unfoldProjectsSectionForReveal } from './reveal-ancestors'
 import {
-  expandGroupsForWorktreeReveal,
   isPendingBotsReveal,
-  isPendingRevealOwnedOutsideProjects,
   MAX_REVEAL_RETRIES,
+  planWorktreeReveal,
   preparePendingSidebarRowReveal,
   resolvePendingWorktreeRevealTarget as resolveWorktree,
   type PendingSidebarRevealArgs
 } from './pending-reveal-inputs'
 import { appStoreActions } from '@/store/actions'
+import { setsEqual } from '#shared/collections/sets-equal'
 
 type RevealRequest = NonNullable<
   PendingSidebarRevealArgs['pendingRevealWorktree' | 'pendingRevealSidebarRow']
@@ -44,7 +44,7 @@ export function usePendingSidebarReveal(
       request?.beginRename &&
       request === previous.pendingRevealWorktree &&
       args.selectedWorktreeIds !== previous.selectedWorktreeIds &&
-      !areSelectionsEqual(args.selectedWorktreeIds, previous.selectedWorktreeIds)
+      !setsEqual(args.selectedWorktreeIds, previous.selectedWorktreeIds)
     ) {
       args.clearPendingRevealWorktreeId(request)
     }
@@ -103,15 +103,19 @@ export function usePendingSidebarReveal(
     }
     const current = argsRef.current
     if ('worktreeId' in request) {
-      const { worktreeId, executionHostId } = request
-      supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
-      if (
-        !request.rowKey &&
-        current.agentSendTargetWorktreeId !== worktreeId &&
-        !isPendingRevealOwnedOutsideProjects(request)
-      ) {
-        expandGroupsForWorktreeReveal(current, worktreeId, executionHostId)
+      const plan = planWorktreeReveal(current, request)
+      if (plan === 'leave-to-bots') {
+        return
       }
+      if (plan === 'drop') {
+        clearPendingRevealWorktreeId(request)
+        return
+      }
+      supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
+      plan.unfold.forEach(current.toggleGroup)
+    } else if (!selectProjectsListed(useAppStore.getState())) {
+      clearPendingRevealSidebarRow(request)
+      return
     } else if (!preparePendingSidebarRowReveal(current, request)) {
       return
     }
@@ -160,7 +164,10 @@ export function usePendingSidebarReveal(
         finish(isPendingBotsReveal(pendingRevealWorktree))
         return
       }
-      if (outcome !== 'scroll-and-clear' || unfoldProjectsSectionForReveal(live) || !virtualizer) {
+      if (pendingRevealWorktree.keepFolds && outcome === 'keep-pending' && !retry()) {
+        finish(isPendingBotsReveal(pendingRevealWorktree))
+      }
+      if (outcome !== 'scroll-and-clear' || !virtualizer) {
         return
       }
       const targetRow = live.renderRows[targetIndex]

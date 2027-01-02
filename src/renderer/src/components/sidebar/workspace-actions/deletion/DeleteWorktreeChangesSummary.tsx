@@ -1,43 +1,28 @@
 // @protected-copy
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
+import { memo, useState, type JSX } from 'react'
 import { Check, Folder } from 'lucide-react'
 import { DialogDisclosure } from '@/components/ui/dialog-parts'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
 import { DeleteWorktreeLocalFilesList } from './DeleteWorktreeLocalFilesHint'
 import {
   DeleteWorktreeChangesFileList,
   deleteWorktreeLossLine,
-  deleteWorktreeUnsavedLossText,
   type DeleteWorktreeUnsavedFile
 } from './DeleteWorktreeChangesFileList'
+import { describeDeleteWorktreeLoss } from './delete-worktree-loss-description'
+import { useDeleteWorktreeLineFit } from './use-delete-worktree-line-fit'
 import type {
   DeleteWorktreeChangeCheckState,
   DeleteWorktreeDirtyChangePreview
 } from './delete-worktree-dirty-change-counts'
 
-export { DeleteWorktreeChangesFileList, deleteWorktreeLossLine }
+export { deleteWorktreeLossLine }
 
 type UnsavedFile = DeleteWorktreeUnsavedFile
-
-type StatusTone = 'checking' | 'clean' | 'muted' | 'warning' | 'danger'
-
-/** An element's untransformed, fractional layout width. */
-function layoutWidth(el: Element): number {
-  return Number.parseFloat(getComputedStyle(el).width) || 0
-}
-
-/** The on-screen width of an element's text, even where its box clips it. */
-function naturalWidth(el: HTMLElement): number {
-  const range = document.createRange()
-  range.selectNodeContents(el)
-  return range.getBoundingClientRect().width
-}
-// size-3.5 chevron plus the trigger's gap-1.5.
-const CHEVRON_ROOM_REM = 1.25
 
 /** What deleting one workspace loses, as one fixed-height line; the files sit behind it. */
 export function DeleteWorktreeChangesSummary({
@@ -72,135 +57,19 @@ export function DeleteWorktreeChangesSummary({
   }
   const [userOpenChoice, setUserOpenChoice] = useState<boolean | null>(null)
   const open = userOpenChoice ?? autoOpened
-  const [fit, setFit] = useState({ need: 0, room: 0, chevronRoom: 0, noteTooNarrow: false })
   const [focused, setFocused] = useState(false)
-  const rowRef = useRef<HTMLDivElement>(null)
-  const textRef = useRef<HTMLSpanElement>(null)
-  const noteRef = useRef<HTMLSpanElement>(null)
-  // A long translation can clip the one fixed line; the full sentence then moves into the panel.
-  // Measured against the plain line's room whatever form the line is in, so the result never
-  // depends on whether the chevron is showing and the two forms can't flip back and forth.
-  const measureClipped = useCallback(() => {
-    const text = textRef.current
-    const line = text?.parentElement
-    const row = rowRef.current
-    if (!text || !line || !row) {
-      return
-    }
-    const note = noteRef.current
-    // Fractional layout widths: whole pixels can round a hair of overflow into "fits", and rects
-    // are scaled while the dialog's open animation runs, so divide the transform back out.
-    const rowWidth = layoutWidth(row)
-    const scale = row.getBoundingClientRect().width / rowWidth || 1
-    // Gaps and padding are rem-based, so read them rather than assume 16px type.
-    const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0
-    const notePad = note ? Number.parseFloat(getComputedStyle(note).paddingLeft) || 0 : 0
-    const rootFont = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-    const chevronRoom = CHEVRON_ROOM_REM * rootFont
-    const need = (naturalWidth(text) + (note ? naturalWidth(note) : 0)) / scale + notePad
-    let fixed = 0
-    let items = 0
-    for (const child of line.children) {
-      if (getComputedStyle(child).position === 'absolute') {
-        continue
-      }
-      items += 1
-      if (child !== text && !child.contains(note)) {
-        fixed += layoutWidth(child)
-      }
-    }
-    // The note cancels its own gap with a negative margin.
-    const gaps = (items - 1 - (note ? 1 : 0)) * gap
-    const room = rowWidth - fixed - gaps
-    // Squeezed below "· …", the note reads as noise; hide it (the panel still has it).
-    const noteTooNarrow = note?.parentElement
-      ? layoutWidth(note.parentElement) < 2 * rootFont
-      : false
-    setFit((current) =>
-      current.need === need &&
-      current.room === room &&
-      current.chevronRoom === chevronRoom &&
-      current.noteTooNarrow === noteTooNarrow
-        ? current
-        : { need, room, chevronRoom, noteTooNarrow }
-    )
-  }, [])
-  // Text changes don't fire ResizeObserver, so remeasure after every render too.
-  useLayoutEffect(measureClipped)
-  const unsavedLossText = deleteWorktreeUnsavedLossText(unsavedFiles.length, t)
-  const warningParts = unsavedLossText ? [unsavedLossText] : []
-  const uncommittedText =
-    changeCount !== undefined
-      ? changeCount > 0
-        ? t('worktree.delete.loss.uncommittedShort', '{{count}} uncommitted', {
-            count: changeCount
-          })
-        : t('worktree.delete.loss.uncountedShort', 'Uncommitted')
-      : null
-  const realLossText = [uncommittedText, ...warningParts].filter(Boolean).join(' · ') || null
-  const localOnlyCount = atRiskLocalFiles?.count ?? 0
-  const localOnlyText =
-    localOnlyCount > 0
-      ? atRiskLocalFiles?.complete === false
-        ? t('components.workspace.delete.localOnlyFiles.countPlus', '{{count}}+ local-only files', {
-            count: localOnlyCount
-          })
-        : t('components.workspace.delete.localOnlyFiles.count', '{{count}} local-only files', {
-            count: localOnlyCount,
-            defaultValue_one: '{{count}} local-only file'
-          })
-      : null
-  // A refused delete's fallback count is not a finished check, so follow the Git check itself.
-  const changesChecking = checkState === 'checking'
-  const changesFailed = checkState === 'unavailable'
-  const ignoredChecking = localFilesState?.status === 'checking'
-  const ignoredFailure =
-    localFilesState?.status === 'unsupported'
-      ? t('components.workspace.delete.localOnlyFiles.unavailable', 'Local-only files not checked')
-      : atRiskLocalFiles && atRiskLocalFiles.count === 0 && !atRiskLocalFiles.complete
-        ? t(
-            'components.workspace.delete.localOnlyFiles.unchecked',
-            'Local-only files could not be fully checked'
-          )
-        : null
-  const checkingLabel = t('components.workspace.delete.changes.checking', 'Checking for changes…')
-  const failedLabel = t(
-    'components.workspace.delete.changes.unavailable',
-    'Changes could not be checked'
+  const loss = describeDeleteWorktreeLoss(
+    {
+      changeCount,
+      checkState,
+      unsavedCount: unsavedFiles.length,
+      localFilesState,
+      // An open panel outlives its last loss (e.g. an autosave), so it never collapses on its own.
+      staysOpen: open || focused
+    },
+    t
   )
-  const [tone, text]: [StatusTone, string] | [null, null] = uncommittedText
-    ? ['danger', realLossText ?? uncommittedText]
-    : warningParts.length > 0
-      ? ['warning', warningParts.join(' · ')]
-      : changesFailed
-        ? ['warning', failedLabel]
-        : localOnlyText
-          ? ['muted', localOnlyText]
-          : changesChecking || (ignoredChecking && checkState !== 'complete')
-            ? ['checking', checkingLabel]
-            : // An open panel outlives its last loss (e.g. an autosave), so it never collapses on its own.
-              checkState === 'complete'
-              ? [
-                  ignoredFailure ? 'muted' : 'clean',
-                  t('components.workspace.delete.changes.none', 'No uncommitted changes')
-                ]
-              : ignoredFailure
-                ? ['muted', ignoredFailure]
-                : open || focused
-                  ? [
-                      'clean',
-                      t('components.workspace.delete.changes.noUnsaved', 'No unsaved files')
-                    ]
-                  : [null, null]
-  const stillChecking = tone !== 'checking' && (changesChecking || ignoredChecking)
-  // Secondary facts stay on the collapsed line so a failed check never hides a known loss.
-  const note = [
-    (realLossText || changesFailed) && localOnlyText ? localOnlyText : null,
-    realLossText && changesFailed ? failedLabel : null,
-    text === ignoredFailure ? null : ignoredFailure
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const { rowRef, textRef, noteRef, fit } = useDeleteWorktreeLineFit(loss !== null)
   const changedFiles = preview?.files ?? []
   const ignoredPaths = atRiskLocalFiles?.paths ?? atRiskLocalFiles?.samplePaths ?? []
   const hasDetails = changedFiles.length > 0 || unsavedFiles.length > 0 || ignoredPaths.length > 0
@@ -210,27 +79,10 @@ export function DeleteWorktreeChangesSummary({
   // A toggle kept for its file list also loses the chevron's room.
   const clipped = fit.need > fit.room - (keepsToggle ? fit.chevronRoom : 0)
   const expandable = keepsToggle || clipped
-  const hasRow = tone !== null
-  useEffect(() => {
-    const row = rowRef.current
-    if (!row || typeof ResizeObserver === 'undefined') {
-      return
-    }
-    const observer = new ResizeObserver(measureClipped)
-    observer.observe(row)
-    // A font load or font setting change alters text width without resizing the row.
-    document.fonts?.addEventListener('loadingdone', measureClipped)
-    const fontSetting = new MutationObserver(measureClipped)
-    fontSetting.observe(document.documentElement, { attributeFilter: ['style'] })
-    return () => {
-      observer.disconnect()
-      fontSetting.disconnect()
-      document.fonts?.removeEventListener('loadingdone', measureClipped)
-    }
-  }, [hasRow, measureClipped])
-  if (!tone) {
+  if (!loss) {
     return null
   }
+  const { tone, text, note, uncommittedText, unsavedText, stillCheckingLabel } = loss
   const fullText = note ? `${text} · ${note}` : text
   const hasChangedOrUnsaved = changedFiles.length > 0 || unsavedFiles.length > 0
   const hasIgnored = ignoredPaths.length > 0 && atRiskLocalFiles !== undefined
@@ -261,11 +113,11 @@ export function DeleteWorktreeChangesSummary({
               : ''
         }`}
       >
-        {uncommittedText && warningParts.length > 0 ? (
+        {uncommittedText && unsavedText ? (
           <>
             <span>{uncommittedText}</span>
             <span className="font-normal text-muted-foreground"> · </span>
-            <span className="font-medium text-status-warning-text">{warningParts.join(' · ')}</span>
+            <span className="font-medium text-status-warning-text">{unsavedText}</span>
           </>
         ) : (
           text
@@ -283,7 +135,7 @@ export function DeleteWorktreeChangesSummary({
           </span>
         </span>
       ) : null}
-      {stillChecking ? (
+      {stillCheckingLabel ? (
         <>
           <span
             aria-hidden="true"
@@ -291,16 +143,7 @@ export function DeleteWorktreeChangesSummary({
           >
             <LoadingSpinner className="size-3" />
           </span>
-          {changesChecking && text === checkingLabel ? null : (
-            <span className="sr-only">
-              {changesChecking
-                ? checkingLabel
-                : t(
-                    'components.workspace.delete.localOnlyFiles.checking',
-                    'Checking local-only files…'
-                  )}
-            </span>
-          )}
+          <span className="sr-only">{stillCheckingLabel}</span>
         </>
       ) : null}
     </span>

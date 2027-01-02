@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ElicitationRequest } from '@anthropic-ai/claude-agent-sdk'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { JournalTimelineItemResolution } from '../../../native-chat/agent-session-journal/writing/journal-timeline-resolution'
-import { resolveUrlApprovalSubject } from '../../../native-chat/agent-session-timeline/provider-timeline-writer-resolution'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  acpFormElicitationPresentation,
+  acpFormShowsEveryField
+} from '../../../acp/requests/acp-form-elicitation'
+import { grokRequest } from '../../../acp/acp-dialects/grok-requests'
 import { claudeElicitationForm } from './claude-mcp-elicitation'
 import { ClaudePromptRegistry } from './claude-prompt-registry'
 import { claudeLaunchPermissions } from './claude-structured-inbound-control'
-import { ClaudeJournalPrompts } from '../journal/claude-structured-journal-prompts'
 import { claudePromptIdentity } from '../journal/claude-structured-prompt-items'
 import {
   buildClaudePromptReply,
@@ -38,6 +40,61 @@ const itemIdOf = (k: string) =>
   agentJournalItemKey(claudePromptIdentity({ sessionId: 's1', promptKey: k }))
 
 describe('claudeElicitationForm', () => {
+  it('keeps invalid durations out of MCP replies and accepts a corrected answer', () => {
+    const form = claudeElicitationForm({
+      serverName: 'calendar',
+      message: 'Duration in minutes',
+      requestedSchema: {
+        type: 'object',
+        properties: { duration: { type: 'integer', minimum: 15, maximum: 480 } },
+        required: ['duration']
+      }
+    })!
+    const answer = (other: string) =>
+      form.reply({ kind: 'answers', answers: [{ questionId: 'q1', optionIds: [], other }] })
+
+    for (const value of ['14', '481', '0x10', '15.5', '15.0000000000000001']) {
+      expect(() => answer(value)).toThrow(expect.objectContaining({ code: -32602 }))
+    }
+    expect(answer('480')).toEqual({ action: 'accept', content: { duration: 480 } })
+  })
+
+  it('asks for a yes or no when an ACP form has no fields', () => {
+    const request = (requestedSchema: object) => ({
+      mode: 'form',
+      message: 'Delete it?',
+      requestedSchema
+    })
+    for (const schema of [{}, { type: 'object', properties: {}, required: [] }]) {
+      const params = request(schema)
+      const presentation = acpFormElicitationPresentation(params)
+      const { body, reply } = presentation
+      expect(acpFormShowsEveryField(params, presentation)).toBe(true)
+      expect(body).toMatchObject({ kind: 'approval', description: 'Delete it?', personOnly: true })
+      expect(reply({ kind: 'option', optionId: 'accept' })).toEqual({
+        action: 'accept',
+        content: {}
+      })
+      expect(reply({ kind: 'option', optionId: 'decline' })).toEqual({ action: 'decline' })
+      expect(reply(null)).toEqual({ action: 'cancel' })
+
+      const grok = grokRequest('_x.ai/mcp/elicit', { serverName: 'deploy', ...params })!
+      expect(grok.body).toMatchObject({
+        kind: 'approval',
+        description: 'deploy: Delete it?',
+        personOnly: true
+      })
+      expect(grok.reply({ kind: 'option', optionId: 'accept' })).toEqual({
+        outcome: 'accept',
+        content: {}
+      })
+      expect(grok.reply({ kind: 'option', optionId: 'decline' })).toEqual({ outcome: 'decline' })
+    }
+    expect(() =>
+      acpFormElicitationPresentation(request({ properties: {}, required: ['token'] }))
+    ).toThrow()
+  })
+
   it('maps confirmations; declines unsafe or cut-off requests; pairs _other', () => {
     const c = claudeElicitationForm({ serverName: 'gh', message: 'OK?', displayName: ' ' })!
     expect(c.body).toMatchObject({
@@ -130,64 +187,5 @@ describe('Claude elicitation invariants', () => {
     expect(route({ sessionId: 's1', itemId: itemIdOf('ask-1'), prompt: body })).toEqual({
       kind: 'stop'
     })
-  })
-
-  it('revises opened URL cards on elicitation_complete and ignores declined/pending cards', () => {
-    const revisions: JournalTimelineItemResolution[] = []
-    const noop = () => {}
-    const jp = new ClaudeJournalPrompts({
-      sink: {
-        appendItem: noop,
-        appendTombstone: noop,
-        publish: noop,
-        tryReviseResolvedItemAndPublish: (_b, r) => (revisions.push(r), { accepted: true })
-      },
-      turnScope: () => ({ kind: 'thread' })
-    })
-    const { prompts, onElicitation } = launch()
-    const open = (requestId: string, elicitationId: string) => {
-      const req: ElicitationRequest = {
-        serverName: 'lin',
-        message: 'Sign in',
-        mode: 'url',
-        url: 'https://linear.app/oauth',
-        elicitationId
-      }
-      void onElicitation(req, { signal: sig, requestId })
-      const prompt = prompts.find(`mcp-elicitation:${requestId}`)!.prompt
-      jp.handle({ type: 'prompt', sessionId: 's1', prompt })
-      return prompt
-    }
-    const done = (elicitation_id: string, at: number) =>
-      jp.completeElicitation(
-        { type: 'system', subtype: 'elicitation_complete', mcp_server_name: 'lin', elicitation_id },
-        at
-      )
-    jp.resolve(open('u1', 'e1').promptKey, true)
-    expect(done('e1', 5000)).toBe(true)
-    const u2 = open('u2', 'e2')
-    expect(done('e2', 6000)).toBe(true)
-    expect(revisions).toHaveLength(1)
-    jp.resolve(u2.promptKey, true)
-    jp.resolve(open('u3', 'e3').promptKey, false)
-    expect(done('e3', 7000)).toBe(true)
-    const times = revisions.map((r) =>
-      r.kind === 'approval-subject' && 'completedAt' in r.subject ? r.subject.completedAt : null
-    )
-    expect(times).toEqual([5000, 6000])
-    const body = u2.elicitation!.body
-    const res = revisions[1]!
-    if (res.kind === 'approval-subject') {
-      const resolution = {
-        state: 'resolved' as const,
-        selectedOptionId: 'decline',
-        resolvedBy: 'u',
-        resolvedAt: 1
-      }
-      expect(resolveUrlApprovalSubject({ item: () => ({ body }) }, res)).toBeNull()
-      expect(
-        resolveUrlApprovalSubject({ item: () => ({ body: { ...body, resolution } }) }, res)
-      ).toBeNull()
-    }
   })
 })

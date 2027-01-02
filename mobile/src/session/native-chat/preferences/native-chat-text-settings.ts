@@ -6,8 +6,9 @@ import { useShellStorage } from '../../../platform/shell-storage/shell-storage'
 import { persistMirrored, subscribeMirroredKey } from '../../../storage/mirrored-storage-keys'
 import { typography } from '../../../theme/mobile-theme'
 import { serifFontFamily } from '../../../theme/mobile-serif-font'
+import { createListenerSet } from '#shared/collections/listener-set'
 
-export const NATIVE_CHAT_TEXT_KEY = 'orca:nativeChatText'
+const NATIVE_CHAT_TEXT_KEY = 'orca:nativeChatText'
 // Builds from the serif-default change honor a saved `font: 'system'` only with this mark, so saves keep it.
 const SETTINGS_VERSION = 2
 // The font the reader picked, or null while the chat follows the default. Saves write `font` only when one
@@ -17,7 +18,7 @@ let pickedFont: NativeChatFont | null = null
 
 export type NativeChatFont = 'system' | 'serif' | 'mono'
 export type NativeChatLineSpacing = 'compact' | 'default' | 'relaxed'
-export type NativeChatTextSettings = {
+type NativeChatTextSettings = {
   /** Points; 14 is the chat's original type scale. */
   size: number
   font: NativeChatFont
@@ -101,7 +102,7 @@ let snapshot: Snapshot = {
 let changeCount = 0
 let writes: Promise<void> = Promise.resolve()
 let watchingScreen = false
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function adopt(settings: NativeChatTextSettings | null): void {
   const next = settings ?? defaultNativeChatTextSettings()
@@ -116,9 +117,7 @@ function adopt(settings: NativeChatTextSettings | null): void {
     return
   }
   snapshot = { settings: next, stored }
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 // A foldable's default follows the screen it is on, until a size is saved.
@@ -135,7 +134,7 @@ function watchScreen(): void {
 }
 
 /** Rereads storage; the page calls it when the app republishes storage after a Settings change. */
-export function reloadNativeChatTextSettings(): Promise<void> {
+function reloadNativeChatTextSettings(): Promise<void> {
   const readAt = changeCount
   // Read after this runtime's queued saves land, so a reread never adopts storage from before them.
   return writes
@@ -206,20 +205,20 @@ export function updateNativeChatTextSettings(
   return hydrated ? save() : hydration.then(save)
 }
 
-export function resetNativeChatTextSettings(): Promise<void> {
-  return persist(null, null)
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
+/** Puts the defaults back; returns what puts the person's choices back, or null when there are none. */
+export function resetNativeChatTextSettings(): (() => void) | null {
+  const { settings, stored } = snapshot
+  if (!stored) {
+    return null
   }
+  const font = pickedFont
+  void persist(null, null)
+  return () => void persist(settings, font)
 }
 
 /** The settings, and whether any are saved (Reset has nothing to do otherwise). */
 export function useNativeChatTextSettingsSnapshot(): Snapshot {
-  return useSyncExternalStore(subscribe, () => snapshot)
+  return useSyncExternalStore(listeners.subscribe, () => snapshot)
 }
 
 export function useNativeChatTextSettings(): NativeChatTextSettings {
@@ -239,6 +238,11 @@ export function useNativeChatTextSettingsFollowingShell(): NativeChatTextSetting
 
 export function nativeChatFontScale(size: number): number {
   return size / BASE_TEXT_SIZE
+}
+
+/** The saved text size as a scale, for what sits outside the transcript's pinch. */
+export function useNativeChatFontScale(): number {
+  return nativeChatFontScale(useNativeChatTextSettings().size)
 }
 
 export function nativeChatFontFamily(font: NativeChatFont): string | undefined {

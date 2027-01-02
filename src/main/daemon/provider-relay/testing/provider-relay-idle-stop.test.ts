@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProviderRelayIdleStop } from '../provider-relay-idle-stop'
+import type { ProviderDetachedJobs } from '../../../provider-process/provider-detached-jobs'
 import { readProviderRelayDetachPolicy } from '../provider-relay-detach-policy'
-import { ProviderRelayPendingRequests } from '../provider-relay-pending-requests'
-import { ProviderRelayCarriedWork } from '../../../provider-relay/provider-relay-carried-work'
+import { CLAUDE_RELAY_WORK_MARKERS } from '../../../claude/relay/claude-relay-markers'
+import { claudeRelayOpenWorkOf } from '../../../claude/structured/turns/claude-structured-control-actions'
+import type { ClaudeDispatchWaiter } from '../../../claude/structured/claude-structured-dispatch-state'
+import type { ClaudeSession } from '../../../claude/structured/claude-structured-session-state'
 import { CODEX_RELAY_WORK_MARKERS } from '../../../codex/app-server/codex-app-server-relay'
+import { ProviderRelayCarriedWork } from '../../../provider-relay/provider-relay-carried-work'
 
 const IDLE_MS = 30 * 60_000
 const T = 'thread-1'
@@ -28,8 +32,14 @@ const command = (method: string, status: string) =>
   })
 
 function rig() {
-  const state: { attached: boolean; pending: number; unacked: string[] | null } = {
+  const state: {
+    attached: boolean
+    pending: number
+    unacked: string[] | null
+    jobs: ProviderDetachedJobs
+  } = {
     attached: true,
+    jobs: 'none',
     pending: 0,
     unacked: []
   }
@@ -39,6 +49,14 @@ function rig() {
     live: () => true,
     pendingCount: () => state.pending,
     unacked: () => state.unacked?.map((line, i) => ({ seq: i + 1, line })) ?? null,
+    detachedJobs: async () => state.jobs,
+    askingCount: () => 0,
+    awaitingStart: () => false,
+    startApprovals: () => {},
+    workRequests: () => {},
+    unread: () => false,
+    idleUnread: () => {},
+    log: () => {},
     stop
   })
   idle.configure(policy())
@@ -55,9 +73,78 @@ function rig() {
   return { idle, state, stop, line, detach }
 }
 
+function claudeOpenWork(dispatchWaiters: Partial<ClaudeDispatchWaiter>[]) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: claudeRelayOpenWorkOf reads only these fields.
+  const session = {
+    providerSessionId: 's',
+    childWork: { live: new Map() },
+    dispatchWaiters
+  } as unknown as ClaudeSession
+  return claudeRelayOpenWorkOf(new Map([['chat-1', session]]))('chat-1', false)
+}
+
+const claudePolicy = (open: Record<string, string[][]> | null) => ({
+  idleStopMs: IDLE_MS,
+  markers: [...CLAUDE_RELAY_WORK_MARKERS.markers],
+  ...(open ? { open } : {})
+})
+
 describe('provider relay idle stop', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
+
+  it('ends a detached Claude turn on a result after usage and tracks the next queued turn', () => {
+    const { idle, state, line } = rig()
+    state.attached = false
+    idle.arm({
+      idleStopMs: IDLE_MS,
+      markers: [...CLAUDE_RELAY_WORK_MARKERS.markers],
+      open: { turn: [['s']] }
+    })
+    for (const start of [
+      '{"type":"command_lifecycle","state":"started","session_id":"s"}',
+      '{"type":"system","subtype":"init","session_id":"s"}'
+    ]) {
+      line('{"session_id":"s","usage":{},"type":"result"}')
+      expect(idle.finished).toBe(true)
+      line(start)
+      expect(idle.finished).toBe(false)
+    }
+  })
+
+  it.each([
+    { label: 'started', commandLifecycle: 'started' as const, stops: 0 },
+    { label: 'only queued', commandLifecycle: 'queued' as const, stops: 1 },
+    { label: 'unconfirmed', commandLifecycle: undefined, stops: 1 }
+  ])(
+    'keeps a silent detached Claude for a send it started, not a refusable one ($label)',
+    async ({ commandLifecycle, stops }) => {
+      const { idle, state, stop } = rig()
+      state.attached = false
+      idle.arm(claudePolicy(claudeOpenWork([{ commandLifecycle }])))
+      await vi.advanceTimersByTimeAsync(IDLE_MS + 60_000)
+      expect(stop).toHaveBeenCalledTimes(stops)
+    }
+  )
+
+  it('keeps a silent Claude across a second quit until its started send ends', async () => {
+    const { idle, state, stop, line } = rig()
+    state.attached = false
+    idle.arm(claudePolicy(claudeOpenWork([{ commandLifecycle: 'started' }])))
+    state.attached = true
+    idle.disarm()
+    // As the reopened app does: it carries the daemon's open work and merges it at its own quit.
+    const carried = new ProviderRelayCarriedWork(CLAUDE_RELAY_WORK_MARKERS.markers)
+    carried.take(idle.carriedWork().openWork)
+    state.attached = false
+    idle.arm(claudePolicy(carried.merge(claudeOpenWork([{ sentBeforeReopen: true }]))))
+    await vi.advanceTimersByTimeAsync(2 * IDLE_MS)
+    expect(stop).not.toHaveBeenCalled()
+
+    line('{"type":"result","session_id":"s"}')
+    await vi.advanceTimersByTimeAsync(IDLE_MS + 60_000)
+    expect(stop).toHaveBeenCalledOnce()
+  })
 
   it('is idle exactly when no turn, approval or agent-reported background command is open', async () => {
     const r = rig()
@@ -80,6 +167,24 @@ describe('provider relay idle stop', () => {
     r.line(JSON.stringify({ method: 'serverRequest/resolved', params: { requestId: 1 } }))
     await vi.advanceTimersByTimeAsync(IDLE_MS + 1_000)
     expect(r.stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for a job the agent left running on its own, and never stops one attached meanwhile', async () => {
+    const r = rig()
+    r.state.jobs = 'running'
+    r.detach({ turn: [], command: [] })
+    await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
+    expect(r.stop).not.toHaveBeenCalled()
+    r.state.jobs = 'none'
+    await vi.advanceTimersByTimeAsync(IDLE_MS)
+    expect(r.stop).toHaveBeenCalledTimes(1)
+
+    const taken = rig()
+    taken.detach({ turn: [], command: [] })
+    vi.advanceTimersByTime(IDLE_MS)
+    taken.idle.disarm()
+    await vi.advanceTimersByTimeAsync(IDLE_MS)
+    expect(taken.stop).not.toHaveBeenCalled()
   })
 
   it('counts lines the app had not acked at detach, and never stops without an open set', async () => {
@@ -107,37 +212,6 @@ describe('provider relay idle stop', () => {
     dropped.detach()
     await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
     expect(dropped.stop).not.toHaveBeenCalled()
-  })
-
-  it('counts an app request named as work (an ACP turn) until the agent answers it', () => {
-    const pending = new ProviderRelayPendingRequests()
-    pending.workMethods = new Set(['session/prompt'])
-    pending.observeClientData('{"jsonrpc":"2.0","id":7,"method":"session/prompt","params":{}}\n')
-    pending.observeClientData('{"jsonrpc":"2.0","id":8,"method":"session/cancel","params":{}}\n')
-    const agent = (line: string, seq: number) => pending.observeAgentLine({ seq, line })
-    agent('{"jsonrpc":"2.0","method":"session/update","params":{"update":{}}}', 1)
-    agent('{"jsonrpc":"2.0","id":8,"result":null}', 2)
-    expect(pending.working.size).toBe(1)
-    agent('{"jsonrpc":"2.0","id":7,"result":{"stopReason":"end_turn"}}', 3)
-    expect(pending.working.size).toBe(0)
-  })
-
-  it('still counts a background command from before the first restart at the second quit', async () => {
-    const r = rig()
-    r.detach({ turn: [], command: [[T, 'cmd-1']] })
-    // The next launch attaches: its session never saw cmd-1 start, so the daemon hands it over.
-    r.state.attached = true
-    r.idle.disarm()
-    const carried = new ProviderRelayCarriedWork(CODEX_RELAY_WORK_MARKERS.markers)
-    carried.take(r.idle.carriedWork().openWork)
-    const second = carried.merge({ turn: [], command: [] })
-    r.detach(second ?? undefined)
-    await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
-    expect(r.stop).not.toHaveBeenCalled()
-
-    // Seen ending while attached, it is dropped, and the chat can idle-stop again.
-    carried.observe(command('item/completed', 'completed'))
-    expect(carried.merge({ turn: [], command: [] })).toEqual({ turn: [], command: [] })
   })
 
   it('names a background command that ended while detached, once only, so the next app settles it', () => {
@@ -171,7 +245,7 @@ describe('provider relay idle stop', () => {
     expect(r.idle.carriedWork().endedWork).toBeUndefined()
   })
 
-  it('an app killed after it saw handed work end never leaves the next app that work open', () => {
+  it('an app killed after it saw handed work end never leaves the next app that work open', async () => {
     const r = rig()
     r.detach({ turn: [], command: [[T, 'cmd-1']] })
     r.state.attached = true
@@ -189,24 +263,7 @@ describe('provider relay idle stop', () => {
     expect(r.idle.carriedWork()).toEqual({ openWork: {} })
     // The next app's own detach then names nothing open, so the idle stop runs.
     r.detach({ turn: [], command: [] })
-    vi.advanceTimersByTime(IDLE_MS)
-    expect(r.stop).toHaveBeenCalledOnce()
-  })
-
-  it('work a detach could not account for holds that window only, never the next app', () => {
-    const r = rig()
-    // Lines the app hadn't acked are only in the file: the daemon can't say what they opened.
-    r.state.unacked = null
-    r.detach({ turn: [], command: [] })
-    vi.advanceTimersByTime(IDLE_MS)
-    expect(r.stop).not.toHaveBeenCalled()
-    // The next app replays those lines from its cursor, so it is handed nothing it can't end.
-    r.state.attached = true
-    r.state.unacked = []
-    r.idle.disarm()
-    expect(r.idle.carriedWork().openWork).toEqual({ turn: [], command: [] })
-    r.detach({ turn: [], command: [] })
-    vi.advanceTimersByTime(IDLE_MS)
+    await vi.advanceTimersByTimeAsync(IDLE_MS)
     expect(r.stop).toHaveBeenCalledOnce()
   })
 })

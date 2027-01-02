@@ -52,6 +52,13 @@ export class EphemeralVmRuntimeStoreError extends Error {
   }
 }
 
+export function unreadableRuntimeStoreError(path: string): EphemeralVmRuntimeStoreError {
+  return new EphemeralVmRuntimeStoreError(
+    'runtime_error',
+    `Could not read Orca ephemeral VM runtimes at ${path}; the file is invalid.`
+  )
+}
+
 export function getEphemeralVmRuntimeStorePath(userDataPath: string): string {
   return join(userDataPath, EPHEMERAL_VM_RUNTIMES_FILE)
 }
@@ -140,6 +147,7 @@ export function updateEphemeralVmRuntimeStatus(
   const next = EphemeralVmRuntimeRecordSchema.parse({
     ...existing,
     ...(args.status ? { status: args.status } : {}),
+    ...(args.keepForCommitRecovery ? { keepForCommitRecovery: true } : {}),
     ...(args.cleanupStatus ? { cleanupStatus: args.cleanupStatus } : {}),
     ...(args.cleanupLastAttemptAt !== undefined
       ? { cleanupLastAttemptAt: args.cleanupLastAttemptAt }
@@ -246,10 +254,7 @@ function readEphemeralVmRuntimeStore(userDataPath: string): LoadedEphemeralVmRun
     }
     return { store, features }
   } catch {
-    throw new EphemeralVmRuntimeStoreError(
-      'runtime_error',
-      `Could not read Orca ephemeral VM runtimes at ${path}; the file is invalid.`
-    )
+    throw unreadableRuntimeStoreError(path)
   }
 }
 

@@ -18,7 +18,7 @@ import {
   scanJcodeHookCommandArray
 } from './hook-command-array'
 
-export type JcodeHooksTable = Record<string, string | readonly string[]>
+type JcodeHooksTable = Record<string, string | readonly string[]>
 
 type JcodeHookAssignment = {
   key: string
@@ -106,11 +106,11 @@ function isHooksTableHeader(header: string): boolean {
   return parseTomlTableHeaderPath(header)?.segments.join('.') === 'hooks'
 }
 
-export function tomlQuoteString(value: string): string {
+function tomlQuoteString(value: string): string {
   return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
 }
 
-export type JcodeHooksEdit = {
+type JcodeHooksEdit = {
   content: string
   /** Managed keys whose value is a user-owned command (kept, reported partial). */
   userOwnedEvents: readonly string[]

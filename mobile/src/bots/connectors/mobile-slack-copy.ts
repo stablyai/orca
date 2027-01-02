@@ -3,13 +3,20 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { HOST_OFFLINE } from './bot-slack-operations'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
+  BOT_SLACK_WORKSPACE_LIMIT,
   slackErrorParts,
   slackTeamState,
   type SlackErrorSource
 } from '../../../../src/shared/connector-bot-slack-contract'
+import { BOT_MAX_CONNECTOR_WORKSPACES } from '#shared/bot-types'
+import {
+  SLACK_APP_LIMIT,
+  slackOrcaLimit,
+  slackOrcaWorkspace
+} from '../../../../src/shared/bots/slack-orca-setup'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 
-export type SlackRowFace = {
+type SlackRowFace = {
   /** The workspace's name once Slack says it. */
   workspace: string | null
   description: string
@@ -58,6 +65,18 @@ export function slackErrorMessage(
     case 'slack_unavailable':
       return t('bots.slack.errors.slackUnavailable', 'Slack did not answer. Try again.')
     case 'slack_refused':
+      if (reason === SLACK_APP_LIMIT) {
+        return t(
+          'bots.slack.errors.appLimit',
+          'This Slack workspace has reached its limit of apps. Make room by removing apps in Slack or upgrade the Slack plan, then try again.'
+        )
+      }
+      if (slackOrcaLimit(reason)) {
+        return t(
+          'bots.slack.errors.orcaLimit',
+          'Orca can’t add more bots to this Slack workspace right now. You can still connect only this one.'
+        )
+      }
       return reason
         ? t('bots.slack.errors.slackRefusedReason', 'Slack refused to set up the app: {{reason}}', {
             reason
@@ -72,6 +91,12 @@ export function slackErrorMessage(
       return t(
         'bots.slack.errors.wrongWorkspace',
         'This bot’s Slack app is in another workspace. Remove it from Slack first.'
+      )
+    case BOT_SLACK_WORKSPACE_LIMIT:
+      return t(
+        'bots.slack.errors.workspaceLimit',
+        'This bot has reached the limit of {{count}} Slack workspaces, including any where it isn’t installed yet. Remove it from one workspace at a time, trying again after each.',
+        { count: BOT_MAX_CONNECTOR_WORKSPACES }
       )
     case 'not_installed':
       return t('bots.slack.errors.notInstalled', 'Add this bot to Slack first.')
@@ -124,7 +149,10 @@ export function slackRowFace(
       next: 'retry'
     }
   }
-  const slack = slackTeamState(view.slack, teamId)
+  const slack =
+    teamId !== undefined && slackOrcaWorkspace(view.slack, teamId)
+      ? { state: 'created' as const }
+      : slackTeamState(view.slack, teamId)
   switch (slack.state) {
     case 'installed':
       return {

@@ -76,6 +76,8 @@ export type KeybindingActionId =
   | 'tab.reopenClosed'
   | 'tab.moveLeft'
   | 'tab.moveRight'
+  | 'tab.focusNextPane'
+  | 'tab.focusPreviousPane'
   | 'tab.nextSameType'
   | 'tab.previousSameType'
   | 'tab.nextAllTypes'
@@ -86,7 +88,11 @@ export type KeybindingActionId =
   | 'tab.selectByIndex'
   | 'tab.openQuickCommandsMenu'
   | 'browser.find'
+  | 'chat.moveEarlier'
+  | 'chat.moveLater'
   | 'chat.find'
+  | 'chat.increaseEffort'
+  | 'chat.decreaseEffort'
   | 'browser.back'
   | 'browser.forward'
   | 'browser.reload'
@@ -183,7 +189,8 @@ export type KeybindingDefinition = {
   scope: KeybindingScope
   searchKeywords: readonly string[]
   defaultBindings: PlatformBindings
-  allowInTerminal?: boolean
+  // 'non-default-chords': under Terminal first, only chords the user chose run.
+  allowInTerminal?: boolean | 'non-default-chords'
   // Leaving it out means a focused text field keeps every key.
   allowInTextField?: 'non-default-chords'
   // The chat prompt mirrors the terminal, so it yields even the default chords.
@@ -211,6 +218,10 @@ export type KeybindingInput = {
   shiftKey?: boolean
   altGraph?: boolean
   getModifierState?: (key: 'AltGraph') => boolean
+  // IME ownership; React events nest it in nativeEvent. Composing keydowns never match by physical key.
+  isComposing?: boolean
+  keyCode?: number
+  nativeEvent?: { isComposing?: boolean; keyCode?: number }
   // Set only by the double-tap detector; always a physical token (never 'Mod').
   doubleTapModifier?: PhysicalModifierToken
 }
@@ -244,4 +255,6 @@ export type FindKeybindingConflictOptions = {
   relevantActionIds?: Iterable<KeybindingActionId>
   /** Include native interception for Settings writes, diagnostics and inherited defaults; saved overrides use scope-only checks. */
   includeMainProcessInterception?: boolean
+  /** Settings and save checks only; the inherited-defaults resolver must not drop tab chords for it. */
+  includeWorkspaceCapture?: boolean
 }

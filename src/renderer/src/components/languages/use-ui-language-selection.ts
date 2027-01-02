@@ -1,14 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  isPluginUiLanguage,
-  normalizeUiLanguage,
-  type UiLanguage
-} from '../../../../shared/i18n/ui-language'
+import { isPluginUiLanguage, normalizeUiLanguage, type UiLanguage } from '#shared/i18n/ui-language'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useAppStore } from '@/store'
-import { onboardingLanguageMetadata } from '../onboarding/onboarding-language-telemetry'
+import { onboardingLanguageMetadata } from './onboarding-language-telemetry'
 import {
   selectUiLanguage,
   restorePreviousUiLanguage,
@@ -96,13 +92,11 @@ export function useUiLanguageSelection({
     )
     setError(null)
     try {
-      if (await restorePreviousUiLanguage(() => mounted.current)) {
-        if (onboarding) {
-          track('onboarding_language_changed', {
-            ...onboardingLanguageMetadata(),
-            selected_language: useAppStore.getState().settings?.uiLanguage ?? 'en'
-          })
-        }
+      if ((await restorePreviousUiLanguage(() => mounted.current)) && onboarding) {
+        track('onboarding_language_changed', {
+          ...onboardingLanguageMetadata(),
+          selected_language: useAppStore.getState().settings?.uiLanguage ?? 'en'
+        })
       }
     } catch {
       if (mounted.current) {

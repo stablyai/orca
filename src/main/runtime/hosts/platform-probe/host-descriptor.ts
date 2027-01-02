@@ -1,14 +1,15 @@
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { createHmac, randomUUID } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import {
   RuntimeHostDescriptorSchema,
   type RuntimeHostDescriptor
-} from '../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
+} from '#shared/remote-runtime/host-status/runtime-host-descriptor'
 import { profileStateAccessMachineIdentity } from '../../../persistence/profile-state/access/profile-state-access-identity'
 import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
-import type { RuntimeSourceStamp } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
+import type { RuntimeSourceStamp } from '#shared/remote-runtime/host-catalog/runtime-source-env'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export const HOST_INSTALLATION_FILENAME = 'host-installation.json'
 const MAX_INSTALLATION_FILE_BYTES = 4 * 1024
@@ -21,16 +22,12 @@ type InstallationRead =
   | { kind: 'missing' }
   | { kind: 'malformed' }
 
-function errorCode(error: unknown): unknown {
-  return error instanceof Error && 'code' in error ? error.code : undefined
-}
-
 async function readInstallation(filePath: string): Promise<InstallationRead> {
   let raw: string
   try {
     raw = await readFile(filePath, 'utf8')
   } catch (error) {
-    if (errorCode(error) === 'ENOENT') {
+    if (isFileMissing(error)) {
       return { kind: 'missing' }
     }
     // Unreadable identity is not absence; regeneration would silently fork this host.
@@ -100,7 +97,7 @@ export async function loadOrCreateHostInstallationId(userDataPath: string): Prom
 }
 
 /** Keyed by the installation id so the binding never works as a cross-app machine identifier. */
-export function computeHostMachineBinding(
+function computeHostMachineBinding(
   installationId: string,
   machineIdentity: string,
   userDataPath: string
@@ -180,10 +177,10 @@ export async function readStoreInstallationId(
 
 /** Null until this runtime publishes a descriptor; unstamped processes keep the unfenced CLI path. */
 export function getRuntimeSourceStamp(
-  runtime: { getRuntimeId?: () => string } | null | undefined,
+  host: { getRuntimeId(): string } | null | undefined,
   userDataPath?: string
 ): RuntimeSourceStamp | null {
-  const runtimeId = runtime?.getRuntimeId?.()
+  const runtimeId = host?.getRuntimeId()
   const descriptor = runtimeId ? getPublishedHostDescriptor(runtimeId) : null
   return runtimeId && descriptor
     ? {

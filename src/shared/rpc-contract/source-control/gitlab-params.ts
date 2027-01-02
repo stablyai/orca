@@ -4,8 +4,10 @@ import {
   OptionalBoolean,
   OptionalFiniteNumber,
   OptionalString,
+  ClientWriteId,
   requiredString
 } from '../rpc-param-primitives'
+import { FullGitObjectId } from './git-params'
 
 export const RepoSelector = lazyZodSchema(() =>
   z.object({
@@ -33,7 +35,7 @@ export const GitLabRateLimit = lazyZodSchema(() =>
 )
 
 // Callers normalize absent refs to null; optional alone would reject those payloads.
-export const GitLabProjectRef = lazyZodSchema(() =>
+const GitLabProjectRef = lazyZodSchema(() =>
   z
     .object({
       host: requiredString('Missing GitLab host'),
@@ -75,11 +77,12 @@ export const IssuesList = lazyZodSchema(() =>
 export const CreateIssue = lazyZodSchema(() =>
   RepoSelector.extend({
     title: requiredString('Missing title'),
-    body: z.string()
+    body: z.string(),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
-export const IssueUpdate = lazyZodSchema(() =>
+const IssueUpdate = lazyZodSchema(() =>
   z.object({
     state: z.enum(['opened', 'closed']).optional(),
     title: z.string().optional(),
@@ -113,9 +116,12 @@ export const UpdateMr = lazyZodSchema(() =>
     updates: z.object({
       title: z.string().optional(),
       body: z.string().optional(),
+      baseBody: z.string().optional(),
+      unconfirmedBodies: z.array(z.string()).optional(),
       addLabels: z.array(z.string()).optional(),
       removeLabels: z.array(z.string()).optional(),
-      readyForReview: z.literal(true).optional()
+      readyForReview: z.literal(true).optional(),
+      draft: z.literal(true).optional()
     }),
     projectRef: GitLabProjectRef
   })
@@ -129,11 +135,17 @@ export const UpdateMrReviewers = lazyZodSchema(() =>
   })
 )
 
+/** `expectedHeadSha`: the MR head the client reviewed; older hosts drop it and merge unfenced. */
 export const MergeMr = lazyZodSchema(() =>
   RepoSelector.extend({
     iid: z.number().int().positive(),
     method: z.enum(['merge', 'squash', 'rebase']).optional(),
-    projectRef: GitLabProjectRef
+    /** From a phone: the user picked `method`, it was not just preselected. */
+    methodChosen: z.boolean().optional(),
+    projectRef: GitLabProjectRef,
+    expectedHeadSha: FullGitObjectId.transform((sha) => sha.toLowerCase())
+      .nullable()
+      .optional()
   })
 )
 
@@ -141,7 +153,8 @@ export const AddIssueComment = lazyZodSchema(() =>
   RepoSelector.extend({
     number: z.number().int().positive(),
     body: requiredString('Comment body is required'),
-    projectRef: GitLabProjectRef
+    projectRef: GitLabProjectRef,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -149,7 +162,8 @@ export const AddMRComment = lazyZodSchema(() =>
   RepoSelector.extend({
     iid: z.number().int().positive(),
     body: requiredString('Comment body is required'),
-    projectRef: GitLabProjectRef
+    projectRef: GitLabProjectRef,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -166,7 +180,8 @@ export const AddMRInlineComment = lazyZodSchema(() =>
       startSha: requiredString('Start SHA is required'),
       headSha: requiredString('Head SHA is required')
     }),
-    projectRef: GitLabProjectRef
+    projectRef: GitLabProjectRef,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
