@@ -23,6 +23,7 @@ import {
 } from './settings-render-context'
 import { isNestedSettingsSection } from '../navigation/settings-pages'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 
 export function renderOrcaAccountSettingsSection(
@@ -78,7 +79,10 @@ export function renderSetupGuideSettingsSection(
       bodyClassName="overflow-hidden"
     >
       {view.isSectionMounted('setup-guide') ? (
-        <SettingsSetupGuidePane hostScope={model.settingsHostScope} />
+        // The page has no Host menu, so a server picked elsewhere must not be changed here.
+        <SettingsSetupGuidePane
+          hostScope={model.isWebClient ? model.settingsHostScope : LOCAL_SETTINGS_HOST_SCOPE}
+        />
       ) : null}
     </SettingsSection>
   )
