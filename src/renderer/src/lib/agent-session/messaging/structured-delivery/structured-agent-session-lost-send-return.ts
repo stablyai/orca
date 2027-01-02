@@ -172,10 +172,8 @@ function ensureLocalCheck(sessionId: string): LocalLostSendCheck {
   let activeRun: number | null = null
   let closed = false
 
-  const releaseId = (id: string, flushStops = true): void => {
-    if (flushStops) {
-      flushDeferredStops(sessionId)
-    }
+  const releaseId = (id: string): void => {
+    flushDeferredStops(sessionId)
     const release = waiters.get(id)
     waiters.delete(id)
     release?.()
@@ -226,17 +224,23 @@ function ensureLocalCheck(sessionId: string): LocalLostSendCheck {
         if (closed || run !== generation) {
           return
         }
-        let answer: LocalLostSendAnswer = unconfirmedSend(sessionId, id)
-          ? await closedAsLostLocal(sessionId, id)
-          : 'done'
-        if (closed || run !== generation) {
-          return
-        }
-        if (answer === 'backend-away') {
-          if ((await waitForLocalBackendGap()) || closed || run !== generation) {
+        let answer: LocalLostSendAnswer
+        for (;;) {
+          answer = unconfirmedSend(sessionId, id) ? await closedAsLostLocal(sessionId, id) : 'done'
+          if (closed || run !== generation) {
             return
           }
-          answer = 'no-decision'
+          if (answer !== 'backend-away') {
+            break
+          }
+          const returned = await waitForLocalBackendGap()
+          if (closed || run !== generation) {
+            return
+          }
+          if (!returned) {
+            answer = 'no-decision'
+            break
+          }
         }
         const entries = getStructuredAgentSessionPendingSends(sessionId)
         const index = entries.findIndex((item) => item.clientMessageId === id)
@@ -257,11 +261,14 @@ function ensureLocalCheck(sessionId: string): LocalLostSendCheck {
             if (follower.issued) {
               break
             }
-            if (follower.uploadState !== 'failed') {
-              reservations.get(follower.clientMessageId)?.returnAfterLoss?.()
+            const reservation = reservations.get(follower.clientMessageId)
+            if (follower.uploadState === 'failed') {
+              reservation?.flushDeferredStop?.()
+            } else {
+              reservation?.returnAfterLoss?.()
             }
           }
-          releaseId(id, false)
+          releaseId(id)
           continue
         }
         if (answer === 'no-decision') {

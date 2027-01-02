@@ -1,6 +1,18 @@
 import { projectStructuredAgentSessionMessages } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const awayBridge = vi.hoisted(() => {
+  const originalWindow = globalThis.window
+  let setSince: (since: number | null) => void = () => {}
+  const orcaAway = {
+    readSince: async () => null,
+    onSinceChanged: (cb: (since: number | null) => void) => ((setSince = cb), () => {}),
+    retry: async () => {}
+  }
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { api: { orcaAway } } })
+  return { originalWindow, setSince: (since: number | null) => setSince(since) }
+})
 import {
   mocks,
   SESSION,
@@ -12,7 +24,13 @@ import {
   flush,
   send,
   sendCalls,
-  phases
+  phases,
+  backendUnavailable,
+  claudeNotices,
+  withLocalBackendWindow,
+  handBackIds,
+  resetLocalCase,
+  mockLocalBackend
 } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender.test-fixture'
 
 import {
@@ -53,6 +71,11 @@ import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/draft
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
+Object.defineProperty(globalThis, 'window', {
+  configurable: true,
+  value: awayBridge.originalWindow
+})
+
 const { handBackStructuredAgentSessionMessage: realHandBack } = await vi.importActual<
   typeof StructuredMessageHandBack
 >('./structured-agent-session-message-hand-back')
@@ -66,7 +89,9 @@ describe('structured agent session message sender', () => {
     mocks.compatible.mockResolvedValue(undefined)
     noteStructuredAgentSessionFence(SESSION, 4)
   })
-  afterEach(() => {
+  afterEach(async () => {
+    awayBridge.setSince(null)
+    await vi.advanceTimersByTimeAsync(2_000)
     resetStructuredAgentSessionSendsForTests()
     vi.useRealTimers()
   })
@@ -329,10 +354,7 @@ describe('structured agent session message sender', () => {
     setContact(true, 1)
     await vi.advanceTimersByTimeAsync(0)
     expect(asked).toEqual([first.clientMessageId, unproven.clientMessageId, second.clientMessageId])
-    expect(mocks.handBack.mock.calls.map((call) => call[1])).toEqual([
-      first.clientMessageId,
-      second.clientMessageId
-    ])
+    expect(handBackIds()).toEqual([first.clientMessageId, second.clientMessageId])
     expect(phases()).toEqual(['unproven:unconfirmed', 'kept:unconfirmed'])
     expect(getStructuredAgentSessionSendNotice(SESSION)).toContain('Your message was not sent.')
 
@@ -342,53 +364,6 @@ describe('structured agent session message sender', () => {
     expect(asked).toHaveLength(3)
     expect(sendCalls()).toBe(4)
   })
-
-  const backendUnavailable = () =>
-    Object.assign(new Error('Orca backend is unavailable'), { code: 'backend_unavailable' })
-  const claudeNotices = () =>
-    structuredAgentSessionDeliveryNotices({
-      pending: getStructuredAgentSessionPendingSends(SESSION),
-      submissions: [],
-      agentName: 'Claude',
-      startFailures: []
-    })
-  async function withLocalBackendWindow(
-    run: (ready: { fire: (incarnation: string) => void; size: () => number }) => Promise<void>
-  ): Promise<void> {
-    registerStructuredAgentSessionLostSendReturn(returnStructuredAgentSessionSendIfLost)
-    const readyListeners = new Set<(incarnation: string) => void>()
-    const originalWindow = globalThis.window
-    Object.defineProperty(globalThis, 'window', {
-      configurable: true,
-      value: {
-        api: {
-          orcaAway: {
-            readSince: async () => null,
-            onSinceChanged: () => () => {},
-            retry: async () => {}
-          },
-          agentStatus: {
-            onBackendReady: (cb: (incarnation: string) => void) => {
-              readyListeners.add(cb)
-              return () => readyListeners.delete(cb)
-            }
-          }
-        }
-      }
-    })
-    try {
-      await run({
-        fire: (incarnation) => {
-          for (const listener of Array.from(readyListeners)) {
-            listener(incarnation)
-          }
-        },
-        size: () => readyListeners.size
-      })
-    } finally {
-      Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow })
-    }
-  }
 
   it('returns a lost local backend send once across two backend losses during the check, and leaves normal mode unchanged', async () => {
     await withLocalBackendWindow(async (ready) => {
@@ -424,8 +399,7 @@ describe('structured agent session message sender', () => {
       ready.fire('inc-3')
       await flush()
       expect(checkCalls).toBe(3)
-      expect(mocks.handBack).toHaveBeenCalledTimes(1)
-      expect(mocks.handBack.mock.calls[0]?.[1]).toBe(lost.clientMessageId)
+      expect(handBackIds()).toEqual([lost.clientMessageId])
       expect(mocks.handBack.mock.calls[0]?.[5]).toMatchObject({ independent: true })
       expect(ready.size()).toBe(0)
 
@@ -469,6 +443,7 @@ describe('structured agent session message sender', () => {
         expect(await second.outcome).toBe('returned')
         await flush()
         expect(sendCalls()).toBe(1)
+        expect(handBackIds()).toEqual([first.clientMessageId, second.clientMessageId])
         expect(readNativeChatComposerDraft(scope).text).toBe(
           'typed meanwhile\n\nsame words\n\nsame words'
         )
@@ -514,77 +489,55 @@ describe('structured agent session message sender', () => {
       ready.fire('inc-2')
       await flush()
       expect(asks).toBe(1)
-      expect(mocks.handBack).toHaveBeenCalledTimes(1)
-      expect(mocks.handBack.mock.calls[0]?.[1]).toBe(one.clientMessageId)
+      expect(handBackIds()).toEqual([one.clientMessageId])
       expect(ready.size()).toBe(0)
 
       // Living backend giving { recorded: false } without neverAdmitted releases followers and re-asks on next backend.
-      let liveAsks = 0
-      mocks.call.mockReset()
-      mocks.handBack.mockClear()
-      mocks.call.mockImplementation(async (_target, method, params) => {
-        if (method === 'agentSession.sendRecorded') {
-          liveAsks += 1
-          return liveAsks === 1 ? { recorded: false } : { recorded: false, neverAdmitted: true }
-        }
-        return sendCalls() === 1
-          ? Promise.reject(backendUnavailable())
-          : okSubmission(params.envelope.clientOperationId, 'accepted')
-      })
+      resetLocalCase()
+      const liveAsks = mockLocalBackend(
+        (n) => (n === 1 ? { recorded: false } : { recorded: false, neverAdmitted: true }),
+        () => sendCalls() > 1
+      )
       const lost = send('lost then undecided')
       const after = send('after undecided')
       expect(await lost.outcome).toBe('unconfirmed')
       expect(await after.outcome).toBe('recorded')
-      expect(liveAsks).toBe(1)
+      expect(liveAsks()).toBe(1)
       expect(claudeNotices().size).toBe(0)
       ready.fire('inc-3')
       await flush()
-      expect(liveAsks).toBe(2)
-      expect(mocks.handBack).toHaveBeenCalledTimes(1)
-      expect(mocks.handBack.mock.calls[0]?.[1]).toBe(lost.clientMessageId)
+      expect(liveAsks()).toBe(2)
+      expect(handBackIds()).toEqual([lost.clientMessageId])
       expect(ready.size()).toBe(0)
 
       // Both send and sendRecorded fail as unavailable with no backend gap reported: waitForOrca() releases followers.
-      let gapAsks = 0
-      mocks.call.mockReset()
-      mocks.handBack.mockClear()
-      mocks.call.mockImplementation(async (_target, method, params) => {
-        if (method === 'agentSession.sendRecorded') {
-          gapAsks += 1
-          return gapAsks === 1
-            ? Promise.reject(backendUnavailable())
-            : { recorded: false, neverAdmitted: true }
-        }
-        return sendCalls() === 1
-          ? Promise.reject(backendUnavailable())
-          : okSubmission(params.envelope.clientOperationId, 'accepted')
-      })
+      resetLocalCase()
+      const gapAsks = mockLocalBackend(
+        (n) =>
+          n === 1 ? Promise.reject(backendUnavailable()) : { recorded: false, neverAdmitted: true },
+        () => sendCalls() > 1
+      )
       const unavail = send('unavail without loss')
       const follower = send('follower after no gap')
       expect(await unavail.outcome).toBe('unconfirmed')
       await vi.advanceTimersByTimeAsync(5_000)
       expect(await follower.outcome).toBe('recorded')
-      expect(gapAsks).toBe(1)
+      expect(gapAsks()).toBe(1)
       expect(claudeNotices().size).toBe(0)
       ready.fire('inc-4')
       await flush()
-      expect(gapAsks).toBe(2)
-      expect(mocks.handBack).toHaveBeenCalledTimes(1)
-      expect(mocks.handBack.mock.calls[0]?.[1]).toBe(unavail.clientMessageId)
+      expect(gapAsks()).toBe(2)
+      expect(handBackIds()).toEqual([unavail.clientMessageId])
       expect(ready.size()).toBe(0)
 
       // Stop falls through to immediate stop for an unissued send past its reservation while an older send is checked.
-      mocks.call.mockReset()
-      mocks.handBack.mockClear()
+      resetLocalCase()
       let resolveHistory!: (value: unknown) => void
-      mocks.call.mockImplementation((_target, method) => {
-        if (method === 'agentSession.history') {
-          return new Promise((resolve) => {
-            resolveHistory = resolve
-          })
-        }
-        return new Promise(() => {})
-      })
+      mocks.call.mockImplementation((_target, method) =>
+        method === 'agentSession.history'
+          ? new Promise((resolve) => (resolveHistory = resolve))
+          : new Promise(() => {})
+      )
       const slow = send('slow before stop')
       await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
       expect(await slow.outcome).toBe('unconfirmed')
@@ -595,11 +548,110 @@ describe('structured agent session message sender', () => {
       await flush()
       stopStructuredAgentSessionSends(SESSION)
       expect(await pastReservation.outcome).toBe('returned')
-      expect(mocks.handBack).toHaveBeenCalledTimes(1)
-      expect(mocks.handBack.mock.calls[0]?.[1]).toBe(pastReservation.clientMessageId)
+      expect(handBackIds()).toEqual([pastReservation.clientMessageId])
       resolveHistory({ ok: true, page: { fence: 4 } })
       await flush()
       expect(sendCalls()).toBe(1)
+
+      // Lingering gap notice: waitForOrca() answers back on the current run, so ask again instead of sticking;
+      // if the re-ask also fails as unavailable with no new gap, waitForOrca() ends it without looping.
+      for (const reaskFails of [false, true]) {
+        resetLocalCase()
+        let backendUp = false
+        const asksAfterGap = mockLocalBackend(
+          (n) =>
+            n <= 2 || reaskFails
+              ? Promise.reject(backendUnavailable())
+              : { recorded: false, neverAdmitted: true },
+          () => backendUp
+        )
+        const first = send('lingering one')
+        const second = send('lingering two')
+        expect(await first.outcome).toBe('unconfirmed')
+        awayBridge.setSince(Date.now())
+        await vi.advanceTimersByTimeAsync(5_000)
+        backendUp = true
+        awayBridge.setSince(null)
+        ready.fire(`inc-gap-${reaskFails ? 'fail' : 'ok'}`)
+        await vi.advanceTimersByTimeAsync(3_600_000)
+        expect(asksAfterGap()).toBe(3)
+        expect(await second.outcome).toBe(reaskFails ? 'recorded' : 'returned')
+        expect(phases()).toEqual(reaskFails ? ['lingering one:unconfirmed'] : [])
+        expect(handBackIds()).toEqual(
+          reaskFails ? [] : [first.clientMessageId, second.clientMessageId]
+        )
+        expect(ready.size()).toBe(reaskFails ? 1 : 0)
+      }
+    })
+  })
+
+  it('flushes deferred Stops for failed uploads and sends behind an issued send after never-admitted, releasing the chain', async () => {
+    await withLocalBackendWindow(async (ready) => {
+      let backendUp = false
+      mockLocalBackend(
+        () =>
+          backendUp
+            ? { recorded: false, neverAdmitted: true }
+            : Promise.reject(backendUnavailable()),
+        () => backendUp
+      )
+      const failUpload = () => Promise.reject(new Error('upload broke'))
+      const first = send('lost first')
+      const stoppedUpload = send('stopped upload', { prepareAttachments: failUpload })
+      const stoppedFollower = send('stopped follower')
+      expect(await first.outcome).toBe('unconfirmed')
+      await flush()
+      stopStructuredAgentSessionSends(SESSION)
+      const keptUpload = send('kept upload', { prepareAttachments: failUpload })
+      await flush()
+      backendUp = true
+      ready.fire('inc-upload')
+      await flush()
+      expect(handBackIds()).toEqual([
+        first.clientMessageId,
+        stoppedUpload.clientMessageId,
+        stoppedFollower.clientMessageId
+      ])
+      expect(await stoppedUpload.outcome).toBe('returned')
+      expect(await stoppedFollower.outcome).toBe('returned')
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toMatchObject([
+        { clientMessageId: keptUpload.clientMessageId, uploadState: 'failed' }
+      ])
+      expect(await send('after upload').outcome).toBe('recorded')
+
+      // Deferred Stop behind an already issued send returns in order and releases its chain for later sends.
+      resetLocalCase()
+      let resolveIssued!: (value: unknown) => void
+      let resolveCheck!: (value: unknown) => void
+      mocks.call.mockImplementation((_target, method, params) =>
+        method === 'agentSession.sendRecorded'
+          ? new Promise((resolve) => (resolveCheck = resolve))
+          : sendCalls() === 1
+            ? new Promise(() => {})
+            : sendCalls() === 2
+              ? new Promise((resolve) => (resolveIssued = resolve))
+              : Promise.resolve(okSubmission(params.envelope.clientOperationId, 'accepted'))
+      )
+      const slow = send('slow first')
+      await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
+      expect(await slow.outcome).toBe('unconfirmed')
+      const issued = send('already issued')
+      const stoppedBehind = send('stopped behind issued')
+      await flush()
+      ready.fire('inc-issued')
+      await flush()
+      stopStructuredAgentSessionSends(SESSION)
+      const unstoppedBehind = send('unstopped behind issued')
+      await flush()
+      resolveCheck({ recorded: false, neverAdmitted: true })
+      await flush()
+      expect(handBackIds()).toEqual([slow.clientMessageId, stoppedBehind.clientMessageId])
+      expect(await stoppedBehind.outcome).toBe('returned')
+      expect(phases()).toEqual(['already issued:sending', 'unstopped behind issued:sending'])
+      resolveIssued(okSubmission(issued.clientMessageId, 'accepted'))
+      expect(await issued.outcome).toBe('recorded')
+      expect(await unstoppedBehind.outcome).toBe('recorded')
+      expect(await send('later after chain').outcome).toBe('recorded')
     })
   })
 
@@ -656,7 +708,9 @@ describe('a send whose fate is unknown never freezes the chat', () => {
     mocks.compatible.mockResolvedValue(undefined)
     noteStructuredAgentSessionFence(SESSION, 4)
   })
-  afterEach(() => {
+  afterEach(async () => {
+    awayBridge.setSince(null)
+    await vi.advanceTimersByTimeAsync(2_000)
     resetStructuredAgentSessionSendsForTests()
     vi.useRealTimers()
   })
