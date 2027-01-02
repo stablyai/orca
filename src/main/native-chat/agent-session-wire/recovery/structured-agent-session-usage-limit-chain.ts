@@ -135,6 +135,8 @@ export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   /** Model option the cut's turn ran with, when the journal recorded one. */
   model?: string
   turnStartedAt?: number
+  /** True when a person picked an agent in the message that opened this turn. */
+  explicitPick?: true
   /** True when the root turn failed with Antigravity prediction permission denial (no real quota limit). */
   switchOnly?: true
   /** Set when a host-tagged continue for this cut failed on a switched-to account. */

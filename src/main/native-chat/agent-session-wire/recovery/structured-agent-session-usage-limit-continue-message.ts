@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { nativeChatUsageLimitContinueMessage } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { structuredAgentSessionMessageSendMutation } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  structuredAgentSessionMessageSendMutation,
+  type StructuredAgentSessionTargetSelection
+} from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { connectorClaimFor } from './structured-agent-session-connector-claims'
 import {
   usageLimitContinueMessageId,
@@ -18,6 +21,8 @@ export async function usageLimitContinueMutation(input: {
   at: number
   expectedRuntimeFence: number
   stopsCommands?: boolean
+  /** The agent the chat moves to with this continue, when a limit moves it rather than waits. */
+  targetSelection?: StructuredAgentSessionTargetSelection
 }) {
   const { sessionId, cut } = input
   const claim = await connectorClaimFor(sessionId, {
@@ -41,6 +46,7 @@ export async function usageLimitContinueMutation(input: {
       ...(claim ? { connectorClaim: claim } : {})
     },
     usageLimitContinuationOfTurnItemId: cut.turnItemId,
+    ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
     ...(cut.resetFromSwitch && cut.resetsAt !== undefined
       ? {
           usageLimitContinuation: {

@@ -233,6 +233,14 @@ it('brings the settings, with its chats and events as they are called here', asy
     projectId: 'project',
     chatSessionId: 'chat',
     homePermissionFollowed: { chat: 'picked', gone: 'own' },
+    fallbackMode: 'own',
+    fallbackAgents: ['codex'],
+    fallbackEntries: [{ agent: 'codex', model: 'gpt-5' }],
+    fallbackHolds: [
+      { sessionId: 'chat', botAgent: 'claude', to: 'codex' },
+      { sessionId: 'gone', botAgent: 'claude', to: 'codex' }
+    ],
+    lastFallback: { from: 'claude', to: 'codex', at: 7, sessionId: 'chat' },
     shares: [
       { kind: 'account', accountId: 'gus', ...share, homeSessionId: 'his', homeStartedAt: 5 },
       { kind: 'invite', ...share, shareId: 't' }
@@ -259,6 +267,11 @@ it('brings the settings, with its chats and events as they are called here', asy
     slack: bot.slack,
     chatSessionId: 'new-chat',
     homePermissionFollowed: { 'new-chat': 'picked' },
+    fallbackMode: 'own',
+    fallbackAgents: ['codex'],
+    fallbackEntries: [{ agent: 'codex', model: 'gpt-5' }],
+    fallbackHolds: [{ sessionId: 'new-chat', botAgent: 'claude', to: 'codex' }],
+    lastFallback: { from: 'claude', to: 'codex', at: 7, sessionId: 'new-chat' },
     shares: [{ accountId: 'gus', homeSessionId: 'new-his', homeStartedAt: 5 }, { kind: 'invite' }],
     itemsSeen: event,
     itemsCleared: 0,
@@ -269,6 +282,9 @@ it('brings the settings, with its chats and events as they are called here', asy
     expect(settings).not.toHaveProperty(field)
   }
   expect(await bring()).toEqual(settings)
+  const lastFallback = { ...sent.settings.lastFallback, sessionId: 'gone' }
+  writeFileSync(file, JSON.stringify({ ...sent, settings: { ...sent.settings, lastFallback } }))
+  expect(await bring()).not.toHaveProperty('lastFallback.sessionId')
   // Each would be lost, or stop the move once it is decided.
   for (const newer of [
     { fromTomorrow: 1 },

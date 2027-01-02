@@ -66,7 +66,7 @@ export type WorkerTurnStop = {
   neverStarted?: true
   /** For `start-blocked`: the screen a person must answer, and when the start fails if its agent
    *  is still not ready; a reused terminal's start waits however long the person takes. */
-  blockedStart?: { screen: string; readyBy?: number }
+  blockedStart?: { screen: string; readyBy?: number; signIn?: true }
   /** For `start-unconfirmed`: where the brief waits, which decides how to check it. */
   startSurface?: 'terminal' | 'chat' | 'argv'
   /** For `start-unconfirmed`: when the brief and its Enter went in, and what the terminal showed since. */
@@ -156,7 +156,21 @@ export type WorkerTurnStopReportDeps = {
   bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
   /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
   usageLimitStall?: UsageLimitStallTimers
+  /** True when Orca takes this stop over by starting the Task on the worker's next fallback agent;
+   *  `report` sends the usual report instead, when that move cannot happen. `stored` runs once the
+   *  move's mail is written, so the stop stays pending on disk until then. */
+  agentFallback?: (
+    db: OrchestrationDb,
+    dispatch: DispatchContextRow,
+    stop: WorkerTurnStop,
+    report: () => boolean,
+    stored: () => void,
+    presence?: WorkerStopPresence
+  ) => boolean
 }
+
+/** The presence generation a stop is written under, and a read of the worker's current one. */
+export type WorkerStopPresence = { generation: number; current: () => number | null }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {
   return target.kind === 'local' ? target.dispatch.id : target.attachment.dispatch_id
@@ -212,9 +226,23 @@ export function sendWorkerReport(
   stop: WorkerTurnStop,
   id: string,
   deps: WorkerTurnStopReportDeps,
-  stored: () => void = () => {}
+  stored: () => void = () => {},
+  presence?: WorkerStopPresence
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
+  if (
+    target.kind === 'local' &&
+    deps.agentFallback?.(
+      db,
+      target.dispatch,
+      stop,
+      () => sendWorkerReport(db, target, stop, id, { ...deps, agentFallback: undefined }),
+      stored,
+      presence
+    )
+  ) {
+    return true
+  }
   const subject = describeStopSubject(stop)
   const payload = {
     dispatchId,

@@ -39,6 +39,7 @@ export {
   BOT_ITEMS_STALE_CHOICES,
   BotSchema,
   type BotAgent,
+  type BotLastFallback,
   type BotItemsStale,
   type BotMember,
   type BotNotifications,

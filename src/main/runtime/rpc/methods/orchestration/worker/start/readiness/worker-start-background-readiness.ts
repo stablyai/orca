@@ -15,6 +15,7 @@ import {
   reportNeverReadyWorkerStart,
   readWorkerStartScreen
 } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
+import { workerAgentFallbackHandOff } from '../../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
 import {
   freshLaunchPtyId,
   waitForWorkerAgentReady
@@ -155,7 +156,8 @@ async function watch(
       dispatchId,
       terminalHandle,
       reason,
-      start.reusedProcess ? undefined : clock.readyBy()
+      start.reusedProcess ? undefined : clock.readyBy(),
+      workerAgentFallbackHandOff(runtime)
     )
   // The clock ran out, or Setup failed and no agent will start: the start ends here, unless only a
   // person's question or draft holds the reused terminal's running agent, which it then waits on.
@@ -223,11 +225,18 @@ async function watch(
             ptyId(),
             AbortSignal.any([waiting, checked.signal, quiet.signal])
           )
-          const gone =
-            !(await readLeftOpenHold(start)) &&
-            !(await stillBlocked(runtime.parts.input, terminalHandle))
+          const shown: RuntimeTerminalWaitBlockedReason | null = (await readLeftOpenHold(start))
+            ? blocked
+            : await stillBlocked(runtime.parts.input, terminalHandle)
+          const gone = !shown
           if (gone) {
             checked.abort()
+          } else if (shown !== blocked) {
+            blocked = shown
+            // A sign-in after another screen is reported, so it can move the worker to a backup.
+            if (shown === 'agent-sign-in-prompt' && awaiting()) {
+              await reportBlocked(shown)
+            }
           }
           await repaint
           clearTimeout(quietTimer)
@@ -285,7 +294,8 @@ async function watch(
         )
         return
       }
-      if (!blocked) {
+      // An earlier screen was reported and answered; a sign-in after it is still news.
+      if (!blocked || (held === 'agent-sign-in-prompt' && held !== blocked)) {
         await reportBlocked(held)
       }
       blocked = held
