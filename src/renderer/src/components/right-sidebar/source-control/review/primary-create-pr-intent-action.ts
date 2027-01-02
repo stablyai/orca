@@ -4,8 +4,10 @@ import {
   localizedHostedReviewCopy,
   resolveSupportedHostedReviewCopyProvider
 } from '@/i18n/hosted-review-localized-copy'
+import { shouldForcePushWithLeaseForUpstream } from '#shared/git/remotes/git-upstream-status'
 import { supportsHostedReviewCreation } from '#shared/source-control/hosted-review/hosted-review-creation-providers'
 import type { HostedReviewCreationEligibility } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 import type {
   PrimaryAction,
   PrimaryActionInputs
@@ -184,6 +186,34 @@ function resolveCreatePrIntentInFlightPrimaryAction(
   )
 }
 
+// The click also pushes; say which push it will be, or that the branch needs a sync first.
+function resolveCommitFirstCreatePrTitle(
+  upstreamStatus: GitUpstreamStatus | undefined,
+  reviewLabel: string,
+  t: Translate
+): string {
+  if (shouldForcePushWithLeaseForUpstream(upstreamStatus)) {
+    return t(
+      'auto.components.right.sidebar.source.control.primary.action.commitForcePushCreateReview',
+      'Commit changes, force push with lease and create a {{reviewLabel}}',
+      { reviewLabel }
+    )
+  }
+  // Behind-only is fast-forwarded before the commit, so only a diverged branch stops the push.
+  if (upstreamStatus?.hasUpstream && upstreamStatus.ahead > 0 && upstreamStatus.behind > 0) {
+    return t(
+      'auto.components.right.sidebar.source.control.primary.action.commitThenSyncBeforeReview',
+      'Commit changes. Sync this branch before creating a {{reviewLabel}}.',
+      { reviewLabel }
+    )
+  }
+  return t(
+    'auto.components.right.sidebar.source.control.primary.action.commitPushCreateReview',
+    'Commit changes, push and create a {{reviewLabel}}',
+    { reviewLabel }
+  )
+}
+
 function resolveCreatePrIntentPrimaryAction(
   inputs: PrimaryActionInputs,
   t: Translate = translate
@@ -205,6 +235,8 @@ function resolveCreatePrIntentPrimaryAction(
     resolveSupportedHostedReviewCopyProvider(inputs.hostedReviewCreation?.provider),
     t
   )
+  // With uncommitted changes the run starts by committing them; the tooltip says so first.
+  const willCommit = inputs.stagedCount > 0 || inputs.hasStageableChanges
   return {
     kind: 'create_pr_intent',
     label: t(
@@ -212,11 +244,13 @@ function resolveCreatePrIntentPrimaryAction(
       'Create {{value0}}',
       { value0: copy.shortLabel }
     ),
-    title: t(
-      'auto.components.right.sidebar.source.control.primary.action.c72e5e65d1',
-      'Prepare this branch and create a {{value0}}',
-      { value0: copy.reviewLabel }
-    ),
+    title: willCommit
+      ? resolveCommitFirstCreatePrTitle(inputs.upstreamStatus, copy.reviewLabel, t)
+      : t(
+          'auto.components.right.sidebar.source.control.primary.action.c72e5e65d1',
+          'Prepare this branch and create a {{value0}}',
+          { value0: copy.reviewLabel }
+        ),
     disabled: false
   }
 }
