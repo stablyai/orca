@@ -20,6 +20,10 @@ export function fenceFirstWorkDeps(
       attempt.assertIncarnation()
       deps.setTaskFolderMembers(...args)
     },
+    moveReviewLinkBranch: (...args) => {
+      attempt.assertIncarnation()
+      deps.moveReviewLinkBranch(...args)
+    },
     renameWorktreeFolder: deps.renameWorktreeFolder
       ? async (...args) => {
           attempt.assertIncarnation()

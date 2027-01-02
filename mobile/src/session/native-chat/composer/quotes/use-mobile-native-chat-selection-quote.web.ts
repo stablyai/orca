@@ -47,9 +47,12 @@ export function useMobileNativeChatSelectionQuote(): MobileNativeChatSelectionQu
   return useSyncExternalStore(subscribe, () => quote)
 }
 
-/** Once a passage is acted on, its handles and the selection bar go. */
+/** Once a passage is acted on or its chat is left, its handles and the selection bar go. */
 export function clearMobileNativeChatSelection(): void {
-  document.getSelection()?.removeAllRanges()
+  // Any other selection stays, such as the caret in the message box.
+  if (quote !== null) {
+    document.getSelection()?.removeAllRanges()
+  }
 }
 
 /** Whether anything inside `body` is selected: only that, since a dragged handle fires this constantly. */

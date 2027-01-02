@@ -32,6 +32,13 @@ class ConnectivityHandoffs {
     this.type = online ? type : this.type
   }
 
+  /** The IP changed under the same type: Android reports a VPN over cellular as CELLULAR. */
+  notePathChange(): void {
+    if (this.online === true) {
+      this.count += 1
+    }
+  }
+
   current = (): number => this.count
 
   /** True until the OS explicitly reports disconnected; LAN-only Wi-Fi counts as connected. */

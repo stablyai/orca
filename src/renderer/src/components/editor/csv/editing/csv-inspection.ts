@@ -48,9 +48,9 @@ function csvAmount(cell: string): {
   if (/^-?\d+(?:\.\d+)?$/.test(cell)) {
     return { text: cell, unit: '' }
   }
-  // Scientific notation bypasses AMOUNT. Normalize both signs before decimal separator detection.
-  if (/[eE][-+−－]?\d+$/.test(cell)) {
-    return { text: cell.replace(/[−－]/g, '-'), unit: '' }
+  // Swedish scientific notation uses ×10^ in place of the exponent marker.
+  if (/(?:[eE]|×10\^)[-+−－]?\d+$/.test(cell)) {
+    return { text: cell.replace('×10^', 'E').replace(/[−－]/g, '-'), unit: '' }
   }
   const [match, open, sign, before = '', innerOpen, innerSign, digits, after = '', close] =
     AMOUNT.exec(cell) ?? []
