@@ -106,6 +106,16 @@ function worktreeMeta(overrides: Partial<WorktreeMeta> = {}): WorktreeMeta {
   }
 }
 
+function workspaceLineageMap(
+  entries: readonly WorkspaceLineage[]
+): Record<WorkspaceKey, WorkspaceLineage> {
+  const map: Record<WorkspaceKey, WorkspaceLineage> = {}
+  for (const entry of entries) {
+    map[entry.childWorkspaceKey] = entry
+  }
+  return map
+}
+
 beforeEach(() => {
   vi.spyOn(hostDescriptor, 'knownHostInstallationId').mockReturnValue(OWN_INSTALLATION_ID)
   scanRepo.mockReset()
@@ -181,8 +191,8 @@ it('resolves bot worker workspaces from store metadata without scanning Git repo
     meta[`${LOCAL_REPO.id}::/work/local/unrelated-${i}`] = worktreeMeta({ hostId: 'local' })
   }
 
-  const workspaceLineage: Record<WorkspaceKey, WorkspaceLineage> = {
-    [worktreeWorkspaceKey(lineageId)]: {
+  const workspaceLineage = workspaceLineageMap([
+    {
       childWorkspaceKey: worktreeWorkspaceKey(lineageId),
       childInstanceId: 'inst-lineage',
       parentWorkspaceKey: botHomeKey,
@@ -192,7 +202,7 @@ it('resolves bot worker workspaces from store metadata without scanning Git repo
       taskId: 'task-from-lineage',
       createdAt: 1
     },
-    [worktreeWorkspaceKey(archivedId)]: {
+    {
       childWorkspaceKey: worktreeWorkspaceKey(archivedId),
       parentWorkspaceKey: botHomeKey,
       origin: 'orchestration',
@@ -200,7 +210,7 @@ it('resolves bot worker workspaces from store metadata without scanning Git repo
       taskId: 'task-archived',
       createdAt: 1
     },
-    [folderWorkspaceKey('folder-nested')]: {
+    {
       childWorkspaceKey: folderWorkspaceKey('folder-nested'),
       parentWorkspaceKey: botHomeKey,
       origin: 'orchestration',
@@ -208,7 +218,7 @@ it('resolves bot worker workspaces from store metadata without scanning Git repo
       taskId: 'task-folder',
       createdAt: 1
     }
-  }
+  ])
 
   const worktreeLineage: Record<string, WorktreeLineage> = {
     [grandchildId]: {
@@ -274,16 +284,17 @@ it('includes lineage-only worktrees and skips disabled or unknown bots', () => {
         folderPath: '/bots/home'
       })
     ],
-    getAllWorkspaceLineage: () => ({
-      [worktreeWorkspaceKey(lineageOnlyId)]: {
-        childWorkspaceKey: worktreeWorkspaceKey(lineageOnlyId),
-        parentWorkspaceKey: botHomeKey,
-        origin: 'orchestration',
-        capture: ORCHESTRATION_CAPTURE,
-        taskId: 'task-lineage-only',
-        createdAt: 1
-      }
-    })
+    getAllWorkspaceLineage: () =>
+      workspaceLineageMap([
+        {
+          childWorkspaceKey: worktreeWorkspaceKey(lineageOnlyId),
+          parentWorkspaceKey: botHomeKey,
+          origin: 'orchestration',
+          capture: ORCHESTRATION_CAPTURE,
+          taskId: 'task-lineage-only',
+          createdAt: 1
+        }
+      ])
   })
 
   expect(collectAgentWorkerWorkspaces(store, [BOT.id], OWN_INSTALLATION_ID).get(BOT.id)).toEqual([
