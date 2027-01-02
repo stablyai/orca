@@ -11,7 +11,9 @@ import type {
   BrowserSelectAllResult
 } from '#shared/browser/runtime/runtime-browser-contracts'
 import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
+import { BrowserError } from '../../browser-error'
 import {
+  CHECKED_STATE_FUNCTION,
   FILL_ELEMENT_FUNCTION,
   SELECT_OPTION_TARGET_FUNCTION,
   FOCUS_ELEMENT_FUNCTION,
@@ -189,7 +191,8 @@ export class AgentBrowserElementCommands {
           sessionName,
           element,
           'select an option in',
-          SELECT_OPTION_TARGET_FUNCTION
+          SELECT_OPTION_TARGET_FUNCTION,
+          { args: [value] }
         )
         await this.executor.execAgentBrowser(sessionName, ['select', element, value])
         return { selected: value }
@@ -236,8 +239,24 @@ export class AgentBrowserElementCommands {
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        const args = checked ? ['check', element] : ['uncheck', element]
-        await this.executor.execAgentBrowser(sessionName, args)
+        const command = checked ? 'check' : 'uncheck'
+        const target = await this.elementCalls.captureElement(sessionName, element)
+        await this.executor.execAgentBrowser(sessionName, [command, element])
+        // The helper clicks and reports success, whether or not the page let the change stand.
+        await this.elementCalls
+          .callElementFunction(sessionName, target, element, command, CHECKED_STATE_FUNCTION, {
+            args: [checked],
+            awaitPromise: true
+          })
+          .catch((error: unknown) => {
+            // A change that opens another page leaves nothing to read.
+            if (
+              error instanceof BrowserError &&
+              error.code === 'browser_element_not_interactable'
+            ) {
+              throw error
+            }
+          })
         return { checked }
       },
       { elements: [element] }

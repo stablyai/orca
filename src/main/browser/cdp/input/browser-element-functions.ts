@@ -93,12 +93,31 @@ export const SELECT_ALL_ELEMENT_FUNCTION = `function () {
   return focused;
 }`
 
-export const SELECT_OPTION_TARGET_FUNCTION = `function () {
+export const SELECT_OPTION_TARGET_FUNCTION = `function (wanted) {
   if (this.localName !== 'select') {
     const role = this.getAttribute?.('role');
     return 'it is ' + (role ? 'a ' + role : '<' + this.localName + '>') + ', not a <select>; click it and choose the option instead';
   }
-  return this.matches(':disabled') ? 'it is disabled' : null;
+  if (this.matches(':disabled')) return 'it is disabled';
+  // A person can't pick a disabled option, and the form would leave it out.
+  const matches = Array.from(this.options).filter((option) =>
+    option.value === wanted || option.label.trim() === wanted || option.text === wanted);
+  return matches.length > 0 && matches.every((option) => option.matches(':disabled'))
+    ? 'its option ' + JSON.stringify(matches[0].label) + ' is disabled'
+    : null;
+}`
+
+// Why a checkbox, radio or switch is not as asked after the click that should have set it, or null. A page can refuse the
+// change, and one that saves it first sets it a moment later. Null also for what can't be read, such as a replaced element.
+export const CHECKED_STATE_FUNCTION = `async function (wanted) {
+  const box = this.control ?? this;
+  const refused = () => box.isConnected && !wanted ===
+    (typeof box.checked === 'boolean' ? box.checked : { true: true, false: false }[box.getAttribute?.('aria-checked')]);
+  const end = performance.now() + 1000;
+  while (refused() && performance.now() < end) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return refused() ? 'the page kept it ' + (wanted ? 'unchecked' : 'checked') : null;
 }`
 
 // Scrolls what a mouse wheel in the middle of the view would reach. Instant, because the next scroll
