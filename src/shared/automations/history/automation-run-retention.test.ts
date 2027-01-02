@@ -51,4 +51,20 @@ describe('pruneAutomationRuns', () => {
       ...newerReal
     ])
   })
+
+  it('protects unrecovered pre-start failures from being evicted by manual refusals', () => {
+    const failedStarts = makeRuns('dispatch_failed', 5, 100).map((run) => ({
+      ...run,
+      notStarted: true as const,
+      retryableStartFailure: true as const
+    }))
+    const manualRefusals = makeRuns('skipped_unavailable', 96, 1000).map((run) => ({
+      ...run,
+      trigger: 'manual' as const
+    }))
+
+    const pruned = pruneAutomationRuns([...failedStarts, ...manualRefusals])
+    expect(pruned).toHaveLength(100)
+    expect(pruned.slice(0, 5)).toEqual(failedStarts)
+  })
 })

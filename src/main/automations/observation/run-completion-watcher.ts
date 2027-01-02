@@ -15,6 +15,7 @@ export type AutomationRunCompletionObservation = {
   blockedReason?: string
   outputSnapshot?: AutomationRunOutputSnapshot | null
   error?: string | null
+  notStarted?: true
   claudeChatTurn?: AutomationClaudeChatTurn
 } & AutomationRunFailureCodeFields
 
@@ -105,6 +106,7 @@ export class AutomationRunCompletionWatcher {
   private strand(run: AutomationRun): void {
     void this.finalize(run, {
       status: 'dispatch_failed',
+      ...(run.status === 'dispatching' ? { notStarted: true as const } : {}),
       error: describeStrandedAutomationRun(run)
     }).catch((error) => {
       console.error('[automations] failed to reconcile stranded run:', error)
@@ -245,6 +247,7 @@ export class AutomationRunCompletionWatcher {
       errorCode: observation.errorCode ?? null,
       errorParams: observation.errorParams ?? null,
       providerDetail: observation.providerDetail ?? null,
+      ...(observation.notStarted ? { notStarted: true as const } : {}),
       ...(observation.claudeChatTurn ? { claudeChatTurn: observation.claudeChatTurn } : {})
     } satisfies ObservedAutomationDispatchResult
     await this.markDispatchResult(result, (accepted) => {

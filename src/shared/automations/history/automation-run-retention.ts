@@ -1,4 +1,5 @@
 import { isFinalAutomationRunStatus, type AutomationRun } from './automation-run'
+import { MAX_START_ATTEMPTS } from '../scheduling/automation-start-retry'
 
 export const MAX_AUTOMATION_RUNS_PER_AUTOMATION = 100
 // Why: a polling precheck or a held Git lock repeats skipped rows, and any mail may add one; this share of the limit keeps those from evicting real runs.
@@ -34,6 +35,34 @@ export function pruneAutomationRuns(
       }
     }
     for (const run of newestByPty.values()) {
+      protectedIds.add(run.id)
+    }
+    // Keep up to MAX_START_ATTEMPTS unrecovered non-manual pre-start failures so heavy manual
+    // refusals cannot evict the evidence that keeps a failed one-time wait retained and exhausted.
+    let latestDeliveredAt = -Infinity
+    for (const run of automationRuns) {
+      if (
+        run.status === 'completed' ||
+        (run.status === 'dispatch_failed' &&
+          run.notStarted !== true &&
+          run.retryableStartFailure !== true &&
+          (run.launchedAt !== undefined ||
+            Boolean(run.chatSessionId || run.terminalSessionId || run.terminalPaneKey)))
+      ) {
+        latestDeliveredAt = Math.max(latestDeliveredAt, run.createdAt)
+      }
+    }
+    const unrecoveredFailures = automationRuns
+      .filter(
+        (run) =>
+          run.trigger !== 'manual' &&
+          run.createdAt > latestDeliveredAt &&
+          (run.retryableStartFailure === true ||
+            (run.status === 'dispatch_failed' && run.notStarted === true))
+      )
+      .sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
+      .slice(0, MAX_START_ATTEMPTS)
+    for (const run of unrecoveredFailures) {
       protectedIds.add(run.id)
     }
     for (const id of protectedIds) {
