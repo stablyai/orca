@@ -6,12 +6,17 @@ import { CodexPromptRegistry } from '../prompts/codex-prompt-registry'
 export const MAX_CODEX_ACQUISITION_BUFFER_OPERATIONS = 1024
 const MAX_CODEX_ACQUISITION_BUFFER_BYTES = 4 * 1024 * 1024
 
+type BufferedAcquisitionEvent = {
+  publish: () => void
+  retire?: () => void
+}
+
 export class CodexAcquisitionWindow {
   readonly appliedSettings = new CodexAppliedSettings()
   readonly prompts = new CodexPromptRegistry()
   /** Null until the spawn resolves; the handshake can already emit events. */
   connection: CodexAppServerConnection | null = null
-  private readonly buffered: (() => void)[] = []
+  private readonly buffered: BufferedAcquisitionEvent[] = []
   private retainedBytes = 0
   private open = true
   private overflowed = false
@@ -21,7 +26,7 @@ export class CodexAcquisitionWindow {
   }
 
   /** False means the buffer closed or overflowed; only published sessions may deliver live. */
-  buffer(event: () => void, retainedBytes = 256): boolean {
+  buffer(event: () => void, retainedBytes = 256, onRetire?: () => void): boolean {
     if (!this.open) {
       return false
     }
@@ -37,7 +42,7 @@ export class CodexAcquisitionWindow {
       this.retainedBytes = 0
       return false
     }
-    this.buffered.push(event)
+    this.buffered.push(onRetire ? { publish: event, retire: onRetire } : { publish: event })
     this.retainedBytes += bytes
     return true
   }
@@ -45,6 +50,20 @@ export class CodexAcquisitionWindow {
   drain(): (() => void)[] {
     this.open = false
     this.retainedBytes = 0
-    return this.buffered.splice(0)
+    return this.buffered.splice(0).map((entry) => entry.publish)
+  }
+
+  /** Saves output buffered before publication when startup is cancelled or exits early. */
+  retire(): boolean {
+    this.open = false
+    this.retainedBytes = 0
+    let retired = false
+    for (const entry of this.buffered.splice(0)) {
+      if (entry.retire) {
+        entry.retire()
+        retired = true
+      }
+    }
+    return retired
   }
 }

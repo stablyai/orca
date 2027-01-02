@@ -22,8 +22,15 @@ export function codexAcquisitionNotificationHandler(input: {
     acquisition: CodexAcquisitionWindow,
     sessionId: string,
     event: () => unknown,
-    retainedBytes?: number
+    retainedBytes?: number,
+    onRetire?: () => void
   ) => void
+  retire?: (event: {
+    method: string
+    params: unknown
+    observedAt?: number
+    dispatchSequenceAtReceipt?: number
+  }) => void
   now: () => number
 }): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
   return (method, params) => {
@@ -56,6 +63,7 @@ export function codexAcquisitionNotificationHandler(input: {
       observedAt === undefined || replayedAtReceipt
         ? null
         : snapshotCodexViewedImage(input.sessionId, method, params, observedAt)
+    const retire = input.retire
     input.deliver(
       input.acquisition,
       input.sessionId,
@@ -69,7 +77,16 @@ export function codexAcquisitionNotificationHandler(input: {
           replayedAtReceipt,
           preparation
         ),
-      Buffer.byteLength(JSON.stringify(params ?? null), 'utf8')
+      Buffer.byteLength(JSON.stringify(params ?? null), 'utf8'),
+      retire
+        ? () =>
+            retire({
+              method,
+              params,
+              ...(observedAt !== undefined ? { observedAt } : {}),
+              ...(dispatchSequenceAtReceipt !== undefined ? { dispatchSequenceAtReceipt } : {})
+            })
+        : undefined
     )
   }
 }

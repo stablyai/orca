@@ -256,11 +256,14 @@ export function codexSessionLifecycle(
 }
 
 export function assertCodexConnectionOpen(
-  connection: Pick<CodexAppServerConnection, 'closed'>,
+  connection: Pick<CodexAppServerConnection, 'closed' | 'exitError'>,
   sessionId: string
 ): void {
   if (connection.closed) {
-    throw new Error(`codex app-server for session ${sessionId} exited while being acquired`)
+    throw (
+      connection.exitError ??
+      new Error(`codex app-server for session ${sessionId} exited while being acquired`)
+    )
   }
 }
 

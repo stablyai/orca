@@ -5,7 +5,9 @@ import { basename, join } from 'node:path'
 import { providerSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import { copyCodexLoginLink } from '../../codex-accounts/login/codex-copy-login'
 import { signInReason } from '../../telemetry/sign-in-failure'
+import { spawnProcess } from '@orca/process-host'
 import { runCodexAppServerSession } from './codex-app-server-session'
+import { spawnCodexAppServerConnection } from './codex-app-server-connection'
 import {
   runCodexHookTrustGrantSession,
   type CodexHookTrustGrantRequest
@@ -229,6 +231,57 @@ it('keeps the startup diagnostic when the server exits before initialization', a
   await expect(runCodexAppServerSession(request.invocation, async () => {})).rejects.toThrow(
     'config loader: unexpected argument in value'
   )
+})
+
+it('delivers buffered stdout deltas before onExit when the app-server exits immediately', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-codex-drain-'))
+  tempRoots.push(root)
+  // Exercise the unsupervised child-process path where exit arrives before stdout EOF.
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  let sawExit = false
+  const beforeExit: string[] = []
+  const afterExit: string[] = []
+  const exited = Promise.withResolvers<void>()
+  const delta = (text: string) =>
+    JSON.stringify({
+      method: 'item/agentMessage/delta',
+      params: { threadId: 't1', turnId: 'turn-1', itemId: 'msg-1', delta: text }
+    })
+  const lines = `${delta('hello ')}\n${delta('before exit')}\n`
+  const script = `process.stdin.once('data', () => { require('node:fs').writeSync(1, ${JSON.stringify(lines)}); process.exit(1) })`
+  const connection = await spawnCodexAppServerConnection(
+    { command: process.execPath, args: ['-e', script], cwd: root },
+    {
+      sharedServer: true,
+      onNotification: (method, params) => {
+        if (
+          method === 'item/agentMessage/delta' &&
+          params &&
+          typeof params === 'object' &&
+          'delta' in params
+        ) {
+          ;(sawExit ? afterExit : beforeExit).push(String(params.delta))
+        }
+      },
+      onExit: () => {
+        sawExit = true
+        exited.resolve()
+      }
+    },
+    (spec) => {
+      const child = spawnProcess(spec)
+      // Hold pipe reads until after exit fires so exit reliably precedes stdout EOF.
+      child.stdout?.pause()
+      child.once('exit', () => queueMicrotask(() => child.stdout?.resume()))
+      return child
+    }
+  )
+  connection.notify('go')
+  await exited.promise
+  await connection.close()
+  expect(sawExit).toBe(true)
+  expect(beforeExit.join('')).toBe('hello before exit')
+  expect(afterExit).toEqual([])
 })
 
 describe('runCodexHookTrustGrantSession', () => {

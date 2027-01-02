@@ -102,15 +102,31 @@ async function connectCodexAppServer(
     void managed.close()
   }
 
-  // Pending calls fail once output drained, so an answer written just before exit still settles
-  // its call; the owner is notified only once root exit is proven.
+  const skipOutputDrain = (trigger?: CodexAppServerExit['endedBy']): boolean =>
+    trigger === 'protocol' ||
+    endedBy === 'protocol' ||
+    managed.processless ||
+    relayed?.child.handedOff === true
+
+  const reportExit = (): void => {
+    if (managed.rootVerdict === 'exited' && !exitReported) {
+      exitReported = true
+      handlers.onExit?.(
+        terminalError ?? buildExitError(),
+        exits.codexAppServerExitFacts(managed, closing, endedBy)
+      )
+    }
+  }
+
+  // Pending calls and exit wait until stdout drains so output written just before exit is delivered.
   function handleUnexpectedEnd(cause?: Error, trigger?: CodexAppServerExit['endedBy']): void {
+    const skipDrain = skipOutputDrain(trigger)
     if (!terminalError) {
       endedBy = closing || managed.rootVerdict === 'exited' ? undefined : trigger
       const error = buildExitError(cause, trigger === 'protocol')
       terminalError = error
       handlers.onClose?.(error)
-      if (trigger === 'protocol') {
+      if (skipDrain) {
         dispatcher.failPending(error)
       } else {
         afterProviderOutputDrains(child.stdout, () => dispatcher.failPending(error), child)
@@ -118,8 +134,11 @@ async function connectCodexAppServer(
     }
     withLostProviderOutcome(terminalError, child)
     if (managed.rootVerdict === 'exited' && closesInFlight === 0 && !exitReported) {
-      exitReported = true
-      handlers.onExit?.(terminalError, exits.codexAppServerExitFacts(managed, closing, endedBy))
+      if (skipDrain) {
+        reportExit()
+      } else {
+        afterProviderOutputDrains(child.stdout, () => closesInFlight === 0 && reportExit(), child)
+      }
     }
   }
 
@@ -241,11 +260,14 @@ async function connectCodexAppServer(
     closesInFlight += 1
     return managed
       .close(tree)
-      .then((result) => {
-        if (result.root === 'exited' && !exitReported) {
-          exitReported = true
-          const exit = exits.codexAppServerExitFacts(managed, closing, endedBy)
-          handlers.onExit?.(terminalError ?? buildExitError(), exit)
+      .then(async (result) => {
+        if (result.root === 'exited') {
+          if (!skipOutputDrain()) {
+            await new Promise<void>((resolve) =>
+              afterProviderOutputDrains(child.stdout, resolve, child)
+            )
+          }
+          reportExit()
         }
         dispatcher.failPending(new Error('codex app-server connection closed'))
         return result.root === 'exited' || result.killDelivered === true
@@ -267,6 +289,9 @@ async function connectCodexAppServer(
     },
     get closed() {
       return closing || managed.rootVerdict === 'exited' || terminalError !== null
+    },
+    get exitError() {
+      return terminalError
     },
     get processTreeUnproven() {
       const result = connection.closeResult

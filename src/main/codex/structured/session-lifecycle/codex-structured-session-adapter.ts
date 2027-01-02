@@ -130,8 +130,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       sessions: this.sessions,
       acquisitions: this.acquisitions,
       notificationRetries: this.notificationRetries,
-      deliver: (acquisition, sessionId, event, retainedBytes) =>
-        this.deliver(acquisition, sessionId, event, retainedBytes),
+      deliver: (acquisition, sessionId, event, retainedBytes, onRetire) =>
+        this.deliver(acquisition, sessionId, event, retainedBytes, onRetire),
       handleServerRequest: (id, req) =>
         ev.deliverCodexServerRequest(id, this.sessions.get(id), req, (s, e) => this.emit(s, e)),
       handleUnhandledFrame: (id, kind, payload) =>
@@ -153,9 +153,10 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     acquisition: CodexAcquisitionAttempt['window'],
     sessionId: string,
     event: () => unknown,
-    retainedBytes?: number
+    retainedBytes?: number,
+    onRetire?: () => void
   ): void {
-    if (acquisition.buffer(event, retainedBytes)) {
+    if (acquisition.buffer(event, retainedBytes, onRetire)) {
       return
     }
     if (this.sessions.get(sessionId)?.connection === acquisition.connection) {
