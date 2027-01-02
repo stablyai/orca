@@ -1,9 +1,6 @@
 import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
-import {
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
@@ -11,9 +8,10 @@ import type {
   TerminalTab
 } from '#shared/workspace-layout/terminal-tab-types'
 import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
+import { findRepoOfWorktree } from '@/store/repos/repo-host-identity'
 import type { AgentPaneConversationIdentity } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
 import type { AppState } from '@/store/types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -208,17 +206,7 @@ export function findWorktreeRepoForHost(
   if (!worktree) {
     return undefined
   }
-  const runtimeOwner = worktree.runtimeOwnerEnvironmentId?.trim()
-  const repo =
-    findIndexedRepoOwnerForHost(state.repos, worktree.repoId, hostId) ??
-    (runtimeOwner
-      ? findIndexedRepoOwnerForHost(
-          state.repos,
-          worktree.repoId,
-          toRuntimeExecutionHostId(runtimeOwner)
-        )
-      : null)
-  return repo ?? undefined
+  return findRepoOfWorktree(getIndexedReposById(state.repos, worktree.repoId), worktree)
 }
 
 /** Resolves one tab's conversation: the active pane first, then live, sleeping and last-reported panes. */
