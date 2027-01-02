@@ -123,7 +123,11 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
     for (const path of getPresentNonBlankRepeatedStringFlag(flags, 'attach')) {
       const file = await attachedFile(cwd, path, {
         maxBytes: room,
-        verb: 'a draft (share a Drive link for bigger files)'
+        tooLarge: (name) =>
+          new RuntimeClientError(
+            'invalid_argument',
+            `${name} is too large; a draft (share a Drive link for bigger files) takes up to ${Math.floor(room / 1024)} KB.`
+          )
       })
       room -= Buffer.byteLength(file.data, 'base64')
       attachments.push(file)

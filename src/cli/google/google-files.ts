@@ -1,7 +1,11 @@
 // `orca drive|docs|sheets`: Drive, Docs and Sheets as the Google account the host has connected;
 // this reads the command's files and text here and prints the host's answer.
 import { basename } from 'node:path'
-import { DRIVE_UPLOAD_MAX_BYTES } from '../../shared/rpc-contract/google-files-params'
+import {
+  DRIVE_UPLOAD_ALTERNATIVE,
+  DRIVE_UPLOAD_LIMIT,
+  DRIVE_UPLOAD_MAX_BYTES
+} from '#shared/google/drive-upload-request-budget'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -208,7 +212,11 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
   'drive upload': async ({ flags, client, json, cwd }) => {
     const file = await attachedFile(cwd, getRequiredStringFlag(flags, 'path'), {
       maxBytes: DRIVE_UPLOAD_MAX_BYTES,
-      verb: 'upload'
+      tooLarge: (name) =>
+        new RuntimeClientError('invalid_argument', `${name} is too large. ${DRIVE_UPLOAD_LIMIT}`, {
+          maxBytes: DRIVE_UPLOAD_MAX_BYTES,
+          nextSteps: [DRIVE_UPLOAD_ALTERNATIVE]
+        })
     })
     const result = await callGoogle(client, 'google.drive.upload', {
       ...googleCallParams(flags),

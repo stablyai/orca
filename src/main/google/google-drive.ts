@@ -1,8 +1,12 @@
 // `orca drive search|list|upload|mkdir|move|share`: finding files and filing them. Uploads are
 // capped to what one request carries. No delete: nothing here can lose a file.
 import type { DriveListView, DriveWriteView } from '../../shared/google/google-files-types'
-import { formatMegabytes, TOOL_LIST_PAGE_SIZE } from '../../shared/tool-output-limits'
-import { DRIVE_UPLOAD_MAX_BYTES } from '../../shared/rpc-contract/google-files-params'
+import { TOOL_LIST_PAGE_SIZE } from '../../shared/tool-output-limits'
+import {
+  DRIVE_UPLOAD_ALTERNATIVE,
+  DRIVE_UPLOAD_LIMIT,
+  DRIVE_UPLOAD_MAX_BYTES
+} from '#shared/google/drive-upload-request-budget'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { errorMessage } from '../../shared/errors/error-message'
@@ -93,9 +97,7 @@ export async function uploadDrive(
 ): Promise<DriveWriteView> {
   const body = Buffer.from(args.data, 'base64')
   if (body.length > DRIVE_UPLOAD_MAX_BYTES) {
-    throw new GoogleToolError(
-      `Upload takes files up to ${formatMegabytes(DRIVE_UPLOAD_MAX_BYTES)}.`
-    )
+    throw new GoogleToolError(`${DRIVE_UPLOAD_LIMIT} ${DRIVE_UPLOAD_ALTERNATIVE}`)
   }
   const extension = /\.([A-Za-z0-9]+)$/.exec(args.name)?.[1]?.toLowerCase() ?? ''
   const known = UPLOAD_TYPES[extension]

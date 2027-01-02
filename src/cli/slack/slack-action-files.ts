@@ -321,7 +321,7 @@ const refuseExisting = (path: string) => (error: unknown) => {
 export async function attachedFile(
   cwd: string,
   path: string,
-  limit: { maxBytes: number; verb: string }
+  limit: { maxBytes: number; tooLarge: (name: string) => RuntimeClientError }
 ): Promise<{ name: string; data: string }> {
   const file = await localFile(cwd, path)
   const handle = await open(file.path, 'r')
@@ -337,10 +337,7 @@ export async function attachedFile(
       length += bytesRead
     }
     if (length > limit.maxBytes) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        `${file.name} is too large; ${limit.verb} takes up to ${Math.floor(limit.maxBytes / 1024)} KB.`
-      )
+      throw limit.tooLarge(file.name)
     }
     return { name: file.name, data: buffer.subarray(0, length).toString('base64') }
   } finally {

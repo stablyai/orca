@@ -25,6 +25,10 @@ Google commands (Gmail, Calendar, Drive, Docs, Sheets, Contacts) act **as your o
 | Proofread, edit, or comment on a Google Doc | `ORCA docs replace <doc> --pairs-file - --suggest` with `[{"old":"exact text","new":"fix"}]` so your owner accepts or rejects each fix (copy `old` verbatim from `docs read`); `ORCA docs comment <doc> --on '<exact quote>' --body '<text>'` notes without editing |
 | Read or write a Google Sheet | `ORCA sheets read <sheet> [--tab '<name>'] [--range A1:F50]`, `ORCA sheets write\|append <sheet> --values '[[...]]'`, `ORCA sheets upsert <sheet> --key <column> --values ...`, `ORCA sheets create '<title>'` |
 
+## Large Drive uploads
+
+`ORCA drive upload` accepts up to 583,584 bytes per file, including with `--convert`. For a larger file, ask your owner to upload it directly to the destination folder in Google Drive using the same connected account. If you need `--convert`, ask them to convert the upload to Docs, Sheets or Slides and send you the converted file’s Drive link. Otherwise, ask for the original upload’s link. You can use the link in place of a file ID in Drive commands.
+
 ## Attribution
 
 When someone other than your owner asked, `ORCA gmail draft`, `ORCA calendar create`, and `ORCA docs comment` automatically end what you write with `"asked by <name> via <you>"`, and `ORCA drive share` puts it in the invite email.
