@@ -142,7 +142,7 @@ function isUserAttachment(row: TranscriptRow): boolean {
 }
 
 /** Whether Claude stopped by itself: its last real message ends the turn, or the turn was timed. */
-function isFinishedTurn(rows: readonly TranscriptRow[]): boolean {
+export function isFinishedTurn(rows: readonly TranscriptRow[]): boolean {
   const last = rows.findLast((row) => {
     if (row.type === 'assistant') {
       return claudeMessageWithoutSyntheticText(row) !== null
