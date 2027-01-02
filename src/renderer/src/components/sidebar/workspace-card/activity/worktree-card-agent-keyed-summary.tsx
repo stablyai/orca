@@ -5,16 +5,19 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { useAgentPresentation } from './useWorktreeAgentRows'
 import { createRootsUnreadSelector } from './worktree-card-agent-ack-inputs'
 import { CompactAgentSummaryButton } from './worktree-card-compact-agents'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** The compact pill over a card's root agents, from keyed groups unless rows must regroup. */
 export function KeyedSummary({
   worktreeId,
+  executionHostId,
   roots,
   hostFiltered,
   expanded,
   onToggle
 }: {
   worktreeId: string
+  executionHostId?: ExecutionHostId
   roots: readonly string[]
   hostFiltered: boolean
   expanded: boolean
@@ -57,6 +60,7 @@ export function KeyedSummary({
     <CompactAgentSummaryButton
       agents={rootRows}
       groups={rootRows ? undefined : groups}
+      executionHostId={executionHostId}
       unreadByPaneKey={unreadByPaneKey}
       subjectLabel={t('sidebar.agentSummary.agentCount', '{{count}} agents', {
         count: roots.length,
