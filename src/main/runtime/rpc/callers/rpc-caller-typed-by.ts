@@ -3,7 +3,7 @@ import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { ConnectorCloud } from '../../../connector-cloud/connector-cloud'
 import type { DeviceSelfRpcContext, RpcContext } from '../core'
 import { isAgentRpcCaller, type RpcCallerIdentity } from './rpc-caller-identity'
-import type { RpcCallerScope } from './rpc-caller-scope'
+import { denyRpcMethodForCaller, type RpcCallerScope } from './rpc-caller-scope'
 import {
   actingShareScopeOf,
   isOwnersView,
@@ -40,7 +40,7 @@ export function typedByOf(context: {
     return { by: 'host' }
   }
   if (caller?.kind === 'local-cli') {
-    return { by: 'agent' }
+    return { by: 'agent', mcpTools: true }
   }
   if (caller?.kind !== 'paired-device') {
     return undefined
@@ -58,19 +58,29 @@ export function typedByOf(context: {
   const share = actingShareScopeOf(context.callerScope)
   const ofTeam = share && context.runtime.parts.bots.records?.shareRoles?.marksAuthors(share.botId)
   const mark = ofTeam ? { share: true as const } : {}
+  // A device's account claim is not authority to spend the host's MCP credentials.
+  const scope = context.callerScope
+  const access = {
+    ...own,
+    ...(scope &&
+    scope.kind !== 'bot-share' &&
+    !denyRpcMethodForCaller(scope, 'agentSession.mcpAppCallTool', 'workspace', 'not-shared')
+      ? { mcpTools: true as const }
+      : {})
+  }
   // An agent's CLI over a device's pairing is still that device's: whom it acts for reads it.
   if (isAgentRpcCaller(caller)) {
-    return { by: 'agent', deviceId, ...own, ...mark }
+    return { by: 'agent', deviceId, ...access, ...mark }
   }
   if (!claim) {
-    return { by: 'device', deviceId, ...own }
+    return { by: 'device', deviceId, ...access }
   }
   return {
     by: 'device',
     deviceId,
     ...(claim.name ? { account: claim.name } : {}),
     accountId: claim.id,
-    ...own,
+    ...access,
     ...(claim.computer ? { computer: claim.computer } : {}),
     ...(claim.phone ? { phone: claim.phone } : {}),
     ...mark

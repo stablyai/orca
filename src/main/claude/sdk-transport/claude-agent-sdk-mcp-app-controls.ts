@@ -5,7 +5,7 @@ export type ClaudeMcpAppControls = {
   readResource: (name: string, uri: string) => Promise<unknown>
   /** An MCP App's own tool call: Claude decides it as the model's call, and its result stays out
    *  of the model's context. `tool` is the qualified `mcp__server__tool` name. */
-  callTool: (tool: string, args: Record<string, unknown>) => Promise<unknown>
+  callTool: (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>
 }
 
 type RunControl = <T>(
@@ -19,12 +19,13 @@ const CLAUDE_MCP_APP_CALL_TIMEOUT_MS = 5 * 60_000
 
 // Both the SDK's query and a kept agent's send a raw control request this way; mcp_call has no method.
 function claudeQueryControlRequester(
-  query: ClaudeControlQuery
+  query: ClaudeControlQuery,
+  signal?: AbortSignal
 ): ((request: Record<string, unknown>) => Promise<unknown>) | null {
   const request = 'request' in query ? query.request : null
   return typeof request === 'function'
     ? async (body) => {
-        const reply: unknown = await request.call(query, body)
+        const reply: unknown = await request.call(query, body, signal ? { signal } : undefined)
         return typeof reply === 'object' && reply !== null && 'response' in reply
           ? reply.response
           : undefined
@@ -48,11 +49,11 @@ export function createClaudeMcpAppControls(
         },
         30_000
       ),
-    callTool: (tool, args) =>
+    callTool: (tool, args, signal) =>
       run(
         'mcp_call',
         (query) => {
-          const send = claudeQueryControlRequester(query)
+          const send = claudeQueryControlRequester(query, signal)
           return send
             ? send({
                 subtype: 'mcp_call',

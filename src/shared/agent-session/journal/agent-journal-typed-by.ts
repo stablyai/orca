@@ -13,6 +13,7 @@ export type AgentJournalTypedBy =
   | {
       by: 'device'
       deviceId: string
+      mcpTools?: true
       account?: string
       accountId?: string
       own?: boolean
@@ -20,7 +21,7 @@ export type AgentJournalTypedBy =
       phone?: string
       share?: true
     }
-  | { by: 'agent'; deviceId?: string; own?: boolean; share?: true }
+  | { by: 'agent'; deviceId?: string; own?: boolean; mcpTools?: true; share?: true }
 
 /** Whether somebody a bot is shared with typed it, whose account says who. One from before `share` was
  *  kept has only `own`, which another account of the owner's has too. */

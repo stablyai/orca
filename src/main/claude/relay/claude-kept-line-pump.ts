@@ -10,6 +10,8 @@ const FINAL_DRAIN_PAUSE_WAIT_MS = 5_000
  */
 export function createClaudeKeptLinePump(input: {
   deliver: (line: string) => void
+  /** Settle pending MCP replies only. Delivery and acknowledgments still wait for the drain. */
+  observePaused?: (line: string) => void
   /** One line delivered: acks may cover it. */
   taken: () => void
   /** A reading pause the drain waits on, if one is held. */
@@ -20,6 +22,14 @@ export function createClaudeKeptLinePump(input: {
   // A head index, not shift(): a replay can be tens of thousands of lines.
   let lines: string[] = []
   let head = 0
+  let inspected = 0
+  const inspectHeld = () => {
+    inspected = Math.max(head, inspected)
+    while (inspected < lines.length) {
+      input.observePaused?.(lines[inspected])
+      inspected++
+    }
+  }
   let partial = ''
   let stopped = false
   /** The agent exited: a pause that never lifts must not hold its exit. */
@@ -62,6 +72,7 @@ export function createClaudeKeptLinePump(input: {
         // one can be put in place after the last lifted.
         let gaveUp = false
         for (let held = input.paused(); held && !stopped; held = input.paused()) {
+          inspectHeld()
           if (!(await waitHold(held))) {
             gaveUp = true
             break
@@ -87,6 +98,7 @@ export function createClaudeKeptLinePump(input: {
       if (head >= lines.length) {
         lines = []
         head = 0
+        inspected = 0
       }
     })
     return draining
@@ -112,6 +124,9 @@ export function createClaudeKeptLinePump(input: {
         start = newline + 1
       }
       partial += chunk.slice(start)
+      if (input.paused()) {
+        inspectHeld()
+      }
       void pump()
     },
     pump,
