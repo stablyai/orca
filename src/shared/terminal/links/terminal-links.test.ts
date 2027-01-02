@@ -716,3 +716,14 @@ describe('paths across full-width marks', () => {
     expect(allReadings(lineText).map((reading) => reading.pathText)).toEqual(paths)
   })
 })
+
+describe('bare filename links in `ls -F` output', () => {
+  it('keeps the other columns linkable next to a filename containing a hash', () => {
+    expect(
+      extractTerminalFileLinks('deploy@  notes.txt  run*  test#1').map(
+        (link) =>
+          `${link.pathText}:${link.line ?? '-'}:${link.column ?? '-'} ${link.startIndex}-${link.endIndex}`
+      )
+    ).toEqual(['deploy:-:- 0-6', 'notes.txt:-:- 9-18', 'run:-:- 20-23'])
+  })
+})
