@@ -54,6 +54,34 @@ export type UsageLimitFallbackAttempt = {
  *  the move is made or in the making, and nothing else should send for this cut. */
 export type UsageLimitFallbackOutcome = 'none' | 'sent' | 'waiting'
 
+/** Reopens the attempt once its sent move was refused; null while that move may still be taken. */
+async function reopenRefusedMove(args: {
+  deps: UsageLimitContinueDeps
+  attempts: Map<string, UsageLimitFallbackAttempt>
+  id: string
+  record: Parameters<typeof runsOnEntry>[0]
+  prior: UsageLimitFallbackAttempt
+}): Promise<UsageLimitFallbackAttempt | null> {
+  const { deps, attempts, id, record, prior } = args
+  const move = prior.sentMove
+  // A committed switch took the move; one that stayed on its agent has no switch to tell by.
+  if (
+    !move ||
+    (record.provider === move.agent && !move.sameAgent) ||
+    !(await deps.moveRefused?.(id, move.clientMessageId))
+  ) {
+    return null
+  }
+  const reopened: UsageLimitFallbackAttempt = {
+    identity: prior.identity,
+    count: prior.count,
+    at: prior.at,
+    refused: [...(prior.refused ?? []), move.entry]
+  }
+  attempts.set(id, reopened)
+  return reopened
+}
+
 export async function sendUsageLimitProviderFallback(args: {
   deps: UsageLimitContinueDeps
   cold: UsageLimitColdCuts
@@ -83,22 +111,11 @@ export async function sendUsageLimitProviderFallback(args: {
   }
   let prior = attempts.get(id)?.identity === identity ? attempts.get(id) : undefined
   if (prior?.sent) {
-    const move = prior.sentMove
-    // A committed switch took the move; one that stayed on its agent has no switch to tell by.
-    if (
-      !move ||
-      (record.provider === move.agent && !move.sameAgent) ||
-      !(await deps.moveRefused?.(id, move.clientMessageId))
-    ) {
+    const reopened = await reopenRefusedMove({ deps, attempts, id, record, prior })
+    if (!reopened) {
       return 'waiting'
     }
-    prior = {
-      identity,
-      count: prior.count,
-      at: prior.at,
-      refused: [...(prior.refused ?? []), move.entry]
-    }
-    attempts.set(id, prior)
+    prior = reopened
   }
   const now = deps.now()
   if (prior && prior.count >= FALLBACK_MAX_ATTEMPTS) {
