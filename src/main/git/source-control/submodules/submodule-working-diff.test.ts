@@ -7,6 +7,7 @@ import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-ch
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { getDiff } from '../diffs/file-diff'
 import { getSubmoduleStatus } from './submodule-status'
+import { attachLineStats } from '../status/status-line-stats'
 
 installRealWorkerThreadChildProcesses()
 
@@ -294,4 +295,28 @@ it('reports an unreadable commit range apart from the complete working rows', as
   expect(reverted.submoduleRangeReadError).toContain(missingCommit)
   const staged = await getSubmoduleStatus(parent, 'vendor', { staged: true })
   expect(staged.readError).toContain(missingCommit)
+})
+
+it('leaves no unhandled error when a line count with a changed submodule is cancelled', async () => {
+  const unhandled: unknown[] = []
+  const record = (error: unknown) => unhandled.push(error)
+  process.on('unhandledRejection', record)
+  try {
+    await attachLineStats(
+      parent,
+      [
+        {
+          path: 'vendor',
+          status: 'modified',
+          area: 'unstaged',
+          submodule: { commitChanged: true, trackedChanges: false, untrackedChanges: false }
+        }
+      ],
+      { signal: AbortSignal.abort() }
+    ).catch(() => {})
+    await new Promise((resolve) => setImmediate(resolve))
+  } finally {
+    process.off('unhandledRejection', record)
+  }
+  expect(unhandled).toEqual([])
 })
