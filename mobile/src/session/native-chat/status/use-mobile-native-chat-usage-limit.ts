@@ -149,7 +149,10 @@ export function useLimitTimes(
 
 /** Whether a limit stands in the chat's way: not one it goes on from by itself, nor one that reset. */
 export function useMobileNativeChatLimitReached(limit: MobileNativeChatUsageLimit | null): boolean {
-  const passed = useUsageLimitTimePassed(limit?.continueAt, limit !== null)
+  const passed = useUsageLimitTimePassed(
+    limit?.picked ? undefined : limit?.continueAt,
+    limit !== null
+  )
   const continues = limit?.autoContinuePending ?? limit?.autoContinue === 'scheduled'
   return limit !== null && !continues && !passed
 }

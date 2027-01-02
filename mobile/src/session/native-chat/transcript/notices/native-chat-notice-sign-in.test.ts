@@ -1,7 +1,18 @@
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { translate as t } from '../../../../i18n/mobile-i18n'
+import {
+  useMobileNativeChatLimitReached,
+  type MobileNativeChatUsageLimit
+} from '../../status/use-mobile-native-chat-usage-limit'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
+
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
+}))
 
 describe('nativeChatNoticeSignIn', () => {
   it('does not offer a built-in terminal login for custom agents sharing a built-in name', () => {
@@ -76,5 +87,42 @@ describe('nativeChatNoticeSignIn', () => {
     expect(claude.shownText).toBe("Claude isn't signed in.")
     claude.signIn?.onPress()
     expect(signInAccount).toHaveBeenCalledWith('claude', 'row-2')
+  })
+})
+
+describe('useMobileNativeChatLimitReached', () => {
+  it('keeps the limit reached when a picked account has unknown usage and no planned try, even past continueAt', () => {
+    const read = (limit: MobileNativeChatUsageLimit | null): boolean => {
+      let reached = false
+      function Probe() {
+        reached = useMobileNativeChatLimitReached(limit)
+        return null
+      }
+      let renderer: ReactTestRenderer | undefined
+      act(() => {
+        renderer = create(createElement(Probe))
+      })
+      act(() => renderer?.unmount())
+      return reached
+    }
+    const base: MobileNativeChatUsageLimit = {
+      turnItemId: 'turn-1',
+      autoContinue: null,
+      continueAt: Date.now() - 1_000,
+      waitsUntil: Date.now() - 1_000,
+      switchAt: undefined,
+      limitedAccount: undefined,
+      picked: { autoAt: undefined },
+      setAutoContinue: null,
+      autoContinuePending: null,
+      canSwitchAccount: true,
+      antigravityAccounts: null,
+      continueNow: () => {}
+    }
+    expect(read(base)).toBe(true)
+    expect(
+      read({ ...base, autoContinue: 'scheduled', picked: { autoAt: Date.now() + 60_000 } })
+    ).toBe(false)
+    expect(read({ ...base, picked: null })).toBe(false)
   })
 })
