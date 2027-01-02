@@ -138,6 +138,17 @@ describe('a bot that moves here', () => {
     expect(second.live()).toEqual([[other.id, 'Scout']])
   })
 
+  it('does not take the folder of a bot whose folder is missing', async () => {
+    const first = start()
+    const made = await first.bots.create({ name: 'Scout', agent: 'codex' })
+    await first.bots.update(made.id, { name: 'Other' })
+    rmSync(join(root, 'bots', made.folder), { recursive: true })
+    await arrive(first)
+    expect(await first.arrivals.open(move)).toBe('arrived')
+    expect(first.bots.list().find(({ id }) => id === BOT_ID)?.folder).toBe('scout-2')
+    expect(homes()).toEqual(['scout-2'])
+  })
+
   it('does not go live on a decision that did not reach the disk', async () => {
     const first = start()
     const { store, arrivals } = first
