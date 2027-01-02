@@ -17,7 +17,12 @@ export class LocalLogTailDecoder {
   // Why from reads only: re-encoding the snapshot need not give the file's bytes (BOM, bad UTF-8).
   private tail: string | undefined
 
-  constructor(snapshotContent: string, completeLinesBytes: number, fileIdentity: string) {
+  constructor(
+    snapshotContent: string,
+    /** Where the visible text ends in the file; the unfinished line after it stays hidden. */
+    public completeLinesBytes: number,
+    fileIdentity: string
+  ) {
     const lastCompleteLineEnd = snapshotContent.lastIndexOf('\n') + 1
     this.initialVisibleContent = snapshotContent.slice(0, lastCompleteLineEnd)
     // Reread the trailing record as bytes to preserve UTF-8 code points split at snapshot EOF.
@@ -48,7 +53,12 @@ export class LocalLogTailDecoder {
     this.byteOffset = result.nextByteOffset
     this.fileIdentity = result.fileIdentity
     this.tail = result.tail
-    const decoded = this.decoder.decode(decodeBase64Bytes(result.contentBase64), { stream: true })
+    const bytes = decodeBase64Bytes(result.contentBase64)
+    const lastNewline = bytes.lastIndexOf(0x0a)
+    if (lastNewline !== -1) {
+      this.completeLinesBytes = result.nextByteOffset - bytes.length + lastNewline + 1
+    }
+    const decoded = this.decoder.decode(bytes, { stream: true })
     const chunkLineEnd = decoded.lastIndexOf('\n') + 1
     const previousCarryLength = this.lineCarry.length
     this.lineCarry += decoded

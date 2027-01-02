@@ -143,7 +143,11 @@ export function useLocalLogTail({
             }
             return {
               ...previous,
-              [session.fileId]: { ...current, content: current.content + appendedContent }
+              [session.fileId]: {
+                ...current,
+                content: current.content + appendedContent,
+                completeLinesBytes: session.decoder.completeLinesBytes
+              }
             }
           })
         }
