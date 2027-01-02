@@ -175,6 +175,10 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
       void window.api.ui.set({ browserDefaultZoomLevel: normalized }).catch(console.error)
       set({ browserDefaultZoomLevel: normalized })
     },
+    browserAlwaysShowFullUrl: false,
+    setBrowserAlwaysShowFullUrl: (value) => {
+      set({ browserAlwaysShowFullUrl: value })
+    },
     browserKagiSessionLink: null,
     setBrowserKagiSessionLink: (link) => {
       const normalized = link ? normalizeKagiSessionLink(link) : null

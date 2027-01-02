@@ -251,6 +251,22 @@ export function getBrowserPaneSearchEntries(
     getBrowserSitePermissionsSearchEntry(),
     getBrowserProfileScopeSearchEntry(),
     getLinkRoutingBackgroundSearchEntry(t),
-    getLinkPlacementSearchEntry(t)
+    getLinkPlacementSearchEntry(t),
+    {
+      title: t('settings.browser.fullUrl.title', 'Always show full URL'),
+      description: t(
+        'settings.browser.fullUrl.description',
+        'Keep the address bar URL scheme visible even when the field is not focused.'
+      ),
+      keywords: searchKeywords(
+        [
+          ['auto.components.settings.browser.search.2d2d995c58', 'browser'],
+          ['auto.components.settings.browser.search.4fda4fb066', 'url'],
+          ['auto.components.settings.browser.search.8b8ed06e4b', 'omnibox'],
+          ['settings.browser.fullUrl.scheme', 'scheme', { aliases: ['http', 'https'] }]
+        ],
+        t
+      )
+    }
   ]
 }

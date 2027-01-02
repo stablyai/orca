@@ -2095,6 +2095,11 @@
         "streaming": "streaming",
         "egress": "egress",
         "traffic": "traffic"
+      },
+      "fullUrl": {
+        "title": "Always show full URL",
+        "description": "Keep the address bar URL scheme visible even when the field is not focused.",
+        "scheme": "scheme"
       }
     },
     "agents": {

@@ -190,6 +190,7 @@ const UI_STATE_GLOBAL_FIELDS = [
   'browserDefaultUrl',
   'browserDefaultSearchEngine',
   'browserDefaultZoomLevel',
+  'browserAlwaysShowFullUrl',
   'browserKagiSessionLink',
   'browserDevToolsDock',
   'browserExtensionSidePanelWidth',

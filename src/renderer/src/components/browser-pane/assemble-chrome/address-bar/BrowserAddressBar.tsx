@@ -99,6 +99,7 @@ export default function BrowserAddressBar({
   const browserUrlHistory = useAppStoreKey('browserUrlHistory')
   const workspaceDocHistory = useAppStoreKey('workspaceDocHistory')
   const browserDefaultSearchEngine = useAppStoreKey('browserDefaultSearchEngine')
+  const browserAlwaysShowFullUrl = useAppStoreKey('browserAlwaysShowFullUrl')
   const browserKagiSessionLink = useAppStoreKey('browserKagiSessionLink')
   const pageAddress = useAppStoreKey('browserPagesByWorkspace', (browserPagesByWorkspace) => {
     const page = findPage(browserPagesByWorkspace, pageId)
@@ -362,7 +363,8 @@ export default function BrowserAddressBar({
     'auto.components.browser.pane.browser.address.bar.placeholder',
     'Search or enter URL'
   )
-  const unfocusedAddress = !focused && !open ? splitUnfocusedBrowserAddress(value) : null
+  const unfocusedAddress =
+    !browserAlwaysShowFullUrl && !focused && !open ? splitUnfocusedBrowserAddress(value) : null
   const suggestionsVisible = open && suggestions.length > 0
 
   return (

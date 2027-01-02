@@ -30,7 +30,8 @@ const BROWSER_PANE_SEARCH_ENTRY_INDEX = {
   localhostLabels: 6,
   sessionCookies: 7,
   clientHostedRemote: 8,
-  sshWorkspaceRouting: 9
+  sshWorkspaceRouting: 9,
+  fullUrl: 15
 } as const
 
 type BrowserPaneSearchEntryKey = keyof typeof BROWSER_PANE_SEARCH_ENTRY_INDEX

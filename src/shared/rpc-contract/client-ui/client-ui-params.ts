@@ -233,6 +233,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
         .nullable()
         .optional(),
       browserDefaultZoomLevel: z.number().finite().optional(),
+      browserAlwaysShowFullUrl: z.boolean().optional(),
       browserKagiSessionLink: NullableString.optional(),
       browserDevToolsDock: z
         .object({

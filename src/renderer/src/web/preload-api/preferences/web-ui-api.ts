@@ -58,13 +58,17 @@ export function createWebUiApi(): WebUiApi {
     explorerRoots.prepare(environmentId, hostUpdates)
     return { environmentId, hostKey: activeHostKey(), hostUpdates }
   }
-  const sendHostUiSet = (hostKey: string | undefined, hostUpdates: UIUpdates) =>
-    sendNewHostUiKeysApart(hostUpdates, (updates) =>
+  const sendHostUiSet = (hostKey: string | undefined, hostUpdates: UIUpdates) => {
+    if (Object.keys(hostUpdates).length === 0) {
+      return Promise.resolve()
+    }
+    return sendNewHostUiKeysApart(hostUpdates, (updates) =>
       statusBarCompat.send(hostKey, updates, {
         sendRpc: (payload) => callRuntimeResult('ui.set', payload, 15_000),
         isStillActive: () => activeHostKey() === hostKey
       })
     )
+  }
   const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
     const { environmentId, hostKey, hostUpdates } = prepareHostUpdates(updates)
     await sendHostUiSet(hostKey, hostUpdates)

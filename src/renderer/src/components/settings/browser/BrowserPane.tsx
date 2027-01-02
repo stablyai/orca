@@ -15,6 +15,7 @@ import { getBrowserLinkRoutingDescription } from './routing/browser-link-routing
 import { getBrowserUsePaneSearchEntries } from './use/browser-use-search'
 import { BrowserHomePageSetting } from './BrowserHomePageSetting'
 import { BrowserDefaultZoomSetting } from './BrowserDefaultZoomSetting'
+import { BrowserFullUrlSetting } from './BrowserFullUrlSetting'
 import { BrowserMemorySaverSetting } from './BrowserMemorySaverSetting'
 import { getBrowserMemorySaverSearchEntry } from './browser-memory-saver-search'
 import { BrowserImportHostReady } from '@/components/browser-pane/import/use-browser-import-sources'
@@ -134,6 +135,7 @@ export function BrowserPane({
   const showProfileScope = matchesSettingsSearch(searchQuery, [browserSearchEntries[12]])
   const showLinkRoutingBackground = matchesSettingsSearch(searchQuery, [browserSearchEntries[13]])
   const showLinkPlacement = matchesSettingsSearch(searchQuery, [browserSearchEntries[14]])
+  const showFullUrl = matchesSettingsSearch(searchQuery, [browserSearchEntries[15]])
   const showPasswords = matchesSettingsSearch(searchQuery, [getBrowserPasswordsSearchEntry(t)])
   // Browser tabs run in this desktop app; the web client has none to free.
   const showMemorySaver =
@@ -263,6 +265,7 @@ export function BrowserPane({
       {showHomePage ||
       showSearchEngine ||
       showDefaultZoom ||
+      showFullUrl ||
       showMemorySaver ||
       showUserAgent ||
       showSitePermissions ||
@@ -297,6 +300,8 @@ export function BrowserPane({
               onChange={appStoreActions.setBrowserDefaultZoomLevel}
             />
           ) : null}
+
+          {showFullUrl ? <BrowserFullUrlSetting /> : null}
 
           {showMemorySaver ? (
             <BrowserMemorySaverSetting settings={settings} updateSettings={updateSettings} />
