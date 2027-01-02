@@ -25,7 +25,6 @@ import {
   pinRuleOfCapabilities,
   type BotPinRule
 } from './bot-host-capability'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 function pairedStatus(
   hostId: ExecutionHostId,
@@ -116,9 +115,7 @@ export function useMaySetBotConnection(bot: Pick<Bot, 'hostId' | 'shareViewer'>)
 const selectPinRule = (entry: RuntimeEnvironmentStatus | undefined): BotPinRule =>
   isRuntimeHostContactRevoked(entry)
     ? null
-    : pinRuleOfCapabilities(lastVerifiedRuntimeStatus(entry)?.capabilities, {
-        sessionTabsOnly: isWebClientLocation()
-      })
+    : pinRuleOfCapabilities(lastVerifiedRuntimeStatus(entry)?.capabilities)
 
 /** `botPinRule`, kept current as the server's status changes. */
 export function useBotPinRule(bot: { hostId: ExecutionHostId } | null): BotPinRule {

@@ -166,7 +166,7 @@ export class MainLayoutRenames {
         ownedTab.entityId,
         props.isPinned,
         // Main's setTabProps layout command keeps the owner's Home first via leadChatOf, not a teammate's.
-        { allowSideChatPin: windowOwns(worktreeId) }
+        windowOwns(worktreeId)
       )
       if (pinRefusal) {
         throw Object.assign(new Error(pinRefusal), { code: 'capability_unsupported' })

@@ -1,10 +1,7 @@
 // A bot's Home holds the left of its page; a side chat its host would not keep pinned never pins, whichever path asks.
 import { readBots } from '@/lib/bot-catalog-snapshot'
-import {
-  botHostPinsSideChatsOverSessionTabs,
-  botPinRule,
-  type BotPinRule
-} from '@/lib/bot-host-capability'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { botPinRule, type BotPinRule } from '@/lib/bot-host-capability'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { isHostedBotChatTab, isPinRefusedSideChatTab } from '#shared/bots/chats/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
@@ -26,19 +23,18 @@ export function sideChatPinRefusedByRule(tab: Pick<Tab, 'worktreeId'>, rule: Bot
 
 /** Whether the pin goes to the host's main, which keeps it with Home first; drawn in this window
  *  alone, the host's next tab list would unpin it. */
-function sideChatPinReachesHost(
-  state: AppState,
-  tab: Tab,
-  opts: TabPinOptions | undefined,
-  pinsOverSessionTabs: boolean
-): boolean {
+function sideChatPinReachesHost(state: AppState, tab: Tab, opts?: TabPinOptions): boolean {
   // The sender's own resolver: a twin's workspace goes to local main, never the chat's host.
   const environmentId = runtimeEnvironmentIdUnlessTwin(state, tab.worktreeId)
   const host = parseRoutableExecutionHostId(tab.executionHostId)
   if (environmentId === null || host?.kind !== 'runtime' || host.environmentId !== environmentId) {
     return false
   }
-  if (
+  // Orca Web sends no layout commands; `pinTab` itself mirrors the pin to the host.
+  if (isWebClientLocation()) {
+    return true
+  }
+  return (
     !opts?.layoutOwnerHandled &&
     serverLayoutApplyFor(
       environmentId,
@@ -46,12 +42,7 @@ function sideChatPinReachesHost(
       { type: 'setTabProps', tabId: tab.id, isPinned: true },
       state
     ) !== null
-  ) {
-    return true
-  }
-  // Web and session.tabs-mirrored clients lack server-layout-frames (so tab-bar actions fall back
-  // with layoutOwnerHandled: true) and mirror pins through session.tabs.setTabProps.
-  return pinsOverSessionTabs && isOwnWorkspaceKey(tab.worktreeId) && environmentId.trim().length > 0
+  )
 }
 
 /** `pinTab` that leaves a remote side chat unpinned where its host would not keep the pin; unpinning is never refused. */
@@ -70,17 +61,10 @@ export function refusingBotSideChats(
         null)
       : null
     if (tab && selectBotsEnabled(state) && isPinRefusedSideChatTab(tab, bot, hostlessAreLocal)) {
-      const statuses = readStatuses()
-      const rule = botPinRule(bot, statuses)
+      const rule = botPinRule(bot, readStatuses())
       if (
         sideChatPinRefusedByRule(tab, rule) ||
-        (rule === 'home' &&
-          !sideChatPinReachesHost(
-            state,
-            tab,
-            opts,
-            botHostPinsSideChatsOverSessionTabs(bot, statuses)
-          ))
+        (rule === 'home' && !sideChatPinReachesHost(state, tab, opts))
       ) {
         return
       }

@@ -16,6 +16,5 @@ export function projectTabsWithBotHomePins(
   pins: { home: string; of: BotHomeOf }
 ): RuntimeMobileSessionTabsResult {
   const result = projectRuntimeMobileSessionTabs(snapshot, host)
-  const homeSessionId = botHomeSessionId(store, pins.home, pins.of)
-  return homeSessionId ? withBotHomePins(result, homeSessionId) : result
+  return withBotHomePins(result, botHomeSessionId(store, pins.home, pins.of))
 }

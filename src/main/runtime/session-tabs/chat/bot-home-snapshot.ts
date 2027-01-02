@@ -43,13 +43,13 @@ export function botHomeChatPinRefusal(
   homeSessionId: string | null,
   sessionId: string,
   isPinned: boolean | undefined,
-  options?: { allowSideChatPin?: boolean }
+  allowSideChatPin = false
 ): string | null {
   if (isPinned === undefined || !homeSessionId) {
     return null
   }
   const home = sessionId === homeSessionId
-  if (home === isPinned || (!home && options?.allowSideChatPin === true)) {
+  if (home === isPinned || (!home && allowSideChatPin)) {
     return null
   }
   return home ? "A bot's Home chat stays pinned" : "A bot's side chats can't be pinned"
@@ -75,7 +75,7 @@ type PinnableRow = { type: string; id: string; isPinned?: boolean; sessionId?: s
  *  Home is always pinned; a side chat keeps the pin this host's layout holds. */
 export function withBotHomePins<T extends { tabs: readonly PinnableRow[] }>(
   result: T,
-  homeSessionId: string
+  homeSessionId: string | null
 ): T {
   const pinned = (tab: PinnableRow): boolean =>
     tab.sessionId === homeSessionId || tab.isPinned === true
