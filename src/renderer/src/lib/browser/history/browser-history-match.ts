@@ -7,6 +7,7 @@ import { formatBrowserPaletteUrl } from '../palette/browser-palette-search'
 import {
   composeQuickOpenText,
   toComposedSearchQuery,
+  toSearchWords,
   type ComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
 
@@ -183,9 +184,39 @@ function matchesFieldSubstring(
   )
 }
 
+function matchMultiWordTier(
+  prepared: PreparedBrowserHistoryEntry,
+  words: readonly ComposedSearchQuery[],
+  hostField: ComposedFieldKey,
+  hasHost: boolean,
+  includeUrlTail: boolean
+): BrowserHistoryMatchTier | null {
+  if (hasHost && words.every((word) => matchesFieldSubstring(prepared, hostField, word))) {
+    return 'host-substring'
+  }
+  if (
+    words.every(
+      (word) =>
+        matchesFieldSubstring(prepared, 'lowerTitle', word) ||
+        (hasHost && matchesFieldSubstring(prepared, hostField, word))
+    )
+  ) {
+    return 'title'
+  }
+  return includeUrlTail &&
+    words.every(
+      (word) =>
+        matchesFieldSubstring(prepared, 'lowerTitle', word) ||
+        matchesFieldSubstring(prepared, 'lowerUrl', word)
+    )
+    ? 'url-tail'
+    : null
+}
+
 function matchTier(
   prepared: PreparedBrowserHistoryEntry,
   query: ComposedSearchQuery,
+  words: readonly ComposedSearchQuery[],
   queryHasWww: boolean,
   includeUrlTail: boolean
 ): BrowserHistoryMatchTier | null {
@@ -213,7 +244,13 @@ function matchTier(
   if (matchesFieldSubstring(prepared, 'lowerTitle', query)) {
     return 'title'
   }
-  return includeUrlTail && matchesFieldSubstring(prepared, 'lowerUrl', query) ? 'url-tail' : null
+  if (includeUrlTail && matchesFieldSubstring(prepared, 'lowerUrl', query)) {
+    return 'url-tail'
+  }
+  if (words.length > 1 || (words.length === 1 && words[0].lower !== query.lower)) {
+    return matchMultiWordTier(prepared, words, hostField, hasHost, includeUrlTail)
+  }
+  return null
 }
 
 export function matchBrowserHistory({
@@ -234,10 +271,11 @@ export function matchBrowserHistory({
   if (foldedQuery.lower === '' || limit <= 0 || prepared.length === 0) {
     return NO_MATCHES
   }
+  const searchWords = toSearchWords(query)
   const queryHasWww = foldedQuery.lower.startsWith('www.')
   const matches: BrowserHistoryMatch[] = []
   for (const candidate of prepared) {
-    const tier = matchTier(candidate, foldedQuery, queryHasWww, includeUrlTail)
+    const tier = matchTier(candidate, foldedQuery, searchWords, queryHasWww, includeUrlTail)
     if (tier === null) {
       continue
     }
