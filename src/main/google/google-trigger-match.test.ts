@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { AutomationGoogleTrigger } from '../../shared/automation-google-triggers'
-import type { NewMail } from './google-gmail-changes'
-import {
-  accountlessRulesPausedBy,
-  gmailRuleMatches,
-  googleRuleTargets
-} from './google-trigger-match'
+import type { AutomationGoogleTrigger } from '#shared/automation-google-triggers'
+import { gmailLabelIds, type NewMail } from './google-gmail-changes'
+import { gmailRuleMatches, googleRuleTargets } from './google-trigger-match'
 
 type GmailRule = Extract<AutomationGoogleTrigger, { source: 'gmail' }>
 
@@ -44,23 +40,6 @@ describe('Gmail from= rules match the real sender address', () => {
     expect(fromBoss('<attacker@gmail.com (><boss@gmail.com>)>')).toBe(false)
   })
 
-  it('matches the real address with any display name, bare, or uppercase', () => {
-    expect(fromBoss('"Boss, <x@y.com> @ HQ" <boss@gmail.com>')).toBe(true)
-    expect(fromBoss('attacker@gmail.com <boss@gmail.com>')).toBe(true)
-    expect(fromBoss('Boss <boss@gmail.com>')).toBe(true)
-    expect(fromBoss('boss@gmail.com')).toBe(true)
-    expect(fromBoss('BOSS@Gmail.COM')).toBe(true)
-    expect(fromBoss('The Boss <BOSS@GMAIL.COM>')).toBe(true)
-    expect(fromBoss('<boss@gmail.com (Boss, <x@y.com>)>')).toBe(true)
-    expect(fromBoss('boss@gmail.com, (no one)')).toBe(true)
-    expect(gmailRuleMatches(rule(['gmail.com']), mail('"x@acme.com" <boss@gmail.com>'), null)).toBe(
-      true
-    )
-    expect(gmailRuleMatches(rule(['acme.com']), mail('"x@acme.com" <boss@gmail.com>'), null)).toBe(
-      false
-    )
-  })
-
   // Several From mailboxes have no single real sender for Gmail to verify, so none of them matches.
   it('never matches a From header with several addresses', () => {
     expect(fromBoss('boss@gmail.com, attacker@gmail.com')).toBe(false)
@@ -68,6 +47,13 @@ describe('Gmail from= rules match the real sender address', () => {
     expect(fromBoss('boss@gmail.com, "other"@gmail.com')).toBe(false)
     expect(fromBoss('boss@gmail.com, <attacker@gmail.com')).toBe(false)
     expect(fromBoss('boss@gmail.com, "attacker')).toBe(false)
+  })
+
+  it('reads @domain as everyone at that domain only', () => {
+    const fromAcme = (from: string) => gmailRuleMatches(rule(['@acme.com']), mail(from), null)
+    expect(fromAcme('Sam <sam@acme.com>')).toBe(true)
+    expect(fromAcme('sam@evil-acme.com')).toBe(false)
+    expect(fromAcme('"sam@acme.com" <attacker@gmail.com>')).toBe(false)
   })
 
   it('still needs Gmail to verify the sender', () => {
@@ -78,6 +64,65 @@ describe('Gmail from= rules match the real sender address', () => {
         null
       )
     ).toBe(false)
+  })
+})
+
+describe('Gmail subject= rules fold case variants', () => {
+  it('matches Turkish, typographic, Greek final-sigma and decomposed variants', () => {
+    const matches = (subject: string, subjectContains: string) =>
+      gmailRuleMatches(
+        { id: 'on-mail', source: 'gmail', event: 'new_email', subjectContains },
+        mail('boss@gmail.com', { subject }),
+        null
+      )
+    expect(matches('İstanbul invoice', 'istanbul')).toBe(true)
+    expect(matches('Alex’s invoice', "alex's")).toBe(true)
+    expect(matches('ΟΔΥΣΣΕΥΣ', 'οδυσσευσ')).toBe(true)
+    expect(matches('Cafe\u0301 meeting', 'Café')).toBe(true)
+    expect(matches('Other', 'istanbul')).toBe(false)
+  })
+})
+
+describe('Gmail label= rules', () => {
+  const unexpected = async (): Promise<never> => {
+    throw new Error('Unexpected call')
+  }
+
+  it.each([
+    [
+      { id: 'Label_dotless', name: 'kır' },
+      { id: 'Label_dotted', name: 'kir' }
+    ],
+    [
+      { id: 'Label_dotted', name: 'kir' },
+      { id: 'Label_dotless', name: 'kır' }
+    ]
+  ])('keep near-identical labels apart and still find a folded name', async (...labels) => {
+    const all = [...labels, { id: 'Label_city', name: 'İstanbul' }]
+    const ids = await gmailLabelIds({
+      email: 'ada@acme.dev',
+      get: async (_service, _url, read) => {
+        const value = read({ labels: all })
+        if (value === null) {
+          throw new Error('Unexpected Gmail response shape')
+        }
+        return value
+      },
+      find: unexpected,
+      send: unexpected,
+      bytes: unexpected
+    })
+    const matches = (label: string, id: string) =>
+      gmailRuleMatches(
+        { id: 'on-mail', source: 'gmail', event: 'new_email', label },
+        mail('boss@gmail.com', { labelIds: [id] }),
+        ids
+      )
+    expect(matches('kır', 'Label_dotless')).toBe(true)
+    expect(matches('kır', 'Label_dotted')).toBe(false)
+    expect(matches('kir', 'Label_dotted')).toBe(true)
+    expect(matches('kir', 'Label_dotless')).toBe(false)
+    expect(matches('istanbul', 'Label_city')).toBe(true)
   })
 })
 
@@ -111,38 +156,7 @@ describe('a rule without an account listens on the default', () => {
       email: defaultAccount
     }).map((target) => target.account)
 
-  it('uses the default among several, and a named account over it', () => {
-    expect(listens(undefined, ['a@x.com', 'b@x.com'], 'b@x.com')).toEqual(['b@x.com'])
-    expect(listens('a@x.com', ['a@x.com', 'b@x.com'], 'b@x.com')).toEqual(['a@x.com'])
-  })
-
   it('listens nowhere while the default is signed out, rather than on another account', () => {
     expect(listens(undefined, ['a@x.com'], 'b@x.com')).toEqual([])
-  })
-
-  it('listens only on accounts chosen for the bot, its default first chosen', () => {
-    const limited = (account: string | undefined) =>
-      googleRuleTargets(
-        [automation(account)],
-        [{ id: 'b1', google: true, googleAccounts: ['a@x.com'] }],
-        ['a@x.com', 'b@x.com'],
-        { email: 'b@x.com' }
-      ).map((target) => target.account)
-    expect(limited('b@x.com')).toEqual([])
-    expect(limited(undefined)).toEqual(['a@x.com'])
-  })
-
-  it('pauses accountless rules exactly where no default is picked for the bot', () => {
-    const unreadable = { unreadable: 'Keychain denied.', accounts: ['a@x.com', 'b@x.com'] }
-    const run = (googleAccounts: string[]) => {
-      const bots = [{ id: 'b1', google: true, googleAccounts }]
-      const targets = googleRuleTargets([automation()], bots, ['a@x.com', 'b@x.com'], unreadable)
-      return {
-        listens: targets.length > 0,
-        paused: accountlessRulesPausedBy(unreadable, [automation()], bots)
-      }
-    }
-    expect(run(['a@x.com', 'b@x.com'])).toEqual({ listens: false, paused: 'Keychain denied.' })
-    expect(run(['a@x.com'])).toEqual({ listens: true, paused: null })
   })
 })

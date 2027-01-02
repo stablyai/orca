@@ -1,11 +1,13 @@
 import type React from 'react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback } from 'react'
 import { AlertTriangle, Check, Copy } from 'lucide-react'
 import { Trans } from 'react-i18next'
+import { useCopiedMark } from '@/hooks/clipboard/use-copied-mark'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
-export type QuickOpenInstallRgGuidanceParts = {
+type QuickOpenInstallRgGuidanceParts = {
   reason: string
   command: string | null
   guidance: string | null
@@ -39,48 +41,24 @@ export function QuickOpenInstallRgGuidance({
   guidance
 }: QuickOpenInstallRgGuidanceParts): React.JSX.Element {
   const t = useTranslate()
-  const [copied, setCopied] = useState(false)
-  const copiedResetTimerRef = useRef<number | null>(null)
-  // Late clipboard completion must not start timers after unmount.
-  const isMountedRef = useRef(false)
+  const { copied, copyButtonRef, showCopied } = useCopiedMark()
 
-  const clearCopiedResetTimer = useCallback((): void => {
-    if (copiedResetTimerRef.current !== null) {
-      window.clearTimeout(copiedResetTimerRef.current)
-      copiedResetTimerRef.current = null
-    }
-  }, [])
-
-  const setCopyButtonRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      isMountedRef.current = node !== null
-      if (node === null) {
-        clearCopiedResetTimer()
-      }
-    },
-    [clearCopiedResetTimer]
-  )
-
-  const handleCopy = useCallback(() => {
+  const handleCopy = useCallback(async () => {
     if (!command) {
       return
     }
     // Use Electron clipboard IPC because browser focus/permission checks can fail inside dialogs.
-    void window.api.ui
-      .writeClipboardText(command)
-      .then(() => {
-        if (!isMountedRef.current) {
-          return
-        }
-        clearCopiedResetTimer()
-        setCopied(true)
-        copiedResetTimerRef.current = window.setTimeout(() => {
-          copiedResetTimerRef.current = null
-          setCopied(false)
-        }, 1500)
-      })
-      .catch(() => {})
-  }, [clearCopiedResetTimer, command])
+    const didCopy = await copyClipboardText({
+      text: command,
+      failureMessage: t(
+        'auto.components.settings.AgentSkillSetupPanel.failedToCopyCommand',
+        'Failed to copy command.'
+      )
+    })
+    if (didCopy) {
+      showCopied()
+    }
+  }, [command, showCopied, t])
 
   return (
     <div className="px-4 py-5 text-sm text-muted-foreground space-y-3">
@@ -111,7 +89,7 @@ export function QuickOpenInstallRgGuidance({
         <div className="flex items-center gap-2 rounded border border-border bg-muted/50 px-3 py-2 font-mono text-xs text-foreground">
           <span className="flex-1 truncate">{command}</span>
           <button
-            ref={setCopyButtonRef}
+            ref={copyButtonRef}
             type="button"
             onClick={handleCopy}
             className="flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"

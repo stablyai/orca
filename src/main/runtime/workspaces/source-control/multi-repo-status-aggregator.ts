@@ -2,35 +2,53 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { capGitStatusEntries } from '#shared/git/status/git-status-limit'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { gitOptionalLocksDisabledEnv } from '../../../git/command-runner/git-environment/git-process-env'
+import { readHeadAndIndexStampForGitDir } from '../../../git/source-control/input-stamps/worktree-diff-stamp'
+import { readBranchNamedDetached, resolveGitDir } from '../../../git/source-control/resolve-git-dir'
 import type {
   DiscoveredGitRepoRoot,
   MultiRepoFileChange,
   MultiRepoRepositoryStatus,
+  MultiRepoStatusSelection,
   MultiRepoWorkspaceStatusSnapshot
 } from '../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
-import { discoverNestedGitRoots, type NestedGitDiscoveryOptions } from './nested-git-root-discovery'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
+import {
+  discoverNestedGitRoots,
+  resolveNestedGitRoots,
+  type NestedGitDiscoveryOptions
+} from './nested-git-root-discovery'
+import { isCanonicalPathContained } from '../task-folder/task-folder-symlink'
 
-export type CollectMultiRepoStatusOptions = {
+export type CollectMultiRepoStatusOptions = MultiRepoStatusSelection & {
   workspaceRoot: string
   explicitMembers?: readonly TaskFolderMemberCheckout[]
   discoveryOptions?: NestedGitDiscoveryOptions
   /** Set false when explicitMembers alone should be inspected without filesystem scanning. */
   discoverNested?: boolean
+  /** Members the caller found in a blocked WSL distro, by memberId: reported, never touched. */
+  refusedMembers?: ReadonlyMap<string, Error>
 }
+
+type StatusCandidate = DiscoveredGitRepoRoot & { refusal?: Error }
 
 const MAX_STATUS_CONCURRENCY = 4
 
 function parsePorcelainV2Status(stdout: string): {
   branch: string | null
+  headOid?: string
   upstream: string | null
   ahead: number
   behind: number
   changes: MultiRepoFileChange[]
 } {
   let branch: string | null = null
+  let headOid: string | undefined
   let upstream: string | null = null
   let ahead = 0
   let behind = 0
@@ -40,6 +58,13 @@ function parsePorcelainV2Status(stdout: string): {
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]
     if (!token) {
+      continue
+    }
+    if (token.startsWith('# branch.oid ')) {
+      const oid = token.slice('# branch.oid '.length)
+      if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)) {
+        headOid = oid
+      }
       continue
     }
     if (token.startsWith('# branch.head ')) {
@@ -97,7 +122,7 @@ function parsePorcelainV2Status(stdout: string): {
     }
   }
 
-  return { branch, upstream, ahead, behind, changes }
+  return { branch, headOid, upstream, ahead, behind, changes }
 }
 
 async function statusToken(
@@ -154,11 +179,31 @@ async function statusToken(
   return hash.digest('hex')
 }
 
+function failedRepoStatus(root: DiscoveredGitRepoRoot, error: unknown): MultiRepoRepositoryStatus {
+  return {
+    rootPath: root.rootPath,
+    relativePath: root.relativePath,
+    displayName: root.displayName,
+    ...(root.memberId ? { memberId: root.memberId } : {}),
+    branch: null,
+    upstream: null,
+    ahead: 0,
+    behind: 0,
+    changes: [],
+    error: errorMessage(error)
+  }
+}
+
+/** Null when the repository is still in the state `unlessGitState` names. */
 async function queryRepoStatus(
   root: DiscoveredGitRepoRoot,
-  ceilingDir?: string
-): Promise<MultiRepoRepositoryStatus> {
+  ceilingDir: string,
+  statusLimit: number,
+  unlessGitState: string | undefined
+): Promise<MultiRepoRepositoryStatus | null> {
   try {
+    // A status poll is no user act: a member in a stopped WSL distro reports it, untouched.
+    await assertWslUncPathRunning(root.rootPath)
     if (root.memberId) {
       const [dir, marker] = await Promise.all([
         fs.lstat(root.rootPath),
@@ -167,6 +212,12 @@ async function queryRepoStatus(
       if (!dir.isDirectory() || (!marker.isFile() && !marker.isDirectory())) {
         throw new Error('The member checkout is unavailable.')
       }
+    }
+    // Read before the status, so a commit during it shows as a change next time.
+    const gitState = (await readHeadAndIndexStampForGitDir(await resolveGitDir(root.rootPath)))
+      ?.value
+    if (gitState !== undefined && gitState === unlessGitState) {
+      return null
     }
     const result = await runProcess({
       program: 'git',
@@ -180,55 +231,52 @@ async function queryRepoStatus(
       ],
       cwd: root.rootPath,
       // Read-only polls must not take index.lock while a commit's `git add` runs.
-      env: gitOptionalLocksDisabledEnv(
-        ceilingDir ? { ...process.env, GIT_CEILING_DIRECTORIES: ceilingDir } : process.env
-      )
+      env: gitOptionalLocksDisabledEnv({ ...process.env, GIT_CEILING_DIRECTORIES: ceilingDir })
     })
     if (result.code !== 0) {
-      return {
-        rootPath: root.rootPath,
-        relativePath: root.relativePath,
-        displayName: root.displayName,
-        ...(root.memberId ? { memberId: root.memberId } : {}),
-        branch: null,
-        upstream: null,
-        ahead: 0,
-        behind: 0,
-        changes: [],
-        error: result.stderr.trim() || `git status exited with code ${result.code}`
-      }
-    }
-    if (result.stdoutTruncated) {
-      throw new Error(
-        'Git status was truncated. Reduce the change set and refresh before reviewing.'
+      return failedRepoStatus(
+        root,
+        result.stderr.trim() || `git status exited with code ${result.code}`
       )
     }
-    const parsed = parsePorcelainV2Status(result.stdout)
+    if (result.stdoutTruncated) {
+      return {
+        ...failedRepoStatus(
+          root,
+          'Git status was truncated. Reduce the change set and refresh before reviewing.'
+        ),
+        didHitLimit: true
+      }
+    }
+    const { changes: everyChange, ...parsed } = parsePorcelainV2Status(result.stdout)
+    const {
+      entries: changes,
+      didHitLimit,
+      statusLength
+    } = capGitStatusEntries(everyChange, statusLimit)
+    parsed.branch ??= await readBranchNamedDetached(root.rootPath)
     return {
       rootPath: root.rootPath,
       relativePath: root.relativePath,
       displayName: root.displayName,
       ...(root.memberId ? { memberId: root.memberId } : {}),
-      statusToken: await statusToken(root.rootPath, result.stdout, parsed.changes),
-      ...parsed
+      // A capped list is no proof for a review, so it skips the cost per changed file and nested checkout.
+      statusToken: await statusToken(root.rootPath, result.stdout, statusLimit > 0 ? [] : changes),
+      gitState,
+      ...parsed,
+      changes,
+      ...(didHitLimit ? { didHitLimit, statusLength } : {})
     }
   } catch (error) {
-    return {
-      rootPath: root.rootPath,
-      relativePath: root.relativePath,
-      displayName: root.displayName,
-      ...(root.memberId ? { memberId: root.memberId } : {}),
-      branch: null,
-      upstream: null,
-      ahead: 0,
-      behind: 0,
-      changes: [],
-      error: error instanceof Error ? error.message : String(error)
-    }
+    return failedRepoStatus(root, error)
   }
 }
 
 async function safeRealpath(targetPath: string): Promise<string> {
+  // Resolving a path in a stopped WSL distro over 9P would start it.
+  if (await blockedWslDistroForPath(targetPath)) {
+    return targetPath
+  }
   try {
     return await fs.realpath(targetPath)
   } catch {
@@ -240,29 +288,48 @@ async function safeRealpath(targetPath: string): Promise<string> {
 export async function collectMultiRepoWorkspaceStatus(
   options: CollectMultiRepoStatusOptions
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {
-  const candidates: DiscoveredGitRepoRoot[] = []
+  const candidates: StatusCandidate[] = []
   const seenRealPaths = new Set<string>()
+  const only =
+    options.onlyRepositories &&
+    new Map(options.onlyRepositories.map((repo) => [repo.rootPath, repo.unlessGitState]))
+  const skipped = new Set(options.skipRootPaths)
+  const memberPaths = new Set(options.explicitMembers?.map((member) => member.checkoutPath))
 
   for (const member of options.explicitMembers ?? []) {
     if (member.kind !== 'git') {
       continue
     }
-    const real = await safeRealpath(member.checkoutPath)
+    // The caller's verdict holds even if the distro starts mid-poll: a poll never asks twice.
+    const refusal = options.refusedMembers?.get(member.memberId)
+    const real = refusal ? member.checkoutPath : await safeRealpath(member.checkoutPath)
     if (seenRealPaths.has(real)) {
       continue
     }
     seenRealPaths.add(real)
+    if (only && !only.has(member.checkoutPath)) {
+      continue
+    }
     candidates.push({
       rootPath: member.checkoutPath,
       relativePath: member.relativePath,
       displayName: member.displayName,
       isWorktreeOrSubmodule: true,
-      memberId: member.memberId
+      memberId: member.memberId,
+      ...(refusal ? { refusal } : {})
     })
   }
 
   if (options.discoverNested !== false) {
-    const discovered = await discoverNestedGitRoots(options.workspaceRoot, options.discoveryOptions)
+    const discovered = only
+      ? await resolveNestedGitRoots(
+          options.workspaceRoot,
+          // The loop above handled the members; one it refused must stay untouched here too.
+          [...only.keys()].filter((rootPath) => !memberPaths.has(rootPath)),
+          options.discoveryOptions,
+          options.unnamedCount
+        )
+      : await discoverNestedGitRoots(options.workspaceRoot, options.discoveryOptions)
     for (const root of discovered) {
       const real = await safeRealpath(root.rootPath)
       if (seenRealPaths.has(real)) {
@@ -276,25 +343,53 @@ export async function collectMultiRepoWorkspaceStatus(
   const canonicalWorkspaceRoot = await safeRealpath(options.workspaceRoot)
   const discoveredCeilingDir = path.dirname(canonicalWorkspaceRoot)
 
-  const repositories: MultiRepoRepositoryStatus[] = []
-  for (let i = 0; i < candidates.length; i += MAX_STATUS_CONCURRENCY) {
-    const batch = candidates.slice(i, i + MAX_STATUS_CONCURRENCY)
-    const batchResults = await Promise.all(
-      batch.map(async (candidate) => {
-        const ceilingDir = candidate.memberId
-          ? path.dirname(await safeRealpath(candidate.rootPath))
-          : discoveredCeilingDir
-        return queryRepoStatus(candidate, ceilingDir)
-      })
-    )
-    repositories.push(...batchResults)
+  const readCandidate = async (
+    candidate: StatusCandidate,
+    unlessGitState?: string
+  ): Promise<MultiRepoRepositoryStatus | null> => {
+    if (candidate.refusal) {
+      return failedRepoStatus(candidate, candidate.refusal)
+    }
+    const ceilingDir = candidate.memberId
+      ? path.dirname(await safeRealpath(candidate.rootPath))
+      : discoveredCeilingDir
+    return queryRepoStatus(candidate, ceilingDir, options.statusLimit ?? 0, unlessGitState)
   }
 
-  const totalChangedFiles = repositories.reduce((sum, repo) => sum + repo.changes.length, 0)
+  const repositories: MultiRepoRepositoryStatus[] = []
+  const unchanged: StatusCandidate[] = []
+  const read = candidates.filter((candidate) => !skipped.has(candidate.rootPath))
+  for (let i = 0; i < read.length; i += MAX_STATUS_CONCURRENCY) {
+    const batch = read.slice(i, i + MAX_STATUS_CONCURRENCY)
+    const batchResults = await Promise.all(
+      batch.map((candidate) => readCandidate(candidate, only?.get(candidate.rootPath)))
+    )
+    repositories.push(...batchResults.filter((result) => result !== null))
+    unchanged.push(...batch.filter((_, index) => batchResults[index] === null))
+  }
+
+  // A commit in a nested checkout changes the status of the repositories around it, not their git state.
+  const movedRoots = repositories.map((repo) => repo.rootPath)
+  const unchangedRootPaths: string[] = []
+  for (const candidate of unchanged) {
+    const holdsMoved = movedRoots.some((root) => isCanonicalPathContained(root, candidate.rootPath))
+    const status = holdsMoved ? await readCandidate(candidate) : null
+    if (status) {
+      repositories.push(status)
+    } else {
+      unchangedRootPaths.push(candidate.rootPath)
+    }
+  }
+
+  const totalChangedFiles = repositories.reduce(
+    (sum, repo) => sum + (repo.statusLength ?? repo.changes.length),
+    0
+  )
   return {
     workspaceRoot: options.workspaceRoot,
     repositories,
     totalChangedFiles,
+    ...(unchangedRootPaths.length > 0 ? { unchangedRootPaths } : {}),
     scannedAt: Date.now()
   }
 }

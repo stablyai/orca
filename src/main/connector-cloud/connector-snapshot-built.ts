@@ -1,5 +1,5 @@
 // The built-snapshot span's counts: what each traced entry sent or why it was left out, never its text.
-import type { ConnectorEvent } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorEvent } from '#shared/connectors/connector-cloud-contract'
 import type { ConversationSnapshot } from '../external-conversations/external-conversation-events'
 
 type Snapshot = Extract<ConnectorEvent, { kind: 'snapshot' }>

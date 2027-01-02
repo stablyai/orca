@@ -1,14 +1,14 @@
 import {
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage
-} from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+} from '#shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnLifecycle } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { writeAgentJournalTurnRow } from '../../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
 import { TurnContextUsageThrottle } from '../../../native-chat/agent-session-timeline/turn-context-usage-throttle'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
@@ -269,21 +269,4 @@ export class CodexContextUsageTracker {
     this.livePublished = false
     this.sink.setContextUsage?.(null)
   }
-}
-
-/** Resume can replay usage without an open turn; attach it to the newest row then. */
-export function recordCodexContextUsage(
-  input: CodexContextUsageRecordInput & { sink: StructuredAgentSessionEventSink }
-): void {
-  const contextUsage = readCodexContextUsage(input.params, input.capturedAt)
-  if (!contextUsage) {
-    return
-  }
-  const identity = resolveCodexContextTurnIdentity(input)
-  writeAgentJournalTurnRow(
-    input.sink,
-    identity ? { identity } : { newest: true },
-    { contextUsage },
-    { publish: true }
-  )
 }

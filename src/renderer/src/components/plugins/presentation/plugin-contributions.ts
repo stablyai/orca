@@ -1,18 +1,22 @@
-import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/plugin-catalog-release'
-import { PLUGIN_LANGUAGE_PACK_MIN_COVERAGE } from '../../../../../shared/plugins/languages/plugin-language-pack-usability'
-import type { PluginContributionSummaryItem } from '../../../../../shared/plugins/contributions/plugin-contribution-summary'
+import type { PluginCatalogType } from '#shared/plugins/catalog/plugin-catalog-release'
+import { PLUGIN_LANGUAGE_PACK_MIN_COVERAGE } from '#shared/plugins/languages/plugin-language-pack-usability'
+import {
+  PLUGIN_PAGE_SUMMARY_DETAIL,
+  type PluginContributionSummaryItem
+} from '#shared/plugins/contributions/plugin-contribution-summary'
 import {
   PLUGIN_CONTRIBUTION_POINT_POLICY,
   type PluginContributionPoint
-} from '../../../../../shared/plugins/contributions/plugin-contribution-points'
-import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
-import { pluginMcpServerListing } from '../../../../../shared/plugins/contributions/plugin-mcp-server-contribution'
+} from '#shared/plugins/contributions/plugin-contribution-points'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import { pluginMcpServerListing } from '#shared/plugins/contributions/plugin-mcp-server-contribution'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { languageDisplayName } from '@/i18n/ui-intl-formatters'
 import { customEditorTakeover } from './plugin-custom-editor-takeover'
 import { fileList } from './plugin-contribution-file-list'
 import {
+  chatAppContributionRows,
   fontContributionRows,
   mcpServerContributionRows,
   statusBarContributionRows,
@@ -53,7 +57,7 @@ export type PluginContributionSource = {
   }[]
   /** Coverage is known only once a pack is installed. */
   languagePacks: readonly { locale: string; coverage?: number }[]
-  panels: readonly string[]
+  panels: readonly { title: string; placement?: 'sidebar' | 'page' }[]
   customEditors: readonly {
     title: string
     extensions: readonly string[]
@@ -66,6 +70,7 @@ export type PluginContributionSource = {
   statusBarItems: readonly string[]
   /** Each server's name with its URL or the command line that starts it. */
   mcpServers: readonly { name: string; detail: string }[]
+  chatApps: readonly string[]
 }
 
 export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
@@ -80,7 +85,8 @@ export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
   vmRecipes: [],
   newFiles: [],
   statusBarItems: [],
-  mcpServers: []
+  mcpServers: [],
+  chatApps: []
 }
 
 /** "recipes/ubuntu-dev.json" → "Ubuntu dev"; manifests name these files by path only. */
@@ -107,7 +113,7 @@ export function manifestContributionSource(manifest: PluginManifest): PluginCont
     fonts: contributes.fonts.map((font) => font.family),
     syntaxes: contributes.syntaxes.map(titled),
     languagePacks: contributes.languagePacks,
-    panels: contributes.panels.map((panel) => panel.title),
+    panels: contributes.panels,
     // An omitted priority opens files by default.
     customEditors: contributes.customEditors.map((editor) => ({
       ...editor,
@@ -116,7 +122,8 @@ export function manifestContributionSource(manifest: PluginManifest): PluginCont
     vmRecipes: contributes.vmRecipes.map((recipe) => nameFromContributionPath(recipe.path)),
     newFiles: contributes.newFiles,
     statusBarItems: statusBarItemTitles(contributes.statusBarItems),
-    mcpServers: contributes.mcpServers.map(pluginMcpServerListing)
+    mcpServers: contributes.mcpServers.map(pluginMcpServerListing),
+    chatApps: contributes.chatApps?.map((chatApp) => chatApp.name) ?? []
   }
 }
 
@@ -148,7 +155,10 @@ export function summaryContributionSource(
       filenames: []
     })),
     languagePacks: of('languagePacks').map((item) => ({ locale: item.name })),
-    panels: of('panels').map((item) => item.name),
+    panels: of('panels').map((item) => ({
+      title: item.name,
+      placement: item.detail === PLUGIN_PAGE_SUMMARY_DETAIL ? 'page' : 'sidebar'
+    })),
     customEditors: of('customEditors').map((item) => ({
       title: item.name,
       extensions: item.detail ? item.detail.split(', ') : [],
@@ -159,7 +169,8 @@ export function summaryContributionSource(
     statusBarItems: of('statusBarItems').map((item) => item.name),
     // Why no detail: install checks a summary's names, not its details, so a catalog's address or
     // command line could differ from what runs.
-    mcpServers: of('mcpServers').map((item) => ({ name: item.name, detail: '' }))
+    mcpServers: of('mcpServers').map((item) => ({ name: item.name, detail: '' })),
+    chatApps: of('chatApps').map((item) => item.name)
   }
 }
 
@@ -266,12 +277,15 @@ export function describePluginContributions(
       ...languageDetail(language.coverage, t)
     })
   }
-  for (const [index, title] of source.panels.entries()) {
+  for (const [index, { title, placement }] of source.panels.entries()) {
     rows.push({
       key: `panels:${index}`,
       kind: 'panels',
       title,
-      detail: t('auto.components.settings.PluginDetailSections.panel', 'Sidebar panel'),
+      detail:
+        placement === 'page'
+          ? t('auto.components.settings.PluginDetailSections.page', 'Full page')
+          : t('auto.components.settings.PluginDetailSections.panel', 'Sidebar panel'),
       tone: 'default'
     })
   }
@@ -303,6 +317,7 @@ export function describePluginContributions(
   }
   rows.push(...statusBarContributionRows(source.statusBarItems, t))
   rows.push(...mcpServerContributionRows(source.mcpServers, t))
+  rows.push(...chatAppContributionRows(source.chatApps, t))
   rows.push(...vmRecipeContributionRows(source.vmRecipes, t))
   return rows
 }

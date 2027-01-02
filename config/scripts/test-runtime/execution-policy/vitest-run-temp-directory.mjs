@@ -1,13 +1,34 @@
-import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import {
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 
 // Tests bind Unix sockets below the temp root; on macOS (104-byte sun_path) some fail about four chars
 // past its 50-char default root, so a run root never grows past that and macOS's default falls back to /tmp.
 const MAX_POSIX_ROOT_LENGTH = 50
-const RUN_DIRECTORY = /^ov([0-9a-z]+)$/
+const RUN_DIRECTORY = /^ov([0-9a-z]+)(?:-[0-9a-f]+)?$/
 // Only directories carrying it are ours to sweep; a bare `ov…` name could belong to anyone.
 const MARKER = '.orca-vitest-run'
+const FOREIGN_MAX_AGE_MS = 24 * 60 * 60 * 1000
+
+// A sandbox sharing /tmp has its own PIDs, so a launcher alive outside it looks dead inside.
+function readPidNamespace() {
+  try {
+    return readlinkSync('/proc/self/ns/pid')
+  } catch {
+    return process.platform === 'linux' ? 'unknown' : process.platform
+  }
+}
 
 function isAlive(pid) {
   try {
@@ -23,7 +44,10 @@ function remove(path) {
 }
 
 /** Run directories whose launcher died before it could remove them. */
-export function sweepStaleRunDirectories(base, { ownPid = process.pid, alive = isAlive } = {}) {
+export function sweepStaleRunDirectories(
+  base,
+  { ownPid = process.pid, alive = isAlive, pidNamespace = readPidNamespace() } = {}
+) {
   let names
   try {
     names = readdirSync(base)
@@ -33,12 +57,20 @@ export function sweepStaleRunDirectories(base, { ownPid = process.pid, alive = i
   for (const name of names) {
     const pid = Number.parseInt(RUN_DIRECTORY.exec(name)?.[1] ?? '', 36)
     const path = join(base, name)
-    if (pid > 0 && pid !== ownPid && !alive(pid) && existsSync(join(path, MARKER))) {
-      try {
+    if (!(pid > 0)) {
+      continue
+    }
+    try {
+      const marker = join(path, MARKER)
+      const sameNamespace = readFileSync(marker, 'utf8') === pidNamespace
+      const stale = sameNamespace
+        ? pid !== ownPid && !alive(pid)
+        : Date.now() - statSync(marker).mtimeMs > FOREIGN_MAX_AGE_MS
+      if (stale) {
         remove(path)
-      } catch {
-        // Another launcher may be sweeping it too.
       }
+    } catch {
+      // No marker, or another launcher is sweeping it too.
     }
   }
 }
@@ -58,27 +90,47 @@ export function resolveRunTempBase(base, name, platform = process.platform) {
     : base
 }
 
+// Each parent must protect its child's name, including sticky directories like /tmp.
+function canShareBundles(path) {
+  // macOS and Windows ACLs can grant rights beyond the mode bits.
+  if (process.platform !== 'linux' || !isAbsolute(path)) {
+    return false
+  }
+  try {
+    const user = process.geteuid()
+    let current = '/'
+    for (const part of path.split('/')) {
+      current = join(current, part)
+      const entry = lstatSync(current)
+      if (!entry.isDirectory() || (entry.uid !== user && entry.uid !== 0)) {
+        return false
+      }
+      if ((entry.mode & 0o022) !== 0 && (entry.mode & 0o1000) === 0) {
+        return false
+      }
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** A per-run temp root, so files tests leave in os.tmpdir() go when the run ends; null keeps the inherited one. */
 export function createRunTempDirectory({ base: requested = tmpdir(), pid = process.pid } = {}) {
-  const name = `ov${pid.toString(36)}`
+  // Sandboxed launchers often share a PID, so the PID alone is not unique.
+  const name = `ov${pid.toString(36)}-${randomBytes(3).toString('hex')}`
   const base = resolveRunTempBase(requested, name)
   sweepStaleRunDirectories(base, { ownPid: pid })
   const path = join(base, name)
-  if (existsSync(path)) {
-    if (!existsSync(join(path, MARKER))) {
-      return null
-    }
-    // A dead run that had this pid left it behind.
-    remove(path)
-  }
   try {
-    mkdirSync(path)
-    writeFileSync(join(path, MARKER), '')
+    mkdirSync(path, { mode: 0o700 })
+    writeFileSync(join(path, MARKER), readPidNamespace())
   } catch {
     return null
   }
   return {
     path,
+    canShareBundles: canShareBundles(path),
     // os.tmpdir() reads TMPDIR on POSIX and TEMP, then TMP, on Windows.
     env: { TMPDIR: path, TEMP: path, TMP: path },
     remove: () => {

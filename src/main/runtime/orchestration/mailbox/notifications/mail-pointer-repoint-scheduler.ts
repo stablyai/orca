@@ -1,9 +1,9 @@
-import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../../host/host-shutdown-state'
 import { federationRelayRetryDelayMs } from '../../federation/relay/federation-relay-scheduler'
 
 const MAIL_POINTER_REPOINT_DELAY_MS = 2_000
-const GONE_REPORT_RETRY_BASE_MS = 60_000
-const GONE_REPORT_RETRY_MAX_MS = 60 * GONE_REPORT_RETRY_BASE_MS
+const WORKER_REPORT_RETRY_BASE_MS = 60_000
+const WORKER_REPORT_RETRY_MAX_MS = 60 * WORKER_REPORT_RETRY_BASE_MS
 
 export type EscalationRetryConditions = {
   release?: () => void
@@ -13,7 +13,10 @@ export class MailPointerRepointScheduler {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly refusals = new Map<string, EscalationRetryConditions>()
 
-  constructor(private readonly repoint: (handle: string) => void) {}
+  constructor(
+    private readonly repoint: (handle: string) => void,
+    private readonly repointRestored = repoint
+  ) {}
 
   schedule(handle: string): void {
     if (this.timers.has(handle)) {
@@ -22,6 +25,18 @@ export class MailPointerRepointScheduler {
     this.setTimer(handle, MAIL_POINTER_REPOINT_DELAY_MS, () => {
       this.timers.delete(handle)
       this.repoint(handle)
+    })
+  }
+
+  /** Mail found when the database opened; its own timer, so a live repoint is never downgraded. */
+  scheduleRestored(handle: string): void {
+    const key = `restored:${handle}`
+    if (this.timers.has(key)) {
+      return
+    }
+    this.setTimer(key, MAIL_POINTER_REPOINT_DELAY_MS, () => {
+      this.timers.delete(key)
+      this.repointRestored(handle)
     })
   }
 
@@ -67,14 +82,27 @@ export class MailPointerRepointScheduler {
   }
 
   retryGoneReport(dispatchId: string, retry: () => Promise<boolean>): void {
+    this.retryWorkerReport(`gone-report:${dispatchId}`, retry)
+  }
+
+  retryRestReport(dispatchId: string, retry: () => Promise<boolean>): void {
+    this.retryWorkerReport(`rest-report:${dispatchId}`, retry)
+  }
+
+  dropRestReport(dispatchId: string): void {
+    this.cancelEscalation(`rest-report:${dispatchId}`)
+  }
+
+  private retryWorkerReport(id: string, retry: () => Promise<boolean>): void {
     if (isHostShuttingDown()) {
       return
     }
     this.retryEscalation(
-      `gone-report:${dispatchId}`,
+      id,
       async () => (isHostShuttingDown() ? false : retry()),
       undefined,
-      (failures) => Math.min(GONE_REPORT_RETRY_MAX_MS, GONE_REPORT_RETRY_BASE_MS * 2 ** failures)
+      (failures) =>
+        Math.min(WORKER_REPORT_RETRY_MAX_MS, WORKER_REPORT_RETRY_BASE_MS * 2 ** failures)
     )
   }
 

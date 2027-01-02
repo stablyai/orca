@@ -1,19 +1,21 @@
 // Route switch rows through palette activation and return focus handoff for after the menu closes.
 
-import type { NewTabMenuFocus } from '../create-menu/use-tab-bar-create-menu-shell'
-import { requestBrowserFocus } from '@/components/browser-pane/host-guest/input/browser-focus'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { translate } from '@/i18n/i18n'
 import {
   activateBrowserPagePaletteResult,
   type BrowserPagePaletteActivationFailure
 } from '@/lib/browser/palette/browser-page-palette-activation'
-import { reserveMenuTerminalFocus } from '../create-menu/new-tab-menu-terminal-focus'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { activateSimulatorTabPaletteResult } from '@/lib/simulator/tabs/simulator-tab-palette-activation'
 import { activateWorkspaceTabPaletteResult } from '@/lib/workspace/search/tabs/workspace-tab-palette-activation'
+import { useAppStore } from '@/store/index'
+import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
 import type { OpenTabSearchResult } from './open-tab-search'
 
-export type OpenTabSelectionOutcome =
-  | { status: 'activated'; focus: NewTabMenuFocus | null }
+type OpenTabSelectionOutcome =
+  | { status: 'activated'; focus: (() => void) | null }
   | { status: 'blocked' }
   | { status: 'failed'; message: string }
 
@@ -86,14 +88,14 @@ export function activateOpenTabSearchResult(result: OpenTabSearchResult): OpenTa
     return { status: 'activated', focus: null }
   }
 
-  const focus =
-    result.contentType === 'terminal'
-      ? reserveMenuTerminalFocus(result.entityId, result.worktreeId)
-      : null
-  const activation = activateWorkspaceTabPaletteResult(result, { autoFocus: false })
-  if (activation.status !== 'activated') {
-    focus?.request.abort()
-  }
+  const activation = activateWorkspaceTabPaletteResult({
+    executionHostId: result.executionHostId,
+    contentType: result.contentType,
+    entityId: result.entityId,
+    groupId: result.groupId,
+    tabId: result.tabId,
+    worktreeId: result.worktreeId
+  })
   if (activation.status === 'blocked') {
     return activation
   }
@@ -103,5 +105,18 @@ export function activateOpenTabSearchResult(result: OpenTabSearchResult): OpenTa
       translate('auto.components.tab.bar.TabBarCreateEntry.4f0d9a71c2', 'Tab no longer exists')
     )
   }
-  return { status: 'activated', focus }
+  // An editor takes focus only as it mounts, and this one may already be on screen.
+  return {
+    status: 'activated',
+    focus:
+      result.contentType === 'terminal'
+        ? () =>
+            focusTerminalTabSurface(
+              result.entityId,
+              useAppStore.getState().terminalLayoutsByTabId[result.entityId]?.activeLeafId ?? null
+            )
+        : isEditorTabContentType(result.contentType)
+          ? () => focusFrontPane(result.worktreeId, null, { waitForContent: true })
+          : null
+  }
 }

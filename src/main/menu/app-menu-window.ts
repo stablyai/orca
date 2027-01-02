@@ -1,4 +1,4 @@
-import { Menu } from 'electron'
+import { app, BaseWindow, Menu, webContents } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { translateMain } from '../i18n/main-i18n'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
@@ -12,6 +12,7 @@ export {
 export const WINDOW_MENU_MOVE_WORKSPACE_ID = 'window.moveWorkspaceToNewWindow'
 export const WINDOW_MENU_MOVE_TAB_ID = 'window.moveTabToNewWindow'
 export const WINDOW_MENU_MOVE_BACK_ID = 'window.moveBackToMainWindow'
+export const WINDOW_MENU_MOVE_BACK_ELSEWHERE_ID = 'window.moveBack'
 
 export function windowMenuEntryId(windowKey: string): string {
   return `window.entry.${windowKey}`
@@ -30,10 +31,39 @@ export type AppWindowMenuState = {
   readonly canMoveTabToNewWindow: boolean
   readonly onMoveTabToNewWindow: () => void
   readonly canMoveBackToMainWindow: boolean
+  readonly moveBackLandsOnlyInMain: boolean
   readonly onMoveBackToMainWindow: () => void
   readonly mainWindowFocused: boolean
   readonly onFocusMainWindow: () => void
   readonly secondaryWindows: readonly AppWindowMenuItemState[]
+}
+
+// Stricter than "nothing focused": in each of these states AppKit can hand performClose: to an Orca window.
+function isNativePanelFocused(): boolean {
+  if (!app.isActive() || app.isHidden()) {
+    return false
+  }
+  // Detached DevTools appear only as focused webContents.
+  if (BaseWindow.getFocusedWindow() || webContents.getFocusedWebContents()) {
+    return false
+  }
+  // On macOS a window is disabled while it has a sheet, and a sheet forwards performClose: to it.
+  return BaseWindow.getAllWindows().every((window) => window.isEnabled())
+}
+
+/** Hidden Cmd+W for native macOS panels such as About, which no renderer shortcut can reach. */
+function createNativePanelCloseItem(): Electron.MenuItemConstructorOptions {
+  return {
+    label: 'Close Panel',
+    visible: false,
+    accelerator: 'Command+W',
+    click: () => {
+      // Orca windows own Cmd+W through tab.close.
+      if (isNativePanelFocused()) {
+        Menu.sendActionToFirstResponder('performClose:')
+      }
+    }
+  }
 }
 
 export function createAppWindowMenu(
@@ -67,8 +97,17 @@ export function createAppWindowMenu(
       },
       {
         id: WINDOW_MENU_MOVE_BACK_ID,
-        label: translateMain('menu.moveBackToMainWindow', 'Move Back to Main Window'),
+        label: translateMain('menu.moveBackToMainWindow', 'Move to Main Window'),
         enabled: state.canMoveBackToMainWindow,
+        visible: state.moveBackLandsOnlyInMain,
+        click: () => state.onMoveBackToMainWindow()
+      },
+      // Why: a native label can't change in place on focus, so the two labels take turns being visible.
+      {
+        id: WINDOW_MENU_MOVE_BACK_ELSEWHERE_ID,
+        label: translateMain('tabWindow.moveBack', 'Move Back'),
+        enabled: state.canMoveBackToMainWindow,
+        visible: !state.moveBackLandsOnlyInMain,
         click: () => state.onMoveBackToMainWindow()
       },
       { type: 'separator' },
@@ -84,7 +123,8 @@ export function createAppWindowMenu(
     for (const item of state.secondaryWindows) {
       submenu.push({
         id: windowMenuEntryId(item.windowKey),
-        label: item.label,
+        // Why: native menus read `&` as a mnemonic marker, so `Q&A` would show as `QA`.
+        label: item.label.replaceAll('&', '&&'),
         type: 'radio',
         checked: item.checked,
         click: () => item.onFocus()
@@ -95,7 +135,8 @@ export function createAppWindowMenu(
   if (isMac) {
     submenu.push(
       { type: 'separator' },
-      labeledAppMenuRole('front', 'menu.bringAllToFront', 'Bring All to Front')
+      labeledAppMenuRole('front', 'menu.bringAllToFront', 'Bring All to Front'),
+      createNativePanelCloseItem()
     )
   }
 
@@ -114,6 +155,7 @@ export function syncAppWindowMenuFocusState(params: {
   readonly canMoveWorkspaceToNewWindow: boolean
   readonly canMoveTabToNewWindow: boolean
   readonly canMoveBackToMainWindow: boolean
+  readonly moveBackLandsOnlyInMain: boolean
 }): void {
   const menu = Menu.getApplicationMenu()
   if (!menu) {
@@ -130,6 +172,12 @@ export function syncAppWindowMenuFocusState(params: {
   const moveBackItem = menu.getMenuItemById(WINDOW_MENU_MOVE_BACK_ID)
   if (moveBackItem) {
     moveBackItem.enabled = params.canMoveBackToMainWindow
+    moveBackItem.visible = params.moveBackLandsOnlyInMain
+  }
+  const moveBackElsewhereItem = menu.getMenuItemById(WINDOW_MENU_MOVE_BACK_ELSEWHERE_ID)
+  if (moveBackElsewhereItem) {
+    moveBackElsewhereItem.enabled = params.canMoveBackToMainWindow
+    moveBackElsewhereItem.visible = !params.moveBackLandsOnlyInMain
   }
   if (params.focusedWindowKey !== null) {
     const focusedItem = menu.getMenuItemById(windowMenuEntryId(params.focusedWindowKey))

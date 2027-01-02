@@ -4,10 +4,12 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_SESSION as SESSION } from './structured-agent-session-host-test-data.test-fixture'
+import { queuedImageReaderEvent } from '../../publication/history/agent-session-queued-image-reader'
+import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
 vi.mock(
-  '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
   () => ({ isAgentSessionProviderSwitchReleased: () => true })
 )
 
@@ -18,37 +20,6 @@ afterEach(async () => {
 })
 
 const codexHome = { variable: 'CODEX_HOME', path: '/private-fixture/codex' } as const
-
-it('leaves a pick unclaimed while its chat owes work, then switches once the work is done', async () => {
-  let dispatchOpen = true
-  rig = await createQueuedMessageTestRig({
-    agent: 'claude',
-    restartable: true,
-    hostDeps: {
-      isProviderSwitchReleased: () => true,
-      resolveSwitchAccountHome: async () => codexHome,
-      hasOpenDispatch: () => dispatchOpen
-    }
-  })
-  const current = rig
-  const first = await current.workingSend()
-  await current.settleAccepted(first, 'first')
-  const before = current.dispatch.mock.calls.length
-
-  const picked = await current.send('On Codex', undefined, { targetSelection: { agent: 'codex' } })
-    .result
-  expect(picked).toMatchObject({ ok: true, value: { queued: {} } })
-  // ast-grep-ignore: test-no-real-time-wait -- proving no claim happens needs a window for one to.
-  await new Promise((resolve) => setTimeout(resolve, 300))
-  // No switch happens while open work is still owed.
-  expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-  expect(current.dispatch.mock.calls).toHaveLength(before)
-
-  dispatchOpen = false
-  current.host.collaboratorsForTests().clientDelivery.publishGenerationEnded(SESSION)
-  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
-  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-})
 
 it('keeps a claimed pick on the card a restart returns its send to', async () => {
   const resolveSwitchAccountHome = vi.fn(() => new Promise<typeof codexHome>(() => {}))
@@ -81,44 +52,97 @@ it('keeps a claimed pick on the card a restart returns its send to', async () =>
   })
 })
 
-it("lets another agent's message past a waiting pick and a person's later card", async () => {
-  let dispatchOpen = true
+it('names a switch held by an open worker task only while background work runs, then sends the queue in order', async () => {
+  let taskOpen = true
+  let childWork: ReturnType<typeof childRecord>[] = []
+  const hasOpenDispatch = vi.fn(() => taskOpen)
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
     hostDeps: {
+      hasOpenDispatch,
+      statusSink: {
+        publish: () => {},
+        forget: () => {},
+        readChildWork: () => childWork,
+        readChildWorkHandles: () => new Set(childWork.map((child) => child.id))
+      },
       isProviderSwitchReleased: () => true,
-      resolveSwitchAccountHome: async () => codexHome,
-      hasOpenDispatch: () => dispatchOpen
+      resolveSwitchAccountHome: async () => codexHome
     }
   })
   const current = rig
-  const first = await current.workingSend()
-  await current.settleAccepted(first, 'first')
-  const before = current.dispatch.mock.calls.length
-
-  for (const [text, options] of [
-    ['On Codex', { targetSelection: { agent: 'codex' } }],
-    ['A person, later', {}],
-    [
-      'Result from a worker',
-      {
-        internal: true as const,
-        from: { kind: 'agent' as const, senders: [], orchestration: null }
-      }
-    ]
-  ] as const) {
-    expect(await current.send(text, 'queue-if-active', options).result).toMatchObject({ ok: true })
+  const queue = async (text: string, agent?: 'codex') => {
+    const { result } = current.send(
+      text,
+      'queue-if-active',
+      agent ? { targetSelection: { agent } } : {}
+    )
+    expect(await result).toMatchObject({ ok: true, value: { queued: {} } })
   }
-  // The worker's message reaches Claude; the pick and the person's later card wait.
-  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
-  expect(JSON.stringify(current.dispatch.mock.calls[before]![0])).toContain('Result from a worker')
-  expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-  await current.settleAccepted(current.dispatch.mock.calls[before]![0].clientMessageId, 'mail')
+  const published = async () => {
+    const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    return page.ok
+      ? [page.page.nextQueuedMessageId, page.page.queuedMessages?.map((card) => card.messageId)]
+      : null
+  }
+  const running = await current.workingSend()
+  await current.settleAccepted(running, 'running')
+  await queue('first', 'codex')
+  await queue('second')
+  await current.host.queued.refresh.andDeliver(SESSION)
+  expect(await published()).toEqual([null, [expect.any(String), expect.any(String)]])
+  expect(current.dispatch).toHaveBeenCalledTimes(1)
 
-  dispatchOpen = false
-  current.host.collaboratorsForTests().clientDelivery.publishGenerationEnded(SESSION)
-  await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
-  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 2))
-  expect(JSON.stringify(current.dispatch.mock.calls[before + 1]![0])).toContain('On Codex')
+  const latestNext: Record<string, string | null | undefined> = {}
+  const subscribe = (id: string, reader: { projectJournalEvent?: typeof queuedImageReaderEvent }) =>
+    current.host.subscribe({
+      id,
+      sessionId: SESSION,
+      ...reader,
+      emit: (event) => {
+        const next = 'page' in event ? event.page.nextQueuedMessageId : undefined
+        const sent = 'nextQueuedMessageId' in event ? event.nextQueuedMessageId : next
+        if (sent !== undefined) {
+          latestNext[id] = sent
+        }
+      }
+    })
+  await subscribe('current', {})
+  await subscribe('older', { projectJournalEvent: queuedImageReaderEvent })
+  await eventually(() => expect(latestNext).toEqual({ current: null, older: null }))
+  const handle = { idKind: 'task_id', id: 'bg-1' } as const
+  childWork = [childRecord({ id: 'bg-1', kind: 'command', providerId: 'bg-1', stoppable: true })]
+  current.host.publishChildWorkEvidence(SESSION, [
+    {
+      type: 'live',
+      observedAt: 1,
+      child: {
+        handle,
+        kind: 'command',
+        residency: 'background',
+        state: 'working',
+        stoppable: true
+      }
+    }
+  ])
+  const first = (await published())?.[1]?.[0]
+  await eventually(() => expect(latestNext).toEqual({ current: first, older: first }))
+  expect(await published()).toEqual([first, [first, expect.any(String)]])
+  childWork = []
+  current.host.publishChildWorkEvidence(SESSION, [
+    { type: 'ended', observedAt: 2, handle, outcome: 'succeeded' }
+  ])
+  await eventually(() => expect(latestNext).toEqual({ current: null, older: null }))
+  expect(current.dispatch).toHaveBeenCalledTimes(1)
+
+  taskOpen = false
+  current.host.queued.onWorkerTaskChanged(SESSION)
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
+  await current.settleAccepted(current.dispatch.mock.calls[1]![0].clientMessageId, 'first')
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(3))
+  const sent = current.dispatch.mock.calls.slice(1).map(([call]) => JSON.stringify(call))
+  expect(sent[0]).toContain('first')
+  expect(sent[1]).toContain('second')
+  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
 })

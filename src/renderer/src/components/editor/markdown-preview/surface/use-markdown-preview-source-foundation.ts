@@ -1,8 +1,8 @@
-import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { computeEditorFontSize } from '../../../../../../shared/editor/editor-font-zoom'
+import { computeEditorFontSize } from '#shared/editor/editor-font-zoom'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import { useDocumentImageRuntimeContext } from './use-document-image-runtime-context'
@@ -20,16 +20,17 @@ import {
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { usePreserveSectionDuringExternalEdit } from '../viewport/usePreserveSectionDuringExternalEdit'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
+import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 
 export function useMarkdownPreviewSourceFoundation({
   content,
@@ -59,6 +60,7 @@ export function useMarkdownPreviewSourceFoundation({
     input.select()
   }, [])
   const matchesRef = useRef<Range[]>([])
+  const [scrollMarks] = useState(createProgrammaticScrollMarks)
   const searchInstanceRef = useRef<MarkdownPreviewSearchInstance>({})
   const lastAppliedInitialAnchorRef = useRef<string | null>(null)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
@@ -222,6 +224,7 @@ export function useMarkdownPreviewSourceFoundation({
     inputRef,
     setSearchInputElement,
     matchesRef,
+    scrollMarks,
     searchInstanceRef,
     lastAppliedInitialAnchorRef,
     isSearchOpen,
@@ -263,5 +266,3 @@ export function useMarkdownPreviewSourceFoundation({
     resolvedSourceRuntimeEnvironmentId
   }
 }
-
-export type MarkdownPreviewSourceFoundation = ReturnType<typeof useMarkdownPreviewSourceFoundation>

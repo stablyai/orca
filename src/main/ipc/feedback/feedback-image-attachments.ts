@@ -1,10 +1,10 @@
-import { readFetchResponseJsonWithinLimit } from '../../../shared/network/fetch-response-body'
+import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 import {
   MAX_FEEDBACK_IMAGE_BYTES,
   MAX_FEEDBACK_IMAGE_COUNT,
   MAX_FEEDBACK_IMAGE_TOTAL_BYTES
-} from '../../../shared/feedback/feedback-image-limits'
-import type { FeedbackImageAttachment } from '../../../shared/feedback/feedback-submit-contract'
+} from '#shared/feedback/feedback-image-limits'
+import type { FeedbackImageAttachment } from '#shared/feedback/feedback-submit-contract'
 
 // Match the server allow-list; Slack selects rendering by filename extension.
 const FEEDBACK_IMAGE_EXTENSIONS: Record<string, string> = {
@@ -14,15 +14,15 @@ const FEEDBACK_IMAGE_EXTENSIONS: Record<string, string> = {
   'image/gif': 'gif'
 }
 
-export const MAX_FEEDBACK_IMAGE_RESPONSE_BYTES = 64 * 1024
-export const FEEDBACK_IMAGE_FORM_FIELD = 'feedbackImage'
+const MAX_FEEDBACK_IMAGE_RESPONSE_BYTES = 64 * 1024
+const FEEDBACK_IMAGE_FORM_FIELD = 'feedbackImage'
 
-export function isSupportedFeedbackImageContentType(contentType: string): boolean {
+function isSupportedFeedbackImageContentType(contentType: string): boolean {
   // Own-property checks exclude prototype members such as constructor and __proto__.
   return Object.hasOwn(FEEDBACK_IMAGE_EXTENSIONS, contentType)
 }
 
-export function feedbackImageFilename(index: number, contentType: string): string {
+function feedbackImageFilename(index: number, contentType: string): string {
   return `feedback-image-${index + 1}.${FEEDBACK_IMAGE_EXTENSIONS[contentType]}`
 }
 

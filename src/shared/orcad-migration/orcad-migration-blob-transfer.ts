@@ -71,7 +71,7 @@ export const ORCAD_MIGRATION_BLOB_KIND_CONTRACTS: Record<
 // The same bound the shared chunk decoder enforces for both channels.
 export const ORCAD_MIGRATION_BLOB_CHUNK_BYTES = ORCAD_MIGRATION_SCROLLBACK_CHUNK_BYTES
 export const MAX_ORCAD_MIGRATION_BLOBS = 1024
-export const MAX_ORCAD_MIGRATION_BLOB_TOTAL_BYTES = 256 * MIB
+const MAX_ORCAD_MIGRATION_BLOB_TOTAL_BYTES = 256 * MIB
 
 /** Byte-for-byte what the destination must hold; empty content is sent as no blob at all. */
 export type OrcadMigrationBlobDescriptor = {
@@ -85,7 +85,7 @@ export type OrcadMigrationBlobUploadState = OrcadMigrationBlobDescriptor & {
   receivedBytes: number
 }
 
-export const ORCAD_MIGRATION_DESTINATION_BLOB_KIND_UNSUPPORTED =
+const ORCAD_MIGRATION_DESTINATION_BLOB_KIND_UNSUPPORTED =
   'orcad_migration_destination_blob_kind_unsupported'
 
 // Windows refuses these as file names whatever the extension, so a key must never be one.
@@ -178,22 +178,6 @@ export function sameOrcadMigrationBlob(
   )
 }
 
-/** The channel plus each kind's capability; empty when nothing is sent. */
-export function requiredMigrationBlobCapabilities(
-  descriptors: readonly Pick<OrcadMigrationBlobDescriptor, 'blobKind'>[]
-): string[] {
-  if (descriptors.length === 0) {
-    return []
-  }
-  const kinds = new Set(descriptors.map((entry) => entry.blobKind))
-  return [
-    ORCAD_MIGRATION_BLOB_CHANNEL_RUNTIME_CAPABILITY,
-    ...ORCAD_MIGRATION_BLOB_KINDS.filter((kind) => kinds.has(kind)).map(
-      (kind) => ORCAD_MIGRATION_BLOB_KIND_CONTRACTS[kind].capability
-    )
-  ]
-}
-
 /** The first kind the destination cannot install, so the refusal names what would be lost. */
 export function findUnsupportedMigrationBlobKind(
   descriptors: readonly Pick<OrcadMigrationBlobDescriptor, 'blobKind'>[],
@@ -271,7 +255,7 @@ export function parseOrcadMigrationBlobChunkResult(
 }
 
 /** Kinds this build's destination accepts: installed after commit, or imported by the commit itself. */
-export const ORCAD_MIGRATION_INSTALLABLE_BLOB_KINDS: readonly OrcadMigrationBlobKind[] = [
+const ORCAD_MIGRATION_INSTALLABLE_BLOB_KINDS: readonly OrcadMigrationBlobKind[] = [
   'terminal-restore-hints',
   'shell-history',
   'terminal-history',

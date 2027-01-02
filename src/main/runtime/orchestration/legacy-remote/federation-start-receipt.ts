@@ -18,7 +18,7 @@ export function failFederatedAttachmentWithReceipt(args: {
     formatTerminalStartFailure(args.error) ??
     (args.error instanceof Error ? args.error.message : String(args.error))
   const unknown = isFederationEffectUnknown(args.error, args.failedStage)
-  const attachment = args.db.failRemoteAttachment(
+  const attachment = args.db.remoteAuthority.failRemoteAttachment(
     args.dispatchId,
     args.failedStage,
     reason,

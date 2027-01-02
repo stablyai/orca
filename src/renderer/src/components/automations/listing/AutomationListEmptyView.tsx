@@ -13,7 +13,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 /** Renders whichever empty/partial/failure state the list is in; nothing when rows exist. */
 
-export type AutomationListEmptyViewProps = AutomationListEmptyStateInput & {
+type AutomationListEmptyViewProps = AutomationListEmptyStateInput & {
   onRecover?: (action: AutomationHostRecoveryAction) => void
   className?: string
 }

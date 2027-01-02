@@ -33,6 +33,8 @@ export class RuntimeResolvedWorktreeCache {
   private resolvedInFlight: ResolvedInFlight | null = null
   private resolvedGeneration = 0
 
+  onInvalidate?: (rows: readonly ResolvedWorktree[]) => void
+
   get generation(): number {
     return this.resolvedGeneration
   }
@@ -67,12 +69,15 @@ export class RuntimeResolvedWorktreeCache {
     )
   }
 
+  /** True when a published snapshot already covers `inventoryRevision`, ignoring TTL age. */
+  isCurrent(inventoryRevision: number): boolean {
+    return this.resolved !== null && this.resolved.inventoryRevision === inventoryRevision
+  }
+
   /** Revision invalidates catalogs missing newly registered repos; TTL alone could wrongly report remote worktrees absent. */
   isFresh(inventoryRevision: number, now = Date.now()): boolean {
-    return Boolean(
-      this.resolved &&
-      this.resolved.inventoryRevision === inventoryRevision &&
-      this.resolved.expiresAt > now
+    return (
+      this.isCurrent(inventoryRevision) && this.resolved !== null && this.resolved.expiresAt > now
     )
   }
 
@@ -120,6 +125,9 @@ export class RuntimeResolvedWorktreeCache {
   }
 
   invalidateResolved(): void {
+    if (this.resolved) {
+      this.onInvalidate?.(this.resolved.worktrees)
+    }
     this.resolvedGeneration += 1
     this.resolved = null
   }

@@ -1,6 +1,7 @@
 // Agents of the servers a desktop relays to on Home, listed under that desktop and labelled with the server.
 // Its own WSL hosts also add their workspace counts to its card.
-import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { groupedBy } from '#shared/collections/grouped-by'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { liveHostAgents } from '../agents/agent-list-rows'
 import type { DirectPairing } from '../host-descriptors/direct-pairing-installations'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -9,6 +10,8 @@ import {
   type HomeAgentEntry,
   type HostWorktreeInfo
 } from '../worktree/catalog/home-worktree-info'
+import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
+import type { WorktreeCatalogRows } from '../worktree/catalog/worktree-catalog-snapshot-client'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { isWorktreeActive } from '../worktree/workspace-list/workspace-row-filtering'
 
@@ -31,10 +34,23 @@ export function homeWslHosts(
 
 /** A relayed host whose rows its desktop can't send in one reply: Home shows it unavailable. */
 export const HOME_ROWS_TOO_LARGE = 'too-large'
-export type HomeWslHostRows = readonly Worktree[] | typeof HOME_ROWS_TOO_LARGE
+type SeenRows = WorktreeCatalogRows & { writesSeen: number }
+export type HomeWslHostRows = SeenRows | typeof HOME_ROWS_TOO_LARGE
+
+export type HomeWslHostList = {
+  hasRoster: boolean
+  available: readonly MobileRelayHost[]
+  stores: MobileLineageStores
+  /** It passes on what is asked of those hosts' threads. */
+  relaysThreads: boolean
+}
 
 /** One WSL host Home reads, and the one desktop it reads it through. */
-export type HomeWslHostPick = { desktopHostId: string; host: MobileRelayHost }
+export type HomeWslHostPick = {
+  desktopHostId: string
+  host: MobileRelayHost
+  relaysThreads: boolean
+}
 
 /**
  * Each relayed host once, through the first live desktop in Home's order that lists it; a WSL host
@@ -44,12 +60,17 @@ export type HomeWslHostPick = { desktopHostId: string; host: MobileRelayHost }
  */
 export function pickHomeWslHosts(
   hostIds: readonly string[],
-  reads: Readonly<Record<string, readonly MobileRelayHost[] | undefined>>
+  reads: Readonly<Record<string, HomeWslHostList | undefined>>
 ): HomeWslHostPick[] {
   const pickedByInstallation = new Map<string, number[]>()
   const picks: HomeWslHostPick[] = []
   for (const desktopHostId of hostIds) {
-    for (const host of reads[desktopHostId] ?? []) {
+    const read = reads[desktopHostId]
+    if (!read) {
+      continue
+    }
+    const { relaysThreads } = read
+    for (const host of read.available) {
       const installation = host.installationId
       const picked =
         installation === undefined ? [] : (pickedByInstallation.get(installation) ?? [])
@@ -58,14 +79,14 @@ export function pickHomeWslHosts(
         if (installation !== undefined) {
           pickedByInstallation.set(installation, [...picked, picks.length])
         }
-        picks.push({ desktopHostId, host })
+        picks.push({ desktopHostId, host, relaysThreads })
       } else if (
         alsoAt === undefined &&
         host.wsl !== undefined &&
         picks[at]?.host.wsl === undefined
       ) {
         // Only a host matching one pick takes its place: one matching two could be either copy.
-        picks[at] = { desktopHostId, host }
+        picks[at] = { desktopHostId, host, relaysThreads }
       }
     }
   }
@@ -83,58 +104,110 @@ function sameProcess(
   )
 }
 
-type Projected = { hostId: string; label: string; entries: readonly HomeAgentEntry[] }
+type Projected = {
+  hostId: string
+  label: string
+  threads: boolean
+  entries: readonly HomeAgentEntry[]
+}
 const projected = new WeakMap<readonly Worktree[], Projected>()
 
 // Cached per rows array: a delta that changed nothing keeps the array, and so the entries.
 function wslHostAgentEntries(
   rows: readonly Worktree[],
-  host: Pick<MobileRelayHost, 'hostId' | 'label'>
+  host: Pick<MobileRelayHost, 'hostId' | 'label'>,
+  threads: boolean
 ): readonly HomeAgentEntry[] {
   const cached = projected.get(rows)
-  if (cached && cached.hostId === host.hostId && cached.label === host.label) {
+  if (
+    cached &&
+    cached.hostId === host.hostId &&
+    cached.label === host.label &&
+    cached.threads === threads
+  ) {
     return cached.entries
   }
   const active = rows.filter((row) => row.isArchived !== true)
   const executionHost = { id: host.hostId, label: host.label }
-  const entries =
-    active.length > 0 ? homeAgentEntries(active).map((entry) => ({ ...entry, executionHost })) : []
-  projected.set(rows, { hostId: host.hostId, label: host.label, entries })
+  const entries = homeAgentEntries(active).map((entry) => {
+    const { thread, ...agent } = entry.agent
+    // Its desktop would refuse to put this thread aside, so the row is offered none of it.
+    return { ...entry, ...(thread && !threads ? { agent } : {}), executionHost }
+  })
+  projected.set(rows, { hostId: host.hostId, label: host.label, threads, entries })
   return entries
 }
 
 type Added = {
-  wslWorkspaces?: { hostId: MobileRelayHost['hostId']; rows: readonly Worktree[] }[]
+  wslWorkspaces?: {
+    hostId: MobileRelayHost['hostId']
+    writesSeen?: number
+    rows: readonly Worktree[]
+  }[]
   agents: HomeAgentEntry[]
+  threadHosts: NonNullable<HomeAgentEntry['executionHost']>[]
   totalWorktrees: number
   activeCount: number
   tooLargeHosts?: { hostId: string; label: string }[]
 }
 
 /** The phone's direct pairings by host, and each host's connection state. */
-export type HomeDirectPairings = {
+type HomeDirectPairings = {
   pairings: ReadonlyMap<string, DirectPairing>
   hostStates: Readonly<Record<string, ConnectionState>>
 }
 
+type ListedDirectPairing = DirectPairing & { hostId: string; catalogRuntimeId?: string }
+
+function directPairingLookup(pairings: ListedDirectPairing[], stale: boolean) {
+  const byStore = groupedBy(pairings, (pairing) => pairing.installationId)
+  let byRuntime: Map<string | undefined, ListedDirectPairing[]> | undefined
+  return (host: MobileRelayHost, runtimeId: string | undefined) => {
+    const candidates = host.installationId ? byStore.get(host.installationId) : undefined
+    const store = candidates?.filter((pairing) => {
+      // Multiple stale copies of one store need a process match, including a known restart (#71906).
+      if ((!stale || candidates.length === 1) && sameProcess(pairing, host)) {
+        return true
+      }
+      return (
+        host.runtimeId !== undefined &&
+        (pairing.runtimeId === host.runtimeId || pairing.staleRuntimeIds?.has(host.runtimeId))
+      )
+    })
+    if (!runtimeId || (host.installationId && !byStore.has(null))) {
+      return store
+    }
+    // Only the snapshots identify the process that supplied the rows. Host descriptions refresh separately.
+    byRuntime ??= groupedBy(pairings, (pairing) => pairing.catalogRuntimeId)
+    const sameRuntime = byRuntime.get(runtimeId)
+    if (!host.installationId) {
+      return sameRuntime
+    }
+    const runtimeOnly = sameRuntime?.filter((pairing) => !pairing.installationId)
+    return runtimeOnly?.length ? [...(store ?? []), ...runtimeOnly] : store
+  }
+}
+
 /**
- * Pairings whose agents Home lists live under the phone's own connection.
- * Their relayed copies stay out, so an agent lists once; while that connection redials, the relayed copy shows.
+ * Direct pairings split into live (listed under the phone's own connection, so their relayed copies
+ * stay out) and non-live (whose stale last-seen agents yield while a live relay lists that host).
  */
-function directlyListedPairings(
+function indexDirectPairings(
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
   direct: HomeDirectPairings | undefined
-): ReadonlyMap<string, DirectPairing[]> {
-  const listed = new Map<string, DirectPairing[]>()
-  if (!direct) {
-    return listed
-  }
-  for (const [hostId, pairing] of direct.pairings) {
-    if (liveHostAgents(worktreeInfo[hostId], direct.hostStates[hostId]) !== undefined) {
-      listed.set(pairing.installationId, [...(listed.get(pairing.installationId) ?? []), pairing])
+) {
+  const live: ListedDirectPairing[] = []
+  const nonLive: ListedDirectPairing[] = []
+  if (direct) {
+    for (const [hostId, pairing] of direct.pairings) {
+      const target =
+        liveHostAgents(worktreeInfo[hostId], direct.hostStates[hostId]) !== undefined
+          ? live
+          : nonLive
+      target.push({ ...pairing, hostId, catalogRuntimeId: worktreeInfo[hostId]?.catalogRuntimeId })
     }
   }
-  return listed
+  return { live: directPairingLookup(live, false), nonLive: directPairingLookup(nonLive, true) }
 }
 
 /** Each desktop's live agents with its relayed hosts' added, and its WSL hosts' counts; unchanged when none. */
@@ -144,46 +217,89 @@ export function withWslHostAgents(
   rows: readonly (HomeWslHostRows | undefined)[],
   direct?: HomeDirectPairings
 ): Readonly<Record<string, HostWorktreeInfo>> {
+  if (picks.length === 0) {
+    return worktreeInfo
+  }
   const added = new Map<string, Added>()
-  const directlyListed = directlyListedPairings(worktreeInfo, direct)
-  for (const [at, { desktopHostId, host }] of picks.entries()) {
+  const supersededDirectHosts = new Set<string>()
+  const directIndex = indexDirectPairings(worktreeInfo, direct)
+  for (const [at, { desktopHostId, host, relaysThreads }] of picks.entries()) {
     const info = worktreeInfo[desktopHostId]
-    const hostRows = rows[at]
+    const snapshot = rows[at]
     // Only beside the desktop's own live list: an offline desktop shows what it last counted.
-    if (!info?.agents || !hostRows?.length) {
+    if (!info?.agents || snapshot === undefined) {
       continue
     }
-    const listedDirectly =
-      host.installationId !== undefined ? directlyListed.get(host.installationId) : undefined
-    if (listedDirectly?.some((pairing) => sameProcess(pairing, host))) {
+    const hostRows = snapshot === HOME_ROWS_TOO_LARGE ? snapshot : snapshot.worktrees
+    const runtimeId = snapshot === HOME_ROWS_TOO_LARGE ? undefined : snapshot.runtimeId
+    const ownAgents = info.agents
+    const desktopLive = direct
+      ? liveHostAgents(info, direct.hostStates[desktopHostId]) !== undefined
+      : true
+    if (directIndex.live(host, runtimeId)?.length) {
       continue
     }
-    const sum = added.get(desktopHostId) ?? {
-      agents: [...info.agents],
-      totalWorktrees: info.totalWorktrees,
-      activeCount: info.activeCount
+    const staleDirect = directIndex.nonLive(host, runtimeId)
+    const hasDirectRows = (hostId: string): boolean => {
+      const directInfo = worktreeInfo[hostId]
+      return directInfo?.lastSeenAgents !== undefined || directInfo?.agents !== undefined
     }
-    added.set(desktopHostId, sum)
+    const ensureAdded = (): Added => {
+      const next = added.get(desktopHostId) ?? {
+        agents: [...ownAgents],
+        threadHosts: [],
+        totalWorktrees: info.totalWorktrees,
+        activeCount: info.activeCount
+      }
+      added.set(desktopHostId, next)
+      return next
+    }
+    if (
+      !desktopLive &&
+      host.wsl === undefined &&
+      staleDirect?.some((pairing) => hasDirectRows(pairing.hostId))
+    ) {
+      continue
+    }
     if (hostRows === HOME_ROWS_TOO_LARGE) {
+      const sum = ensureAdded()
       sum.tooLargeHosts = [...(sum.tooLargeHosts ?? []), { hostId: host.hostId, label: host.label }]
       continue
     }
-    sum.agents.push(...wslHostAgentEntries(hostRows, host))
+    // A live relayed list supersedes any non-live direct pairing's stale agents so rows never double.
+    if (desktopLive && host.health === 'available' && host.relay === 'ready' && staleDirect) {
+      for (const pairing of staleDirect) {
+        if (hasDirectRows(pairing.hostId)) {
+          supersededDirectHosts.add(pairing.hostId)
+        }
+      }
+    }
+    const sum = ensureAdded()
+    if (relaysThreads) {
+      sum.threadHosts.push({ id: host.hostId, label: host.label })
+    }
+    if (hostRows.length === 0) {
+      continue
+    }
+    sum.agents.push(...wslHostAgentEntries(hostRows, host, relaysThreads))
     // A paired server is another computer; only a WSL host holds the desktop's own projects.
     if (host.wsl === undefined) {
       continue
     }
     // After the WSL move the host owns the desktop's projects, so its card must count them too.
     // Bot homes are listed as bots, so like the desktop's own count this leaves them out.
-    const listed = hostRows.filter((row) => row.isArchived !== true && row.botHome !== true)
+    const listed = hostRows.filter(
+      (row) => row.isArchived !== true && row.botHome !== true && !row.idleCompanion
+    )
     if (info.rows && listed.length) {
       sum.wslWorkspaces ??= []
-      sum.wslWorkspaces.push({ hostId: host.hostId, rows: listed })
+      const writesSeen = snapshot === HOME_ROWS_TOO_LARGE ? undefined : snapshot.writesSeen
+      sum.wslWorkspaces.push({ hostId: host.hostId, writesSeen, rows: listed })
     }
     sum.totalWorktrees += listed.length
     sum.activeCount += listed.filter(isWorktreeActive).length
   }
-  if (added.size === 0) {
+  if (added.size === 0 && supersededDirectHosts.size === 0) {
     return worktreeInfo
   }
   const merged: Record<string, HostWorktreeInfo> = { ...worktreeInfo }
@@ -192,6 +308,18 @@ export function withWslHostAgents(
     if (info) {
       merged[desktopHostId] = { ...info, ...sum }
     }
+  }
+  for (const directHostId of supersededDirectHosts) {
+    const info = merged[directHostId]
+    if (!info) {
+      continue
+    }
+    // Preserve any WSL/relayed rows merged onto this host while stripping only its own stale rows.
+    const relayed = added.has(directHostId)
+      ? info.agents?.filter((entry) => entry.executionHost !== undefined)
+      : undefined
+    const { agents: _agents, lastSeenAgents: _lastSeenAgents, ...rest } = info
+    merged[directHostId] = relayed && relayed.length > 0 ? { ...rest, agents: relayed } : rest
   }
   return merged
 }

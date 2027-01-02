@@ -1,8 +1,9 @@
+import { holdPairedTeammateView } from '../../rpc/subscriptions/paired-teammate-view-holds'
 import {
   activePaneIsCoveredByNativeChat,
   paneIsCoveredByNativeChat
-} from '@/components/terminal-pane/chat/native-chat-covered-pane'
-import { isTerminalImeInputContextRefocusPending } from '@/components/terminal-pane/input/ime/terminal-ime-input-context-refresh'
+} from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
+import { isTerminalImeInputContextRefocusPending } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { resolveLeafIdForManager } from '@/lib/pane-manager/pane-key-resolution'
 
@@ -13,9 +14,10 @@ export type RegisteredTerminalTab = {
   getContainer: () => HTMLDivElement | null
   getPtyIdForPane: (paneId: number) => string | null
   getTabWideAgentHintLeafId: () => string | null
+  hasUndeliveredInput: () => boolean
 }
 
-export type RegisteredTerminalTabKey = string
+type RegisteredTerminalTabKey = string
 
 const registeredTabs = new Map<RegisteredTerminalTabKey, RegisteredTerminalTab>()
 const tabRegisteredAt = new Map<RegisteredTerminalTabKey, number>()
@@ -37,10 +39,7 @@ export function subscribeMountedTerminalTabChanges(
   }
 }
 
-export function registeredTerminalTabKey(
-  worktreeId: string,
-  tabId: string
-): RegisteredTerminalTabKey {
+function registeredTerminalTabKey(worktreeId: string, tabId: string): RegisteredTerminalTabKey {
   return `${worktreeId}\0${tabId}`
 }
 
@@ -80,6 +79,11 @@ export function findRegisteredTerminalTab(
   return match
 }
 
+/** Unmounting the tab now would drop typing its host has not taken; parking restarts its clock meanwhile. */
+export function hasUndeliveredTerminalInput(tabId: string, worktreeId: string): boolean {
+  return findRegisteredTerminalTab(tabId, worktreeId)?.tab.hasUndeliveredInput() === true
+}
+
 /** True while the target TerminalPane is mounted (lifecycle effect ran). */
 export function hasRegisteredRuntimeTerminalTab(tabId: string, worktreeId?: string): boolean {
   return findRegisteredTerminalTab(tabId, worktreeId) !== null
@@ -87,10 +91,12 @@ export function hasRegisteredRuntimeTerminalTab(tabId: string, worktreeId?: stri
 
 export function registerRuntimeTerminalTab(tab: RegisteredTerminalTab): () => void {
   const key = registeredTerminalTabKey(tab.worktreeId, tab.tabId)
+  const releaseView = holdPairedTeammateView(tab.worktreeId)
   registeredTabs.set(key, tab)
   tabRegisteredAt.set(key, Date.now())
   notifyMountedTerminalTabsChanged(tab)
   return () => {
+    releaseView?.()
     // React can mount a replacement before the old effect cleans up.
     if (registeredTabs.get(key) !== tab) {
       return

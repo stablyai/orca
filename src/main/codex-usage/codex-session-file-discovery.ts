@@ -9,11 +9,14 @@ import {
   getCodexAccountHomeRolloutRoots,
   ownedCodexRolloutRoots
 } from '../codex/history/rollouts/codex-account-home-discovery'
+import { rolloutTwinPath } from '../codex/history/rollouts/codex-rollout-compressed-twin'
+import { isCodexSessionRolloutFileName } from '../codex/history/rollouts/codex-session-file-listing'
 import { HISTORY_DIRECTORIES } from '../codex/history/shared-store/codex-account-history-fastpath'
 import { listGuestCodexAccountHomes } from '../codex-accounts/managed-homes/guest-codex-account-homes'
 import { getLegacyCopiedCodexSessionBridgeScanPreference } from '../codex/history/bridges/codex-session-bridge'
 import { normalizeFsPath } from '../usage/worktree-attribution/usage-path-comparison'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { listBackgroundRunUsageFiles } from '../usage/background-run-usage'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const YIELD_EVERY_DISCOVERY_ENTRIES = 100
 
@@ -52,7 +55,7 @@ async function walkJsonlFiles(
       appendDiscoveredFiles(files, await walkJsonlFiles(fullPath, progress))
       continue
     }
-    if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+    if (entry.isFile() && isCodexSessionRolloutFileName(entry.name)) {
       files.push(fullPath)
     }
   }
@@ -90,6 +93,7 @@ export async function listCodexSessionFiles(): Promise<string[]> {
   for (const dirPath of getCodexSessionDirectories()) {
     appendDiscoveredFiles(files, await walkJsonlFiles(dirPath))
   }
+  appendDiscoveredFiles(files, await listBackgroundRunUsageFiles('codex'))
   return dedupeCodexSessionFileAliases(files, hasLegacyCopiedSessionBridgeMarkers())
 }
 
@@ -118,9 +122,14 @@ async function dedupeCodexSessionFileAliases(
     }
   }
 
+  const uniquePaths = new Set(files)
   const seenAliases = new Set<string>()
   const uniqueFiles: string[] = []
-  for (const [index, filePath] of [...new Set(files)].sort().entries()) {
+  for (const [index, filePath] of [...uniquePaths].sort().entries()) {
+    // Prefer a plain .jsonl over its compressed .jsonl.zst sibling in the same directory.
+    if (filePath.endsWith('.jsonl.zst') && uniquePaths.has(rolloutTwinPath(filePath))) {
+      continue
+    }
     const aliasKey = await getCodexSessionFileAliasKey(filePath)
     if (excludedAliases.has(aliasKey)) {
       continue

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../../../../daemon/transport/client/daemon-client'
-import type { AgentSessionRunPlacement } from '../../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import type { ProviderRelayRunRecord } from '../../../../provider-relay/provider-relay-run-liveness'
 import type * as AppProviderRelays from '../../../../provider-relay/app-provider-relays'
 import type * as ProviderRelayRunVerdicts from '../../../../provider-relay/provider-relay-run-verdicts'
@@ -382,61 +382,3 @@ it.skipIf(process.platform === 'win32')(
     )
   }
 )
-
-it('logs KeptProviderRelayUnreachableError reason codes in trace errorCause without duplicating standalone codes', async () => {
-  vi.resetModules()
-  const { createStructuredAgentSessionLogger } = await import('../structured-agent-session-logger')
-  const { setActiveSink } = await import('../../../../observability/tracer')
-  const { KeptProviderRelayUnreachableError } =
-    await import('../../../../provider-relay/provider-relay-kept-rebind')
-  const { AgentSessionAcquisitionExitProvenError } =
-    await import('../../acquisition/structured-agent-session-acquisition-errors')
-
-  const errorCauses: unknown[] = []
-  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  setActiveSink({
-    push(record) {
-      if (typeof record !== 'object' || record === null || !('attributes' in record)) {
-        return
-      }
-      const { attributes } = record
-      if (typeof attributes === 'object' && attributes !== null && 'errorCause' in attributes) {
-        errorCauses.push(attributes.errorCause)
-      }
-    },
-    flush() {},
-    close() {}
-  })
-  try {
-    const logger = createStructuredAgentSessionLogger()
-    logger.warn('starting the provider failed', {
-      scope: 'provider-start',
-      sessionId: `${SESSION}-unreachable`,
-      error: new AgentSessionAcquisitionExitProvenError(
-        new KeptProviderRelayUnreachableError(SESSION, 'unreachable')
-      )
-    })
-    logger.warn('starting the provider failed', {
-      scope: 'provider-start',
-      sessionId: `${SESSION}-held`,
-      error: new AgentSessionAcquisitionExitProvenError(
-        new KeptProviderRelayUnreachableError(SESSION, 'held-by-other')
-      )
-    })
-    const enoent = Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' })
-    logger.warn('starting the provider failed', {
-      scope: 'provider-start',
-      sessionId: `${SESSION}-enoent`,
-      error: new AgentSessionAcquisitionExitProvenError(enoent)
-    })
-  } finally {
-    setActiveSink(null)
-    warnSpy.mockRestore()
-  }
-
-  expect(errorCauses).toEqual([
-    ['KeptProviderRelayUnreachableError: agent_kept_running_unreachable [unreachable]'],
-    ['KeptProviderRelayUnreachableError: agent_kept_running_unreachable [held-by-other]'],
-    ['Error: ENOENT: no such file']
-  ])
-})

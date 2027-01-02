@@ -99,29 +99,39 @@ export function appendCompletedTerminalTranscript(
   }
 }
 
-export function tailStateMatches(
-  lines: TerminalLineRing,
-  transcriptLines: TerminalLineRing,
-  partialLine: string,
-  pendingAnsi: string,
-  redrawCursor: RetainedTailRedrawCursor | null,
-  truncated: boolean,
-  linesTotal: number,
-  snapshot: {
-    lines: TerminalLineRing
-    transcriptLines: TerminalLineRing
-    partialLine: string
-    pendingAnsi: string
-    redrawCursor: RetainedTailRedrawCursor | null
-    truncated: boolean
-    linesTotal: number
+type TailMirrorState = {
+  lines: TerminalLineRing
+  transcriptLines: TerminalLineRing
+  partialLine: string
+  pendingAnsi: string
+  redrawCursor: RetainedTailRedrawCursor | null
+  truncated: boolean
+  cutLineNumbers: readonly number[]
+  linesTotal: number
+}
+
+function tailMirrorState(record: TailMirrorRecord): TailMirrorState {
+  return {
+    lines: record.tailBuffer,
+    transcriptLines: record.tailTranscriptBuffer,
+    partialLine: record.tailPartialLine,
+    pendingAnsi: record.tailPendingAnsi,
+    redrawCursor: record.tailRedrawCursor,
+    truncated: record.tailTruncated,
+    cutLineNumbers: record.tailCutLineNumbers,
+    linesTotal: record.tailLinesTotal
   }
-): boolean {
+}
+
+export function tailStateMatches(left: TailMirrorState, snapshot: TailMirrorState): boolean {
+  const { lines, transcriptLines, partialLine, pendingAnsi, redrawCursor, truncated } = left
+  const { cutLineNumbers, linesTotal } = left
   if (
     partialLine !== snapshot.partialLine ||
     pendingAnsi !== snapshot.pendingAnsi ||
     !tailRedrawCursorsMatch(redrawCursor, snapshot.redrawCursor) ||
     truncated !== snapshot.truncated ||
+    !cutLineNumbersEqual(cutLineNumbers, snapshot.cutLineNumbers) ||
     linesTotal !== snapshot.linesTotal ||
     lines.length !== snapshot.lines.length ||
     transcriptLines.length !== snapshot.transcriptLines.length
@@ -140,6 +150,13 @@ export function tailStateMatches(
   return true
 }
 
+function cutLineNumbersEqual(left: readonly number[], right: readonly number[]): boolean {
+  return (
+    left === right ||
+    (left.length === right.length && left.every((lineNumber, index) => lineNumber === right[index]))
+  )
+}
+
 function tailRedrawCursorsMatch(
   left: RetainedTailRedrawCursor | null,
   right: RetainedTailRedrawCursor | null
@@ -153,11 +170,6 @@ function tailRedrawCursorsMatch(
   return left.rowFromEnd === right.rowFromEnd && left.column === right.column
 }
 
-export function buildTailLines(lines: TerminalTailLineSource, partialLine: string): string[] {
-  const array = lines instanceof TerminalLineRing ? lines.toArray() : lines
-  return partialLine.length > 0 ? [...array, partialLine] : [...array]
-}
-
 type TailMirrorRecord = {
   tailBuffer: TerminalLineRing
   tailTranscriptBuffer: TerminalLineRing
@@ -166,6 +178,7 @@ type TailMirrorRecord = {
   tailRedrawCursor: RetainedTailRedrawCursor | null
   tailTruncated: boolean
   tailLinesTotal: number
+  tailCutLineNumbers: readonly number[]
 }
 
 /**
@@ -176,28 +189,11 @@ export function prepareLeafTailMirrorMatches(
   pty: TailMirrorRecord,
   leaves: readonly TailMirrorRecord[]
 ): boolean[] {
-  const snapshot = {
-    lines: pty.tailBuffer,
-    transcriptLines: pty.tailTranscriptBuffer,
-    partialLine: pty.tailPartialLine,
-    pendingAnsi: pty.tailPendingAnsi,
-    redrawCursor: pty.tailRedrawCursor,
-    truncated: pty.tailTruncated,
-    linesTotal: pty.tailLinesTotal
-  }
+  const snapshot = tailMirrorState(pty)
   const matches: boolean[] = []
   for (let index = 0; index < leaves.length; index += 1) {
     const leaf = leaves[index]!
-    const matched = tailStateMatches(
-      leaf.tailBuffer,
-      leaf.tailTranscriptBuffer,
-      leaf.tailPartialLine,
-      leaf.tailPendingAnsi,
-      leaf.tailRedrawCursor,
-      leaf.tailTruncated,
-      leaf.tailLinesTotal,
-      snapshot
-    )
+    const matched = tailStateMatches(tailMirrorState(leaf), snapshot)
     matches.push(matched)
     if (!matched) {
       detachSharedTailRings(leaf, pty)

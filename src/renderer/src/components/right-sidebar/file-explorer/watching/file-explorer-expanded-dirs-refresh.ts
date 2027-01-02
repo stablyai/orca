@@ -1,13 +1,16 @@
 import type { Dispatch, SetStateAction } from 'react'
-import type { DirCache } from '../tree/file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerDirLoadTracker } from '../tree/file-explorer-dir-load-tracker'
-import { fileExplorerListingToDirCache } from '../tree/file-explorer-dir-pages'
+import {
+  fileExplorerListingToDirCache,
+  keepUnchangedFileExplorerListing
+} from '../tree/file-explorer-dir-pages'
 import {
   keepOpenedDirectoryLinks,
   clearFailedOpenedDirectoryLink,
   type FileExplorerDirectoryListing
 } from '../tree/file-explorer-directory-listing'
-import { forEachWithConcurrency } from '../../../../../../shared/concurrency/map-with-concurrency'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
 import {
   clearFileExplorerDirsLoading,
@@ -16,12 +19,12 @@ import {
   type FileExplorerLoadingDirsUpdater
 } from '../tree/file-explorer-dir-load-state'
 
-export type RefreshFileExplorerTreeDir = {
+type RefreshFileExplorerTreeDir = {
   dirPath: string
   depth: number
 }
 
-export type RefreshFileExplorerExpandedDirsParams = {
+type RefreshFileExplorerExpandedDirsParams = {
   dirs: RefreshFileExplorerTreeDir[]
   worktreePath: string
   dirLoadTracker: FileExplorerDirLoadTracker
@@ -33,6 +36,8 @@ export type RefreshFileExplorerExpandedDirsParams = {
   onDirCommitted?: (dirPath: string) => void
   /** False stops queued reads; the refresh then reports not all dirs committed. */
   canStartRead?: () => boolean
+  /** Holds the reads, already owned and marked loading, until this settles. */
+  startAfter?: Promise<unknown>
 }
 
 /** Refreshes directories with bounded concurrency and load-token ownership, preserving cached children on read failure. */
@@ -45,7 +50,8 @@ export async function refreshFileExplorerExpandedDirs({
   readDirectory,
   maxConcurrentReads,
   onDirCommitted,
-  canStartRead
+  canStartRead,
+  startAfter
 }: RefreshFileExplorerExpandedDirsParams): Promise<boolean> {
   if (dirs.length === 0) {
     return true
@@ -97,21 +103,14 @@ export async function refreshFileExplorerExpandedDirs({
     setDirCache((prev) => {
       let next = { ...prev }
       for (const result of currentResults) {
+        const shown = prev[result.dirPath]
         next[result.dirPath] =
           result.cache.error !== undefined
-            ? {
-                ...prev[result.dirPath],
-                children: prev[result.dirPath]?.children ?? [],
-                error: result.cache.error
-              }
-            : {
+            ? { ...shown, children: shown?.children ?? [], error: result.cache.error }
+            : keepUnchangedFileExplorerListing(shown, {
                 ...result.cache,
-                children: keepOpenedDirectoryLinks(
-                  prev[result.dirPath]?.children,
-                  result.cache.children,
-                  prev
-                )
-              }
+                children: keepOpenedDirectoryLinks(shown?.children, result.cache.children, prev)
+              })
       }
       // Clear links preserved by a parent before this wave discovered their target was gone.
       for (const result of currentResults) {
@@ -153,6 +152,9 @@ export async function refreshFileExplorerExpandedDirs({
   }
 
   try {
+    if (startAfter) {
+      await startAfter
+    }
     await forEachWithConcurrency(uniqueDirs, maxConcurrentReads, async ({ dirPath, depth }) => {
       if (stopped) {
         return

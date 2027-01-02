@@ -1,4 +1,4 @@
-import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary } from '../../../../shared/browser/extensions/browser-extension-permission-warnings'
+import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary } from '#shared/browser/extensions/browser-extension-permission-warnings'
 
 /**
  * What an extension can do, read from its manifest for the install prompt and the download check.

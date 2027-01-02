@@ -3,6 +3,7 @@ import type { AgentLaunchInputViews } from '../agent-launch/choices/agent-launch
 import type { AgentStartupPlan } from '../agent-launch/startup/tui-agent-startup'
 import type { AgentJournalSkillRef } from '../agent-session/journal/agent-session-journal-types'
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { GitHistoryItem } from '../git/history/git-history-types'
 import type { LaunchSource } from '../telemetry/schemas/telemetry-property-schemas'
 import type { EventProps } from '../telemetry/telemetry-event-classification'
 import type {
@@ -15,6 +16,7 @@ import {
   type CliConversationRowAgent
 } from '../agent-session/view/structured-agent-cli-conversation-adoption'
 import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
+import { isPlainRecord } from '../validation/plain-record'
 
 export const OWNERSHIP_LAUNCH_AGENT_CHANNEL = 'ownership:launchAgent'
 export const OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL = 'ownership:launchAgentResult'
@@ -53,7 +55,7 @@ export type OwnershipSessionForkLaunchPayload = {
   readonly launchPlatform?: NodeJS.Platform
 }
 
-export type OwnershipWorktreeCreationComposerDraftImage = {
+type OwnershipWorktreeCreationComposerDraftImage = {
   readonly id: string
   readonly path: string
   readonly connectionId?: string
@@ -77,10 +79,12 @@ export type OwnershipWorktreeCreationLaunchPayload = {
   readonly kind: 'worktree-creation'
   readonly creationId: string
   readonly repoId: string
-  readonly agent: TuiAgent | null
+  readonly agent: string | null
   readonly agentLaunchRoute?: OwnershipAgentLaunchRoute
+  readonly requestedSurface?: 'chat' | 'terminal'
   readonly structuredLaunch: boolean
   readonly setup?: WorktreeSetupLaunch
+  readonly terminalCommand?: string
   readonly issueCommand?: { readonly command: string; readonly env?: Record<string, string> }
   readonly defaultTabs?: WorktreeDefaultTabsLaunch
   readonly setupOnly?: boolean
@@ -114,6 +118,7 @@ export type OwnershipWorktreeCreationPreparePayload = {
 
 export type ForegroundAgentAction =
   | { action: 'fix-checks'; repoId: string; basePrompt: string }
+  | { action: 'explain-commit'; item: GitHistoryItem }
   | { action: 'resume'; agent: CliConversationRowAgent; sessionId: string }
   | { action: 'view-run'; sessionId: string; environmentId: string | null }
 
@@ -164,10 +169,6 @@ export type OwnershipAgentLaunchAck =
       readonly message?: string
     }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isOwnershipAgentLaunchRequest(raw: unknown): raw is OwnershipAgentLaunchRequest {
   if (!isPlainRecord(raw)) {
     return false
@@ -195,6 +196,8 @@ function isOwnershipAgentLaunchRequest(raw: unknown): raw is OwnershipAgentLaunc
     switch (payload.action) {
       case 'fix-checks':
         return isNonEmptyString(payload.repoId) && isNonEmptyString(payload.basePrompt)
+      case 'explain-commit':
+        return isPlainRecord(payload.item) && isNonEmptyString(payload.item.id)
       case 'resume':
         return adoptsCliConversations(payload.agent) && isNonEmptyString(payload.sessionId)
       case 'view-run':

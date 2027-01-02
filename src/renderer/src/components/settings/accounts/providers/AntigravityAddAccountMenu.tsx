@@ -1,75 +1,60 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { MenuItemBlockedReason } from '../../../ui/menu-item-blocked-reason'
+import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import {
   AntigravityChatAuthMenuItem,
   AntigravityChatAuthMethodItems,
   antigravityChatAuthMethodHint
-} from '../../../provider-accounts/AntigravityChatAuthMethodItems'
-import type { AntigravityChatAuthMethod } from '../../../provider-accounts/use-antigravity-chat-auth'
-import { SignInMenuRow, useSignInMenuCopy } from '../sign-in/sign-in-menu-row'
+} from '@/components/provider-accounts/AntigravityChatAuthMethodItems'
+import type { AntigravityOtherChatAuthMethod } from '@/components/provider-accounts/use-antigravity-chat-auth'
 import { AddAccountDropdown } from '../add-account-dropdown'
 
-/** The header `+`: Google sign-in, then other chat methods; open while any method is offered. */
+/** + opens the Google sign-in, which offers the other methods too. It is a menu only where that
+ *  sign-in is blocked but another method isn't, or where a gateway stands in for Google. */
 export function AntigravityAddAccountMenu({
   provider,
   googleBlocked,
-  pending = false,
+  working,
   gateway,
   otherMethods,
-  onGoogle,
+  onSignIn,
   onPick
 }: {
   provider: string
   googleBlocked: string | undefined
+  /** The block is a sign-in or read that ends by itself, so + only waits for it. */
+  working: boolean
   gateway: boolean
-  otherMethods: readonly AntigravityChatAuthMethod[]
-  pending?: boolean
-  onGoogle: (receive?: (url: string) => void) => void
-  onPick: (method: Exclude<AntigravityChatAuthMethod, 'oauth-personal'>) => void
+  otherMethods: readonly AntigravityOtherChatAuthMethod[]
+  onSignIn: () => void
+  onPick: (method: AntigravityOtherChatAuthMethod) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const menu = useSignInMenuCopy(pending, onGoogle)
-  const blockedReason = menu.copying ? undefined : googleBlocked
-  const googleLabel = gateway
+  if (googleBlocked ? working || otherMethods.length === 0 : !gateway) {
+    return (
+      <AddAccountDropdown provider={provider} disabledReason={googleBlocked} onAdd={onSignIn} />
+    )
+  }
+  const label = gateway
     ? t('accounts.antigravity.gateway', 'Configured gateway')
     : t('accounts.antigravity.signInGoogle', 'Sign in with Google')
   return (
-    <AddAccountDropdown
-      provider={provider}
-      onOpenChange={menu.onOpenChange}
-      disabledReason={otherMethods.length > 0 ? undefined : blockedReason}
-    >
+    <AddAccountDropdown provider={provider}>
       <MenuItemBlockedReason
-        reason={blockedReason ?? null}
-        label={googleLabel}
+        reason={googleBlocked ?? null}
+        label={label}
         side="left"
-        render={(blocked) =>
-          gateway ? (
-            <AntigravityChatAuthMenuItem
-              {...blocked}
-              label={googleLabel}
-              hint={antigravityChatAuthMethodHint('oauth-personal', t, gateway)}
-              onSelect={() => onGoogle()}
-            />
-          ) : (
-            <SignInMenuRow
-              {...blocked}
-              label={googleLabel}
-              onSignIn={() => onGoogle()}
-              pending={pending}
-              onCopy={menu.onCopy}
-            />
-          )
-        }
+        render={(blocked) => (
+          <AntigravityChatAuthMenuItem
+            {...blocked}
+            label={label}
+            hint={antigravityChatAuthMethodHint('oauth-personal', t, gateway)}
+            onSelect={onSignIn}
+          />
+        )}
       />
-      <AntigravityChatAuthMethodItems
-        methods={otherMethods}
-        onPick={(method) => {
-          if (method !== 'oauth-personal') {
-            onPick(method)
-          }
-        }}
-      />
+      {otherMethods.length > 0 ? <DropdownMenuSeparator /> : null}
+      <AntigravityChatAuthMethodItems methods={otherMethods} onPick={onPick} />
     </AddAccountDropdown>
   )
 }

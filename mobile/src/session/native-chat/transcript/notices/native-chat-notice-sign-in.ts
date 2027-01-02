@@ -1,12 +1,18 @@
 // A not-signed-in notice's Sign in: a managed Claude or Codex account signs in again on its host through
 // the Accounts sheet; the agent's own login runs its login command in a host terminal.
-import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
-import {
-  agentSessionSetupFor,
-  agentSessionSignInCommand
-} from '../../../../../../src/shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionSignInCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
+
+/** Built-in host terminal sign-in command for `agent`; null for custom or unsupported agents. */
+export function mobileBuiltInSignInCommand(
+  agent: string | undefined,
+  account: AgentSessionFailureFact['account']
+): string | null {
+  return isTuiAgent(agent) ? agentSessionSignInCommand(agent, { account, remote: true }) : null
+}
 
 export function nativeChatNoticeSignIn(input: {
   /** The row's unresolved not-signed-in failure, or null. */
@@ -25,26 +31,16 @@ export function nativeChatNoticeSignIn(input: {
 } {
   const { failure, names, lineText, failureDetail, rowId, t } = input
   const managedAgent =
-    failure?.account === 'managed' ? agentSessionSetupFor(names.agentName)?.agent : undefined
+    failure?.account === 'managed' && (names.agent === 'claude' || names.agent === 'codex')
+      ? names.agent
+      : undefined
   const accountSignIn = names.accountSignIn
   const onHost =
-    accountSignIn && (managedAgent === 'claude' || managedAgent === 'codex')
-      ? () => accountSignIn.signIn(managedAgent, rowId)
-      : null
+    accountSignIn && managedAgent ? () => accountSignIn.signIn(managedAgent, rowId) : null
   const command =
-    failure && !onHost
-      ? agentSessionSignInCommand(names.agentName, { account: failure.account, remote: true })
-      : null
+    failure && !onHost ? mobileBuiltInSignInCommand(names.agent, failure.account) : null
   const runInTerminal = names.onRunInTerminal
   const failureWords = failureDetail?.trim() !== lineText.trim() ? failureDetail : undefined
-  if (onHost && rowId !== undefined && accountSignIn?.signedInRow === rowId) {
-    return {
-      signIn: null,
-      shownText: t('chat.notice.signedInSendAgain', 'Signed in. Send again.'),
-      detail: undefined,
-      signedIn: true
-    }
-  }
   if (!onHost) {
     return {
       signIn:
@@ -66,6 +62,14 @@ export function nativeChatNoticeSignIn(input: {
   const shownText = t('chat.notice.notSignedIn', "{{agent}} isn't signed in.", {
     agent: names.agentName ?? ''
   })
+  if (rowId !== undefined && accountSignIn?.signedInRow === rowId) {
+    return {
+      signIn: null,
+      shownText: t('chat.notice.signedInSendAgain', 'Signed in. Send again.'),
+      detail: undefined,
+      signedIn: true
+    }
+  }
   const hostWords = lineText.trim() !== shownText ? lineText : undefined
   return {
     signIn: {

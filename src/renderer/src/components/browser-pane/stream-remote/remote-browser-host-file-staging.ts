@@ -4,7 +4,7 @@ import {
   resolveAgentStagingWorktreePath,
   stageClientFilesForAgent
 } from '@/runtime/files/imports/agent-file-staging'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { reportTerminalDropUploadSkipsAndFailures } from '@/components/terminal-pane/input/file-drop/terminal-drop-upload-report'
 import { terminalFileDropErrorMessage } from '@/components/terminal-pane/input/file-drop/terminal-native-file-drop-error'
 import { worktreeIdFromRuntimeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
@@ -47,9 +47,13 @@ export async function stageRemoteBrowserFilesOnHost(
       { runtimeEnvironmentId: environmentId, worktreeId, worktreePath },
       paths,
       undefined,
-      { keepNames: true }
+      { keepNames: true, skipNestedSymlinks: true }
     )
-    reportTerminalDropUploadSkipsAndFailures(skipped, failed)
+    const nestedSkippedSymlinks = staged.reduce(
+      (total, item) => total + (item.skippedSymlinkCount ?? 0),
+      0
+    )
+    reportTerminalDropUploadSkipsAndFailures(skipped, failed, nestedSkippedSymlinks)
     return staged.map(({ hostPath }) => hostPath)
   } catch (error) {
     toast.error(terminalFileDropErrorMessage(error, 'upload'))

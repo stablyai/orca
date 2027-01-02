@@ -1,14 +1,12 @@
 import { useCallback } from 'react'
-import type { TerminalPaneStoreController } from '../controller/use-terminal-pane-store-bindings'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useTerminalSessionSaveRecovery({
-  setSessionStateSaveFailureMessage,
-  openSpacePage,
-  refreshWorkspaceSpace
-}: Pick<
-  TerminalPaneStoreController,
-  'setSessionStateSaveFailureMessage' | 'openSpacePage' | 'refreshWorkspaceSpace'
->) {
+  errors,
+  storeActions
+}: Pick<TerminalPaneGroups, 'errors' | 'storeActions'>) {
+  const { setSessionStateSaveFailureMessage } = errors
+  const { openSpacePage, refreshWorkspaceSpace } = storeActions
   const openDiskSpaceAnalyzer = useCallback(() => {
     setSessionStateSaveFailureMessage(null)
     openSpacePage()

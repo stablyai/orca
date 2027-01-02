@@ -3,12 +3,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   ANTIGRAVITY_VERIFICATION_REQUIRED,
   antigravityVerificationTarget
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-verification'
-import { agentSessionSetupFor } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import { agentSessionFailureDetailText } from '../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
-import { readWholeAgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import type { NativeChatTextBlock } from '../../../../../shared/native-chat/native-chat-types'
-import { nativeChatNoticeLook } from '../../../../../shared/native-chat/transcript/notices/native-chat-notice'
+} from '#shared/agent-accounts/antigravity/antigravity-account-verification'
+import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { agentSessionFailureDetailText } from '#shared/agent-session/failures/agent-session-failure-quoted-detail'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import type { NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
+import { nativeChatNoticeLook } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import {
   useNativeChatOrcaStopView,
   type NativeChatOrcaStopView
@@ -143,18 +143,26 @@ export function antigravityNoticeOffersAuthRecovery(
   )
 }
 
-/** A transcript notice's offer: Orca's own stop rows never offer one. */
-export function NativeChatNoticeAuthRecovery({
+export type NativeChatAuthRecovery = {
+  /** The plain cause; null where the row already says it in its own words. */
+  cause: string | null
+  offer: string | null
+  actions: React.ReactNode
+}
+
+/** A transcript notice's way around a sign-in failure: Orca's own stop rows never offer one. */
+export function useNativeChatNoticeAuthRecovery({
   block,
   agentName,
   standalone = false
 }: {
   block: NativeChatTextBlock
   agentName: string | undefined
-  /** True when rendered without the surrounding usage-limit notice row above it, so the cause lead stays visible. */
+  /** True when no notice says the failure, so the cause always shows. */
   standalone?: boolean
-}): React.JSX.Element | null {
+}): NativeChatAuthRecovery | null {
   const t = useTranslate()
+  const auth = useNativeChatAntigravityAuth()
   const stopView = useNativeChatOrcaStopView()
   const continueClockAt =
     stopView.usageLimitLimitedAccount === undefined &&
@@ -185,96 +193,72 @@ export function NativeChatNoticeAuthRecovery({
     block.text === ANTIGRAVITY_VERIFICATION_REQUIRED
   ) {
     const target = antigravityVerificationTarget(block.providerFrame)
-    return (
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Button asChild size="xs" variant="outline">
-          <a href={target.href} target="_blank" rel="noopener noreferrer">
-            {target.kind === 'verify'
-              ? t(
-                  'components.native-chat.antigravityAuth.verifyGoogleAccount',
-                  'Verify Google account'
-                )
-              : t(
-                  'components.native-chat.antigravityAuth.googleVerificationHelp',
-                  'Google verification help'
-                )}
-          </a>
-        </Button>
-        <span className="text-xs text-muted-foreground">{target.host}</span>
-      </div>
-    )
+    return {
+      cause: null,
+      offer: null,
+      actions: (
+        <>
+          <Button asChild size="toolbar">
+            <a href={target.href} target="_blank" rel="noopener noreferrer">
+              {target.kind === 'verify'
+                ? t(
+                    'components.native-chat.antigravityAuth.verifyGoogleAccount',
+                    'Verify Google account'
+                  )
+                : t(
+                    'components.native-chat.antigravityAuth.googleVerificationHelp',
+                    'Google verification help'
+                  )}
+            </a>
+          </Button>
+          <span className="px-1.5 text-xs text-chat-foreground-faint">{target.host}</span>
+        </>
+      )
+    }
   }
-  return (
-    <NativeChatAntigravityAuthRecovery
-      agentName={agentName}
-      failureKind={failure?.kind}
-      standalone={standalone}
-      problem={
-        failure !== undefined ||
-        (look.kind === 'line' && (look.tone === 'error' || look.tone === 'warning'))
-      }
-      text={[block.text, agentSessionFailureDetailText(failure), block.providerFrame?.payload?.head]
-        .filter(Boolean)
-        .join('\n')}
-    />
-  )
-}
-
-/** Under an Antigravity failure another sign-in method gets around: says why, offers the switch. */
-export function NativeChatAntigravityAuthRecovery({
-  agentName,
-  failureKind,
-  text,
-  problem,
-  standalone = false
-}: {
-  agentName: string | undefined
-  failureKind: string | undefined
-  /** Everything the row shows or keeps behind Details, where a 401/403 usually is. */
-  text: string
-  /** The row reports a failure or warning; plain status lines never offer a switch. */
-  problem: boolean
-  /** True when rendered on its own without a notice card above it, so the cause lead always shows. */
-  standalone?: boolean
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  const auth = useNativeChatAntigravityAuth()
-  const decision = resolveAuthRecoveryDecision(auth, { agentName, failureKind, text, problem })
+  const decision = resolveAuthRecoveryDecision(auth, {
+    agentName,
+    failureKind: failure?.kind,
+    problem:
+      failure !== undefined ||
+      (look.kind === 'line' && (look.tone === 'error' || look.tone === 'warning')),
+    text: [block.text, agentSessionFailureDetailText(failure), block.providerFrame?.payload?.head]
+      .filter(Boolean)
+      .join('\n')
+  })
   if (!auth || !decision) {
     return null
   }
   const { reason, option } = decision
-  const lead = !standalone && ROW_SAYS_IT.has(reason) ? null : antigravityAuthFailureLead(reason, t)
-  const offer = option
-    ? antigravityAlternativeQuestion(option, t)
-    : t(
-        'components.native-chat.antigravityAuth.otherWays',
-        'You can sign in with an API key or gcloud instead.'
-      )
-  return (
-    <div
-      data-antigravity-auth-recovery=""
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border bg-card/60 px-3 py-2 text-sm text-chat-foreground"
-    >
-      <p className="min-w-0 flex-1 basis-60">
-        {lead ? <span className="font-medium">{lead} </span> : null}
-        {offer}
-      </p>
-      <div className="flex shrink-0 items-center gap-2">
+  return {
+    cause: !standalone && ROW_SAYS_IT.has(reason) ? null : antigravityAuthFailureLead(reason, t),
+    offer: option
+      ? antigravityAlternativeQuestion(option, t)
+      : t(
+          'components.native-chat.antigravityAuth.otherWays',
+          'You can sign in with an API key or gcloud instead.'
+        ),
+    actions: (
+      <>
         {option ? (
           <Button
             type="button"
-            size="xs"
+            size="toolbar"
             disabled={auth.switching !== null}
             onClick={() => auth.switchTo(option.method)}
           >
             {antigravityAlternativeLabel(option, t)}
           </Button>
         ) : null}
-        <Button type="button" size="xs" variant="ghost" onClick={auth.openSettings}>
+        <Button
+          type="button"
+          size="toolbar"
+          variant={option ? 'ghost' : 'outline'}
+          onClick={auth.openSettings}
+        >
           {t('components.native-chat.antigravityAuth.moreOptions', 'More options…')}
         </Button>
-      </div>
-    </div>
-  )
+      </>
+    )
+  }
 }

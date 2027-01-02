@@ -1,3 +1,5 @@
+import { parseDispatchBriefContext } from '../../../../orchestration/db/dispatch-context/dispatch-brief'
+import { confirmUnknownWorkerStart } from '../../../../orchestration/workers/turn-stops/worker-working-observation'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import {
@@ -10,19 +12,20 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
   name: 'orchestration.brief',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BriefParams,
   access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
   handler: (params, ctx) => {
     const { runtime } = ctx
-    const db = runtime.getOrchestrationDb()
-    const dispatch = db.getDispatchContextById(params.dispatch)
+    const db = runtime.parts.orchestration.getOrchestrationDb()
+    const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
     if (!dispatch) {
       throw new OrchestrationError(
         'dispatch_not_found',
         `Dispatch ${params.dispatch} was not found.`
       )
     }
-    const task = db.getTask(dispatch.task_id)
+    const task = db.tasks.getTask(dispatch.task_id)
     if (!task) {
       throw new OrchestrationError('task_not_found', `Task ${dispatch.task_id} was not found.`)
     }
@@ -34,9 +37,15 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
       task,
       devMode: params.devMode
     })
-    const fetchedAt = stampFetched
-      ? db.recordDispatchBriefFetched(dispatch.id)
-      : dispatch.brief_fetched_at
+    let fetchedAt = dispatch.brief_fetched_at
+    if (stampFetched) {
+      const firstResumedRead =
+        !fetchedAt && parseDispatchBriefContext(dispatch.brief_context)?.briefOnResume === true
+      fetchedAt = db.dispatchBriefs.recordDispatchBriefFetched(dispatch.id, firstResumedRead)
+      if (firstResumedRead) {
+        confirmUnknownWorkerStart(db, dispatch.id)
+      }
+    }
     return {
       dispatchId: dispatch.id,
       taskId: task.id,

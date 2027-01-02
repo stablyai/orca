@@ -6,13 +6,13 @@ import {
 } from './project-runtime-preference'
 import type { LegacyWindowsRuntimeMigrationContext } from './project-runtime-legacy-migration'
 
-export type ProjectExecutionRuntimeReason =
+type ProjectExecutionRuntimeReason =
   | 'project-override'
   | 'global-default'
   | 'migration-fallback'
   | 'non-windows'
 
-export type ResolvedProjectExecutionRuntime =
+type ResolvedProjectExecutionRuntime =
   | {
       kind: 'local-host'
       hostPlatform: string
@@ -54,7 +54,7 @@ export type ProjectExecutionRuntimeResolution =
   | { status: 'resolved'; runtime: ResolvedProjectExecutionRuntime }
   | { status: 'repair-required'; repair: ProjectExecutionRuntimeRepair }
 
-export type ResolveProjectExecutionRuntimeArgs = {
+type ResolveProjectExecutionRuntimeArgs = {
   appPlatform: string
   projectId: string
   projectRuntimePreference?: unknown
@@ -64,6 +64,18 @@ export type ResolveProjectExecutionRuntimeArgs = {
 }
 
 type RuntimeSource = 'project-override' | 'global-default'
+
+/** The distro whose own Git runs for the project; undefined for Git for Windows or an unresolved runtime. */
+export function wslGitDistroOfRuntime(
+  resolution: ProjectExecutionRuntimeResolution | undefined
+): string | undefined {
+  // Windows Git can't use a worktree WSL Git would create inside the distro.
+  return resolution?.status === 'resolved' &&
+    resolution.runtime.kind === 'wsl' &&
+    resolution.runtime.git !== 'windows-host'
+    ? resolution.runtime.distro
+    : undefined
+}
 
 export function resolveProjectExecutionRuntime(
   args: ResolveProjectExecutionRuntimeArgs

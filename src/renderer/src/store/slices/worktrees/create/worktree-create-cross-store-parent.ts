@@ -2,13 +2,9 @@ import type { AppState } from '../../../types'
 import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-owner'
 import { buildCrossStoreParentRef } from '../metadata/cross-store-parent-ref'
 import type { WorktreeCreateParentPick } from './worktree-create-parent-pick'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  CrossStoreInferredSource,
-  CrossStoreParentRef
-} from '../../../../../../shared/worktree/lineage-types'
-import { supportsCrossStoreLineage } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { CrossStoreInferredSource, CrossStoreParentRef } from '#shared/worktree/lineage-types'
+import { supportsCrossStoreLineage } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
 
@@ -99,14 +95,17 @@ async function inferWithin(
   note: string,
   signal: AbortSignal
 ): Promise<InferredNoteParent | undefined> {
-  const status = await callRuntimeRpc<RuntimeStatus>(target, 'status.get', undefined, { signal })
+  const status = await callRuntimeRpc(target, 'status.get', undefined, { signal })
   const serverInstallationId = status.hostDescriptor?.installationId
   if (!serverInstallationId || !supportsCrossStoreLineage(status.capabilities)) {
     return undefined
   }
-  const resolved = await callRuntimeRpc<
-    { parent: CrossStoreParentRef; source: CrossStoreInferredSource } | { reason: string }
-  >(LOCAL_TARGET, 'worktree.resolveCallerParent', { comment: note }, { signal })
+  const resolved = await callRuntimeRpc(
+    LOCAL_TARGET,
+    'worktree.resolveCallerParent',
+    { comment: note },
+    { signal }
+  )
   // A client whose own Orca is this server has nothing to add: the server reads the note itself.
   if ('reason' in resolved || resolved.parent.installationId === serverInstallationId) {
     return undefined

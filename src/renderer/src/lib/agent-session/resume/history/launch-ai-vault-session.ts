@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
-import '@/diagnostics/telemetry/telemetry'
-import { tuiAgentToAgentKind } from '../../../../../../shared/agent-status/identity/agent-kind'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
 import {
   getKnownExecutionHostIdForWorktree,
   runtimeEnvironmentIdOrLocalUnlessTwin
@@ -14,13 +14,13 @@ import {
   generatedSessionTitle,
   isAiVaultTitleAgent,
   type AiVaultSessionTitle
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
-import { isKnownHarnessInjectedUserTurnText } from '../../../../../../shared/agent-session/journal/harness-injected-user-turns'
-import type { AiVaultAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
+import { isKnownHarnessInjectedUserTurnText } from '#shared/agent-session/journal/harness-injected-user-turns'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 import type { WebRuntimeTerminalCreateOutcome } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 
@@ -29,6 +29,7 @@ export type LaunchAiVaultSessionInNewTabResult =
   | { tabId: null; runtimeLaunch: Promise<WebRuntimeTerminalCreateOutcome> }
 
 type ResumeArgs = {
+  deferWorkspaceSelection?: boolean
   agent: AiVaultAgent
   worktreeId: string
   command: string
@@ -39,6 +40,8 @@ type ResumeArgs = {
   providerSession?: AgentProviderSessionMetadata
   targetGroupId?: string
   splitDirection?: TabSplitDirection
+  /** Set when the agent starts a new conversation from a transcript instead of resuming one. */
+  prompt?: string
   aiVaultTitle?: Pick<AiVaultSessionTitle, 'title' | 'kind'>
 }
 
@@ -82,15 +85,15 @@ export function launchAiVaultSessionInNewTab(args: ResumeArgs): LaunchAiVaultSes
         worktreeId: args.worktreeId,
         environmentId: runtimeEnvironmentId,
         ...(targetGroupId ? { targetGroupId } : {}),
-        agentSessionKind: 'resume',
-        launchAgent: args.agent,
+        ...(args.prompt ? { prompt: args.prompt } : { agentSessionKind: 'resume' as const }),
+        ...(isTuiAgent(args.agent) ? { launchAgent: args.agent } : {}),
         command: args.command,
         ...(args.cwd ? { cwd: args.cwd } : {}),
         ...(args.env ? { env: args.env } : {}),
         ...(args.envToDelete ? { envToDelete: args.envToDelete } : {}),
         ...(args.launchConfig ? { launchConfig: args.launchConfig } : {}),
         ...(args.providerSession ? { providerSession: args.providerSession } : {}),
-        ...(args.launchConfig ? { agentArgs: args.launchConfig.agentArgs } : {}),
+        ...(args.deferWorkspaceSelection ? { selectWorktree: false } : {}),
         activate: true
       },
       // Every resume here is a person's (a vault launch, a drop, a fork): it may wake its host.
@@ -116,21 +119,28 @@ export function launchAiVaultSessionInNewTab(args: ResumeArgs): LaunchAiVaultSes
     return { tabId: null, runtimeLaunch: observedRuntimeLaunch }
   }
 
+  const launchAgent = isTuiAgent(args.agent) ? args.agent : undefined
   const tab = store.createTab(args.worktreeId, args.targetGroupId, undefined, {
-    launchAgent: args.agent,
+    ...(launchAgent ? { launchAgent } : {}),
     ...(split ? { split } : {}),
     ...(args.cwd ? { startupCwd: args.cwd } : {}),
     pendingStartup: {
       command: args.command,
       ...(args.env ? { env: args.env } : {}),
       ...(args.envToDelete ? { envToDelete: args.envToDelete } : {}),
-      ...(args.launchConfig ? { launchConfig: args.launchConfig, launchAgent: args.agent } : {}),
+      ...(args.launchConfig
+        ? { launchConfig: args.launchConfig, ...(launchAgent ? { launchAgent } : {}) }
+        : {}),
       ...(args.providerSession ? { resumeProviderSession: args.providerSession } : {}),
-      telemetry: {
-        agent_kind: tuiAgentToAgentKind(args.agent),
-        launch_source: 'sidebar',
-        request_kind: 'resume'
-      }
+      ...(launchAgent
+        ? {
+            telemetry: {
+              agent_kind: tuiAgentToAgentKind(launchAgent),
+              launch_source: 'sidebar',
+              request_kind: 'resume'
+            }
+          }
+        : {})
     }
   })
   const initialAiVaultTitle = initialAiVaultTitleForResume(args)

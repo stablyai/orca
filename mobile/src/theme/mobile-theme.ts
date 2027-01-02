@@ -1,5 +1,6 @@
 import type { TextStyle } from 'react-native'
 import { codeFontFamily } from './mobile-code-font'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Desktop's main.css tokens per scheme; keep mobile on these instead of introducing inline colors.
 
@@ -17,6 +18,8 @@ const darkColors = {
   // Sheets sit a step above the screen, their groups a step above the sheet (the desktop's sidebar and secondary).
   sheetSurface: '#171717',
   sheetGroup: '#262626',
+  // A whole screen of a sheet's own groups (MCP servers, a bot's panel).
+  panelPage: '#171717',
   // A page of grouped rows (Settings): the screen's own black in dark.
   groupedPage: '#0a0a0a',
   // A translucent grey that reads on any surface: off switches, and chips or picked segments on a sheet group.
@@ -34,6 +37,8 @@ const darkColors = {
   answerCardInset: '#1f1f1f',
   answerCardRow: '#3c3c3c',
   answerCardTextSecondary: '#cdcdcd',
+  // An empty field's words on that card: textMuted falls under 4.5:1 there.
+  answerCardPlaceholder: '#acacac',
   answerCardDestructiveText: '#ff8080',
   // An unfilled choice's edge on a card, 3:1 against it (WCAG 1.4.11), and the faint fill of the picked one.
   choiceBorder: 'rgba(255, 255, 255, 0.34)',
@@ -42,8 +47,9 @@ const darkColors = {
   cardPillFill: '#262626',
   // A text field's edge, 3:1 on the screen, a sheet and a sheet group (WCAG 1.4.11): desktop's dark --ring.
   inputBorder: '#737373',
-  skillToken: '#8ab4f8',
-  skillTokenSurface: 'rgba(59, 130, 246, 0.2)',
+  // A command or skill in chat text: desktop's --chat-invocation.
+  skillToken: '#d2a8ff',
+  accentBlueSurface: 'rgba(59, 130, 246, 0.2)',
   // Your own message: --chat-user-surface and --chat-user-border over --chat-canvas, text in --chat-foreground-strong.
   chatUserSurface: '#262626',
   chatUserBorder: 'rgba(250, 250, 250, 0.06)',
@@ -52,6 +58,12 @@ const darkColors = {
   chatCanvas: '#151515',
   // A box inside a chat or rendered Markdown: bgPanel would vanish on chatCanvas, so dark lifts it to bgRaised.
   chatPanel: '#262626',
+  // Markdown's own marks: inline code's tint, a code block's ground, and the bar a quote or a table header draws.
+  markdownCodeFill: 'rgba(255, 255, 255, 0.075)',
+  markdownCodeBlock: 'rgba(255, 255, 255, 0.045)',
+  // That ground laid on chatCanvas, opaque, for the fade where a code block's lines scroll on.
+  markdownCodeBlockOnChat: '#202020',
+  markdownRule: 'rgba(255, 255, 255, 0.18)',
 
   // --foreground, --muted-foreground, --chat-foreground-faint
   textPrimary: '#fafafa',
@@ -83,12 +95,21 @@ const darkColors = {
   agentDone: '#10b981',
   // Desktop's --agent-question: something waits on the owner (an item that needs you).
   agentQuestion: '#f97316',
-  // Desktop's --agent-question-text and bg-agent-question/12: the Needs you tag's words and fill.
-  agentQuestionText: '#fdba74',
+  // The Needs you words in the icon's hue (not desktop's pale orange-300), 7.9:1 on the page; and its 12% fill.
+  agentQuestionText: '#ff801f',
   agentQuestionTint: 'rgba(249, 115, 22, 0.12)',
-  // Text on an agentQuestion fill (a count badge): 4.5:1 in both schemes, which white is not.
-  onAgentQuestion: '#0a0a0a',
+  // A needs-you count: the HIG tab badge's red pill, white figures at 4.5:1, apart from the orange state colour.
+  // Paper's Badge status label, danger tone: a soft fill with its own ink.
+  failedLabelFill: '#3B1219',
+  failedLabelText: '#FF9592',
+  // The faint line from a parent workspace down its children.
+  lineageRail: '#3a3a3a',
+  countBadge: '#e12d33',
+  onCountBadge: '#ffffff',
   statusRed: '#ff6568',
+  // A problem's icon tile: the status hue at 14%, quieter than any filled state.
+  statusRedTint: 'rgba(255, 101, 104, 0.14)',
+  statusAmberTint: 'rgba(234, 179, 8, 0.14)',
   // Desktop's --destructive-foreground: dark ink on the light-red dark fill.
   onStatusRed: '#450a0a',
   // Match desktop’s merge CTA fill and text.
@@ -99,7 +120,7 @@ const darkColors = {
   gitDecorationAdded: '#81b88b',
   gitDecorationDeleted: '#c74e39',
   gitDecorationModified: '#e2c08d',
-  // GitHub's (Primer) diff colours, Kelvin's choice for every phone diff: row ground, line-number cell over it,
+  // GitHub's (Primer) diff colours, used by every phone diff: row ground, line-number cell over it,
   // the +/− sign, unchanged line numbers, and the blue "unchanged lines" fold band.
   diffAddedBg: 'rgba(46, 160, 67, 0.15)',
   diffDeletedBg: 'rgba(248, 81, 73, 0.13)',
@@ -114,6 +135,11 @@ const darkColors = {
   // Desktop's `--chat-diff-*`: decoration mixed toward foreground for tinted rows.
   chatDiffAdded: '#a5ccac',
   chatDiffRemoved: '#d68273',
+  // Desktop's `--diff-*-background` and `--diff-*-emphasis`, for a bot's changed lines.
+  textDiffAddedBg: 'rgba(129, 184, 139, 0.16)',
+  textDiffRemovedBg: 'rgba(199, 78, 57, 0.18)',
+  textDiffAddedWord: 'rgba(129, 184, 139, 0.2)',
+  textDiffRemovedWord: 'rgba(199, 78, 57, 0.2)',
 
   // GitHub's Primer dark syntax palette (prettylights); type is its built-in orange, tag covers keys and tag names.
   syntaxComment: '#8b949e',
@@ -143,6 +169,7 @@ const lightColors: MobilePalette = {
   sheetSurface: '#f5f5f5',
   sheetGroup: '#ffffff',
   // Grey under white groups, as iOS does; on white the groups vanish.
+  panelPage: '#f5f5f5',
   groupedPage: '#f5f5f5',
   translucentFill: 'rgba(120, 120, 128, 0.16)',
   composerSurface: '#ffffff',
@@ -154,19 +181,24 @@ const lightColors: MobilePalette = {
   answerCardInset: '#f5f5f5',
   answerCardRow: '#ececec',
   answerCardTextSecondary: '#404040',
+  answerCardPlaceholder: '#696969',
   answerCardDestructiveText: '#c10012',
   choiceBorder: 'rgba(0, 0, 0, 0.44)',
   choiceSelectedFill: 'rgba(20, 118, 56, 0.06)',
   cardPillFill: 'rgba(120, 120, 128, 0.16)',
   // Desktop's light --ring (#a1a1a1) is under 3:1 on white, so both schemes share the dark one.
   inputBorder: '#737373',
-  skillToken: '#1d4ed8',
-  skillTokenSurface: 'rgba(59, 130, 246, 0.12)',
+  skillToken: '#6639ba',
+  accentBlueSurface: 'rgba(59, 130, 246, 0.12)',
   chatUserSurface: '#f5f5f5',
   chatUserBorder: 'rgba(10, 10, 10, 0.07)',
   chatForegroundStrong: '#1e1e1e',
   chatCanvas: '#ffffff',
   chatPanel: '#fafafa',
+  markdownCodeFill: 'rgba(0, 0, 0, 0.055)',
+  markdownCodeBlock: '#f6f6f6',
+  markdownCodeBlockOnChat: '#f6f6f6',
+  markdownRule: 'rgba(0, 0, 0, 0.16)',
 
   textPrimary: '#0a0a0a',
   textSecondary: '#525252',
@@ -190,8 +222,14 @@ const lightColors: MobilePalette = {
   agentQuestion: '#ea580c',
   agentQuestionText: '#c2410c',
   agentQuestionTint: 'rgba(234, 88, 12, 0.12)',
-  onAgentQuestion: '#0a0a0a',
+  failedLabelFill: '#FEEBEC',
+  failedLabelText: '#CE2C31',
+  lineageRail: '#cfcfcf',
+  countBadge: '#e12d33',
+  onCountBadge: '#ffffff',
   statusRed: '#e40014',
+  statusRedTint: 'rgba(228, 0, 20, 0.1)',
+  statusAmberTint: 'rgba(202, 138, 4, 0.12)',
   onStatusRed: '#ffffff',
   mergeGreen: '#16a34a',
   onMergeGreen: '#ffffff',
@@ -211,6 +249,10 @@ const lightColors: MobilePalette = {
   diffFoldText: '#0969da',
   chatDiffAdded: '#415a0b',
   chatDiffRemoved: '#7c0808',
+  textDiffAddedBg: 'rgba(88, 124, 12, 0.13)',
+  textDiffRemovedBg: 'rgba(173, 7, 7, 0.11)',
+  textDiffAddedWord: 'rgba(88, 124, 12, 0.15)',
+  textDiffRemovedWord: 'rgba(173, 7, 7, 0.15)',
 
   // GitHub's Primer light syntax palette (prettylights).
   syntaxComment: '#59636e',
@@ -226,14 +268,37 @@ const lightColors: MobilePalette = {
   terminalBg: '#1a1b26'
 }
 
-const palettes: Record<MobileColorScheme, MobilePalette> = { dark: darkColors, light: lightColors }
+let palettes: Record<MobileColorScheme, MobilePalette> = { dark: darkColors, light: lightColors }
+
+/**
+ * The iPhone Duo shows two pages and its side strip at once, so there every page stands on one ground.
+ * Called before the first render: styles built from a palette are kept.
+ */
+export function applyOneGround(): void {
+  palettes = {
+    dark: {
+      ...darkColors,
+      chatCanvas: darkColors.bgBase,
+      panelPage: darkColors.bgBase,
+      markdownCodeBlockOnChat: '#151515'
+    },
+    // As in dark, grey groups on the page's own ground, or a grey list stands beside a white chat.
+    light: {
+      ...lightColors,
+      groupedPage: lightColors.bgBase,
+      panelPage: lightColors.bgBase,
+      sheetSurface: lightColors.bgBase,
+      sheetGroup: lightColors.bgRaised
+    }
+  }
+}
 
 export function paletteForScheme(scheme: MobileColorScheme): MobilePalette {
   return palettes[scheme]
 }
 
 let currentScheme: MobileColorScheme = 'dark'
-const schemeListeners = new Set<() => void>()
+const schemeListeners = createListenerSet()
 
 export function getMobileColorScheme(): MobileColorScheme {
   return currentScheme
@@ -249,17 +314,10 @@ export function applyMobileColorScheme(scheme: MobileColorScheme): void {
     return
   }
   currentScheme = scheme
-  for (const listener of schemeListeners) {
-    listener()
-  }
+  schemeListeners.notify()
 }
 
-export function subscribeMobileColorScheme(listener: () => void): () => void {
-  schemeListeners.add(listener)
-  return () => {
-    schemeListeners.delete(listener)
-  }
-}
+export const subscribeMobileColorScheme = schemeListeners.subscribe
 
 export const spacing = {
   /** Between quiet lines that read as one list (item lines in a chat). */
@@ -324,10 +382,9 @@ export const type = {
   /** Chat Markdown headings; `##` is detailTitle. */
   chatHeading1: { fontSize: 21, lineHeight: 27, fontWeight: '600', letterSpacing: -0.2 },
   chatHeading3: { fontSize: 17, lineHeight: 23, fontWeight: '600' },
-  /** Who spoke, on a turn's header line; the status beside it is chatMeta. */
-  chatAuthor: { fontSize: 14, lineHeight: 19, fontWeight: '600' },
   footnote: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
   badge: { fontSize: 11, lineHeight: 13, fontWeight: '600', letterSpacing: 0.1 },
+  countBadge: { fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
   tabLabel: { fontSize: 11, lineHeight: 13, fontWeight: '500' },
   button: { fontSize: 16, lineHeight: 21, fontWeight: '600' },
   buttonCompact: { fontSize: 14, lineHeight: 19, fontWeight: '600' },

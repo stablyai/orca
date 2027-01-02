@@ -66,28 +66,6 @@ export function getPaneKeyTabId(paneKey: string): string | null {
   return paneKey.slice(0, separator)
 }
 
-function agentRecordMatchesTab({
-  paneKey,
-  recordWorktreeId,
-  recordTabId,
-  terminalTabId,
-  worktreeId
-}: {
-  paneKey: string
-  recordWorktreeId?: string | null
-  recordTabId?: string | null
-  terminalTabId: string
-  worktreeId: string
-}): boolean {
-  if (recordWorktreeId && recordWorktreeId !== worktreeId) {
-    return false
-  }
-  if (recordTabId) {
-    return recordTabId === terminalTabId
-  }
-  return getPaneKeyTabId(paneKey) === terminalTabId
-}
-
 export function collectLiveMetadata(
   entry: AgentStatusEntry
 ): Pick<AgentMetadata, 'snippetCandidates' | 'textParts' | 'lastActivityAt'> {
@@ -124,51 +102,6 @@ export function collectSleepingMetadata(
   addText(snippetCandidates, record.terminalTitle)
   addProviderSession(textParts, record.providerSession)
   return { textParts, snippetCandidates, lastActivityAt: record.updatedAt }
-}
-
-export function collectAgentMetadataForTerminal({
-  terminalTabId,
-  worktreeId,
-  agentStatusByPaneKey,
-  sleepingAgentSessionsByPaneKey
-}: WorkspaceTabAgentMetadataState & {
-  terminalTabId: string
-  worktreeId: string
-}): AgentMetadata[] {
-  const metadataByPaneKey = new Map<string, AgentMetadata>()
-
-  for (const [paneKey, entry] of Array.from(agentStatusByPaneKey.entries())) {
-    if (
-      agentRecordMatchesTab({
-        paneKey,
-        recordWorktreeId: entry.worktreeId,
-        recordTabId: entry.tabId,
-        terminalTabId,
-        worktreeId
-      })
-    ) {
-      metadataByPaneKey.set(paneKey, { paneKey, ...collectLiveMetadata(entry) })
-    }
-  }
-
-  for (const [paneKey, record] of Object.entries(sleepingAgentSessionsByPaneKey)) {
-    if (metadataByPaneKey.has(paneKey)) {
-      continue
-    }
-    if (
-      agentRecordMatchesTab({
-        paneKey,
-        recordWorktreeId: record.worktreeId,
-        recordTabId: record.tabId,
-        terminalTabId,
-        worktreeId
-      })
-    ) {
-      metadataByPaneKey.set(paneKey, { paneKey, ...collectSleepingMetadata(record) })
-    }
-  }
-
-  return [...metadataByPaneKey.values()]
 }
 
 export type IndexedAgentEntry = {

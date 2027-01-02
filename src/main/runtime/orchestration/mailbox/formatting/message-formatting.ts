@@ -7,10 +7,12 @@ import {
   pairedSenderName,
   savedPairedSender
 } from '../../../../../shared/orchestration/mailbox/paired-sender-name'
+import { chatMailPayload } from './chat-mail-payload'
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { OrchestrationMailContent } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { offersReplyHint } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { isTerminalHandle } from '../../../../../shared/terminal/terminal-handle-prefix'
 import {
   formatReportFollowUpLine,
   type ReportFollowUpAction
@@ -18,7 +20,7 @@ import {
 import {
   formatBotItemReportHint,
   type BotItemReportFact
-} from '../../../../../shared/bots/bot-item-report-hint'
+} from '../../../../../shared/bots/items/bot-item-report-hint'
 
 // The fields of this host's own bot-request record that name a paired sender, in every shape it
 // has saved them.
@@ -31,8 +33,11 @@ const RecordedBotRequest = lazyZodSchema(() =>
   })
 )
 
-function readBotRequestRecord(msg: MessageRow, peerMail: MessageFormattingOptions['peerMail']) {
-  const row = peerMail?.getBotRequest(msg.id)
+function readBotRequestRecord(
+  msg: MessageRow,
+  senderRecords: MessageFormattingOptions['senderRecords']
+) {
+  const row = senderRecords?.botRequests.getBotRequest(msg.id)
   if (!row) {
     return null
   }
@@ -46,7 +51,7 @@ function readBotRequestRecord(msg: MessageRow, peerMail: MessageFormattingOption
 
 function pairedSenderOf(
   msg: MessageRow,
-  peerMail: MessageFormattingOptions['peerMail'],
+  senderRecords: MessageFormattingOptions['senderRecords'],
   record: ReturnType<typeof readBotRequestRecord>
 ): string | null {
   const paired = record ? savedPairedSender(record) : null
@@ -54,7 +59,10 @@ function pairedSenderOf(
     return pairedSenderName(paired, msg.from_handle)
   }
   const computer = pairedLabelComputer(msg.from_handle)
-  if (!computer || peerMail?.getPeerMailMessage(msg.id)?.sender_label !== msg.from_handle) {
+  if (
+    !computer ||
+    senderRecords?.peerMail.getPeerMailMessage(msg.id)?.sender_label !== msg.from_handle
+  ) {
     return null
   }
   const saved = readAnswerSenderSnapshot(msg.answer_sender_snapshot)
@@ -68,19 +76,19 @@ function pairedSenderOf(
 const BANNER_WIDTH = 60
 const SEPARATOR = '─'.repeat(BANNER_WIDTH)
 
-export type MessageFormattingAuthority =
+type MessageFormattingAuthority =
   | 'current'
   | 'legacy_compatibility'
   | 'legacy_recovery_replay'
   | 'legacy_read_only'
 
-export type MessageFormattingOptions = {
+type MessageFormattingOptions = {
   authority?: MessageFormattingAuthority
   /** Recorded links distinguish peer mail from local messages with similar sender labels; a bot
    *  request's own record names a paired sender. */
-  peerMail?: {
-    getPeerMailMessage(id: string): { sender_label: string } | undefined
-    getBotRequest(id: string): { record: string } | undefined
+  senderRecords?: {
+    peerMail: { getPeerMailMessage(id: string): { sender_label: string } | undefined }
+    botRequests: { getBotRequest(id: string): { record: string } | undefined }
   }
   supportedActionHints?: readonly string[]
   /** The CLI name the recipient runs; a chat's reply line must name the one it has. */
@@ -89,6 +97,8 @@ export type MessageFormattingOptions = {
   followUp?: ReportFollowUpAction
   /** The open item a finished worker was started for, read when the report is shown. */
   reportItem?: BotItemReportFact
+  /** Mail put into a chat: leaves out what Orca writes into the payload for itself. */
+  inChat?: true
 }
 
 function resolveAuthority(
@@ -150,9 +160,13 @@ export function formatMessageBannerWithContent(
         : authority === 'legacy_read_only'
           ? ' [LEGACY READ-ONLY]'
           : ''
-  const botRequest = readBotRequestRecord(msg, options.peerMail)
-  const paired = pairedSenderOf(msg, options.peerMail, botRequest)
-  const from = paired ?? `${msg.from_handle.toUpperCase()} (${msg.from_handle})`
+  const botRequest = readBotRequestRecord(msg, options.senderRecords)
+  const paired = pairedSenderOf(msg, options.senderRecords, botRequest)
+  const from =
+    paired ??
+    (isTerminalHandle(msg.from_handle)
+      ? msg.from_handle
+      : `${msg.from_handle.toUpperCase()} (${msg.from_handle})`)
 
   const header = `──── From: ${from}${priorityTag}${authorityTag} (${msg.type}) ────`
 
@@ -168,11 +182,15 @@ export function formatMessageBannerWithContent(
   }
 
   const body = msg.body ? appendField(msg.body) : undefined
-  const payload = msg.payload ? appendField(msg.payload, '[Payload: ', ']') : undefined
+  const followUp = authority === 'current' ? options.followUp : undefined
+  const shownPayload = options.inChat
+    ? chatMailPayload(msg, followUp?.kind === 'send' ? followUp.dispatchId : undefined)
+    : msg.payload
+  const payload = shownPayload ? appendField(shownPayload, '[Payload: ', ']') : undefined
 
-  if (authority === 'current' && options.followUp) {
-    lines.push(`[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? 'orca')}]`)
-  } else if (authority === 'current' && offersReplyHint(msg.from_handle)) {
+  if (followUp) {
+    lines.push(`[${formatReportFollowUpLine(followUp, options.cliCommand ?? 'orca')}]`)
+  } else if (authority === 'current' && offersReplyHint(msg.from_handle, msg.type)) {
     const explicitFrom =
       msg.to_handle.startsWith('run:') || msg.to_handle.startsWith('dispatch:')
         ? ''
@@ -192,19 +210,20 @@ export function formatMessageBannerWithContent(
   }
 }
 
-// One wrapper marks the message block boundary while leaving each banner independently parseable.
-export function formatMessagesForInjection(messages: MessageRow[]): string {
-  if (messages.length === 0) {
-    return ''
+/** A `check` must name its mailbox: a plain check reads only the terminal's newest Run. */
+export function orchestrationCheckMailboxFlag(mailboxHandle: string | undefined): string {
+  if (mailboxHandle?.startsWith('run:')) {
+    return ` --run ${mailboxHandle.slice('run:'.length)}`
   }
-
-  const banners = messages.map(formatMessageBanner).join('\n\n')
-  return `\n--- Orchestration Messages (${messages.length}) ---\n${banners}\n---\n`
+  if (mailboxHandle?.startsWith('dispatch:')) {
+    return ` --dispatch ${mailboxHandle.slice('dispatch:'.length)}`
+  }
+  return ''
 }
 
-/** A Run mailbox's `check` must name its Run: a plain check reads only the terminal's newest Run. */
-export function orchestrationCheckRunFlag(mailboxHandle: string | undefined): string {
-  return mailboxHandle?.startsWith('run:') ? ` --run ${mailboxHandle.slice('run:'.length)}` : ''
+/** Whether a turn's prompt is a notice `formatMessagePointer` wrote. */
+export function isMessagePointer(prompt: string): boolean {
+  return /^\s*You have \d+ (?:new )?orchestration messages?\b/.test(prompt)
 }
 
 export function formatMessagePointer(
@@ -217,8 +236,8 @@ export function formatMessagePointer(
   messageIds?: readonly string[]
 ): string {
   const noun = `${count === 1 ? 'message' : 'messages'}${messageIds?.length ? ` (${messageIds.join(', ')})` : ''}`
-  const runFlag = orchestrationCheckRunFlag(mailboxHandle)
-  const checkCommand = `${cliCommand} orchestration check${runFlag}${terminalHandle ? ` --terminal ${terminalHandle}` : ''}`
+  const mailboxFlag = orchestrationCheckMailboxFlag(mailboxHandle)
+  const checkCommand = `${cliCommand} orchestration check${mailboxFlag}${terminalHandle ? ` --terminal ${terminalHandle}` : ''}`
   if (heldDeliveryId) {
     return `\nYou have ${count} new orchestration ${noun} after delivery ${heldDeliveryId}, which you have not acknowledged. If you no longer have it, run \`${checkCommand}\` to see it again; once it is handled, run \`${checkCommand} --ack ${heldDeliveryId}\`, then \`${checkCommand}\` for the new mail.\n`
   }

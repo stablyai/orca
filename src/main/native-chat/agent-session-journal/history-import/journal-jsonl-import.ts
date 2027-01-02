@@ -1,7 +1,9 @@
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import { nativeChatDecodedMessages } from '../../transcript-decoding/transcript-decoded-line'
 import { mayBeClaudeConversationRecord } from '../../transcript-decoding/transcript-line-decoders-claude'
+import { createMuseTranscriptImportDecoder } from '../../transcript-decoding/transcript-line-decoders-muse'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
 import {
@@ -29,6 +31,7 @@ type LegacyTranscriptCollectorFactory = (
 ) => {
   record(line: string, fallbackId: string, lineIndex: number): void
   project(keep: (item: JournalReplacementItem) => void): Promise<void>
+  conversationName(): string | undefined
   close(): void
 }
 
@@ -44,7 +47,12 @@ export async function decodeJsonlReplacementItems(input: {
   signal?: AbortSignal
   limits: JournalPayloadLimits
   createCollector?: LegacyTranscriptCollectorFactory
-}): Promise<{ items: JournalReplacementItem[]; sourceEmpty: boolean; forkTipItemIds: string[] }> {
+}): Promise<{
+  items: JournalReplacementItem[]
+  sourceEmpty: boolean
+  forkTipItemIds: string[]
+  conversationName?: string
+}> {
   const source = input.source
     ? adoptedTranscriptSourceObserver({
         agent: input.agent,
@@ -73,6 +81,12 @@ export async function decodeJsonlReplacementItems(input: {
   let lineIndex = 0
   // A Claude file of metadata alone is one nothing was sent in; an undecodable turn still counts.
   let conversation = input.transcriptAgent !== 'claude'
+  const muse =
+    input.transcriptAgent === 'muse'
+      ? createMuseTranscriptImportDecoder<ids.AgentJournalItemIdentity>((msg, id) =>
+          retained.push(toItem(msg, id))
+        )
+      : null
   try {
     const { consumedBytes } = await readLegacyImportTranscript(
       {
@@ -92,9 +106,7 @@ export async function decodeJsonlReplacementItems(input: {
           collector.record(line, fallbackId, currentLineIndex)
           return null
         }
-        const message = TRANSCRIPT_DECODERS[input.transcriptAgent](line, fallbackId)
-        conversation ||= !!message || mayBeClaudeConversationRecord(line)
-        if (message) {
+        const identify = (message: NativeChatMessage, position: number) => {
           const identity =
             recordId || input.decodedMessageIdentities
               ? {
@@ -104,8 +116,22 @@ export async function decodeJsonlReplacementItems(input: {
                   recordId: recordId ?? message.id
                 }
               : tracker.identify(line, currentLineIndex)
-          retained.push(toItem(message, identity))
+          // Messages of one line share its identity, so later ones need distinct record ids.
+          return position > 0 && identity.provider === 'legacy'
+            ? { ...identity, recordId: `${identity.recordId}#${position}` }
+            : identity
         }
+        if (muse) {
+          muse.decodeLine(line, fallbackId, identify)
+          return null
+        }
+        const messages = nativeChatDecodedMessages(
+          TRANSCRIPT_DECODERS[input.transcriptAgent](line, fallbackId)
+        )
+        conversation ||= messages.length > 0 || mayBeClaudeConversationRecord(line)
+        messages.forEach((message, position) => {
+          retained.push(toItem(message, identify(message, position)))
+        })
         if (input.transcriptAgent === 'omp') {
           observeOmpForkTip(forkTip, line, tracker.identify(line, currentLineIndex))
         }
@@ -118,6 +144,7 @@ export async function decodeJsonlReplacementItems(input: {
           }
         : undefined
     )
+    muse?.flush()
     // A file with no conversation adopts nothing, so it has no identity to prove.
     if (consumedBytes > 0 && conversation) {
       await source?.validate()
@@ -126,7 +153,12 @@ export async function decodeJsonlReplacementItems(input: {
       await collector.project(retained.push)
     }
     const sourceEmpty = consumedBytes === 0 || !conversation
-    return { items: retained.items(), sourceEmpty, forkTipItemIds: forkTip.settledItems() }
+    return {
+      items: retained.items(),
+      sourceEmpty,
+      forkTipItemIds: forkTip.settledItems(),
+      conversationName: collector?.conversationName()
+    }
   } finally {
     collector?.close()
   }

@@ -1,4 +1,4 @@
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { LedgerRange } from '../rollouts/codex-session-ledger-cache'
 import {
   bufferSliceContains,

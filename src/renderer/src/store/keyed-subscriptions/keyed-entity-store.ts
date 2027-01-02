@@ -1,7 +1,7 @@
 import { readRecordChanges } from '../record-transitions/keyed-record-change-reads'
 
 export type KeyedEntityChangeSource = 'live' | 'store-sync'
-export type KeyedEntityChangeListener = (
+type KeyedEntityChangeListener = (
   changedKeys: ReadonlySet<string> | null,
   source: KeyedEntityChangeSource
 ) => void

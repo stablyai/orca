@@ -3,7 +3,7 @@ import type {
   CsvWorkerResponse,
   CsvWorkerValue
 } from './csv-preview-worker-protocol'
-import { CsvPreviewError } from '../../csv-preview-error'
+import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 
 export class CsvPreviewWorkerClient {
   private worker = new Worker(new URL('./csv-preview.worker.ts', import.meta.url), {

@@ -1,3 +1,5 @@
+import { isPlainRecord } from '../../validation/plain-record'
+
 export type WorkerSelection = { model?: string; effort?: string }
 export type WorkerRuntime = WorkerSelection & { source: 'admitted' }
 export type WorkerSettings = {
@@ -6,15 +8,11 @@ export type WorkerSettings = {
   runtime?: WorkerRuntime
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function workerSelection(
   value: unknown,
   omit?: WorkerSelection
 ): WorkerSelection | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const { model, effort } = value
@@ -37,15 +35,15 @@ export function workerSelection(
 }
 
 export function workerSettings(startOptions: unknown): WorkerSettings | undefined {
-  if (!isRecord(startOptions)) {
+  if (!isPlainRecord(startOptions)) {
     return undefined
   }
-  const launch = isRecord(startOptions.launch) ? startOptions.launch : {}
+  const launch = isPlainRecord(startOptions.launch) ? startOptions.launch : {}
   const configured = workerSelection(launch.effective)
   const requested = workerSelection(launch.requested, configured)
   const runtime = startOptions.runtime
   const ran =
-    isRecord(runtime) && runtime.source === 'admitted' ? workerSelection(runtime) : undefined
+    isPlainRecord(runtime) && runtime.source === 'admitted' ? workerSelection(runtime) : undefined
   if (!configured && !requested && !ran) {
     return undefined
   }

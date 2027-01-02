@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import type {
   WorkspaceCleanupPreview as Preview,
   WorkspaceCleanupPreviewRow as PreviewRow
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { useTranslate } from '@/i18n/use-translate'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -230,14 +230,12 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
       onCancel: () => finish(false),
       onConfirm: confirmChange,
       onCloseAutoFocus: (event: Event) => {
-        if (!event.defaultPrevented) {
-          const el = returnFocusElRef.current
-          if (returnTargetKey !== null && focusRule(returnTargetKey)) {
-            event.preventDefault()
-          } else if (el && el !== document.body && el.isConnected) {
-            event.preventDefault()
-            el.focus()
-          }
+        const el = returnFocusElRef.current
+        if (returnTargetKey !== null && focusRule(returnTargetKey)) {
+          event.preventDefault()
+        } else if (el && el !== document.body && el.isConnected) {
+          event.preventDefault()
+          el.focus()
         }
         if (pendingChange === null) {
           setReturnTargetKey(null)

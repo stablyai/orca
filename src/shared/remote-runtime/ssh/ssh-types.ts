@@ -6,13 +6,13 @@ export const MIN_SSH_RELAY_GRACE_PERIOD_SECONDS = 60
 export const MAX_SSH_RELAY_GRACE_PERIOD_SECONDS = 7 * 24 * 60 * 60
 export const LEGACY_DEFAULT_SSH_RELAY_GRACE_PERIOD_SECONDS = 3 * 60 * 60
 
-/** pinned-node uses uploaded Node/prebuilt addons (D6 ladder/D5 design); opt-in legacy uses host Node/npm native deps. */
+/** pinned-node uses uploaded Node/prebuilt addons; opt-in legacy uses host Node/npm native deps. */
 export const SSH_REMOTE_RUNTIMES = ['legacy', 'pinned-node'] as const
-export type SshRemoteRuntime = (typeof SSH_REMOTE_RUNTIMES)[number]
+type SshRemoteRuntime = (typeof SSH_REMOTE_RUNTIMES)[number]
 
-/** Where the design D6 fallback ladder landed; `legacy` is the opt-in host-npm path outside it. */
+/** Where the Node runtime fallback ladder landed; `legacy` is the opt-in host-npm path outside it. */
 export const SSH_REMOTE_RUNTIME_RUNGS = ['A', 'B', 'C', 'D', 'legacy'] as const
-export type SshRemoteRuntimeRung = (typeof SSH_REMOTE_RUNTIME_RUNGS)[number]
+type SshRemoteRuntimeRung = (typeof SSH_REMOTE_RUNTIME_RUNGS)[number]
 
 /** Main-owned ladder cache; changes to glibc, pinned-runtime hash or Orca major invalidate it. */
 export type SshRemoteRuntimeResolution = {
@@ -37,10 +37,16 @@ export type SshTarget = {
   /** Host alias to resolve through OpenSSH config (ssh -G). */
   configHost?: string
   host: string
+  /** The user changed Host from the alias's HostName, so it outranks that HostName. Unknown on older saves. */
+  hostPinned?: true
   port: number
+  /** Main-owned: an edited port of 22 must not inherit a different Port from ssh_config. */
+  portPinned?: true
   username: string
   /** Path to private key file, if using key-based auth. */
   identityFile?: string
+  /** Every ssh_config key in order when there are several; read it through targetIdentityFiles. */
+  identityFiles?: string[]
   /** True when ssh_config set IdentityFile none with no explicit key path. */
   identityFileNone?: boolean
   /** SSH agent socket path from IdentityAgent, if configured. */
@@ -81,6 +87,8 @@ export type SshTarget = {
   remoteRuntimeResolution?: SshRemoteRuntimeResolution
   /** Main-owned registration incarnation fences automation reuse after create/re-create/re-adopt; connect state never advances it. */
   generation?: number
+  /** Confirmed local cleanup may outlive its project, but never a new target registration. */
+  pendingWorkspaceCleanup?: { generation: number; worktreeIds: string[] }
   /** Main-owned provisioning intent; never fall back to a relay while it exists. */
   orcadProvisioning?: OrcadSshProvisioningIntent
   /** Main-owned: managed orcad can't run on this host; retried once this app version changes. */
@@ -104,7 +112,9 @@ export type SshTarget = {
 export type SshTargetCreateInput = Omit<
   SshTarget,
   | 'id'
+  | 'portPinned'
   | 'generation'
+  | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'
   | 'orcadFence'
   | 'managedServerUnavailable'
@@ -113,7 +123,8 @@ export type SshTargetCreateInput = Omit<
   | 'managedServerUpdateFailure'
   | 'managedServerRemoved'
 >
-export type SshTargetUpdateInput = Partial<SshTargetCreateInput>
+/** Main works out `hostPinned` itself when an update changes Host. */
+export type SshTargetUpdateInput = Partial<Omit<SshTargetCreateInput, 'hostPinned'>>
 
 /** Public target identity and observed host metadata safe to mirror to a paired client. */
 export type SshTargetSummary = Pick<SshTarget, 'id' | 'label' | 'generation'> & {
@@ -150,10 +161,7 @@ export type SshTargetAddResult = {
   repoReadoptions: SshRepoReadoption[]
 }
 
-export type SshConfigImportResult = {
-  targets: SshTarget[]
-  repoReadoptions: SshRepoReadoption[]
-}
+export type SshConfigImportResult = { targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] }
 
 /** Concrete Host entry from ~/.ssh/config, for pickers that prefill the add-host form. */
 export type SshConfigHostSummary = {
@@ -178,6 +186,8 @@ export type SshConfigHostListResult = {
   newHostCount: number
   matchCount: number
   hasMore: boolean
+  /** Every removed alias Restore brings back, never cut off or filtered; absent from older hosts. */
+  removedAliases?: string[]
 }
 
 /** `refresh` re-reads ~/.ssh/config; filter keystrokes reuse the cached parse. */
@@ -253,6 +263,8 @@ export type SshConnectionState = {
   hostNodeRuntime?: boolean
   /** Which server this host runs; optional so older clients simply ignore it. */
   managedServer?: SshManagedServerStatus
+  /** The environment of that server while this computer still holds projects of the host no move took. */
+  unmovedProjectsServerId?: string
 }
 
 export const SSH_MANAGED_SERVER_PHASES = [
@@ -269,6 +281,7 @@ export const SSH_MANAGED_SERVER_UPDATE_STATES = [
   'deferred',
   'failed',
   'rolled-back',
+  'start-failed',
   'no-template',
   'migrating',
   'check-failed'
@@ -287,8 +300,25 @@ export type SshManagedServerLinkedProject = {
   automations: number
 }
 
+export const SSH_HOST_WRITE_BLOCKS = ['disk-full', 'no-write'] as const
+export type SshHostWriteBlock = (typeof SSH_HOST_WRITE_BLOCKS)[number]
+
 /** A managed server that did not answer and was not proven serving, with why (and orcad.log's tail). */
-export type SshManagedServerServingNote = { state: 'unverifiable'; detail: string }
+export type SshManagedServerServingNote = {
+  state: 'unverifiable'
+  detail: string
+  /** The host said that the server's program is gone, so only a new connect can bring it back. */
+  programMissing?: true
+  /** The host takes no files, so its server can't be started or installed again. */
+  hostWrites?: SshHostWriteBlock
+  /** The host could not run the server's program, so nothing was started. */
+  notStarted?: true
+}
+
+/** There is known to be no server, which is more than one that did not answer. */
+export function sshManagedServerIsDown(serving: SshManagedServerServingNote | undefined): boolean {
+  return Boolean(serving?.programMissing || serving?.hostWrites || serving?.notStarted)
+}
 
 export const SSH_MANAGED_SERVER_RELAY_REASONS = [
   'orcad_unavailable',
@@ -311,8 +341,10 @@ export type SshManagedServerStatus =
       serving?: SshManagedServerServingNote
       /** Set on the connect that moved this host's projects, when some were linked instead. */
       linked?: SshManagedServerLinkedProject[]
-      /** Set on the connect that moved this host's automations, when its server kept some off. */
-      automationsLeftDisabled?: number
+      /** Automations a move took over and this server kept off; each leaves once turned on or deleted. */
+      automationsLeftDisabled?: string[]
+      /** A move brought unsaved edits that the main window, open since before it, does not show yet. */
+      unsavedEditsAfterRestart?: true
       /**
        * macOS 15+: the SSH session that started this server proved exited, so its terminals may
        * have lost Local Network access (#25934). Absent when unknown, e.g. an older launch.
@@ -359,7 +391,7 @@ export type SshMutationExpectation = {
   expectedSshConnectionGeneration?: number
 }
 
-export type SshRemotePtyLeaseState = 'attached' | 'detached' | 'terminated' | 'expired'
+type SshRemotePtyLeaseState = 'attached' | 'detached' | 'terminated' | 'expired'
 
 export type SshRemotePtyLease = {
   targetId: string
@@ -385,7 +417,7 @@ export function isLiveSshPtyLease(lease: Pick<SshRemotePtyLease, 'state'>): bool
   return lease.state === 'attached' || lease.state === 'detached'
 }
 
-/** Expired means lost client route, never proven remote exit (ssh-execution-boundary.md).
+/** Expired means lost client route, never proven remote exit (docs/agents-md-refs/ssh-execution-boundary.md).
  * Superseded/recycled marks prove this route unusable; unmarked orphans may reattach to discover whether the shell survived. */
 export function sshRemotePtyLeaseAllowsReattach(
   lease: Pick<SshRemotePtyLease, 'state' | 'supersededBy' | 'relayIdRecycled'>
@@ -431,7 +463,5 @@ export type DetectedPort = {
 }
 
 /** Main maps terminal-advertised URLs onto relay scan rows for IPC/UI. */
-export type EnrichedDetectedPort = DetectedPort & {
-  advertisedUrl?: string
-  advertisedProtocol?: 'http' | 'https'
-}
+export type EnrichedDetectedPort = DetectedPort &
+  Pick<PortForwardEntry, 'advertisedUrl' | 'advertisedProtocol'>

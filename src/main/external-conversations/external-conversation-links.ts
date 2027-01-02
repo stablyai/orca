@@ -31,7 +31,10 @@ export function readLinks(
   return linksOf(record?.externalConversations)
 }
 
-export function sameConversation(link: ExternalConversationLink, key: ConversationKey): boolean {
+export function sameConversation(
+  link: ExternalConversationLink,
+  key: { source: string; externalId: string }
+): boolean {
   return link.source === key.source && link.externalId === key.externalId
 }
 

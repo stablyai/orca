@@ -3,12 +3,13 @@ import type { ActionSheetAction } from '../../../components/sheets/ActionSheetMo
 import type { Translate } from '../../../i18n/mobile-i18n'
 import type { MobileSessionTab } from '../../tabs/mobile-session-tabs'
 import { resolveMobileNativeChat } from '../conversation/mobile-native-chat-eligibility'
+import { hasUnsettledOrchestrationDispatch } from '#shared/agent-status/contracts/agent-status-types'
 import {
   adoptsCliConversations,
   hostSupportsCliConversationResume,
   type CliConversationRowAgent
-} from '../../../../../src/shared/agent-session/view/structured-agent-cli-conversation-adoption'
-import { SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+} from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import { SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 
 type TerminalTab = Extract<MobileSessionTab, { type: 'terminal' }>
 
@@ -39,6 +40,9 @@ export function resolveMobileTerminalChatContinuation(args: {
     return null
   }
   const status = tab.agentStatus
+  if (hasUnsettledOrchestrationDispatch(status?.orchestration)) {
+    return null
+  }
   const agent = status?.agentType
   const providerSessionId = status?.providerSession?.id
   if (
@@ -64,7 +68,7 @@ export function getMobileTerminalChatContinuationActions(args: {
   return [
     {
       id: 'continueInChat',
-      label: args.t('session.terminalChatContinuation.continueInChat', 'Continue in chat'),
+      label: args.t('session.terminalChatContinuation.continueInChat', 'Resume in new chat'),
       icon: MessageSquare,
       onPress: () => {
         args.onContinue(continuation)

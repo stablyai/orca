@@ -1,13 +1,14 @@
 // Pending explicit `navigationIntent: 'follow'` targets for frame-drawn paired server workspaces.
 // Leaf module so both snapshot application and frame-patch selection can share target resolution without cycles.
 
-import { findTabByIdOrChatAlias } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { RuntimeMobileSessionClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-agent-session-tab'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
+import type { RuntimeMobileSessionClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 
 export type FrameDrawnFollowTarget =
@@ -21,12 +22,13 @@ export type FrameDrawnFollowTarget =
     }
   | { kind: 'editor'; hostTabId: string; filePath: string }
 
-export type PendingFrameDrawnFollow = {
+type PendingFrameDrawnFollow = {
   environmentId: string
   worktreeId: string
   target: FrameDrawnFollowTarget
   selection: string
   recordedAt: number
+  expiresAt?: number
 }
 
 /** Drop unfulfilled frame-drawn follow intents after this window so a missing/moved tab cannot steal focus later. */
@@ -85,9 +87,33 @@ export function toFrameDrawnFollowTarget(
   }
 }
 
+type DrawnTerminalState = {
+  unifiedTabsByWorktree: Readonly<Record<string, readonly Tab[] | undefined>>
+  terminalLayoutsByTabId: Readonly<Record<string, TerminalLayoutSnapshot | undefined>>
+}
+
+/** The terminal's tab, or null while its pane tree lacks the named pane. A tab with no tree yet resolves: selecting it mounts its panes. */
+export function resolveDrawnTerminalTab(
+  state: DrawnTerminalState,
+  worktreeId: string,
+  terminalTabId: string,
+  leafId?: string | null
+): Tab | null {
+  const root = state.terminalLayoutsByTabId[terminalTabId]?.root
+  if (leafId && root && !collectLeafIds(root).includes(leafId)) {
+    return null
+  }
+  return (
+    state.unifiedTabsByWorktree[worktreeId]?.find(
+      (tab) =>
+        tab.id === terminalTabId ||
+        (tab.contentType === 'terminal' && tab.entityId === terminalTabId)
+    ) ?? null
+  )
+}
+
 export function resolveFrameDrawnFollowTab(
-  state: {
-    unifiedTabsByWorktree: Readonly<Record<string, readonly Tab[] | undefined>>
+  state: DrawnTerminalState & {
     browserPagesByWorkspace: Readonly<Record<string, readonly BrowserPage[] | undefined>>
   },
   worktreeId: string,
@@ -100,13 +126,7 @@ export function resolveFrameDrawnFollowTab(
   }
   switch (target.kind) {
     case 'terminal':
-      return (
-        tabs.find(
-          (tab) =>
-            tab.id === target.desktopTabId ||
-            (tab.contentType === 'terminal' && tab.entityId === target.desktopTabId)
-        ) ?? null
-      )
+      return resolveDrawnTerminalTab(state, worktreeId, target.desktopTabId, target.leafId)
     case 'agent-session':
       return (
         findTabByIdOrChatAlias(tabs, target.hostTabId) ??
@@ -148,7 +168,7 @@ export function resolveFrameDrawnFollowTab(
   }
 }
 
-export function recordPendingFrameDrawnFollow(entry: PendingFrameDrawnFollow): void {
+export function recordPendingFrameDrawnFollow(entry: PendingFrameDrawnFollow): () => void {
   pendingFollowByWorktree.delete(entry.worktreeId)
   pendingFollowByWorktree.set(entry.worktreeId, entry)
   while (pendingFollowByWorktree.size > MAX_PENDING_FRAME_DRAWN_FOLLOWS) {
@@ -158,10 +178,15 @@ export function recordPendingFrameDrawnFollow(entry: PendingFrameDrawnFollow): v
     }
     pendingFollowByWorktree.delete(oldest.value)
   }
+  return () => {
+    if (pendingFollowByWorktree.get(entry.worktreeId) === entry) {
+      pendingFollowByWorktree.delete(entry.worktreeId)
+    }
+  }
 }
 
-export function peekPendingFrameDrawnFollow(worktreeId: string): PendingFrameDrawnFollow | null {
-  return pendingFollowByWorktree.get(worktreeId) ?? null
+export function pendingFrameDrawnFollows(): PendingFrameDrawnFollow[] {
+  return [...pendingFollowByWorktree.values()]
 }
 
 export function clearPendingFrameDrawnFollow(worktreeId: string): void {

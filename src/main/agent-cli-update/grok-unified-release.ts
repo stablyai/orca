@@ -5,14 +5,14 @@ import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 import { z } from 'zod'
-import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
-import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 export type GrokUnifiedFeed = 'unified' | 'unified-alpha'
 
-const GROK_UNIFIED_FEEDS = [
+export const GROK_UNIFIED_FEEDS = [
   'https://x.ai/cli',
   'https://storage.googleapis.com/grok-build-public-artifacts/cli'
 ] as const

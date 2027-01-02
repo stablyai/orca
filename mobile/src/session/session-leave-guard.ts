@@ -1,23 +1,25 @@
 import { useEffect } from 'react'
 
-let documentLeaveGuard: (() => boolean) | null = null
+// `over`: the next page opens over this one, which keeps its state.
+type SessionLeaveGuard = (destination?: 'shell' | 'over') => boolean
+
+// A bot's form and a dictation can both have something to lose.
+const leaveGuards = new Set<SessionLeaveGuard>()
 
 // The page-drawn host sidebar shares this document with the session it would replace, so it asks here before switching.
-export function holdSessionLeave(): boolean {
-  return documentLeaveGuard?.() ?? false
+export function holdSessionLeave(destination?: 'shell' | 'over'): boolean {
+  return [...leaveGuards].some((guard) => guard(destination))
 }
 
-// Publish the open session's guard while it has a leave to hold; a true return keeps the session.
-export function useSessionLeaveGuard(guard: (() => boolean) | null): void {
+// Publish a guard while it has a leave to hold; a true return keeps the session.
+export function useSessionLeaveGuard(guard: SessionLeaveGuard | null): void {
   useEffect(() => {
     if (guard === null) {
       return
     }
-    documentLeaveGuard = guard
+    leaveGuards.add(guard)
     return () => {
-      if (documentLeaveGuard === guard) {
-        documentLeaveGuard = null
-      }
+      leaveGuards.delete(guard)
     }
   }, [guard])
 }

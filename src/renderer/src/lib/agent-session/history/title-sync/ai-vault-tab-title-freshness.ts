@@ -1,15 +1,16 @@
 import {
+  agentStatusEvidenceObservedAt,
+  isAgentStatusFresh
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import {
   AI_VAULT_ANTIGRAVITY_SESSION_TITLES_RUNTIME_CAPABILITY,
   AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-runtime-capabilities'
-import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { getDecorativeAgentTitleSignature } from '../../../../../../shared/agent-status/title/agent-decorative-title-signature'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
+} from '#shared/ai-vault/contracts/ai-vault-runtime-capabilities'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   isAiVaultTitleAgent,
   sameAiVaultSessionTitle
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import type { AppState } from '@/store/types'
 import {
   runtimeHostStatusEntry,
@@ -20,9 +21,32 @@ import {
   readTabMapChanges
 } from '@/store/record-transitions/keyed-record-change-reads'
 import { getTerminalTabOwnerWorktreeIds } from '@/store/terminals/ownership/terminal-tab-owner-index'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { AiVaultTitleRequest } from './ai-vault-tab-title-requests'
+import { owningPaneId, titleKey } from './ai-vault-owning-pane-title'
 import { collectAgentPaneConversations } from '../../identity/pane-agent-conversations'
+
+export const TITLE_REFRESH_QUIET_MS = 2 * 60_000
+
+/** True when no live agent is actively working and none changed status within `quietMs`. */
+export function areAgentsQuietForTitleRefresh(
+  statuses: AppState['agentStatusByPaneKey'],
+  now: number,
+  quietMs = TITLE_REFRESH_QUIET_MS
+): boolean {
+  for (const entry of statuses.values()) {
+    if (
+      entry.restoredUnconfirmed !== true &&
+      ((entry.state === 'working' &&
+        entry.workingMode !== 'monitoring' &&
+        isAgentStatusFresh(entry, now)) ||
+        now - agentStatusEvidenceObservedAt(entry) < quietMs)
+    ) {
+      return false
+    }
+  }
+  return true
+}
 
 export function aiVaultTitleRequestKey(request: AiVaultTitleRequest): string {
   return `${request.tabId}\0${request.paneKey}\0${request.executionHostId}\0${request.agent}\0${request.providerSession.id}\0${request.providerSession.transcriptPath ?? ''}`
@@ -216,11 +240,6 @@ export function titleRefreshInterval(
   return missing || supportsSessionTitleRefresh(statuses, request) ? 20_000 : 5 * 60_000
 }
 
-function titleKey(title: string): string {
-  const folded = title.replace('[ . ] Action Required', '[ ! ] Action Required')
-  return getDecorativeAgentTitleSignature(folded) ?? folded
-}
-
 function changedPaneTitleTabIds(state: AppState, previous: AppState): Iterable<string> {
   const current = state.runtimePaneTitlesByTabId ?? {}
   const prior = previous.runtimePaneTitlesByTabId ?? {}
@@ -245,11 +264,8 @@ function owningPaneTitleChanged(
   worktreeId: string,
   request: AiVaultTitleRequest
 ): boolean {
-  const leafId = parsePaneKey(request.paneKey)?.leafId
-  const paneId = leafId
-    ? findRegisteredTerminalTab(tabId, worktreeId)?.tab.getManager()?.getNumericIdForLeaf(leafId)
-    : null
-  if (paneId === null || paneId === undefined) {
+  const paneId = owningPaneId(tabId, worktreeId, request)
+  if (paneId === null) {
     return false
   }
   const current = state.runtimePaneTitlesByTabId?.[tabId]?.[paneId] ?? ''

@@ -8,8 +8,9 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
+import { PinWebsiteMenuItem } from '@/components/plugins/pages/PinWebsiteMenuItem'
 import {
-  useAppRailTriggerFocus,
+  refocusTriggerIfFocusLost,
   useAppRailCustomizeLabel,
   useMenuHeldInPlace,
   type AppRailCustomizeRow
@@ -24,21 +25,24 @@ export type AppRailMoreDestination = {
   /** The page moves focus itself when it opens (Automations' title), so the menu must not refocus its trigger. */
   ownsFocusOnOpen?: boolean
   onSelect: () => void
+  /** Wraps the row, e.g. in a plugin page's right-click menu. */
+  wrap?: (row: React.ReactElement, closeMore: () => void) => React.ReactElement
 }
 
 export function AppRailMoreMenuContent({
   destinations,
   customizeRows,
-  triggerRef
+  triggerRef,
+  onClose
 }: {
   destinations: readonly AppRailMoreDestination[]
   customizeRows: readonly AppRailCustomizeRow[]
   triggerRef: React.RefObject<HTMLButtonElement | null>
+  onClose: () => void
 }): React.JSX.Element {
   // Why: Radix refocuses the trigger in a timeout after closing, which would land after (or before, on a cold page
   // load) the page's own focus; yielding makes the page's focus win every time.
   const yieldCloseFocusRef = useRef(false)
-  const refocusTrigger = useAppRailTriggerFocus(triggerRef)
   const customizeLabel = useAppRailCustomizeLabel()
   const customizeTriggerRef = useRef<HTMLDivElement>(null)
   const [customizeOpen, setCustomizeOpen] = useState(false)
@@ -52,27 +56,36 @@ export function AppRailMoreMenuContent({
       sideOffset={8}
       className="w-52"
       onCloseAutoFocus={(event) => {
-        if (yieldCloseFocusRef.current) {
+        const movedOut = document.activeElement?.matches('button[data-plugin-page]')
+        if (yieldCloseFocusRef.current || movedOut) {
           yieldCloseFocusRef.current = false
           event.preventDefault()
+        } else {
+          refocusTriggerIfFocusLost(triggerRef.current)
         }
-        refocusTrigger(event)
       }}
     >
-      {destinations.map((destination) => (
-        <DropdownMenuItem
-          key={destination.id}
-          onSelect={() => {
-            yieldCloseFocusRef.current = destination.ownsFocusOnOpen === true
-            destination.onSelect()
-          }}
-          aria-current={destination.current ? 'page' : undefined}
-        >
-          {destination.icon}
-          {destination.label}
-        </DropdownMenuItem>
-      ))}
+      {destinations.map((destination) => {
+        const row = (
+          <DropdownMenuItem
+            onSelect={() => {
+              yieldCloseFocusRef.current = destination.ownsFocusOnOpen === true
+              destination.onSelect()
+            }}
+            aria-current={destination.current ? 'page' : undefined}
+          >
+            {destination.icon}
+            {destination.label}
+          </DropdownMenuItem>
+        )
+        return (
+          <React.Fragment key={destination.id}>
+            {destination.wrap ? destination.wrap(row, onClose) : row}
+          </React.Fragment>
+        )
+      })}
       {destinations.length > 0 ? <DropdownMenuSeparator /> : null}
+      <PinWebsiteMenuItem />
       <DropdownMenuSub open={customizeOpen} onOpenChange={setCustomizeOpen}>
         <DropdownMenuSubTrigger ref={customizeTriggerRef}>
           <SlidersHorizontal className="size-3.5" aria-hidden />

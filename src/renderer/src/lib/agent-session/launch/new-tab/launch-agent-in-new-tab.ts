@@ -1,3 +1,4 @@
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { refuseAgentTabLaunch, refuseUnavailableAgentTabLaunch } from './launch-agent-tab-refusal'
 import {
   launchNewTabPromptThroughHost,
@@ -12,30 +13,30 @@ import {
   notifyAgentLaunchFailure
 } from '@/lib/agent-session/launch/failure/agent-launch-failure'
 import { planLaunchAgentStartupPrompt } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
+import { promptWithImagePaths } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
-import '@/diagnostics/telemetry/telemetry'
 import { tuiAgentToAgentKind } from '../../../../../../shared/agent-status/identity/agent-kind'
 import { seedNativeChatLaunchDraftForAgentTab } from '@/lib/agent-session/launch/prompt/agent-launch-prompt-delivery'
 import { pasteAgentLaunchPromptOnceReady } from '@/lib/agent-session/launch/prompt/launch-agent-tab-prompt-paste'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { snapshotAgentTabLaunchArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
+import { launchAgentInWebHostTab } from '@/lib/agent-session/launch/new-tab/launch-agent-web-host-tab'
 import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
-import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  isTuiAgent,
+  TUI_AGENT_CONFIG
+} from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   agentTabLaunchStore,
   resolveAgentLaunchExecutionContext
 } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { launchStructuredAgentFromNewTab } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-structured-route'
-import '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
-import {
-  launchOnceHostAnswered,
-  launchTerminalOnHost,
-  routeNewTabLaunch
-} from './launch-agent-in-new-tab-host-agents'
+import { launchOnceHostAnswered, routeNewTabLaunch } from './launch-agent-in-new-tab-host-agents'
 import type { AgentTabLaunchOutcome } from './launch-agent-in-new-tab-host-agents'
+import { tryLaunchCustomCliAgentInNewTab } from './launch-custom-cli-agent-in-new-tab'
 
 /**
  * Create a new terminal tab and queue the agent's launch command, optionally
@@ -51,6 +52,11 @@ export function launchAgentInNewTabWithOutcome(
   args: LaunchAgentInNewTabArgs,
   notifyFailure = true
 ): AgentTabLaunchOutcome {
+  const memberReason = workspaceMemberReason(useAppStore.getState(), args.worktreeId)
+  if (memberReason) {
+    // A Member's own way to an agent is a chat with the bot, which the menus and keys start first.
+    return refuseAgentTabLaunch(args, memberReason, () => toast.error(memberReason), notifyFailure)
+  }
   const notify = () => notifyAgentLaunchFailure(args.agent)
   try {
     return openAgentInNewTab(args, notifyFailure, notify)
@@ -87,7 +93,8 @@ function openAgentInNewTab(
   const store = agentTabLaunchStore(useAppStore.getState(), args)
   const trimmedPrompt = prompt?.trim() ?? ''
   const hasPrompt = trimmedPrompt.length > 0
-  const isFollowupPath = TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
+  const isFollowupPath =
+    isTuiAgent(agent) && TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
   // Why: a followup-path agent gets its prompt pasted unsubmitted after start, so route it as a draft.
   const routePromptDelivery =
     hasPrompt && isFollowupPath && promptDelivery === 'auto-submit' ? 'draft' : promptDelivery
@@ -99,6 +106,7 @@ function openAgentInNewTab(
     selectedExecutionHostId: args.selectedExecutionHostId,
     workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId },
     prompt: trimmedPrompt,
+    ...(args.promptAttachments ? { promptAttachments: args.promptAttachments } : {}),
     promptDelivery: routePromptDelivery,
     tuiCustomization: { cwd: initialCwd },
     ...(sessionOptions ? { launchOptions: sessionOptions } : {}),
@@ -124,6 +132,7 @@ function openAgentInNewTab(
       ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
       ...(groupId ? { groupId } : {}),
       ...(beforeSurfaceOpen ? { beforeSurfaceOpen } : {}),
+      ...(args.opensChatBehind ? { activate: false as const } : {}),
       ...(args.onStructuredHostDeclined ? { onHostDeclined: args.onStructuredHostDeclined } : {}),
       // The host's "no" opens this same launch as a terminal, with the caller's arguments.
       openTerminal: (terminalPlan, terminalActivate) =>
@@ -133,7 +142,12 @@ function openAgentInNewTab(
             beforeSurfaceOpen: undefined,
             // A terminal opened behind the visible chat leaves its refusal to that chat's notice.
             ...(terminalActivate === false
-              ? { prompt: undefined, activate: false, presentsRefusal: true as const }
+              ? {
+                  prompt: undefined,
+                  promptAttachments: undefined,
+                  activate: false,
+                  presentsRefusal: true as const
+                }
               : {}),
             requestId: undefined,
             agentSessionLaunchPlan: terminalPlan
@@ -148,6 +162,21 @@ function openAgentInNewTab(
     return structured
   }
 
+  if (args.promptAttachments?.length) {
+    const named = promptWithImagePaths(trimmedPrompt, args.promptAttachments)
+    return openAgentInNewTab(
+      { ...args, prompt: named, promptAttachments: undefined },
+      notifyFailure,
+      notify
+    )
+  }
+
+  if (!isTuiAgent(agent)) {
+    const customOutcome = tryLaunchCustomCliAgentInNewTab(store, args, notifyFailure)
+    return customOutcome !== undefined
+      ? customOutcome
+      : refuseAgentTabLaunch(args, agentLaunchCheckSettingsMessage(), notify, notifyFailure)
+  }
   const executionContext = resolveAgentLaunchExecutionContext(store, {
     worktreeId,
     launchPlatform,
@@ -183,7 +212,35 @@ function openAgentInNewTab(
   args.focusIntent?.cancel()
   const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(store, worktreeId)
   if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
-    return launchTerminalOnHost(args, runtimeEnvironmentId, executionContext, trimmedPrompt)
+    if (beforeSurfaceOpen?.({ kind: 'host-published' }) === false) {
+      return null
+    }
+    const webHostDelivery = launchAgentInWebHostTab({
+      agent,
+      worktreeId,
+      environmentId: runtimeEnvironmentId,
+      workspaceExecutionHostId: args.workspaceExecutionHostId,
+      groupId,
+      cwd: initialCwd,
+      ...(trustWorktreeId ? { trustWorktreeId } : {}),
+      sessionOptions,
+      prompt: trimmedPrompt,
+      promptDelivery,
+      agentArgs: args.actionAgentArgs === undefined ? agentArgs : undefined,
+      actionAgentArgs: args.actionAgentArgs,
+      launchPlatform: resolvedLaunchPlatform,
+      launchShell: queuedShell,
+      viewMode: 'terminal',
+      ...(activate === false ? { activate } : {}),
+      onPromptDelivered,
+      onPromptDeliveryUnconfirmed
+    })
+    return {
+      surface: { kind: 'host-published' },
+      terminalCompletion: webHostDelivery,
+      pasteDraftAfterLaunch: false,
+      ...(hasPrompt ? { promptDeliveryResult: webHostDelivery } : {})
+    }
   }
 
   const { startupPlan, pasteDraftAfterLaunch, submitPastedPrompt } = buildStartup()

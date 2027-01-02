@@ -1,7 +1,7 @@
 import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { getCachedTerminalTabForWorktree } from '../controller/tab-state/terminal-tab-lookup'
-import { sanitizeTerminalLayoutPaneTitles } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
+import { sanitizeTerminalLayoutPaneTitles } from '#shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
 import { EMPTY_LAYOUT } from '../layout/empty-terminal-layout'
 import {
   startHostTerminalScrollbackHydration,
@@ -14,8 +14,6 @@ import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import { isTerminalTabParked } from '../parking/output-watchers/terminal-parked-watcher-registry'
 import { prepareTerminalPaneMount } from './terminal-pane-mount-preparation'
 import { createTerminalPaneManagerOptions } from './terminal-pane-manager-options'
-import { notifyMenuTerminalSurface } from '../input/focus/terminal-menu-handoff'
-import { isMenuTerminalSelection } from '../input/focus/terminal-menu-selection'
 import { restoreTerminalPaneLayout } from '../layout/terminal-pane-layout-restore'
 import { runBootstrapSplitInMain } from '../layout/split/terminal-pane-bootstrap-split-in-main'
 import { installTerminalPaneMountEvents } from './terminal-pane-mount-events'
@@ -137,11 +135,6 @@ export function useTerminalPaneMountLifecycle(
     // Each resource transaction follows the manager identity; the commit reads live preferences.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deps.tabId, deps.worktreeId, deps.cwd])
-  useLayoutEffect(() => {
-    if (manager && deps.isActive) {
-      notifyMenuTerminalSurface(deps.tabId)
-    }
-  }, [deps.isActive, deps.tabId, manager])
   if (matches && mount.failure) {
     throw mount.failure.error
   }
@@ -190,9 +183,7 @@ function mountTerminalPane(
     terminalHomePath: preparation.terminalHomePath,
     wslDistro: preparation.wslDistro,
     linkDeps: preparation.linkDeps,
-    fileOpenLinkHint: preparation.fileOpenLinkHint,
     getPaneLinkCwd: preparation.getPaneLinkCwd,
-    getUrlOpenLinkHint: preparation.getUrlOpenLinkHint,
     getHttpLinkSourceOwnerForPane: preparation.getHttpLinkSourceOwnerForPane,
     getHttpLinkActionDestinations: preparation.getHttpLinkActionDestinations,
     getLinkActionContext: preparation.getLinkActionContext,
@@ -204,7 +195,7 @@ function mountTerminalPane(
     applyAppearance: preparation.applyAppearance,
     requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
     onShowSessionRestoredBanner: deps.onShowSessionRestoredBanner,
-    releaseWebviewDragPassthrough: releaseWebviewDragPassthrough,
+    releaseWebviewDragPassthrough,
     shouldPersistLayout: () => shouldPersistLayout && !deps.suppressLayoutPersistRef?.current,
     osc7UncHost: preparation.osc7UncHost
   }
@@ -220,14 +211,13 @@ function mountTerminalPane(
     ptyDeps
   })
 
-  const focusOnMount = deps.isActive && !isMenuTerminalSelection(deps.tabId)
   runBootstrapSplitInMain({
     manager,
     worktreeId: deps.worktreeId,
     tabId: deps.tabId,
     ptyDeps,
     issueCommandSplit: deps.issueCommandSplit,
-    isActive: focusOnMount
+    isActive: deps.isActive
   })
 
   if (deps.issueCommandSplit) {
@@ -237,7 +227,7 @@ function mountTerminalPane(
   preparation.syncCanExpandState()
   preparation.syncPaneCount()
   preparation.applyAppearance(manager)
-  queueResizeAll(focusOnMount)
+  queueResizeAll()
   deps.persistLayoutSnapshot()
   scheduleRuntimeGraphSync()
   const removeMountEvents = installTerminalPaneMountEvents({
@@ -245,7 +235,6 @@ function mountTerminalPane(
     deps: {
       tabId: deps.tabId,
       worktreeId: deps.worktreeId,
-      isActive: deps.isActive,
       managerRef: deps.managerRef,
       showPaneTitle: deps.showPaneTitle,
       persistLayoutSnapshot: deps.persistLayoutSnapshot,

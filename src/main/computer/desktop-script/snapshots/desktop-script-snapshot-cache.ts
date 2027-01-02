@@ -67,7 +67,7 @@ export function snapshotWindowKey(query: string, windowId: number): string {
   return `${query.toLowerCase()}#window:${windowId}`
 }
 
-export function canonicalWindowIdKey(windowId: number): string {
+function canonicalWindowIdKey(windowId: number): string {
   return `window-id:${windowId}`
 }
 

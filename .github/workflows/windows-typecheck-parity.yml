@@ -27,10 +27,20 @@ concurrency:
 jobs:
   parity:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    name: Windows compiler diagnostics and file selection
+    name: Windows compiler diagnostics and file selection (${{ matrix.group }})
     runs-on: windows-2025
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [node, remaining]
     env:
+      ORCA_INSTALL_PATHS: |
+        .github/actions
+        config
+        native
+        src/packages
+        src/shared
       ORCA_BACKGROUND_LAUNCH: '1'
       NODE_OPTIONS: --max-old-space-size=4096
     steps:
@@ -40,6 +50,13 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: none
@@ -47,11 +64,12 @@ jobs:
         with:
           bun-version-file: config/.bun-version
           no-cache: true
+      - wait: full-source
       - name: Compare compiler diagnostics and project file lists
-        run: node config/scripts/preflight/benchmarks/benchmark-preflight-compilers.mjs --parity-only
+        run: node config/scripts/preflight/benchmarks/benchmark-preflight-compilers.mjs --parity-only=${{ matrix.group }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: windows-typecheck-parity
+          name: windows-typecheck-parity-${{ matrix.group }}
           path: .build/preflight-benchmark/
           retention-days: 30

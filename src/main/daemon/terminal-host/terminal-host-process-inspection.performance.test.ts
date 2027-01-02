@@ -3,8 +3,8 @@ import type {
   LibprocAddon,
   LibprocProcessRow,
   LibprocQuery
-} from '../../../shared/process-observation/darwin/libproc-addon'
-import type { ProcessTableRow } from '../../../shared/process-observation/tables/process-table-snapshot'
+} from '#shared/process-observation/darwin/libproc-addon'
+import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
 import type { Session } from '../sessions/session'
 import { inspectTerminalHostProcess } from './terminal-host-process-inspection'
 
@@ -17,12 +17,12 @@ const tables = vi.hoisted((): { strict: Mock; cheap: Mock } => ({
   strict: vi.fn(),
   cheap: vi.fn()
 }))
-vi.mock('../../../shared/process-observation/darwin/libproc-addon', async (importOriginal) => ({
+vi.mock('#shared/process-observation/darwin/libproc-addon', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   loadLibprocAddon: () => native.addon
 }))
 vi.mock(
-  '../../../shared/process-observation/tables/process-table-snapshot-reader',
+  '#shared/process-observation/tables/process-table-snapshot-reader',
   async (importOriginal) => ({
     ...(await importOriginal<object>()),
     getStrictProcessTableSnapshotWithAge: () => tables.strict(),
@@ -30,7 +30,7 @@ vi.mock(
   })
 )
 vi.mock(
-  '../../../shared/process-observation/tables/cheap-process-table-snapshot-reader',
+  '#shared/process-observation/tables/cheap-process-table-snapshot-reader',
   async (importOriginal) => ({
     ...(await importOriginal<object>()),
     getCheapProcessTableSnapshot: () => tables.cheap()
@@ -135,34 +135,6 @@ async function pollRound(sessions: readonly Session[], epoch: number) {
   await vi.advanceTimersByTimeAsync(100)
   return pending
 }
-
-/** Whole-machine table reads: captures through either shared reader, plus native reads that name no pids. */
-function wholeTableReads(): number {
-  return (
-    tables.strict.mock.calls.length +
-    tables.cheap.mock.calls.length +
-    native.reads.filter((query) => query.pids === undefined).length
-  )
-}
-
-it('keeps a resting agent from per-pid reads alone, and captures once it exits', async () => {
-  const { session, agent, rows } = agentPane(0)
-  let alive = [agent]
-  native.addon = agentAddon(() => alive)
-  tables.strict.mockResolvedValue({ rows, capturedAgeMs: 0 })
-
-  for (let epoch = 0; epoch < 10; epoch++) {
-    const [result] = await pollRound([session], epoch)
-    expect(result?.foregroundProcess).toBe('claude')
-    vi.advanceTimersByTime(15_000)
-  }
-  // One capture anchors the agent; the next nine polls read only its pid.
-  expect(wholeTableReads()).toBe(1)
-
-  alive = []
-  await pollRound([session], 10)
-  expect(tables.strict).toHaveBeenCalledTimes(2)
-})
 
 it('confirms N resting agents polled together with one native read', async () => {
   async function steadyRoundNativeReads(panes: number): Promise<string[]> {

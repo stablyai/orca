@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { useAppStore } from '@/store'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { NativeChatPermissionModePicker } from '../../../native-chat/session/options/controls/NativeChatPermissionModePicker'
 import { AllAgentsPermissionSetting } from './AllAgentsPermissionSetting'
@@ -58,6 +59,32 @@ function LegacyHost({ autoDisabled }: { autoDisabled?: boolean }) {
 export const settingsMenu = defineFixture({
   width: 800,
   render: () => <Settings />,
+  interact: (frame) => openMenu(frame)
+})
+
+export const settingsMenuTeamNoFullAccess = defineFixture({
+  width: 800,
+  render: () => <Settings />,
+  setup: () =>
+    useAppStore.setState({
+      orcaProfileAuthStatus: {
+        activeProfileId: 'local',
+        configured: true,
+        state: 'connected',
+        persistence: 'encrypted',
+        cloud: {
+          userId: 'user_1',
+          cloudProfileId: 'cloud_1',
+          email: 'maya@example.test',
+          linkedAt: 1
+        },
+        capabilities: {
+          flags: { team_settings: true, 'agents.fullAccess': false },
+          teamPolicy: { orgIds: ['org_1'] },
+          refreshedAt: 1
+        }
+      }
+    }),
   interact: (frame) => openMenu(frame)
 })
 

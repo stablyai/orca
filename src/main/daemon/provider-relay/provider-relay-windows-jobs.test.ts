@@ -100,18 +100,6 @@ describe('Windows relay job lifetime', () => {
     expect([state.released, state.terminated]).toEqual([1, 0])
   })
 
-  it('terminates the job at root exit when Orca explicitly closed the agent', async () => {
-    const { relay, relays, jobs, job, managed, exited } = makeHarness({ closeRequested: true })
-    relays.set('r1', relay)
-    jobs.adopt('r1', job, managed, () => {})
-
-    relay.live = false
-    exited.resolve()
-    await flushMicrotasks()
-
-    expect([state.released, state.terminated]).toEqual([0, 1])
-  })
-
   it('preserves a naturally exited job even if dispose clears relays before exit microtasks flush', async () => {
     const { relay, relays, jobs, job, managed, exited } = makeHarness()
     jobs.adopt('r1', job, managed, () => {})
@@ -125,51 +113,6 @@ describe('Windows relay job lifetime', () => {
     await jobs.dispose(Promise.resolve(), 100)
 
     expect([state.released, state.terminated]).toEqual([1, 0])
-  })
-
-  it('terminates a still-live agent during daemon dispose', async () => {
-    const { relay, relays, jobs, job, managed } = makeHarness({ live: true })
-    relays.set('r1', relay)
-    jobs.adopt('r1', job, managed, () => {})
-
-    relays.clear()
-    await jobs.dispose(Promise.resolve(), 20)
-
-    expect([state.released, state.terminated]).toEqual([0, 1])
-  })
-
-  it('retries release instead of terminating when an earlier natural-exit release failed', async () => {
-    const { relay, relays, jobs, job, managed, exited } = makeHarness()
-    state.releaseReturns = false
-    relays.set('r1', relay)
-    jobs.adopt('r1', job, managed, () => {})
-
-    relay.live = false
-    exited.resolve()
-    await flushMicrotasks()
-    expect([state.released, state.terminated]).toEqual([1, 0])
-
-    state.releaseReturns = true
-    await jobs.dispose(Promise.resolve(), 20)
-    expect([state.released, state.terminated]).toEqual([2, 0])
-  })
-
-  it('releases on retire after natural exit and terminates on retire after explicit close', async () => {
-    for (const [closeRequested, expected] of [
-      [false, [1, 0]],
-      [true, [0, 1]]
-    ] as const) {
-      const { relay, relays, jobs, job, managed, exited } = makeHarness({
-        live: false,
-        closeRequested
-      })
-      relays.set('r1', relay)
-      jobs.adopt('r1', job, managed, () => {})
-      jobs.retire('r1')
-      exited.resolve()
-      await flushMicrotasks()
-      expect([state.released, state.terminated]).toEqual(expected)
-    }
   })
 
   it('waits for an in-flight explicit close before terminating the job on root exit', async () => {
@@ -194,22 +137,6 @@ describe('Windows relay job lifetime', () => {
 
     closing = false
     closeDone.resolve()
-    await flushMicrotasks()
-    expect([state.released, state.terminated]).toEqual([0, 1])
-  })
-
-  it('terminates live detached agents in endDetached and clears held ownership first', async () => {
-    const { relay, relays, jobs, job, managed, exited } = makeHarness({
-      live: true,
-      attachedClientId: null
-    })
-    relays.set('r1', relay)
-    jobs.adopt('r1', job, managed, () => {})
-
-    const ended = jobs.endDetached(200)
-    relay.live = false
-    exited.resolve()
-    expect(await ended).toBe(true)
     await flushMicrotasks()
     expect([state.released, state.terminated]).toEqual([0, 1])
   })

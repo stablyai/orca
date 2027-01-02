@@ -1,17 +1,18 @@
-import type { LinearWorkspaceReadError } from '../../shared/linear/agent-result-types'
-import type { LinearIssue } from '../../shared/linear/issue-types'
-import { appendLinearListTruncation } from '../../shared/linear/list-truncation-format'
-import { linearPriorityLabel } from '../../shared/linear/priority-label'
+import type { LinearWorkspaceReadError } from '#shared/linear/agent-result-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import { appendLinearListTruncation } from '#shared/linear/list-truncation-format'
+import { linearPriorityLabel } from '#shared/linear/priority-label'
 import type {
   LinearCustomViewModel,
   LinearCustomViewSummary,
   LinearProjectSummary
-} from '../../shared/linear/project-types'
-import type { LinearWorkspaceError } from '../../shared/linear/workspace-types'
-import { padEndToTerminalWidth } from '../../shared/terminal/display-width/terminal-display-width'
-import { terminalSafeLine as safe } from '../../shared/terminal/output/terminal-safe-text'
+} from '#shared/linear/project-types'
+import type { LinearWorkspaceError } from '#shared/linear/workspace-types'
+import { linearWorkspaceErrorCode } from '#shared/linear/workspace-error-code'
+import { padEndToTerminalWidth } from '#shared/terminal/display-width/terminal-display-width'
+import { terminalSafeLine as safe } from '#shared/terminal/output/terminal-safe-text'
 
-export type LinearViewIssueItem = LinearIssue & {
+type LinearViewIssueItem = LinearIssue & {
   priorityLabel: string
 }
 
@@ -29,7 +30,7 @@ export type LinearViewListResult = {
   }
 }
 
-export type LinearViewShowResult = {
+type LinearViewShowResult = {
   view: LinearCustomViewSummary
 }
 
@@ -63,21 +64,6 @@ export type LinearViewProjectsResult = {
   }
 }
 
-function mapWorkspaceErrorCode(
-  type: LinearWorkspaceError['type']
-): LinearWorkspaceReadError['code'] {
-  switch (type) {
-    case 'auth':
-      return 'linear_auth_expired'
-    case 'rate_limited':
-      return 'linear_rate_limited'
-    case 'network':
-      return 'linear_network_error'
-    case 'unknown':
-      return 'linear_partial'
-  }
-}
-
 export function normalizeViewWorkspaceErrors(
   errors: LinearWorkspaceError[]
 ): LinearWorkspaceReadError[] {
@@ -92,7 +78,7 @@ export function normalizeViewWorkspaceErrors(
           id: error.workspaceId,
           name: error.workspaceName ?? error.workspaceId
         },
-        code: mapWorkspaceErrorCode(error.type),
+        code: linearWorkspaceErrorCode(error.type),
         message: error.message
       })
     }

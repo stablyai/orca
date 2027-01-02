@@ -1,13 +1,18 @@
 import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
-} from '../../../shared/native-chat/native-chat-types'
-import type { NativeChatLineDecoder } from '../transcript-decoding/transcript-line-decoder-for-agent'
+} from '#shared/native-chat/native-chat-types'
+import {
+  nativeChatDecodedMessages,
+  type NativeChatDecodedLine,
+  type NativeChatLineDecoder
+} from '../transcript-decoding/transcript-decoded-line'
 import {
   openTranscriptReadStream,
   readTranscriptSlice,
   transcriptFileStat
 } from '../transcript-filesystem/wsl-transcript-fs-access'
+import { lineGroupPageStart, lineGroupStart } from '../transcript-decoding/transcript-line-groups'
 import { transcriptFallbackId } from './transcript-fallback-id'
 import { inTranscriptFileOrder } from './transcript-file-order'
 import { splitTranscriptStreamLines } from './transcript-stream-lines'
@@ -77,6 +82,68 @@ const setCache = (key: string, value: Omit<CachedScan, 'lastAccessedAt'>) => {
   pruneIdleTailCache(now)
 }
 
+function coversRequest(scan: CachedScan, endOffset: number | undefined): boolean {
+  return (
+    scan.coveredEndOffset === undefined ||
+    (endOffset !== undefined && endOffset <= scan.coveredEndOffset)
+  )
+}
+
+/** Keeps the page's line groups whole so the cursor cannot skip siblings. */
+function entriesForPage(
+  entries: DecodedScan['entries'],
+  limit: number,
+  cap: number
+): DecodedScan['entries'] {
+  return limit > 0
+    ? entries.slice(
+        lineGroupPageStart(
+          entries.map((e) => e.offset),
+          cap
+        )
+      )
+    : []
+}
+
+function isJson(line: string): boolean {
+  try {
+    JSON.parse(line)
+    return true
+  } catch {
+    return false
+  }
+}
+
+type ObservedLine = [string, string, number, NativeChatDecodedLine]
+
+function dropObservedBefore(observed: ObservedLine[], floor: number): void {
+  const keep = observed.findIndex((i) => i[2] >= floor)
+  if (keep > 0) {
+    observed.splice(0, keep)
+  }
+}
+
+/** Adds one line's messages and returns the latest timestamp seen so far. */
+function appendMessages(
+  entries: DecodedScan['entries'],
+  messages: readonly NativeChatMessage[],
+  offset: number,
+  latest: number,
+  sourceOrder: boolean
+): number {
+  for (const [index, message] of messages.entries()) {
+    const ordered = inTranscriptFileOrder(
+      message,
+      latest,
+      sourceOrder ? offset : undefined,
+      sourceOrder ? index : undefined
+    )
+    latest = ordered.latest
+    entries.push({ message: ordered.message, offset })
+  }
+  return latest
+}
+
 function slicePage<L>(
   scan: DecodedScan,
   limit: number,
@@ -87,13 +154,22 @@ function slicePage<L>(
 ) {
   const cut = endOffset === undefined ? -1 : scan.entries.findIndex((e) => e.offset >= endOffset)
   const end = cut === -1 ? scan.entries.length : cut
-  const selected = scan.entries.slice(limit > 0 ? Math.max(0, end - limit) : end, end)
+  let start = limit > 0 ? Math.max(0, end - limit) : end
+  // A page never splits one line's messages, so a cursor at the line offset cannot skip siblings.
+  while (
+    start > 0 &&
+    start < scan.entries.length &&
+    scan.entries[start - 1].offset === scan.entries[start].offset
+  ) {
+    start--
+  }
+  const selected = scan.entries.slice(start, end)
   return {
     messages: selected.map((e) => e.message),
     ...(includeOffsets ? { messageOffsets: selected.map((e) => e.offset) } : {}),
     ...(lifecycle ? { lifecycle } : {}),
     consumedTo: scan.fileSize,
-    hasMore: limit > 0 && (hasEarlier || end > limit),
+    hasMore: limit > 0 && (hasEarlier || start > 0),
     beforeOffset: selected[0]?.offset ?? endOffset ?? 0,
     ...(Number.isFinite(scan.latest) ? { latestTimestamp: scan.latest } : {}),
     ...(scan.malformed > 0 ? { malformedRecordCount: scan.malformed } : {}),
@@ -112,7 +188,7 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
     signal?: AbortSignal
     onConsumedBoundary?: (boundary: Buffer) => void
     sourceOrder?: boolean
-    onDecodedLine?: (l: string, id: string, off: number, m: NativeChatMessage | null) => void
+    onDecodedLine?: (l: string, id: string, off: number, m: NativeChatDecodedLine) => void
     maxDecompressedBytes?: number
     maxRecordBytes?: number
   } = {}
@@ -142,12 +218,9 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
     pruneIdleTailCache()
   }
   const hit = canCache ? tailCache.get(key) : undefined
-  const coversRequest =
-    hit !== undefined &&
-    (hit.coveredEndOffset === undefined ||
-      (endOffset !== undefined && endOffset <= hit.coveredEndOffset))
   if (
-    coversRequest &&
+    hit !== undefined &&
+    coversRequest(hit, endOffset) &&
     hit.decode === decode &&
     hit.decodeLifecycle === decodeLifecycle &&
     hit.maxRecordBytes === maxRecordBytes &&
@@ -163,7 +236,7 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
   const raw = openTranscriptReadStream(filePath, {}, 'exact', signal)
   const stream = zstdTranscriptStream(raw, maxBytes)
   let entries: DecodedScan['entries'] = []
-  const observed: [string, string, number, NativeChatMessage | null][] = []
+  const observed: ObservedLine[] = []
   const cap = Math.max(limit + 1, 1)
   // Cache both full scans and decoded [0, endOffset) prefixes so idle offset paging never rescans from byte 0.
   let caching = canCache
@@ -182,7 +255,7 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
       if (caching && lineOffset > MAX_CACHE_BYTES) {
         caching = false
         hasEarlier = limit > 0 && entries.length > cap
-        entries = limit > 0 ? entries.slice(-cap) : []
+        entries = entriesForPage(entries, limit, cap)
       }
       if (!rawLine.terminated && !includeTrailing) {
         continue
@@ -195,9 +268,7 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
       if (!line) {
         continue
       }
-      try {
-        JSON.parse(line)
-      } catch {
+      if (!isJson(line)) {
         malformed++
         continue
       }
@@ -207,23 +278,24 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
         lifecycle = nextLc
         lifecycleLine = [line, id]
       }
-      const message = decode(line, id)
-      if (message && (caching || limit > 0)) {
-        const ordered = inTranscriptFileOrder(message, latest, sourceOrder ? offset : undefined)
-        latest = ordered.latest
-        entries.push({ message: ordered.message, offset })
-        if (!caching && entries.length > cap * 2) {
-          hasEarlier = true
-          entries = entries.slice(-cap)
-          const floor = entries[0]?.offset ?? offset
-          const keep = onDecodedLine ? observed.findIndex((i) => i[2] >= floor) : 0
-          if (keep > 0) {
-            observed.splice(0, keep)
-          }
+      const decoded = decode(line, id)
+      const messages = caching || limit > 0 ? nativeChatDecodedMessages(decoded) : []
+      latest = appendMessages(entries, messages, offset, latest, sourceOrder)
+      if (!caching && entries.length > cap * 2) {
+        hasEarlier = true
+        // Keep a line's messages together so the page cursor cannot skip siblings.
+        const cut = lineGroupStart(
+          entries.map((e) => e.offset),
+          entries.length - cap
+        )
+        entries = entries.slice(cut)
+        const floor = entries[0]?.offset ?? offset
+        if (onDecodedLine) {
+          dropObservedBefore(observed, floor)
         }
       }
       if (onDecodedLine) {
-        observed.push([line, id, offset, message])
+        observed.push([line, id, offset, decoded])
       }
     }
   } finally {

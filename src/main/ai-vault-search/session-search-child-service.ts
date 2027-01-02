@@ -1,5 +1,5 @@
-import type { AiVaultSearchStatus } from '../../shared/ai-vault/search/ai-vault-search-types'
-import { unavailableSessionSearchStatus } from '../../shared/ai-vault/search/ai-vault-search-client'
+import type { AiVaultSearchStatus } from '#shared/ai-vault/search/ai-vault-search-types'
+import { unavailableSessionSearchStatus } from '#shared/ai-vault/search/ai-vault-search-client'
 import {
   reconcileSessionSearchInService,
   searchSessionsInService,
@@ -24,9 +24,6 @@ export function createChildSessionSearchService(
         return unavailableSessionSearchStatus()
       }
     },
-    reconcile: async () => {
-      // A failed freshness wait leaves results stale; the next search reports availability.
-      await calls.reconcile().catch(() => undefined)
-    }
+    reconcile: () => calls.reconcile()
   }
 }

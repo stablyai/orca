@@ -2,7 +2,6 @@ import { useRef } from 'react'
 import { ArrowLeft, ArrowRight, RefreshCw, X } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import {
   BrowserNavigationControlRow,
   type BrowserNavigationControls
@@ -45,6 +44,7 @@ export type BrowserChromeOverflowMenuProps = {
  */
 export function BrowserChromeToolbar({
   controls,
+  leading,
   addressSlot,
   reloadControl,
   reloadLabel,
@@ -56,9 +56,11 @@ export function BrowserChromeToolbar({
   notes,
   shareControl,
   overflowMenu,
+  showsAnnotate = true,
   showTourAnchors = false
 }: {
   controls: BrowserNavigationControls
+  leading?: React.ReactNode
   addressSlot: React.ReactNode
   reloadControl?: React.ReactNode
   reloadLabel?: string
@@ -75,6 +77,8 @@ export function BrowserChromeToolbar({
   /** Null where the page can't run the element picker; the row then offers Draw alone. */
   elementTools: BrowserChromeElementTools | null
   markup: BrowserChromeMarkupTool
+  /** False where no agent shares the page, so there is nobody to send a mark to. */
+  showsAnnotate?: boolean
   notes?: BrowserChromeNoteActions | null
   /** Share beside a document chip, which can't hold a nested button the way the address field does. */
   shareControl?: React.ReactNode
@@ -106,7 +110,8 @@ export function BrowserChromeToolbar({
       return
     }
     afterMenuCloseRef.current = null
-    restoreFocusOnClose(event, action)
+    event.preventDefault()
+    action()
   }
 
   const navigationItems = hasFoldedNavigation ? (
@@ -137,6 +142,7 @@ export function BrowserChromeToolbar({
     <BrowserNavigationControlRow
       rowRef={rowRef}
       controls={controls}
+      leading={leading}
       addressSlot={addressSlot}
       reloadControl={reloadControl}
       reloadLabel={reloadLabel}
@@ -147,7 +153,7 @@ export function BrowserChromeToolbar({
       showTourAnchors={showTourAnchors}
     >
       {shareControl}
-      {!annotateFolded ? (
+      {showsAnnotate && !annotateFolded ? (
         elementTools ? (
           <BrowserAnnotateToolButton
             tools={elementTools}
@@ -177,14 +183,14 @@ export function BrowserChromeToolbar({
           deferUntilClose,
           onMenuCloseAutoFocus,
           navigationItems,
-          annotateToolItems: (
+          annotateToolItems: showsAnnotate ? (
             <BrowserAnnotateToolMenuItems
               tools={elementTools}
               markup={markup}
               notes={notes}
               includeAnnotate={annotateFolded}
             />
-          )
+          ) : null
         })}
       </span>
     </BrowserNavigationControlRow>

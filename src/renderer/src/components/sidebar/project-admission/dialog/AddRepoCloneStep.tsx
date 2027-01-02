@@ -6,8 +6,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { RemoteFileBrowser } from '../../host-path-browser/RemoteFileBrowser'
+import { withTrailingSpaceKept } from '../../host-path-browser/remote-file-browser-entry-actions'
 import type { CloneFolderOverride } from '../clone-folder/use-clone-folder-override'
 import { CloneFolderNameField } from '../clone-folder/CloneFolderNameField'
+import { localizeCloneFailureGuidance } from './clone-failure-guidance'
 
 type CloneStepProps = {
   cloneUrl: string
@@ -89,7 +91,7 @@ export function CloneStep({
           runtimeEnvironmentId={runtimeEnvironmentId}
           initialPath={cloneDestination || '~'}
           onSelect={(path) => {
-            onDestChange(path)
+            onDestChange(withTrailingSpaceKept(path))
             setBrowsingDestination(false)
           }}
           onCancel={() => setBrowsingDestination(false)}
@@ -205,7 +207,9 @@ export function CloneStep({
         )}
 
         {cloneError && (
-          <p className="text-[11px] text-destructive [overflow-wrap:anywhere]">{cloneError}</p>
+          <p className="text-[11px] text-destructive [overflow-wrap:anywhere]">
+            {localizeCloneFailureGuidance(cloneError, t)}
+          </p>
         )}
 
         <Button onClick={submit} disabled={isCloning || submitDisabled} className="w-full">

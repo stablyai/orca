@@ -1,4 +1,4 @@
-// Keyed by `editorPathHoldKey`: one physical file. Each entry is the tail of that file's writers.
+// Keyed by `editorPhysicalFileKey`: one physical file. Each entry is the tail of that file's writers.
 const tails = new Map<string, Promise<void>>()
 
 /** Runs `write` after every earlier write to the same physical file; a null key (unknown host) runs at once. */

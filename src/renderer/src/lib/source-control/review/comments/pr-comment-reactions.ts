@@ -2,7 +2,7 @@ import type {
   GitHubReaction,
   GitHubReactionContent,
   PRComment
-} from '../../../../../../shared/github/comments/comment-types'
+} from '#shared/github/comments/comment-types'
 
 export const GITHUB_REACTION_ORDER: readonly GitHubReactionContent[] = [
   '+1',
@@ -22,7 +22,7 @@ function sortReactions(reactions: GitHubReaction[]): GitHubReaction[] {
   )
 }
 
-export function setCommentReaction(
+function setCommentReaction(
   comment: PRComment,
   content: GitHubReactionContent,
   reacted: boolean
@@ -48,18 +48,6 @@ export function setCommentReaction(
   return { ...comment, reactions: nextReactions.length > 0 ? nextReactions : undefined }
 }
 
-export function restoreCommentReaction(
-  comment: PRComment,
-  content: GitHubReactionContent,
-  previousReaction?: GitHubReaction
-): PRComment {
-  const reactions = sortReactions([
-    ...(comment.reactions ?? []).filter((reaction) => reaction.content !== content),
-    ...(previousReaction ? [previousReaction] : [])
-  ])
-  return { ...comment, reactions: reactions.length > 0 ? reactions : undefined }
-}
-
 export function setReactionOnSubject(
   comments: readonly PRComment[],
   reactionSubjectId: string,
@@ -69,19 +57,6 @@ export function setReactionOnSubject(
   return comments.map((comment) =>
     comment.reactionSubjectId === reactionSubjectId
       ? setCommentReaction(comment, content, reacted)
-      : comment
-  )
-}
-
-export function restoreReactionOnSubject(
-  comments: readonly PRComment[],
-  reactionSubjectId: string,
-  content: GitHubReactionContent,
-  previousReaction?: GitHubReaction
-): PRComment[] {
-  return comments.map((comment) =>
-    comment.reactionSubjectId === reactionSubjectId
-      ? restoreCommentReaction(comment, content, previousReaction)
       : comment
   )
 }

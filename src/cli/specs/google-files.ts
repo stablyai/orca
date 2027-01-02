@@ -47,7 +47,7 @@ export const GOOGLE_FILES_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       AS_OWNER,
       'Docs come as Markdown, Sheets as a table per tab, Slides as text, PDFs as their text. Long files come in pages of about 20,000 characters; the last line gives the --offset for the next.',
-      '--download <file> saves it (up to 2.9 MB; Google files as .docx, .xlsx or .pptx) to --out, or under its own name here (numbered when taken); open the path it prints.',
+      '--download <file> saves it (up to 25 MB; Google files as .docx, .xlsx or .pptx) to --out, or under its own name here (numbered when taken); open the path it prints.',
       CONTENT
     ],
     examples: ['orca drive read 1AbC…xyz', 'orca drive read --download 1AbC…xyz --out report.pdf']
@@ -226,6 +226,7 @@ export const GOOGLE_FILES_COMMAND_SPECS: CommandSpec[] = [
       AS_OWNER,
       '--key is a header from row 1 or a column letter. Rows are whole rows from column A.',
       'Each input row must have a unique key; repeated keys are rejected before any write.',
+      'A key being updated must also identify only one existing row; ambiguous targets are rejected before any write.',
       VALUES
     ],
     examples: [`orca sheets upsert 1AbC…xyz --key Email --values '[["Ada","ada@acme.dev",42]]'`]

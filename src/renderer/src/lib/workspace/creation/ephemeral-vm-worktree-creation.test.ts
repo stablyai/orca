@@ -1,120 +1,174 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { getProjectIdentityKey } from '../../../../../shared/project/host-setup/project-host-setup-projection'
+import { afterEach, expect, it, vi } from 'vitest'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import { useAppStore } from '@/store/index'
+import { prepareRequestForCreate } from './ephemeral-vm-worktree-creation'
 import type { WorktreeCreationRequest } from './pending-worktree-creation'
+import { makeVisiblePendingWorktreeCreation } from './pending-worktree-creation.test-fixture'
 
-type MockStoreState = {
-  repos: Repo[]
-  pendingWorktreeCreations: Record<string, unknown>
-  activePendingCreationId: string
-  updatePendingWorktreeCreation: (...args: unknown[]) => unknown
-}
-
-const { prepareTarget, updatePending, state } = vi.hoisted(() => {
-  const updatePending = vi.fn()
-  const state: MockStoreState = {
-    repos: [],
-    pendingWorktreeCreations: {},
-    activePendingCreationId: 'create-1',
-    updatePendingWorktreeCreation: updatePending
-  }
-  return { prepareTarget: vi.fn(), updatePending, state }
-})
-
-vi.mock('@/store/index', () => ({ useAppStore: { getState: () => state } }))
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
-vi.mock('@/runtime/ephemeral-vm/ephemeral-vm-workspace-target', () => ({
-  prepareEphemeralVmWorkspaceTarget: prepareTarget
+const approval = vi.hoisted(() => ({ skipReason: '' }))
+vi.mock('@/runtime/repo-hooks/ensure-hooks-confirmed', () => ({
+  ensureHooksApproved: async () => ({ decision: 'skip', skipReason: approval.skipReason })
 }))
 
-import { prepareRequestForCreate } from './ephemeral-vm-worktree-creation'
-
-function request(projectId: string): WorktreeCreationRequest {
-  return {
-    repoId: 'repo-1',
-    name: 'feature',
-    setupDecision: 'skip',
-    agent: null,
-    pendingFirstAgentMessageRename: false,
-    note: '',
-    startupPlan: null,
-    quickPrompt: '',
-    quickTelemetry: null,
-    ephemeralVmRecipe: { sourceRepoId: 'repo-1', recipeId: 'sandbox', projectId }
-  }
-}
-
-describe('prepareRequestForCreate', () => {
-  beforeEach(() => {
-    prepareTarget
-      .mockReset()
-      .mockResolvedValue({ ok: false, error: 'provision failed', stderr: '' })
-    updatePending.mockReset()
-    state.repos = [
-      {
-        id: 'repo-1',
-        path: '/src/app',
-        displayName: 'app',
-        badgeColor: '',
-        addedAt: 1,
-        gitRemoteIdentity: null
-      }
-    ]
-    state.pendingWorktreeCreations = { 'create-1': {} }
-    vi.stubGlobal('window', { api: { ephemeralVm: {} } })
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  it('rejects a host-local project before provisioning a VM it could never register', async () => {
-    await expect(prepareRequestForCreate('create-1', request('repo:repo-1'))).resolves.toBeNull()
-
-    expect(prepareTarget).not.toHaveBeenCalled()
-    expect(updatePending).toHaveBeenCalledWith('create-1', {
-      status: 'error',
-      error: expect.stringContaining('network Git remote')
-    })
-  })
-
-  it('reports a pending remote check instead of asking for a remote', async () => {
-    state.repos = state.repos.map((repo) => ({ ...repo, gitRemoteIdentity: undefined }))
-
-    await expect(prepareRequestForCreate('create-1', request('repo:repo-1'))).resolves.toBeNull()
-
-    expect(prepareTarget).not.toHaveBeenCalled()
-    expect(updatePending).toHaveBeenCalledWith('create-1', {
-      status: 'error',
-      error: expect.stringContaining('still checking')
-    })
-  })
-
-  it('provisions when the source repo now resolves to GitHub despite a stale repo: recipe id', async () => {
-    const [sourceRepo] = state.repos.map((repo) => ({
-      ...repo,
-      gitRemoteIdentity: {
-        canonicalKey: 'github.com/team/app',
-        remoteName: 'origin',
-        remoteUrl: 'https://github.com/team/app.git'
-      }
-    }))
-    state.repos = [sourceRepo]
-    const githubProjectId = getProjectIdentityKey(sourceRepo)
-    expect(githubProjectId).toMatch(/^github:/)
-
-    await prepareRequestForCreate('create-1', request('repo:repo-1'))
-
-    expect(prepareTarget).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: githubProjectId })
-    )
-  })
-
-  it('provisions for a project keyed by a portable Git remote', async () => {
-    await prepareRequestForCreate('create-1', request('git:example.com/team/app'))
-
-    expect(prepareTarget).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: 'git:example.com/team/app' })
-    )
-  })
+afterEach(() => {
+  vi.unstubAllGlobals()
+  useAppStore.setState(useAppStore.getInitialState(), true)
 })
+
+it.each(['declined', 'inspection-failed'])(
+  'keeps the typed task when approving a changed VM recipe ends as %s',
+  async (skipReason) => {
+    approval.skipReason = skipReason
+    const pending = makeVisiblePendingWorktreeCreation('creation-1')
+    const request = {
+      ...pending.request,
+      quickPrompt: 'Add a dark theme',
+      ephemeralVmRecipe: {
+        recipeId: 'vm',
+        sourceRepoId: 'repo',
+        projectId: 'github:acme/app',
+        approvedRecipeHash: 'before-the-edit'
+      }
+    }
+    useAppStore.setState({
+      pendingWorktreeCreations: { 'creation-1': { ...pending, request } }
+    })
+    vi.stubGlobal('window', {
+      ...globalThis.window,
+      api: {
+        ephemeralVm: {
+          provision: async () => ({
+            ok: false,
+            error: 'Recipe vm changed in orca.yaml and needs approval before running.',
+            errorCode: 'recipeTrustMismatch',
+            stderr: ''
+          })
+        }
+      }
+    })
+
+    expect(await prepareRequestForCreate('creation-1', request)).toBeNull()
+
+    expect(useAppStore.getState().pendingWorktreeCreations['creation-1']).toMatchObject({
+      status: 'error',
+      error: 'Recipe vm changed in orca.yaml and needs approval before running.',
+      request: { quickPrompt: 'Add a dark theme' }
+    })
+  }
+)
+
+it.each([
+  { workspaceCreated: undefined, destroyed: ['vm-1'] },
+  { workspaceCreated: true, destroyed: [] }
+])(
+  'destroys the VM of a dismissed create only before its workspace exists: $destroyed',
+  ({ workspaceCreated, destroyed }) => {
+    const pending = makeVisiblePendingWorktreeCreation('creation-1')
+    const request = { ...pending.request, ephemeralVmRuntimeId: 'vm-1' }
+    useAppStore.setState({
+      pendingWorktreeCreations: { 'creation-1': { ...pending, request, workspaceCreated } }
+    })
+    const cleaned: string[] = []
+    const cleanup = async ({ runtimeId }: { runtimeId: string }) => cleaned.push(runtimeId)
+    vi.stubGlobal('window', { ...globalThis.window, api: { ephemeralVm: { cleanup } } })
+
+    useAppStore.getState().removePendingWorktreeCreation('creation-1')
+
+    expect(cleaned).toEqual(destroyed)
+  }
+)
+
+it.each([
+  {
+    host: 'takes a permission with the create',
+    environmentId: 'env-current',
+    missing: null,
+    expected: {
+      agentLaunchRoute: 'structured-native-chat',
+      startup: undefined,
+      launchInputs: {
+        sessionOptions: { permissionMode: 'ask' },
+        chatSessionOptions: { permissionMode: 'ask' }
+      }
+    }
+  },
+  {
+    host: 'would run its own permission instead',
+    environmentId: 'env-older',
+    missing: 'agentSession.create.options-mode.v1',
+    expected: {
+      agentLaunchRoute: 'terminal-tui',
+      startup: { command: 'claude --permission-mode default' }
+    }
+  }
+])(
+  'keeps the Ask permission on a new VM whose server $host',
+  async ({ environmentId, missing, expected }) => {
+    const status = createCompatibleRuntimeStatusResponse()
+    status.result.capabilities = status.result.capabilities?.filter(
+      (capability) => capability !== missing && capability !== 'environment.doctor.v1'
+    )
+    const pending = makeVisiblePendingWorktreeCreation('creation-1')
+    const request: WorktreeCreationRequest = {
+      ...pending.request,
+      agent: 'claude',
+      agentLaunchRoute: 'terminal-tui',
+      startup: { command: 'claude --permission-mode default' },
+      ephemeralVmRecipe: {
+        recipeId: 'vm',
+        sourceRepoId: 'repo',
+        projectId: 'github:acme/app',
+        preferChat: true
+      }
+    }
+    const repo = { id: 'vm-repo', path: '/app', displayName: 'app', badgeColor: '', addedAt: 1 }
+    const project = { id: 'github:acme/app', displayName: 'app', badgeColor: '', sourceRepoIds: [] }
+    const times = { createdAt: 1, updatedAt: 1 }
+    useAppStore.setState({
+      settings: {
+        ...getDefaultSettings('/home/user'),
+        agentDefaultSurface: 'terminal',
+        agentPermissionDefault: 'ask'
+      },
+      pendingWorktreeCreations: { 'creation-1': { ...pending, request } },
+      setupProjectExistingFolder: async ({ projectId, hostId, path }) => ({
+        project: { ...project, ...times },
+        repo,
+        setup: {
+          ...times,
+          id: 'setup',
+          projectId,
+          hostId,
+          repoId: repo.id,
+          path,
+          displayName: 'app',
+          setupState: 'ready',
+          setupMethod: 'imported-existing-folder'
+        }
+      })
+    })
+    vi.stubGlobal('window', {
+      ...globalThis.window,
+      api: {
+        ephemeralVm: {
+          provision: async () => ({
+            ok: true,
+            connectionType: 'orca-server',
+            environment: { id: environmentId },
+            runtime: { id: 'vm-1', recipeResult: { schemaVersion: 1, projectRoot: '/app' } },
+            stderr: '',
+            warnings: []
+          })
+        },
+        runtimeEnvironments: {
+          list: async () => [],
+          call: async () => status,
+          getStatus: async () => status
+        }
+      }
+    })
+
+    expect(await prepareRequestForCreate('creation-1', request)).toMatchObject(expected)
+  }
+)

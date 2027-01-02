@@ -3,12 +3,12 @@ import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator
 import {
   TerminalStreamOpcode,
   decodeTerminalStreamText
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import {
   createRendererParityTerminal,
   visibleRows,
   writeToTerminal
-} from '../../../../../shared/terminal/replay/testing/terminal-restore-parity-fixture'
+} from '#shared/terminal/replay/testing/terminal-restore-parity-fixture'
 import { activateTerminalSubscribeBinaryLive } from './terminal-subscribe-binary-live'
 import { createTerminalOutputBatcher } from './terminal-output-batcher'
 import type {
@@ -30,24 +30,30 @@ async function phoneRowsAfterRotate(
   let finishSerializing!: () => void
   const serializing = new Promise<void>((resolve) => (finishSerializing = resolve))
   const runtime = {
-    subscribeToTerminalResize: (_ptyId: string, listener: typeof onResize) => {
-      onResize = listener
-      return () => {}
-    },
-    isTerminalAlternateScreen: () => false,
-    getPtyOutputSequence: () => outputSeq,
-    // A provider or renderer capture answers after an IPC round trip.
-    serializeTerminalBuffer: async () => {
-      await serializing
-      const snapshot = model.getSnapshot({ scrollbackRows: 1000 })
-      return {
-        data: snapshot.rehydrateSequences + snapshot.snapshotAnsi,
-        scrollbackAnsi: snapshot.scrollbackAnsi,
-        pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
-        cols: snapshot.cols,
-        rows: snapshot.rows,
-        seq: outputSeq,
-        source: 'headless'
+    parts: {
+      views: {
+        subscribeToTerminalResize: (_ptyId: string, listener: typeof onResize) => {
+          onResize = listener
+          return () => {}
+        }
+      },
+      output: { getPtyOutputSequence: () => outputSeq },
+      screens: {
+        isTerminalAlternateScreen: () => false,
+        // A provider or renderer capture answers after an IPC round trip.
+        serializeTerminalBuffer: async () => {
+          await serializing
+          const snapshot = model.getSnapshot({ scrollbackRows: 1000 })
+          return {
+            data: snapshot.rehydrateSequences + snapshot.snapshotAnsi,
+            scrollbackAnsi: snapshot.scrollbackAnsi,
+            pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
+            cols: snapshot.cols,
+            rows: snapshot.rows,
+            seq: outputSeq,
+            source: 'headless'
+          }
+        }
       }
     }
   }

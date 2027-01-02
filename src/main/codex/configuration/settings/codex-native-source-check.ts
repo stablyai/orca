@@ -1,6 +1,6 @@
 import { resolvesIntoWslShareAsync } from '../../../wsl/filesystem/wsl-share-path-resolution'
 import { resolvePromotionWriteTargetAsync } from './config-settings-promotion-write-target'
-import { retireCodexNativeSourceMark } from './config-settings-baseline'
+import { editStoredCodexBaseline, retireCodexNativeSourceMark } from './config-settings-baseline'
 
 const pendingChecks = new Set<string>()
 
@@ -22,7 +22,7 @@ export function startCodexNativeSourceCheck(runtimeHomePath: string, systemTomlP
     .then((outcome) => {
       pendingChecks.delete(runtimeHomePath)
       if (outcome !== 'native') {
-        retireCodexNativeSourceMark(runtimeHomePath)
+        editStoredCodexBaseline(runtimeHomePath, retireCodexNativeSourceMark)
       }
     })
     .catch((error: unknown) => {

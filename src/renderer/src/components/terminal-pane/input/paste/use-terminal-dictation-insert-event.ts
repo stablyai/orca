@@ -6,7 +6,7 @@ import {
   waitForAgentPasteEnterDelay
 } from '@/lib/agent-session/messaging/paste/agent-paste-enter-delay'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
-import { remotePtyOwnerMachineForPtyId } from '../../pty-transport/host-ownership/pty-owner-machine-platform'
+import { remotePtyOwnerMachineForPtyId } from '@/runtime/hosted-terminals/identity/pty-owner-machine-platform'
 import { handleTerminalProgrammaticTextPaste } from './terminal-programmatic-text-paste'
 
 export function useTerminalDictationInsertEvent({

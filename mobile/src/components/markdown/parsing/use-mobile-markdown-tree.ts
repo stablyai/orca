@@ -1,102 +1,66 @@
-import type { Root } from 'mdast'
+import type { EmphasisData, Root } from 'mdast'
 import { useMemo, useRef } from 'react'
-import {
-  linkGitHubReferences,
-  type GitHubRepoReference
-} from '../../../../../src/shared/github/markdown/github-reference-links'
+import { linkGitHubReferences } from '#shared/github/markdown/github-reference-links'
+import type { MobileMarkdownLinks } from '../links/mobile-markdown-links-context'
 import {
   linkNativeChatFilePaths,
   type FileLinkExists
-} from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
-import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
-import type { NativeChatDirectiveBotCard } from '../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
+} from '#shared/native-chat/file-access/native-chat-file-link-tree'
+import type { NativeChatVisualDirective } from '#shared/native-chat/visuals/native-chat-visual-directive'
+import type { NativeChatDirectiveBotCard } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import {
   parseGrowingMobileMarkdownTree,
   type MobileMarkdownTreeCache
 } from './mobile-markdown-growing-tree'
 import { parseMobileMarkdownTree } from './mobile-markdown-tree'
+import {
+  createMobileMarkdownSettledCache,
+  mobileMarkdownSettledVariantKey
+} from './mobile-markdown-settled-cache'
 import { protectMobileMarkdownVisualLines } from '../blocks/mobile-markdown-visual-lines'
 import {
   drawMobileMarkdownBotMentions,
   drawMobileMarkdownSlackMentions
 } from './mobile-markdown-mentions'
-import type { SlackPeople } from '../../../../../src/shared/connectors/slack-message-markup'
-import { showSlackMentionTokens } from '../../../../../src/shared/connectors/slack-mention-tokens'
+import { showSlackBold, showSlackCodeEscapes } from '#shared/connectors/slack-message-markup'
+import { showSlackMentionTokens, type ChatPeople } from '#shared/connectors/slack-mention-tokens'
+import {
+  showNativeChatInvocations,
+  type NativeChatInvocations
+} from '#shared/native-chat/input/commands/native-chat-invocation-tokens'
+import { replaceMdastEmojiShortcodes } from '#shared/markdown/chat-emoji-shortcodes'
 
 const NO_DIRECTIVES: NativeChatVisualDirective[] = []
 const NO_CARDS: NativeChatDirectiveBotCard[] = []
 
-const MAX_SETTLED_TREE_ENTRIES = 256
-const MAX_SETTLED_TREE_CHARS = 1_500_000
-const MAX_SETTLED_TREE_ENTRY_CHARS = 64_000
-type SettledTreeEntry = { readonly root: Root; readonly chars: number }
-
-const settledTrees = new Map<string, SettledTreeEntry>()
-let settledTreeChars = 0
-
-function cloneMdastValue(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(cloneMdastValue)
-  }
-  if (value && typeof value === 'object') {
-    const copy: Record<string, unknown> = {}
-    for (const [key, entry] of Object.entries(value)) {
-      copy[key] = key === 'position' ? entry : cloneMdastValue(entry)
-    }
-    return copy
-  }
-  return value
-}
-
-function cloneMdastRoot(root: Root): Root {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recursive structural clone preserves mdast Root shape
-  return cloneMdastValue(root) as Root
-}
-
-function readSettledTree(key: string): Root | undefined {
-  const hit = settledTrees.get(key)
-  if (!hit) {
-    return undefined
-  }
-  settledTrees.delete(key)
-  settledTrees.set(key, hit)
-  return hit.root
-}
-
-function writeSettledTree(key: string, root: Root, chars: number): void {
-  const prev = settledTrees.get(key)
-  if (prev) {
-    settledTreeChars -= prev.chars
-    settledTrees.delete(key)
-  }
-  settledTrees.set(key, { root, chars })
-  settledTreeChars += chars
-  while (
-    settledTrees.size > MAX_SETTLED_TREE_ENTRIES ||
-    settledTreeChars > MAX_SETTLED_TREE_CHARS
-  ) {
-    const oldest = settledTrees.entries().next().value
-    if (!oldest) {
-      break
-    }
-    settledTrees.delete(oldest[0])
-    settledTreeChars -= oldest[1].chars
-  }
-}
+const settledTreeCache = createMobileMarkdownSettledCache()
+const resolveSettledTree = settledTreeCache.resolve
+const storeSettledTree = settledTreeCache.storeLinked
 
 /** Chat links drawn into the tree: host-confirmed file paths and `#123` refs; with
- *  `slackMentions`, a Slack message's drawn mentions; with `slackPeople`, Slack's mention tokens. */
-export type MobileMarkdownTreeLinks = {
+ *  `slackMentions`, a Slack message's mentions, code and bold; with `slackPeople`, Slack's mention
+ *  tokens; with `invocations`, the commands and skills a person's message invokes. */
+type MobileMarkdownTreeLinks = {
   fileLinkExists: FileLinkExists | undefined
   /** The folder name relative paths resolve from. */
   fileLinkRootName?: string
-  githubRepo: GitHubRepoReference | null | undefined
+  githubRepo: MobileMarkdownLinks['githubRepo'] | undefined
   slackMentions?: boolean
-  slackPeople?: SlackPeople | null
+  slackPeople?: ChatPeople | null
+  invocations?: NativeChatInvocations | null
+  emojiShortcodes?: boolean
+}
+
+function isStarredEmphasis(node: { type: string; data?: EmphasisData }): boolean {
+  return node.data?.starred === true
 }
 
 function mentionNode(value: string): { type: string; value: string } {
   return { type: 'mention', value }
+}
+
+function invocationNode(value: string): { type: string; value: string; invocation: true } {
+  return { type: 'mention', value, invocation: true }
 }
 
 /** The tree MobileMarkdown draws; with `visuals`, directive lines become placeholders. With
@@ -111,7 +75,9 @@ export function useMobileMarkdownTree(
     fileLinkRootName,
     githubRepo,
     slackMentions = false,
-    slackPeople = null
+    slackPeople = null,
+    invocations = null,
+    emojiShortcodes = false
   }: MobileMarkdownTreeLinks,
   documentImages = false
 ): {
@@ -124,50 +90,96 @@ export function useMobileMarkdownTree(
     [text, visuals]
   )
   const source = visualLines?.text ?? text
-  const link = useMemo(
-    () => (tree: Root) => {
+  const applyLink = useMemo(
+    () => (tree: Root, exists: FileLinkExists | undefined) => {
       drawMobileMarkdownBotMentions(tree)
       if (slackMentions) {
         drawMobileMarkdownSlackMentions(tree)
+        showSlackCodeEscapes(tree)
+        showSlackBold(tree, isStarredEmphasis)
       } else if (slackPeople) {
         showSlackMentionTokens(tree, slackPeople, mentionNode)
       }
+      if (invocations) {
+        showNativeChatInvocations(tree, invocations, invocationNode)
+      }
       // Same order as desktop: file links first, so a path's `#` never becomes an issue link.
-      if (fileLinkExists) {
-        linkNativeChatFilePaths(tree, fileLinkExists, false, fileLinkRootName)
+      if (exists) {
+        linkNativeChatFilePaths(tree, exists, false, fileLinkRootName)
       }
       if (githubRepo) {
-        linkGitHubReferences(tree, githubRepo)
+        linkGitHubReferences(tree, githubRepo === 'qualified-only' ? null : githubRepo)
+      }
+      if (emojiShortcodes) {
+        replaceMdastEmojiShortcodes(tree)
       }
     },
-    [fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople]
+    [emojiShortcodes, fileLinkRootName, githubRepo, invocations, slackMentions, slackPeople]
+  )
+  const link = useMemo(
+    () => (tree: Root) => applyLink(tree, fileLinkExists),
+    [applyLink, fileLinkExists]
+  )
+  const hasFileLinkExists = fileLinkExists !== undefined
+  const variant = useMemo(
+    () =>
+      mobileMarkdownSettledVariantKey({
+        chatMath,
+        documentImages,
+        slackMentions,
+        slackPeople,
+        invocations,
+        hasFileLinkExists,
+        fileLinkRootName,
+        githubRepo,
+        emojiShortcodes
+      }),
+    [
+      chatMath,
+      documentImages,
+      slackMentions,
+      slackPeople,
+      invocations,
+      hasFileLinkExists,
+      fileLinkRootName,
+      githubRepo,
+      emojiShortcodes
+    ]
   )
   // Streaming text grows a little each frame; blocks it finished earlier are not parsed again.
   const cache = useRef<MobileMarkdownTreeCache | null>(null)
   const root = useMemo(() => {
-    if (!growing && source.length <= MAX_SETTLED_TREE_ENTRY_CHARS) {
-      const settledKey = `${chatMath ? 1 : 0}\0${documentImages ? 1 : 0}\0${source}`
-      const hit = readSettledTree(settledKey)
-      if (hit) {
-        // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
-        cache.current = null
-        const cloned = cloneMdastRoot(hit)
-        link(cloned)
-        return cloned
-      }
+    if (!growing) {
       // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
-      if (cache.current === null) {
-        const base = parseMobileMarkdownTree(source, false, chatMath, undefined, documentImages)
-        writeSettledTree(settledKey, base, source.length)
-        const cloned = cloneMdastRoot(base)
-        link(cloned)
-        return cloned
+      const previous = cache.current
+      // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
+      cache.current = null
+      if (!fileLinkExists && previous !== null && previous.offset > 0) {
+        const parsed = parseGrowingMobileMarkdownTree(
+          previous,
+          source,
+          false,
+          chatMath,
+          link,
+          documentImages
+        )
+        storeSettledTree({ source, variant, root: parsed.root })
+        return parsed.root
       }
+      return resolveSettledTree({
+        source,
+        chatMath,
+        documentImages,
+        variant,
+        fileLinkExists,
+        parse: () => parseMobileMarkdownTree(source, false, chatMath, undefined, documentImages),
+        link: applyLink
+      })
     }
     const parsed = parseGrowingMobileMarkdownTree(
       cache.current,
       source,
-      growing,
+      true,
       chatMath,
       link,
       documentImages
@@ -176,7 +188,7 @@ export function useMobileMarkdownTree(
     // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
     cache.current = parsed.cache
     return parsed.root
-  }, [source, growing, chatMath, link, documentImages])
+  }, [source, growing, chatMath, documentImages, variant, applyLink, link, fileLinkExists])
   return {
     root,
     directives: visualLines?.directives ?? NO_DIRECTIVES,

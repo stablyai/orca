@@ -1,20 +1,18 @@
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
-import type {
-  Tab,
-  WorkspaceVisibleTabType
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { GitFileStatus } from '#shared/git/status/git-status-types'
+import type { Tab, WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   applyPlainShellDisambiguation,
   type PlainShellDisambiguatedLabel
-} from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+} from '#shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
-import { getPathDecoration } from '../../../../../shared/git/status/git-path-decoration'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import { getPathDecoration } from '#shared/git/status/git-path-decoration'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import type { DropIndicator } from '../strip/drop-indicator'
 import { reconcileTabOrder } from '../../../lib/workspace/tabs/order/reconcile-tab-order'
+import { pinnedFirst } from '@/lib/workspace/tabs/order/pinned-home-order'
 import { resolveTabIndicatorEdges } from '../../tab-group/drag/tab-insertion'
 import type { HoveredTabInsertion } from '../../tab-group/drag/tab-insertion'
 
@@ -187,7 +185,7 @@ export function buildOrderedTabItems({
       })
     }
   }
-  return items
+  return pinnedFirst(items, (item) => item.isPinned)
 }
 
 export function buildTabDropIndicators(

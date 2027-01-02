@@ -5,22 +5,24 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent
 } from 'react'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   createSidebarDragPreview,
   setSidebarPointerDragDocumentStyles,
   updateSidebarDragPreviewPosition
-} from './worktree-sidebar-pointer-drag-dom'
+} from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import {
   isHostHeaderActionTarget,
   readHostHeaderRects,
   type HostHeaderRect
 } from './host-header-drag-dom'
-import { hasPointerBeenReleased } from './header-drag-pointer-release'
-import { attachDragPointerWindowListeners, type DragPointerSession } from './drag-pointer-match'
+import { START_SLACK_PX } from './worktree-sidebar-drag-autoscroll'
+import { attachDragPointerWindowListeners } from './drag-pointer-listeners'
+import type { DragPointerSession } from './drag-pointer-match'
+import { isOutsideDropWindow } from '@/lib/workspace/ownership/window-drop'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 
-export type HostDragState = {
+type HostDragState = {
   draggingHostId: ExecutionHostId | null
   dropIndex: number | null
   dropIndicatorY: number | null
@@ -32,13 +34,13 @@ const INITIAL_STATE: HostDragState = {
   dropIndicatorY: null
 }
 
-export type UseHostHeaderDragArgs = {
+type UseHostHeaderDragArgs = {
   orderedHostIds: readonly ExecutionHostId[]
   onCommit: (orderedIds: ExecutionHostId[]) => void
   getScrollContainer: () => HTMLElement | null
 }
 
-export type HostHeaderDragController = {
+type HostHeaderDragController = {
   state: HostDragState
   onHandlePointerDown: (event: ReactPointerEvent<HTMLElement>, hostId: ExecutionHostId) => void
 }
@@ -85,11 +87,14 @@ export function useHostHeaderDrag({
   }, [])
 
   const computeDrop = useCallback(
-    (pointerY: number): { dropIndex: number; dropIndicatorY: number } | null => {
+    (pointerY: number): Omit<HostDragState, 'draggingHostId'> | null => {
       const session = dragSessionRef.current
       const container = getContainerRef.current()
       if (!session || !container) {
         return null
+      }
+      if (Math.abs(pointerY - session.startY) < START_SLACK_PX) {
+        return { dropIndex: null, dropIndicatorY: null }
       }
       // Promotion collapses host sections, so recompute their live geometry.
       const rects = readHostHeaderRects(container)
@@ -120,7 +125,7 @@ export function useHostHeaderDrag({
     []
   )
 
-  const applyDrop = useCallback((drop: { dropIndex: number; dropIndicatorY: number } | null) => {
+  const applyDrop = useCallback((drop: Omit<HostDragState, 'draggingHostId'> | null) => {
     if (!drop) {
       return
     }
@@ -198,10 +203,6 @@ export function useHostHeaderDrag({
     return attachDragPointerWindowListeners({
       getSession: () => dragSessionRef.current,
       onMove: (session, e) => {
-        if (hasPointerBeenReleased(e)) {
-          endDrag(false)
-          return
-        }
         if (!session.promoted) {
           const dx = e.clientX - session.startX
           const dy = e.clientY - session.startY
@@ -237,7 +238,8 @@ export function useHostHeaderDrag({
         }
         applyDrop(drop)
       },
-      onEnd: (commit, e) => endDrag(commit, commit ? e.clientY : undefined),
+      onEnd: (commit, e) =>
+        endDrag(commit && !isOutsideDropWindow(e.clientX, e.clientY), e.clientY),
       onCancel: () => endDrag(false)
     })
   }, [applyDrop, computeDrop, endDrag, scheduleDeferredDropCompute, sessionArmed])

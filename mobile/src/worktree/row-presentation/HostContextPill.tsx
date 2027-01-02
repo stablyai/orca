@@ -1,5 +1,5 @@
 import { Text, View } from 'react-native'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { HostKindIcon } from '../../components/icons/HostKindIcon'
 import { worktreeListRowStylesSheet } from './worktree-list-row-styles'
 import { useThemedStyles } from '../../theme/themed-styles'

@@ -136,14 +136,6 @@ export const workspaceSessionStateSchema: z.ZodType<WorkspaceSessionState> = laz
       'remoteSessionIdsByTabId',
       salvagingRecord(terminalTabIdSchema, z.string())
     ),
-    desktopRelayOwnerByTabId: salvagedOptional(
-      'desktopRelayOwnerByTabId',
-      salvagingRecord(terminalTabIdSchema, z.string())
-    ),
-    desktopRelayAdoptionVersion: salvagedOptional(
-      'desktopRelayAdoptionVersion',
-      z.number().int().nonnegative()
-    ),
     // Why: the sort comparator in order-empty-query-worktrees.ts would produce NaN
     // (undefined sort order) from a NaN or Infinity persisted here.
     lastVisitedAtByWorktreeId: salvagedOptional(
@@ -185,7 +177,7 @@ export const workspaceSessionStateSchema: z.ZodType<WorkspaceSessionState> = laz
   })
 )
 
-export type ParsedWorkspaceSession =
+type ParsedWorkspaceSession =
   | { ok: true; value: WorkspaceSessionState }
   | { ok: false; error: string }
 

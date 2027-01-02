@@ -7,12 +7,9 @@ import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
-import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
-import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
-import {
-  normalizeUpdateDelayDays,
-  UPDATE_DELAY_DAY_OPTIONS
-} from '../../../../../shared/updater/update-delay'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
+import { getOrcaCloudTeamCapabilities } from '#shared/orca-profiles/orca-cloud-team-policy'
+import { normalizeUpdateDelayDays, UPDATE_DELAY_DAY_OPTIONS } from '#shared/updater/update-delay'
 import { getUpdateDelayDescription, getUpdateDelayTitle } from './update-delay-copy'
 import { getUpdateDelaySearchEntry } from './updates-search'
 import { appStoreActions } from '@/store/actions'

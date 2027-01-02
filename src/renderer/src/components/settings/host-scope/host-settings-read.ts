@@ -1,8 +1,8 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import type { HostSettingsReply } from './use-host-setting'
 
-export type HostSettings = { settings: HostSettingsReply }
+export type HostSettings = RpcResultByMethod['settings.get']
 
 export const HOST_SETTINGS_TIMEOUT_MS = 15_000
 type SharedHostSettingsRead = {
@@ -29,7 +29,7 @@ function joinHostSettingsRead(environmentId: string, connectionEpoch?: string): 
       readers: 0,
       sent: false
     }
-    started.result = callRuntimeRpc<HostSettings>(
+    started.result = callRuntimeRpc(
       { kind: 'environment', environmentId },
       'settings.get',
       undefined,
@@ -90,6 +90,37 @@ export function readHostSettings(
     release: () => {
       released = true
       held.release()
+    }
+  }
+}
+
+const FAILED_READ_RETRY_MS = 2_000
+const FAILED_READ_RETRY_MAX_MS = 60_000
+type FailedReadRetry = { rows: Set<() => void>; timer: ReturnType<typeof setTimeout> }
+const failedReadRetries = new Map<string, FailedReadRetry>()
+
+/** Calls every row still missing this host's settings together, so each retry is one shared read.
+ *  Delays grow while any row waits; the last one to leave stops them. */
+export function retryFailedHostSettingsRead(hostKey: string, reread: () => void): () => void {
+  const schedule = (delay: number): FailedReadRetry['timer'] =>
+    setTimeout(() => {
+      const retry = failedReadRetries.get(hostKey)
+      if (retry) {
+        retry.timer = schedule(Math.min(delay * 2, FAILED_READ_RETRY_MAX_MS))
+        retry.rows.forEach((row) => row())
+      }
+    }, delay)
+  const joined = failedReadRetries.get(hostKey) ?? {
+    rows: new Set(),
+    timer: schedule(FAILED_READ_RETRY_MS)
+  }
+  failedReadRetries.set(hostKey, joined)
+  joined.rows.add(reread)
+  return () => {
+    joined.rows.delete(reread)
+    if (joined.rows.size === 0) {
+      clearTimeout(joined.timer)
+      failedReadRetries.delete(hostKey)
     }
   }
 }

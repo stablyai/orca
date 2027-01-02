@@ -1,6 +1,6 @@
 import type { AppState } from '../../../types'
 
-export type EditorPreviewSettingState = Pick<AppState, 'settings'>
+type EditorPreviewSettingState = Pick<AppState, 'settings'>
 
 /** Preview flag is intent; combine with current setting at every reader. Settings changes do not rewrite stored flags, including across hosts/windows/restore; older profiles default enabled. */
 export function areEditorPreviewTabsEnabled(state: EditorPreviewSettingState): boolean {

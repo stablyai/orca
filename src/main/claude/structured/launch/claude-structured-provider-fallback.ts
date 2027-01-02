@@ -1,19 +1,19 @@
 import {
   readClaudeModelFallback,
   claudeModelFallbackText
-} from '../../../../shared/native-chat/transcript/notices/claude-model-fallback'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
-import { HOST_COPY } from '../../../../shared/host-copy/host-copy'
+} from '#shared/native-chat/transcript/notices/claude-model-fallback'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 import type {
   AgentJournalPlainStatusItem,
   AgentJournalStatusItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import type { AgentSessionFailureRowWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentSessionFailureRowWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   claudeUncheckedActionsFailureWords,
   isClaudeUncheckedActionsResult
-} from '../../../../shared/native-chat/transcript/notices/claude-unchecked-actions-result'
+} from '#shared/native-chat/transcript/notices/claude-unchecked-actions-result'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { PROVIDER_FRAME_PAYLOAD_LIMITS } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { CLAUDE_STREAM_JSON_FRAME_KINDS } from '../../../native-chat/agent-session-wire/providers/claude-stream-json-frame-schema'
@@ -33,7 +33,7 @@ import { isUnmodeledClaudeSystemFrame } from '../../../native-chat/agent-session
 import {
   isClaudeToolUseContent,
   isClaudeToolResultContent
-} from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
+} from '#shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import type { ClaudeRowStamp } from '../../subagents/claude-provisional-row-corrections'
 import { writeClaudeStopReadings, type ClaudeStopCheck } from '../../claude-stop-readings'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
@@ -78,10 +78,7 @@ export function isSettledClaudeResultKind(kind: string): boolean {
 
 /** How a failed result's row reads: text in place of the frame's, a typed failure with its
  *  sentence, or null to keep the frame's own text. */
-export type ClaudeResultFailureDisplay =
-  | string
-  | null
-  | (AgentSessionFailureRowWords & { tone: 'error' })
+type ClaudeResultFailureDisplay = string | null | (AgentSessionFailureRowWords & { tone: 'error' })
 
 /** API errors may use the success subtype; classify the outcome before suppressing a failure row. */
 export function claudeResultFailure(
@@ -108,7 +105,7 @@ export function claudeResultFailure(
 }
 
 /** Keep unknown wire kinds in disclosure, with readable placeholder text on the row. */
-export const CLAUDE_UNRENDERABLE_CONTENT_TEXT = HOST_COPY.claudeUnrenderableContent
+const CLAUDE_UNRENDERABLE_CONTENT_TEXT = HOST_COPY.claudeUnrenderableContent
 
 export function isModeledClaudeContent(value: unknown): boolean {
   const part = claudeRecord(value)

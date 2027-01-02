@@ -4,11 +4,14 @@ import {
   personSentAfter,
   type JournalSqlReads
 } from '../../agent-session-journal/journal-sql-reads'
-import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
-import { journalSqlWorkAnswerIsCurrent } from '../../agent-session-journal/journal-sql-work-answer'
+import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
+import { journalSqlWorkAnswerIsCurrent } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { structuredAgentSessionOwnerUnverifiable } from '../observations/structured-agent-session-work-policy'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import { restartOfferDeliveredSince } from '../recovery/structured-agent-session-restart-offer-withdrawal'
+import type { StructuredAgentSessionEvictedBy } from './structured-agent-session-stop-cause'
 import {
   cutClosingStructuredAgentSession,
   type StructuredAgentSessionConversationLifetimeHost
@@ -20,12 +23,44 @@ export type StructuredAgentSessionCloseWork = {
   state: 'idle' | 'busy' | 'unknown'
 }
 
+export type StructuredAgentSessionHostCloseOptions = {
+  admit?: (work: StructuredAgentSessionCloseWork) => boolean
+  /** With `admit`, an accepted person send after this cut-off keeps the chat open. */
+  keepPersonInputAfter?: number
+  /** Every production 'evict' names its caller. */
+  evictedBy?: StructuredAgentSessionEvictedBy
+}
+
+/** Whether closing would lose work to continue; a failure that later accepted work spent stays filed. */
+async function restartWorkOpen(
+  deps: Pick<StructuredAgentSessionHostDeps, 'recoveryCapsule' | 'now'>,
+  sessionId: string,
+  reads: JournalSqlReads
+): Promise<boolean> {
+  const records = await deps.recoveryCapsule?.recordsOf(sessionId, deps.now?.() ?? Date.now())
+  if (!records || records.entries.length > 0) {
+    return !!records
+  }
+  for (const { marker } of records.failed) {
+    if (!(await restartOfferDeliveredSince(reads, marker))) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Caller holds host serialization; the resource decision and cut finish before the journal lane releases. */
 export async function admitClosingStructuredAgentSession(
   host: StructuredAgentSessionConversationLifetimeHost,
   sessionId: string,
   admit: (work: StructuredAgentSessionCloseWork) => boolean,
-  keepPersonInputAfter?: number
+  {
+    keepPersonInputAfter,
+    keepRestartWork
+  }: Pick<StructuredAgentSessionHostCloseOptions, 'keepPersonInputAfter'> & {
+    /** Refuse an unloaded chat's close that would dismiss its restart offer. */
+    keepRestartWork?: boolean
+  } = {}
 ): Promise<void> {
   const session = host.sessions.get(sessionId)
   const child = session?.child
@@ -36,6 +71,8 @@ export async function admitClosingStructuredAgentSession(
     runtimeState.acquireAborts.has(sessionId) ||
     host.childWorkOpen(sessionId) ||
     (!!child && (child.phase === 'starting' || !!child.close))
+  const nothingInFlight = () =>
+    current() && !ownedWork() && !runtimeState.hasPendingIngress(sessionId)
   const finish = (state: StructuredAgentSessionCloseWork['state']) =>
     cutClosingStructuredAgentSession(
       host,
@@ -46,9 +83,7 @@ export async function admitClosingStructuredAgentSession(
     const stillUnloadedAndIdle = () => {
       const record = deps.store.getConversation(sessionId)
       return (
-        current() &&
-        !ownedWork() &&
-        !runtimeState.hasPendingIngress(sessionId) &&
+        nothingInFlight() &&
         record?.ownerObservation.claimStatus === 'released' &&
         !structuredAgentSessionOwnerUnverifiable({ record, child: null })
       )
@@ -56,19 +91,17 @@ export async function admitClosingStructuredAgentSession(
     let state: StructuredAgentSessionCloseWork['state'] = 'unknown'
     if (stillUnloadedAndIdle()) {
       try {
+        const reads = journalSqlReads(deps.journalDatabase.readers, sessionId)
         // Checked inside the close admission: an earlier check can miss a whole person turn that
         // arrived and ended while this close waited for its lane.
         const newer =
-          keepPersonInputAfter !== undefined &&
-          (await personSentAfter(
-            journalSqlReads(deps.journalDatabase.readers, sessionId),
-            keepPersonInputAfter
-          ))
-        if (stillUnloadedAndIdle()) {
+          keepPersonInputAfter !== undefined && (await personSentAfter(reads, keepPersonInputAfter))
+        const offerOpen = keepRestartWork && (await restartWorkOpen(deps, sessionId, reads))
+        if (!offerOpen && stillUnloadedAndIdle()) {
           state = newer ? 'busy' : 'idle'
         }
       } catch (error) {
-        deps.logger.warn('reading person sends before automatic chat close failed', {
+        deps.logger.warn('reading work before automatic chat close failed', {
           scope: 'automatic-chat-close',
           sessionId,
           error
@@ -114,16 +147,22 @@ export async function admitClosingStructuredAgentSession(
         ) {
           state = 'busy'
         } else if (
-          current() &&
-          !ownedWork() &&
-          !runtimeState.hasPendingIngress(sessionId) &&
+          nothingInFlight() &&
           authority.record &&
           authority.record.ownerObservation.claimStatus !== 'conflicted' &&
           !structuredAgentSessionOwnerUnverifiable({
             record: authority.record,
             child: child && { fence: child.fence }
           }) &&
-          !(authority.replaced && authority.record.currentFence <= authority.replaced.fence) &&
+          (!(authority.replaced && authority.record.currentFence <= authority.replaced.fence) ||
+            // A released claim left no owner for the replaced run's fence to stand for, but a chat
+            // waiting to be continued after a restart looks the same: only its restart record tells.
+            (!child &&
+              !authority.replaced.kept &&
+              authority.record.ownerObservation.claimStatus === 'released' &&
+              !(await deps.recoveryCapsule?.holds(sessionId)) &&
+              nothingInFlight() &&
+              journalSqlWorkAnswerIsCurrent(journal, capture, authority, answer))) &&
           !(child && session.lastEndedChild && sameProviderChild(child, session.lastEndedChild))
         ) {
           state = 'idle'

@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 type RichMarkdownAnnotationOverlayProps = {
   target: RichMarkdownAnnotationTarget | null
   popover: RichMarkdownAnnotationTarget | null
+  onBodyChange: (body: string) => void
   markdownSourceLineOffset: number
   onOpenPopover: () => void
   onCancelPopover: () => void
@@ -16,6 +17,7 @@ type RichMarkdownAnnotationOverlayProps = {
 export function RichMarkdownAnnotationOverlay({
   target,
   popover,
+  onBodyChange,
   markdownSourceLineOffset,
   onOpenPopover,
   onCancelPopover,
@@ -66,6 +68,9 @@ export function RichMarkdownAnnotationOverlay({
             'Selected text'
           )}
           quote={formatMarkdownReviewCardQuote(popover.selectedText)}
+          initialBody={popover.body}
+          takesFocusBack={popover.inUse}
+          onBodyChange={onBodyChange}
           onCancel={onCancelPopover}
           onSubmit={onSubmit}
         />

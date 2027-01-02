@@ -1,18 +1,18 @@
-import type { CustomEditorKeyChord } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
+import type { CustomEditorKeyChord } from '#shared/plugins/frames/plugin-custom-editor-bridge'
 import type { PluginFrameEditorChannel } from '../../plugins/frames/plugin-frame-host'
 import type {
   PluginFrameMessageContext,
   PluginFrameWindow
 } from '../../plugins/frames/plugin-frame-host-lanes'
-import type { PanelMessageBudget } from '../../../../../shared/plugins/frames/plugin-panel-message-budget'
+import type { PanelMessageBudget } from '#shared/plugins/frames/plugin-panel-message-budget'
+import type { CustomEditorBinaryDocument } from '@/store/slices/editor/buffers/editor-bytes-document-boxes'
+
+export type { CustomEditorBinaryDocument }
 
 export type CustomEditorEditRefusal = 'oversized' | 'rate_limited'
 
 /** Why an edit has not reached the buffer: held for the rate limit, or lost for size. */
 export type CustomEditorUnappliedEdit = 'held' | 'lost' | null
-
-/** A binary editor's document; a new object means new bytes to send. */
-export type CustomEditorBinaryDocument = { bytes: Uint8Array<ArrayBuffer>; fileType: string }
 
 export type CustomEditorHostOptions = {
   getFrameWindow: () => PluginFrameWindow | null
@@ -32,6 +32,10 @@ export type CustomEditorHostOptions = {
   onFrameProgress?: (step: 'delivered' | 'subscribed') => void
   /** The frame's document session merges outside changes; set once per frame. */
   onMergesOutside?: () => void
+  /** The JSON text of the view this tab's editor last posted, sent before the first document. */
+  getViewState?: () => string | null
+  /** The frame posted its view (scroll, zoom) as JSON text; null clears it. */
+  onViewState?: (json: string | null) => void
   /** The edit lane; every other message spends the frame's shared budget. */
   budget?: PanelMessageBudget
   now?: () => number

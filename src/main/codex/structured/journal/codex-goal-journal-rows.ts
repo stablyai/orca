@@ -3,8 +3,8 @@
 import type {
   AgentJournalThreadGoal,
   AgentJournalThreadGoalState
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isAgentJournalThreadGoalStatus } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { isAgentJournalThreadGoalStatus } from '#shared/agent-session/thread-goals/agent-session-thread-goal'
 
 const GOAL_UPDATED_METHOD = 'thread/goal/updated'
 const GOAL_CLEARED_METHOD = 'thread/goal/cleared'
@@ -30,6 +30,10 @@ function goalRecord(payload: unknown): Record<string, unknown> | null {
 
 export function isCodexGoalFrameMethod(method: string): boolean {
   return method === GOAL_UPDATED_METHOD || method === GOAL_CLEARED_METHOD
+}
+
+export function isCodexGoalActive(method: string, payload: unknown): boolean {
+  return method === GOAL_UPDATED_METHOD && goalRecord(payload)?.status === 'active'
 }
 
 export function codexGoalRowText(method: string, payload: unknown): string | null {

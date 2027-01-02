@@ -1,7 +1,7 @@
 import { FolderGit2 } from 'lucide-react-native'
 import { feedStartActions } from './feed-start-actions'
-import { Fragment } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { Fragment, useRef } from 'react'
+import { ScrollView, Text, View, type ScrollViewInstance } from 'react-native'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import { MobileAgentListRows } from '../../agents/MobileAgentListRows'
 import { ListRow } from '../../components/list/ListGroup'
@@ -16,6 +16,8 @@ import { MobileHomeBotRows, spansComputers } from '../bots/MobileHomeBotRow'
 import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import type { HomeSearchResults, HomeSearchWorkspace } from './home-search-model'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 /** Feed's search page: start something new, or jump to a bot, workspace or agent on any computer. */
 export function MobileHomeFeedSearchResults(props: {
@@ -37,16 +39,22 @@ export function MobileHomeFeedSearchResults(props: {
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { results } = props
+  const list = useRef<ScrollViewInstance>(null)
   const searching = props.query.trim() !== ''
-  const nameComputer = props.hosts.length > 1
+  const nameComputer =
+    new Set([
+      ...[...results.workspaces, ...results.agents].map((row) => row.hostId),
+      ...results.bots.map((bot) => bot.pairedHostId)
+    ]).size > 1
   const total = results.bots.length + results.workspaces.length + results.agents.length
   const starts = feedStartActions(t, props)
   return (
     <ScrollView
+      ref={list}
       style={styles.page}
       // A tap on a result opens it at once instead of first closing the keyboard.
       keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
+      {...dragDismissesKeyboard()}
       contentContainerStyle={[
         styles.content,
         { paddingBottom: props.bottomInset + spacing.lg },
@@ -147,6 +155,7 @@ export function MobileHomeFeedSearchResults(props: {
           {t('home.search.hint', 'Search bots, workspaces and agents on every computer.')}
         </Text>
       ) : null}
+      <SearchScroll query={props.query} list={list} />
     </ScrollView>
   )
 }

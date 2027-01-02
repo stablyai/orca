@@ -1,6 +1,6 @@
-import type { PairingRelay } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import { connectRelayRpcClient } from '../../../src/shared/remote-runtime/relay/client/relay-rpc-client'
-import { relayConnectWebSocketUrl } from '../../../src/shared/remote-runtime/relay/client/relay-connect-url'
+import type { PairingRelay } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { connectRelayRpcClient } from '#shared/remote-runtime/relay/client/relay-rpc-client'
+import { relayConnectWebSocketUrl } from '#shared/remote-runtime/relay/client/relay-connect-url'
 import {
   createPairingRelayLogger,
   pairingRelayErrorDetail
