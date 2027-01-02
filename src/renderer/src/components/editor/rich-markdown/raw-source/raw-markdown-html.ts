@@ -193,7 +193,7 @@ function encodeMarkdownSource(
   let activeFenceLength = 0
   let result = ''
   const nonWhitespace = /\S/g
-  const fencePrefix = /(?:(?:[*+-]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})/y
+  const fencePrefix = /(?:(?:[*+-]|\d{1,9}[.)])[ \t]+)*(`{3,}|~{3,})/y
   let fenceProbe = -1
   let fenceLineStart = -1
   let fenceMatch: RegExpExecArray | null = null

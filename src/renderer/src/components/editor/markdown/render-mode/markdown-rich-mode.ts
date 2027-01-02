@@ -8,6 +8,7 @@ import {
   preservesEmbeddedHtml
 } from './markdown-round-trip'
 import { hasMarkdownReferenceDefinitionLines } from '../source-scanning/markdown-reference-link-normalization'
+import { HTML_BLOCK_TAG } from '#shared/markdown/markdown-code-span-scanner'
 import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
 import { replaceInlineCodeSpans } from '#shared/markdown/markdown-inline-code-spans'
 import { extractFrontMatter } from '#shared/markdown/markdown-front-matter'
@@ -215,11 +216,203 @@ function isHtmlOrJsxFragment(fragment: string): boolean {
   return suffix.length > 0 || KNOWN_MARKDOWN_HTML_TAG_NAMES.has(tagName.toLowerCase())
 }
 
+type ListContainer = {
+  column: number
+  delimiter: number
+}
+
+const LIST_MARKER_AT = /(?:[-*+]|\d{1,9}[.)])(?=[ \t]|\r?\n|$)/y
+const ORDERED_START_ONE = /^0*1[.)]$/
+const THEMATIC_BREAK_AT = /(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})(?=\r?\n|$)/y
+const SETEXT_UNDERLINE_AT = /(?:=+|-+)[ \t]*(?=\r?\n|$)/y
+const NON_LIST_BLOCK_AT = new RegExp(
+  [
+    '#{1,6}(?:[ \\t]|(?=\\r?\\n|$))',
+    '<!--',
+    '<\\?',
+    '<!\\[CDATA\\[',
+    '<![A-Za-z]',
+    `<\\/?(?:${HTML_BLOCK_TAG}|script|pre|style|textarea)(?:[ \\t/>]|(?=\\r?\\n|$))`
+  ].join('|'),
+  'iy'
+)
+
+function testAt(pattern: RegExp, content: string, pos: number): boolean {
+  pattern.lastIndex = pos
+  return pattern.test(content)
+}
+
+function scanIndent(
+  content: string,
+  start: number,
+  end: number,
+  startColumn = 0
+): { pos: number; column: number } {
+  let pos = start
+  let column = startColumn
+  while (pos < end) {
+    const code = content.charCodeAt(pos)
+    if (code !== 32 && code !== 9) {
+      break
+    }
+    column += code === 9 ? 4 - (column % 4) : 1
+    pos += 1
+  }
+  return { pos, column }
+}
+
+/** Tracks top-level and list-contained fenced code blocks in one linear pass. */
+function createListAwareFenceStripper(): (
+  content: string,
+  lineStart: number,
+  lineEnd: number
+) => boolean {
+  let tracker = createMarkdownFenceTracker()
+  const listStack: ListContainer[] = []
+  let activeFenceContainer = 0
+  let inParagraph = false
+  let topListItemEmpty = false
+
+  return (content, lineStart, lineEnd) => {
+    const { pos: firstPos, column: firstColumn } = scanIndent(content, lineStart, lineEnd)
+    const isBlank = firstPos === lineEnd
+
+    if (tracker.insideFence) {
+      if (isBlank) {
+        return true
+      }
+      if (firstColumn >= activeFenceContainer) {
+        const firstChar = content.charCodeAt(firstPos)
+        if (
+          firstColumn - activeFenceContainer <= 3 &&
+          (firstChar === 96 || firstChar === 126) &&
+          tracker.consumeRange(content, firstPos, lineEnd)
+        ) {
+          activeFenceContainer = 0
+          inParagraph = false
+        }
+        return true
+      }
+      // A non-blank line shallower than the owning list item ends both the item and its fence.
+      tracker = createMarkdownFenceTracker()
+      activeFenceContainer = 0
+      inParagraph = false
+    }
+
+    if (isBlank) {
+      inParagraph = false
+      if (topListItemEmpty && listStack.length > 0) {
+        listStack.pop()
+        topListItemEmpty = false
+      }
+      return false
+    }
+
+    let kept = listStack.length
+    while (kept > 0 && firstColumn < listStack[kept - 1].column) {
+      kept -= 1
+    }
+    let base = kept > 0 ? listStack[kept - 1].column : 0
+
+    if (firstColumn - base >= 4) {
+      if (!inParagraph) {
+        listStack.length = kept
+        topListItemEmpty = false
+      }
+      return false
+    }
+
+    const lastPopped = kept < listStack.length ? listStack[kept] : undefined
+    let pos = firstPos
+    let col = firstColumn
+    let matchedList = false
+
+    while (pos < lineEnd && col - base < 4) {
+      const ch = content.charCodeAt(pos)
+      if (
+        (ch !== 45 && ch !== 42 && ch !== 43 && (ch < 48 || ch > 57)) ||
+        ((ch === 45 || ch === 42) && testAt(THEMATIC_BREAK_AT, content, pos)) ||
+        (!matchedList &&
+          inParagraph &&
+          kept === listStack.length &&
+          ch === 45 &&
+          testAt(SETEXT_UNDERLINE_AT, content, pos))
+      ) {
+        break
+      }
+      LIST_MARKER_AT.lastIndex = pos
+      const match = content.match(LIST_MARKER_AT)
+      if (!match) {
+        break
+      }
+      const marker = match[0]
+      const ordered = marker.length > 1
+      const delimiter = marker.charCodeAt(marker.length - 1)
+      const markerEndCol = col + marker.length
+      const after = scanIndent(content, pos + marker.length, lineEnd, markerEndCol)
+      const isEmpty = after.pos === lineEnd
+      if (!matchedList && inParagraph) {
+        const continuesSameList = lastPopped !== undefined && lastPopped.delimiter === delimiter
+        if (!continuesSameList && (isEmpty || (ordered && !ORDERED_START_ONE.test(marker)))) {
+          break
+        }
+      }
+      if (!matchedList) {
+        listStack.length = kept
+        matchedList = true
+      }
+      base = isEmpty || after.column - markerEndCol > 4 ? markerEndCol + 1 : after.column
+      listStack.push({ column: base, delimiter })
+      inParagraph = false
+      topListItemEmpty = isEmpty
+      pos = after.pos
+      col = after.column
+    }
+
+    if (pos === lineEnd || col - base >= 4) {
+      if (pos < lineEnd) {
+        topListItemEmpty = false
+        inParagraph = false
+      }
+      return false
+    }
+
+    const ch = content.charCodeAt(pos)
+    if ((ch === 96 || ch === 126) && tracker.consumeRange(content, pos, lineEnd)) {
+      if (!matchedList) {
+        listStack.length = kept
+      }
+      activeFenceContainer = base
+      topListItemEmpty = false
+      inParagraph = false
+      return true
+    }
+
+    const isInterruptingBlock =
+      ch === 62 ||
+      ((ch === 45 || ch === 42 || ch === 95) && testAt(THEMATIC_BREAK_AT, content, pos)) ||
+      ((ch === 35 || ch === 60) && testAt(NON_LIST_BLOCK_AT, content, pos))
+    const isSetext =
+      !matchedList &&
+      inParagraph &&
+      kept === listStack.length &&
+      (ch === 61 || ch === 45) &&
+      testAt(SETEXT_UNDERLINE_AT, content, pos)
+
+    if (!matchedList && (isInterruptingBlock || !inParagraph)) {
+      listStack.length = kept
+    }
+    topListItemEmpty = false
+    inParagraph = !isInterruptingBlock && !isSetext
+    return false
+  }
+}
+
 export function stripMarkdownCode(content: string): string {
   if (!content.includes('`') && !content.includes('~')) {
     return content
   }
-  const tracker = createMarkdownFenceTracker()
+  const isFencedLine = createListAwareFenceStripper()
   let sanitized = ''
   let lineStart = 0
 
@@ -227,9 +420,7 @@ export function stripMarkdownCode(content: string): string {
     const newlineIndex = content.indexOf('\n', lineStart)
     const index = newlineIndex === -1 ? content.length : newlineIndex
     const lineEnd = index > lineStart && content.charCodeAt(index - 1) === 13 ? index - 1 : index
-    const wasInside = tracker.insideFence
-    const isFenceLine = tracker.consumeRange(content, lineStart, lineEnd)
-    if (!wasInside && !isFenceLine) {
+    if (!isFencedLine(content, lineStart, lineEnd)) {
       const line = content.slice(lineStart, lineEnd)
       // Keep the line's own `\r\n`: the round trip keeps it inside a multi-line comment.
       sanitized += stripInlineCode(line) + content.slice(lineEnd, index + 1)

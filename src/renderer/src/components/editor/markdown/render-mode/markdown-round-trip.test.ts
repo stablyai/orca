@@ -4,7 +4,7 @@ import { Editor } from '@tiptap/core'
 import { encodeRawMarkdownHtmlForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../../rich-markdown/schema/rich-markdown-extensions'
 import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich-markdown-source-transport'
-import { getMarkdownRichModeUnsupportedReason } from './markdown-rich-mode'
+import { getMarkdownRichModeUnsupportedReason, stripMarkdownCode } from './markdown-rich-mode'
 import { createRichMarkdownHtmlSuperscriptLinkContext } from '../../rich-markdown/citations/rich-markdown-html-superscript-link-context'
 
 function createTestEditor(markdown: string): Editor {
@@ -375,6 +375,61 @@ describe('rich markdown round trip', () => {
     )
     const fencedListFence = '```\n- ```\nList<T>\n```\n'
     expect(encodeRawMarkdownHtmlForRichEditor(fencedListFence, codec)).toBe(fencedListFence)
+    const nestedMarkerFence = '- - ~~~html\n    <a href="x">y</a>\n    ~~~\n'
+    expect(encodeRawMarkdownHtmlForRichEditor(nestedMarkerFence, codec)).toBe(nestedMarkerFence)
+  })
+
+  it.each([
+    [
+      'a 6-space backtick fence in a nested list',
+      '- item\n  - sub item\n\n      ```html\n      <a href="x">y</a>\n      ```\n\n  - next\n'
+    ],
+    [
+      'a tilde fence in an ordered list',
+      '1. ordered item\n\n   ~~~html\n   <div>hello</div>\n   ~~~\n\n   after\n'
+    ],
+    ['a tab-indented fence in a list', '- item\n\n\t```html\n\t<a href="x">y</a>\n\t```\n'],
+    [
+      'a fence opened on a list-marker line',
+      '- item\n  - ```html\n    <a href="x">y</a>\n    ```\n'
+    ],
+    ['a fence opened after nested list markers', '- - ~~~html\n    <a href="x">y</a>\n    ~~~\n'],
+    [
+      'a CRLF indented fence in a nested list',
+      '- item\r\n  - sub item\r\n\r\n      ```html\r\n      <a href="x">y</a>\r\n      ```\r\n'
+    ],
+    [
+      'a 4-backtick indented fence containing shorter backticks',
+      '- item\n  - sub\n\n      ````html\n      ```\n      <a href="x">y</a>\n      ````\n'
+    ]
+  ])('keeps >50 KB markdown editable in rich mode for %s', (_name, block) => {
+    const markdown = `${block}\n${'Plain paragraph text.\n\n'.repeat(2_500)}`
+    expect(markdown.length).toBeGreaterThan(50_000)
+    expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
+  })
+
+  it.each([
+    [
+      'unclosed list fence followed by dedented HTML',
+      '- item\n  - sub\n\n      ~~~js\n      x\n\n'
+    ],
+    ['thematic break before 4-space indented code', '* * *\n\n    ~~~js\n\n'],
+    ['list marker inside top-level indented code', '    - item\n\n      ~~~js\n\n'],
+    ['same-line list fence closed before HTML', '- item\n  - ~~~js\n    x\n    ~~~\n\n'],
+    ['heading closing a list before indented code', '- item\n  - sub\n# Heading\n\n    ~~~js\n\n'],
+    ['empty list item closed by a blank line', '-\n\n    ~~~js\n\n'],
+    ['top-level 4-space indented backticks', 'Plain\n\n    ```html\n    '],
+    ['backtick in info string on list-marker line', '- ```js `x`\n  ']
+  ])('keeps real HTML visible to the gate for %s', (_name, prefix) => {
+    const markdown = `${prefix}<div class="outside">x</div>\n`
+    expect(stripMarkdownCode(markdown)).toContain('<div class="outside">x</div>')
+  })
+
+  it('keeps >50 KB markdown in code mode when real HTML follows an unclosed list fence', () => {
+    const body = '- item\n  - sub\n\n      ~~~js\n      x\n\n<div>outside</div>\n\n'
+    const markdown = `${body}${'Plain paragraph text.\n\n'.repeat(2_500)}`
+    expect(markdown.length).toBeGreaterThan(50_000)
+    expect(getMarkdownRichModeUnsupportedReason(markdown)).toBe('html-or-jsx')
   })
 })
 
