@@ -508,7 +508,7 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
       false
     )
 
-    // System SSH hides shared-session refusal behind a second login and prints the error on stderr.
+    // System SSH with sharedLoginOnly fails closed with exit 255 instead of opening a second login.
     for (const limit of [1, 2]) {
       const base = createShSshTransport()
       const conn: OrcadHostTransport & { canRunConcurrentExecCommands(): boolean } = {
@@ -517,7 +517,7 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
         exec: async (command, opts) =>
           base.conn.exec(
             base.openChannels.size >= limit
-              ? `printf 'mux_client_request_session: session request failed: Session open refused by peer\\n' >&2; ${command}`
+              ? `printf 'mux_client_request_session: session request failed: Session open refused by peer\\n' >&2; ${opts?.sharedLoginOnly ? 'exit 255' : command}`
               : command,
             opts
           )

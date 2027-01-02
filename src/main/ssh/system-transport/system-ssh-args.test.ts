@@ -8,7 +8,7 @@ import { closeTestStores, createSqliteTestStore } from '../../persistence/persis
 import { parseSshGOutput, SSH_G_STDIO } from '../config/ssh-g-config-resolution'
 import { resolveEffectiveSshEndpoint } from '../connection/ssh-connect-config'
 import { SshConnectionStore } from '../targets/ssh-connection-store'
-import { buildSshArgs } from './system-ssh-args'
+import { buildSshArgs, getOrcaControlSocketPath } from './system-ssh-args'
 import { findSystemSsh } from './system-ssh-binary'
 
 it('keeps ProxyJump without letting a configured RemoteCommand block the probe', async (ctx) => {
@@ -104,4 +104,60 @@ it('preserves agent socket paths through OpenSSH option parsing', () => {
   expect(buildSshArgs({ ...target, identityAgent: String.raw`\\.\pipe\agent` })).toContain(
     String.raw`IdentityAgent=\\.\pipe\agent`
   )
+})
+
+it('builds fail-closed shared-login-only args and escapes percent signs in the socket path', () => {
+  const target = {
+    id: 'prod',
+    label: 'prod',
+    host: 'prod.example',
+    port: 2222,
+    username: 'deploy',
+    jumpHost: 'bastion',
+    proxyCommand: 'nc %h %p'
+  }
+  const prevXdg = process.env.XDG_RUNTIME_DIR
+  const dir = mkdtempSync(join(tmpdir(), 'o%h-'))
+  process.env.XDG_RUNTIME_DIR = dir
+  try {
+    const controlPath = getOrcaControlSocketPath(target)
+    if (controlPath) {
+      expect(controlPath).toContain('%h')
+    }
+    expect(
+      buildSshArgs(target, { sharedLoginOnly: true, configFile: '/tmp/ignored-ssh-config' })
+    ).toEqual([
+      '-F',
+      '/dev/null',
+      '-S',
+      controlPath ? controlPath.replaceAll('%', '%%') : 'none',
+      '-T',
+      '-o',
+      'ControlMaster=no',
+      '-o',
+      'ProxyCommand=false',
+      '--',
+      'orca-shared-login'
+    ])
+    expect(buildSshArgs(target, { sharedLoginOnly: true, disableControlMaster: true })).toEqual([
+      '-F',
+      '/dev/null',
+      '-S',
+      'none',
+      '-T',
+      '-o',
+      'ControlMaster=no',
+      '-o',
+      'ProxyCommand=false',
+      '--',
+      'orca-shared-login'
+    ])
+  } finally {
+    if (prevXdg === undefined) {
+      delete process.env.XDG_RUNTIME_DIR
+    } else {
+      process.env.XDG_RUNTIME_DIR = prevXdg
+    }
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
