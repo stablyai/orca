@@ -1,6 +1,5 @@
 import { isHostListAgentPane } from '../../runtime/terminal/records/pty-audience'
 import { resolveAgentStatusWorktreeId } from '../../../shared/agent-status/identity/agent-status-worktree-attribution'
-import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   agentPhaseTransition,
@@ -22,6 +21,12 @@ import type { AgentHookServer } from '../server/agent-hook-server'
 export type AgentTransitionStore = Pick<
   AgentHookServer,
   'getStatusSnapshot' | 'getStatusSnapshotForPane' | 'subscribeStatusRowMutations'
+>
+
+/** What tells whether a turn's end is news, on a host's row or a list's entry. */
+export type AgentTurnEndRow = Pick<
+  AgentStatusIpcPayload,
+  'paneKey' | 'state' | 'prompt' | 'mainAgent' | 'turnEndedAt'
 >
 
 export type AgentPaneWorkspace = { worktreeId: string; sshHostId: ExecutionHostId | null }
@@ -85,7 +90,8 @@ export class AgentTransitionDetector {
   /** In subscription order; `true` for a host-lists-only listener. */
   private readonly listeners = new Map<Listener, boolean>()
   private store: AgentTransitionStore | null = null
-  withLimitSwitch = <T extends AgentStatusIpcPayload | AgentStatusEntry>(row: T): T => row
+  /** Marks what keeps a turn's end from being news: a limit switch under way, or an outage already told. */
+  withLimitSwitch = <T extends AgentTurnEndRow>(row: T): T => row
   private readonly seeded = Promise.withResolvers<void>()
   /** Settles once the phases a restart restored can be read. */
   readonly restoredRowsSeeded = this.seeded.promise

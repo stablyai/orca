@@ -1313,7 +1313,6 @@
         "notConnected": "接続されていませんでした",
         "declined": "拒否しました",
         "waitingOn": "{{computer}} での承認を待っています",
-        "couldNotReach": "{{name}} に接続できませんでした",
         "waiting": "回答待ち"
       },
       "offer": {
@@ -1961,6 +1960,12 @@
       "download": "{{size}} MB の一度きりのダウンロードです。このチャットを実行するコンピュータ上の {{agent}} チャットで共有されます。",
       "downloadNoSize": "一度きりのダウンロードです。このチャットを実行するコンピュータ上の {{agent}} チャットで共有されます。",
       "downloadShort": "{{size}} MB をダウンロード"
+    },
+    "stateCard": {
+      "paused": "再開するまで {{bot}} はメッセージを受け付けません。",
+      "unpaired": "{{host}} はこのスマートフォンを受け付けなくなりました。",
+      "savedAt": "{{time}} 時点のチャットです",
+      "sentence": "{{text}}。"
     }
   },
   "common": {
@@ -2537,6 +2542,7 @@
       },
       "botRequest": {
         "asked": "質問先",
+        "answered": "が回答",
         "handedTo": "引き継ぎ先"
       },
       "clientAsk": {
@@ -4692,7 +4698,7 @@
       "startServerLog": "詳細は、そのコンピュータの Orca データフォルダーにあるサーバーログ logs/orcad.trace.ndjson で確認できます。",
       "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
       "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex CLI ログインのフォルダーが見つかりませんでした。このチャットを実行しているコンピュータで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
-      "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
+      "conversationOpenElsewhere": "このチャットは別のアプリ、ターミナル、またはチャットで開かれています。そちらを閉じてから、もう一度お試しください。",
       "conversationHeldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。他の Codex チャットを閉じて 2 分ほど待ってから、もう一度お試しください。",
       "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
       "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。"
@@ -4729,7 +4735,9 @@
       "itemsNeedYou": "アイテム、確認が必要 {{count}} 件",
       "quickCommands": "クイックコマンド",
       "items": "アイテム",
-      "tabsAndFiles": "タブとファイル"
+      "tabsAndFiles": "タブとファイル",
+      "notPaired": "未ペアリング",
+      "limitReached": "上限に到達"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent 履歴",
@@ -6645,7 +6653,8 @@
       "connectLinear": "Linear に接続",
       "source": "作成先",
       "linearTeamsEmpty": "Linear のチームが見つかりません。コンピュータで Linear との接続を確認してください。",
-      "linearTeamsFailed": "Linear のチームを読み込めませんでした。"
+      "linearTeamsFailed": "Linear のチームを読み込めませんでした。",
+      "draftLoadFailed": "下書きを読み込めませんでした"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "ブランクターミナル"
@@ -10364,6 +10373,7 @@
         "expired": "コードの有効期限が切れました。",
         "denied": "GitHub でサインインがキャンセルされました。",
         "failed": "GitHub に接続できませんでした。",
+        "notSaved": "Orca はアカウントを保存できませんでした。",
         "newCode": "新しいコードを取得",
         "useTitle": "@{{login}} としてサインインしました",
         "useNote": "このアカウントを {{bot}} に使いますか？",
@@ -10534,6 +10544,7 @@
       "backToBots": "ボット一覧に戻る",
       "newChat": "新しいチャット",
       "yourChats": "自分のチャット",
+      "backLabel": "ボット",
       "reconnecting": "{{owner}} さんのコンピュータに再接続中…"
     },
     "newAgentChatUnavailable": "利用不可",
@@ -10592,6 +10603,18 @@
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
       "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
       "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+    },
+    "people": {
+      "title": "メンバー",
+      "admin": "管理者",
+      "member": "メンバー",
+      "declined": "辞退済み",
+      "emailNotSent": "メールは送信されていません",
+      "invited": "招待済み"
+    },
+    "member": {
+      "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
+      "adminOnly": "この操作は管理者のみが行えます。"
     }
   },
   "hostMutation": {

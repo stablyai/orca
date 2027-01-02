@@ -168,7 +168,8 @@ function Chat({
           tabId={chatTab.id}
           worktreeId={OWNER.worktreeId}
           groupId={chatTab.groupId}
-          nativeChat={{ sessionId: chatTab.entityId, agent: 'claude' }}
+          sessionId={chatTab.entityId}
+          agent="claude"
           focused
           colorScheme={undefined}
         />

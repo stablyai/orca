@@ -2,6 +2,8 @@
 // A link this computer already made a bot from offers that bot first.
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
+import { typingFocusTarget } from '@/components/languages/focus-return'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -39,9 +41,15 @@ function PasteLink({ onLink }: { onLink: (shareId: string) => void }): React.JSX
   const t = useTranslate()
   const [value, setValue] = useState('')
   const shareId = parseBotShareId(value)
+  const { markCancelled, focusProps } = useCancelledDialogFocus(typingFocusTarget)
+  const cancel = (): void => {
+    markCancelled()
+    closeBotShareLink()
+  }
   return (
-    <Dialog open onOpenChange={(next) => !next && closeBotShareLink()}>
+    <Dialog open onOpenChange={(next) => !next && cancel()}>
       <DialogContent
+        {...focusProps}
         className="max-w-md sm:max-w-md"
         onInteractOutside={preventOutsideDismissWhenDirty(() => value.trim() !== '')}
       >
@@ -61,7 +69,6 @@ function PasteLink({ onLink }: { onLink: (shareId: string) => void }): React.JSX
           }}
         >
           <Input
-            autoFocus
             autoComplete="off"
             spellCheck={false}
             value={value}
@@ -73,7 +80,7 @@ function PasteLink({ onLink }: { onLink: (shareId: string) => void }): React.JSX
             onChange={(event) => setValue(event.target.value)}
           />
           <DialogFooter>
-            <Button type="button" variant="outline" size="sm" onClick={closeBotShareLink}>
+            <Button type="button" variant="outline" size="sm" onClick={cancel}>
               {t('bots.new.cancel', 'Cancel')}
             </Button>
             <Button type="submit" size="sm" disabled={!shareId}>

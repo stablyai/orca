@@ -176,9 +176,7 @@ export function projectQueuedMessageCards(
   if (queuedMessages == null || queuedMessages.length === 0) {
     return []
   }
-  const handedOff = handedOffQueuedMessageIds(
-    submitted.length === 0 ? submitted : submitted.filter((row) => row.dispatchState !== 'rejected')
-  )
+  const handedOff = handedOffUnlessRefused(submitted)
   const sorted = [...queuedMessages].sort((left, right) => left.position - right.position)
   // Only the queue's next card may interrupt; cards not drawn here (mail, Orca's own sends) count.
   const leading = sorted.find(
@@ -254,6 +252,31 @@ export function projectQueuedMessageCards(
     }
   })
   return cards.filter((card) => card.state === 'returned' || !handedOff.has(card.messageId))
+}
+
+function handedOffUnlessRefused(submitted: readonly AgentJournalSubmission[]): ReadonlySet<string> {
+  return handedOffQueuedMessageIds(
+    submitted.length === 0 ? submitted : submitted.filter((row) => row.dispatchState !== 'rejected')
+  )
+}
+
+/** Every message still to be sent or settled: the cards, and waiting sends of Orca's that draw none. */
+export function heldQueuedMessageIds(
+  cards: readonly Pick<QueuedMessageCard, 'messageId'>[],
+  queuedMessages: readonly Pick<AgentSessionQueuedMessage, 'messageId' | 'state'>[] | null,
+  submitted: readonly AgentJournalSubmission[]
+): ReadonlySet<string> {
+  const held = new Set(cards.map((card) => card.messageId))
+  const waiting = queuedMessages?.filter((message) => message.state === 'waiting') ?? []
+  if (waiting.some((message) => !held.has(message.messageId))) {
+    const handedOff = handedOffUnlessRefused(submitted)
+    for (const { messageId } of waiting) {
+      if (!handedOff.has(messageId)) {
+        held.add(messageId)
+      }
+    }
+  }
+  return held
 }
 
 export function queuedMessageShowsAsCard(

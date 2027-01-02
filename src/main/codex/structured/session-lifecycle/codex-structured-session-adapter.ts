@@ -1,3 +1,4 @@
+import { withInputOffer } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
 import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { AgentSessionCloseObserver } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
@@ -33,6 +34,7 @@ import * as requestEndWait from '../turns/codex-request-end-wait'
 import { changeCodexThreadGoalWithSettings } from '../threads/codex-structured-thread-goal'
 import {
   listCodexThreadBackgroundTerminals,
+  recheckIdleCodexBackgroundCommands,
   runCodexBackgroundWorkProbes
 } from '../background-work/codex-background-terminals'
 import { interruptCodexTurnAndCommand } from '../background-work/codex-interrupt-with-command'
@@ -204,6 +206,11 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.sessions.get(sessionId)?.backgroundTasks.state
 
   relayOpenWork = backgroundStops.codexRelayOpenWork(this.sessions)
+  reconcileStaleChildWork: NonNullable<SessionAdapter['reconcileStaleChildWork']> = (sessionId) => {
+    recheckIdleCodexBackgroundCommands(this.sessions, sessionId, this.deps)
+    // The answer comes later; until then the command still counts as open work.
+    return false
+  }
   keptLaunchOutgrown: NonNullable<SessionAdapter['keptLaunchOutgrown']> = (id, outdated, owes) =>
     codexSessionLaunchOutgrown(
       this.sessions.get(id),
@@ -242,9 +249,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
         turnId
       )
 
-  async dispatch(
-    input: Parameters<SessionAdapter['dispatch']>[0]
-  ): ReturnType<SessionAdapter['dispatch']> {
+  dispatch = withInputOffer(async (input) => {
     const session = this.session(input.sessionId)
     session.dispatchPending = true
     try {
@@ -272,7 +277,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       session.dispatchPending = false
       requestEndWait.settleCodexRequestEndWaiters(session)
     }
-  }
+  })
 
   cancelTurn: SessionAdapter['cancelTurn'] = (request) =>
     prompts.cancelCodexStructuredTurn({

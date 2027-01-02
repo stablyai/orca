@@ -230,6 +230,16 @@ export const QueuedMessageSendParams = lazyZodSchema(() =>
   })
 )
 
+/** Older clients and explicit deletes only identify the card; replacement deletes check its text. */
+export const QueuedMessageDeleteParams = lazyZodSchema(() =>
+  QueuedMessageActionParams.extend({
+    expectedBodyFingerprint: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional()
+  }).strict()
+)
+
 /** Resume dispatch after Stop/restart pauses; gated like queued draft actions. */
 export const QueuedMessagesResumeParams = lazyZodSchema(() =>
   z.object({ envelope: MutationEnvelope }).strict()

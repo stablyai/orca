@@ -42,7 +42,6 @@ export type WslHostChatOffer = {
 
 type WslHostChatAction = {
   label: string
-  primary: true
   disabled: boolean
   onClick: () => void
 }
@@ -134,7 +133,6 @@ export function wslHostChatOfferAction(
         : t('components.native-chat.explicitChatWslRunAsHost', 'Run {{distro}} as a host', {
             distro: offer.distro
           }),
-    primary: true,
     disabled: settingUpNow,
     onClick: () => void runWslHostChatOffer(offer.hostReady, offer.distro, only)
   }

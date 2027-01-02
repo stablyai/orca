@@ -56,14 +56,14 @@ export function isLocalBotHomeDirectory(
   return roots.some((root) => isDirectChildOfFolder(candidate, root))
 }
 
-/** Home folders of every local live or pending bot so they remain protected even before workspace registration. */
+/** Home folders of every local live, pending or moved bot so they remain protected even before workspace registration. */
 export function listedBotHomePaths(store: RuntimeStore, botsRoot?: string | null): string[] {
   const root = resolveChatHistoryBotsRoot(botsRoot)
   if (!root || parseWslUncPath(root)) {
     return []
   }
   return store
-    .getBotsIncludingPending()
+    .getBotsWithHome()
     .filter((bot) => bot.hostId === LOCAL_EXECUTION_HOST_ID && Boolean(bot.folder))
     .map((bot) => botHomeFolder(bot, root))
 }
