@@ -6,7 +6,7 @@ import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runt
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { toastFailedSecretWrite } from './failed-secret-write-toast'
 
-const SECRET = 'dummy-secret-value'
+const SECRET = 'dummy-secret-value '
 const call = vi.fn()
 
 beforeEach(() => {
@@ -57,11 +57,20 @@ it('tells a secret that never left from one whose answer was lost, and never sho
   const lost = fails('runtime_timeout', 'Timed out.')
 
   expect(
-    await failedSave(
-      connected,
-      fails('remote_runtime_unavailable', 'Could not connect.', { requestSent: false })
-    )
+    await failedSave(connected, {
+      ...fails('remote_runtime_unavailable', 'Could not connect.', { requestSent: false }),
+      _meta: { runtimeId: 'devbox-runtime' }
+    })
   ).toEqual(notSaved)
+  clearRuntimeCompatibilityCache()
+  const needsUpdate = 'The computer this WSL host runs on needs an Orca update.'
+  expect(
+    await failedSave(
+      fails('remote_runtime_unavailable', needsUpdate, { requestSent: false }),
+      undefined
+    )
+  ).toEqual(["Couldn't save API_KEY on devbox.", { description: needsUpdate }])
+  clearRuntimeCompatibilityCache()
   const bridgeLost = new Error(
     "Error invoking remote method 'runtimeEnvironments:call': Error: Orca disconnected. Try again after it reconnects."
   )

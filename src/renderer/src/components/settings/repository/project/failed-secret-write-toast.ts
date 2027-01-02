@@ -4,7 +4,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { isProjectSecretsMethodUnsupportedError } from '@/lib/project-secrets/project-secret-host-client'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { isReplyLost, isWriteKnownFailed } from '@/runtime/rpc/calls/remembered-runtime-write'
-import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { isRuntimeRequestUnsent, RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isServerTooOldError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 
 type FailedSecretWrite = {
@@ -26,10 +26,19 @@ export function toastFailedSecretWrite(
   const title = unconfirmed ? unconfirmedTitle(t, write) : failedTitle(t, write)
   const description = unconfirmed
     ? unconfirmedAdvice(t, write)
-    : isReplyLost(error) || isRuntimeRequestUnsent(error)
+    : isReplyLost(error) || (isRuntimeRequestUnsent(error) && !isRelayRefusal(error))
       ? t('settings.project.secrets.reconnectToRetry', 'Reconnect the computer, then try again.')
       : refusedReason(t, error, write)
   toast.error(title, { description })
+}
+
+/** Only the relay refuses a WSL host's call with no runtime named; its reason says to update or reconnect. */
+function isRelayRefusal(error: unknown): boolean {
+  return (
+    error instanceof RuntimeRpcCallError &&
+    error.code === 'remote_runtime_unavailable' &&
+    !error.response._meta
+  )
 }
 
 function failedTitle(t: Translate, { action, name, host }: FailedSecretWrite): string {
@@ -85,7 +94,8 @@ function refusedReason(t: Translate, error: unknown, { secretValue }: FailedSecr
     return t('settings.project.secrets.updateToRetry', 'Update Orca there, then try again.')
   }
   const reason = readIpcErrorDetail(error)
-  return reason && !(secretValue && reason.includes(secretValue))
+  const secret = secretValue?.trim()
+  return reason && !(secret && reason.includes(secret))
     ? reason
     : t('components.native-chat.writeNotice.tryAgain', 'Try again.')
 }
