@@ -9,7 +9,9 @@ import { Check, Copy, Pencil, Unlink } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
 import { isEditorAnchorVisible, observeAnchorAncestorVisibility } from './editor-anchor-visibility'
 import { isLinkEditorShortcut } from './rich-markdown-link-editor-shortcut'
@@ -110,12 +112,6 @@ function LinkEditInput({
           e.preventDefault()
           onSave(value.trim())
         }
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          // Editing Escape cancels the edit without reaching the container’s dismiss handler.
-          e.stopPropagation()
-          onCancel()
-        }
         if (isLinkEditorShortcut(e.nativeEvent, getShortcutPlatform())) {
           e.preventDefault()
           onCancel()
@@ -176,9 +172,40 @@ export function RichMarkdownLinkBubble({
   const t = useTranslate()
   const bubbleRef = useRef<HTMLDivElement | null>(null)
   const onDismissRef = useRef(onDismiss)
+  const escapeKeyStateRef = useRef({ anchorElement, isEditing, readOnly, onEditCancel })
   useLayoutEffect(() => {
     onDismissRef.current = onDismiss
+    escapeKeyStateRef.current = { anchorElement, isEditing, readOnly, onEditCancel }
   })
+
+  useEffect(() => {
+    // Capture ahead of wrapping Radix dialogs so Escape cancels or dismisses the bubble first.
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        event.repeat ||
+        isImeOwnedKeyboardEvent(event)
+      ) {
+        return
+      }
+      const target = event.target
+      if (!(target instanceof Node) || !bubbleRef.current?.contains(target)) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      const state = escapeKeyStateRef.current
+      if (state.isEditing && !state.readOnly) {
+        state.onEditCancel()
+        return
+      }
+      onDismissRef.current()
+      state.anchorElement?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus()
+    }
+    addAppKeyListener('keydown', onKeyDown)
+    return () => removeAppKeyListener('keydown', onKeyDown)
+  }, [])
 
   useEffect(() => {
     if (!anchorElement || !isEditorAnchorVisible(anchorElement)) {
@@ -278,12 +305,6 @@ export function RichMarkdownLinkBubble({
       }}
       onKeyDown={(event) => {
         event.stopPropagation()
-        if (event.key === 'Escape') {
-          event.preventDefault()
-          onDismiss()
-          anchorElement?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus()
-          return
-        }
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
           return
         }
