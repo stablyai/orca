@@ -7,6 +7,8 @@ export const MOBILE_WEB_SHELL_FAILURE_REASONS = [
   'generation-unreadable',
   /** A fence we could not install, so nothing was loaded. Terminal. */
   'isolation-unavailable',
+  /** The engine can run a newer page. Recheck the desktop before showing its update prompt. */
+  'page-too-old',
   /** The main frame failed to load, or its response was refused. */
   'document-load-failed',
   /** The WebView content process died. */

@@ -4,6 +4,7 @@ package expo.modules.orcamobilewebshell
 internal enum class MobileWebShellFailureReason(val wireName: String) {
   GENERATION_UNREADABLE("generation-unreadable"),
   ISOLATION_UNAVAILABLE("isolation-unavailable"),
+  PAGE_TOO_OLD("page-too-old"),
   DOCUMENT_LOAD_FAILED("document-load-failed"),
   RENDER_PROCESS_GONE("render-process-gone")
 }

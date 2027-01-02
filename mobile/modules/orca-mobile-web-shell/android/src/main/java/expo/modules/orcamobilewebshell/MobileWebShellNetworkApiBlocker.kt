@@ -1,6 +1,7 @@
 package expo.modules.orcamobilewebshell
 
 import android.content.Context
+import android.os.Build
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.ScriptHandler
@@ -25,7 +26,7 @@ internal val MOBILE_WEB_SHELL_NETWORK_API_BLOCKER = """
 /** Where the page-script fallback serves the blocker. Reserved ahead of generation assets, like the chat visual frame. */
 internal const val MOBILE_WEB_SHELL_NETWORK_API_BLOCKER_PATH = "/orca-network-api-blocker.js"
 
-/** Oldest Chromium the page was run on (Huawei/Honor WebView 14 is 99); es2022 syntax needs 94. */
+/** Keep the existing floor for providers without a verified older engine. */
 private const val MOBILE_WEB_SHELL_MIN_PAGE_SCRIPT_CHROMIUM = 99
 
 internal enum class MobileWebShellNetworkFence {
@@ -34,11 +35,12 @@ internal enum class MobileWebShellNetworkFence {
 
   /** The document's first script. Covers the main frame only; the CSP still fences every frame. */
   PAGE_SCRIPT,
+  PAGE_TOO_OLD,
   UNAVAILABLE
 }
 
 /** Query capability first. Vendor WebViews number packages apart from Chromium, so the fallback reads the UA's Chrome/ token. */
-internal fun mobileWebShellNetworkFence(context: Context): MobileWebShellNetworkFence {
+internal fun mobileWebShellNetworkFence(context: Context, pageVersion: Int = 0): MobileWebShellNetworkFence {
   if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
     return MobileWebShellNetworkFence.UNAVAILABLE
   }
@@ -47,11 +49,23 @@ internal fun mobileWebShellNetworkFence(context: Context): MobileWebShellNetwork
   }
   val userAgent = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
   val major = userAgent?.let { CHROME_MAJOR.find(it)?.groupValues?.get(1)?.toIntOrNull() }
-  return if (major != null && major >= MOBILE_WEB_SHELL_MIN_PAGE_SCRIPT_CHROMIUM) {
-    MobileWebShellNetworkFence.PAGE_SCRIPT
-  } else {
-    MobileWebShellNetworkFence.UNAVAILABLE
+  return mobileWebShellPageScriptFence(major, Build.VERSION.SDK_INT, pageVersion) {
+    runCatching { WebViewCompat.getCurrentWebViewPackage(context)?.packageName }.getOrNull()
   }
+}
+
+internal fun mobileWebShellPageScriptFence(
+  major: Int?,
+  sdk: Int,
+  pageVersion: Int,
+  provider: () -> String?
+): MobileWebShellNetworkFence = when {
+  major != null && major >= MOBILE_WEB_SHELL_MIN_PAGE_SCRIPT_CHROMIUM ->
+    MobileWebShellNetworkFence.PAGE_SCRIPT
+  major == 92 && sdk >= 26 && provider() == "com.huawei.webview" ->
+    // Page 10 is the first desktop bundle built for Chromium 92, including its missing built-ins.
+    if (pageVersion >= 10) MobileWebShellNetworkFence.PAGE_SCRIPT else MobileWebShellNetworkFence.PAGE_TOO_OLD
+  else -> MobileWebShellNetworkFence.UNAVAILABLE
 }
 
 private val CHROME_MAJOR = Regex("""Chrome/(\d+)\.""")

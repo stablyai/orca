@@ -100,7 +100,11 @@ internal class MobileWebShellDocument(private val context: Context) {
     }
     blocker?.remove()
     blocker = null
-    val fence = mobileWebShellNetworkFence(context)
+    val fence = mobileWebShellNetworkFence(context, loaded.pageVersion)
+    if (fence == MobileWebShellNetworkFence.PAGE_TOO_OLD) {
+      failPropUpdate(MobileWebShellFailureReason.PAGE_TOO_OLD)
+      return
+    }
     if (fence == MobileWebShellNetworkFence.DOCUMENT_START_SCRIPT) {
       blocker = installMobileWebShellNetworkApiBlocker(view)
     }
