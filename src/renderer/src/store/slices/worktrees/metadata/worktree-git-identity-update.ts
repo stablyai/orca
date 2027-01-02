@@ -58,8 +58,19 @@ export function createUpdateWorktreeGitIdentity(
 ): WorktreeSlice['updateWorktreeGitIdentity'] {
   const rereads = new Map<string, Promise<boolean>>()
   const failedRereads = new Map<string, { lastScan: number; stopWatching: () => void }>()
-  /** The branch Git last reported for each workspace whose re-read is running. */
+  /** The branch Git last reported for each workspace copy whose re-read is running. */
   const branchesDuringReread = new Map<string, string | null>()
+
+  const copyHostId = (
+    row: Worktree,
+    ownerHostId: ExecutionHostId | null
+  ): ExecutionHostId | undefined => {
+    // A paired server lists its SSH workspaces itself, so its listing is the one to ask for.
+    const pairedServerId = row.runtimeOwnerEnvironmentId?.trim()
+    return pairedServerId
+      ? toRuntimeExecutionHostId(pairedServerId)
+      : (ownerHostId ?? row.hostId ?? soleRegistrationHostId(get().repos, row.repoId))
+  }
 
   /** A switch made while Orca was closed shows only as a saved owner that is not checked out. */
   const clearAfterUnseenSwitch = (
@@ -79,11 +90,7 @@ export function createUpdateWorktreeGitIdentity(
       return
     }
     const repoId = getRepoIdFromWorktreeId(worktreeId)
-    // A paired server lists its SSH workspaces itself, so its listing is the one to ask for.
-    const pairedServerId = staleRow.runtimeOwnerEnvironmentId?.trim()
-    const hostId = pairedServerId
-      ? toRuntimeExecutionHostId(pairedServerId)
-      : (ownerHostId ?? staleRow.hostId ?? soleRegistrationHostId(get().repos, repoId))
+    const hostId = copyHostId(staleRow, ownerHostId)
     if (!hostId) {
       return
     }
@@ -119,13 +126,14 @@ export function createUpdateWorktreeGitIdentity(
         })
       rereads.set(key, reread)
     }
-    branchesDuringReread.set(worktreeId, branch)
+    const copyKey = `${hostId}\0${worktreeId}`
+    branchesDuringReread.set(copyKey, branch)
     void reread.then((listed) => {
       // The listing can be older than a switch back to the review's branch.
-      if (branchesDuringReread.get(worktreeId) !== branch) {
+      if (branchesDuringReread.get(copyKey) !== branch) {
         return
       }
-      branchesDuringReread.delete(worktreeId)
+      branchesDuringReread.delete(copyKey)
       if (listed && readStaleRow()) {
         update(worktreeId, { branch }, ownerHostId, true)
       }
@@ -367,8 +375,12 @@ export function createUpdateWorktreeGitIdentity(
   }
 
   return (worktreeId, identity, ownerHostId) => {
-    if (identity.branch !== undefined && branchesDuringReread.has(worktreeId)) {
-      branchesDuringReread.set(worktreeId, identity.branch)
+    if (identity.branch !== undefined && branchesDuringReread.size > 0) {
+      const { row } = worktreeGitRows(get(), worktreeId, ownerHostId)
+      const copyKey = row && `${copyHostId(row, ownerHostId)}\0${worktreeId}`
+      if (copyKey && branchesDuringReread.has(copyKey)) {
+        branchesDuringReread.set(copyKey, identity.branch)
+      }
     }
     update(worktreeId, identity, ownerHostId, false)
     if (identity.branch) {
