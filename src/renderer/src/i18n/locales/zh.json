@@ -859,7 +859,7 @@
       },
       "codexAppVisibility": {
         "title": "在 ChatGPT 应用中隐藏 Codex 聊天",
-        "description": "新的 Codex 聊天不会出现在 Codex 和 ChatGPT 应用的聊天列表中，机器人和 worker 聊天已是如此。需要 Codex 0.169 或更高版本"
+        "description": "新的 Codex 聊天不会出现在 Codex 和 ChatGPT 应用的聊天列表中，bot 聊天和工作者聊天已是如此。需要 Codex 0.169 或更高版本"
       },
       "codexHistorySharing": {
         "title": "在账户之间共享 Codex 历史记录",
@@ -36667,7 +36667,7 @@
       }
     },
     "member": {
-      "askAdmin": "只有管理员可以执行此操作。请联系{{names}}。",
+      "askAdmin": "只有管理员可以执行此操作。请联系 {{names}}。",
       "adminOnly": "只有管理员可以执行此操作。",
       "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。",
       "teamOwnerLeft": "{{owner}} 已不在 {{team}} 团队中，因此你目前无法使用 {{bot}}。"
