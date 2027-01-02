@@ -63,7 +63,8 @@ export async function writeTerminalDropPathsToCapturedTarget({
   targetShell,
   operationTimeoutMs = TERMINAL_PASTE_OPERATION_TIMEOUT_MS,
   waitsForReconnect = false,
-  hasTypedDraft
+  hasTypedDraft,
+  separateRawImageFrames = false
 }: {
   dropTarget: CapturedTerminalDropTarget
   manager: PaneManager
@@ -75,6 +76,8 @@ export async function writeTerminalDropPathsToCapturedTarget({
   waitsForReconnect?: boolean
   /** Read before every path: a reconnect can hold one long enough for typing to follow it. */
   hasTypedDraft?: () => boolean
+  /** Confirmed shell foreground ignores paste frame boundaries and needs a space between raw image paths. */
+  separateRawImageFrames?: boolean
 }): Promise<TerminalDropPathWriteResult> {
   // Windows shells have no common control escape. Stripping a byte can name a different file.
   const pending = paths
@@ -106,7 +109,7 @@ export async function writeTerminalDropPathsToCapturedTarget({
       return result(true, 'draft-typed')
     }
     // TUIs detect image attachments from bracketed paths (like clipboard screenshots). Paste safe paths raw and shell-sensitive paths escaped; agents undo escapes. Control-byte paths that framing would alter, and non-images, stay typed and shell-escaped.
-    // Separate adjacent paths unless both are raw image frames: TUIs self-delimit those, but shells ignore frame boundaries and need a separator for escaped paths.
+    // Separate adjacent paths when a confirmed shell is in front or either path is not a raw image frame; TUIs self-delimit consecutive raw frames.
     const imagePasteText = isImageDropPath(path)
       ? formatImageDropPasteText(path, targetShell)
       : null
@@ -117,7 +120,8 @@ export async function writeTerminalDropPathsToCapturedTarget({
       isImageDropPath(nextPath) &&
       canPasteImageDropPathRaw(nextPath, targetShell)
     const needsSeparatorAfterImage =
-      nextPath !== undefined && !(pathIsRawPasteImage && nextPathIsRawPasteImage)
+      nextPath !== undefined &&
+      (separateRawImageFrames || !(pathIsRawPasteImage && nextPathIsRawPasteImage))
     const payload =
       imagePasteText !== null
         ? separateImagePasteFromFollowingText(

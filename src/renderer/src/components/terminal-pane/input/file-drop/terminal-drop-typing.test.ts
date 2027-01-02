@@ -14,6 +14,8 @@ vi.mock('@/runtime/files/imports/agent-file-staging', () => ({
   stageClientFilesForAgent: mocks.stage
 }))
 
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { useAppStore } from '@/store/index'
 import { captureNativeTerminalFileDrop } from './terminal-native-file-drop-destination'
 import type { ConnectPanePtySession } from '../../pty-connection/connect-pane-pty-session'
 import { installTerminalInputActivity } from '../../pty-connection/input/terminal-input-activity'
@@ -264,4 +266,32 @@ it('pastes overlapping screenshots, but never into a draft typed during the uplo
     expect.any(String),
     expect.objectContaining({ description: '/tmp/c.png' })
   )
+})
+
+it('separates dropped raw image paths only when the pane is confirmed at a shell prompt', async () => {
+  const paneKey = makePaneKey(TAB_ID, LEAF_ID)
+  const initialForeground = useAppStore.getState().paneForegroundAgentByPaneKey
+  try {
+    useAppStore.setState({
+      paneForegroundAgentByPaneKey: { [paneKey]: { agent: null, shellForeground: true } }
+    })
+    const shell = openRemotePane()
+    await shell.drop('a.png', 'b.png')()
+    expect(shell.sent).toEqual([
+      '\u001b[200~/drops/a.png\u001b[201~ ',
+      '\u001b[200~/drops/b.png\u001b[201~'
+    ])
+
+    useAppStore.setState({
+      paneForegroundAgentByPaneKey: { [paneKey]: { agent: null, shellForeground: false } }
+    })
+    const unconfirmed = openRemotePane()
+    await unconfirmed.drop('a.png', 'b.png')()
+    expect(unconfirmed.sent).toEqual([
+      '\u001b[200~/drops/a.png\u001b[201~',
+      '\u001b[200~/drops/b.png\u001b[201~'
+    ])
+  } finally {
+    useAppStore.setState({ paneForegroundAgentByPaneKey: initialForeground })
+  }
 })

@@ -19,7 +19,10 @@ import {
   type captureTerminalDropTarget,
   getCurrentTerminalDropTransport
 } from './terminal-drop-target'
-import { resolveTerminalDropTargetShell } from './terminal-drop-shell'
+import {
+  isTerminalDropConfirmedShellForeground,
+  resolveTerminalDropTargetShell
+} from './terminal-drop-shell'
 import { writeTerminalDropPathsToCapturedTarget } from './terminal-drop-path-writer'
 import { showTerminalDropWriteFailure } from './terminal-drop-write-failure'
 import type { captureTerminalDropTransportOwner } from './terminal-drop-transport-owner'
@@ -277,6 +280,9 @@ async function pasteResolvedDropPaths(
   }
 ): Promise<void> {
   args.assertCurrent?.()
+  const livePane = args.manager
+    .getPanes()
+    .find((candidate) => candidate.leafId === args.pane.leafId)
   const writeResult = await writeTerminalDropPathsToCapturedTarget({
     dropTarget: args.dropTarget,
     manager: args.manager,
@@ -284,6 +290,11 @@ async function pasteResolvedDropPaths(
     paths: args.paths,
     targetShell: args.targetShell,
     waitsForReconnect: args.uploaded,
+    separateRawImageFrames: isTerminalDropConfirmedShellForeground({
+      tabId: args.tabId,
+      leafId: args.pane.leafId,
+      isAlternateBuffer: livePane?.terminal?.buffer?.active?.type === 'alternate'
+    }),
     // The cursor may have moved during the upload, so pasting now could split the draft.
     hasTypedDraft: args.uploaded
       ? () =>
