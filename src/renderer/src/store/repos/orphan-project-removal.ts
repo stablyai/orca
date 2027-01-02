@@ -79,7 +79,7 @@ async function forgetOrphanProject(
         }
         // Why: a local PTY that cannot be proven stopped must keep the row so the user can retry.
         const result = await get().removeWorktree(
-          { id: worktreeId, executionHostId: hostId },
+          { id: worktreeId, executionHostId: hostId, checkoutId: null },
           false,
           { mode: 'forget-local', requirePhysicalStop: true, requireOrphanedProject: true }
         )
