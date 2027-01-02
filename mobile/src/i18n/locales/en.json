@@ -2121,6 +2121,7 @@
       },
       "botRequest": {
         "asked": "Asked",
+        "answered": "answered",
         "handedTo": "Handed to"
       },
       "clientAsk": {
@@ -3232,7 +3233,9 @@
       "sourceControl": "Source control",
       "itemsNeedYou": "Items, {{count}} need you",
       "items": "Items",
-      "tabsAndFiles": "Tabs and files"
+      "tabsAndFiles": "Tabs and files",
+      "notPaired": "Not paired",
+      "limitReached": "Limit reached"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",
@@ -3839,14 +3842,17 @@
       "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
       "launchPreparationFailed": "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
       "wslDriveWorkspaceOffline": "This workspace is inside {{distro}}, which Orca no longer opens from Windows. On your computer, remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.",
-      "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
+      "conversationOpenElsewhere": "This chat is open in another app, terminal or chat. Close it there and try again.",
       "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
       "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
       "chooseClaudeAccount": "Choose or add one in Claude Accounts settings.",
       "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
       "chooseClaudeAccountThenSend": "Choose or add one in Claude Accounts settings, then send your message again.",
       "unconfirmed": "Couldn't confirm whether this was sent. It hasn't been resent.",
-      "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
+      "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
+      "promptAnswerInvalidDate": "\"{{field}}\" needs a valid date (YYYY-MM-DD).",
+      "promptAnswerInvalidDateTime": "\"{{field}}\" needs a valid date and time with a time-zone offset (YYYY-MM-DDTHH:MM:SSZ).",
+      "promptAnswerInvalidValue": "\"{{field}}\" isn't a valid answer."
     },
     "writeNotice": {
       "notDoneReadHistory": "This chat's history couldn't be loaded.",
@@ -3916,8 +3922,8 @@
       "botPaused": "This bot is paused.",
       "queueTooLarge": "Too much text is waiting in the queue.",
       "shrinkQueue": "Delete a queued message, or wait for one to go through, then try again.",
-      "messageTooLarge": "It is over the 256 KB limit for one message.",
-      "shortenMessage": "Shorten or split it, then send it again.",
+      "messageTooLarge": "Message too long.",
+      "shortenMessage": "Shorten or split it.",
       "optionRejected": "The agent didn't accept this setting.",
       "pickDropsApprovals": "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent.",
       "pickUnavailable": "That agent isn't available on the computer running this chat, so this chat stays on its agent. Install it there or pick another agent.",
@@ -3935,7 +3941,8 @@
       "chatNotFound": "Orca can't find this chat.",
       "startNewChat": "Start a new chat to continue.",
       "tryAgain": "Try again.",
-      "requestLimit": "Orca hit a request limit."
+      "requestLimit": "Orca hit a request limit.",
+      "promptAnswerInvalid": "This answer isn't valid."
     },
     "workerAutoClose": {
       "changeFailed": "Couldn't change auto-close. Try again.",
@@ -4685,7 +4692,11 @@
       "switchAccount": "Switch account",
       "accounts": "Accounts",
       "accountUnavailable": "This chat cannot move to another account. Hand it off to another agent instead.",
-      "metaReset": "Reset",
+      "sessionHasReset": "{{agent}}'s session limit has reset",
+      "weeklyHasReset": "{{agent}}'s weekly limit has reset",
+      "weeklyModelHasReset": "{{agent}}'s weekly model limit has reset",
+      "creditsHasReset": "{{agent}}'s extra usage limit has reset",
+      "limitHasReset": "{{agent}}'s limit has reset",
       "metaResets": "Resets {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Auto-continue",
@@ -5015,7 +5026,9 @@
     },
     "selectionQuote": {
       "action": "Quote",
-      "hint": "Adds the selected text to your message as a quote"
+      "hint": "Adds the selected text to your message as a quote",
+      "reply": "Reply",
+      "replyHint": "Quotes the selected text in your message and opens the keyboard"
     },
     "botCards": {
       "request": {
@@ -5029,7 +5042,6 @@
         "notConnected": "Wasn’t connected",
         "declined": "Declined",
         "waitingOn": "Waiting for approval on {{computer}}",
-        "couldNotReach": "Couldn’t reach {{name}}",
         "waiting": "Waiting for an answer"
       },
       "offer": {
@@ -5648,6 +5660,12 @@
       "download": "One-time {{size}} MB download. It's shared by {{agent}} chats on the computer running this chat.",
       "downloadNoSize": "One-time download. It's shared by {{agent}} chats on the computer running this chat.",
       "downloadShort": "{{size}} MB download"
+    },
+    "stateCard": {
+      "paused": "{{bot}} takes no messages until you resume it.",
+      "unpaired": "{{host}} no longer accepts this phone.",
+      "savedAt": "Chat from {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "sourceControl": {
@@ -6411,7 +6429,8 @@
       "connectLinear": "Connect Linear",
       "source": "Create in",
       "linearTeamsFailed": "Couldn't load Linear teams.",
-      "linearTeamsEmpty": "No Linear teams found. Check the Linear connection on your computer."
+      "linearTeamsEmpty": "No Linear teams found. Check the Linear connection on your computer.",
+      "draftLoadFailed": "Couldn’t load your draft"
     },
     "filterPickers": {
       "switchWorkspaceFailed": "Failed to switch workspace",
@@ -7262,11 +7281,11 @@
       "items": {
         "emptyTitle": "No items from this group yet",
         "needsYouCount_one": "{{count}} needs you",
-        "needsYouCount_other": "{{count}} needs you",
+        "needsYouCount_other": "{{count}} need you",
         "workingCount_one": "{{count}} working",
         "workingCount_other": "{{count}} working",
         "filterBot": "Bot",
-        "needsYouCount": "{{count}} needs you",
+        "needsYouCount": "{{count}} need you",
         "workingCount": "{{count}} working",
         "filterShow": "Show items from",
         "filterEverywhere": "Everywhere",
@@ -7853,7 +7872,9 @@
       "moreRuns_other": "{{count}} more runs",
       "readFailedTitle": "Couldn’t load chats",
       "runningCount": "{{count}} running",
-      "needsYouCount": "{{count}} needs you",
+      "needsYouCount": "{{count}} need you",
+      "needsYouCount_one": "{{count}} needs you",
+      "needsYouCount_other": "{{count}} need you",
       "open": "Open",
       "delete": "Delete chat",
       "noMessages": "No messages yet",
@@ -9481,6 +9502,7 @@
         "expired": "The code expired.",
         "denied": "The sign-in was cancelled on GitHub.",
         "failed": "GitHub couldn’t be reached.",
+        "notSaved": "Orca couldn’t save the account.",
         "newCode": "Get a new code",
         "disconnectTitle": "Disconnect @{{login}}?",
         "disconnectNote": "{{bot}} no longer works on GitHub as @{{login}}.",
@@ -9720,6 +9742,7 @@
       "backToBots": "Back to bots",
       "newChat": "New chat",
       "yourChats": "Your chats",
+      "backLabel": "Bots",
       "reconnecting": "Reconnecting to {{owner}}’s computer…"
     },
     "upcoming": {
@@ -9779,6 +9802,18 @@
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
       "agentCopies_other": "{{agents}} keep their own copies of the chats.",
       "copiesLeft": "Some chats may still be in {{agents}}."
+    },
+    "people": {
+      "title": "People",
+      "admin": "Admin",
+      "member": "Member",
+      "declined": "Declined",
+      "emailNotSent": "Email not sent",
+      "invited": "Invited"
+    },
+    "member": {
+      "askAdmin": "Only an Admin can do this. Ask {{names}}.",
+      "adminOnly": "Only an Admin can do this."
     }
   },
   "mobileWebShell": {
@@ -9900,6 +9935,10 @@
       "discardChangesMessage": "Unsaved edits to this automation will be lost.",
       "discard": "Discard",
       "keepEditing": "Keep editing",
+      "replaceUnsavedEditsTitle": "Replace unsaved edits?",
+      "replaceUnsavedEditsMessage": "“{{name}}” was already created and has other unsaved edits. Opening your new draft will replace any conflicting edits.",
+      "replaceEdits": "Replace edits",
+      "openExistingEdits": "Open existing edits",
       "on": "On",
       "repeats": "Repeats",
       "once": "Once",

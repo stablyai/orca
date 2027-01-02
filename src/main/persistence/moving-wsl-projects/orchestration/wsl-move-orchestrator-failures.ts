@@ -124,14 +124,18 @@ export function failedAttempt(
     error?: string
     detail?: string
     openTerminals?: WslMoveOpenTerminals
+    openTerminalsMore?: number
     undone?: true
   },
   now: number,
   appVersion: string,
   paused: boolean
 ): WslMoveOrchestratorRecord {
-  const { reason, error, detail } = failure
-  const open = failure.openTerminals ? { openTerminals: failure.openTerminals } : {}
+  const { reason, error, detail, openTerminals, openTerminalsMore } = failure
+  const open = {
+    ...(openTerminals ? { openTerminals } : {}),
+    ...(openTerminalsMore ? { openTerminalsMore } : {})
+  }
   const attempts = record.attempts + 1
   // Once the attempts are spent, each pause costs a day.
   if (
