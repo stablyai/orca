@@ -6,7 +6,7 @@ import type {
   ResolveProjectRuntimeContextArgs
 } from '../../runtime/project-context/project-runtime-context-resolver'
 import { botProjectChoices } from './bot-project-choices'
-import { resolveBotProjectRuntimeEnv } from './bot-project-runtime-env'
+import { resolveBotProjectRuntimeEnv, resolveBotSessionEnv } from './bot-project-runtime-env'
 
 const sampleProject: Project = {
   id: 'proj_bot',
@@ -111,6 +111,56 @@ describe('resolveBotProjectRuntimeEnv', () => {
         isOwnerTurn: true,
         resolveSecrets
       })
+    ).rejects.toThrow(/UNBOUND_SECRET/)
+  })
+})
+
+describe('resolveBotSessionEnv', () => {
+  it('injects granted project secrets into the bot session env and fails closed when unbound', async () => {
+    const store = makeStore()
+    const resolveSecrets = makeSecretResolver()
+
+    const withGrant = await resolveBotSessionEnv(
+      {
+        id: 'bot-2',
+        projectId: 'proj_bot',
+        projectSecretGrants: ['API_KEY']
+      },
+      store,
+      'antigravity',
+      undefined,
+      process.platform,
+      resolveSecrets
+    )
+    expect(withGrant).toEqual({ APP_ENV: 'staging', API_KEY: 'secret-api-value' })
+
+    const withoutGrant = await resolveBotSessionEnv(
+      {
+        id: 'bot-2',
+        projectId: 'proj_bot',
+        projectSecretGrants: []
+      },
+      store,
+      'antigravity',
+      undefined,
+      process.platform,
+      resolveSecrets
+    )
+    expect(withoutGrant).toEqual({ APP_ENV: 'staging' })
+
+    await expect(
+      resolveBotSessionEnv(
+        {
+          id: 'bot-2',
+          projectId: 'proj_bot',
+          projectSecretGrants: ['UNBOUND_SECRET']
+        },
+        store,
+        'antigravity',
+        undefined,
+        process.platform,
+        resolveSecrets
+      )
     ).rejects.toThrow(/UNBOUND_SECRET/)
   })
 })
