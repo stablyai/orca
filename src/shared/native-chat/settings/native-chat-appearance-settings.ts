@@ -36,6 +36,8 @@ export type NativeChatGlobalSettings = {
   nativeChatProviders?: NativeChatProviderChoices
   /** Own sends bring the latest into view; off keeps a reader who scrolled up in place. Absent means on. */
   nativeChatScrollToLatestOnSend?: boolean
+  /** Bring Orca to the front once files dropped from another app attach to a chat; default off. */
+  nativeChatActivateOnFileDrop?: boolean
   /** With `mod-enter` or `shift-enter`, that chord sends and Enter adds a line. Absent means `enter`. */
   nativeChatSendShortcut?: NativeChatSendShortcut
   /** What pressing Escape in the chat box does while a turn runs. Absent means `confirm`. */
