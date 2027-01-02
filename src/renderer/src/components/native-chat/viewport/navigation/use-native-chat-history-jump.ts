@@ -11,10 +11,11 @@ const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
 /** A rail pick, or the subagent a view shows, whose spawn may sit in older history. */
 export type NativeChatHistoryJumpTarget =
   | { kind: 'rail'; id: string }
-  /** `budget` counts down the older pages it may read, shared by every try; spent, it is `budget-exhausted`. */
+  /** With `mail`, `id` is the orchestration message the row delivered. `budget` counts down the older pages it may read, shared by every try; spent, it is `budget-exhausted`. */
   | {
       kind: 'item'
       id: string
+      mail?: boolean
       offset?: number
       sequence?: number
       budget?: { pages: number }

@@ -37,6 +37,7 @@ export async function readPairedChatTab(args: {
   minimumReceivedFrame?: number
   signal: AbortSignal
   current: () => boolean
+  noWake?: boolean
 }): Promise<void> {
   const { environmentId, worktreeId, sessionId, current, signal } = args
   if (signal.aborted || !current()) {
@@ -64,6 +65,7 @@ export async function readPairedChatTab(args: {
         {
           timeoutMs: args.timeoutMs,
           admissionSignal: admission.signal,
+          ...(args.noWake ? { wake: false, personAsked: false } : {}),
           beforeSend: () => {
             if (!isSameConnection()) {
               throw createRuntimeRpcAbortError()

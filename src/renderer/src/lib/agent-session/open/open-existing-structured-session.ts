@@ -46,6 +46,7 @@ import {
   workspaceRefForRenderer
 } from '../../workspace/ownership/window-ownership-client'
 import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
+import { isOrcaChatLinkEnvironmentLive } from './orca-chat-link-host'
 
 export type StructuredSessionOpenAdapterDeps = {
   activate: typeof activateStructuredAgentSessionById
@@ -63,9 +64,14 @@ export type StructuredSessionOpenAdapterDeps = {
     worktreeId: string
     sessionId: string
     target?: RuntimeClientTarget
+    noWake?: boolean
   }) => Promise<StructuredSessionRevealOutcome | StructuredSessionOpenInventoryRecheck>
   current?: () => boolean
   signal?: AbortSignal
+  /** Only looks the party up, on every host asked: a terminal worker Orca closed stays closed. */
+  navigateOnly?: boolean
+  /** Optional orchestration message id to forward when selecting the chat in another owner window. */
+  mailId?: string
 }
 
 export const defaultDeps: StructuredSessionOpenAdapterDeps = {
@@ -277,12 +283,14 @@ function chatTabInOtherWindow(
 async function selectChatInOwnerWindow(
   tabId: string,
   worktreeId: string,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  mailId?: string
 ): Promise<boolean> {
   try {
     const result = await window.api.ownership?.select(workspaceRefForRenderer(worktreeId, hostId), {
       focus: true,
-      tabId
+      tabId,
+      ...(mailId ? { mailId } : {})
     })
     return result?.ok === true
   } catch {
@@ -296,6 +304,13 @@ async function executeDesktopStructuredSession(
   deps: StructuredSessionOpenAdapterDeps,
   options: Pick<DesktopInteractionOptions, 'locate' | 'onGroupMember'>
 ): Promise<StructuredSessionOpenResult> {
+  if (
+    deps.navigateOnly &&
+    owner.kind === 'environment' &&
+    !isOrcaChatLinkEnvironmentLive(owner.environmentId)
+  ) {
+    return { kind: 'failed', failure: { reason: 'unreachable', beforeEffects: true } }
+  }
   const { locate, onGroupMember } = options
   const hostId = executionHostIdForStructuredTarget(owner)
   let minimumReceivedFrame: number | undefined
@@ -307,24 +322,25 @@ async function executeDesktopStructuredSession(
     if (refusedSelections.has(selection)) {
       return false
     }
-    const selected = await selectChatInOwnerWindow(tabId, chat.worktreeId, hostId)
+    const selected = await selectChatInOwnerWindow(tabId, chat.worktreeId, hostId, deps.mailId)
     if (!selected) {
       refusedSelections.add(selection)
     }
     return selected
   }
+  const partyOptions =
+    deps.signal || deps.navigateOnly
+      ? {
+          ...(deps.signal ? { beforeSend: () => throwIfSignalAborted(deps.signal) } : {}),
+          ...(deps.navigateOnly ? { wake: false, personAsked: false } : {})
+        }
+      : undefined
   const party = (method: 'orchestration.partyLocation' | 'orchestration.partyOpen') =>
     wrapLocateForBotGroupMember(
       async (address, messageIds) => {
         try {
           return await withStructuredSessionRestoreTimeout(
-            callStructuredSessionParty(
-              owner,
-              method,
-              address,
-              messageIds,
-              deps.signal ? { beforeSend: () => throwIfSignalAborted(deps.signal) } : undefined
-            ),
+            callStructuredSessionParty(owner, method, address, messageIds, partyOptions),
             { signal: deps.signal }
           )
         } catch (error) {
@@ -340,7 +356,7 @@ async function executeDesktopStructuredSession(
     locate: baseLocate
       ? wrapLocateForBotGroupMember(baseLocate, owner, onGroupMember)
       : party('orchestration.partyLocation'),
-    ...(locate ? {} : { open: party('orchestration.partyOpen') }),
+    ...(locate || deps.navigateOnly ? {} : { open: party('orchestration.partyOpen') }),
     tabs: (target) => {
       if (captureBotGroupMemberTarget(target, owner, onGroupMember)) {
         return []
@@ -362,7 +378,11 @@ async function executeDesktopStructuredSession(
         : deps
             .tabs(target, owner)
             .some((row) => row.id === tab.id && row.sessionId === target.sessionId) &&
-          deps.activate({ ...target, target: owner }),
+          deps.activate({
+            ...target,
+            target: owner,
+            ...(deps.navigateOnly ? { noWake: true } : {})
+          }),
     refresh: async (target) => {
       if (captureBotGroupMemberTarget(target, owner, onGroupMember)) {
         return
@@ -374,14 +394,19 @@ async function executeDesktopStructuredSession(
       await deps.refresh(target, owner, {
         current: deps.current,
         signal: deps.signal,
-        minimumReceivedFrame
+        minimumReceivedFrame,
+        ...(deps.navigateOnly ? { noWake: true } : {})
       })
     },
     reveal: async (target) => {
       if (captureBotGroupMemberTarget(target, owner, onGroupMember)) {
         return { reason: 'unknown', beforeEffects: true }
       }
-      const outcome = await deps.reveal({ ...target, target: owner })
+      const outcome = await deps.reveal({
+        ...target,
+        target: owner,
+        ...(deps.navigateOnly ? { noWake: true } : {})
+      })
       const chat = revealedChat(outcome)
       ownerWindowTab = chat ? chatTabInOtherWindow(chat, hostId) : undefined
       if (owner.kind === 'environment' && chat) {

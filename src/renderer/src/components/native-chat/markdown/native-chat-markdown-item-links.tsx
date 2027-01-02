@@ -35,6 +35,11 @@ import {
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import {
+  CHAT_LINK_PROPERTY,
+  markChatLinks,
+  withChatLinkSpans
+} from './native-chat-markdown-chat-links'
 
 // Hast property sanitize must let through to the span renderer.
 const ITEM_PROPERTY = 'dataOrcaBotItem'
@@ -194,8 +199,8 @@ export function createNativeChatItemLinkExtension(
     )
   }
   return {
-    remarkPlugins: [() => markItemLinks],
-    sanitizeAttributes: { span: [ITEM_PROPERTY, WORK_SETTINGS_PROPERTY] },
-    components: { span: ItemLinkSpan }
+    remarkPlugins: [() => markItemLinks, () => markChatLinks],
+    sanitizeAttributes: { span: [ITEM_PROPERTY, WORK_SETTINGS_PROPERTY, CHAT_LINK_PROPERTY] },
+    components: { span: withChatLinkSpans(ItemLinkSpan) }
   }
 }

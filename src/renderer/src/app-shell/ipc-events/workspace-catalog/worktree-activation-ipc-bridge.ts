@@ -26,7 +26,9 @@ export function registerWorktreeActivationIpcBridge(
         request
       if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
         appStoreActions.setActiveView('terminal')
-        if (selectRevealedTabInWorktree(worktreeId, tabId, request.leafId)) {
+        if (
+          selectRevealedTabInWorktree(worktreeId, tabId, request.leafId, undefined, request.mailId)
+        ) {
           return
         }
       }

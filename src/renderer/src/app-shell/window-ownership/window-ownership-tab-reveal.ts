@@ -60,6 +60,7 @@ export function finishWorktreeActivationReveal(
     readonly executionHostId?: ExecutionHostId
     readonly tabId?: string
     readonly leafId?: string
+    readonly mailId?: string
     readonly providesInitialSurface?: boolean
   },
   activated = true
@@ -68,7 +69,13 @@ export function finishWorktreeActivationReveal(
     folder.reveal?.()
   }
   if (request.tabId) {
-    selectRevealedTabInWorktree(request.worktreeId, request.tabId, request.leafId)
+    selectRevealedTabInWorktree(
+      request.worktreeId,
+      request.tabId,
+      request.leafId,
+      undefined,
+      request.mailId
+    )
   } else if (request.providesInitialSurface) {
     openMovedInBotGroupOnce(request.worktreeId, request.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
   }

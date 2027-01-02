@@ -12,6 +12,7 @@ export type UiActivateWorktreePayload = {
   allowRuntimeEnvironment?: true
   tabId?: string
   leafId?: string
+  mailId?: string
   portUrl?: string
   revealFolderPath?: string
   setup?: WorktreeSetupLaunch

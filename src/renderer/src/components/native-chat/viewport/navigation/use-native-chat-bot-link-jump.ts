@@ -17,7 +17,8 @@ export function useNativeChatBotLinkJump({
   beginNavigation,
   cancelRailJump,
   releaseHistory,
-  scrollToBottom
+  scrollToBottom,
+  returnToLive
 }: {
   isVisible: boolean
   ready: boolean
@@ -30,6 +31,8 @@ export function useNativeChatBotLinkJump({
   cancelRailJump: () => void
   releaseHistory: () => void
   scrollToBottom: () => void
+  /** Set while an older window of the history shows. */
+  returnToLive: (() => void) | undefined
 }): void {
   const linkTarget = useBotLinkItemTarget((state) =>
     isVisible && ready && state.target?.sessionId === sessionId ? state.target : null
@@ -43,14 +46,23 @@ export function useNativeChatBotLinkJump({
   useEffect(() => {
     if (linkTarget) {
       beginNavigation()
-      const itemId = linkTarget.itemId
-      if (itemId === undefined) {
+      const { itemId, mailId } = linkTarget
+      const id = mailId ?? itemId
+      if (id === undefined) {
         consumeBotLinkItem(linkTarget)
         scrollToBottom()
         return
       }
-      startHistoryJump({ kind: 'item', id: itemId }, (result) => {
+      const mail = mailId !== undefined
+      // An older window can lack a newer message: look only at its loaded rows, then at the live ones.
+      const older = mail ? returnToLive : undefined
+      const budget = older ? { pages: 0 } : undefined
+      startHistoryJump({ kind: 'item', id, mail, budget }, (result) => {
         if (useBotLinkItemTarget.getState().target !== linkTarget) {
+          return
+        }
+        if (older && (result === 'missing' || result === 'budget-exhausted')) {
+          older()
           return
         }
         consumeBotLinkItem(linkTarget)
@@ -61,5 +73,5 @@ export function useNativeChatBotLinkJump({
         }
       })
     }
-  }, [linkTarget, startHistoryJump, beginNavigation, releaseHistory, scrollToBottom])
+  }, [linkTarget, startHistoryJump, beginNavigation, releaseHistory, scrollToBottom, returnToLive])
 }

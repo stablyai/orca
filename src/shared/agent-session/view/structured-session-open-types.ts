@@ -38,6 +38,8 @@ export type StructuredSessionOpenTab = {
   agent?: string
   /** Another desktop window owns the chat and shows it. */
   inOwnerWindow?: true
+  /** A group's room opened in place of its member's chat. */
+  room?: true
 }
 export type StructuredSessionOpenInventoryRecheck = {
   recheck: StructuredSessionOpenTarget
