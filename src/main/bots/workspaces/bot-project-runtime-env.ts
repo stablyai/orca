@@ -79,19 +79,25 @@ export function getBotProjectDisabledSkills(
 
 const DISABLE_AUTO_MEMORY_ENV = 'CLAUDE_CODE_DISABLE_AUTO_MEMORY'
 
-/** Resolves a bot session's project envVars, and keeps a Claude bot to Orca's memory unless Claude's
- *  own is in use. Never seals owner secrets into long-lived bot processes. */
+/** Resolves a bot session's project envVars and explicitly granted secrets, and keeps a Claude bot
+ *  to Orca's memory unless Claude's own is in use. */
 export async function resolveBotSessionEnv(
   bot: Pick<Bot, 'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects'> | null,
   store: BotProjectRuntimeEnvStore | undefined,
   provider: AgentSessionRecord['provider'],
   launch: SessionEnvLaunch | undefined,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  resolveSecrets?: ResolveProjectRuntimeContextArgs['resolveSecrets']
 ): Promise<Record<string, string>> {
   if (!bot) {
     return {}
   }
-  const { env } = await resolveBotProjectRuntimeEnv({ bot, store, isOwnerTurn: false })
+  const { env } = await resolveBotProjectRuntimeEnv({
+    bot,
+    store,
+    isOwnerTurn: true,
+    resolveSecrets
+  })
   if (
     provider !== 'claude' ||
     !launch?.configDir ||
