@@ -88,6 +88,7 @@ class Retry(Case):
             f.write(f'''#!/bin/sh
 case "$1" in *{BUN}*) what=bun;; *) what=node;; esac
 echo "$what $$ $(date +%s.%N)" >> ~/fake/launches.log
+[ $what = node ] && [ -e ~/fake/broken ] && exit 1
 [ $what = node ] || [ ! -e ~/fake/second ] && exec /usr/bin/nohup "$@"
 set -- env LD_PRELOAD={SPIN} PROBE_SPIN={self.word} "$@"
 [ -e ~/fake/block ] && exec /usr/bin/nohup "$@" > /run/probe-{self.user}
@@ -1030,6 +1031,32 @@ def handover(case, how):
         last_look(case, case.desktops[0], before, ok, soon)
     guarded(case, body)
 
+def broken(case):
+    """A Bun server gave up and the Node server cannot start either. Nobody asks for 25 minutes; then it can start again and the user clicks Connect."""
+    def body():
+        case.prepare()
+        case.first_server(terminals=False)
+        d = case.desktop()
+        case.connected(d)
+        case.stop_first()
+        case.install_hang('gaveup')
+        open(f'{case.home}/fake/broken', 'w').close()
+        case.connect(d)
+        case.second_server()
+        helper(case, lambda: case.watch('gaveup', 0))
+        if not wait(lambda: any(s[0] == 'node' for s in case.servers()), 300):
+            raise RuntimeError('the Node server was never tried')
+        at = time.time()
+        time.sleep(1500)
+        servers = case.servers()
+        os.remove(f'{case.home}/fake/broken')
+        time.sleep(330)
+        case.note('given-up', began=at, watched=round(time.time() - at), servers=servers, later=len(case.servers()) - len(servers), tries=len([t for t in tried(d) if t >= at]),
+                  said=[[round(e['t'] - at, 1), e['text'][:160]] for e in d.events if e['kind'] == 'console' and e['t'] >= at - 60 and ('Node server' in e['text'] or 'hung start' in e['text'])])
+        back = bring_up(case, d)
+        case.note('back', ok=back, answer=d.ask())
+    guarded(case, body)
+
 KINDS = ('main-early', 'publish-main', 'loop-mid')
 def run(row, n):
     part = row.split('_')
@@ -1047,6 +1074,8 @@ def run(row, n):
         updating(Retry(row, n), part[1])
     elif part[0] == 'finish':
         updating(Retry(row, n), 'quits', part[1])
+    elif part[0] == 'broken':
+        broken(Retry(row, n))
     elif part[0] == 'handover':
         handover(Retry(row, n), part[1])
     elif part[0] in ('repair', 'main'):

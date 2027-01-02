@@ -217,6 +217,14 @@ def judge(directory):
                 answer = woken['answer'] or {}
                 demands |= {'wrote nothing': not woken['changed'] and not woken['state_changed'] and not woken['stages_left'] and not woken['install_lock'], 'its next command was refused on the host': bool(refused),
                             'told as taken over': answer.get('name') == 'OrcadFenceLostError' and answer.get('startFailure') is False and 'took over' in answer.get('text', '')}
+    elif kind.startswith('broken'):
+        end, back = one(events, 'given-up'), one(events, 'back')
+        if not end or not back:
+            return name, 'INVALID', {**facts, 'bad': bad + ['ended early']}
+        node = [s for s in end['servers'] if s[0] == 'node']
+        facts |= {'node starts': [round(s[2] - end['began'], 1) for s in node], 'watched': end['watched'], 'tries': end['tries'], 'said': end['said']}
+        if end['tries'] < 8: bad.append('the new path hardly ran')
+        demands |= {'at most three starts': 1 <= len(node) <= 3, 'no start': end['later'] == 0, 'Connect still starts it': back['ok'] and bool(back['answer'] and back['answer']['ok'])}
     elif kind.startswith('handover'):
         up, quiet = one(events, 'handover'), one(events, 'quiet')
         scene = up or quiet
@@ -299,7 +307,7 @@ def judge(directory):
                     'connected again': slow['up'] and bool(slow['answer'] and slow['answer']['ok'])}
     lost = [k for k, v in demands.items() if not v]
     # These count against the change even when the case itself went wrong.
-    worst = {'no other process called hung', 'nothing stopped before that', 'never two servers at once', 'one stop, by one desktop', 'terminals survive', 'no start', 'the other process untouched',
+    worst = {'no other process called hung', 'nothing stopped before that', 'never two servers at once', 'at most three starts', 'one stop, by one desktop', 'terminals survive', 'no start', 'the other process untouched',
              'same server all the time', 'same server, now published', 'never called hung', 'the host is as the answer says', 'everything as it was', 'lock never taken from a living desktop', 'server kept while the lock was held', 'started and stopped nothing', 'wrote nothing', 'the same one server', 'its next command was refused on the host'}
     return name, 'FAIL' if lost and not bad or worst & set(lost) else 'INVALID' if bad else 'PASS', {**facts, 'not met': lost, 'bad': bad}
 

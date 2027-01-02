@@ -23,12 +23,22 @@ import {
   getManagedOrcadCrashLoopBrake,
   wakeManagedOrcadUnlessCrashLooping
 } from './orcad-managed-crash-loop'
+import { onForgetManagedOrcadAutomaticFailures } from './orcad-managed-loaded-state'
 import { managedOrcadSlot } from './orcad-managed-runtime-context'
 import { forgetManagedOrcadServingVerdict } from './orcad-managed-serving'
 import { getManagedOrcadStartListener } from './orcad-managed-start-listener'
 
 /** The stopped server's lock can be taken over only once it is 30 s old. */
 const LOCK_EXPIRY_MS = 35_000
+
+const MAX_FAILED_STARTS = 3
+// Counts until a Connect or a ready server: the brake only sees ten minutes, and no launch the host refused.
+const failedStarts = new Map<string, number>()
+onForgetManagedOrcadAutomaticFailures((_userDataPath, environmentId) =>
+  failedStarts.delete(environmentId)
+)
+const startsGivenUp = (environmentId: string): boolean =>
+  (failedStarts.get(environmentId) ?? 0) >= MAX_FAILED_STARTS
 
 type HungStartInput = {
   environment: KnownRuntimeEnvironment
@@ -56,7 +66,7 @@ function contextOf({ target, connection }: HungStartInput) {
 }
 
 export type HungStartRecovery = {
-  /** The host runs a server again in place of the one that hung. */
+  /** Worth a redial now: a server was started in place of the one that hung, or somebody else acted there. */
   recovered: boolean
   /** The host's version and process as last read; another answer means somebody acted there. */
   seen?: string
@@ -86,7 +96,7 @@ export async function recoverHungOrcadStart(input: HungStartInput): Promise<Hung
     console.warn(
       `[orcad] The Bun server on ${input.target.label} ${alive ? 'hung in' : 'gave up'} its start; running the Node server.`
     )
-  } else if (!(await nodeServerStillOwed(slot))) {
+  } else if (startsGivenUp(input.environment.id) || !(await nodeServerStillOwed(slot))) {
     return { recovered: false, seen }
   }
   // The host changed, so a start that fails now is tried again at the quick pace.
@@ -119,7 +129,7 @@ async function readEndedStart(
 }
 
 async function startInItsPlace(
-  { environment, target }: HungStartInput,
+  { environment, target, connection }: HungStartInput,
   slot: OrcadSlotOptions
 ): Promise<boolean> {
   const listener = getManagedOrcadStartListener()
@@ -130,24 +140,38 @@ async function startInItsPlace(
       slot,
       () => listener?.starting(target),
       () => nodeServerStillOwed(slot)
-    )
+    ).catch((error: unknown) => {
+      // A lost connection says nothing about the server.
+      if (connection.getState().status === 'connected') {
+        failedStarts.set(environment.id, (failedStarts.get(environment.id) ?? 0) + 1)
+      }
+      throw error
+    })
   try {
     await clearFenceOfGoneDesktop(slot)
     const wake = await start().catch(async (error: unknown) => {
       // A server that hung in its event loop kept its lock fresh: the host then refuses to launch at all.
-      if (!isOrcadLaunchFailure(error) && !orcadLaunchBlockedCause(error)?.retry) {
+      if (
+        startsGivenUp(environment.id) ||
+        (!isOrcadLaunchFailure(error) && !orcadLaunchBlockedCause(error)?.retry)
+      ) {
         throw error
       }
       await new Promise((resolve) => setTimeout(resolve, LOCK_EXPIRY_MS))
       return start()
     })
     forgetManagedOrcadServingVerdict(environment.id)
+    if (wake.outcome === 'not-activated') {
+      // Another desktop started or stopped it just before.
+      return true
+    }
     if (wake.outcome !== 'started') {
       console.warn(
         `[orcad] The Node server on ${target.label} was not started now: ${wake.outcome}.`
       )
       return false
     }
+    failedStarts.delete(environment.id)
     listener?.settled(target, environment.id, {
       state: 'started',
       boundPort: orcadBoundPort(wake.readiness)

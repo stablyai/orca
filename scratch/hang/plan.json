@@ -27,5 +27,19 @@
     "rows": "finish_stop+finish_kill+finish_running+publish_drop+publish_holder",
     "rounds": 1,
     "first": 1
+  },
+  {
+    "arch": "x64",
+    "part": "pilot-broken",
+    "rows": "broken_node",
+    "rounds": 1,
+    "first": 1
+  },
+  {
+    "arch": "arm64",
+    "part": "pilot-broken",
+    "rows": "broken_node",
+    "rounds": 1,
+    "first": 1
   }
 ]
