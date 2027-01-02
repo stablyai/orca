@@ -7,19 +7,21 @@ import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import {
   DELETE_WORKTREE_FAILURE_TOAST_MS,
-  deleteWorktreeFailureToastId,
-  getDeleteWorktreeToastCopy
+  getDeleteWorktreeToastCopy,
+  replaceDeleteWorktreeFailureToast
 } from './delete-worktree-toast'
 import { isSameWorktreeInstance } from './worktree-delete-request'
 import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { WorktreeForceDeleteButton } from './WorktreeForceDeleteButton'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import { isNestedWorktreeRemovalError } from '#shared/worktree/removal/nested-removal'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { findIndexedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
@@ -57,7 +59,7 @@ export type DeleteWorktreeFailureToastOptions = {
   onNestedDeleted?: () => void
   /** The workspace is inside an offline distro: Orca can only forget it. */
   onRemoveFromOrca?: () => void
-  /** A git worktree row: dismiss once the store no longer lists it. */
+  /** Dismiss once the store no longer lists the workspace. */
   dismissWhenRowRemoved?: boolean
   /** The refused row's instance: a replacement at the same path counts as removed. */
   instanceId?: string
@@ -73,14 +75,21 @@ function useWorktreeStillListed(
   enabled: boolean
 ): boolean {
   return useAppStoreFields(
-    ['worktreesByRepo'],
-    (state) =>
-      !enabled ||
-      findIndexedWorktrees(selectWorktreesByRepo(state), worktreeId).some(
+    ['worktreesByRepo', 'folderWorkspaces', 'repos', 'projectGroups'],
+    (state) => {
+      if (!enabled) {
+        return true
+      }
+      const folderId = folderIdOfSelector(worktreeId)
+      if (folderId !== undefined) {
+        return findFolderWorkspaceOwner(state, folderId, executionHostId ?? undefined) !== null
+      }
+      return findIndexedWorktrees(selectWorktreesByRepo(state), worktreeId).some(
         (row) =>
           (!executionHostId || (row.hostId ?? LOCAL_EXECUTION_HOST_ID) === executionHostId) &&
           isSameWorktreeInstance(row.instanceId, instanceId)
       )
+    }
   )
 }
 
@@ -296,7 +305,7 @@ export function showDeleteWorktreeFailureToast({
     lockReason ?? null
   )
   const showToast = toastCopy.isDestructive ? toast.error : toast.info
-  const id = deleteWorktreeFailureToastId({
+  const id = replaceDeleteWorktreeFailureToast({
     id: worktreeId,
     executionHostId: executionHostId ?? null
   })
@@ -344,8 +353,6 @@ export function showDeleteWorktreeFailureToast({
       onRemoveFromOrca
         ? Infinity
         : DELETE_WORKTREE_FAILURE_TOAST_MS,
-    // Replaces a plain fallback toast with this id, whose own button would otherwise stay.
-    action: undefined,
     dismissible: true
   })
 }

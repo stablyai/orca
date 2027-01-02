@@ -161,6 +161,7 @@ export function createFolderWorkspaceDeleteAction(
           },
           worktreeId: workspaceKey,
           executionHostId: ownerHostId,
+          dismissWhenRowRemoved: true,
           worktreeName:
             selectFolderWorkspaces(state).find(
               (workspace) =>
