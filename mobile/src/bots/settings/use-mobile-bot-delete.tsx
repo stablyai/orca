@@ -18,6 +18,9 @@ import { botFailureMessage } from '../core/bot-failure-message'
 import { botDelete, readBotDeletePlan, type SheetBot } from '../core/bot-sheet-operations'
 import { botAgentLabel, botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
 
+/** What ends each bot's running delete's wait for the notice, also once its Settings are closed. */
+const waiting = new Map<string, () => void>()
+
 /** Delete bot… in Settings: reads what a delete does now, asks, and asks again when that changed. */
 export function useMobileBotDelete(props: {
   bot: SheetBot
@@ -53,13 +56,19 @@ export function useMobileBotDelete(props: {
       }
       told = true
       unsubscribe()
+      if (waiting.get(bot.id) === tell) {
+        waiting.delete(bot.id)
+      }
       if (agents.length > 0) {
         // The page and its messages close with the bot.
         Alert.alert(bot.name, copiesLeftText(t, agents, nameAgents))
       }
     }
+    waiting.get(bot.id)?.()
+    waiting.set(bot.id, tell)
     const unsubscribe = subscribeRuntimeClientEvents(client, {
-      onReady: () => {},
+      // After a reconnect the notice may have been missed.
+      onReady: (replayed) => replayed && tell(),
       onEvent: (event) => {
         const { botIds, copiesLeft } =
           (event.type === 'botsChanged' && readBotChangeScope(event)) || {}
@@ -108,8 +117,8 @@ export function useMobileBotDelete(props: {
           { failWhenDisconnected: true, responseTimeoutMs: BOT_DELETE_REPLY_TIMEOUT_MS }
         )
       )
-      // Without a plan the chats stay, and no notice follows.
-      if (copiesLeft || !deleted || !plan) {
+      // Without chats to delete no notice may follow.
+      if (copiesLeft || !deleted || !plan?.chats.length) {
         tell(copiesLeft)
       }
       if (changed) {
