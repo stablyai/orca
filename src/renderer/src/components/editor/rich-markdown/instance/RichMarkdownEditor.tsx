@@ -311,7 +311,12 @@ export default function RichMarkdownEditor({
     worktreeRoot
   })
   // After the sync above, so a heading that arrived with this content is already in the document.
-  useRichMarkdownPendingAnchor({ ...autoFocusTarget, pendingAnchor, onPendingAnchorSettled })
+  useRichMarkdownPendingAnchor({
+    ...autoFocusTarget,
+    autoFocusOwnerRef,
+    pendingAnchor,
+    onPendingAnchorSettled
+  })
 
   const handleLocalImagePick = useLocalImagePick(editor, filePath, worktreeId, runtimeEnvironmentId)
   const {

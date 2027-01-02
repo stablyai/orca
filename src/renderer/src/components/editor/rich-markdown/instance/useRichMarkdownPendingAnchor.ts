@@ -10,13 +10,15 @@ export function useRichMarkdownPendingAnchor({
   pendingAnchor,
   onPendingAnchorSettled,
   rootRef,
-  cancelAutoFocusRef
+  cancelAutoFocusRef,
+  autoFocusOwnerRef
 }: {
   editor: Editor | null
   pendingAnchor: PendingMarkdownAnchor | null
   onPendingAnchorSettled?: () => void
   rootRef: RefObject<HTMLDivElement | null>
   cancelAutoFocusRef: RefObject<(() => void) | null>
+  autoFocusOwnerRef: RefObject<boolean>
 }): void {
   useEffect(() => {
     if (!pendingAnchor || !editor || editor.isDestroyed) {
@@ -30,7 +32,8 @@ export function useRichMarkdownPendingAnchor({
         // Why: replace the start-of-document autofocus so typing edits at the heading instead of jumping to the top.
         cancelAutoFocusRef.current?.()
         cancelAutoFocusRef.current = autoFocusRichEditor(editor, rootRef.current, {
-          position: editor.view.posAtDOM(heading, 0)
+          position: editor.view.posAtDOM(heading, 0),
+          shouldFocus: () => autoFocusOwnerRef.current
         })
       }
     }
@@ -39,9 +42,26 @@ export function useRichMarkdownPendingAnchor({
       return
     }
     // Why: Tiptap emits create after mounting the view, once onCreate scheduled the start-of-document autofocus that reveal replaces.
-    editor.on('create', reveal)
-    return () => {
-      editor.off('create', reveal)
+    const { doc, selection } = editor.state
+    const onCreate = (): void => {
+      const isUntouched = editor.state.doc.eq(doc) && editor.state.selection.eq(selection)
+      // Typing or clicking before then drops a chat link's heading, or the next keys would land in it.
+      if (isUntouched || !pendingAnchor.fromChat) {
+        reveal()
+      } else {
+        onPendingAnchorSettled?.()
+      }
     }
-  }, [cancelAutoFocusRef, editor, onPendingAnchorSettled, pendingAnchor, rootRef])
+    editor.on('create', onCreate)
+    return () => {
+      editor.off('create', onCreate)
+    }
+  }, [
+    autoFocusOwnerRef,
+    cancelAutoFocusRef,
+    editor,
+    onPendingAnchorSettled,
+    pendingAnchor,
+    rootRef
+  ])
 }
