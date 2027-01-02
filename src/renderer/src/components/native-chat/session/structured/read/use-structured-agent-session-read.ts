@@ -34,21 +34,6 @@ function useReadOwnerSnapshot(
   return { owner, snapshot }
 }
 
-export function subscribeStructuredSessionRetryNow(
-  environmentId: string | null,
-  retry: () => void
-): () => void {
-  if (environmentId) {
-    return subscribeRuntimeHostContactRegained(environmentId, retry)
-  }
-  const stopReady = subscribeBackendReady(retry)
-  const stopPort = window.api?.fs?.onPortReplaced?.(retry)
-  return () => {
-    stopReady()
-    stopPort?.()
-  }
-}
-
 export function useStructuredAgentSessionRead(args: {
   sessionId: string
   target: RuntimeClientTarget
@@ -80,7 +65,17 @@ export function useStructuredAgentSessionRead(args: {
         hasReadingPosition: tab
           ? () => hasNativeChatViewMemoryPrefix(tab, 'reading-position:')
           : undefined,
-        subscribeRetryNow: (retry) => subscribeStructuredSessionRetryNow(environmentId, retry)
+        subscribeRetryNow: (retry) => {
+          if (environmentId) {
+            return subscribeRuntimeHostContactRegained(environmentId, retry)
+          }
+          const stopReady = subscribeBackendReady(retry)
+          const stopPort = window.api?.fs?.onPortReplaced?.(retry)
+          return () => {
+            stopReady()
+            stopPort?.()
+          }
+        }
       })
       if (!watchOpen) {
         return deactivate

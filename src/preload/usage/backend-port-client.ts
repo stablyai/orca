@@ -40,7 +40,6 @@ let connecting:
       reject(error: Error): void
       abort: AbortController
       retryAfterConnected: boolean
-      retriedAfterConnected: boolean
     }
   | undefined
 const connectionListeners = new Set<BackendConnectionListener>()
@@ -166,7 +165,6 @@ function runAttempt(
         return
       }
       if (entry.retryAfterConnected) {
-        entry.retriedAfterConnected = true
         runAttempt(entry, entry.purpose)
         return
       }
@@ -202,8 +200,7 @@ function connect(
     resolve,
     reject,
     abort: new AbortController(),
-    retryAfterConnected: false,
-    retriedAfterConnected: false
+    retryAfterConnected: false
   }
   connecting = entry
   runAttempt(entry, purpose)
@@ -212,7 +209,7 @@ function connect(
 
 ipcRenderer.on(BACKEND_CONNECTION_CHANGED, (_event, state: BackendConnectionStatus) => {
   publishConnection(state.connected)
-  if (documentIpcEnabled && state.connected && connecting && !connecting.retriedAfterConnected) {
+  if (documentIpcEnabled && state.connected && connecting) {
     connecting.retryAfterConnected = true
   }
   if (state.connected && (streamListeners.size || (credited && lastIncarnation)) && !connection) {

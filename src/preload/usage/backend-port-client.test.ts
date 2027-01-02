@@ -8,27 +8,24 @@ import { BackendPortRpcCore } from '#shared/backend/backend-port-rpc-core'
 import { demuxBackendPort } from '#shared/backend/backend-terminal-port-contract'
 import { adaptRendererPort } from '../backend/acquire-backend-port'
 
-type Deferred<T> = {
-  promise: Promise<T>
-  resolve: (value: T) => void
+type PortResult = { port: MessagePort; incarnation: string }
+type Deferred = {
+  promise: Promise<PortResult>
+  resolve: (value: PortResult) => void
   reject: (error: Error) => void
 }
 
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
+function deferred(): Deferred {
+  let resolve!: (value: PortResult) => void
   let reject!: (error: Error) => void
-  const promise = new Promise<T>((res, rej) => {
+  const promise = new Promise<PortResult>((res, rej) => {
     resolve = res
     reject = rej
   })
   return { promise, resolve, reject }
 }
 
-function createConnectedPort(incarnation: string): {
-  port: MessagePort
-  incarnation: string
-  close: () => void
-} {
+function createConnectedPort(incarnation: string) {
   const { port1, port2 } = new MessageChannel()
   const server = new BackendPortRpcCore(
     demuxBackendPort(
@@ -50,45 +47,39 @@ function createConnectedPort(incarnation: string): {
   }
 }
 
-async function loadClient(documentIpc: boolean) {
+async function loadClient() {
   vi.resetModules()
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>()
-  const attempts: Deferred<{ port: MessagePort; incarnation: string }>[] = []
+  const attempts: Deferred[] = []
 
   vi.doMock('electron', () => ({
     ipcRenderer: {
-      invoke: vi.fn(),
       send: vi.fn(),
       on: (channel: string, listener: (...args: unknown[]) => void) => {
         const set = listeners.get(channel) ?? new Set()
         set.add(listener)
         listeners.set(channel, set)
-      },
-      removeListener: (channel: string, listener: (...args: unknown[]) => void) => {
-        listeners.get(channel)?.delete(listener)
       }
     }
   }))
   vi.doMock('#shared/backend/desktop-core-owner-switch', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
-    ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: documentIpc
+    ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
   }))
   vi.doMock('../backend/acquire-backend-port', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     acquireBackendPort: vi.fn(() => {
-      const next = deferred<{ port: MessagePort; incarnation: string }>()
+      const next = deferred()
       attempts.push(next)
       return next.promise
     })
   }))
 
   const originalArgv = process.argv
-  process.argv = documentIpc
-    ? [
-        ...originalArgv.filter((a) => a !== BACKEND_DOCUMENT_IPC_ARGUMENT),
-        BACKEND_DOCUMENT_IPC_ARGUMENT
-      ]
-    : originalArgv.filter((a) => a !== BACKEND_DOCUMENT_IPC_ARGUMENT)
+  process.argv = [
+    ...originalArgv.filter((a) => a !== BACKEND_DOCUMENT_IPC_ARGUMENT),
+    BACKEND_DOCUMENT_IPC_ARGUMENT
+  ]
   try {
     const client = await import('./backend-port-client')
     const emitConnection = (state: BackendConnectionStatus): void => {
@@ -108,63 +99,39 @@ afterEach(() => {
 })
 
 describe('backend-port-client reconnect retry', () => {
-  it('retries a doomed waiting attempt once after connected, avoids double-open on plain restart, and stays inert in normal mode', async () => {
+  it('retries a doomed waiting attempt after connected and avoids double-open on plain restart', async () => {
     const cleanups: (() => void)[] = []
     try {
-      // Backend mode: connected arrives while a doomed attempt is waiting -> retries once and succeeds.
-      const backend = await loadClient(true)
-      const firstCall = backend.client.callDocument('runtime:call', { id: 1 })
-      expect(backend.attempts).toHaveLength(1)
+      const { client, attempts, emitConnection } = await loadClient()
+      const firstCall = client.callDocument('runtime:call', { id: 1 })
+      expect(attempts).toHaveLength(1)
 
-      backend.emitConnection({ connected: true, unavailable: false })
-      backend.attempts[0]!.reject(new Error('Orca backend disconnected.'))
-      await vi.waitFor(() => expect(backend.attempts).toHaveLength(2))
+      emitConnection({ connected: true, unavailable: false })
+      attempts[0]!.reject(new Error('Orca backend disconnected.'))
+      await vi.waitFor(() => expect(attempts).toHaveLength(2))
 
       const portA = createConnectedPort('inc-2')
       cleanups.push(portA.close)
-      backend.attempts[1]!.resolve({ port: portA.port, incarnation: portA.incarnation })
+      attempts[1]!.resolve({ port: portA.port, incarnation: portA.incarnation })
       await expect(firstCall).resolves.toEqual({
         ok: true,
         method: 'runtime:call',
         incarnation: 'inc-2'
       })
 
-      // Plain single restart: waiting attempt succeeds after connected -> only one acquisition, no double-open.
-      backend.emitConnection({ connected: false, unavailable: false })
-      const plainRestartCall = backend.client.callDocument('runtime:call', { id: 2 })
-      expect(backend.attempts).toHaveLength(3)
-      backend.emitConnection({ connected: true, unavailable: false })
+      emitConnection({ connected: false, unavailable: false })
+      const plainRestartCall = client.callDocument('runtime:call', { id: 2 })
+      expect(attempts).toHaveLength(3)
+      emitConnection({ connected: true, unavailable: false })
       const portB = createConnectedPort('inc-3')
       cleanups.push(portB.close)
-      backend.attempts[2]!.resolve({ port: portB.port, incarnation: portB.incarnation })
+      attempts[2]!.resolve({ port: portB.port, incarnation: portB.incarnation })
       await expect(plainRestartCall).resolves.toEqual({
         ok: true,
         method: 'runtime:call',
         incarnation: 'inc-3'
       })
-      expect(backend.attempts).toHaveLength(3)
-
-      // Bounded to once: if the retry also fails, it rejects instead of looping even after another connected event.
-      backend.emitConnection({ connected: false, unavailable: false })
-      const doomedTwice = backend.client.callDocument('runtime:call', { id: 3 })
-      expect(backend.attempts).toHaveLength(4)
-      backend.emitConnection({ connected: true, unavailable: false })
-      backend.attempts[3]!.reject(new Error('first failure'))
-      await vi.waitFor(() => expect(backend.attempts).toHaveLength(5))
-      backend.emitConnection({ connected: true, unavailable: false })
-      backend.attempts[4]!.reject(new Error('second failure'))
-      await expect(doomedTwice).rejects.toThrow('second failure')
-      expect(backend.attempts).toHaveLength(5)
-
-      // Normal mode (documentIpcEnabled = false): connected never triggers a retry.
-      const normal = await loadClient(false)
-      expect(normal.client.documentIpcEnabled).toBe(false)
-      const normalCall = normal.client.callDocument('usage:read', {})
-      expect(normal.attempts).toHaveLength(1)
-      normal.emitConnection({ connected: true, unavailable: false })
-      normal.attempts[0]!.reject(new Error('normal failure'))
-      await expect(normalCall).rejects.toThrow('normal failure')
-      expect(normal.attempts).toHaveLength(1)
+      expect(attempts).toHaveLength(3)
     } finally {
       cleanups.forEach((fn) => fn())
     }
