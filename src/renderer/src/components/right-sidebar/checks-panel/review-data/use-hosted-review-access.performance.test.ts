@@ -1,17 +1,23 @@
 // @vitest-environment happy-dom
 
 // #71698: saved permissions must never cross accounts, lose a saved change or multiply provider reads.
+import { renderHook } from '@testing-library/react'
 import { act, createElement, Fragment } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { emitGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
+import { useWorkItemDetailsReread } from '@/components/github-item-dialog/load-item-details/use-work-item-details-reread'
+import {
+  getWorkItemDetailsCacheKey,
+  touchWorkItemDetailsCache,
+  workItemDetailsCache
+} from '@/lib/work-items/github/work-item-details-cache'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { useAppStore } from '@/store/index'
 import type { Repo } from '#shared/repository/repo-types'
 import type { HostedReviewPropertiesResult } from '#shared/rpc-contract/source-control/hosted-review-params'
 import { wrapIo } from '#shared/testing/operation-count.test-support'
-import { checkReads, makePR, REPO } from '../pull-request-sidebar-details.test-harness'
+import { checkReads, makeDetails, makePR, REPO } from '../pull-request-sidebar-details.test-harness'
 import { refreshGitHubSidebarCaches } from '../refresh/hosted-review-manual-refresh'
 import { hostedReviewAccessCache } from './hosted-review-access-cache'
 import { refreshVisibleHostedReviewAccess, useHostedReviewAccess } from './use-hosted-review-access'
@@ -41,6 +47,9 @@ const MR: Review = {
   gitlabProject: { host: 'gitlab.com', path: 'acme/app' }
 }
 const PUSHED: Review = { ...PR, headSha: 'sha-42-v2', updatedAt: '2026-12-16T10:05:00Z' }
+const CHANGED = { repoPath: REPO.path, repoId: REPO.id, type: 'pr' as const, number: 42 }
+// Each store listens once per window, so its listener outlives a test.
+const otherWindow: ((change: typeof CHANGED) => void)[] = []
 const initialStore = useAppStore.getState()
 
 function Probe({ repo = REPO, review = PR, visible = true, snap }: View): null {
@@ -83,11 +92,18 @@ describe('useHostedReviewAccess', () => {
     }))
     vi.stubGlobal('api', {
       ...window.api,
-      gh: { ...window.api?.gh, onWorkItemMutated: () => () => {} },
+      gh: {
+        ...window.api?.gh,
+        onWorkItemMutated: (notify: (typeof otherWindow)[number]) => {
+          otherWindow.push(notify)
+          return () => {}
+        }
+      },
       runtime: { ...window.api?.runtime, call }
     })
     useAppStore.setState({ ...initialStore, repos: [REPO] }, true)
     hostedReviewAccessCache.clear()
+    workItemDetailsCache.clear()
     snap = { current: null }
     root = createRoot(document.createElement('div'))
   })
@@ -182,25 +198,68 @@ describe('useHostedReviewAccess', () => {
     expect(read).toHaveBeenCalledTimes(2)
   })
 
-  it.each([false, true])(
-    'reads again after the pull request changes elsewhere (read running: %s)',
-    async (running) => {
-      const late = running ? hold() : null
-      await show({ snap })
-      await show()
-      emitGitHubWorkItemDetailsCacheMutation({
-        repoPath: REPO.path,
-        repoId: REPO.id,
-        type: 'pr',
-        number: 42
+  it.each([
+    ['this window', false],
+    ['this window', true],
+    ['this window, known only on a paired computer', false],
+    ['another window', false],
+    ['another window', true]
+  ])('reads again after a change in %s (read running: %s)', async (where, running) => {
+    const late = running ? hold() : null
+    await show({ snap })
+    await show()
+    if (where === 'another window') {
+      otherWindow.forEach((notify) => notify(CHANGED))
+    } else {
+      const repoPath = where === 'this window' ? REPO.path : ''
+      const key = getWorkItemDetailsCacheKey({
+        ...CHANGED,
+        repoPath,
+        issueSourcePreference: undefined
       })
-      await act(async () => late?.resolve(ACCESS))
-      read.mockResolvedValue({ ...ACCESS, canClose: false })
-      await show({ snap })
-      expect(read).toHaveBeenCalledTimes(2)
-      expect(snap.current?.access).toMatchObject({ canClose: false })
+      touchWorkItemDetailsCache(key, { details: makeDetails(makePR(42)), fetchedAt: Date.now() })
+      const page = renderHook(() =>
+        useWorkItemDetailsReread({
+          workItem: { ...makeDetails(makePR(42)).item, repoId: REPO.id },
+          repoPath: repoPath || null,
+          effectiveRepoId: REPO.id,
+          detailsCacheKey: key,
+          wakeOnOpen: false,
+          openAct: undefined
+        })
+      )
+      act(() => page.result.current.invalidateCurrentDetailsCache())
+      page.unmount()
+      expect(workItemDetailsCache.get(key)?.rereadOwed).toBe(true)
     }
-  )
+    await act(async () => late?.resolve(ACCESS))
+    read.mockResolvedValue({ ...ACCESS, canClose: false })
+    await show({ snap })
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(snap.current?.access).toMatchObject({ canClose: false })
+  })
+
+  it.each([10, 100])('reads each of %d reviews on screen once', async (size) => {
+    // Throws, because a regression here reads forever and would hang instead of failing.
+    function LimitedProbe(view: View): null {
+      if (read.mock.calls.length > size * 2) {
+        throw new Error(`read ${size} reviews more than twice`)
+      }
+      return Probe(view)
+    }
+    const views = Array.from({ length: size }, (_, index) =>
+      createElement(LimitedProbe, { key: index, review: { ...PR, number: index + 1 } })
+    )
+    for (let shown = 1; shown <= size; shown += 1) {
+      act(() => root.render(createElement(Fragment, null, ...views.slice(0, shown))))
+      await tick()
+    }
+    await act(async () => vi.advanceTimersByTimeAsync(1_000))
+    expect(read).toHaveBeenCalledTimes(size)
+    await show()
+    await show({ review: { ...PR, number: 101 } })
+    expect(hostedReviewAccessCache.size).toBe(Math.min(size + 1, 50))
+  })
 
   it('keeps known permissions after a failed read and retries only on the next visit', async () => {
     await show({ snap })

@@ -80,9 +80,14 @@ function writeEntry(key: string, entry: HostedReviewAccessEntry): void {
   // Reinserted as most recent; Map order supplies the eviction order.
   hostedReviewAccessCache.delete(key)
   hostedReviewAccessCache.set(key, entry)
-  if (hostedReviewAccessCache.size > HOSTED_REVIEW_ACCESS_CACHE_MAX) {
-    const [oldest] = hostedReviewAccessCache.keys()
-    hostedReviewAccessCache.delete(oldest)
+  for (const oldest of hostedReviewAccessCache.keys()) {
+    if (hostedReviewAccessCache.size <= HOSTED_REVIEW_ACCESS_CACHE_MAX) {
+      break
+    }
+    // Dropping one on screen would make its view read again, which drops the next one.
+    if (!visibleReaders.has(oldest)) {
+      hostedReviewAccessCache.delete(oldest)
+    }
   }
   listeners.notify()
 }
