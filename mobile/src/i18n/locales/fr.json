@@ -5679,8 +5679,12 @@
     },
     "nativeChatText": {
       "heading": "TEXTE",
-      "footer": "Pincez le chat pour ajuster le texte.",
+      "footer": "La taille du texte est aussi dans le menu de chaque chat.",
       "size": "Taille du texte",
+      "smaller": "Texte plus petit",
+      "larger": "Texte plus grand",
+      "sizeReset": "Réinitialiser",
+      "sizeEverywhere": "S’applique à tous vos chats.",
       "sizeDefault": "Par défaut",
       "sizePoints": "{{size}} pt",
       "sizeSpoken": "{{size}} points",

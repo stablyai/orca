@@ -37468,8 +37468,7 @@
       "changed": "Algo ha cambiado, así que {{name}} aún no se ha eliminado.",
       "agentCopies_one": "{{agents}} guarda su propia copia de los chats.",
       "agentCopies_other": "{{agents}} guardan sus propias copias de los chats.",
-      "agentCopies_many": "{{agents}} guardan sus propias copias de los chats.",
-      "copiesLeft": "Es posible que algunos chats sigan en {{agents}}."
+      "agentCopies_many": "{{agents}} guardan sus propias copias de los chats."
     },
     "wish": {
       "you": "ti",

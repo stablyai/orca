@@ -37468,8 +37468,7 @@
       "changed": "Quelque chose a changé. {{name}} n'a pas encore été supprimé.",
       "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
-      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
-      "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
+      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions."
     },
     "wish": {
       "you": "vous",
