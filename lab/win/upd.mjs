@@ -15,7 +15,7 @@ const imageOf = (pid) => ps(`${Q} [Q]::G(${pid})`)
 const sha = (f) => (fs.existsSync(f) ? L.sha(f).slice(0, 16) : null)
 const same = (a, b) => fs.existsSync(a) && fs.existsSync(b) && fs.statSync(a, { bigint: true }).ino === fs.statSync(b, { bigint: true }).ino
 const fresh = (setup) => { const r = L.install(setup); need(r.exit === 0, j(r)); return { version: L.appVersion(), sha: sha(RUNTIME) } }
-const helper = () => { const c = spawn(RUNTIME, ['-e', 'setInterval(() => {}, 1000)'], { env: { ...process.env, BUN_BE_BUN: '1' }, stdio: 'ignore', windowsHide: true, detached: true }); c.unref(); return c.pid }
+const helper = () => L.idle(RUNTIME)
 
 const known = { A: fresh(A), B: fresh(B) }
 say('versions', j(known)); need(known.A.sha !== known.B.sha, 'both versions hold the same Bun program')
@@ -30,7 +30,7 @@ for (const [name, from, to, x] of ROUND % 2 ? CASES : CASES.toReversed()) for (c
   await check(`${name} ${how}`, async () => {
     const start = fresh(from)
     if (how === 'link') { const t = join(profileDir(o), start.version, 'bun-aot', `orca-runtime-${start.sha}.exe`); fs.mkdirSync(join(t, '..'), { recursive: true }); fs.linkSync(RUNTIME, t) }
-    if (x.helper) { h = helper(); await sleep(2500); need(L.alive(h), 'the helper ended') }
+    if (x.helper) { h = await helper() }
     await o.open()
     const ts = [await o.create('cmd.exe', 120000), await o.create('cmd.exe'), await o.create('powershell.exe', 120000)]
     const d = o.daemon(), file = d.exe, fam = o.family().map((p) => [p.pid, p.name])

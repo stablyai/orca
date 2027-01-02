@@ -598,3 +598,13 @@ export const stat = (a) => ({
   min: Math.min(...a),
   max: Math.max(...a)
 })
+/** A harmless program that keeps running from this very file: a terminal daemon on its own pipe, without terminals. */
+export const idle = async (exe) => {
+  const d = join(LAB, 'idle', randomUUID().slice(0, 8)); fs.mkdirSync(d, { recursive: true })
+  const env = { ...process.env, ORCA_APP_RESOURCES_PATH: join(APP, 'resources'), ORCA_USER_DATA_PATH: d, ORCA_TELEMETRY_DISABLED: '1' }
+  const err = fs.openSync(join(d, 'err.txt'), 'w')
+  const c = spawn(exe, ['--orca-internal-child', 'daemon-entry', '--socket', `\\\\?\\pipe\\lab-idle-${randomUUID().slice(0, 8)}`, '--token', join(d, 'token')], { env, cwd: d, stdio: ['ignore', err, err], windowsHide: true, detached: true })
+  c.unref(); fs.closeSync(err); await sleep(4000)
+  need(alive(c.pid), `it ended: ${fs.readFileSync(join(d, 'err.txt'), 'utf8').slice(-600)}`)
+  return c.pid
+}
