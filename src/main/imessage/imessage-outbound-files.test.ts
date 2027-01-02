@@ -65,6 +65,7 @@ function makeStubSeam(): {
   const seam: BridgeDeps['seam'] = {
     signal: new AbortController().signal,
     watch: () => () => {},
+    replyTarget: () => null,
     linkedChat: () => (linked ? { worktreeId: 'ws-im', sessionId: 'sess-im' } : null),
     start: async (_h, key, _id, input) => {
       linked = true

@@ -296,7 +296,8 @@ export function chatIsIdle(chat: ConversationChat | null, sessionId: string): bo
 export async function stopChat(
   chat: ConversationChat | null,
   link: Pick<ExternalConversationLink, 'sessionId'>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  turnIsCurrent?: () => boolean
 ): Promise<Delivery> {
   const work = await chat?.currentWork(link.sessionId)
   if (!chat || !work || (!work.working() && !work.hasActionablePrompt())) {
@@ -308,6 +309,10 @@ export async function stopChat(
   }
   if (signal?.aborted) {
     return refused(refusalOf(signal))
+  }
+  // Reading work can yield to a new turn. The mutation below addresses the whole session.
+  if (turnIsCurrent && !turnIsCurrent()) {
+    return refused('turn_not_running')
   }
   try {
     const result = await chat.mutations.cancel(callerFor(link), { envelope: mutation })

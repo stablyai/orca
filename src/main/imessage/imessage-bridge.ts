@@ -1,3 +1,4 @@
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { canonicalPeer } from '#shared/imessage-address'
 import type { Bot } from '#shared/bot-types'
 import { connectorRefusalSentence } from '#shared/connectors/connector-failure-copy'
@@ -11,7 +12,8 @@ import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendIMessageFiles } from './imessage-bridge-files'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-chat-prompts'
 import { imessagePlainText } from './imessage-plain-text'
-import { clipIMessage, IMessagePromptSlot, isIMessageStop } from './imessage-prompt'
+import { clipIMessage, IMessagePromptSlot } from './imessage-prompt'
+import { IMESSAGE_CHOICE, isIMessageStop } from './imessage-inbound-controls'
 import {
   drainLocalReplies,
   isLocalDirectDeliveryId,
@@ -25,7 +27,7 @@ import type { SelfRow } from './chat-db-reader'
 
 type Seam = Pick<
   ExternalConversationSeam,
-  'start' | 'send' | 'linkedChat' | 'answer' | 'watch' | 'cancel' | 'signal'
+  'start' | 'send' | 'linkedChat' | 'answer' | 'watch' | 'replyTarget' | 'cancel' | 'signal'
 > &
   Partial<Pick<ExternalConversationSeam, 'promptShown'>>
 export type BridgeDeps = {
@@ -101,9 +103,43 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const text = clean.trim() ? clipIMessage(dedicated ? clean : `${signature()} ${clean}`) : ''
     return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
   }
-  async function deliver(row: SelfRow, blocked: string[]): Promise<'retry' | void> {
-    if (deps.turnsAway?.(botId)) {
+  async function cancelStoppedTurn(
+    host: ExternalConversationHost,
+    id: string
+  ): Promise<'done' | 'retry'> {
+    const chat = seam.linkedChat(key, botId)
+    if (!chat) {
+      return 'done'
+    }
+    const paneKey = chatPaneKey(chat.sessionId)
+    const turnId = seam.replyTarget(paneKey)?.turnId ?? null
+    const { stopMatches } = await call({
+      kind: 'bindStop',
+      generation,
+      key: id,
+      sessionId: chat.sessionId,
+      turnId
+    })
+    if (stopMatches === undefined || !bound()) {
       return 'retry'
+    }
+    // The desktop may have started another turn while the worker recorded this Stop.
+    if (
+      !stopMatches ||
+      seam.linkedChat(key, botId)?.sessionId !== chat.sessionId ||
+      (seam.replyTarget(paneKey)?.turnId ?? null) !== turnId
+    ) {
+      return 'done'
+    }
+    const result = await seam.cancel(host, key, id, turnId)
+    return result.outcome === 'refused' && result.reason !== 'turn_not_running' ? 'retry' : 'done'
+  }
+  async function deliver(
+    row: SelfRow,
+    blocked: boolean
+  ): Promise<'stop-poll' | 'hold-messages' | 'cleared' | void> {
+    if (deps.turnsAway?.(botId)) {
+      return 'stop-poll'
     }
     const bot = bound()
     if (!bot) {
@@ -124,7 +160,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     }
     const host = deps.host()
     const text = row.text
-    const control = /^([12]) ([A-F0-9]{6})$/i.exec(text)
+    const control = IMESSAGE_CHOICE.exec(text)
     const pending = prompts.current
     const open =
       pending &&
@@ -140,16 +176,16 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       context: []
     }
     const replyStamp = { account }
-    if (
+    const ownerStop =
+      isIMessageStop(text) &&
       (decision.kind === 'admit' ||
-        ('noticeKind' in decision && decision.noticeKind === 'bot_paused')) &&
-      isIMessageStop(text)
-    ) {
+        ('noticeKind' in decision && decision.noticeKind === 'bot_paused'))
+    if (ownerStop) {
       if (decision.kind === 'notice') {
         decision.releaseNotice()
       }
-      if (seam.linkedChat(key, botId)) {
-        await seam.cancel(host, key, row.key)
+      if ((await cancelStoppedTurn(host, row.key)) === 'retry') {
+        return 'stop-poll'
       }
     } else if (decision.kind === 'notice') {
       // Dropped even when the notice fails; a notice held back by the send limit retries next message.
@@ -171,13 +207,17 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
           { deliveryId: row.key, asker, reply: replyStamp }
         )
         if (result.outcome === 'refused') {
-          return 'retry'
+          return 'stop-poll'
         }
         if (result.outcome === 'accepted') {
           prompts.settle(open.prompt.promptId)
         }
       }
     } else if (!open || !/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
+      // Prompt answers can unblock the chat, but ordinary requests must stay in order.
+      if (blocked) {
+        return 'hold-messages'
+      }
       const result = await deliverLocalMessage(seam, host, key, row.key, {
         agent: bot.agent,
         target: { kind: 'bot', botId },
@@ -196,13 +236,20 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
           ))
         // Once told, the person sends again: a later try here would answer twice.
         if (told !== 'submitted' && told !== 'already-attempted') {
-          return
+          return result.reason === 'agent_not_reachable' ||
+            result.reason === 'disk_full' ||
+            result.reason === 'delivery_backlog_full'
+            ? 'hold-messages'
+            : undefined
         }
       }
     }
     if (active) {
-      await call({ kind: 'ack', generation, keys: [...blocked, row.key] })
-      blocked.length = 0
+      if (ownerStop) {
+        await call({ kind: 'ackThroughStop', generation, key: row.key })
+        return 'cleared'
+      }
+      await call({ kind: 'ack', generation, keys: [row.key] })
     }
   }
   let draining: Promise<void> | null = null
@@ -300,14 +347,14 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (!rows) {
         return
       }
-      const blocked: string[] = []
+      let blocked = false
       for (const row of rows) {
-        // Stop acknowledges the blocked prefix together with the cancellation.
-        if (
-          (blocked.length && !isIMessageStop(row.text)) ||
-          (await deliver(row, blocked)) === 'retry'
-        ) {
-          blocked.push(row.key)
+        const result = await deliver(row, blocked)
+        if (result === 'stop-poll') {
+          break
+        }
+        if (result) {
+          blocked = result === 'hold-messages'
         }
       }
       await drain()

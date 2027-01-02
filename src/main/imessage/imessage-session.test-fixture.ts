@@ -184,6 +184,7 @@ export async function harness(
       seam: {
         signal: new AbortController().signal,
         watch: () => () => {},
+        replyTarget: () => null,
         linkedChat: (key) =>
           conversations.includes(key.externalId)
             ? { worktreeId: 'workspace', sessionId: 'chat-1' }

@@ -5,6 +5,7 @@ import { scan, verifySendTarget, type Reader, type SelfRow } from './chat-db-rea
 import type { SendFile } from './imessage-outbound-files'
 import { DELIVERY_UNKNOWN, connectionKey, transaction, type SelfChat } from './imessage-state'
 import { readProblem, retryRead } from './imessage-retry'
+import { iMessagePriority } from './imessage-inbound-controls'
 import { requireIMessageHost } from './imessage-switch'
 
 const ECHO_TTL_MS = 3 * 60_000
@@ -97,6 +98,7 @@ function match(
     .prepare('INSERT INTO request VALUES(?,?,?,?,NULL)')
     .run(row.key, hash, Number(row.fromMe), row.created)
   state.prepare('INSERT INTO pending VALUES(?)').run(row.key)
+  state.prepare('INSERT INTO pending_control VALUES(?,?)').run(row.key, iMessagePriority(row.text))
   return 'request'
 }
 

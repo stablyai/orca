@@ -55,6 +55,7 @@ it('cancels a paused chat on owner Stop and leaves the pause notice for the next
     seam: {
       signal: new AbortController().signal,
       watch: () => () => {},
+      replyTarget: () => null,
       linkedChat: () => ({ worktreeId: 'workspace', sessionId: 'chat-1' }),
       start: unexpected,
       send: unexpected,
@@ -117,6 +118,7 @@ it('drops a refused message once its sender is told, and keeps it while they are
     seam: {
       signal: new AbortController().signal,
       watch: () => () => {},
+      replyTarget: () => null,
       linkedChat: () => null,
       start: async (_, conversation, id) => {
         runs.push(id)
@@ -155,13 +157,104 @@ it('drops a refused message once its sender is told, and keeps it while they are
   await bridge.disconnect()
 })
 
+it.each([false, true])('recovers Stop on a full page, legacy=%s', async (legacy) => {
+  const { reader, writer, add } = fixture()
+  disconnect(reader.state, reader.connection, reader.target)
+  let now = start
+  const call = workerCommands(
+    reader.state,
+    reader.path,
+    async () => {},
+    () => now
+  )
+  const { binding } = await call({ kind: 'open', setup: { ...reader.target, botId: 'scout' } })
+  if (!binding) {
+    throw new Error('binding')
+  }
+  const { generation } = binding
+  const scan = async () => (await call({ kind: 'scan', generation, signature: '[Scout]' })).rows
+  const earlier = add('before stop', 0, start, false)
+  const count = legacy ? 199 : 200
+  for (let i = 0; i < count; i++) {
+    add(`waiting ${i}`, 0)
+  }
+  const adjacent = add('just before stop', 0, start, false)
+  if (legacy) {
+    add('Stop', 0)
+  }
+  await scan()
+  await scan()
+  await scan()
+  if (legacy) {
+    // The old worker could leave a full page with no priorities. A new answer must not displace Stop.
+    reader.state.exec('DELETE FROM pending_control')
+    add('1 ABC123', 0)
+    expect((await scan())?.map((row) => row.text)).toEqual(['Stop', '1 ABC123'])
+  } else {
+    add('Stop', 0)
+  }
+  const later = add('after stop', 0, start, false)
+  add('new', 0)
+  const rows = await scan()
+  expect(rows?.map((row) => row.text)).toEqual(
+    legacy ? ['Stop', '1 ABC123', 'new'] : ['Stop', 'new']
+  )
+  await call({ kind: 'ackThroughStop', generation, key: rows![0].key })
+  if (legacy) {
+    await call({ kind: 'ack', generation, keys: [rows![1].key] })
+  }
+  // A late join inside the overlap and one outside it must both respect Stop.
+  writer
+    .prepare('INSERT INTO chat_message_join VALUES(1,?),(1,?),(1,?)')
+    .run(earlier, adjacent, later)
+  now += 3_600_000
+  expect((await scan())?.map((row) => row.text)).toEqual(['after stop', 'new'])
+  now++
+  add('old import', 0, start)
+  expect(await scan()).toEqual([])
+  expect((await call({ kind: 'positions', generation })).positions?.pending).toBe(0)
+})
+
+it('a late join for Stop precedes a full page of newer pre-upgrade requests', async () => {
+  const { reader, writer, add, restart } = fixture()
+  disconnect(reader.state, reader.connection, reader.target)
+  const commands = () =>
+    workerCommands(
+      reader.state,
+      reader.path,
+      async () => {},
+      () => start
+    )
+  let call = commands()
+  const { binding } = await call({ kind: 'open', setup: { ...reader.target, botId: 'scout' } })
+  const scan = async () =>
+    (await call({ kind: 'scan', generation: binding!.generation, signature: '[Scout]' })).rows
+  const stop = add('Stop', 0, start, false)
+  for (let i = 0; i < 200; i++) {
+    add(`new ${i}`, 0)
+  }
+  await scan()
+  await scan()
+  await scan()
+  reader.state.exec('DROP TABLE pending_control')
+  restart()
+  call = commands()
+  await call({ kind: 'open' })
+  writer.prepare('INSERT INTO chat_message_join VALUES(1,?)').run(stop)
+  const rows = await scan()
+  expect(rows?.[0].text).toBe('Stop')
+  expect(rows?.[1].text).toBe('new 0')
+  expect(rows).toHaveLength(200)
+})
+
 it.each([
   [true, true],
   [false, true],
   [true, false],
-  [false, false]
-])(
-  'keeps refused approvals ordered unless Stop discards the backlog, dedicated=%s stop=%s',
+  [false, false],
+  [false, 'replacement turn']
+] as const)(
+  'keeps requests in order without delaying approvals and lets Stop discard both, dedicated=%s stop=%s',
   async (dedicated, stop) => {
     const { reader, writer, restart, add } = fixture()
     disconnect(reader.state, reader.connection, reader.target)
@@ -199,8 +292,10 @@ it.each([
     let linked = false
     const turns: string[] = []
     const answers: string[] = []
-    let cancelled = false
-    let reachable = false
+    let turnId = 101
+    const cancelledTurns: (number | null | undefined)[] = []
+    let messagesReady = false
+    let answerReady = false
     let emit: ConversationWatchListener = () => {}
     const deps: BridgeDeps = {
       bot: () => ({ id: 'scout', name: 'Scout', agent: 'claude', members: [], paused: false }),
@@ -210,6 +305,12 @@ it.each([
       now: () => now,
       seam: {
         signal: new AbortController().signal,
+        replyTarget: () => ({
+          key: { source: 'imessage', externalId: `imessage:${binding.generation}` },
+          turnId,
+          worktreeId: 'workspace',
+          place: 'chat'
+        }),
         watch: (_, listener) => {
           emit = listener
           return () => {
@@ -229,18 +330,24 @@ it.each([
           return { conversation, initial: { outcome: 'accepted' } }
         },
         send: async (_host, _key, _id, msg) => {
+          if (msg.text === 'first' && !messagesReady) {
+            return { outcome: 'refused', reason: 'delivery_backlog_full' }
+          }
           turns.push(msg.text)
           return { outcome: 'accepted' }
         },
         answer: async (_host, _key, _prompt, answer) => {
-          if (!reachable) {
+          if (answer === 'deny' && !answerReady) {
             return { outcome: 'refused', reason: 'agent_not_reachable' }
           }
           answers.push(String(answer))
           return { outcome: 'accepted' }
         },
-        cancel: async () => {
-          cancelled = true
+        cancel: async (_host, _key, _id, target) => {
+          if (!answerReady) {
+            return { outcome: 'refused', reason: 'agent_not_reachable' }
+          }
+          cancelledTurns.push(target)
           return { outcome: 'accepted' }
         }
       }
@@ -302,19 +409,42 @@ it.each([
     add('1', 0, now)
     add('1 INVALID', 0, now)
     add(`> 1 ${code}`, 0, now)
+    add('first', 0, now)
+    add('second', 0, now)
     add(`2 ${code}`, 0, now)
     add(`1 ${code}`, 0, now)
     if (stop) {
       add('do not run', 0, now)
       add('Stop', 0, now)
+      add('after stop', 0, now)
+      if (stop === true && !dedicated) {
+        // The old worker checkpointed these rows before it could mark Stops and answers.
+        await call({ kind: 'scan', generation: binding.generation, signature: '[Scout]' })
+        reader.state.exec('DELETE FROM pending_control')
+      }
     }
     await bridge.poll()
     expect(answers).toEqual([])
-    expect(cancelled).toBe(stop)
-    reachable = true
-    await bridge.poll()
+    expect(cancelledTurns).toEqual([])
     expect(turns).toEqual(['question'])
+    answerReady = true
+    messagesReady = Boolean(stop)
+    if (stop === 'replacement turn') {
+      bridge.stop()
+      restart()
+      call = commands()
+      await call({ kind: 'open' })
+      turnId = 202
+      bridge = createIMessageBridge(binding, deps)
+    }
+    await bridge.poll()
+    expect(cancelledTurns).toEqual(stop === true ? [101] : [])
     expect(answers).toEqual(stop ? [] : ['deny'])
+    expect(turns).toEqual(stop ? ['question', 'after stop'] : ['question'])
+    messagesReady = true
+    await bridge.poll()
+    const expected = stop ? ['question', 'after stop'] : ['question', 'first', 'second']
+    expect(turns).toEqual(expected)
     rig.show([rig.message('m1'), ...rig.turn('item:t1', 'm1', 'completed', 'Done')])
     await rig.recovery.boot()
     await bridge.poll()
@@ -326,15 +456,15 @@ it.each([
       .prepare('UPDATE message SET guid=(SELECT guid FROM message WHERE ROWID=?) WHERE ROWID=?')
       .run(duplicate - 2, duplicate)
     await bridge.poll()
-    expect(turns).toEqual(['question'])
+    expect(turns).toEqual(expected)
     expect(replies).toHaveLength(2)
     add('progress\n2\n1 build\nremaining', 0, now)
     await bridge.poll()
-    expect(turns).toEqual(['question', 'progress\n2\n1 build\nremaining'])
+    expect(turns).toEqual([...expected, 'progress\n2\n1 build\nremaining'])
     await bridge.disconnect()
     add('after disconnect', 0, now)
     await bridge.poll()
-    expect(turns).toHaveLength(2)
+    expect(turns).toHaveLength(expected.length + 1)
     expect(await commands()({ kind: 'open' })).toEqual({})
   }
 )
