@@ -125,6 +125,7 @@ export function useMobilePrTab(input: Input) {
     (action: PrActionBusyKey) => rereadSlices(prActionSlices(action)),
     [rereadSlices]
   )
+  const prHeadSha = state.kind === 'ready' ? state.data.pr.headSha : undefined
   const ownActions = useMobilePrActions({
     hostId,
     provider,
@@ -132,6 +133,7 @@ export function useMobilePrTab(input: Input) {
     connState,
     worktreeId,
     prNumber,
+    prHeadSha,
     prRepo,
     gitlabProject,
     checks: readyChecks,
