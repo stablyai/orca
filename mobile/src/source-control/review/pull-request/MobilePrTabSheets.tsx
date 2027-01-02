@@ -21,9 +21,9 @@ import { livePrDetails, readyPrData, type MobilePrTab } from './use-mobile-pr-ta
 import { patchPrSummary, prQueryKeys } from './mobile-pr-queries'
 import type { PrTabSheetRequest } from './pr-tab-requests'
 import { prSheetStylesSheet } from './pr-tab-styles'
+import { usePrEditDraft } from './use-pr-edit-draft'
 import { FieldTextInput } from '../../../components/composer-input/FieldTextInput'
-import { draftTextHash, workspaceDraftRowKey } from '../../../drafts/durable-draft-rows'
-import { useDurableDraftField } from '../../../drafts/durable-draft-fields'
+import { workspaceDraftRowKey } from '../../../drafts/durable-draft-rows'
 import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { formatReviewNumber } from './mobile-gitlab-mr-adapter'
@@ -264,7 +264,6 @@ function PrEditTextSheet({
   const current =
     field === 'title' ? (details?.item.title ?? data?.pr.title ?? '') : (details?.body ?? '')
   const resource = request.scope.resource
-  // An unsaved edit waits through Cancel and the app being killed, with the PR text it was typed against.
   const keptKey = resource
     ? workspaceDraftRowKey(
         'prEdit',
@@ -272,18 +271,7 @@ function PrEditTextSheet({
         `${resource}:${field}`
       )
     : null
-  const [keptAgainst, setKeptAgainst] = useDurableDraftField(keptKey, 'against')
-  const [keptText, setKeptText] = useDurableDraftField(keptKey, 'text')
-  // An edit typed against text the PR still has comes back; once the PR text changes it would revert someone's edit.
-  const [base] = useState(current)
-  // A fingerprint, never empty, so an emptied PR description still marks an edit (an empty field is no field).
-  const [against] = useState(() => draftTextHash(base))
-  const draft = keptAgainst === against ? keptText : base
-  const setDraft = (text: string) => {
-    const edited = text !== base
-    setKeptText(edited ? text : '')
-    setKeptAgainst(edited ? against : '')
-  }
+  const { base, draft, setDraft, clearSaved } = usePrEditDraft(keptKey, current)
   const { textAction } = tab
   const save = async () => {
     if (!tab.ownsSheet(request)) {
@@ -291,15 +279,7 @@ function PrEditTextSheet({
     }
     const sent = draft
     if (await textAction.save(field, sent, current, base)) {
-      // Only the saved edit; one typed since in a reopened sheet stays.
-      let saved = false
-      setKeptText((text) => {
-        saved = text === sent
-        return saved ? '' : text
-      })
-      if (saved) {
-        setKeptAgainst('')
-      }
+      clearSaved(sent)
       tab.closeSheetIf(request)
     }
   }

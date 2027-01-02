@@ -95,7 +95,8 @@ export function MobileBotMemoryEditPage(props: {
   text: string
   disabled: boolean
   actions: MemoryActions
-  onClose: () => void
+  onSaved: () => void
+  onCancel: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -109,14 +110,14 @@ export function MobileBotMemoryEditPage(props: {
       ...(now ? { fact: now.text } : {})
     })
     if (saved) {
-      props.onClose()
+      props.onSaved()
     }
   }
   return (
     <>
       <SheetHeader
         title={t('bots.memory.title', 'Memory')}
-        leading={{ label: t('bots.memory.cancel', 'Cancel'), onPress: props.onClose }}
+        leading={{ label: t('bots.memory.cancel', 'Cancel'), onPress: props.onCancel }}
         trailing={{
           label: t('bots.memory.save', 'Save'),
           onPress: () => void save(),
