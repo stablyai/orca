@@ -8,6 +8,7 @@ import { isSignInReturn } from '../../account/sign-in-page'
 import { isConnectorReturnLink } from '../../bots/connectors/connector-return-link'
 import { loadStoredHostProfiles, withoutOtherSignIns } from '../../host-catalog/host-metadata-store'
 import { useOpenHostStackRoute } from '../use-open-host-stack-route'
+import { liveAlertsNative } from '../../live-alerts/live-alerts-native'
 import {
   isAtHome,
   launchPlaceToRestore,
@@ -51,6 +52,10 @@ function openedByNotification(): boolean {
   } catch {
     return false
   }
+}
+
+function openedByLiveAlert(): boolean {
+  return liveAlertsNative?.launchedByLiveAlert() ?? false
 }
 
 // iOS can launch the app in the background for a push, hours before anyone opens it.
@@ -98,8 +103,8 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
     trackLaunchPlaceState(rootState)
 
     async function restore(): Promise<void> {
-      // Read now: the root layout clears the response once it has routed it.
-      const byNotification = openedByNotification()
+      // Read now: the root layout clears the response and consumes the target once it has routed them.
+      const byNotification = openedByNotification() || openedByLiveAlert()
       await whenForeground()
       setTimeout(() => decideLaunchPlace(null), RESTORE_DEADLINE_MS)
       const [raw, url, hosts] = await Promise.all([

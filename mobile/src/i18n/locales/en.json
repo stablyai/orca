@@ -11124,5 +11124,86 @@
       "snoozeBody": "It comes back at the time you pick, or sooner if it needs you.",
       "open": "Open Threads"
     }
+  },
+  "liveAlerts": {
+    "settings": {
+      "title": "Live agent status",
+      "hint": "Show an ongoing notification and status-bar chip while agents run.",
+      "notificationsOff": "Notifications are off for Orca",
+      "notificationSettings": "Notification settings",
+      "promotionOff": "Live Updates are off for Orca",
+      "allowLiveUpdates": "Allow Live Updates",
+      "batteryHint": "Some phones pause apps in the background. Set Orca’s battery usage to Unrestricted so the status keeps updating.",
+      "batterySettings": "Battery settings",
+      "saveFailed": "Couldn’t save the setting. Try again."
+    },
+    "notification": {
+      "chip": {
+        "working": "Working",
+        "approve": "Approve",
+        "reply": "Reply",
+        "done": "Done",
+        "unconfirmed": "Unclear",
+        "stopped": "Stopped",
+        "offline": "Offline"
+      },
+      "title": {
+        "needsApproval": "Needs your approval",
+        "needsInput": "Needs your input",
+        "agentsNeedYou": "{{count}} agents need you",
+        "agentWorking": "Agent working",
+        "agentsWorking": "{{count}} agents working",
+        "unconfirmed": "Couldn’t confirm",
+        "unconfirmedCount": "{{count}} agents unconfirmed",
+        "unconfirmedMix": "{{done}} done, {{stopped}} stopped, {{unconfirmed}} unconfirmed",
+        "done": "Done",
+        "doneCount": "{{count}} agents done",
+        "agentStopped": "Agent stopped",
+        "stoppedCount": "{{count}} agents stopped",
+        "doneStopped": "{{done}} done, {{stopped}} stopped"
+      },
+      "more": "+{{count}} more",
+      "disconnected": "Disconnected",
+      "disconnectedText": "Lost connection to your desktop"
+    },
+    "status": {
+      "permission": {
+        "command": "command",
+        "edit": "edit",
+        "read": "read",
+        "outsideAccess": "outside access",
+        "webFetch": "web fetch",
+        "webSearch": "web search",
+        "repeatedCall": "repeated call",
+        "subagent": "subagent"
+      },
+      "agent": {
+        "generic": "Agent"
+      },
+      "tool": {
+        "running": "Running {{input}}",
+        "runningCommand": "Running a command",
+        "editing": "Editing {{target}}",
+        "editingFiles": "Editing files",
+        "reading": "Reading {{target}}",
+        "readingFiles": "Reading files",
+        "searching": "Searching {{input}}",
+        "searchingFiles": "Searching files",
+        "searchingWeb": "Searching the web",
+        "subagent": "Running a subagent",
+        "using": "Using {{tool}}"
+      },
+      "allowWithTarget": "Allow {{label}}: {{target}}",
+      "allow": "Allow {{label}}",
+      "workingOn": "Working on: {{prompt}}",
+      "working": "Working",
+      "waiting": "Waiting for your answer",
+      "failed": "Failed",
+      "stopped": "Stopped",
+      "finished": "Finished",
+      "unconfirmed": "Couldn’t confirm",
+      "workspace": "Workspace",
+      "desktop": "Desktop"
+    }
   }
 }
