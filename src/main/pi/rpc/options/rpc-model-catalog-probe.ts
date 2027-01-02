@@ -4,6 +4,7 @@ import {
   type StructuredAgentResolutionOperation,
   type StructuredAgentCommandSettings
 } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
+import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -34,7 +35,7 @@ import {
 import { checkPiRpcVersion, resolvePiRpcInvocation } from '../launch/rpc-launch-resolution'
 import { piModelOptionId, readPiRpcModelOptions, type PiRpcRequester } from './rpc-model-options'
 import { piRpcModelSchema } from './rpc-model-schema'
-import { piStoredCredentialProviders } from '../../pi-stored-credential-providers'
+import { piStoredCredentialProviders, readPiStoredJson } from '../../pi-stored-credential-providers'
 
 export type PiSessionlessProbeConnection = PiRpcRequester & {
   close(): Promise<unknown>
@@ -48,6 +49,31 @@ const discoveryStateSchema = lazyZodSchema(() =>
     thinkingLevel: z.unknown().optional()
   })
 )
+
+// Only what the listing shows: every Pi start, this probe included, rewrites `checkedAt`.
+const modelsStoreSchema = lazyZodSchema(() =>
+  z.record(
+    z.string(),
+    z.object({
+      models: z.array(
+        z.object({
+          id: z.string(),
+          name: z.unknown().optional(),
+          reasoning: z.unknown().optional(),
+          thinkingLevelMap: z.unknown().optional()
+        })
+      )
+    })
+  )
+)
+
+async function piStoredModelsDigest(accountDir: string): Promise<string> {
+  const stored = await readPiStoredJson(join(accountDir, 'models-store.json'))
+  const models = Object.entries(modelsStoreSchema.safeParse(stored).data ?? {}).flatMap(
+    ([provider, entry]) => entry.models.map((model) => JSON.stringify([provider, model]))
+  )
+  return createHash('sha256').update(JSON.stringify(models.sort())).digest('hex')
+}
 
 export type PiModelCatalogProbeDeps = {
   resolveSavedEnvironment?: () => Promise<NodeJS.ProcessEnv>
@@ -120,7 +146,8 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
           }),
           // Pi rewrites auth.json on every token refresh, so only its providers count; missing equals
           // Pi's first-run `{}`, so the probe creating it does not expire its own listing.
-          piStoredCredentialProviders(accountDir)
+          piStoredCredentialProviders(accountDir),
+          piStoredModelsDigest(accountDir)
         ])
       ),
       run: async (
