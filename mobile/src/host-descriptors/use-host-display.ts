@@ -33,12 +33,20 @@ function hostDisplay(
   host: HostDisplaySource | null,
   live: HostMachineDescriptor | null
 ): HostDisplayResolution {
-  // Why: a source without identity fields (a page handed its host by an older shell) holds a label.
-  const identity = host ? classifyLegacyHostName(host) : null
   return resolveHostDisplay({
-    name: identity?.personalName ?? live?.machineName ?? identity?.name ?? '',
+    name: host ? hostDisplayName(host, live) : '',
     machineName: live ? live.machineName : (host?.lastKnownMachineName ?? null),
     platform: live ? live.platform : (host?.lastKnownHostPlatform ?? null),
     machine: live ? (live.machine ?? null) : (host?.lastKnownHostMachine ?? null)
   })
+}
+
+/** The name a host's row shows, so a search finds what is on screen. */
+export function hostDisplayName(
+  host: HostDisplaySource,
+  live: HostMachineDescriptor | null = readHostDescriptor(host.id)
+): string {
+  // Why: a source without identity fields (a page handed its host by an older shell) holds a label.
+  const identity = classifyLegacyHostName(host)
+  return identity.personalName ?? live?.machineName ?? identity.name
 }

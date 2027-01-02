@@ -34,8 +34,15 @@ export type NewWorkspaceRunTargetOption<TRepo extends WorkspaceRepo> = {
   repo: TRepo
 }
 
+const CHECKOUT_OPTION_ID_PREFIX = 'project-checkout:'
+
 function getCheckoutOptionId(repo: WorkspaceRepo): string {
-  return `project-checkout:${getRepoHostIdentity(repo)}`
+  return `${CHECKOUT_OPTION_ID_PREFIX}${getRepoHostIdentity(repo)}`
+}
+
+/** Whether a row is one same-host checkout, whose detail names its host. */
+export function isNewWorkspaceCheckoutOptionId(id: string): boolean {
+  return id.startsWith(CHECKOUT_OPTION_ID_PREFIX)
 }
 
 /** Same-host checkouts of one project; each gets its own row, as in the desktop's picker. */
@@ -116,6 +123,21 @@ export function buildNewWorkspaceProjectOptions<TRepo extends WorkspaceRepo>(
 }
 
 /** The picker row for the picked repo: its own checkout row when it has one, else its project's. */
+/** getSelectedNewWorkspaceProjectOption's id for many repos, without scanning the options per repo. */
+export function newWorkspaceProjectOptionIdLookup(
+  options: readonly NewWorkspaceProjectOption<WorkspaceRepo>[]
+): (repo: WorkspaceRepo) => string | undefined {
+  const ids = new Set(options.map((option) => option.id))
+  return (repo) => {
+    const checkoutId = getCheckoutOptionId(repo)
+    if (ids.has(checkoutId)) {
+      return checkoutId
+    }
+    const projectId = getProjectIdentityKey(repo)
+    return ids.has(projectId) ? projectId : undefined
+  }
+}
+
 export function getSelectedNewWorkspaceProjectOption<TRepo extends WorkspaceRepo>(
   options: readonly NewWorkspaceProjectOption<TRepo>[],
   selectedRepo: TRepo | null

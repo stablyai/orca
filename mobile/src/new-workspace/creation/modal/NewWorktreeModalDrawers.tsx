@@ -9,6 +9,7 @@ import type { useMobileComposerSource } from '../../source-selection/use-mobile-
 import { HostKindIcon } from '../../../components/icons/HostKindIcon'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import type { NewWorkspaceRunTargetOption } from '../../source-selection/presentation/new-workspace-project-targets'
+import { searchNewWorkspaceRunTargetOptions } from '../../source-selection/presentation/new-workspace-project-search'
 import { PickerListDrawer } from '../../../components/sheets/PickerListDrawer'
 import {
   OrcaHookTrustDrawer,
@@ -79,6 +80,11 @@ export function NewWorktreeModalDrawers(props: {
         selectedId={props.selectedRepo ? getRepoExecutionHostId(props.selectedRepo) : ''}
         onSelect={(item) => (props.onRunTargetChange ?? props.onRepoChange)(item.repo)}
         onClose={props.onTransitionToForm}
+        search={{
+          placeholder: t('components.newWorktreeModalDrawers.searchHosts', 'Search hosts'),
+          emptyLabel: t('components.newWorktreeModalDrawers.noMatches', 'No matches'),
+          filter: searchNewWorkspaceRunTargetOptions
+        }}
         renderIcon={(item) => <HostKindIcon hostId={item.hostId} size={18} />}
       />
 

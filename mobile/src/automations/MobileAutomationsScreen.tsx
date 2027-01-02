@@ -16,6 +16,7 @@ import { NavBar, NavBarTitleButton } from '../components/nav-bar/NavBar'
 import { backButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import { useBottomDrawerFollowUp } from '../components/bottom-drawer/use-bottom-drawer-follow-up'
+import { useHostPickerSearch } from '../host-catalog/selection/use-connected-host-picker'
 import { useAutomationServer } from './use-automation-server'
 import { hostStackRouteHref } from '../navigation/host-stack-navigation'
 import { automationsPageRoute } from './use-open-mobile-automations'
@@ -68,6 +69,7 @@ export function MobileAutomationsScreen() {
     },
     ...automationServer.options
   ]
+  const hostSearch = useHostPickerSearch(hostOptions.length)
   const title = t('automations.mobile.automations', 'Automations')
   // Keep the subtitle line blank, not generic, until the paired host's name loads.
   const hostLabel =
@@ -157,6 +159,7 @@ export function MobileAutomationsScreen() {
         visible={pickingHost}
         title={t('automations.mobile.host', 'Host')}
         options={hostOptions}
+        {...hostSearch}
         selected={authority}
         onSelect={(next) => {
           if (next !== authority) {
@@ -171,7 +174,6 @@ export function MobileAutomationsScreen() {
           }
         }}
         {...hostPicker.drawerProps}
-        searchable={hostOptions.length > 6}
       />
     </View>
   )

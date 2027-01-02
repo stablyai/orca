@@ -11,6 +11,9 @@ import type { NewWorktreeDrawerView } from '../creation/modal/use-new-worktree-d
 import type { NewWorktreeAgentOption } from '../creation/runtime/new-worktree-agent-selection'
 import type { WorkspaceAgentPicker } from '../creation/runtime/use-new-workspace-agent-selection'
 import type { NewWorkspaceProjectOption } from '../source-selection/presentation/new-workspace-project-targets'
+import type { NewWorkspaceProjectSearch } from '../creation/modal/use-new-workspace-project-choices'
+import { filterPickerOptions } from '../../components/sheets/picker-option-search'
+import { isNewWorkspaceProjectHostRowId } from '../source-selection/presentation/new-workspace-project-search'
 import { LauncherListPicker } from './LauncherListPicker'
 import { LauncherModelPicker } from './LauncherModelPicker'
 import type { LauncherPickerBack } from './launcher-navigation'
@@ -25,10 +28,12 @@ export function LauncherPickers(props: {
   view: NewWorktreeDrawerView
   projectPickerItems: readonly NewWorkspaceProjectOption<MobileWorkspaceRepo>[]
   selectedProjectId: string | null
+  projectSearch: NewWorkspaceProjectSearch
   groupPick: ReturnType<typeof useNewWorkspaceAddProject>['groupPick']
   /** Set when this computer takes new projects from the phone. */
   onAddProject: (() => void) | undefined
-  onPickRepo: (repo: MobileWorkspaceRepo) => void
+  /** `hostChosen`: the row named its host, which then becomes the Run on choice. */
+  onPickRepo: (repo: MobileWorkspaceRepo, hostChosen: boolean) => void
   onPickGroup: (group: NewWorkspaceGroupOption['group']) => void
   placement: ReturnType<typeof useLauncherPlace>
   selectedRepoIsGit: boolean
@@ -45,6 +50,7 @@ export function LauncherPickers(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const { view, groupPick, placement, selectedRepoIsGit, selectedProjectId, bots, onClose } = props
+  const pickedProjectId = groupPick.pickedName ? groupPick.selectedOptionId : selectedProjectId
   return (
     <>
       <LauncherListPicker
@@ -56,6 +62,24 @@ export function LauncherPickers(props: {
           ...groupPick.options
         ]}
         describe={(item) => item}
+        filter={(items, query) => [
+          ...props.projectSearch.filter(
+            items.filter(
+              (item): item is NewWorkspaceProjectOption<MobileWorkspaceRepo> => !('group' in item)
+            ),
+            query
+          ),
+          ...filterPickerOptions(
+            items
+              .filter((item) => 'group' in item)
+              .map((item) => ({ label: item.label, subtitle: item.detail, item })),
+            query
+          ).map(({ item }) => item)
+        ]}
+        isSelected={(id) =>
+          id === pickedProjectId ||
+          (!groupPick.pickedName && id === props.projectSearch.selectedHostRowId)
+        }
         renderIcon={(item) =>
           'group' in item ? (
             item === groupPick.noProject ? (
@@ -67,12 +91,12 @@ export function LauncherPickers(props: {
             <LauncherProjectDot color={getMobileWorkspaceRepoBadgeColor(item.repo)} />
           )
         }
-        selectedId={groupPick.pickedName ? groupPick.selectedOptionId : selectedProjectId}
+        selectedId={pickedProjectId}
         onPick={(item) => {
           if ('group' in item) {
             props.onPickGroup(item.group)
           } else if (item.id !== selectedProjectId || groupPick.pickedName != null) {
-            props.onPickRepo(item.repo)
+            props.onPickRepo(item.repo, isNewWorkspaceProjectHostRowId(item.id))
           }
         }}
         action={

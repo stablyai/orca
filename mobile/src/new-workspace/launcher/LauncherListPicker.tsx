@@ -14,29 +14,32 @@ export function LauncherListPicker<Item>(props: {
   describe: (item: Item) => { id: string; label: string; detail?: string }
   renderIcon: (item: Item) => ReactNode
   selectedId: string | null
+  /** Replaces the label-and-detail match, e.g. to match a project by the host it runs on. */
+  filter?: (items: readonly Item[], query: string) => readonly Item[]
+  /** Replaces id equality, for rows whose id narrows a project to one host. */
+  isSelected?: (id: string) => boolean
   onPick: (item: Item) => void
   action?: { label: string; onPress: () => void }
   onClose: () => void
 }) {
   const colors = useMobileColors()
-  const { action, describe, items, onClose, onPick, renderIcon, selectedId } = props
+  const { action, describe, filter, isSelected, items, onClose, onPick, renderIcon, selectedId } =
+    props
   return (
     <LauncherSearchSheet visible={props.visible} placeholder={props.placeholder} onClose={onClose}>
       {(query) => {
-        const shown = filterPickerOptions(
-          items.map((item) => {
-            const { id, label, detail } = describe(item)
-            return { id, label, subtitle: detail, item }
-          }),
-          query
-        )
+        const described = (filter ? filter(items, query) : items).map((item) => {
+          const { id, label, detail } = describe(item)
+          return { id, label, subtitle: detail, item }
+        })
+        const shown = filter ? described : filterPickerOptions(described, query)
         const rows: LauncherSheetItem[] = shown.map(({ id, label, subtitle, item }) => ({
           kind: 'row',
           key: id,
           title: label,
           subtitle,
           icon: renderIcon(item),
-          selected: id === selectedId,
+          selected: isSelected ? isSelected(id) : id === selectedId,
           onPress: () => {
             onClose()
             onPick(item)

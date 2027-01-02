@@ -5,6 +5,7 @@ import type { useWorkspaceRepos } from '../creation/forms/WorkspaceRepoPicker'
 import type { NewWorktreeAgentOption } from '../creation/runtime/new-worktree-agent-selection'
 import type { useNewWorkspaceAgentSelection } from '../creation/runtime/use-new-workspace-agent-selection'
 import type { useNewWorkspaceSetupScript } from '../creation/runtime/use-new-workspace-setup-script'
+import type { NewWorkspaceProjectSearch } from '../creation/modal/use-new-workspace-project-choices'
 import type { NewWorkspaceProjectOption } from '../source-selection/presentation/new-workspace-project-targets'
 import type { MobileComposerSource } from '../source-selection/use-mobile-composer-source'
 import type { LauncherBoxModel } from './LauncherBox'
@@ -30,9 +31,11 @@ export function LauncherSheets(props: {
   startsNew: boolean
   projectPickerItems: readonly NewWorkspaceProjectOption<MobileWorkspaceRepo>[]
   selectedProject: NewWorkspaceProjectOption<MobileWorkspaceRepo> | null
+  projectSearch: NewWorkspaceProjectSearch
   selectedRepoIsGit: boolean
   addProject: Pick<ReturnType<typeof useNewWorkspaceAddProject>, 'available' | 'open' | 'groupPick'>
-  onPickRepo: (repo: MobileWorkspaceRepo) => void
+  /** `hostChosen`: the row named its host, which then becomes the Run on choice. */
+  onPickRepo: (repo: MobileWorkspaceRepo, hostChosen: boolean) => void
   launcher: Pick<ReturnType<typeof useLauncher>, 'models' | 'placement' | 'bots' | 'agentBack'>
   agentSelection: ReturnType<typeof useNewWorkspaceAgentSelection>
   agentNotice: string | undefined
@@ -86,6 +89,7 @@ export function LauncherSheets(props: {
         view={visible ? navigation.drawerView : 'form'}
         projectPickerItems={props.projectPickerItems}
         selectedProjectId={props.selectedProject?.id ?? null}
+        projectSearch={props.projectSearch}
         groupPick={groupPick}
         onAddProject={addProject.available ? () => addProject.open('choose', 'project') : undefined}
         onPickRepo={props.onPickRepo}
