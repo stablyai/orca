@@ -1,32 +1,26 @@
 import React, { createContext, useContext } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
-import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits/antigravity-usage-buckets'
-import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
 import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
-import {
-  createPoolGroupLabelIndex,
-  isGroupedUsagePool
-} from '#shared/agent-usage/display/grouped-usage-pool'
 import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
 import { ProviderPanel } from '../usage/provider-usage-panel'
 import { useResetCountdownClock, useResetExpiryClock } from '../usage/useResetCountdownClock'
 import { UsageReadingTooltip } from '../usage/UsageReadingTooltip'
-import { formatUsageReading, formatUsagePercentageLabel } from '../usage/usage-percentage-label'
+import { formatUsageReading } from '../usage/usage-percentage-label'
 import { formatLocalizedResetDuration } from '../usage/usage-reset-caption'
 import { formatBlockedUsageReason } from '../usage/usage-blocked-reason'
-import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from '../usage/usage-health-tone'
+import { STRONG_USAGE_TRACK_CLASS } from '../usage/usage-health-tone'
 import { FullSpentBarContext, UsageBar } from '../usage/usage-meter'
-import { formatPoolRosterLabel } from '../usage/usage-pool-label'
-import { getWindowSections } from '../usage/provider-usage-labels'
 import { ProviderUsageErrorMessage } from '../usage/provider-usage-error-message'
 import { getProviderUsageErrorMessage } from '#shared/agent-usage/status-copy/usage-error-copy'
 import { ProviderExtraUsageSection } from '../usage/provider-extra-usage-section'
 import { PrepaidBalanceDetails } from '../usage/PrepaidBalanceDetails'
-import { AccountSwitchRowItem } from './AccountSwitchRowItem'
+import { AccountSwitchRowItem, AccountUsageRowLayoutContext } from './AccountSwitchRowItem'
+import { buildAccountUsageDisplay } from './account-usage-list-presentation'
 
 const AccountListTime = createContext(0)
 const AccountExpiry = createContext(0)
@@ -45,16 +39,17 @@ function ResetTime({
   const now = useContext(AccountListTime)
   const locale = useIntlLocale()
   const reason = blockedReason?.(now)
+  const duration = formatLocalizedResetDuration(at, now, locale)
   return (
-    <>
-      <span
-        aria-hidden={Boolean(reason)}
-        className="min-w-[6ch] whitespace-nowrap text-right tabular-nums"
-      >
-        {formatLocalizedResetDuration(at, now, locale)}
-      </span>
+    <span
+      className={cn(
+        'whitespace-nowrap text-right tabular-nums text-muted-foreground',
+        duration && 'min-w-[6ch]'
+      )}
+    >
+      <span aria-hidden={Boolean(reason)}>{duration}</span>
       {reason ? <span className="sr-only">{reason}</span> : null}
-    </>
+    </span>
   )
 }
 
@@ -108,10 +103,12 @@ function keepRowInView(list: HTMLDivElement | null): (() => void) | undefined {
 export function AccountUsageList({
   readings,
   display,
+  hideInlineAccountLabel = false,
   children
 }: {
   readings: readonly (ProviderRateLimits | null | undefined)[]
   display: UsagePercentageDisplay
+  hideInlineAccountLabel?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const resets = React.useMemo(
@@ -128,16 +125,20 @@ export function AccountUsageList({
   const listTime = Math.max(expiry, countdown)
   return (
     <AccountDisplay value={display}>
-      <AccountExpiry value={expiry}>
-        <AccountListTime value={listTime}>
-          <div
-            ref={keepRowInView}
-            className="@container/accounts relative max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek"
-          >
-            <div>{children}</div>
-          </div>
-        </AccountListTime>
-      </AccountExpiry>
+      <AccountUsageRowLayoutContext
+        value={hideInlineAccountLabel ? 'single-account' : 'multi-account'}
+      >
+        <AccountExpiry value={expiry}>
+          <AccountListTime value={listTime}>
+            <div
+              ref={keepRowInView}
+              className="@container/accounts relative max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek"
+            >
+              <div>{children}</div>
+            </div>
+          </AccountListTime>
+        </AccountExpiry>
+      </AccountUsageRowLayoutContext>
     </AccountDisplay>
   )
 }
@@ -169,25 +170,21 @@ const AccountReading = React.memo(function AccountReading({
 }: LiveAccountUsageProps & { resetThrough: number }): React.JSX.Element {
   const t = useTranslate()
   const display = useContext(AccountDisplay)
+  const singleAccount = useContext(AccountUsageRowLayoutContext) === 'single-account'
   const fullWhenSpent = useContext(FullSpentBarContext)
   const fetching = fetchingOverride === undefined ? reading.status === 'fetching' : fetchingOverride
   const limits = usageAfterReset(reading, resetThrough)
-  const sections = getWindowSections(
-    limits.provider === 'antigravity' && limits.buckets
-      ? { ...limits, buckets: [...selectAntigravitySummaryBuckets(limits.buckets)] }
-      : limits,
-    t
-  )
-  const { buckets } = reading
-  const pools = React.useMemo(() => createPoolGroupLabelIndex(buckets ?? []), [buckets])
+  const { rows, pools } = buildAccountUsageDisplay({
+    limits,
+    display,
+    fullWhenSpent,
+    t,
+    sourceBuckets: reading.buckets
+  })
   if (fetching && !hasUsageData(limits)) {
     return <InlineUsageSkeleton />
   }
-  if (
-    !sections.some(({ window }) => window) ||
-    usageSignInHint ||
-    limits.status === 'unavailable'
-  ) {
+  if (rows.length === 0 || usageSignInHint || limits.status === 'unavailable') {
     return (
       <ProviderPanel
         p={limits}
@@ -195,32 +192,30 @@ const AccountReading = React.memo(function AccountReading({
         showResetCredits={false}
         usageSignInHint={usageSignInHint}
         usagePercentageDisplay={display}
-        className="text-right"
+        className={singleAccount ? 'w-full' : 'text-right'}
       />
     )
   }
-  const blocked = getBlockedUsageWindows(limits)
   return (
     <div className={fetching ? 'animate-pulse motion-reduce:animate-none' : undefined}>
-      <div className="grid grid-cols-[minmax(0,max-content)_minmax(24px,1fr)_auto] gap-x-1">
-        {sections.map(({ window, label }) => {
-          if (!window) {
-            return null
-          }
-          const blocker = blocked.get(window)
-          const reset = blocker ? blocker.resetsAt : window.resetsAt
-          const dimmed = isUsageDimmed(window.usedPercent, Boolean(blocker), fullWhenSpent)
-          const name = isGroupedUsagePool(window) ? formatPoolRosterLabel(window, pools, t) : label
-          const reason = blocker
-            ? (time: number) => formatBlockedUsageReason(limits, blocker, time, t, pools)
+      <div
+        className={
+          singleAccount
+            ? 'grid grid-cols-[minmax(0,max-content)_minmax(48px,1fr)_auto_max-content] gap-x-2'
+            : 'grid grid-cols-[minmax(0,max-content)_minmax(24px,1fr)_auto_max-content] gap-x-1'
+        }
+      >
+        {rows.map((row) => {
+          const reason = row.blocker
+            ? (time: number) => formatBlockedUsageReason(limits, row.blocker, time, t, pools)
             : undefined
           return (
             <UsageReadingTooltip
-              key={label}
+              key={row.key}
               read={() =>
                 formatUsageReading(
                   limits,
-                  { label, window },
+                  { label: row.label, window: row.window },
                   display,
                   t,
                   reason?.(Date.now()) ?? null
@@ -228,18 +223,18 @@ const AccountReading = React.memo(function AccountReading({
               }
             >
               <div className="col-span-full grid min-h-5 grid-cols-subgrid items-center">
-                <span className="min-w-12 truncate text-muted-foreground">{name}</span>
+                <span className="min-w-12 truncate text-muted-foreground">{row.name}</span>
                 <UsageBar
-                  usedPercent={window.usedPercent}
+                  usedPercent={row.usedPercent}
                   display={display}
-                  tone={dimmed ? 'plain' : 'health'}
+                  tone={row.dimmed ? 'plain' : 'health'}
                   trackClassName={STRONG_USAGE_TRACK_CLASS}
-                  className={dimmed ? 'h-1 w-full opacity-50' : 'h-1 w-full'}
+                  className={row.dimmed ? 'h-1 w-full opacity-50' : 'h-1 w-full'}
                 />
-                <span className="sr-only">
-                  {formatUsagePercentageLabel(window.usedPercent, display, t)}
+                <ResetTime at={row.resetAt} blockedReason={reason} />
+                <span className="min-w-8 shrink-0 whitespace-nowrap text-right font-medium tabular-nums text-foreground">
+                  {row.percentageText}
                 </span>
-                <ResetTime at={reset} blockedReason={reason} />
               </div>
             </UsageReadingTooltip>
           )

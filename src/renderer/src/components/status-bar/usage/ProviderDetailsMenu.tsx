@@ -49,6 +49,7 @@ export function ProviderDetailsMenu({
   accountStatus,
   dialog,
   hasSavedLimits,
+  singleAccount = false,
   variant = 'default'
 }: {
   provider: ProviderRateLimits | null
@@ -69,6 +70,7 @@ export function ProviderDetailsMenu({
   /** Rendered outside the submenu content so a confirmation opened from the row stays mounted. */
   dialog?: React.ReactNode
   hasSavedLimits?: boolean
+  singleAccount?: boolean
   variant?: 'default' | 'account' | 'limits'
 }): React.JSX.Element {
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
@@ -167,7 +169,13 @@ export function ProviderDetailsMenu({
           scrollable
           className={cn(
             'max-w-(--radix-dropdown-menu-content-available-width)',
-            variant === 'default' ? 'flex w-[392px] flex-col' : 'w-[440px]'
+            variant === 'default'
+              ? 'flex w-[392px] flex-col'
+              : variant === 'limits'
+                ? singleAccount
+                  ? 'w-[392px]'
+                  : 'w-[480px]'
+                : 'w-[440px]'
           )}
           onInteractOutside={(event) => {
             if (isUsageDialogTarget(event.target)) {
@@ -205,7 +213,10 @@ export function ProviderDetailsMenu({
         side="top"
         align="start"
         sideOffset={8}
-        className="w-[440px] max-w-[calc(100vw-1rem)]"
+        className={cn(
+          'max-w-[calc(100vw-1rem)]',
+          variant === 'limits' ? (singleAccount ? 'w-[392px]' : 'w-[480px]') : 'w-[440px]'
+        )}
         onInteractOutside={(event) => {
           if (isUsageDialogTarget(event.target)) {
             event.preventDefault()

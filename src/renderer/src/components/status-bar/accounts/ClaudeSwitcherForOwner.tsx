@@ -43,6 +43,7 @@ import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { formatDetailWithPlan } from '@/lib/provider-accounts/usage-roster-formatting'
 import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageGauge'
 import { hasAccountLimits, LiveAccountUsage, UnlistedAccountUsage } from './AccountUsageList'
+import { getAccountUsageListLayout } from './account-usage-list-presentation'
 import { AccountSwitchSection, AccountSwitchSignedOutHeading } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
@@ -58,6 +59,64 @@ import {
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
+
+function isPausedClaudeAccount(
+  owner: AccountOwner,
+  pausedAccounts: OwnerUsageRateLimits['pausedAccounts'],
+  target: { id: string | null; runtimeTarget: CodexStatusRuntimeTarget }
+): boolean {
+  return (
+    owner.wslHostDistro === null &&
+    target.runtimeTarget.runtime === 'host' &&
+    target.id !== null &&
+    Boolean(pausedAccounts?.claude?.has(target.id))
+  )
+}
+
+function resolveClaudeLayout(params: {
+  liveTargetPresent: boolean
+  hasLive: boolean
+  rosterKnown: boolean
+  chatOnRemote: boolean
+  activeSignIn: React.ReactNode
+  rows: readonly {
+    target: {
+      id: string | null
+      active: boolean
+      needsSignIn?: boolean
+      runtimeTarget: CodexStatusRuntimeTarget
+    }
+    signInId: string | null
+  }[]
+  owner: AccountOwner
+  pausedAccounts: OwnerUsageRateLimits['pausedAccounts']
+}): { onlyActiveAccount: boolean; hideInlineAccountLabel: boolean } {
+  const {
+    liveTargetPresent,
+    hasLive,
+    rosterKnown,
+    chatOnRemote,
+    activeSignIn,
+    rows,
+    owner,
+    pausedAccounts
+  } = params
+  const onlyActiveAccount = rows.length === 1 && rows[0].target.active && !chatOnRemote
+  if (!hasLive) {
+    return { onlyActiveAccount, hideInlineAccountLabel: false }
+  }
+  const { hideInlineAccountLabel } = getAccountUsageListLayout({
+    rowCount: (liveTargetPresent ? 0 : 1) + (rosterKnown ? rows.length : 0),
+    singleActiveRow: !liveTargetPresent || onlyActiveAccount,
+    hasRowBadgeOrAction:
+      onlyActiveAccount &&
+      (Boolean(activeSignIn) ||
+        rows[0].signInId !== null ||
+        Boolean(rows[0].target.needsSignIn) ||
+        isPausedClaudeAccount(owner, pausedAccounts, rows[0].target))
+  })
+  return { onlyActiveAccount, hideInlineAccountLabel }
+}
 
 export function ClaudeSwitcherForOwner({
   claude,
@@ -309,6 +368,16 @@ export function ClaudeSwitcherForOwner({
     'auto.components.status.bar.tooltip.claude.waiting.label',
     'Updates when Claude runs'
   )
+  const { onlyActiveAccount, hideInlineAccountLabel } = resolveClaudeLayout({
+    liveTargetPresent: Boolean(live?.target),
+    hasLive: Boolean(live),
+    rosterKnown,
+    chatOnRemote: Boolean(chatAction && hasActiveRuntimeEnvironment),
+    activeSignIn,
+    rows,
+    owner,
+    pausedAccounts: ownerUsage.pausedAccounts
+  })
   const renderRow = ({
     target,
     inactiveUsage,
@@ -321,12 +390,7 @@ export function ClaudeSwitcherForOwner({
       label={target.label}
       detail={formatDetailWithPlan(target.detail ?? target.hint, chatAction ? null : reading)}
       active={target.active}
-      paused={
-        owner.wslHostDistro === null &&
-        target.runtimeTarget.runtime === 'host' &&
-        target.id !== null &&
-        ownerUsage.pausedAccounts?.claude?.has(target.id)
-      }
+      paused={isPausedClaudeAccount(owner, ownerUsage.pausedAccounts, target)}
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       aria-description={
         !signInId &&
@@ -387,6 +451,7 @@ export function ClaudeSwitcherForOwner({
     <ProviderDetailsMenu
       provider={claude}
       variant={chatAction ? 'account' : 'limits'}
+      singleAccount={hideInlineAccountLabel}
       hasSavedLimits={
         rosterKnown && rows.some((row) => row.showLimits && hasAccountLimits(row.reading))
       }
@@ -434,9 +499,8 @@ export function ClaudeSwitcherForOwner({
         }
         unlisted={live && !live.target && <UnlistedAccountUsage limits={live.limits} />}
         rosterKnown={rosterKnown}
-        onlyActiveAccount={
-          rows.length === 1 && rows[0].target.active && !(chatAction && hasActiveRuntimeEnvironment)
-        }
+        onlyActiveAccount={onlyActiveAccount}
+        hideInlineAccountLabel={hideInlineAccountLabel}
         onOpenSettings={openAccountSettings}
       >
         {rows.filter((row) => !signedOutRowSet.has(row)).map(renderRow)}

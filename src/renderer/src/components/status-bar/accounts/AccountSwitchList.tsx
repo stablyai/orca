@@ -56,6 +56,7 @@ export function AccountSwitchSection({
   unlisted,
   rosterKnown,
   onlyActiveAccount,
+  hideInlineAccountLabel = false,
   onOpenSettings,
   children
 }: {
@@ -66,6 +67,7 @@ export function AccountSwitchSection({
   /** Until the host lists its accounts, the empty roster's only row would claim "System default". */
   rosterKnown: boolean
   onlyActiveAccount: boolean
+  hideInlineAccountLabel?: boolean
   onOpenSettings: () => void
   children: React.ReactNode
 }): React.JSX.Element {
@@ -74,7 +76,11 @@ export function AccountSwitchSection({
   return (
     <>
       {readings ? (
-        <AccountUsageList readings={readings} display={display}>
+        <AccountUsageList
+          readings={readings}
+          display={display}
+          hideInlineAccountLabel={hideInlineAccountLabel}
+        >
           {unlisted}
           {rosterKnown ? children : null}
         </AccountUsageList>

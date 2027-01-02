@@ -1,11 +1,17 @@
 import { Check } from 'lucide-react'
-import React, { useState } from 'react'
+import React, { createContext, useContext, useState } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { useUsageReadingSurface } from '../usage/UsageReadingTooltip'
 import { PausedAccountBadge } from '../../settings/accounts/paused-account-badge'
+import {
+  formatAccountHoverTitle,
+  type AccountUsageRowLayout
+} from './account-usage-list-presentation'
+
+export const AccountUsageRowLayoutContext = createContext<AccountUsageRowLayout>('default')
 
 export function AccountSwitchRowItem({
   label,
@@ -33,8 +39,22 @@ export function AccountSwitchRowItem({
 }): React.JSX.Element {
   const t = useTranslate()
   const inSurface = useUsageReadingSurface()
-  const fullName = detail ? `${label}\n${detail}` : label
+  const rowLayout = useContext(AccountUsageRowLayoutContext)
+  const fullName = formatAccountHoverTitle(label, detail)
   const [keyboardFocused, setKeyboardFocused] = useState(false)
+  if (rowLayout === 'single-account' && !paused && !action) {
+    return (
+      <div data-current={active ? 'true' : undefined} className="flex flex-col px-2.5 py-1">
+        <span className="sr-only">{fullName}</span>
+        {children ? (
+          <div className="pointer-events-auto @container/usage flex min-h-7 w-full flex-col justify-center text-xs transition-[height] duration-150 ease-out [interpolate-size:allow-keywords] motion-reduce:transition-none">
+            {children}
+          </div>
+        ) : null}
+        {footer ? <div className="pt-1.5 pb-0.5">{footer}</div> : null}
+      </div>
+    )
+  }
   return (
     // Why the wrapper owns the fill: the row and its action are two menu items that must hover as one.
     <div
@@ -91,7 +111,14 @@ export function AccountSwitchRowItem({
             {paused ? <PausedAccountBadge keyboardOpen={keyboardFocused} /> : null}
           </span>
           {detail ? (
-            <span className={cn('truncate text-2xs text-muted-foreground', paused && 'opacity-60')}>
+            <span
+              title={inSurface ? fullName : undefined}
+              className={cn(
+                'truncate text-2xs text-muted-foreground',
+                inSurface && 'pointer-events-auto',
+                paused && 'opacity-60'
+              )}
+            >
               {detail}
             </span>
           ) : null}
@@ -100,7 +127,8 @@ export function AccountSwitchRowItem({
         {children ? (
           <div
             className={cn(
-              'pointer-events-auto @container/usage flex min-h-7 w-1/2 max-w-48 @max-[320px]/accounts:w-full @max-[320px]/accounts:max-w-none shrink-0 flex-col justify-center text-xs transition-[height] duration-150 ease-out [interpolate-size:allow-keywords] motion-reduce:transition-none',
+              'pointer-events-auto @container/usage flex min-h-7 @max-[320px]/accounts:w-full @max-[320px]/accounts:max-w-none shrink-0 flex-col justify-center text-xs transition-[height] duration-150 ease-out [interpolate-size:allow-keywords] motion-reduce:transition-none',
+              rowLayout === 'multi-account' ? 'w-[54%] max-w-58' : 'w-1/2 max-w-48',
               paused && 'opacity-60'
             )}
           >

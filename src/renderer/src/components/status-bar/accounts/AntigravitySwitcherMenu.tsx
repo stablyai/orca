@@ -27,6 +27,7 @@ import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { hasAccountLimits, LiveAccountUsage, UnlistedAccountUsage } from './AccountUsageList'
+import { getAccountUsageListLayout } from './account-usage-list-presentation'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { AccountSwitchSection } from './AccountSwitchList'
@@ -98,6 +99,41 @@ function antigravityDriftNotes(state: AntigravityAccountState | null): {
       : null
   const changed = moved && (!state.currentAccount || state.activeAccountId === null)
   return { launchesUse, changed }
+}
+
+function isPausedAntigravityAccount(
+  owner: AccountOwner,
+  targetRuntime: AntigravityAccountTarget['runtime'],
+  pausedAccounts: OwnerUsageRateLimits['pausedAccounts'],
+  rowId: string
+): boolean {
+  return (
+    owner.wslHostDistro === null &&
+    targetRuntime === 'host' &&
+    Boolean(pausedAccounts?.antigravity?.has(rowId))
+  )
+}
+
+function resolveAntigravityLayout(params: {
+  rows: AntigravitySwitcherRow[]
+  liveRow: AntigravitySwitcherRow | undefined
+  state: AntigravityAccountState | null
+  antigravity: ProviderRateLimits
+  chatBilling: unknown
+  changed: boolean
+  isPaused: (rowId: string) => boolean
+}): { hasUnlisted: boolean; onlyActiveAccount: boolean; hideInlineAccountLabel: boolean } {
+  const { rows, liveRow, state, antigravity, chatBilling, changed, isPaused } = params
+  const hasUnlisted = !liveRow && !(rows.length > 0 && isAgySignedOut(state, antigravity))
+  const onlyActiveAccount = rows.length === 1 && rows[0] === liveRow && rows[0].active
+  const { hideInlineAccountLabel } = getAccountUsageListLayout({
+    rowCount: (hasUnlisted ? 1 : 0) + rows.length,
+    singleActiveRow: hasUnlisted || (onlyActiveAccount && rows[0].current),
+    hasRowBadgeOrAction: hasUnlisted
+      ? Boolean(chatBilling) || changed
+      : onlyActiveAccount && isPaused(rows[0].id)
+  })
+  return { hasUnlisted, onlyActiveAccount, hideInlineAccountLabel }
 }
 
 /** agy has no login: there is no account to name, and refreshing can't bring its usage. */
@@ -376,10 +412,22 @@ function AntigravitySwitcherForOwner({
       </div>
     ) : undefined
 
+  const { hasUnlisted, onlyActiveAccount, hideInlineAccountLabel } = resolveAntigravityLayout({
+    rows,
+    liveRow,
+    state,
+    antigravity,
+    chatBilling,
+    changed,
+    isPaused: (rowId) =>
+      isPausedAntigravityAccount(owner, targetRuntime, ownerUsage.pausedAccounts, rowId)
+  })
+
   return (
     <ProviderDetailsMenu
       provider={antigravity}
       variant="limits"
+      singleAccount={hideInlineAccountLabel}
       hasSavedLimits={rows.some((row) => row !== liveRow && hasAccountLimits(row.cachedUsage))}
       asSubmenu={asSubmenu}
       triggerContent={triggerContent}
@@ -393,17 +441,18 @@ function AntigravitySwitcherForOwner({
       <AccountSwitchSection
         readings={[antigravity, ...rows.map((row) => (row === liveRow ? null : row.cachedUsage))]}
         unlisted={
-          liveRow || (rows.length > 0 && isAgySignedOut(state, antigravity)) ? null : (
+          hasUnlisted ? (
             <UnlistedAccountUsage
               limits={antigravity}
               label={unlistedLabel}
               active={!rows.some((row) => row.active)}
               footer={readingFooter}
             />
-          )
+          ) : null
         }
         rosterKnown
-        onlyActiveAccount={rows.length === 1 && rows[0] === liveRow && rows[0].active}
+        onlyActiveAccount={onlyActiveAccount}
+        hideInlineAccountLabel={hideInlineAccountLabel}
         onOpenSettings={openAccountSettings}
       >
         {rows.map((row) => (
@@ -412,12 +461,12 @@ function AntigravitySwitcherForOwner({
             label={row.label}
             detail={row.detail}
             active={row.active}
-            paused={
-              owner.wslHostDistro === null &&
-              targetRuntime === 'host' &&
-              row.id !== null &&
-              ownerUsage.pausedAccounts?.antigravity?.has(row.id)
-            }
+            paused={isPausedAntigravityAccount(
+              owner,
+              targetRuntime,
+              ownerUsage.pausedAccounts,
+              row.id
+            )}
             footer={row === liveRow ? readingFooter : undefined}
             disabled={isSwitching}
             onSelect={(event) => {
