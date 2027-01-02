@@ -17,6 +17,12 @@ export function resolveRepoHeaderColor(badgeColor: string | null | undefined): s
   return REPO_COLORS.find((repoColor) => repoColor === normalizedBadgeColor) ?? normalizedBadgeColor
 }
 
+/** Neutral is the "no color" swatch, so it leaves cards untinted. */
+export function resolveProjectCardTint(badgeColor: string | null | undefined): string | undefined {
+  const color = resolveRepoHeaderColor(badgeColor)
+  return color === DEFAULT_REPO_BADGE_COLOR ? undefined : color
+}
+
 export function resolveProjectGroupHeaderColor(args: {
   groupBy: string
   headerKey: string

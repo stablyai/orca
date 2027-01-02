@@ -31,6 +31,7 @@ function selectWorktreeCardSettings(settings: GlobalSettings | null) {
     worktreeCardDetailsRow: settings.worktreeCardDetailsRow,
     worktreeCardProjectBadge: settings.worktreeCardProjectBadge,
     worktreeCardProjectName: settings.worktreeCardProjectName,
+    worktreeCardProjectTint: settings.worktreeCardProjectTint,
     botsEnabled: settings.botsEnabled,
     promptCacheTtlMs: settings.promptCacheTtlMs
   }

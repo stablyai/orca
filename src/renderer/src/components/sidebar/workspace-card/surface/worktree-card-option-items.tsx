@@ -67,6 +67,25 @@ export function AgentModelProperty({
   )
 }
 
+export function ProjectTintProperty(): React.JSX.Element {
+  const t = useTranslate()
+  const checked = useAppStoreKey(
+    'settings',
+    (settings) => settings?.worktreeCardProjectTint === true
+  )
+  return (
+    <DropdownMenuCheckboxItem
+      checked={checked}
+      onCheckedChange={(next) =>
+        void appStoreActions.updateSettings({ worktreeCardProjectTint: next === true })
+      }
+      onSelect={(e) => e.preventDefault()}
+    >
+      {t('sidebar.cardDisplay.projectTint', 'Tint cards with project color')}
+    </DropdownMenuCheckboxItem>
+  )
+}
+
 export function WorktreeCardLayoutMenuItem({
   icon,
   preserveWorkspaceBoardOpen
@@ -153,6 +172,7 @@ export function WorktreeCardPropertiesMenuItem({
           </DropdownMenuCheckboxItem>
         ))}
         <AgentModelProperty />
+        <ProjectTintProperty />
         <PlainTerminalsProperty />
         <ClosedThreadsProperty />
         <DropdownMenuSeparator />

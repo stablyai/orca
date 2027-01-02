@@ -319,6 +319,7 @@
       "details": "Ayrıntılar",
       "issues": "Sorunlar",
       "projectIcon": "Proje simgesi",
+      "projectTint": "Kartları proje rengiyle renklendir",
       "branch": "Branch",
       "status": "Durum",
       "model": "Model",
