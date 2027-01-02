@@ -11,7 +11,6 @@ import {
 } from '../db/pane-key-match'
 import { workerSeatGrabSql } from '../db/runs/run-coordinator-mail-routing'
 import { CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL } from '../db/worker-terminal/worker-terminal-resource-selection'
-import { formerlyOwnedResourceIdSql } from '../db/worker-terminal/worker-terminal-prior-owner-index'
 
 const nullable = lazyZodSchema(() => z.string().nullable())
 const sessionId = lazyZodSchema(() =>
@@ -218,9 +217,15 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
         .all(JSON.stringify(request))
     )
   }
+  // Pin join order and PK/unique indexes so stale sqlite_stat1 cannot turn lookups into scans (#103147).
+  const priorOwnedResourceSql = (
+    id: string
+  ) => `(SELECT r.id FROM worker_terminal_resource_prior_owners p
+    CROSS JOIN worker_terminal_resources r INDEXED BY sqlite_autoindex_worker_terminal_resources_1 ON r.id = p.resource_id
+    WHERE p.dispatch_id = ${id} ORDER BY r.updated_at DESC LIMIT 1)`
   const resourceFor = (id: string) => `COALESCE(
     (SELECT id FROM worker_terminal_resources WHERE owner_dispatch_id = ${id}),
-    ${formerlyOwnedResourceIdSql(id)})`
+    ${priorOwnedResourceSql(id)})`
   const followUps = (ids: string[]) => {
     return Dispatch.extend({
       lineage_resource: nullable.transform((value) =>
@@ -242,21 +247,27 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
       SELECT value FROM json_each(?)
     ), crew_follow_up_nodes(id) AS (
       SELECT id FROM crew_follow_up_seeds
-      UNION SELECT d.follow_up_of_dispatch_id FROM crew_follow_up_nodes n JOIN dispatch_contexts d ON d.id = n.id WHERE d.follow_up_of_dispatch_id IS NOT NULL
-      UNION SELECT d.id FROM crew_follow_up_nodes n JOIN dispatch_contexts d ON d.follow_up_of_dispatch_id = n.id
-      UNION SELECT r.owner_dispatch_id FROM crew_follow_up_nodes n JOIN worker_terminal_resources r ON r.id = ${resourceFor('n.id')}
-      UNION SELECT r.origin_dispatch_id FROM crew_follow_up_nodes n JOIN worker_terminal_resources r ON r.id = ${resourceFor('n.id')}
+      UNION SELECT d.follow_up_of_dispatch_id FROM crew_follow_up_nodes n
+        CROSS JOIN dispatch_contexts d INDEXED BY sqlite_autoindex_dispatch_contexts_1 ON d.id = n.id
+        WHERE d.follow_up_of_dispatch_id IS NOT NULL
+      UNION SELECT d.id FROM crew_follow_up_nodes n
+        CROSS JOIN dispatch_contexts d INDEXED BY idx_dispatch_contexts_follow_up_of ON d.follow_up_of_dispatch_id = n.id
+      UNION SELECT r.owner_dispatch_id FROM crew_follow_up_nodes n
+        CROSS JOIN worker_terminal_resources r INDEXED BY sqlite_autoindex_worker_terminal_resources_1 ON r.id = ${resourceFor('n.id')}
+      UNION SELECT r.origin_dispatch_id FROM crew_follow_up_nodes n
+        CROSS JOIN worker_terminal_resources r INDEXED BY sqlite_autoindex_worker_terminal_resources_1 ON r.id = ${resourceFor('n.id')}
     ) SELECT d.id AS key, 'explicit' AS branch, ${dispatchColumns},
       CASE WHEN lineage.id IS NOT NULL THEN json_object('owner_dispatch_id', lineage.owner_dispatch_id,
         'origin_dispatch_id', lineage.origin_dispatch_id) END AS lineage_resource,
       EXISTS(SELECT 1 FROM worker_dispatches WHERE dispatch_id = d.id) AS has_worker
-    FROM crew_follow_up_nodes n JOIN dispatch_contexts d ON d.id = n.id
-    LEFT JOIN runs s ON s.id = d.run_id
-    LEFT JOIN federated_dispatches f ON f.dispatch_id = d.id
-    LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
-    LEFT JOIN worker_terminal_resources h ON h.id = (
+    FROM crew_follow_up_nodes n
+    CROSS JOIN dispatch_contexts d INDEXED BY sqlite_autoindex_dispatch_contexts_1 ON d.id = n.id
+    LEFT JOIN runs s INDEXED BY sqlite_autoindex_runs_1 ON s.id = d.run_id
+    LEFT JOIN federated_dispatches f INDEXED BY sqlite_autoindex_federated_dispatches_1 ON f.dispatch_id = d.id
+    LEFT JOIN worker_dispatches w INDEXED BY sqlite_autoindex_worker_dispatches_1 ON w.dispatch_id = d.id
+    LEFT JOIN worker_terminal_resources h INDEXED BY sqlite_autoindex_worker_terminal_resources_1 ON h.id = (
       SELECT id FROM worker_terminal_resources WHERE terminal_handle = d.assignee_handle ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL})
-    LEFT JOIN worker_terminal_resources lineage ON lineage.id = ${resourceFor('d.id')}`)
+    LEFT JOIN worker_terminal_resources lineage INDEXED BY sqlite_autoindex_worker_terminal_resources_1 ON lineage.id = ${resourceFor('d.id')}`)
           .all(JSON.stringify(ids))
       )
   }
