@@ -1,4 +1,6 @@
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { codexUsageLimitFromSnapshot } from '#shared/agent-hook-listener/providers/codex/codex-turn-transcript'
+import { readAgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { expect, it } from 'vitest'
 import { ClaudeUsageLimits } from '../../../claude/structured/journal/claude-usage-limits'
 import { runJournalTransaction } from '../database/journal-database'
@@ -195,4 +197,39 @@ it('only looks past pending switches when an unanswered send races the queue lim
   expect(holds(unknown, 'limit', switching)).toBe(true)
   expect(holds('limit', unknown, switching)).toBe(false)
   expect(holds(unknown, 'limit', returned, switching)).toBe(true)
+})
+
+it('preserves Codex weekly reset beside credits and keeps pure credits resetless', () => {
+  const weekly = { provider: 'codex', scope: 'window', minutes: 10080, resetsAt: reset }
+  const credits = { provider: 'codex', scope: 'credits' }
+  const expected = { blockers: [credits, weekly], window: 'weekly', resetsAt: reset }
+  const combined = codexUsageLimitFromSnapshot(
+    {
+      secondary: { usedPercent: 100, minutes: 10080, resetsAt: reset / 1000 },
+      reached: 'workspace_member_credits_depleted'
+    },
+    at
+  )
+  expect(combined).toEqual(expected)
+  const textFallback = codexUsageLimitFromSnapshot(
+    {
+      secondary: { usedPercent: 100, minutes: 10080 },
+      reached: 'workspace_owner_credits_depleted'
+    },
+    at,
+    reset
+  )
+  expect(textFallback).toEqual(expected)
+  // Persisted rows written without window/resetsAt heal on read.
+  expect(readAgentSessionUsageLimit({ blockers: [weekly, credits] })).toEqual(expected)
+  roundTrip({ kind: 'usageLimitReached', usageLimit: combined }, expected)
+
+  const pureCredits = codexUsageLimitFromSnapshot(
+    { reached: 'workspace_member_credits_depleted' },
+    at,
+    reset
+  )
+  const pureExpected = { blockers: [credits], window: 'credits' }
+  expect(pureCredits).toEqual(pureExpected)
+  roundTrip({ kind: 'usageLimitReached', usageLimit: pureCredits }, pureExpected)
 })
