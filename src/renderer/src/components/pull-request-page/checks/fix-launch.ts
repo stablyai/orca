@@ -45,6 +45,7 @@ export async function startFixChecksFromDialog(args: {
   onCreateAccepted?: () => void
   onFailureNotified?: () => void
   targetRepoId: string | null
+  ownerHostId?: Parameters<typeof launchWorkItemDirect>[0]['ownerHostId']
   item: GitHubWorkItem
   agent: Parameters<typeof launchWorkItemDirect>[0]['agentOverride']
   commandInput: string
@@ -72,6 +73,7 @@ export async function startFixChecksFromDialog(args: {
     onFailureNotified,
     item: { ...args.item, repoId: args.targetRepoId, pasteContent: args.commandInput },
     repoId: args.targetRepoId,
+    ...(args.ownerHostId ? { ownerHostId: args.ownerHostId } : {}),
     launchSource: 'task_page',
     telemetrySource: 'sidebar',
     promptDelivery: 'submit-after-ready',
@@ -147,6 +149,7 @@ export async function fixBrokenPullRequestChecks(args: {
     const started = await startFixChecksAgent({
       item: args.item,
       repoId: args.targetRepoId,
+      ...(args.sourceContext?.hostId ? { ownerHostId: args.sourceContext.hostId } : {}),
       basePrompt,
       // Loading the logs takes a moment: an agent never takes the view from someone who left the page.
       isStillOnPage: () => args.mountedRef.current,

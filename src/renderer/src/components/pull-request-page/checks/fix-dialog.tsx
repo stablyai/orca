@@ -12,6 +12,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { saveFixChecksActionDefault, startFixChecksFromDialog } from './fix-launch'
 import { appStoreActions } from '@/store/actions'
+import { useGitHubWorkItemTarget } from '@/lib/work-items/github/github-work-item-target-context'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 
 export function ChecksFixDialog({
   fixChecksComposerPrompt,
@@ -33,11 +35,20 @@ export function ChecksFixDialog({
   const sshConnectionStates = useAppStoreKey('sshConnectionStates')
   const sshStateByEnvironment = useAppStoreKey('sshStateByEnvironment')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
-  const repo = useMemo(
-    () =>
-      targetRepoId ? (repos.find((candidate) => candidate.id === targetRepoId) ?? null) : null,
-    [repos, targetRepoId]
-  )
+  const ownerHostId = useGitHubWorkItemTarget()?.sourceContext?.hostId ?? null
+  const repo = useMemo(() => {
+    if (!targetRepoId) {
+      return null
+    }
+    if (ownerHostId) {
+      return (
+        repos.find((candidate) => repoMatchesHostIdentity(candidate, targetRepoId, ownerHostId)) ??
+        null
+      )
+    }
+    const matches = repos.filter((candidate) => candidate.id === targetRepoId)
+    return matches.length === 1 ? matches[0] : null
+  }, [ownerHostId, repos, targetRepoId])
   const fixChecksRecipe = useMemo(
     () => resolveSourceControlActionRecipe({ settings, repo, actionId: 'fixChecks' }),
     [repo, settings]
@@ -110,7 +121,14 @@ export function ChecksFixDialog({
           )
         )
       }}
-      onStart={(launch) => startFixChecksFromDialog({ targetRepoId, item, ...launch })}
+      onStart={(launch) =>
+        startFixChecksFromDialog({
+          targetRepoId,
+          item,
+          ...launch,
+          ownerHostId: ownerHostId ?? undefined
+        })
+      }
     />
   )
 }
