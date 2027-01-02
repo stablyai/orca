@@ -12,7 +12,8 @@ export function useMobileFileExplorerShare(
   /** The workspace or file shown; switching it abandons an in-flight share. */
   scope: string | null,
   worktreeId: string,
-  showToast?: (message: string) => void
+  showToast?: (message: string) => void,
+  onVideoAbandoned?: () => void
 ) {
   const t = useMobileTranslation()
   const sharer = useFileSharer()
@@ -24,14 +25,16 @@ export function useMobileFileExplorerShare(
     /** Set when a video save failed: what its Retry runs once saved. */
     onVideoSaved: (() => void) | null
   } | null>(null)
-  const pending = useRef<{ cancel: () => void } | null>(null)
+  const pending = useRef<{ cancel: () => void; onAbandon?: () => void } | null>(null)
 
   const run = (node: SharedNode, onDone?: () => void, onVideoSaved: (() => void) | null = null) => {
     const send = onVideoSaved ? sharer?.saveVideo : sharer?.share
     if (!sharer || !send || !worktreeId || pending.current) {
       return
     }
-    const attempt = { cancel: onVideoSaved ? sharer.cancelVideoSave : sharer.cancel }
+    const attempt = onVideoSaved
+      ? { cancel: sharer.cancelVideoSave, onAbandon: onVideoAbandoned }
+      : { cancel: sharer.cancel }
     pending.current = attempt
     setFailure(null)
     setSharing(node.relativePath)
@@ -79,8 +82,10 @@ export function useMobileFileExplorerShare(
 
   useLayoutEffect(
     () => () => {
+      const onAbandon = pending.current?.onAbandon
       cancel()
       setFailure(null)
+      onAbandon?.()
     },
     [cancel, scope, worktreeId]
   )

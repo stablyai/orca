@@ -6,6 +6,7 @@ import { ItemsIcon, ItemsNeedYouIcon } from '../components/icons/ItemsIcons'
 import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useIsStepping, useOpensBeside } from '../navigation/open-beside'
+import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { prStateIcon } from '../source-control/review/status/pr-state-token'
 import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
 import type { MobileSessionHeaderController } from './MobileSessionHeader'
@@ -65,6 +66,7 @@ export function useSessionHeaderActions(
 ): { trailing: ReactNode; menu: HeaderMenuPlace; openMenu: (fromTitle?: boolean) => void } {
   const t = useMobileTranslation()
   const { hostId, worktreeId, isFloatingWorkspaceRoute } = controller.route
+  const executionHost = useWorkspaceExecutionHost()
   const { setHeaderMoreActionsTarget } = controller.sheets
   const { pendingTab } = controller.presentation
   const { routeBot, itemsOnPhone, openBotPanel } = controller.bot
@@ -80,7 +82,7 @@ export function useSessionHeaderActions(
     setMenuUnderTitle(fromTitle)
     controller.terminalWebview.stopTerminalScroll()
     controller.terminalSend.dismissSoftwareKeyboard()
-    const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
+    const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId, executionHost)
     setHeaderMoreActionsTarget({ scopeKey, tabId: activeSessionTab?.id ?? null })
   }
   // In the side strip one tab needs no switcher; what else it opened is in ⋯.

@@ -29,7 +29,9 @@ import {
   continueMobileTerminalInChat,
   type MobileTerminalChatContinuationScope
 } from './mobile-terminal-chat-continuation'
-import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
+import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
+import { useSessionMediaAction } from '../files/session-documents/use-session-media-action'
+import { MobileFilePreviewShareStatus } from '../files/preview/MobileFilePreviewShareStatus'
 import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/terminal-phone-display-mode'
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
 import { useSessionThreadActions, type SessionThreadScope } from './use-session-thread-actions'
@@ -114,7 +116,8 @@ export function MobileSessionHeaderMoreMenu({
     worktreeId
   )
   const { presentedConnState } = controller.connection
-  const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
+  const executionHost = useWorkspaceExecutionHost()
+  const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId, executionHost)
   const menu = resolveMobileSessionHeaderMenu({
     target: headerMoreActionsTarget,
     scopeKey,
@@ -127,13 +130,30 @@ export function MobileSessionHeaderMoreMenu({
       setHeaderMoreActionsTarget(null)
     }
   }, [menu.stale, setHeaderMoreActionsTarget])
-  // Hold the last open tab across the close fade so rows stay stable while fading out.
-  const [renderedTab, setRenderedTab] = useState<MobileSessionTab | null>(null)
-  if (menu.visible && renderedTab !== menu.tab) {
-    setRenderedTab(menu.tab)
+  const [closingMenu, setClosingMenu] = useState<{
+    scopeKey: string
+    tab: MobileSessionTab | null
+    mediaRow: ActionSheetAction | null
+  } | null>(null)
+  const workspaceOnPairedHost = executionHost === undefined
+  const media = useSessionMediaAction(controller, menu.tab, scopeKey)
+  const fading =
+    !headerMoreActionsTarget &&
+    closingMenu?.scopeKey === scopeKey &&
+    (closingMenu.tab?.id ?? null) === activeSessionTabId
+      ? closingMenu
+      : null
+  const menuTab = fading ? fading.tab : menu.tab
+  const mediaRow = fading ? fading.mediaRow : media.action
+  const closeMenu = () => {
+    // Keep rows stable through the fade without retaining the media action or image bytes.
+    setClosingMenu({
+      scopeKey,
+      tab: menu.tab,
+      mediaRow: media.action ? { ...media.action, onPress: () => {} } : null
+    })
+    setHeaderMoreActionsTarget(null)
   }
-  const menuTab = menu.visible ? menu.tab : renderedTab
-  const workspaceOnPairedHost = useWorkspaceOnPairedHost()
   // Hosts that can't take a phone's rename leave the row out.
   const renamesChats = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
   const tabActionsDisabled = createTabBusy || presentedConnState !== 'connected'
@@ -296,6 +316,7 @@ export function MobileSessionHeaderMoreMenu({
           tab.type === 'markdown' ? controller.documents.markdownDocs.get(tab.id) : undefined
         const path = tab.filePath || tab.relativePath
         return [
+          ...(tab.type === 'file' && !tab.diffSource && mediaRow ? [mediaRow] : []),
           // Copies what the phone shows, edits included, and leaves the draft in place.
           ...(doc?.status === 'ready'
             ? [
@@ -367,10 +388,11 @@ export function MobileSessionHeaderMoreMenu({
           workspace,
           menuTab ? closeActions(menuTab) : []
         ]}
-        onClose={() => setHeaderMoreActionsTarget(null)}
+        onClose={closeMenu}
       />
       {thread.sheets}
       {textSize.sheet}
+      {media.share ? <MobileFilePreviewShareStatus {...media.share} /> : null}
       {stopConfirm}
     </>
   )

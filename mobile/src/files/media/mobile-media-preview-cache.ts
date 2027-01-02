@@ -12,12 +12,14 @@ type CachedMediaEntry = {
   readonly key: string
   readonly stat: MobileMediaStat
   readonly uri: string
+  readonly image?: Blob
   refs: number
   evicted: boolean
 }
 
 type AcquiredCachedMobileMedia = {
   readonly uri: string
+  readonly image?: Blob
   readonly release: () => void
 }
 
@@ -44,6 +46,7 @@ function acquire(entry: CachedMediaEntry): AcquiredCachedMobileMedia {
   let released = false
   return {
     uri: entry.uri,
+    image: entry.image,
     release: () => {
       if (released) {
         return
@@ -88,7 +91,8 @@ export function rememberCachedMobileMediaUri(
   client: MobileFilePreviewRpcSender,
   mediaKey: string,
   stat: MobileMediaStat,
-  uri: string
+  uri: string,
+  image?: Blob
 ): AcquiredCachedMobileMedia | null {
   if (
     stat.ctime === undefined ||
@@ -106,6 +110,7 @@ export function rememberCachedMobileMediaUri(
     key,
     stat: { size: stat.size, mtime: stat.mtime, ctime: stat.ctime },
     uri,
+    image,
     refs: 0,
     evicted: false
   }
@@ -126,7 +131,11 @@ export function rememberCachedMobileMediaUri(
   return handle
 }
 
-export function createMobileMediaSink(_relativePath: string, mimeType: string): MobileMediaSink {
+export function createMobileMediaSink(
+  _relativePath: string,
+  mimeType: string,
+  onImage?: (image: Blob) => void
+): MobileMediaSink {
   let parts: Uint8Array<ArrayBuffer>[] = []
   let uri: string | null = null
   const blobType = playableBrowserMediaMimeType(mimeType)
@@ -142,7 +151,11 @@ export function createMobileMediaSink(_relativePath: string, mimeType: string): 
       )
     },
     finish: () => {
-      uri = URL.createObjectURL(new Blob(parts, { type: blobType }))
+      const blob = new Blob(parts, { type: blobType })
+      uri = URL.createObjectURL(blob)
+      if (mimeType.startsWith('image/')) {
+        onImage?.(blob)
+      }
       parts = []
       return uri
     },

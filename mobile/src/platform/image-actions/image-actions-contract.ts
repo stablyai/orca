@@ -3,7 +3,7 @@ import type { BridgeImageOperation } from '../../mobile-web-shell/bridge/native-
 export type ImageAction = (operation: BridgeImageOperation) => Promise<void>
 
 // Null for images with no bytes the phone can act on (SVG, unknown sources).
-export type ImageActionsFor = (uri: string) => ImageAction | null
+export type ImageActionsFor = (source: string | Blob) => ImageAction | null
 
 // Refusals the user can act on, so the viewer names them instead of a generic failure.
 export type ImageActionRefusal = 'photos-access-denied' | 'too-large'
