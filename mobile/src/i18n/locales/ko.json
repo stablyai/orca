@@ -1913,7 +1913,8 @@
       "workflowCount_other": "워크플로 {{count}}개",
       "workflowPhaseNumber": "{{number}}단계",
       "workflowNotListed": "{{count}}개 더 표시되지 않음",
-      "workflowPhasePosition": "{{position}}/{{phases}}단계"
+      "workflowPhasePosition": "{{position}}/{{phases}}단계",
+      "otherChatsRunning": "다른 채팅에서 실행 중인 워커 ({{total}})"
     },
     "liveLine": {
       "waitingOnCommands_one": "명령어 {{count}}개가 끝나기를 기다리는 중",

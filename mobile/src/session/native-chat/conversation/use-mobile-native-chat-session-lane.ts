@@ -67,6 +67,7 @@ export function useMobileNativeChatSessionLane({
     | 'nativeChatSessionCommands'
     | 'nativeChatWorkerApprovals'
     | 'nativeChatWorkerDock'
+    | 'nativeChatElsewhereRunning'
     | 'nativeChatPromptSuggestion'
     | 'nativeChatRewindUnavailable'
     | 'nativeChatPickedTargetSelection'
@@ -171,7 +172,8 @@ export function useMobileNativeChatSessionLane({
     controllerFields: {
       nativeChatSessionCommands: sessionCommands,
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
-      nativeChatWorkerDock: workerDock,
+      nativeChatWorkerDock: workerDock.list,
+      nativeChatElsewhereRunning: workerDock.elsewhereRunning,
       nativeChatPromptSuggestion: structured ? structuredSession.promptSuggestion : null,
       nativeChatRewindUnavailable: structured ? structuredSession.rewindUnavailable : null,
       nativeChatPickedTargetSelection: structured

@@ -14,7 +14,9 @@ import {
   isOrcaSessionId
 } from '#shared/agent-session/identity/orca-session-address'
 
+type MobileWorkerDock = { list: readonly WorkerDockEntry[]; elsewhereRunning: number }
 const NONE: readonly WorkerDockEntry[] = []
+const EMPTY_DOCK: MobileWorkerDock = { list: NONE, elsewhereRunning: 0 }
 
 const seedRead = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -42,10 +44,10 @@ export function useMobileWorkerDock({
   connState: ConnectionState
   sessionId: string | null
   presence: WorkerDockPresence | undefined
-}): readonly WorkerDockEntry[] {
+}): MobileWorkerDock {
   const party = sessionId && isOrcaSessionId(sessionId) ? formatOrcaSessionAddress(sessionId) : null
   const connected = connState === 'connected'
-  const [rows, setRows] = useState<{ party: string; list: readonly WorkerDockEntry[] } | null>(null)
+  const [rows, setRows] = useState<(MobileWorkerDock & { party: string }) | null>(null)
   // Bumped to reopen a stream that ended other than by refusal.
   const [attempt, setAttempt] = useState(0)
 
@@ -77,7 +79,17 @@ export function useMobileWorkerDock({
           const snapshot = parsed.data
           if (snapshot.revision >= revision) {
             revision = snapshot.revision
-            setRows({ party, list: snapshot.unavailable ? NONE : currentRows(snapshot) })
+            // Other chats own their workers and Stop controls. Only show their live count.
+            setRows(
+              snapshot.unavailable
+                ? null
+                : {
+                    party,
+                    list: currentRows(snapshot),
+                    elsewhereRunning:
+                      snapshot.elsewhere?.reduce((sum, row) => sum + row.running, 0) ?? 0
+                  }
+            )
           }
           return
         }
@@ -103,7 +115,7 @@ export function useMobileWorkerDock({
     }
   }, [attempt, client, connected, party, open])
 
-  return rows?.party === party ? rows.list : NONE
+  return rows?.party === party && connected && open ? rows : EMPTY_DOCK
 }
 
 /** Each listed worker with its identity's lifecycle, which a cached detail can lag. */

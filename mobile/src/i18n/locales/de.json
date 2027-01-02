@@ -1919,7 +1919,8 @@
       "workflowCount_other": "{{count}} Workflows",
       "workflowPhaseNumber": "Phase {{number}}",
       "workflowNotListed": "{{count}} weitere nicht aufgeführt",
-      "workflowPhasePosition": "Phase {{position}}/{{phases}}"
+      "workflowPhasePosition": "Phase {{position}}/{{phases}}",
+      "otherChatsRunning": "Aktive Worker in anderen Chats ({{total}})"
     },
     "liveLine": {
       "waitingOnCommands_one": "Warten auf {{count}} Befehl",

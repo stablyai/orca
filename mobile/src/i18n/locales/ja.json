@@ -1913,7 +1913,8 @@
       "workflowCount_other": "ワークフロー {{count}} 件",
       "workflowPhaseNumber": "フェーズ {{number}}",
       "workflowNotListed": "他 {{count}} 件は未掲載",
-      "workflowPhasePosition": "フェーズ {{position}}/{{phases}}"
+      "workflowPhasePosition": "フェーズ {{position}}/{{phases}}",
+      "otherChatsRunning": "他のチャットで実行中のワーカー ({{total}})"
     },
     "liveLine": {
       "waitingOnCommands_one": "コマンド {{count}} 件の完了待ち",

@@ -99,6 +99,7 @@ export type MobileNativeChatController = {
   nativeChatWorkerApprovals: MobileWorkerApprovals
   /** Its current workers, for the strip above the message box. */
   nativeChatWorkerDock: readonly WorkerDockEntry[]
+  nativeChatElsewhereRunning: number
   // A new prompt occurrence resets local card submission state only.
   nativeChatPromptKey: string | null
   /** Only a structured chat's journal question; a terminal chat's questions are asks. */

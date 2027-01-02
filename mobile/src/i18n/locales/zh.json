@@ -1843,7 +1843,8 @@
       "workflowCount_other": "{{count}} 个工作流",
       "workflowPhaseNumber": "阶段 {{number}}",
       "workflowNotListed": "另有 {{count}} 个未列出",
-      "workflowPhasePosition": "阶段 {{position}}/{{phases}}"
+      "workflowPhasePosition": "阶段 {{position}}/{{phases}}",
+      "otherChatsRunning": "其他聊天中正在运行的工作者（{{total}}）"
     },
     "liveLine": {
       "waitingOnCommands_one": "正在等待 {{count}} 条命令执行完毕",

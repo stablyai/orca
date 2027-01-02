@@ -1856,7 +1856,8 @@
       "workflowCount_other": "{{count}} iş akışı",
       "workflowPhaseNumber": "Aşama {{number}}",
       "workflowNotListed": "{{count}} tane daha listelenmedi",
-      "workflowPhasePosition": "Aşama {{position}}/{{phases}}"
+      "workflowPhasePosition": "Aşama {{position}}/{{phases}}",
+      "otherChatsRunning": "Diğer sohbetlerde etkin çalışanlar ({{total}})"
     },
     "liveLine": {
       "waitingOnCommands_one": "{{count}} komutun tamamlanması bekleniyor",
