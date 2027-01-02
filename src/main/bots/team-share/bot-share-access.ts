@@ -22,6 +22,7 @@ import {
   botHomeStartedAt,
   type BotHomeOf
 } from '../../../shared/bots/chats/bot-home-of'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
@@ -163,7 +164,11 @@ export function botShareListedBots(
           }
         : {}),
       ...botShareConnectorFields(bot),
-      ...(teammateMayChangeBot(scope) ? botShareSettingsFields(bot) : {}),
+      ...(teammateMayChangeBot(scope)
+        ? botShareSettingsFields(bot)
+        : pausesSchedules(scope)
+          ? botShareSchedules(bot)
+          : {}),
       chatSessionId: botHome(bot, viewedHome),
       chatStartedAt: botHomeStartedAt(bot, viewedHome),
       shareViewer: {
@@ -177,6 +182,16 @@ export function botShareListedBots(
       }
     }))
 }
+
+/** Until the levels are released, whoever isn't a Member pauses and resumes the bot's own schedules. */
+const pausesSchedules = (scope: Omit<BotShareCallerScope, 'kind'>): boolean =>
+  !isBotLevelsReleased() && !scope.member && !scope.paused && !scope.chatOnly
+
+/** Whether they are on and when they run, without what the owner has it look for. */
+const botShareSchedules = (bot: Bot): Pick<Bot, 'lookAround' | 'tidyUp'> => ({
+  ...(bot.lookAround ? { lookAround: { ...bot.lookAround, focus: '' } } : {}),
+  ...(bot.tidyUp ? { tidyUp: bot.tidyUp } : {})
+})
 
 /** The settings a teammate with full access changes, as the owner's page reads them. The owner's own
  *  notices stay theirs. */
