@@ -28,6 +28,23 @@ export function startsNextAntigravityAttempt(record: Record<string, unknown>): b
   )
 }
 
+/** Image refs from a media-only agy USER_INPUT; empty text still keeps the turn aligned. */
+function antigravityMediaOnlyUserBlocks(
+  record: Record<string, unknown>
+): NativeChatMessage['blocks'] | null {
+  if (!Array.isArray(record.media) || record.media.length === 0) {
+    return null
+  }
+  const blocks = record.media.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object' || !('uri' in entry)) {
+      return []
+    }
+    const path = extractString(entry.uri)
+    return path ? [{ type: 'image-ref' as const, path }] : []
+  })
+  return blocks.length > 0 ? blocks : [{ type: 'text', text: '' }]
+}
+
 export function decodeAntigravityTranscriptRecord(
   record: Record<string, unknown>
 ): { recordId: string; message: NativeChatMessage; failed?: true } | null {
@@ -50,13 +67,14 @@ export function decodeAntigravityTranscriptRecord(
     // Retain raw text when only Orca context exists so at-rest reconciliation keeps turn alignment;
     // display projection hides pure-context imported user items.
     const text = raw ? stripAntigravityOrcaContextPrefix(raw) || raw : ''
-    return text
+    const blocks = text ? [{ type: 'text' as const, text }] : antigravityMediaOnlyUserBlocks(record)
+    return blocks
       ? {
           recordId,
           message: {
             id: recordId,
             role: 'user',
-            blocks: [{ type: 'text', text }],
+            blocks,
             timestamp,
             source: 'transcript'
           }
