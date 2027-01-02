@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject
+} from 'react'
 import { openHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import {
   NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX,
@@ -44,6 +52,8 @@ const LINK_COOLDOWN_MS = 5_000
 /** Use an opaque script-only frame and restyle in place; unanswered later loads retire it as a tripwire, not a security boundary. */
 export function NativeChatVisualFrame({
   document: visual,
+  initialState,
+  onSaveState,
   title,
   themeScope,
   heightMemoryKey,
@@ -51,6 +61,8 @@ export function NativeChatVisualFrame({
   onReaderGesture
 }: {
   document: NativeChatVisualDocument
+  initialState: string | null
+  onSaveState: (value: string | null) => void
   title: string
   /** An element already mounted where the frame sits, so the first paint wears that scope's theme. */
   themeScope: RefObject<Element | null>
@@ -60,6 +72,7 @@ export function NativeChatVisualFrame({
   /** Uncancelled input; the transcript owner checks whether the conversation moved. */
   onReaderGesture?: (gesture: ReaderGesture) => void
 }): React.JSX.Element {
+  const saveState = useEffectEvent(onSaveState)
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const theme = useNativeChatVisualTheme(themeScope)
   // Why: a frame takes the pointer stream from Orca's document, so a tab dragged over it could not drop here.
@@ -88,19 +101,19 @@ export function NativeChatVisualFrame({
     allowExternalOriginsRef.current = allowExternalOrigins
   }, [allowExternalOrigins, visual.staticLinks])
 
-  // Built once per revision: the theme at build time paints first, later themes arrive by message.
+  // A retry can rebuild the same revision. A save alone must not reload the page.
+  const [source, setSource] = useState({ html: visual.html, allowExternalOrigins, initialState })
+  if (source.html !== visual.html || source.allowExternalOrigins !== allowExternalOrigins) {
+    setSource({ html: visual.html, allowExternalOrigins, initialState })
+  }
+
   const built = useMemo(() => {
     const channel = newNativeChatVisualChannel()
     return {
       channel,
-      srcDoc: buildNativeChatVisualDocument({
-        html: visual.html,
-        channel,
-        theme: themeRef.current,
-        allowExternalOrigins
-      })
+      srcDoc: buildNativeChatVisualDocument({ ...source, channel, theme: themeRef.current })
     }
-  }, [allowExternalOrigins, visual.html])
+  }, [source])
 
   const [reported, setReported] = useState<{ channel: string; height: number }>()
   // The same HTML can have a different height in another pane.
@@ -150,6 +163,10 @@ export function NativeChatVisualFrame({
       }
       const message = readNativeChatVisualFrameMessage(event.data, built.channel)
       if (!message) {
+        return
+      }
+      if (message.kind === 'state') {
+        saveState(message.value)
         return
       }
       if (message.kind === 'size') {

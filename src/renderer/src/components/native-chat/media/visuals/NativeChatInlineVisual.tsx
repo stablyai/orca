@@ -115,6 +115,8 @@ export function NativeChatInlineVisual({
 }): React.JSX.Element {
   const t = useTranslate()
   const boxRef = useRef<HTMLDivElement | null>(null)
+  // The card outlives its iframe when the chat is hidden.
+  const [savedState, setSavedState] = useState<{ key: string; value: string } | null>(null)
   const visualKey = nativeChatVisualKey({ target: owner.target, sessionId: owner.sessionId, file })
   const [near, setNear] = useState(
     () =>
@@ -147,6 +149,16 @@ export function NativeChatInlineVisual({
   if (retired || state.status === 'unavailable') {
     return <NativeChatVisualUnavailable />
   }
+  const stateKey =
+    state.status === 'ready'
+      ? JSON.stringify([
+          getRuntimeTargetHostId(owner.target),
+          owner.sessionId,
+          file,
+          state.document.path,
+          state.document.revision
+        ])
+      : ''
   const label = title ?? file
   const openLabel = t('components.native-chat.visualOpenInNewTab', 'Open in new tab')
   const rememberedHeight = peekRememberedVisualHeight(visualKey)
@@ -185,6 +197,9 @@ export function NativeChatInlineVisual({
           </div>
           <NativeChatVisualFrame
             document={state.document}
+            key={stateKey}
+            initialState={savedState?.key === stateKey ? savedState.value : null}
+            onSaveState={(value) => setSavedState(value === null ? null : { key: stateKey, value })}
             title={label}
             themeScope={boxRef}
             heightMemoryKey={visualKey}
