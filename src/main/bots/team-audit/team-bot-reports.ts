@@ -4,12 +4,14 @@ import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { isFileMissing } from '#shared/errors/errno-code'
-import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import { connectorRetryDelayMs } from '../../connector-cloud/connector-outbox'
-import type { ConnectorFailure } from '../../connector-cloud/connector-cloud-request'
+import type {
+  ConnectorFailure,
+  ConnectorResult
+} from '../../connector-cloud/connector-cloud-request'
 import { CoalescingFileWriter } from '../../filesystem/coalescing-file-writer'
 import { writeOwnerOnlyFileDurable } from '../../filesystem/owner-only-durable-file-write'
-import { teamBotEvent, type TeamBotEvent } from './team-bot-changes'
+import { teamBotEvent, TeamBotEventSchema } from './team-bot-changes'
 
 const PATH = '/v1/connector/team-events'
 /** The server takes this many at once. */
@@ -18,26 +20,24 @@ const MAX_LINES = 1_000
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 const RETRY_MAX_MS = 60 * 60 * 1000
 
-/** `account`: the bot's owner, as whom alone it is sent. */
-type TeamBotLine = {
-  account: string
-  orgId: string
-  bot: { id: string; name: string }
-  event: TeamBotEvent
-}
+const TeamBotLineSchema = lazyZodSchema(() =>
+  z.object({
+    /** The bot's owner, as whom alone it is sent. */
+    account: z.string().min(1),
+    orgId: z.string().min(1),
+    bot: z.object({ id: z.string(), name: z.string() }),
+    event: TeamBotEventSchema
+  })
+)
+type TeamBotLine = z.infer<typeof TeamBotLineSchema>
 
+// Read line by line, so one a newer Orca wrote is dropped, never the whole list.
 const LinesFile = lazyZodSchema(() =>
   z.object({
     v: z.literal(1),
-    lines: z.array(
-      z.object({
-        account: z.string().min(1),
-        orgId: z.string().min(1),
-        bot: z.object({ id: z.string(), name: z.string() }),
-        // Written by this Orca or a newer one; the server checks each field.
-        event: z.looseObject({ id: z.string(), at: z.number(), action: z.string() })
-      })
-    )
+    lines: z
+      .array(z.unknown())
+      .transform((lines) => lines.flatMap((line) => TeamBotLineSchema.safeParse(line).data ?? []))
   })
 )
 
@@ -90,7 +90,14 @@ export class TeamBotReports {
       file: () => string
       /** Whether team bots are on; off, nothing is kept or sent. */
       on: () => boolean
-      cloud: () => Pick<ConnectorCloud, 'call' | 'signedInAccount'> | null
+      cloud: () => {
+        signedInAccount: () => string | null
+        call: (
+          path: string,
+          body: unknown,
+          schema: z.ZodUndefined
+        ) => Promise<ConnectorResult<undefined>>
+      } | null
     }
   ) {}
 
@@ -174,7 +181,7 @@ export class TeamBotReports {
 
   private async read(): Promise<TeamBotLine[]> {
     try {
-      return LinesFile.parse(JSON.parse(await readFile(this.file(), 'utf8'))).lines as TeamBotLine[]
+      return LinesFile.parse(JSON.parse(await readFile(this.file(), 'utf8'))).lines
     } catch (error) {
       if (!isFileMissing(error)) {
         console.warn('[bots] could not read what the team’s audit log is still to be told', error)

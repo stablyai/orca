@@ -2,10 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as z from 'zod'
 import type { Bot } from '#shared/bot-types'
 import type { BotTeam } from '#shared/bots/sharing/bot-share-role'
 import type { BotAccountShare, BotShare } from '#shared/bots/sharing/bot-team-shares'
-import { UNREADABLE_ANSWER } from '../../connector-cloud/connector-cloud-request'
+import {
+  UNREADABLE_ANSWER,
+  type ConnectorResult
+} from '../../connector-cloud/connector-cloud-request'
 import { runWithActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
 import { DESKTOP_RPC_CALLER } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { BotShareRoles } from '../team-share/bot-share-roles'
@@ -50,19 +54,24 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-type Sent = { orgId: string; bot: { id: string; name: string }; events: Record<string, unknown>[] }
+const Sent = z.object({
+  orgId: z.string(),
+  bot: z.object({ id: z.string(), name: z.string() }),
+  events: z.array(z.record(z.string(), z.unknown()))
+})
+const TAKEN: ConnectorResult<undefined> = { ok: true, value: undefined }
 
-function serve(options: { on?: boolean; answer?: object } = {}) {
-  const sent: Sent[] = []
-  const state = { account: OWNER as string | null, answer: options.answer ?? { ok: true } }
+function serve(options: { on?: boolean; answer?: ConnectorResult<undefined> } = {}) {
+  const sent: z.infer<typeof Sent>[] = []
+  const state = { account: OWNER, answer: options.answer ?? TAKEN }
   const reports = new TeamBotReports({
     file: () => join(dir, 'team-bot-reports.json'),
     on: () => options.on ?? true,
     cloud: () => ({
       signedInAccount: () => state.account,
       call: async (_path: string, body: unknown) => {
-        sent.push(structuredClone(body) as Sent)
-        return state.answer as never
+        sent.push(Sent.parse(body))
+        return state.answer
       }
     })
   })
@@ -172,7 +181,7 @@ describe('what a team’s audit log is told of its bots', () => {
     await as(undefined, () => host.roles.saveTeams(on()))
     as(undefined, () => host.save([], [invite]))
     await host.lines()
-    host.state.answer = { ok: true }
+    host.state.answer = TAKEN
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 24 * 60 * 60 * 1000)
     host.reports.send()
     expect(await host.lines()).toEqual([{ action: 'entries_lost', count: 2 }])

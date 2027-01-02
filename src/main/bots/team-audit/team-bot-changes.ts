@@ -1,32 +1,39 @@
 // What a change to who has a team's bot reads as in that team's audit log: ids, levels and counts alone.
 import { randomUUID } from 'node:crypto'
+import * as z from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
+  BOT_SHARE_LEVELS,
   botShareOwnLevel,
   type BotShareLevel,
   type BotTeam
 } from '#shared/bots/sharing/bot-share-role'
 import type { BotAccountShare, BotShare } from '#shared/bots/sharing/bot-team-shares'
 
-export type TeamBotEvent = {
-  id: string
-  at: number
-  action:
-    | 'shared_with_team'
-    | 'unshared_with_team'
-    | 'access_given'
-    | 'access_accepted'
-    | 'access_declined'
-    | 'access_removed'
-    | 'access_ended'
-    | 'level_changed'
-    | 'entries_lost'
-  /** The account that did it; absent where only Orca did. */
-  actor?: string
-  person?: string
-  byEmail?: true
-  level?: BotShareLevel
-  count?: number
-}
+export const TeamBotEventSchema = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    at: z.number(),
+    action: z.enum([
+      'shared_with_team',
+      'unshared_with_team',
+      'access_given',
+      'access_accepted',
+      'access_declined',
+      'access_removed',
+      'access_ended',
+      'level_changed',
+      'entries_lost'
+    ]),
+    /** The account that did it; absent where only Orca did. */
+    actor: z.string().optional(),
+    person: z.string().optional(),
+    byEmail: z.literal(true).optional(),
+    level: z.enum(BOT_SHARE_LEVELS).optional(),
+    count: z.number().optional()
+  })
+)
+export type TeamBotEvent = z.infer<typeof TeamBotEventSchema>
 
 type Change = Omit<TeamBotEvent, 'id' | 'at'>
 
