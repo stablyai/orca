@@ -73,7 +73,10 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     return this.get(key) !== undefined
   }
 
-  private draftHandle(): AcceptedAgentStatuses {
+  private draftHandle(): {
+    draft: AcceptedAgentStatuses
+    pending: Map<string, AgentStatusEntry | null>
+  } {
     const draft = this.pending
       ? this
       : new AcceptedAgentStatuses(
@@ -88,12 +91,12 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     draft.embeddedOrchestrationRevision = this.embeddedOrchestrationRevision
     draft.sessionTabCursor = this.sessionTabCursor
     draft.worktreeAttributionCursor = this.worktreeAttributionCursor
-    draft.pending ??= new Map()
-    return draft
+    const pending = (draft.pending ??= new Map())
+    return { draft, pending }
   }
 
   replace(replacements: Iterable<AgentStatusReplacement>): AcceptedAgentStatuses {
-    const draft = this.draftHandle()
+    const { draft, pending } = this.draftHandle()
     for (const [key, value] of replacements) {
       const prior = draft.get(key)
       if (prior === (value ?? undefined)) {
@@ -103,19 +106,19 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
         draft.count--
       } else if (value !== null && !prior) {
         draft.count++
-        if (draft.rows.has(key) && draft.pending.has(key)) {
+        if (draft.rows.has(key) && pending.has(key)) {
           draft.moved.add(key)
         }
-        draft.pending.delete(key)
+        pending.delete(key)
       }
-      draft.pending.set(key, value)
+      pending.set(key, value)
       draft.operations.push([key, value])
     }
     return draft.operations.length ? draft : this
   }
 
   refresh(keys: readonly string[]): AcceptedAgentStatuses {
-    const draft = this.draftHandle()
+    const { draft } = this.draftHandle()
     draft.refreshes = keys
     return draft
   }

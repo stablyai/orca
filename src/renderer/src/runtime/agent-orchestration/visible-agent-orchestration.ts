@@ -4,11 +4,16 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { parseAgentStatusPaneIdentity } from '#shared/agent-status/identity/agent-status-worktree-attribution'
 import {
   isRestoredLineage,
+  type AgentStatusEntry,
   type AgentStatusOrchestrationContext
 } from '#shared/agent-status/contracts/agent-status-types'
 import { orchestrationContextsEqual } from '@/store/slices/agent-status/orchestration/agent-status-orchestration-context'
 import { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import { resolveStructuredAgentSessionOwner } from '../native-chat/session-ownership/structured-agent-session-owner'
+import {
+  resolveStructuredAgentSessionOwner,
+  sameStructuredAgentSessionOwnerInputs,
+  snapshotStructuredAgentSessionOwnerInputs
+} from '../native-chat/session-ownership/structured-agent-session-owner'
 import {
   aliasKey,
   orchestrationRowWorkForTest,
@@ -23,12 +28,12 @@ export type VisibleOrchestrationState = WorktreeRuntimeOwnerState &
     Pick<
       AppState,
       | 'unifiedTabsByWorktree'
-      | 'agentStatusByPaneKey'
       | 'runtimeAgentOrchestrationByPaneKey'
       | 'remoteAgentOrchestrationByHost'
       | 'ptyIdsByTabId'
     >
   > & {
+    agentStatusByPaneKey?: ReadonlyMap<string, AgentStatusEntry>
     tabsByWorktree?: Record<string, readonly { id: string; ptyId?: string | null }[]>
   }
 const EMPTY: Record<string, never> = {}
@@ -58,6 +63,10 @@ export function recordOrchestrationProducer(
 ): void {
   producerByContext.set(context, host)
 }
+type FallbackOwners = {
+  ownerState: WorktreeRuntimeOwnerState
+  worktreeHosts: Map<string, string | null>
+}
 let cache:
   | {
       runtime: VisibleOrchestrationState['runtimeAgentOrchestrationByPaneKey']
@@ -65,6 +74,7 @@ let cache:
       status: VisibleOrchestrationState['agentStatusByPaneKey']
       terminals: ReturnType<typeof terminalProvenance>
       rows: ReturnType<typeof rowIdentities>
+      fallbackOwners: FallbackOwners | null
       contexts: Contexts
     }
   | undefined
@@ -87,6 +97,22 @@ function sameStatusEmbeddedOrchestration(
   return previous === next
 }
 
+function sameFallbackOwners(
+  state: VisibleOrchestrationState,
+  fallback: FallbackOwners | null
+): boolean {
+  if (!fallback || sameStructuredAgentSessionOwnerInputs(fallback.ownerState, state)) {
+    return true
+  }
+  for (const [worktreeId, host] of fallback.worktreeHosts) {
+    if (resolveStructuredAgentSessionOwner(state, worktreeId) !== host) {
+      return false
+    }
+  }
+  fallback.ownerState = snapshotStructuredAgentSessionOwnerInputs(state)
+  return true
+}
+
 function projection(state: VisibleOrchestrationState): NonNullable<typeof cache> {
   const rows = rowIdentities(state)
   const terminals = terminalProvenance(state)
@@ -99,7 +125,8 @@ function projection(state: VisibleOrchestrationState): NonNullable<typeof cache>
     cache.remote === remote &&
     cache.terminals === terminals &&
     cache.rows === rows &&
-    sameStatusEmbeddedOrchestration(cache.status, status)
+    sameStatusEmbeddedOrchestration(cache.status, status) &&
+    sameFallbackOwners(state, cache.fallbackOwners)
   ) {
     return cache
   }
@@ -143,12 +170,10 @@ function projection(state: VisibleOrchestrationState): NonNullable<typeof cache>
     visits++
     contexts[row] = context
   }
-  const embedded = (
-    entry: NonNullable<ReturnType<AppState['agentStatusByPaneKey']['get']>>,
-    worktreeId = entry.worktreeId
-  ) => {
+  let fallbackHosts: Map<string, string | null> | null = null
+  const embedded = (entry: AgentStatusEntry, worktreeId = entry.worktreeId) => {
     visits++
-    if (!entry?.orchestration) {
+    if (!entry?.orchestration?.parentPaneKey) {
       return
     }
     const row = canonical.get(entry.paneKey)
@@ -173,17 +198,19 @@ function projection(state: VisibleOrchestrationState): NonNullable<typeof cache>
         : ptyHost === undefined || tabHost === ptyHost
           ? tabHost
           : null
-    const host = row
-      ? row.host
-      : terminalHost !== undefined
-        ? terminalHost
-        : !entry.connectionId && worktreeId
-          ? resolveStructuredAgentSessionOwner(state, worktreeId)
-          : null
-    if (
-      entry.orchestration.parentPaneKey &&
-      parentKey(entry.orchestration.parentPaneKey, host) !== entry.orchestration.parentPaneKey
-    ) {
+    let host: string | null
+    if (row) {
+      host = row.host
+    } else if (terminalHost !== undefined) {
+      host = terminalHost
+    } else if (!entry.connectionId && worktreeId) {
+      host = resolveStructuredAgentSessionOwner(state, worktreeId)
+      fallbackHosts ??= new Map()
+      fallbackHosts.set(worktreeId, host)
+    } else {
+      host = null
+    }
+    if (parentKey(entry.orchestration.parentPaneKey, host) !== entry.orchestration.parentPaneKey) {
       adapt(entry.paneKey, entry.orchestration, host)
     }
   }
@@ -201,7 +228,22 @@ function projection(state: VisibleOrchestrationState): NonNullable<typeof cache>
     previous &&
     Object.keys(previous).length === Object.keys(contexts).length &&
     Object.keys(contexts).every((key) => previous[key] === contexts[key])
-  cache = { runtime, remote, status, terminals, rows, contexts: equal ? previous : contexts }
+  let fallbackOwners: FallbackOwners | null = null
+  if (fallbackHosts) {
+    fallbackOwners = {
+      ownerState: snapshotStructuredAgentSessionOwnerInputs(state),
+      worktreeHosts: fallbackHosts
+    }
+  }
+  cache = {
+    runtime,
+    remote,
+    status,
+    terminals,
+    rows,
+    fallbackOwners,
+    contexts: equal ? previous : contexts
+  }
   return cache
 }
 

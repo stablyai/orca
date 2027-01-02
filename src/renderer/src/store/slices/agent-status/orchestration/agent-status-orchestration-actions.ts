@@ -36,7 +36,7 @@ function reconcileHostContexts(
   for (const [key, context] of Object.entries(entries)) {
     const old = previous[key]
     const value =
-      old &&
+      old !== undefined &&
       orchestrationProducer(old) === producerHost &&
       orchestrationContextsEqual(old, context)
         ? old

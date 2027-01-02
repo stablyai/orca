@@ -246,3 +246,84 @@ it('updates visible orchestration and worktree index when lineage or worktreeId 
   const capturedIndex = selectWorktreeAgentOrchestrationIndex(forStatuses(captured))
   expect(capturedIndex.get('wt-b')?.[workerPaneKey]).toEqual(runtime[workerPaneKey])
 })
+
+it('updates embedded fallback parent when selected workspace host changes', () => {
+  const parentPaneKey = chatPaneKey('owner-fallback-parent')
+  const orphanPaneKey = 'orphan-embedded:leaf'
+  const tabs: AppState['unifiedTabsByWorktree'] = {
+    'wt-owner': [chatTab('wt-owner', 'owner-fallback-parent', 'parent', 'local')]
+  }
+  const orchestration: AgentStatusOrchestrationContext = {
+    taskId: 't-owner',
+    dispatchId: 'd-owner',
+    parentPaneKey
+  }
+  let statuses = acceptedAgentStatuses([
+    [orphanPaneKey, statusEntry(orphanPaneKey, { worktreeId: 'wt-owner', orchestration })]
+  ])
+
+  const localVisible = selectVisibleAgentOrchestration(
+    stateWith(tabs, {
+      agentStatusByPaneKey: statuses,
+      activeWorktreeId: 'wt-owner',
+      activeWorkspaceExecutionHostId: 'local'
+    })
+  )
+  expect(localVisible[orphanPaneKey]).toBeUndefined()
+
+  statuses = commitStatusReplace(statuses, [
+    [
+      orphanPaneKey,
+      statusEntry(orphanPaneKey, {
+        worktreeId: 'wt-owner',
+        updatedAt: 2_000,
+        toolName: 'Read',
+        orchestration
+      })
+    ]
+  ])
+  const remoteVisible = selectVisibleAgentOrchestration(
+    stateWith(tabs, {
+      agentStatusByPaneKey: statuses,
+      activeWorktreeId: 'wt-owner',
+      activeWorkspaceExecutionHostId: 'runtime:remote-2'
+    })
+  )
+  const expectedParent = `runtime:remote-2\0${parentPaneKey}`
+  expect(remoteVisible[orphanPaneKey]?.parentPaneKey).toBe(expectedParent)
+
+  statuses = commitStatusReplace(statuses, [
+    [
+      orphanPaneKey,
+      statusEntry(orphanPaneKey, {
+        worktreeId: 'wt-owner',
+        updatedAt: 3_000,
+        toolName: 'Edit',
+        orchestration
+      })
+    ]
+  ])
+  const before = visibleOrchestrationWorkForTest()
+  const stableVisible = selectVisibleAgentOrchestration(
+    stateWith(tabs, {
+      agentStatusByPaneKey: statuses,
+      activeWorktreeId: 'wt-owner',
+      activeWorkspaceExecutionHostId: 'runtime:remote-2'
+    })
+  )
+  const after = visibleOrchestrationWorkForTest()
+  expect(stableVisible).toBe(remoteVisible)
+  expect(after.visits - before.visits).toBe(0)
+
+  const plainMap = new Map<string, AgentStatusEntry>([
+    [orphanPaneKey, statusEntry(orphanPaneKey, { worktreeId: 'wt-owner', orchestration })]
+  ])
+  const plainVisible = selectVisibleAgentOrchestration({
+    ...stateWith(tabs, {
+      activeWorktreeId: 'wt-owner',
+      activeWorkspaceExecutionHostId: 'runtime:remote-2'
+    }),
+    agentStatusByPaneKey: plainMap
+  })
+  expect(plainVisible[orphanPaneKey]?.parentPaneKey).toBe(expectedParent)
+})
