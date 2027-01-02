@@ -6,7 +6,10 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { findActiveNativeChatRailItem } from './native-chat-active-rail-item'
+import {
+  findActiveNativeChatRailItem,
+  type NativeChatRailVirtualItem
+} from './native-chat-active-rail-item'
 import { ALIGN_ARRIVED_PX } from '../virtualization/use-native-chat-viewport-align'
 import {
   buildNativeChatRailItems,
@@ -17,10 +20,9 @@ import {
   nativeChatRailTurnReply,
   type NativeChatRailItem,
   type NativeChatRailOutlineEntry,
+  type NativeChatRailRow,
   type NativeChatRailTurnRows
 } from './native-chat-message-rail-items'
-import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
-import type { NativeChatTranscriptWindow } from '../virtualization/native-chat-transcript-window-types'
 
 const NATIVE_CHAT_RAIL_IDLE_MS = 120
 
@@ -53,10 +55,11 @@ export function useNativeChatMessageRail({
   outline = null
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>
-  slots: readonly NativeChatTranscriptSlot[]
+  slots: readonly NativeChatRailRow[]
   /** The rows the slots were built from, for the previewed turn's reply. */
   turnRows: NativeChatRailTurnRows
-  virtualItems: NativeChatTranscriptWindow['virtualItems']
+  /** The mounted rows, or how to read them where scrolling does not render the caller. */
+  virtualItems: readonly NativeChatRailVirtualItem[] | (() => readonly NativeChatRailVirtualItem[])
   /** User messages older than the loaded window; null when none are known. */
   outline?: readonly NativeChatRailOutlineEntry[] | null
 }): NativeChatMessageRailState {
@@ -95,11 +98,13 @@ export function useNativeChatMessageRail({
     if (!element) {
       return
     }
+    const window = virtualItemsRef.current
+    const mounted = typeof window === 'function' ? window() : window
     const clicked = clickedRef.current
     if (clicked !== null) {
       const top = element.scrollTop
       const slotIndex = previousItemsRef.current.find((item) => item.id === clicked.id)?.slotIndex
-      const row = virtualItemsRef.current.find((item) => item.index === slotIndex)
+      const row = mounted.find((item) => item.index === slotIndex)
       if (row && row.end > top && row.start < top + element.clientHeight) {
         if (clicked.offset == null) {
           clicked.offset = row.start - top
@@ -114,7 +119,7 @@ export function useNativeChatMessageRail({
       findActiveNativeChatRailItem({
         slots: slotsRef.current,
         ticks: itemsRef.current,
-        virtualItems: virtualItemsRef.current,
+        virtualItems: mounted,
         scrollTop: element.scrollTop,
         clientHeight: element.clientHeight,
         scrollHeight: element.scrollHeight,

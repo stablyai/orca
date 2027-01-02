@@ -1,9 +1,11 @@
+import type {
+  AgentSessionConversationOutline,
+  AgentSessionConversationOutlineEntry
+} from '#shared/agent-session/view/messages/agent-session-conversation-outline'
 import {
   AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS,
-  truncateOutlinePreview,
-  type AgentSessionConversationOutline,
-  type AgentSessionConversationOutlineEntry
-} from '#shared/agent-session/view/messages/agent-session-conversation-outline'
+  truncateOutlinePreview
+} from '#shared/agent-session/view/messages/agent-session-outline-text'
 
 const DEGRADED_PREVIEW_MAX_CHARS = 60
 

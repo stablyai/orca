@@ -190,6 +190,14 @@
   .native-chat-transcript-inset {
     padding-right: max(calc(var(--spacing) * 9), var(--chat-lane-half));
   }
+
+  /* A room's column has no inset around it: it adds what its own side margin leaves uncovered. */
+  .bot-group-transcript-column {
+    padding-right: max(
+      5px,
+      calc(var(--spacing) * 9 - max(0px, (100cqi - var(--chat-content-max-width)) / 2))
+    );
+  }
 }
 
 /* Keep the live line at its resting inset as new rows scroll underneath it. */

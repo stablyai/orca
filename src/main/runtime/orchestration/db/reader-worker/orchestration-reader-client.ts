@@ -102,6 +102,9 @@ const IN_PLACE: {
   botItemCommentMail: () => {
     throw new Error('botItemCommentMail needs an orchestration database file')
   },
+  botGroupOutline: () => {
+    throw new Error('botGroupOutline must run on the reader worker thread')
+  },
   unreadReportDispatches: () => {
     throw new Error('unreadReportDispatches needs an orchestration database file')
   },

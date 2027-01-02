@@ -62,9 +62,14 @@ export function useBotGroupTranscript(
   const hostId = group?.hostId
   const cacheKey = roomCacheKey(hostId, groupId, threadId)
   const [data, apply] = useReducer(reduceBotGroupTranscript, cacheKey, readCachedTranscript)
-  const awaited = useRef<(() => boolean) | null>(null)
+  const awaited = useRef<{ reached: () => boolean; onEnd?: () => void } | null>(null)
   const [asked, ask] = useReducer((count: number) => count + 1, 0)
   const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
+  const stopLoading = useCallback(() => {
+    const ended = awaited.current
+    awaited.current = null
+    ended?.onEnd?.()
+  }, [])
   const sameRoom = data !== null && data.group.id === groupId && data.group.hostId === hostId
   const active =
     sameRoom && (data.messages.length === 0 || data.messages.at(-1)?.threadId === threadId)
@@ -115,17 +120,15 @@ export function useBotGroupTranscript(
     )
     return () => {
       closed = true
-      earlier.current = awaited.current = null
+      earlier.current = null
+      stopLoading()
       stopListening()
     }
-  }, [apply, groupId, hostId, threadId, isVisible, setError])
-  const stopLoading = useCallback(() => {
-    awaited.current = null
-  }, [])
+  }, [apply, groupId, hostId, threadId, isVisible, setError, stopLoading])
   const loadEarlier = () => earlier.current?.(active)
   const loadOn = useEffectEvent(() => {
-    if (awaited.current?.() || !active?.hasEarlier) {
-      awaited.current = null
+    if (awaited.current?.reached() || !active?.hasEarlier) {
+      stopLoading()
     } else if (awaited.current) {
       const target = awaited.current
       // A page the room had moved past changes nothing, so the next one is asked for here.
@@ -135,10 +138,15 @@ export function useBotGroupTranscript(
     }
   })
   useEffect(() => loadOn(), [active, asked])
-  /** Loads earlier pages, each once the last is drawn, until `reached` or the room's start. */
-  const loadEarlierUntil = useCallback((reached: () => boolean) => {
-    awaited.current = reached
-    ask()
-  }, [])
+  /** Loads earlier pages, each once the last is drawn, until `reached` or the room's start. `onEnd`
+   *  runs once it stops for any reason. */
+  const loadEarlierUntil = useCallback(
+    (reached: () => boolean, onEnd?: () => void) => {
+      stopLoading()
+      awaited.current = { reached, onEnd }
+      ask()
+    },
+    [stopLoading]
+  )
   return { data, apply, loadEarlier, loadEarlierUntil, stopLoading }
 }

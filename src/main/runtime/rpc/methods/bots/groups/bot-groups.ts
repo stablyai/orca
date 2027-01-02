@@ -124,7 +124,7 @@ export const BOT_GROUP_METHODS = [
       assertBotGroupOwner(context)
       context.runtime.parts.bots.records.assertEnabled()
       const groups = await botGroups(context.runtime)
-      return groups.read(params)
+      return params.outline ? groups.outline(params) : groups.read(params)
     }
   }),
   defineMethod({

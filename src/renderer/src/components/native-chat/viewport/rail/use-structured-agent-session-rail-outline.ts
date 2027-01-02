@@ -1,6 +1,6 @@
 // Fetch outlines only for visible panes with unloaded history and host support; key stale requests by epoch to avoid streaming churn, retry with backoff and fall back to loaded rows.
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { AgentSessionConversationOutline } from '../../../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
 import type { AgentJournalCursor } from '../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentSessionContextFloorSequence } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
@@ -8,7 +8,10 @@ import type { StructuredAgentSessionState } from '../../../../../../shared/agent
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { readStructuredAgentSessionConversationOutline } from '@/runtime/native-chat/journal/structured-agent-session-journal-reads'
 import type { NativeChatRailOutlineEntry } from './native-chat-message-rail-items'
-import { selectStructuredRailOutline } from './structured-agent-session-rail-outline'
+import {
+  selectStructuredRailOutline,
+  type StructuredRailOutlineWindow
+} from './structured-agent-session-rail-outline'
 
 const RAIL_OUTLINE_READ_RETRIES = 3
 const RAIL_OUTLINE_READ_RETRY_BASE_MS = 2_000
@@ -48,7 +51,39 @@ export function useStructuredAgentSessionRailOutline({
   enabled: boolean
 }): readonly NativeChatRailOutlineEntry[] | null {
   const hostKey = target.kind === 'environment' ? target.environmentId : 'local'
-  const cacheKey = state.epoch !== null ? `${hostKey}:${sessionId}:${state.epoch}` : null
+  const read = useCallback(
+    () => readStructuredAgentSessionConversationOutline(target, sessionId),
+    [target, sessionId]
+  )
+  return useNativeChatRailOutline({
+    chatKey: `${hostKey}:${sessionId}`,
+    window: {
+      epoch: state.epoch,
+      oldestLoadedSequence: state.items[0]?.sequence ?? null,
+      hasOlder: state.hasOlder,
+      contextFloor: agentSessionContextFloorSequence(contextFloor, state.epoch)
+    },
+    enabled,
+    read
+  })
+}
+
+/** The older prompts of a chat or a room, read once its loaded rows leave some out. */
+export function useNativeChatRailOutline({
+  chatKey,
+  window,
+  enabled,
+  read
+}: {
+  /** The chat on its host. */
+  chatKey: string
+  window: StructuredRailOutlineWindow
+  enabled: boolean
+  /** Null when the host has no such list. */
+  read: () => Promise<AgentSessionConversationOutline | null>
+}): readonly NativeChatRailOutlineEntry[] | null {
+  const { epoch } = window
+  const cacheKey = epoch !== null ? `${chatKey}:${epoch}` : null
   const [stored, setStored] = useState<{
     key: string
     outline: AgentSessionConversationOutline
@@ -64,12 +99,7 @@ export function useStructuredAgentSessionRailOutline({
       rememberRailOutline(cacheKey, cachedForKey)
     }
   }, [cacheKey, cachedForKey])
-  const view = selectStructuredRailOutline(current, {
-    epoch: state.epoch,
-    oldestLoadedSequence: state.items[0]?.sequence ?? null,
-    hasOlder: state.hasOlder,
-    contextFloor: agentSessionContextFloorSequence(contextFloor, state.epoch)
-  })
+  const view = selectStructuredRailOutline(current, window)
   const [revalidatedKey, setRevalidatedKey] = useState<string | null>(null)
   const requestKey =
     enabled &&
@@ -93,10 +123,10 @@ export function useStructuredAgentSessionRailOutline({
       if (cancelled) {
         return
       }
-      void readStructuredAgentSessionConversationOutline(target, sessionId).then(
+      void read().then(
         (result) => {
           if (!cancelled && result) {
-            const resultKey = `${hostKey}:${sessionId}:${result.cursor.epoch}`
+            const resultKey = `${chatKey}:${result.cursor.epoch}`
             if (result.humanMessagesOnly === true) {
               rememberRailOutline(resultKey, result)
             }
@@ -121,7 +151,7 @@ export function useStructuredAgentSessionRailOutline({
       clearTimeout(deferTimer)
       clearTimeout(retryTimer)
     }
-  }, [attempt, hostKey, requestKey, sessionId, target])
+  }, [attempt, chatKey, read, requestKey])
 
   return view.kind === 'fresh' ? view.entries : null
 }

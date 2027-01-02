@@ -48,6 +48,7 @@ import { readBotGroupTurnRows } from './bot-group-turn-rows'
 import { stopBotGroup } from './bot-group-stop'
 import type { BotGroupTranscript } from '../../../shared/bots/groups/bot-group-transcript'
 import { readBotGroupReplies } from './bot-group-transcript-read'
+import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { renameBotGroupThread } from './bot-group-thread-rename'
 import { groupMailHeld, holdGroupMailForRecheck } from './bot-group-held-mail'
 import { isGroupStorageBusy } from './bot-group-write-retry'
@@ -283,6 +284,18 @@ export class BotGroupRuntime {
     return includeReplies
       ? { ...page, replyCursor: this.store.roomReplies.latestBotGroupReplyId(groupId, threadId) }
       : page
+  }
+  /** The posts a person typed into the room, read off this thread: a long room has thousands. */
+  outline = async ({
+    groupId,
+    threadId
+  }: z.infer<typeof BotGroupRead>): Promise<BotGroupTranscript> => {
+    const group = this.store.room(groupId, threadId)
+    const outline = await orchestrationReader().read(this.db, 'botGroupOutline', {
+      groupId,
+      threadId
+    })
+    return { group, messages: [], hasEarlier: false, outline }
   }
   turnRows = (params: z.infer<typeof BotGroupTurnRows>, signal?: AbortSignal) =>
     readBotGroupTurnRows(this, params.groupId, params.operationId, params.threadId, signal)

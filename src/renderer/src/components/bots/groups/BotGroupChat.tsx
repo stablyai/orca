@@ -43,6 +43,8 @@ import { useBotGroupMembers } from './use-bot-group-members'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
 import { botGroupMemberBots, withCurrentBotGroupLooks } from '#shared/bots/groups/bot-group-roster'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../../native-chat/NativeChatSurface'
+import type { NativeChatRailVirtualItem } from '../../native-chat/viewport/rail/native-chat-active-rail-item'
+import { BotGroupMessageRail } from './BotGroupMessageRail'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
 import { BotGroupSessionReader, useBotGroupSessions } from './BotGroupSessionReader'
@@ -168,6 +170,7 @@ export function BotGroupChat({
   }, [messages, ownerRows])
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
   const revealRow = useRef<((messageId: string) => boolean) | null>(null)
+  const mountedRows = useRef<(() => readonly NativeChatRailVirtualItem[]) | null>(null)
   const cancelRestore = useRef<(() => void) | null>(null)
   const onReaderScroll = useCallback(() => {
     stopLoading()
@@ -210,11 +213,19 @@ export function BotGroupChat({
   })
   const { onLinkClick } = surface
   const { scrollRef } = follow
-  const openQuestion = useCallback(
-    (messageId: string, focus: boolean) =>
-      loadEarlierUntil(() =>
-        requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false, focus })
-      ),
+  const openMessage = useCallback(
+    (messageId: string, focus: boolean, onFound?: () => void, onEnd?: () => void) =>
+      loadEarlierUntil(() => {
+        const found = requestNativeChatMessageReveal(
+          scrollRef.current,
+          { messageId },
+          { probe: false, focus }
+        )
+        if (found) {
+          onFound?.()
+        }
+        return found
+      }, onEnd),
     [loadEarlierUntil, scrollRef]
   )
   const roomLinks = useMemo<BotGroupRoomLinks>(
@@ -222,9 +233,9 @@ export function BotGroupChat({
       onLinkClick,
       request: surface.requestLinkActions,
       rootRef: surface.rootRef,
-      openQuestion
+      openQuestion: openMessage
     }),
-    [onLinkClick, surface.requestLinkActions, surface.rootRef, openQuestion]
+    [onLinkClick, surface.requestLinkActions, surface.rootRef, openMessage]
   )
   const stop = useCallback(
     (botId?: string) => {
@@ -331,7 +342,23 @@ export function BotGroupChat({
               onJump={jumpToLatest}
               deferToolRunMount
               memoryKey={`bot-group:${roomId}`}
-              overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
+              overlays={
+                <>
+                  {data ? (
+                    <BotGroupMessageRail
+                      data={data}
+                      threadId={threadId}
+                      rows={messages}
+                      ownerRows={ownerRows}
+                      scrollRef={follow.scrollRef}
+                      rowsRef={mountedRows}
+                      isVisible={isVisible}
+                      openMessage={openMessage}
+                    />
+                  ) : null}
+                  <NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />
+                </>
+              }
             >
               <BotGroupTranscriptOwner
                 context={roomContext}
@@ -389,6 +416,7 @@ export function BotGroupChat({
                       onStop={stop}
                       onReply={reply}
                       revealRef={revealRow}
+                      rowsRef={mountedRows}
                       cancelRestoreRef={cancelRestore}
                       scrollMessageToTop={scrollMessageToTop}
                       unaskedOwnerIds={unaskedOwnerIds}

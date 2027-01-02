@@ -42,7 +42,9 @@ export const BotGroupRead = lazyZodSchema(() =>
   Room.extend({
     beforeSequence: z.number().int().positive().optional(),
     includeReplies: z.boolean().optional(),
-    replyRange: BotGroupReplyRangeSchema.optional()
+    replyRange: BotGroupReplyRangeSchema.optional(),
+    /** Every post a person typed here, as the rail lists them. An older host answers with a page. */
+    outline: z.boolean().optional()
   })
 )
 

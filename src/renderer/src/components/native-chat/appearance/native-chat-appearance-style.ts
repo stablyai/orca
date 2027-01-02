@@ -62,7 +62,7 @@ export const NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS =
 /** A group chat's column clips sideways with no gutter around it, so reply actions keep their first
  *  button inside it rather than pulling its glyph onto the reply's edge, where the clip cuts its ring. */
 export const BOT_GROUP_TRANSCRIPT_COLUMN_CLASS =
-  'space-y-6 overflow-x-clip py-6 [&_[data-native-chat-reply-actions]]:ml-0'
+  'bot-group-transcript-column space-y-6 overflow-x-clip py-6 [&_[data-native-chat-reply-actions]]:ml-0'
 
 export type NativeChatAppearanceStyle = CSSProperties &
   Record<`--${string}`, string | number> & {
