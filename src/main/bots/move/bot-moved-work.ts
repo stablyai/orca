@@ -106,7 +106,7 @@ export function takesWork(
 }
 
 /** Every text that is one of `ids`, wherever it stands, so also in a field that is added later. */
-function renamed<T>(value: T, ids: ReadonlyMap<string, string>): T {
+export function renamed<T>(value: T, ids: ReadonlyMap<string, string>): T {
   const walk = (each: unknown): unknown => {
     if (typeof each === 'string') {
       return ids.get(each) ?? each
@@ -124,28 +124,31 @@ function renamed<T>(value: T, ids: ReadonlyMap<string, string>): T {
   return walk(value) as T
 }
 
-/** Notes whom the chats act for. What it returns writes the rest, which must not be here without the bot:
+/** What is called otherwise here. `chats`: each chat's id here by its old one, and by its root there. */
+export const idsHere = (
+  chats: readonly (readonly [string, string])[],
+  workspaces: { old: string; here: string }
+): ReadonlyMap<string, string> =>
+  new Map([
+    ...chats,
+    ...chats.map(([old, here]) => [chatPaneKey(old), chatPaneKey(here)] as const),
+    [folderWorkspaceKey(workspaces.old), folderWorkspaceKey(workspaces.here)] as const
+  ])
+
+/** `work` with the ids of here. Notes whom the chats act for. What it returns writes the rest, which must not be here without the bot:
  *  a due automation would be skipped, a message of a conversation refused. Both are safe to repeat. That
  *  returns how to take them out again when the bot could not be saved. */
 export function workHere(
   { store, actsFor }: WorkStores,
-  sent: MovedWork,
-  /** Each chat's id here by its old one, and by its root there. */
-  chats: readonly (readonly [string, string])[],
+  work: MovedWork,
   workspace: string
 ): () => () => void {
-  const ids = new Map([
-    ...chats,
-    ...chats.map(([old, here]) => [chatPaneKey(old), chatPaneKey(here)] as const),
-    [folderWorkspaceKey(sent.workspace), folderWorkspaceKey(workspace)] as const
-  ])
-  const work = renamed(sent, ids)
   for (const [root, record] of Object.entries(work.actsFor)) {
     actsFor.recordBotConversationActsFor(root, record)
   }
   return () => {
     store.updateFolderWorkspace(workspace, { externalConversations: work.links })
-    store.parts.automations.putMovedAutomations(work.automations, work.runs, sent.clocks)
+    store.parts.automations.putMovedAutomations(work.automations, work.runs, work.clocks)
     return () => {
       store.updateFolderWorkspace(workspace, { externalConversations: [] })
       work.automations.forEach(({ id }) => store.deleteAutomation(id))
