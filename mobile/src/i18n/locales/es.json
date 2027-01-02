@@ -1973,6 +1973,7 @@
       "workflowPhaseNumber": "Fase {{number}}",
       "workflowNotListed": "{{count}} más sin listar",
       "workflowPhasePosition": "Fase {{position}}/{{phases}}",
+      "otherChatsRunning": "Workers activos en otros chats ({{total}})",
       "workflowCount_many": "{{count}} flujos de trabajo"
     },
     "liveLine": {

@@ -1930,6 +1930,7 @@
       "workflowPhaseNumber": "Этап {{number}}",
       "workflowNotListed": "Ещё {{count}} не показано",
       "workflowPhasePosition": "Этап {{position}}/{{phases}}",
+      "otherChatsRunning": "Активные исполнители в других чатах ({{total}})",
       "workflowCount_few": "Рабочих процессов: {{count}}",
       "workflowCount_many": "Рабочих процессов: {{count}}"
     },

@@ -1,5 +1,5 @@
 import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, ScrollView, StyleSheet, type ScrollViewInstance } from 'react-native'
+import { Platform, Text, ScrollView, StyleSheet, type ScrollViewInstance } from 'react-native'
 import type { AgentChildRowModel } from '#shared/agent-status/presentation/agent-child-row-model'
 import {
   backgroundTaskRowStopId,
@@ -27,6 +27,8 @@ import { useNow } from '../../../../hooks/use-now'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { chatMetaType } from '../../transcript/messages/mobile-native-chat-message-styles'
 import { mobileAgentChildRowText } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
 import { COMPOSER_INSET_TOP } from '../../composer/field/mobile-native-chat-composer-styles'
 import { MobileNativeChatQueueAbovePromptContext } from '../../lower-region/mobile-native-chat-lower-region-context'
@@ -65,6 +67,7 @@ type Props = {
   taskList: NativeChatTaskList | null
   backgroundTasks: MobileStructuredBackgroundTasks | null
   workerDock: readonly WorkerDockEntry[]
+  elsewhereRunning: number
   /** Open worker approvals: their workers read as waiting on you. */
   workerApprovals: readonly MobileWorkerApproval[]
 }
@@ -149,6 +152,7 @@ function WithTaskStops(props: Props & { backgroundTasks: MobileStructuredBackgro
 function Rail({
   taskList,
   workerDock,
+  elsewhereRunning,
   workerApprovals,
   tasks,
   finished,
@@ -165,6 +169,7 @@ function Rail({
   stops: TaskStops | null
 }): React.JSX.Element {
   const t = useMobileTranslation()
+  const colors = useMobileColors()
   const fontScale = nativeChatFontScale(useNativeChatTextSettings().size)
   const openSender = useContext(MobileAgentMessageOpenContext)
   const shared = useContext(MobileNativeChatLiveSheetContext)
@@ -240,6 +245,22 @@ function Rail({
   ) : null
   return (
     <>
+      {elsewhereRunning > 0 && (
+        <Text
+          style={[
+            chatMetaType(fontScale),
+            {
+              color: colors.textSecondary,
+              paddingHorizontal: spacing.lg,
+              paddingVertical: spacing.xs
+            }
+          ]}
+        >
+          {t('chat.liveRail.otherChatsRunning', 'Workers running in other chats ({{total}})', {
+            total: elsewhereRunning
+          })}
+        </Text>
+      )}
       <Presence>{rail}</Presence>
       <MobileNativeChatRunningSheet
         visible={open}

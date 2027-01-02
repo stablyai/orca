@@ -49,6 +49,7 @@ export function useMobileNativeChatComposerTray({
   taskList,
   backgroundTasks,
   workerDock,
+  elsewhereRunning,
   workerApprovals
 }: {
   queued: MobileNativeChatQueuedMessagesProps & {
@@ -58,6 +59,7 @@ export function useMobileNativeChatComposerTray({
   taskList: NativeChatTaskList | null
   backgroundTasks: MobileStructuredBackgroundTasks | null
   workerDock: readonly WorkerDockEntry[]
+  elsewhereRunning: number
   /** Open worker approvals, which mark their workers in the strip as waiting on you. */
   workerApprovals: readonly MobileWorkerApproval[]
 }): MobileNativeChatComposerTray {
@@ -94,6 +96,7 @@ export function useMobileNativeChatComposerTray({
           taskList,
           backgroundTasks,
           workerDock,
+          elsewhereRunning,
           workerApprovals
         }),
         createElement(MobileNativeChatQueuedMessages, {
@@ -143,6 +146,7 @@ export function useMobileNativeChatComposerTray({
       taskList,
       backgroundTasks,
       workerDock,
+      elsewhereRunning,
       workerApprovals,
       cards,
       sendAll,
