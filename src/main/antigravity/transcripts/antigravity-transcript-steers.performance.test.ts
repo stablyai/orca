@@ -43,6 +43,7 @@ it('matches a repeated request once per recorded turn when agy omitted the inter
       },
       boundedText: text
     },
+    steps: [],
     assistants: [],
     hasAssistText: false,
     fullAssistDigest: null,

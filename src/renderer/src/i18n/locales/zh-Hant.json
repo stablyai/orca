@@ -25477,7 +25477,8 @@
             "issue_closed": "議題已關閉",
             "deploy_finished": "部署完成",
             "security_alert": "安全性警示",
-            "workflow_finished": "工作流程執行完成"
+            "workflow_finished": "工作流程執行完成",
+            "release_published": "版本已發布"
           },
           "slack": {
             "mentioned": "提及",
@@ -33721,6 +33722,7 @@
           "prReview": "PR 審查",
           "prUpdate": "PR 更新",
           "securityAlert": "安全性警示",
+          "release": "版本發布",
           "slackReaction": "Slack 表情符號回應",
           "slackReply": "Slack 回覆",
           "webhook": "Webhook"
@@ -34257,6 +34259,7 @@
         "githubDeployFinished": "當部署完成時",
         "githubSecurityAlert": "收到安全性警示時",
         "githubWorkflowFinished": "當工作流程執行完成時",
+        "githubReleasePublished": "發布新版本時",
         "linearAssigned": "當在 Linear 被指派時",
         "linearMentioned": "當在 Linear 被提及時",
         "linearIssueCreated": "當建立 Linear 議題時",
@@ -36647,8 +36650,7 @@
       "notItsOwn": "它的資料夾會保留，因為它可能還有其他用途。",
       "changed": "情況有變，因此 {{name}} 尚未刪除。",
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
-      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
-      "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
+      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。"
     },
     "wish": {
       "you": "你",

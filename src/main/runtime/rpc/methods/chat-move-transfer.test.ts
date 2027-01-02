@@ -161,7 +161,8 @@ describe('files of a move on this computer', () => {
       moveId: randomUUID(),
       botId,
       installationId: randomUUID(),
-      targetInstallationId: here
+      targetInstallationId: here,
+      account: 'ada'
     }
     const bots = join(root, 'bots')
     const memory = 'I know this. '.repeat(50_000)
@@ -233,7 +234,7 @@ describe('files of a move on this computer', () => {
     expect(sent).toMatchObject({ items: null, chats: { chat: 'root of chat' } })
     expect(await send(3)).toEqual({ reason: 'changed' })
     await rm(join(bots, 'scout', 'SOUL.md'))
-    expect(await send(4)).toEqual({ reason: 'changed', path: 'SOUL.md' })
+    expect(await send(4)).toEqual({ reason: 'absent', path: 'SOUL.md' })
     for (const side of ['source', 'target']) {
       expect(await readdir(join(root, side, 'chat-moves'))).toEqual([])
     }
