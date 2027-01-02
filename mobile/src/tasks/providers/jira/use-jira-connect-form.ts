@@ -111,6 +111,7 @@ export function useJiraConnectForm(model: JiraConnectFormModel, t: Translate) {
     const login = { siteUrl: draft.siteUrl.trim(), email: draft.email.trim() }
     // Without a readable status, a login that works later may have worked all along.
     const knownUnusable =
+      !jiraConnection.unread &&
       !jiraConnection.unavailableReason &&
       !jiraConnection.credentialError &&
       !usableJiraSite(jiraConnection, login)

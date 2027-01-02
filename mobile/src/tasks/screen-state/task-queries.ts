@@ -186,18 +186,6 @@ export function readTaskJiraStatus(queryClient: QueryClient, hostId: string, cli
   )
 }
 
-/** Keeps the kept Jira status in step with a refresh, so a reconnect does not open on an older one. */
-export function keepTaskJiraStatus(
-  queryClient: QueryClient,
-  hostId: string,
-  connection: MobileJiraConnection
-): void {
-  queryClient.setQueryData<MobileJiraConnection>(
-    hostQueryKey(hostId, taskJiraStatusQuery.family, TASKS_TARGET, NO_INPUT),
-    (kept) => kept && replaceEqualDeep(kept, connection)
-  )
-}
-
 const hydrationWrites = new WeakMap<QueryClient, Map<string, number>>()
 
 /** Local edits since the screen last read its hydration; a read that overlapped one must not be applied. */

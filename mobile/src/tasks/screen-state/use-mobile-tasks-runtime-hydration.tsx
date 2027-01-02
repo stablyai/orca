@@ -1,8 +1,7 @@
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query'
 import {
   reconcileJiraConnection,
-  withJiraOpeningSelection,
-  type MobileJiraConnection
+  withJiraOpeningSelection
 } from '../providers/jira/jira-mobile-connection'
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
 import { connectionHostStatus } from '../../query/host-status-query'
@@ -142,16 +141,12 @@ export function useMobileTasksRuntimeHydration(
     setGithubProjectSettings(settings.githubProjects ?? EMPTY_GITHUB_PROJECT_SETTINGS)
   }
 
-  function applyKeptJira(jira: MobileJiraConnection): void {
-    const binding = jiraAccountBindingRef.current
-    setJiraConnection(binding ? withJiraOpeningSelection(jira, binding.openingSelection) : jira)
-  }
-
   // Until Tasks is ready the screen keeps the view it last had, from this document or an earlier launch.
   function applyKeptView(kept: ReturnType<typeof readKeptTaskHydration>): void {
     if (kept.hydration && !viewShownRef.current) {
-      if (kept.jira) {
-        applyKeptJira(kept.jira)
+      // An open Connect Jira form takes only live answers: a kept one can predate a refusal.
+      if (kept.jira && !jiraAccountBindingRef.current) {
+        setJiraConnection(kept.jira)
       }
       applyView(kept.hydration)
     }
@@ -247,8 +242,8 @@ export function useMobileTasksRuntimeHydration(
       taskRuntimeStatusRead.interpret(landed.reply).capabilities?.includes(MOBILE_TASKS_CAPABILITY)
     ) {
       setTasksSupportState({ kind: 'supported', client })
-      if (kept.jira) {
-        applyKeptJira(kept.jira)
+      if (kept.jira && !jiraAccountBindingRef.current) {
+        setJiraConnection(kept.jira)
       }
       applyHydration(kept.hydration)
       applied = kept.hydration

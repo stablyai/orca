@@ -22,6 +22,8 @@ export type MobileJiraConnection = {
   unavailableReason: string | null
   /** The phone chose this site, so a status read already out must not put the old one back. */
   sitePicked?: true
+  /** No status has arrived on this connection yet. */
+  unread?: true
 }
 
 export type JiraLogin = Pick<JiraSite, 'siteUrl' | 'email'>

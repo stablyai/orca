@@ -379,6 +379,11 @@ async function openFormFromRefusedA(draft = C_DRAFT) {
     desktop,
     pick,
     open,
+    holdStatus: () => {
+      const held = Promise.withResolvers<unknown>()
+      desktop.jira = { ...desktop.jira, held: held.promise }
+      return { release: () => held.resolve(null) }
+    },
     shown: () => ({ draft: draftValues(tree!), site: tasks.jiraConnection.selection }),
     submit: () => settle(() => void sheetHeader(tree!).props.trailing.onPress()),
     cancel: () => settle(() => sheetHeader(tree!).props.leading.onPress()),
@@ -413,8 +418,10 @@ describe('an open Connect Jira form keeps the typed token and picked site', () =
     expect(form.shown()).toEqual(kept)
     await form.retry()
     expect(form.shown()).toEqual(kept)
-    await form.cancel()
+    const status = form.holdStatus()
     await form.reconnect()
+    await form.cancel()
+    await settle(status.release)
     expect(form.shown()).toEqual({ draft: CLOSED, site: 'all' })
   })
 
@@ -465,17 +472,33 @@ describe('a saved or lost sign-in proves nothing more than the phone read', () =
     expect(form.shown()).toEqual({ draft: B_DRAFT, site: 'a' })
   })
 
-  it('when Tasks moved to another computer during the save', async () => {
+  it('when it was sent before the first status after a reconnect', async () => {
+    const form = await openFormFromRefusedA(B_DRAFT)
+    const status = form.holdStatus()
+    await form.reconnect()
+    form.desktop.connect = loseAnswer
+    await form.submit()
+    await settle(status.release)
+    expect(form.shown()).toEqual({ draft: B_DRAFT, site: 'a' })
+  })
+
+  it('when its site was refused only after the last full status', async () => {
     const form = await openFormFromRefusedA()
     form.desktop.connect = () => {
-      form.desktop.trackerAccountHost = 'runtime:server-b'
-      form.desktop.jira = { sites: [C], selectedSiteId: 'c' }
+      form.desktop.jira = { sites: [REFUSED_A, site('b', true), C], selectedSiteId: 'c' }
       return { ok: true }
     }
     await form.submit()
-    form.desktop.jira = { ...form.desktop.jira, held: new Promise(() => {}) }
+    form.pick('b')
+    await form.open()
+    fillDraft(tree!, B_DRAFT)
+    form.desktop.connect = loseAnswer
+    await form.submit()
+    const status = form.holdStatus()
     await form.reconnect()
-    expect(form.shown()).toEqual({ draft: CLOSED, site: 'b' })
+    expect(form.shown().draft).toEqual(B_DRAFT)
+    await settle(status.release)
+    expect(form.shown()).toEqual({ draft: B_DRAFT, site: 'b' })
   })
 })
 
@@ -510,11 +533,10 @@ describe('Connect Jira closes on the site just signed in', () => {
     fillDraft(tree!, draft)
     form.desktop.connect = loseAnswer
     await form.submit()
-    const status = Promise.withResolvers<unknown>()
-    form.desktop.jira.held = status.promise
+    const status = form.holdStatus()
     await form.reconnect()
-    expect(form.shown()).toEqual({ draft, site: 'a' })
-    await settle(() => status.resolve(null))
+    expect(form.shown().draft).toEqual(draft)
+    await settle(status.release)
     expect(form.shown()).toEqual({ draft, site: 'a' })
     form.desktop.jira.sites = [site('a'), B]
     await form.reconnect()
