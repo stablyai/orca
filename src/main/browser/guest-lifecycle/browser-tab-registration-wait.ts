@@ -10,6 +10,19 @@ const pendingTabRegistrations = new Map<string, Set<() => void>>()
 const pendingWorktreeTabRegistrations = new Map<string, Set<() => void>>()
 const pendingAnyTabRegistrations = new Set<() => void>()
 
+type DropListener = (browserPageId: string, windowKey: string | null) => void
+const dropListeners = new Set<DropListener>()
+
+/** Calls back when a window drops a page: closed, or moved to another window. Registration waits go on. */
+export function onBrowserPageDropped(listener: DropListener): () => void {
+  dropListeners.add(listener)
+  return () => void dropListeners.delete(listener)
+}
+
+export function noteBrowserPageDropped(browserPageId: string, windowKey: string | null): void {
+  dropListeners.forEach((listener) => listener(browserPageId, windowKey))
+}
+
 function waitForRegistrationSet(
   registrationResolvers: Set<() => void>,
   timeoutMs: number,
@@ -76,12 +89,13 @@ function hasRegisteredTabForWorktree(worktreeId: string): boolean {
 
 export function waitForTabRegistration(
   browserPageId: string,
-  timeoutMs = DEFAULT_TAB_REGISTRATION_TIMEOUT_MS
+  timeoutMs = DEFAULT_TAB_REGISTRATION_TIMEOUT_MS,
+  signal?: AbortSignal
 ): Promise<void> {
   if (isLiveBrowserWebContentsId(browserManager.getGuestWebContentsId(browserPageId))) {
     return Promise.resolve()
   }
-  return waitForNextTabRegistration(browserPageId, timeoutMs)
+  return waitForNextTabRegistration(browserPageId, timeoutMs, signal)
 }
 
 export function waitForNextTabRegistration(

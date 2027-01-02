@@ -76,6 +76,20 @@ export function workspaceSelectionView(
   return { activeGroupId: state.activeGroupIdByWorktree[worktreeId] ?? null, ...view }
 }
 
+function browserPagesView(
+  inputs: ReturnType<typeof buildMobileSessionWorktreeInputs>
+): Pick<WindowWorkspaceView, 'browserPageInventory' | 'browserPagesElsewhere'> {
+  const browserPageInventory = buildBrowserPageInventory(inputs)
+  const here = new Set(browserPageInventory.map((page) => page.browserPageId))
+  const browserPagesElsewhere = inputs.browserWorkspaces
+    .flatMap((tab) => [tab.activePageId ?? '', ...(tab.pageIds ?? [])])
+    .filter((id) => id && !here.has(id))
+  return {
+    browserPageInventory,
+    ...(browserPagesElsewhere.length > 0 ? { browserPagesElsewhere } : {})
+  }
+}
+
 /** The window's view of one main-owned workspace. */
 function windowWorkspaceView(
   state: AppState,
@@ -116,7 +130,7 @@ function windowWorkspaceView(
     ...view,
     ...(Object.keys(launchDrafts).length > 0 ? { launchDrafts } : {}),
     ...(inputs.browserWorkspaces.some(isMobilePublishableBrowserWorkspace)
-      ? { browserPageInventory: buildBrowserPageInventory(inputs) }
+      ? browserPagesView(inputs)
       : {})
   }
 }

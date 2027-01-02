@@ -10,6 +10,7 @@ import { isWorkspaceDocPageId } from '../../browser/document-preview/doc-preview
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import {
   isLiveBrowserWebContentsId,
+  noteBrowserPageDropped,
   resolveTabRegistrationWaiters
 } from '../../browser/guest-lifecycle/browser-tab-registration-wait'
 import { registerBrowserGuestViewHandlers } from './browser-guest-view-ipc'
@@ -34,6 +35,7 @@ import {
 } from '../../browser/extensions/browser-extension-runtime-hooks'
 import { isBrowserClientPageGuest } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
 import { registerLazyBrowserExtensionIpcHandlers } from './lazy-browser-extension-ipc'
+import { windowOfSender } from '../../window/app-window-registry'
 import { registerBrowserPromptHandlers } from './browser-prompt-ipc'
 import {
   registerBrowserPasswordsHandlers,
@@ -228,6 +230,9 @@ export function registerBrowserHandlers(
         }
       } else if (!args.replacement && agentBrowserBridgeRef) {
         void agentBrowserBridgeRef.onPageClosed(args.browserPageId).catch(() => {})
+      }
+      if (!args.replacement) {
+        noteBrowserPageDropped(args.browserPageId, windowOfSender(event.sender)?.windowKey ?? null)
       }
       cancelBrowserWebAuthnAccountRequests(args.browserPageId)
       browserManager.unregisterGuest(

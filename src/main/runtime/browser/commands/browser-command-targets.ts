@@ -6,7 +6,7 @@ import {
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { BrowserSnapshotOptions } from '#shared/rpc-contract/browser/browser-observation-params'
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
-import { BrowserError } from '../../../browser/browser-error'
+import { BrowserError, BrowserPageDroppedError } from '../../../browser/browser-error'
 import { browserSignInOrigin } from '../../../browser/guest-lifecycle/prompts/browser-http-auth-credentials'
 import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
 import { liveBrowserGuest } from '../../../browser/guest-lifecycle/live-browser-guest'
@@ -20,7 +20,6 @@ import {
 } from './browser-live-registered-pages'
 import {
   waitForTabFirstLoad,
-  waitForTabRegistration,
   waitForWorktreeTabRegistration
 } from '../../../browser/guest-lifecycle/browser-tab-registration-wait'
 import { whenBrowserMainWindowReady } from '../../../browser/guest-lifecycle/browser-main-window-readiness'
@@ -32,7 +31,10 @@ import type {
   ResolvedBrowserCommandTarget,
   ResolvedBrowserPageWebContents
 } from './browser-command-contracts'
-import { createBrowserTargetWindowMessenger } from '../tabs/browser-target-window'
+import {
+  createBrowserTargetWindowMessenger,
+  waitForWindowTabRegistration
+} from '../tabs/browser-target-window'
 import { wakeBrowserClientPage } from '../../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
 import { resolveBrowserPageAlias } from '../tabs/browser-page-alias'
 import { throwIfAdmissionAborted, untilAborted } from './browser-page-admission-cancel'
@@ -218,7 +220,11 @@ export class RuntimeBrowserCommandTargets {
     ) {
       try {
         await this.ensureBrowserPageActive(worktreeId, browserPageId, { ...options, hostId })
-      } catch {}
+      } catch (error) {
+        if (error instanceof BrowserPageDroppedError) {
+          throw error
+        }
+      }
     }
     return { worktreeId, ...(hostId ? { hostId } : {}), browserPageId }
   }
@@ -302,19 +308,21 @@ export class RuntimeBrowserCommandTargets {
         throw notFound()
       }
       if (!startedSavedPage) {
-        await this.windowMessenger.activateView({
-          ...(worktreeId ? { worktreeId } : {}),
-          ...(options.hostId ? { hostId: options.hostId } : {}),
-          browserPageId
-        })
-        await waitForTabRegistration(browserPageId)
+        const mount = (): Promise<void> =>
+          this.windowMessenger.activateView({
+            ...(worktreeId ? { worktreeId } : {}),
+            ...(options.hostId ? { hostId: options.hostId } : {}),
+            browserPageId
+          })
+        await mount()
+        await waitForWindowTabRegistration(this.host, browserPageId, mount)
       }
       // A switched-to tab or a woken serve page should read like one open all along; streaming panes must not wait.
       if (options.waitForFirstLoad ?? startedSavedPage === true) {
         await waitForTabFirstLoad(browserPageId)
       }
-    } catch {
-      throw notFound()
+    } catch (error) {
+      throw error instanceof BrowserPageDroppedError ? error : notFound()
     }
   }
 

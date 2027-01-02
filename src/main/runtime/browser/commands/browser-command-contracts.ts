@@ -45,6 +45,8 @@ export type BrowserOwnerWindowTarget = {
   hostId?: ExecutionHostId
   tabId?: string
   browserPageId?: string
+  /** Answer null for a page no workspace lists, instead of the main window. */
+  onlyListed?: boolean
 }
 
 export type RuntimeBrowserCommandHost = {

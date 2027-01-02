@@ -23,4 +23,6 @@ export type WindowWorkspaceView = ReportedWorkspaceView & {
   /** COMPAT(window-sourced-view-fields) temporary window field: pane key → a launch prompt not yet sent. Removed when main records launch drafts. */
   launchDrafts?: Record<string, { text: string; createdAt: number }>
   browserPageInventory?: BrowserPageInventoryEntry[]
+  /** Pages the inventory leaves out for good, such as a paired server's. */
+  browserPagesElsewhere?: string[]
 }

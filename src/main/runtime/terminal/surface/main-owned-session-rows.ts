@@ -255,6 +255,7 @@ export class MainOwnedSessionRows {
       held: previous,
       keepsRuntimePage: (row) => !!previous && this.host.keepsRuntimePage(previous, row),
       runtimePageIds: () => this.host.runtimePageIds(worktreeId),
+      layoutHasPage: (pageId) => this.index.layoutHasPage(worktreeId, pageId),
       livePage: this.host.livePage
     })
     const instanceId = this.host.worktreeInstanceId(worktreeId)

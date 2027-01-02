@@ -292,6 +292,11 @@ export class TerminalSurfaceIndex {
     return ws ? (resolveSessionTabRow(ws, tabId)?.tab ?? null) : null
   }
 
+  layoutHasPage(worktreeId: string, browserPageId: string): boolean {
+    const tabs = this.lastOwnedProjectionOf(worktreeId)?.workspace.browserTabs
+    return tabs?.some((tab) => tab.pageIds?.includes(browserPageId)) === true
+  }
+
   /** Main-owned rows from the partitions last projected: reads no session. */
   lastSessionTabsOf(
     worktreeId: string,

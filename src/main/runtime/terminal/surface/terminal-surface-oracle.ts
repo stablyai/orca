@@ -202,6 +202,7 @@ export function verifyMainOwnedSessionRowsState(args: {
       held: current,
       keepsRuntimePage: (row) => !!current && host.keepsRuntimePage(current, row),
       runtimePageIds: () => host.runtimePageIds(worktreeId),
+      layoutHasPage: (pageId) => index.layoutHasPage(worktreeId, pageId),
       livePage: host.livePage
     })
     const instanceId = host.worktreeInstanceId(worktreeId)

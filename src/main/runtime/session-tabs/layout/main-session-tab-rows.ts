@@ -3,6 +3,7 @@
 
 import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { BrowserPageInventoryEntry } from '#shared/browser/runtime/browser-page-inventory'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { WindowWorkspaceView } from '#shared/workspace-layout/workspace-layout-reported-view'
@@ -30,6 +31,8 @@ type MainRowFacts = {
   keepsRuntimePage: (row: BrowserRow) => boolean
   /** Pages the runtime runs (client-hosted, offscreen, or saved and not started): held rows have their live state. */
   runtimePageIds: () => ReadonlySet<string>
+  /** Whether main's layout has the page now; a row can still name the closed page it showed last. */
+  layoutHasPage: (browserPageId: string) => boolean
   /** A browser tab's live fields from the guests main holds for its pages. */
   livePage: (row: BrowserRow) => BrowserTabLiveRowFields
 }
@@ -131,9 +134,45 @@ export function withMainRowFacts(
       ![row.id, ...browserIds(row)].some((id) => listed.has(id)) &&
       facts.keepsRuntimePage(row)
   )
-  const inventory = facts.windowView?.browserPageInventory
+  const reported = facts.windowView?.browserPageInventory
+  const elsewhere = new Set(facts.windowView?.browserPagesElsewhere)
+  const inventory =
+    reported &&
+    withOpeningPages(
+      reported,
+      tabs,
+      (row, pageId) => facts.layoutHasPage(pageId) && !elsewhere.has(pageId) && !runtimeRuns(row)
+    )
   const rows = { ...projected, tabs, ...(inventory ? { browserPageInventory: inventory } : {}) }
   return kept.length > 0 && facts.held ? withRuntimePages(rows, facts.held, kept) : rows
+}
+
+/** The window's pages plus those main's rows list before the window reports them: opening, not gone. */
+function withOpeningPages(
+  reported: BrowserPageInventoryEntry[],
+  tabs: readonly RuntimeMobileSessionSnapshotTab[],
+  opensHere: (row: BrowserRow, browserPageId: string) => boolean
+): BrowserPageInventoryEntry[] {
+  const known = new Set(reported.map((page) => page.browserPageId))
+  const opening = tabs.flatMap((row) =>
+    row.type === 'browser' &&
+    row.browserPageId &&
+    !known.has(row.browserPageId) &&
+    opensHere(row, row.browserPageId)
+      ? [
+          {
+            browserPageId: row.browserPageId,
+            browserWorkspaceId: row.browserWorkspaceId,
+            title: row.title,
+            url: row.url,
+            profileId: row.browserProfileId ?? null,
+            loadError: row.loadError ?? null,
+            certificateFailure: row.certificateFailure ?? null
+          }
+        ]
+      : []
+  )
+  return opening.length > 0 ? [...reported, ...opening] : reported
 }
 
 /** Runtime pages after the row they followed in the held rows (first when none), as placeInMainGroups places them, in the group they stood in (else the active one). */
