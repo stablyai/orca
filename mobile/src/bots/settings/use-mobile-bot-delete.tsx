@@ -23,6 +23,7 @@ export function useMobileBotDelete(props: {
   bot: SheetBot
   client: RpcClient | null
   hostName: string
+  hostNameKnown: boolean
   home: { onDeleted: () => void }
   setSaving: (saving: boolean) => void
   showToast: (message: string, durationMs?: number) => void
@@ -113,13 +114,13 @@ export function useMobileBotDelete(props: {
         title={t('bots.settings.deleteTitle', 'Delete {{name}}?', { name: bot.name })}
         subtitle={
           // The stand-in for a name not known yet says nothing in a pill.
-          props.hostName === t('bots.items.thisComputer', 'The computer') ? undefined : (
+          props.hostNameKnown ? (
             <HostContextPill
               hostId={executionHost}
               label={props.hostName}
               healthLabel={undefined}
             />
-          )
+          ) : undefined
         }
         message={
           deleting?.plan
