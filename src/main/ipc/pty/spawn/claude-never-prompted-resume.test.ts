@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -60,6 +68,142 @@ it.skipIf(process.platform === 'win32')(
       command: "claude '--effort' 'high'",
       resumeArgvDropped: true
     })
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'restores a first Claude pane before projects holds anything without discarding a moved session',
+  async () => {
+    const config = join(home, '.claude')
+    const projects = join(config, 'projects')
+    const transcriptPath = join(projects, '-repo', `${ID}.jsonl`)
+    const reopen = () =>
+      restore({ resumeProviderSession: { key: 'session_id', id: ID, transcriptPath } })
+    const kept = { command: COMMAND, resumeArgvDropped: false }
+    rmSync(projects, { recursive: true })
+    expect(await reopen()).toEqual(kept)
+
+    const observed = join(home, 'observed.json')
+    const registry = () => new ClaudeObservedConfigDirs(observed, () => ({}))
+    installClaudeObservedConfigDirs(registry())
+    mkdirSync(join(config, 'session-env', ID), { recursive: true })
+    expect(await reopen()).toEqual({ command: "claude '--effort' 'high'", resumeArgvDropped: true })
+
+    exported = join(home, '.claude-work')
+    writeFileSync(recorded(), '')
+    expect(await reopen()).toEqual(kept)
+    exported = undefined
+
+    // A wrapper can report its home before Claude creates projects. No second hook follows a move.
+    rmSync(join(home, '.claude-work', 'projects'), { recursive: true })
+    registry().observeTranscriptPath(recorded())
+    mkdirSync(join(home, '.claude-work', 'projects', '-repo'), { recursive: true })
+    writeFileSync(recorded(), '')
+    const restarted = registry()
+    installClaudeObservedConfigDirs(restarted)
+    expect(await reopen()).toEqual(kept)
+    expect(restarted.list()).toEqual([])
+    restarted.observeTranscriptPath(recorded())
+    expect(restarted.list()).toEqual([join(home, '.claude-work')])
+
+    writeFileSync(observed, '{')
+    const unreadable = registry()
+    expect(unreadable.list()).toEqual([])
+    installClaudeObservedConfigDirs(unreadable)
+    expect(await reopen()).toEqual(kept)
+    // An ordinary hook must not turn a damaged registry into proof that only the default home exists.
+    mkdirSync(projects)
+    unreadable.observeTranscriptPath(transcriptPath)
+    installClaudeObservedConfigDirs(registry())
+    expect(await reopen()).toEqual(kept)
+    rmSync(projects, { recursive: true })
+    writeFileSync(observed, JSON.stringify([join(home, '.claude-work')]))
+    installClaudeObservedConfigDirs(registry())
+    expect(await reopen()).toEqual(kept)
+    rmSync(observed)
+    expect(await reopen()).toEqual(kept)
+    installClaudeObservedConfigDirs(undefined)
+    writeFileSync(join(config, 'history.jsonl'), '{}')
+    expect(await reopen()).toEqual(kept)
+    rmSync(join(config, 'history.jsonl'))
+
+    // Newer Claude versions create an empty projects before the hook, so its home is observed.
+    writeFileSync(observed, JSON.stringify([config]))
+    installClaudeObservedConfigDirs(registry())
+    expect(await reopen()).toEqual(kept)
+    mkdirSync(projects)
+    expect(await reopen()).toEqual({ command: "claude '--effort' 'high'", resumeArgvDropped: true })
+    writeFileSync(join(config, 'history.jsonl'), '{}')
+    expect(await reopen()).toEqual(kept)
+    rmSync(join(config, 'history.jsonl'))
+    rmSync(join(config, 'session-env', ID), { recursive: true })
+    expect(await reopen()).toEqual(kept)
+    mkdirSync(join(config, 'session-env', ID))
+    writeFileSync(observed, JSON.stringify([config, join(home, '.claude-other')]))
+    installClaudeObservedConfigDirs(registry())
+    expect(await reopen()).toEqual(kept)
+    writeFileSync(observed, JSON.stringify([config]))
+    installClaudeObservedConfigDirs(registry())
+    rmSync(projects, { recursive: true })
+    mkdirSync(join(home, 'empty'))
+    symlinkSync(join(home, 'empty'), projects)
+    expect(await reopen()).toEqual(kept)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'keeps a moved conversation when an early wrapper hook reaches a full registry',
+  async () => {
+    const observed = join(home, 'observed.json')
+    const registry = () => new ClaudeObservedConfigDirs(observed, () => ({}))
+    const homes = Array.from({ length: 32 }, (_, index) => join(home, `profile-${index}`))
+    for (const dir of homes) {
+      mkdirSync(join(dir, 'projects', '-repo'), { recursive: true })
+    }
+    writeFileSync(observed, JSON.stringify(homes))
+    const moved = join(home, 'profile-31', 'projects', '-repo', `${ID}.jsonl`)
+    writeFileSync(moved, '')
+    mkdirSync(join(home, 'wrapper'))
+    registry().observeTranscriptPath(join(home, 'wrapper', 'projects', '-repo', `${ID}.jsonl`))
+
+    const restarted = registry()
+    installClaudeObservedConfigDirs(restarted)
+    expect(await restore()).toEqual({ command: COMMAND, resumeArgvDropped: false })
+    expect(restarted.list()).toEqual(homes)
+
+    rmSync(moved)
+    expect((await restore()).resumeArgvDropped).toBe(true)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'keeps a moved transcript through registry loss and resumes fresh starts after wrapper cleanup',
+  async () => {
+    const observed = join(home, 'observed.json')
+    const registry = () => new ClaudeObservedConfigDirs(observed, () => ({}))
+    const writer = registry()
+    for (let index = 0; index < 66; index++) {
+      const dir = join(home, `wrapper-${index}`)
+      mkdirSync(dir)
+      writer.observeTranscriptPath(join(dir, 'projects', '-repo', `${ID}.jsonl`))
+    }
+    const bucket = join(home, 'wrapper-0', 'projects', '-repo')
+    mkdirSync(bucket, { recursive: true })
+    const moved = join(bucket, `${ID}.jsonl`)
+    writeFileSync(moved, '')
+    installClaudeObservedConfigDirs(registry())
+    expect((await restore()).resumeArgvDropped).toBe(false)
+    const saved = readFileSync(observed)
+    rmSync(observed)
+    expect((await restore()).resumeArgvDropped).toBe(false)
+
+    writeFileSync(observed, saved)
+    rmSync(join(home, 'wrapper-1'), { recursive: true })
+    rmSync(join(home, 'wrapper-2'), { recursive: true })
+    installClaudeObservedConfigDirs(registry())
+    expect((await restore()).resumeArgvDropped).toBe(false)
+    rmSync(moved)
+    expect((await restore()).resumeArgvDropped).toBe(true)
   }
 )
 
