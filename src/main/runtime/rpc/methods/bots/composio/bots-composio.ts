@@ -116,6 +116,12 @@ export function composioBotsOf(runtime: OrcaRuntimeService): ComposioBots {
   return instanceOf(runtime).bots
 }
 
+/** In the events lane, so none of its triggers is made meanwhile. */
+export async function signBotOutOfComposio(runtime: OrcaRuntimeService, botId: string) {
+  const { bots, events } = instanceOf(runtime)
+  await events.exclusive(() => bots.signOutBot(botId))
+}
+
 export function composio(context: RpcContext, botId?: string): ComposioBots {
   context.runtime.parts.bots.records.assertEnabled()
   if (botId) {
