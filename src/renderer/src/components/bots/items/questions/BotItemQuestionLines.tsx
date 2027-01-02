@@ -42,6 +42,7 @@ const NO_DRAFTS_SCOPE = 'bot-item-other:none'
 
 export function BotItemQuestionLines({
   shape,
+  alongsideContext,
   askId,
   heldScope,
   boxScope,
@@ -53,6 +54,7 @@ export function BotItemQuestionLines({
   actions
 }: {
   shape: BotItemQuestionShape
+  alongsideContext?: boolean
   /** The ask's event id. */
   askId: string
   /** Where this ask's held answers live on this device, for an ask of several questions. */
@@ -117,7 +119,14 @@ export function BotItemQuestionLines({
   const spacing = shape.body.trim() ? 'mt-4' : undefined
   if (waiting && several && steps && actions) {
     return (
-      <div data-bot-item-question="waiting" className={spacing}>
+      <div
+        data-bot-item-question="waiting"
+        className={cn(
+          spacing,
+          alongsideContext &&
+            'scrollbar-sleek min-w-0 @lg/item-activity:mt-0 @lg/item-activity:overflow-y-auto @lg/item-activity:border-l @lg/item-activity:border-border @lg/item-activity:scroll-py-1 @lg/item-activity:py-1 @lg/item-activity:pr-1 @lg/item-activity:pl-3'
+        )}
+      >
         <BotItemQuestionStep
           key={steps.askId}
           shape={shape}

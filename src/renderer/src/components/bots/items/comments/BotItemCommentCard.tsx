@@ -1,8 +1,8 @@
 // A comment in an item's Activity: one quiet surface for every author, with avatar, name and time, then
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
-// its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
+// its body and attachments, and the questions (BotItemQuestionLines). A reply quotes the question and leads back to it.
 // Older plain comments clamp to 3 lines behind an Underlined Show more control; the latest bot comment shows whole. Asks always show whole:
-// an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
+// an open ask's context reads muted beside or above its bold question and reply rows.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -138,13 +138,15 @@ export function BotItemCommentCard({
     }
     wasFolded.current = folded
   }, [folded])
-  // The open ask with reply rows: its context reads muted over them.
+  // The context reads muted while the reply rows are open.
   const rows = waiting && quickReplies !== undefined && !done && (total === 1 || steps !== null)
   // Its images show after the words, so the [Image #N] its send wrote go, as in chat's sent messages.
   // Its files show as links after them, so their `@path`s go from the words.
   const { words } = botItemCommentFiles(
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
+  // Keep the active choices in reach while the reader scrolls through the whole comment.
+  const openQuestions = rows && total > 1 && words.trim() !== ''
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
   const viewerAccountId = useAppStoreKey(
     'orcaProfileAuthStatus',
@@ -242,37 +244,53 @@ export function BotItemCommentCard({
           <ChevronRight className="size-3.5 shrink-0" />
         </button>
       ) : null}
-      <div ref={body} className={folded ? 'hidden' : undefined}>
-        {words.trim() ? (
-          total === 0 && !waiting && !latest ? (
-            <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
-          ) : (
-            <BotItemMarkdown
-              text={words}
-              className={rows ? 'text-muted-foreground [&_*]:text-muted-foreground' : undefined}
-            />
-          )
-        ) : null}
-        <BotItemCommentImages
-          images={images}
-          stagedScope={notice ? botItemCommentDraftScope(bot, item.uid) : undefined}
-        />
-        {notice ? (
-          <NativeChatTextAttachmentScope
-            enabled
-            draftScopeKey={botItemCommentDraftScope(bot, item.uid)}
-          >
-            <BotItemCommentFiles
-              paths={files}
-              stagedScope={botItemCommentDraftScope(bot, item.uid)}
-            />
-          </NativeChatTextAttachmentScope>
-        ) : (
-          <BotItemCommentFiles paths={files} />
+      <div
+        ref={body}
+        className={cn(
+          folded && 'hidden',
+          openQuestions &&
+            '@lg/item-activity:grid @lg/item-activity:max-h-[clamp(8rem,100cqh_-_16rem,60cqh)] @lg/item-activity:auto-rows-fr @lg/item-activity:grid-cols-2 @lg/item-activity:gap-3'
         )}
+      >
+        <div
+          className={
+            openQuestions
+              ? 'scrollbar-sleek min-w-0 max-h-[clamp(6rem,18cqh,14rem)] overflow-y-auto pr-1 @lg/item-activity:max-h-none'
+              : 'contents'
+          }
+        >
+          {words.trim() ? (
+            total === 0 && !waiting && !latest ? (
+              <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
+            ) : (
+              <BotItemMarkdown
+                text={words}
+                className={rows ? 'text-muted-foreground [&_*]:text-muted-foreground' : undefined}
+              />
+            )
+          ) : null}
+          <BotItemCommentImages
+            images={images}
+            stagedScope={notice ? botItemCommentDraftScope(bot, item.uid) : undefined}
+          />
+          {notice ? (
+            <NativeChatTextAttachmentScope
+              enabled
+              draftScopeKey={botItemCommentDraftScope(bot, item.uid)}
+            >
+              <BotItemCommentFiles
+                paths={files}
+                stagedScope={botItemCommentDraftScope(bot, item.uid)}
+              />
+            </NativeChatTextAttachmentScope>
+          ) : (
+            <BotItemCommentFiles paths={files} />
+          )}
+        </div>
         {shape.decisions.length > 0 ? (
           <BotItemQuestionLines
             shape={shape}
+            alongsideContext={openQuestions}
             askId={event.id}
             heldScope={
               shape.decisions.length > 1
