@@ -4,6 +4,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { useBotHostDown, type BotHostDown } from '@/lib/bot-host-views'
 import { useBotStatusWorkers } from '@/lib/bot-own-work'
+import { isOthersBot, othersBotText } from '@/lib/bots/others-bot'
 import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
@@ -27,6 +28,8 @@ import { usageLimitStopBadgeTip, type UsageLimitStopBadgeTip } from '../../core/
 import { useFolderAttention, type BotAskPanes } from '../../folders/bot-folder-attention'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { useMovedGroupStatus } from '../../home-chat/bot-feed-home-status'
+import { useBotMoveRun } from '../../move/bot-move-runs'
+import { useMovesBots } from '../../move/use-moves-bots'
 import { useLiveWorkspaceStatuses } from '../../work/use-bot-worker-statuses'
 import type { BotSidebarSelectionEntry } from '../ordering/use-bot-sidebar-selection'
 import type { useBotRowLine } from './BotRowActivityLine'
@@ -48,7 +51,7 @@ export function useBotRowMarks(
   bot: Bot,
   activity: Pick<
     ReturnType<typeof useBotRowLine>,
-    'status' | 'limit' | 'now' | 'attentionCount' | 'unresolved' | 'retrying'
+    'status' | 'limit' | 'now' | 'attentionCount' | 'unresolved' | 'retrying' | 'line'
   >,
   hostDown: BotHostDown,
   isMarker: boolean,
@@ -56,8 +59,9 @@ export function useBotRowMarks(
 ) {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const offline = hostDown !== null
-  const { limit } = activity
+  const offline = hostDown !== null || isOthersBot(bot)
+  const { limit, line } = activity
+  const move = useBotMoveRun(bot, useMovesBots())
   const ended = useSharedBotHostOf(bot.hostId)?.ended === true
   return {
     status: offline ? null : activity.status,
@@ -71,6 +75,12 @@ export function useBotRowMarks(
     unresolved: isMarker ? null : activity.unresolved,
     retrying: isMarker ? null : activity.retrying,
     ended,
+    belongsTo: othersBotText(t, bot),
+    // Another window's row has words only while paused.
+    moving:
+      line?.kind === 'moving' && !offline && (!isMarker || bot.paused)
+        ? { text: line.text, stopped: move !== undefined && 'result' in move.progress }
+        : null,
     down: isMarker ? null : hostDown,
     needsYou: offline ? 0 : activity.attentionCount
   }
@@ -137,6 +147,10 @@ export type BotRowMarkInput = {
   down?: BotHostDown
   /** It is no longer shared with this account, and listed until removed. */
   ended?: boolean
+  /** Whose it still is, or what it waits for, while nothing else of it shows. */
+  belongsTo?: string | null
+  /** How its move to another computer stands. */
+  moving?: { text: string; stopped: boolean } | null
 }
 
 /** The picture's corner in Classic: what needs you first, then the workspaces folded under it. */
@@ -159,6 +173,9 @@ export type MinimalBotMark =
 
 /** The one status mark of a Minimal row. */
 export function minimalBotMark(input: BotRowMarkInput): MinimalBotMark {
+  if (input.belongsTo) {
+    return 'paused'
+  }
   if (input.down || input.ended) {
     return 'down'
   }

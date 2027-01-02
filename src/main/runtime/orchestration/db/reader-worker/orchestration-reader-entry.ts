@@ -20,6 +20,7 @@ import {
   readDispatchWorkerListing,
   readWorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
+import { readLocalConnectorWorkerCandidates } from '../dispatch-context/local-connector-worker-read'
 import { readUnsettledDispatchChains } from '../dispatch-context/unsettled-dispatch-chains-read'
 import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-attention-query'
 import {
@@ -125,6 +126,8 @@ function runRead(
       return readDispatchWorkerListing(connection, request.args, (statement, ...args) =>
         statement.iterate(...args)
       )
+    case 'localConnectorWorkerCandidates':
+      return readLocalConnectorWorkerCandidates(connection, request.args)
     case 'dispatchWorkerRows':
       return batchReadDispatchWorkerRows(connection, request.args.dispatchIds, {
         structuredHandlesToFetch: request.args.structuredHandles,

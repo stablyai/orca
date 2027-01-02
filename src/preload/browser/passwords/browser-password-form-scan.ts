@@ -42,6 +42,8 @@ export type BrowserPasswordFormScanner = {
   activeShadowRoots: () => ShadowRoot[]
   /** True when any connected input toggled away from `type=password` is currently rendered. */
   hasVisibleToggledPassword: () => boolean
+  /** True when the input is currently or was previously `type=password`. */
+  isPasswordField: (input: HTMLInputElement) => boolean
   scan: () => ScannedPasswordForm[]
   scanFormOf: (input: HTMLInputElement, purpose?: ScanPurpose) => ScannedPasswordForm | null
   summaryOf: (form: ScannedPasswordForm) => BrowserPasswordFormSummary
@@ -295,6 +297,7 @@ export function createBrowserPasswordFormScanner(
       return Array.from(shadowRoots)
     },
     hasVisibleToggledPassword: () => toggledPasswords.hasMatching(isRenderedElement),
+    isPasswordField: (input) => input.type === 'password' || everPassword.has(input),
     scan() {
       const forms: ScannedPasswordForm[] = []
       for (const [root, inputs] of groupInputs()) {

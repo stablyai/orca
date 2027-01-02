@@ -1,4 +1,5 @@
-import { WSL_HOST_HANDLER_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
+import { isOutdatedMovePage } from './backend-wsl-move-windows'
+import { WSL_MOVE_CALLS, WSL_HOST_HANDLER_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
 import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
 import { BUN_AOT_RUNTIME_PROGRESS_CHANNEL } from '#shared/runtime/bun-aot-runtime-contract'
@@ -49,7 +50,10 @@ import {
 import { noteWindowSessionSaveUnchangedIfLoaded } from '../../browser/extensions/browser-extension-runtime-hooks'
 import { unloadedPageIds } from '../../browser/extensions/tabs-and-windows/browser-extension-unloaded-pages'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import { isFullTrustRendererSender } from '../renderer-requests/main-renderer-sender-trust'
+import {
+  isFullTrustRendererSender,
+  isRegisteredAppWindowSender
+} from '../renderer-requests/main-renderer-sender-trust'
 import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
 import { tagAgentStatusSnapshotForSender } from './backend-agent-status-routing'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
@@ -72,10 +76,30 @@ export type BackendCoreIpcForwarder = {
 const BUN_RUNTIME_PREFIX = 'app:bunAotRuntime:'
 const FULL_TRUST_IPC_CHANNELS = new Set<string>([
   ...WSL_HOST_HANDLER_CHANNELS,
+  ...WSL_MOVE_CALLS,
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
   ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
-  ...BACKEND_CORE_IPC_INVOKE_CHANNELS.filter((channel) => channel.startsWith(BUN_RUNTIME_PREFIX))
+  ...BACKEND_CORE_IPC_INVOKE_CHANNELS.filter((channel) => channel.startsWith(BUN_RUNTIME_PREFIX)),
+  'fs:writeFile',
+  'fs:writeFileBytes',
+  'fs:deletePath',
+  'plugins:install',
+  'plugins:consent',
+  'plugins:setEnabled',
+  'plugins:resolveGitSource'
 ])
+
+function skipOutdatedMoveWrite(channel: BackendCoreIpcInvokeChannel, sender: WebContents): boolean {
+  return (
+    (channel === 'session:set' ||
+      channel === 'session:patch' ||
+      channel === 'session:patch-entries' ||
+      channel === 'ui:set' ||
+      channel === 'ui:patchActivityMarks' ||
+      channel === 'session:save-pure-client-desktop-overlay') &&
+    isOutdatedMovePage(sender.id)
+  )
+}
 
 function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInvokeChannel) {
   if (channel.startsWith('worktrees:')) {
@@ -142,6 +166,12 @@ export function createBackendCoreIpcForwarder(
     }
     if (FULL_TRUST_IPC_CHANNELS.has(channel) && !isFullTrustRendererSender(event.sender)) {
       throw new Error(`Core IPC call (${channel}) requires a full Orca window`)
+    }
+    if (!isRegisteredAppWindowSender(event.sender)) {
+      throw new Error(`Core IPC call (${channel}) requires a registered Orca window`)
+    }
+    if (skipOutdatedMoveWrite(channel, event.sender)) {
+      return channel.startsWith('session:') ? { status: 'skipped' } : undefined
     }
     if (channel === 'telemetry:countOpen' && !isTrustedBrowserRenderer(event.sender)) {
       return
@@ -250,6 +280,9 @@ export function createBackendCoreIpcForwarder(
     if (channel === 'app:bunAotRuntime:getStatus') {
       runtimeStatusOwner = options.getBackendIncarnation()
     }
+    if (channel === 'wslMove:recordStoreRewritten' && senderWindow?.kind === 'main') {
+      event.sender.session.flushStorageData()
+    }
     options.trackSender(event.sender)
     const dispatch: BackendRpcDispatch = {}
     const controller = new AbortController()
@@ -348,7 +381,7 @@ export function createBackendCoreIpcForwarder(
     event: IpcMainEvent,
     args: unknown[]
   ): void => {
-    if (!isCurrentRenderer(event)) {
+    if (!isCurrentRenderer(event) || !isRegisteredAppWindowSender(event.sender)) {
       return
     }
     if (channel === 'agentStatus:listVerdicts' && event.sender !== mainWindowWebContents()) {

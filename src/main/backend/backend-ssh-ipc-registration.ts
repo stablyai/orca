@@ -52,6 +52,7 @@ type BackendSshOptions = Pick<
   RegisterBackendIpcRowsOptions,
   'runtime' | 'store' | 'registerCleanup' | 'userDataPath' | 'coreIpcHost' | 'hostSend' | 'callHost'
 > & {
+  installBridge: () => () => void
   placementHost: PlacementHost
   pages: BackendDocumentSenderLifecycle
   onLaunchHoldsReady: () => void
@@ -217,7 +218,10 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     },
     () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null
   )
-  const hostInitialization = started.then(() => abortSignal.throwIfAborted())
+  const hostInitialization = started.then(() => {
+    abortSignal.throwIfAborted()
+    options.registerCleanup(options.installBridge())
+  })
   registerBackendWslHosts(options, hostInitialization)
   await Promise.all([
     started,

@@ -18,6 +18,7 @@ import {
 import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { isOthersBot } from '@/lib/bots/others-bot'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -185,9 +186,9 @@ export function BotRow({
           ) : null
         }
         line={
-          marks.ended ? (
+          marks.ended || marks.belongsTo ? (
             <span className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
-              {t('bots.row.noLongerShared', 'No longer shared')}
+              {marks.belongsTo ?? t('bots.row.noLongerShared', 'No longer shared')}
             </span>
           ) : (
               isMarker
@@ -268,6 +269,9 @@ function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boo
 
 /** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
+  if (isOthersBot(bot)) {
+    return false
+  }
   endSharedBotPendingOpen()
   rowOpenClick += 1
   const home = folderWorkspaceKey(bot.folderWorkspaceId)

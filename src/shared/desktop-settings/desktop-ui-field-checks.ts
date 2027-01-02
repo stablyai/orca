@@ -381,6 +381,7 @@ export const DESKTOP_ONLY_WRITABLE_UI_CHECKS = {
   pendingRuntimeRepoRemovals: arr(pendingRemoval, { keyFn: pairKey('environmentId', 'repoId') }),
   wslMovedSectionCollapsed: isBool,
   hiddenWslMovedProjectKeys: strArr,
+  pinnedProjectIds: strArr,
   usageMachine: (v: unknown) => v === null || (isStr(v) && normalizeUsageMachine(v) === v)
 } as const satisfies Partial<Record<keyof PersistedUIState, UiCheck>>
 

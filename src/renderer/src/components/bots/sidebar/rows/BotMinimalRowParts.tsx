@@ -8,6 +8,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { readBotHostDown, useBotHostDown, type BotHostDown } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
+import { isOthersBot } from '@/lib/bots/others-bot'
 import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
@@ -71,12 +72,18 @@ export function minimalBotRowEnd({
 } {
   const mark = minimalBotMark(marks)
   const unread = isUnread && mark !== 'down'
+  const { moving } = marks
   return {
     value: mark === 'working' || windowMark ? null : age,
     unread,
     badge:
-      mark || unread || needsYou || windowMark ? (
+      mark || moving || unread || needsYou || windowMark ? (
         <span className="flex items-center gap-1.5">
+          {moving ? (
+            <LabeledIcon label={moving.text}>
+              {moving.stopped ? <AgentQuestionIcon className="size-3" /> : downIcon('connecting')}
+            </LabeledIcon>
+          ) : null}
           <MinimalMark mark={mark} counted={Boolean(needsYou)} {...marks} />
           {unread ? <UnreadDot /> : null}
           {needsYou}
@@ -91,6 +98,7 @@ function MinimalMark({
   counted,
   down = null,
   ended = false,
+  belongsTo = null,
   retrying = null,
   stopTip = null
 }: {
@@ -99,6 +107,7 @@ function MinimalMark({
   counted: boolean
   down?: BotHostDown
   ended?: boolean
+  belongsTo?: string | null
   retrying?: string | null
   stopTip?: UsageLimitStopBadgeTip | null
 }): React.JSX.Element | null {
@@ -121,7 +130,7 @@ function MinimalMark({
       )
     case 'paused':
       return (
-        <LabeledIcon label={t('bots.row.paused', 'Paused')}>
+        <LabeledIcon label={belongsTo ?? t('bots.row.paused', 'Paused')}>
           <Pause className="size-3 text-muted-foreground" />
         </LabeledIcon>
       )
@@ -178,6 +187,7 @@ export function useMinimalFolderUnread(members: readonly BotSidebarSelectionEntr
     members.some(
       (entry) =>
         entry.home.isUnread &&
+        !(entry.kind === 'bot' && isOthersBot(entry.bot)) &&
         !readBotHostDown(entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId)
     )
   return useSyncExternalStore(subscribeToBotChanges, read, read)
@@ -249,11 +259,11 @@ function withRow(
       working: marks.working + Number(mark === 'working'),
       stopTip: marks.stopTip ?? (mark === 'limit' ? (row.stopTip ?? null) : null),
       asks:
-        mark === 'failed' || mark === 'unconfirmed'
-          ? marks.asks === 'failed'
-            ? 'failed'
-            : mark
-          : (marks.asks ?? (mark === 'permission' ? mark : null))
+        marks.asks === 'failed' || mark === 'failed' || row.moving?.stopped
+          ? 'failed'
+          : mark === 'unconfirmed'
+            ? mark
+            : (marks.asks ?? (mark === 'permission' ? mark : null))
     }
   }
 }

@@ -1,9 +1,25 @@
+import { toError } from '../errors/to-error'
 import type {
   PairedE2EEClientHandshake,
   PairedE2EETokenCredential
 } from './e2ee/paired-e2ee-client-handshake'
 
 export type RemoteRuntimeHandshakeState = 'awaiting_ready' | 'awaiting_authenticated' | 'ready'
+
+// A concurrent dial can authenticate v2 between choosing a legacy handshake and socket open.
+export function sendRemoteRuntimeHello(
+  socket: { send(frame: string): void },
+  handshake: PairedE2EEClientHandshake,
+  onError: (error: Error) => void
+): boolean {
+  try {
+    socket.send(handshake.helloText())
+    return true
+  } catch (error) {
+    onError(toError(error))
+    return false
+  }
+}
 
 // Async auth sealing may outlive socket close/replacement; recheck stillAwaiting before send and route sealing errors to fail.
 export async function sendRemoteRuntimeTokenAuth(args: {

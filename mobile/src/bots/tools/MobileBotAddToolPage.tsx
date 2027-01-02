@@ -10,7 +10,7 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { toolChangeErrorText } from '../core/bot-failure-message'
-import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { useBotAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { useBotDraftBack } from '../settings/use-bot-draft-back'
 import { botToolAdd, type PhoneOwnTool } from './bot-tool-operations'
 import type { ToolsBot } from './bot-tool-words'
@@ -72,21 +72,20 @@ export function MobileBotAddToolPage(props: {
         setError(toolChangeErrorText(caught))
       })
   }
+  const agentName = useBotAgentLabel(props.bot.agent)
   return (
     <>
       {guard.prompt}
       <SheetHeader
         title={t('bots.tools.add', 'Add a tool')}
-        subtitle={`${botAgentLabel(props.bot.agent)} · ${props.hostName}`}
+        subtitle={`${agentName} · ${props.hostName}`}
         leading={{
           label: t('common.cancel', 'Cancel'),
-          symbol: 'close',
           onPress: cancel,
           disabled: saving
         }}
         trailing={{
           label: t('bots.tools.addButton', 'Add'),
-          symbol: 'check',
           onPress: add,
           disabled: !typed || !props.online,
           busy: saving

@@ -25,6 +25,7 @@ import { isAcpSessionBusyError, type AcpAgentError } from '../transport/acp-erro
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
 import { OMP_CONTEXT_REPORT } from './omp-context-report'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
+import type { AcpModelCommandReply } from './acp-model-command-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
 import type { AcpUpdateNormalization } from './acp-update-normalization-dialect'
 import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
@@ -232,6 +233,11 @@ type AcpReportedFailure = Omit<
 /** Why Orca cancelled a prompt: a Stop, to take a newer message, or a session close. */
 export type AcpPromptCancel = 'stop' | 'steer' | 'close'
 
+/** Result of probing a saved model through the agent's model command on a replacement session. */
+type AcpSavedModelProbeResult = AcpModelCommandReply | 'inconclusive'
+
+export type AcpSavedModelProbe = (selector: string) => Promise<AcpSavedModelProbeResult | undefined>
+
 /** Undefined means a normally ended /compact succeeded. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }
 
@@ -420,6 +426,14 @@ export type AcpDialect = AcpDialectBase & {
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
   /** Reopen refusal (such as an already-active session) that must fail instead of starting a replacement chat. */
   reopenRefusedKeepSession?(error: AcpAgentError): boolean
+  /** Why the saved model a reopen refusal names may work again, so the chat keeps its saved session;
+   *  undefined lets the replacement session, which listed these models, stand. */
+  savedModelMayReturn?(
+    error: AcpAgentError,
+    listedModelIds: readonly string[],
+    pickedModel: string | undefined,
+    probe?: AcpSavedModelProbe
+  ): 'keep' | 'signedOut' | undefined | Promise<'keep' | 'signedOut' | undefined>
   /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */
   reopenMovesSession?: true
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */

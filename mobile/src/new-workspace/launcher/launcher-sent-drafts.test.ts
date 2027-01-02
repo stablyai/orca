@@ -6,14 +6,22 @@ import {
   sendableLauncherPhotoBytes
 } from './launcher-bot-photos'
 
-const storage = vi.hoisted(() => ({ readable: true, writable: true }))
+const storage: {
+  readable: boolean
+  writable: boolean
+  onWrite: null | ((key: string, value: unknown) => boolean | void)
+} = vi.hoisted(() => ({
+  readable: true,
+  writable: true,
+  onWrite: null
+}))
 const store = vi.hoisted(() => new Map<string, unknown>())
 vi.mock('../../drafts/host-draft-backend', () => ({
   hostDraftBackend: (key: string) => ({
     read: async () =>
       storage.readable ? { ok: true, value: store.get(key) ?? null } : { ok: false },
     write: async (value: unknown) => {
-      if (!storage.writable) {
+      if (!storage.writable || storage.onWrite?.(key, value) === false) {
         return false
       }
       store.set(key, value)
@@ -74,6 +82,9 @@ async function sendTask() {
 beforeEach(() => {
   store.clear()
   asyncValues.clear()
+  storage.readable = true
+  storage.writable = true
+  storage.onWrite = null
 })
 
 it('puts a failed task back before what was typed since', async () => {
@@ -324,6 +335,214 @@ it('keeps a near-limit prompt and reuses its start id across app restart', async
   ])
   expect(sixth.again).toBe(false)
   expect(JSON.parse(String(Object(store.get(startKey)).start))).toMatchObject({ id: sixth.id })
+})
+
+it('deletes the start id row before clearing the prompt or sending row', async () => {
+  const app = await launchApp()
+  const { launcherStartKey, reserveLauncherStartId, stopAwaitingLauncherStart } =
+    await import('./launcher-start-id')
+  const startKey = launcherStartKey(row.key)
+
+  // 1. Backgrounded finish: start-id deletion must land before sending is cleared.
+  app.type('prompt', text.prompt)
+  const first = await reserveLauncherStartId(row.key, 'workspace', text.prompt)
+  const sent = app.sendLauncherDraft(row, { ...text, note: '' })
+  await sent.ask()
+  stopAwaitingLauncherStart(first.id)
+
+  const writes: { key: string; value: unknown }[] = []
+  storage.onWrite = (key, value) => {
+    writes.push({ key, value })
+    return true
+  }
+  await sent.finish({ spentStartId: first.id })
+  storage.onWrite = null
+  expect(writes.map(({ key, value }) => [key, value])).toEqual([
+    [startKey, null],
+    [row.key, null]
+  ])
+
+  // 2. If deleting the start-id row fails, sending stays intact until the delete can persist.
+  app.type('prompt', text.prompt)
+  const second = await reserveLauncherStartId(row.key, 'workspace', text.prompt)
+  const sentAgain = app.sendLauncherDraft(row, { ...text, note: '' })
+  await sentAgain.ask()
+  stopAwaitingLauncherStart(second.id)
+
+  storage.onWrite = (key, value) => !(key === startKey && value === null)
+  await sentAgain.finish({ spentStartId: second.id })
+  storage.onWrite = null
+  expect(saved()).toHaveProperty('sending')
+  expect(store.get(startKey)).toHaveProperty('start')
+
+  // Once storage recovers, a later finish flushes the deferred start delete before clearing sending.
+  const recoveryWrites: { key: string; value: unknown }[] = []
+  storage.onWrite = (key, value) => {
+    recoveryWrites.push({ key, value })
+    return true
+  }
+  await app.sendLauncherDraft(row, { prompt: '', note: '', attachments: '' }).finish({})
+  storage.onWrite = null
+  expect(saved()).toBeNull()
+  expect(store.get(startKey)).toBeNull()
+  expect(recoveryWrites.map(({ key, value }) => [key, value])).toEqual([
+    [startKey, null],
+    [row.key, null]
+  ])
+
+  // 3. New-workspace send (including attachment-only) whose earlier start-id delete failed does not clear sending while start id remains.
+  app.type('prompt', text.prompt)
+  const earlier = await reserveLauncherStartId(row.key, 'workspace', text.prompt)
+  stopAwaitingLauncherStart(earlier.id)
+  storage.onWrite = (key, value) => !(key === startKey && value === null)
+  const newWorkspaceSend = app.sendLauncherDraft(row, {
+    prompt: '',
+    note: '',
+    attachments: JSON.stringify([photo('/store/a.jpg')])
+  })
+  await newWorkspaceSend.ask()
+  await newWorkspaceSend.finish({})
+  storage.onWrite = null
+  expect(saved()).toHaveProperty('sending')
+  expect(store.get(startKey)).toHaveProperty('start')
+
+  // Recovering via recoverCutOffSends schedules a retry while still failing, then flushes start delete before clearing sending.
+  storage.onWrite = (key, value) => !(key === startKey && value === null)
+  expect(app.recoverCutOffSends(row)).toBe(10_000)
+  await vi.waitFor(() => {
+    expect(saved()).toHaveProperty('sending')
+  })
+  const deferRecoveryWrites: { key: string; value: unknown }[] = []
+  storage.onWrite = (key, value) => {
+    deferRecoveryWrites.push({ key, value })
+    return true
+  }
+  app.recoverCutOffSends(row)
+  await vi.waitFor(() => {
+    expect(store.get(startKey)).toBeNull()
+    expect(saved()).not.toHaveProperty('sending')
+  })
+  storage.onWrite = null
+  expect(app.recoverCutOffSends(row)).toBeUndefined()
+  const deferStartAt = deferRecoveryWrites.findIndex((w) => w.key === startKey && w.value === null)
+  const deferSendingClearedAt = deferRecoveryWrites.findIndex(
+    (w) => w.key === row.key && !Object(w.value ?? {}).sending
+  )
+  expect(deferStartAt).toBeGreaterThanOrEqual(0)
+  expect(deferSendingClearedAt).toBeGreaterThan(deferStartAt)
+
+  // 4. releaseLauncherStartId confirms a replacement id persisted on disk, and clearLauncherStart enforces a pending delete even with sending set.
+  const { releaseLauncherStartId } = await import('./launcher-start-id')
+  const unrelated = app.sendLauncherDraft(row, { prompt: '', note: 'keep', attachments: '' })
+  await unrelated.ask()
+  app.type('prompt', text.prompt)
+  const withSending = await reserveLauncherStartId(row.key, 'workspace', text.prompt)
+  stopAwaitingLauncherStart(withSending.id)
+  storage.onWrite = (key) => key !== startKey
+  expect(await releaseLauncherStartId(row.key, withSending.id)).toBe(false)
+  const replacement = await reserveLauncherStartId(row.key, 'workspace', 'replacement prompt')
+  stopAwaitingLauncherStart(replacement.id)
+  // Replacement failed to write to disk, so releasing the older id must still fail until disk no longer holds it.
+  expect(await releaseLauncherStartId(row.key, withSending.id)).toBe(false)
+  storage.onWrite = null
+  expect(await releaseLauncherStartId(row.key, withSending.id)).toBe(true)
+  expect(JSON.parse(String(Object(store.get(startKey)).start))).toMatchObject({
+    id: replacement.id
+  })
+  storage.onWrite = (key, value) => !(key === startKey && value === null)
+  expect(await releaseLauncherStartId(row.key, replacement.id)).toBe(false)
+  const { clearLauncherStart } = await import('./launcher-start-id')
+  expect(await clearLauncherStart(row.key)).toBe(false)
+  storage.onWrite = null
+  expect(await clearLauncherStart(row.key)).toBe(true)
+  expect(store.get(startKey)).toBeNull()
+  await unrelated.finish({})
+
+  // 5. Moving a draft rolls back target and keeps the source start id if deleting source's start row fails,
+  // avoiding both duplicate text on retry and lost uncertain start-id reuse on source.
+  store.clear()
+  const otherRow = 'other\0draft:workspaceCreate::other'
+  store.set(otherRow, { prompt: 'existing' })
+  const movedFrom = await launchApp()
+  const movedStarts = await import('./launcher-start-id')
+  movedFrom.type('prompt', text.prompt)
+  await movedFrom.save()
+  const third = await movedStarts.reserveLauncherStartId(row.key, 'workspace', text.prompt)
+  movedStarts.stopAwaitingLauncherStart(third.id)
+
+  storage.onWrite = (key, value) => !(key === startKey && value === null)
+  expect(await movedFrom.moveLauncherDraft('host', 'other', (id) => `files on ${id}`, null)).toBe(
+    false
+  )
+  storage.onWrite = null
+  expect(saved()).toMatchObject({ prompt: text.prompt })
+  expect(store.get(otherRow)).toEqual({ prompt: 'existing' })
+  expect(store.get(startKey)).toHaveProperty('start')
+  // Staying on source without restarting still reuses the unspent start id.
+  expect(await movedStarts.reserveLauncherStartId(row.key, 'workspace', text.prompt)).toEqual({
+    id: third.id,
+    again: true
+  })
+  movedStarts.stopAwaitingLauncherStart(third.id)
+
+  const moveWrites: { key: string; value: unknown }[] = []
+  storage.onWrite = (key, value) => {
+    moveWrites.push({ key, value })
+    return true
+  }
+  expect(
+    await movedFrom.moveLauncherDraft('host', 'other', (id) => `files on ${id}`, null)
+  ).toEqual({ project: null })
+  await movedFrom.save()
+  storage.onWrite = null
+  expect(store.get(otherRow)).toMatchObject({ prompt: `${text.prompt}\n\nexisting` })
+  const startClearAt = moveWrites.findIndex((w) => w.key === startKey && w.value === null)
+  const promptClearAt = moveWrites.findIndex((w) => w.key === row.key && w.value === null)
+  expect(startClearAt).toBeGreaterThanOrEqual(0)
+  expect(promptClearAt).toBeGreaterThan(startClearAt)
+
+  // 6. Defense-in-depth: an orphaned start id (including cross-screen after start row loaded empty) is dropped on empty reopen,
+  // while clearing prompt text with an unsent attachment keeps an uncertain attachment-only start id.
+  store.clear()
+  const reopenedEmpty = await launchApp()
+  const reopenedDrafts = await import('../../drafts/durable-draft-fields')
+  const reopenedStarts = await import('./launcher-start-id')
+  await reopenedDrafts.loadDurableDraftFields(startKey, row.hostId)
+  const { draftTextHash } = await import('../../drafts/durable-draft-rows')
+  const { structuredSessionOperationId } =
+    await import('../../session/native-chat/agent-session/structured-session-operation-id')
+  const orphanId = structuredSessionOperationId()
+  store.set(startKey, {
+    start: JSON.stringify({
+      id: orphanId,
+      target: 'workspace',
+      textHash: draftTextHash(text.prompt)
+    })
+  })
+  reopenedStarts.forgetClearedLauncherStart(row.key)
+  await reopenedStarts.flushLauncherStart(row.key)
+  expect(store.get(startKey)).toBeNull()
+  reopenedEmpty.type('prompt', text.prompt)
+  const fresh = await reopenedStarts.reserveLauncherStartId(row.key, 'workspace', text.prompt)
+  expect(fresh.again).toBe(false)
+  expect(fresh.id).not.toBe(orphanId)
+  reopenedStarts.stopAwaitingLauncherStart(fresh.id)
+
+  reopenedEmpty.type('prompt', '')
+  reopenedEmpty.type('attachments', JSON.stringify([photo('/store/a.jpg')]))
+  const attachStart = await reopenedStarts.reserveLauncherStartId(
+    row.key,
+    'workspace',
+    '@"/store/a.jpg"'
+  )
+  reopenedStarts.stopAwaitingLauncherStart(attachStart.id)
+  // Empty reopen keeps an uncertain attachment-only start id, while clearing nonempty prompt text beside an attachment invalidates it.
+  reopenedStarts.forgetClearedLauncherStart(row.key)
+  await reopenedStarts.flushLauncherStart(row.key)
+  expect(store.get(startKey)).toHaveProperty('start')
+  reopenedStarts.forgetClearedLauncherStart(row.key, 'prompt')
+  await reopenedStarts.flushLauncherStart(row.key)
+  expect(store.get(startKey)).toBeNull()
 })
 
 it('merges a failed send with newer saved text after an unreadable row recovers', async () => {

@@ -71,7 +71,7 @@ export function StatusBarUsageFormatSetting({
       )
     ]
   ]
-  const entry = getStatusBarUsageFormatEntry()
+  const entry = getStatusBarUsageFormatEntry(t)
   const template = format.template
   const hasTemplate = template.trim().length > 0
   const offerUndo = useResetUndo({ label: entry.title, atDefault: template === '' })

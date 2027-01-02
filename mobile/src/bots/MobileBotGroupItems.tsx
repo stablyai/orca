@@ -19,7 +19,6 @@ import {
 import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { MovingRows, TouchedList } from '../components/list/moving-rows'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { SheetTopFade } from '../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -360,7 +359,10 @@ export function MobileBotGroupItems({
 
   const summary = [
     needsYouShown > 0
-      ? t('bots.groups.items.needsYouCount', '{{count}} needs you', { count: needsYouShown })
+      ? t('bots.groups.items.needsYouCount', '{{count}} need you', {
+          count: needsYouShown,
+          defaultValue_one: '{{count}} needs you'
+        })
       : null,
     working > 0
       ? t('bots.groups.items.workingCount', '{{count}} working', { count: working })
@@ -394,7 +396,6 @@ export function MobileBotGroupItems({
           <MobileNativeChatComposerNotices />
         </MobileNativeChatStateProvider>
       ) : null}
-      <SheetTopFade list={list} />
       <ScrollView
         ref={list}
         style={styles.root}

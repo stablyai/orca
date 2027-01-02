@@ -62,6 +62,10 @@ type BotSidebarRowProps = {
   retrying?: string | null
   /** It is no longer shared with this account, and listed until removed. */
   ended?: boolean
+  /** Whose it still is, or what it waits for, while nothing else of it shows. */
+  belongsTo?: string | null
+  /** How its move to another computer stands. */
+  moving?: { text: string; stopped: boolean } | null
   /** Its host is disconnected: Rename and Mark Read/Unread are off, as the caller's items are. */
   actionsDisabled?: boolean
   /** The Bots section's reorder: this row is where a drag starts. */
@@ -147,6 +151,8 @@ export function BotSidebarRow({
   unresolved = null,
   retrying = null,
   ended = false,
+  belongsTo = null,
+  moving = null,
   actionsDisabled = false,
   dragHandle = false,
   onOpen,
@@ -191,7 +197,17 @@ export function BotSidebarRow({
   const windowMark = windowBadge ? <span className="-mr-0.75 flex">{windowBadge}</span> : null
   const end = minimal
     ? minimalBotRowEnd({
-        marks: { status, foldedStatus, stopTip, down, unresolved, retrying, ended },
+        marks: {
+          status,
+          foldedStatus,
+          stopTip,
+          down,
+          unresolved,
+          retrying,
+          ended,
+          belongsTo,
+          moving
+        },
         windowMark,
         isUnread,
         needsYou,

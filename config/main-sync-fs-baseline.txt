@@ -159,7 +159,7 @@
 2 src/main/daemon/history/storage/terminal-history-metadata.ts
 6 src/main/daemon/history/storage/terminal-history-recovery-quarantine.ts
 1 src/main/daemon/history/storage/terminal-history-session-files.ts
-1 src/main/daemon/launch/bun-daemon-run-record.ts # removes the run record as the daemon stops
+3 src/main/daemon/launch/bun-daemon-run-record.ts # one small file: written once as the daemon starts, removed as it stops
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 1 src/main/daemon/launch/daemon-generation-liveness.ts
 1 src/main/daemon/launch/daemon-launch-paths.ts

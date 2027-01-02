@@ -2,10 +2,7 @@ import { useCallback, useRef } from 'react'
 import { useAppStore } from '@/store'
 import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
-import {
-  invalidateWorkItemDetailsCacheByMatch,
-  invalidateWorkItemDetailsCacheForKey
-} from './work-item-details-cache'
+import { emitGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
 
 /** Owes a details re-read, and decides which reads may start a stopped WSL distro. */
 export function useWorkItemDetailsReread(args: {
@@ -18,22 +15,17 @@ export function useWorkItemDetailsReread(args: {
 }) {
   const { workItem, repoPath, effectiveRepoId, detailsCacheKey, wakeOnOpen, openAct } = args
   const invalidateCurrentDetailsCache = useCallback((): void => {
-    if (!workItem) {
+    if (!workItem || (!repoPath && !detailsCacheKey)) {
       return
     }
     // Invalidate all source variants for local repos; runtime-only entries require their exact scoped key.
-    if (repoPath) {
-      invalidateWorkItemDetailsCacheByMatch({
-        repoPath,
-        repoId: effectiveRepoId ?? undefined,
-        type: workItem.type,
-        number: workItem.number
-      })
-      return
-    }
-    if (detailsCacheKey) {
-      invalidateWorkItemDetailsCacheForKey(detailsCacheKey)
-    }
+    emitGitHubWorkItemDetailsCacheMutation({
+      repoPath: repoPath ?? '',
+      repoId: effectiveRepoId ?? undefined,
+      type: workItem.type,
+      number: workItem.number,
+      detailsCacheKey: repoPath ? null : detailsCacheKey
+    })
   }, [detailsCacheKey, effectiveRepoId, repoPath, workItem])
 
   const wakeNext = useRef(false)

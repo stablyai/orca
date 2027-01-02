@@ -42,6 +42,7 @@ import {
   type PendingVmCheckoutIndex
 } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import { isPairingRefusedReason } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { newerServerRows } from './on-demand-server-worktree-rows'
 import {
   MobileRelayServerProjectCatalogs,
@@ -240,6 +241,13 @@ export class MobileRelayHostCatalog {
     const { hosts, hostLabelOverrides, now } = this.options
     this.serverCatalogs ??= new MobileRelayServerProjectCatalogs(hosts, hostLabelOverrides, now)
     return this.serverCatalogs.read(onCatalogsChanged)
+  }
+
+  /** Servers whose saved project list may stand in for them: out of reach, but not refusing this computer. */
+  async unreachedServerIds(): Promise<string[]> {
+    return (await describeRelayHosts(this.options.hosts))
+      .filter((host) => host.health !== 'available' && !isPairingRefusedReason(host.blockedReason))
+      .map((host) => host.environmentId)
   }
 
   /** Pause windowless paired-server catalog watches while a live desktop window owns project sections. */

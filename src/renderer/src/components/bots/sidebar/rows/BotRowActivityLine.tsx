@@ -63,6 +63,7 @@ import {
   usageLimitStopText,
   type BotRowLimit
 } from '../../../../../../shared/bots/core/bot-usage-limit-stop'
+import { useBotMoveRowText } from '../../move/bot-move-words'
 import { useBotUsageLimitStops } from '../../core/use-bot-usage-limit-stops'
 
 const NO_LINKS: NonNullable<FolderWorkspace['externalConversations']> = []
@@ -226,7 +227,9 @@ export function useBotRowLine(
         )),
     [bot.paused, pairedServerAsk, rows, workers.permission]
   )
+  const moving = useBotMoveRowText(bot)
   const input: BotRowLineInput = {
+    moving,
     paused: bot.paused,
     pairedServerAsk,
     startingSessionIds,

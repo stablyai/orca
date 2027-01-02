@@ -8,7 +8,9 @@ export const AgentSessionMovedToSchema = lazyZodSchema(() =>
     label: z.string().min(1),
     workspaceId: z.string().min(1),
     installationId: z.string().min(1),
-    sessionId: z.string().min(1)
+    sessionId: z.string().min(1),
+    /** It goes along with its bot, which alone says how that stands. */
+    withBot: z.literal(true).optional()
   })
 )
 export type AgentSessionMovedTo = Readonly<z.infer<typeof AgentSessionMovedToSchema>>

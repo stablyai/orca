@@ -98,7 +98,8 @@ export function createOutOfProcessLauncher(
           ? await watchBunDaemonCrashes(
               runtimeDir,
               Boolean(replaceReason || restartOwner),
-              onIncumbentReplaced
+              onIncumbentReplaced,
+              adoptionIdentity?.launchNonce
             )
           : null
         const environment = getAppEnvironment()
@@ -134,7 +135,6 @@ export function createOutOfProcessLauncher(
             macLabelSuffix?: string
             stagedMacHandover?: boolean
             incumbentIsMacLaunchd?: boolean
-            macDeadlineMs: number
             gen: typeof extractedGeneration
             pruneStaging?: boolean
             checkLiveGuard?: boolean
@@ -167,6 +167,7 @@ export function createOutOfProcessLauncher(
             {
               ...targetParams,
               recovery: macRecovery,
+              onProgress: policy.onMacDaemonProgress,
               runtimeDir,
               macLaunchdLabelSuffix: overrides.macLabelSuffix,
               stagedMacHandover: overrides.stagedMacHandover,
@@ -175,8 +176,14 @@ export function createOutOfProcessLauncher(
               beforeSpawn: overrides.checkLiveGuard ? guard.assertNoLive : undefined,
               onLiveOwnerObserved: overrides.stagedMacHandover ? undefined : onLiveOwnerObserved
             },
-            overrides.macDeadlineMs,
+            // A desktop profile gate precedes the signed launch, including staged handovers.
+            policy.beforeDaemonSpawn
+              ? undefined
+              : launchStartedAtMs + macLaunch.MAC_STABLE_LAUNCH_HANDOFF_MS,
             signal
+          )
+          policy.onMacDaemonProgress?.(
+            macResult.kind === 'launched' ? 'daemon-ready' : 'daemon-fallback'
           )
           if (macResult.kind === 'launched') {
             noteMacStart('launchd')
@@ -262,7 +269,6 @@ export function createOutOfProcessLauncher(
                       launchOpts?.incumbentIdentity,
                       launchParams.userDataPath
                     ),
-                    macDeadlineMs: launchStartedAtMs + macLaunch.MAC_STABLE_LAUNCH_HANDOFF_MS,
                     gen: await refreshAppImageGeneration()
                   })
                   if (staged.kind === 'declined') {
@@ -341,7 +347,6 @@ export function createOutOfProcessLauncher(
             macLabelSuffix: policy.macLaunchdLabelSuffix,
             // The moved daemon still holds a launchd slot, and a fork must not succeed it.
             ...(movedAside ? { stagedMacHandover: true, incumbentIsMacLaunchd } : {}),
-            macDeadlineMs: launchStartedAtMs + macLaunch.MAC_STABLE_LAUNCH_HANDOFF_MS,
             gen: launchGeneration,
             pruneStaging: true,
             checkLiveGuard: true,

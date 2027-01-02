@@ -7,7 +7,7 @@ import {
 } from '../../drafts/durable-draft-fields'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
-import { flushLauncherStart, forgetClearedLauncherStart } from './launcher-start-id'
+import { clearLauncherStart } from './launcher-start-id'
 import { forgetRestoredSource, hasRestoredSource } from './launcher-restored-source'
 
 /** The files line said of each computer, as worded then: the app's language can change. */
@@ -110,17 +110,7 @@ export async function moveLauncherDraft(
     to
   )
   const after = readDurableDraftFields(target)
-  if (
-    !(await persistDurableDraftFields(target, [
-      'agentChoice',
-      'botChoice',
-      'runHost',
-      'project',
-      'place',
-      'notice',
-      'filesOn'
-    ]))
-  ) {
+  const rollbackTarget = async () => {
     for (const field of new Set([...Object.keys(before), ...Object.keys(after)])) {
       if (before[field] !== after[field]) {
         updateDurableDraftField(
@@ -132,6 +122,23 @@ export async function moveLauncherDraft(
       }
     }
     await persistDurableDraftFields(target)
+  }
+  if (
+    !(await persistDurableDraftFields(target, [
+      'agentChoice',
+      'botChoice',
+      'runHost',
+      'project',
+      'place',
+      'notice',
+      'filesOn'
+    ]))
+  ) {
+    await rollbackTarget()
+    return false
+  }
+  if (origin.prompt?.trim() && !(await clearLauncherStart(source, { restoreOnFailure: true }))) {
+    await rollbackTarget()
     return false
   }
   // Its project was just replaced.
@@ -139,8 +146,6 @@ export async function moveLauncherDraft(
   for (const { field, text } of moved) {
     updateDurableDraftField(source, field, (current) => (current === text ? '' : current), from)
   }
-  forgetClearedLauncherStart(source)
-  await flushLauncherStart(source)
   if (origin.notice) {
     updateDurableDraftField(
       source,

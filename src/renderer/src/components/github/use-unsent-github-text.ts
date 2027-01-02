@@ -51,12 +51,14 @@ export function useGitHubReplyBox(
   return { open, focusRef, pressReply }
 }
 
-/** One text box of the open issue or pull request; its unsent text outlives the page. */
+/** One text box of the open issue or pull request, or of `reviewKey` outside their pages. */
 export function useUnsentGitHubText(
-  box: 'review' | 'approval' | 'comment' | 'description' | `reply:${number}`
+  box: 'review' | 'approval' | 'comment' | 'description' | `reply:${number}`,
+  reviewKey?: string
 ) {
   const instanceId = useId()
-  const itemKey = useGitHubItemKey()
+  const pageItemKey = useGitHubItemKey()
+  const itemKey = reviewKey ?? pageItemKey
   const text = useUnsentReviewText(
     itemKey ? savedReviewTextKey(itemKey, box) : `${instanceId}\0${box}`
   )
