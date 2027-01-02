@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
+import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
 import { makeBot } from '@/components/automations/automations-page-fixtures'
 import { removeBotTeamShare } from '@/components/bots/team-share/bot-team-share-rpc'
 import { createBot, readHostBots, updateBot } from './bot-catalog'
@@ -21,8 +22,8 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
 
 const hostId = 'runtime:studio'
 const omar = { id: '7', source: 'github', name: 'omar' } as const
-const share = { kind: 'email', shareId: 's1', email: 'ana@example.com' }
-const bot = { ...makeBot(), updatedAt: 1, github: {}, members: [omar], shares: [share] } as Bot
+const share: BotShare = { kind: 'invite', shareId: 's1', email: 'ana@example.com', addedAt: 1 }
+const bot: Bot = { ...makeBot(), updatedAt: 1, github: {}, members: [omar], shares: [share] }
 const ref = { hostId, id: bot.id } as const
 const shown = (): Bot => readHostBots(hostId)[0]!
 
