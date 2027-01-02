@@ -10,9 +10,6 @@ import { isBotItemLive, isBotItemSnoozed, type BotItem, type BotItemLinkView } f
 /** How old a pull request's read may be to still be said as now. */
 const READ_FRESH_MS = 5 * 60_000
 
-/** `live`: something really goes on, so the line has the spinner. */
-export type BotItemNow = { text: string; live: boolean }
-
 /** The item's pull requests that can still change, as rows a newer read can replace. */
 export function botItemOpenPrRows(links: readonly BotItemLinkView[]): BotItemGitHubRow[] {
   return botItemLinkRows(links).flatMap((row) =>
@@ -45,7 +42,7 @@ export function botItemNow(
   chatQuiet: boolean,
   now: number,
   t: Translate
-): BotItemNow | null {
+): string | null {
   if (item.status !== 'working' || isBotItemSnoozed(item, now)) {
     return null
   }
@@ -66,17 +63,10 @@ export function botItemNow(
   if (pr) {
     const ref = botItemGitHubRef(pr)
     return pr.checks === 'pending'
-      ? {
-          live: true,
-          text: t('bots.items.now.checksRunning', 'Waiting for checks on {{ref}}', { ref })
-        }
-      : {
-          live: false,
-          text:
-            pr.checks === 'failure'
-              ? t('bots.items.now.checksFailed', 'Checks failed on {{ref}}', { ref })
-              : t('bots.items.now.notMerged', "{{ref}} isn't merged yet", { ref })
-        }
+      ? t('bots.items.now.checksRunning', 'Waiting for checks on {{ref}}', { ref })
+      : pr.checks === 'failure'
+        ? t('bots.items.now.checksFailed', 'Checks failed on {{ref}}', { ref })
+        : t('bots.items.now.notMerged', "{{ref}} isn't merged yet", { ref })
   }
   const mayMoveOn =
     open.length > 0 ||
@@ -86,7 +76,5 @@ export function botItemNow(
         (link.kind === 'automation' && link.active) ||
         (link.kind === 'dispatch' && link.pr?.shown === false)
     )
-  return chatQuiet && !mayMoveOn
-    ? { live: false, text: t('bots.items.now.nothing', 'Nothing running') }
-    : null
+  return chatQuiet && !mayMoveOn ? t('bots.items.now.nothing', 'Nothing running') : null
 }

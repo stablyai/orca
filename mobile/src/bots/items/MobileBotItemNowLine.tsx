@@ -2,16 +2,10 @@
 // words), or what a Waiting item waits on, where the desktop has its card.
 import { useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import {
-  botItemNow,
-  botItemOpenPrRows,
-  isBotItemChatQuiet,
-  type BotItemNow
-} from '#shared/bots/items/bot-item-now'
+import { botItemNow, botItemOpenPrRows, isBotItemChatQuiet } from '#shared/bots/items/bot-item-now'
 import type { BotItem } from '#shared/bots/items/bot-items'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 import { AgentStateDot } from '../../agents/presentation/AgentStateDot'
-import { AgentWorkingSpinner } from '../../agents/presentation/AgentWorkingSpinner'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useSharedNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -23,15 +17,13 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { styles as stylesSheet } from './mobile-bot-item-activity-styles'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 
-const ICON = 10
-
 /** `client`: null while the host can't be asked, so nothing is known. `commentDue`: a comment is on its
  *  way to the chat. */
 export function useMobileBotItemNow(
   client: RpcClient | null,
   item: BotItem,
   commentDue: boolean
-): BotItemNow | null {
+): string | null {
   const t = useMobileTranslation()
   const now = useSharedNow(60_000)
   const capabilities = useOptionalHostProtocolGates()?.hostCapabilities
@@ -78,16 +70,8 @@ function LastLine({
   )
 }
 
-export function MobileBotItemNowLine({ line }: { line: BotItemNow }): React.JSX.Element {
-  return (
-    <LastLine
-      icon={
-        line.live ? <AgentWorkingSpinner size={ICON} /> : <AgentStateDot state="idle" decorative />
-      }
-    >
-      {line.text}
-    </LastLine>
-  )
+export function MobileBotItemNowLine({ line }: { line: string }): React.JSX.Element {
+  return <LastLine icon={<AgentStateDot state="idle" decorative />}>{line}</LastLine>
 }
 
 export function MobileBotItemWaitLine({

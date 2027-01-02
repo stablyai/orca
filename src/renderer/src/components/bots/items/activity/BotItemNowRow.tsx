@@ -8,13 +8,7 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { useSessionFeed } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import type { Bot } from '#shared/bot-types'
 import type { BotItem } from '#shared/bots/items/bot-items'
-import {
-  botItemNow,
-  botItemOpenPrRows,
-  isBotItemChatQuiet,
-  type BotItemNow
-} from '#shared/bots/items/bot-item-now'
-import { WorkerStateIcon } from '../../chat-tree/BotChatTreeWorkerRow'
+import { botItemNow, botItemOpenPrRows, isBotItemChatQuiet } from '#shared/bots/items/bot-item-now'
 import { useBotItemNewestPrs } from '../links/use-bot-item-live-pr'
 import { BOT_ITEM_RAIL_ICON, BOT_ITEM_RAIL_ROW } from './bot-item-activity-rail'
 
@@ -25,7 +19,7 @@ export function useBotItemNow(
   item: BotItem,
   known: boolean,
   commentDue: boolean
-): BotItemNow | null {
+): string | null {
   const t = useTranslate()
   const now = useNow(60_000)
   const prs = useBotItemNewestPrs(useMemo(() => botItemOpenPrRows(item.links), [item.links]))
@@ -38,7 +32,7 @@ export function useBotItemNow(
   return known ? botItemNow(item, prs, chatQuiet && !commentDue, now, t) : null
 }
 
-export function BotItemNowRow({ line }: { line: BotItemNow }): React.JSX.Element {
+export function BotItemNowRow({ line }: { line: string }): React.JSX.Element {
   return (
     <div
       role="status"
@@ -54,13 +48,9 @@ export function BotItemNowRow({ line }: { line: BotItemNow }): React.JSX.Element
           BOT_ITEM_RAIL_ICON
         )}
       >
-        {line.live ? (
-          <WorkerStateIcon state="running" />
-        ) : (
-          <AgentStateDot state="idle" size="md" title={null} />
-        )}
+        <AgentStateDot state="idle" size="md" title={null} />
       </span>
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{line.text}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{line}</span>
     </div>
   )
 }
