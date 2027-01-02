@@ -194,8 +194,11 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         senderSnapshot,
         teammate
       ).catch(refused)
-      if (routed === 'delivered') {
-        return { message: { id: params.messageId, to: params.to } }
+      if ('delivered' in routed) {
+        return {
+          message: { id: params.messageId, to: params.to },
+          ...(routed.newChat ? { newChat: routed.newChat } : {})
+        }
       }
       const { to, body = params.body } = routed
       const landed = await storePeerMailForAgent(

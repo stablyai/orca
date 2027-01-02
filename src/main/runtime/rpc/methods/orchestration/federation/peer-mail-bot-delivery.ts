@@ -11,6 +11,8 @@ import { readPeerMailAskers } from './peer-mail-askers'
 import type { BotRequestPerson } from '#shared/bots/access/bot-acts-for'
 import { botShareAskerOf } from '#shared/bots/chats/bot-home-of'
 import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
+import type { BotNewChatReceipt } from '#shared/orchestration/mailbox/orchestration-send-result'
+import { sendNewChatLaunchArgumentError } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { agentMessageSenderName } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 
 // Deliveries being admitted on this Orca, by message id.
@@ -46,8 +48,12 @@ export async function deliverPeerMailToBot(
     sharedBy?: BotRequestPerson
     alsoOnAdmitted: () => void
   }
-): Promise<'delivered' | { to: string; body?: string }> {
+): Promise<{ delivered: true; newChat?: BotNewChatReceipt } | { to: string; body?: string }> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
+  const newChatLaunchError = sendNewChatLaunchArgumentError(sent)
+  if (newChatLaunchError) {
+    throw new OrchestrationError('invalid_argument', newChatLaunchError, { effectsApplied: false })
+  }
   const named = sent.chat !== undefined || sent.item !== undefined
   // A teammate's mail that answers nothing sent to them is new mail, admitted as theirs.
   const unasked =
@@ -97,7 +103,7 @@ export async function deliverPeerMailToBot(
   // Stored by an attempt that ended before linking it: a duplicate, never a second request.
   if (db.inbox.getMessageById(params.messageId)) {
     link()
-    return 'delivered'
+    return { delivered: true }
   }
   // A restart while a chat was made for it can leave its request held with no mail; nothing is in flight now.
   db.botRequests.releaseBotRequest(params.messageId)
@@ -113,6 +119,9 @@ export async function deliverPeerMailToBot(
           priority: params.priority,
           threadId: params.threadId,
           chat: params.chat,
+          agent: params.agent,
+          model: params.model,
+          effort: params.effort,
           item: params.item
         },
         homeOnceClosed: params.homeOnceClosed,
@@ -152,7 +161,9 @@ export async function deliverPeerMailToBot(
       return routed
     }
     link()
-    return 'delivered'
+    const newChat =
+      'newChat' in routed.receipt && routed.receipt.newChat ? routed.receipt.newChat : undefined
+    return { delivered: true, ...(newChat ? { newChat } : {}) }
   } finally {
     admitting.delete(params.messageId)
   }

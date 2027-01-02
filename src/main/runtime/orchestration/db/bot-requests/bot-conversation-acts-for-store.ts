@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS bot_conversation_acts_for (
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   list_holder  TEXT,
   automation_id TEXT,
-  new_chat_id TEXT
+  new_chat_id TEXT,
+  launch_pinned TEXT
 );
 `
 
@@ -31,6 +32,8 @@ export type BotConversationActsFor = {
   automationId?: string
   /** A first message owns this empty chat until it arrives, even across a host restart. */
   newChatId?: string
+  /** Started with an explicit per-chat launch override (`--chat new --agent/--model/--effort`), so bot default sync skips it. */
+  launchPinned?: true
 }
 
 type ActsForRow = {
@@ -40,6 +43,7 @@ type ActsForRow = {
   list_holder: string | null
   automation_id: string | null
   new_chat_id: string | null
+  launch_pinned: string | null
 }
 
 function parseActsForRow(row: ActsForRow): BotConversationActsFor {
@@ -54,7 +58,8 @@ function parseActsForRow(row: ActsForRow): BotConversationActsFor {
         : {}),
       ...(row.list_holder ? { listHolder: row.list_holder } : {}),
       ...(row.automation_id ? { automationId: row.automation_id } : {}),
-      ...(row.new_chat_id ? { newChatId: row.new_chat_id } : {})
+      ...(row.new_chat_id ? { newChatId: row.new_chat_id } : {}),
+      ...(row.launch_pinned === '1' ? { launchPinned: true as const } : {})
     }
   } catch {
     // An unreadable record names no one, which no check lets through.
@@ -69,8 +74,8 @@ export class BotConversationActsForStore {
   recordBotConversationActsFor(sessionId: string, record: BotConversationActsFor): void {
     this.db
       .prepare(
-        `INSERT OR IGNORE INTO bot_conversation_acts_for (session_id, acts_for, triggered_by, list_holder, automation_id, new_chat_id)
-       VALUES (?, ?, ?, ?, ?, ?)`
+        `INSERT OR IGNORE INTO bot_conversation_acts_for (session_id, acts_for, triggered_by, list_holder, automation_id, new_chat_id, launch_pinned)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         sessionId,
@@ -78,7 +83,8 @@ export class BotConversationActsForStore {
         record.triggeredBy ? JSON.stringify(record.triggeredBy) : null,
         record.listHolder ?? null,
         record.automationId ?? null,
-        record.newChatId ?? null
+        record.newChatId ?? null,
+        record.launchPinned ? '1' : null
       )
   }
 
@@ -97,7 +103,7 @@ export class BotConversationActsForStore {
     const omit = purpose === 'work-person' ? JSON.stringify(OWNER_ACTS_FOR) : null
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema above pins every column as TEXT.
     const rows = this.db
-      .prepare(`SELECT session_id, acts_for, triggered_by, list_holder, automation_id, new_chat_id FROM bot_conversation_acts_for
+      .prepare(`SELECT session_id, acts_for, triggered_by, list_holder, automation_id, new_chat_id, launch_pinned FROM bot_conversation_acts_for
        WHERE session_id IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR acts_for <> ?2)`)
       .all(JSON.stringify(sessionIds), omit) as ActsForRow[]
     return new Map(rows.map((row) => [row.session_id, parseActsForRow(row)]))

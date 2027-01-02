@@ -20,6 +20,13 @@ type SendRecipientWarning = {
 
 type SendForQuestionReceipt = { question: string; linked: boolean; why?: string }
 
+export type BotNewChatReceipt = {
+  chatId: string
+  agent: string
+  model?: string
+  effort?: string
+}
+
 export type OrchestrationSendResult = {
   next?: string
   interrupt?: SendInterruptStatus
@@ -30,6 +37,8 @@ export type OrchestrationSendResult = {
       lifecycle?: LifecycleSendResult
       forQuestion?: SendForQuestionReceipt
       legacyCompatibility?: { replayed: boolean }
+      /** Present when `--chat new` opened a bot chat: the new chat's id and resolved launch settings. */
+      newChat?: BotNewChatReceipt
     }
   | { messages: { id: string }[]; recipients: number }
   | WorkerFollowUpReceipt

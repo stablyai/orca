@@ -63,13 +63,11 @@ function excludedNonHomeRoots(
     }
   }
   const own = new Set(ownIds)
-  const recorded = own.size
-    ? runtime.parts.orchestration
-        .getOrchestrationDb()
-        .botConversationActsFor.listBotConversationActsFor(nonHomeRoots)
-    : []
-  for (const [root, { automationId }] of recorded) {
-    if (automationId && own.has(automationId)) {
+  const recorded = runtime.parts.orchestration
+    .getOrchestrationDb()
+    .botConversationActsFor.listBotConversationActsFor(nonHomeRoots)
+  for (const [root, { automationId, launchPinned }] of recorded) {
+    if (launchPinned || (automationId && own.has(automationId))) {
       excluded.add(root)
     }
   }

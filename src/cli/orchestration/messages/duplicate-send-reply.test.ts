@@ -1,5 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { ORCHESTRATION_SEND_NEW_CHAT_LAUNCH_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
+import { formatBotChats } from '../../bots/bot-chats-format'
 import type { RuntimeClient } from '../../runtime/client'
+import type { RuntimeCallOptions } from '../../runtime/connection/types'
 import { ORCHESTRATION_HANDLERS } from '../orchestration-handlers'
 
 afterEach(() => vi.restoreAllMocks())
@@ -77,4 +80,201 @@ it('refuses a whitespace-only --subject without sending and still sends real tex
     'orchestration.send',
     expect.objectContaining({ subject: '  do X  ' })
   )
+})
+
+it.each([
+  [
+    'without --chat new',
+    [
+      ['to', 'bot:Docs'],
+      ['type', 'handoff'],
+      ['model', 'claude-sonnet-4-6']
+    ],
+    '--agent, --model, and --effort require --chat new.'
+  ],
+  [
+    'with an existing chat id',
+    [
+      ['to', 'bot:Docs'],
+      ['chat', 'chat:11111111-1111-4111-8111-111111111111'],
+      ['type', 'handoff'],
+      ['effort', 'high']
+    ],
+    '--agent, --model, and --effort require --chat new.'
+  ],
+  [
+    'for a non-bot recipient',
+    [
+      ['to', 'dispatch:d1'],
+      ['chat', 'new'],
+      ['type', 'handoff'],
+      ['agent', 'codex']
+    ],
+    '--agent, --model, and --effort require --to bot:<name> with --chat new.'
+  ],
+  [
+    'with --type status',
+    [
+      ['to', 'bot:Docs'],
+      ['chat', 'new'],
+      ['type', 'status'],
+      ['agent', 'codex']
+    ],
+    '--agent, --model, and --effort require --type handoff or --type question with --chat new.'
+  ],
+  [
+    'with --on-client',
+    [
+      ['to', 'bot:Docs'],
+      ['chat', 'new'],
+      ['type', 'handoff'],
+      ['on-client', 'mac-mini'],
+      ['model', 'gpt-5.4']
+    ],
+    '--agent, --model, and --effort cannot be used with --on-client.'
+  ],
+  [
+    'with --agent bot',
+    [
+      ['to', 'bot:Docs'],
+      ['chat', 'new'],
+      ['type', 'handoff'],
+      ['agent', 'bot']
+    ],
+    '--agent bot is only for bot automations'
+  ]
+] as const)(
+  'rejects --agent/--model/--effort %s before contacting the runtime',
+  async (_label, extraFlags, expectedMessage) => {
+    const call = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validation fails before any client call.
+    const client = { call } as unknown as RuntimeClient
+    const flags = new Map<string, string | boolean>([
+      ['from', 'term_worker'],
+      ['subject', 'Run triage'],
+      ...extraFlags
+    ])
+
+    await expect(
+      ORCHESTRATION_HANDLERS['orchestration send']({ flags, client, cwd: '/tmp', json: false })
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining(expectedMessage)
+    })
+    expect(call).not.toHaveBeenCalled()
+  }
+)
+
+it('forwards --agent/--model/--effort for --chat new and prints resolved newChat fields in text and JSON', async () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  const call = vi.fn(
+    async (_method: string, params: Record<string, unknown>, options?: RuntimeCallOptions) => {
+      const selection = options?.requestSelection?.paramsForStatus
+      expect(selection).toBeTypeOf('function')
+      expect(() => selection!({ capabilities: [] })).toThrow(
+        "This Orca doesn't support --agent, --model, or --effort on orchestration send --chat new yet."
+      )
+      expect(
+        selection!({ capabilities: [ORCHESTRATION_SEND_NEW_CHAT_LAUNCH_RUNTIME_CAPABILITY] })
+      ).toBe(params)
+      return {
+        result: {
+          message: { id: 'msg_1' },
+          newChat: {
+            chatId: '77777777-7777-4777-8777-777777777777',
+            agent: 'codex',
+            model: 'gpt-5.4',
+            effort: 'high'
+          }
+        }
+      }
+    }
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test exercises call and requestSelection only.
+  const client = { call } as unknown as RuntimeClient
+  const baseFlags = [
+    ['from', 'term_worker'],
+    ['to', 'bot:Docs'],
+    ['chat', 'new'],
+    ['type', 'handoff'],
+    ['subject', 'Triage inbox'],
+    ['agent', 'codex'],
+    ['model', 'gpt-5.4'],
+    ['effort', 'high']
+  ] as const
+
+  await ORCHESTRATION_HANDLERS['orchestration send']({
+    flags: new Map(baseFlags),
+    client,
+    cwd: '/tmp',
+    json: false
+  })
+  expect(call).toHaveBeenCalledWith(
+    'orchestration.send',
+    expect.objectContaining({
+      to: 'bot:Docs',
+      chat: 'new',
+      type: 'handoff',
+      agent: 'codex',
+      model: 'gpt-5.4',
+      effort: 'high'
+    }),
+    expect.any(Object)
+  )
+  expect(log.mock.lastCall?.[0]).toBe(
+    'messageId=msg_1 chatId=chat:77777777-7777-4777-8777-777777777777 agent=codex model=gpt-5.4 effort=high'
+  )
+
+  await ORCHESTRATION_HANDLERS['orchestration send']({
+    flags: new Map(baseFlags),
+    client,
+    cwd: '/tmp',
+    json: true
+  })
+  expect(JSON.parse(String(log.mock.lastCall?.[0]))).toEqual({
+    ok: true,
+    result: {
+      messageId: 'msg_1',
+      chatId: 'chat:77777777-7777-4777-8777-777777777777',
+      agent: 'codex',
+      model: 'gpt-5.4',
+      effort: 'high'
+    }
+  })
+
+  await ORCHESTRATION_HANDLERS['orchestration send']({
+    flags: new Map<string, string | boolean>([...baseFlags, ['full', true]]),
+    client,
+    cwd: '/tmp',
+    json: false
+  })
+  expect(log.mock.lastCall?.[0]).toBe(
+    'Sent msg_1\nNew chat chat:77777777-7777-4777-8777-777777777777 (codex · gpt-5.4 · effort high)'
+  )
+})
+
+it('renders per-chat agent, model and effort in orca bot chats output', () => {
+  const rendered = formatBotChats(
+    {
+      bot: 'Docs',
+      chats: [
+        {
+          id: '77777777-7777-4777-8777-777777777777',
+          title: 'Run codex triage',
+          lastActivityAt: 1_700_000_000_000,
+          lastAsked: null,
+          lastSaid: null,
+          agent: 'codex',
+          model: 'gpt-5.4-mini',
+          effort: 'low',
+          home: false,
+          self: false,
+          closed: false
+        }
+      ]
+    },
+    undefined,
+    1_700_000_060_000
+  )
+  expect(rendered).toContain('[codex · gpt-5.4-mini · effort low]')
 })

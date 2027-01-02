@@ -4,6 +4,7 @@ import {
   ORCHESTRATION_PEER_MAIL_FILES_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_TYPES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_SEND_NEW_CHAT_LAUNCH_RUNTIME_CAPABILITY,
   ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY
 } from '#shared/orchestration/orchestration-runtime-capabilities'
 import type {
@@ -45,10 +46,23 @@ const NOTHING_SENT = { effectsApplied: false } as const
 const RuntimeStatusCapabilities = lazyZodSchema(() =>
   z.object({ capabilities: z.array(z.string()).optional() })
 )
+import type { BotNewChatReceipt } from '#shared/orchestration/mailbox/orchestration-send-result'
+
 const DELIVER_TIMEOUT_MS = 15_000
 // An older server returns none; one this Orca cannot read is dropped, since the mail is already stored.
+const PeerMailDeliverNewChat = lazyZodSchema(() =>
+  z.object({
+    chatId: z.string().min(1),
+    agent: z.string().min(1),
+    model: z.string().min(1).optional(),
+    effort: z.string().min(1).optional()
+  })
+)
 const PeerMailDeliverResult = lazyZodSchema(() =>
-  z.object({ warnings: z.array(z.unknown()).max(8).optional() })
+  z.object({
+    warnings: z.array(z.unknown()).max(8).optional(),
+    newChat: PeerMailDeliverNewChat.optional()
+  })
 )
 const PeerMailDeliveryHeld = lazyZodSchema(() =>
   z.object({
@@ -109,7 +123,8 @@ export async function requirePeerMailServer(
   runtime: PeerMailRuntime,
   selector: string,
   toBot = false,
-  type?: z.infer<typeof PeerMailMessageType>
+  type?: z.infer<typeof PeerMailMessageType>,
+  hasNewChatLaunchOverride = false
 ): Promise<OrchestrationWorkerServer & { takesFiles: boolean }> {
   const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(selector)
   const status = RuntimeStatusCapabilities.safeParse(
@@ -146,6 +161,16 @@ export async function requirePeerMailServer(
     throw new OrchestrationError(
       'server_mail_unsupported',
       `Server ${server.name} runs an older Orca that cannot take questions or mail for its bots from another server. Update Orca on ${server.name}, then send again. Nothing was sent.`,
+      { ...NOTHING_SENT, server: server.name }
+    )
+  }
+  if (
+    hasNewChatLaunchOverride &&
+    !status.data.capabilities?.includes(ORCHESTRATION_SEND_NEW_CHAT_LAUNCH_RUNTIME_CAPABILITY)
+  ) {
+    throw new OrchestrationError(
+      'server_mail_unsupported',
+      `Server ${server.name} runs an older Orca that cannot apply --agent, --model, or --effort to --chat new. Update Orca on ${server.name}, then send again. Nothing was sent.`,
       { ...NOTHING_SENT, server: server.name }
     )
   }
@@ -192,6 +217,9 @@ export async function deliverPeerMail(
     threadId?: string
     replyTo?: string
     chat?: string
+    agent?: string
+    model?: string
+    effort?: string
     homeOnceClosed?: true
     item?: string
     attachments?: readonly string[]
@@ -200,7 +228,10 @@ export async function deliverPeerMail(
     isFor?: readonly BotRequestAsker[]
     card?: true
   }
-): Promise<z.infer<typeof PeerMailDeliveryHeld>[]> {
+): Promise<{
+  warnings: z.infer<typeof PeerMailDeliveryHeld>[]
+  newChat?: BotNewChatReceipt
+}> {
   const result = await runtime.parts.orchestration.callOrchestrationWorkerServer(
     server.environmentId,
     'orchestration.peerMailDeliver',
@@ -216,6 +247,9 @@ export async function deliverPeerMail(
       ...(message.threadId ? { threadId: message.threadId } : {}),
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
       ...(message.chat ? { chat: message.chat } : {}),
+      ...(message.agent ? { agent: message.agent } : {}),
+      ...(message.model ? { model: message.model } : {}),
+      ...(message.effort ? { effort: message.effort } : {}),
       ...(message.homeOnceClosed ? { homeOnceClosed: true } : {}),
       ...(message.item ? { item: message.item } : {}),
       ...(message.attachments?.length ? { attachments: message.attachments } : {}),
@@ -228,8 +262,11 @@ export async function deliverPeerMail(
     undefined,
     { expectedEnvironmentPairingRevision: server.pairingRevision }
   )
-  const warnings = PeerMailDeliverResult.safeParse(result).data?.warnings ?? []
-  return warnings.flatMap((warning) => PeerMailDeliveryHeld.safeParse(warning).data ?? [])
+  const parsed = PeerMailDeliverResult.safeParse(result).data
+  const warnings = (parsed?.warnings ?? []).flatMap(
+    (warning) => PeerMailDeliveryHeld.safeParse(warning).data ?? []
+  )
+  return { warnings, ...(parsed?.newChat ? { newChat: parsed.newChat } : {}) }
 }
 
 /** Queues one reply on a conversation a paired Orca opened here, for it to pull. It names the

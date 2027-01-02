@@ -1,10 +1,13 @@
 /** Stores mail to a bot with Orca's record of the request beside it, after the checks pass. */
 
 import type {
+  BotNewChatReceipt,
   OrchestrationSendResult,
   OrchestrationUnsentResult
 } from '#shared/orchestration/mailbox/orchestration-send-result'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { resolveBotNewChatSetupOverride } from '../../../../../bots/settings/bot-agent-setup-validation'
+import { hostOffersNewChatAgent } from '../../bots/roster/agent-choices'
 import { loadGroupMember } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
@@ -252,7 +255,12 @@ async function admitBotRequestMail(
   }
   /** `reserved`: the request's place is already held, so only its mail is stored. */
   /** `held`: the chat a failed turn holds that this request queues in, named to the sender. */
-  const admit = (address: string, reserved = false, held?: HeldChat | null) => {
+  const admit = (
+    address: string,
+    reserved = false,
+    held?: HeldChat | null,
+    newChat?: BotNewChatReceipt
+  ) => {
     const recipient =
       address.startsWith('run:') && receiving.via === 'address'
         ? { ok: true as const, to: address, runId: address.slice('run:'.length) }
@@ -297,6 +305,7 @@ async function admitBotRequestMail(
       args.recordMutationReceipt,
       {
         message: exposeMessage(message),
+        ...(newChat ? { newChat } : {}),
         next: heldChatSentNext(record, held, questionLinked)
       },
       () => runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
@@ -309,15 +318,36 @@ async function admitBotRequestMail(
     return { sent: true, receipt: sent.receipt }
   }
   /** `--chat new`: the request opens a chat the bot starts for it, shown in its tab bar. */
-  const inNewChat = () => {
+  const inNewChat = async () => {
+    const hasOverride =
+      params.agent !== undefined || params.model !== undefined || params.effort !== undefined
+    const setupOverride = hasOverride
+      ? await resolveBotNewChatSetupOverride(runtime, target, {
+          agent: params.agent,
+          model: params.model,
+          effort: params.effort
+        })
+      : undefined
+    if (
+      teammate &&
+      setupOverride &&
+      setupOverride.agent !== target.agent &&
+      !(await hostOffersNewChatAgent(runtime, setupOverride.agent))
+    ) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        `Bot agent "${setupOverride.agent}" is not offered for new chats on this host.`
+      )
+    }
     // Held before the chat is made, so a competing send makes none.
     const reservation = db.botRequests.reserveBotRequest({ ...request, messageId })
     if (reservation.kind !== 'reserved') {
-      return Promise.resolve(blockedReceipt(reservation).receipt)
+      return blockedReceipt(reservation).receipt
     }
     return admitInNewChat(runtime, target, record, args.from, params.subject, teammate, {
-      admit: (address) => admit(address, true),
-      release: () => db.botRequests.releaseBotRequest(messageId)
+      admit: (address, newChat) => admit(address, true, undefined, newChat),
+      release: () => db.botRequests.releaseBotRequest(messageId),
+      setupOverride
     })
   }
   if (groupScope) {

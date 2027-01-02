@@ -92,7 +92,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
         }
       }
     )
-    if (routed !== 'delivered') {
+    if (!('delivered' in routed)) {
       // Only an agent's bot takes these; anything else is declined.
       decline()
     } else {

@@ -576,4 +576,29 @@ describe('agent mail between paired Orca servers', () => {
       expect(mailFor(a, 'term_a').map((message) => message.body)).toEqual(['Kept.'])
     )
   })
+
+  it('refuses --chat new launch overrides when the paired server lacks the capability', async () => {
+    bCapabilities = (capabilities) =>
+      capabilities.filter((cap) => cap !== 'orchestration.send-new-chat-launch.v1')
+    receivingBotHome(false, { opener: DANA_OPENER })
+
+    const sent = await mutation(a, 'orchestration.send', {
+      from: 'term_a',
+      on: 'devB',
+      to: 'bot:Docs',
+      chat: 'new',
+      type: 'handoff',
+      subject: 'Remote override',
+      agent: 'codex',
+      model: 'gpt-5.4'
+    })
+
+    expect(sent).toMatchObject({
+      ok: false,
+      error: {
+        code: 'server_mail_unsupported',
+        message: expect.stringContaining('cannot apply --agent, --model, or --effort to --chat new')
+      }
+    })
+  })
 })

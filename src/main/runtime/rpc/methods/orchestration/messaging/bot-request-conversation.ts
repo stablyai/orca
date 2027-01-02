@@ -2,6 +2,8 @@
 // whom the request is for, lists for the teammate whose agent sent it, and is closed again when the
 // request went nowhere.
 import type { Bot } from '../../../../../../shared/bot-types'
+import { botOnSetup, type BotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
+import type { BotNewChatReceipt } from '#shared/orchestration/mailbox/orchestration-send-result'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
@@ -11,6 +13,7 @@ import {
   requireStructuredHost,
   startBotSession
 } from '../../../../../bots/chats/bot-chat-session'
+import { botEffectiveLaunchOptions } from '../../../../../bots/chats/bot-start-options'
 import { showBotSessionTab } from '../../../../../bots/chats/bot-session-tab-show'
 import {
   botRequestChatTitle,
@@ -28,23 +31,37 @@ async function requestConversation(
   record: BotRequestRecord,
   from: string,
   subject: string,
-  teammate: { accountId: string } | undefined
-): Promise<string> {
-  const sessionId = await startBotSession(runtime, bot, {
+  teammate: { accountId: string } | undefined,
+  setupOverride?: BotAgentSetup
+): Promise<{ sessionId: string; launch: Omit<BotNewChatReceipt, 'chatId'> }> {
+  const effectiveBot = setupOverride ? botOnSetup(bot, setupOverride) : bot
+  const sessionId = await startBotSession(runtime, effectiveBot, {
     background: true,
     actsFor: {
       actsFor: record.askers,
       ...(record.triggeredBy ? { triggeredBy: record.triggeredBy } : {}),
-      ...(teammate ? { listHolder: teammateTabListKey({ botId: bot.id, ...teammate }) } : {})
+      ...(teammate ? { listHolder: teammateTabListKey({ botId: bot.id, ...teammate }) } : {}),
+      ...(setupOverride ? { launchPinned: true as const } : {})
     }
   })
   const title = botRequestChatTitle(record, from, bot.id, subject)
-  await (
-    await requireStructuredHost(runtime)
-  ).mutations
+  const host = await requireStructuredHost(runtime)
+  await host.mutations
     .setUserConversationName(sessionId, title, 'rename')
     .catch((error: unknown) => console.warn('[bots] could not name a request conversation', error))
-  return sessionId
+  const createdRecord = host.deps?.store?.getRecord?.(sessionId)
+  const settings = runtime.parts.host.store?.getSettings() ?? {}
+  const effectiveOptions = createdRecord?.options
+    ? createdRecord.options
+    : botEffectiveLaunchOptions(settings, effectiveBot)
+  return {
+    sessionId,
+    launch: {
+      agent: createdRecord?.provider ?? effectiveBot.agent,
+      ...(effectiveOptions.model ? { model: effectiveOptions.model } : {}),
+      ...(effectiveOptions.effort ? { effort: effectiveOptions.effort } : {})
+    }
+  }
 }
 
 /** Admits a reserved request into a chat of its own; when it goes nowhere the chat is closed again
@@ -59,13 +76,23 @@ export async function admitInNewChat<Receipt>(
   subject: string,
   teammate: { accountId: string } | undefined,
   reservation: {
-    admit: (address: string) => { sent: boolean; receipt: Receipt }
+    admit: (address: string, newChat: BotNewChatReceipt) => { sent: boolean; receipt: Receipt }
     release: () => void
+    setupOverride?: BotAgentSetup
   }
 ): Promise<Receipt> {
   let sessionId: string
+  let launch: Omit<BotNewChatReceipt, 'chatId'>
   try {
-    sessionId = await requestConversation(runtime, bot, record, from, subject, teammate)
+    ;({ sessionId, launch } = await requestConversation(
+      runtime,
+      bot,
+      record,
+      from,
+      subject,
+      teammate,
+      reservation.setupOverride
+    ))
   } catch (error) {
     reservation.release()
     throw error
@@ -76,7 +103,7 @@ export async function admitInNewChat<Receipt>(
     )
   let admitted: { sent: boolean; receipt: Receipt }
   try {
-    admitted = reservation.admit(sessionAddress(sessionId))
+    admitted = reservation.admit(sessionAddress(sessionId), { chatId: sessionId, ...launch })
   } catch (error) {
     reservation.release()
     await close()

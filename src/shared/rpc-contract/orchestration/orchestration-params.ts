@@ -54,6 +54,37 @@ export const WORKER_DONE_BLANK_BODY_ERROR =
 
 export const SEND_FOR_QUESTION_EMPTY_ERROR = '--for needs a message id.'
 
+export function sendNewChatLaunchArgumentError(params: {
+  agent?: string
+  model?: string
+  effort?: string
+  chat?: string
+  to?: string
+  item?: string
+  onClient?: string
+  type?: string
+}): string | undefined {
+  if (params.agent === undefined && params.model === undefined && params.effort === undefined) {
+    return undefined
+  }
+  if (params.onClient !== undefined) {
+    return '--agent, --model, and --effort cannot be used with --on-client.'
+  }
+  if (params.item !== undefined) {
+    return '--agent, --model, and --effort cannot be combined with --item; use --to bot:<name> --chat new.'
+  }
+  if (params.chat !== 'new') {
+    return '--agent, --model, and --effort require --chat new.'
+  }
+  if (!params.to?.startsWith('bot:') || params.to.length <= 'bot:'.length) {
+    return '--agent, --model, and --effort require --to bot:<name> with --chat new.'
+  }
+  if (params.type !== undefined && params.type !== 'handoff' && params.type !== 'question') {
+    return '--agent, --model, and --effort require --type handoff or --type question with --chat new.'
+  }
+  return undefined
+}
+
 export const CheckParams = lazyZodSchema(() =>
   z
     .object({
