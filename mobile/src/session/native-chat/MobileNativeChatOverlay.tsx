@@ -44,6 +44,7 @@ import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobi
 import type { MobileAgentInstall } from './install/use-mobile-agent-install'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useStopReadAloudWithChat } from '../../platform/read-aloud/read-aloud-turn'
 
 export type MobileNativeChatOverlayProps = {
   controller: MobileNativeChatController
@@ -167,6 +168,7 @@ export function MobileNativeChatOverlayContent({
   const composerTray = useMobileNativeChatControllerTray(controller, taskList)
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
+  useStopReadAloudWithChat(sendSurfaceId)
   const itemSource = controller.nativeChatItemSource
   const detailSource = useMobileNativeChatDetailSource(itemSource, fullContent.detail)
   const { mentionFiles, markdownLinks, openFile } = useMobileNativeChatFiles({

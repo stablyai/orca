@@ -22,6 +22,7 @@ import {
 } from './bridge-media-verbs'
 import { APP_PAGE_VERBS, APP_PAGE_VERB_NAMES } from './app-page-verbs'
 import { imageParamsSchema, imageResultSchema } from './bridge-image-verbs'
+import { BRIDGE_READ_ALOUD_VERB, readAloudVerbSpec } from './bridge-read-aloud-verb'
 import {
   isSafeBridgeRelativePath,
   videoSaveParamsSchema,
@@ -69,6 +70,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.video.save',
   'native.image.act',
   BRIDGE_SPEECH_VERB,
+  BRIDGE_READ_ALOUD_VERB,
   BRIDGE_STORE_VERB,
   'native.a11y.announce',
   'native.link.open',
@@ -272,6 +274,7 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     params: speechParamsSchema,
     result: speechResultSchema
   },
+  [BRIDGE_READ_ALOUD_VERB]: readAloudVerbSpec,
   [BRIDGE_STORE_VERB]: {
     params: storeParamsSchema,
     result: storeResultSchema
