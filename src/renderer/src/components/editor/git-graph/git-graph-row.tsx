@@ -18,6 +18,7 @@ type GitGraphRowProps = {
   intlLocale: string
   currentRefId?: string
   workspaces: React.ComponentProps<typeof GitGraphRefs>['workspaces']
+  agentWorkspaces: React.ComponentProps<typeof GitGraphRefs>['agentWorkspaces']
   commitActionSupport: React.ComponentProps<typeof GitGraphRefs>['support']
   actionsController: React.ComponentProps<typeof GitGraphRefs>['controller']
   onSelect: (id: string) => void
@@ -35,6 +36,7 @@ export const GitGraphRow = React.memo(function GitGraphRow({
   intlLocale,
   currentRefId,
   workspaces,
+  agentWorkspaces,
   commitActionSupport,
   actionsController,
   onSelect,
@@ -68,6 +70,7 @@ export const GitGraphRow = React.memo(function GitGraphRow({
                 support={commitActionSupport}
                 onCheckout={(ref) => actionsController.requestBranch(item, ref)}
                 workspaces={workspaces}
+                agentWorkspaces={agentWorkspaces}
                 references={item.references}
                 onSwitch={onSwitchToWorkspace}
                 currentRefId={currentRefId}

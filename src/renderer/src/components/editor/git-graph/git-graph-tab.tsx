@@ -41,6 +41,7 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
     scope?.route.executionHostId ?? undefined
   )
   const workspaces = useGitGraphWorkspaces(scope)
+  const agentWorkspaces = useGitGraphWorkspaces(scope, true)
   const [model] = useState(() => new GitGraphModel())
   const {
     rows,
@@ -214,6 +215,7 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
                   intlLocale={intlLocale}
                   currentRefId={result?.currentRef?.id}
                   workspaces={workspaces}
+                  agentWorkspaces={agentWorkspaces}
                   commitActionSupport={commitActionSupport}
                   actionsController={controller.actions}
                   onSelect={controller.select}
