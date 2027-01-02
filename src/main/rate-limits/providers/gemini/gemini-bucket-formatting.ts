@@ -4,45 +4,34 @@ import type {
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { deriveMostConstrainedWindow } from '../../rate-limit-bucket-summary'
 
-const MODEL_ID_TO_BUCKET_NAME: Record<string, string> = {
-  'gemini-3.1-pro': '3.1 Pro',
-  'gemini-3.1-flash': '3.1 Flash',
-  'gemini-3.1-flash-lite': '3.1 Flash Lite',
-  'gemini-3.0-pro': '3.0 Pro',
-  'gemini-3.0-flash': '3.0 Flash',
-  'gemini-2.5-pro': 'Pro',
-  'gemini-2.5-flash': 'Flash',
-  'gemini-2.5-flash-lite': 'Flash Lite',
-  'gemini-2.0-pro': '2.0 Pro',
-  'gemini-2.0-flash': '2.0 Flash',
-  'gemini-2.0-flash-lite': '2.0 Flash Lite',
-  'gemini-1.5-pro': '1.5 Pro',
-  'gemini-1.5-flash': '1.5 Flash',
-  'gemini-exp': 'Exp',
-  'gemini-experimental': 'Exp'
+export type GeminiQuotaBucket = { remainingFraction: number; resetTime: string; modelId: string }
+
+const TIER_NAMES: Record<string, string> = {
+  pro: 'Pro',
+  flash: 'Flash',
+  'flash-lite': 'Flash Lite'
 }
 
-function humanizeModelId(modelId: string): string {
-  const withoutPrefix = modelId.replace(/^gemini-/i, '')
-  return withoutPrefix
-    .split('-')
-    .map((part) => (part.length > 0 ? part[0]!.toUpperCase() + part.slice(1) : part))
-    .join(' ')
+/** Versions and variants of Pro, Flash or Flash Lite share its name; other models keep their own. */
+function getBucketName(quotaId: string): string {
+  // Google lists each model again as "<model>_vertex".
+  const modelId = quotaId.replace(/_.*$/, '')
+  const tier = /^gemini-(?:[\d.]+-)?(pro|flash-lite|flash)(?![a-z\d])/i.exec(modelId)?.[1]
+  return (
+    TIER_NAMES[tier?.toLowerCase() ?? ''] ??
+    modelId
+      .replace(/^gemini-/i, '')
+      .split('-')
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(' ')
+  )
 }
 
-function getBucketName(modelId: string): string {
-  return MODEL_ID_TO_BUCKET_NAME[modelId] ?? humanizeModelId(modelId)
-}
-
-export function buildRateLimitBucket(b: {
-  remainingFraction: number
-  resetTime: string
-  modelId: string
-}): RateLimitBucket {
+function buildRateLimitBucket(name: string, b: GeminiQuotaBucket): RateLimitBucket {
   const usedPercent = Math.min(100, Math.max(0, Math.round((1 - b.remainingFraction) * 100)))
   const resetsAtTime = new Date(b.resetTime).getTime()
   return {
-    name: getBucketName(b.modelId),
+    name,
     usedPercent,
     windowMinutes: 60,
     resetsAt: !Number.isNaN(resetsAtTime) ? resetsAtTime : null,
@@ -50,30 +39,24 @@ export function buildRateLimitBucket(b: {
   }
 }
 
-export function deduplicateBuckets(
-  buckets: (RateLimitBucket & { modelId: string })[]
-): RateLimitBucket[] {
-  const result: (RateLimitBucket & { modelId: string })[] = []
-  const seenKeys = new Map<string, number>()
-  for (const b of buckets) {
-    const key = `${b.usedPercent}-${b.resetsAt}`
-    const existingIndex = seenKeys.get(key)
-    if (existingIndex === undefined) {
-      seenKeys.set(key, result.length)
-      result.push(b)
-      continue
-    }
-    const existing = result[existingIndex]!
-    const existingInMap = existing.modelId in MODEL_ID_TO_BUCKET_NAME
-    const currentInMap = b.modelId in MODEL_ID_TO_BUCKET_NAME
-    if (
-      (currentInMap && !existingInMap) ||
-      (currentInMap === existingInMap && b.name.length < existing.name.length)
-    ) {
-      result[existingIndex] = b
+/** A tie goes to the later reset: until then one of the two is still used up. */
+function isMoreUsed(a: GeminiQuotaBucket, b: GeminiQuotaBucket): boolean {
+  return a.remainingFraction === b.remainingFraction
+    ? (Date.parse(a.resetTime) || 0) > (Date.parse(b.resetTime) || 0)
+    : a.remainingFraction < b.remainingFraction
+}
+
+/** One bucket per tier, from its most used model. */
+export function buildRateLimitBuckets(quotas: GeminiQuotaBucket[]): RateLimitBucket[] {
+  const mostUsed = new Map<string, GeminiQuotaBucket>()
+  for (const quota of quotas) {
+    const name = getBucketName(quota.modelId)
+    const existing = mostUsed.get(name)
+    if (!existing || isMoreUsed(quota, existing)) {
+      mostUsed.set(name, quota)
     }
   }
-  return result.map(({ modelId: _id, ...rest }) => rest)
+  return [...mostUsed].map(([name, quota]) => buildRateLimitBucket(name, quota))
 }
 
 export function deriveSessionSummary(buckets: RateLimitBucket[]): RateLimitWindow | null {

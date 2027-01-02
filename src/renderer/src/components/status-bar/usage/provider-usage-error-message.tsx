@@ -32,7 +32,9 @@ export function ProviderUsageErrorMessage({
   return (
     <div className="space-y-0.5" title={detail}>
       <div className={`text-[11px] font-medium ${labelClass}`}>{resolvedLabel}</div>
-      {message !== resolvedLabel ? <div className={detailClass}>{message}</div> : null}
+      {message !== resolvedLabel && message !== genericRefreshLabel ? (
+        <div className={detailClass}>{message}</div>
+      ) : null}
     </div>
   )
 }
