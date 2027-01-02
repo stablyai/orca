@@ -1,7 +1,10 @@
 // Inline keyboard builders, posting, and retirement for Telegram prompt cards.
 import { randomBytes } from 'node:crypto'
 import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
-import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import {
+  sliceAtCodeUnitLimit,
+  sliceAtExactCodeUnitLimit
+} from '#shared/text/surrogate-safe-text-slice'
 import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import {
   answerLine,
@@ -61,8 +64,9 @@ export function buildPromptKeyboard(
   return { inline_keyboard: rows }
 }
 
+/** Exact: a pressed card's text is compared with this, also one that an older version cut. */
 export const cutTelegramPrompt = (text: string, max = TELEGRAM_MAX_MESSAGE_CHARS): string =>
-  cutPromptText(text, max, CODE_UNITS)
+  cutPromptText(text, max, { ...CODE_UNITS, start: sliceAtExactCodeUnitLimit })
 
 /** A prompt card's text plus a status line, clipped so the edit still fits one message. */
 export function promptWithStatus(promptText: string, status: string): string {

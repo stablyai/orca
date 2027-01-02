@@ -17,6 +17,11 @@ const LONE_SURROGATE = /[\uD800-\uDFFF]/gu
 /** A cut inside an emoji sequence strands the joiner that attached it. */
 const TRAILING_DANGLE = /[\s\u200C\u200D]+$/u
 
+/** Exact: names are compared with saved ones that an older version may have cut. */
+export function cutConversationName(name: string, limit: number): string {
+  return sliceAtExactCodeUnitLimit(name, limit)
+}
+
 export function normalizeAgentSessionConversationName(value: unknown): string | null {
   if (typeof value !== 'string') {
     return null
@@ -30,7 +35,7 @@ export function normalizeAgentSessionConversationName(value: unknown): string | 
     return collapsed
   }
   // Cut at a character boundary to avoid a stranded high surrogate rendered as U+FFFD.
-  const truncated = sliceAtExactCodeUnitLimit(
+  const truncated = cutConversationName(
     collapsed,
     AGENT_SESSION_CONVERSATION_NAME_MAX_LENGTH
   ).replace(TRAILING_DANGLE, '')

@@ -1,10 +1,10 @@
-import { normalizeAgentSessionConversationName } from '../../../agent-session/conversation-naming/agent-session-conversation-name'
+import {
+  cutConversationName,
+  normalizeAgentSessionConversationName
+} from '../../../agent-session/conversation-naming/agent-session-conversation-name'
 import { createRawMarkdownCodeSpanScanner } from '../../../markdown/markdown-code-span-runs'
 import { cleanGeneratedCommitMessage } from './commit-message-agent-output'
-import {
-  sliceAtCodeUnitLimit,
-  sliceAtExactCodeUnitLimit
-} from '../../../text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import { renderSourceControlActionCommandTemplate } from '../recipes/source-control-ai-actions'
 import { CONVERSATION_NAME_PROMPT_OPENING } from '../../../text-generation/text-task-prompt-openings'
 
@@ -223,7 +223,7 @@ function clipConversationName(name: string): string {
   if (name.length <= MAX_GENERATED_NAME_LENGTH) {
     return name
   }
-  const clipped = sliceAtExactCodeUnitLimit(name, MAX_GENERATED_NAME_LENGTH)
+  const clipped = cutConversationName(name, MAX_GENERATED_NAME_LENGTH)
   const boundary = clipped.lastIndexOf(' ')
   return boundary >= Math.floor(MAX_GENERATED_NAME_LENGTH / 2)
     ? clipped.slice(0, boundary)
