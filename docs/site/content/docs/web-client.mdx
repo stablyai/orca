@@ -1,0 +1,172 @@
+---
+title: Web client
+description: Open a paired Orca runtime in a browser, create and revoke browser links, put the client behind HTTPS or a reverse proxy, and see what stays desktop-only.
+---
+
+import { Callout } from '@/components/docs/prose'
+
+The Orca web client is a browser UI for a running Orca runtime. The runtime on the paired computer keeps your projects, worktrees, terminals, agents, and credentials; the browser tab is another client, like a second Orca desktop or Orca Mobile.
+
+<Callout title="Beta">
+  The web client is beta. Keep the runtime on a network path you control, such as Tailscale, a
+  trusted LAN, an SSH tunnel, or an HTTPS reverse proxy you run.
+</Callout>
+
+## What the runtime serves
+
+A runtime that includes the bundled web client serves it on the same port as its WebSocket runtime, `6768` by default:
+
+- `GET /`, `/index.html`, and `/web-index.html` return the web client page.
+- Its static files are served under `/assets/`, `/cmaps/`, `/standard_fonts/`, and `/wasm/`.
+
+The web client files ship with the desktop package. The Linux server-only tarball does not include them, so that install has no **Browser link** and no `Web client URL`. The access link still works for Orca desktop and mobile clients; use a desktop package on the host when you need the browser client there.
+
+## Create and open a browser link
+
+### From the desktop app
+
+1. On the runtime computer, open **Settings → Remote hosts**.
+1. Under **This computer**, click **Share** (it reads **Manage** once a link exists).
+1. Under **Who will open the link**, choose the address the browser will use:
+   - **Another device** — a Tailscale, LAN, or other reachable address on this computer.
+   - **This computer** — a loopback link that only works on this computer.
+   - **Custom address** — a host, `host:port`, or `ws://`/`wss://` URL, such as an SSH tunnel, a reverse proxy, or a custom hostname.
+1. Click **Create link**.
+1. Copy **Browser link** and open it in a browser that can reach the selected address. The same dialog also shows **Access link** for another Orca client and **Active links** for revoking access.
+
+The browser link carries the pairing data in the URL fragment (`#pairing=...`). The web client imports it, clears the fragment from the address bar, and connects. To open the client without a link, go to `/web-index.html` and paste the pairing URL (the `orca://pair?code=...` value from **Access link**) or its bare code into **Connect to Orca**.
+
+### From a headless server or CLI
+
+- `orca serve` prints **Pairing URL** and, when the bundled web client is available, **Web client URL**. On Linux the CLI is `orca-ide`, so read `orca serve` as `orca-ide serve` throughout this page.
+- `orca pair` prints an access link and, when the client is available, an "Or open it in a browser" browser URL. `orca pair --mobile` creates a mobile-only link instead; the web client rejects it. Run `orca pair` without `--mobile` for a browser or desktop client.
+- Pass `--address` to `orca pair` or `--pairing-address` to `orca serve` to advertise an address other than the default LAN or Tailscale address, such as a reverse-proxy URL.
+- If the dialog says **Browser link unavailable in this build**, this runtime has no bundled web client. The pairing URL still works for Orca clients.
+
+See [Remote Orca Servers](/docs/remote-servers) for pairing addresses, which client addresses `orca serve` accepts, and revoking access.
+
+<Callout title="Treat the link like a password">
+  Anyone with a browser link or a paired browser can act as you on the runtime computer, including
+  running commands, until you revoke it. Do not share browser links in public or group channels.
+</Callout>
+
+## HTTPS, reverse proxies, and SSH tunnels
+
+The web page and the WebSocket runtime must share one origin. The web client derives its page URL from the advertised endpoint: an endpoint of `wss://host/path` opens `https://host/path/web-index.html`.
+
+- **On the same computer:** open `http://localhost:6768/web-index.html`. Browsers treat `localhost` as a secure context.
+- **Through an SSH tunnel:** forward the runtime port to localhost, then open it there:
+
+  ```bash
+  ssh -L 6768:127.0.0.1:6768 user@server
+  ```
+
+  Then open `http://localhost:6768/web-index.html`, or create a browser link for `localhost` on the server.
+
+- **Through a reverse proxy:** terminate HTTPS at the proxy with a certificate the browser trusts, and pass the external URL as the advertised address. TLS ends at the proxy; its hop to Orca on loopback can stay plain HTTP. For example:
+
+  ```bash
+  orca-ide serve --bind 127.0.0.1 --pairing-address https://orca.example.com
+  ```
+
+  On desktop, choose **Custom address** and enter `wss://orca.example.com` (the field accepts `host`, `host:port`, or a `ws://`/`wss://` URL). `--pairing-address` also accepts an `http://` or `https://` URL and normalizes it to `ws://` or `wss://` for the runtime endpoint. See [Remote Orca Servers](/docs/remote-servers) for binding rules when the proxy runs on the same computer.
+
+  Your proxy must forward both HTTP requests and WebSocket upgrade requests for that host and path to the same Orca port. Enable WebSocket upgrades and long-lived connections. If the page loads but never connects, the missing WebSocket route is usually the cause.
+
+  A path prefix works too. With `--pairing-address https://orca.example.com/orca`, the browser link is `https://orca.example.com/orca/web-index.html#pairing=...` and the client dials `wss://orca.example.com/orca`. The web client serves its page and assets with a leading prefix, so forward the prefixed path unchanged; stripping the prefix before Orca also works as long as the page, its assets, and the WebSocket all reach the same runtime.
+
+### Mixed content and plain HTTP
+
+- An HTTPS page cannot open a `ws://` connection. Pair it with a `wss://` endpoint (an HTTPS reverse proxy or TLS tunnel). The web client rejects a plain WebSocket endpoint with a mixed-content error on an HTTPS page.
+- A plain HTTP page served from another computer is not a secure context, and the runtime refuses to pair a web client from that origin by default. Serve the page over HTTPS, open it at `localhost` on the runtime computer, or reach it through an SSH tunnel. The error message notes an operator override (`ORCA_ALLOW_INSECURE_WEB_PAIRING=1`), but pairing over plain HTTP keeps a reusable pairing code in browser storage and is not recommended.
+
+## How the browser stores a pairing
+
+What the web client can keep depends on the page's security context:
+
+| Context                                                    | Stored credential                               | Behavior                                                                                                                                  |
+| ---------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTPS or `localhost`, with browser Ed25519 support         | Non-extractable Ed25519 device key in IndexedDB | Pairing survives reloads and new tabs. Once the device key is registered, the reusable pairing code is dropped from `localStorage`.        |
+| Secure context whose browser cannot create Ed25519 keys    | Session key in memory                           | The pairing lasts only while this tab stays open. The connect screen shows a notice recommending a current browser for a remembered pairing. |
+| Plain HTTP on another computer                             | Reusable pairing code in `localStorage`         | Not a secure context, so no device key is created. The runtime refuses this origin by default; see [Mixed content and plain HTTP](#mixed-content-and-plain-http). |
+
+A few browser features require a secure context. Dictation captures audio with the browser microphone (the paired host transcribes it), and image clipboard read and write use the Async Clipboard API. On plain HTTP, text copy falls back to a copy within the click, and the image clipboard is unavailable.
+
+### One paired server per browser origin
+
+The web client saves one paired server per browser origin. Opening a link for a different server asks you to confirm replacing the saved server, and **Keep saved server** stays on the current one. To pair a different server anyway, open its browser link and confirm, or clear the saved server first. Clearing browser data or site storage removes the local credential but does not revoke the grant on the runtime computer.
+
+### Revoke access
+
+Revoke a browser or unused link from the runtime computer:
+
+- In the desktop app, open **Settings → Remote hosts → Share this computer** and click **Revoke** beside the grant under **Active links**.
+- From a shell on the runtime computer, run `orca pair devices` to list device IDs and `orca pair revoke <id>` to revoke one. Add `--environment local` when that shell is paired to another server.
+
+Revoking disconnects active sessions using that grant immediately and removes access through links it created. Unused links expire, and a link can only be used for one pairing; create a new link for each browser you want to pair.
+
+## What works and what stays on the desktop
+
+### Works in a paired web client
+
+- Projects, workspaces, and worktrees.
+- File browsing, the editor, diffs, and source control.
+- Agents in Chat UI or in a terminal on the paired runtime, including the **Resources** view while its page is visible.
+- Usage and rate-limit views.
+- Dictation when the host allows it and the browser has a secure context.
+
+### Desktop-only
+
+- **Plugins.** Plugin discovery, installation, settings, and plugin workers run in the desktop app; the web client does not list or run plugins.
+- **Notifications.** System notifications and alert sounds are not delivered to the web client. Keep the tab open, or use Orca Mobile or the desktop app for alerts.
+- **Remote file and folder downloads.** **Download** and **Download Folder** use native save dialogs and are unavailable in the web client.
+- **Local PTYs.** The web client cannot spawn or manage the desktop computer's local PTYs, and the **PTYs** view belongs to the desktop. Terminals on the paired runtime work normally.
+- **SSH target management and port forwarding.** Adding, editing, removing, testing, or importing SSH targets and managing port forwards stays in the desktop app. Existing runtime terminals and workspaces remain usable from the browser.
+- **Account setup and credentials.** Adding or re-signing in an agent account and saving provider API keys or cookies (for example OpenCode Go, MiniMax, or DeepSeek) must be done in the desktop app on the runtime computer. Usage and rate limits are still visible.
+- **Browser profile vault and imports.** Browser profiles' encrypted vault, cookie import, and saved browser-data import are desktop-only; see [Browser-use profiles](/docs/browser/profiles).
+- **Multiple saved servers.** The desktop app can add many Remote Orca Servers; a web client is paired to one runtime per browser origin.
+
+## Troubleshooting
+
+### Browser link is missing or says unavailable in this build
+
+The runtime does not include the bundled web client. A Linux server-only tarball never serves it, and a build without web client files answers `404` for `/web-index.html`. Use a desktop package on the host and run `orca serve` from it, or keep using another Orca desktop or Orca Mobile with the pairing URL.
+
+### A phone QR code is rejected
+
+A link created with `orca pair --mobile` or the phone pairing QR is mobile-scoped. The web client rejects it with a message that it grants limited (mobile) access. Create a link for another Orca client instead: **Share this computer** with **Another device** or **Custom address**, or run `orca pair` without `--mobile`.
+
+### The page says an HTTPS page cannot connect to a plain `ws://` server
+
+The page is served over HTTPS but the advertised endpoint is `ws://`, so the browser blocks the mixed-content connection. Give the runtime a TLS endpoint (`wss://`) through an HTTPS reverse proxy, or open the web client at `http://localhost` through an SSH tunnel.
+
+### The page loads but never connects
+
+The reverse proxy is usually not forwarding WebSocket upgrades, buffering the connection, or dropping long-lived connections. Confirm that HTTP requests and WebSocket upgrades for the same host and path reach the runtime port, that the page and endpoint use the same origin, and that `--pairing-address` matches the external URL. If the proxy runs on the runtime computer, bind Orca to loopback.
+
+### A browser link for localhost does not work on another computer
+
+A **This computer** link points at `localhost` or `127.0.0.1`, which only works on the runtime computer. Create a new link with **Another device** or **Custom address**, or advertise a reachable address with `--pairing-address`.
+
+### The client says the pairing is unauthorized, expired, or already used
+
+The browser link may have expired or already paired another client. Create a new link in Orca and open it. If the browser was revoked, pair it again with a fresh link.
+
+### Pairing disappears when the tab closes
+
+The browser is in a secure context but cannot create Ed25519 keys (or IndexedDB is unavailable), so Orca paired it for this tab only. Use a current browser and pair again to keep the pairing across reloads.
+
+### Pairing is refused from a plain HTTP page
+
+The page is served over plain HTTP from another computer, so the runtime refuses the web pairing. Put HTTPS in front of it, use an SSH tunnel to `localhost`, or open it on the runtime computer itself.
+
+### Plugins, notifications, downloads, or SSH target settings are missing
+
+They are desktop-only; see [Desktop-only](#desktop-only).
+
+## Related
+
+- [Remote Orca Servers](/docs/remote-servers)
+- [Mobile companion](/docs/mobile)
+- [Ways to run Orca](/docs/ways-to-run)
+- [SSH worktrees](/docs/ssh)
