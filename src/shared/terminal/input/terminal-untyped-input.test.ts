@@ -35,8 +35,8 @@ describe('typedTerminalKeys, endsWithTypedEnter and questionKeyKind', () => {
     expect(typedTerminalKeys(`\r${ESC}[107;1:3u`)).toBe('\r')
     expect(typedTerminalKeys(`${ESC}[I${ESC}[<0;5;5M${ESC}]11;rgb:0/0/0${ESC}\\`)).toBe('')
     expect(typedTerminalKeys(`${ESC}[Ihi${ESC}[O`)).toBe('hi')
-    // Volume up, and Shift held alone.
-    expect(typedTerminalKeys(`${ESC}[57439u${ESC}[57441;2u`)).toBe('')
+    // Volume up, Menu, and Shift held alone.
+    expect(typedTerminalKeys(`${ESC}[57439u${ESC}[57363u${ESC}[57441;2u`)).toBe('')
     expect(typedTerminalKeys(`${ESC}[57400u`)).toBe(`${ESC}[57400u`)
   })
 
@@ -49,7 +49,7 @@ describe('typedTerminalKeys, endsWithTypedEnter and questionKeyKind', () => {
   })
 
   it('tells an answer from a move and from text', () => {
-    for (const answer of ['1', 'N', `${ESC}[B\r`, `${ESC}[57400u`]) {
+    for (const answer of ['1', 'N', `${ESC}[B\r`, `${ESC}[57400u${ESC}[57400;1:2u`]) {
       expect(questionKeyKind(answer)).toBe('answer')
     }
     expect(questionKeyKind(`${ESC}[1;1:2B`)).toBe('move')

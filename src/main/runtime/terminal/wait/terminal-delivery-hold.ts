@@ -41,12 +41,26 @@ export function isPtyActivelyTyping(
   )
 }
 
-export function isTypingUndrawn(
+function isTypingUndrawn(
   facts: TerminalRunFactsRegister,
   ptyId: string,
   outputAt: number | null
 ): boolean {
   return facts.isPersonTyping(ptyId) && (outputAt ?? 0) < (facts.readLastTypedInputAt(ptyId) ?? 0)
+}
+
+/** When a person's last key came, if it had time to be drawn and was not; else null. */
+export function readOverdueKeyAt(
+  facts: TerminalRunFactsRegister,
+  ptyId: string,
+  outputAt: number | null
+): number | null {
+  const typedAt = facts.readLastTypedInputAt(ptyId)
+  return typedAt !== null &&
+    Date.now() - typedAt >= ACTIVE_TYPING_HOLD_MS &&
+    isTypingUndrawn(facts, ptyId, outputAt)
+    ? typedAt
+    : null
 }
 
 /** An unsent draft would be submitted with the injected text. One the person typed holds while it

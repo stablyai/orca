@@ -14,11 +14,11 @@ const TERMINAL_HOVER_OR_WHEEL_REPORTS_ONLY_RE =
   /^(?:\u001b\[<(?:35|39|43|47|51|55|59|6[3-9]|[78]\d|9[0-5]);\d+;\d+[Mm]|\u001b\[M[CGKOSW[_`-\u007f][\s\S]{2})+$/
 const TERMINAL_REPORT_AT_OFFSET_RE = /\u001b\[(?:[IO]|<\d+;\d+;\d+[Mm]|M[\s\S]{3})/y
 const KITTY_ENTER_AT_END_RE = /\u001b\[(?:13|57414)(?:;1(?::[12])?)?u$/
-// Key releases, and presses of lock, print screen, pause, media, volume and modifier keys.
+// Key releases, and presses of lock, print screen, pause, menu, media, volume and modifier keys.
 const TEXTLESS_KEY_AT_OFFSET_RE =
-  /\u001b\[(?:[\d;:]*:3[u~A-FHPQS]|57(?:35[89]|36[0-2]|4[345]\d)[\d;:]*u)/y
+  /\u001b\[(?:[\d;:]*:3[u~A-FHPQS]|57(?:35[89]|36[0-3]|4[345]\d)[\d;:]*u)/y
 // 57400-57408 are the number pad's 1-9.
-const QUESTION_ANSWER_RE = /^(?:[1-9yn ]|\u001b\[5740[0-8]u)+$/i
+const QUESTION_ANSWER_RE = /^(?:[1-9yn ]|\u001b\[5740[0-8](?:;1(?::[12])?)?u)+$/i
 // Keys that only move through an agent's question; the rest may be the start of a draft.
 const QUESTION_MOVE_RE = /^(?:\u001b[[O](?:1;1:2)?[ABCD]|\t|\u001b\[Z)+$/
 /* oxlint-enable no-control-regex */

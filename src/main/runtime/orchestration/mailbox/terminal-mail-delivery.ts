@@ -1,4 +1,5 @@
-import { isTypingUndrawn } from '../../terminal/wait/terminal-delivery-hold'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import { readOverdueKeyAt } from '../../terminal/wait/terminal-delivery-hold'
 import type { TerminalTurnStopTarget } from '../../terminal/stop/terminal-turn-stops'
 import {
   AntigravityMailAnnouncementDismissals,
@@ -32,6 +33,8 @@ type TerminalMailRoutes = {
 export class TerminalMailDelivery {
   readonly recheck: TerminalDeliveryRecheck
   readonly antigravityDismissals: AntigravityMailAnnouncementDismissals
+  /** The undrawn key each terminal was asked to draw: one that stays silent is not asked again. */
+  private readonly repaintedKeyAt = new WeakMap<RuntimePtyWorktreeRecord, number>()
   private readonly statuslessAgents: StatuslessMailAdmissionDeps &
     AntigravityMailAnnouncementDismissDeps
 
@@ -45,19 +48,7 @@ export class TerminalMailDelivery {
       readTextOutputAt: (ptyId) => records.ptysById.get(ptyId)?.lastTextOutputAt,
       readOutputClockAt: (ptyId) => agents.reattachedAgentStatus.readOutputClockAt(ptyId),
       subscribeToData: (ptyId, listener) => output.subscribeToTerminalData(ptyId, listener),
-      requestRepaint: (ptyId) => {
-        if (
-          isTypingUndrawn(
-            records.terminalRunFacts,
-            ptyId,
-            agents.reattachedAgentStatus.readOutputClockAt(ptyId)
-          )
-        ) {
-          void deps.ptyHost.ptyController?.requestRepaint?.(ptyId)
-          return
-        }
-        agents.reattachedAgentStatus.requestRepaint(ptyId)
-      },
+      requestRepaint: (ptyId) => this.requestRepaint(ptyId),
       requestProviderScreen: (ptyId, onScreen) =>
         screens.trustedScreens.requestForDelivery(ptyId, onScreen),
       hasDeliverableMail: (ptyId, reserved) => this.hasDeliverableMail(ptyId, reserved),
@@ -66,6 +57,29 @@ export class TerminalMailDelivery {
     })
     this.antigravityDismissals = new AntigravityMailAnnouncementDismissals(output)
     this.statuslessAgents = this.statuslessAgentAdmission()
+  }
+
+  private requestRepaint(ptyId: string): void {
+    const { records, agents, ptyHost } = this.deps
+    const { reattachedAgentStatus } = agents
+    const pty = records.ptysById.get(ptyId)
+    const keyAt = readOverdueKeyAt(
+      records.terminalRunFacts,
+      ptyId,
+      reattachedAgentStatus.readOutputClockAt(ptyId)
+    )
+    if (!pty || keyAt === null) {
+      reattachedAgentStatus.requestRepaint(ptyId)
+      return
+    }
+    if (this.repaintedKeyAt.get(pty) === keyAt) {
+      return
+    }
+    this.repaintedKeyAt.set(pty, keyAt)
+    // False means no host was asked, as while a phone sizes the terminal, so a later ask may be.
+    void ptyHost.ptyController
+      ?.requestRepaint?.(ptyId)
+      .then((asked) => asked || this.repaintedKeyAt.delete(pty))
   }
 
   /** Points a terminal at its mail once it takes input and is settled; a refusal arms the recheck. */

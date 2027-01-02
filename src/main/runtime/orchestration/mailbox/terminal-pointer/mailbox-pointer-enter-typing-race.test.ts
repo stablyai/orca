@@ -293,11 +293,12 @@ describe('Agent mail and text a person has not sent', () => {
       expect(t.sent).toEqual([])
       expect(mail.readHold()).toEqual({ kind: 'draft' })
 
-      // The key drew nothing, as Esc in an empty box does not.
       t.requestRepaint.mockImplementation(async () => {
         t.show('')
         return true
       })
+      // In an empty box Esc draws nothing.
+      t.press('\x1b')
       await vi.advanceTimersByTimeAsync(10_000)
       expect(mail.isDelivered()).toBe(true)
     } finally {
