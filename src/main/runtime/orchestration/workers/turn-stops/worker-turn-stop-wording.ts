@@ -1,8 +1,5 @@
 import { redactString } from '#shared/observability/redactor'
-import {
-  sliceAtGraphemeCodeUnitLimit,
-  sliceTailAtCodeUnitLimit
-} from '#shared/text/surrogate-safe-text-slice'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { modelUnavailableCliWarningLines, stopWarningLines } from './chat-worker-error-words'
@@ -12,7 +9,6 @@ import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 
 // One screenful: enough to show the agent's last words or error banner without flooding the inbox.
 const LAST_OUTPUT_MAX_CHARS = 2_000
-const CHAT_MESSAGE_MAX_CHARS = 12_000
 
 export const WORKER_STOP_SUBJECTS: Record<WorkerTurnStopReason, string> = {
   finished: 'Worker stopped without reporting',
@@ -248,12 +244,8 @@ function describeChatTurnEnd(
   stop: WorkerTurnStop,
   { task, dispatchId, pendingQuestionId }: StopContext
 ): string {
-  const output = stop.lastOutput && replaceWrappedDispatchCapabilities(stop.lastOutput).value.trim()
-  const shown = output
-    ? output.length > CHAT_MESSAGE_MAX_CHARS
-      ? `${sliceAtGraphemeCodeUnitLimit(output, CHAT_MESSAGE_MAX_CHARS)}…`
-      : output
-    : undefined
+  // Already cut to length when it was saved.
+  const shown = stop.lastOutput && replaceWrappedDispatchCapabilities(stop.lastOutput).value.trim()
   return [
     ...(shown
       ? [`Worker ${stop.from} ended its turn on task ${task}. Its last message:`, '', shown]

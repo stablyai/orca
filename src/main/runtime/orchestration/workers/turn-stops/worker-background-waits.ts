@@ -352,14 +352,17 @@ export class WorkerBackgroundWaits {
   /** Still idle on the same turn end, and not failed or cut: the held turn finished. */
   private reportChatFinish(paneKey: string, since: number): void {
     try {
-      const cached = this.chatLastMessages.get(paneKey)
-      this.chatLastMessages.delete(paneKey)
+      const held = this.chatLastMessages.get(paneKey)
+      // A newer wait's text stays for its own report.
+      const cached = held?.since === since ? held : undefined
+      if (cached) {
+        this.chatLastMessages.delete(paneKey)
+      }
       const row = this.deps.readHookRow(paneKey)
       if (!row || !heldTurnFinished(row, since)) {
         return
       }
-      const lastOutput =
-        cached?.since === since && cached.text ? cached.text : row.lastAssistantMessage
+      const lastOutput = cached?.text ?? row.lastAssistantMessage
       this.observeWorkers(
         this.finishedWorkersOf(paneKey, row),
         backgroundEndedObservation(paneKey, row, since, lastOutput)

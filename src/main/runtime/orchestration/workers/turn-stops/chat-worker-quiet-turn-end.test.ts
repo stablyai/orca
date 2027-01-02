@@ -640,6 +640,18 @@ it('sends the last message whole when a tool call and a background task follow i
   expect(notice?.body).toContain('alpha beta '.repeat(1_090).trim())
   expect(notice?.body).not.toContain('dcap_')
 
+  // A cut that lands on a space still shows.
+  const next = worker.db.messages.insertMessage({
+    from: 'term_coordinator',
+    to: `dispatch:${worker.dispatch.id}`,
+    subject: 'Again',
+    type: 'status',
+    runId: worker.run.id
+  })
+  worker.db.inbox.markAsReadAndDelivered([next.id], { kind: 'orca' })
+  await finishTurn('t1-cut', `${'a'.repeat(12_000)} TAIL`)
+  expect(worker.escalations()[1]?.body).toContain(`${'a'.repeat(12_000)}…\n`)
+
   // To any agent but a bot, the quiet marker is ordinary words.
   const aboutMarker = 'Bots now print this line:\n\nNO_REPLY'
   await finishTurn('t2', aboutMarker)

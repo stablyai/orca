@@ -27,7 +27,7 @@ import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-st
 import { startOutcomeReportIdFor } from './start-outcome-report'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 import {
-  sliceAtCodeUnitLimit,
+  sliceAtGraphemeCodeUnitLimit,
   sliceTailAtCodeUnitLimit
 } from '#shared/text/surrogate-safe-text-slice'
 
@@ -269,6 +269,14 @@ export function isDispatchOpen({ dispatches }: OrchestrationDb, row: WorkerTurnS
   return row.kind === 'remote' || status === 'pending' || status === 'dispatched'
 }
 
+/** Masked before the cut: half a capability no longer reads as one. */
+function storedChatMessage(message: string): string {
+  const text = replaceWrappedDispatchCapabilities(message).value
+  return text.length > STORED_CHAT_OUTPUT_MAX_CHARS
+    ? `${sliceAtGraphemeCodeUnitLimit(text, STORED_CHAT_OUTPUT_MAX_CHARS)}…`
+    : text
+}
+
 function storedReport(report: RestReport, legacy: Omit<StoredRest, keyof RestReport>): string {
   const chatFinish = 'chat' in report && report.chat === true && report.reason === 'finished'
   // Trailing blank lines must not take the place of the words before them.
@@ -277,11 +285,7 @@ function storedReport(report: RestReport, legacy: Omit<StoredRest, keyof RestRep
     ...report,
     lastOutput: lastOutput
       ? chatFinish
-        ? // Masked before the cut: half a capability no longer reads as one.
-          sliceAtCodeUnitLimit(
-            replaceWrappedDispatchCapabilities(lastOutput).value,
-            STORED_CHAT_OUTPUT_MAX_CHARS + 1
-          )
+        ? storedChatMessage(lastOutput)
         : sliceTailAtCodeUnitLimit(lastOutput, STORED_OUTPUT_MAX_CHARS)
       : undefined,
     legacyStopKey: legacy.legacyStopKey,
