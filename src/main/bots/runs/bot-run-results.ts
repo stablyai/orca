@@ -103,7 +103,7 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
 
 export type BotRunResult = {
   automation: Pick<Automation, 'id' | 'name' | 'dtstart' | 'bot'>
-  run: Pick<AutomationRun, 'id' | 'trigger' | 'createdAt'>
+  run: Pick<AutomationRun, 'id' | 'trigger' | 'createdAt' | 'resultsTo'>
   bot: Bot
   target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo' | 'letBotReact'> & {
     /** A run that answers in its event's thread without taking it: its result is posted there. */

@@ -1,4 +1,5 @@
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { REPLAY, visibleTextSql } from '../../ai-vault/scanners/hermes/hermes-state-db-messages'
 import type { HermesSchema } from '../../ai-vault/scanners/hermes/hermes-state-db-schema'
 import {
   SQL_TOOL_ERROR,
@@ -36,6 +37,7 @@ type ChildMessageRow = {
   role: string
   message_uid: string | null
   content: string | null
+  compressed_summary: number | null
   tool_calls: string | null
   tool_call_id: string | null
   tool_error: number
@@ -178,7 +180,10 @@ function messageSelectSql(schema: HermesSchema): string {
           AND length(CAST(m.message_uid AS BLOB)) <= ${MAX_OVERSIZED_TOOL_ID_LENGTH}
         THEN m.message_uid END AS message_uid`
       : 'NULL AS message_uid',
-    `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_STRIPPED} ELSE substr(m.content, 1, ${MESSAGE_TEXT_LIMIT}) END AS content`,
+    has('_compressed_summary')
+      ? 'm._compressed_summary AS compressed_summary'
+      : '0 AS compressed_summary',
+    `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_STRIPPED} ELSE substr(${visibleTextSql(schema)}, 1, ${MESSAGE_TEXT_LIMIT}) END AS content`,
     toolCallsCol,
     has('tool_call_id') ? 'm.tool_call_id' : 'NULL AS tool_call_id',
     `${SQL_TOOL_ERROR} AS tool_error`,
@@ -306,7 +311,7 @@ export function readHermesChildMessages(
         id: row.id,
         segmentId,
         role,
-        ...(text.trim() ? { text } : {}),
+        ...(text.trim() && !(row.compressed_summary && text.startsWith(REPLAY)) ? { text } : {}),
         ...(reasoning ? { reasoning } : {}),
         ...(toolCalls.length > 0 && row.message_uid ? { messageUid: row.message_uid } : {}),
         ...(toolCalls.length > 0 ? { toolCalls } : {})
