@@ -1890,6 +1890,11 @@
       "download": "一次性下载 {{size}} MB，由运行此聊天的电脑上的 {{agent}} 聊天共用",
       "downloadNoSize": "一次性下载，由运行此聊天的电脑上的 {{agent}} 聊天共用",
       "downloadShort": "下载 {{size}} MB"
+    },
+    "stateCard": {
+      "unpaired": "{{host}} 不再接受此手机。",
+      "savedAt": "聊天内容截至 {{time}}",
+      "sentence": "{{text}}。"
     }
   },
   "common": {
@@ -4660,7 +4665,8 @@
       "itemsNeedYou": "事项，{{count}} 个需要你",
       "quickCommands": "快捷命令",
       "items": "事项",
-      "tabsAndFiles": "标签页和文件"
+      "tabsAndFiles": "标签页和文件",
+      "notPaired": "未配对"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "智能体历史记录",

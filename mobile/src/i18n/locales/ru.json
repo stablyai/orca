@@ -2006,6 +2006,11 @@
       "download": "Однократная загрузка {{size}} МБ. Эта копия общая для чатов {{agent}} на компьютере, где работает этот чат.",
       "downloadNoSize": "Однократная загрузка. Эта копия общая для чатов {{agent}} на компьютере, где работает этот чат.",
       "downloadShort": "Загрузка {{size}} МБ"
+    },
+    "stateCard": {
+      "unpaired": "{{host}} больше не принимает этот телефон.",
+      "savedAt": "Данные чата: {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -4916,7 +4921,8 @@
       "quickCommands": "Быстрые команды",
       "items": "Элементы",
       "itemsNeedYou": "Элементы, вас ждут: {{count}}",
-      "tabsAndFiles": "Вкладки и файлы"
+      "tabsAndFiles": "Вкладки и файлы",
+      "notPaired": "Нет сопряжения"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "История агентов",

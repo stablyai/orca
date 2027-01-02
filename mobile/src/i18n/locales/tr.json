@@ -1894,6 +1894,11 @@
       "download": "Bir defaya mahsus {{size}} MB indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
       "downloadNoSize": "Bir defaya mahsus indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
       "downloadShort": "{{size}} MB indirme"
+    },
+    "stateCard": {
+      "unpaired": "{{host}} artık bu telefonu kabul etmiyor.",
+      "savedAt": "Sohbet {{time}} itibarıyla",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -4656,7 +4661,8 @@
       "quickCommands": "Hızlı komutlar",
       "items": "Öğeler",
       "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor",
-      "tabsAndFiles": "Sekmeler ve dosyalar"
+      "tabsAndFiles": "Sekmeler ve dosyalar",
+      "notPaired": "Eşleştirilmedi"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Ajan Geçmişi",

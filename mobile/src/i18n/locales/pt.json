@@ -2022,6 +2022,11 @@
       "download": "Download único de {{size}} MB. Ele é compartilhado pelos chats do {{agent}} no computador que executa este chat.",
       "downloadNoSize": "Download único. Ele é compartilhado pelos chats do {{agent}} no computador que executa este chat.",
       "downloadShort": "Download de {{size}} MB"
+    },
+    "stateCard": {
+      "unpaired": "{{host}} não aceita mais este telefone.",
+      "savedAt": "Chat atualizado: {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -4862,7 +4867,8 @@
       "itemsNeedYou": "Itens, {{count}} precisam de você",
       "quickCommands": "Comandos rápidos",
       "items": "Itens",
-      "tabsAndFiles": "Abas e arquivos"
+      "tabsAndFiles": "Abas e arquivos",
+      "notPaired": "Não pareado"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Histórico de Agentes",

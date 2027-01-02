@@ -7,6 +7,7 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { MobileNativeChatInputLockReason } from '../MobileNativeChatView'
 import { useNativeChatFontScale } from '../preferences/native-chat-text-settings'
 import { MobileNativeChatNoticeRow } from '../transcript/notices/MobileNativeChatNoticeRow'
+import type { MobileNativeChatSendAgain } from '../composer/delivery/use-mobile-native-chat-send-again'
 import type { MobileNativeChatHostOutage } from './mobile-native-chat-host-outage'
 import { pickMobileNativeChatState } from './mobile-native-chat-state'
 import {
@@ -22,6 +23,7 @@ export function MobileNativeChatComposerNotices({
   startFailure = null,
   error = null,
   onDismissError,
+  sendAgain,
   onCoverError
 }: {
   lockReason: MobileNativeChatInputLockReason | null
@@ -30,6 +32,8 @@ export function MobileNativeChatComposerNotices({
   startFailure?: NativeChatMessage | null
   error?: string | null
   onDismissError?: () => void
+  /** Sends the message that failed once more. */
+  sendAgain?: MobileNativeChatSendAgain
   /** Whether another state has the card, until which the error waits. */
   onCoverError?: (covered: boolean) => void
 }): React.JSX.Element {
@@ -64,15 +68,17 @@ export function MobileNativeChatComposerNotices({
           <MobileNativeChatDockedContext value>
             {state === 'outage' && outage ? (
               <MobileNativeChatStateCard
-                icon={CloudOff}
+                icon={outage.icon ?? CloudOff}
                 text={outage.text}
                 actions={
-                  outage.onReconnect && [
-                    {
-                      label: t('common.offline.reconnect', 'Reconnect'),
-                      onPress: outage.onReconnect
-                    }
-                  ]
+                  outage.action
+                    ? [outage.action]
+                    : outage.onReconnect && [
+                        {
+                          label: t('common.offline.reconnect', 'Reconnect'),
+                          onPress: outage.onReconnect
+                        }
+                      ]
                 }
               />
             ) : state === 'waiting' ? (
@@ -87,6 +93,9 @@ export function MobileNativeChatComposerNotices({
               <MobileNativeChatStateCard
                 icon={AlertCircle}
                 text={error ?? ''}
+                actions={
+                  sendAgain && [{ label: t('chat.install.tryAgain', 'Try again'), ...sendAgain }]
+                }
                 onDismiss={onDismissError}
               />
             )}

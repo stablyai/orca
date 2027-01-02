@@ -3233,7 +3233,8 @@
       "sourceControl": "Source control",
       "itemsNeedYou": "Items, {{count}} need you",
       "items": "Items",
-      "tabsAndFiles": "Tabs and files"
+      "tabsAndFiles": "Tabs and files",
+      "notPaired": "Not paired"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",
@@ -5648,6 +5649,11 @@
       "download": "One-time {{size}} MB download. It's shared by {{agent}} chats on the computer running this chat.",
       "downloadNoSize": "One-time download. It's shared by {{agent}} chats on the computer running this chat.",
       "downloadShort": "{{size}} MB download"
+    },
+    "stateCard": {
+      "unpaired": "{{host}} no longer accepts this phone.",
+      "savedAt": "Chat from {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "sourceControl": {

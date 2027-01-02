@@ -2022,6 +2022,11 @@
       "download": "Descarga única de {{size}} MB. La comparten los chats de {{agent}} en el equipo que ejecuta este chat.",
       "downloadNoSize": "Descarga única. La comparten los chats de {{agent}} en el equipo que ejecuta este chat.",
       "downloadShort": "Descarga de {{size}} MB"
+    },
+    "stateCard": {
+      "unpaired": "{{host}} ya no acepta este teléfono.",
+      "savedAt": "Chat actualizado: {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -4862,7 +4867,8 @@
       "itemsNeedYou": "Elementos, por atender: {{count}}",
       "quickCommands": "Comandos rápidos",
       "items": "Elementos",
-      "tabsAndFiles": "Pestañas y archivos"
+      "tabsAndFiles": "Pestañas y archivos",
+      "notPaired": "Sin emparejar"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historial de agentes",

@@ -2022,6 +2022,11 @@
       "download": "Téléchargement unique de {{size}} Mo, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
       "downloadNoSize": "Téléchargement unique, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
       "downloadShort": "Téléchargement de {{size}} Mo"
+    },
+    "stateCard": {
+      "unpaired": "{{host}} n’accepte plus ce téléphone.",
+      "savedAt": "Discussion mise à jour : {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -4862,7 +4867,8 @@
       "itemsNeedYou": "Éléments, {{count}} à traiter",
       "quickCommands": "Commandes rapides",
       "items": "Éléments",
-      "tabsAndFiles": "Onglets et fichiers"
+      "tabsAndFiles": "Onglets et fichiers",
+      "notPaired": "Non appairé"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historique des agents",

@@ -1966,6 +1966,11 @@
       "download": "Einmaliger Download von {{size}} MB. Alle Chats mit {{agent}} auf dem Computer, auf dem dieser Chat läuft, verwenden ihn gemeinsam.",
       "downloadNoSize": "Einmaliger Download. Alle Chats mit {{agent}} auf dem Computer, auf dem dieser Chat läuft, verwenden ihn gemeinsam.",
       "downloadShort": "Download von {{size}} MB"
+    },
+    "stateCard": {
+      "unpaired": "{{host}} akzeptiert dieses Telefon nicht mehr.",
+      "savedAt": "Chat-Stand: {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -4736,7 +4741,8 @@
       "itemsNeedYou": "Einträge, {{count}} brauchen dich",
       "quickCommands": "Schnellbefehle",
       "items": "Einträge",
-      "tabsAndFiles": "Tabs und Dateien"
+      "tabsAndFiles": "Tabs und Dateien",
+      "notPaired": "Nicht gekoppelt"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agentenverlauf",
