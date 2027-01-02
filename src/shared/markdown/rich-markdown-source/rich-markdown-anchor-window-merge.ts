@@ -1,4 +1,4 @@
-import type { BaseEdit } from './rich-markdown-three-way-merge'
+import type { BaseEdit } from './rich-markdown-edit-merge'
 
 function findAnchorInOurs(
   base: string,
