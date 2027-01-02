@@ -31,6 +31,10 @@ import { copyAgentLaunchPrompt } from '@/lib/agent-session/launch/prompt/copy-ag
 import { cn } from '@/lib/class-names'
 import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { startPageTaskTitle } from '../start-page-title'
 import {
   clearSentPrompts,
@@ -239,8 +243,12 @@ function PromptHistoryList({
       }),
     [prompts, t]
   )
-  const wanted = foldSearchText(query.trim())
-  const found = wanted ? rows.filter(({ searched }) => searched.includes(wanted)) : rows
+  const searchWords = toSearchWords(query)
+  const found = searchWords.length
+    ? rows.filter(({ searched }) =>
+        searchWords.every((word) => includesComposedSearchText(searched, word))
+      )
+    : rows
   // Read on the press: a long press on a touch screen opens the menu with no event of its own.
   const aimMenu = ({ target }: SyntheticEvent): void => {
     const id =
