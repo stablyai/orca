@@ -333,6 +333,10 @@ export function botArrivals(
           return answerOf(row)
         }
         if (!row?.path) {
+          if (deps().accountUserId?.() === null) {
+            // Only Orca Cloud moves the bot's connections, so nothing is sent first.
+            throw new Error('bot_move_signed_out')
+          }
           const { firstRun: _, ...made } = newBotRecord(ArrivingBot.parse(settings), Date.now())
           const bot = { ...made, id: move.botId, name: BotNameSchema.parse(made.name) }
           // The next start drops a bot it can't read.
