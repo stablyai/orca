@@ -42,16 +42,19 @@ function conversationOf(input: AgentSessionRewindInput): string {
 }
 
 /** Only a card that can still send itself blocks; the host keeps returned and paused ones through a rewind, and a
- *  Stop's or a restart's pause of the queue. A failed turn's pause would leave with the turn, so it still blocks. */
+ *  Stop's or a restart's pause of a person's messages. A failed turn's pause would leave with the turn, and may be
+ *  the only one that holds background work, whatever the queue shows, so these still block. */
 export function queuedMessagesBlockRewind(
-  messages: readonly Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'queuePaused'>[] | null,
+  messages:
+    | readonly Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'queuePaused' | 'unattended'>[]
+    | null,
   queuePause: AgentSessionQueuePause | null
 ): boolean {
   const pauseStays = queuePause !== null && queuePause.reason !== 'failed'
   return (
     messages?.some(
-      ({ state, paused, queuePaused }) =>
-        state === 'waiting' && !paused && !(pauseStays && queuePaused)
+      ({ state, paused, queuePaused, unattended }) =>
+        state === 'waiting' && !paused && !(pauseStays && queuePaused && !unattended)
     ) ?? false
   )
 }
