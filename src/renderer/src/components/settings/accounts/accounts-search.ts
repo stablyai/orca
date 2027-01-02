@@ -23,6 +23,8 @@ import {
   getAccountsZcodePlanSearchEntries
 } from './accounts-zcode-plan-search'
 
+import { getAccountsEndpointProfilesSearchEntries } from './accounts-endpoint-profiles-search'
+
 export {
   getAccountsDeepSeekSearchEntries,
   getAccountsMiniMaxSearchEntries,
@@ -244,7 +246,8 @@ function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): Settings
     ...getAccountsCopilotSearchEntries(),
     ...getAccountsMistralVibeSearchEntries(),
     ...getAccountsZcodePlanSearchEntries({ includeCliSetup: includeZcodeCliSetup }),
-    ...getAccountsDeepSeekSearchEntries()
+    ...getAccountsDeepSeekSearchEntries(),
+    ...getAccountsEndpointProfilesSearchEntries()
   ]
 }
 

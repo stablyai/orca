@@ -143,6 +143,7 @@ export type RuntimeStore = {
     autoRenameBranchFromWork?: GlobalSettings['autoRenameBranchFromWork']
     notifications?: GlobalSettings['notifications']
     claudeManagedAccounts?: GlobalSettings['claudeManagedAccounts']
+    activeEndpointProfileIds?: GlobalSettings['activeEndpointProfileIds']
     claudeOAuthUsageEnabled?: GlobalSettings['claudeOAuthUsageEnabled']
     httpProxyUrl?: GlobalSettings['httpProxyUrl']
     httpProxyBypassRules?: GlobalSettings['httpProxyBypassRules']

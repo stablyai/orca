@@ -7,6 +7,7 @@ import {
   hardenExistingSecureFile,
   writeSecureFile
 } from '../../../shared/secure-storage/secure-file'
+import { withFileTransactionLock } from '../../filesystem/file-transaction-lock'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
 import {
@@ -26,6 +27,7 @@ import { miniMaxApiKeyEnvelopeFile } from '../../minimax/minimax-api-key-store'
 import { deepSeekApiKeyEnvelopeFile } from '../../deepseek/deepseek-api-key-store'
 import { openCodeGoApiKeyEnvelopeFile } from '../../opencode/accounts/opencode-go-api-key-store'
 import { composioKeyEnvelopeFile } from '../../composio/composio-key-store'
+import { endpointProfilesEnvelopeFile } from '../../endpoint-profiles/endpoint-profile-store'
 import { openAiCompatibleSpeechProviderEnvelopeFile } from '../../speech/openai-compatible-speech-provider-store'
 import { orcaUserDir } from '../../credentials/orca-user-directory'
 
@@ -34,6 +36,8 @@ type PlaintextCredentialTarget = {
   envelopePrefix?: string
   /** Legacy files can contain bare credentials without an envelope. */
   raw?: boolean
+  /** Another Orca process rewrites this file under `withFileTransactionLock`; sealing takes the same lock. */
+  transactionLocked?: boolean
 }
 
 type PlaintextCredentialMigrationResult = { sealed: number; failed: number }
@@ -66,7 +70,8 @@ function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
     deepSeekApiKeyEnvelopeFile(),
     openCodeGoApiKeyEnvelopeFile(),
     composioKeyEnvelopeFile(),
-    openAiCompatibleSpeechProviderEnvelopeFile()
+    openAiCompatibleSpeechProviderEnvelopeFile(),
+    { ...endpointProfilesEnvelopeFile(), transactionLocked: true }
   ]
 }
 
@@ -125,7 +130,11 @@ export async function migratePlaintextCredentials(
       continue
     }
     try {
-      if (await sealTarget(store, target)) {
+      const seal = (): Promise<boolean> => sealTarget(store, target)
+      const sealed = target.transactionLocked
+        ? await withFileTransactionLock(target.path, seal)
+        : await seal()
+      if (sealed) {
         result.sealed += 1
       }
     } catch (error) {

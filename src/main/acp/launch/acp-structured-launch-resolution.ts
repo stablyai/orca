@@ -38,6 +38,7 @@ import {
   canLoadAcpVisuals
 } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
+import { chatEndpointProfileEnv } from '../../endpoint-profiles/endpoint-profile-launch-env'
 export type { AcpToolFreeStore } from '../session/acp-tool-free-run'
 export {
   acpProcessEnvironment,
@@ -224,11 +225,19 @@ export function acpStructuredLaunchPart(
     const instructions = delivered.launch
     const visualsLoaded =
       skillLoaded ?? (delivered.visuals || spec.sharedToolProcess?.deliverVisuals ? visuals : null)
+    // The chat's first launch fixed its profile and whether it was unattended; later launches read that.
+    const endpointEnv = await chatEndpointProfileEnv(spec.agent, basis.commandSettings(), {
+      bot: !!tools.botId,
+      sessionId: identity.sessionId,
+      env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
+      logger: deps.logger
+    })
     const withInstructions = overlayLaunchEnvironment(
       afterSkill,
       process.platform,
       instructions?.env,
-      fullAccess ? spec.fullAccessEnv : undefined
+      fullAccess ? spec.fullAccessEnv : undefined,
+      endpointEnv
     )
     const launched = withOpenCodeBackgroundCompactionEnv(withInstructions, {
       agent: spec.agent,

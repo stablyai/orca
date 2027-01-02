@@ -51,6 +51,8 @@ import {
   piBotToolsConfig
 } from '../../../bots/tools/bot-tools-pi'
 import { writePiExtensionFile } from './pi-extension-file'
+import { chatEndpointProfileEnv } from '../../../endpoint-profiles/endpoint-profile-launch-env'
+import { piEndpointProfileLaunch } from './pi-endpoint-profile'
 import {
   inheritWindowsDiscoveryPath,
   readWindowsDiscoveryPath
@@ -225,6 +227,13 @@ export function piRpcLaunchPart(
     // Pi registers each server beside its own; a host-list server named like one of them stays out.
     const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd })
     const botServers = piBotToolsConfig(botTools)
+    // The chat's first launch fixed its profile and whether it was unattended; later launches read that.
+    const endpointEnv = await chatEndpointProfileEnv('pi', basis.commandSettings(), {
+      bot: botTools.botId !== null,
+      sessionId: identity.sessionId,
+      logger: deps.logger
+    })
+    const endpointProfile = await piEndpointProfileLaunch(endpointEnv, deps.dataDirectory)
     const roster = preparePiChatRoster(deps, accountHome.path)
     const rosterExtension = roster && (await roster)
     const backgroundWork = await (
@@ -262,6 +271,7 @@ export function piRpcLaunchPart(
         ...(instructionsFile ? { instructionsFile } : {}),
         ...(skillDirs.length > 0 ? { skillDirs } : {}),
         ...(tools ? { tools } : {}),
+        ...(endpointProfile ? { endpointProfile } : {}),
         ...(botServers
           ? {
               botTools: {
@@ -279,7 +289,10 @@ export function piRpcLaunchPart(
           ? { shrinksImages: true as const }
           : {})
       },
-      ...withPiVisualsEnv(withSessionMcpToolsEnv(withoutPiCallerEnv(env), botTools), visuals)
+      ...withPiVisualsEnv(
+        withSessionMcpToolsEnv({ ...withoutPiCallerEnv(env), ...endpointEnv }, botTools),
+        visuals
+      )
     }
   }
 }

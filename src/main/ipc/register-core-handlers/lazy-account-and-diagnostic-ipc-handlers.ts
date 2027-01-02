@@ -8,6 +8,7 @@ import {
   ZCODE_PLAN_CREDENTIALS_CHANNELS
 } from '#shared/backend/backend-accounts-ipc-channels'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import type { EndpointProfileSelectionStore } from '../../endpoint-profiles/endpoint-profile-commands'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 
 export const DIAGNOSTICS_CHANNELS = [
@@ -40,7 +41,19 @@ export const COMPUTER_USE_PERMISSION_CHANNELS = [
   'computerUsePermissions:reset'
 ] as const
 
-export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimitService): void {
+const ENDPOINT_PROFILES_CHANNELS = [
+  'endpointProfiles:getState',
+  'endpointProfiles:add',
+  'endpointProfiles:update',
+  'endpointProfiles:remove',
+  'endpointProfiles:select',
+  'endpointProfiles:test'
+] as const
+
+export function registerLazyAccountAndDiagnosticIpcHandlers(
+  rateLimits: RateLimitService,
+  store: EndpointProfileSelectionStore
+): void {
   registerLazyDiagnosticsHandlers()
   registerLazyDeveloperPermissionHandlers()
 
@@ -65,6 +78,11 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
   registerLazyIpcHandleGroup(DEEPSEEK_CREDENTIALS_CHANNELS, async (ipc) => {
     const { registerDeepSeekCredentialsHandlers } = await import('../accounts/deepseek-credentials')
     registerDeepSeekCredentialsHandlers(rateLimits, ipc)
+  })
+
+  registerLazyIpcHandleGroup(ENDPOINT_PROFILES_CHANNELS, async (ipc) => {
+    const { registerEndpointProfilesHandlers } = await import('../accounts/endpoint-profiles')
+    registerEndpointProfilesHandlers(store, ipc)
   })
 
   registerLazyIpcHandleGroup(GROK_ACCOUNT_CHANNELS, async (ipc) => {

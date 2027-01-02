@@ -15,6 +15,7 @@ import type {
   AgentModelCatalogLookup,
   CatalogEnvironmentStatus
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
+import { withEndpointProfileLaunchEnv } from '../../endpoint-profiles/endpoint-profile-launch-env'
 import { acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
 import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import {
@@ -95,7 +96,16 @@ export function createAcpModelCatalogProbe(
     const resolved = await resolveAcpListingInvocation(
       accountSpec,
       accountHome,
-      { ...deps, resolveEnvironment: () => deps.resolveEnvironment(status) },
+      {
+        ...deps,
+        resolveEnvironment: () => deps.resolveEnvironment(status),
+        // The listing runs on the profile's endpoint, so its models and cache stamp follow the profile.
+        resolveLaunchEnv: await withEndpointProfileLaunchEnv(
+          accountSpec.agent,
+          deps.resolveCommandSettings?.(),
+          deps.resolveLaunchEnv
+        )
+      },
       { lookup, cwd, operation }
     )
     const { command, prefixArgs, env, envToDelete, spec } = resolved

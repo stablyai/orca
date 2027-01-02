@@ -69,7 +69,11 @@ export function assertStructuredAgentResolutionCurrent(
 export type StructuredAgentCommandSettings = Partial<
   Pick<
     GlobalSettings,
-    'agentCmdOverrides' | 'agentDefaultEnv' | 'antigravityChatAuth' | 'zcodePlanSite'
+    | 'agentCmdOverrides'
+    | 'agentDefaultEnv'
+    | 'antigravityChatAuth'
+    | 'zcodePlanSite'
+    | 'activeEndpointProfileIds'
   >
 >
 type CommandSettings = StructuredAgentCommandSettings

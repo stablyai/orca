@@ -29,6 +29,8 @@ export const PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY =
   'accounts.phone-provider-switch.v1' as const
 // Why: MiniMax and GLM Coding Plan keys saved on the host its usage poller reads.
 export const USAGE_CREDENTIALS_RUNTIME_CAPABILITY = 'accounts.usage-credentials.v1' as const
+// Why: endpoint profiles saved on the host that will launch agents with them.
+export const ENDPOINT_PROFILES_RUNTIME_CAPABILITY = 'accounts.endpoint-profiles.v1' as const
 // Why: a paired client adds a Claude/Codex account whose login runs on this host (#20009).
 export const HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY = 'accounts.host-sign-in.v1' as const
 // Why: older hosts drop an unknown accountId and would add a second account instead of re-authenticating.
@@ -53,6 +55,7 @@ export const ACCOUNT_RUNTIME_CAPABILITIES = [
   PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY,
   CODEX_RESET_CREDIT_RUNTIME_CAPABILITY,
   USAGE_CREDENTIALS_RUNTIME_CAPABILITY,
+  ENDPOINT_PROFILES_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY,
   MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY

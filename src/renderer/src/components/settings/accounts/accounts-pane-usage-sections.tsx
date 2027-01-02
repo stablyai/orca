@@ -12,6 +12,8 @@ import {
   getAccountsMiniMaxSearchEntries,
   getAccountsZcodePlanSearchEntries
 } from './accounts-search'
+import { getAccountsEndpointProfilesSearchEntries } from './accounts-endpoint-profiles-search'
+import { EndpointProfilesSection } from './endpoint-profiles/EndpointProfilesSection'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
 import { MistralVibeAccountsSection } from './providers/MistralVibeAccountsSection'
@@ -150,6 +152,14 @@ export function renderAccountsUsageSections(options: {
           hostNamed={usageCredentialHostNamed}
           deepseekRateLimits={deepSeekRateLimits}
         />
+      </SettingsSearchScope>
+    ) : null,
+    matchesSettingsSearch(searchQuery, getAccountsEndpointProfilesSearchEntries()) ? (
+      <SettingsSearchScope
+        key={`endpoint-profiles:${accountOwnerKey}`}
+        entries={getAccountsEndpointProfilesSearchEntries()}
+      >
+        <EndpointProfilesSection host={usageCredentialHost} />
       </SettingsSearchScope>
     ) : null
   ]

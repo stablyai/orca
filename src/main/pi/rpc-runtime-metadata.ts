@@ -42,6 +42,7 @@ export const PI_RPC_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
           resolveEnvironment: () => context.environment.resolveAgentEnvironment('pi'),
           resolveSavedEnvironment: () => context.environment.resolveAgentEnvironment('pi', true),
           refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
+          dataDirectory: context.deps.stateDirectory,
           ...(context.deps.resolveAgentCommandSettings
             ? { resolveCommandSettings: context.deps.resolveAgentCommandSettings }
             : {})

@@ -40,6 +40,8 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   watchTimedOut: 'Orca stopped watching this run after 6h without a completion signal.',
   agentDidNotReceiveQueuedPrompt:
     '{{agent}} did not receive this queued prompt. Open the chat before running again.',
+  endpointProfileClosedToAutomations:
+    'The endpoint profile this chat runs on no longer allows automations, so Orca withdrew this queued prompt.',
   agentCouldNotConfirmPromptOpenChatRunningItAgain:
     "{{agent}} could not confirm this run's prompt. Open the chat before running it again.",
   agentCouldNotConfirmPromptOpenChat:

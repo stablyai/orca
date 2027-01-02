@@ -6,7 +6,8 @@ import { updateAllowsSend } from '../termination/structured-agent-session-update
 import { TerminalUpdateAdmissionClosedError } from '../../../runtime/terminal/stop/terminal-update-admission'
 import {
   QueuedMessageAdmissionUnavailableError,
-  QueuedMessageNotOwedError
+  QueuedMessageNotOwedError,
+  QueuedMessageWithdrawnError
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type {
@@ -237,7 +238,11 @@ export class StructuredAgentSessionQueuedMessageDrain {
       await (refused?.command
         ? journal.queuedMessages.withdraw([result.messageId])
         : settleRefusedQueuedCard(journal.queuedMessages, result.messageId, refused?.error))
-      if (refused?.error instanceof QueuedMessageNotOwedError) {
+      // A withdrawn card leaves the cards behind it free to go.
+      if (
+        refused?.error instanceof QueuedMessageWithdrawnError ||
+        refused?.error instanceof QueuedMessageNotOwedError
+      ) {
         this.schedule(sessionId)
         return
       }

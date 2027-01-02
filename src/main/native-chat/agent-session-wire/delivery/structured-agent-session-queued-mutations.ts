@@ -17,7 +17,8 @@ import {
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   QueuedMessageNotConsumableError,
-  QueuedMessageNotOwedError
+  QueuedMessageNotOwedError,
+  QueuedMessageWithdrawnError
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
@@ -205,6 +206,11 @@ export async function sendQueuedStructuredAgentMessage(
       } catch (error) {
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
+        }
+        // The guard said this card may never go, as the automatic claim's withdrawal does.
+        if (error instanceof QueuedMessageWithdrawnError) {
+          await ctx.journal.queuedMessages.withdraw([messageId])
+          return invalid(error.message)
         }
         // Typed reasons, so desktop and phone say what happened: one notice, never this prose.
         if (error instanceof QueuedMessageNotOwedError) {

@@ -8,6 +8,10 @@ import type {
 import type { AntigravityChatAuthConfig } from '../../agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { HostAccountSignInStatus } from '../../agent-accounts/host-account-sign-in-types'
 import type { DeepSeekCredentialsStatus } from '../../agent-accounts/usage-credentials/deepseek-credentials-status'
+import type {
+  EndpointProfilesState,
+  EndpointProfileTestResult
+} from '../../endpoint-profiles/endpoint-profile-types'
 import type { MiniMaxCredentialsStatus } from '../../agent-accounts/usage-credentials/minimax-credentials-status'
 import type { ZcodePlanCredentialsStatus } from '../../agent-accounts/usage-credentials/zcode-plan-sites'
 import type {
@@ -67,6 +71,12 @@ export type AccountRpcResults = {
   'accounts.deepseekClearApiKey': DeepSeekCredentialsStatus
   'accounts.deepseekCredentialsStatus': DeepSeekCredentialsStatus
   'accounts.deepseekSaveApiKey': DeepSeekCredentialsStatus
+  'accounts.endpointProfileAdd': EndpointProfilesState
+  'accounts.endpointProfileRemove': EndpointProfilesState
+  'accounts.endpointProfileSelect': EndpointProfilesState
+  'accounts.endpointProfileTest': EndpointProfileTestResult
+  'accounts.endpointProfileUpdate': EndpointProfilesState
+  'accounts.endpointProfilesState': EndpointProfilesState
   'accounts.finishClaudeSignIn': ClaudeRateLimitAccountsState
   'accounts.hostSignInCancel': HostAccountSignInStatus
   'accounts.hostSignInStart': HostAccountSignInStatus

@@ -3,13 +3,23 @@ import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-d
 
 export const LAZY_REPOSITORY_RPC_METHOD_GROUPS = [
   group(['accounts.'], async () => {
-    const [{ ACCOUNT_METHODS }, { ANTIGRAVITY_ACCOUNT_METHODS }, { USAGE_CREDENTIAL_METHODS }] =
-      await Promise.all([
-        import('./accounts/accounts'),
-        import('./accounts/antigravity-accounts'),
-        import('./accounts/usage-credentials')
-      ])
-    return [...ACCOUNT_METHODS, ...ANTIGRAVITY_ACCOUNT_METHODS, ...USAGE_CREDENTIAL_METHODS]
+    const [
+      { ACCOUNT_METHODS },
+      { ANTIGRAVITY_ACCOUNT_METHODS },
+      { USAGE_CREDENTIAL_METHODS },
+      { ENDPOINT_PROFILE_METHODS }
+    ] = await Promise.all([
+      import('./accounts/accounts'),
+      import('./accounts/antigravity-accounts'),
+      import('./accounts/usage-credentials'),
+      import('./accounts/endpoint-profiles')
+    ])
+    return [
+      ...ACCOUNT_METHODS,
+      ...ANTIGRAVITY_ACCOUNT_METHODS,
+      ...USAGE_CREDENTIAL_METHODS,
+      ...ENDPOINT_PROFILE_METHODS
+    ]
   }),
   group(['orcaAccount.'], async () => (await import('./orca-account')).ORCA_ACCOUNT_METHODS),
   group(['github.'], async () => (await import('./source-control/github/github')).GITHUB_METHODS),

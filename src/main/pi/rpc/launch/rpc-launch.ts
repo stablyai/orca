@@ -15,6 +15,7 @@ import { AgentCliInstallationError } from '../../../native-chat/agent-launch/age
 import type { PiBackgroundWorkLaunch } from '../background-work/rpc-background-work-bridge'
 import { PI_BACKGROUND_WORK_DIR_ENV } from '../background-work/rpc-background-work-bridge-source'
 import { PI_BOT_TOOLS_ENV } from '../../../bots/tools/bot-tools-pi'
+import { piEndpointProfileArgs, type PiEndpointProfileLaunch } from './pi-endpoint-profile'
 
 export type PiRpcLaunchOptions = {
   command: string
@@ -39,6 +40,8 @@ export type PiRpcLaunchOptions = {
   rosterExtension?: string
   /** The extension that registers a bot's own tools, and the servers it reads; absent: none. */
   botTools?: { extension: string; servers: string }
+  /** The endpoint profile the launch runs on; its key arrives in `env`, never here. */
+  endpointProfile?: PiEndpointProfileLaunch
 }
 
 const CALLER_ENV_TO_DELETE = [
@@ -207,6 +210,7 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
         : []),
       ...(options.rosterExtension ? ['--extension', options.rosterExtension] : []),
       ...(options.botTools ? ['--extension', options.botTools.extension] : []),
+      ...piEndpointProfileArgs(options.endpointProfile),
       ...(options.sessionFile ? ['--session', options.sessionFile] : []),
       ...(options.forkFile ? ['--fork', options.forkFile] : [])
     ],

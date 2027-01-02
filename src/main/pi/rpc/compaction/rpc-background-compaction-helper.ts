@@ -168,6 +168,8 @@ export async function runPiBackgroundCompactionHelper(input: {
       '--session',
       snapshotFile,
       '--no-extensions',
+      // An endpoint profile's provider exists only through its extension.
+      ...(launch.endpointProfile ? ['--extension', launch.endpointProfile.extension] : []),
       '--no-skills',
       ...(launch.supportsLimitedTools ? ['--no-tools', '--no-mcp'] : [])
     ]

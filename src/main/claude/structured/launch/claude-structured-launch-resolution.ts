@@ -7,6 +7,7 @@ import {
   claudeAccountProbe,
   prepareClaudeLaunchAccount
 } from './claude-launch-account'
+import { applyClaudeEndpointProfile } from './claude-endpoint-profile-launch'
 import { assertStructuredAgentResolutionCurrent } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -248,6 +249,7 @@ export function claudeStructuredLaunchPart(
     const accountRecipe =
       bound ??
       (await prepareClaudeLaunchAccount(router, baseEnv, accountHome.path, followDesktopSelection))
+    await applyClaudeEndpointProfile(baseEnv, basis, tools, identity)
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }

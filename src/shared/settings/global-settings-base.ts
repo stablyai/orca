@@ -41,6 +41,7 @@ import type { TerminalPredictiveEchoGlobalSettings } from '../terminal/predictiv
 import type { WorktreeDeletionPreferences } from '../worktree/removal/worktree-deletion-preferences'
 import type { AgentPermissionGlobalSettings } from '../agent-launch/permissions/tui-agent-permission-choice'
 import type { TerminalColorOverrideGlobalSettings } from '../terminal-themes/terminal-color-overrides'
+import type { EndpointProfileGlobalSettings } from '../endpoint-profiles/endpoint-profile-types'
 import type { BotsGlobalSettings } from '../bots-global-settings'
 import type { WindowMaterialSettings } from '../app-lifecycle/windows/window-material'
 import type { EditorSaveSettings } from '../editor/saving/editor-save-settings'
@@ -129,6 +130,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   DesktopWindowSettings &
   EditorSaveSettings &
   BotsGlobalSettings &
+  EndpointProfileGlobalSettings &
   BrowserPasswordsGlobalSettings &
   BrowserSignInImportGlobalSettings &
   BrowserMemorySaverGlobalSettings &

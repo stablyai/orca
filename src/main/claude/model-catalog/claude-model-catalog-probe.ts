@@ -30,6 +30,7 @@ import {
 import { withPublishedClaudeModels } from './claude-published-models'
 import { listedModels } from '../structured/launch/claude-structured-model-catalog'
 import { readClaudeCatalogObservation } from './claude-model-catalog-observation'
+import type { ClaudeCatalogEndpointProfile } from './claude-model-catalog-endpoint-profile'
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
@@ -71,6 +72,8 @@ export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
     /** Existing captured environment only: saved preference reads never recover a missing CLI. */
     resolveSavedEnvironment?: () => Promise<Record<string, string>>
     resolveLaunchArgs?: () => Promise<string[]> | string[]
+    /** The endpoint profile Claude's new sessions run on, if any: its env goes on the listing. */
+    resolveEndpointProfile?: () => Promise<ClaudeCatalogEndpointProfile | undefined>
     /** Test seam; production runs the shared supervised listing. */
     runListing?: typeof runAgentModelCatalogListing
   }
@@ -200,10 +203,15 @@ export function createClaudeModelCatalogProbe(
         ...userArgs
       ]
     }
+    const endpoint = await deps.resolveEndpointProfile?.()
     const configDir = requireLegacyAgentSessionAccountHome(accountHome).path
     const { command, prefixArgs, env, account } = await resolveClaudeStructuredInvocation(
       launchDeps,
-      (base) => ({ ...base, ...claudeConfigDirEnvPatch(configDir, { env: base }) }),
+      (base) => ({
+        ...base,
+        ...claudeConfigDirEnvPatch(configDir, { env: base }),
+        ...endpoint?.env
+      }),
       sources
     )
     assertStructuredAgentResolutionCurrent(operation)

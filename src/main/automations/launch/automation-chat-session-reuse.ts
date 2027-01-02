@@ -19,6 +19,12 @@ import {
 } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { AutomationRunLaunchError } from './automation-launch'
 import { automationRunAcceptedTarget } from './automation-agent-run-result'
+import { agentSessionSendSubmission } from '#shared/agent-session/agent-session-wire'
+import { chatHoldsProfileClosedToAutomations } from '../../endpoint-profiles/endpoint-profile-launch-env'
+import {
+  forgetAutomationPrompt,
+  noteAutomationPromptQueued
+} from './automation-queued-prompt-access'
 import {
   publishChatTabInBackground,
   type ChatTabPublishing
@@ -87,12 +93,18 @@ export async function reuseAutomationChat(
       ) {
         continue
       }
+      // A new chat starts the way a new launch does, without the key of a profile now closed to automations.
+      if (await chatHoldsProfileClosedToAutomations(id)) {
+        continue
+      }
       if (preparationError || !host) {
         throw preparationError?.error ?? new Error('Chat host is unavailable')
       }
       const operationId = automationRunOperationId(run, 'reuse-send')
       const callerKey = rpcCallerOperationKey(AUTOMATION_AGENT_CALLER)
       gate.check()
+      // Asked again when the prompt waits behind a turn and is claimed.
+      noteAutomationPromptQueued(id, operationId)
       const sent = await host.send(
         { callerKey },
         {
@@ -109,6 +121,9 @@ export async function reuseAutomationChat(
           admitted: () => gate.accept({ ...target })
         }
       )
+      if (!sent.ok || agentSessionSendSubmission(sent.value)) {
+        forgetAutomationPrompt(id, operationId)
+      }
       if (sent.ok) {
         gate.accept({ ...target })
         await openReusedAutomationChat(runtime.parts.chats, host, id)

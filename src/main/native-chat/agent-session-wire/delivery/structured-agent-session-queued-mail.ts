@@ -5,6 +5,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import { isOrchestrationMessage } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import {
   QueuedMessageNotOwedError,
+  QueuedMessageWithdrawnError,
   type QueuedMessageOwed
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
@@ -41,13 +42,16 @@ export function admitQueuedMessage(
   return owed
 }
 
-/** A card whose turn ended for good returns as stopped, and one whose author lost the chat is taken back;
- *  any other refusal is held as a failed send. */
+/** A card whose turn ended for good returns as stopped, one that may never go is withdrawn, and one
+ *  whose author lost the chat is taken back; any other refusal is held as a failed send. */
 export function settleRefusedQueuedCard(
   queuedMessages: Pick<SqlJournalQueuedMessages, 'hold' | 'returnStopped' | 'withdraw'>,
   messageId: string,
   error: unknown
 ): Promise<unknown> {
+  if (error instanceof QueuedMessageWithdrawnError) {
+    return queuedMessages.withdraw([messageId])
+  }
   if (error instanceof QueuedMessageNotOwedError && error.owed === 'stale') {
     return queuedMessages.withdraw([messageId], undefined, true)
   }
