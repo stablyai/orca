@@ -311,12 +311,18 @@ async function admitEvent(
     return { run: repeated }
   }
   // It came while the event was looked at: left to come again.
-  if (ctx.store.parts.automations.leavesWithBot(automation)) {
-    throw new DeliverAgainError('its bot is being moved')
+  const waitForMove = () => {
+    if (ctx.store.parts.automations.leavesWithBot(automation)) {
+      throw new DeliverAgainError('its bot is being moved')
+    }
   }
+  waitForMove()
   const reserved = refusal || !gate ? null : await gate.reserve(automation)
   if (reserved && !('event' in reserved)) {
     return null
+  }
+  if (reserved) {
+    waitForMove()
   }
   const run = await ctx.runs.createRun(
     automation,

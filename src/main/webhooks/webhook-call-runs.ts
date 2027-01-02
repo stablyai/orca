@@ -273,6 +273,10 @@ export class WebhookCallRuns {
           this.deps.ledger.bind(call.callId, { reservedRunId: runId })
         }
         const answer = await this.deps.cloud.start(call.callId, runId)
+        if (!this.deps.ledger.call(call.callId)) {
+          // Another account signed in meanwhile, which may have the bot now, and nothing of this call.
+          throw new DeliverAgainError('the call is not this account’s')
+        }
         if (answer?.ok && answer.value.started) {
           gate.asked = 'started'
           // Only a call whose run starts gets a file, so a held, folded or cancelled one leaves none.

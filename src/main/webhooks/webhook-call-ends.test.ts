@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -149,6 +149,67 @@ it("leaves an account's file alone when another signs in before its confirmed en
   account = 'ada'
   // Read from its file again, so that end is said once more.
   expect(ledger.calls()).toMatchObject([{ callId: callId('nobody'), over: 'refused' }])
+})
+
+// The new owner of a bot would read what was sent to the old one.
+it('writes nothing of a call once another account signed in while it was starting', async () => {
+  const home = join(folder, 'scout')
+  const webhook = { id: 'wh-wh_aaaaaaaaaaaaaaaa', source: 'webhook', event: 'call' } as const
+  const started = async (next: string) => {
+    let account = 'ada'
+    const before = launch(false, () => account)
+    before.end(next)
+    const reserved = vi.fn()
+    const routes: WebhookCloudCalls = {
+      ...webhookCloudCalls(() => null),
+      envelope: async () => ({
+        ok: true,
+        value: {
+          receivedAt: 1,
+          contentType: null,
+          headers: {},
+          body: { kind: 'text', value: 'sent to ada' },
+          truncated: false
+        }
+      }),
+      start: async () => {
+        account = next
+        return { ok: true, value: { started: true } }
+      }
+    }
+    const service = new WebhookHostService({
+      userDataPath: folder,
+      account: () => account,
+      cloud: () => null,
+      routes,
+      automations: {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the rule and the bot are read
+        list: () => [{ id: 'a1', on: [webhook], bot: { botId: 'scout' } } as never],
+        runs: () => [],
+        setTriggers: () => {},
+        remove: () => {}
+      },
+      botFolder: () => home,
+      botFolders: () => [],
+      botExists: () => true,
+      newerAgentBotIds: () => new Set(),
+      bot: () => undefined,
+      notifyOwner: () => {},
+      runForEvent: async (_id, _event, gate) => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a webhook's gate reads nothing of it
+        reserved(await gate.reserve({} as never).catch((error: unknown) => error))
+        return null
+      }
+    })
+    await service.start()
+    await vi.waitFor(() => expect(reserved).toHaveBeenCalled())
+    service.stop()
+    return reserved.mock.calls[0]?.[0]
+  }
+  expect(await started('lea')).toBeInstanceOf(DeliverAgainError)
+  expect(existsSync(home)).toBe(false)
+  expect(await started('ada')).toMatchObject({ event: { text: 'sent to ada' } })
+  expect(existsSync(home)).toBe(true)
 })
 
 it('drops calls past retention for an account that signs in after the start', async () => {
