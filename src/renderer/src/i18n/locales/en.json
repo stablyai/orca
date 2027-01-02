@@ -29017,6 +29017,16 @@
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} matches, expanded",
       "matchOption": "Line {{line}}: {{preview}}"
     },
+    "member": {
+      "up": "Parent folder",
+      "refresh": "Refresh folder",
+      "openError": "Could not open this file. Refresh the folder and try again.",
+      "error": "Could not load this folder. Refresh to try again.",
+      "loading": "Loading files…",
+      "more": "Load more",
+      "empty": "Empty folder",
+      "reconnect": "Reconnect to browse this repository."
+    },
     "permanentDelete": {
       "directory": "This permanently deletes the directory and its contents. This cannot be undone.",
       "file": "This permanently deletes the file. This cannot be undone.",

@@ -1,3 +1,6 @@
+import { TaskFolderRepoSourceControl } from '../../source-control/panel/task-folder-repo-source-control'
+import { CompanionFiles } from './CompanionFiles'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import React, { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
@@ -427,7 +430,45 @@ function FileExplorer({ onMount }: { onMount?: () => void }): React.JSX.Element 
     useShallow((state) => getFileExplorerOperationOwnerFromState(state, state.activeWorktreeId))
   )
   // Different hosts can expose the same path; their explorer caches must have separate lifetimes.
-  return <FileExplorerFilesMemo key={JSON.stringify(owner)} owner={owner} />
+  const worktree = useActiveWorktree()
+  const repo = useRepoById(worktree?.repoId ?? null)
+  const panel = <FileExplorerFilesMemo key={JSON.stringify(owner)} owner={owner} />
+  if (!repo || !worktree?.taskFolderRoot || owner.kind !== 'runtime' || owner.readOnly) {
+    return panel
+  }
+  const members = worktree.taskFolderMembers?.filter((member) => member.kind === 'git') ?? []
+  const anchorPath = isFolderRepo(repo) ? null : worktree.path
+  const key = JSON.stringify([
+    'files',
+    owner,
+    worktree.id,
+    worktree.instanceId,
+    worktree.taskFolderId
+  ])
+  return (
+    <TaskFolderRepoSourceControl
+      key={key}
+      taskKey={key}
+      activeRepo={repo}
+      activeWorktree={worktree}
+      members={members}
+      anchorPath={anchorPath}
+      renderFiles={(member) => (
+        <CompanionFiles
+          key={JSON.stringify([
+            member.worktreeId,
+            member.worktree.path,
+            member.worktree.instanceId,
+            member.attachedAt
+          ])}
+          member={member}
+          environmentId={owner.environmentId}
+        />
+      )}
+    >
+      {panel}
+    </TaskFolderRepoSourceControl>
+  )
 }
 
 export default React.memo(FileExplorer)
