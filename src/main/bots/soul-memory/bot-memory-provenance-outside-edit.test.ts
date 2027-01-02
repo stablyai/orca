@@ -120,6 +120,19 @@ describe('a chat hears of MEMORY.md edited outside it', () => {
         ['Approved.', 'C.', 'editor'],
         ['C.', '', undefined]
       ])
+      // Private for a while, then shared again: what changed in between is no team's.
+      audit = undefined
+      text = 'Private.'
+      await settle()
+      audit = { team: 'k2', by: {} }
+      soul.look('b', FOLDER)
+      await settle()
+      // Shared with another team while a look is under way.
+      text = 'Later.'
+      soul.look('b', FOLDER)
+      audit = { team: 'k3', by: {} }
+      await settle()
+      expect(changes).toHaveLength(3)
       audit = undefined
       fs.readText.mockClear()
       text = 'Private.'

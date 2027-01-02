@@ -57,7 +57,7 @@ export type BotTurnEndMemory = {
     BotMemoryRecord,
     'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   >
-  soul?: Pick<BotSoulRecord, 'look' | 'wrote'> | undefined
+  soul?: Pick<BotSoulRecord, 'hears' | 'look' | 'wrote'> | undefined
   /** Per session, what the chat's agent was given. */
   given: ReadonlyMap<string, Given>
   update: (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>) => void
@@ -211,8 +211,8 @@ export function endBotTurnMemory(
         if (windowEdited) {
           notePromptEdits(entry, ownRows)
         }
-        const turnItemId = endedChatTurnRow(items, turnId)?.itemId
-        if (soul && edited) {
+        if (edited && soul?.hears(entry.botId)) {
+          const turnItemId = endedChatTurnRow(items, turnId)?.itemId
           await noteSoulEdit(soul, entry, ended, { sessionId, turnItemId }, alone)
         }
         const topics = edited ? await readTopics(entry.folder) : new Map()

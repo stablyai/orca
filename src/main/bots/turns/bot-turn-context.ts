@@ -60,7 +60,7 @@ type BotTurnFileRecords = {
     BotMemoryRecord,
     'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   >
-  soul?: Pick<BotSoulRecord, 'look' | 'wrote'>
+  soul?: Pick<BotSoulRecord, 'hears' | 'look' | 'wrote'>
 }
 
 export function createBotTurnContext(
