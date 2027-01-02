@@ -19,6 +19,7 @@ import { flushPendingProseMirrorSelection } from './rich-markdown-selection-flus
 import { useRichMarkdownReviewData } from './useRichMarkdownReviewData'
 import { useRichMarkdownReviewCopyFeedback } from './useRichMarkdownReviewCopyFeedback'
 import { useRichMarkdownReviewRailController } from './useRichMarkdownReviewRailController'
+import { remapReviewNoteLineRange } from '@/lib/editor/markdown/review-notes/remap-review-note-lines'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy-owner'
 
@@ -64,6 +65,7 @@ export function useRichMarkdownReviewController({
   const [annotationPopover, setAnnotationPopover, annotationOwnerRef] =
     useOwnedDiffCommentTarget<RichMarkdownAnnotationTarget>(worktreeId, noteSource)
   const annotationPopoverRef = useRef<RichMarkdownAnnotationTarget | null>(null)
+  const previousReviewContentRef = useRef(markdownReviewContent)
   const canAnnotateRichMarkdownRef = useRef(false)
   const markdownCommentsRef = useRef<DiffComment[]>([])
   const markdownSourceLineOffsetRef = useRef(markdownSourceLineOffset)
@@ -298,6 +300,24 @@ export function useRichMarkdownReviewController({
       showAnnotationPopover
     ]
   )
+
+  useEffect(() => {
+    const previousContent = previousReviewContentRef.current
+    previousReviewContentRef.current = markdownReviewContent
+    if (previousContent === markdownReviewContent) {
+      return
+    }
+    setAnnotationPopover((current) => {
+      if (!current) {
+        return current
+      }
+      const next = remapReviewNoteLineRange(previousContent, markdownReviewContent, current)
+      if (next.startLine === current.startLine && next.lineNumber === current.lineNumber) {
+        return current
+      }
+      return { ...current, startLine: next.startLine, lineNumber: next.lineNumber }
+    })
+  }, [markdownReviewContent, setAnnotationPopover])
 
   useEffect(() => {
     if (canAnnotateRichMarkdown) {

@@ -27,6 +27,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
+import { remapReviewNoteLineRange } from '@/lib/editor/markdown/review-notes/remap-review-note-lines'
 import {
   formatMarkdownReviewNotes,
   getMarkdownReviewHighlightedText,
@@ -236,6 +237,29 @@ export function useMonacoMarkdownAnnotations(params: {
     pendingScrollCommentId: pendingScrollForThisEditor,
     onPendingScrollConsumed: () => setScrollToDiffCommentId(null)
   })
+
+  // Keep an open draft note anchored to its passage when the file changes underneath it.
+  const previousContentRef = useRef(content)
+  useEffect(() => {
+    const previousContent = previousContentRef.current
+    previousContentRef.current = content
+    if (previousContent === content) {
+      return
+    }
+    setCommentPopover((prev) => {
+      if (!prev) {
+        return prev
+      }
+      const next = remapReviewNoteLineRange(previousContent, content, prev)
+      if (next.startLine === prev.startLine && next.lineNumber === prev.lineNumber) {
+        return prev
+      }
+      const top = mountedEditor
+        ? (getDiffCommentPopoverTop(mountedEditor, next.lineNumber, undefined) ?? prev.top)
+        : prev.top
+      return { ...prev, startLine: next.startLine, lineNumber: next.lineNumber, top }
+    })
+  }, [content, mountedEditor, setCommentPopover])
 
   // Why the line number alone: match DiffViewer, so popover top updates don't resubscribe.
   const popoverLineNumber = commentPopover?.lineNumber
