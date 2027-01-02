@@ -679,6 +679,7 @@ describe('the share guard', () => {
         'automation.runs',
         'automation.show',
         'automation.update',
+        'botMove.offered',
         'bots.agentChoices',
         'bots.avatar.read',
         'bots.chat.open',

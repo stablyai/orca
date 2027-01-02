@@ -1,15 +1,6 @@
 import React from 'react'
 import WorktreeContextMenuView from './WorktreeContextMenuView'
-import {
-  useWorktreeContextMenuModel,
-  type WorktreeContextMenuProps
-} from './use-worktree-context-menu-model'
 
-const WorktreeContextMenu = React.memo(function WorktreeContextMenu(
-  props: WorktreeContextMenuProps
-) {
-  const model = useWorktreeContextMenuModel(props)
-  return <WorktreeContextMenuView model={model} windowMarker={props.windowMarker} />
-})
+const WorktreeContextMenu = React.memo(WorktreeContextMenuView)
 
 export default WorktreeContextMenu

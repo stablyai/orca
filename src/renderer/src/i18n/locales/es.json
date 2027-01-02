@@ -1727,12 +1727,7 @@
       "signInFailedDetail": "Tu navegador la abrió de todos modos. Inicia sesión allí para continuar."
     },
     "mobile": {
-      "teamDisabledRelay": "Tu equipo desactivó Orca Relay. Usa LAN.",
-      "viewsBanner": {
-        "title": "Los hilos llegarán pronto al móvil",
-        "body": "Los espacios de trabajo y los bots ya funcionan en el móvil. Los hilos llegarán en la próxima actualización de la app.",
-        "eta": "Previsto: {{date}}"
-      }
+      "teamDisabledRelay": "Tu equipo desactivó Orca Relay. Usa LAN."
     },
     "computerUse": {
       "teamDisabled": "Tu equipo desactivó Computer Use."
@@ -27120,7 +27115,9 @@
       "title": "La página del navegador se detuvo",
       "failed": "La página del navegador se detuvo inesperadamente. Reintenta para restaurarla.",
       "keyringUnavailable": "Desbloquea tu llavero y reinicia Orca con --password-store=gnome-libsecret para GNOME Keyring o --password-store=kwallet6 para KWallet.",
-      "keychainUnavailable": "Configura y desbloquea el llavero del sistema y, después, reinicia Orca desde una sesión de escritorio iniciada."
+      "keychainUnavailable": "Configura y desbloquea el llavero del sistema y, después, reinicia Orca desde una sesión de escritorio iniciada.",
+      "pinnedWebsiteProfileRemoved": "Se eliminó el perfil de navegador de este sitio web. Abre Editar sitio web… para elegir otro perfil.",
+      "profileRemoved": "Se eliminó el perfil de navegador de esta página. Elige otro perfil en el menú de la barra de herramientas del navegador."
     },
     "claimedDownload": {
       "saved": "Guardado en {{place}}"
@@ -27819,6 +27816,11 @@
     },
     "popup": {
       "unknownOrigin": "desconocido"
+    },
+    "profileDelete": {
+      "pinnedWebsitesTitle": "¿Eliminar el perfil \"{{profile}}\"?",
+      "pinnedWebsitesDescriptionOne": "El sitio web fijado {{websites}} usa este perfil. Después de eliminarlo, abre Editar sitio web… para elegir otro perfil.",
+      "pinnedWebsitesDescriptionMany": "Los sitios web fijados ({{websites}}) usan este perfil. Después de eliminarlo, abre Editar sitio web… en cada uno para elegir otro perfil."
     }
   },
   "runtimeRpc": {
@@ -28308,10 +28310,11 @@
       "chatFailed": "No se pudo iniciar sesión. Inténtalo de nuevo.",
       "chatReadFailed": "No se pudo comprobar el inicio de sesión en {{host}}.",
       "retry": "Reintentar",
-      "remove": "Eliminar",
       "changed": "La cuenta nativa cambió. Selecciona de nuevo una cuenta guardada antes de iniciar agy.",
       "refresh": "Actualizar cuentas",
       "saved": "Cuenta de Google guardada",
+      "removeTitle": "¿Quitar cuenta de Antigravity?",
+      "removeDescription": "Orca elimina el inicio de sesión que guardó para esta cuenta en {{host}}. Tu inicio de sesión de Antigravity CLI se conserva. Si esta cuenta está seleccionada, la próxima vez que inicies Antigravity con una cuenta de Google se usará el inicio de sesión de Antigravity CLI.",
       "searchDescription": "Guarda y selecciona cuentas nativas de Google de agy en el host de ejecución.",
       "title": "Antigravity",
       "keyword": {
@@ -39107,7 +39110,18 @@
     "notLinked": "Este {{review}} no está vinculado a este espacio de trabajo.",
     "openedAt": "Abierto el {{date}}",
     "refreshing": "Actualizando…",
-    "searchLabels": "Buscar etiquetas"
+    "searchLabels": "Buscar etiquetas",
+    "couldNotLoadReviewers": "No se pudieron cargar los revisores",
+    "couldNotUpdateReviewers": "No se pudieron actualizar los revisores",
+    "editReviewers": "Editar revisores",
+    "noReviewers": "Sin revisores",
+    "reviewRequested": "Revisión solicitada a {{login}}",
+    "reviewerApproved": "{{login}} aprobó",
+    "reviewerAskedChanges": "{{login}} solicitó cambios",
+    "reviewerCommented": "{{login}} comentó",
+    "reviewerDismissed": "Revisión de {{login}} descartada",
+    "searchReviewers": "Buscar revisores",
+    "someReviewersNotListed": "Algunos revisores no aparecen en la lista"
   },
   "announcements": {
     "dismiss": "Descartar",
@@ -39182,6 +39196,8 @@
     "unpinned": "{{name}} desanclado",
     "undo": "Deshacer",
     "openedInTab": "Se abrió {{host}} en una pestaña del navegador",
-    "rename": "Renombrar"
+    "openInOrcaNeedsLocalWorkspace": "Selecciona un espacio de trabajo local para abrir esto en una pestaña del navegador.",
+    "rename": "Renombrar",
+    "removedProfileHint": "Se eliminó el perfil de navegador de este sitio web. Elige otro perfil y guarda para volver a abrirlo."
   }
 }

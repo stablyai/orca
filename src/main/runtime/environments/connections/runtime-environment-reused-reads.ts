@@ -19,6 +19,7 @@ const REUSED_READS = new Set([
   'files.search',
   'files.searchPaths',
   'git.status',
+  'git.submoduleStatus',
   'github.prForBranch'
 ])
 const IDLE_SOCKET_MS = 30_000

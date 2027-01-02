@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events'
 import { describe, expect, it } from 'vitest'
 import {
   BROWSER_GUEST_PROTECTION_CHALLENGE,
-  BROWSER_GUEST_PROTECTION_REPORT
+  BROWSER_GUEST_PROTECTION_REPORT,
+  browserPageAttachFailureReason
 } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import {
   installBrowserGuestDiscardProtection,
@@ -196,5 +197,23 @@ describe('browser guest discard protection across subframes', () => {
     } finally {
       dispose()
     }
+  })
+})
+
+describe('browserPageAttachFailureReason', () => {
+  it('classifies partition-unavailable and deleted-profile errors distinctly', () => {
+    expect(
+      browserPageAttachFailureReason(
+        new Error(
+          "Error invoking remote method 'browser:preparePageAttach': Error: browser_page_partition_unavailable"
+        )
+      )
+    ).toBe('partition_unavailable')
+    expect(browserPageAttachFailureReason(new Error('browser_page_partition_unavailable'))).toBe(
+      'partition_unavailable'
+    )
+    expect(browserPageAttachFailureReason(new Error('browser_profile_deleted'))).toBe(
+      'profile_deleted'
+    )
   })
 })

@@ -24,7 +24,7 @@ import { GitLabFilesTab } from './gitlab-files-tab'
 import { GitLabPipelineTab } from './gitlab-pipeline-tab'
 import type { GitLabDetailsEditing } from './use-gitlab-details-editing'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
-import type { GitLabPipelineActions } from './use-gitlab-pipeline-actions'
+import type { GitLabPipelineJobs } from './use-gitlab-pipeline-jobs'
 import type { GitLabPrimaryActions } from './use-gitlab-primary-actions'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -36,7 +36,7 @@ type Props = {
   onCreateWorkspace?: (item: GitLabWorkItem) => void
   state: GitLabItemDialogState
   detailsEditing: GitLabDetailsEditing
-  pipelineActions: GitLabPipelineActions
+  pipelineJobs: GitLabPipelineJobs
   primaryActions: GitLabPrimaryActions
   reviewActions: GitLabReviewActions
   handleRefresh: () => void
@@ -49,7 +49,7 @@ export function GitLabItemDialogView({
   onCreateWorkspace,
   state,
   detailsEditing,
-  pipelineActions,
+  pipelineJobs,
   primaryActions,
   reviewActions,
   handleRefresh,
@@ -81,10 +81,15 @@ export function GitLabItemDialogView({
         className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
         onInteractOutside={preventOutsideDismissWhenDirty(detailsEditing.hasUnsavedChanges)}
         onEscapeKeyDown={(event) => {
+          // A held Escape that canceled an inline edit must not also close the panel.
+          if (event.repeat) {
+            event.preventDefault()
+            return
+          }
           // Radix sees Escape before the inline details form, so leave it to cancel the edit.
           // A save disables the fields, which drops focus to the page.
           if (
-            state.detailsSaving ||
+            detailsEditing.detailsSaving ||
             (event.target instanceof Element &&
               event.target.closest('[data-gitlab-details-editor]'))
           ) {
@@ -217,7 +222,7 @@ export function GitLabItemDialogView({
                 />
                 <GitLabConversationTab item={item} state={state} reviewActions={reviewActions} />
                 <GitLabFilesTab item={item} state={state} reviewActions={reviewActions} />
-                <GitLabPipelineTab item={item} state={state} pipelineActions={pipelineActions} />
+                <GitLabPipelineTab item={item} state={state} pipelineJobs={pipelineJobs} />
               </div>
             </Tabs>
 

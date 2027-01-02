@@ -1,7 +1,7 @@
 import * as path from 'node:path'
 import { BoundedMap } from '#shared/collections/bounded-map'
-import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
 import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { GitStatusReadLeaseOwner } from '#shared/git/status/git-status-read-lease-owner'
 import {
   gitReadOptionsForWorktree,
   type GitRuntimeOptions
@@ -62,7 +62,7 @@ const STAMPED_GIT_CONFIG_MAX_AGE_MS = 5 * 60_000
 const SHARED_REPO_READ_WAIT_MS = 2_000
 const cachedConfigs = new BoundedMap<string, CachedConfig>({ maxEntries: 4096 })
 const cachedRepoConfigs = new BoundedMap<string, SharedRepoConfig>({ maxEntries: 1024 })
-const configReads = new InFlightPromiseDedupe<StampedGitConfig | null>()
+const configReads = new GitStatusReadLeaseOwner<StampedGitConfig | null>(128, 30_000)
 const sharedRepoReads = new Map<string, Promise<unknown>>()
 const configStampProbes: StampProbes = new Map()
 const configLocationProbes: StampProbes<ConfigLocations> = new Map()
@@ -131,9 +131,10 @@ export async function readStampedGitConfig(
       return cached.config
     }
   }
-  // Shared by concurrent pollers, so one caller's abort must not cancel the others' read.
-  const { signal: _signal, ...sharedOptions } = options
-  return configReads.run(key, () => readConfig(worktreePath, sharedOptions, cached))
+  // Shared by concurrent pollers, so only the last caller's abort cancels the read.
+  return configReads.lease(key, options.signal, (signal) =>
+    readConfig(worktreePath, { ...options, signal }, cached)
+  )
 }
 
 async function tryReuseSharedRepoConfig(

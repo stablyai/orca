@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import type { useAppStore } from '@/store'
 import type { Worktree } from '#shared/worktree/types'
 import { unnestWorktrees } from '../parenting/worktree-unnest'
-import { shouldSuppressContextMenuFollowUpClick } from './worktree-context-menu-policy'
+import { suppressContextMenuFollowUpClick } from './worktree-context-menu-policy'
 
 export function useWorktreeContextMenuSecondaryActions(args: {
   activeContextWorktrees: readonly Worktree[]
@@ -13,20 +13,8 @@ export function useWorktreeContextMenuSecondaryActions(args: {
     void unnestWorktrees(args.activeContextWorktrees, args.updateWorktreeLineage)
   }, [args])
   const suppressOpeningPointerEvent = useCallback(
-    (event: React.SyntheticEvent) => {
-      const openedAt = args.contextMenuOpenedAtRef.current
-      if (openedAt == null || !shouldSuppressContextMenuFollowUpClick(openedAt, Date.now())) {
-        if (openedAt != null) {
-          args.contextMenuOpenedAtRef.current = null
-        }
-        return
-      }
-      event.preventDefault()
-      event.stopPropagation()
-      if (event.type === 'click') {
-        args.contextMenuOpenedAtRef.current = null
-      }
-    },
+    (event: React.SyntheticEvent) =>
+      suppressContextMenuFollowUpClick(args.contextMenuOpenedAtRef, event),
     [args]
   )
   return { handleRemoveParentLink, suppressOpeningPointerEvent }

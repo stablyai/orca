@@ -120,6 +120,9 @@ function computePublishedQueuedMessages(
   picksApply: boolean
 ): AgentSessionQueuedMessage[] {
   const published: AgentSessionQueuedMessage[] = []
+  const pausesKeptByRewind = pauses.filter(
+    ({ reason }) => reason === 'stopped' || reason === 'restarted'
+  )
   for (const row of rows) {
     if (row.state !== 'waiting' && row.state !== 'returned') {
       continue
@@ -144,6 +147,7 @@ function computePublishedQueuedMessages(
       body,
       state: row.state,
       queuePaused: queuePauseHolding(pauses, row) !== undefined,
+      ...(queuePauseHolding(pausesKeptByRewind, row) ? { heldThroughRewind: true as const } : {}),
       ...(!journalDomainAdmittedPersonal(row) ? { unattended: true as const } : {}),
       ...(itemOwner ? { itemOwner } : {}),
       ...(held ? { paused: true as const } : {}),

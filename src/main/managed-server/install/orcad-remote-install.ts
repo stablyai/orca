@@ -85,6 +85,7 @@ export async function installOrcadBundle(
       expectedNodeSha256: options.expectedNodeSha256,
       expectedNodeVersion: options.expectedNodeVersion,
       keepPresentNode: options.keepPresentNode,
+      startFence: options.startFence,
       signal: operationSignal,
       ...(options.recordedNodeRuntimeProbe && !options.expectedNodeSha256
         ? { posixProbeCommand: recordedRemoteNodeRuntimeProbeCommand }
@@ -152,7 +153,7 @@ export async function installOrcadBundle(
   let releaseGate: string | undefined
   let holderLost: AbortSignal | undefined
   let takenOver = false
-  let promotionStarted = false
+  const promotion = { started: false }
   let remotePosixStaged = false
   try {
     const localFence = cleanupConn
@@ -259,9 +260,8 @@ export async function installOrcadBundle(
       owner,
       isStandaloneSlot,
       skipExecutableChmod: options.skipExecutableChmod,
-      onPromotionStart: () => {
-        promotionStarted = true
-      },
+      startFence: options.startFence,
+      promotion,
       signal
     })
     return 'uploaded'
@@ -308,7 +308,7 @@ export async function installOrcadBundle(
           holder,
           takenOver,
           preserveInstallLock,
-          promotionStarted
+          promotionStarted: promotion.started
         })
       ) {
         forgetHeldOrcadFence(token)

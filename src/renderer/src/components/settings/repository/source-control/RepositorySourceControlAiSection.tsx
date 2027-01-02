@@ -10,7 +10,7 @@ import {
   getRepositorySourceControlAiCustomCommandSectionId,
   getRepositorySourceControlAiSectionId,
   REPOSITORY_SOURCE_CONTROL_AI_CARD_ID
-} from '../repository-settings-targets'
+} from '@/lib/settings/repository-settings-targets'
 import { RepositorySourceControlAiActionRows } from './RepositorySourceControlAiActionRows'
 import { RepositorySourceControlAiCustomCommand } from './RepositorySourceControlAiCustomCommand'
 import { RepositorySourceControlAiEnablement } from './RepositorySourceControlAiEnablement'

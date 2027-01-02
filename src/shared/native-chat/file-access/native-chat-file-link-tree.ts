@@ -359,6 +359,9 @@ function transformFileLinks(
   insideAnchor = false
 ): boolean {
   if (node.type === 'link') {
+    if (isDetectedNativeChatPathLink(node) || authoredNativeChatLinkUrl(node) !== undefined) {
+      return false
+    }
     const route = routeNativeChatHref(node.url)
     if (route.kind === 'file' && route.pathKind !== 'literal') {
       // The location encoding is lossy (`a.png%3A3` reads back as line 3), so keep what was written.

@@ -1,6 +1,6 @@
 import { JA_UNIFIED_VALUES } from './locale-ja-unified-values.mjs'
 
-// Japanese value overrides from high-visibility UI audit rounds 1–4.
+// Japanese value overrides.
 // Why: keep locale-value-overrides.mjs under max-lines while preserving exact-match repairs.
 const JA_AUDIT_OVERRIDES = {
   'Retry loading presets': 'プリセットの読み込みを再試行',

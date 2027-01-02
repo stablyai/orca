@@ -38,15 +38,25 @@ function SimpleSectionHeading(props: {
 }
 
 /** The row that ends a project with older workspaces folded away, drawn on the rows' own lanes. */
-export function SimpleMoreRow(props: { label: string; open: boolean; onPress: () => void }) {
+export function SimpleMoreRow(props: {
+  label: string
+  open: boolean
+  indent?: number
+  onPress: () => void
+}) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ expanded: props.open }}
+      aria-expanded={props.open}
       onPress={props.onPress}
-      style={({ pressed }) => [styles.more, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.more,
+        { paddingLeft: spacing.lg + (props.indent ?? 0) },
+        pressed && styles.pressed
+      ]}
     >
       <View style={styles.lane}>
         <DisclosureChevron expanded={props.open} collapsedDeg={0} expandedDeg={180}>
@@ -64,7 +74,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.md,
     minHeight: 44,
-    paddingHorizontal: spacing.lg
+    paddingRight: spacing.lg
   },
   pressed: { backgroundColor: colors.translucentFill },
   lane: { width: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },

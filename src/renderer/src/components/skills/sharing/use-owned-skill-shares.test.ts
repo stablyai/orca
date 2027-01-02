@@ -11,6 +11,8 @@ import {
 import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
+// Loads the lazy dialog up front: on a busy CI runner its first import can outlast findByRole's one second.
+import '@/components/dismiss/confirmation/ConfirmationDialogSurface'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type {
   SkillCloudOperation,

@@ -12,6 +12,7 @@ import {
 } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
   NodeFileNotRegularError,
   NodeFileReadTooLargeError,
@@ -20,6 +21,7 @@ import {
 import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import type { AgentSessionDispatchOutcome } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { MspTurnInputPart } from './msp-protocol'
 
 class MuseTurnInputError extends Error {
@@ -122,4 +124,40 @@ export async function buildMspTurnInputParts(
     parts.push({ type: 'text', text: '' })
   }
   return parts
+}
+
+const LEADING_SKILL_TOKEN = /^\/([^\s/]+)(?:\s+([\s\S]*))?$/
+
+export function museSkill(body: AgentJournalMessageItem, prepended?: AgentSessionPrependedContext) {
+  const first = body.blocks.find((b) => b.type === 'text' && b.text.length > 0)
+  const auto = body.origin === 'automation-run'
+  const img = body.blocks.findIndex((b) => b.type === 'image-ref')
+  const blocked =
+    first?.type !== 'text' ||
+    !first.text.startsWith('/') ||
+    body.kind !== 'message' ||
+    body.role !== 'user' ||
+    Boolean(body.command || body.sentAs || body.from) ||
+    Boolean((body.origin || body.memorySource) && !auto) ||
+    Boolean(prepended && ('blocks' in prepended ? prepended.blocks : prepended.textChars) > 0) ||
+    body.blocks.some(
+      (b, i) =>
+        (b.type !== 'text' && b.type !== 'image-ref') ||
+        (b.type === 'text' && b.text.length > 0 && img !== -1 && i > img)
+    )
+  if (blocked) {
+    return null
+  }
+  const displayText = messageWords(body)
+  const [, selector, args] = LEADING_SKILL_TOKEN.exec(displayText) ?? []
+  const end = selector ? 1 + selector.length : 0
+  if (
+    !selector ||
+    (auto && (!body.automationRun || end > body.automationRun.instructionsLength)) ||
+    body.quoted?.some(([s, e]) => s < end && e > 0)
+  ) {
+    return null
+  }
+  const part = { type: 'skill' as const, selector, ...(args ? { arguments: args } : {}) }
+  return { part, displayText }
 }

@@ -36,6 +36,7 @@ import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/cli
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import { retireChatRuns } from '../../runtime/orchestration/db/runs/retired-coordinator-runs'
 import {
+  closeDeletedChatEndedRelays,
   dropListedProviderRelay,
   keptProviderRelay
 } from '../../provider-relay/app-provider-relays'
@@ -284,6 +285,7 @@ function retireDeletedChat(
     dropListedProviderRelay(record.sessionId)
     dropMcpAppModelContext(record.sessionId)
   }
+  void closeDeletedChatEndedRelays(records.map((record) => record.sessionId)).catch(() => {})
   // Remove Orca-owned per-chat files sequentially in the background to bound filesystem concurrency.
   void (async () => {
     for (const record of records) {

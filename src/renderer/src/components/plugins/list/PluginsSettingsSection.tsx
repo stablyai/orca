@@ -24,7 +24,7 @@ import { usePluginSettingsWrites } from '../state/use-plugin-settings-writes'
 import { isPluginEnabled } from '../presentation/plugin-status-presentation'
 import { applyPluginThemesNow } from '../state/plugin-theme-apply'
 import { PluginsSectionFrame } from './PluginsSectionFrame'
-import { openShortcutsSettingsFromPlugins } from '../../settings/navigation/open-plugins-settings'
+import { openShortcutsSettingsFromPlugins } from '@/lib/settings/open-plugins-settings'
 
 type PluginsSettingsSectionProps = {
   mounted: boolean

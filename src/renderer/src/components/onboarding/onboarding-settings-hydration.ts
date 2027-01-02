@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect } from 'react'
+import { useCallback, useLayoutEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -6,50 +6,15 @@ import {
   parseOnboardingAgentSurfaceCohort
 } from '#shared/telemetry/telemetry-settings-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
-type OnboardingSettingsHydrationUpdate = {
-  settingsHydrated: boolean
-  theme?: GlobalSettings['theme']
-  selectedAgent?: TuiAgent
-}
-
-export function resolveOnboardingSettingsHydration({
-  settings,
-  settingsHydrated,
-  themeInteracted,
-  agentInteracted,
-  currentTheme,
-  currentAgent
-}: {
-  settings: GlobalSettings | null
-  settingsHydrated: boolean
-  themeInteracted: boolean
-  agentInteracted: boolean
-  currentTheme: GlobalSettings['theme']
-  currentAgent: TuiAgent | null
-}): OnboardingSettingsHydrationUpdate | null {
-  if (!settings || settingsHydrated) {
+/** The settings, only on the render where they arrive in a flow that opened without them. */
+export function useArrivingSettings(settings: GlobalSettings | null): GlobalSettings | null {
+  const [arrived, setArrived] = useState(settings != null)
+  if (!settings || arrived) {
     return null
   }
-
-  const update: OnboardingSettingsHydrationUpdate = {
-    settingsHydrated: true
-  }
-
-  if (!themeInteracted && currentTheme !== settings.theme) {
-    update.theme = settings.theme
-  }
-
-  const settingsAgent =
-    settings.defaultTuiAgent && settings.defaultTuiAgent !== 'blank'
-      ? settings.defaultTuiAgent
-      : null
-  if (!agentInteracted && settingsAgent !== null && currentAgent !== settingsAgent) {
-    update.selectedAgent = settingsAgent
-  }
-
-  return update
+  setArrived(true)
+  return settings
 }
 
 // A profile switch relaunches the renderer. Keep committed identity through flow remounts,

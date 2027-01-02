@@ -83,6 +83,9 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
           !currentPtyId ||
           currentPtyId !== requestedPtyId ||
           session.handledExitPtyId === currentPtyId ||
+          // Main is replacing it: its own exit says so and brings the new terminal; ending it here would not.
+          useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status ===
+            'starting' ||
           !shouldReconcileMissingSession({
             ptyId: currentPtyId,
             connectionId: session.transport.getConnectionId?.(),

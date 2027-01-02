@@ -167,6 +167,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: awayOpen }}
+            aria-expanded={awayOpen}
             onPress={() => setAwayOpen(!awayOpen)}
             style={({ pressed }) => [homeListStyles.row, styles.pair, pressed && styles.pressed]}
           >

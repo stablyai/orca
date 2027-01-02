@@ -16,8 +16,11 @@ import {
   cancelCsvCellEdit,
   isCsvSessionAlignedToDocument,
   pendingCsvCellEdit,
+  preserveCellOfChangedFile,
   stageCsvCellEdit
 } from '../csv/editing/useCsvPendingCell'
+import { useAppStore } from '@/store'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { attachEditorAutosaveController } from './editor-autosave-controller'
 import {
   __clearSelfWriteRegistryForTests,
@@ -116,6 +119,53 @@ describe('editor autosave changed-on-disk conflict flow', () => {
       })
     } finally {
       cleanup()
+    }
+  })
+
+  it('keeps the text of a CSV cell, and the newer file, when another program changed its row', async () => {
+    const csvPath = '/repo/fruit.csv'
+    const disk = stubEditorWindowWithDisk(createFakeEditorDisk({ [csvPath]: 'a,b\n1,agent' }))
+    useAppStore.setState({
+      worktreesByRepo: {
+        'repo-1': [makeWorktree({ id: 'wt-1', repoId: 'repo-1', hostId: 'local', path: '/repo' })]
+      },
+      openFiles: [
+        {
+          id: csvPath,
+          filePath: csvPath,
+          relativePath: 'fruit.csv',
+          worktreeId: 'wt-1',
+          language: 'plaintext',
+          mode: 'edit',
+          isDirty: true,
+          lastKnownDiskSignature: getDiskBaselineSignature('a,b\n1,agent')
+        }
+      ]
+    })
+    const typedIn = parseCsvTextDocument('a,b\n1,2', ',', csvPath)
+    const cleanup = attachEditorAutosaveController(useAppStore)
+    try {
+      preserveCellOfChangedFile(
+        csvPath,
+        {
+          position: { row: 1, column: 1 },
+          sourceRow: 1,
+          source: typedIn.source,
+          baseValue: '2',
+          originSource: typedIn.source,
+          wasDirty: false,
+          value: '2 typed'
+        },
+        typedIn,
+        (content) => useAppStore.getState().setEditorDraft(csvPath, content)
+      )
+      await expect(requestEditorFileSave({ fileId: csvPath })).rejects.toThrow('changed on disk')
+      expect(useAppStore.getState().editorDrafts[csvPath]).toBe('a,b\n1,2 typed')
+      expect(useAppStore.getState().openFiles[0]?.externalMutation).toBe('changed')
+      expect(disk.files.get(csvPath)).toBe('a,b\n1,agent')
+    } finally {
+      cleanup()
+      useAppStore.setState(useAppStore.getInitialState(), true)
     }
   })
 

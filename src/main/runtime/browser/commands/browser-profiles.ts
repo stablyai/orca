@@ -228,8 +228,10 @@ export class RuntimeBrowserProfiles {
   }
 
   async browserProfileList(): Promise<BrowserProfileListResult> {
+    const { profiles, complete } = await browserSessionRegistry.listProfilesWithStatus()
     return {
-      profiles: browserSessionRegistry.listProfiles(),
+      profiles,
+      profilesComplete: complete,
       defaultProfileId: browserSessionRegistry.getDefaultProfileId(),
       executorRuntimeId: this.host.getRuntimeId()
     }

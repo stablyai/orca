@@ -19,6 +19,7 @@ import { threadAgentStatus, threadCornerMark, threadMark } from './unified/threa
 
 type Inputs = Parameters<typeof sidebarThreads>
 type Delta = NonNullable<ReturnType<typeof threadReplacements>>
+type Runtime = Inputs[0]['storeData']['runtimeAgentOrchestrationByPaneKey']
 
 function handle(thread: SidebarThread) {
   return (
@@ -117,127 +118,152 @@ function sameOpenRecord(before: SidebarThread, after: SidebarThread) {
   return shallow(prior, next)
 }
 
-// oxlint-disable-next-line complexity -- patches the last inventory; each branch is a change that needs the full rebuild instead.
-function refresh(
+type HistoryUpdates = (keys: ReadonlySet<string>) => SidebarThread[] | null
+
+/** The threads that differ from the last inventory, or null when only a full rebuild can tell. */
+function changedThreads(
   old: Inventory,
   [snapshot, names, title, isBot]: Inputs,
-  historyUpdates?: (keys: ReadonlySet<string>) => SidebarThread[] | null
-): boolean {
+  historyUpdates: HistoryUpdates | undefined
+): { threads: SidebarThread[]; index: Inventory['index'] } | null {
+  const before = old.snapshot.storeData
   const { storeData, allThreads } = snapshot
   if (
     names !== old.names ||
     title !== old.title ||
     isBot !== old.isBot ||
-    old.snapshot.storeData.activityClearedAtByPaneKey !== storeData.activityClearedAtByPaneKey
+    before.activityClearedAtByPaneKey !== storeData.activityClearedAtByPaneKey
   ) {
-    return false
+    return null
   }
-  const keys = inventoryChanges(old.snapshot.storeData, storeData, old.cursor)
+  const keys = inventoryChanges(before, storeData, old.cursor)
   if (!keys) {
-    return false
+    return null
   }
   for (const key of keys) {
     if (!old.live.has(key) && !old.workerIndexes.has(key)) {
-      return false
+      return null
     }
   }
+  const sameThreads = old.snapshot.allThreads === allThreads
+  if (historyUpdates) {
+    const threads = sameThreads ? historyUpdates(keys) : null
+    return threads && { threads, index: undefined }
+  }
+  const delta = threadReplacements(old.snapshot.allThreads, allThreads)
+  if (delta) {
+    return { threads: delta.replacements, index: delta.index }
+  }
+  return sameThreads ? { threads: [], index: old.index } : null
+}
+
+function canPatchWorker(prior: SidebarThread, thread: SidebarThread, runtime: Runtime) {
+  return workerThread(thread, runtime) && handle(prior) === handle(thread)
+}
+
+function sameWorkerRecord(prior: SidebarThread, thread: SidebarThread) {
+  return (
+    prior.worktree === thread.worktree &&
+    prior.repo === thread.repo &&
+    prior.agentType === thread.agentType &&
+    prior.currentAgentState === thread.currentAgentState &&
+    sameSnoozeBaseline(prior, thread) &&
+    describe(prior, undefined)?.key === describe(thread, undefined)?.key &&
+    workerContext(prior) === workerContext(thread)
+  )
+}
+
+function canPatchRow(
+  row: SidebarThread,
+  thread: SidebarThread,
+  storeData: Inputs[0]['storeData'],
+  isBot: Inputs[3]
+) {
+  return (
+    row.tab.id === thread.tab.id &&
+    handle(row) === handle(thread) &&
+    representedThread(thread, getTerminalTabOwners(storeData.tabsByWorktree)) &&
+    visibleThread(thread, storeData, isBot)
+  )
+}
+
+/** A state or preview change alone belongs to the mounted row, not saved history. */
+function sameRowRecord(row: SidebarThread, thread: SidebarThread) {
+  return (
+    row.tab === thread.tab &&
+    row.worktree === thread.worktree &&
+    row.repo === thread.repo &&
+    row.agentType === thread.agentType &&
+    row.paneTitle === thread.paneTitle &&
+    row.latestTimestamp === thread.latestTimestamp &&
+    // With the list hidden there is no presentation index to carry a wake-only change.
+    sameSnoozeBaseline(row, thread) &&
+    sameOpenRecord(row, thread)
+  )
+}
+
+function countLayoutChanges(
+  layout: Inventory['layout'],
+  prior: SidebarThread,
+  thread: SidebarThread
+) {
+  const beforeMark = threadMark(prior)
+  const afterMark = threadMark(thread)
+  if (Boolean(beforeMark) !== Boolean(afterMark)) {
+    layout.marks++
+  }
+  if (threadCornerMark(prior, beforeMark) !== threadCornerMark(thread, afterMark)) {
+    layout.corners++
+  }
+  if (threadAgentStatus(prior) !== threadAgentStatus(thread)) {
+    layout.statuses++
+  }
+}
+
+/** Patches the last inventory in place; false means it needs a full rebuild and must not be used. */
+function refresh(old: Inventory, inputs: Inputs, historyUpdates?: HistoryUpdates): boolean {
+  const changes = changedThreads(old, inputs, historyUpdates)
+  if (!changes) {
+    return false
+  }
+  const [{ storeData }, , , isBot] = inputs
+  const { threads, index } = changes
   const runtime = storeData.runtimeAgentOrchestrationByPaneKey
   let reindex = runtime !== old.snapshot.storeData.runtimeAgentOrchestrationByPaneKey
-  if (!historyUpdates && old.snapshot.allThreads === allThreads && !reindex) {
-    return true
-  }
-  const delta = historyUpdates ? undefined : threadReplacements(old.snapshot.allThreads, allThreads)
-  if (!delta && old.snapshot.allThreads !== allThreads) {
-    return false
-  }
-  let attentionIndex = old.attentionIndex
-  let rows = old.rows
-  let workers = old.workers
+  let { attentionIndex, rows, workers } = old
   const layout = { ...old.layout }
-  const index = historyUpdates ? undefined : (delta?.index ?? old.index)
-  const replacements = historyUpdates ? historyUpdates(keys) : delta?.replacements
-  if (replacements === null) {
-    return false
-  }
-  for (const thread of replacements ?? []) {
+  for (const thread of threads) {
     const key = thread.paneKey
     const workerIndex = old.workerIndexes.get(key)
     if (workerIndex !== undefined) {
-      if (
-        !workerThread(thread, storeData.runtimeAgentOrchestrationByPaneKey) ||
-        handle(workers[workerIndex]) !== handle(thread)
-      ) {
+      const prior = workers[workerIndex]
+      if (!canPatchWorker(prior, thread, runtime)) {
         return false
       }
-      const prior = workers[workerIndex]
-      if (!runtime[key] && workerContext(prior) !== workerContext(thread)) {
-        reindex = true
-      }
+      reindex ||= !runtime[key] && workerContext(prior) !== workerContext(thread)
       if (!reindex) {
         attentionIndex = updateWorker(attentionIndex, thread, old.attentionIndex)
       }
-      if (
-        prior.worktree === thread.worktree &&
-        prior.repo === thread.repo &&
-        prior.agentType === thread.agentType &&
-        prior.currentAgentState === thread.currentAgentState &&
-        sameSnoozeBaseline(prior, thread) &&
-        describe(prior, undefined)?.key === describe(thread, undefined)?.key &&
-        workerContext(prior) === workerContext(thread)
-      ) {
-        continue
+      if (!sameWorkerRecord(prior, thread)) {
+        workers = workers === old.workers ? workers.slice() : workers
+        workers[workerIndex] = thread
       }
-      if (workers === old.workers) {
-        workers = workers.slice()
-      }
-      workers[workerIndex] = thread
       continue
     }
     const row = old.live.get(key)
-    if (
-      !row ||
-      row.tab.id !== thread.tab.id ||
-      handle(row) !== handle(thread) ||
-      !representedThread(thread, getTerminalTabOwners(storeData.tabsByWorktree)) ||
-      !visibleThread(thread, storeData, isBot)
-    ) {
+    if (!row || !canPatchRow(row, thread, storeData, isBot)) {
       return false
     }
     if (!historyUpdates) {
-      const prior = old.index?.get(key)?.thread ?? row
-      const beforeMark = threadMark(prior)
-      const afterMark = threadMark(thread)
-      if (Boolean(beforeMark) !== Boolean(afterMark)) {
-        layout.marks++
+      countLayoutChanges(layout, old.index?.get(key)?.thread ?? row, thread)
+    }
+    if (!sameRowRecord(row, thread)) {
+      rows = rows === old.rows ? rows.slice() : rows
+      if (!replaceRow(rows, row, thread, index)) {
+        return false
       }
-      if (threadCornerMark(prior, beforeMark) !== threadCornerMark(thread, afterMark)) {
-        layout.corners++
-      }
-      if (threadAgentStatus(prior) !== threadAgentStatus(thread)) {
-        layout.statuses++
-      }
+      old.live.set(key, thread)
     }
-    // A state or preview change alone belongs to the mounted row, not saved history.
-    if (
-      row.tab === thread.tab &&
-      row.worktree === thread.worktree &&
-      row.repo === thread.repo &&
-      row.agentType === thread.agentType &&
-      row.paneTitle === thread.paneTitle &&
-      row.latestTimestamp === thread.latestTimestamp &&
-      // With the list hidden there is no presentation index to carry a wake-only change.
-      sameSnoozeBaseline(row, thread) &&
-      sameOpenRecord(row, thread)
-    ) {
-      continue
-    }
-    if (rows === old.rows) {
-      rows = rows.slice()
-    }
-    if (!replaceRow(rows, row, thread, index)) {
-      return false
-    }
-    old.live.set(key, thread)
   }
   old.rows = rows
   old.workers = workers
@@ -248,7 +274,7 @@ function refresh(
         workers.map((worker) => index?.get(worker.paneKey)?.thread ?? worker)
       )
     : attentionIndex
-  if (!historyUpdates && !shallow(layout, old.layout)) {
+  if (!shallow(layout, old.layout)) {
     old.layout = layout
   }
   return true

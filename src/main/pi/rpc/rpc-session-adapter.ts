@@ -171,7 +171,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   })
 
   compact: NonNullable<StructuredAgentSessionAdapter['compact']> = async (input) =>
-    compactPiRpcSession(this.session(input.sessionId, input.fence), input.command)
+    compactPiRpcSession(this.session(input.sessionId, input.fence), input)
 
   cancelTurn: StructuredAgentSessionAdapter['cancelTurn'] = async (input) => {
     const session = this.session(input.sessionId, input.fence)

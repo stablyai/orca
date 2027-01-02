@@ -8,7 +8,7 @@ import {
   useGitLabItemScopeResetEffect
 } from './use-gitlab-item-dialog-effects'
 import { useGitLabItemDialogState } from './use-gitlab-item-dialog-state'
-import { useGitLabPipelineActions } from './use-gitlab-pipeline-actions'
+import { useGitLabPipelineJobs } from './use-gitlab-pipeline-jobs'
 import { useGitLabPrimaryActions } from './use-gitlab-primary-actions'
 import { useGitLabReviewActions } from './use-gitlab-review-actions'
 
@@ -57,13 +57,14 @@ export default function GitLabItemDialog({
     setRefreshNonce((n) => n + 1)
   }, [setRefreshNonce])
   const detailsEditing = useGitLabDetailsEditing(
+    detailsOwner,
     item,
     repoSelector,
     state,
     handleRefresh,
     onItemChanged
   )
-  const pipelineActions = useGitLabPipelineActions(item, repoSelector, state, handleRefresh)
+  const pipelineJobs = useGitLabPipelineJobs(detailsOwner, item, repoSelector, state, handleRefresh)
   const reviewActions = useGitLabReviewActions(
     item,
     repoSelector,
@@ -86,7 +87,7 @@ export default function GitLabItemDialog({
       onCreateWorkspace={onCreateWorkspace}
       state={state}
       detailsEditing={detailsEditing}
-      pipelineActions={pipelineActions}
+      pipelineJobs={pipelineJobs}
       primaryActions={primaryActions}
       reviewActions={reviewActions}
       handleRefresh={handleRefresh}

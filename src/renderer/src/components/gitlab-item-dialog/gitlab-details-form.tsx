@@ -11,12 +11,13 @@ import {
   toggleGitLabLabelDraft
 } from './gitlab-item-dialog-parts'
 import type { GitLabDetailsEditing } from './use-gitlab-details-editing'
-import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 
 type Props = Pick<
-  GitLabItemDialogState,
+  GitLabDetailsEditing,
   | 'bodyDraft'
   | 'detailsSaving'
+  | 'handleCancelDetailsEdit'
+  | 'handleSaveDetails'
   | 'labelDraft'
   | 'labelOptions'
   | 'labelOptionsLoading'
@@ -24,12 +25,11 @@ type Props = Pick<
   | 'setLabelDraft'
   | 'setTitleDraft'
   | 'titleDraft'
-> &
-  Pick<GitLabDetailsEditing, 'handleCancelDetailsEdit' | 'handleSaveDetails'> & {
-    itemLabels: readonly string[]
-    titleField: ReturnType<typeof useFieldError>
-    onSubmitAttempt: () => void
-  }
+> & {
+  itemLabels: readonly string[]
+  titleField: ReturnType<typeof useFieldError>
+  onSubmitAttempt: () => void
+}
 
 export function GitLabDetailsForm({
   bodyDraft,

@@ -8,8 +8,10 @@ import {
   isTerminalInputTooLargeWithYield,
   splitTerminalInputChunks
 } from '#shared/terminal/input/terminal-input'
+import { readTerminalSendAcknowledgment } from '#shared/terminal/pty/lifecycle/terminal-send-acknowledgment'
 import { pressLandedAt } from '../../../platform/repeat-tap'
 import { epoch } from '../../input-delivery/mobile-terminal-input-owner'
+import { TERMINAL_INPUT_SEND_OPTIONS } from '../../input-delivery/terminal-send-request'
 import { terminalQuestionSeen } from '../../input-delivery/terminal-question'
 import { useCallback, useRef, type RefObject } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
@@ -17,6 +19,8 @@ import { terminalInputSend } from '../../host-operations/mobile-terminal-operati
 import { useClipboardReader } from '../../../platform/clipboard/clipboard'
 import type { TerminalModes } from '../../webview/terminal-webview-contract'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
+import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import {
   buildMobileTerminalImagePastePayload,
@@ -37,13 +41,91 @@ function buildMobileTerminalClipboardTextPayload(
     : normalizeTerminalPasteLineEndings(text)
 }
 
+type PasteChunkAcknowledgment = 'accepted' | 'refused' | 'unverifiable'
+type SendTerminalUserInputChunks = (
+  client: Parameters<typeof terminalInputSend.request>[0],
+  chunks: readonly Parameters<typeof terminalInputSend.request>[1][],
+  options?: Parameters<typeof terminalInputSend.request>[2]
+) => Promise<Awaited<ReturnType<typeof terminalInputSend.request>>[]>
+
+function readPasteChunkAcknowledgment(response: RpcResponse): PasteChunkAcknowledgment {
+  if (response.ok) {
+    const ack = readTerminalSendAcknowledgment(response.result)
+    if (ack !== 'accepted') {
+      return ack
+    }
+  }
+  return terminalInputSend.interpret(response) === true ? 'accepted' : 'refused'
+}
+
+const ackOnError = (error: unknown): PasteChunkAcknowledgment =>
+  isRpcDeliveryUnknown(error) ? 'unverifiable' : 'refused'
+
+type SendMobileTerminalPasteChunksOptions = {
+  readonly client: RpcClient
+  readonly terminal: string
+  readonly payload: string
+  readonly bracketed: boolean
+  readonly deviceToken: string | null
+  readonly orderedInputSupported?: boolean
+  readonly sendTerminalUserInput: typeof terminalInputSend.request
+  readonly sendTerminalUserInputChunks?: SendTerminalUserInputChunks
+  readonly chunkBytes?: number
+}
+
+export async function sendMobileTerminalPasteChunks({
+  client,
+  terminal,
+  payload,
+  bracketed,
+  deviceToken,
+  orderedInputSupported = false,
+  sendTerminalUserInput,
+  sendTerminalUserInputChunks,
+  chunkBytes = PASTE_SEND_CHUNK_BYTES
+}: SendMobileTerminalPasteChunksOptions): Promise<void> {
+  const buildChunkParams = (text: string) => ({
+    terminal,
+    text,
+    enter: false,
+    ...(deviceToken ? { client: { id: deviceToken, type: 'mobile' as const } } : {})
+  })
+  const sendChunk = (text: string) =>
+    sendTerminalUserInput(client, buildChunkParams(text), TERMINAL_INPUT_SEND_OPTIONS).then(
+      readPasteChunkAcknowledgment,
+      ackOnError
+    )
+  // Enqueue every chunk atomically as 1 waiter with no tail merging so >8 MiB pastes stay within
+  // cap, frames stay <= 64 KiB, and keyboard input cannot land inside a bracketed paste.
+  const pasteEpoch = epoch(client)
+  const chunks = splitTerminalInputChunks(payload, chunkBytes)
+  const results = sendTerminalUserInputChunks
+    ? await sendTerminalUserInputChunks(client, chunks.map(buildChunkParams)).then(
+        (responses) => responses.map(readPasteChunkAcknowledgment),
+        (error) => chunks.map(() => ackOnError(error))
+      )
+    : await Promise.all(chunks.map((chunk) => sendChunk(chunk)))
+  const firstFailed = results.findIndex((ack) => ack !== 'accepted')
+  if (
+    firstFailed !== -1 &&
+    results.at(-1) !== 'accepted' &&
+    bracketed &&
+    client.getState() === 'connected' &&
+    epoch(client) === pasteEpoch &&
+    (firstFailed > 0 || (orderedInputSupported && results[0] !== 'refused'))
+  ) {
+    // Close a bracketed paste whose start may have landed so the program leaves paste mode.
+    await sendChunk(BRACKETED_PASTE_END)
+  }
+  if (firstFailed !== -1 || epoch(client) !== pasteEpoch) {
+    throw new Error('Terminal input was not accepted')
+  }
+}
+
 type UseMobileTerminalPasteOptions = {
   readonly sendTerminalUserInput: typeof terminalInputSend.request
-  readonly sendTerminalUserInputChunks?: (
-    client: Parameters<typeof terminalInputSend.request>[0],
-    chunks: readonly Parameters<typeof terminalInputSend.request>[1][],
-    options?: Parameters<typeof terminalInputSend.request>[2]
-  ) => Promise<Awaited<ReturnType<typeof terminalInputSend.request>>[]>
+  readonly sendTerminalUserInputChunks?: SendTerminalUserInputChunks
+  readonly orderedInputSupported?: boolean
   readonly agent?: string | null
   readonly activeHandle: string | null
   readonly activeHandleRef: RefObject<string | null>
@@ -68,6 +150,7 @@ type UseMobileTerminalPasteOptions = {
 export function useMobileTerminalPaste({
   sendTerminalUserInput,
   sendTerminalUserInputChunks,
+  orderedInputSupported,
   activeHandle,
   agent,
   activeHandleRef,
@@ -184,38 +267,16 @@ export function useMobileTerminalPaste({
           return
         }
         onBeforeSend?.(targetHandle)
-        const buildChunkParams = (text: string) => ({
+        await sendMobileTerminalPasteChunks({
+          client: currentClient,
           terminal: targetHandle,
-          text,
-          enter: false,
-          ...(deviceTokenRef.current
-            ? { client: { id: deviceTokenRef.current, type: 'mobile' as const } }
-            : {})
+          payload,
+          bracketed,
+          deviceToken: deviceTokenRef.current,
+          orderedInputSupported,
+          sendTerminalUserInput,
+          sendTerminalUserInputChunks
         })
-        const sendChunk = (text: string) =>
-          sendTerminalUserInput(currentClient, buildChunkParams(text)).then(
-            (response) => terminalInputSend.interpret(response) === true,
-            () => false
-          )
-        // Enqueue every chunk atomically as 1 waiter with no tail merging so >8 MiB pastes stay within
-        // cap, frames stay <= 64 KiB, and keyboard input cannot land inside a bracketed paste.
-        const pasteEpoch = epoch(currentClient)
-        const chunks = splitTerminalInputChunks(payload, PASTE_SEND_CHUNK_BYTES)
-        const results = sendTerminalUserInputChunks
-          ? await sendTerminalUserInputChunks(currentClient, chunks.map(buildChunkParams)).then(
-              (responses) =>
-                responses.map((response) => terminalInputSend.interpret(response) === true),
-              () => chunks.map(() => false)
-            )
-          : await Promise.all(chunks.map((chunk) => sendChunk(chunk)))
-        const firstRefused = results.indexOf(false)
-        if (firstRefused > 0 && bracketed && epoch(currentClient) === pasteEpoch) {
-          // Close a bracketed paste whose start landed so the program leaves paste mode.
-          await sendChunk(BRACKETED_PASTE_END)
-        }
-        if (firstRefused !== -1 || epoch(currentClient) !== pasteEpoch) {
-          throw new Error('Terminal input was not accepted')
-        }
         onSuccess?.()
         refreshCanPaste()
       } catch (e) {
@@ -249,6 +310,7 @@ export function useMobileTerminalPaste({
     [
       sendTerminalUserInput,
       sendTerminalUserInputChunks,
+      orderedInputSupported,
       activeHandle,
       agent,
       activeHandleRef,

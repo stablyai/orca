@@ -55,21 +55,21 @@ export function createBrowserHistoryActions(
       removedUrls.delete(oldest)
     }
   }
-  const takeOut = (removal: BrowserHistoryRemoval): BrowserHistoryRows => {
+  const takeOut = (removal: BrowserHistoryRemoval, now = Date.now()): BrowserHistoryRows => {
     const { browserUrlHistory, workspaceDocHistory } = get()
     const history = { browserUrlHistory, workspaceDocHistory }
-    const removed = filterBrowserHistory(history, (row) => removalCovers(removal, row))
+    const removed = filterBrowserHistory(history, (row) => removalCovers(removal, row, now))
     removed.browserUrlHistory.forEach((entry) => markRemoved(entry.normalizedUrl))
     if (removed.browserUrlHistory.length > 0 || removed.workspaceDocHistory.length > 0) {
-      set(filterBrowserHistory(history, (row) => !removalCovers(removal, row)))
+      set(filterBrowserHistory(history, (row) => !removalCovers(removal, row, now)))
     }
     return removed
   }
   const remove = (scope: BrowserHistoryRemovalScope): RemovedBrowserHistory => {
-    const removal = { ...scope, id: createNonSecureContextUuid(), at: Date.now() }
+    const now = Date.now()
+    const removal = { ...scope, id: createNonSecureContextUuid(), at: now }
     void window.api.session?.editBrowserHistory?.({ removed: removal })
-    // This window drops every match, also one dated ahead because the clock was set back.
-    return { ...takeOut({ ...removal, at: Infinity }), removalId: removal.id }
+    return { ...takeOut(removal, now), removalId: removal.id }
   }
   return {
     recordWorkspaceDocVisit: (docLocation, title, options) => {
@@ -277,12 +277,10 @@ export function createBrowserHistoryActions(
         }
         edit.removedUrls?.forEach(markRemoved)
         const removed = takeOut(edit.removed)
-        // Even an empty capture tells main this window has applied the clear.
-        if ('since' in edit.removed) {
-          void window.api.session?.editBrowserHistory?.({
-            captured: { ...removed, removalId: edit.removed.id }
-          })
-        }
+        // Even an empty capture tells main this window has applied the removal.
+        void window.api.session?.editBrowserHistory?.({
+          captured: { ...removed, removalId: edit.removed.id }
+        })
       } else {
         get().restoreBrowserHistory(edit.restored, { share: false })
       }

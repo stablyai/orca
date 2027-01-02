@@ -5,6 +5,7 @@ import {
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY
 } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { TERMINAL_ORDERED_INPUT_CAPABILITY } from '#shared/terminal/input/terminal-ordered-input'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { triggerSelection, triggerError } from '../../platform/haptics/haptics'
@@ -70,9 +71,11 @@ export function useMobileSessionAttachments(
     },
     [terminalRefs]
   )
+  const orderedInputSupported = useOptionalRouteCapability(TERMINAL_ORDERED_INPUT_CAPABILITY)
   const paste = useMobileTerminalPaste({
     sendTerminalUserInput: scope.terminalWebview.sendTerminalUserInput,
     sendTerminalUserInputChunks: scope.terminalWebview.sendTerminalUserInputChunks,
+    orderedInputSupported,
     client,
     agent,
     activeHandle,

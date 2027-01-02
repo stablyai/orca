@@ -1731,7 +1731,9 @@
       "title": "Página do navegador parou",
       "failed": "A página do navegador parou inesperadamente. Tente novamente para restaurá-la.",
       "keyringUnavailable": "Desbloqueie seu chaveiro e reinicie o Orca com --password-store=gnome-libsecret para o GNOME Keyring ou --password-store=kwallet6 para o KWallet.",
-      "keychainUnavailable": "Configure e desbloqueie o chaveiro do sistema e reinicie o Orca a partir de uma sessão de desktop conectada."
+      "keychainUnavailable": "Configure e desbloqueie o chaveiro do sistema e reinicie o Orca a partir de uma sessão de desktop conectada.",
+      "pinnedWebsiteProfileRemoved": "O perfil de navegador deste site foi removido. Abra Editar site… para escolher outro perfil.",
+      "profileRemoved": "O perfil de navegador desta página foi removido. Escolha outro perfil no menu da barra de ferramentas do navegador."
     },
     "claimedDownload": {
       "saved": "Salvo em {{place}}"
@@ -2456,6 +2458,11 @@
     },
     "popup": {
       "unknownOrigin": "desconhecida"
+    },
+    "profileDelete": {
+      "pinnedWebsitesTitle": "Remover o perfil \"{{profile}}\"?",
+      "pinnedWebsitesDescriptionOne": "O site fixado {{websites}} usa este perfil. Após removê-lo, abra Editar site… para escolher outro perfil.",
+      "pinnedWebsitesDescriptionMany": "Os sites fixados ({{websites}}) usam este perfil. Após removê-lo, abra Editar site… em cada um para escolher outro perfil."
     }
   },
   "settings": {
@@ -4339,12 +4346,7 @@
       "signInFailedDetail": "O navegador abriu o console mesmo assim. Entre lá para continuar."
     },
     "mobile": {
-      "teamDisabledRelay": "O Orca Relay foi desativado pela sua equipe. Use a LAN.",
-      "viewsBanner": {
-        "title": "Threads chega em breve ao app móvel",
-        "body": "Espaços de Trabalho e Bots já funcionam no app móvel. Threads chega na próxima atualização.",
-        "eta": "Previsão: {{date}}"
-      }
+      "teamDisabledRelay": "O Orca Relay foi desativado pela sua equipe. Use a LAN."
     },
     "computerUse": {
       "teamDisabled": "O Uso do Computador foi desativado pela sua equipe."
@@ -29631,7 +29633,8 @@
       "changed": "A conta nativa mudou. Selecione uma conta salva novamente antes de iniciar o agy.",
       "refresh": "Atualizar contas",
       "saved": "Conta Google salva",
-      "remove": "Remover",
+      "removeTitle": "Remover conta do Antigravity?",
+      "removeDescription": "O Orca exclui o login que salvou para esta conta em {{host}}. Seu login do Antigravity CLI é mantido. Se esta conta estiver selecionada, o próximo Antigravity que você iniciar com uma conta Google usará o login do Antigravity CLI.",
       "searchDescription": "Salve e selecione contas Google nativas do agy no host de execução.",
       "title": "Antigravity",
       "keyword": {
@@ -39123,7 +39126,18 @@
     "notLinked": "Este {{review}} não está vinculado a este espaço de trabalho.",
     "openedAt": "Aberto em {{date}}",
     "refreshing": "Atualizando…",
-    "searchLabels": "Buscar rótulos"
+    "searchLabels": "Buscar rótulos",
+    "couldNotLoadReviewers": "Não foi possível carregar os revisores",
+    "couldNotUpdateReviewers": "Não foi possível atualizar os revisores",
+    "editReviewers": "Editar revisores",
+    "noReviewers": "Nenhum revisor",
+    "reviewRequested": "Revisão solicitada a {{login}}",
+    "reviewerApproved": "{{login}} aprovou",
+    "reviewerAskedChanges": "{{login}} solicitou alterações",
+    "reviewerCommented": "{{login}} comentou",
+    "reviewerDismissed": "Revisão de {{login}} descartada",
+    "searchReviewers": "Buscar revisores",
+    "someReviewersNotListed": "Alguns revisores não estão listados"
   },
   "announcements": {
     "dismiss": "Dispensar",
@@ -39198,6 +39212,8 @@
     "unpinned": "{{name}} desafixado",
     "undo": "Desfazer",
     "openedInTab": "{{host}} aberto em uma aba do navegador",
-    "rename": "Renomear"
+    "openInOrcaNeedsLocalWorkspace": "Selecione um espaço de trabalho local para abrir isto em uma aba do navegador.",
+    "rename": "Renomear",
+    "removedProfileHint": "O perfil de navegador deste site foi removido. Escolha outro perfil e salve para reabri-lo."
   }
 }

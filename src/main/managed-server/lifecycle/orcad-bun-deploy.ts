@@ -39,7 +39,7 @@ type OrcadSlotInstallInput = Pick<
   'conn' | 'host' | 'remoteHome' | 'target' | 'localOrcadDir'
 > &
   Partial<DeployInput> &
-  Pick<InstallOrcadBundleOptions, 'replaceInstalled' | 'keepPresentNode'>
+  Pick<InstallOrcadBundleOptions, 'replaceInstalled' | 'keepPresentNode' | 'startFence'>
 
 /** The result, with the bundle the host was left on or offered last. */
 type RuntimeDeploy = { result: OrcadDeployResult; localOrcadDir: string }

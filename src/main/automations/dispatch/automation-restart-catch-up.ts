@@ -162,7 +162,7 @@ export async function settleRestartCatchUp(
         await ctx.runs.updateRun({
           runId: run.id,
           status: 'dispatch_failed',
-          error: describeStrandedAutomationRun(run)
+          ...describeStrandedAutomationRun(run)
         })
         alerted.add(automationId)
       }
