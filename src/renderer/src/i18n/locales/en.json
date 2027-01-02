@@ -1988,7 +1988,14 @@
           "alreadyAdded": "{{name}} is already added"
         },
         "enabledToggleLabel": "Turn browser extensions on or off",
-        "teamDisabled": "Browser extensions are turned off by your team."
+        "teamDisabled": "Browser extensions are turned off by your team.",
+        "keywordDeveloperMode": "developer mode",
+        "developerMode": "Developer mode",
+        "developerModeOn": "On",
+        "developerModeOff": "Off",
+        "developerModeDescription": "Controls stay available for loading and reloading unpacked extensions and reviewing load errors. Turn on Developer mode to see current extension limitations; switching it leaves user script and local file permissions unchanged.",
+        "developerModeToggleLabel": "Turn extension Developer mode on or off",
+        "developerModeLimitations": "Not yet supported in Orca: inspecting an extension background worker directly from Extensions settings, and the per-extension Allow User Scripts permission (tracked in #45648 for Chrome 138+ extensions such as ScriptCat)."
       },
       "passwords": {
         "searchKeywords": {

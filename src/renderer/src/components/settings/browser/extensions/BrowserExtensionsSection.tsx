@@ -152,6 +152,7 @@ export function BrowserExtensionsSection({
   const t = useTranslate()
   const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserExtensions)
   const enabled = !blocked && settings.browserExtensionsEnabled !== false
+  const developerMode = settings.browserExtensionsDeveloperMode === true
   const confirm = useConfirmationDialog()
   const entry = getBrowserExtensionsSearchEntry()
   const [listing, setListing] = useState<{
@@ -272,6 +273,48 @@ export function BrowserExtensionsSection({
           />
         </div>
       </div>
+      {enabled ? (
+        <div className="space-y-2 rounded-md border border-border/70 px-3 py-2.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="min-w-0 grow basis-44 space-y-0.5">
+              <div className="flex items-center gap-2">
+                <Label>
+                  {t('settings.browser.extensions.developerMode', 'Developer mode')}
+                </Label>
+                <span className="text-2xs text-muted-foreground">
+                  {developerMode
+                    ? t('settings.browser.extensions.developerModeOn', 'On')
+                    : t('settings.browser.extensions.developerModeOff', 'Off')}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'settings.browser.extensions.developerModeDescription',
+                  'Controls stay available for loading and reloading unpacked extensions and reviewing load errors. Turn on Developer mode to see current extension limitations; switching it leaves user script and local file permissions unchanged.'
+                )}
+              </p>
+            </div>
+            <Switch
+              checked={developerMode}
+              aria-label={t(
+                'settings.browser.extensions.developerModeToggleLabel',
+                'Turn extension Developer mode on or off'
+              )}
+              onCheckedChange={() =>
+                updateSettings({ browserExtensionsDeveloperMode: !developerMode })
+              }
+            />
+          </div>
+          {developerMode ? (
+            <p className="text-2xs text-muted-foreground">
+              {t(
+                'settings.browser.extensions.developerModeLimitations',
+                'Not yet supported in Orca: inspecting an extension background worker directly from Extensions settings, and the per-extension Allow User Scripts permission (tracked in #45648 for Chrome 138+ extensions such as ScriptCat).'
+              )}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {enabled ? (
         <BrowserExtensionsWebStoreInstall
           profileId={profileId}
