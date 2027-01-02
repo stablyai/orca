@@ -126,6 +126,23 @@ type ActiveProfileListing = {
   supersededBy?: ActiveProfileListing
 }
 
+// Prefer any currently active superseding listing; fall back to the historical successor if it already settled.
+function followSupersedingListing(
+  latestListingByHost: Map<ExecutionHostId, ActiveProfileListing>,
+  hostId: ExecutionHostId,
+  entry: ActiveProfileListing
+): Promise<ProfileListFetchResult> | null {
+  const active = latestListingByHost.get(hostId)
+  if (active && active !== entry) {
+    return active.promise
+  }
+  let next = entry.supersededBy
+  while (next?.supersededBy) {
+    next = next.supersededBy
+  }
+  return next ? next.promise : null
+}
+
 async function readLocalOrSshProfileListing(sshTargetId: string | null): Promise<{
   profiles: BrowserSessionProfile[]
   complete: boolean
@@ -197,18 +214,8 @@ export function createBrowserProfileListActions(
       const isLatest = (): boolean => latestListingByHost.get(hostId) === entry
       const keep = (profiles: BrowserSessionProfile[]) =>
         removed.size ? profiles.filter((profile) => !removed.has(profile.id)) : profiles
-      // Prefer any currently active superseding listing; fall back to the historical successor if it already settled.
-      const followSuperseding = (): Promise<ProfileListFetchResult> | null => {
-        const active = latestListingByHost.get(hostId)
-        if (active && active !== entry) {
-          return active.promise
-        }
-        let next = entry.supersededBy
-        while (next?.supersededBy) {
-          next = next.supersededBy
-        }
-        return next ? next.promise : null
-      }
+      const followSuperseding = (): Promise<ProfileListFetchResult> | null =>
+        followSupersedingListing(latestListingByHost, hostId, entry)
       const run = async (): Promise<ProfileListFetchResult> => {
         const parsedHostId = parseExecutionHostId(hostId)
         const runtimeEnvironmentId =
