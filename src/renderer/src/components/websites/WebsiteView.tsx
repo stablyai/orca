@@ -87,6 +87,12 @@ function WebsiteMenuItems({
   const hidden = useAppStoreKey('activityBarHidden', (ids) => isPluginPageHidden(ids, tabKey))
   const current = parsePinnedWebsiteAddress(currentUrl)
   const moved = current.kind === 'ok' && current.url !== site.url
+  const pinnedElsewhere = useAppStoreKey(
+    'settings',
+    (settings) =>
+      current.kind === 'ok' &&
+      settings?.pinnedWebsites?.some((other) => other.url === current.url) === true
+  )
   return (
     <>
       {moved ? (
@@ -95,10 +101,14 @@ function WebsiteMenuItems({
             <Undo2 className="size-3.5" />
             {t('websites.backToPinned', 'Back to pinned page')}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => savePinnedWebsiteChange(site.id, { url: current.url })}>
-            <Pin className="size-3.5" />
-            {t('websites.pinThisInstead', 'Pin this page instead')}
-          </DropdownMenuItem>
+          {pinnedElsewhere ? null : (
+            <DropdownMenuItem
+              onSelect={() => savePinnedWebsiteChange(site.id, { url: current.url })}
+            >
+              <Pin className="size-3.5" />
+              {t('websites.pinThisInstead', 'Pin this page instead')}
+            </DropdownMenuItem>
+          )}
         </>
       ) : null}
       <DropdownMenuItem

@@ -58,28 +58,50 @@ export function showPinnedAddress(site: PinnedWebsite): void {
 
 // --- The saved list ---
 
-export async function pinWebsite(site: Omit<PinnedWebsite, 'id'>): Promise<PinnedWebsite> {
-  if (readPinnedWebsites().length >= MAX_PINNED_WEBSITES) {
-    throw new Error(
-      translate('websites.limit', 'You can pin up to {{count}} websites.', {
+class PinnedWebsiteLimitError extends Error {}
+
+export const pinnedWebsiteSaveFailure = (error: unknown): string =>
+  error instanceof PinnedWebsiteLimitError
+    ? translate('websites.limit', 'You can pin up to {{count}} websites. Unpin one first.', {
         count: MAX_PINNED_WEBSITES
       })
-    )
-  }
+    : translate('websites.saveFailed', 'Couldn’t save your pinned websites. Try again.')
+
+/** Checked against the list as it is at its turn, so a full list is reported rather than cut short. */
+function insertPinnedWebsite(site: PinnedWebsite, index = MAX_PINNED_WEBSITES): Promise<void> {
+  return changePinnedWebsites((sites) => {
+    if (sites.some((other) => other.id === site.id)) {
+      return sites
+    }
+    if (sites.length >= MAX_PINNED_WEBSITES) {
+      throw new PinnedWebsiteLimitError()
+    }
+    return sites.toSpliced(index, 0, site)
+  })
+}
+
+export async function pinWebsite(site: Omit<PinnedWebsite, 'id'>): Promise<PinnedWebsite> {
   const pinned = { ...site, id: createNonSecureContextUuid() }
-  await changePinnedWebsites((sites) => [...sites, pinned])
+  await insertPinnedWebsite(pinned)
   return pinned
 }
 
+type WebsitePatch = Partial<Omit<PinnedWebsite, 'id'>>
+
+/** A function decides from the entry as it is at its turn; null leaves it alone. */
 export async function updatePinnedWebsite(
   websiteId: string,
-  patch: Partial<Omit<PinnedWebsite, 'id'>>
+  patch: WebsitePatch | ((current: PinnedWebsite) => WebsitePatch | null)
 ): Promise<void> {
   let before: PinnedWebsite | undefined
   await changePinnedWebsites((sites) => {
     before = sites.find((site) => site.id === websiteId)
-    return before
-      ? sites.map((site) => (site.id === websiteId ? { ...site, ...patch } : site))
+    if (!before) {
+      return sites
+    }
+    const changes = typeof patch === 'function' ? patch(before) : patch
+    return changes
+      ? sites.map((site) => (site.id === websiteId ? { ...site, ...changes } : site))
       : sites
   })
   const after = readPinnedWebsites().find((site) => site.id === websiteId)
@@ -97,13 +119,13 @@ export async function updatePinnedWebsite(
 
 const reportSaveFailure = (error: unknown): void => {
   console.error('[websites] could not save:', error)
-  toast.error(translate('websites.saveFailed', 'Couldn’t save your pinned websites. Try again.'))
+  toast.error(pinnedWebsiteSaveFailure(error))
 }
 
 /** A small change made outside the dialog, which reports its own failure. */
 export function savePinnedWebsiteChange(
   websiteId: string,
-  patch: Partial<Omit<PinnedWebsite, 'id'>>
+  patch: Parameters<typeof updatePinnedWebsite>[1]
 ): void {
   void updatePinnedWebsite(websiteId, patch).catch(reportSaveFailure)
 }
@@ -114,18 +136,14 @@ export function savePinnedWebsiteIdentity(
   identity: { name: string | null; iconUrl: string | null },
   mayRename = true
 ): void {
-  const current = readPinnedWebsites().find((site) => site.id === pinned.id)
-  if (current?.url !== pinned.url) {
-    return
-  }
-  const name = mayRename && current.name === pinned.name ? identity.name : null
-  const iconUrl = current.iconUrl === null ? identity.iconUrl : null
-  if (name || iconUrl) {
-    savePinnedWebsiteChange(pinned.id, {
-      ...(name ? { name } : {}),
-      ...(iconUrl ? { iconUrl } : {})
-    })
-  }
+  savePinnedWebsiteChange(pinned.id, (current) => {
+    if (current.url !== pinned.url) {
+      return null
+    }
+    const name = mayRename && current.name === pinned.name ? identity.name : null
+    const iconUrl = current.iconUrl === null ? identity.iconUrl : null
+    return name || iconUrl ? { ...(name ? { name } : {}), ...(iconUrl ? { iconUrl } : {}) } : null
+  })
 }
 
 /** No confirmation: Undo puts it back in its place, and logins stay in the browser. */
@@ -150,11 +168,7 @@ export async function unpinWebsite(websiteId: string): Promise<void> {
     action: {
       label: translate('websites.undo', 'Undo'),
       onClick: () => {
-        void changePinnedWebsites((current) =>
-          current.some((other) => other.id === websiteId)
-            ? current
-            : current.toSpliced(index, 0, site)
-        ).catch(reportSaveFailure)
+        void insertPinnedWebsite(site, index).catch(reportSaveFailure)
       }
     }
   })

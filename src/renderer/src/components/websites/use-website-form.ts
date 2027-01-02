@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { openPluginPage } from '@/components/plugins/pages/plugin-pages'
-import { useTranslate } from '@/i18n/use-translate'
 import {
   loadPinnedWebsiteIdentity,
   readWebsiteIconFile,
@@ -9,6 +8,7 @@ import {
 import {
   closeWebsiteDialog,
   pinWebsite,
+  pinnedWebsiteSaveFailure,
   savePinnedWebsiteIdentity,
   updatePinnedWebsite,
   useWebsiteDialogStore,
@@ -86,6 +86,13 @@ function buildDraft(
   }
 }
 
+/** Only what this form changed, so a name or icon that arrived while it was open is kept. */
+function changedFields(saved: PinnedWebsite, site: WebsiteDraft): Partial<WebsiteDraft> {
+  return Object.fromEntries(
+    Object.entries(site).filter(([field, value]) => Reflect.get(saved, field) !== value)
+  )
+}
+
 export function openPinnedWebsite(websiteId: string, session?: number): void {
   // Cancelled while it saved: the pin stays, but the person has moved on.
   if (!closeWebsiteDialog(session)) {
@@ -121,7 +128,6 @@ function useIconUpload(choose: (choice: WebsiteChoices) => void) {
 }
 
 export function useWebsiteForm(request: WebsiteDialogRequest) {
-  const t = useTranslate()
   const sites = useAppStoreKey('settings', (settings) => settings?.pinnedWebsites) ?? NO_WEBSITES
   const editedId = request.kind === 'edit' ? request.websiteId : null
   // The form keeps what it opened with; the saved entry can gain an icon meanwhile.
@@ -145,8 +151,8 @@ export function useWebsiteForm(request: WebsiteDialogRequest) {
   const iconUpload = useIconUpload(choose)
 
   const save = async (site: WebsiteDraft, session: number): Promise<void> => {
-    if (editedId) {
-      await updatePinnedWebsite(editedId, site)
+    if (saved) {
+      await updatePinnedWebsite(saved.id, changedFields(saved, site))
       closeWebsiteDialog(session)
       return
     }
@@ -172,7 +178,7 @@ export function useWebsiteForm(request: WebsiteDialogRequest) {
       )
     } catch (error) {
       console.error('[websites] could not save:', error)
-      setFailure(t('websites.saveFailed', 'Couldn’t save your pinned websites. Try again.'))
+      setFailure(pinnedWebsiteSaveFailure(error))
       setSaving(false)
     }
   }
