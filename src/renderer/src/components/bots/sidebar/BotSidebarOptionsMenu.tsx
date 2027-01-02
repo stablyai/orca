@@ -1,5 +1,6 @@
 import React from 'react'
 import { FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   DropdownMenuItem,
@@ -79,12 +80,13 @@ export function BotSidebarOptionsMenu({
   const t = useTranslate()
   const sharingOffered = useTeamSharingOffered()
   const anyShared = useSharedBotHosts().length > 0
-  // Hosts lists only this account's own computers that run a bot, never a shared agent's host.
+  // Hosts lists only this account's own computers, never a shared agent's host.
   const { hostOptions } = useSidebarHostScopeOptions()
   const botHostOptions = botSidebarHostOptions(
     hostOptions,
     entries,
-    (hostId) => anyShared && isSharedBotHost(hostId)
+    (hostId) => anyShared && isSharedBotHost(hostId),
+    !isPairedWebClientWindow()
   )
   const showHosts = useAppStoreKey('botsVisibleHostIds', (botsVisibleHostIds) =>
     shouldShowBotHostFilter(pickerExecutionHosts(botHostOptions).length, botsVisibleHostIds)
