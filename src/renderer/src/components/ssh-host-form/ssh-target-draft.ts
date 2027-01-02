@@ -1,5 +1,6 @@
 import type { SshConfigHostResolution, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
+import { isSharedWithPairedClients } from '#shared/remote-runtime/ssh/ssh-paired-client-sharing'
 import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 
 export type EditingTarget = {
@@ -17,6 +18,7 @@ export type EditingTarget = {
   systemSshConnectionReuse: boolean
   systemSshProxyConnectionReuse: boolean
   allowRemoteCliControl: boolean
+  relayToPairedClients: boolean
   reconnectOnLaunch: boolean
 }
 
@@ -33,6 +35,7 @@ export const EMPTY_FORM: EditingTarget = {
   systemSshConnectionReuse: true,
   systemSshProxyConnectionReuse: false,
   allowRemoteCliControl: true,
+  relayToPairedClients: true,
   reconnectOnLaunch: true
 }
 
@@ -52,6 +55,7 @@ export function getEditingTargetForSshTarget(target: SshTarget): EditingTarget {
     systemSshConnectionReuse: target.systemSshConnectionReuse !== false,
     systemSshProxyConnectionReuse: target.systemSshProxyConnectionReuse === true,
     allowRemoteCliControl: isRemoteCliControlAllowed(target),
+    relayToPairedClients: isSharedWithPairedClients(target),
     reconnectOnLaunch: target.reconnectOnLaunch !== false
   }
 }
@@ -184,6 +188,7 @@ export function hasAdvancedConnectionValues(form: EditingTarget): boolean {
     form.jumpHost.trim().length > 0 ||
     !form.systemSshConnectionReuse ||
     !form.allowRemoteCliControl ||
+    !form.relayToPairedClients ||
     !form.reconnectOnLaunch
   )
 }
@@ -192,6 +197,7 @@ export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTa
   return (
     current.label !== baseline.label ||
     current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
+    current.relayToPairedClients !== baseline.relayToPairedClients ||
     current.reconnectOnLaunch !== baseline.reconnectOnLaunch ||
     isSshTargetConnectionDirty(current, baseline)
   )

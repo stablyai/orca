@@ -1472,6 +1472,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'ssh.listTargetSummaries': CALLERS_1,
   'ssh.listTargets': CALLERS_1,
   'ssh.removeTarget': CALLERS_0,
+  'ssh.setTargetSharing': CALLERS_0,
   'ssh.updateTarget': CALLERS_0,
   'stats.summary': CALLERS_2,
   'status.get': CALLERS_5,

@@ -57,11 +57,11 @@ function desktop(options: { relays?: boolean } = {}) {
   server['parts'].identity.load()
   const registry = server['parts'].identity.deviceRegistry!
   const forward = vi.fn()
-  const isOwnWslHost = vi.fn(async (environmentId: string) => environmentId === 'wsl-ubuntu')
+  const relaysClientsTo = vi.fn(async (environmentId: string) => environmentId === 'wsl-ubuntu')
   if (options.relays !== false) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission reads only these members of the relay.
     vi.spyOn(server['parts'].serverRelay, 'relay', 'get').mockReturnValue({
-      runtimeHosts: { owns: isOwnWslHost },
+      runtimeHosts: { owns: relaysClientsTo },
       binaryLanes: { expect: () => () => {} },
       forward,
       localRequestFor: () => null,
@@ -108,7 +108,7 @@ function desktop(options: { relays?: boolean } = {}) {
     )
     return replies.at(-1)
   }
-  return { server, registry, forward, isOwnWslHost, call }
+  return { server, registry, forward, relaysClientsTo, call }
 }
 
 type Outcome = 'relayed' | 'ran-here' | `refused:${string}`
@@ -172,9 +172,9 @@ describe('relay admission for paired clients', () => {
   })
 
   it('refuses retryably, relaying nothing, while this computer cannot read its host list', async () => {
-    const { registry, forward, isOwnWslHost, call } = desktop()
+    const { registry, forward, relaysClientsTo, call } = desktop()
     const laptop = registry.addDevice('Laptop', 'runtime')
-    isOwnWslHost.mockRejectedValueOnce(new Error('EBUSY'))
+    relaysClientsTo.mockRejectedValueOnce(new Error('EBUSY'))
     expect(outcomeOf(await call(laptop, 'test.workspace', OWN_WSL), forward)).toBe(
       'refused:remote_runtime_unavailable'
     )

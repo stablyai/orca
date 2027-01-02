@@ -39,6 +39,8 @@ import {
 } from '../../bot-runtime-capabilities'
 import { JIRA_REFUSED_SITES_CLIENT_CAPABILITY } from '../../jira/jira-client-capabilities'
 import { LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY } from '../../linear/linear-client-capabilities'
+import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../relay/mobile-desktop-relay-contract'
+import { RUNTIME_BINARY_CHANNELS_CAPABILITY } from './runtime-binary-channel'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../orchestration/orchestration-runtime-capabilities'
 
 /** What the browser client advertises in its handshake with the host it is paired to. */
@@ -86,5 +88,9 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // Shared Linear UI offers to reconnect a refused workspace; without it the host leaves it out.
   LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY,
   // The same for a refused Jira site.
-  JIRA_REFUSED_SITES_CLIENT_CAPABILITY
+  JIRA_REFUSED_SITES_CLIENT_CAPABILITY,
+  // Hears the server's relay host list change, so a shared SSH host appears without a reload.
+  MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,
+  // Streams of a host the server relays to: it routes their binary frames by channel.
+  RUNTIME_BINARY_CHANNELS_CAPABILITY
 ] as const

@@ -19,10 +19,19 @@ import {
   manuallyDisconnectedEnvironmentIds,
   manuallyDisconnectedResponse,
   requireActiveEnvironment,
-  resolveEnvironment,
   runtimeCallQueuePool,
   updateEnvironmentFromResponse
 } from './web-runtime-session'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import {
+  assertRelayedRequestCurrent,
+  noteRelayedHostAnswer,
+  relayedHostRuntimeMatches,
+  relayedRequestRefusal,
+  relayedRequestRoute,
+  resolveWebRuntimeRoute,
+  type WebRuntimeRoute
+} from './web-relayed-hosts'
 import { gitWriteRpcResponseTimeoutMs } from '#shared/git/commands/git-write-rpc-timeout'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
@@ -108,7 +117,7 @@ export async function callRuntimeEnvelope<TResult = unknown>(
 }
 
 export function assertEnvironmentPairing(selector: string, expectedRevision?: number): void {
-  const current = resolveEnvironment(selector)
+  const current = resolveWebRuntimeRoute(selector).environment
   if (
     expectedRevision !== undefined &&
     (current.pairingRevision ?? current.createdAt) !== expectedRevision
@@ -197,11 +206,51 @@ async function callPinnedToRuntime(
   })
 }
 
+/** A host the paired server relays to: its status and runtime are its own, never the server's. */
+async function callRelayedHost(
+  route: WebRuntimeRoute & { relayed: NonNullable<WebRuntimeRoute['relayed']> },
+  method: string,
+  params: unknown,
+  timeoutMs: number | undefined,
+  expectedEnvironmentRuntimeId: string | undefined,
+  callOptions?: EnvironmentCallOptions
+): Promise<RuntimeRpcResponse<unknown>> {
+  const { environment, relayed } = route
+  const refusal = relayedRequestRefusal(route, method)
+  if (refusal) {
+    return refusal
+  }
+  if (
+    expectedEnvironmentRuntimeId !== undefined &&
+    !relayedHostRuntimeMatches(relayed, expectedEnvironmentRuntimeId)
+  ) {
+    throw new RuntimeConnectionChangedBeforeSendError(RUNTIME_CONNECTION_CHANGED_MESSAGE)
+  }
+  const response = await getClientForEnvironment(environment).call(method, params, {
+    timeoutMs,
+    ...(callOptions?.responseTimeoutMs !== undefined
+      ? { responseTimeoutMs: callOptions.responseTimeoutMs }
+      : {}),
+    signal: callOptions?.signal,
+    onDispatched: callOptions?.onDispatched,
+    beforeSend: () => assertRelayedRequestCurrent(route, method, expectedEnvironmentRuntimeId),
+    route: {
+      ...relayedRequestRoute(relayed),
+      ...(callOptions?.background ? { idlePassive: true as const } : {}),
+      ...(callOptions?.personAsked ? { personAsked: true as const } : {})
+    }
+  })
+  noteRelayedHostAnswer(route, response)
+  return response
+}
+
 type EnvironmentCallOptions = {
   signal?: AbortSignal
   onDispatched?: () => void
   responseTimeoutMs?: number
   chatImage?: boolean
+  background?: boolean
+  personAsked?: boolean
 }
 
 type EnvironmentCallTail = [
@@ -233,19 +282,29 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
   forceStatusProbe?: true,
   callOptions?: EnvironmentCallOptions
 ): Promise<RuntimeRpcResponse<TResult>> {
-  const environment = resolveEnvironment(selector)
+  const { environment, relayed } = resolveWebRuntimeRoute(selector)
   const assertPairing = () => assertEnvironmentPairing(selector, expectedEnvironmentPairingRevision)
   assertPairing()
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment, { requestSent: false })
   }
   const response = await runtimeCallQueuePool.enqueue(
-    environment.id,
+    relayed ? selector : environment.id,
     method,
     () => {
       assertPairing()
       if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
         return Promise.resolve(manuallyDisconnectedResponse(environment, { requestSent: false }))
+      }
+      if (relayed) {
+        return callRelayedHost(
+          { environment, relayed },
+          method,
+          params,
+          timeoutMs,
+          expectedEnvironmentRuntimeId,
+          callOptions
+        )
       }
       return callPinnedToRuntime(
         getClientForEnvironment(environment),
@@ -265,7 +324,9 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment)
   }
-  updateEnvironmentFromResponse(environment, response)
+  if (!relayed) {
+    updateEnvironmentFromResponse(environment, response)
+  }
   return response as RuntimeRpcResponse<TResult>
 }
 
@@ -357,7 +418,9 @@ export function pinnedWebSubscriptionOptions(
         expectedEnvironmentRuntimeId: expectedRuntimeId,
         beforeSend: () => {
           assertEnvironmentPairing(selector, expectedRevision)
-          if (manuallyDisconnectedEnvironmentIds.has(resolveEnvironment(selector).id)) {
+          if (
+            manuallyDisconnectedEnvironmentIds.has(resolveWebRuntimeRoute(selector).environment.id)
+          ) {
             throw new Error('runtime_manually_disconnected')
           }
         }
@@ -372,7 +435,9 @@ export const callWebRuntimeEnvironment: PreloadApi['runtimeEnvironments']['call'
   responseTimeoutMs,
   chatImage,
   expectedEnvironmentPairingRevision,
-  expectedEnvironmentRuntimeId
+  expectedEnvironmentRuntimeId,
+  background,
+  personAsked
 }) =>
   callEnvironmentEnvelope(
     selector,
@@ -382,7 +447,7 @@ export const callWebRuntimeEnvironment: PreloadApi['runtimeEnvironments']['call'
     expectedEnvironmentPairingRevision,
     expectedEnvironmentRuntimeId,
     undefined,
-    { responseTimeoutMs, chatImage }
+    { responseTimeoutMs, chatImage, background, personAsked }
   )
 
 export const getWebRuntimeStatus: PreloadApi['runtimeEnvironments']['getStatus'] = ({
@@ -391,7 +456,7 @@ export const getWebRuntimeStatus: PreloadApi['runtimeEnvironments']['getStatus']
   observeOnly,
   force
 }) =>
-  observeOnly
+  observeOnly && !parseRelayedWslHostEnvironmentId(selector)
     ? observeWebRuntimeStatus(selector, timeoutMs, force)
     : callEnvironmentEnvelope<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
         selector,

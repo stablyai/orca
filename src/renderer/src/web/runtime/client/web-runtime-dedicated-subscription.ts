@@ -106,6 +106,7 @@ export async function enrollWebRuntimeSubscription({
     id,
     method,
     params,
+    ...(options?.route ? { route: options.route } : {}),
     callbacks,
     needsReplay: false,
     awaitingFirstResponse: true
@@ -116,7 +117,8 @@ export async function enrollWebRuntimeSubscription({
       id,
       deviceToken,
       method,
-      params
+      params,
+      ...options?.route
     })
   ) {
     subscriptions.delete(id)
@@ -131,7 +133,8 @@ export async function enrollWebRuntimeSubscription({
           id: nextId(),
           deviceToken,
           method: teardown.method,
-          params: teardown.params
+          params: teardown.params,
+          ...(options?.route?.executionHost ? { executionHost: options.route.executionHost } : {})
         })
       }
     },

@@ -37621,6 +37621,11 @@
       "wake": "Wake",
       "wakeFailed": "Couldn’t wake {{distro}} on {{machine}}. Check it in Orca on {{machine}}.",
       "stopped": "Stopped. Start it in Orca on {{machine}}"
+    },
+    "relayedSsh": {
+      "unreachable": "{{machine}} can’t reach {{host}} right now. Connect it in SSH settings on {{machine}}, then try again.",
+      "needsUpdate": "Orca on {{host}} is too old to open from here. Reconnect the host on {{machine}} to update it.",
+      "unlisted": "SSH host on {{machine}}"
     }
   },
   "shell": {
@@ -37703,6 +37708,9 @@
   "web": {
     "runtime": {
       "pairServerFirst": "Pair this web client with an Orca server first."
+    },
+    "relayedHosts": {
+      "serverNotReady": "Your Orca server isn’t ready to reach this host. Reconnect to the server, then try again."
     }
   },
   "pullRequestTab": {
@@ -38309,5 +38317,28 @@
     "notLinked": "This {{review}} isn't linked to this workspace.",
     "openedAt": "Opened {{date}}",
     "refreshing": "Refreshing…"
+  },
+  "ssh": {
+    "serverProject": {
+      "shareFailed": "Couldn’t share this SSH host.",
+      "notShared": "Share this host to open its projects here. Every desktop and browser paired to this Orca can then use it, with your access to it.",
+      "sharing": "Sharing…",
+      "share": "Share host",
+      "menu": "Add or open SSH host…",
+      "shareHostFirst": "This SSH host isn’t shared with paired devices. Share it and connect it, then try again.",
+      "updateHostFirst": "Orca on this SSH host is too old to open from here. Reconnect the host to update it, then try again."
+    },
+    "hostForm": {
+      "shareWithPairedDevices": "Share with paired devices",
+      "shareWithPairedDevicesHelp": "Lets desktops and browsers paired to this Orca open this host’s projects and terminals, with your access to it.",
+      "serverHostNote": "Every device paired to {{server}} can use this host; turn that off under Advanced. It needs an SSH key {{server}} already has, or {{server}} asks for the password on its own screen."
+    }
+  },
+  "projects": {
+    "add": {
+      "serverSshHost": {
+        "description": "Git repository or folder on a host this server connects to"
+      }
+    }
   }
 }

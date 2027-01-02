@@ -2,12 +2,12 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type AddRepoDialogStep = 'add' | 'clone' | 'remote' | 'server-path' | 'create' | 'nested'
 
-export type AddProjectMenuAction = 'browse' | 'clone' | 'create'
+export type AddProjectMenuAction = 'browse' | 'clone' | 'create' | 'server-ssh'
 
 export type AddRepoDialogEntryRequest =
   | {
       id: number
-      kind: 'clone' | 'create' | 'browse-runtime'
+      kind: 'clone' | 'create' | 'browse-runtime' | 'server-ssh'
       hostId: ExecutionHostId | null
       /** Clone only: prefills the URL. */
       cloneUrl?: string

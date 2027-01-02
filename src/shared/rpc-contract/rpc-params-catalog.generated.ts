@@ -1142,6 +1142,7 @@ import {
   SshConnect,
   SshTarget,
   SshTargetAdd,
+  SshTargetSharing,
   SshTargetUpdate
 } from './ssh/ssh-params'
 import {
@@ -2703,6 +2704,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'ssh.listTargetSummaries': null,
   'ssh.listTargets': null,
   'ssh.removeTarget': SshTarget,
+  'ssh.setTargetSharing': SshTargetSharing,
   'ssh.updateTarget': SshTargetUpdate,
   'stats.summary': null,
   'status.get': StatusGetParams,

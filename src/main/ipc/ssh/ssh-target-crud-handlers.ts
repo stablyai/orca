@@ -30,6 +30,7 @@ import {
   isManagedOrcadSshTarget,
   isRuntimeOwnedSshTarget
 } from '../../ssh/targets/ssh-target-runtime-ownership'
+import { notifySshClientSharingChanged } from '../../ssh/targets/ssh-client-sharing'
 import { connectionManager } from '../../ssh/application/ssh-application-context'
 import { sshDesktopHost } from '../../ssh/application/ssh-desktop-host'
 import {
@@ -47,6 +48,7 @@ import {
   setDesktopBrowserBridgeHostStopped
 } from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
 import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
+import { isSharedWithPairedClients } from '#shared/remote-runtime/ssh/ssh-paired-client-sharing'
 
 // Add/import can re-adopt orphaned workspaces; report them so the renderer refreshes repo ownership.
 function takeRepoReadoptions(): SshRepoReadoption[] {
@@ -175,6 +177,9 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
     id,
     omitRendererSshTargetGeneration(updates)
   )
+  if (isSharedWithPairedClients(before) !== isSharedWithPairedClients(updated)) {
+    notifySshClientSharingChanged()
+  }
   // Revoke desktop-browser control immediately when permission is disabled.
   requestDesktopBrowserBridgeReconcile()
   if (isRemoteCliControlAllowed(updated)) {

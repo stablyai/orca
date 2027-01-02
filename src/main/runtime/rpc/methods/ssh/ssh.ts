@@ -20,6 +20,7 @@ import type {
   SshTargetSummary
 } from '#shared/remote-runtime/ssh/ssh-types'
 import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
+import { isSharedWithPairedClients } from '#shared/remote-runtime/ssh/ssh-paired-client-sharing'
 import type {
   SshEditableTarget,
   SshEditableTargetField,
@@ -30,6 +31,7 @@ import {
   SshConnect,
   SshTarget,
   SshTargetAdd,
+  SshTargetSharing,
   SshTargetUpdate
 } from '#shared/rpc-contract/ssh/ssh-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -83,7 +85,8 @@ function pickSshEditableFields(source: SshEditableTargetInput): SshEditableTarge
     systemSshConnectionReuse: source.systemSshConnectionReuse,
     systemSshProxyConnectionReuse: source.systemSshProxyConnectionReuse,
     remoteRuntime: source.remoteRuntime,
-    allowRemoteCliControl: source.allowRemoteCliControl
+    allowRemoteCliControl: source.allowRemoteCliControl,
+    relayToPairedClients: source.relayToPairedClients
   } satisfies Record<SshEditableTargetField, unknown>
 }
 
@@ -96,6 +99,7 @@ function toSshEditableTarget(target: SshTargetRecord): SshEditableTarget {
   return {
     ...pickSshEditableFields(target),
     allowRemoteCliControl: isRemoteCliControlAllowed(target),
+    relayToPairedClients: isSharedWithPairedClients(target),
     ...toSshTargetSummary(target),
     ...(target.source === undefined ? {} : { source: target.source }),
     ...(isManagedOrcadSshTarget(target) ? { managedServer: true as const } : {})
@@ -193,10 +197,29 @@ export const SSH_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: SshTargetUpdate,
     handler: (params) => {
+      const current = listRegisteredSshTargets().find((target) => target.id === params.targetId)
       // Replace semantics clear omitted optional fields, matching SSH settings.
       const updated = getRegisteredSshTargetMutations().update(params.targetId, {
         ...pickSshEditableFields(withExplicitRemoteCliControl(params.target)),
+        // A client that predates sharing omits it, and must not share a host its owner keeps private.
+        relayToPairedClients: params.target.relayToPairedClients ?? current?.relayToPairedClients,
         source: 'manual'
+      })
+      if (!updated) {
+        throw new Error(`SSH target not found: ${params.targetId}`)
+      }
+      return { target: toSshEditableTarget(updated) }
+    }
+  }),
+  defineMethod({
+    name: 'ssh.setTargetSharing',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: SshTargetSharing,
+    handler: (params): RpcResultByMethod['ssh.setTargetSharing'] => {
+      const updated = getRegisteredSshTargetMutations().update(params.targetId, {
+        relayToPairedClients: params.shared
       })
       if (!updated) {
         throw new Error(`SSH target not found: ${params.targetId}`)

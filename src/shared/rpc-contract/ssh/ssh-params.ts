@@ -51,7 +51,8 @@ export const SshEditableTargetInput = lazyZodSchema(() =>
       systemSshConnectionReuse: z.boolean().optional(),
       systemSshProxyConnectionReuse: z.boolean().optional(),
       remoteRuntime: z.enum(SSH_REMOTE_RUNTIMES).optional(),
-      allowRemoteCliControl: z.boolean().optional()
+      allowRemoteCliControl: z.boolean().optional(),
+      relayToPairedClients: z.boolean().optional()
     })
     .strict()
 )
@@ -62,6 +63,9 @@ export const SshTargetAdd = lazyZodSchema(() => z.object({ target: SshEditableTa
 export const SshTargetUpdate = lazyZodSchema(() =>
   SshTarget.extend({ target: SshEditableTargetInput })
 )
+
+/** Only the sharing switch, so a host kept in sync with ssh_config stays that way. */
+export const SshTargetSharing = lazyZodSchema(() => SshTarget.extend({ shared: z.boolean() }))
 
 // Why untrimmed: a remote folder name may legitimately end in a space.
 export const SshBrowseDir = lazyZodSchema(() =>

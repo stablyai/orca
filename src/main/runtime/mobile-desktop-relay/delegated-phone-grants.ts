@@ -110,7 +110,7 @@ export function relayedGrantOf(
   if (grants.kind === 'update-needed' || (runtimeClient && !grants.runtimeDevices)) {
     throw unavailable(
       runtimeClient
-        ? 'The WSL host needs an Orca update to open its workspaces from another computer.'
+        ? 'The host needs an Orca update to open its workspaces from another computer.'
         : 'The server needs an Orca update to open its workspaces from a phone.'
     )
   }

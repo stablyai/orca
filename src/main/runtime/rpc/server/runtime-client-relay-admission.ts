@@ -33,7 +33,7 @@ export type RuntimeClientRelayAdmissionInput = {
   /** Only an encrypted socket may be relayed, as for phones. */
   encrypted: boolean
   /** Null when this computer does not relay. */
-  isOwnWslHost: ((environmentId: string) => Promise<boolean>) | null
+  relaysClientsTo: ((environmentId: string) => Promise<boolean>) | null
   /** This computer's registered policy for the method; null when it registers none. */
   methodPolicy: (method: string) => Promise<{
     permission?: RpcMethodPermission
@@ -70,7 +70,7 @@ export async function admitRuntimeClientRelay(
   if (METHOD_PREFIXES_NEVER_RELAYED.some((prefix) => method.startsWith(prefix))) {
     return forbidden(`Method '${method}' is never relayed to a host`)
   }
-  if (!input.encrypted || !input.isOwnWslHost) {
+  if (!input.encrypted || !input.relaysClientsTo) {
     return {
       kind: 'refused',
       code: 'remote_runtime_unavailable',
@@ -93,10 +93,11 @@ export async function admitRuntimeClientRelay(
   if (isBrowserOnlyRefusal(input.callerScope, method, request.params)) {
     return forbidden('Change this setting from the Orca desktop app.')
   }
-  // Last, after every cheap check: only this computer's own WSL hosts, never another server.
+  // Last, after every cheap check: only this computer's own WSL hosts and the SSH hosts its owner
+  // shares, never another server.
   let own: boolean
   try {
-    own = await input.isOwnWslHost(target.environmentId)
+    own = await input.relaysClientsTo(target.environmentId)
   } catch {
     // Unread, not disowned: still refused, but the client may ask again.
     return {
@@ -106,7 +107,7 @@ export async function admitRuntimeClientRelay(
     }
   }
   if (!own) {
-    return forbidden('Only this computer’s own WSL hosts are relayed to paired clients')
+    return forbidden('This computer doesn’t share that host with paired clients')
   }
   return { kind: 'relay', environmentId: target.environmentId }
 }

@@ -156,6 +156,8 @@ export class PairedServerRelay {
           }),
         changed: () => this.host.events.notifyRelayHostsChanged()
       }),
+      // A paired desktop that found no shared host holds no list watch, so it hears of its first here.
+      hosts?.onCatalogChanged?.(() => this.host.events.notifyRelayHostsChanged()),
       mobileRelayHostCatalog?.publishRowChanges((hostId) =>
         this.host.events.notifyRelayHostRowsChanged(hostId)
       ),

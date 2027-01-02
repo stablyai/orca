@@ -45,7 +45,7 @@ export function installRelayedWslHostStatuses(): () => void {
           if (
             isRuntimeHostContactRevoked(statuses.get(id)) &&
             !isRuntimeHostContactRevoked(prior.get(id)) &&
-            canRelayWslHosts(state, id, prior.get(id))
+            canRelayWslHosts(state, id)
           ) {
             if (!isWatchingRelayVouches()) {
               withdrawnWithoutWatcher.add(id)

@@ -63,6 +63,16 @@ export function AddRemoteHostSshFormPanel({
         </DialogDescription>
       </DialogHeader>
 
+      {serverLabel ? (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'ssh.hostForm.serverHostNote',
+            'Every device paired to {{server}} can use this host; turn that off under Advanced. It needs an SSH key {{server}} already has, or {{server}} asks for the password on its own screen.',
+            { server: serverLabel }
+          )}
+        </p>
+      ) : null}
+
       {configIdentityAlias ? (
         <p role="status" className="wrap-anywhere text-xs text-muted-foreground">
           {t(

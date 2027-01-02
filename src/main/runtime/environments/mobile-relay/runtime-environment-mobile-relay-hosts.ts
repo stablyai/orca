@@ -32,6 +32,10 @@ import {
   getRegisteredSshState,
   listRegisteredSshTargets
 } from '../../../ssh/targets/ssh-target-registry'
+import {
+  onSshClientSharingChanged,
+  sshTargetIdSharedWithClients
+} from '../../../ssh/targets/ssh-client-sharing'
 import { getRuntimeEnvironmentStatusSnapshots } from '../connections/runtime-environment-request-connections'
 import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 import { runtimeEnvironmentManualDisconnectCount } from '../connectivity/runtime-environment-manual-disconnect'
@@ -120,6 +124,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
                 ...(isWslHostIdleStopped(environment.id) ? { idleOnDesktop: true as const } : {})
               }
             : {}),
+          sharedSshTargetId: sshTargetIdSharedWithClients(environment) ?? undefined,
           pairingRevision: pairingRevision(environment),
           runtimeId: environment.runtimeId,
           ...(environment.pairedDeviceId ? { pairedDeviceId: environment.pairedDeviceId } : {}),
@@ -131,8 +136,13 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       }
     },
     // A WSL listing carries its reach; any other server's is null, and a hidden host is not listed.
-    isOwnWslHost: async (environmentId) =>
-      (await findRelayableEnvironment(userDataPath, environmentId))?.reach != null,
+    relaysClientsTo: async (environmentId) => {
+      const entry = await findRelayableEnvironment(userDataPath, environmentId)
+      return (
+        entry !== undefined &&
+        (entry.reach !== null || sshTargetIdSharedWithClients(entry.environment) !== null)
+      )
+    },
     configuredIds: async () =>
       (await listEnvironments(userDataPath)).map((environment) => environment.id),
     resolve: async (
@@ -262,10 +272,15 @@ export function createRuntimeEnvironmentMobileRelayHosts(
     },
     onVmStateChanged: recipeVmAsleep.onRecipeVmHostStateChanged,
     // Its own watch: serve has no window, so the renderer catalog broadcast never runs there.
-    onCatalogChanged: (listener) =>
-      watchRuntimeEnvironmentRegistry(userDataPath, listener, 'Phone server list', {
-        deferInitialBind: true
-      }),
+    onCatalogChanged: (listener) => {
+      const stops = [
+        onSshClientSharingChanged(listener),
+        watchRuntimeEnvironmentRegistry(userDataPath, listener, 'Phone server list', {
+          deferInitialBind: true
+        })
+      ]
+      return () => stops.forEach((stop) => stop())
+    },
     watchChanges: async (host, expected, callbacks) =>
       await watchRuntimeEnvironmentChanges({
         userDataPath,

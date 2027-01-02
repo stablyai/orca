@@ -1,6 +1,7 @@
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { CloneStep } from './AddRepoCloneStep'
 import { RemoteStep } from './AddRepoRemoteStep'
+import { useReachesServerSshHosts } from '../host-selection/use-reaches-server-ssh-hosts'
 import { useServerSshProjects } from '../host-selection/use-server-ssh-projects'
 import { CreateStep } from './AddRepoCreateStep'
 import { AddRepoLocalStartStep } from './AddRepoStartSteps'
@@ -159,6 +160,7 @@ export function AddRepoDialogStepContent({
     selectedHostLabel ?? null,
     onOpenRemoteStep
   )
+  const reachesServerSshHosts = useReachesServerSshHosts(activeRuntimeEnvironmentId ?? null)
   // Server-owned SSH hosts need their paired server; return to Start if it disappears.
   if (step === 'add' || (step === 'remote' && !serverSsh)) {
     return (
@@ -173,6 +175,7 @@ export function AddRepoDialogStepContent({
         actionsDisabled={actionsDisabled}
         browseHostKind={browseHostKind}
         offersServerSshHosts={serverSsh !== null}
+        reachesServerSshHosts={reachesServerSshHosts}
         onBrowse={onBrowse}
         onOpenCloneStep={onOpenCloneStep}
         onOpenRemoteStep={onOpenRemoteStep}
