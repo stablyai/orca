@@ -17,7 +17,7 @@ it('says an issue no Jira site returns was not found, not that the reply was unr
 it('reads past a site kept from an earlier launch without its email', () => {
   const kept = { id: 'b', siteUrl: 'https://b.atlassian.net', displayName: 'b' }
   const site = { ...kept, id: 'c', siteUrl: 'https://c.atlassian.net', email: 'c@acme.com' }
-  const connection = taskJiraStatusStorage.persist.dataSchema.parse({
+  const connection = taskJiraStatusStorage.persist!.dataSchema.parse({
     connected: true,
     sites: [kept, site],
     selection: 'b',
