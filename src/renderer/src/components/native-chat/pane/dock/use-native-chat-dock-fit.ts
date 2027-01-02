@@ -116,7 +116,7 @@ function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
   }
   observeNew()
   run()
-  // Release space above the dock without constraining the new card or animating a fit measurement.
+  // Ease the dock into its new position without animating its measured layout.
   const easeRelease = (): void => {
     const previous = boxHeights.get(dock)
     if (
@@ -134,13 +134,18 @@ function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
     }
     boxHeights.set(dock, height)
     const remaining =
-      release?.playState === 'running' ? Number.parseFloat(getComputedStyle(dock).marginTop) : 0
+      release?.playState === 'running'
+        ? -new DOMMatrixReadOnly(getComputedStyle(dock).transform).m42
+        : 0
     release?.cancel()
     if (freed + remaining > 1) {
-      release = dock.animate?.([{ marginTop: `${freed + remaining}px` }, { marginTop: '0px' }], {
-        duration: 180,
-        easing: 'ease-out'
-      })
+      release = dock.animate?.(
+        [{ transform: `translateY(${-freed - remaining}px)` }, { transform: 'translateY(0px)' }],
+        {
+          duration: 180,
+          easing: 'ease-out'
+        }
+      )
     }
   }
   // Observe newly mounted boxes and hidden toggles on display:contents wrappers (e.g. collapsed cards).
