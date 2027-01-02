@@ -47,6 +47,7 @@ import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-cata
 import { useBotsToChange } from '@/lib/bots/use-bot-member-limit'
 import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
 import { botIdFromSettingsSectionId } from '../bots/bot-settings-section-ids'
+import { needsPromptHistory } from '@/components/native-chat/prompt-history/prompt-history-offer'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 import { useMcpServersAvailable } from './use-mcp-servers-available'
@@ -116,6 +117,7 @@ export function useSettingsNavigationMetadata(
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const skillsPageAvailable = settings?.skillsPageAvailable === true
   const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
+  const showPromptHistory = needsPromptHistory(settings)
   const typedChatPermissions = useChatSettingsOwnPermissions()
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
   const isMac = isMacUserAgent()
@@ -230,6 +232,7 @@ export function useSettingsNavigationMetadata(
                 botsEnabled,
                 hostQueuesMessages,
                 typedChatPermissions,
+                showPromptHistory,
                 managedBrowserCreationEnabled,
                 mobileEmulatorCreationEnabled,
                 showWorkspaceCardLayout,
@@ -280,6 +283,7 @@ export function useSettingsNavigationMetadata(
       botsEnabled,
       hostQueuesMessages,
       typedChatPermissions,
+      showPromptHistory,
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
       showWorkspaceCardLayout,

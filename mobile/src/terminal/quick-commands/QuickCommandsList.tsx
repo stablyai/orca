@@ -1,11 +1,10 @@
 import { View, Text, Pressable, StyleSheet } from 'react-native'
-import { Check, Plus, Search } from 'lucide-react-native'
+import { Check, Plus } from 'lucide-react-native'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
-import { composerInputStylesSheet } from '../../components/composer-input/composer-input-styles'
-import { TextField } from '../../components/composer-input/TextField'
+import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MOBILE_AGENT_CATALOG } from '../../agents/mobile-agent-catalog'
 import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
@@ -51,7 +50,6 @@ export function QuickCommandsList({
   onEdit,
   onAdd
 }: ListProps) {
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -62,16 +60,11 @@ export function QuickCommandsList({
   return (
     <View style={styles.listBody}>
       {showSearch ? (
-        <TextField
-          leading={<Search size={16} color={colors.textMuted} />}
-          style={composerInputStyles.filledField}
+        <MobileSearchField
           value={query}
           onChangeText={onQueryChange}
           placeholder={t('session.quickCommandsList.searchPlaceholder', 'Search quick commands...')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          // Why: bound pasted text before it reaches the per-keystroke JS
-          // search path; useful queries are far smaller than this budget.
+          // Bound pasted text before it reaches the per-keystroke JS search path.
           maxLength={QUICK_COMMAND_SEARCH_QUERY_MAX_LENGTH}
         />
       ) : null}

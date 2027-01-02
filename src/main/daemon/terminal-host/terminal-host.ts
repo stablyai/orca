@@ -309,6 +309,11 @@ export class TerminalHost {
     return getSettledTerminalHostSnapshot(this.sessions.get(sessionId), opts)
   }
 
+  getImages = (sessionId: string, paintedSeq?: number) => {
+    const session = this.sessions.get(sessionId)
+    return session?.isAlive ? session.getImages(paintedSeq) : []
+  }
+
   // Report applied dimensions so the renderer can detect dropped or coerced resizes.
   getAppliedSize = (sessionId: string) => getTerminalHostAppliedSize(this.sessions.get(sessionId))
   getPartialEscapeTailAnsi = (sessionId: string) =>

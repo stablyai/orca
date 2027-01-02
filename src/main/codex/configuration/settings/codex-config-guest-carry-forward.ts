@@ -48,12 +48,11 @@ export function migrateGuestCarryForward(
       registrations.set(promotion.key, fields)
     }
   }
-  writeCodexSettingsBaseline(runtimeHomePath, {
-    ...baseline,
-    settings,
-    registrations,
-    guestCarryForward: undefined
-  })
+  writeCodexSettingsBaseline(
+    runtimeHomePath,
+    { ...baseline, settings, registrations, guestCarryForward: undefined },
+    baseline.mirroredToolApprovals
+  )
 }
 
 function stripCarryForwardMarkers(config: string): string {

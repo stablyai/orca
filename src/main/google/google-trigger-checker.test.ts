@@ -255,8 +255,11 @@ describe('Gmail rules while an account cannot be used', () => {
         }
         if (pathname.endsWith('/history')) {
           const added = inbox.slice(Number(searchParams.get('startHistoryId')) - 1)
-          const messagesAdded = added.map(({ id }) => ({ message: { id, threadId: id } }))
-          return { historyId, history: [{ messagesAdded }] }
+          const from = Number(searchParams.get('pageToken') ?? 0)
+          const page = added.slice(from, from + 10)
+          const messagesAdded = page.map(({ id }) => ({ message: { id, threadId: id } }))
+          const nextPageToken = from + 10 < added.length ? String(from + 10) : undefined
+          return { historyId, history: [{ messagesAdded }], nextPageToken }
         }
         const { id, at } = inbox.find((entry) => pathname.endsWith(`/${entry.id}`))!
         const headers = [{ name: 'Subject', value: id }]
@@ -345,6 +348,18 @@ describe('Gmail rules while an account cannot be used', () => {
     await tick()
     expect(started.filter((run) => run.startsWith('named'))).toEqual(['named outage'])
     expect(started.filter((run) => run.startsWith('default'))).toHaveLength(50)
+  })
+
+  it('starts on the newest mail when Gmail splits the changes over many pages', async () => {
+    const { started, receive, tick } = mailboxes({ subjectContains: 'outage' })
+    await tick()
+    for (let index = 0; index < 60; index++) {
+      receive(`news${index}`, 'a@x.com')
+    }
+    receive('outage', 'a@x.com')
+    await tick()
+    await tick()
+    expect(started.filter((run) => run.startsWith('named'))).toEqual(['named outage'])
   })
 })
 

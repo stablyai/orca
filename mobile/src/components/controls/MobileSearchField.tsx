@@ -35,6 +35,7 @@ type MobileSearchFieldProps = {
   onBlur?: TextInputProps['onBlur']
   onFocus?: TextInputProps['onFocus']
   editable?: boolean
+  maxLength?: TextInputProps['maxLength']
   accessibilityLabel?: string
   style?: StyleProp<ViewStyle>
   inputRef?: RefObject<TextInputInstance | null>
@@ -54,6 +55,7 @@ export function MobileSearchField({
   onBlur,
   onFocus,
   editable = true,
+  maxLength,
   accessibilityLabel,
   style,
   inputRef: inputRefProp
@@ -130,6 +132,7 @@ export function MobileSearchField({
       autoFocus={autoFocus}
       showSoftInputOnFocus
       editable={editable}
+      maxLength={maxLength}
       returnKeyType={returnKeyType}
       onSubmitEditing={onSubmitEditing}
       onBlur={onBlur}

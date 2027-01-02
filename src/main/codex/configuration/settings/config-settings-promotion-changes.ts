@@ -14,6 +14,8 @@ type PromotionCollectionContext = {
   runtimeValuesToPreserve: Map<string, string | null>
 }
 
+const PERMISSION_KEYS: ReadonlySet<string> = new Set(['approval_policy', 'sandbox_mode'])
+
 export function collectPromotionChanges(context: PromotionCollectionContext): void {
   for (const key of PROMOTED_STRUCTURED_KEYS) {
     const runtimeRaw = getComparableRaw(context.runtimeValues.get(key))
@@ -24,6 +26,10 @@ export function collectPromotionChanges(context: PromotionCollectionContext): vo
 
     const existingConflict = context.baseline.conflicts.get(key)
     if (existingConflict || !context.baseline.settings.has(key)) {
+      // The account never set this newly listed key, so ~/.codex applies; permissions must not loosen.
+      if (!existingConflict && runtimeRaw === null && !PERMISSION_KEYS.has(key)) {
+        continue
+      }
       const resolution = resolveUntrackedCodexSetting(runtimeRaw, systemRaw, existingConflict)
       if (resolution.action === 'promote-runtime') {
         context.updates.set(key, resolution.raw)
