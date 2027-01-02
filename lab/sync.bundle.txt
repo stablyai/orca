@@ -1,0 +1,4290 @@
+// src/main/daemon/executable-host/linux/daemon-appimage-generation-launch.ts
+import { existsSync, readFileSync as readFileSync2 } from "node:fs";
+import { join as join9 } from "node:path";
+
+// src/shared/file-access/cross-platform-path.ts
+var SLASH_CHAR_CODE = 47;
+function isWindowsAbsolutePathLike(value) {
+  const c0 = value.charCodeAt(0);
+  const c1 = value.charCodeAt(1);
+  if (c0 === 47 || c0 === 92) {
+    return c1 === c0;
+  }
+  const c2 = value.charCodeAt(2);
+  return c1 === 58 && (c2 === 47 || c2 === 92) && (c0 >= 65 && c0 <= 90 || c0 >= 97 && c0 <= 122);
+}
+function normalizeRuntimePathSeparators(value) {
+  const normalized = collapseRuntimePathSlashes(value.includes("\\") ? value.replace(/\\/g, "/") : value);
+  if (value.startsWith("\\\\") || value.startsWith("//")) {
+    return `//${normalized.replace(/^\/+/, "")}`;
+  }
+  return normalized;
+}
+function collapseRuntimePathSlashes(value) {
+  return value.includes("//") ? value.replace(/\/+/g, "/") : value;
+}
+function normalizeRuntimePathForComparison(rawValue) {
+  return normalizePathForComparison(rawValue, true, true);
+}
+function isLocalWindowsPathLike(value, treatForwardDoubleSlashAsUnc) {
+  if (treatForwardDoubleSlashAsUnc) {
+    return isWindowsAbsolutePathLike(value);
+  }
+  return /^[A-Za-z]:[\\/]/.test(value) || /^\\\\[^\\/]+\\[^\\/]+/.test(value) || /^\/\/(?:wsl\.localhost|wsl\$)\/[^/]+/i.test(value);
+}
+function normalizePathForComparison(rawValue, foldUnicode, treatForwardDoubleSlashAsUnc) {
+  const value = foldUnicode ? rawValue.normalize("NFC") : rawValue;
+  const isWindowsPath = isLocalWindowsPathLike(value, treatForwardDoubleSlashAsUnc);
+  const normalized = trimRuntimePathTrailingSlash(isWindowsPath ? normalizeRuntimePathSeparators(value) : collapseRuntimePathSlashes(value));
+  if (!isWindowsPath) {
+    return normalized;
+  }
+  if (normalized.charCodeAt(0) === SLASH_CHAR_CODE && normalized.charCodeAt(1) === SLASH_CHAR_CODE) {
+    const wslUnc = normalized.match(/^\/\/(?:wsl\.localhost|wsl\$)\/([^/]+)(\/[\s\S]*)?$/i);
+    if (wslUnc) {
+      return `//wsl/${wslUnc[1].toLowerCase()}${wslUnc[2] ?? ""}`;
+    }
+  }
+  return normalized.toLowerCase();
+}
+function relativePathInsideRoot(rootPath, candidatePath) {
+  const comparisonRoot = normalizeRuntimePathForComparison(rootPath);
+  const comparisonCandidate = normalizeRuntimePathForComparison(candidatePath);
+  if (comparisonCandidate === comparisonRoot) {
+    return "";
+  }
+  const isRoot = comparisonRoot === "/" || /^[a-z]:\/$/i.test(comparisonRoot);
+  if (!comparisonCandidate.startsWith(comparisonRoot) || !isRoot && comparisonCandidate.charCodeAt(comparisonRoot.length) !== SLASH_CHAR_CODE) {
+    return null;
+  }
+  const normalizedCandidate = trimRuntimePathTrailingSlash(isWindowsAbsolutePathLike(candidatePath.normalize("NFC")) ? normalizeRuntimePathSeparators(candidatePath) : collapseRuntimePathSlashes(candidatePath));
+  return sliceCandidatePastRootSegments(comparisonRoot, normalizedCandidate);
+}
+function sliceCandidatePastRootSegments(root, candidate) {
+  let remainingRootSegments = 0;
+  let inRootSegment = false;
+  for (let index = 0;index < root.length; index++) {
+    if (root.charCodeAt(index) === SLASH_CHAR_CODE) {
+      inRootSegment = false;
+    } else if (!inRootSegment) {
+      inRootSegment = true;
+      remainingRootSegments++;
+    }
+  }
+  let inSegment = false;
+  for (let index = 0;index < candidate.length; index++) {
+    if (candidate.charCodeAt(index) === SLASH_CHAR_CODE) {
+      inSegment = false;
+      continue;
+    }
+    if (!inSegment) {
+      inSegment = true;
+      if (remainingRootSegments-- === 0) {
+        return candidate.slice(index);
+      }
+    }
+  }
+  return "";
+}
+function trimRuntimePathTrailingSlash(value) {
+  if (!value.endsWith("/")) {
+    return value;
+  }
+  if (value === "/" || /^[A-Za-z]:\/$/.test(value)) {
+    return value;
+  }
+  return value.replace(/\/+$/, "");
+}
+
+// src/shared/desktop-distribution/appimage/appimage-node-runtime.ts
+var APPIMAGE_NODE_RUNTIME_SEGMENTS = ["node-runtime", "bin", "node"];
+
+// src/shared/app-lifecycle/app-environment.ts
+var SLOT = Symbol.for("orca.host.appEnvironment");
+function slot() {
+  return globalThis;
+}
+function read() {
+  if (typeof __ORCA_BUN_AOT__ === "boolean" && __ORCA_BUN_AOT__) {
+    return slot().__orcaHostAppEnvironment ?? null;
+  }
+  return slot()[SLOT] ?? null;
+}
+function hasAppEnvironment() {
+  return read() !== null;
+}
+function getAppEnvironment() {
+  const current = read();
+  if (!current) {
+    throw new Error("AppEnvironment not initialized — call setAppEnvironment() during startup before resolving app paths");
+  }
+  return current;
+}
+
+// src/shared/runtime/desktop-bun-aot-runtime.ts
+var ORCA_APP_RESOURCES_PATH_ENV = "ORCA_APP_RESOURCES_PATH";
+var DAEMON_JIT_HELPERS = {
+  linux: "linux-daemon-v4",
+  darwin: process.arch === "x64" ? "macos-daemon-v5-x64" : "macos-daemon-v5",
+  win32: "windows-daemon-v4"
+};
+var APPIMAGE_DAEMON_HELPER = process.arch === "arm64" ? "linux-daemon-appimage-arm64-v4" : "linux-daemon-appimage-v4";
+
+// src/shared/runtime/orcad-internal-child.ts
+var ORCA_INTERNAL_CHILD_NAMES = [
+  "cli",
+  "daemon-entry",
+  "daemon-relay-entry",
+  "session-scanner-service-entry",
+  "computer-sidecar",
+  "backend-entry",
+  "utility-worker-host-entry",
+  "plugin-host-entry",
+  "wsl-transcript-fs-process-entry",
+  "run-script",
+  "stdio-bridge",
+  "read-readiness-pid",
+  "owner-admission",
+  "adopted-directory-probe",
+  "cross-ns-socket-probe"
+];
+var INTERNAL_CHILD_NAME_SET = new Set(ORCA_INTERNAL_CHILD_NAMES);
+
+// src/main/cli/appimage/appimage-extraction-pruning.ts
+import {
+  lstat as lstat3,
+  lutimes,
+  readlink as readlink2,
+  readdir as readdir2,
+  rename as rename2,
+  rm as rm2,
+  rmdir,
+  symlink,
+  unlink as unlink3
+} from "node:fs/promises";
+
+// src/shared/desktop-distribution/appimage/appimage-cache-identity.ts
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+var CACHE_KEY_PATTERN = /^[0-9a-f]{24}$/u;
+var LINUX_EXECUTABLE_NAME = "orca-ide";
+function isAppImageCacheKey(value) {
+  return CACHE_KEY_PATTERN.test(value);
+}
+function generationRootOfExecutable(execPath) {
+  const resolved = resolve(execPath);
+  if (basename(resolved) === LINUX_EXECUTABLE_NAME) {
+    return dirname(resolved);
+  }
+  const nodeSuffix = join("resources", ...APPIMAGE_NODE_RUNTIME_SEGMENTS);
+  return resolved.endsWith(`${sep}${nodeSuffix}`) ? resolved.slice(0, -nodeSuffix.length - 1) : null;
+}
+function resolveAppImageGenerationOfExecutable(execPath) {
+  const rootPath = generationRootOfExecutable(execPath);
+  if (!rootPath) {
+    return null;
+  }
+  const namespacePath = dirname(rootPath);
+  const generationKey = basename(rootPath);
+  const namespaceKey = basename(namespacePath);
+  if (!isAppImageCacheKey(generationKey) || !isAppImageCacheKey(namespaceKey)) {
+    return null;
+  }
+  return { cacheRootPath: dirname(namespacePath), namespaceKey, generationKey, rootPath };
+}
+
+// src/main/cli/packaged-assets/bundled-cli-launcher-path.ts
+var LINUX_CLI_COMMAND_NAME = "orca-ide";
+
+// src/main/cli/appimage/appimage-generation-lease.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
+import { unlinkSync } from "node:fs";
+import { lstat as lstat2, mkdir as mkdir2, readdir, readFile as readFile2, rename, unlink as unlink2, writeFile as writeFile2 } from "node:fs/promises";
+import { basename as basename2, dirname as dirname2, join as join2, resolve as resolve2 } from "node:path";
+
+// src/main/agent-hooks/installation/locking/managed-hook-owner-identity.ts
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { link, lstat, mkdir, readFile, readlink, unlink, writeFile } from "node:fs/promises";
+import { promisify } from "node:util";
+
+// src/packages/process-host/src/windows-system-binary.ts
+import { win32 as pathWin32 } from "node:path";
+var WINDOWS_DRIVE_PREFIX = /^[a-z]:[\\/]/i;
+function readCaseInsensitiveEnv(env, lowerKey) {
+  if (!env) {
+    return;
+  }
+  for (const [key, value] of Object.entries(env)) {
+    if (key.toLowerCase() === lowerKey && typeof value === "string") {
+      const trimmed = value.trim();
+      if (trimmed) {
+        return trimmed;
+      }
+    }
+  }
+  return;
+}
+function driveRootedOrUndefined(value) {
+  const trimmed = value?.trim();
+  return trimmed && WINDOWS_DRIVE_PREFIX.test(trimmed) ? trimmed : undefined;
+}
+function windowsSystemRoot(env = process.env, fallbackEnv) {
+  return driveRootedOrUndefined(readCaseInsensitiveEnv(env, "systemroot")) ?? driveRootedOrUndefined(readCaseInsensitiveEnv(env, "windir")) ?? driveRootedOrUndefined(readCaseInsensitiveEnv(fallbackEnv, "systemroot")) ?? driveRootedOrUndefined(readCaseInsensitiveEnv(fallbackEnv, "windir")) ?? "C:\\Windows";
+}
+function windowsComSpec(env = process.env, fallbackEnv) {
+  const candidate = readCaseInsensitiveEnv(env, "comspec") ?? readCaseInsensitiveEnv(fallbackEnv, "comspec");
+  if (candidate && WINDOWS_DRIVE_PREFIX.test(candidate)) {
+    return candidate;
+  }
+  return pathWin32.join(windowsSystemRoot(env, fallbackEnv), "System32", "cmd.exe");
+}
+function windowsPowerShellPath(env = process.env) {
+  return pathWin32.join(windowsSystemRoot(env), "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+}
+function windowsSystem32Binary(fileName, env = process.env) {
+  return pathWin32.join(windowsSystemRoot(env), "System32", fileName);
+}
+
+// src/shared/errors/errno-code.ts
+function hasErrorCode(error, code) {
+  return typeof error === "object" && error !== null && "code" in error && error.code === code;
+}
+function isFileMissing(error) {
+  return hasErrorCode(error, "ENOENT");
+}
+
+// src/main/agent-hooks/installation/locking/managed-hook-owner-identity.ts
+var runtimeHostIdentity = `runtime:${randomUUID()}`;
+var runtimeProcessIdentity = `runtime:${randomUUID()}`;
+var bootIdentityPromise;
+var selfProcessIdentityPromise;
+var WINDOWS_PROCESS_IDENTITY_TIMEOUT_MS = 5000;
+function getWindowsPowerShellPath() {
+  return windowsPowerShellPath();
+}
+function parseLinuxStartTicks(statLine) {
+  const commandEnd = statLine.lastIndexOf(")");
+  if (commandEnd === -1) {
+    return null;
+  }
+  const startTicks = statLine.slice(commandEnd + 1).trim().split(/\s+/)[19];
+  return startTicks ?? null;
+}
+async function readLinuxPidNamespace(pid) {
+  try {
+    const namespace = await readlink(`/proc/${pid}/ns/pid`);
+    return namespace.trim() || undefined;
+  } catch {
+    return;
+  }
+}
+async function readBootIdentity() {
+  if (process.platform === "linux") {
+    try {
+      const bootId = (await readFile("/proc/sys/kernel/random/boot_id", "utf8")).trim();
+      return bootId || undefined;
+    } catch {
+      return;
+    }
+  }
+  if (process.platform === "darwin") {
+    try {
+      const { stdout } = await promisify(execFile)("sysctl", ["-n", "kern.bootsessionuuid"], {
+        encoding: "utf8",
+        timeout: 1000
+      });
+      const bootSessionId = stdout.trim();
+      return bootSessionId || undefined;
+    } catch {
+      return;
+    }
+  }
+  return;
+}
+async function readManagedHookProcessIdentity(pid) {
+  if (process.platform === "win32" && pid === process.pid) {
+    selfProcessIdentityPromise ??= readProcessIdentity(pid);
+    return await selfProcessIdentityPromise;
+  }
+  return await readProcessIdentity(pid);
+}
+async function readProcessIdentity(pid) {
+  if (process.platform === "linux") {
+    try {
+      const [statLine, pidNamespace, bootIdentity] = await Promise.all([
+        readFile(`/proc/${pid}/stat`, "utf8"),
+        readLinuxPidNamespace(pid),
+        bootIdentityPromise ??= readBootIdentity()
+      ]);
+      const startTicks = parseLinuxStartTicks(statLine);
+      return startTicks ? `linux:${pidNamespace ?? "unknown-namespace"}:${bootIdentity ?? "unknown-boot"}:${startTicks}` : undefined;
+    } catch (error) {
+      if (isFileMissing(error)) {
+        return null;
+      }
+      return pid === process.pid ? runtimeProcessIdentity : undefined;
+    }
+  }
+  if (process.platform === "win32") {
+    try {
+      const { stdout } = await promisify(execFile)(getWindowsPowerShellPath(), [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `$ErrorActionPreference = 'Stop'; ` + `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}"; ` + `if (!$p) { 'missing'; exit 0 }; ` + `[string]([DateTimeOffset]$p.CreationDate).ToUnixTimeMilliseconds()`
+      ], { encoding: "utf8", timeout: WINDOWS_PROCESS_IDENTITY_TIMEOUT_MS, windowsHide: true });
+      const startedAt = stdout.trim();
+      return startedAt === "missing" ? null : startedAt ? `win32:${pid}:${startedAt}` : undefined;
+    } catch {
+      try {
+        process.kill(pid, 0);
+        return pid === process.pid ? runtimeProcessIdentity : undefined;
+      } catch (error) {
+        return hasErrorCode(error, "ESRCH") ? null : undefined;
+      }
+    }
+  }
+  bootIdentityPromise ??= readBootIdentity();
+  const bootIdentity = await bootIdentityPromise;
+  try {
+    const { stdout } = await promisify(execFile)("ps", ["-o", "lstart=", "-o", "command=", "-p", String(pid)], {
+      encoding: "utf8",
+      timeout: 1000,
+      env: { ...process.env, LC_ALL: "C", LANG: "C" }
+    });
+    const startedAt = stdout.trim();
+    return startedAt ? `${process.platform}:${bootIdentity ?? "unknown-boot"}:${startedAt}` : null;
+  } catch {
+    try {
+      process.kill(pid, 0);
+      return;
+    } catch (error) {
+      if (hasErrorCode(error, "ESRCH")) {
+        return null;
+      }
+      return pid === process.pid ? runtimeProcessIdentity : undefined;
+    }
+  }
+}
+
+// src/shared/runtime/bun-compiled-executable.ts
+var BUN_VIRTUAL_PATH_RE = /^(?:\/\$bunfs\/|(?:\\\\\?\\)?[A-Za-z]:[\\/](?:~BUN|\$bunfs)[\\/])/i;
+function isBunVirtualPath(scriptPath) {
+  return typeof scriptPath === "string" && BUN_VIRTUAL_PATH_RE.test(scriptPath);
+}
+function readBunMain() {
+  return typeof Bun !== "undefined" && typeof Bun.main === "string" ? Bun.main : undefined;
+}
+function isBunCompiledExecutable(scriptPath) {
+  if (!("bun" in process.versions)) {
+    return false;
+  }
+  if (scriptPath !== undefined) {
+    return isBunVirtualPath(scriptPath);
+  }
+  return isBunVirtualPath(process.argv[1]) || isBunVirtualPath(readBunMain());
+}
+function isBunAotExecutable() {
+  return isBunCompiledExecutable() && typeof __ORCA_BUN_AOT__ === "boolean" && __ORCA_BUN_AOT__;
+}
+function isBunStandaloneRuntime() {
+  if (isBunCompiledExecutable()) {
+    return true;
+  }
+  return "bun" in process.versions && (process.env.BUN_BE_BUN === "1" || !process.env.VITEST);
+}
+
+// src/main/cli/appimage/appimage-running-generation.ts
+var ORCA_APPIMAGE_GENERATION_ROOT_ENV = "ORCA_APPIMAGE_GENERATION_ROOT";
+var ownRootPath;
+function setRunningAppImageGenerationRoot(rootPath) {
+  ownRootPath ??= rootPath;
+}
+
+// src/main/cli/appimage/appimage-generation-lease.ts
+var LEASE_DIRECTORY_NAME = "leases";
+var LEASE_SUFFIX = ".json";
+function leaseDirectory(cacheRootPath) {
+  return join2(resolve2(cacheRootPath), LEASE_DIRECTORY_NAME);
+}
+function leasePrefix(location) {
+  return `${location.namespaceKey}.${location.generationKey}.`;
+}
+
+class OwnedGenerationLeases {
+  paths = new Set;
+  add(path) {
+    if (this.paths.size === 0) {
+      process.once("exit", () => this.releaseAll());
+    }
+    this.paths.add(path);
+  }
+  releaseAll() {
+    for (const path of this.paths) {
+      try {
+        unlinkSync(path);
+      } catch {}
+    }
+  }
+}
+var ownedLeases = new OwnedGenerationLeases;
+function ownExecPath() {
+  const boundRoot = process.env[ORCA_APPIMAGE_GENERATION_ROOT_ENV];
+  if (boundRoot) {
+    return join2(boundRoot, "orca-ide");
+  }
+  const resourcesPath = isBunStandaloneRuntime() ? process.env[ORCA_APP_RESOURCES_PATH_ENV] : null;
+  return resourcesPath ? join2(resourcesPath, ...APPIMAGE_NODE_RUNTIME_SEGMENTS) : process.execPath;
+}
+async function leaseAppImageGenerationForCurrentProcess(options = {}) {
+  if ((options.platform ?? process.platform) !== "linux") {
+    return null;
+  }
+  const location = resolveAppImageGenerationOfExecutable(options.execPath ?? ownExecPath());
+  if (!location) {
+    return null;
+  }
+  const pid = options.pid ?? process.pid;
+  const reader = options.reader ?? linuxLeaseProcessReader;
+  const startTicks = await reader.readStartTicks(pid);
+  const bootId = await reader.readBootId();
+  if (startTicks.status !== "present" || !bootId) {
+    console.warn("[appimage] could not record a generation lease: process identity unavailable");
+    return null;
+  }
+  const record = { pid, linuxStartTicks: startTicks.startTicks, bootId };
+  const directory = leaseDirectory(location.cacheRootPath);
+  const leasePath = join2(directory, `${leasePrefix(location)}${pid}.${startTicks.startTicks}${LEASE_SUFFIX}`);
+  const temporaryPath = join2(directory, `.lease-${pid}-${randomUUID2()}`);
+  try {
+    await mkdir2(directory, { recursive: true, mode: 448 });
+    await writeFile2(temporaryPath, JSON.stringify(record), { mode: 384 });
+    await rename(temporaryPath, leasePath);
+  } catch (error) {
+    await unlink2(temporaryPath).catch(() => {});
+    console.warn("[appimage] could not record a generation lease:", error instanceof Error ? error.message : error);
+    return null;
+  }
+  if (pid === process.pid && process.platform === "linux") {
+    ownedLeases.add(leasePath);
+  }
+  return leasePath;
+}
+var linuxLeaseProcessReader = {
+  async readStartTicks(pid) {
+    try {
+      const startTicks = parseLinuxStartTicks(await readFile2(`/proc/${pid}/stat`, "utf8"));
+      return startTicks ? { status: "present", startTicks } : { status: "unavailable" };
+    } catch (error) {
+      return isFileMissing(error) || hasErrorCode(error, "ESRCH") ? { status: "missing" } : { status: "unavailable" };
+    }
+  },
+  readBootId: readBootIdentity
+};
+
+// src/main/filesystem/asar-transparent-fs.ts
+var __filename = "/src/src/main/filesystem/asar-transparent-fs.ts";
+
+// src/main/cli/appimage/appimage-stable-launcher.ts
+var LAUNCHER_MAX_BYTES = 16 * 1024;
+
+// src/main/cli/appimage/appimage-extraction-pruning.ts
+var APPIMAGE_EXTRACTION_TIMEOUT_MS = 300000;
+var STALE_EXTRACTION_GRACE_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS * 2;
+var activeExtractionPaths = new Set;
+async function keepAppImageForProviderSpawn(rootPath) {
+  const now = new Date;
+  try {
+    await lutimes(rootPath, now, now);
+  } catch (error) {
+    if (!(error instanceof Error && ("code" in error) && error.code === "EROFS")) {
+      throw error;
+    }
+  }
+}
+
+// src/main/cli/appimage/appimage-running-copy.ts
+import { lstat as lstat6, realpath as realpath2 } from "node:fs/promises";
+import { basename as basename5, dirname as dirname5, join as join7 } from "node:path";
+
+// src/shared/concurrency/promise-timeout-fallback.ts
+function withTimeout(promise, timeoutMs, fallback) {
+  let timeout = null;
+  return new Promise((resolve) => {
+    timeout = setTimeout(() => resolve(fallback), timeoutMs);
+    promise.then((value) => resolve(value), () => resolve(fallback));
+  }).finally(() => {
+    if (timeout) {
+      clearTimeout(timeout);
+    }
+  });
+}
+
+// src/shared/errors/error-message.ts
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+// src/main/cli/appimage/appimage-group-write-risk.ts
+import { chmod, lstat as lstat5, readFile as readFile4, stat as stat3 } from "node:fs/promises";
+
+// src/packages/process-host/src/windows-command-line.ts
+function quoteWindows(value, escapePercent) {
+  if (!(escapePercent ? /[\\"%]/ : /[\\"]/).test(value)) {
+    return `"${value}"`;
+  }
+  let quoted = '"';
+  let backslashes = 0;
+  for (const char of value) {
+    if (char === "\\") {
+      backslashes += 1;
+      continue;
+    }
+    if (char === '"') {
+      quoted += `${"\\".repeat(backslashes * 2)}""`;
+      backslashes = 0;
+      continue;
+    }
+    if (escapePercent && char === "%") {
+      quoted += `${"\\".repeat(backslashes * 2)}"^%"`;
+      backslashes = 0;
+      continue;
+    }
+    quoted += `${"\\".repeat(backslashes)}${char}`;
+    backslashes = 0;
+  }
+  return `${quoted}${"\\".repeat(backslashes * 2)}"`;
+}
+function quoteWindowsArgumentLikeLibuv(value) {
+  if (value === "") {
+    return '""';
+  }
+  if (!/[ \t"]/.test(value)) {
+    return value;
+  }
+  if (!/["\\]/.test(value)) {
+    return `"${value}"`;
+  }
+  let quoted = '"';
+  let backslashes = 0;
+  for (const char of value) {
+    if (char === "\\") {
+      backslashes += 1;
+      continue;
+    }
+    quoted += char === '"' ? `${"\\".repeat(backslashes * 2 + 1)}"` : `${"\\".repeat(backslashes)}${char}`;
+    backslashes = 0;
+  }
+  return `${quoted}${"\\".repeat(backslashes * 2)}"`;
+}
+var CMD_ACTIVE_OR_NON_ASCII = /[^!-~]|[&|<>^%!(),;=]/;
+function quoteWindowsCmdArgument(value) {
+  const quotes = value.split('"').length - 1;
+  if (quotes > 0 && quotes % 2 === 0 && !CMD_ACTIVE_OR_NON_ASCII.test(value)) {
+    return quoteWindowsArgumentLikeLibuv(value);
+  }
+  return quoteWindows(value, true);
+}
+class WindowsCmdLineBreakError extends Error {
+  constructor() {
+    super("cmd.exe cannot receive an argument containing a line break");
+    this.name = "WindowsCmdLineBreakError";
+  }
+}
+function validateWindowsCmdArguments(values) {
+  for (const value of values) {
+    if (/[\r\n]/.test(value)) {
+      throw new WindowsCmdLineBreakError;
+    }
+  }
+}
+function buildWindowsCmdShimCommandLine(program, args) {
+  validateWindowsCmdArguments([program, ...args]);
+  const inner = [program, ...args].map(quoteWindowsCmdArgument).join(" ");
+  return `/d /v:off /s /c "${inner}"`;
+}
+var CMD_INTERPRETED_EXTENSIONS = [".cmd", ".bat"];
+function isCmdInterpretedProgram(program) {
+  const lower = program.toLowerCase();
+  return CMD_INTERPRETED_EXTENSIONS.some((extension) => lower.endsWith(extension));
+}
+
+// src/packages/process-host/src/windows-cmd-shim-resolution.ts
+import { readFileSync, statSync } from "node:fs";
+import { win32 as win322 } from "node:path";
+
+// src/packages/process-host/src/windows-cmd-shim-parser.ts
+import { win32 } from "node:path";
+var DP0 = String.raw`(?:%~dp0|%dp0%)\\?`;
+var DP0_NODE_EXE = `"${DP0}node\\.exe"`;
+var dp0Path = (group) => `"${DP0}(?<${group}>[^"\\r\\n]+)"`;
+var ECHO_OFF = String.raw`@echo off\n`;
+var FIND_DP0 = String.raw`GOTO start\n:find_dp0\nSET dp0=%~dp0\nEXIT /b\n:start\nSETLOCAL\nCALL :find_dp0\n`;
+var NODE_PATH_BLOCK = String.raw`(?:@IF NOT DEFINED NODE_PATH \(\n@SET "NODE_PATH=(?<nodePath>[^"\r\n]*)"\n\) ELSE \(\n@SET "NODE_PATH=(?<nodePathElse>[^"\r\n]*)"\n\)\n)?`;
+var PATHEXT_STRIP = String.raw`SET PATHEXT=%PATHEXT:;\.JS;=;%`;
+var NPM_PROG_NODE_SHIM = new RegExp(String.raw`^${ECHO_OFF}${FIND_DP0}IF EXIST ${DP0_NODE_EXE} \(\nSET "_prog=${DP0}node\.exe"\n\) ELSE \(\nSET "_prog=node"\n${PATHEXT_STRIP}\n\)\nendLocal & goto #_undefined_# 2>NUL \|\| title %COMSPEC% & "%_prog%" +${dp0Path("script")} +%\*$`, "i");
+var BRANCHED_NODE_SHIM = new RegExp(String.raw`^(?:@SETLOCAL\n)?${NODE_PATH_BLOCK}@?IF EXIST ${DP0_NODE_EXE} \(\n${DP0_NODE_EXE} +${dp0Path("script")} +%\*\n\) ELSE \(\n(?:@?SETLOCAL\n)?@?${PATHEXT_STRIP}\nnode +${dp0Path("scriptElse")} +%\*\n\)$`, "i");
+var NPM_DIRECT_SHIM = new RegExp(String.raw`^${ECHO_OFF}(?:${FIND_DP0})?${dp0Path("target")} +%\*$`, "i");
+var PNPM_DIRECT_SHIM = new RegExp(String.raw`^(?:@SETLOCAL\n)?@?${dp0Path("target")} +%\*$`, "i");
+var UNSAFE_SHIM_PATH = /[%^&|<>":\r\n]/;
+function isPlainRelativePath(spelled) {
+  return !UNSAFE_SHIM_PATH.test(spelled) && !win32.isAbsolute(spelled);
+}
+function canonicalize(contents) {
+  return contents.replace(/^\uFEFF/, "").split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0).join(`
+`);
+}
+function parseWindowsCmdShim(contents) {
+  const canonical = canonicalize(contents);
+  const prog = NPM_PROG_NODE_SHIM.exec(canonical)?.groups;
+  if (prog?.script) {
+    return isPlainRelativePath(prog.script) ? { kind: "node", script: prog.script } : null;
+  }
+  const branched = BRANCHED_NODE_SHIM.exec(canonical)?.groups;
+  if (branched?.script) {
+    if (branched.script !== branched.scriptElse || !isPlainRelativePath(branched.script)) {
+      return null;
+    }
+    const nodePath = branched.nodePath;
+    if (nodePath === undefined) {
+      return { kind: "node", script: branched.script };
+    }
+    if (nodePath.includes("%") || branched.nodePathElse !== `${nodePath};%NODE_PATH%`) {
+      return null;
+    }
+    return { kind: "node", script: branched.script, nodePathPrefix: nodePath };
+  }
+  for (const pattern of [NPM_DIRECT_SHIM, PNPM_DIRECT_SHIM]) {
+    const target = pattern.exec(canonical)?.groups?.target;
+    if (target) {
+      return isPlainRelativePath(target) ? { kind: "direct", target } : null;
+    }
+  }
+  return null;
+}
+
+// src/packages/process-host/src/windows-cmd-shim-resolution.ts
+var DISABLE_FLAG = "ORCA_DISABLE_CMD_SHIM_RESOLUTION";
+var MAX_SHIM_BYTES = 64 * 1024;
+var DIRECT_TARGET_EXTENSIONS = [".exe", ".com"];
+var parseCache = new Map;
+var PARSE_CACHE_LIMIT = 256;
+var nodeCache = new Map;
+var pendingNodeProbes = new Map;
+var NODE_CACHE_LIMIT = 256;
+function statFile(path) {
+  try {
+    const stats = statSync(path);
+    return stats.isFile() ? stats : null;
+  } catch {
+    return null;
+  }
+}
+function storeParsedShim(program, stats, parsed) {
+  if (parseCache.size >= PARSE_CACHE_LIMIT) {
+    parseCache.clear();
+  }
+  parseCache.set(program, { mtimeMs: stats.mtimeMs, size: stats.size, parsed });
+  return parsed;
+}
+function readParsedShim(program) {
+  const stats = statFile(program);
+  if (!stats || stats.size > MAX_SHIM_BYTES) {
+    return null;
+  }
+  const cached = parseCache.get(program);
+  if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) {
+    return cached.parsed;
+  }
+  let contents;
+  try {
+    contents = readFileSync(program, "utf8");
+  } catch {
+    return null;
+  }
+  return storeParsedShim(program, stats, parseWindowsCmdShim(contents));
+}
+function firstEnvKey(env, name) {
+  const lower = name.toLowerCase();
+  let winner;
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === lower && env[key] !== undefined && (winner === undefined || key < winner)) {
+      winner = key;
+    }
+  }
+  return winner;
+}
+var DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC";
+function shimNodeLookupInputs(directory, env) {
+  const pathKey = firstEnvKey(env, "PATH");
+  const pathValue = (pathKey ? env[pathKey] : undefined) ?? "";
+  const pathExtKey = firstEnvKey(env, "PATHEXT");
+  const pathExtValue = (pathExtKey ? env[pathExtKey] : undefined) || DEFAULT_PATHEXT;
+  return { pathValue, pathExtValue, key: `${directory}
+${pathValue}
+${pathExtValue}` };
+}
+function parsePathextExtensions(pathExtValue) {
+  return pathExtValue.split(";").map((extension) => extension.trim().toLowerCase()).filter((extension) => extension.startsWith("."));
+}
+function absoluteWindowsPathEntries(pathValue) {
+  const entries = [];
+  for (const entry of pathValue.split(";")) {
+    const trimmed = entry.trim().replace(/^"(.*)"$/, "$1");
+    if (trimmed && win322.isAbsolute(trimmed)) {
+      entries.push(trimmed);
+    }
+  }
+  return entries;
+}
+function storeNodeCache(key, resolved) {
+  if (nodeCache.size >= NODE_CACHE_LIMIT) {
+    nodeCache.clear();
+  }
+  nodeCache.set(key, resolved);
+  return resolved;
+}
+function resolveShimNode(directory, env) {
+  const { pathValue, pathExtValue, key } = shimNodeLookupInputs(directory, env);
+  const cached = nodeCache.get(key);
+  if (cached !== undefined && (cached === null || statFile(cached))) {
+    return cached;
+  }
+  return storeNodeCache(key, probeShimNode(directory, pathValue, pathExtValue));
+}
+function probeShimNode(directory, pathValue, pathExtValue) {
+  const sibling = win322.join(directory, "node.exe");
+  if (statFile(sibling)) {
+    return sibling;
+  }
+  const extensions = parsePathextExtensions(pathExtValue);
+  for (const entry of absoluteWindowsPathEntries(pathValue)) {
+    for (const extension of extensions) {
+      const candidate = win322.join(entry, `node${extension}`);
+      if (!statFile(candidate)) {
+        continue;
+      }
+      return extension === ".exe" ? candidate : null;
+    }
+  }
+  return null;
+}
+function withNodePath(env, prefix) {
+  const key = firstEnvKey(env, "NODE_PATH") ?? "NODE_PATH";
+  const existing = env[key];
+  return { ...env, [key]: existing ? `${prefix};${existing}` : prefix };
+}
+function isShimResolutionDisabled(env) {
+  const disableKey = firstEnvKey(env, DISABLE_FLAG);
+  return Boolean(disableKey && env[disableKey]);
+}
+function hasDirectTargetExtension(target) {
+  const lower = target.toLowerCase();
+  return DIRECT_TARGET_EXTENSIONS.some((extension) => lower.endsWith(extension));
+}
+function resolveWindowsCmdShim(program, env) {
+  if (isShimResolutionDisabled(env) || !win322.isAbsolute(program)) {
+    return null;
+  }
+  const parsed = readParsedShim(program);
+  if (!parsed) {
+    return null;
+  }
+  const directory = win322.dirname(program);
+  if (parsed.kind === "direct") {
+    const target = win322.resolve(directory, parsed.target);
+    if (!hasDirectTargetExtension(target)) {
+      return null;
+    }
+    return statFile(target) ? { program: target, prefixArgs: [] } : null;
+  }
+  const script = win322.resolve(directory, parsed.script);
+  if (!statFile(script)) {
+    return null;
+  }
+  const node = resolveShimNode(directory, env);
+  if (!node) {
+    return null;
+  }
+  return {
+    program: node,
+    prefixArgs: [script],
+    ...parsed.nodePathPrefix ? { env: withNodePath(env, parsed.nodePathPrefix) } : {}
+  };
+}
+
+// src/packages/process-host/src/native-executable-resolution.ts
+import { accessSync, constants, statSync as statSync2 } from "node:fs";
+import { access, stat } from "node:fs/promises";
+import { posix } from "node:path";
+var NATIVE_LOOKUP = /* @__PURE__ */ Symbol("native lookup required");
+function stamp(stats) {
+  return [stats.dev, stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs, stats.mode].join(":");
+}
+function statFailure(error) {
+  return error && typeof error === "object" && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR") ? null : NATIVE_LOOKUP;
+}
+function probeSync(file) {
+  let stats;
+  try {
+    stats = statSync2(file);
+  } catch (error) {
+    return statFailure(error);
+  }
+  if (!stats.isFile()) {
+    return NATIVE_LOOKUP;
+  }
+  try {
+    accessSync(file, constants.X_OK);
+    return stamp(stats);
+  } catch {
+    return NATIVE_LOOKUP;
+  }
+}
+async function probeAsync(file) {
+  let stats;
+  try {
+    stats = await stat(file);
+  } catch (error) {
+    return statFailure(error);
+  }
+  if (!stats.isFile()) {
+    return NATIVE_LOOKUP;
+  }
+  try {
+    await access(file, constants.X_OK);
+    return stamp(stats);
+  } catch {
+    return NATIVE_LOOKUP;
+  }
+}
+
+class NativeExecutableResolver {
+  platform;
+  now;
+  entries = new Map;
+  pending = new Map;
+  constructor(platform = process.platform, now = () => performance.now()) {
+    this.platform = platform;
+    this.now = now;
+  }
+  key(program, env) {
+    const path = env.PATH;
+    return this.platform === "darwin" && program.length > 0 && !program.includes("/") && !program.includes("\x00") && typeof path === "string" && path.length > 0 && path.split(":").every((entry) => posix.isAbsolute(entry)) ? JSON.stringify([program, path]) : null;
+  }
+  store(key, entry) {
+    if (!this.entries.has(key) && this.entries.size >= 512) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest !== undefined) {
+        this.entries.delete(oldest);
+      }
+    }
+    this.entries.set(key, entry);
+  }
+  *lookup(program, path, key) {
+    const native = { program, file: program };
+    if (key === null) {
+      return native;
+    }
+    let previous = this.entries.get(key);
+    if (previous && previous.expiresAt <= this.now()) {
+      this.entries.delete(key);
+      previous = undefined;
+    }
+    if (previous?.file === null) {
+      return native;
+    }
+    if (previous?.file) {
+      const validated = yield previous.file;
+      if (this.entries.get(key) !== previous || previous.file === null) {
+        return native;
+      }
+      if (validated === previous.stamp) {
+        return { program, file: previous.file, key, entry: previous };
+      }
+      this.entries.delete(key);
+      previous = undefined;
+    }
+    for (const directory of path.split(":")) {
+      const file = `${directory}/${program}`;
+      const found = yield file;
+      if (found === NATIVE_LOOKUP) {
+        return native;
+      }
+      if (found !== null) {
+        if (this.entries.get(key) !== previous) {
+          return native;
+        }
+        const entry = { file, stamp: found, expiresAt: this.now() + 30000 };
+        this.store(key, entry);
+        return { program, file, key, entry };
+      }
+    }
+    if (this.entries.get(key) === previous) {
+      this.entries.delete(key);
+    }
+    return native;
+  }
+  resolve(program, env = process.env) {
+    const walk = this.lookup(program, env.PATH, this.key(program, env));
+    let step = walk.next();
+    while (!step.done) {
+      step = walk.next(probeSync(step.value));
+    }
+    return step.value;
+  }
+  resolveAsync(program, env = process.env) {
+    const key = this.key(program, env);
+    const path = env.PATH;
+    if (key !== null) {
+      const pending = this.pending.get(key);
+      if (pending) {
+        return pending;
+      }
+    }
+    const lookup = async () => {
+      const walk = this.lookup(program, path, key);
+      let step = walk.next();
+      while (!step.done) {
+        step = walk.next(await probeAsync(step.value));
+      }
+      return step.value;
+    };
+    const result = lookup();
+    if (key !== null) {
+      if (this.pending.size >= 512) {
+        const oldest = this.pending.keys().next().value;
+        if (oldest !== undefined) {
+          this.pending.delete(oldest);
+        }
+      }
+      this.pending.set(key, result);
+      const cleanup = () => {
+        if (this.pending.get(key) === result) {
+          this.pending.delete(key);
+        }
+      };
+      result.then(cleanup, cleanup);
+    }
+    return result;
+  }
+  file(selection, env = process.env) {
+    const { key, entry } = selection;
+    return key && entry && (key !== JSON.stringify([selection.program, env.PATH]) || entry.expiresAt <= this.now() || this.entries.get(key) !== entry || entry.file === null) ? selection.program : selection.file;
+  }
+  nativeFallbackStarted(selection) {
+    if (selection.key && this.entries.get(selection.key) === selection.entry && selection.entry) {
+      selection.entry.file = null;
+    }
+  }
+}
+var nativeExecutableResolver = new NativeExecutableResolver;
+
+// src/packages/process-host/src/windows-path-executable.ts
+import { lstatSync, statSync as statSync3 } from "node:fs";
+import { win32 as win324 } from "node:path";
+
+// src/packages/process-host/src/windows-path-probe-async.ts
+import { lstat as lstat4, stat as stat2 } from "node:fs/promises";
+import { win32 as win323 } from "node:path";
+var MAX_STALLED_DIRECTORY_PROBES = 2;
+function normalizeWindowsDirKey(dir) {
+  const normalized = win323.normalize(dir).replace(/[\\/]+$/, "").toLowerCase();
+  return normalized || dir.toLowerCase();
+}
+function searchWindowsPathDirectories(pathValue, env) {
+  const dirs = [];
+  const seen = new Set;
+  for (const rawEntry of pathValue.split(";")) {
+    const trimmed = rawEntry.trim().replace(/^"(.*)"$/, "$1");
+    if (!trimmed || !win323.isAbsolute(trimmed)) {
+      continue;
+    }
+    const key = normalizeWindowsDirKey(trimmed);
+    if (!seen.has(key)) {
+      seen.add(key);
+      dirs.push(trimmed);
+    }
+  }
+  const system32Dir = win323.join(windowsSystemRoot(env), "System32");
+  if (!seen.has(normalizeWindowsDirKey(system32Dir))) {
+    dirs.push(system32Dir);
+  }
+  return dirs;
+}
+var stalledDirectories = new Set;
+var activeDirectoryProbes = new Map;
+var slotWaiters = [];
+async function defaultIsFileAsync(filePath) {
+  try {
+    return (await stat2(filePath)).isFile();
+  } catch (error) {
+    const code = error instanceof Error && "code" in error ? error.code : undefined;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return false;
+    }
+    try {
+      return !(await lstat4(filePath)).isDirectory();
+    } catch {
+      return false;
+    }
+  }
+}
+async function probeCandidateAsync(filePath, dirKey, isFile, probeTimeoutMs) {
+  while (true) {
+    if (stalledDirectories.has(dirKey)) {
+      return "timeout";
+    }
+    const active = activeDirectoryProbes.get(dirKey);
+    if (active) {
+      await active;
+      continue;
+    }
+    if (stalledDirectories.size >= MAX_STALLED_DIRECTORY_PROBES) {
+      return "timeout";
+    }
+    if (activeDirectoryProbes.size + stalledDirectories.size >= MAX_STALLED_DIRECTORY_PROBES) {
+      await new Promise((resolve) => {
+        slotWaiters.push(resolve);
+      });
+      if (activeDirectoryProbes.has(dirKey) || stalledDirectories.has(dirKey) || stalledDirectories.size >= MAX_STALLED_DIRECTORY_PROBES) {
+        slotWaiters.shift()?.();
+      }
+      continue;
+    }
+    break;
+  }
+  let releaseGate;
+  const gate = new Promise((resolve) => {
+    releaseGate = resolve;
+  });
+  activeDirectoryProbes.set(dirKey, gate);
+  let timer;
+  try {
+    let probePromise;
+    try {
+      probePromise = Promise.resolve(isFile(filePath));
+    } catch {
+      return "missing";
+    }
+    return await new Promise((resolve) => {
+      let settled = false;
+      const finish = (outcome) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        resolve(outcome);
+      };
+      timer = setTimeout(() => {
+        stalledDirectories.add(dirKey);
+        const clearStalled = () => {
+          stalledDirectories.delete(dirKey);
+          slotWaiters.shift()?.();
+        };
+        probePromise.then(clearStalled, clearStalled);
+        finish("timeout");
+      }, probeTimeoutMs);
+      timer.unref?.();
+      probePromise.then((exists) => finish(exists ? "found" : "missing"), () => finish("missing"));
+    });
+  } finally {
+    clearTimeout(timer);
+    activeDirectoryProbes.delete(dirKey);
+    releaseGate();
+    slotWaiters.shift()?.();
+  }
+}
+
+// src/packages/process-host/src/windows-path-executable.ts
+var LIBUV_WINDOWS_EXTENSIONS = [".com", ".exe"];
+var CMD_SHIM_EXTENSIONS = [".cmd", ".bat"];
+var CACHE_LIMIT = 256;
+var POSITIVE_CACHE_TTL_MS = 5000;
+var NEGATIVE_CACHE_TTL_MS = 5000;
+var DEFAULT_PROBE_TIMEOUT_MS = 3000;
+var executableCache = new Map;
+var inFlightAsync = new Map;
+var cacheGeneration = 0;
+function pruneExecutableCache(now) {
+  for (const [key, entry] of executableCache) {
+    if (now >= entry.expiresAt) {
+      executableCache.delete(key);
+    }
+  }
+  if (executableCache.size >= CACHE_LIMIT) {
+    executableCache.clear();
+  }
+}
+function firstEnvKey2(env, name) {
+  const lower = name.toLowerCase();
+  return Object.keys(env).find((key) => key.toLowerCase() === lower && env[key] !== undefined);
+}
+function resolveEffectivePathValue(env) {
+  const pathKey = firstEnvKey2(env, "PATH");
+  const fallbackPathKey = pathKey ? undefined : firstEnvKey2(process.env, "PATH");
+  return (pathKey ? env[pathKey] : fallbackPathKey ? process.env[fallbackPathKey] : undefined) ?? "";
+}
+function storeExecutableCache(cacheKey, resolved, now) {
+  if (executableCache.size >= CACHE_LIMIT) {
+    pruneExecutableCache(now);
+  }
+  executableCache.set(cacheKey, {
+    resolved,
+    expiresAt: now + (resolved !== null ? POSITIVE_CACHE_TTL_MS : NEGATIVE_CACHE_TTL_MS)
+  });
+}
+function defaultIsFile(filePath) {
+  try {
+    return statSync3(filePath).isFile();
+  } catch (error) {
+    const code = error instanceof Error && "code" in error ? error.code : undefined;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return false;
+    }
+    try {
+      return !lstatSync(filePath).isDirectory();
+    } catch {
+      return false;
+    }
+  }
+}
+function isBareWindowsExecutable(program) {
+  return program.length > 0 && !program.includes("/") && !program.includes("\\") && !program.includes(":") && !program.includes("\x00");
+}
+function candidateNames(program) {
+  const lower = program.toLowerCase();
+  if ([...LIBUV_WINDOWS_EXTENSIONS, ...CMD_SHIM_EXTENSIONS].some((ext) => lower.endsWith(ext))) {
+    return [program];
+  }
+  return LIBUV_WINDOWS_EXTENSIONS.map((ext) => `${program}${ext}`);
+}
+function probeWindowsPath(program, pathValue, env, isFile) {
+  const names = candidateNames(program);
+  for (const dir of searchWindowsPathDirectories(pathValue, env)) {
+    for (const name of names) {
+      const candidate = win324.join(dir, name);
+      if (isFile(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return null;
+}
+async function probeWindowsPathAsync(program, pathValue, env, isFile, probeTimeoutMs) {
+  const names = candidateNames(program);
+  let timedOut = false;
+  for (const dir of searchWindowsPathDirectories(pathValue, env)) {
+    const dirKey = normalizeWindowsDirKey(dir);
+    for (const name of names) {
+      const candidate = win324.join(dir, name);
+      const outcome = await probeCandidateAsync(candidate, dirKey, isFile, probeTimeoutMs);
+      if (outcome === "found") {
+        return { resolved: candidate, timedOut };
+      }
+      if (outcome === "timeout") {
+        timedOut = true;
+        break;
+      }
+    }
+  }
+  return { resolved: null, timedOut };
+}
+function resolveWindowsPathExecutableIfPresent(program, env = process.env, platform = process.platform, isFile = defaultIsFile, options) {
+  if (platform !== "win32" || !isBareWindowsExecutable(program)) {
+    return program;
+  }
+  const pathValue = resolveEffectivePathValue(env);
+  const systemRootValue = windowsSystemRoot(env);
+  const useCache = options?.cache ?? isFile === defaultIsFile;
+  const now = useCache ? options?.now ? options.now() : Date.now() : 0;
+  const cacheKey = useCache ? `${program}\x00${pathValue}\x00${systemRootValue}` : "";
+  if (useCache) {
+    const cached = executableCache.get(cacheKey);
+    if (cached !== undefined) {
+      if (now < cached.expiresAt) {
+        if (cached.resolved === null) {
+          return null;
+        }
+        if (isFile(cached.resolved)) {
+          return cached.resolved;
+        }
+      }
+      executableCache.delete(cacheKey);
+    }
+  }
+  const resolved = probeWindowsPath(program, pathValue, env, isFile);
+  if (useCache) {
+    cacheGeneration += 1;
+    storeExecutableCache(cacheKey, resolved, now);
+  }
+  return resolved;
+}
+function resolveWindowsPathExecutable(program, env = process.env, platform = process.platform, isFile = defaultIsFile, options) {
+  const resolved = resolveWindowsPathExecutableIfPresent(program, env, platform, isFile, options);
+  return resolved ?? windowsSystem32Binary(program, env);
+}
+async function resolveWindowsPathExecutableDetailedAsync(program, env = process.env, platform = process.platform, isFile = defaultIsFileAsync, options) {
+  if (platform !== "win32" || !isBareWindowsExecutable(program)) {
+    return { resolved: program, timedOut: false };
+  }
+  const pathValue = resolveEffectivePathValue(env);
+  const systemRootValue = windowsSystemRoot(env);
+  const useCache = options?.cache ?? isFile === defaultIsFileAsync;
+  const now = useCache ? options?.now ? options.now() : Date.now() : 0;
+  const cacheKey = useCache ? `${program}\x00${pathValue}\x00${systemRootValue}` : "";
+  const probeTimeoutMs = options?.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
+  if (useCache) {
+    const pending = inFlightAsync.get(cacheKey);
+    if (pending) {
+      return pending;
+    }
+  }
+  const startGeneration = cacheGeneration;
+  const run = async () => {
+    if (useCache) {
+      const cached = executableCache.get(cacheKey);
+      if (cached !== undefined) {
+        if (now < cached.expiresAt) {
+          if (cached.resolved === null) {
+            return { resolved: null, timedOut: false };
+          }
+          const cachedDirKey = normalizeWindowsDirKey(win324.dirname(cached.resolved));
+          const outcome = await probeCandidateAsync(cached.resolved, cachedDirKey, isFile, probeTimeoutMs);
+          if (outcome === "found") {
+            return { resolved: cached.resolved, timedOut: false };
+          }
+          if (outcome === "timeout") {
+            return { resolved: cached.resolved, timedOut: true };
+          }
+        }
+        if (cacheGeneration === startGeneration && executableCache.get(cacheKey) === cached) {
+          executableCache.delete(cacheKey);
+        }
+      }
+    }
+    const result = await probeWindowsPathAsync(program, pathValue, env, isFile, probeTimeoutMs);
+    if (useCache && !result.timedOut && cacheGeneration === startGeneration) {
+      storeExecutableCache(cacheKey, result.resolved, now);
+    }
+    return result;
+  };
+  const promise = run();
+  if (useCache) {
+    inFlightAsync.set(cacheKey, promise);
+    const cleanup = () => {
+      if (inFlightAsync.get(cacheKey) === promise) {
+        inFlightAsync.delete(cacheKey);
+      }
+    };
+    promise.then(cleanup, cleanup);
+  }
+  return promise;
+}
+async function resolveWindowsPathExecutableIfPresentAsync(...args) {
+  return (await resolveWindowsPathExecutableDetailedAsync(...args)).resolved;
+}
+async function resolveWindowsPathExecutableAsync(...args) {
+  return await resolveWindowsPathExecutableIfPresentAsync(...args) ?? windowsSystem32Binary(args[0], args[1]);
+}
+
+// src/packages/process-host/src/wsl-distro-allowlist.ts
+var WSL_DISTRO_ALLOWLIST_ENV = "ORCA_INTERNAL_WSL_DISTRO_ALLOWLIST";
+var WSL_DISTRO_NOT_ALLOWLISTED_CODE = "ORCA_WSL_DISTRO_NOT_ALLOWLISTED";
+var EXEMPT_FLAGS = new Set([
+  "-l",
+  "--list",
+  "-v",
+  "--verbose",
+  "-q",
+  "--quiet",
+  "--running",
+  "--all",
+  "-o",
+  "--online",
+  "--status",
+  "--version",
+  "--help"
+]);
+var DISTRO_FLAGS = new Set([
+  "-d",
+  "--distribution",
+  "--distribution-id",
+  "-t",
+  "--terminate",
+  "--unregister"
+]);
+var VALUE_FLAGS = new Set(["-u", "--user", "--cd", "--shell-type"]);
+var COMMAND_START = new Set(["--exec", "-e", "--"]);
+var DISTRO_NAME = /^[A-Za-z0-9._-]+$/;
+var parsedFor;
+var parsedAllowlist = null;
+var warnedMalformed = false;
+function parseWslDistroAllowlist(value) {
+  const names = value.split(",").map((name) => name.trim());
+  if (names.some((name) => !DISTRO_NAME.test(name))) {
+    return null;
+  }
+  return new Set(names.map((name) => name.toLowerCase()));
+}
+function isWslProgram(program) {
+  const base = program.slice(Math.max(program.lastIndexOf("/"), program.lastIndexOf("\\")) + 1);
+  const lower = base.toLowerCase();
+  return lower === "wsl" || lower === "wsl.exe";
+}
+function refusalReason(args, allowlist) {
+  const targets = [];
+  let exemptOnly = true;
+  for (let index = 0;index < args.length; index++) {
+    const arg = args[index];
+    if (COMMAND_START.has(arg) || !arg.startsWith("-")) {
+      exemptOnly = false;
+      break;
+    }
+    if (DISTRO_FLAGS.has(arg)) {
+      exemptOnly = false;
+      const name = args[index + 1];
+      targets.push(arg === "--distribution-id" ? "" : name ?? "");
+      index++;
+      continue;
+    }
+    if (arg === "--shutdown") {
+      return "wsl --shutdown stops every distro";
+    }
+    if (VALUE_FLAGS.has(arg)) {
+      index++;
+    }
+    if (!EXEMPT_FLAGS.has(arg)) {
+      exemptOnly = false;
+    }
+  }
+  if (exemptOnly) {
+    return null;
+  }
+  if (allowlist === null) {
+    return `${WSL_DISTRO_ALLOWLIST_ENV} is malformed, so no distro is allowed`;
+  }
+  if (targets.length === 0) {
+    return "the call does not name a distro";
+  }
+  const refused = targets.find((name) => !allowlist.has(name.toLowerCase()));
+  return refused === undefined ? null : `distro "${refused}" is not on the allowlist`;
+}
+function readAllowlist(value) {
+  if (parsedFor !== value) {
+    parsedFor = value;
+    parsedAllowlist = parseWslDistroAllowlist(value);
+    if (parsedAllowlist === null && !warnedMalformed) {
+      warnedMalformed = true;
+      console.warn(`[process-host] ${WSL_DISTRO_ALLOWLIST_ENV} is malformed; refusing every WSL distro exec`);
+    }
+  }
+  return parsedAllowlist;
+}
+function assertWslDistroAllowed(program, args) {
+  const value = process.env[WSL_DISTRO_ALLOWLIST_ENV];
+  if (value === undefined) {
+    return;
+  }
+  if (!isWslProgram(program)) {
+    return;
+  }
+  const argv = typeof args === "string" ? args.split(/\s+/).filter(Boolean) : args;
+  const reason = refusalReason(argv, readAllowlist(value));
+  if (reason !== null) {
+    throw Object.assign(new Error(`WSL exec refused: ${reason}`), {
+      code: WSL_DISTRO_NOT_ALLOWLISTED_CODE
+    });
+  }
+}
+
+// src/packages/process-host/src/wsl-not-installed-latch.ts
+var WSL_NOT_INSTALLED_CODE = "ENOENT";
+var wslNotInstalled = false;
+function isWslProgram2(program) {
+  const base = program.slice(Math.max(program.lastIndexOf("/"), program.lastIndexOf("\\")) + 1);
+  const lower = base.toLowerCase();
+  return lower === "wsl" || lower === "wsl.exe";
+}
+function assertWslNotLatchedAbsent(program) {
+  if (wslNotInstalled && isWslProgram2(program)) {
+    throw Object.assign(new Error("wsl.exe not spawned: WSL is not installed"), {
+      code: WSL_NOT_INSTALLED_CODE
+    });
+  }
+}
+
+// src/packages/process-host/src/spawn-resolution.ts
+function resolveSpawn(spec, platform) {
+  const args = spec.args ?? [];
+  assertWslNotLatchedAbsent(spec.program);
+  assertWslDistroAllowed(spec.program, args);
+  const base = {
+    cwd: spec.cwd,
+    env: spec.env,
+    stdio: spec.stdio ?? ["pipe", "pipe", "pipe"],
+    serialization: spec.serialization,
+    windowsHide: true,
+    detached: spec.detached,
+    windowsVerbatimArguments: spec.windowsVerbatimArguments,
+    shell: false,
+    ...spec.terminationBarrier && platform !== "win32" ? { detached: true } : {}
+  };
+  const program = resolveWindowsPathExecutable(spec.program, spec.env ?? process.env, platform);
+  if (platform !== "win32" || !isCmdInterpretedProgram(program)) {
+    return { file: program, args, options: base };
+  }
+  const shim = resolveWindowsCmdShim(program, spec.env ?? process.env);
+  if (shim) {
+    return {
+      file: shim.program,
+      args: [...shim.prefixArgs, ...args],
+      options: {
+        ...base,
+        ...shim.env ? { env: shim.env } : {},
+        windowsVerbatimArguments: undefined
+      }
+    };
+  }
+  const comSpec = windowsComSpec(spec.env ?? process.env, process.env);
+  return {
+    file: comSpec,
+    args: [buildWindowsCmdShimCommandLine(program, args)],
+    options: { ...base, windowsVerbatimArguments: true }
+  };
+}
+
+// src/packages/process-host/src/spawn-observer.ts
+import { appendFileSync } from "node:fs";
+var syncSpawnBoundary;
+var observer = null;
+var E2E_SPAWN_LOG_ENV = "ORCA_E2E_SPAWN_LOG";
+var E2E_USER_DATA_DIR_ENV = "ORCA_E2E_USER_DATA_DIR";
+function e2eSpawnLog() {
+  return process.env[E2E_USER_DATA_DIR_ENV] && process.env[E2E_SPAWN_LOG_ENV] || undefined;
+}
+function notifySpawnObserver(command, args, blockMs) {
+  observer?.(command, args, blockMs);
+  const log = e2eSpawnLog();
+  if (log) {
+    try {
+      const limit = Error.stackTraceLimit;
+      Error.stackTraceLimit = 60;
+      const raw = new Error("spawn-log caller").stack ?? "";
+      Error.stackTraceLimit = limit;
+      const stack = raw.split(`
+`).slice(2).map((line) => line.trim()).filter((line) => !/\((node:|<anonymous>)|^at (new Promise|process\.)/.test(line)).slice(0, 30);
+      appendFileSync(log, `${JSON.stringify({ file: command, args, at: Date.now(), stack })}
+`);
+    } catch {}
+  }
+}
+function hasSpawnObserver() {
+  return observer !== null || e2eSpawnLog() !== undefined;
+}
+
+// src/packages/process-host/src/native-process-spawn.ts
+import {
+  spawn,
+  spawnSync,
+  execFileSync
+} from "node:child_process";
+import { constants as constants2, getPriority, setPriority } from "node:os";
+function eligible(options) {
+  const stdio = options.stdio;
+  return !options.shell && options.uid === undefined && options.gid === undefined && (stdio === undefined || typeof stdio === "string" || stdio.every((value) => value == null || typeof value === "number" || value === "pipe" || value === "ignore" || value === "inherit" || value === "overlapped"));
+}
+function spawnFailure(error) {
+  return error instanceof Error && "syscall" in error && typeof error.syscall === "string" && /^spawn(?:Sync)?(?: |$)/.test(error.syscall);
+}
+var CHROMIUM_UI_THREAD_NICE = -8;
+function dropInheritedNiceBoost(pid) {
+  if (process.platform !== "linux" || !pid) {
+    return;
+  }
+  try {
+    if (getPriority(pid) === CHROMIUM_UI_THREAD_NICE) {
+      setPriority(pid, constants2.priority.PRIORITY_NORMAL);
+    }
+  } catch {}
+}
+function spawnNativeProcess(program, args, options, selection, observe) {
+  let startedAt = performance.now();
+  const safeProgram = options.shell ? program : resolveWindowsPathExecutable(program, options.env);
+  const selected = eligible(options) && options.timeout === undefined && options.signal === undefined ? selection ?? nativeExecutableResolver.resolve(safeProgram, options.env) : { program: safeProgram, file: safeProgram };
+  const file = nativeExecutableResolver.file(selected, options.env);
+  const launch = (binary) => {
+    const boundary = syncSpawnBoundary;
+    const start = boundary?.enter("child_process.spawn", options.shell ? "<shell>" : binary);
+    try {
+      const child = spawn(binary, [...args], {
+        ...options,
+        ...binary !== safeProgram ? { argv0: options.argv0 || safeProgram } : {}
+      });
+      dropInheritedNiceBoost(child.pid);
+      return child;
+    } finally {
+      if (start !== undefined) {
+        boundary?.exit(start, "child_process.spawn", options.shell ? "<shell>" : binary);
+      }
+      observe?.(binary, args, performance.now() - startedAt);
+      startedAt = performance.now();
+    }
+  };
+  let child;
+  try {
+    child = launch(file);
+  } catch (error) {
+    if (file === safeProgram || !spawnFailure(error)) {
+      throw error;
+    }
+    const fallback = launch(safeProgram);
+    if (fallback.pid && fallback.pid > 0) {
+      nativeExecutableResolver.nativeFallbackStarted(selected);
+    }
+    return fallback;
+  }
+  if (file === safeProgram || child.pid && child.pid > 0) {
+    return child;
+  }
+  child.on("error", () => {});
+  const fallback = launch(safeProgram);
+  if (fallback.pid && fallback.pid > 0) {
+    nativeExecutableResolver.nativeFallbackStarted(selected);
+  }
+  return fallback;
+}
+
+// src/packages/process-host/src/process-spec.ts
+var DEFAULT_PROCESS_TIMEOUT_MS = 30000;
+var DEFAULT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+
+// src/packages/process-host/src/spawn-process.ts
+function spawnProcess(spec, selection) {
+  const resolved = resolveSpawn(spec, process.platform);
+  return spawnNativeProcess(resolved.file, resolved.args, resolved.options, selection?.program === resolved.file ? selection : undefined, hasSpawnObserver() ? notifySpawnObserver : undefined);
+}
+var defaultLauncher = null;
+function launchWithDefaultProcessLauncher(spec, outputCapture = "head") {
+  return spec.launch ? spec.launch(spec, outputCapture) : defaultLauncher?.(spec, outputCapture) ?? null;
+}
+var directSpawnSpecs = new WeakSet;
+function awaitPendingWindowsSpec(spec, pending, reportTerminated, runDirect) {
+  const budgetMs = spec.timeoutMs === null ? null : spec.timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS;
+  const deadline = budgetMs === null ? null : Date.now() + budgetMs;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer;
+    const done = (act) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      spec.signal?.removeEventListener("abort", onAbort);
+      act();
+    };
+    const finishEarly = (timedOut) => done(() => {
+      reportTerminated();
+      resolve({ code: null, signal: null, stdout: "", stderr: "", timedOut });
+    });
+    const onAbort = () => finishEarly(false);
+    spec.signal?.addEventListener("abort", onAbort, { once: true });
+    if (spec.signal?.aborted) {
+      return onAbort();
+    }
+    if (budgetMs !== null) {
+      timer = setTimeout(() => finishEarly(true), budgetMs);
+      timer.unref?.();
+    }
+    pending.then((next) => {
+      const remaining = deadline === null ? null : deadline - Date.now();
+      if (remaining !== null && remaining <= 0) {
+        return finishEarly(true);
+      }
+      done(() => {
+        const directSpec = { ...next, timeoutMs: remaining };
+        directSpawnSpecs.add(directSpec);
+        resolve(runDirect(directSpec));
+      });
+    }, (error) => done(() => {
+      reportTerminated();
+      reject(error);
+    }));
+  });
+}
+function launchOrSpawnProcess(spec, outputCapture = "head") {
+  if (directSpawnSpecs.delete(spec)) {
+    return { launched: null, child: spawnProcess(spec) };
+  }
+  const launched = launchWithDefaultProcessLauncher(spec, outputCapture);
+  if (!launched && process.platform === "win32" && isBareWindowsExecutable(spec.program)) {
+    assertWslNotLatchedAbsent(spec.program);
+    assertWslDistroAllowed(spec.program, spec.args ?? []);
+    const lookup = resolveWindowsPathExecutableAsync(spec.program, spec.env ?? process.env).then((program) => ({ ...spec, program }));
+    return {
+      launched: null,
+      pending: (reportTerminated, runDirect) => awaitPendingWindowsSpec(spec, lookup, reportTerminated, runDirect)
+    };
+  }
+  return { launched, child: launched?.child ?? spawnProcess(spec) };
+}
+function terminateChild(child, signal) {
+  try {
+    child.kill(signal);
+  } catch {}
+}
+
+// src/packages/process-host/src/posix-group-termination.ts
+import { setTimeout as delay } from "node:timers/promises";
+
+// src/packages/process-host/src/process-tree-termination.ts
+import { spawn as nodeSpawn2 } from "node:child_process";
+
+// src/packages/process-host/src/process-tree-kill-gate.ts
+var gate = null;
+function admitProcessTreeKill(kill) {
+  try {
+    return gate?.(kill) ?? true;
+  } catch {
+    return true;
+  }
+}
+
+// src/packages/process-host/src/windows-tree-kill.ts
+import { spawn as nodeSpawn } from "node:child_process";
+import { constants as constants3, getPriority as getPriority2, setPriority as setPriority2 } from "node:os";
+var WINDOWS_TASKKILL_WAIT_MS = 5000;
+var WINDOWS_TASKKILL_DEADLINE_MS = 30000;
+var WINDOWS_TASKKILL_AFTER_ROOT_EXIT_MS = 2000;
+var launchSystemTaskkill = (rootPid) => nodeSpawn(windowsSystem32Binary("taskkill.exe"), ["/pid", String(rootPid), "/t", "/f"], {
+  stdio: "ignore",
+  windowsHide: true,
+  shell: false
+});
+var launchTaskkill = launchSystemTaskkill;
+var treeKills = new WeakMap;
+function trackedWindowsTreeKill(child) {
+  const kill = treeKills.get(child);
+  return kill && kill.verdict() !== "unverifiable" ? kill : undefined;
+}
+function inFlightWindowsTreeKill(child) {
+  const kill = treeKills.get(child);
+  return kill?.verdict() === "live" ? kill.settled : undefined;
+}
+function startWindowsTreeKill(child, rootPid, killRoot) {
+  const existing = trackedWindowsTreeKill(child);
+  if (existing) {
+    return existing;
+  }
+  let verdict = "live";
+  let resolveSettled = () => {};
+  const settled = new Promise((resolve) => {
+    resolveSettled = resolve;
+  });
+  const kill = { verdict: () => verdict, settled };
+  treeKills.set(child, kill);
+  let killer;
+  let deadline;
+  let afterRootExit;
+  const abandon = () => {
+    try {
+      killer?.kill();
+    } catch {}
+    finish("unverifiable");
+  };
+  const onRootExit = () => {
+    killer?.cancelPendingSpawn?.();
+    afterRootExit ??= setTimeout(abandon, WINDOWS_TASKKILL_AFTER_ROOT_EXIT_MS);
+    afterRootExit.unref?.();
+  };
+  function finish(next) {
+    if (verdict !== "live") {
+      return;
+    }
+    verdict = next;
+    clearTimeout(deadline);
+    clearTimeout(afterRootExit);
+    child.off("exit", onRootExit);
+    if (next === "unverifiable") {
+      if (killer?.fallback) {
+        killer.fallback();
+      } else {
+        killRoot();
+      }
+    }
+    resolveSettled(next);
+  }
+  try {
+    killer = launchTaskkill(rootPid, child);
+  } catch {
+    finish("unverifiable");
+    return kill;
+  }
+  const prioritize = () => {
+    if (process.platform !== "win32" || killer?.pid === undefined) {
+      return;
+    }
+    try {
+      if (getPriority2(killer.pid) > constants3.priority.PRIORITY_NORMAL) {
+        setPriority2(killer.pid, constants3.priority.PRIORITY_NORMAL);
+      }
+    } catch {}
+  };
+  const watch = (walk) => {
+    killer = walk;
+    if (walk.pid === undefined) {
+      walk.once("spawn", prioritize);
+    } else {
+      prioritize();
+    }
+    const onClose = (code) => finish(code === 0 ? "exited" : "unverifiable");
+    walk.once("close", onClose);
+    walk.once("error", (error) => {
+      walk.off("close", onClose);
+      if (verdict !== "live" || !walk.recover) {
+        finish("unverifiable");
+        return;
+      }
+      walk.recover(error).then((retry) => {
+        const replacement = verdict === "live" ? retry?.() : undefined;
+        if (replacement) {
+          watch(replacement);
+        } else {
+          finish("unverifiable");
+        }
+      }).catch(() => finish("unverifiable"));
+    });
+  };
+  watch(killer);
+  deadline = setTimeout(abandon, WINDOWS_TASKKILL_DEADLINE_MS);
+  deadline.unref?.();
+  child.once("exit", onRootExit);
+  if (childProcessExited(child)) {
+    onRootExit();
+  }
+  return kill;
+}
+function waitForWindowsTreeKill(kill, waitMs = WINDOWS_TASKKILL_WAIT_MS) {
+  if (kill.verdict() !== "live") {
+    return Promise.resolve(kill.verdict() === "exited");
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), waitMs);
+    timer.unref?.();
+    kill.settled.then((verdict) => {
+      clearTimeout(timer);
+      resolve(verdict === "exited");
+    });
+  });
+}
+function childProcessExited(child) {
+  return (child.exitCode ?? null) !== null || (child.signalCode ?? null) !== null;
+}
+
+// src/packages/process-host/src/process-tree-termination.ts
+var PROBE_INTERVAL_MS = 25;
+var SUBPROCESS_TIMEOUT_MS = 2000;
+var MAX_PS_OUTPUT_BYTES = 8 * 1024 * 1024;
+var GROUP_PS_ARGS = ["-axo", "pgid=,state="];
+var processTableReader = null;
+function signalProcessTree(child, signal) {
+  if (!child.pid) {
+    killRoot(child, signal);
+    return Promise.resolve(true);
+  }
+  if (process.platform === "win32") {
+    const tracked = trackedWindowsTreeKill(child);
+    if (tracked) {
+      return waitForWindowsTreeKill(tracked);
+    }
+    if (childProcessHasExited(child)) {
+      killRoot(child, signal);
+      return Promise.resolve(false);
+    }
+    return taskkillTree(child, child.pid, signal);
+  }
+  if (!admitProcessTreeKill({
+    pid: child.pid,
+    site: "run-process-tree",
+    scope: "posix-process-group"
+  })) {
+    killRoot(child, signal);
+    return Promise.resolve(false);
+  }
+  try {
+    process.kill(-child.pid, signal);
+    return Promise.resolve(true);
+  } catch {
+    return Promise.resolve(!processGroupExists(child.pid));
+  }
+}
+async function forceTerminateProcessTree(child) {
+  const signaled = await signalProcessTree(child, "SIGKILL");
+  if (!signaled) {
+    return false;
+  }
+  if (process.platform !== "win32" && child.pid) {
+    return waitForPosixProcessGroupQuiescence(child.pid);
+  }
+  return true;
+}
+function childProcessHasExited(child) {
+  return (child.exitCode ?? null) !== null || (child.signalCode ?? null) !== null;
+}
+function taskkillTree(child, rootPid, signal) {
+  if (!admitProcessTreeKill({ pid: rootPid, site: "run-process-tree", scope: "win-taskkill-tree" })) {
+    killRoot(child, signal);
+    return Promise.resolve(false);
+  }
+  return waitForWindowsTreeKill(startWindowsTreeKill(child, rootPid, () => killRoot(child, signal)));
+}
+async function posixProcessGroupQuiet(processGroupId) {
+  if (!processGroupExists(processGroupId)) {
+    return true;
+  }
+  const states = await readPosixProcessGroupStates(processGroupId);
+  return states !== null && states.every((state) => state.startsWith("Z"));
+}
+async function waitForPosixProcessGroupQuiescence(processGroupId) {
+  const deadline = Date.now() + SUBPROCESS_TIMEOUT_MS;
+  while (true) {
+    if (!processGroupExists(processGroupId)) {
+      return true;
+    }
+    const states = await readPosixProcessGroupStates(processGroupId);
+    if (states ? states.every((state) => state.startsWith("Z")) : !processGroupExists(processGroupId)) {
+      return true;
+    }
+    if (Date.now() >= deadline) {
+      return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, PROBE_INTERVAL_MS));
+  }
+}
+var runningTableRead;
+var queuedTableRead;
+function indexGroupStates(output) {
+  if (output === null) {
+    return null;
+  }
+  const groups = new Map;
+  for (const line of output.split(`
+`)) {
+    const row = line.trim();
+    if (!row) {
+      continue;
+    }
+    const match = row.match(/^(\d+)\s+(\S+)$/);
+    if (!match) {
+      return null;
+    }
+    const id = Number(match[1]);
+    const states = groups.get(id);
+    if (states) {
+      states.push(match[2]);
+    } else {
+      groups.set(id, [match[2]]);
+    }
+  }
+  return groups.size ? groups : null;
+}
+function startTableRead() {
+  runningTableRead = readPosixProcessTable().then(indexGroupStates).finally(() => {
+    runningTableRead = undefined;
+  });
+  return runningTableRead;
+}
+function readTableAfterNow() {
+  if (!runningTableRead) {
+    return startTableRead();
+  }
+  queuedTableRead ??= runningTableRead.then(() => {
+    queuedTableRead = undefined;
+    return startTableRead();
+  });
+  return queuedTableRead;
+}
+function readPosixProcessGroupStates(processGroupId) {
+  return readTableAfterNow().then((groups) => groups ? groups.get(processGroupId) ?? [] : null);
+}
+async function readPosixProcessTable() {
+  if (processTableReader) {
+    try {
+      return await processTableReader(GROUP_PS_ARGS, SUBPROCESS_TIMEOUT_MS, MAX_PS_OUTPUT_BYTES);
+    } catch {
+      return null;
+    }
+  }
+  return new Promise((resolve) => {
+    let probe;
+    try {
+      probe = nodeSpawn2("ps", GROUP_PS_ARGS, {
+        stdio: ["ignore", "pipe", "ignore"],
+        windowsHide: true,
+        shell: false
+      });
+    } catch {
+      resolve(null);
+      return;
+    }
+    let output = "";
+    let truncated = false;
+    let settled = false;
+    const finish = (table) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      resolve(table);
+    };
+    probe.stdout?.on("data", (chunk) => {
+      const text = chunk.toString();
+      if (output.length + text.length > MAX_PS_OUTPUT_BYTES) {
+        truncated = true;
+        return;
+      }
+      output += text;
+    });
+    probe.stdout?.on("error", () => {});
+    probe.once("error", () => finish(null));
+    probe.once("close", (code) => {
+      if (code !== 0 || truncated) {
+        finish(null);
+        return;
+      }
+      finish(output);
+    });
+    const timer = setTimeout(() => {
+      probe.kill();
+      finish(null);
+    }, SUBPROCESS_TIMEOUT_MS);
+    timer.unref?.();
+  });
+}
+function processGroupExists(processGroupId) {
+  try {
+    process.kill(-processGroupId, 0);
+    return true;
+  } catch (error) {
+    return !(typeof error === "object" && error !== null && ("code" in error) && error.code === "ESRCH");
+  }
+}
+function killRoot(child, signal) {
+  try {
+    child.kill(signal);
+  } catch {}
+}
+
+// src/packages/process-host/src/posix-group-termination.ts
+var PROCESS_EXIT_GRACE_MS = 2000;
+function createPosixGroupTermination(child, onTerminated, waitForGroup = false, graceMs = PROCESS_EXIT_GRACE_MS) {
+  let stopping = false;
+  let reported = false;
+  let attempt;
+  let grace;
+  let resolveAttempt;
+  const report = () => {
+    if (reported) {
+      return;
+    }
+    reported = true;
+    clearTimeout(grace);
+    onTerminated();
+    resolveAttempt?.(true);
+  };
+  const absent = () => !child.pid || !processGroupExists(child.pid);
+  const forceAfter = (delayMs) => {
+    clearTimeout(grace);
+    grace = setTimeout(() => {
+      grace = undefined;
+      forceTerminateProcessTree(child).catch(() => false).then(async (verified) => {
+        if (verified) {
+          report();
+        } else {
+          try {
+            child.kill("SIGKILL");
+          } catch {}
+          if (waitForGroup && child.pid) {
+            while (!reported && !await posixProcessGroupQuiet(child.pid)) {
+              await delay(1000);
+            }
+            report();
+          }
+        }
+        resolveAttempt?.(verified);
+      });
+    }, delayMs);
+    if (!waitForGroup) {
+      grace.unref?.();
+    }
+  };
+  return {
+    stop() {
+      if (attempt) {
+        return attempt;
+      }
+      stopping = true;
+      attempt = new Promise((resolve) => {
+        resolveAttempt = resolve;
+      });
+      if (reported || absent()) {
+        report();
+        resolveAttempt?.(true);
+        return attempt;
+      }
+      signalProcessTree(child).catch(() => false);
+      if (absent()) {
+        report();
+        return attempt;
+      }
+      forceAfter(graceMs);
+      return attempt;
+    },
+    close() {
+      if (!stopping || absent()) {
+        report();
+      } else if (grace && graceMs > PROCESS_EXIT_GRACE_MS) {
+        forceAfter(PROCESS_EXIT_GRACE_MS);
+      }
+    }
+  };
+}
+
+// src/packages/process-host/src/bounded-output-sink.ts
+import { Buffer as Buffer2 } from "node:buffer";
+
+// src/packages/process-host/src/growing-byte-buffer.ts
+class GrowingByteBuffer {
+  storage = Buffer.alloc(0);
+  start = 0;
+  length = 0;
+  get byteLength() {
+    return this.length;
+  }
+  append(bytes) {
+    if (bytes.byteLength === 0) {
+      return;
+    }
+    const required = this.length + bytes.byteLength;
+    if (this.start + required > this.storage.byteLength) {
+      this.reclaimHeadRoom(required);
+    }
+    const source = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    source.copy(this.storage, this.start + this.length);
+    this.length = required;
+  }
+  appendRetainedSuffix(bytes, maxBytes) {
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+      throw new RangeError("Retained suffix limit must be a non-negative safe integer");
+    }
+    if (maxBytes === 0) {
+      this.clear();
+      return;
+    }
+    const source = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (source.byteLength >= maxBytes) {
+      this.storage = Buffer.from(source.subarray(source.byteLength - maxBytes));
+      this.start = 0;
+      this.length = maxBytes;
+      return;
+    }
+    this.retainSuffix(maxBytes - source.byteLength);
+    this.append(source);
+  }
+  indexOfByte(value, byteOffset = 0) {
+    return this.storage.subarray(this.start, this.start + this.length).indexOf(value, byteOffset);
+  }
+  takePrefixString(byteLength, encoding = "utf8") {
+    if (!Number.isSafeInteger(byteLength) || byteLength < 0 || byteLength > this.length) {
+      throw new RangeError("Prefix length exceeds retained bytes");
+    }
+    const value = this.storage.toString(encoding, this.start, this.start + byteLength);
+    this.discardPrefix(byteLength);
+    return value;
+  }
+  discardPrefix(byteLength) {
+    if (!Number.isSafeInteger(byteLength) || byteLength < 0 || byteLength > this.length) {
+      throw new RangeError("Prefix length exceeds retained bytes");
+    }
+    this.start += byteLength;
+    this.length -= byteLength;
+    if (this.length === 0) {
+      this.start = 0;
+    }
+  }
+  retainSuffix(maxBytes) {
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+      throw new RangeError("Suffix limit must be a non-negative safe integer");
+    }
+    if (this.length <= maxBytes) {
+      return;
+    }
+    this.start += this.length - maxBytes;
+    this.length = maxBytes;
+    if (this.length === 0) {
+      this.start = 0;
+    }
+  }
+  toString(encoding = "utf8") {
+    return this.storage.toString(encoding, this.start, this.start + this.length);
+  }
+  toBuffer() {
+    return Buffer.from(this.storage.subarray(this.start, this.start + this.length));
+  }
+  takeString(encoding = "utf8") {
+    const value = this.toString(encoding);
+    this.clear();
+    return value;
+  }
+  takeBuffer() {
+    const value = this.storage.subarray(this.start, this.start + this.length);
+    this.clear();
+    return value;
+  }
+  clear() {
+    this.storage = Buffer.alloc(0);
+    this.start = 0;
+    this.length = 0;
+  }
+  reclaimHeadRoom(required) {
+    if (required * 2 <= this.storage.byteLength) {
+      this.storage.copy(this.storage, 0, this.start, this.start + this.length);
+    } else {
+      const capacity = Math.max(required, Math.max(256, this.storage.byteLength * 2));
+      const next = Buffer.allocUnsafe(capacity);
+      this.storage.copy(next, 0, this.start, this.start + this.length);
+      this.storage = next;
+    }
+    this.start = 0;
+  }
+}
+
+// src/packages/process-host/src/bounded-output-sink.ts
+function createOutputSink(maxBytes, outputCapture = "head") {
+  const chunks = [];
+  const tail = outputCapture === "tail" ? new GrowingByteBuffer : undefined;
+  let bytes = 0;
+  const buffer = () => tail ? tail.toBuffer() : chunks.length === 0 ? Buffer2.alloc(0) : chunks.length === 1 ? chunks[0] : Buffer2.concat(chunks);
+  return {
+    buffer,
+    write(raw) {
+      const chunk = Buffer2.isBuffer(raw) ? raw : Buffer2.from(raw);
+      const remaining = maxBytes - bytes;
+      bytes += chunk.length;
+      if (tail) {
+        tail.appendRetainedSuffix(chunk, maxBytes);
+        return;
+      }
+      if (remaining <= 0) {
+        return;
+      }
+      chunks.push(chunk.length > remaining ? chunk.subarray(0, remaining) : chunk);
+    },
+    text: () => tail?.toString() ?? buffer().toString("utf8"),
+    truncated: () => bytes > maxBytes
+  };
+}
+
+// src/packages/process-host/src/child-termination-reporter.ts
+function createChildTerminationReporter(callback, secondary) {
+  let reported = false;
+  const report = () => {
+    if (reported) {
+      return;
+    }
+    reported = true;
+    callback?.();
+    secondary?.();
+  };
+  return { report, reportIf: (confirmed) => confirmed ? report() : undefined };
+}
+
+// src/packages/process-host/src/run-process.ts
+var BARRIER_UNVERIFIED_EXIT_GRACE_MS = 1e4;
+var EXITED_LAST_OUTPUT_WAIT_MS = 100;
+function runProcess(spec, outputCapture = "head") {
+  if (spec.signal?.aborted) {
+    spec.onChildTerminated?.();
+    spec.onTreeTerminationVerified?.();
+    return Promise.resolve({ code: null, signal: null, stdout: "", stderr: "", timedOut: false });
+  }
+  const waitForPosixGroup = spec.terminationBarrier === "wait-for-posix-group";
+  const maxOutputBytes = spec.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
+  return new Promise((resolve, reject) => {
+    const terminationReporter = createChildTerminationReporter(spec.onChildTerminated);
+    const treeTerminationReporter = createChildTerminationReporter(spec.onTreeTerminationVerified, terminationReporter.report);
+    let started;
+    try {
+      started = launchOrSpawnProcess(spec, outputCapture);
+    } catch (error) {
+      treeTerminationReporter.report();
+      return reject(error);
+    }
+    if (started.pending) {
+      return resolve(started.pending(treeTerminationReporter.report, (next) => runProcess(next, outputCapture)));
+    }
+    const { child, launched } = started;
+    const stdout = createOutputSink(maxOutputBytes, outputCapture);
+    const stderr = createOutputSink(maxOutputBytes, outputCapture);
+    let timedOut = false;
+    let settled = false;
+    let barrierStopping = false;
+    let barrierAttemptComplete = false;
+    let barrierTerminationVerified = false;
+    let initialBarrierTermination;
+    let deferredExit = null;
+    let deferredClose = null;
+    let deferredError = null;
+    let rootExitedBeforeBarrier = false;
+    const onGroupTerminated = () => {
+      treeTerminationReporter.report();
+      if (barrierStopping) {
+        markBarrierTerminationVerified();
+      }
+    };
+    launched?.ownedGroup?.onTerminated(onGroupTerminated);
+    const nativeGroupTermination = launched?.ownedGroup ?? ((spec.terminationBarrier === true || waitForPosixGroup) && process.platform !== "win32" ? createPosixGroupTermination(child, onGroupTerminated, waitForPosixGroup) : undefined);
+    const settle = (act) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      clearImmediate(overdueCheck);
+      clearTimeout(lastOutputTimer);
+      clearTimeout(graceTimer);
+      clearTimeout(barrierDeadlineTimer);
+      spec.signal?.removeEventListener("abort", onAbort);
+      act();
+    };
+    child.stdout?.on("data", (chunk) => {
+      stdout.write(chunk);
+      if (spec.killOnOutputLimit && stdout.truncated()) {
+        stopAndSettle();
+      }
+    });
+    child.stderr?.on("data", (chunk) => {
+      stderr.write(chunk);
+      spec.onStderr?.(chunk);
+      if (spec.killOnOutputLimit && stderr.truncated()) {
+        stopAndSettle();
+      }
+      if (typeof spec.terminationBarrier === "object") {
+        spec.terminationBarrier.observeStderr?.(chunk);
+      }
+    });
+    for (const stream of [child.stdin, child.stdout, child.stderr]) {
+      stream?.on("error", () => {});
+    }
+    let graceTimer;
+    let barrierDeadlineTimer;
+    const signalBarrierTree = (signal) => (typeof spec.terminationBarrier === "object" ? spec.terminationBarrier.signal(child, signal) : signalProcessTree(child, signal)).catch(() => false);
+    const forceBarrierTree = () => (typeof spec.terminationBarrier === "object" ? spec.terminationBarrier.force(child) : forceTerminateProcessTree(child)).catch(() => false);
+    const resolveFromClose = (code, signal) => settle(() => resolve({
+      code,
+      signal,
+      stdout: spec.captureStdoutAsBytes ? "" : stdout.text(),
+      ...spec.captureStdoutAsBytes ? { stdoutBytes: stdout.buffer() } : {},
+      stderr: spec.captureStderrAsBytes ? "" : stderr.text(),
+      ...spec.captureStderrAsBytes ? { stderrBytes: stderr.buffer() } : {},
+      timedOut,
+      outputTruncated: stdout.truncated() || stderr.truncated(),
+      stdoutTruncated: stdout.truncated(),
+      stderrTruncated: stderr.truncated()
+    }));
+    const settleBarrierOutcome = () => {
+      const rootExit = deferredClose ?? deferredExit;
+      if (deferredError) {
+        return settle(() => reject(deferredError));
+      }
+      resolveFromClose(rootExit?.code ?? null, rootExit?.signal ?? null);
+    };
+    const markBarrierTerminationVerified = () => {
+      barrierAttemptComplete = true;
+      barrierTerminationVerified = true;
+      treeTerminationReporter.report();
+      resolveBarrierIfSafe();
+    };
+    const killRootUnlessTreeKillInFlight = () => {
+      if (!inFlightWindowsTreeKill(child)) {
+        terminateChild(child, "SIGKILL");
+      }
+    };
+    const resolveBarrierIfSafe = () => {
+      const rootExit = deferredClose ?? deferredExit;
+      if (barrierTerminationVerified || !nativeGroupTermination && rootExitedBeforeBarrier && rootExit) {
+        return settleBarrierOutcome();
+      }
+      if (!barrierAttemptComplete) {
+        return;
+      }
+      barrierDeadlineTimer ??= setTimeout(settleBarrierOutcome, BARRIER_UNVERIFIED_EXIT_GRACE_MS);
+      barrierDeadlineTimer.unref?.();
+    };
+    const stopAndSettle = () => {
+      if (nativeGroupTermination) {
+        if (barrierStopping) {
+          return;
+        }
+        barrierStopping = true;
+        nativeGroupTermination.stop().then((verified) => {
+          barrierAttemptComplete = true;
+          barrierTerminationVerified = verified;
+          resolveBarrierIfSafe();
+        });
+        return;
+      }
+      if (spec.terminationBarrier) {
+        barrierStopping = true;
+        initialBarrierTermination ??= signalBarrierTree();
+        if (process.platform === "win32") {
+          inFlightWindowsTreeKill(child)?.then((verdict) => verdict === "exited" && markBarrierTerminationVerified());
+          initialBarrierTermination.then((terminated) => terminated && markBarrierTerminationVerified());
+        }
+      } else {
+        terminateChild(child);
+      }
+      graceTimer ??= setTimeout(() => {
+        if (spec.terminationBarrier) {
+          const initialTermination = initialBarrierTermination ?? Promise.resolve(false);
+          if (process.platform === "win32") {
+            if (typeof spec.terminationBarrier === "object") {
+              Promise.all([initialTermination, forceBarrierTree()]).then(([initialTerminated, forceTerminated]) => {
+                barrierAttemptComplete = true;
+                barrierTerminationVerified = initialTerminated || forceTerminated;
+                treeTerminationReporter.reportIf(barrierTerminationVerified);
+                if (!barrierTerminationVerified) {
+                  killRootUnlessTreeKillInFlight();
+                }
+                resolveBarrierIfSafe();
+              });
+              return;
+            }
+            initialTermination.then((terminated) => {
+              if (!terminated) {
+                killRootUnlessTreeKillInFlight();
+              }
+              barrierAttemptComplete = true;
+              barrierTerminationVerified = terminated;
+              treeTerminationReporter.reportIf(barrierTerminationVerified);
+              resolveBarrierIfSafe();
+            });
+            return;
+          }
+          Promise.all([initialTermination, forceBarrierTree()]).then(([_initialTerminated, forceTerminated]) => {
+            barrierAttemptComplete = true;
+            barrierTerminationVerified = forceTerminated;
+            treeTerminationReporter.reportIf(barrierTerminationVerified);
+            if (!barrierTerminationVerified) {
+              terminateChild(child, "SIGKILL");
+            }
+            resolveBarrierIfSafe();
+          });
+          return;
+        }
+        terminateChild(child, "SIGKILL");
+        resolveFromClose(null, null);
+      }, PROCESS_EXIT_GRACE_MS);
+      graceTimer.unref?.();
+    };
+    let awaitingPid = launched !== null && child.pid === undefined;
+    let stopDeferred = false;
+    const requestStop = () => {
+      if (!awaitingPid) {
+        stopAndSettle();
+        return;
+      }
+      if (stopDeferred) {
+        return;
+      }
+      stopDeferred = true;
+      launched?.withdrawPendingLaunch();
+      graceTimer ??= setTimeout(() => resolveFromClose(null, null), PROCESS_EXIT_GRACE_MS);
+      graceTimer.unref?.();
+    };
+    if (awaitingPid) {
+      child.once("spawn", () => {
+        awaitingPid = false;
+        if (stopDeferred) {
+          clearTimeout(graceTimer);
+          graceTimer = undefined;
+          stopAndSettle();
+        }
+      });
+    }
+    let overdueCheck;
+    let lastOutputTimer;
+    const stopOverdue = () => {
+      timedOut = true;
+      requestStop();
+    };
+    const timer = spec.timeoutMs === null ? undefined : setTimeout(() => {
+      overdueCheck = setImmediate(() => {
+        if (!deferredExit) {
+          return stopOverdue();
+        }
+        lastOutputTimer = setTimeout(stopOverdue, EXITED_LAST_OUTPUT_WAIT_MS);
+        lastOutputTimer.unref?.();
+      });
+    }, spec.timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS);
+    timer?.unref?.();
+    const onAbort = () => requestStop();
+    spec.signal?.addEventListener("abort", onAbort, { once: true });
+    if (spec.signal?.aborted) {
+      onAbort();
+    }
+    child.once("error", (error) => {
+      treeTerminationReporter.reportIf(!child.pid);
+      if (barrierStopping) {
+        deferredError = error;
+        resolveBarrierIfSafe();
+        return;
+      }
+      settle(() => reject(error));
+    });
+    child.once("exit", (code, signal) => {
+      if (!barrierStopping) {
+        rootExitedBeforeBarrier = true;
+      }
+      deferredExit = { code, signal };
+      if (barrierStopping) {
+        resolveBarrierIfSafe();
+      }
+    });
+    child.once("close", (code, signal) => {
+      deferredClose = { code, signal };
+      if (nativeGroupTermination) {
+        nativeGroupTermination.close();
+      } else {
+        (barrierStopping ? terminationReporter : treeTerminationReporter).report();
+      }
+      if (!barrierStopping) {
+        rootExitedBeforeBarrier = true;
+        return resolveFromClose(code, signal);
+      }
+      resolveBarrierIfSafe();
+    });
+    child.stdin?.end(spec.input);
+  });
+}
+
+// src/shared/concurrency/deadline-settle-notifier.ts
+function monotonicNow() {
+  return performance.now();
+}
+
+// src/shared/timers/unref-timer.ts
+function unrefTimer(timer) {
+  const handle = timer;
+  if (typeof handle === "object" && handle !== null && "unref" in handle && typeof handle.unref === "function") {
+    handle.unref();
+  }
+}
+
+// src/main/utility-worker-host/utility-worker-host-protocol.ts
+var UTILITY_WORKER_MESSAGE_CHUNK_BYTES = 32 * 2 ** 20;
+var UTILITY_WORKER_HOST_PAUSED = "ORCA_UTILITY_WORKER_HOST_PAUSED";
+
+// src/main/worker-threads/lazy-worker-thread-host.ts
+var RETIREMENT_WAIT_MS = 2000;
+function ignoreRetiredWorkerError() {}
+
+class LazyWorkerThreadHost {
+  options;
+  worker = null;
+  idleTimer = null;
+  retirementWait = false;
+  cleanupListeners = null;
+  reportedUnavailable = false;
+  lastSpawnFailure;
+  workerExited = false;
+  retiring = null;
+  constructor(options) {
+    this.options = options;
+  }
+  get current() {
+    return this.worker;
+  }
+  get isRetiring() {
+    return this.retiring !== null;
+  }
+  get spawnFailure() {
+    return this.lastSpawnFailure;
+  }
+  ensure() {
+    if (this.worker) {
+      return this.worker;
+    }
+    if (this.retiring) {
+      return null;
+    }
+    try {
+      const worker = this.options.factory();
+      const onMessage = (response) => this.options.onMessage(response);
+      const onError = (error) => this.options.onError(error);
+      const onExit = (code) => {
+        if (this.worker === worker) {
+          this.workerExited = true;
+        }
+        this.options.onExit(code);
+      };
+      worker.on("message", onMessage);
+      worker.on("error", onError);
+      worker.on("exit", onExit);
+      this.cleanupListeners = () => {
+        worker.off("message", onMessage);
+        worker.off("error", onError);
+        worker.off("exit", onExit);
+      };
+      worker.unref?.();
+      this.worker = worker;
+      this.workerExited = false;
+      this.lastSpawnFailure = undefined;
+      return worker;
+    } catch (err) {
+      this.lastSpawnFailure = err;
+      if (!this.reportedUnavailable) {
+        this.reportedUnavailable = true;
+        this.options.onUnavailable(err);
+      }
+      return null;
+    }
+  }
+  destroy() {
+    this.clearIdleTimer();
+    const worker = this.worker;
+    this.worker = null;
+    const alreadyExited = this.workerExited;
+    this.workerExited = false;
+    if (!worker) {
+      return;
+    }
+    this.cleanupListeners?.();
+    this.cleanupListeners = null;
+    worker.removeAllListeners();
+    worker.on("error", ignoreRetiredWorkerError);
+    if (alreadyExited) {
+      return;
+    }
+    const gracefulClose = this.options.gracefulClose;
+    if (!this.options.awaitRetirement && !gracefulClose) {
+      worker.terminate().catch(() => {});
+      return;
+    }
+    this.retireWorker(worker, gracefulClose);
+  }
+  retireWorker(worker, gracefulClose) {
+    const retirement = this.options.awaitRetirement ? { completion: Promise.resolve() } : null;
+    if (retirement) {
+      this.retiring = retirement;
+    }
+    let proveExit;
+    const exitProof = new Promise((resolve) => {
+      proveExit = resolve;
+    });
+    let settled = false;
+    let fallbackTimer = null;
+    const clearFallbackTimer = () => {
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+    };
+    const finish = () => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearFallbackTimer();
+      worker.off("exit", finish);
+      if (retirement && this.retiring === retirement) {
+        this.retiring = null;
+      }
+      proveExit();
+    };
+    const forceTerminate = () => worker.terminate().then(finish, (error) => {
+      if (settled) {
+        return;
+      }
+      if (retirement && this.options.strictRetirement) {
+        clearFallbackTimer();
+        retirement.failure = error;
+        proveExit();
+      } else {
+        finish();
+      }
+    });
+    worker.on("exit", finish);
+    if (!gracefulClose) {
+      const terminated = forceTerminate();
+      if (retirement) {
+        retirement.completion = Promise.race([exitProof, terminated]);
+      }
+      return;
+    }
+    let fallbackPromise = null;
+    try {
+      gracefulClose.requestClose(worker);
+    } catch {
+      fallbackPromise = forceTerminate();
+    }
+    if (!fallbackPromise && !settled) {
+      fallbackTimer = setTimeout(() => {
+        fallbackTimer = null;
+        if (!settled) {
+          forceTerminate();
+        }
+      }, gracefulClose.timeoutMs);
+      unrefTimer(fallbackTimer);
+    }
+    if (retirement) {
+      retirement.completion = fallbackPromise ? Promise.race([exitProof, fallbackPromise]) : exitProof;
+    }
+  }
+  async retired() {
+    const retirement = this.retiring;
+    await retirement?.completion;
+    if (this.retiring === retirement && retirement?.failure !== undefined) {
+      throw retirement.failure;
+    }
+  }
+  waitForRetirement(onReady, onUnavailable) {
+    if (this.retirementWait) {
+      return;
+    }
+    this.retirementWait = true;
+    let settled = false;
+    const settle = (canResume) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      this.retirementWait = false;
+      return (canResume ? onReady : onUnavailable)();
+    };
+    const waitMs = RETIREMENT_WAIT_MS + (this.options.gracefulClose?.timeoutMs ?? 0);
+    const timer = setTimeout(() => settle(false), waitMs);
+    unrefTimer(timer);
+    this.retired().then(() => settle(!this.isRetiring), () => settle(false));
+  }
+  warnUnavailable(queueLength) {
+    if (this.isRetiring) {
+      const reason = "previous worker still exiting";
+      console.warn(`[worker-threads] ${this.options.name ?? "worker-thread"} unavailable (${reason}); failing ${queueLength} queued call(s)`);
+      return reason;
+    }
+    const failure = this.lastSpawnFailure;
+    return failure instanceof Error && "code" in failure && failure.code === UTILITY_WORKER_HOST_PAUSED ? failure.message : "worker spawn failed";
+  }
+  scheduleIdleTeardown() {
+    this.clearIdleTimer();
+    if (!this.worker) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.options.isIdle()) {
+        this.destroy();
+      }
+    }, this.options.idleTeardownMs);
+    unrefTimer(timer);
+    this.idleTimer = timer;
+  }
+  clearIdleTimer() {
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+  }
+}
+
+// src/main/worker-threads/worker-thread-entry-path.ts
+import { basename as basename3, dirname as dirname3, isAbsolute as isAbsolute2, join as join3, posix as posix2, win32 as win325 } from "node:path";
+var BUNDLED_BUN_AOT_WORKER_ENTRIES = {
+  "usage-scan-worker-entry.js": "src/main/usage/scan-worker/usage-scan-worker-entry.js",
+  "session-search-worker-entry.js": "src/main/ai-vault-search/worker/session-search-worker-entry.js",
+  "foreign-sqlite-reader-entry.js": "src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.js",
+  "journal-sql-reader-entry.js": "src/main/native-chat/agent-session-journal/journal-sql-reader-entry.js",
+  "worktree-catalog-worker-entry.js": "src/main/workspaces/catalog/worker/worktree-catalog-worker-entry.js",
+  "workspace-space-scan-worker-entry.js": "src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.js",
+  "claude-conversation-fork-worker-entry.js": "src/main/claude/transcripts/claude-conversation-fork-worker-entry.js",
+  ...typeof __ORCA_DESKTOP_AOT_CORE_WORKERS__ === "object" ? __ORCA_DESKTOP_AOT_CORE_WORKERS__ : {}
+};
+var BUN_VIRTUAL_ROOT_RE = /^(\/\$bunfs\/root|(?:\\\\\?\\)?[A-Za-z]:[\\/](?:~BUN|\$bunfs)[\\/]root)(?:[\\/]|$)/i;
+function resolveBundledBunAotWorkerPath(entryFileName, options = {}) {
+  const hasBundledWorkers = options.hasBundledWorkers ?? (isBunAotExecutable() && typeof __ORCA_BUNDLED_AOT_WORKERS__ === "boolean" && __ORCA_BUNDLED_AOT_WORKERS__);
+  if (!hasBundledWorkers) {
+    return null;
+  }
+  const key = basename3(entryFileName);
+  const relativePath = Object.hasOwn(BUNDLED_BUN_AOT_WORKER_ENTRIES, key) ? BUNDLED_BUN_AOT_WORKER_ENTRIES[key] : undefined;
+  if (!relativePath) {
+    return null;
+  }
+  const bunMain = options.bunMain ?? readBunMain();
+  if (!bunMain || !isBunVirtualPath(bunMain)) {
+    return null;
+  }
+  const virtualRoot = BUN_VIRTUAL_ROOT_RE.exec(bunMain)?.[1] ?? dirname3(bunMain);
+  return bunMain.includes("\\") ? win325.join(virtualRoot, relativePath) : posix2.join(virtualRoot, relativePath);
+}
+function resolveWorkerThreadEntryPath(layout, entryFileName) {
+  const bundledAotPath = resolveBundledBunAotWorkerPath(entryFileName);
+  if (bundledAotPath) {
+    return bundledAotPath;
+  }
+  if (layout.isPackaged && layout.resourcesPath) {
+    return join3(layout.resourcesPath, "app.asar", "out", "main", entryFileName);
+  }
+  return join3(layout.moduleDir, entryFileName);
+}
+var SHARED_CHUNK_DIR_NAME = "chunks";
+function resolveMainBundleDir(moduleDir) {
+  return basename3(moduleDir) === SHARED_CHUNK_DIR_NAME ? dirname3(moduleDir) : moduleDir;
+}
+function currentWorkerEntryLayout(moduleDir) {
+  return {
+    isPackaged: hasAppEnvironment() && getAppEnvironment().isPackaged(),
+    resourcesPath: "resourcesPath" in process && typeof process.resourcesPath === "string" ? process.resourcesPath : undefined,
+    moduleDir: isBunCompiledExecutable() ? dirname3(process.execPath) : resolveMainBundleDir(moduleDir)
+  };
+}
+
+// src/main/worker-thread-child-process/child-process-helper-transport.ts
+import { EventEmitter } from "node:events";
+import { readFile as readFile3 } from "node:fs/promises";
+
+// src/packages/process-host/src/fork-process.ts
+import {
+  fork as nodeFork
+} from "node:child_process";
+function forkProcess(spec) {
+  const options = {
+    cwd: spec.cwd,
+    env: spec.env,
+    detached: spec.detached,
+    stdio: spec.stdio,
+    ...spec.execPath ? { execPath: spec.execPath } : {},
+    ...spec.execArgv ? { execArgv: [...spec.execArgv] } : {},
+    ...spec.serialization ? { serialization: spec.serialization } : {}
+  };
+  return nodeFork(spec.modulePath, [...spec.args ?? []], Object.assign({}, options, { windowsHide: true }));
+}
+
+// src/shared/shell/wsl/wsl-env.ts
+var WSLENV_EXCLUDED_KEYS = new Set([
+  "PATH",
+  "HOME",
+  "TMP",
+  "TEMP",
+  "WSLENV",
+  "WSL_UTF8"
+]);
+function addWslEnvKeys(env, keys) {
+  let existing = env.WSLENV;
+  for (const key of Object.keys(env)) {
+    if (key === "WSLENV" || key.toUpperCase() !== "WSLENV") {
+      continue;
+    }
+    const value = env[key];
+    delete env[key];
+    if (value !== undefined) {
+      existing = existing === undefined ? value : `${existing}:${value}`;
+    }
+  }
+  const tokens = (existing ?? process.env.WSLENV ?? "").split(":").filter(Boolean);
+  const names = new Set(tokens.map((token) => token.split("/")[0]));
+  for (const key of keys) {
+    const name = key.split("/")[0];
+    if (!names.has(name)) {
+      tokens.push(key);
+      names.add(name);
+    }
+  }
+  env.WSLENV = tokens.join(":");
+}
+
+// src/shared/git/commands/git-credential-prompt-env.ts
+var GIT_CONFIG_WSLENV_KEY_RE = /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/;
+var GIT_CONFIG_INDEXED_KEY_RE = /^GIT_CONFIG_(?:KEY|VALUE)_(\d+)$/;
+function readValidGitConfigEnvCount(env) {
+  const rawCount = env.GIT_CONFIG_COUNT;
+  const indexedKeys = Object.keys(env).filter((key) => GIT_CONFIG_INDEXED_KEY_RE.test(key));
+  if (rawCount === undefined) {
+    return indexedKeys.length === 0 ? 0 : null;
+  }
+  if (!/^(?:0|[1-9]\d*)$/.test(rawCount)) {
+    return null;
+  }
+  const count = Number(rawCount);
+  if (!Number.isSafeInteger(count) || indexedKeys.length !== count * 2) {
+    return null;
+  }
+  for (let index = 0;index < count; index++) {
+    if (typeof env[`GIT_CONFIG_KEY_${index}`] !== "string" || typeof env[`GIT_CONFIG_VALUE_${index}`] !== "string") {
+      return null;
+    }
+  }
+  const hasDanglingIndex = indexedKeys.some((key) => {
+    const match = key.match(GIT_CONFIG_INDEXED_KEY_RE);
+    return !match || String(Number(match[1])) !== match[1] || Number(match[1]) >= count;
+  });
+  return hasDanglingIndex ? null : count;
+}
+function gitCredentialPromptGuardEnv(env, platform = process.platform) {
+  const next = {
+    ...env,
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_ASKPASS: env.GIT_ASKPASS ?? "",
+    SSH_ASKPASS: env.SSH_ASKPASS ?? "",
+    GCM_INTERACTIVE: "never"
+  };
+  if (platform === "win32") {
+    const configKeys = readValidGitConfigEnvCount(next) === null ? [] : Object.keys(next).filter((key) => GIT_CONFIG_WSLENV_KEY_RE.test(key));
+    addWslEnvKeys(next, ["GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE", ...configKeys]);
+  }
+  return next;
+}
+
+// src/shared/git/commands/git-output-locale.ts
+var UNTRANSLATED_GIT_OUTPUT_ENV = {
+  LANGUAGE: "en",
+  LC_ALL: "en_US.UTF-8",
+  LANG: "en_US.UTF-8"
+};
+
+// src/main/git/command-runner/git-environment/git-process-env.ts
+function applyGitEnvRecipe(recipe, baseEnv = process.env, platform = process.platform) {
+  let next;
+  if (recipe.nonInteractive) {
+    next = nonInteractiveGitEnv(baseEnv, platform);
+  } else if (recipe.untranslatedOutput) {
+    next = baseGitProcessEnv(baseEnv);
+  } else {
+    next = { ...baseEnv };
+  }
+  if (recipe.optionalLocksDisabled) {
+    next.GIT_OPTIONAL_LOCKS = "0";
+  }
+  return next;
+}
+var PATHSPEC_MODE_RESET_GIT_ENV = {
+  GIT_LITERAL_PATHSPECS: "0",
+  GIT_GLOB_PATHSPECS: "0",
+  GIT_NOGLOB_PATHSPECS: "0",
+  GIT_ICASE_PATHSPECS: "0"
+};
+function baseGitProcessEnv(env = process.env) {
+  return { ...env, ...UNTRANSLATED_GIT_OUTPUT_ENV, ...PATHSPEC_MODE_RESET_GIT_ENV };
+}
+function promptGuardGitEnv(env = process.env, platform = process.platform) {
+  return gitCredentialPromptGuardEnv(baseGitProcessEnv(env), platform);
+}
+function nonInteractiveGitEnv(env = process.env, platform = process.platform) {
+  const next = promptGuardGitEnv(env, platform);
+  if (platform === "win32") {
+    next.WSL_UTF8 = "1";
+  }
+  if (!next.GIT_SSH_COMMAND && !next.GIT_SSH) {
+    next.GIT_SSH_COMMAND = "ssh -o BatchMode=yes";
+    if (platform === "win32") {
+      addWslEnvKeys(next, ["GIT_SSH_COMMAND"]);
+    }
+  }
+  return next;
+}
+
+// src/main/worker-thread-child-process/child-process-helper-transport.ts
+var BOOT_DEADLINE_MS = 1e4;
+var PING_INTERVAL_MS = 5000;
+var MISSED_PINGS_BEFORE_STALLED = 2;
+var MISSED_PINGS_BEFORE_LAUNCH_KILL = 6;
+var MISSED_PINGS_BEFORE_KILL = 7;
+var DISCONNECT_GRACE_MS = 1000;
+function withExplicitEnv(request) {
+  if (request.type !== "spawn") {
+    return request;
+  }
+  const { env, gitEnvRecipe, ...spec } = request.spec;
+  return {
+    ...request,
+    spec: {
+      ...spec,
+      env: env ? { ...env } : gitEnvRecipe ? applyGitEnvRecipe(gitEnvRecipe) : { ...process.env }
+    }
+  };
+}
+function helperEnv() {
+  const env = { ...process.env };
+  delete env.NODE_OPTIONS;
+  if (process.versions.electron) {
+    env.ELECTRON_RUN_AS_NODE = "1";
+  }
+  return env;
+}
+function unrefHandle(handle) {
+  if (handle && "unref" in handle && typeof handle.unref === "function") {
+    handle.unref();
+  }
+}
+async function killLaunchBeforeExec(helperPid) {
+  const [children, helperCommand] = await Promise.all([
+    readFile3(`/proc/${helperPid}/task/${helperPid}/children`, "utf8"),
+    readFile3(`/proc/${helperPid}/cmdline`, "utf8")
+  ]);
+  for (const pid of children.split(" ").filter(Boolean)) {
+    const command = await readFile3(`/proc/${pid}/cmdline`, "utf8").catch(() => null);
+    if (command === helperCommand) {
+      process.kill(Number(pid), "SIGKILL");
+    }
+  }
+}
+
+class ChildProcessHelperTransport extends EventEmitter {
+  helper;
+  exited = Promise.withResolvers();
+  answered = false;
+  exitCode = null;
+  disconnected = false;
+  ended = false;
+  unconfirmedLaunches = new Set;
+  pingTimer = null;
+  missedPings = 0;
+  blocked = false;
+  constructor(entryPath, onLost) {
+    super();
+    const helper = forkProcess({
+      modulePath: entryPath,
+      args: [],
+      execArgv: "bun" in process.versions ? [] : ["--max-semi-space-size=1"],
+      serialization: "advanced",
+      stdio: ["ignore", "ignore", "pipe", "ipc"],
+      env: helperEnv()
+    });
+    this.helper = helper;
+    const bootTimer = setTimeout(() => helper.kill("SIGKILL"), BOOT_DEADLINE_MS);
+    bootTimer.unref();
+    const end = (code) => {
+      if (this.ended) {
+        return;
+      }
+      this.ended = true;
+      clearTimeout(bootTimer);
+      this.stopPinging();
+      if (!this.blocked) {
+        onLost(this.answered);
+      }
+      this.exited.resolve(code);
+      this.emit("exit", code);
+    };
+    const endOnceDrained = () => {
+      if (this.exitCode !== null && this.disconnected) {
+        end(this.exitCode);
+      }
+    };
+    helper.on("message", (event) => {
+      this.answered = true;
+      clearTimeout(bootTimer);
+      this.missedPings = 0;
+      if (event === "helper-pong") {
+        return;
+      }
+      if ("id" in event) {
+        this.unconfirmedLaunches.delete(event.id);
+        if (this.unconfirmedLaunches.size === 0) {
+          this.stopPinging();
+        }
+      }
+      this.emit("message", event);
+    });
+    helper.on("error", (error) => {
+      if (this.listenerCount("error") > 0) {
+        this.emit("error", error);
+      }
+      if (helper.pid === undefined) {
+        end(1);
+      }
+    });
+    helper.once("disconnect", () => {
+      this.disconnected = true;
+      endOnceDrained();
+    });
+    helper.once("exit", (code) => {
+      this.exitCode = code ?? 1;
+      endOnceDrained();
+      setTimeout(() => helper.connected && helper.disconnect(), DISCONNECT_GRACE_MS).unref();
+    });
+    helper.stderr?.on("data", (chunk) => console.error("[child-process-helper]", String(chunk).trimEnd()));
+  }
+  get stalled() {
+    return this.blocked;
+  }
+  stopPinging() {
+    if (this.pingTimer) {
+      clearTimeout(this.pingTimer);
+      this.pingTimer = null;
+    }
+  }
+  pingWhileLaunching() {
+    this.pingTimer ??= setTimeout(() => {
+      this.pingTimer = null;
+      if (this.missedPings >= MISSED_PINGS_BEFORE_KILL) {
+        console.warn("[child-process-helper] still blocked by a launch; ending it");
+        this.helper.kill("SIGKILL");
+        return;
+      }
+      if (this.missedPings === MISSED_PINGS_BEFORE_LAUNCH_KILL && this.helper.pid !== undefined) {
+        killLaunchBeforeExec(this.helper.pid).catch(() => {});
+      }
+      if (this.missedPings >= MISSED_PINGS_BEFORE_STALLED && !this.blocked) {
+        this.blocked = true;
+        console.warn("[child-process-helper] blocked by a launch; new launches use another helper");
+      }
+      this.missedPings++;
+      this.helper.send("helper-ping", () => {});
+      this.pingWhileLaunching();
+    }, PING_INTERVAL_MS);
+    this.pingTimer.unref();
+  }
+  postMessage(request) {
+    if (request.type === "spawn" || request.type === "spawn-provider-owner") {
+      if (this.unconfirmedLaunches.size === 0) {
+        this.missedPings = 0;
+      }
+      this.unconfirmedLaunches.add(request.id);
+      this.pingWhileLaunching();
+    }
+    this.helper.send(withExplicitEnv(request), () => {});
+  }
+  unref() {
+    this.helper.unref();
+    unrefHandle(this.helper.channel);
+    unrefHandle(this.helper.stderr);
+  }
+  terminate() {
+    this.helper.kill("SIGKILL");
+    return this.exited.promise;
+  }
+}
+
+// src/main/worker-thread-child-process/child-process-worker-factory.ts
+import { SHARE_ENV } from "node:worker_threads";
+
+// src/main/worker-threads/worker-thread-spawn.ts
+import { basename as basename4, dirname as dirname4, join as join4 } from "node:path";
+import {
+  getEnvironmentData as getEnvironmentData2,
+  setEnvironmentData as setEnvironmentData2,
+  Worker
+} from "node:worker_threads";
+
+// src/main/worker-threads/worker-send-ledger.ts
+import { Console } from "node:console";
+import {
+  getEnvironmentData,
+  isMainThread,
+  parentPort,
+  setEnvironmentData,
+  threadId,
+  threadName
+} from "node:worker_threads";
+
+// src/main/worker-threads/worker-large-send-log.ts
+var LOG_MAX_BYTES = 256 * 1024;
+
+// src/main/worker-threads/worker-message-shape.ts
+var LARGE_BYTES = 16 * 2 ** 20;
+var TRUNCATED_LARGE_BYTES = 4 * 2 ** 20;
+var MAP_SIZE = Object.getOwnPropertyDescriptor(Map.prototype, "size")?.get;
+var SET_SIZE = Object.getOwnPropertyDescriptor(Set.prototype, "size")?.get;
+var ARRAY_BUFFER_BYTES = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength")?.get;
+var TYPED_ARRAY_BYTES = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), "byteLength")?.get;
+var DATA_VIEW_BYTES = Object.getOwnPropertyDescriptor(DataView.prototype, "byteLength")?.get;
+var mapEntries = Map.prototype.entries;
+var setValues = Set.prototype.values;
+
+// src/main/worker-threads/worker-thread-roles.ts
+function workerThreadName(role) {
+  if (process.platform === "linux") {
+    if (role === "orca-journal-sql-reader") {
+      return "orca-journal-rd";
+    }
+    if (role === "orca-journal-sql-writer") {
+      return "orca-journal-wr";
+    }
+  }
+  return role;
+}
+
+// src/main/worker-threads/worker-send-ledger.ts
+var LEDGER_KEY = "orca.worker-send-ledger.v1";
+var UNDER_BUN = process.versions.bun !== undefined;
+var STDERR_CONSOLE_KEY = "orca.utility-worker-stderr-console";
+function redirectUtilityWorkerConsole() {
+  if (isMainThread) {
+    setEnvironmentData(STDERR_CONSOLE_KEY, true);
+  }
+  globalThis.console = new Console(process.stderr);
+}
+if (UNDER_BUN && !isMainThread && getEnvironmentData(STDERR_CONSOLE_KEY)) {
+  redirectUtilityWorkerConsole();
+}
+var SLOTS = 48;
+var SLOT_BYTES = 192;
+var TEXT_BYTES = 40;
+var OWNER = 0;
+var ROLE = 64;
+var LAST_KIND = ROLE + TEXT_BYTES;
+var MAX_KIND = LAST_KIND + TEXT_BYTES;
+var PRODUCED_BYTES = MAX_KIND + TEXT_BYTES;
+function sharedLedger() {
+  const ledger = getEnvironmentData(LEDGER_KEY);
+  return ledger instanceof SharedArrayBuffer ? ledger : undefined;
+}
+function ownerIndex(slot) {
+  return (slot * SLOT_BYTES + OWNER) / 4;
+}
+function ensureWorkerSendLedger() {
+  if (isMainThread && !sharedLedger()) {
+    setEnvironmentData(LEDGER_KEY, new SharedArrayBuffer(SLOTS * SLOT_BYTES));
+  }
+}
+function releaseWorkerSendLedgerSlot(owner) {
+  const ledger = sharedLedger();
+  if (!ledger) {
+    return;
+  }
+  const owners = new Int32Array(ledger);
+  for (let slot = 0;slot < SLOTS; slot += 1) {
+    if (Atomics.load(owners, ownerIndex(slot)) === owner) {
+      new Uint8Array(ledger, slot * SLOT_BYTES + 4, SLOT_BYTES - 4).fill(0);
+      Atomics.compareExchange(owners, ownerIndex(slot), owner, 0);
+      return;
+    }
+  }
+}
+
+// src/main/worker-threads/worker-thread-spawn.ts
+var BUN_AOT_HOST_ENV_DATA_KEY = "orca:bun-aot-host";
+var BUN_COMPILED_HOST_ENV_DATA_KEY = "orca:bun-compiled-host";
+function isBunAotHostProcess() {
+  if (isBunAotExecutable()) {
+    return true;
+  }
+  return "bun" in process.versions && getEnvironmentData2(BUN_AOT_HOST_ENV_DATA_KEY) === true;
+}
+function isBunCompiledHostProcess() {
+  if (isBunCompiledExecutable()) {
+    return true;
+  }
+  return "bun" in process.versions && getEnvironmentData2(BUN_COMPILED_HOST_ENV_DATA_KEY) === true;
+}
+var WORKER_CODE_RANGE_MB = 64;
+var WORKER_MAX_YOUNG_GENERATION_MB = 8;
+var LIGHTWEIGHT_WORKER_CODE_RANGE_MB = 16;
+var LIGHTWEIGHT_WORKER_MAX_YOUNG_GENERATION_MB = 2;
+var LIGHTWEIGHT_WORKER_ROLES = new Set([
+  "orca-browser-extension-manifest",
+  "orca-codex-project-trust",
+  "orca-command-path-directory",
+  "orca-cookie-source-sites",
+  "orca-environment-store",
+  "orca-imessage",
+  "orca-journal-checkpoint",
+  "orca-missing-path-look",
+  "orca-orchestration-checkpoint",
+  "orca-page-metadata",
+  "orca-row-cache-checkpoint",
+  "orca-speech-migration",
+  "orca-warp-theme-parser"
+]);
+var MAIN_WORKER_HEAP_LIMIT_MB = 512;
+var UTILITY_WORKER_HEAP_LIMIT_MB = 256;
+var UNCAPPED_MAIN_ROLES = new Set([
+  "orca-bots-db",
+  "orca-journal-sql-writer",
+  "orca-profile-state-backup",
+  "orca-profile-state-writer"
+]);
+var UNCAPPED_UTILITY_ROLES = new Set([
+  "orca-claude-rewind-transcript",
+  "orca-journal-sql-reader",
+  "orca-usage-scan"
+]);
+function defaultHeapLimit(role) {
+  if (UNCAPPED_MAIN_ROLES.has(role)) {
+    return {};
+  }
+  if (process.type === "browser") {
+    return { maxOldGenerationSizeMb: MAIN_WORKER_HEAP_LIMIT_MB };
+  }
+  if (process.type === "utility" && !UNCAPPED_UTILITY_ROLES.has(role)) {
+    return { maxOldGenerationSizeMb: UTILITY_WORKER_HEAP_LIMIT_MB };
+  }
+  return {};
+}
+var observer2;
+var spawned = new Map;
+function releaseExitedWorkers() {
+  for (const [worker, threadId] of spawned) {
+    if (worker.threadId === -1) {
+      spawned.delete(worker);
+      releaseWorkerSendLedgerSlot(threadId);
+    }
+  }
+}
+function compiledBunWorkerEntry(entry, isSource) {
+  if (isSource) {
+    return `// @bun @bun-cjs
+(function(exports, require, module, __filename, __dirname) {${entry}
+})`;
+  }
+  return isBunVirtualPath(entry) ? entry : join4(dirname4(process.execPath), basename4(entry));
+}
+function spawnWorkerThread(filename, options) {
+  releaseExitedWorkers();
+  ensureWorkerSendLedger();
+  try {
+    observer2?.beforeSpawn();
+  } catch {}
+  const resolvedFilename = typeof filename === "string" && isBunCompiledExecutable() ? compiledBunWorkerEntry(filename, options.eval === true) : filename;
+  const bunAotHost = isBunAotHostProcess();
+  if (bunAotHost) {
+    setEnvironmentData2(BUN_AOT_HOST_ENV_DATA_KEY, true);
+  }
+  if (isBunCompiledHostProcess()) {
+    setEnvironmentData2(BUN_COMPILED_HOST_ENV_DATA_KEY, true);
+  }
+  const lightweight = LIGHTWEIGHT_WORKER_ROLES.has(options.name);
+  const workerOptions = {
+    ...options,
+    name: workerThreadName(options.name),
+    ...bunAotHost ? { smol: true } : {},
+    resourceLimits: {
+      codeRangeSizeMb: lightweight ? LIGHTWEIGHT_WORKER_CODE_RANGE_MB : WORKER_CODE_RANGE_MB,
+      maxYoungGenerationSizeMb: lightweight ? LIGHTWEIGHT_WORKER_MAX_YOUNG_GENERATION_MB : WORKER_MAX_YOUNG_GENERATION_MB,
+      ...defaultHeapLimit(options.name),
+      ...options.resourceLimits
+    }
+  };
+  const worker = new Worker(resolvedFilename, workerOptions);
+  spawned.set(worker, worker.threadId);
+  try {
+    observer2?.spawned(worker, options.name);
+  } catch {}
+  worker.once("exit", releaseExitedWorkers);
+  return worker;
+}
+
+// src/main/worker-thread-child-process/child-process-worker-factory.ts
+var __dirname = "/src/src/main/worker-thread-child-process";
+var CHILD_PROCESS_WORKER_ENTRY = "worker-thread-child-process-entry.js";
+function createChildProcessWorker(mode) {
+  const workerPath = resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), CHILD_PROCESS_WORKER_ENTRY);
+  return spawnWorkerThread(workerPath, {
+    name: "orca-child-process-spawner",
+    env: SHARE_ENV,
+    workerData: mode,
+    resourceLimits: { codeRangeSizeMb: 16, maxYoungGenerationSizeMb: 2 }
+  });
+}
+
+// src/main/worker-thread-child-process/child-process-helper.ts
+var __dirname = "/src/src/main/worker-thread-child-process";
+var MAX_HELPER_LOSSES = 3;
+var enabled = false;
+var losses = 0;
+function childProcessHelperActive() {
+  return enabled && losses < MAX_HELPER_LOSSES;
+}
+function createChildProcessHost() {
+  if (!childProcessHelperActive()) {
+    return createChildProcessWorker();
+  }
+  const entryPath = resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), CHILD_PROCESS_WORKER_ENTRY);
+  return new ChildProcessHelperTransport(entryPath, (answered) => {
+    losses = answered ? losses + 1 : MAX_HELPER_LOSSES;
+    if (!childProcessHelperActive()) {
+      console.warn("[child-process-helper] unavailable; launching from the worker thread instead");
+    }
+  });
+}
+function isHelper(transport) {
+  return transport instanceof ChildProcessHelperTransport;
+}
+function replaceWhenStalled(create) {
+  let current = null;
+  let replacement = null;
+  return () => {
+    current ??= create();
+    if (current.stalled) {
+      replacement ??= create();
+    }
+    if (replacement && (!current.stalled || replacement.isReady())) {
+      current = replacement;
+      replacement = null;
+    }
+    return current;
+  };
+}
+
+// src/main/worker-thread-child-process/worker-thread-child-stdin.ts
+import { EventEmitter as EventEmitter2 } from "node:events";
+var SPAWN_FAILED_EXIT_CODE = -1;
+function toWorkerChildError(payload) {
+  const { message, ...fields } = payload;
+  return Object.assign(new Error(message), fields);
+}
+function isWorkerChildStdinWriteError(error) {
+  return typeof error === "object" && error !== null && "syscall" in error ? error.syscall === "write" : false;
+}
+
+class WorkerThreadChildStdin extends EventEmitter2 {
+  id;
+  send;
+  constructor(id, send) {
+    super();
+    this.id = id;
+    this.send = send;
+  }
+  write(data) {
+    this.send({ type: "stdin-write", id: this.id, data });
+    return true;
+  }
+  end(data) {
+    if (data !== undefined && data.length > 0) {
+      this.write(data);
+    }
+    this.send({ type: "stdin-end", id: this.id });
+  }
+}
+
+class WorkerThreadChildProcess extends EventEmitter2 {
+  id;
+  send;
+  ready;
+  resolveReady;
+  ownedGroupStopping = false;
+  ownedGroupTerminated = false;
+  ownedGroupStopUnverified = false;
+  closed = false;
+  pid = undefined;
+  creationTimeMs = undefined;
+  exitCode = null;
+  signalCode = null;
+  stdin;
+  stdout = new EventEmitter2;
+  stderr = new EventEmitter2;
+  constructor(id, send) {
+    super();
+    this.id = id;
+    this.send = send;
+    const ready = Promise.withResolvers();
+    this.ready = ready.promise;
+    this.resolveReady = ready.resolve;
+    this.stdin = new WorkerThreadChildStdin(id, send);
+  }
+  kill(signal) {
+    if (this.closed) {
+      return false;
+    }
+    const exited = this.exitCode !== null || this.signalCode !== null;
+    return this.send({ type: "kill", id: this.id, signal }) && !exited;
+  }
+  discardOutput(stream) {
+    if (!this.closed) {
+      this.send({ type: "discard-output", id: this.id, ...stream ? { stream } : {} });
+    }
+  }
+  cancelPendingSpawn() {
+    if (!this.closed && this.pid === undefined) {
+      this.send({ type: "cancel-spawn", id: this.id });
+    }
+  }
+  stopOwnedGroup() {
+    this.ownedGroupStopping = true;
+    return this.send({ type: "stop-owned-group", id: this.id });
+  }
+  receive(event) {
+    switch (event.type) {
+      case "group-terminated":
+        this.ownedGroupTerminated = true;
+        this.emit("group-terminated");
+        return;
+      case "group-stop-unverified":
+        this.ownedGroupStopUnverified = true;
+        this.emit("group-stop-unverified");
+        return;
+      case "spawn":
+        this.pid = event.pid;
+        this.creationTimeMs = event.creationTimeMs;
+        this.resolveReady();
+        this.emit("spawn");
+        return;
+      case "stdout":
+      case "stderr":
+        try {
+          this[event.type].emit("data", Buffer.from(event.chunk.buffer, event.chunk.byteOffset, event.chunk.byteLength));
+        } finally {
+          this.send({ type: "output-consumed", id: this.id, bytes: event.chunk.byteLength });
+        }
+        return;
+      case "error":
+        if (isWorkerChildStdinWriteError(event.error) && this.stdin.listenerCount("error") > 0) {
+          this.stdin.emit("error", toWorkerChildError(event.error));
+          return;
+        }
+        this.emitErrorIfObserved(event.error);
+        return;
+      case "spawn-error":
+        this.resolveReady();
+        this.emit("group-terminated");
+        this.emitErrorIfObserved(event.error);
+        this.receive({ type: "exit", id: this.id, code: SPAWN_FAILED_EXIT_CODE, signal: null });
+        this.receive({ type: "close", id: this.id, code: SPAWN_FAILED_EXIT_CODE, signal: null });
+        return;
+      case "exit":
+        this.exitCode = event.code;
+        this.signalCode = event.signal;
+        this.emit("exit", event.code, event.signal);
+        return;
+      case "close":
+        this.closed = true;
+        this.resolveReady();
+        this.emit("close", event.code, event.signal);
+    }
+  }
+  emitErrorIfObserved(payload) {
+    if (this.listenerCount("error") > 0) {
+      this.emit("error", toWorkerChildError(payload));
+    }
+  }
+}
+
+// src/main/worker-thread-child-process/worker-thread-child-process.ts
+var IDLE_TEARDOWN_MS = 45000;
+var MAX_START_RETRY_DELAY_MS = 5 * 60000;
+var WORKER_CHILD_ABANDONED_CODE = "ERR_ORCA_WORKER_CHILD_ABANDONED";
+class WorkerThreadChildProcessHost {
+  host;
+  children = new Map;
+  providerOwners = new Map;
+  liveProviderOwners = new Set;
+  discoveries = new Map;
+  nextId = 1;
+  workerAnswered = false;
+  workerError = null;
+  startFailures = 0;
+  retryStartAt = 0;
+  ready = null;
+  constructor(factory = createChildProcessHost) {
+    this.host = new LazyWorkerThreadHost({
+      factory,
+      idleTeardownMs: IDLE_TEARDOWN_MS,
+      onMessage: (event) => this.route(event),
+      onError: (error) => {
+        this.workerError ??= error.message;
+      },
+      onExit: (code) => this.abandonAll(this.workerError === null ? `Child process worker exited with code ${code}` : `Child process worker failed: ${this.workerError}`),
+      isIdle: () => this.idle() && (!isHelper(this.host.current) || this.stalled),
+      onUnavailable: (error) => console.warn(`[worker-thread-child-process] worker unavailable. ${errorMessage(error)}`)
+    });
+  }
+  get stalled() {
+    return isHelper(this.host.current) && this.host.current.stalled;
+  }
+  available() {
+    return this.ensureWorker() && (this.startFailures === 0 || this.workerAnswered);
+  }
+  whenReady() {
+    return this.ensureWorker() && this.ready ? this.ready.promise : Promise.resolve(false);
+  }
+  isReady() {
+    return this.ensureWorker() && this.workerAnswered;
+  }
+  ensureWorker() {
+    if (!this.host.current) {
+      if (monotonicNow() < this.retryStartAt) {
+        return false;
+      }
+      this.workerAnswered = false;
+      this.workerError = null;
+      this.ready?.settle(false);
+      const ready = Promise.withResolvers();
+      this.ready = { promise: ready.promise, settle: ready.resolve };
+    }
+    return this.host.ensure() !== null;
+  }
+  spawn(spec) {
+    const id = this.nextId++;
+    const child = new WorkerThreadChildProcess(id, (request) => this.post(request));
+    if (this.ensureWorker()) {
+      this.host.clearIdleTimer();
+      this.children.set(id, child);
+      if (this.post({ type: "spawn", id, spec })) {
+        return child;
+      }
+      this.forget(id);
+    }
+    process.nextTick(() => child.receive({
+      type: "spawn-error",
+      id,
+      error: {
+        message: "Child process worker is unavailable",
+        code: "ERR_ORCA_WORKER_UNAVAILABLE"
+      }
+    }));
+    return child;
+  }
+  spawnProviderOwner(spec) {
+    const id = this.nextId++;
+    if (!this.ensureWorker()) {
+      return Promise.reject(new Error("Child process worker is unavailable"));
+    }
+    this.host.clearIdleTimer();
+    return new Promise((resolve, reject) => {
+      this.providerOwners.set(id, { resolve, reject });
+      const worker = this.host.current;
+      try {
+        if (!worker) {
+          throw new Error("Child process worker is unavailable");
+        }
+        worker.postMessage({ type: "spawn-provider-owner", id, spec });
+      } catch (error) {
+        this.providerOwners.delete(id);
+        this.scheduleIdleIfEmpty();
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+  }
+  discover(query, signal) {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      if (workerDisabled() || signal?.aborted || !this.ensureWorker()) {
+        throw new Error("Discovery worker unavailable");
+      }
+      this.host.clearIdleTimer();
+      const finish = (result) => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", cancel);
+        this.discoveries.delete(id);
+        this.scheduleIdleIfEmpty();
+        if (result) {
+          resolve(result);
+        } else {
+          reject(new Error("Windows discovery failed"));
+        }
+      };
+      const cancel = () => {
+        this.post({ type: "cancel-discover", id });
+        finish();
+      };
+      signal?.addEventListener("abort", cancel);
+      const timer = setTimeout(cancel, 1e4);
+      timer.unref?.();
+      this.discoveries.set(id, finish);
+      if (!this.post({ type: "discover", id, query, deadlineAt: Date.now() + 1e4 })) {
+        finish();
+      }
+    });
+  }
+  idle() {
+    const { children, discoveries, providerOwners, liveProviderOwners } = this;
+    return !(children.size || discoveries.size || providerOwners.size || liveProviderOwners.size);
+  }
+  scheduleIdleIfEmpty() {
+    if (this.idle()) {
+      this.host.scheduleIdleTeardown();
+    }
+  }
+  post(request) {
+    const worker = this.host.current;
+    const { id } = request;
+    if (!worker || !this.discoveries.has(id) && !this.children.has(id)) {
+      return false;
+    }
+    try {
+      worker.postMessage(request);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  route(event) {
+    this.workerAnswered = true;
+    this.startFailures = 0;
+    if (event.type === "discovered") {
+      this.discoveries.get(event.id)?.(event.result);
+      return;
+    }
+    if (event.type === "ready") {
+      this.ready?.settle(true);
+      this.scheduleIdleIfEmpty();
+      return;
+    }
+    if (event.type === "provider-owner-exit") {
+      this.liveProviderOwners.delete(event.id);
+      this.scheduleIdleIfEmpty();
+      return;
+    }
+    if (event.type === "provider-owner-spawned" || event.type === "provider-owner-error") {
+      const pending = this.providerOwners.get(event.id);
+      this.providerOwners.delete(event.id);
+      if (event.type === "provider-owner-spawned") {
+        this.liveProviderOwners.add(event.id);
+      }
+      this.scheduleIdleIfEmpty();
+      if (pending) {
+        if (event.type === "provider-owner-spawned") {
+          pending.resolve({ pid: event.pid });
+        } else {
+          pending.reject(toWorkerChildError(event.error));
+        }
+      }
+      return;
+    }
+    const child = this.children.get(event.id);
+    if (!child) {
+      return;
+    }
+    child.receive(event);
+    if (event.type === "close" && event.retained) {
+      this.post({ type: "release", id: event.id });
+    }
+    if (event.type === "spawn-error" || child.closed && (!child.ownedGroupStopping || child.ownedGroupTerminated || child.ownedGroupStopUnverified)) {
+      this.forget(event.id);
+    }
+  }
+  forget(id) {
+    this.children.delete(id);
+    this.scheduleIdleIfEmpty();
+  }
+  abandonAll(message) {
+    this.ready?.settle(false);
+    if (!this.workerAnswered) {
+      if (this.startFailures === 0) {
+        console.warn(`[worker-thread-child-process] worker died before answering. ${message}`);
+      }
+      this.retryStartAt = monotonicNow() + Math.min((2 ** this.startFailures - 1) * 1000, MAX_START_RETRY_DELAY_MS);
+      this.startFailures++;
+    }
+    this.workerAnswered = false;
+    this.workerError = null;
+    const abandoned = [...this.children.values()];
+    this.children.clear();
+    const abandonedOwners = [...this.providerOwners.values()];
+    this.providerOwners.clear();
+    this.liveProviderOwners.clear();
+    this.host.destroy();
+    for (const finish of this.discoveries.values()) {
+      finish();
+    }
+    for (const owner of abandonedOwners) {
+      owner.reject(Object.assign(new Error(message), { code: WORKER_CHILD_ABANDONED_CODE }));
+    }
+    for (const child of abandoned) {
+      child.receive({
+        type: child.pid === undefined ? "spawn-error" : "error",
+        id: child.id,
+        error: { message, code: WORKER_CHILD_ABANDONED_CODE }
+      });
+    }
+  }
+}
+var shared = replaceWhenStalled(() => new WorkerThreadChildProcessHost);
+var workerDisabled = () => process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === "1";
+function whenSpawnWorkerReady(host) {
+  return workerDisabled() ? Promise.resolve(false) : (host ?? shared()).whenReady();
+}
+
+// src/main/cli/appimage/appimage-group-write-risk.ts
+var SSSD_SOCKET = "/var/lib/sss/pipes/nss";
+var NSS_CONFIG = "/etc/nsswitch.conf";
+var ACCOUNT_FILES = ["/etc/passwd", "/etc/group", NSS_CONFIG];
+var LOOKUP_TIMEOUT_MS = 5000;
+var acceptedChecks = new Map;
+function versionOf({ dev, ino, ctimeNs, mode, uid, gid }) {
+  return [dev, ino, ctimeNs, mode, uid, gid].join(":");
+}
+async function checkChanged(subjects, check) {
+  const risks = [];
+  const changed = [];
+  for (const subject of subjects) {
+    const accepted = acceptedChecks.get(subject.name);
+    if (accepted?.version === subject.version) {
+      risks.push(accepted.risk);
+    } else {
+      changed.push(subject);
+    }
+  }
+  if (changed.length > 0) {
+    const risk = check(changed.map(({ name }) => name));
+    risks.push(risk);
+    for (const { name, version } of changed) {
+      const entry = { version, risk };
+      acceptedChecks.set(name, entry);
+      const forget = () => {
+        if (acceptedChecks.get(name) === entry) {
+          acceptedChecks.delete(name);
+        }
+      };
+      risk.then((found) => found && forget(), forget);
+    }
+  }
+  return (await Promise.all(risks)).find((risk) => risk) ?? null;
+}
+async function readLookup(program, args) {
+  await withTimeout(whenSpawnWorkerReady(), LOOKUP_TIMEOUT_MS, false);
+  const result = await runProcess({ program, args, timeoutMs: LOOKUP_TIMEOUT_MS });
+  if (result.code !== 0 || result.outputTruncated) {
+    throw new Error(`${program} could not list who has access`);
+  }
+  return result.stdout;
+}
+async function isSssdRunning() {
+  try {
+    await lstat5(SSSD_SOCKET);
+    return true;
+  } catch (error) {
+    return !hasErrorCode(error, "ENOENT");
+  }
+}
+async function hasUnlistedAccounts(sssdRunning) {
+  const config = await readFile4(NSS_CONFIG, "utf8");
+  const sources = [...config.matchAll(/^\s*(?:passwd|group|initgroups)\s*:([^#\n]*)/gm)].flatMap(([, services]) => services.replace(/\[[^\]]*\]/g, " ").match(/\S+/g) ?? []);
+  const remote = sources.filter((source) => source !== "files" && source !== "systemd");
+  return remote.some((source) => source !== "sss") || remote.length > 0 && sssdRunning;
+}
+function isPrivateGroup(uid, gid, passwd, group) {
+  const accounts = passwd.split(`
+`).map((line) => line.split(":"));
+  const own = accounts.filter((fields) => fields[2] === String(uid));
+  const ownNames = new Set(own.map(([name]) => name));
+  const members = group.split(`
+`).map((line) => line.split(":")).filter((fields) => fields[2] === String(gid)).flatMap((fields) => (fields[3] ?? "").split(",").filter(Boolean));
+  return own.some((fields) => fields[3] === String(gid)) && accounts.every((fields) => fields[3] !== String(gid) || fields[2] === String(uid)) && members.every((name) => ownNames.has(name));
+}
+async function findGroupMemberRisk(uid, gid) {
+  const [sssdRunning, ...files] = await Promise.all([
+    isSssdRunning(),
+    ...ACCOUNT_FILES.map((path) => stat3(path, { bigint: true }))
+  ]);
+  const version = [sssdRunning, ...files.map(versionOf)].join();
+  return checkChanged([{ name: "accounts", version }], async () => {
+    if (await hasUnlistedAccounts(sssdRunning)) {
+      return `group ${gid} can write to them, and a network directory may add members`;
+    }
+    const [passwd, group] = await Promise.all([
+      readLookup("getent", ["passwd"]),
+      readLookup("getent", ["group"])
+    ]);
+    return isPrivateGroup(uid, gid, passwd, group) ? null : `group ${gid} can write to them and has other members`;
+  });
+}
+async function findAclRisk(paths) {
+  const acl = await readLookup("getfacl", ["--absolute-names", "--skip-base", "--", ...paths]);
+  return acl.trim() ? "an ACL gives other accounts access" : null;
+}
+async function findGroupWriteRisk(paths) {
+  if (paths.length === 0) {
+    return null;
+  }
+  const uid = process.getuid?.();
+  const gid = process.getgid?.();
+  if (uid === undefined || gid === undefined) {
+    return "file ownership is unavailable";
+  }
+  const directories = [];
+  for (const path of paths) {
+    const entry = await lstat5(path, { bigint: true });
+    if (!entry.isDirectory() || entry.uid !== BigInt(uid) || entry.gid !== BigInt(gid) || (entry.mode & 0o002n) !== 0n) {
+      return `${path} is writable by other users (mode ${(entry.mode & 0o7777n).toString(8)})`;
+    }
+    directories.push({ name: path, version: versionOf(entry) });
+  }
+  const risk = await findGroupMemberRisk(uid, gid) ?? await checkChanged(directories, findAclRisk);
+  return risk && `${paths.join(", ")}: ${risk}`;
+}
+async function tightenGroupWritableCache(cachePath, groupWritableParents = []) {
+  const risk = await findGroupWriteRisk([...groupWritableParents, cachePath]);
+  if (!risk) {
+    await chmod(cachePath, 448);
+  }
+  return risk;
+}
+
+// src/main/cli/appimage/appimage-registration-lock.ts
+import { mkdir as mkdir4 } from "node:fs/promises";
+import { join as join6 } from "node:path";
+
+// src/shared/filesystem/file-lock.ts
+import { mkdir as mkdir3, realpath, rm as rm3, stat as stat4, utimes } from "node:fs/promises";
+var DEFAULT_STALE_MS = 1e4;
+var MIN_STALE_MS = 2000;
+var MAX_TIMEOUT_MS = 2147483647;
+var MTIME_TOLERANCE_MS = 2000;
+function getErrorCode(error) {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = error.code;
+    return typeof code === "string" ? code : undefined;
+  }
+  return;
+}
+function createLockError(message, code, file) {
+  const error = Object.assign(new Error(message), { code, ...file ? { file } : {} });
+  return error;
+}
+function normalizeRetries(retries) {
+  if (typeof retries === "number") {
+    return {
+      retries: Math.max(0, retries),
+      factor: 2,
+      minTimeout: 1000,
+      maxTimeout: Infinity,
+      randomize: false,
+      maxRetryTime: Infinity
+    };
+  }
+  return {
+    retries: Math.max(0, retries?.retries ?? 0),
+    factor: retries?.factor ?? 2,
+    minTimeout: retries?.minTimeout ?? 1000,
+    maxTimeout: retries?.maxTimeout ?? Infinity,
+    randomize: retries?.randomize ?? false,
+    maxRetryTime: retries?.maxRetryTime ?? Infinity
+  };
+}
+function computeRetryDelay(attempt, config) {
+  const randomFactor = config.randomize ? 1 + Math.random() : 1;
+  const raw = Math.round(randomFactor * config.minTimeout * config.factor ** attempt);
+  return Math.min(raw, config.maxTimeout);
+}
+function sleep(ms) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+async function resolveLockPath(filePath, options) {
+  if (options.lockfilePath) {
+    return options.lockfilePath;
+  }
+  const resolved = options.realpath ? await realpath(filePath) : filePath;
+  return `${resolved}.lock`;
+}
+async function tryAcquireDirectory(lockPath, staleMs) {
+  try {
+    await mkdir3(lockPath);
+    return true;
+  } catch (error) {
+    const code = getErrorCode(error);
+    const isContention = code === "EEXIST" || process.platform === "win32" && code === "EPERM";
+    if (!isContention) {
+      throw error;
+    }
+  }
+  let info;
+  try {
+    info = await stat4(lockPath);
+  } catch (error) {
+    if (getErrorCode(error) === "ENOENT") {
+      try {
+        await mkdir3(lockPath);
+        return true;
+      } catch (retryError) {
+        const retryCode = getErrorCode(retryError);
+        if (retryCode === "EEXIST" || process.platform === "win32" && retryCode === "EPERM") {
+          return false;
+        }
+        throw retryError;
+      }
+    }
+    throw error;
+  }
+  if (Date.now() - info.mtimeMs <= staleMs) {
+    return false;
+  }
+  await rm3(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+  try {
+    await mkdir3(lockPath);
+    return true;
+  } catch (error) {
+    const code = getErrorCode(error);
+    if (code === "EEXIST" || process.platform === "win32" && code === "EPERM") {
+      return false;
+    }
+    throw error;
+  }
+}
+async function lock(filePath, options = {}) {
+  const lockPath = await resolveLockPath(filePath, options);
+  const staleMs = Math.max(options.stale ?? DEFAULT_STALE_MS, MIN_STALE_MS);
+  const updateMs = Math.min(Math.max(options.update ?? Math.floor(staleMs / 2), 1000), Math.floor(staleMs / 2), MAX_TIMEOUT_MS);
+  const retryConfig = normalizeRetries(options.retries);
+  const startMs = Date.now();
+  let acquired = false;
+  for (let attempt = 0;attempt <= retryConfig.retries; attempt += 1) {
+    if (await tryAcquireDirectory(lockPath, staleMs)) {
+      acquired = true;
+      break;
+    }
+    if (attempt >= retryConfig.retries) {
+      break;
+    }
+    const elapsedMs = Date.now() - startMs;
+    const remainingMs = retryConfig.maxRetryTime - elapsedMs;
+    if (remainingMs <= 0) {
+      break;
+    }
+    const delayMs = Math.min(computeRetryDelay(attempt, retryConfig), remainingMs);
+    if (delayMs > 0) {
+      await sleep(delayMs);
+    }
+  }
+  if (!acquired) {
+    throw createLockError(`Lock file is already being held: ${lockPath}`, "ELOCKED", filePath);
+  }
+  let released = false;
+  let compromised = false;
+  const initialStat = await stat4(lockPath);
+  let expectedMtimeMs = initialStat.mtimeMs;
+  const initialIno = process.platform === "win32" ? 0 : initialStat.ino;
+  let refreshTimer;
+  const stopRefresh = () => {
+    if (refreshTimer !== undefined) {
+      clearTimeout(refreshTimer);
+      refreshTimer = undefined;
+    }
+  };
+  const markCompromised = (error) => {
+    if (released || compromised) {
+      return;
+    }
+    compromised = true;
+    stopRefresh();
+    options.onCompromised?.(error);
+  };
+  const scheduleRefresh = () => {
+    if (released || compromised) {
+      return;
+    }
+    refreshTimer = setTimeout(() => {
+      refreshTimer = undefined;
+      if (released || compromised) {
+        return;
+      }
+      (async () => {
+        try {
+          const current = await stat4(lockPath);
+          const inoChanged = initialIno > 0 && current.ino > 0 && current.ino !== initialIno;
+          const mtimeUnexpected = Math.abs(current.mtimeMs - expectedMtimeMs) > MTIME_TOLERANCE_MS;
+          if (inoChanged || mtimeUnexpected) {
+            markCompromised(createLockError(`Lock file at ${lockPath} was modified by another process`, "ECOMPROMISED", filePath));
+            return;
+          }
+          const now = new Date;
+          await utimes(lockPath, now, now);
+          expectedMtimeMs = (await stat4(lockPath)).mtimeMs;
+          scheduleRefresh();
+        } catch (error) {
+          const message = getErrorCode(error) === "ENOENT" ? `Lock file at ${lockPath} was removed externally` : `Unable to refresh lock file at ${lockPath}: ${error instanceof Error ? error.message : String(error)}`;
+          markCompromised(createLockError(message, "ECOMPROMISED", filePath));
+        }
+      })();
+    }, updateMs);
+    refreshTimer.unref();
+  };
+  scheduleRefresh();
+  return async () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    stopRefresh();
+    if (compromised) {
+      return;
+    }
+    await rm3(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+  };
+}
+
+// src/main/cli/appimage/appimage-registration-lock-owner.ts
+import { readdir as readdir3, rmdir as rmdir2, stat as stat5, unlink as unlink4, utimes as utimes2, writeFile as writeFile3 } from "node:fs/promises";
+import { join as join5 } from "node:path";
+var OWNER_FILE_PREFIX = "owner ";
+var OWNER_RECHECK_MS = 500;
+var OWNER_PATTERN = /^(\d+) (linux:pid:\[\d+\]:[\da-f-]{36}:)(\d+)$/;
+function parseOwner(text) {
+  const [, pid, system, startTicks] = OWNER_PATTERN.exec(text.trim()) ?? [];
+  return pid && system && startTicks ? { pid: Number(pid), system, startTicks } : null;
+}
+async function describeLockOwner() {
+  if (process.platform !== "linux") {
+    return null;
+  }
+  const owner = `${process.pid} ${await readManagedHookProcessIdentity(process.pid)}`;
+  return parseOwner(owner) ? owner : null;
+}
+async function recordLockOwner(lockPath, owner) {
+  if (!owner) {
+    return;
+  }
+  try {
+    const { atime, mtime } = await stat5(lockPath);
+    await writeFile3(join5(lockPath, `${OWNER_FILE_PREFIX}${owner}`), "", { mode: 384 });
+    await utimes2(lockPath, atime, mtime);
+  } catch {}
+}
+async function findEndedOwnerFile(lockPath, self) {
+  const [name, ...others] = await readdir3(lockPath);
+  const owner = name?.startsWith(OWNER_FILE_PREFIX) ? parseOwner(name.slice(OWNER_FILE_PREFIX.length)) : null;
+  if (!owner || others.length > 0 || owner.system !== self.system) {
+    return null;
+  }
+  const identity = await readManagedHookProcessIdentity(owner.pid);
+  const running = identity === null ? null : parseOwner(`${owner.pid} ${identity}`);
+  const isGone = identity === null || running?.system === owner.system && running.startTicks !== owner.startTicks;
+  return isGone ? join5(lockPath, name) : null;
+}
+async function releaseLockOfEndedOwner(lockPath, selfOwner) {
+  const self = selfOwner ? parseOwner(selfOwner) : null;
+  if (!self) {
+    return;
+  }
+  try {
+    const ownerFile = await findEndedOwnerFile(lockPath, self);
+    if (ownerFile) {
+      await unlink4(ownerFile);
+      await rmdir2(lockPath);
+    }
+  } catch {}
+}
+async function watchForEndedLockOwner(lockPath, selfOwner) {
+  let stopped = false;
+  let timer;
+  const check = async () => {
+    await releaseLockOfEndedOwner(lockPath, selfOwner);
+    if (!stopped) {
+      timer = setTimeout(() => void check(), OWNER_RECHECK_MS);
+      timer.unref?.();
+    }
+  };
+  if (selfOwner) {
+    await check();
+  }
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
+// src/main/cli/appimage/appimage-registration-lock.ts
+var LOCK_TARGET_NAME = ".cli-registration";
+var LOCK_STALE_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS * 3;
+var LOCK_ACQUIRE_DEADLINE_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS + 30000;
+var LOCK_RETRIES = {
+  retries: 1000,
+  factor: 1.2,
+  minTimeout: 25,
+  maxTimeout: 1000,
+  randomize: true,
+  maxRetryTime: LOCK_ACQUIRE_DEADLINE_MS
+};
+async function withAppImageRegistrationLock(cacheRootPath, operation, options = {}) {
+  await mkdir4(cacheRootPath, { recursive: true, mode: 448 });
+  const waitMs = Math.min(LOCK_ACQUIRE_DEADLINE_MS, options.deadlineAt === undefined ? Infinity : options.deadlineAt - Date.now());
+  const lockPath = `${join6(cacheRootPath, LOCK_TARGET_NAME)}.lock`;
+  const owner = await describeLockOwner();
+  let release;
+  let stopWatching;
+  try {
+    if (waitMs <= 0) {
+      throw new Error("deadline already passed");
+    }
+    stopWatching = await watchForEndedLockOwner(lockPath, owner);
+    release = await lock(join6(cacheRootPath, LOCK_TARGET_NAME), {
+      lockfilePath: lockPath,
+      realpath: false,
+      retries: { ...LOCK_RETRIES, maxRetryTime: waitMs },
+      stale: LOCK_STALE_MS,
+      update: APPIMAGE_EXTRACTION_TIMEOUT_MS / 10
+    });
+  } catch (error) {
+    throw new Error(`Timed out waiting for another Orca process to finish CLI registration ` + `(waited ${Math.round(Math.max(waitMs, 0) / 1000)}s). ` + `If no other Orca is running, remove ${lockPath} and retry.`, { cause: error });
+  } finally {
+    stopWatching?.();
+  }
+  await recordLockOwner(lockPath, owner);
+  try {
+    return await operation();
+  } finally {
+    await release();
+  }
+}
+
+// src/main/cli/appimage/appimage-running-copy.ts
+var APPIMAGE_COPY_DAEMON_WAIT_MS = 8000;
+var registration;
+var loggedRejection = false;
+function untrustedDirectory(path, entry) {
+  const mode = (entry.mode & 4095).toString(8);
+  return new Error(`${path} is not a private directory (mode ${mode}, owner ${entry.uid})`);
+}
+async function requirePrivateRoot(root) {
+  const cache = await realpath2(dirname5(dirname5(root)));
+  const namespace = join7(cache, basename5(dirname5(root)));
+  const dir = join7(namespace, basename5(root));
+  const uid = process.getuid?.();
+  const groupWritable = [];
+  for (let parent = dirname5(cache);; parent = dirname5(parent)) {
+    const entry = await lstat6(parent);
+    const sticky = (entry.mode & 512) !== 0;
+    if (!entry.isDirectory() || entry.uid !== 0 && entry.uid !== uid || (entry.mode & 2) !== 0 && !sticky) {
+      throw untrustedDirectory(parent, entry);
+    }
+    if ((entry.mode & 16) !== 0 && !sticky) {
+      groupWritable.push(parent);
+    }
+    if (parent === dirname5(parent)) {
+      break;
+    }
+  }
+  const risk = ((await lstat6(cache)).mode & 18) !== 0 ? await tightenGroupWritableCache(cache, groupWritable) : await findGroupWriteRisk(groupWritable);
+  if (risk) {
+    throw new Error(risk);
+  }
+  const paths = [cache, namespace, dir];
+  const dirs = await Promise.all(paths.map((path) => lstat6(path)));
+  const privateCache = (dirs[0].mode & 63) === 0;
+  for (const [index, entry] of dirs.entries()) {
+    if (!entry.isDirectory() || entry.uid !== uid || (entry.mode & (privateCache ? 2 : 18)) !== 0) {
+      throw untrustedDirectory(paths[index], entry);
+    }
+  }
+  return dir;
+}
+async function privateRoot(root) {
+  try {
+    return await requirePrivateRoot(root);
+  } catch (error) {
+    if (!loggedRejection) {
+      loggedRejection = true;
+      console.warn(`[appimage-copy] Not reusing the extracted copy: ${errorMessage(error)}`);
+    }
+    return;
+  }
+}
+async function register(root, extraction) {
+  if (extraction && !await extraction) {
+    return;
+  }
+  const dir = await privateRoot(root);
+  if (!dir) {
+    return;
+  }
+  return withAppImageRegistrationLock(dirname5(dirname5(dir)), async () => {
+    if (!await privateRoot(dir)) {
+      return;
+    }
+    const lease = await leaseAppImageGenerationForCurrentProcess({
+      execPath: join7(dir, "orca-ide")
+    });
+    return lease ? dir : undefined;
+  });
+}
+function rememberRunningAppImageCopy(root, extraction) {
+  setRunningAppImageGenerationRoot(root);
+  registration = {
+    ready: register(root, extraction).catch(() => {
+      return;
+    }),
+    deadline: performance.now() + APPIMAGE_COPY_DAEMON_WAIT_MS
+  };
+  return registration.ready;
+}
+async function runningAppImageCopy() {
+  if (!registration) {
+    return;
+  }
+  const { ready, deadline } = registration;
+  const dir = await withTimeout(ready, Math.max(0, deadline - performance.now()), undefined);
+  return dir && privateRoot(dir);
+}
+
+// src/main/cli/appimage/appimage-descriptor.ts
+var ELF_MAGIC = Buffer.from([127, 69, 76, 70]);
+var APPIMAGE_TYPE2_MAGIC = Buffer.from([65, 73, 2]);
+var openDescriptorClosers = new Set;
+
+// src/main/cli/appimage/appimage-extracted-root.ts
+import { lstatSync as lstatSync2, readlinkSync } from "node:fs";
+import { dirname as dirname6, isAbsolute as isAbsolute3, join as join8, resolve as resolve3 } from "node:path";
+function hasPayloadLauncher(rootPath) {
+  try {
+    const stats = lstatSync2(join8(rootPath, "resources", "bin", LINUX_CLI_COMMAND_NAME));
+    return stats.isFile() && (stats.mode & 73) !== 0;
+  } catch {
+    return false;
+  }
+}
+function isAppImageExtractionComplete(root) {
+  return hasPayloadLauncher(root.rootPath);
+}
+
+// src/main/daemon/executable-host/linux/daemon-appimage-generation-launch.ts
+async function resolveRunningCopyDaemonLaunch({
+  entryPath,
+  appVersion,
+  environment = process.env
+}) {
+  const { APPDIR: appDir, APPIMAGE: appImagePath } = environment;
+  const entryPathInAppDir = appDir ? relativePathInsideRoot(appDir, entryPath) : null;
+  if (!entryPathInAppDir || !appImagePath) {
+    return null;
+  }
+  try {
+    const root = await runningAppImageCopy();
+    if (!root || !isAppImageExtractionComplete({ rootPath: root })) {
+      return null;
+    }
+    const identityPath = join9(appImagePath, entryPathInAppDir);
+    const resolved = launchFromCopy(root, entryPathInAppDir, identityPath, appVersion);
+    if ("fallback" in resolved) {
+      return null;
+    }
+    await keepAppImageForProviderSpawn(root);
+    console.log("[daemon] AppImage changed while Orca runs: starting the daemon from this build's copy");
+    return resolved;
+  } catch {
+    return null;
+  }
+}
+function launchFromCopy(generationRoot, entryPathInAppDir, identityPath, appVersion) {
+  const nodePath = join9(generationRoot, "resources", ...APPIMAGE_NODE_RUNTIME_SEGMENTS);
+  if (!existsSync(nodePath)) {
+    return { fallback: "no-bundled-node", generationRoot };
+  }
+  const entryPath = join9(generationRoot, entryPathInAppDir);
+  if (!existsSync(entryPath)) {
+    return { fallback: "no-daemon-entry", generationRoot };
+  }
+  if (readStampedVersion(join9(entryPath, "..", "..", "package.json")) !== appVersion) {
+    return { fallback: "version-mismatch", generationRoot };
+  }
+  return { launch: { generationRoot, nodePath, entryPath, identityPath }, generationRoot };
+}
+function readStampedVersion(packageJsonPath) {
+  try {
+    const parsed = JSON.parse(readFileSync2(packageJsonPath, "utf8"));
+    return typeof parsed === "object" && parsed !== null && "version" in parsed && typeof parsed.version === "string" ? parsed.version : null;
+  } catch {
+    return null;
+  }
+}
+export {
+  rememberRunningAppImageCopy,
+  resolveRunningCopyDaemonLaunch
+};

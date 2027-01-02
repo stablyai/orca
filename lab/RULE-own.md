@@ -21,3 +21,5 @@ Shown, not judged: one round per build with a cache that can't be written, so th
 One short trial (one round of replaced and killed per build, x64, not counted) may come first. No limit changes after that.
 
 Added 2 January after the first trial (53320674741, replaced and killed only) and before any counted run: a second trial, also not counted, one round of each of the 6 pairs and the one without a copy, both chips. The rest of the driver had never run. No limit changes.
+
+Third trial, not counted, after the counted run had started: the fix rebased on main with the new registration lock (#103953), one round of each of the 6 pairs, the one without a copy, and one more: the first app is killed while it unpacks, so that the next one has to clear the dead lock, then replaced and killed. Fix build only, both chips. Expected: all kept, except without a copy.
