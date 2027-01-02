@@ -9,6 +9,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileAutomationRow } from './automation-reply-schema'
 import type { AutomationDraft } from './automation-draft'
+import type { TextStarts } from './automation-text-starts'
 import type { AutomationTargets } from './automation-target-inventory'
 import { automationEditorDraftKey } from './automation-editor-draft-row'
 import { AutomationEditor, type AutomationEditorSection } from './AutomationEditor'
@@ -23,6 +24,7 @@ export type AutomationEditorRequest = {
   key: number
   row?: MobileAutomationRow
   initialDraft?: AutomationDraft
+  initialTextStarts?: TextStarts
   section?: AutomationEditorSection
 }
 
@@ -81,6 +83,7 @@ export function AutomationEditorSheet(props: {
           held={props.held}
           section={request.section}
           initialDraft={request.initialDraft}
+          initialTextStarts={request.initialTextStarts}
           draftKey={automationEditorDraftKey(
             props.hostId,
             props.executionHost,
