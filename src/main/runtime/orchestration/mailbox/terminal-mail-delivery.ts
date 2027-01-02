@@ -20,6 +20,10 @@ import type { TerminalMailAdmission } from './terminal-mail-admission'
 import type { OrchestrationMailboxPointerDelivery } from './terminal-pointer/mailbox-pointer-delivery'
 import type { DeferredReservedTypesByMailbox } from './terminal-pointer/mailbox-pointer-state'
 
+/** A stalled program can miss a repaint; a silent one must not be asked for ever. */
+const MAX_REPAINTS_PER_KEY = 5
+const FIRST_REPAINT_RETRY_MS = 3_000
+
 type Reserved = DeferredReservedTypesByMailbox
 
 type TerminalMailRoutes = {
@@ -33,8 +37,11 @@ type TerminalMailRoutes = {
 export class TerminalMailDelivery {
   readonly recheck: TerminalDeliveryRecheck
   readonly antigravityDismissals: AntigravityMailAnnouncementDismissals
-  /** The undrawn key each terminal was asked to draw: one that stays silent is not asked again. */
-  private readonly repaintedKeyAt = new WeakMap<RuntimePtyWorktreeRecord, number>()
+  /** How often each terminal was asked to draw the undrawn key typed at `keyAt`. */
+  private readonly keyRepaints = new WeakMap<
+    RuntimePtyWorktreeRecord,
+    { keyAt: number; asks: number; askedAt: number }
+  >()
   private readonly statuslessAgents: StatuslessMailAdmissionDeps &
     AntigravityMailAnnouncementDismissDeps
 
@@ -72,14 +79,20 @@ export class TerminalMailDelivery {
       reattachedAgentStatus.requestRepaint(ptyId)
       return
     }
-    if (this.repaintedKeyAt.get(pty) === keyAt) {
+    const last = this.keyRepaints.get(pty)
+    const { asks, askedAt } = last?.keyAt === keyAt ? last : { asks: 0, askedAt: 0 }
+    // Each ask waits twice as long as the one before.
+    if (
+      asks >= MAX_REPAINTS_PER_KEY ||
+      (asks > 0 && Date.now() - askedAt < FIRST_REPAINT_RETRY_MS * 2 ** (asks - 1))
+    ) {
       return
     }
-    this.repaintedKeyAt.set(pty, keyAt)
+    this.keyRepaints.set(pty, { keyAt, asks: asks + 1, askedAt: Date.now() })
     // False means no host was asked, as while a phone sizes the terminal, so a later ask may be.
     void ptyHost.ptyController
       ?.requestRepaint?.(ptyId)
-      .then((asked) => asked || this.repaintedKeyAt.delete(pty))
+      .then((asked) => asked || this.keyRepaints.delete(pty))
   }
 
   /** Points a terminal at its mail once it takes input and is settled; a refusal arms the recheck. */

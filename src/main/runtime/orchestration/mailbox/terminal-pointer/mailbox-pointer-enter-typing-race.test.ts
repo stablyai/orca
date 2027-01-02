@@ -293,6 +293,8 @@ describe('Agent mail and text a person has not sent', () => {
       expect(t.sent).toEqual([])
       expect(mail.readHold()).toEqual({ kind: 'draft' })
 
+      // A stalled program misses the first request.
+      t.requestRepaint.mockImplementationOnce(async () => true)
       t.requestRepaint.mockImplementation(async () => {
         t.show('')
         return true
