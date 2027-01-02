@@ -7,6 +7,7 @@ import {
   type BotWorkChoicesEdit,
   BotWorkChoicesEditSchema
 } from '#shared/bots/settings/bot-work-choices'
+import { codexModelProviderKey } from '#shared/agent-session/options/model-catalog/codex-provider-model'
 import { BotSetupEditSchema, type BotSetupEdit } from '../../shared/rpc-contract/bots-params'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -150,7 +151,14 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, ({ bot: updated }) => {
       const model = updated.launch?.model ?? 'the default model'
       const effort = updated.launch?.options?.effort
-      return `Updated ${updated.name}'s default for future chats and automations to ${updated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
+      const codexProviderChanged =
+        bot.agent === 'codex' &&
+        updated.agent === 'codex' &&
+        codexModelProviderKey(bot.launch?.model) !== codexModelProviderKey(updated.launch?.model)
+      const openChats = codexProviderChanged
+        ? 'Chats already started on another Codex provider stay on it; start a new chat to use this one.'
+        : 'On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.'
+      return `Updated ${updated.name}'s default for future chats and automations to ${updated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}. ${openChats}`
     })
   }
 }
