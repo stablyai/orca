@@ -185,6 +185,12 @@ export const QUICK_COMMAND_HANDLERS: Record<string, CommandHandler> = {
       }
       command = { id, label, action: 'agent-prompt', agent, prompt: body, scope }
     } else {
+      if (ctx.flags.has('agent')) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--agent only applies to agent-prompt Quick Commands (pass --action agent-prompt)'
+        )
+      }
       const appendEnter = resolveAppendEnterFlag(ctx.flags, true)
       command = { id, label, action: 'terminal-command', command: body, appendEnter, scope }
     }
