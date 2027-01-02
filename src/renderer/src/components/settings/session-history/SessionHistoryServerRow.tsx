@@ -12,14 +12,11 @@ import {
   type RuntimeHostConnectionState
 } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import { SessionHistoryComputerRow } from './SessionHistoryComputerRow'
-import {
-  sessionSearchComputerRowText,
-  sessionSearchSaveErrorMessage
-} from './session-search-computer-row-text'
 import type { SessionSearchComputerState } from './session-search-computer-rollup'
 import {
   isHostTooOldError,
-  sessionSearchCheckingMessage
+  sessionSearchCheckingMessage,
+  sessionSearchComputerRowText
 } from '../../session-search/session-search-status'
 import { forgetSessionSearchConsent } from '@/runtime/hosts/connections/session-search-consent'
 import { useSessionSearchStatus } from '../../session-search/use-session-search-status'
@@ -126,6 +123,7 @@ export function SessionHistoryServerRow({
   const row = {
     kind: 'server' as const,
     name,
+    saveFailed,
     onToggle: () => void toggle()
   }
   if (tooOld) {
@@ -170,7 +168,6 @@ export function SessionHistoryServerRow({
       checked={enabled}
       disabled={busy || (!status && !failed)}
       {...text}
-      {...(saveFailed ? { status: sessionSearchSaveErrorMessage(t), passing: false } : {})}
       details={[...(text.details ?? []), ...versionLines]}
     />
   )

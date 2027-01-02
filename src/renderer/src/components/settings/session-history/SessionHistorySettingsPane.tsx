@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   AiVaultSearchSettingsSchema,
@@ -12,7 +12,9 @@ import {
 import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import { Button } from '@/components/ui/button'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -22,14 +24,12 @@ import { SessionHistoryComputerRow } from './SessionHistoryComputerRow'
 import { SessionHistoryServerRow } from './SessionHistoryServerRow'
 import { SessionSearchComputerList } from './SessionSearchComputerList'
 import {
-  sessionSearchComputerRowText,
-  sessionSearchSaveErrorMessage
-} from './session-search-computer-row-text'
-import {
-  arrangeSessionSearchServers,
+  isTurnOnableSessionSearchState,
+  orderSessionSearchServers,
   type SessionSearchComputerEntry,
   type SessionSearchComputerState
 } from './session-search-computer-rollup'
+import { sessionSearchComputerRowText } from '../../session-search/session-search-status'
 import { forgetSessionSearchConsent } from '@/runtime/hosts/connections/session-search-consent'
 import { useSessionSearchStatus } from '../../session-search/use-session-search-status'
 import { useRuntimeEnvironmentCatalog } from '../runtime-environments/catalog/use-runtime-environment-catalog'
@@ -37,6 +37,10 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { wslHostSessionSearchConnection } from './session-search-wsl-hosts'
+import { visibleWithOverflow } from '#shared/list-overflow'
+
+// This computer always takes the first of six rows.
+const VISIBLE_SERVER_LIMIT = 5
 
 export function SessionHistorySettingsPane({
   settings,
@@ -52,8 +56,8 @@ export function SessionHistorySettingsPane({
   const closeSettingsPage = appStoreActions.closeSettingsPage
   const showAiVaultSearch = appStoreActions.showAiVaultSearch
   const markFeatureTipsSeen = appStoreActions.markFeatureTipsSeen
-  const [saving, setSaving] = useState<'local' | 'everywhere' | null>(null)
-  const [saveFailedIds, setSaveFailedIds] = useState<readonly string[]>([])
+  const [busy, setBusy] = useState(false)
+  const [saveFailedIds, setSaveFailedIds] = useState<ReadonlySet<string>>(new Set())
   const [expanded, setExpanded] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [refresh, setRefresh] = useState(0)
@@ -73,13 +77,7 @@ export function SessionHistorySettingsPane({
     active: policy.enabled && !isWebClient,
     refresh
   })
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
+  const mounted = useMountedRef()
 
   const servers = isWebClient ? [] : [...environments, ...wslHosts]
   const renames = getHostDisplayLabelOverrides(settings)
@@ -96,7 +94,12 @@ export function SessionHistorySettingsPane({
     state: orderStates[environment.id] ?? 'checking',
     environment
   }))
-  const arranged = arrangeSessionSearchServers(serverEntries, serverStates, expanded)
+  const orderedServers = orderSessionSearchServers(serverEntries)
+  const enableableServers = orderedServers.filter((entry) =>
+    isTurnOnableSessionSearchState(serverStates[entry.id] ?? 'checking')
+  )
+  const { visible, hiddenCount } = visibleWithOverflow(orderedServers, VISIBLE_SERVER_LIMIT)
+  const hiddenServers = expanded ? [] : orderedServers.slice(visible.length)
 
   const handleServerState = useCallback(
     (environmentId: string, state: SessionSearchComputerState, collapsed: boolean) => {
@@ -111,10 +114,9 @@ export function SessionHistorySettingsPane({
   )
 
   const markSaveFailed = useCallback((id: string, failed: boolean) => {
-    setSaveFailedIds((current) => {
-      const others = current.filter((entry) => entry !== id)
-      return failed ? [...others, id] : others
-    })
+    setSaveFailedIds(
+      (current) => new Set(failed ? [...current, id] : [...current].filter((entry) => entry !== id))
+    )
   }, [])
 
   function writePolicy(updates: Partial<typeof policy>): Promise<void> {
@@ -128,7 +130,7 @@ export function SessionHistorySettingsPane({
   }
 
   async function save(updates: Partial<typeof policy>): Promise<void> {
-    setSaving('local')
+    setBusy(true)
     markSaveFailed(LOCAL_EXECUTION_HOST_ID, false)
     try {
       await writePolicy(updates)
@@ -136,7 +138,7 @@ export function SessionHistorySettingsPane({
       markSaveFailed(LOCAL_EXECUTION_HOST_ID, true)
     } finally {
       if (mounted.current) {
-        setSaving(null)
+        setBusy(false)
       }
     }
   }
@@ -147,32 +149,31 @@ export function SessionHistorySettingsPane({
 
   /** Act on current row state without persisting a separate enable-all preference. */
   async function enableOnAllComputers(): Promise<void> {
-    setSaving('everywhere')
-    setSaveFailedIds([])
+    setBusy(true)
+    setSaveFailedIds(new Set())
+    const failed: string[] = []
     try {
       if (!policy.enabled) {
         try {
           await writePolicy({ enabled: true })
         } catch {
-          markSaveFailed(LOCAL_EXECUTION_HOST_ID, true)
+          failed.push(LOCAL_EXECUTION_HOST_ID)
         }
       }
       // Handle hosts serially and keep one failure from stopping the rest.
-      for (const { id } of arranged.turnOn) {
+      for (const entry of enableableServers) {
         try {
-          const status = await window.api.aiVault.setSearchEnabled(
-            toRuntimeExecutionHostId(id),
-            true
-          )
-          forgetSessionSearchConsent(id)
-          handleServerState(id, status.enabled ? 'on' : 'off', true)
+          await window.api.aiVault.setSearchEnabled(toRuntimeExecutionHostId(entry.id), true)
+          forgetSessionSearchConsent(entry.id)
         } catch {
-          markSaveFailed(id, true)
+          failed.push(entry.id)
         }
       }
+      // A row switched meanwhile may have failed too.
+      setSaveFailedIds((current) => new Set([...current, ...failed]))
     } finally {
       if (mounted.current) {
-        setSaving(null)
+        setBusy(false)
         setRefresh((value) => value + 1)
       }
     }
@@ -184,7 +185,7 @@ export function SessionHistorySettingsPane({
       await writePolicy({ enabled: false })
     } catch {
       if (mounted.current) {
-        setError(sessionSearchSaveErrorMessage(t))
+        setError(saveErrorMessage())
       }
       return false
     }
@@ -194,10 +195,15 @@ export function SessionHistorySettingsPane({
   // Disabled search must not display progress from an earlier status response.
   const localText =
     policy.enabled && !isWebClient ? sessionSearchComputerRowText(localRead, t, intlLocale) : {}
-  const hiddenFailedNames = arranged.servers
-    .slice(arranged.shownCount)
-    .filter((entry) => saveFailedIds.includes(entry.id))
-    .map((entry) => entry.name)
+  const saveFailureText = (entries: readonly SessionSearchComputerEntry[]): string | null => {
+    const names = entries.filter((entry) => saveFailedIds.has(entry.id)).map((entry) => entry.name)
+    return names.length === 0
+      ? null
+      : serverToggleErrorMessage(
+          new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(names)
+        )
+  }
+  const hiddenFailure = saveFailureText(hiddenServers)
 
   return (
     <SettingsGroup
@@ -216,11 +222,11 @@ export function SessionHistorySettingsPane({
       action={
         servers.length === 0 ? null : (
           <EnableSessionSearchEverywhereButton
-            available={arranged.turnOn.length > 0 || saving === 'everywhere'}
-            disabled={saving !== null}
+            available={enableableServers.length > 0}
+            disabled={busy}
             targetNames={
-              arranged.turnsOnHidden
-                ? [...(policy.enabled ? [] : [localEntry]), ...arranged.turnOn].map(
+              hiddenServers.some((entry) => enableableServers.includes(entry))
+                ? [...(policy.enabled ? [] : [localEntry]), ...enableableServers].map(
                     (entry) => entry.name
                   )
                 : null
@@ -241,50 +247,42 @@ export function SessionHistorySettingsPane({
                 : undefined
             }
             checked={policy.enabled}
-            disabled={saving !== null || isWebClient}
+            disabled={busy || isWebClient}
             onToggle={() => void toggleEnabled()}
             {...localText}
-            {...(saveFailedIds.includes(LOCAL_EXECUTION_HOST_ID)
-              ? { status: sessionSearchSaveErrorMessage(t), passing: false }
-              : {})}
+            saveFailed={saveFailedIds.has(LOCAL_EXECUTION_HOST_ID)}
           />
         }
-        shownCount={arranged.shownCount}
-        hiddenCount={arranged.hiddenCount}
+        hiddenCount={hiddenCount}
         expanded={expanded}
         onToggleExpanded={() => setExpanded((value) => !value)}
-        hiddenFailure={
-          hiddenFailedNames.length === 0
-            ? null
-            : t(
-                'sessionHistory.settings.serverToggleError',
-                'Could not change session search on {{host}}. Try again.',
-                {
-                  host: new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
-                    hiddenFailedNames
-                  )
-                }
-              )
-        }
-        servers={arranged.servers.map((entry) => ({
-          id: entry.id,
-          render: (collapsed) => (
-            <SessionHistoryServerRow
-              environment={entry.environment}
-              name={entry.name}
-              details={detailsByEnvironmentId[entry.id]}
-              {...(isWslHostRuntimeEnvironment(entry.environment)
-                ? { connection: wslHostSessionSearchConnection(wslHostStatuses[entry.id], t) }
-                : {})}
-              refresh={refresh}
-              collapsed={collapsed}
-              saveFailed={saveFailedIds.includes(entry.id)}
-              onSaveFailed={markSaveFailed}
-              onStateChange={handleServerState}
-            />
-          )
-        }))}
-      />
+      >
+        {orderedServers.map((entry) => (
+          <SessionHistoryServerRow
+            key={entry.id}
+            environment={entry.environment}
+            name={entry.name}
+            details={detailsByEnvironmentId[entry.id]}
+            {...(isWslHostRuntimeEnvironment(entry.environment)
+              ? { connection: wslHostSessionSearchConnection(wslHostStatuses[entry.id], t) }
+              : {})}
+            refresh={refresh}
+            collapsed={hiddenServers.includes(entry)}
+            saveFailed={saveFailedIds.has(entry.id)}
+            onSaveFailed={markSaveFailed}
+            onStateChange={handleServerState}
+          />
+        ))}
+      </SessionSearchComputerList>
+      {/* Stays mounted: a status region created together with its text can go unread. */}
+      <p role="status" className="sr-only">
+        {saveFailureText([localEntry, ...orderedServers])}
+      </p>
+      {hiddenFailure ? (
+        <p className="pb-3 text-center text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          {hiddenFailure}
+        </p>
+      ) : null}
       {isWebClient ? null : (
         <SettingsRow
           label={t('sessionHistory.settings.openInSidebar', 'Open in the sidebar')}
@@ -320,5 +318,17 @@ export function SessionHistorySettingsPane({
         </p>
       ) : null}
     </SettingsGroup>
+  )
+}
+
+function saveErrorMessage(): string {
+  return translate('sessionHistory.settings.saveError', 'Could not save. Try again.')
+}
+
+function serverToggleErrorMessage(host: string): string {
+  return translate(
+    'sessionHistory.settings.serverToggleError',
+    'Could not change session search on {{host}}. Try again.',
+    { host }
   )
 }

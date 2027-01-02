@@ -80,7 +80,7 @@ function catchingUpMessage(
   )
 }
 
-export function isSessionSearchUnavailable(status: AiVaultSearchStatus): boolean {
+function isSessionSearchUnavailable(status: AiVaultSearchStatus): boolean {
   return !status.enabled || status.phase === 'idle' || status.phase === 'closed'
 }
 
@@ -144,4 +144,32 @@ export function sessionSearchReadErrorMessage(t: Translate = translate): string 
 // IPC embeds host-too-old markers in longer wrapped error messages.
 export function isHostTooOldError(error: unknown): boolean {
   return error instanceof Error && error.message.includes('host-too-old')
+}
+
+export type SessionSearchComputerRowText = {
+  /** Shown in the row, only when something needs saying. */
+  status?: string
+  /** The status passes by itself, so it is cut short rather than adding a line. */
+  passing?: boolean
+  /** Shown while the name is hovered or focused. */
+  details?: readonly string[]
+}
+
+/** The line and hover text of a computer whose search is on, or whose answer is still awaited. */
+export function sessionSearchComputerRowText(
+  read: { status: AiVaultSearchStatus | null; failed: boolean },
+  t: Translate,
+  intlLocale: string
+): SessionSearchComputerRowText {
+  if (read.failed) {
+    return { status: sessionSearchReadErrorMessage(t) }
+  }
+  if (!read.status) {
+    return { status: sessionSearchCheckingMessage(t), passing: true }
+  }
+  const message = sessionSearchStatusMessage(read.status, t, intlLocale)
+  const details = sessionSearchStatusDetails(read.status, t)
+  return isSessionSearchUnavailable(read.status)
+    ? { status: message, details }
+    : { details: [message, ...details] }
 }
