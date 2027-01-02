@@ -6,6 +6,7 @@ import type { AutomationService } from '../../automations/automation-service'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { startWorkspaceCleanupRunner } from '../../workspaces/cleanup/workspace-cleanup-runner-startup'
+import { startPRStatusSyncRunner } from '../../workspaces/status-sync/pr-status-sync-runner'
 import { getWorkspaceCleanupRunner } from '../../workspaces/cleanup/workspace-cleanup-runner-registry'
 import {
   isOrcadAutomationRunning,
@@ -14,7 +15,7 @@ import {
 } from './orcad-automations'
 import type { OrcadUsageClients } from './orcad-usage-service'
 
-/** The host's own background jobs: automation schedules and workspace cleanup rules. */
+/** The host's own background jobs: automation schedules, workspace cleanup rules and PR status sync. */
 export function startOrcadSchedulers(
   runtime: OrcaRuntimeService,
   store: Store,
@@ -43,6 +44,7 @@ export function startOrcadSchedulers(
     Boolean(host?.desktopProfile) && !host?.windowRestoresTerminals
   )
   registerCleanup(() => disposeAgentCliAutoUpdate(runtime))
+  registerCleanup(startPRStatusSyncRunner(runtime, store))
   return { automations }
 }
 

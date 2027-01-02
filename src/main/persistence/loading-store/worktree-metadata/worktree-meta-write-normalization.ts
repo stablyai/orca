@@ -23,6 +23,9 @@ import {
   type DiffCommentBaseMutation
 } from '../../../../shared/file-review/diff-comment-mutation'
 
+/** Write directive: keep a newer manual move by dropping a status planned from one that changed since. */
+export type WorkspaceStatusMoveGuard = { ifWorkspaceStatus?: string }
+
 /** Create-time write only; never persisted. A create at a reused path replaces the old row. */
 export type WorktreeMetaCreateMutation = {
   replaceExisting?: true
@@ -32,7 +35,8 @@ export type WorktreeMetaUpdateInput = Partial<WorktreeMeta> &
   WorkspaceAttachmentMutation &
   DiffCommentBaseMutation &
   MobileDiffReviewMutation &
-  WorktreeMetaCreateMutation
+  WorktreeMetaCreateMutation &
+  WorkspaceStatusMoveGuard
 
 type WorktreeMetaIdentity = {
   instanceId: string
@@ -63,9 +67,16 @@ export function mergeWorktreeMetaForWrite(
     deliveredDiffCommentSnapshots,
     mobileDiffReviewFileKey,
     replaceExisting,
+    ifWorkspaceStatus,
     ...metaUpdates
   } = updates
   const base = replaceExisting ? undefined : existing
+  if (
+    ifWorkspaceStatus !== undefined &&
+    (base?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID) !== ifWorkspaceStatus
+  ) {
+    delete metaUpdates.workspaceStatus
+  }
   if (metaUpdates.diffComments !== undefined || deliveredDiffCommentSnapshots !== undefined) {
     metaUpdates.diffComments = applyDiffCommentWrite(base?.diffComments, updates)
   }

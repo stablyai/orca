@@ -171,6 +171,7 @@ const HOST_OWNED_SETTINGS = {
   workspaceDir: hostSetting(() => z.string(), ''),
   nestWorkspaces: hostSwitch(true),
   refreshLocalBaseRefOnWorktreeCreate: hostSwitch(false),
+  syncWorkspaceStatusFromPR: hostSwitch(false),
   localBaseRefSuggestionDismissed: hostSwitch(false),
   codexShareHistoryAcrossAccounts: hostSwitch(true),
   codexHideChatsFromCodexApp: hostSwitch(false),

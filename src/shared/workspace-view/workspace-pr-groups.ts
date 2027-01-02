@@ -1,6 +1,8 @@
 // Desktop and phone share PR lanes and their order; each names them in its own language and reads state from its own cache or host row.
 
-export type PRGroupKey = 'done' | 'in-review' | 'in-progress' | 'closed'
+import type { PRGroupKey } from '../worktree/meta-types'
+
+export type { PRGroupKey }
 
 export const PR_GROUP_ORDER: readonly PRGroupKey[] = ['done', 'in-review', 'in-progress', 'closed']
 

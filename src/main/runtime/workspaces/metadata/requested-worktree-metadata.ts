@@ -11,6 +11,8 @@ export type RequestedWorktreeMetadata = Omit<Partial<WorktreeMeta>, 'pushTarget'
   handedOverBotOwner?: WorkspaceBotOwner
   /** `displayName` is written only while nobody named the workspace. */
   onlyIfNameAutomatic?: boolean
+  /** Write `workspaceStatus` only while the saved status is still this one. */
+  ifWorkspaceStatus?: string
   lineage?: {
     parentWorktree?: string
     /** path: and name: in parentWorktree may name a folder workspace. */

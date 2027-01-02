@@ -29,6 +29,9 @@ export type ArchivedCheckout = {
   restoreGuard?: 'vacant' | { root: string; gitdir: string }
 }
 
+/** A workspace's PR lane, as the sidebar groups it and the board sync records it. */
+export type PRGroupKey = 'done' | 'in-review' | 'in-progress' | 'closed'
+
 export type WorktreeMeta = {
   /** Immutable per-workspace-instance ID used to reject stale lineage after path reuse. */
   instanceId?: string
@@ -117,6 +120,8 @@ export type WorktreeMeta = {
   orcaCreationWorkspaceLayout?: OrcaWorkspaceLayout
   /** User-assigned workspace board status for manual sidebar organization. */
   workspaceStatus?: WorkspaceStatus
+  /** The PR lane the PR status sync last acted on; a card moves only when the lane changes. */
+  prStatusSyncLane?: PRGroupKey
   diffComments?: DiffComment[]
   /** Prior path-derived IDs let session GC/hydration retain sessions across folder renames. Removed with the worktree. */
   priorWorktreeIds?: string[]
