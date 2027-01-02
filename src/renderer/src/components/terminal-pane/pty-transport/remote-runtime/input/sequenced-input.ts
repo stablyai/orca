@@ -7,7 +7,7 @@ import type { StreamLink } from '../attachment/stream-link'
 import {
   createRemoteRuntimeInputJournal,
   type RemoteRuntimeInputSegment
-} from './remote-runtime-input-journal'
+} from '#shared/terminal/input/terminal-input-journal'
 import type { UnconfirmedSends } from './unconfirmed-sends'
 
 /** Input to a host that confirms each write by number. It is kept until then, so after an outage it goes out again in order and arrives once. */

@@ -9,6 +9,7 @@ import { getPtyIpc, type PtyWebContents } from '../../../runtime/terminal/pty/pt
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { TerminalInputPausedError } from '../../../runtime/terminal/input/terminal-input-admission'
 import { createPtyWriteInput } from '../delivery/write-input'
+import { ptyPaneKey } from '../../../pty/pane/key-state'
 import { installPtyTerminalAttentionIpcHandler } from './terminal-attention'
 import { observeTerminalUserInput } from '../../../telemetry/protected-milestones'
 import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
@@ -88,7 +89,8 @@ export function installPtyWriteIpcHandlers(deps: {
       const allowed = (): boolean =>
         !isActiveManagedAuthBlocked() && isHoldingWindowForPty(event, id)
       if (!allowed()) {
-        return refuse('refused')
+        // A restarted backend lists terminals before a window's pane takes them again.
+        return refuse(ptyPaneKey.has(id) ? 'refused' : 'not-ready')
       }
       const send = (claimed = true): void => {
         if (!claimed || !allowed()) {

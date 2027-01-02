@@ -294,6 +294,11 @@ export function sendStream(frame: BackendStreamFrame): boolean {
   return transport.sendStream(frame)
 }
 
+/** The backend run this document's port last opened to. */
+export function backendRun(): string | undefined {
+  return lastIncarnation
+}
+
 export function onPortOpen(
   listener: (replacement: boolean, restarted: boolean) => void
 ): () => void {

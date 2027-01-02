@@ -48,6 +48,7 @@ const noopPtyPowerSurface: PtyPowerSurface = {
 }
 
 type PtyWindowKeyResolver = (sender: PtyWebContents) => string | null
+let currentBackendRun: string | undefined
 let currentWindowKeyOfSender: PtyWindowKeyResolver | null = null
 let currentIpc: PtyIpcSurface = noopPtyIpcSurface
 let currentPower: PtyPowerSurface = noopPtyPowerSurface
@@ -59,7 +60,10 @@ export function setPtyHostBindings(bindings: {
   power?: PtyPowerSurface
   windowKeyOfSender?: PtyWindowKeyResolver
   resolveFullTrustWindowOfSender?: PtyFullTrustWindowResolver | null
+  /** Names the backend process that answers, so a window can tell its replies from an older one's. */
+  backendRun?: string
 }): void {
+  currentBackendRun = bindings.backendRun
   currentWindowKeyOfSender = bindings.windowKeyOfSender ?? null
   currentIpc = bindings.ipc ?? noopPtyIpcSurface
   currentPower = bindings.power ?? noopPtyPowerSurface
@@ -79,8 +83,10 @@ export function getPtyHostBindings(): {
   power: PtyPowerSurface
   windowKeyOfSender: PtyWindowKeyResolver | null
   resolveFullTrustWindowOfSender: PtyFullTrustWindowResolver | null
+  backendRun: string | undefined
 } {
   return {
+    backendRun: currentBackendRun,
     ipc: currentIpc,
     windowKeyOfSender: currentWindowKeyOfSender,
     power: currentPower,

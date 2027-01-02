@@ -1,10 +1,11 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
-import type { TerminalInputAckKind } from '#shared/terminal/stream/terminal-stream-protocol'
-import type { RemoteRuntimeMultiplexedTerminal } from '../../../../../runtime/hosted-terminals/streams/remote-terminal-stream-contracts'
-import {
-  isSameRemoteRuntimeInputEndpoint,
-  type RemoteRuntimeInputEndpoint
-} from './remote-runtime-recovery-input-hold'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../identifiers/non-secure-context-uuid'
+import type { TerminalInputAckKind } from '../stream/terminal-stream-protocol'
+
+/** The terminal a held keystroke was typed into. */
+export type RemoteRuntimeInputEndpoint = {
+  handle: string
+  incarnationId: string | null
+}
 
 // Bound retained outage input; dropping its prefix also forbids replaying later command suffixes.
 const REMOTE_RUNTIME_INPUT_JOURNAL_MAX_CODE_UNITS = 1024 * 1024
@@ -19,10 +20,23 @@ const REMOTE_RUNTIME_INPUT_ACK_STALL_MS = 5000
 const REMOTE_RUNTIME_INPUT_REFUSAL_ROUNDS_BEFORE_ESCALATION =
   REMOTE_RUNTIME_INPUT_RESEND_BACKOFF_MS.length + 1
 
-type RemoteRuntimeInputStream = Pick<
-  RemoteRuntimeMultiplexedTerminal,
-  'sendInput' | 'inputLedgerId'
->
+type RemoteRuntimeInputStream = {
+  sendInput: (text: string, inputSeq?: number, queryReply?: boolean) => boolean
+  inputLedgerId: () => string | null
+}
+
+export function isSameRemoteRuntimeInputEndpoint(
+  held: RemoteRuntimeInputEndpoint,
+  bound: RemoteRuntimeInputEndpoint
+): boolean {
+  // Why: an incarnation learned only after the hold began is not evidence of a respawn.
+  return (
+    held.handle === bound.handle &&
+    (held.incarnationId === null ||
+      bound.incarnationId === null ||
+      held.incarnationId === bound.incarnationId)
+  )
+}
 
 export type RemoteRuntimeInputSegment = {
   text: string
@@ -36,7 +50,7 @@ type RemoteRuntimeInputJournal = {
   readonly sessionId: string
   /** Assigns the next sequences to `segments` and sends them, after any input `stream` still owes. */
   send: (
-    stream: RemoteRuntimeInputStream,
+    stream: RemoteRuntimeInputStream | null,
     endpoint: RemoteRuntimeInputEndpoint,
     segments: readonly RemoteRuntimeInputSegment[]
   ) => number[]
@@ -49,10 +63,18 @@ type RemoteRuntimeInputJournal = {
   cancel: (seq: number) => void
   /** True while input the host has not applied is still held for a resend. */
   hasUnacknowledgedInput: () => boolean
+  /** The number given out last. */
+  lastSeq: () => number
+  /** Size of the input the host has not confirmed. */
+  unacknowledgedCodeUnits: () => number
+  /** Typed time (`Date.now()`) of the oldest unconfirmed non-empty entry. */
+  oldestUnacknowledgedAt: () => number | undefined
+  /** True when a caller is waiting for confirmation of `seq`. */
+  isAwaited: (seq: number) => boolean
   discard: () => void
 }
 
-type Entry = { seq: number; text: string }
+type Entry = { seq: number; text: string; at: number }
 
 export function createRemoteRuntimeInputJournal(deps: {
   /** The stream a timed resend goes to, or null while there is none (the next `resume` resends). */
@@ -64,6 +86,10 @@ export function createRemoteRuntimeInputJournal(deps: {
   onRefusalsPersist?: () => void
   /** The next stream belongs to another terminal or a restarted host, which never gets earlier input. */
   onHostReplaced?: (droppedInput: boolean) => void
+  /** The start of the waiting input no longer fits, so none of it is sent. Omit to send empty slots. */
+  onOverBudget?: () => void
+  /** Settle earlier waiting callers as delivered when a higher number is confirmed. */
+  settleCumulative?: boolean
 }): RemoteRuntimeInputJournal {
   const sessionId = createBrowserUuid()
   let bound: { endpoint: RemoteRuntimeInputEndpoint; ledgerId: string } | null = null
@@ -155,6 +181,10 @@ export function createRemoteRuntimeInputJournal(deps: {
     bind(endpoint, stream.inputLedgerId())
     resumedStream = stream
     if (budgetDroppedThrough > ackedSeq) {
+      if (deps.onOverBudget) {
+        ackedSeq = nextSeq - 1
+        return deps.onOverBudget()
+      }
       dropEntries()
       budgetDroppedThrough = nextSeq - 1
     }
@@ -171,24 +201,29 @@ export function createRemoteRuntimeInputJournal(deps: {
   return {
     sessionId,
     send(stream, endpoint, segments) {
-      // Why one ledger for the whole batch: a failed send retires the stream, which then reports none.
-      const ledgerId = stream.inputLedgerId()
-      if (resumedStream !== stream) {
-        resendOn(stream, endpoint)
+      if (stream) {
+        // Why one ledger for the whole batch: a failed send retires the stream, which then reports none.
+        const ledgerId = stream.inputLedgerId()
+        if (resumedStream !== stream) {
+          resendOn(stream, endpoint)
+        }
+        bind(endpoint, ledgerId)
       }
-      bind(endpoint, ledgerId)
-      let open = resumedStream === stream
+      let open = stream !== null && resumedStream === stream
+      const at = Date.now()
       const seqs = segments.map((segment) => {
         const seq = nextSeq
         nextSeq += 1
         // Why no entry for a query reply: it answers a probe that has timed out by any resend.
         if (!segment.queryReply) {
-          entries.push({ seq, text: segment.text })
+          entries.push({ seq, text: segment.text, at })
           codeUnits += segment.text.length
         }
         // Why keep journaling after a failed send: the next stream resends the rest in order.
         open =
-          open && stream.sendInput(segment.text, seq, segment.flagQueryReply ?? segment.queryReply)
+          open &&
+          stream !== null &&
+          stream.sendInput(segment.text, seq, segment.flagQueryReply ?? segment.queryReply)
         return seq
       })
       if (!open) {
@@ -205,6 +240,10 @@ export function createRemoteRuntimeInputJournal(deps: {
         dropped += 1
       }
       entries = dropped > 0 ? entries.slice(dropped) : entries
+      if (dropped > 0 && !open && deps.onOverBudget) {
+        ackedSeq = nextSeq - 1
+        deps.onOverBudget()
+      }
       armStall()
       return seqs
     },
@@ -227,7 +266,10 @@ export function createRemoteRuntimeInputJournal(deps: {
           const entry = entries[settled]
           codeUnits -= entry.text.length
           // Require the write’s own applied ACK; cumulative progress may cover an earlier delivery-unknown paste opener.
-          settle(entry.seq, kind === 'applied' && entry.seq === appliedSeq)
+          settle(
+            entry.seq,
+            kind === 'applied' && (!!deps.settleCumulative || entry.seq === appliedSeq)
+          )
         }
         entries = entries.slice(settled)
         clearTimer()
@@ -252,6 +294,10 @@ export function createRemoteRuntimeInputJournal(deps: {
       })
     },
     hasUnacknowledgedInput,
+    lastSeq: () => nextSeq - 1,
+    unacknowledgedCodeUnits: () => codeUnits,
+    oldestUnacknowledgedAt: () => entries.find((entry) => entry.text.length > 0)?.at,
+    isAwaited: (seq) => waiters.has(seq),
     cancel(seq) {
       const index = entries.findIndex((entry) => entry.seq === seq)
       if (index !== -1) {

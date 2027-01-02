@@ -72,7 +72,8 @@ export function createBackendTerminalIpcHost(
   notices: Pick<
     RuntimeDesktopSurface,
     'showNotification' | 'removeNotifications' | 'requestDesktopAway' | 'translateNotification'
-  > = { showNotification: () => false }
+  > = { showNotification: () => false },
+  backendRun?: string
 ): BackendTerminalIpcHost {
   const invokeHandlers = new Map<string, PtyInvokeListener>()
   const onListeners = new Map<string, PtyOnListener[]>()
@@ -109,6 +110,7 @@ export function createBackendTerminalIpcHost(
   let windowSurface: BackendDesktopWindowSurface | null = null
   setPtyHostBindings({
     ipc: ipcSurface,
+    backendRun,
     windowKeyOfSender: (sender) => documents?.windowKeyOfSender(sender) ?? null,
     resolveFullTrustWindowOfSender: (sender) =>
       documents?.resolveFullTrustWindowOfSender(sender) ?? null

@@ -1,6 +1,6 @@
 import type { RemoteRuntimeMultiplexedTerminal } from '@/runtime/hosted-terminals/streams/remote-terminal-stream-contracts'
 import type { StreamLink } from '../attachment/stream-link'
-import type { RemoteRuntimeInputSegment } from './remote-runtime-input-journal'
+import type { RemoteRuntimeInputSegment } from '#shared/terminal/input/terminal-input-journal'
 import type { SequencedInput } from './sequenced-input'
 
 const MAX_WAITING_QUERY_REPLIES = 64

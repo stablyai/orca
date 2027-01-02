@@ -177,6 +177,9 @@ function paneInputGuard(session: PtyInputForwardSession) {
     if (id && inputAvailable !== false) {
       return false
     }
+    if (id && api.keepsInput?.(id)) {
+      return false
+    }
     if (!isPersonTypedTerminalInput(data, { excludeQueryReplies: false })) {
       return !inputAvailable
     }
