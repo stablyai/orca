@@ -1,7 +1,7 @@
 import { translate } from '../../../i18n/i18n'
 import { useAppStore } from '../../../store/index'
 import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
-import { recordPairedLocalPendingTabGroup } from '../../workspace-layout/server/paired-local-split-layout-controller'
+import { recordPairedLocalPendingTabPlacement } from '../../workspace-layout/server/paired-local-split-layout-pending'
 import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { hasMaterializedWebRuntimeBrowserPage } from './web-runtime-browser-materialization'
@@ -76,19 +76,31 @@ function resolveSeparateBrowserCreatePlacement(
     (context.staged
       ? resolveStagedWebRuntimeBrowserTabGroupId(context.staged, args.worktreeId)
       : undefined) ?? resolveWebRuntimeBrowserClientTargetGroupId(args)
-  if (localGroupId && context.hostSupportsKnownPageId) {
-    recordPairedLocalPendingTabGroup(
+  const pendingPlacement =
+    localGroupId || args.clientAfterTabId
+      ? {
+          ...(localGroupId ? { groupId: localGroupId } : {}),
+          ...(args.clientAfterTabId ? { afterTabId: args.clientAfterTabId } : {})
+        }
+      : null
+  if (pendingPlacement && context.hostSupportsKnownPageId) {
+    recordPairedLocalPendingTabPlacement(
       environmentId,
       args.worktreeId,
       context.provisionalPageId,
-      localGroupId
+      pendingPlacement
     )
   }
   return {
     serverPlacement: {},
     recordCreatedPage: (pageId) => {
-      if (localGroupId) {
-        recordPairedLocalPendingTabGroup(environmentId, args.worktreeId, pageId, localGroupId)
+      if (pendingPlacement) {
+        recordPairedLocalPendingTabPlacement(
+          environmentId,
+          args.worktreeId,
+          pageId,
+          pendingPlacement
+        )
       }
     }
   }

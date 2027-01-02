@@ -5,152 +5,67 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { DesktopLayoutView } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutRemovedReason } from '#shared/workspace-layout/published-layout/workspace-layout-record-types'
 import {
   isSeparatePairedSplitLayoutWorkspace,
   mergeLocalSplitViewSelection,
-  reconcilePublishedLayoutWithLocalSplitLayout,
-  relocateTabInLocalSplitLayout
+  reconcilePublishedLayoutWithLocalSplitLayout
 } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
 import {
   hydratePairedLocalSplitGroups,
   snapshotLocalSplitLayoutFromGroups,
   type PairedLocalSplitLayout
 } from '#shared/workspace-layout/tab-groups/paired-local-split-layout-codec'
+import { relocateTabInLocalSplitLayout } from '#shared/workspace-layout/tab-groups/paired-local-split-layout-placement'
 import { createPairedLocalSplitLayoutStore } from '#shared/workspace-layout/tab-groups/paired-local-split-layout-storage'
 import type {
   Tab,
   TabGroup,
   TabGroupLayoutNode
 } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { GroupSide } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { ServerLayoutApplyRoute } from './server-layout-apply-routes'
+import {
+  hasWindowOwnershipSnapshotHydrated,
+  isTabWindow,
+  isWorkspaceOwnedByThisWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { isDrawnTabHeld } from '../intents/layout-owner-drawn-tab-holds'
+import {
+  clearPairedLocalPendingStateForHost,
+  clearPairedLocalPendingStateForWorkspace,
+  consumeMatchedPendingTabGroups,
+  peekPairedLocalPendingSplitGroups,
+  peekPairedLocalPendingTabGroups,
+  recordPairedLocalPendingTabGroup,
+  recordPairedLocalPendingTabPlacement,
+  resetPairedLocalPendingStateForTests
+} from './paired-local-split-layout-pending'
 
 export const pairedLocalSplitLayoutStore = createPairedLocalSplitLayoutStore()
 
-const MAX_PENDING_TAB_GROUPS = 200
-const pendingTabGroupsByWorkspace = new Map<string, Map<string, string>>()
-const pendingLocalSplitGroupsByWorkspace = new Map<string, Set<string>>()
-
-function pendingKey(environmentId: string, worktreeId: string): string {
-  return `${environmentId}\0${worktreeId}`
-}
-
-/** Remember which local split group a locally initiated remote tab open targeted. */
-export function recordPairedLocalPendingTabGroup(
-  environmentId: string,
-  worktreeId: string,
-  tabId: string | null | undefined,
-  groupId: string | null | undefined
-): void {
-  if (!tabId || !groupId) {
-    return
-  }
-  const key = pendingKey(environmentId, worktreeId)
-  let byTab = pendingTabGroupsByWorkspace.get(key)
-  if (!byTab) {
-    byTab = new Map()
-    pendingTabGroupsByWorkspace.set(key, byTab)
-  }
-  byTab.delete(tabId)
-  byTab.set(tabId, groupId)
-  while (byTab.size > MAX_PENDING_TAB_GROUPS) {
-    const oldest = byTab.keys().next().value
-    if (oldest === undefined) {
-      break
-    }
-    byTab.delete(oldest)
-  }
-}
-
-/** Forget a pending tab-group target (e.g. when a server open command is refused). */
-export function forgetPairedLocalPendingTabGroup(
-  environmentId: string,
-  worktreeId: string,
-  tabId: string | null | undefined,
-  expectedGroupId?: string
-): void {
-  if (!tabId) {
-    return
-  }
-  const key = pendingKey(environmentId, worktreeId)
-  const byTab = pendingTabGroupsByWorkspace.get(key)
-  if (!byTab) {
-    return
-  }
-  if (expectedGroupId !== undefined && byTab.get(tabId) !== expectedGroupId) {
-    return
-  }
-  byTab.delete(tabId)
-  if (byTab.size === 0) {
-    pendingTabGroupsByWorkspace.delete(key)
-  }
-}
-
-/** Reserve an in-flight locally created split group across intervening server frames. */
-export function recordPairedLocalPendingSplitGroup(
-  environmentId: string,
-  worktreeId: string,
-  groupId: string | null | undefined
-): void {
-  if (!groupId) {
-    return
-  }
-  const key = pendingKey(environmentId, worktreeId)
-  let groups = pendingLocalSplitGroupsByWorkspace.get(key)
-  if (!groups) {
-    groups = new Set()
-    pendingLocalSplitGroupsByWorkspace.set(key, groups)
-  }
-  groups.add(groupId)
-}
-
-/** Release an in-flight locally created split group reservation once the server answers. */
-export function clearPairedLocalPendingSplitGroup(
-  environmentId: string,
-  worktreeId: string,
-  groupId: string | null | undefined
-): void {
-  if (!groupId) {
-    return
-  }
-  const key = pendingKey(environmentId, worktreeId)
-  const groups = pendingLocalSplitGroupsByWorkspace.get(key)
-  if (!groups) {
-    return
-  }
-  groups.delete(groupId)
-  if (groups.size === 0) {
-    pendingLocalSplitGroupsByWorkspace.delete(key)
-  }
-}
-
-export function peekPairedLocalPendingTabGroups(
+/**
+ * Only the window that owns a workspace reads/writes its shared saved local split layout.
+ * Detached tab windows and other non-owning windows draw only a partial group share and must
+ * never overwrite the workspace's saved local splits.
+ */
+export function canUseSharedPairedLocalSplitLayout(
   environmentId: string,
   worktreeId: string
-): ReadonlyMap<string, string> | undefined {
-  return pendingTabGroupsByWorkspace.get(pendingKey(environmentId, worktreeId))
-}
-
-function consumeMatchedPendingTabGroups(
-  environmentId: string,
-  worktreeId: string,
-  presentTabIds: ReadonlySet<string>
-): void {
-  const key = pendingKey(environmentId, worktreeId)
-  const byTab = pendingTabGroupsByWorkspace.get(key)
-  if (!byTab) {
-    return
+): boolean {
+  if (isTabWindow()) {
+    return false
   }
-  for (const tabId of byTab.keys()) {
-    if (presentTabIds.has(tabId)) {
-      byTab.delete(tabId)
-    }
+  if (
+    hasWindowOwnershipSnapshotHydrated() &&
+    !isWorkspaceOwnedByThisWindow(worktreeId, toRuntimeExecutionHostId(environmentId))
+  ) {
+    return false
   }
-  if (byTab.size === 0) {
-    pendingTabGroupsByWorkspace.delete(key)
-  }
+  return true
 }
 
 export type LocalSplitStoreSlice = {
@@ -184,6 +99,9 @@ export function capturePairedLocalSplitLayoutFromState(
     'groupsByWorktree' | 'layoutByWorktree' | 'activeGroupIdByWorktree'
   >
 ): void {
+  if (!canUseSharedPairedLocalSplitLayout(environmentId, worktreeId)) {
+    return
+  }
   const groups = state.groupsByWorktree[worktreeId]
   if (!groups || groups.length === 0) {
     return
@@ -256,9 +174,7 @@ function collectReservedLocalSplitGroupIds(options: {
     }
   }
 
-  const pendingSplits = pendingLocalSplitGroupsByWorkspace.get(
-    pendingKey(environmentId, worktreeId)
-  )
+  const pendingSplits = peekPairedLocalPendingSplitGroups(environmentId, worktreeId)
   if (pendingSplits) {
     for (const groupId of pendingSplits) {
       reserved.add(groupId)
@@ -298,7 +214,10 @@ export function projectPairedServerLayoutWithLocalSplits(
   view: DesktopLayoutView,
   held: Pick<HeldDrawnTabs, 'isTabHeld'> = DEFAULT_HELD_TABS
 ): { layout: PublishedWorkspaceLayout; view: DesktopLayoutView } {
-  if (!isSeparatePairedSplitLayoutWorkspace(state.settings, environmentId, worktreeId)) {
+  if (
+    !isSeparatePairedSplitLayoutWorkspace(state.settings, environmentId, worktreeId) ||
+    !canUseSharedPairedLocalSplitLayout(environmentId, worktreeId)
+  ) {
     return { layout: remoteLayout, view }
   }
   const hostId = toRuntimeExecutionHostId(environmentId)
@@ -325,18 +244,22 @@ export function projectPairedServerLayoutWithLocalSplits(
   )
   consumeMatchedPendingTabGroups(environmentId, worktreeId, remoteTabIds)
 
-  if (reconciled.groups.length > 0) {
-    const nextPersisted: PairedLocalSplitLayout = {
-      groups: reconciled.groups,
-      ...(reconciled.groupLayout ? { groupLayout: reconciled.groupLayout } : {}),
-      activeGroupId: reconciled.activeGroupId,
-      updatedAt: Date.now()
+  // A partial frame omits tabs owned by another window; keep the full saved layout intact.
+  const isPartialWindowShare = remoteLayout.filesInOtherWindows !== undefined
+  if (!isPartialWindowShare) {
+    if (reconciled.groups.length > 0) {
+      const nextPersisted: PairedLocalSplitLayout = {
+        groups: reconciled.groups,
+        ...(reconciled.groupLayout ? { groupLayout: reconciled.groupLayout } : {}),
+        activeGroupId: reconciled.activeGroupId,
+        updatedAt: Date.now()
+      }
+      if (!sameLocalSplitStructure(existing, nextPersisted)) {
+        pairedLocalSplitLayoutStore.set(hostId, worktreeId, nextPersisted)
+      }
+    } else if (existing) {
+      pairedLocalSplitLayoutStore.removeWorkspace(hostId, worktreeId)
     }
-    if (!sameLocalSplitStructure(existing, nextPersisted)) {
-      pairedLocalSplitLayoutStore.set(hostId, worktreeId, nextPersisted)
-    }
-  } else if (existing) {
-    pairedLocalSplitLayoutStore.removeWorkspace(hostId, worktreeId)
   }
 
   return {
@@ -346,16 +269,17 @@ export function projectPairedServerLayoutWithLocalSplits(
 }
 
 /**
- * Apply a requested local target group after a server reply whose answering frame may already
- * have projected the minted tab into the local active group. Relocates the tab immediately when
- * already placed; otherwise records a pending target for the upcoming frame.
+ * Apply a requested local target group or anchor after a server reply whose answering frame may
+ * already have projected the minted tab into the local active group. Relocates the tab immediately
+ * when already placed; otherwise records a pending target for the upcoming frame.
  */
 export function applyPairedLocalTabTargetAfterReply(options: {
   environmentId: string
   worktreeId: string
   tabId: string
-  targetGroupId: string
+  targetGroupId?: string
   targetIndex?: number
+  afterTabId?: string | null
   activate?: boolean
   moveLocalTabToGroup?: (
     tabId: string,
@@ -371,10 +295,14 @@ export function applyPairedLocalTabTargetAfterReply(options: {
     tabId,
     targetGroupId,
     targetIndex,
+    afterTabId,
     activate = true,
     moveLocalTabToGroup,
     redraw
   } = options
+  if (!canUseSharedPairedLocalSplitLayout(environmentId, worktreeId)) {
+    return false
+  }
   const hostId = toRuntimeExecutionHostId(environmentId)
   const existing = pairedLocalSplitLayoutStore.get(hostId, worktreeId)
   const relocated = relocateTabInLocalSplitLayout(
@@ -383,16 +311,30 @@ export function applyPairedLocalTabTargetAfterReply(options: {
     targetGroupId,
     targetIndex,
     undefined,
-    { activate }
+    { activate, ...(afterTabId !== undefined ? { afterTabId } : {}) }
   )
   if (!relocated) {
-    recordPairedLocalPendingTabGroup(environmentId, worktreeId, tabId, targetGroupId)
+    recordPairedLocalPendingTabPlacement(environmentId, worktreeId, tabId, {
+      ...(targetGroupId ? { groupId: targetGroupId } : {}),
+      ...(afterTabId !== undefined ? { afterTabId } : {}),
+      ...(targetIndex !== undefined ? { index: targetIndex } : {})
+    })
     return false
   }
   if (!sameLocalSplitStructure(existing, relocated)) {
     pairedLocalSplitLayoutStore.set(hostId, worktreeId, relocated)
   }
-  const movedLocally = moveLocalTabToGroup?.(tabId, targetGroupId, targetIndex, activate) === true
+  const landedGroup = relocated.groups.find((group) => group.tabIds.includes(tabId))
+  const resolvedGroupId = landedGroup?.id ?? targetGroupId
+  if (!resolvedGroupId) {
+    return false
+  }
+  const resolvedIndex =
+    (afterTabId !== undefined || targetIndex !== undefined) && landedGroup
+      ? landedGroup.tabIds.indexOf(tabId)
+      : targetIndex
+  const movedLocally =
+    moveLocalTabToGroup?.(tabId, resolvedGroupId, resolvedIndex, activate) === true
   if (!movedLocally) {
     redraw?.()
   }
@@ -448,28 +390,99 @@ export function movePairedLocalFrameTabToGroup(
   return !activate || group.activeTabId === tabId
 }
 
-export function forgetPairedLocalSplitLayoutWorkspace(
-  environmentId: string,
+type LocalSplitRouteStore = {
+  getState: () => {
+    groupsByWorktree: Record<string, TabGroup[]>
+    moveUnifiedTabToGroup: (
+      tabId: string,
+      targetGroupId: string,
+      opts?: { index?: number; activate?: boolean; recordInteraction?: boolean }
+    ) => boolean
+    reorderUnifiedTabs: (
+      groupId: string,
+      orderedTabIds: string[],
+      opts?: { worktreeId?: string; recordInteraction?: boolean; layoutOwnerHandled?: boolean }
+    ) => void
+    createEmptySplitGroup: (
+      worktreeId: string,
+      sourceGroupId: string,
+      direction: GroupSide,
+      opts?: {
+        activate?: boolean
+        landing?: boolean
+        groupId?: string
+        layoutOwnerHandled?: boolean
+      }
+    ) => string | null
+    closeEmptyGroup: (
+      worktreeId: string,
+      groupId: string,
+      opts?: { layoutOwnerHandled?: boolean }
+    ) => boolean
+  }
+}
+
+/** Bind local-only split-group and tab-move callbacks for one server-drawn workspace route. */
+export function bindPairedLocalRouteActions(
+  store: LocalSplitRouteStore,
   worktreeId: string
+): Pick<
+  ServerLayoutApplyRoute,
+  'moveLocalTabToGroup' | 'createLocalSplitGroup' | 'closeLocalEmptyGroup'
+> {
+  return {
+    moveLocalTabToGroup: (tabId, groupId, index, activate) =>
+      movePairedLocalFrameTabToGroup(store.getState(), worktreeId, tabId, groupId, index, activate),
+    createLocalSplitGroup: (groupId, besideGroupId, direction) => {
+      const state = store.getState()
+      if (typeof state.createEmptySplitGroup !== 'function') {
+        return false
+      }
+      return (
+        state.createEmptySplitGroup(worktreeId, besideGroupId, direction, {
+          activate: false,
+          groupId,
+          layoutOwnerHandled: true
+        }) !== null
+      )
+    },
+    closeLocalEmptyGroup: (groupId) => {
+      const state = store.getState()
+      if (typeof state.closeEmptyGroup !== 'function') {
+        return false
+      }
+      const groups = state.groupsByWorktree[worktreeId] ?? []
+      const target = groups.find((candidate) => candidate.id === groupId)
+      if (!target || groups.length <= 1 || target.tabOrder.length > 0) {
+        return false
+      }
+      return state.closeEmptyGroup(worktreeId, groupId, { layoutOwnerHandled: true })
+    }
+  }
+}
+
+/**
+ * Handle a workspace `removed` frame: always clear this window's in-memory pending state, and
+ * delete the shared persisted local split layout ONLY on genuine server deletion (not ownership
+ * transfers to another window).
+ */
+export function handleRemovedPairedLocalSplitWorkspace(
+  environmentId: string,
+  worktreeId: string,
+  reason?: WorkspaceLayoutRemovedReason
 ): void {
-  const key = pendingKey(environmentId, worktreeId)
-  pendingTabGroupsByWorkspace.delete(key)
-  pendingLocalSplitGroupsByWorkspace.delete(key)
+  clearPairedLocalPendingStateForWorkspace(environmentId, worktreeId)
+  if (
+    reason === 'window-transfer' ||
+    !canUseSharedPairedLocalSplitLayout(environmentId, worktreeId)
+  ) {
+    return
+  }
   pairedLocalSplitLayoutStore.removeWorkspace(toRuntimeExecutionHostId(environmentId), worktreeId)
 }
 
 export function forgetPairedLocalSplitLayoutHost(environmentId: string): void {
-  const prefix = `${environmentId}\0`
-  for (const key of pendingTabGroupsByWorkspace.keys()) {
-    if (key.startsWith(prefix)) {
-      pendingTabGroupsByWorkspace.delete(key)
-    }
-  }
-  for (const key of pendingLocalSplitGroupsByWorkspace.keys()) {
-    if (key.startsWith(prefix)) {
-      pendingLocalSplitGroupsByWorkspace.delete(key)
-    }
-  }
+  clearPairedLocalPendingStateForHost(environmentId)
   pairedLocalSplitLayoutStore.removeHost(toRuntimeExecutionHostId(environmentId))
 }
 
@@ -477,6 +490,9 @@ export function hydratedSeparateGroupsForMirror(
   environmentId: string,
   worktreeId: string
 ): { groups: TabGroup[]; layout: TabGroupLayoutNode | null; activeGroupId: string | null } | null {
+  if (!canUseSharedPairedLocalSplitLayout(environmentId, worktreeId)) {
+    return null
+  }
   const saved = pairedLocalSplitLayoutStore.get(toRuntimeExecutionHostId(environmentId), worktreeId)
   if (!saved || saved.groups.length === 0) {
     return null
@@ -485,7 +501,6 @@ export function hydratedSeparateGroupsForMirror(
 }
 
 export function resetPairedLocalSplitLayoutStateForTests(): void {
-  pendingTabGroupsByWorkspace.clear()
-  pendingLocalSplitGroupsByWorkspace.clear()
+  resetPairedLocalPendingStateForTests()
   pairedLocalSplitLayoutStore.clear()
 }

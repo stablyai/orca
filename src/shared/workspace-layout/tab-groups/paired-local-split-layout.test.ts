@@ -5,9 +5,9 @@ import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-
 import {
   isSeparatePairedSplitLayoutWorkspace,
   reconcilePublishedLayoutWithLocalSplitLayout,
-  reconcileRemoteTabsIntoLocalSplitLayout,
-  relocateTabInLocalSplitLayout
+  reconcileRemoteTabsIntoLocalSplitLayout
 } from './paired-local-split-layout'
+import { relocateTabInLocalSplitLayout } from './paired-local-split-layout-placement'
 import {
   parsePairedLocalSplitLayout,
   snapshotLocalSplitLayoutFromGroups,
@@ -563,5 +563,43 @@ describe('relocateTabInLocalSplitLayout', () => {
       activate: false
     })
     expect(explicitIndex?.groups[1]?.tabIds).toEqual(['old', 'second', 'first'])
+
+    const afterAnchor = relocateTabInLocalSplitLayout(layout, 'second', undefined, undefined, 200, {
+      activate: false,
+      afterTabId: 'old'
+    })
+    expect(afterAnchor?.groups[1]?.tabIds).toEqual(['old', 'second', 'first'])
+  })
+
+  it('places arriving remote tabs at pending afterTabId, afterTabId null, or index preserving multi-tab order', () => {
+    const local: PairedLocalSplitLayout = {
+      groups: [{ id: 'g1', tabIds: ['a', 'b'], activeTabId: 'a', recentTabIds: ['a'] }],
+      groupLayout: { type: 'leaf', groupId: 'g1' },
+      activeGroupId: 'g1',
+      updatedAt: 100
+    }
+    const afterResult = reconcileRemoteTabsIntoLocalSplitLayout(
+      local,
+      { groups: [{ id: 'r1', tabIds: ['a', 'b', 't1', 't2'] }] },
+      {
+        preferredGroupIdByTabId: new Map([
+          ['t1', { groupId: 'g1', afterTabId: 'a' }],
+          ['t2', { groupId: 'g1', afterTabId: 'a' }]
+        ])
+      }
+    )
+    expect(afterResult.groups[0]?.tabIds).toEqual(['a', 't1', 't2', 'b'])
+
+    const frontResult = reconcileRemoteTabsIntoLocalSplitLayout(
+      local,
+      { groups: [{ id: 'r1', tabIds: ['a', 'b', 't1', 't2'] }] },
+      {
+        preferredGroupIdByTabId: new Map([
+          ['t1', { groupId: 'g1', afterTabId: null }],
+          ['t2', { groupId: 'g1', afterTabId: null }]
+        ])
+      }
+    )
+    expect(frontResult.groups[0]?.tabIds).toEqual(['t1', 't2', 'a', 'b'])
   })
 })

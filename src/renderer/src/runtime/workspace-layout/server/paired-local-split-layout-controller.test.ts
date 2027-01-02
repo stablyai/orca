@@ -24,10 +24,10 @@ import {
   capturePairedLocalSplitLayoutFromState,
   movePairedLocalFrameTabToGroup,
   pairedLocalSplitLayoutStore,
-  peekPairedLocalPendingTabGroups,
   projectPairedServerLayoutWithLocalSplits,
   resetPairedLocalSplitLayoutStateForTests
 } from './paired-local-split-layout-controller'
+import { peekPairedLocalPendingTabGroups } from './paired-local-split-layout-pending'
 
 const ENV = 'env-paired-1'
 const HOST = toRuntimeExecutionHostId(ENV)
@@ -335,7 +335,7 @@ describe('serverLayoutApplyFor outbound gating', () => {
     )
     expect(projected.layout.groups).toEqual([
       { id: 'local-g1', tabIds: ['t1'] },
-      { id: 'local-g2', tabIds: ['t2', 'tab-new-file'] }
+      { id: 'local-g2', tabIds: ['tab-new-file', 't2'] }
     ])
     expect(projected.layout.groupLayout).toEqual(makeSplit('local-g1', 'local-g2', 0.3))
 
@@ -407,7 +407,11 @@ describe('serverLayoutApplyFor outbound gating', () => {
       expect(openBrowser.command.afterTabId).toBeUndefined()
       expect(openBrowser.command.index).toBeUndefined()
     }
-    expect(peekPairedLocalPendingTabGroups(ENV, WS)?.get('tab-browser-new')).toBe('local-g2')
+    expect(peekPairedLocalPendingTabGroups(ENV, WS)?.get('tab-browser-new')).toEqual({
+      groupId: 'local-g2',
+      afterTabId: 't1',
+      index: 1
+    })
 
     const openRoom = serverLayoutApplyFor(
       ENV,
@@ -456,9 +460,10 @@ describe('serverLayoutApplyFor outbound gating', () => {
       { ok: true, result: { tabId: 'tab-detached-new' } },
       { apply: () => {}, asToday: () => {} }
     )
-    expect(peekPairedLocalPendingTabGroups(ENV, WS)?.get('tab-detached-new')).toBe(
-      'local-only-group'
-    )
+    expect(peekPairedLocalPendingTabGroups(ENV, WS)?.get('tab-detached-new')).toEqual({
+      groupId: 'local-only-group',
+      index: 0
+    })
 
     const closed = serverLayoutApplyFor(
       ENV,
@@ -754,7 +759,7 @@ describe('held tabs and detach relocation', () => {
       activate: false
     })
     expect(pending).toBe(false)
-    expect(peekPairedLocalPendingTabGroups(ENV, WS)?.get('t-not-yet-drawn')).toBe('g-b')
+    expect(peekPairedLocalPendingTabGroups(ENV, WS)?.get('t-not-yet-drawn')?.groupId).toBe('g-b')
   })
 
   it('keeps saved and rendered order consistent when non-activating reply targets an already-present group without index', () => {

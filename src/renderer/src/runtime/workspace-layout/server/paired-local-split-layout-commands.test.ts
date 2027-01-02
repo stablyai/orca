@@ -7,10 +7,10 @@ import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
 import { handleServerLayoutReply, serverLayoutApplyFor } from './server-layout-apply'
 import {
   pairedLocalSplitLayoutStore,
-  peekPairedLocalPendingTabGroups,
   projectPairedServerLayoutWithLocalSplits,
   resetPairedLocalSplitLayoutStateForTests
 } from './paired-local-split-layout-controller'
+import { peekPairedLocalPendingTabGroups } from './paired-local-split-layout-pending'
 
 const ENV = 'env-paired-1'
 const HOST = toRuntimeExecutionHostId(ENV)
@@ -418,6 +418,174 @@ describe('separate-layout side-split tab opens and refusal rollback', () => {
     expect(pairedLocalSplitLayoutStore.get(HOST, WS)?.groups.map((g) => g.id)).toEqual([
       'local-g1',
       'local-occupied-split'
+    ])
+  })
+
+  it('creates a local split in destination workspace for cross-workspace moveTabToWorkspace splitSide and rolls back on refusal', () => {
+    const DEST = 'repo-1::/Users/dev/dest'
+    const srcServer = makeServerLayout([{ id: 'sr1', tabIds: ['tab-drag'] }], {
+      type: 'leaf',
+      groupId: 'sr1'
+    })
+    const destServer: PublishedWorkspaceLayout = {
+      ...makeServerLayout([{ id: 'dr1', tabIds: ['d1'] }], { type: 'leaf', groupId: 'dr1' }),
+      worktreeId: DEST
+    }
+    const destLocalGroups: TabGroup[] = [
+      { id: 'dest-g1', worktreeId: DEST, activeTabId: 'd1', tabOrder: ['d1'] }
+    ]
+    pairedLocalSplitLayoutStore.set(HOST, DEST, {
+      groups: [{ id: 'dest-g1', tabIds: ['d1'], activeTabId: 'd1', recentTabIds: ['d1'] }],
+      groupLayout: { type: 'leaf', groupId: 'dest-g1' },
+      activeGroupId: 'dest-g1',
+      updatedAt: 100
+    })
+
+    const srcCreated: string[] = []
+    const destCreated: { groupId: string; besideGroupId: string; direction: string }[] = []
+    const destClosed: string[] = []
+    let destRedraws = 0
+    cleanups.push(
+      provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+        worktreeId === DEST
+          ? {
+              environmentId: ENV,
+              serverTabId: (id) => id,
+              desktopTabId: (id) => id,
+              redraw: () => {
+                destRedraws += 1
+              },
+              movesTabsToWorkspaces: true,
+              serverLayout: () => destServer,
+              createLocalSplitGroup: (groupId, besideGroupId, direction) => {
+                destCreated.push({ groupId, besideGroupId, direction })
+                destLocalGroups.push({
+                  id: groupId,
+                  worktreeId: DEST,
+                  activeTabId: null,
+                  tabOrder: []
+                })
+                return true
+              },
+              closeLocalEmptyGroup: (groupId) => {
+                destClosed.push(groupId)
+                const idx = destLocalGroups.findIndex(
+                  (g) => g.id === groupId && g.tabOrder.length === 0
+                )
+                if (idx !== -1) {
+                  destLocalGroups.splice(idx, 1)
+                  return true
+                }
+                return false
+              }
+            }
+          : {
+              environmentId: ENV,
+              serverTabId: (id) => id,
+              desktopTabId: (id) => id,
+              redraw: () => {},
+              movesTabsToWorkspaces: true,
+              serverLayout: () => srcServer,
+              createLocalSplitGroup: (groupId) => {
+                srcCreated.push(groupId)
+                return true
+              }
+            }
+      )
+    )
+
+    const applied = serverLayoutApplyFor(
+      ENV,
+      WS,
+      {
+        type: 'moveTabToWorkspace',
+        toWorkspace: DEST,
+        tabs: [{ tabId: 'tab-drag', newTabId: 'tab-drag', newEntityId: 'tab-drag' }],
+        groupId: 'dest-g1',
+        splitSide: 'left'
+      },
+      {
+        settings: { activeRuntimeEnvironmentId: null, keepPairedSplitLayoutSeparate: true },
+        groupsByWorktree: { [DEST]: destLocalGroups }
+      }
+    )
+
+    expect(applied).not.toBeNull()
+    expect(applied?.command.type).toBe('moveTabToWorkspace')
+    if (applied?.command.type === 'moveTabToWorkspace') {
+      expect(applied.command.groupId).toBeUndefined()
+      expect(applied.command.splitSide).toBeUndefined()
+    }
+    expect(srcCreated).toEqual([])
+    expect(destCreated).toHaveLength(1)
+    const newGroupId = destCreated[0]!.groupId
+    expect(destCreated[0]).toEqual({
+      groupId: newGroupId,
+      besideGroupId: 'dest-g1',
+      direction: 'left'
+    })
+    expect(pairedLocalSplitLayoutStore.get(HOST, DEST)?.groupLayout).toEqual({
+      type: 'split',
+      direction: 'horizontal',
+      ratio: 0.5,
+      first: { type: 'leaf', groupId: newGroupId },
+      second: { type: 'leaf', groupId: 'dest-g1' }
+    })
+
+    // Frame arrival in destination workspace lands tab-drag into the newly created split group.
+    const destAfterFrame: PublishedWorkspaceLayout = {
+      ...makeServerLayout([{ id: 'dr1', tabIds: ['d1', 'tab-drag'] }], {
+        type: 'leaf',
+        groupId: 'dr1'
+      }),
+      worktreeId: DEST
+    }
+    const projected = projectPairedServerLayoutWithLocalSplits(
+      ENV,
+      DEST,
+      {
+        settings: { keepPairedSplitLayoutSeparate: true },
+        groupsByWorktree: { [DEST]: destLocalGroups },
+        activeGroupIdByWorktree: { [DEST]: 'dest-g1' }
+      },
+      destAfterFrame,
+      emptyView()
+    )
+    expect(projected.layout.groups).toEqual([
+      { id: 'dest-g1', tabIds: ['d1'] },
+      { id: newGroupId, tabIds: ['tab-drag'] }
+    ])
+
+    // Refusal rollback on a second cross-workspace drop removes the newly created empty split in DEST.
+    const secondApplied = serverLayoutApplyFor(
+      ENV,
+      WS,
+      {
+        type: 'moveTabToWorkspace',
+        toWorkspace: DEST,
+        tabs: [{ tabId: 'tab-drag', newTabId: 'tab-refused', newEntityId: 'tab-drag' }],
+        groupId: 'dest-g1',
+        splitSide: 'up'
+      },
+      {
+        settings: { activeRuntimeEnvironmentId: null, keepPairedSplitLayoutSeparate: true },
+        groupsByWorktree: { [DEST]: destLocalGroups }
+      }
+    )
+    expect(destCreated).toHaveLength(2)
+    const refusedGroupId = destCreated[1]!.groupId
+    expect(destCreated[1]?.direction).toBe('up')
+    handleServerLayoutReply(
+      secondApplied!,
+      'moveTabToWorkspace',
+      { ok: false, code: 'other_partition' },
+      { apply: () => {}, asToday: () => {}, refused: () => {} }
+    )
+    expect(destClosed).toEqual([refusedGroupId])
+    expect(destRedraws).toBe(1)
+    expect(pairedLocalSplitLayoutStore.get(HOST, DEST)?.groups.map((g) => g.id)).toEqual([
+      'dest-g1',
+      newGroupId
     ])
   })
 })

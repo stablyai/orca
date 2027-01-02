@@ -1,6 +1,7 @@
 // Pure schema, sanitization, snapshotting, and hydration for per-device paired split layouts.
 
 import { isPlainRecord } from '../../validation/plain-record'
+import type { PublishedWorkspaceLayout } from '../published-layout/workspace-layout-published'
 import {
   buildSplitNode,
   findClosedGroupSuccessorId,
@@ -200,6 +201,28 @@ export function snapshotLocalSplitLayoutFromGroups(
     groups: capturedGroups,
     ...(sanitizedTree ? { groupLayout: sanitizedTree } : {}),
     activeGroupId: resolvedActive,
+    updatedAt: now
+  }
+}
+
+/** Seed a persistable local split layout from a server-published workspace layout. */
+export function snapshotLocalSplitLayoutFromPublished(
+  published: PublishedWorkspaceLayout | undefined,
+  now = Date.now()
+): PairedLocalSplitLayout | null {
+  if (!published || published.groups.length === 0) {
+    return null
+  }
+  const sanitizedTree = sanitizeTabGroupLayoutNode(published.groupLayout) ?? undefined
+  return {
+    groups: published.groups.map((group) => ({
+      id: group.id,
+      tabIds: [...group.tabIds],
+      activeTabId: group.tabIds[0] ?? null,
+      recentTabIds: group.tabIds[0] ? [group.tabIds[0]] : []
+    })),
+    ...(sanitizedTree ? { groupLayout: sanitizedTree } : {}),
+    activeGroupId: published.groups[0]!.id,
     updatedAt: now
   }
 }

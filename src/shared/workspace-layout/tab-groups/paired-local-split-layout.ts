@@ -10,11 +10,16 @@ import {
   type PairedLocalSplitGroup,
   type PairedLocalSplitLayout
 } from './paired-local-split-layout-codec'
+import {
+  normalizePendingTabPlacement,
+  pickSurvivingActiveTab,
+  repairTreeForGroups,
+  resolvePendingInsertIndex,
+  resolvePendingTargetGroupId,
+  type PairedLocalPendingTabPlacement
+} from './paired-local-split-layout-placement'
 import { findClosedGroupSuccessorId } from './tab-group-layout-tree'
-import { collectTabGroupLayoutGroupIds, pruneTabGroupLayout } from './tab-group-moves'
 import type { TabGroupLayoutNode } from './tab-types'
-
-const DEFAULT_SPLIT_RATIO = 0.5
 
 type RemoteSplitLayoutInput = {
   groups: readonly { id: string; tabIds: readonly string[] }[]
@@ -26,7 +31,7 @@ type RemoteSplitLayoutInput = {
 type ReconcileRemoteTabsOptions = {
   fallbackActiveGroupId?: string | null
   reservedEmptyGroupIds?: ReadonlySet<string>
-  preferredGroupIdByTabId?: ReadonlyMap<string, string>
+  preferredGroupIdByTabId?: ReadonlyMap<string, string | PairedLocalPendingTabPlacement>
 }
 
 type ReconciledLocalSplitLayout = {
@@ -68,69 +73,6 @@ function canonicalRemoteTabIds(remote: RemoteSplitLayoutInput): string[] {
     push(id)
   }
   return ordered
-}
-
-function repairTreeForGroups(
-  baseTree: TabGroupLayoutNode | null | undefined,
-  groups: readonly PairedLocalSplitGroup[]
-): TabGroupLayoutNode | undefined {
-  if (groups.length === 0) {
-    return undefined
-  }
-  const survivingIds = new Set(groups.map((group) => group.id))
-  let tree = pruneTabGroupLayout(sanitizeTabGroupLayoutNode(baseTree), survivingIds)
-  const renderedIds = collectTabGroupLayoutGroupIds(tree)
-  for (const group of groups) {
-    if (!renderedIds.has(group.id)) {
-      const leaf: TabGroupLayoutNode = { type: 'leaf', groupId: group.id }
-      tree = tree
-        ? {
-            type: 'split',
-            direction: 'horizontal',
-            first: tree,
-            second: leaf,
-            ratio: DEFAULT_SPLIT_RATIO
-          }
-        : leaf
-      renderedIds.add(group.id)
-    }
-  }
-  return tree ?? undefined
-}
-
-function pickSurvivingActiveTab(
-  originalOrder: readonly string[],
-  survivingOrder: readonly string[],
-  previousActive: string | null | undefined,
-  recentTabIds: readonly string[]
-): string | null {
-  if (survivingOrder.length === 0) {
-    return null
-  }
-  if (previousActive && survivingOrder.includes(previousActive)) {
-    return previousActive
-  }
-  const lastRecent = recentTabIds.at(-1)
-  if (lastRecent && survivingOrder.includes(lastRecent)) {
-    return lastRecent
-  }
-  if (previousActive) {
-    const oldIndex = originalOrder.indexOf(previousActive)
-    if (oldIndex !== -1) {
-      const survivingSet = new Set(survivingOrder)
-      for (let i = oldIndex + 1; i < originalOrder.length; i += 1) {
-        if (survivingSet.has(originalOrder[i]!)) {
-          return originalOrder[i]!
-        }
-      }
-      for (let i = oldIndex - 1; i >= 0; i -= 1) {
-        if (survivingSet.has(originalOrder[i]!)) {
-          return originalOrder[i]!
-        }
-      }
-    }
-  }
-  return survivingOrder[0] ?? null
 }
 
 function normalizeRemoteFallback(remote: RemoteSplitLayoutInput): ReconciledLocalSplitLayout {
@@ -240,14 +182,16 @@ export function reconcileRemoteTabsIntoLocalSplitLayout(
     workingOrder.find((id) => (workingById.get(id)?.tabIds.length ?? 0) > 0) ??
     workingOrder[0]!
 
+  const anchorOffsets = new Map<string, number>()
   for (const tabId of remoteTabIds) {
     if (placedTabIds.has(tabId)) {
       continue
     }
-    const requestedGroupId = preferredGroups?.get(tabId)
-    const targetId =
-      requestedGroupId && workingById.has(requestedGroupId) ? requestedGroupId : activeTargetId
-    workingById.get(targetId)!.tabIds.push(tabId)
+    const pref = normalizePendingTabPlacement(preferredGroups?.get(tabId))
+    const targetId = resolvePendingTargetGroupId(pref, workingOrder, workingById, activeTargetId)
+    const targetTabs = workingById.get(targetId)!.tabIds
+    const insertAt = resolvePendingInsertIndex(targetTabs, pref, anchorOffsets, targetId)
+    targetTabs.splice(insertAt, 0, tabId)
     placedTabIds.add(tabId)
   }
 
@@ -385,111 +329,5 @@ export function mergeLocalSplitViewSelection(
           }
         }
       : {})
-  }
-}
-
-/**
- * Relocate an already-placed tab in a local split layout into `targetGroupId` (optionally at
- * `targetIndex`), collapsing an emptied non-sole source group and updating active selections.
- * Pass `{ activate: false }` to preserve the current active group and target group's active tab.
- * Returns null if `targetGroupId` or `tabId` is absent from `localLayout`.
- */
-export function relocateTabInLocalSplitLayout(
-  localLayout: PairedLocalSplitLayout | null | undefined,
-  tabId: string,
-  targetGroupId: string,
-  targetIndex?: number,
-  now = Date.now(),
-  options?: { activate?: boolean }
-): PairedLocalSplitLayout | null {
-  if (!localLayout || !tabId || !targetGroupId) {
-    return null
-  }
-  const activate = options?.activate ?? true
-  const hasTarget = localLayout.groups.some((group) => group.id === targetGroupId)
-  const sourceIndex = localLayout.groups.findIndex((group) => group.tabIds.includes(tabId))
-  if (!hasTarget || sourceIndex === -1) {
-    return null
-  }
-  const nextGroups: PairedLocalSplitGroup[] = []
-  for (const group of localLayout.groups) {
-    if (group.id === targetGroupId) {
-      const alreadyInGroup = group.tabIds.includes(tabId)
-      const nextTabIds =
-        targetIndex === undefined && alreadyInGroup
-          ? [...group.tabIds]
-          : (() => {
-              const withoutTab = group.tabIds.filter((id) => id !== tabId)
-              const insertAt =
-                targetIndex === undefined
-                  ? withoutTab.length
-                  : Math.min(Math.max(targetIndex, 0), withoutTab.length)
-              const ordered = [...withoutTab]
-              ordered.splice(insertAt, 0, tabId)
-              return ordered
-            })()
-      const keepExistingActive =
-        !activate && group.activeTabId && nextTabIds.includes(group.activeTabId)
-      const activeTabId = keepExistingActive ? group.activeTabId : tabId
-      const recentTabIds =
-        activeTabId === tabId
-          ? [
-              ...(group.recentTabIds ?? []).filter((id) => id !== tabId && nextTabIds.includes(id)),
-              tabId
-            ]
-          : (group.recentTabIds ?? []).filter((id) => nextTabIds.includes(id))
-      nextGroups.push({
-        id: group.id,
-        tabIds: nextTabIds,
-        activeTabId,
-        recentTabIds
-      })
-      continue
-    }
-    if (!group.tabIds.includes(tabId)) {
-      nextGroups.push(group)
-      continue
-    }
-    const survivingTabIds = group.tabIds.filter((id) => id !== tabId)
-    if (survivingTabIds.length === 0) {
-      continue
-    }
-    const survivingSet = new Set(survivingTabIds)
-    const recentTabIds = (group.recentTabIds ?? []).filter((id) => survivingSet.has(id))
-    const activeTabId = pickSurvivingActiveTab(
-      group.tabIds,
-      survivingTabIds,
-      group.activeTabId,
-      recentTabIds
-    )
-    nextGroups.push({
-      id: group.id,
-      tabIds: survivingTabIds,
-      activeTabId,
-      recentTabIds:
-        activeTabId && !recentTabIds.includes(activeTabId)
-          ? [...recentTabIds, activeTabId]
-          : recentTabIds
-    })
-  }
-  const groupLayout = repairTreeForGroups(localLayout.groupLayout, nextGroups)
-  const survivingIds = new Set(nextGroups.map((group) => group.id))
-  const previousActive = localLayout.activeGroupId
-  const successor =
-    !activate && previousActive && !survivingIds.has(previousActive) && localLayout.groupLayout
-      ? findClosedGroupSuccessorId(localLayout.groupLayout, previousActive)
-      : null
-  const activeGroupId = activate
-    ? targetGroupId
-    : previousActive && survivingIds.has(previousActive)
-      ? previousActive
-      : successor && survivingIds.has(successor)
-        ? successor
-        : targetGroupId
-  return {
-    groups: nextGroups,
-    ...(groupLayout ? { groupLayout } : {}),
-    activeGroupId,
-    updatedAt: now
   }
 }

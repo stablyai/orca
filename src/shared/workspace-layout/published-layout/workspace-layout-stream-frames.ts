@@ -1,7 +1,10 @@
 // layout.subscribe frame contract shared by runtime producers and clients (2.4).
 
 import type { PublishedWorkspaceLayout } from './workspace-layout-published'
-import type { WorkspaceLayoutRecordChange } from './workspace-layout-records'
+import type {
+  WorkspaceLayoutRecordChange,
+  WorkspaceLayoutRemovedReason
+} from './workspace-layout-record-types'
 import { isPlainRecord } from '../../validation/plain-record'
 import { isNonEmptyString } from '../../validation/non-empty-string'
 
@@ -13,7 +16,7 @@ type Sequenced = {
 
 type WorkspaceLayoutEvent = (
   | { type: 'workspace'; key: string; layout: PublishedWorkspaceLayout }
-  | { type: 'removed'; key: string }
+  | { type: 'removed'; key: string; reason?: WorkspaceLayoutRemovedReason }
 ) &
   Sequenced
 
@@ -184,10 +187,19 @@ export function readWorkspaceLayoutStreamFrame(value: unknown): WorkspaceLayoutS
       return isNonEmptyString(value.key) && isPublishedWorkspaceLayout(value.layout)
         ? { type: 'workspace', key: value.key, layout: value.layout, ...sequenced(value) }
         : null
-    case 'removed':
-      return isNonEmptyString(value.key)
-        ? { type: 'removed', key: value.key, ...sequenced(value) }
-        : null
+    case 'removed': {
+      if (!isNonEmptyString(value.key)) {
+        return null
+      }
+      const reason: WorkspaceLayoutRemovedReason | undefined =
+        value.reason === 'window-transfer' ? 'window-transfer' : undefined
+      return {
+        type: 'removed',
+        key: value.key,
+        ...(reason ? { reason } : {}),
+        ...sequenced(value)
+      }
+    }
     case 'end':
       return { type: 'end' }
     default:

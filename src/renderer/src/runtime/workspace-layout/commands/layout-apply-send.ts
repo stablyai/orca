@@ -121,6 +121,10 @@ export type WindowLayoutCommand =
       preview?: true
       /** Editor tabs holding an unsaved draft: a preview among them is not replaced. */
       dirtyTabIds?: string[]
+      /** Explicit reuse target for separate-layout opens. */
+      reuseTabId?: string | null
+      /** Explicit preview tab to replace for separate-layout opens. */
+      replacePreviewTabId?: string | null
       /** Absent from a switch-on open: main stamps the tab's time. */
       createdAt?: number
       split?: NewGroupSplit

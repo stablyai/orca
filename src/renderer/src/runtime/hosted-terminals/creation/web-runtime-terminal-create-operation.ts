@@ -113,7 +113,8 @@ function placeSeparateCreatedTerminalInLocalGroup(options: {
   environmentId: string
   worktreeId: string
   parentTabId: string
-  targetGroupId: string
+  targetGroupId?: string
+  afterTabId?: string
   selection: TerminalCreateSelection | undefined
 }): void {
   const route = serverLayoutApplyRoute(options.environmentId, options.worktreeId)
@@ -122,7 +123,8 @@ function placeSeparateCreatedTerminalInLocalGroup(options: {
       environmentId: options.environmentId,
       worktreeId: options.worktreeId,
       tabId: toWebTerminalSurfaceTabId(options.parentTabId),
-      targetGroupId: options.targetGroupId,
+      ...(options.targetGroupId ? { targetGroupId: options.targetGroupId } : {}),
+      ...(options.afterTabId !== undefined ? { afterTabId: options.afterTabId } : {}),
       activate: false,
       moveLocalTabToGroup: route?.moveLocalTabToGroup,
       redraw: route?.redraw
@@ -322,7 +324,7 @@ export async function createWebRuntimeSessionTerminalResult(
       publishCreatedTerminalSelectionTabId(selection, createdTabId, createdLeafId)
     }
     if (
-      args.targetGroupId &&
+      (args.targetGroupId || (separateSplitLayout && args.afterTabId)) &&
       createdTabId &&
       !placementTimedOutOnUserMove &&
       !hasUserMoved(createdTabId)
@@ -333,17 +335,20 @@ export async function createWebRuntimeSessionTerminalResult(
           environmentId,
           worktreeId: args.worktreeId,
           parentTabId,
-          targetGroupId: args.targetGroupId,
+          ...(args.targetGroupId ? { targetGroupId: args.targetGroupId } : {}),
+          ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
           selection
         })
       }
-      // Host drops client-minted group IDs; client placement must land the mirrored tab in the requested pane.
-      recordWebSessionTerminalPlacement({
-        environmentId,
-        worktreeId: args.worktreeId,
-        hostTabId: parentTabId,
-        groupId: args.targetGroupId
-      })
+      if (args.targetGroupId) {
+        // Host drops client-minted group IDs; client placement must land the mirrored tab in the requested pane.
+        recordWebSessionTerminalPlacement({
+          environmentId,
+          worktreeId: args.worktreeId,
+          hostTabId: parentTabId,
+          groupId: args.targetGroupId
+        })
+      }
     }
     if (args.activate !== false && createdTabId && matchesWebSessionIntentOwner(intentOwner)) {
       // Intent lets reconciliation focus this new terminal instead of sticky-keeping the previous tab.

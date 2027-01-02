@@ -1,13 +1,17 @@
 // Route supported layout intents to paired main under its IDs only when frames draw the workspace and layout.intents.v1 is supported. Close/start/name RPCs retain server terminal-side effects. Editor opens preserve window-proposed IDs.
 
 import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
-import { applyPairedLocalTabTargetAfterReply } from './paired-local-split-layout-controller'
+import {
+  applyPairedLocalTabTargetAfterReply,
+  canUseSharedPairedLocalSplitLayout
+} from './paired-local-split-layout-controller'
 import {
   commitSeparatePairedSplitCommand,
   isSeparatePairedSplitCommand,
   rollbackSeparateLocalSplitForRefusal,
   sanitizeCommandForSeparatePairedSplitLayout,
   settleSeparateLocalSplitOnSuccess,
+  type SeparateCreatedLocalSplit,
   type SeparatePendingTabTarget
 } from './paired-local-split-layout-commands'
 import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
@@ -113,7 +117,7 @@ type ServerLayoutApply = {
   localTargetGroupId?: string
   localTargetIndex?: number
   pendingTabTargets?: readonly SeparatePendingTabTarget[]
-  createdLocalSplitGroupId?: string
+  createdLocalSplit?: SeparateCreatedLocalSplit
   /** Set when desktop main runs ownership routing (claim joining/quiesce) before forwarding to the server:
    *  the workspace named with its host, since a bare id reads as local there. */
   desktopMainWorkspace?: string
@@ -281,11 +285,9 @@ export function serverLayoutApplyFor(
   command: WindowLayoutCommand,
   drawn: ServerMoveDrawnTabs = {}
 ): ServerLayoutApply | null {
-  const separateSplits = isSeparatePairedSplitLayoutWorkspace(
-    drawn.settings,
-    environmentId,
-    worktreeId
-  )
+  const separateSplits =
+    isSeparatePairedSplitLayoutWorkspace(drawn.settings, environmentId, worktreeId) &&
+    canUseSharedPairedLocalSplitLayout(environmentId, worktreeId)
   if (separateSplits && isSeparatePairedSplitCommand(command)) {
     return null
   }
@@ -299,7 +301,7 @@ export function serverLayoutApplyFor(
     return null
   }
   const sanitized = separateSplits
-    ? sanitizeCommandForSeparatePairedSplitLayout(worktreeId, command, route)
+    ? sanitizeCommandForSeparatePairedSplitLayout(environmentId, worktreeId, command, route, drawn)
     : { command }
   const resolved = resolveServerLayoutApply(
     environmentId,
@@ -430,12 +432,8 @@ export function handleServerLayoutReply(
   handlers: LayoutApplyHandlers
 ): void {
   if (reply?.ok) {
-    if (server.worktreeId && server.createdLocalSplitGroupId) {
-      settleSeparateLocalSplitOnSuccess(
-        server.route.environmentId,
-        server.worktreeId,
-        server.createdLocalSplitGroupId
-      )
+    if (server.createdLocalSplit) {
+      settleSeparateLocalSplitOnSuccess(server.route.environmentId, server.createdLocalSplit)
     }
     const result = server.desktopMainWorkspace
       ? reply.result
@@ -462,7 +460,7 @@ export function handleServerLayoutReply(
     worktreeId: server.worktreeId,
     route: server.route,
     pendingTabTargets: server.pendingTabTargets,
-    createdLocalSplitGroupId: server.createdLocalSplitGroupId
+    createdLocalSplit: server.createdLocalSplit
   })
   const code = reply ? reply.code : 'call_failed'
   console.warn(`[layout-owner] ${type} refused by the server:`, code)

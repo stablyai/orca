@@ -4,10 +4,10 @@
 
 import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
 import {
+  bindPairedLocalRouteActions,
   forgetPairedLocalSplitLayoutHost,
-  forgetPairedLocalSplitLayoutWorkspace
+  handleRemovedPairedLocalSplitWorkspace
 } from './paired-local-split-layout-controller'
-import { bindPairedLocalRouteActions } from './paired-local-split-layout-commands'
 import { createPairedSeparateLayoutObserver } from './paired-local-split-layout-observer'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
@@ -261,11 +261,20 @@ function openServerFrames(
         checkedRev.clear()
       } else {
         const t = translated
-        const ws = t.type === 'records' ? t.workspaces : [{ key: t.key, change: t.type }]
+        const ws =
+          t.type === 'records'
+            ? t.workspaces
+            : [
+                {
+                  key: t.key,
+                  change: t.type,
+                  ...(t.type === 'removed' && t.reason ? { reason: t.reason } : {})
+                }
+              ]
         for (const c of ws) {
           const e = c.change === 'removed' ? (replayed.delete(c.key), null) : replayed.get(c.key)
           if (c.change === 'removed') {
-            forgetPairedLocalSplitLayoutWorkspace(environmentId, c.key)
+            handleRemovedPairedLocalSplitWorkspace(environmentId, c.key, c.reason)
           }
           const hit = c.change !== 'records' || Boolean(c.tabs || c.browserTabs)
           void (hit && (e && (e.dirty = true), checkedRev.delete(c.key)))
