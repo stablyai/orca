@@ -7,6 +7,7 @@ export type UsageProviderId =
   | 'codex'
   | 'devin'
   | 'opencode'
+  | 'dsh'
   | 'muse'
   | `plugin:${string}`
 

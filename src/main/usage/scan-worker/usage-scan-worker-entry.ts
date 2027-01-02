@@ -3,6 +3,7 @@ import { readClaudeReusedChatWindowUsage } from '../../claude-usage/claude-reuse
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
 import { scanOpenCodeUsageDatabases } from '../../opencode-usage/scanner'
+import { scanDshUsageFiles } from '../dsh/rollup'
 import { scanMuseUsageFiles } from '../../muse-usage/scanner'
 import { normalizeMuseUsagePersistedFiles } from '../../muse-usage/persisted-file-normalization'
 import { normalizeOpenCodeUsagePersistedDatabases } from '../../opencode-usage/persisted-database-normalization'
@@ -14,6 +15,7 @@ import {
 } from '../../claude-usage/persisted-source-cache'
 import type { CodexUsagePersistedFile } from '../../codex-usage/types'
 import type { OpenCodeUsagePersistedDatabase } from '../../opencode-usage/types'
+import type { DshUsagePersistedFile } from '../../dsh-usage/types'
 import type { MuseUsagePersistedFile } from '../../muse-usage/types'
 import type {
   UsageScanWorkerProgress,
@@ -80,13 +82,15 @@ async function runRequest(
       session: await readClaudeReusedChatWindowUsage(request.turn, request.profileDirs)
     }
   }
-  request.sourceCache.timeZone = getUsageTimeZoneKey()
-  return runScan(request, onFilesScanned)
+  const timeZone = getUsageTimeZoneKey()
+  request.sourceCache.timeZone = timeZone
+  return runScan(request, onFilesScanned, timeZone)
 }
 
 async function runScan(
   request: UsageScanWorkerScanBody,
-  onFilesScanned: (count: number) => void
+  onFilesScanned: (count: number) => void,
+  timeZone: string
 ): Promise<UsageScanWorkerValue> {
   // The switch narrows each provider's cache type without assertions.
   switch (request.providerId) {
@@ -149,6 +153,25 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'opencode',
+        sessions: result.sessions,
+        dailyAggregates: result.dailyAggregates
+      }
+    }
+    case 'dsh': {
+      const previous = await loadUsageSourceCache<DshUsagePersistedFile>(
+        request.sourceCache,
+        'batched'
+      )
+      const result = await scanDshUsageFiles(request.worktrees, previous.sources, onFilesScanned)
+      if (
+        !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
+      ) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
+      return {
+        operation: 'scan',
+        providerId: 'dsh',
+        timeZone,
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }

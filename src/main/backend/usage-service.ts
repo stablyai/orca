@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { ClaudeUsageStore } from '../claude-usage/store'
 import { CodexUsageStore } from '../codex-usage/store'
 import { OpenCodeUsageStore } from '../opencode-usage/store'
+import { DshUsageStore } from '../usage/dsh/store'
 import { MuseUsageStore } from '../muse-usage/store'
 import {
   formatLocalDay,
@@ -126,7 +127,7 @@ function registerUsageQueries<
   )
   handlers.set(`${prefix}:getBreakdown`, (raw) => {
     const args = rangeSchema.extend({ kind: z.string().max(128) }).parse(raw)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These are the provider API arguments shared by all four registered query stores.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These are the provider API arguments shared by all registered query stores.
     return store.getBreakdown(args.scope as Scope, args.range as Range, args.kind as Kind)
   })
 }
@@ -136,6 +137,7 @@ export function createUsageService(host: UsageStoreHost) {
     claudeUsage: new ClaudeUsageStore(host),
     codexUsage: new CodexUsageStore(host),
     openCodeUsage: new OpenCodeUsageStore(host),
+    dshUsage: new DshUsageStore(host),
     museUsage: new MuseUsageStore(host)
   }
   const all = Object.values(stores)
@@ -177,6 +179,7 @@ export function createUsageService(host: UsageStoreHost) {
       }
     )
   })
+  registerUsageQueries(handlers, 'dshUsage', stores.dshUsage)
   registerUsageQueries(handlers, 'museUsage', stores.museUsage, async () => {
     const t = await stores.museUsage.getTodayTotals()
     return (

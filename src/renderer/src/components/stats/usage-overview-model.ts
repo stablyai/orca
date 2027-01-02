@@ -11,6 +11,7 @@ import type {
 import {
   createClaudeProvider,
   createCodexProvider,
+  createDshProvider,
   createMuseProvider,
   createOpenCodeProvider
 } from './usage-provider-normalization'
@@ -21,6 +22,7 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
     createClaudeProvider(input.claude, t),
     createCodexProvider(input.codex, t),
     createOpenCodeProvider(input.opencode, t),
+    createDshProvider(input.dsh, t),
     createMuseProvider(input.muse, t)
   ]
   const daily = buildDailyOverview(input)

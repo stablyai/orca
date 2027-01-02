@@ -8,6 +8,7 @@ import {
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'
+import type { DshUsageDailyAggregate, DshUsageSession } from '../dsh/types'
 import type { MuseUsageDailyAggregate, MuseUsageSession } from '../../muse-usage/types'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import type {
@@ -18,6 +19,7 @@ import type {
 import {
   scanClaudeUsageOnWorker,
   scanCodexUsageOnWorker,
+  scanDshUsageOnWorker,
   scanMuseUsageOnWorker,
   scanOpenCodeUsageOnWorker,
   UsageScanWorkerClient,
@@ -113,6 +115,21 @@ export function scanOpenCodeUsageDatabasesViaWorker(
       (await getSharedClient()).scan(
         body.providerId === 'opencode' ? { ...body, accountDataDirs } : body
       ),
+    worktrees,
+    sourceCache
+  )
+}
+
+export function scanDshUsageFilesViaWorker(
+  worktrees: UsageScanWorktreeRef[],
+  sourceCache: UsageSourceCacheRef
+): Promise<{
+  timeZone: string
+  sessions: DshUsageSession[]
+  dailyAggregates: DshUsageDailyAggregate[]
+}> {
+  return scanDshUsageOnWorker(
+    async (body) => (await getSharedClient()).scan(body),
     worktrees,
     sourceCache
   )

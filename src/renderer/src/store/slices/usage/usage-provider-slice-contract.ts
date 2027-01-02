@@ -18,6 +18,11 @@ import type {
   OpenCodeUsageSnapshot
 } from '../../../../../shared/agent-usage/analytics/opencode-usage-types'
 import type {
+  DshUsageRange,
+  DshUsageScope,
+  DshUsageSnapshot
+} from '#shared/agent-usage/analytics/dsh-usage-types'
+import type {
   MuseUsageRange,
   MuseUsageScope,
   MuseUsageSnapshot
@@ -94,9 +99,11 @@ export type OpenCodeUsageTypes = UsageProviderTypes<
   OpenCodeUsageSnapshot
 >
 
+export type DshUsageTypes = UsageProviderTypes<DshUsageScope, DshUsageRange, DshUsageSnapshot>
 export type MuseUsageTypes = UsageProviderTypes<MuseUsageScope, MuseUsageRange, MuseUsageSnapshot>
 
 export type ClaudeUsageSlice = ProviderUsageSlice<'claude', 'Claude', ClaudeUsageTypes>
 export type CodexUsageSlice = ProviderUsageSlice<'codex', 'Codex', CodexUsageTypes>
 export type OpenCodeUsageSlice = ProviderUsageSlice<'openCode', 'OpenCode', OpenCodeUsageTypes>
+export type DshUsageSlice = ProviderUsageSlice<'dsh', 'Dsh', DshUsageTypes>
 export type MuseUsageSlice = ProviderUsageSlice<'muse', 'Muse', MuseUsageTypes>

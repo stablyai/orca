@@ -6,6 +6,7 @@ import type {
   ClaudeUsageTypes,
   CodexUsageTypes,
   OpenCodeUsageTypes,
+  DshUsageTypes,
   MuseUsageTypes
 } from './usage-provider-slice-contract'
 
@@ -44,6 +45,15 @@ export const createOpenCodeUsageSlice = createUsageProviderSlice<
   hasCachedData: (state) => state.hasAnyOpenCodeData
 })
 
+export const createDshUsageSlice = createUsageProviderSlice<'dsh', 'Dsh', DshUsageTypes>({
+  prefix: 'dsh',
+  name: 'Dsh',
+  initialScope: 'orca',
+  initialRange: '30d',
+  getApi: (host) => usageApiForHost(host, 'dshUsage'),
+  hasCachedData: (state) => state.hasAnyDshData
+})
+
 export const createMuseUsageSlice = createUsageProviderSlice<'muse', 'Muse', MuseUsageTypes>({
   prefix: 'muse',
   name: 'Muse',
@@ -57,7 +67,7 @@ export const createMuseUsageSlice = createUsageProviderSlice<'muse', 'Muse', Mus
 export function clearUsageProviderData(): Partial<AppState> {
   return Object.assign(
     {},
-    ...(['claude', 'codex', 'openCode', 'muse'] as const).map((prefix) =>
+    ...(['claude', 'codex', 'openCode', 'muse', 'dsh'] as const).map((prefix) =>
       createUsagePatch(prefix, {
         failure: null,
         scanState: null,

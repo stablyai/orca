@@ -188,7 +188,7 @@ export function DailyIntensityGrid({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.stats.usage.overview.sections.recentCombinedActivity',
-              'Recent combined Claude, Codex, OpenCode, and Muse token activity.'
+              'Recent combined Claude, Codex, OpenCode, DeepSeek Harness, and Muse token activity.'
             )}
           </p>
         </div>
@@ -257,11 +257,13 @@ export function ProviderUsageRow({
   provider,
   totalTokens,
   onEnable,
+  onDisable,
   stateKnown = true
 }: {
   provider: UsageProviderOverview
   totalTokens: number
   onEnable: () => void
+  onDisable?: () => void
   stateKnown?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -291,6 +293,10 @@ export function ProviderUsageRow({
         {!provider.enabled ? (
           <Button variant="outline" size="xs" onClick={onEnable} disabled={!stateKnown}>
             {t('auto.components.stats.usage.overview.sections.57d1448ef8', 'Enable')}
+          </Button>
+        ) : onDisable ? (
+          <Button variant="outline" size="xs" onClick={onDisable}>
+            {t('stats.dsh.disable', 'Disable')}
           </Button>
         ) : null}
       </div>
