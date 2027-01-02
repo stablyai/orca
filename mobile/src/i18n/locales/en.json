@@ -97,6 +97,8 @@
     "nativeChatText": {
       "heading": "Text",
       "footer": "Pinch to resize text in chat.",
+      "matchAppSize": "Match app text size",
+      "matchAppSizeDescription": "Chat follows the app’s text size. Turn this off to resize chats independently.",
       "size": "Text size",
       "sizeDefault": "Default",
       "sizePoints": "{{size}} pt",

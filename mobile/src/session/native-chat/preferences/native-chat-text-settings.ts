@@ -1,10 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { Dimensions } from 'react-native'
+import { hostOs } from '../../../platform/host-os'
 import { getResponsiveLayoutMetrics } from '../../../layout/responsive-layout-metrics'
 import { useShellStorage } from '../../../platform/shell-storage/shell-storage'
 import { persistMirrored, subscribeMirroredKey } from '../../../storage/mirrored-storage-keys'
-import { typography } from '../../../theme/mobile-theme'
+import { type, typography } from '../../../theme/mobile-theme'
+import { chatReadingSize } from '../../../theme/chat-reading-size'
 import { serifFontFamily } from '../../../theme/mobile-serif-font'
 import { createListenerSet } from '#shared/collections/listener-set'
 
@@ -21,6 +23,7 @@ export type NativeChatLineSpacing = 'compact' | 'default' | 'relaxed'
 type NativeChatTextSettings = {
   /** Points; 14 is the chat's original type scale. */
   size: number
+  followAppSize: boolean
   font: NativeChatFont
   lineSpacing: NativeChatLineSpacing
 }
@@ -43,6 +46,7 @@ export function defaultNativeChatTextSettings(): NativeChatTextSettings {
   const tablet = getResponsiveLayoutMetrics(screen.width, screen.height).isTabletLayout
   return {
     size: tablet ? TABLET_TEXT_SIZE : BASE_TEXT_SIZE,
+    followAppSize: hostOs() === 'ios',
     font: DEFAULT_FONT,
     lineSpacing: 'default'
   }
@@ -75,12 +79,17 @@ function parseSettings(raw: string | null): StoredSettings | null {
     return null
   }
   const size = 'size' in parsed ? parsed.size : undefined
+  const followAppSize = 'followAppSize' in parsed ? parsed.followAppSize : undefined
   const font = 'font' in parsed && isNativeChatFont(parsed.font) ? parsed.font : null
   const lineSpacing = 'lineSpacing' in parsed ? parsed.lineSpacing : undefined
   const fallback = defaultNativeChatTextSettings()
   return {
     settings: {
       size: typeof size === 'number' ? clampNativeChatTextSize(size) : fallback.size,
+      // Existing saved zoom is a choice; do not silently replace it with the new iOS default.
+      followAppSize:
+        fallback.followAppSize &&
+        (typeof followAppSize === 'boolean' ? followAppSize : typeof size !== 'number'),
       font: font ?? fallback.font,
       lineSpacing:
         lineSpacing === 'compact' || lineSpacing === 'default' || lineSpacing === 'relaxed'
@@ -95,7 +104,12 @@ type Snapshot = { settings: NativeChatTextSettings; stored: boolean }
 
 // The phone default until the first storage read, which measures the screen; importing never does.
 let snapshot: Snapshot = {
-  settings: { size: BASE_TEXT_SIZE, font: DEFAULT_FONT, lineSpacing: 'default' },
+  settings: {
+    size: BASE_TEXT_SIZE,
+    followAppSize: hostOs() === 'ios',
+    font: DEFAULT_FONT,
+    lineSpacing: 'default'
+  },
   stored: false
 }
 // A change made while a read is in flight wins over that older read.
@@ -111,6 +125,7 @@ function adopt(settings: NativeChatTextSettings | null): void {
   if (
     snapshot.stored === stored &&
     held.size === next.size &&
+    held.followAppSize === next.followAppSize &&
     held.font === next.font &&
     held.lineSpacing === next.lineSpacing
   ) {
@@ -169,11 +184,11 @@ const hydration = reloadNativeChatTextSettings().then(() => {
 })
 
 function serialize(settings: NativeChatTextSettings, font: NativeChatFont | null): string {
-  const { size, lineSpacing } = settings
+  const { size, followAppSize, lineSpacing } = settings
   return JSON.stringify(
     font === null
-      ? { size, lineSpacing, v: SETTINGS_VERSION }
-      : { size, font, lineSpacing, v: SETTINGS_VERSION }
+      ? { size, followAppSize, lineSpacing, v: SETTINGS_VERSION }
+      : { size, followAppSize, font, lineSpacing, v: SETTINGS_VERSION }
   )
 }
 
@@ -201,7 +216,17 @@ function persist(
 export function updateNativeChatTextSettings(
   change: Partial<NativeChatTextSettings>
 ): Promise<void> {
-  const save = () => persist({ ...snapshot.settings, ...change }, change.font ?? pickedFont)
+  const save = () => {
+    // A pinch finishing after the match switch was enabled must not overwrite the saved custom size.
+    if (
+      change.size !== undefined &&
+      snapshot.settings.followAppSize &&
+      change.followAppSize !== false
+    ) {
+      return Promise.resolve()
+    }
+    return persist({ ...snapshot.settings, ...change }, change.font ?? pickedFont)
+  }
   return hydrated ? save() : hydration.then(save)
 }
 
@@ -221,8 +246,22 @@ export function useNativeChatTextSettingsSnapshot(): Snapshot {
   return useSyncExternalStore(listeners.subscribe, () => snapshot)
 }
 
+// Match ordinary app prose, not the larger chat reading ramp. Keep the saved slider's integer size.
+export function effectiveNativeChatTextSize(settings: NativeChatTextSettings): number {
+  return settings.followAppSize
+    ? BASE_TEXT_SIZE * (type.body.fontSize / chatReadingSize().body)
+    : settings.size
+}
+
 export function useNativeChatTextSettings(): NativeChatTextSettings {
-  return useNativeChatTextSettingsSnapshot().settings
+  const { settings } = useNativeChatTextSettingsSnapshot()
+  return useMemo(
+    () =>
+      settings.followAppSize
+        ? { ...settings, size: effectiveNativeChatTextSize(settings) }
+        : settings,
+    [settings]
+  )
 }
 
 /** For the chat view: an open page rereads the settings each time the app republishes its storage. */
