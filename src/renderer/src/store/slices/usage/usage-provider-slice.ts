@@ -11,6 +11,20 @@ import type { UsageSnapshot, UsageProviderTypes } from './usage-provider-types'
 import { createUsagePatch, createInitialUsageData } from './usage-provider-slice-state'
 import { createUsageProviderHostWrites } from './usage-provider-host-writes'
 
+type ScanState = UsageSnapshot['scanState']
+
+function endedCleanly(state: ScanState | null | undefined): boolean {
+  return Boolean(state && !state.isScanning && !state.lastScanError)
+}
+
+function hasNewerScan(before: ScanState | undefined, after: ScanState): boolean {
+  return Boolean(
+    before &&
+    after.lastScanCompletedAt !== null &&
+    (before.lastScanCompletedAt === null || after.lastScanCompletedAt > before.lastScanCompletedAt)
+  )
+}
+
 export function createUsageProviderSlice<
   Prefix extends string,
   Name extends string,
@@ -34,6 +48,11 @@ export function createUsageProviderSlice<
     }
     // A lost connection or a view no longer shown ends the operation at its next step.
     const ended = (op: Operation): boolean => op.disconnected || op.view !== shownView()
+    const throwIfEnded = (op: Operation): void => {
+      if (ended(op)) {
+        throw new Error('Usage disconnected.')
+      }
+    }
     let operation: Operation | null = null
     let pending: Intent | null = null
     const queueIntent = (intent: Intent): void => {
@@ -75,6 +94,66 @@ export function createUsageProviderSlice<
         return snapshot.scanState
       }
       return undefined
+    }
+    const runOperation = async (api: UsageApi<T>, current: Operation): Promise<void> => {
+      const { view } = current
+      let next: Intent | null = current.intent
+      while (next !== null && view === shownView()) {
+        current.intent = next
+        current.phase = 'reading'
+        current.disconnected = false
+        current.readOnFailure = false
+        pending = null
+        try {
+          const state = await api.getScanState(next === 0 ? 'recovery' : undefined)
+          throwIfEnded(current)
+          if (state) {
+            const loading = (next === 2 || pending === 2) && state.enabled
+            update(view, { scanState: loading ? { ...state, isScanning: true } : state })
+          }
+          if (state?.enabled) {
+            const baseline = await project(api, current, next > 0)
+            throwIfEnded(current)
+            if (next > 0) {
+              current.phase = 'refreshing'
+              const olderFailure = read().failure
+              const refreshed = await api.refresh({ force: next === 2 })
+              throwIfEnded(current)
+              current.phase = 'projecting'
+              const completed = await project(api, current, false)
+              throwIfEnded(current)
+              if (
+                completed?.enabled &&
+                endedCleanly(completed) &&
+                (next === 2
+                  ? endedCleanly(refreshed)
+                  : olderFailure === read().failure && hasNewerScan(baseline, completed))
+              ) {
+                updateFailure(view, { refresh: false })
+              }
+            }
+          }
+          if (state) {
+            updateFailure(view, { read: false })
+          }
+        } catch (error) {
+          if (view !== shownView()) {
+            break
+          }
+          updateFailure(view, { read: true, ...(next === 2 ? { refresh: true } : {}) })
+          if (pending !== 2) {
+            stopLoading(view)
+          }
+          if (current.readOnFailure) {
+            queueIntent(0)
+          }
+          console.error(`Failed to fetch ${config.name} usage:`, error)
+        }
+        next = view === shownView() ? pending : null
+      }
+      if (operation === current) {
+        operation = null
+      }
     }
     const request = (intent: Intent, recovery = false): Promise<void> => {
       const target = get().statsHost
@@ -128,83 +207,7 @@ export function createUsageProviderSlice<
       })
       // Publish the operation before the first port handshake can notify mounted readers.
       current.promise = Promise.resolve()
-        .then(async () => {
-          let next: Intent | null = intent
-          while (next !== null && view === shownView()) {
-            current.intent = next
-            current.phase = 'reading'
-            current.disconnected = false
-            current.readOnFailure = false
-            pending = null
-            try {
-              const state = await api.getScanState(next === 0 ? 'recovery' : undefined)
-              if (ended(current)) {
-                throw new Error('Usage disconnected.')
-              }
-              if (state) {
-                update(view, {
-                  scanState:
-                    (next === 2 || pending === 2) && state.enabled
-                      ? { ...state, isScanning: true }
-                      : state
-                })
-                if (state.enabled) {
-                  const baseline = await project(api, current, next > 0)
-                  if (ended(current)) {
-                    throw new Error('Usage disconnected.')
-                  }
-                  if (next > 0) {
-                    current.phase = 'refreshing'
-                    const olderFailure = read().failure
-                    const refreshed = await api.refresh({ force: next === 2 })
-                    if (ended(current)) {
-                      throw new Error('Usage disconnected.')
-                    }
-                    current.phase = 'projecting'
-                    const completed = await project(api, current, false)
-                    if (ended(current)) {
-                      throw new Error('Usage disconnected.')
-                    }
-                    if (
-                      completed?.enabled &&
-                      !completed.isScanning &&
-                      !completed.lastScanError &&
-                      ((next === 2 &&
-                        refreshed &&
-                        !refreshed.isScanning &&
-                        !refreshed.lastScanError) ||
-                        (next === 1 &&
-                          olderFailure === read().failure &&
-                          baseline &&
-                          completed.lastScanCompletedAt !== null &&
-                          (baseline.lastScanCompletedAt === null ||
-                            completed.lastScanCompletedAt > baseline.lastScanCompletedAt)))
-                    ) {
-                      updateFailure(view, { refresh: false })
-                    }
-                  }
-                }
-                updateFailure(view, { read: false })
-              }
-            } catch (error) {
-              if (view !== shownView()) {
-                break
-              }
-              updateFailure(view, { read: true, ...(next === 2 ? { refresh: true } : {}) })
-              if (pending !== 2) {
-                stopLoading(view)
-              }
-              if (current.readOnFailure) {
-                queueIntent(0)
-              }
-              console.error(`Failed to fetch ${config.name} usage:`, error)
-            }
-            next = view === shownView() ? pending : null
-          }
-          if (operation === current) {
-            operation = null
-          }
-        })
+        .then(() => runOperation(api, current))
         .finally(() => {
           unsubscribe?.()
           if (operation === current) {
