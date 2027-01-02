@@ -95,7 +95,8 @@ export function prepareClosingBotSideChatHandover(
 async function retargetAutos(
   rt: OrcaRuntimeService,
   autos: readonly Automation[],
-  homeOf: BotHomeOf
+  homeOf: BotHomeOf,
+  strict = false
 ) {
   const targets = autos.filter((a) => Boolean(a.bot?.chat))
   if (!targets.length) {
@@ -103,16 +104,32 @@ async function retargetAutos(
   }
   const home = homeOf === 'owner' ? undefined : homeOf.accountId
   const clearBotChat = home ? ({ home } as const) : true
-  const results = await rt.parts.commands.automations
-    .updateMany(targets.map((a) => ({ id: a.id, updates: { clearBotChat } })))
-    .catch((e: unknown) => {
-      console.warn('[bots] retarget batch failed', e)
-      return []
-    })
+  let results: Awaited<
+    ReturnType<OrcaRuntimeService['parts']['commands']['automations']['updateMany']>
+  >
+  try {
+    results = await rt.parts.commands.automations.updateMany(
+      targets.map((a) => ({ id: a.id, updates: { clearBotChat } }))
+    )
+  } catch (e: unknown) {
+    console.warn('[bots] retarget batch failed', e)
+    if (strict) {
+      throw e instanceof Error ? e : new Error(String(e))
+    }
+    return
+  }
+  const failures: unknown[] = []
   for (const r of results) {
     if ('error' in r) {
       console.warn('[bots] retarget failed', r.id, r.error)
+      failures.push(r.error)
     }
+  }
+  if (strict && (failures.length > 0 || results.length < targets.length)) {
+    const first = failures[0]
+    throw first instanceof Error
+      ? first
+      : new Error(first ? String(first) : 'Automation retarget did not complete.')
   }
 }
 
@@ -128,8 +145,11 @@ export async function handOverBotChatToHome(
     homeOf?: BotHomeOf
     /** Open incoming requests a replaced Home Chat had read, already moved to its successor. */
     readRequests?: readonly ReadBotRequest[]
+    /** Propagate handover and automation-retarget failures so callers can keep mutations retryable. */
+    strict?: boolean
   }
 ) {
+  const strict = input.strict === true
   try {
     const raw = input.chatId ? [...input.sessionIds, input.chatId] : input.sessionIds
     const fromIds = [
@@ -180,10 +200,14 @@ export async function handOverBotChatToHome(
       handedOver = runs.runIds.length > 0 && move(target)
     } else {
       const store = !isRep
-        ? await rt.parts.bots.botItems?.existingStore?.().catch(() => null)
+        ? strict
+          ? ((await rt.parts.bots.botItems?.existingStore?.()) ?? null)
+          : await rt.parts.bots.botItems?.existingStore?.().catch(() => null)
         : null
       const chatIds = [...matchIds]
-      const listed = await store?.openInChats(bot.id, chatIds, LIMIT).catch(() => null)
+      const listed = strict
+        ? await store?.openInChats(bot.id, chatIds, LIMIT)
+        : await store?.openInChats(bot.id, chatIds, LIMIT).catch(() => null)
       if (suppressed.has(bot.id)) {
         return EMPTY
       }
@@ -199,7 +223,7 @@ export async function handOverBotChatToHome(
           unbindFinishedRuns(db, runs.finished, fromIds)
         }
         if (autos.length) {
-          await retargetAutos(rt, autos, resolveHomeOf())
+          await retargetAutos(rt, autos, resolveHomeOf(), strict)
         }
         return EMPTY
       }
@@ -221,7 +245,10 @@ export async function handOverBotChatToHome(
       }
       if (!target || (!isRep && rootOf(target) === chatId)) {
         if (!target && (isRep || !isHome) && autos.length) {
-          await retargetAutos(rt, autos, resolveHomeOf())
+          await retargetAutos(rt, autos, resolveHomeOf(), strict)
+        }
+        if (strict && (runs.runIds.length > 0 || items.length > 0 || questions.length > 0)) {
+          throw new Error('Could not resolve Home Chat target for side-chat handover.')
         }
         return { handedOver: false, targetSessionId: target, notified: false }
       }
@@ -292,14 +319,20 @@ export async function handOverBotChatToHome(
       } catch (e) {
         const action = notified ? 'deliver' : 'post'
         console.warn(`[bots] could not ${action} side-chat handover notice`, e)
+        if (strict && !notified) {
+          throw e
+        }
       }
     }
     if (matched.length) {
-      await retargetAutos(rt, matched, resolveHomeOf())
+      await retargetAutos(rt, matched, resolveHomeOf(), strict)
     }
     return { handedOver, targetSessionId: target, notified }
   } catch (e) {
     console.warn('[bots] could not hand over closed bot chat work to Home Chat', e)
+    if (strict) {
+      throw e
+    }
     return EMPTY
   }
 }

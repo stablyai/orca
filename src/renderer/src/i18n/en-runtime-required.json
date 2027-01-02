@@ -1935,6 +1935,7 @@
       "groupRequestUnverifiable": "The original queued group request cannot be verified.",
       "groupThreadCloseFailed": "One of this thread's bot chats couldn't be stopped, so the thread wasn't deleted. Try again.",
       "groupThreadGone": "This thread is no longer in the group.",
+      "groupThreadHandoverFailed": "One of this thread's bot chats couldn't hand over its work to Home Chat, so the thread wasn't deleted. Try again.",
       "groupThreadWorkerOwed": "An orchestration still waits on a chat in this thread.",
       "groupTurnInactive": "This group request or member is no longer active.",
       "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",

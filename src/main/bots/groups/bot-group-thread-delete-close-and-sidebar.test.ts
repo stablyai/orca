@@ -6,6 +6,10 @@ import { botGroupRoomMailAddress } from '#shared/bots/groups/bot-group-room-mail
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import * as structuredClose from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
+import {
+  selectLatestSurvivingRoomPreview,
+  type StoredSidebarLatest
+} from '../../runtime/orchestration/db/bot-groups/bot-group-sidebar-preview'
 import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
 import * as botMailChat from '../chats/bot-mail-chat'
 import * as botSideChatHandover from '../runs/bot-side-chat-handover'
@@ -536,5 +540,207 @@ describe('deleteBotGroupThread (session close & sidebar latest invariants)', () 
       text: 'Reply to A after B',
       at: 300
     })
+  })
+
+  it('refuses thread deletion when automation handover fails, re-runs handover on retry after session eviction, and keeps closeMemberChat best-effort', async () => {
+    const memberSessionId = 'bot-group-member-handover-fail'
+    const threadId = 'bot-group-thread-handover'
+    const base = room('group-handover-fail')
+    const workspace = folderWorkspaceKey(base.folderWorkspaceId)
+    const changed = vi.fn()
+    const applyLayoutCommand = vi.fn(async () => ({ ok: true }))
+    let sessionInHost = true
+    let retargetSucceeds = false
+    let automation = {
+      id: 'auto-thread-1',
+      name: 'Watch thread',
+      enabled: true,
+      bot: { botId: 'scout', runsIn: 'chat' as const, chat: { sessionId: memberSessionId } }
+    }
+    const updateMany = vi.fn(
+      async (entries: readonly { id: string; updates: { clearBotChat?: unknown } }[]) => {
+        if (!retargetSucceeds) {
+          return entries.map((entry) => ({
+            id: entry.id,
+            error: new Error('Bots are turned off.')
+          }))
+        }
+        automation = {
+          ...automation,
+          bot: { botId: 'scout', runsIn: 'chat' as const } as typeof automation.bot
+        }
+        return entries.map((entry) => ({ id: entry.id, automation }))
+      }
+    )
+    const { db, groups, store } = setup({
+      bots: {
+        notifyBotGroupsChanged: changed,
+        botItems: { existingStore: async () => null },
+        records: {
+          enabled: () => true,
+          assertEnabled: () => {},
+          list: () => [
+            {
+              id: 'scout',
+              name: 'Scout',
+              hostId: 'local',
+              folderWorkspaceId: 'fw-scout',
+              chatSessionId: 'bot-home-scout-handover'
+            }
+          ]
+        }
+      },
+      parts: {
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        mail: { notifyMessageArrived: vi.fn() },
+        commands: { automations: { list: () => [automation], updateMany } },
+        sessions: {
+          getWorkspaceSessionForWorktree: () => ({
+            unifiedTabs: {
+              [workspace]: [
+                { id: 'tab-main', contentType: 'room', entityId: base.id },
+                { id: 'tab-t1', contentType: 'room', entityId: threadId }
+              ]
+            }
+          })
+        },
+        layout: { applyLayoutCommand }
+      }
+    })
+    groups.runtime.parts.orchestration.getExistingOrchestrationDb = () => db
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow host stub tracks whether the member session was already evicted before retry.
+    setStructuredAgentSessionHost({
+      deps: {
+        store: {
+          getRecord: () => null,
+          getConversation: (id: string) =>
+            sessionInHost && id === memberSessionId
+              ? { sessionId: id, location: { workspaceId: folderWorkspaceKey('fw-scout') } }
+              : null,
+          listConversations: () => []
+        }
+      },
+      hasSession: (id: string) => sessionInHost && id === memberSessionId,
+      reads: { agentStarting: () => false, startWindingDown: () => false },
+      tabs: { isSessionTabVisible: () => false },
+      publishBackgroundTasks: () => {}
+    } as never)
+    vi.spyOn(structuredClose, 'closeStructuredAgentSessionChild').mockImplementation(
+      async (sessionId) => {
+        if (sessionId === memberSessionId) {
+          sessionInHost = false
+        }
+        return { stopped: true, closeAttempted: true }
+      }
+    )
+
+    store.put({
+      ...base,
+      threads: [
+        { id: threadId, createdAt: 10, members: [{ botId: 'scout', sessionId: memberSessionId }] }
+      ]
+    })
+    store.append(
+      {
+        id: 'msg-handover',
+        groupId: base.id,
+        threadId,
+        author: { kind: 'owner' },
+        text: 'Linked automation prompt',
+        createdAt: 200,
+        turns: [makeTurn(memberSessionId, 'op-handover')]
+      },
+      new Map([['op-handover', 'ctx-handover']]),
+      (m) => m.text
+    )
+
+    await expect(
+      botMailChat.closeMemberChat(groups.runtime, { botId: 'scout', sessionId: memberSessionId })
+    ).resolves.toBeUndefined()
+    expect(updateMany).toHaveBeenCalledTimes(1)
+
+    sessionInHost = true
+    updateMany.mockClear()
+    await expect(
+      deleteBotGroupThread(groups, { groupId: base.id, threadId })
+    ).rejects.toMatchObject({
+      name: 'BotFailureError',
+      data: { botFailure: { code: 'groupThreadHandoverFailed' } }
+    })
+    expect(sessionInHost).toBe(false)
+    expect(store.get(base.id).threads?.map((t) => t.id)).toEqual([threadId])
+    expect(store.roomMessages(base.id, threadId, 40).map((m) => m.id)).toEqual(['msg-handover'])
+    expect(applyLayoutCommand).not.toHaveBeenCalled()
+    expect(changed).not.toHaveBeenCalled()
+
+    retargetSucceeds = true
+    updateMany.mockClear()
+    const updated = await deleteBotGroupThread(groups, { groupId: base.id, threadId })
+    expect(updateMany).toHaveBeenCalledWith([
+      { id: 'auto-thread-1', updates: { clearBotChat: true } }
+    ])
+    expect(updated.threads).toBeUndefined()
+    expect(store.get(base.id).threads).toBeUndefined()
+    expect(store.roomMessages(base.id, threadId, 40)).toEqual([])
+    expect(applyLayoutCommand).toHaveBeenCalledWith({
+      type: 'closeTabs',
+      workspace,
+      tabIds: ['tab-t1'],
+      force: true
+    })
+  })
+
+  it('selectLatestSurvivingRoomPreview uses a transitive total order invariant across all room permutations', () => {
+    const roomA: StoredSidebarLatest = {
+      authorName: null,
+      text: 'Owner A',
+      at: 100,
+      sequence: 3,
+      tie: -1,
+      threadId: 'room-a'
+    }
+    const roomB: StoredSidebarLatest = {
+      authorName: 'Scout',
+      text: 'Bot B',
+      at: 400,
+      sequence: 1,
+      tie: 5,
+      threadId: 'room-b'
+    }
+    const roomL: StoredSidebarLatest = {
+      authorName: 'Writer',
+      text: 'Legacy L',
+      at: 200,
+      sequence: 2,
+      tie: 0,
+      threadId: 'room-l'
+    }
+    const recorded = new Map<string, StoredSidebarLatest>([
+      ['room-a', roomA],
+      ['room-b', roomB]
+    ])
+    const fallbacks = new Map<string, StoredSidebarLatest>([
+      ['room-a', roomA],
+      ['room-b', { ...roomB, tie: 0 }],
+      ['room-l', roomL]
+    ])
+    const readFallback = (roomId: string) => fallbacks.get(roomId) ?? null
+    const permutations = [
+      ['room-a', 'room-b', 'room-l'],
+      ['room-a', 'room-l', 'room-b'],
+      ['room-b', 'room-a', 'room-l'],
+      ['room-b', 'room-l', 'room-a'],
+      ['room-l', 'room-a', 'room-b'],
+      ['room-l', 'room-b', 'room-a']
+    ]
+    expect(
+      permutations.map((order) => selectLatestSurvivingRoomPreview(order, recorded, readFallback))
+    ).toEqual(Array.from({ length: 6 }, () => roomB))
+    expect(selectLatestSurvivingRoomPreview(['room-a', 'room-b'], recorded, readFallback)).toEqual(
+      roomA
+    )
+    expect(selectLatestSurvivingRoomPreview(['room-b', 'room-a'], recorded, readFallback)).toEqual(
+      roomA
+    )
   })
 })

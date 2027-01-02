@@ -158,25 +158,25 @@ function GroupChats({
             </DropdownMenuRadioItem>
             {!offline ? (
               <span className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover/thread:opacity-100 group-focus-within/thread:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-                <Button
-                  type="button"
-                  variant="ghost-muted-destructive"
-                  size="icon-xs"
-                  tabIndex={-1}
-                  aria-hidden
-                  title={t('bots.groups.deleteThreadAria', 'Delete {{name}}', {
-                    name: label
-                  })}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    closeMenu()
-                    onDeleteThread(thread.id)
-                  }}
+                <DropdownMenuItem
+                  asChild
+                  variant="row-icon-action"
+                  onSelect={() => onDeleteThread(thread.id)}
                 >
-                  <Trash2 />
-                </Button>
+                  <Button
+                    type="button"
+                    variant="ghost-muted-destructive"
+                    size="icon-xs"
+                    aria-label={t('bots.groups.deleteThreadAria', 'Delete {{name}}', {
+                      name: label
+                    })}
+                    title={t('bots.groups.deleteThreadAria', 'Delete {{name}}', {
+                      name: label
+                    })}
+                  >
+                    <Trash2 />
+                  </Button>
+                </DropdownMenuItem>
               </span>
             ) : null}
           </div>

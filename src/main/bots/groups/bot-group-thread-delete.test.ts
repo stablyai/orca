@@ -766,6 +766,49 @@ describe('deleteBotGroupThread', () => {
     expect(closeSpy).not.toHaveBeenCalled()
   })
 
+  it('aborts thread deletion and preserves rows when the active-dispatch DB check fails', async () => {
+    const closeSpy = vi
+      .spyOn(botMailChat, 'closeMemberChatWithOutcome')
+      .mockResolvedValue({ stopped: true, closeAttempted: true })
+    const { db, groups, store } = setup()
+    const memberSessionId = 'bot-group-member-db-err'
+    const threadId = 'bot-group-thread-db-err'
+    const group: BotGroup = {
+      ...room('group-db-err'),
+      threads: [
+        { id: threadId, createdAt: 1, members: [{ botId: 'scout', sessionId: memberSessionId }] }
+      ]
+    }
+    store.put(group)
+    store.append(
+      {
+        id: 'msg-db-err',
+        groupId: group.id,
+        threadId,
+        author: { kind: 'owner' },
+        text: 'Must stay intact',
+        createdAt: 100,
+        turns: [makeTurn(memberSessionId, 'op-db-err')]
+      },
+      new Map([['op-db-err', 'ctx-db-err']]),
+      (m) => m.text
+    )
+    const originalPrepare = db.db.prepare.bind(db.db)
+    vi.spyOn(db.db, 'prepare').mockImplementation(((sql: string) => {
+      if (sql.includes('dispatch_contexts')) {
+        throw new Error('SQLITE_CORRUPT: dispatch_contexts unreadable')
+      }
+      return originalPrepare(sql)
+    }) as typeof db.db.prepare)
+
+    await expect(deleteBotGroupThread(groups, { groupId: group.id, threadId })).rejects.toThrow(
+      'SQLITE_CORRUPT: dispatch_contexts unreadable'
+    )
+    expect(store.get(group.id).threads?.map((t) => t.id)).toEqual([threadId])
+    expect(store.roomMessages(group.id, threadId, 40).map((m) => m.id)).toEqual(['msg-db-err'])
+    expect(closeSpy).not.toHaveBeenCalled()
+  })
+
   it('serves bots.groups.deleteThread RPC for human owners and refuses non-owner callers', async () => {
     vi.spyOn(botMailChat, 'closeMemberChatWithOutcome').mockResolvedValue({
       stopped: true,

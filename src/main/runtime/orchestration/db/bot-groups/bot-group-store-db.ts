@@ -274,18 +274,17 @@ export class BotGroupRecordStore {
   }
 
   hasActiveDispatchForSessions(sessionIds: readonly string[]): boolean {
-    try {
-      const check = this.db.prepare(
-        `SELECT 1 FROM dispatch_contexts
-         WHERE assignee_orca_session_id = ? AND status IN ('pending', 'dispatched') LIMIT 1`
-      )
-      return sessionIds.some((sessionId) => {
-        const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
-        return check.get(root) !== undefined
-      })
-    } catch {
+    if (sessionIds.length === 0) {
       return false
     }
+    const check = this.db.prepare(
+      `SELECT 1 FROM dispatch_contexts
+       WHERE assignee_orca_session_id = ? AND status IN ('pending', 'dispatched') LIMIT 1`
+    )
+    return sessionIds.some((sessionId) => {
+      const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
+      return check.get(root) !== undefined
+    })
   }
 
   /** Atomically removes one thread from `bot_groups`, clears its thread-scoped rows, and refreshes `bot_group_sidebar.latest`. */

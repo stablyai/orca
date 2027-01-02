@@ -155,7 +155,8 @@ function DropdownMenuItem({
   /** `launch`: rows in the shared agent menu; at least 36px tall in either density.
    *  `combobox`: 32px rows matching the Project combobox menu (e.g. cascaded Add project flyout). `switch`: 30px rows ending in a switch.
    *  `sortable`: compact drag-handle rows that lift while `data-dragging` is set.
-   *  `account-row` / `account-row-action`: an account row and its inline action; the row's wrapper draws one fill for both. */
+   *  `account-row` / `account-row-action`: an account row and its inline action; the row's wrapper draws one fill for both.
+   *  `row-icon-action`: a compact destructive icon action (asChild Button) beside a menu row. */
   variant?:
     | 'default'
     | 'destructive'
@@ -166,6 +167,7 @@ function DropdownMenuItem({
     | 'create'
     | 'account-row'
     | 'account-row-action'
+    | 'row-icon-action'
   density?: MenuDensity
 }) {
   const rowDensity = useMenuDensity(density)
@@ -175,14 +177,22 @@ function DropdownMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        menuItemVariants({ density: rowDensity, menu: 'dropdown' }),
-        'data-[variant=combobox]:h-8 data-[variant=combobox]:px-2.5 data-[variant=combobox]:py-0',
-        'data-[variant=create]:rounded-[7px] data-[variant=create]:px-2 data-[variant=create]:py-1.5 data-[variant=create]:text-[12px] data-[variant=create]:leading-5 data-[variant=create]:font-medium',
-        'data-[variant=account-row]:min-h-9 data-[variant=account-row]:rounded-[8px] data-[variant=account-row]:focus:bg-transparent data-[variant=account-row]:data-[current=true]:bg-transparent dark:data-[variant=account-row]:focus:bg-transparent',
-        'data-[variant=account-row-action]:gap-1 data-[variant=account-row-action]:px-2.5 data-[variant=account-row-action]:text-xs data-[variant=account-row-action]:font-medium data-[variant=account-row-action]:focus:bg-transparent dark:data-[variant=account-row-action]:focus:bg-transparent',
+        variant === 'row-icon-action'
+          ? 'focus:bg-destructive/10 focus:text-destructive dark:focus:bg-destructive/20 [&:focus-visible:not(:hover)]:ring-2 [&:focus-visible:not(:hover)]:ring-ring [&:focus-visible:not(:hover)]:ring-inset'
+          : [
+              menuItemVariants({ density: rowDensity, menu: 'dropdown' }),
+              'data-[variant=combobox]:h-8 data-[variant=combobox]:px-2.5 data-[variant=combobox]:py-0',
+              'data-[variant=create]:rounded-[7px] data-[variant=create]:px-2 data-[variant=create]:py-1.5 data-[variant=create]:text-[12px] data-[variant=create]:leading-5 data-[variant=create]:font-medium',
+              'data-[variant=account-row]:min-h-9 data-[variant=account-row]:rounded-[8px] data-[variant=account-row]:focus:bg-transparent data-[variant=account-row]:data-[current=true]:bg-transparent dark:data-[variant=account-row]:focus:bg-transparent',
+              'data-[variant=account-row-action]:gap-1 data-[variant=account-row-action]:px-2.5 data-[variant=account-row-action]:text-xs data-[variant=account-row-action]:font-medium data-[variant=account-row-action]:focus:bg-transparent dark:data-[variant=account-row-action]:focus:bg-transparent'
+            ],
         className
       )}
-      onKeyDown={variant === 'destructive' ? ignoreHeldKey(onKeyDown) : onKeyDown}
+      onKeyDown={
+        variant === 'destructive' || variant === 'row-icon-action'
+          ? ignoreHeldKey(onKeyDown)
+          : onKeyDown
+      }
       onPointerMove={keepItemFromStealingFocus(onPointerMove)}
       onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}

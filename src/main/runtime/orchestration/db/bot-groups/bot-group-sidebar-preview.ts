@@ -69,21 +69,30 @@ function compareLatestOrder(a: StoredSidebarLatest, b: StoredSidebarLatest): num
   return (a.replyTie ?? 0) - (b.replyTie ?? 0)
 }
 
-function candidateIsNewer(
-  next: { latest: StoredSidebarLatest; fromRecorded: boolean },
-  best: { latest: StoredSidebarLatest; fromRecorded: boolean }
-): boolean {
-  if (next.fromRecorded && best.fromRecorded) {
-    return compareLatestOrder(next.latest, best.latest) > 0
-  }
-  // Legacy rooms without per-room latest rows compare activity timestamps when a reply is involved.
-  if (
-    (next.latest.authorName !== null || best.latest.authorName !== null) &&
-    next.latest.at !== best.latest.at
-  ) {
-    return next.latest.at > best.latest.at
-  }
-  return compareLatestOrder(next.latest, best.latest) > 0
+type RoomPreviewCandidate = {
+  roomThreadId: string
+  latest: StoredSidebarLatest
+  fromRecorded: boolean
+}
+
+function compareRoomId(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+function compareCandidatesByOrder(a: RoomPreviewCandidate, b: RoomPreviewCandidate): number {
+  return (
+    compareLatestOrder(a.latest, b.latest) ||
+    a.latest.at - b.latest.at ||
+    compareRoomId(a.roomThreadId, b.roomThreadId)
+  )
+}
+
+function compareCandidatesByActivity(a: RoomPreviewCandidate, b: RoomPreviewCandidate): number {
+  return (
+    a.latest.at - b.latest.at ||
+    compareLatestOrder(a.latest, b.latest) ||
+    compareRoomId(a.roomThreadId, b.roomThreadId)
+  )
 }
 
 export const BOT_GROUP_KEPT_FIELD_TRIGGERS: readonly string[] = (
@@ -157,7 +166,7 @@ export function selectLatestSurvivingRoomPreview(
   recordedByRoom: ReadonlyMap<string, StoredSidebarLatest>,
   readFallback: (roomThreadId: string) => StoredSidebarLatest | null
 ): StoredSidebarLatest | null {
-  let best: { latest: StoredSidebarLatest; fromRecorded: boolean } | null = null
+  const candidates: RoomPreviewCandidate[] = []
   for (const roomThreadId of rooms) {
     const fallback = readFallback(roomThreadId)
     if (!fallback) {
@@ -170,14 +179,29 @@ export function selectLatestSurvivingRoomPreview(
       (fallback.sequence === recorded.sequence &&
         recorded.authorName === null &&
         fallback.authorName !== null)
-    const candidate = fallbackBeatsRecorded
-      ? { latest: fallback, fromRecorded: false }
-      : { latest: recorded, fromRecorded: true }
-    if (!best || candidateIsNewer(candidate, best)) {
+    candidates.push(
+      fallbackBeatsRecorded
+        ? { roomThreadId, latest: fallback, fromRecorded: false }
+        : { roomThreadId, latest: recorded, fromRecorded: true }
+    )
+  }
+  if (candidates.length === 0) {
+    return null
+  }
+  // Legacy unrecorded replies only know their post's sequence, so compare the whole set under one
+  // transitive activity-timestamp order whenever any surviving room relies on an unrecorded reply.
+  const useActivityOrder = candidates.some(
+    (candidate) => !candidate.fromRecorded && candidate.latest.authorName !== null
+  )
+  const compare = useActivityOrder ? compareCandidatesByActivity : compareCandidatesByOrder
+  let best = candidates[0]!
+  for (let index = 1; index < candidates.length; index += 1) {
+    const candidate = candidates[index]!
+    if (compare(candidate, best) > 0) {
       best = candidate
     }
   }
-  return best?.latest ?? null
+  return best.latest
 }
 
 export function messageSidebarPreview(

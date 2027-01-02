@@ -27,7 +27,11 @@ import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
-import { assertTurnActive, recordTurnError } from './bot-group-stopped-turn'
+import {
+  assertTurnActive,
+  recordTurnError,
+  ThreadDeletionInProgressError
+} from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
 import { botSessionCliCommand } from '../chats/bot-session-cli-command'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
@@ -230,6 +234,13 @@ export async function deliverTurn(
   groups.deliveries.add(turn.operationId)
   try {
     while (!isHostShuttingDown() && !groups.db?.isClosed) {
+      const pendingDeletion = message.threadId
+        ? groups.threadDeletionInFlight?.(message.groupId, message.threadId)
+        : undefined
+      if (pendingDeletion) {
+        await pendingDeletion
+        continue
+      }
       let resume: Promise<void> | undefined
       const isCurrent = botWorkAttempt(() => {
         if (isHostShuttingDown() || groups.db?.isClosed) {
@@ -239,6 +250,7 @@ export async function deliverTurn(
         return !resume && (owns?.() ?? true)
       })
       const attempt = { runtime: groups.runtime, ownsDatabase: isCurrent }
+      let deferredDeletion: Promise<void> | undefined
       const result = await retryBotGroupWrite(attempt, async () => {
         const context = groups.store.pendingContext(turn.operationId)
         if (context === null) {
@@ -247,6 +259,10 @@ export async function deliverTurn(
         try {
           return { fingerprint: await submit(context, isCurrent) }
         } catch (error) {
+          if (error instanceof ThreadDeletionInProgressError) {
+            deferredDeletion = error.settled
+            return
+          }
           if (error instanceof UnreadableBotGroupError) {
             return
           }
@@ -260,6 +276,10 @@ export async function deliverTurn(
           return { error }
         }
       })
+      if (deferredDeletion) {
+        await deferredDeletion
+        continue
+      }
       if (result && 'moving' in result) {
         if (result.moving) {
           departures.turnsAway(turn.botId)

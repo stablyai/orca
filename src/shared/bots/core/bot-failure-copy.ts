@@ -93,6 +93,8 @@ export const BOT_FAILURE_COPY = {
   groupThreadWorkerOwed: 'An orchestration still waits on a chat in this thread.',
   groupThreadCloseFailed:
     "One of this thread's bot chats couldn't be stopped, so the thread wasn't deleted. Try again.",
+  groupThreadHandoverFailed:
+    "One of this thread's bot chats couldn't hand over its work to Home Chat, so the thread wasn't deleted. Try again.",
   groupNeedsLocalBot: 'This group needs at least one bot on this computer.',
   groupNameTaken:
     '{{name}} is already in this group. Members need different names so mentions stay unambiguous.',

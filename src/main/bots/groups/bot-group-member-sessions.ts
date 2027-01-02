@@ -1,17 +1,24 @@
 // The native sessions behind a group's seats: one per bot in each room.
 import { randomUUID } from 'node:crypto'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { Bot } from '#shared/bot-types'
 import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { BotGroupMember, BotGroupThread } from '#shared/bots/groups/bot-group'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { errorMessage } from '#shared/errors/error-message'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { keptAgentMayStillRun } from '../../native-chat/agent-session-wire/termination/structured-agent-session-kept-agent-stop'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
+import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { startBotSession } from '../chats/bot-chat-session'
 import { botOfSession } from '../chats/bot-session-tabs'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { NewBotGroupSeatPermissions } from '../workspaces/bot-home-permission-sync'
-import { closeMemberChat, closeMemberChatWithOutcome } from '../chats/bot-mail-chat'
+import {
+  closeMemberChat,
+  closeMemberChatWithOutcome,
+  handOverMemberChat
+} from '../chats/bot-mail-chat'
 
 const THREAD_CLOSE_START_END_MS = 5_000
 
@@ -73,9 +80,50 @@ export const closeThreadSessions = async (
     !host.reads?.agentStarting?.(sessionId) &&
     !host.reads?.startWindingDown?.(sessionId)
 
-  const proveChildClosed = async (
-    sessionId: string
-  ): Promise<{ stopped: boolean; reason?: string }> => {
+  type ThreadSessionCloseResult = {
+    stopped: boolean
+    handoverFailed?: boolean
+    reason?: string
+  }
+
+  const strictHandover = async (member: BotGroupMember): Promise<ThreadSessionCloseResult> => {
+    try {
+      await handOverMemberChat(groups.runtime, member, { strict: true })
+      return { stopped: true }
+    } catch (error) {
+      return { stopped: true, handoverFailed: true, reason: errorMessage(error) }
+    }
+  }
+
+  const strictHandoverBoundBots = async (sessionId: string): Promise<ThreadSessionCloseResult> => {
+    const automations = groups.runtime.parts.commands?.automations
+    if (!automations) {
+      return { stopped: true }
+    }
+    try {
+      const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
+      const matchIds = new Set([sessionId, root])
+      const botIds = [
+        ...new Set(
+          automations
+            .list()
+            .filter(
+              (entry) =>
+                entry.bot?.runsIn === 'chat' && matchIds.has(entry.bot.chat?.sessionId ?? '')
+            )
+            .map((entry) => entry.bot!.botId)
+        )
+      ]
+      for (const botId of botIds) {
+        await handOverMemberChat(groups.runtime, { botId, sessionId }, { strict: true })
+      }
+      return { stopped: true }
+    } catch (error) {
+      return { stopped: true, handoverFailed: true, reason: errorMessage(error) }
+    }
+  }
+
+  const proveChildClosed = async (sessionId: string): Promise<ThreadSessionCloseResult> => {
     const closed = await closeStructuredAgentSessionChild(sessionId, {
       evictedBy: 'bot-group-member-close',
       runtime: groups.runtime,
@@ -91,59 +139,67 @@ export const closeThreadSessions = async (
     return closed
   }
 
-  const memberTasks = thread.members.map(
-    async (member): Promise<{ stopped: boolean; reason?: string }> => {
-      if (isGoneFromHost(member.sessionId)) {
-        return { stopped: true }
-      }
-      return closeMemberChatWithOutcome(groups.runtime, member, {
-        awaitStartEndMs: THREAD_CLOSE_START_END_MS
-      })
+  const memberTasks = thread.members.map(async (member): Promise<ThreadSessionCloseResult> => {
+    if (isGoneFromHost(member.sessionId)) {
+      // Retryable deletes must still run strict handover even after a prior attempt evicted the session.
+      return strictHandover(member)
     }
-  )
+    return closeMemberChatWithOutcome(groups.runtime, member, {
+      awaitStartEndMs: THREAD_CLOSE_START_END_MS,
+      strictHandover: true
+    })
+  })
 
-  const formerTasks = formerIds.map(
-    async (sessionId): Promise<{ stopped: boolean; reason?: string }> => {
-      if (!host) {
-        return {
-          stopped: false,
-          reason: 'The structured agent-session host is not installed; former session not checked.'
-        }
+  const formerTasks = formerIds.map(async (sessionId): Promise<ThreadSessionCloseResult> => {
+    if (!host) {
+      return {
+        stopped: false,
+        reason: 'The structured agent-session host is not installed; former session not checked.'
       }
-      if (isGoneFromHost(sessionId)) {
-        return { stopped: true }
-      }
-      const bot = records ? botOfSession(records, sessionId, host) : null
-      if (bot) {
-        return closeMemberChatWithOutcome(
-          groups.runtime,
-          { botId: bot.id, sessionId },
-          { awaitStartEndMs: THREAD_CLOSE_START_END_MS }
-        )
-      }
-      if (
-        host.hasSession?.(sessionId) ||
-        host.reads?.agentStarting?.(sessionId) ||
-        host.reads?.startWindingDown?.(sessionId) ||
-        host.tabs?.isSessionTabVisible?.(sessionId) ||
-        keptAgentMayStillRun(host.deps.store.getRecord(sessionId))
-      ) {
-        return proveChildClosed(sessionId)
-      }
-      return { stopped: true }
     }
-  )
+    if (isGoneFromHost(sessionId)) {
+      return strictHandoverBoundBots(sessionId)
+    }
+    const bot = records ? botOfSession(records, sessionId, host) : null
+    if (bot) {
+      return closeMemberChatWithOutcome(
+        groups.runtime,
+        { botId: bot.id, sessionId },
+        { awaitStartEndMs: THREAD_CLOSE_START_END_MS, strictHandover: true }
+      )
+    }
+    if (
+      host.hasSession?.(sessionId) ||
+      host.reads?.agentStarting?.(sessionId) ||
+      host.reads?.startWindingDown?.(sessionId) ||
+      host.tabs?.isSessionTabVisible?.(sessionId) ||
+      keptAgentMayStillRun(host.deps.store.getRecord(sessionId))
+    ) {
+      const closed = await proveChildClosed(sessionId)
+      return closed.stopped ? strictHandoverBoundBots(sessionId) : closed
+    }
+    return strictHandoverBoundBots(sessionId)
+  })
 
   const results = await Promise.allSettled([...memberTasks, ...formerTasks])
-  const unproven = results.some((result) => result.status === 'rejected' || !result.value.stopped)
-  if (unproven) {
+  const unprovenClose = results.some(
+    (result) => result.status === 'rejected' || !result.value.stopped
+  )
+  const failedHandover = results.some(
+    (result) => result.status === 'fulfilled' && result.value.handoverFailed === true
+  )
+  if (unprovenClose || failedHandover) {
     for (const result of results) {
       if (result.status === 'rejected') {
         console.warn('[bot-groups] closing a thread member chat failed', result.reason)
       } else if (!result.value.stopped) {
         console.warn('[bot-groups] thread member chat exit was not proven:', result.value.reason)
+      } else if (result.value.handoverFailed) {
+        console.warn('[bot-groups] thread member chat handover failed:', result.value.reason)
       }
     }
-    throw new BotFailureError('groupThreadCloseFailed')
+    throw new BotFailureError(
+      unprovenClose ? 'groupThreadCloseFailed' : 'groupThreadHandoverFailed'
+    )
   }
 }
