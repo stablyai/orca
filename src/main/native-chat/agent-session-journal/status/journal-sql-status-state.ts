@@ -127,10 +127,21 @@ export function readJournalSqlStatusState(
     currentFence,
     request
   )
-  const attentionTurnAt =
+  const anchoredAttentionTurnAt =
     turnOutcome === 'success'
       ? readJournalSqlQuietReplyEndedAt(state, floor, requests.quietFallback, statusStartedAt)
       : undefined
+  // An anchorless silent turn (e.g. a bot's first NO_REPLY or a quiet reply after an unknown user message,
+  // refused send, or non-text content) has no earlier shown reply to anchor to. Mark it as read (0) so it
+  // creates neither an unread entry nor an Activity dot.
+  const attentionTurnAt =
+    turnOutcome === 'success' &&
+    botSession &&
+    requests.quietAnswer &&
+    !requests.quietFallback &&
+    anchoredAttentionTurnAt === undefined
+      ? 0
+      : anchoredAttentionTurnAt
   const personSentAt = readJournalDomainPersonSentAt(
     state.scope,
     state.queueRevision,

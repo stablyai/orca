@@ -143,14 +143,14 @@ type AgentAttentionSource = Pick<
   Partial<Pick<AppState, 'ptyIdsByTabId' | 'runtimeAgentOrchestrationByPaneKey'>>
 
 /**
- * Whether any agent waits on you or has an outcome you haven't read; stops at the first. `isBotRow` says
- * whether a row's workspace is a bot's: a bot's finished turns are not listed, so they don't light the dot.
+ * Whether any agent waits on you or has an outcome you haven't read; stops at the first. Bot finished turns
+ * are included so completed bot chats highlight in Activity until opened or marked read.
  * `isOrphanedRow` mirrors the list's deleted-checkout filter for settled chats.
  */
 export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
-  isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null,
+  _isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null,
   isOrphanedRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
@@ -180,14 +180,11 @@ export function hasActivityInboxAgentAttention(
       readWebChatMark(source, 'activityClearedAtByPaneKey', paneKey) ?? 0
     )
     const kind = paneAttention(entry, mutedAt, now)
-    // The bot and orphan checks run only for a pane that would otherwise light the dot, so they cost nothing per heartbeat.
+    // The orphan check runs only for a pane that would otherwise light the dot, so it costs nothing per heartbeat.
     if (kind === 'ask') {
       return true
     }
-    if (
-      (kind === 'failed' || (kind === 'outcome' && !isBotRow?.(worktreeId, entry))) &&
-      !isOrphanedRow?.(worktreeId, entry)
-    ) {
+    if ((kind === 'failed' || kind === 'outcome') && !isOrphanedRow?.(worktreeId, entry)) {
       return true
     }
   }
