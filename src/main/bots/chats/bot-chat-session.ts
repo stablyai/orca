@@ -1,4 +1,8 @@
-import { requireSessionHandoffComplete } from '../workspaces/bot-home-replacement-finalization'
+import {
+  homeHandoff,
+  requireSessionHandoffComplete,
+  resumeHomeHandoff
+} from '../workspaces/bot-home-replacement-finalization'
 // An agent's sessions are native chats in its home folder; each person it works with has one ongoing
 // Home Chat: the owner's, shared with its direct messages, and one per teammate it is shared with.
 import { opensHostTab } from '../../../shared/bots/access/bot-acts-for'
@@ -11,7 +15,12 @@ import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from '../workspaces/bot-home-chat-name'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
-import { botHomeActsFor, botHomeKey, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import {
+  botHomeActsFor,
+  botHomeKey,
+  botHomes,
+  type BotHomeOf
+} from '#shared/bots/chats/bot-home-of'
 import { botHomeLifecycle, type BotHomeHandover } from '../workspaces/bot-home-lifecycle'
 import { botChatReset, showBotHome } from './bot-chat-reset'
 import { botHomePlace } from '../workspaces/bot-home-place'
@@ -107,8 +116,33 @@ export function botChatSessions(deps: BotChatDependencies) {
     runKeyedSerializedOperation(queues, key, async () => work(await deps.host(), requireBot(botId)))
 
   const shown = showBotHome(deps)
+  /** A delivery finishes a pending Home handoff before its fence rejects it, so a one-off failure
+   *  during a replacement heals on the next send instead of failing until someone opens the bot. */
+  const resumePendingHandoff = async (host: BotChatHost, bot: Bot, sessionId: string) => {
+    const home = botHomes(bot).find((entry) => entry.sessionId === sessionId)
+    if (!home) {
+      return
+    }
+    const receipt = homeHandoff(bot, home.of)
+    if (!receipt || receipt.stage >= 4) {
+      return
+    }
+    await runKeyedSerializedOperation(
+      queues,
+      sessionLockKey(bot.id, receipt.replaced ? botHomeRootOf(host)(receipt.replaced) : ''),
+      async () => {
+        const fresh = requireBot(bot.id)
+        const live = homeHandoff(fresh, home.of)
+        if (!live || live.stage >= 4) {
+          return
+        }
+        await resumeHomeHandoff(deps, host, fresh, home.of, live)
+      }
+    )
+  }
   const openForDelivery = async (host: BotChatHost, bot: Bot, of: BotHomeOf) => {
     const sessionId = await open(host, bot, of)
+    await resumePendingHandoff(host, bot, sessionId)
     requireSessionHandoffComplete(requireBot(bot.id), sessionId)
     return sessionId
   }
@@ -198,7 +232,8 @@ export function botChatSessions(deps: BotChatDependencies) {
   ): Promise<Delivered> => {
     const root = botHomeRootOf(await deps.host())(sessionId)
     return deliverUnderLock(sessionLockKey(botId, root), botId, async (host, bot, admitting) => {
-      requireSessionHandoffComplete(bot, sessionId)
+      await resumePendingHandoff(host, bot, sessionId)
+      requireSessionHandoffComplete(requireBot(botId), sessionId)
       return deliver(host, admitting, botId, sessionId, text, from, run)
     })
   }
@@ -219,7 +254,8 @@ export function botChatSessions(deps: BotChatDependencies) {
         return admitting.send(...args)
       }
       const chat = sessionId ?? (await openForDelivery(host, bot, 'owner'))
-      requireSessionHandoffComplete(bot, chat)
+      await resumePendingHandoff(host, bot, chat)
+      requireSessionHandoffComplete(requireBot(botId), chat)
       return deliver(host, { ...admitting, send }, botId, chat, text, 'card-answer')
     })
   }

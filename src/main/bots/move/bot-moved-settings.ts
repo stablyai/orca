@@ -140,8 +140,10 @@ export function settingsHere(
                   {
                     ...receipt,
                     sessionId,
-                    replaced: receipt.replaced === null ? null : chatHere(receipt.replaced),
-                    context: receipt.context === null ? null : chatHere(receipt.context)
+                    // A replaced Chat may stay behind (cleared or deleted): null keeps the receipt parseable.
+                    replaced: chatHere(receipt.replaced) ?? null,
+                    // An operation id of the provider boundary, never a chat id: it needs no remapping.
+                    context: receipt.context
                   }
                 ]
               ]

@@ -54,11 +54,28 @@ export function botChatReset(
         }
       }
       if (!resumeFinalization && pending) {
-        return {
-          sessionId: receipt.sessionId,
-          finalizationPending: true as const,
-          ...(receipt.queueRetained ? { queueRetained: receipt.queueRetained } : {})
+        // Finish the pending handoff first, so an explicit new chat heals one a one-off error left
+        // behind instead of only reporting it; a persistently failing one still reports pending.
+        const finished = await underSessionLock(
+          botId,
+          receipt.replaced ? botHomeRootOf(host)(receipt.replaced) : '',
+          () => resumeHomeHandoff(deps, host, bot, of, receipt)
+        )
+        if (finished.finalizationPending) {
+          return finished
         }
+        const fresh = deps.bots.list().find((entry) => entry.id === botId) ?? bot
+        const outcome = await underSessionLock(botId, botHomeRootOf(host)(receipt.sessionId), () =>
+          replace(
+            host,
+            fresh,
+            of,
+            requestedBy,
+            botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
+          )
+        )
+        // The new Home keeps reporting cards a previous leg had to leave behind.
+        return finished.queueRetained ? { ...outcome, queueRetained: true as const } : outcome
       }
       const retiring = pending ? receipt.replaced : current
       return underSessionLock(botId, retiring ? botHomeRootOf(host)(retiring) : '', () =>
