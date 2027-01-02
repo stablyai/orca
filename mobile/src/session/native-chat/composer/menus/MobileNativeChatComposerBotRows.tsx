@@ -1,4 +1,5 @@
 // The `@` list's bot rows, as the desktop's: a bot with "Chats ›", and one level down "‹ Bot" over its chats.
+import { botHomeChatTitle } from '../../../../../../src/shared/bots/chat-tree/bot-chat-tree-homes'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronLeft, ChevronRight, RotateCcw, Server } from 'lucide-react-native'
 import { deriveBotMentionHostBadge } from '#shared/bots/chats/bot-mention-targets'
@@ -155,7 +156,7 @@ function BotChatMenuRow({
   const { chat } = row
   const age = useTimeAgo(chat.lastActivityAt > 0 ? chat.lastActivityAt : null, t)
   const title = chat.home
-    ? t('bots.chats.home', 'Home Chat')
+    ? botHomeChatTitle(chat.title, t('bots.chats.home', 'Home Chat'), chat.homeOf)
     : chat.title || t('bots.chats.untitled', 'New chat')
   const line = chat.lastSaid ?? chat.lastAsked
   return (

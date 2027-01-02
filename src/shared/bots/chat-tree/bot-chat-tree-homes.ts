@@ -3,6 +3,7 @@
 import type { BotChatTreeChat, BotChatTreeRead } from './bot-chat-tree'
 import type { BotChatFacts, BotChatTreeDispatch, BotChatTreePlaced } from './bot-chat-tree-model'
 import {
+  BOT_HOME_NAME,
   botHomePlaceholderAccount,
   botHomePlaceholderId,
   sameBotHome,
@@ -18,6 +19,18 @@ export const OWNER_UNMADE_HOME_ID = 'no-home'
 
 /** The Home row's title, the name the agent's Home tab goes by. */
 export const HOME_CHAT_TITLE = 'Home Chat'
+
+/** The store names an unrenamed Home "Home", the tree "Home Chat". Localize only the default.
+ *  Raw chat lists also mark teammates' Homes as home. Their names come from the share. */
+export function botHomeChatTitle(
+  title: string | null,
+  fallback = HOME_CHAT_TITLE,
+  of: BotHomeOf = 'owner'
+): string {
+  return of === 'owner' && title && title !== BOT_HOME_NAME && title !== HOME_CHAT_TITLE
+    ? title
+    : fallback
+}
 
 /** On the agent's host, before a viewer's projection: whose Home Chat a chat is, by identity. */
 type WhoseHome = { whoseHome?: BotHomeOf }

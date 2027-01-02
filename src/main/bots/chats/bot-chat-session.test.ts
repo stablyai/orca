@@ -249,6 +249,16 @@ describe('a Home Chat for each person', () => {
     }
   }
 
+  it('carries an explicit owner name to a fresh Home without renaming a teammate’s Home', async () => {
+    const { chats, host, bot } = await setup()
+    await host.mutations.setUserConversationName(HOST_TEST_SESSION, 'Release desk', 'rename')
+    const next = await chats.reset('bot-1', 'owner')
+    expect(next).not.toBe(HOST_TEST_SESSION)
+    expect(bot().chatSessionId).toBe(next)
+    expect(rig!.store.getConversation(next)?.conversationName).toBe('Release desk')
+    expect(rig!.store.getConversation(ALICE_HOME)?.conversationName).toBe('Alice’s Home')
+  })
+
   it('resets only that person’s Home, leaving the owner’s and other teammates’ pointers as they were', async () => {
     const { chats, created, showTab, bot } = await setup()
     const before = JSON.stringify({ owner: bot().chatSessionId, bo: botHome(bot(), BO) })

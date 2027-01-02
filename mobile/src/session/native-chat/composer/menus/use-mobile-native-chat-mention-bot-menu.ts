@@ -1,5 +1,6 @@
 // The bots part of the `@` list: their rows above the files, a bot's chats in place of both, and
 // what picking either writes, as the desktop's `@` list does.
+import { botHomeChatTitle } from '../../../../../../src/shared/bots/chat-tree/bot-chat-tree-homes'
 import { useCallback, useMemo, useState } from 'react'
 import {
   isMentionTriggerAt,
@@ -264,7 +265,7 @@ function chatRows(
   // Searched by the title its row shows, as the desktop's list is.
   const searchable = read.chats.map((chat) => {
     const title = chat.home
-      ? t('bots.chats.home', 'Home Chat')
+      ? botHomeChatTitle(chat.title, t('bots.chats.home', 'Home Chat'), chat.homeOf)
       : chat.title || t('bots.chats.untitled', 'New chat')
     return { chat, search: `${title}\n${chat.lastSaid ?? chat.lastAsked ?? ''}` }
   })

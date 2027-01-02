@@ -1,6 +1,7 @@
 // One Needs you ask's card: chats with live prompts and workers with live approvals bind both their
 // lead and their answers strictly to the live request object; async questions offer Skip.
 import { memo, useMemo, type ReactNode } from 'react'
+import { botHomeChatTitle } from '../../../../src/shared/bots/chat-tree/bot-chat-tree-homes'
 import { formatBotItemNumber } from '../../../../src/shared/bots/items/bot-items'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -25,7 +26,7 @@ export type PhoneAskOwner = { name: string; avatar: MobileBotAvatarSource; sourc
 /** The row's title: Home Chat as the Chats tab names it, else the chat's, worker's or item's own. */
 function askRowTitle(ask: PhoneAsk, t: Translate): string {
   return ask.open && 'chat' in ask.open && ask.open.chat.origin === 'home'
-    ? t('bots.chats.home', 'Home Chat')
+    ? botHomeChatTitle(ask.open.chat.title, t('bots.chats.home', 'Home Chat'))
     : ask.title
 }
 

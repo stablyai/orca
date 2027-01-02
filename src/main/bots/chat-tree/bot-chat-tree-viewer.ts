@@ -99,14 +99,14 @@ export function botChatTreeForViewer(
       return [wire]
     }
     if (sameBotHome(of, viewer.person)) {
-      return [{ ...wire, origin: 'home', title: HOME_CHAT_TITLE }]
+      return [{ ...wire, origin: 'home', title: of === 'owner' ? wire.title : HOME_CHAT_TITLE }]
     }
     // Another's Home not made yet shows only while a closed chat's worker runs under it.
     if (isUnmadeHome(chat.chatId) && chat.runningTotal === 0) {
       return []
     }
     const name = personName(viewer, of)
-    // A Home not made yet has no record to be titled by; the owner's record reads "Home".
+    // Other viewers still identify the owner's Home by the owner's name.
     const title = isUnmadeHome(chat.chatId) || of === 'owner' ? personHomeName(name) : wire.title
     return [{ ...wire, origin: 'side', homeOf: name, title }]
   })

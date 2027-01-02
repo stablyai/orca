@@ -30,7 +30,7 @@ export type BotHomeHost = {
   deps: {
     store: Pick<
       StructuredAgentSessionHost['deps']['store'],
-      'listConversations' | 'lineageRevision'
+      'getConversation' | 'listConversations' | 'lineageRevision'
     > &
       Partial<
         Pick<
@@ -57,7 +57,7 @@ export function botHomeRootOf(host: Pick<BotHomeHost, 'deps'>): (sessionId: stri
   return (id) => (isOrcaSessionId(id) ? resolve(id) : id)
 }
 
-/** A new Home Chat: the owner's is named Home; a teammate's is stored unnamed, and every read titles
+/** A new Home Chat: the owner's keeps its chosen name or defaults to Home; a teammate's is stored unnamed, and every read titles
  *  it from their share row (agent-session-record-home-names.ts). The owner's Home it replaced keeps no tab,
  *  even when its stop won but its tab bookkeeping lost a race, so no restore reopens it; and it gives
  *  up any name Orca gave it (older builds saved "<name>’s Home"), so it is named from its content. */
@@ -69,7 +69,13 @@ export async function nameNewHome(
   replaced: string | null | undefined
 ): Promise<void> {
   if (of === 'owner') {
-    await host.mutations.setUserConversationName(sessionId, BOT_HOME_NAME, 'rename')
+    const chosenName = (id: string) => {
+      const chat = host.deps.store.getConversation(id)
+      return chat?.conversationNameSource === 'user' ? chat.conversationName : undefined
+    }
+    // A continuation may already have its own name. Never carry a generated summary forward.
+    const title = chosenName(sessionId) || (replaced && chosenName(replaced)) || BOT_HOME_NAME
+    await host.mutations.setUserConversationName(sessionId, title, 'rename')
   }
   // A teammate's Home has no host tab of its own: one there is the owner's, opened by him.
   if (of === 'owner' && replaced && host.tabs.isSessionTabVisible(replaced)) {

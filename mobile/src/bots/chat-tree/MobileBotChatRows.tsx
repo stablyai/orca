@@ -1,5 +1,6 @@
 // The Bots list's tree rows under a bot, as the desktop sidebar draws them: a chat (its icon badged with its state,
 // title, time or live counts, fold chevron), its workers as one line each, and their paging.
+import { botHomeChatTitle } from '../../../../src/shared/bots/chat-tree/bot-chat-tree-homes'
 import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
@@ -63,7 +64,10 @@ function ChatRowComponent({
   const reduceMotion = useReduceMotion()
   const { chat, foldable, open, trailing } = facts
   const age = useTimeAgo(trailing?.kind === 'time' ? trailing.at : null, t)
-  const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
+  const title =
+    chat.origin === 'home'
+      ? botHomeChatTitle(chat.title, t('bots.chats.home', 'Home Chat'))
+      : chat.title
   const label = useMobileBotChatLabel(chat, title)
   const text = trailing?.kind === 'summary' ? chatFoldSummary(t, trailing.counts) : age
   const toggle = foldable

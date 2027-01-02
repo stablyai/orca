@@ -1,5 +1,6 @@
 // The `@` list's way into a bot's chats: which bots offer it, the chats one lists (the chats this chat
 // can mail now, joined to the Activity panel's rows by id), and whether a picked chat may be sent.
+import { botHomeChatTitle, HOME_CHAT_TITLE } from '#shared/bots/chat-tree/bot-chat-tree-homes'
 import { useCallback, useMemo, useState } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
@@ -238,7 +239,14 @@ function mailableChats(
   const untitled = t('bots.chats.untitled', 'New chat')
   return [
     ...listed.map((chat): NativeChatMentionChat => {
-      const title = chat.title || untitled
+      // Older hosts always label the viewer's Home "Home Chat" in the tree, even after a rename.
+      const row =
+        chat.origin === 'home' && chat.title === HOME_CHAT_TITLE
+          ? mailable.get(chat.chatId)
+          : undefined
+      const title = row?.home
+        ? botHomeChatTitle(row.title, chat.title, row.homeOf)
+        : chat.title || untitled
       return {
         id: chat.chatId,
         title,
@@ -250,7 +258,9 @@ function mailableChats(
       }
     }),
     ...unlisted.map((row): NativeChatMentionChat => {
-      const title = row.home ? t('bots.chats.home', 'Home Chat') : row.title || untitled
+      const title = row.home
+        ? botHomeChatTitle(row.title, t('bots.chats.home', 'Home Chat'), row.homeOf)
+        : row.title || untitled
       const line = row.lastSaid ?? row.lastAsked ?? ''
       return {
         id: row.id,
@@ -296,7 +306,7 @@ function chatPick(
     }
   }
   const chat = row.home
-    ? t('bots.chats.home', 'Home Chat')
+    ? botHomeChatTitle(row.title, t('bots.chats.home', 'Home Chat'), row.homeOf)
     : row.title || t('bots.chats.untitled', 'New chat')
   const values = { name: bot.name, chat }
   if (row.self) {
