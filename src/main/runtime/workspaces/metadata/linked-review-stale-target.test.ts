@@ -73,6 +73,8 @@ it.each([
     await updates.update(`id:${id}`, { linkedPR: 99 }, undefined)
     expect(rows[id]?.linkedPR).toBe(99)
     expect(rows[id]?.pushTarget?.localBranchName).toBe(savedFor)
+    // Without it, a switch made while Orca is closed would push into this review.
+    expect(rows[id]?.reviewLinkBranch).toBe(checkedOut)
   } finally {
     rmSync(path, { recursive: true, force: true })
   }

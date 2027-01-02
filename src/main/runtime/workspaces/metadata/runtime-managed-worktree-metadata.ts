@@ -29,11 +29,11 @@ import { RuntimeLineageError, explicitParentError } from '../lineage/runtime-lin
 import type { ResolvedWorkspaceParent } from '../lineage/runtime-worktree-lineage-resolution'
 import { assertParentInAnotherStore } from '../lineage/cross-store-parent-store-check'
 import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-parent-changed'
-import { HOSTED_REVIEW_LINK_KEYS } from '#shared/worktree/hosted-review/hosted-review-links'
 import {
-  hostedReviewClearUpdates,
-  savedHostedReviewOwner
-} from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
+  HOSTED_REVIEW_LINK_KEYS,
+  canonicalHostedReviewBranchIdentity
+} from '#shared/worktree/hosted-review/hosted-review-links'
+import { belongsToAnotherBranch } from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
 
@@ -55,7 +55,7 @@ export type RuntimeManagedWorktreeMetadataPorts = {
 export async function updateRuntimeManagedWorktreeMetadata(args: {
   selector: string
   updates: RequestedWorktreeMetadata
-  /** Read from Git when the listed branch may be out of date. */
+  /** Read from Git when the listed branch may be out of date; null when detached or unreadable. */
   currentBranch?: string | null
   store: RuntimeStore
   ports: RuntimeManagedWorktreeMetadataPorts
@@ -87,20 +87,17 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     args.ports.invalidateResolved()
     args.ports.invalidateScan(worktree.repoId)
   }
+  const linksReview = HOSTED_REVIEW_LINK_KEYS.some(
+    (key) =>
+      metaUpdates[key] != null &&
+      // Adding an issue re-sends the unchanged link; that must not hide the switch.
+      (metaUpdates[key] !== worktree[key] || metaUpdates.linkedItemsSelectionChanged !== false)
+  )
   // A review linked after a branch switch must not sit beside the previous branch's target.
   const linksReviewOverStaleTarget =
     metaUpdates.pushTarget === undefined &&
-    HOSTED_REVIEW_LINK_KEYS.some(
-      (key) =>
-        metaUpdates[key] != null &&
-        // Adding an issue re-sends the unchanged link; that must not hide the switch.
-        (metaUpdates[key] !== worktree[key] || metaUpdates.linkedItemsSelectionChanged !== false)
-    ) &&
-    hostedReviewClearUpdates(
-      savedHostedReviewOwner(worktree),
-      args.currentBranch ?? worktree.branch,
-      worktree
-    ) !== null
+    linksReview &&
+    belongsToAnotherBranch(worktree, args.currentBranch ?? worktree.branch)
   const clearPushTarget = metaUpdates.pushTarget === null || linksReviewOverStaleTarget
   const clearBaseRef = metaUpdates.baseRef === null
   const normalized: Partial<WorktreeMeta> = {
@@ -122,6 +119,9 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   }
   if (clearBaseRef) {
     persisted.baseRef = undefined
+  }
+  if (linksReview && args.currentBranch) {
+    persisted.reviewLinkBranch = canonicalHostedReviewBranchIdentity(args.currentBranch)
   }
   // Checked just before each write, with no await between, so nothing moves it in between.
   const assertParentUnchanged = (): void => {

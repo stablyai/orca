@@ -177,14 +177,15 @@ export function hostedReviewLinksAreCleared(
 
 export function getHostedReviewLinkUpdates(
   worktree: Worktree
-): Pick<WorktreeMeta, HostedReviewLinkKey | 'pushTarget'> {
+): Pick<WorktreeMeta, HostedReviewLinkKey | 'pushTarget' | 'reviewLinkBranch'> {
   return {
     linkedPR: worktree.linkedPR ?? null,
     linkedGitLabMR: worktree.linkedGitLabMR ?? null,
     linkedBitbucketPR: worktree.linkedBitbucketPR ?? null,
     linkedAzureDevOpsPR: worktree.linkedAzureDevOpsPR ?? null,
     linkedGiteaPR: worktree.linkedGiteaPR ?? null,
-    pushTarget: worktree.pushTarget
+    pushTarget: worktree.pushTarget,
+    reviewLinkBranch: worktree.reviewLinkBranch
   }
 }
 

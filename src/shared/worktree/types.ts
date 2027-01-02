@@ -165,6 +165,8 @@ export type Worktree = {
   baseRef?: string
   /** Remote/branch Orca should publish review commits to when it created this worktree. */
   pushTarget?: GitPushTarget
+  /** Branch checked out when the review was linked; `pushTarget.localBranchName` wins over it. */
+  reviewLinkBranch?: string
   /** Path-derived worktree ids this worktree had before folder renames. */
   priorWorktreeIds?: string[]
   workspaceStatus?: WorkspaceStatus

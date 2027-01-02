@@ -90,14 +90,11 @@ export class ManagedWorktreeMetadataUpdates {
         }
       }
     } else if (
-      updates.pushTarget === undefined &&
+      updates.pushTarget == null &&
       HOSTED_REVIEW_LINK_KEYS.some((key) => updates[key] != null)
     ) {
       // The listed branch can predate a terminal checkout.
-      currentBranch = await this.readCurrentBranch(
-        worktreeSelector,
-        ({ worktree }) => !!worktree.pushTarget?.localBranchName
-      )
+      currentBranch = await this.readCurrentBranch(worktreeSelector)
     }
     return updateRuntimeManagedWorktreeMetadata({
       selector: worktreeSelector,
@@ -108,12 +105,9 @@ export class ManagedWorktreeMetadataUpdates {
     })
   }
 
-  private async readCurrentBranch(
-    worktreeSelector: string,
-    isNeeded: (target: RuntimeGitTarget) => boolean = () => true
-  ): Promise<string | null> {
+  private async readCurrentBranch(worktreeSelector: string): Promise<string | null> {
     const target = await this.host.resolveGitTarget(worktreeSelector).catch(() => null)
-    if (!target || !isNeeded(target)) {
+    if (!target) {
       return null
     }
     if (target.executionHostId !== LOCAL_EXECUTION_HOST_ID) {

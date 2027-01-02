@@ -23,6 +23,7 @@ import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/work
 import type { TerminalRecords } from '../../runtime/terminal/records/terminal-records-contract'
 import type { SessionTabEdits } from '../../runtime/session-tabs/session-tab-edits-contract'
 import { resolveWorktreeMetaOwner } from '../../persistence/host-qualified-worktree-meta'
+import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
 import { workspaceMetadataSetRow } from '#shared/worktree/metadata/workspace-metadata-set'
 import {
   composeWorktreeHostIdentity,
@@ -199,6 +200,13 @@ export function firstWorkRenameDeps(
             }
           }
         })
+      }
+    },
+    moveReviewLinkBranch: (worktreeId, from, to) => {
+      const canonical = canonicalHostedReviewBranchIdentity
+      if (canonical(localMeta(worktreeId)?.reviewLinkBranch ?? '') === canonical(from)) {
+        const target = hostWorktreeTarget({ id: worktreeId, hostId: LOCAL_EXECUTION_HOST_ID })
+        store.setWorktreeMeta(target, { reviewLinkBranch: to })
       }
     },
     getTaskFolder: (worktreeId) => {

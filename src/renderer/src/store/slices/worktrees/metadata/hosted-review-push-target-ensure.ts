@@ -6,6 +6,7 @@ import {
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { getActiveExecutionHostIdForWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
+import { belongsToAnotherBranch } from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createEnsureHostedReviewPushTarget(
@@ -20,7 +21,7 @@ export function createEnsureHostedReviewPushTarget(
     }
     const executionHostId = getActiveExecutionHostIdForWorktree(get(), worktreeId)
     const worktree = get().getKnownWorktreeById(worktreeId, executionHostId)
-    if (!worktree || worktree.pushTarget) {
+    if (!worktree || worktree.pushTarget || belongsToAnotherBranch(worktree, worktree.branch)) {
       return
     }
     const lookup = getHostedReviewPushTargetLookup(worktree)
@@ -35,7 +36,7 @@ export function createEnsureHostedReviewPushTarget(
         return
       }
       const current = get().getKnownWorktreeById(worktreeId, executionHostId)
-      if (!current || current.pushTarget) {
+      if (!current || current.pushTarget || belongsToAnotherBranch(current, current.branch)) {
         return
       }
       const currentLookup = getHostedReviewPushTargetLookup(current)

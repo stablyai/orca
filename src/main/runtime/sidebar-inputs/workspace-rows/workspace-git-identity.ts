@@ -28,6 +28,7 @@ type IdentityRow = Pick<
   | 'displayName'
   | 'displayNameMode'
   | 'pushTarget'
+  | 'reviewLinkBranch'
 > &
   Partial<Pick<Worktree, 'linkedWorkItem'>> &
   Partial<Pick<Worktree, (typeof HOSTED_REVIEW_LINK_KEYS)[number]>>
