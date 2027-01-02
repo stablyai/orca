@@ -1,6 +1,6 @@
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
-import { RuntimeLineageError } from '../lineage/runtime-lineage-error'
+import { assertFolderWorktreeCreateSupported } from './runtime-folder-worktree-create-guards'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import { randomUUID } from 'node:crypto'
@@ -76,12 +76,7 @@ export async function createRuntimeFolderWorktree(args: {
   deps: RuntimeFolderWorktreeCreateDeps
 }): Promise<CreateWorktreeResult> {
   const { request, repo, deps } = args
-  if (request.lineage?.crossStoreParent && !request.lineage.crossStoreParentInferredFrom) {
-    throw new RuntimeLineageError(
-      'LINEAGE_PARENT_CONTEXT_CONFLICT',
-      "A folder workspace can't have a parent on another machine yet."
-    )
-  }
+  assertFolderWorktreeCreateSupported(request)
   const now = Date.now()
   const settings = deps.store.getSettings()
   const instanceId = randomUUID()
