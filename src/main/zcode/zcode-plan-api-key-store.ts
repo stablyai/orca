@@ -5,7 +5,7 @@ import {
   writeCredentialEnvelope as writeSecureFile
 } from '../credentials/credential-file-io'
 import {
-  isElectronSyncEncryptionAvailable,
+  canUnsealElectronSyncSecret,
   sealElectronSyncSecretOrPlaintext,
   unsealElectronSyncSecret
 } from '../credentials/electron-sync-secret-sealing'
@@ -57,7 +57,7 @@ async function readEnvelope(envelope: ZcodePlanApiKeyEnvelope): Promise<string> 
   if (envelope.kind === 'plaintext') {
     return envelope.payload.toString('utf8')
   }
-  if (!isElectronSyncEncryptionAvailable()) {
+  if (!(await canUnsealElectronSyncSecret())) {
     throw new Error('GLM Coding Plan API key could not be decrypted')
   }
   return unsealElectronSyncSecret(envelope.payload)

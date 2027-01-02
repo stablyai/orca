@@ -338,6 +338,7 @@ export function beginStream(): () => void {
 }
 
 export const backendUsageTransport = {
+  isConnected: (): boolean => connection !== undefined,
   onConnectionChanged(listener: BackendConnectionListener): () => void {
     connectionListeners.add(listener)
     listener(connected ?? false, { initial: true, unavailable })

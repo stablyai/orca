@@ -7,12 +7,17 @@ import {
   stageCredentialFile
 } from './credential-file-io'
 import {
+  canUnsealElectronSyncSecret,
   isElectronSyncEncryptionAvailable,
+  liveElectronSyncEncryptionAvailable,
+  sealElectronSyncSecret,
   sealElectronSyncSecretOrPlaintext,
+  type SealedOrPlaintextSecret,
   unsealElectronSyncSecret
 } from './electron-sync-secret-sealing'
 import { isSecretUnavailableError } from './protected-secret-async-cache'
 import { join } from 'node:path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isUnreadableError } from '#shared/secure-storage/secure-file'
 import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
 import { fileStatSignature } from '../filesystem/file-stat-signature'
@@ -24,8 +29,13 @@ type EncryptedApiKeyFileStore = {
   envelopeFile: () => { path: string; envelopePrefix: string }
   protection: () => Promise<SecretAtRestProtection | null>
   has: () => Promise<boolean>
-  save: (key: string, liveAvailable?: boolean) => Promise<void>
+  save: (
+    key: string,
+    liveAvailable?: boolean,
+    options?: { requireSealed?: boolean }
+  ) => Promise<void>
   read: (liveAvailable?: boolean) => Promise<string | null>
+  readForUpdate: (liveAvailable?: boolean) => Promise<{ value: string; sealed: boolean } | null>
   clear: () => Promise<void>
 }
 
@@ -110,11 +120,19 @@ export function createEncryptedApiKeyFileStore({
     }
   }
 
-  async function readEnvelope(envelope: ApiKeyEnvelope, liveAvailable?: boolean): Promise<string> {
+  async function readEnvelope(
+    envelope: ApiKeyEnvelope,
+    liveAvailable?: boolean,
+    forUpdate = false
+  ): Promise<string> {
     if (envelope.kind === 'plaintext') {
       return envelope.payload.toString('utf8')
     }
-    if (!(liveAvailable ?? isElectronSyncEncryptionAvailable())) {
+    const available = liveAvailable ?? (await canUnsealElectronSyncSecret())
+    if (!available) {
+      if (forUpdate) {
+        throw new Error('secrets_unavailable: encryption is unavailable')
+      }
       throw new Error(`${providerLabel} API key could not be decrypted`)
     }
     return unsealElectronSyncSecret(envelope.payload)
@@ -154,14 +172,36 @@ export function createEncryptedApiKeyFileStore({
     }
   }
 
-  async function save(key: string, liveAvailable?: boolean): Promise<void> {
+  async function sealRequired(
+    plainText: string,
+    liveAvailable?: boolean
+  ): Promise<SealedOrPlaintextSecret> {
+    const available =
+      liveAvailable ??
+      (await liveElectronSyncEncryptionAvailable()) ??
+      isElectronSyncEncryptionAvailable()
+    if (!available) {
+      throw new Error(
+        `${providerLabel} API key could not be encrypted because the key store is unavailable`
+      )
+    }
+    return { kind: 'encrypted', payload: await sealElectronSyncSecret(plainText) }
+  }
+
+  async function save(
+    key: string,
+    liveAvailable?: boolean,
+    options?: { requireSealed?: boolean }
+  ): Promise<void> {
     const trimmed = key.trim()
     if (!trimmed) {
       throw new Error(`${providerLabel} API key is required`)
     }
     // Leave cache empty after write so a concurrent writer in another process cannot be pinned to stale plaintext.
     cachedApiKey = null
-    const prepared = await sealElectronSyncSecretOrPlaintext(trimmed, undefined, liveAvailable)
+    const prepared = options?.requireSealed
+      ? await sealRequired(trimmed, liveAvailable)
+      : await sealElectronSyncSecretOrPlaintext(trimmed, undefined, liveAvailable)
     if (prepared.kind === 'plaintext') {
       console.warn(
         `[${logScope}] safeStorage encryption unavailable — storing ${providerLabel} API key in plaintext`
@@ -172,6 +212,21 @@ export function createEncryptedApiKeyFileStore({
       encodeApiKeyEnvelope(prepared.kind, prepared.payload),
       { durable: true, createDirectory: true }
     )
+  }
+
+  // Dictation can use a cached key. Before replacing it, check the actual file and key store.
+  async function readForUpdate(
+    liveAvailable?: boolean
+  ): Promise<{ value: string; sealed: boolean } | null> {
+    const raw = await readFileForUpdate(getApiKeyPath(), providerLabel)
+    if (raw === null) {
+      return null
+    }
+    const envelope = decodeApiKeyEnvelope(raw)
+    return {
+      value: await readEnvelope(envelope, liveAvailable, true),
+      sealed: envelope.kind === 'encrypted'
+    }
   }
 
   async function read(liveAvailable?: boolean): Promise<string | null> {
@@ -261,11 +316,28 @@ export function createEncryptedApiKeyFileStore({
 
   return {
     has: () => inCredentialFileOrder(getApiKeyPath(), has),
-    save: (key, liveAvailable) =>
-      inCredentialFileOrder(getApiKeyPath(), () => save(key, liveAvailable)),
+    save: (key, liveAvailable, options) =>
+      inCredentialFileOrder(getApiKeyPath(), () => save(key, liveAvailable, options)),
     read: (liveAvailable) => inCredentialFileOrder(getApiKeyPath(), () => read(liveAvailable)),
+    readForUpdate: (liveAvailable) =>
+      inCredentialFileOrder(getApiKeyPath(), () => readForUpdate(liveAvailable)),
     clear: () => inCredentialFileOrder(getApiKeyPath(), clear),
     protection: () => inCredentialFileOrder(getApiKeyPath(), protection),
     envelopeFile: () => ({ path: getApiKeyPath(), envelopePrefix })
+  }
+}
+
+async function readFileForUpdate(path: string, providerLabel: string): Promise<Buffer | null> {
+  try {
+    await stat(path)
+    await hardenCredentialFile(path)
+    return await readFile(path)
+  } catch (cause) {
+    if (isDefinitiveAbsence(cause)) {
+      return null
+    }
+    throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`, {
+      cause
+    })
   }
 }

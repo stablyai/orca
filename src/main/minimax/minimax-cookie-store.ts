@@ -5,7 +5,7 @@ import {
   writeCredentialEnvelope as writeSecureFile
 } from '../credentials/credential-file-io'
 import {
-  isElectronSyncEncryptionAvailable,
+  canUnsealElectronSyncSecret,
   sealElectronSyncSecretOrPlaintext,
   unsealElectronSyncSecret
 } from '../credentials/electron-sync-secret-sealing'
@@ -76,14 +76,14 @@ async function readEnvelope(envelope: MiniMaxCookieEnvelope): Promise<string> {
   if (envelope.kind === 'plaintext') {
     return envelope.payload.toString('utf8')
   }
-  if (!isElectronSyncEncryptionAvailable()) {
+  if (!(await canUnsealElectronSyncSecret())) {
     throw new Error('MiniMax session cookie could not be decrypted')
   }
   return unsealElectronSyncSecret(envelope.payload)
 }
 
 async function readLegacyCookie(raw: Buffer): Promise<string> {
-  if (isElectronSyncEncryptionAvailable()) {
+  if (await canUnsealElectronSyncSecret()) {
     try {
       return await unsealElectronSyncSecret(raw)
     } catch (error) {

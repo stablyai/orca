@@ -3,7 +3,7 @@ import { saveOpenAiSpeechApiKey } from './openai-api-key-store'
 import { OPENAI_TRANSCRIPTION_URL } from './cloud-transcription-target'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import {
-  resolveOpenAiCompatibleSpeechProviderInput,
+  resolveOpenAiCompatibleSpeechProviderForSave,
   saveOpenAiCompatibleSpeechProvider
 } from './openai-compatible-speech-provider-store'
 import type { OpenAiCompatibleSpeechProvider } from '../../shared/speech/speech-types'
@@ -33,10 +33,14 @@ export async function saveVerifiedOpenAiCompatibleSpeechProvider(
 ): Promise<void> {
   assertTeamAllowsCloudVoice()
   const available = await liveElectronSyncEncryptionAvailable()
-  const provider = await resolveOpenAiCompatibleSpeechProviderInput(input, available)
+  const { provider, requireSealed } = await resolveOpenAiCompatibleSpeechProviderForSave(
+    input,
+    available
+  )
   const url = openAiCompatibleTranscriptionUrl(provider.baseUrl)
   await rejectUnauthorizedKey(url, provider.apiKey, new URL(url).host)
-  await saveOpenAiCompatibleSpeechProvider(provider, available)
+  const writeAvailable = requireSealed ? await liveElectronSyncEncryptionAvailable() : available
+  await saveOpenAiCompatibleSpeechProvider(provider, writeAvailable, { requireSealed })
 }
 
 async function rejectUnauthorizedKey(url: string, apiKey: string, label: string): Promise<void> {
