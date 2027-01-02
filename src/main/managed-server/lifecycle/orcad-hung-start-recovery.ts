@@ -1,14 +1,21 @@
-/** Replaces a server that hangs in its start with nobody asking. A server that is not running stays as it is. */
+/** Replaces a server whose start hangs, or gave up by itself, with nobody asking. A server someone stopped stays stopped. */
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { errorMessage } from '#shared/errors/error-message'
+import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+import { parseOrcadInstanceLockRecord } from '../../orcad/instance-lock/orcad-instance-lock-record'
+import { ORCAD_NOT_PUBLISHED_MESSAGE } from '../../orcad/serve-startup/orcad-publish-deadline'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
+import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
+import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { readOrcadSlotProcess } from '../activation/orcad-interrupted-start'
 import { orcadLaunchBlockedCause } from '../activation/orcad-launch-blocked'
 import { isOrcadLaunchFailure } from '../activation/orcad-launch-failure'
 import { orcadSlotDir, type OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
+import { ORCAD_LOG_FILENAME, ORCAD_PID_FILENAME } from '../install/orcad-remote-host-support'
 import { leaveFailedBunServer } from './orcad-bun-departure'
 import { orcadBoundPort } from './orcad-managed-bound-port'
 import {
@@ -54,21 +61,48 @@ export async function recoverHungOrcadStart(input: HungStartInput): Promise<bool
   }
   const slot = managedOrcadSlot(await contextOf(input), input.remotePort)
   const { active } = await readOrcadActivationRecord(slot)
-  if (!active || !(await readOrcadSlotProcess(slot, orcadSlotDir(slot, active)))) {
+  if (!active || slot.host.os !== 'linux') {
     return false
   }
-  const left = await leaveFailedBunServer(slot, {
-    reason: 'It hung before it was ready.',
-    silent: true,
-    hungStartOnly: true
-  })
+  const alive = await readOrcadSlotProcess(slot, orcadSlotDir(slot, active))
+  if (!alive && !(await startGaveUp(slot, active))) {
+    return false
+  }
+  const left = await leaveFailedBunServer(
+    slot,
+    alive
+      ? { reason: 'It hung before it was ready.', silent: true, hungStartOnly: true }
+      : { reason: 'It gave up before it was ready.', silent: false }
+  )
   if (!left) {
     return false
   }
   console.warn(
-    `[orcad] The Bun server on ${input.target.label} hung in its start; running the Node server.`
+    `[orcad] The Bun server on ${input.target.label} ${alive ? 'hung in' : 'gave up'} its start; running the Node server.`
   )
   return startInItsPlace(input, slot)
+}
+
+/** A server that stops cleanly takes its lock away, and one killed from outside never wrote the line. */
+async function startGaveUp(slot: OrcadSlotOptions, active: string): Promise<boolean> {
+  const inSlot = (name: string) =>
+    quotePosixShell(joinRemotePath(slot.host, orcadSlotDir(slot, active), name))
+  const lockFile = quotePosixShell(
+    joinRemotePath(slot.host, slot.userDataDir, ORCAD_LOCK_FILE_NAME)
+  )
+  const output = await execCommand(
+    slot.conn,
+    `[ -f ${lockFile} ] || exit 0; echo "$(cat ${inSlot(ORCAD_PID_FILENAME)})"; head -c 65536 ${lockFile}; echo; ` +
+      `tail -c 65536 ${inSlot(ORCAD_LOG_FILENAME)} | grep -a ${quotePosixShell(ORCAD_NOT_PUBLISHED_MESSAGE)} | tail -n 1`
+  )
+  const [pid = '', lock = '', line = ''] = output.split('\n').map((text) => text.trim())
+  const holder = parseOrcadInstanceLockRecord(lock)
+  return (
+    holder !== null &&
+    String(holder.pid) === pid &&
+    holder.version === active &&
+    Date.parse(line.split(' ', 1)[0]) >= Date.parse(holder.acquiredAt)
+  )
 }
 
 async function startInItsPlace(
