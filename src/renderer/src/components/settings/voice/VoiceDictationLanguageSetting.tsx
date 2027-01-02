@@ -11,6 +11,7 @@ import { languageDisplayName, uiCollator } from '@/i18n/ui-intl-formatters'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
 import { speechModelLabel } from './speech-model-label'
+import { expectedSpeechLanguage } from '#shared/speech/models/speech-model-quality'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
 
 // Intl formatter caches key on option identity, so this must be a module constant.
@@ -37,6 +38,21 @@ function describeLanguageSetting(
           'The language you speak. {{model}} detects it by itself.',
           { model: label }
         )
+  }
+  if (
+    model?.languageSpecific &&
+    language !== DICTATION_LANGUAGE_AUTO &&
+    !engineDictationLanguage(model, language)
+  ) {
+    return t(
+      'components.settings.voice.dictationLanguage.tinyAsrUnsupported',
+      'This {{model}} model does not support {{language}} and will use {{fallback}}. Choose a model that supports your language.',
+      {
+        model: speechModelLabel(model, t),
+        language: languageDisplayName(language, intlLocale),
+        fallback: languageDisplayName(expectedSpeechLanguage(model, language), intlLocale)
+      }
+    )
   }
   if (model?.languageSpecific && !engineDictationLanguage(model, language)) {
     return t(
