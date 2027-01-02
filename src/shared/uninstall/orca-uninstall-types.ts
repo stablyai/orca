@@ -11,6 +11,7 @@ export type OrcaUninstallInstallKind =
   | 'mac-homebrew'
   | 'windows-installer'
   | 'linux-appimage'
+  | 'linux-homebrew'
   | 'linux-package'
   | 'unknown'
 
