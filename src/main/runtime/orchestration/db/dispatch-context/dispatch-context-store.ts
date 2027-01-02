@@ -30,7 +30,8 @@ import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
 import {
   DISPATCHES_CREATED_BY_ANY_SQL,
   listDispatchesCreatedByAny,
-  type CreatedDispatch
+  type CreatedDispatch,
+  type DispatchCreators
 } from './dispatches-created-by-any-read'
 
 export { DISPATCHES_CREATED_BY_ANY_SQL, listDispatchesCreatedByAny, type CreatedDispatch }
@@ -259,10 +260,7 @@ export class DispatchStore extends OrchestrationStore {
     return this.getDispatchContextById(dispatchId) as DispatchContextRow
   }
 
-  listDispatchesCreatedByAny(
-    creators: { orcaSessionIds: readonly string[]; paneKeys: readonly string[] },
-    recentLimit: number
-  ): CreatedDispatch[] {
+  listDispatchesCreatedByAny(creators: DispatchCreators, recentLimit: number): CreatedDispatch[] {
     return listDispatchesCreatedByAny(this.orchestration, creators, recentLimit)
   }
 

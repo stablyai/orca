@@ -6,6 +6,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floati
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-session'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
+import { readDispatchWorkers } from './orchestration/worker/session-workers-method'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/chat-worker-error-escalation'
 import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -95,7 +96,7 @@ export async function sourceRefusal(
   if (chatWorkerDispatches(sessionId, db).length) {
     return 'task'
   }
-  // A bot leaves its workers here; what they report waits in their Run.
+  // A bot's move waits for the workers that run, and leaves the lost ones here.
   if (
     !botMove &&
     db.dispatches.listDispatchesCreatedByAny({ orcaSessionIds: [root], paneKeys: [] }, 0).length
@@ -113,6 +114,28 @@ export async function sourceRefusal(
     return 'command'
   }
   return null
+}
+
+/** Whether a worker that one of these chats started still runs, also while it waits for an answer. A lost one
+ *  doesn't count, or a bot could never leave. */
+export async function hasRunningWorkers(
+  { runtime }: Pick<RpcContext, 'runtime'>,
+  roots: string[],
+  signal: AbortSignal
+): Promise<boolean> {
+  await orchestrationDbClassLoading()
+  const { dispatches } = runtime.parts.orchestration.getOrchestrationDb()
+  const open = dispatches.listDispatchesCreatedByAny({ orcaSessionIds: roots, paneKeys: [] }, 0)
+  const workers = await readDispatchWorkers(
+    runtime,
+    open.map(({ id }) => id),
+    { lostTerminalsEnded: true, signal }
+  )
+  return (
+    workers.some(({ state, phase }) => state === 'working' || phase === 'starting') ||
+    // Those of a paired server's Run, as the chat's own list of workers judges them.
+    dispatches.listDispatchesCreatedByAny({ remoteDockSessions: roots }, 0).length > 0
+  )
 }
 
 const trialFolder = (host: Host) =>

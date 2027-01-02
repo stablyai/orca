@@ -5,6 +5,7 @@ import { BOT_MOVE_METHODS } from './bot-move'
 
 const mocks = vi.hoisted(() => ({
   works: vi.fn(),
+  workers: vi.fn(() => false),
   chats: vi.fn(),
   changed: vi.fn(),
   held: vi.fn(),
@@ -32,7 +33,10 @@ vi.mock('./structured-sessions/subscriptions/structured-agent-session-status-str
   bindStructuredAgentSessionStream: (_ctx: unknown, _id: string, closed: () => void) =>
     mocks.held(closed)
 }))
-vi.mock('./chat-move-check', () => ({ chatWork: async () => mocks.works() }))
+vi.mock('./chat-move-check', () => ({
+  chatWork: async () => mocks.works(),
+  hasRunningWorkers: async () => mocks.workers()
+}))
 vi.mock('./chat-move', () => ({
   streamMove: async (
     _ctx: unknown,
@@ -109,6 +113,10 @@ it('lets a bot go again that began to work before it was locked', async () => {
   expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'busy' })
   expect(done.splice(0)).toEqual(['lock', 'call-off'])
   mocks.works.mockReturnValue({ working: false, asks: false })
+  // Nor may it leave a worker whose report would find no bot here.
+  mocks.workers.mockReturnValueOnce(true)
+  expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'busy' })
+  expect(done.splice(0)).toEqual(['lock', 'call-off'])
   expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ state: 'locked' })
   // The desktop that drives the move went away: nobody else would let the bot go again.
   const lost = mocks.held.mock.calls[0]?.[0]

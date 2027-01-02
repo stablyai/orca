@@ -12,7 +12,7 @@ import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { forPerson, runStep, streamMove } from './chat-move'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
-import { chatWork } from './chat-move-check'
+import { chatWork, hasRunningWorkers } from './chat-move-check'
 import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
 import {
   canKeepSignIns,
@@ -55,9 +55,14 @@ const refusedWith = (error: unknown): BotMoveStepReply => {
 async function look(ctx: RpcContext, bot: Bot, signal: AbortSignal) {
   const { host, chats } = await readBotChats(ctx.runtime, bot)
   const sessions = chats.flatMap(({ records }) => records)
-  const works = await Promise.all(
-    sessions.map(({ sessionId }) => chatWork(host, sessionId, signal))
-  )
+  const [runs, ...works] = await Promise.all([
+    hasRunningWorkers(
+      ctx,
+      chats.map(({ root }) => root),
+      signal
+    ),
+    ...sessions.map(({ sessionId }) => chatWork(host, sessionId, signal))
+  ])
   return {
     bot: ArrivingBot.strip().parse(bot),
     // A seat in a group stays with the group, and what a /clear ended with the computer it was written on.
@@ -66,7 +71,8 @@ async function look(ctx: RpcContext, bot: Bot, signal: AbortSignal) {
         ? []
         : [sessionId]
     ),
-    works: works.some(({ working }) => working),
+    // What a worker reports comes to the computer it runs on.
+    works: runs || works.some(({ working }) => working),
     asks: works.some(({ asks }) => asks),
     paused: bot.paused
   }
