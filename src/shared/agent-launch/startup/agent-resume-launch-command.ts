@@ -5,6 +5,7 @@ import {
   permissionOptionInventory
 } from '../permissions/agent-permission-args'
 import { findAgentExecutableIndex, isAgentExecutableToken } from './agent-executable-args'
+import { reconcileHermesResumeProfile } from './hermes-resume-profile'
 import {
   quoteStartupArg,
   tokenizeStartupCommand,
@@ -46,11 +47,18 @@ export function buildAgentResumeLaunchCommand(
   if (agent === 'claude') {
     return buildClaudeResumeLaunchCommand(baseCommand, argv, shell, keepForkArg)
   }
-  const resumeArgs = argv.map((arg) => quoteStartupArg(arg, shell)).join(' ')
+  const hermesCommand =
+    agent === 'hermes' && argv[0] === '-p'
+      ? reconcileHermesResumeProfile(baseCommand, argv[1], shell)
+      : null
+  const resumeArgs = (hermesCommand ? argv.slice(2) : argv)
+    .map((arg) => quoteStartupArg(arg, shell))
+    .join(' ')
   if (!resumeArgs) {
     return baseCommand
   }
-  const command = agent === 'codex' ? withoutCodexResumeLast(baseCommand, shell) : baseCommand
+  const command =
+    agent === 'codex' ? withoutCodexResumeLast(baseCommand, shell) : (hermesCommand ?? baseCommand)
   return `${command} ${resumeArgs}`
 }
 

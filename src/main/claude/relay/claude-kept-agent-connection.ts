@@ -33,6 +33,7 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 export type ClaudeKeptAgentRelay = {
   /** Lets the kept output through once the chat can route it. */
   releaseOutput: () => void
+  pendingReplay: () => Promise<void> | undefined
   /** Background tasks open when the last app let go, and those that ended since: this app never
    *  saw them start, so each is restated and the replayed end settles one that ended. */
   taskIds: readonly string[]
@@ -44,6 +45,8 @@ export type ClaudeKeptAgentRelay = {
   confirmedMode: string | null | undefined
   /** It runs the user's own Claude settings, as launched: only then does that choice keep it. */
   ownSettings: boolean
+  /** False only when its last init, kept by the daemon, advertised no per-message states. */
+  reportsMessageStates?: boolean
   /** Its launch declared per-task stops, so a turn interrupt spares its background tasks. */
   sparesTasks: boolean
   /** Reattached for a launch whose tools it lacks: a fresh agent is due once its replay is acked. */
@@ -299,6 +302,7 @@ export async function openKeptClaudeAgentConnection(
     ...createClaudeControlSurface(keptQuery),
     kept: {
       releaseOutput: () => child.releaseOutput(),
+      pendingReplay: child.pendingReplay,
       ...claudeRelayAttachTaskIds(child.attachResult),
       workCarried:
         child.attachResult?.openWork !== undefined && child.attachResult.openWorkTracked === true,

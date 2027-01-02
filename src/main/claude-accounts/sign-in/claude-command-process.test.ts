@@ -1,8 +1,16 @@
 import type * as ProcessHost from '@orca/process-host'
 import { EventEmitter } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CLAUDE_CLI_NOT_FOUND_MESSAGE,
@@ -127,6 +135,23 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
       expect(failure).toMatchObject({ message: CLAUDE_CLI_NOT_FOUND_MESSAGE })
       expect(signInReason(failure)).toBe(reason)
     }
+  })
+
+  it('opens no console when no Claude is found', async () => {
+    noteLaunchReleasesRecorded()
+    const home = createTempDir()
+    vi.stubEnv('PATH', home)
+    spawnProcess.mockClear()
+    const failure = await runWindowsLogin('claude', {
+      configPath: createTempDir(),
+      resolveBaseEnvironment: async () => ({ HOME: home, USERPROFILE: home, PATH: home })
+    }).catch((error: unknown) => error)
+    vi.unstubAllEnvs()
+    const starts = spawnProcess.mock.calls.length
+    // Drops the console the helper queued, which nothing took.
+    spawnProcess.mockReset()
+    expect(failure).toMatchObject({ message: CLAUDE_CLI_NOT_FOUND_MESSAGE })
+    expect(starts).toBe(0)
   })
 
   it('replaces every Windows proxy alias with one shell value', async () => {
@@ -305,6 +330,34 @@ describe('Claude host sign-in network', () => {
             })
         })
         expect(result).toBe('auth login http://corp:1 /corp.pem')
+      } finally {
+        rmSync(home, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32').each(['relative', 'through a symlink'])(
+    'still starts a Claude only a PATH entry %s finds',
+    async (entry) => {
+      noteLaunchReleasesRecorded()
+      const home = mkdtempSync(join(tmpdir(), 'relative-claude-'))
+      mkdirSync(join(home, 'elsewhere', 'deep'), { recursive: true })
+      mkdirSync(join(home, 'elsewhere', 'bin'))
+      symlinkSync(join(home, 'elsewhere', 'deep'), join(home, 'alias'))
+      const bin = join(home, 'elsewhere', 'bin')
+      const folder = entry === 'relative' ? relative(process.cwd(), bin) : `${home}/alias/../bin`
+      try {
+        writeFileSync(join(bin, 'claude'), '#!/bin/sh\nprintf started\n', { mode: 0o755 })
+        vi.stubEnv('PATH', `${folder}:/usr/bin:/bin`)
+        resolveClaudeCommand.mockReturnValue('claude')
+        spawnProcess.mockImplementationOnce(host.spawnProcess)
+        const login = runClaudeCommandProcess(
+          ['auth', 'login'],
+          { windowsPath: home, linuxPath: null, wslDistro: null },
+          60000,
+          { resolveBaseEnvironment: async () => ({ HOME: home, PATH: '/usr/bin:/bin' }) }
+        )
+        await expect(login).resolves.toBe('started')
       } finally {
         rmSync(home, { recursive: true, force: true })
       }

@@ -1,4 +1,4 @@
-import type { WslMoveHostDrop } from '#shared/wsl-move/wsl-move-host-drop'
+import type { WslMoveConnectWait, WslMoveHostDrop } from '#shared/wsl-move/wsl-move-host-drop'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import {
   isRecoverableRemoteRuntimeConnectionError,
@@ -8,6 +8,7 @@ import {
   ORCAD_IDLE_STOP_CLOSE_CODE,
   ORCAD_STOPPING_CLOSE_CODE
 } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { recentWslOrcadConnectWait } from '../../../wsl/orcad/wsl-orcad-bridge-dials'
 import { recentWslOrcadBridgeDrop } from '../../../wsl/orcad/wsl-orcad-bridge-drops'
 
 const DROP_BY_CLOSE_CODE: ReadonlyMap<number, WslMoveHostDrop> = new Map([
@@ -20,8 +21,17 @@ const DROP_BY_CLOSE_CODE: ReadonlyMap<number, WslMoveHostDrop> = new Map([
 // No close frame came: the reason, if any, is on Orca's side of the bridge.
 const NO_CLOSE_FRAME: ReadonlySet<number> = new Set([1005, 1006])
 
-/** Why the host dropped a call of a move; undefined for any other failure. Ask right after it. */
-export function wslMoveHostDrop(distro: string, error: unknown): WslMoveHostDrop | undefined {
+/** Why the host dropped a call of a move; empty for any other failure. Ask right after it. */
+export function wslMoveHostDropDetails(
+  distro: string,
+  error: unknown
+): { hostDrop?: WslMoveHostDrop; connectWait?: WslMoveConnectWait } {
+  const hostDrop = wslMoveHostDrop(distro, error)
+  const connectWait = hostDrop === 'connect_timeout' ? recentWslOrcadConnectWait(distro) : undefined
+  return { ...(hostDrop ? { hostDrop } : {}), ...(connectWait ? { connectWait } : {}) }
+}
+
+function wslMoveHostDrop(distro: string, error: unknown): WslMoveHostDrop | undefined {
   if (
     !(error instanceof RemoteRuntimeClientError) ||
     !isRecoverableRemoteRuntimeConnectionError(error)

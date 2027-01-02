@@ -1,11 +1,14 @@
 import { announceHeldTerminal } from '@/lib/provider-accounts/restart-typing-hold'
-import { hostAgentAvailabilityChanged } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
+import {
+  affectsHostAgentLaunchPreferences,
+  hostAgentAvailabilityChanged
+} from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
 import { refreshPairedHostGitStatus } from '@/components/right-sidebar/source-control/sync/git-status-push-signal-refresh'
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
-import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
+import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/provider-accounts/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { emitThreadsChangedWindowEvent } from '@/lib/threads-changed-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -21,7 +24,7 @@ export function emitRuntimeClientWindowEvent(
   event: RuntimeClientEvent
 ): boolean {
   if (event.type === 'settingsChanged') {
-    if (event.keys.includes('disabledTuiAgents')) {
+    if (affectsHostAgentLaunchPreferences(event.keys)) {
       hostAgentAvailabilityChanged(environmentId)
     }
     return true

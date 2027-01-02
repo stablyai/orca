@@ -23,7 +23,7 @@ export function isFyi(message: CoalesceFields): boolean {
 /** Whether this mail may wait a moment before it starts an idle chat: only agent FYIs to a
  *  coordinator or bot. Anything that needs action (questions, reports, blockers, answers, Orca's own
  *  notices, a coordinator's steering of its worker) starts the chat at once. */
-export function coalescesBeforeIdleStart(
+function coalescesBeforeIdleStart(
   mailboxHandle: string,
   batch: readonly CoalesceFields[]
 ): boolean {

@@ -12,8 +12,8 @@ import {
   waitForConnectorTrip,
   type ConnectorTripCalls
 } from '@/lib/bot-connector-host-calls'
-import { nextTeamsQuestion, noteTeamsRefusal } from '@/lib/bot-teams-state'
-import { botHostHasPageBot, openBotHostPage } from '@/lib/bot-host-page'
+import { nextTeamsQuestion, noteTeamsRefusal } from '@/lib/bots/connectors/bot-teams-state'
+import { botHostHasPageBot, openBotHostPage } from '@/lib/bots/hosts/bot-host-page'
 import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/lib/host-copy/bot-host-copy'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-routing'
@@ -164,7 +164,6 @@ async function startTrip(
   trip.paired = undefined
   trip.owner = options.owner ?? null
   trip.question = source === 'teams' ? nextTeamsQuestion() : undefined
-  trip.hostTrip = undefined
   setConnectorTrip(trip, { status: 'waiting', ...(options.slackLink ? { starting: true } : {}) })
   await attempt.run(() => runTrip(attempt, startOf, options))
 }
@@ -183,6 +182,7 @@ async function runTrip(
   const calls = connectorTripCalls(hostId, source, pairedReturn?.pairingRevision)
   const listener = attempt.listener()
   trip.asked = true
+  trip.hostTrip = undefined
   const started = await startOf(pairedReturn?.pairingRevision)(
     options.switchAccount === true,
     options.addAccess,
@@ -203,7 +203,7 @@ async function runTrip(
   }
   const { tripId, authorizeUrl } = started.value
   if (options.addAccess && started.value.addAccess !== true) {
-    void calls.cancel()
+    void calls.cancel(tripId)
     setConnectorTrip(trip, IDLE)
     options.onOlderHost?.()
     return
@@ -213,8 +213,8 @@ async function runTrip(
     await settle(attempt, { ok: false, error: BOT_SLACK_SIGN_IN_OFF })
     return
   }
+  trip.hostTrip = tripId
   if (options.slackLink) {
-    trip.hostTrip = tripId
     setConnectorTrip(trip, { status: 'waiting' })
   }
   if (started.value.clientLoopback !== true) {
@@ -472,6 +472,7 @@ export function cancelConnectorConnect(
   }
   // One the host hasn't begun is ended once it has (runTrip); by now it would end another window's.
   const waiting = trip.view.status === 'waiting' && !trip.view.starting && trip.asked
+  const redeeming = trip.redemption?.request === trip.latest
   trip.latest++
   setConnectorTrip(trip, IDLE)
   const { paired, hostTrip } = trip
@@ -481,5 +482,9 @@ export function cancelConnectorConnect(
     return
   }
   forgetPairedConnectorReturn(source, paired)
+  // "Open Orca" after a reload: the host finishes redeeming; an id-less cancel could end another window's trip.
+  if (redeeming && hostTrip === undefined) {
+    return
+  }
   void connectorTripCalls(hostId, source, paired?.pairingRevision).cancel(hostTrip)
 }

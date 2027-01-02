@@ -28,65 +28,72 @@ function dollarQuoteEnd(sql: string, index: number): number | undefined {
   return close === -1 ? sql.length : close + opener.length
 }
 
+// Returns the index after the closing quote; a doubled quote inside is a literal one.
+function quotedEnd(sql: string, index: number): number {
+  const quote = sql[index]
+  let end = index + 1
+  while (end < sql.length) {
+    if (sql[end] !== quote) {
+      end += 1
+    } else if (sql[end + 1] === quote) {
+      end += 2
+    } else {
+      return end + 1
+    }
+  }
+  return sql.length
+}
+
+// The end of the quoted or dollar-quoted text starting here, if any: nothing in it is SQL syntax.
+function opaqueTextEnd(sql: string, index: number): number | undefined {
+  const character = sql[index]
+  if (character === "'" || character === '"') {
+    return quotedEnd(sql, index)
+  }
+  return character === '$' ? dollarQuoteEnd(sql, index) : undefined
+}
+
+function commentEnd(sql: string, index: number): number | undefined {
+  if (sql[index] === '-' && sql[index + 1] === '-') {
+    const newline = sql.indexOf('\n', index)
+    return newline === -1 ? sql.length : newline + 1
+  }
+  return sql[index] === '/' && sql[index + 1] === '*' ? blockCommentEnd(sql, index) : undefined
+}
+
+// Postgres nests block comments, so a depth counter is what closes the right one.
+function blockCommentEnd(sql: string, index: number): number {
+  let depth = 1
+  let end = index + 2
+  while (end < sql.length && depth > 0) {
+    if (sql[end] === '/' && sql[end + 1] === '*') {
+      depth += 1
+      end += 2
+    } else if (sql[end] === '*' && sql[end + 1] === '/') {
+      depth -= 1
+      end += 2
+    } else {
+      end += 1
+    }
+  }
+  return end
+}
+
 // Replace all comments with whitespace for classification/must-parse checks, including between keywords.
 // Otherwise DDL can silently bypass prechecks; send original text to the server.
 export function sqlWithoutComments(statement: string): string {
   let stripped = ''
-  let quote: string | undefined
-  for (let index = 0; index < statement.length; index += 1) {
-    const character = statement[index]!
-    if (quote !== undefined) {
-      stripped += character
-      if (character !== quote) {
-        continue
-      }
-      if (statement[index + 1] === quote) {
-        stripped += quote
-        index += 1
-      } else {
-        quote = undefined
-      }
+  let index = 0
+  while (index < statement.length) {
+    const textEnd = opaqueTextEnd(statement, index)
+    if (textEnd !== undefined) {
+      stripped += statement.slice(index, textEnd)
+      index = textEnd
       continue
     }
-    if (character === "'" || character === '"') {
-      quote = character
-      stripped += character
-      continue
-    }
-    if (character === '$') {
-      const end = dollarQuoteEnd(statement, index)
-      if (end !== undefined) {
-        stripped += statement.slice(index, end)
-        index = end - 1
-        continue
-      }
-    }
-    if (character === '-' && statement[index + 1] === '-') {
-      const newline = statement.indexOf('\n', index)
-      index = newline === -1 ? statement.length : newline
-      stripped += ' '
-      continue
-    }
-    if (character === '/' && statement[index + 1] === '*') {
-      // Postgres nests block comments, so a depth counter is what closes the right one.
-      let depth = 1
-      index += 2
-      while (index < statement.length && depth > 0) {
-        if (statement[index] === '/' && statement[index + 1] === '*') {
-          depth += 1
-          index += 2
-        } else if (statement[index] === '*' && statement[index + 1] === '/') {
-          depth -= 1
-          index += 2
-        } else {
-          index += 1
-        }
-      }
-      index -= 1
-      stripped += ' '
-      continue
-    }
-    stripped += character
+    const end = commentEnd(statement, index)
+    stripped += end === undefined ? statement[index]! : ' '
+    index = end ?? index + 1
   }
   return stripped.trim()
 }
@@ -256,36 +263,22 @@ const ALTER_TABLE = /^ALTER\s+TABLE\b/i
 // Detect only top-level commas in comment-free SQL; types/defaults/CHECK/dollar bodies and ARRAY brackets can contain nested commas.
 function hasTopLevelComma(sql: string): boolean {
   let depth = 0
-  let quote: string | undefined
-  for (let index = 0; index < sql.length; index += 1) {
-    const character = sql[index]
-    if (quote !== undefined) {
-      if (character !== quote) {
-        continue
-      }
-      if (sql[index + 1] === quote) {
-        index += 1
-      } else {
-        quote = undefined
-      }
+  let index = 0
+  while (index < sql.length) {
+    const textEnd = opaqueTextEnd(sql, index)
+    if (textEnd !== undefined) {
+      index = textEnd
       continue
     }
-    if (character === '$') {
-      const end = dollarQuoteEnd(sql, index)
-      if (end !== undefined) {
-        index = end - 1
-        continue
-      }
-    }
-    if (character === "'" || character === '"') {
-      quote = character
-    } else if (character === '(' || character === '[') {
+    const character = sql[index]
+    if (character === '(' || character === '[') {
       depth += 1
     } else if (character === ')' || character === ']') {
       depth -= 1
     } else if (character === ',' && depth === 0) {
       return true
     }
+    index += 1
   }
   return false
 }

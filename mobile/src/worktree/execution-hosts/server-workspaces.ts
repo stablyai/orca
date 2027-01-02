@@ -6,6 +6,7 @@ import { ReadCrossedReconnectError } from '../../query/host-query-errors'
 import { hostConnectionEpoch } from '../../query/host-status-query'
 import { readViewBase } from '../../query/host-read-client'
 import { relayHostsFeed } from './relay-hosts-feed'
+import { isPairingRefusedReason } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   relayHostWorktreeSnapshotRead,
   relayHostWorktreesRead
@@ -255,7 +256,7 @@ export async function fetchServerWorkspaces(
   return { hosts: sent, rows, hiddenHostIds, writesSeen }
 }
 
-// Keep rows when their server read failed; drop them only when the desktop drops the server.
+// Keep rows when their server read failed; drop them when the desktop drops the server or it refuses the pairing.
 // Preserve identity on unchanged polls so consumers avoid rebuilding.
 export function applyServerWorkspaces(
   previous: ServerWorkspaces,
@@ -277,8 +278,11 @@ export function applyServerWorkspaces(
     }
     return previousByHost.get(hostId) ?? []
   }
+  const readRows = fetched.hosts.map((host, index) =>
+    isPairingRefusedReason(host.blockedReason) ? [] : fetched.rows[index]
+  )
   const worktrees = fetched.hosts.flatMap((host, index) => {
-    const rows = fetched.rows[index]
+    const rows = readRows[index]
     return rows && host.relay === 'ready' && host.sleepAwareEmptyChats
       ? rows
       : (rows ?? previousRows(host.hostId)).map(withoutEmptyChats)
@@ -296,7 +300,7 @@ export function applyServerWorkspaces(
   const writesSeen = Object.fromEntries(
     fetched.hosts.map(({ hostId }, index) => [
       hostId,
-      fetched.rows[index] ? fetched.writesSeen : (previous.writesSeen?.[hostId] ?? 0)
+      readRows[index] ? fetched.writesSeen : (previous.writesSeen?.[hostId] ?? 0)
     ])
   )
   const unchanged =

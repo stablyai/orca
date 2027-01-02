@@ -188,4 +188,26 @@ describe('thread changes', () => {
     await expect(changes.change({ id, action: 'done' })).rejects.toThrow('thread_running')
     expect(store.records()).toEqual({})
   })
+
+  it('retires a terminal row whose conversation a chat took over', () => {
+    const chat = {
+      workspace: thread.workspace,
+      agent: 'claude',
+      chat: 'chat-1',
+      pane: 'chat:chat-1'
+    }
+    store.put({ ...thread, last: { title: 'Terminal', at: 10 } })
+    store.saveSnooze(thread, false, { ...thread, until: NOW + 60_000, sentAt: 0 })
+    store.put({ ...chat, last: { title: 'Chat', at: 20 } })
+    changes.dropAdoptedTerminals(() => ({ thread: chat, needsLook: true }))
+
+    const records = Object.values(store.records())
+    const terminal = records.find((record) => !record.chat)
+    expect(terminal?.choice).toMatchObject({ state: 'deleted' })
+    expect(terminal?.last).toBeUndefined()
+    expect(store.savedSnooze(thread)?.row).toMatchObject({ cleared: true })
+    const saved = records.find((record) => record.chat)
+    expect(saved?.choice).toBeUndefined()
+    expect(saved?.last).toMatchObject({ title: 'Chat' })
+  })
 })

@@ -3,9 +3,9 @@ import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { isWindowsSignatureCheckUnavailableFailure } from '#shared/updater/updater-windows-signature-check'
 import {
   createDownloadCancellationToken,
-  recordUpdaterOutcome,
   type DownloadCancellationToken
-} from './updater-state'
+} from '../electron-updater-loader'
+import { recordUpdaterOutcome } from './updater-state'
 
 export type ActiveDownload = {
   id: number

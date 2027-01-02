@@ -61,6 +61,8 @@ export const LedgerHook = lazyZodSchema(() =>
     state: z.enum(['pending', 'live', 'paused']),
     /** A call that wasn't a sample has arrived. */
     called: z.literal(true).optional(),
+    /** The move that brought it here. */
+    moveId: z.string().optional(),
     /** A pause, resume or delete the cloud hasn't confirmed; retried with its operationId until it does. */
     change: z
       .object({ state: z.enum(['live', 'paused', 'deleted']), operationId: z.string().min(1) })
@@ -68,6 +70,12 @@ export const LedgerHook = lazyZodSchema(() =>
   })
 )
 export type LedgerHook = z.infer<typeof LedgerHook>
+
+/** A moving bot's. */
+export const MovedWebhooks = lazyZodSchema(() =>
+  z.strictObject({ hooks: z.array(LedgerHook), calls: z.array(LedgerCall) })
+)
+export type MovedWebhooks = z.infer<typeof MovedWebhooks>
 
 // A create that may have minted a hook before its automation was saved.
 const LedgerIntent = lazyZodSchema(() =>
