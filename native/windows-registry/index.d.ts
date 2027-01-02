@@ -28,3 +28,6 @@ export declare function getRegistryKey(
   root: number,
   path: string
 ): Record<string, RegistryValue> | null
+
+/** The sign-in this process belongs to, `S-1-5-5-X-Y`. Null when Windows gives none. */
+export declare function readLogonSid(): string | null

@@ -10,11 +10,7 @@ import {
   translateSshArgsToSftpArgs,
   withSftpKeepalive
 } from './system-ssh-sftp-args'
-import {
-  quoteSftpBatchArgument,
-  toSftpRemotePath,
-  UnsupportedSftpPathError
-} from './system-ssh-sftp-path'
+import { UnsupportedSftpPathError } from './system-ssh-sftp-path'
 import { SystemSshCommandExitError, throwIfAborted } from '../system-ssh-operation-lifecycle'
 import { runProcess } from '@orca/process-host'
 
@@ -151,18 +147,3 @@ export async function runSftpBatch(
 
 const CONTACT_LOST_PATTERN =
   /connection (?:closed|reset|lost|timed out|refused)|broken pipe|timeout, server .* not responding/i
-
-/** Prefix mkdir with - so an already-existing directory does not abort the idempotent batch. */
-export function makeDirectoriesViaSftp(
-  target: SshTarget,
-  remoteDirectories: readonly string[],
-  options?: SftpBatchOptions
-): Promise<void> {
-  const commands = remoteDirectories.map(
-    (directory) => `-mkdir ${quoteSftpBatchArgument(toSftpRemotePath(directory))}`
-  )
-  if (commands.length === 0) {
-    return Promise.resolve()
-  }
-  return runSftpBatch(target, commands, options)
-}

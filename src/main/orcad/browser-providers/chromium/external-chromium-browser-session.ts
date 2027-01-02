@@ -53,6 +53,7 @@ const AgentBrowserStep = lazyZodSchema(() =>
     success: z.boolean(),
     code: z.string().nullish(),
     result: z.unknown().optional(),
+    warning: z.string().nullish(),
     error: z.string().nullable().optional()
   })
 )

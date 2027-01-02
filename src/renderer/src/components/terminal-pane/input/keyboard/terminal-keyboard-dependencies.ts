@@ -23,7 +23,7 @@ export type KeyboardHandlersDeps = {
   restoreExpandedLayout: () => void
   refreshPaneSizes: (focusActive: boolean) => void
   persistLayoutSnapshot: () => void
-  toggleExpandPane: (paneId: number) => void
+  toggleExpandPane: (paneId: number, options?: { focus?: boolean }) => void
   setSearchOpen: React.Dispatch<React.SetStateAction<boolean>>
   focusSearchInput: () => void
   onSearchSelectedText: (text: string) => void

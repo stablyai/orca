@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useContext, useMemo } from 'react'
 import { MobileNativeChatUnsentNoticeUpdate } from './MobileNativeChatUnsentNoticeUpdate'
 import { Text, View } from 'react-native'
 import { MobileNativeChatLongPressContent as Content } from '../message-content/MobileNativeChatLongPressContent'
@@ -23,6 +23,7 @@ import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-f
 import { MobileNativeChatTookOverRow } from '../MobileNativeChatBotRowNotes'
 import { mobileNativeChatBotItemRow } from './MobileNativeChatBotItemNoteRow'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
+import { useMobileNativeChatMessagePress } from '../message-actions/use-mobile-native-chat-message-press'
 import { MobileNativeChatUserMessageFold } from '../message-content/MobileNativeChatUserMessageFold'
 import { TextAttachmentActions } from '../message-actions/MobileNativeChatTextAttachmentActions'
 import { MobileNativeChatMessageMeta } from './MobileNativeChatMessageMeta'
@@ -155,17 +156,6 @@ function MobileNativeChatMessageImpl({
         disclosureKey={`ask:${rowKey ?? message.id}`}
       />
     ) : null
-  // A ref keeps the memoized Markdown context stable as the message streams.
-  const pressedMessage = useRef(message)
-  useLayoutEffect(() => {
-    pressedMessage.current = message
-  }, [message])
-  const openActions = useCallback(
-    () => openSheet(pressedMessage.current, 'longPress', rewindable ? { rewindable } : undefined),
-    [openSheet, rewindable]
-  )
-  // Long-press opens the message's actions everywhere; Select text is one of them.
-  const onLongPress = openActions
   const bubbleStyle = [styles.content, isUser && styles.userBubble]
   const around = isUser ? slackMirrorPostMarked(message) : undefined
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
@@ -173,6 +163,12 @@ function MobileNativeChatMessageImpl({
     message.role === 'assistant' && mayStillGrow && activeTurnIsWorking === true
       ? message.blocks.at(-1)
       : undefined
+  const { onLongPress, selectsText } = useMobileNativeChatMessagePress({
+    message,
+    rewindable,
+    reply: message.role === 'assistant' && !agentFrom ? drawnProse : null,
+    growing: growingBlock !== undefined
+  })
 
   const statusRow = turnStatus ? (
     <View
@@ -292,6 +288,7 @@ function MobileNativeChatMessageImpl({
           userMessage={isUser}
           fontScale={fontScale}
           onLongPress={onLongPress}
+          selectsText={selectsText}
           renderVisual={isNativeChatAgentProse(message) ? renderVisual : undefined}
           text={groupPostText ?? text}
           growing={block === growingBlock}
@@ -315,7 +312,7 @@ function MobileNativeChatMessageImpl({
           end={isUser}
           fontScale={fontScale}
         />
-        <Content {...{ onLongPress, around }} style={bubbleStyle}>
+        <Content {...{ onLongPress, selectsText, around }} style={bubbleStyle}>
           <View style={parts.lead ? (isUser ? styles.leadUser : styles.lead) : undefined}>
             {agentFrom ? (
               <MobileNativeChatAgentMessageCard
