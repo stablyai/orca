@@ -386,7 +386,12 @@ export type StructuredAgentSessionHostDeps = {
 
 /** Whether a turn of this session that ended with this outcome is no news. */
 /** `usageLimited`: the turn ended at the agent's usage limit. */
-export type QuietTurnEnd = (id: string, out: 'success' | 'failure', ul?: boolean) => boolean
+export type QuietTurnEnd = (
+  id: string,
+  out: 'success' | 'failure',
+  ul?: boolean,
+  turnId?: string
+) => boolean
 
 export type SetUserConversationName = StructuredAgentSessionConversationNaming['setUserName']
 

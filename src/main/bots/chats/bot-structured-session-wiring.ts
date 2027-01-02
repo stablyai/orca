@@ -87,6 +87,8 @@ export function botStructuredSessionWiring(
     /** Which worker a turn's conversation handed its code work to. */
     work: Pick<BotWorkRecord, 'turnNote' | 'handedOver' | 'turnEnded'>
     lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp' | 'lookTurnIsQuiet'>
+    /** Whether this turn already notified the owner on a Needs-you item. */
+    askedOwnerInTurn?: (sessionId: string, turnId: string) => boolean
     /** A turn ended: one that worked on another bot's request and left it unanswered tells that bot. */
     requestTurnEnded?: (sessionId: string, turnId: string, ended?: TurnEndedVerdict) => void
     /** A turn's reply is final, before work it started finishes: a group member's goes to its room. */
@@ -398,8 +400,11 @@ export function botStructuredSessionWiring(
       dispose: ownSkills.dispose
     },
     readOnlySession,
-    quietTurnEnd: (id, outcome, usageLimited) =>
-      deps.lookAround.lookTurnIsQuiet(id, outcome, usageLimited === true),
+    quietTurnEnd: (id, outcome, usageLimited, turnId) =>
+      deps.lookAround.lookTurnIsQuiet(id, outcome, usageLimited === true) ||
+      (outcome === 'success' &&
+        turnId !== undefined &&
+        deps.askedOwnerInTurn?.(id, turnId) === true),
     isBotHome: (workspaceId) => lookup.byHome(workspaceId) !== null
   }
 }

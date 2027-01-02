@@ -3,6 +3,7 @@ import { onBotItemMail } from './bot-item-comment-mail'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotChangeScope } from '../../../shared/bots/core/bot-change-scope'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { allLinks } from '../../external-conversations/external-conversation-links'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -43,7 +44,10 @@ export function runtimeBotItems(runtime: {
   numbers: BotItemNumbers
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
   withdrawReplacedQuestion: (uid: string) => void
+  noteAskedOwnerInTurn: (sessionId: string, turnId: string) => void
+  askedOwnerInTurn: (sessionId: string, turnId: string) => boolean
 } {
+  const askedOwnerTurns = new BoundedMap<string, string>({ maxEntries: 512 })
   const rootOf = (sessionId: string) => {
     const records = readAgentSessionRecordStore()
     return records && isOrcaSessionId(sessionId)
@@ -120,11 +124,23 @@ export function runtimeBotItems(runtime: {
   }
   const disposeHost = host.dispose.bind(host)
   host.dispose = () => {
+    askedOwnerTurns.clear()
     stopMailNotices()
     disposePrRefreshPool(refreshPrState)
     disposeHost()
   }
   const withdrawReplacedQuestion = (uid: string): void =>
     withdrawBotItemQuestion(runtime.announcedQuestions, uid, true)
-  return Object.assign(host, { numbers, refreshPrState, withdrawReplacedQuestion })
+  const noteAskedOwnerInTurn = (sessionId: string, turnId: string): void => {
+    askedOwnerTurns.set(sessionId, turnId)
+  }
+  const askedOwnerInTurn = (sessionId: string, turnId: string): boolean =>
+    askedOwnerTurns.get(sessionId) === turnId
+  return Object.assign(host, {
+    numbers,
+    refreshPrState,
+    withdrawReplacedQuestion,
+    noteAskedOwnerInTurn,
+    askedOwnerInTurn
+  })
 }

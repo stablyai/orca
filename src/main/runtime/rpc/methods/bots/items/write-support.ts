@@ -33,6 +33,7 @@ import {
   notifyBotItemQuestion
 } from '../../../../../bots/items/bot-item-question-notice'
 import { runtimeBotOwnerNotice } from '../../../../../bots/automations/bot-could-not-finish'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../../../core'
 import { itemsWriter, type BotItemWriter } from './items-caller'
@@ -158,13 +159,23 @@ export async function writeResult(
     const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
     if (!later.some((event) => event.kind === 'status')) {
       const owner = runtime.parts.bots.records.list().find((bot) => bot.id === record.ownerBotId)
-      notifyBotItemQuestion(
+      const notified = notifyBotItemQuestion(
         runtimeBotOwnerNotice(runtime),
         owner,
         item!,
         write,
         record.actsForAccounts
       )
+      if (notified && owner?.id === writer.bot.id) {
+        const turnId = (
+          await getStructuredAgentSessionHost()
+            ?.currentWork(writer.sessionId)
+            .catch(() => null)
+        )?.activeTurn()?.turnId
+        if (turnId) {
+          runtime.parts.bots.botItems.noteAskedOwnerInTurn?.(writer.sessionId, turnId)
+        }
+      }
     }
   }
   // A write from another chat of the bot owes the item's chat a mail.

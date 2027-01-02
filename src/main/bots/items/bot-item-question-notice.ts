@@ -24,15 +24,15 @@ export function notifyBotItemQuestion(
   item: BotItem,
   write: readonly BotItemEventRecord[],
   actsForAccounts: readonly string[] | null = null
-): void {
+): boolean {
   const asked = askingMove(write)
   if (!asked) {
-    return
+    return false
   }
   // Even when this ask sends no notice of its own, the one before it is no longer the question.
   deps.withdrawReplacedQuestion?.(item.uid)
   if (!bot || bot.paused || !bot.notifications.needsPermission || actsForAccounts != null) {
-    return
+    return false
   }
   const question = item.question
   const line = question
@@ -46,6 +46,7 @@ export function notifyBotItemQuestion(
     paneKey: botItemPaneKey(item.uid),
     botId: bot.id
   })
+  return true
 }
 
 export type AnnouncedBotItemQuestions = Pick<

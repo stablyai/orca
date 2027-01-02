@@ -69,8 +69,8 @@ export function createStructuredAgentSessionStatusReader(
       botSession || workspaceId !== undefined || deps.quietTurnEnd !== undefined
         ? {
             botSession,
-            quietEnd: (outcome: 'success' | 'failure', usageLimited?: boolean) =>
-              deps.quietTurnEnd?.(sessionId, outcome, usageLimited) === true
+            quietEnd: (outcome: 'success' | 'failure', usageLimited?: boolean, turnId?: string) =>
+              deps.quietTurnEnd?.(sessionId, outcome, usageLimited, turnId) === true
           }
         : undefined
     return projections.readSql(

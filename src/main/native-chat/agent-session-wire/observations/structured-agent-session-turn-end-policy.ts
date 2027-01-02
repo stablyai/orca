@@ -33,23 +33,24 @@ export type StructuredAgentSessionJournalProjection = {
  *  are no news. */
 export type StructuredAgentSessionTurnEndPolicy = {
   botSession: boolean
-  quietEnd: (outcome: 'success' | 'failure', usageLimited?: boolean) => boolean
+  quietEnd: (outcome: 'success' | 'failure', usageLimited?: boolean, turnId?: string) => boolean
 }
 
 /** Whether its alert stays quiet: a turn that succeeded on a bot's quiet marker, or one that ended
- *  in a way its host keeps quiet (a look-around that already failed last time). */
+ *  in a way its host keeps quiet (a look-around, or a turn that already asked on a Needs-you item). */
 export function withHostTurnEnd(
   state: StructuredAgentSessionStatusState,
-  quietEnd?: (outcome: 'success' | 'failure', usageLimited?: boolean) => boolean,
+  quietEnd?: (outcome: 'success' | 'failure', usageLimited?: boolean, turnId?: string) => boolean,
   usageLimited = false
 ): StructuredAgentSessionStatusState {
   const outcome = state.summary.turnOutcome
   const request = state.latestRequest
+  const turnId = request?.kind === 'turn' ? request.id : undefined
   const quiet =
     outcome === 'failure'
-      ? quietEnd?.('failure', usageLimited) === true || state.repeatedMailRefusal === true
+      ? quietEnd?.('failure', usageLimited, turnId) === true || state.repeatedMailRefusal === true
       : request?.kind === 'turn' &&
         request.outcome === 'success' &&
-        (state.quietAnswer === true || quietEnd?.('success') === true)
+        (state.quietAnswer === true || quietEnd?.('success', false, turnId) === true)
   return quiet ? { ...state, quiet: true } : state
 }
