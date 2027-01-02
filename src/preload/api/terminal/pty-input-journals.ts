@@ -4,6 +4,8 @@ import { createRemoteRuntimeInputJournal } from '#shared/terminal/input/terminal
 import { sendStream } from '../../usage/backend-port-client'
 
 export const WAIT_LIMIT_MS = 30_000
+// The terminal service confirms every 256 KiB, so a paste paced by this stays under the journal's limit.
+const PASTE_WINDOW_CODE_UNITS = 512 * 1024
 const RELOADED_WITH_WAITING_INPUT = 'orca.terminalInputWaitingAtReload'
 
 type Journal = ReturnType<typeof createRemoteRuntimeInputJournal>
@@ -15,6 +17,19 @@ type Terminal = {
   journal: Journal
   stream: Target | null
   sentThrough: number
+  /** Paste pieces that wait for room. */
+  paced: (() => void)[]
+}
+
+/** Ctrl+C and Escape, plain or as an encoded key; their caller acts on the shell having them. */
+function isInterruptKey(data: string): boolean {
+  return (
+    data === '\x03' || data === '\x1b' || (data[0] === '\x1b' && /^\[[\d:;]+u$/.test(data.slice(1)))
+  )
+}
+
+function makeRoom(terminal: Terminal): void {
+  terminal.paced.splice(0).forEach((resume) => resume())
 }
 
 /** What was typed into each terminal and not yet confirmed by the terminal service, which outlives the backend. */
@@ -37,19 +52,23 @@ export class PtyInputJournals {
     return !!terminal && !terminal.stream && terminal.journal.hasUnacknowledgedInput()
   }
 
-  /** Every start or attach names the shell. Another shell drops what waited. */
+  /** Another shell drops what waited. An answer that names none leaves it: the next send is answered with the reason. */
   learn(id: string, shell: string | undefined): void {
     const existing = this.terminals.get(id)
+    if (!shell) {
+      if (!existing?.journal.hasUnacknowledgedInput()) {
+        this.terminals.delete(id)
+      }
+      return
+    }
     if (existing && existing.shell !== shell) {
       this.lose(id, existing)
     }
-    if (!shell) {
-      this.terminals.delete(id)
-    } else if (existing) {
+    if (existing) {
       existing.shell = shell
     } else {
       const journal = this.createJournal(id)
-      this.terminals.set(id, { shell, journal, stream: null, sentThrough: 0 })
+      this.terminals.set(id, { shell, journal, stream: null, sentThrough: 0, paced: [] })
     }
   }
 
@@ -65,20 +84,38 @@ export class PtyInputJournals {
     }
     const target = this.streamOf(id, terminal)
     terminal.stream = target
-    terminal.journal.resume(target.stream, target.endpoint)
+    // Confirmed at once: another outage must not count text the shell has as still waiting.
+    this.confirmNow = true
+    try {
+      terminal.journal.resume(target.stream, target.endpoint)
+    } finally {
+      this.confirmNow = false
+    }
   }
 
   write(id: string, data: string): void {
     this.send(id, data, false)
   }
 
+  /** Settles once an interrupt has reached the shell. A paste piece only has to be kept, or later keys would pass it. */
   async writeAccepted(id: string, data: string): Promise<boolean> {
-    const sent = this.send(id, data, true)
-    if (!sent || sent.terminal.journal !== sent.journal) {
+    const interrupt = isInterruptKey(data)
+    const sent = this.send(id, data, interrupt)
+    if (!sent) {
       return false
     }
-    const lastSeq = sent.seqs.at(-1)
-    return lastSeq === undefined ? true : sent.journal.whenAcknowledged(lastSeq)
+    const { terminal, journal, seqs } = sent
+    if (interrupt) {
+      return terminal.journal === journal && journal.whenAcknowledged(seqs[0])
+    }
+    while (
+      terminal.journal === journal &&
+      terminal.stream &&
+      journal.unacknowledgedCodeUnits() >= PASTE_WINDOW_CODE_UNITS
+    ) {
+      await new Promise<void>((resolve) => terminal.paced.push(resolve))
+    }
+    return terminal.journal === journal
   }
 
   acknowledge(id: string, ack: InputAck): void {
@@ -100,11 +137,13 @@ export class PtyInputJournals {
       terminal.stream = null
       terminal.journal.acknowledge(ack.applied, 'resend')
     }
+    makeRoom(terminal)
   }
 
   connectionLost(): void {
     for (const terminal of this.terminals.values()) {
       terminal.stream = null
+      makeRoom(terminal)
     }
   }
 
@@ -121,6 +160,7 @@ export class PtyInputJournals {
       this.terminals.delete(id)
       terminal.stream = null
       terminal.journal.discard()
+      makeRoom(terminal)
     }
   }
 
@@ -228,6 +268,7 @@ export class PtyInputJournals {
     terminal.sentThrough = 0
     // Discard on a microtask because the journal arms its timer right after calling currentStream.
     queueMicrotask(() => journal.discard())
+    makeRoom(terminal)
     if (lost) {
       this.onLost(id)
     }
@@ -244,7 +285,8 @@ export class PtyInputJournals {
           }
           const { shell, journal, sentThrough } = terminal
           const resumed =
-            seq <= sentThrough || (seq > 1 && (this.confirmNow || journal.isAwaited(seq)))
+            seq <= sentThrough ||
+            (seq > 1 && ((this.confirmNow && seq === journal.lastSeq()) || journal.isAwaited(seq)))
           const p = { id, data, inputKind: 'driving', stream: journal.sessionId, shell, seq }
           try {
             if (sendStream({ t: 'pty', c: 'pty:write', p: resumed ? { ...p, resumed } : p })) {

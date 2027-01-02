@@ -654,3 +654,89 @@ it('(12) sends nothing for an answer two backends old, which never replaces the 
     h.cleanup()
   }
 })
+
+it('(13) keeps what is typed in a second outage when the first one delivered older text', async () => {
+  const h = await setupJournalHarness()
+  // The shell has the text at once, but the connection is lost before a batched confirmation is due.
+  const deliver = async (index: number): Promise<void> => {
+    await vi.advanceTimersByTimeAsync(0)
+    let open = true
+    const answer = (ack: InputAck): void => void (open && h.settle(index, ack))
+    h.framesByPort[index].forEach((frame) => h.apply(frame, answer))
+    await vi.advanceTimersByTimeAsync(1_000)
+    open = false
+  }
+  try {
+    await h.attach()
+    h.ptyApi.write('t', 'a', 'driving')
+    await deliver(0)
+    await h.disconnect()
+    h.ptyApi.write('t', 'b', 'driving')
+    h.ptyApi.write('t', 'c', 'driving')
+    await vi.advanceTimersByTimeAsync(16_000)
+    await h.reopen(1)
+    await h.attach()
+    await deliver(1)
+    await h.disconnect()
+    h.ptyApi.write('t', 'd', 'driving')
+    await vi.advanceTimersByTimeAsync(16_000)
+    await h.reopen(2)
+    await h.attach()
+    await deliver(2)
+    expect([h.getShellText(), h.lost]).toEqual(['abcd', []])
+  } finally {
+    h.cleanup()
+  }
+})
+
+it('(14) keeps waiting text and its order when an attach cannot name the shell', async () => {
+  let inputShell: string | undefined = 'shell-1'
+  let backendRun = 'one'
+  const h = await setupJournalHarness({
+    onSpawn: async () => ({ id: 't', backendRun, inputShell })
+  })
+  try {
+    await h.attach()
+    await h.disconnect()
+    h.ptyApi.write('t', 'a', 'driving')
+    await h.reopen(1)
+    backendRun = 'two'
+    inputShell = undefined
+    await h.attach()
+    h.ptyApi.write('t', 'b', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.framesByPort[1].map(({ p }) => [p.data, p.shell])).toEqual([
+      ['a', 'shell-1'],
+      ['b', 'shell-1']
+    ])
+    expect(h.lost).toEqual([])
+  } finally {
+    h.cleanup()
+  }
+})
+
+it('(15) keeps a paste piece without waiting for its confirmation, so later keys stay behind it', async () => {
+  const h = await setupJournalHarness()
+  let kept = 0
+  const paste = async (): Promise<void> => {
+    const piece = 'p'.repeat(16 * 1024)
+    while (kept < 50 && (await h.ptyApi.writeAccepted('t', piece, 'driving'))) {
+      kept++
+    }
+  }
+  try {
+    await h.attach()
+    void paste()
+    await vi.advanceTimersByTimeAsync(0)
+    // Half of the journal's limit: a long paste never outruns the confirmations.
+    expect(kept).toBe(31)
+    await h.disconnect()
+    expect(kept).toBe(50)
+    let interrupted: boolean | undefined
+    void h.ptyApi.writeAccepted('t', '\x1b[99;5u', 'driving').then((ok) => (interrupted = ok))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(interrupted).toBeUndefined()
+  } finally {
+    h.cleanup()
+  }
+})

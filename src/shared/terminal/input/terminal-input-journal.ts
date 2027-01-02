@@ -63,6 +63,10 @@ type RemoteRuntimeInputJournal = {
   cancel: (seq: number) => void
   /** True while input the host has not applied is still held for a resend. */
   hasUnacknowledgedInput: () => boolean
+  /** The number given out last. */
+  lastSeq: () => number
+  /** Size of the input the host has not confirmed. */
+  unacknowledgedCodeUnits: () => number
   /** Typed time (`Date.now()`) of the oldest unconfirmed non-empty entry. */
   oldestUnacknowledgedAt: () => number | undefined
   /** True when a caller is waiting for confirmation of `seq`. */
@@ -290,6 +294,8 @@ export function createRemoteRuntimeInputJournal(deps: {
       })
     },
     hasUnacknowledgedInput,
+    lastSeq: () => nextSeq - 1,
+    unacknowledgedCodeUnits: () => codeUnits,
     oldestUnacknowledgedAt: () => entries.find((entry) => entry.text.length > 0)?.at,
     isAwaited: (seq) => waiters.has(seq),
     cancel(seq) {
