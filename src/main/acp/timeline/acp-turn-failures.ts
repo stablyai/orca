@@ -229,6 +229,9 @@ export class AcpTurnFailures {
     const written = this.rows.peek(turn)
     const { notSignedIn: authenticationRequired, usageLimited, usageLimit: limit } = evidence
     const diagnostic = providerDiagnostic(evidence.text, 'person')
+    if (observedText) {
+      this.onFailureText?.(observedText)
+    }
     if (
       written &&
       written.text === (diagnostic?.text ?? '') &&
@@ -243,9 +246,11 @@ export class AcpTurnFailures {
       return []
     }
     this.rows.set(turn, evidence)
-    const failureText = observedText || evidence.frame || evidence.text
-    if (failureText) {
-      this.onFailureText?.(failureText)
+    if (!observedText) {
+      const failureText = evidence.frame || evidence.text
+      if (failureText) {
+        this.onFailureText?.(failureText)
+      }
     }
     const failure = authenticationRequired
       ? agentSessionFailureFact('notSignedIn', {

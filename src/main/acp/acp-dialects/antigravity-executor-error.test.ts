@@ -216,6 +216,45 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     expect(observed).toHaveLength(2)
     expect(isAntigravitySuspendedText(observed[1])).toBe(true)
   })
+
+  it('observes raw prompt RPC suspension words once after a plain 403 warning without changing rows', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    const observed: string[] = []
+    lane.failures.onFailureText = (text) => observed.push(text)
+
+    lane.openPrompt('prompt-warn-then-rpc', 1)
+    const warnEvents = lane.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: '\n⚠ PERMISSION_DENIED (code 403): Forbidden\n' }
+        }
+      },
+      2
+    )
+    const failedEvents = lane.promptFailed(
+      'prompt-warn-then-rpc',
+      new AcpAgentError(-32603, 'Internal error', {
+        details:
+          'Cloud Code Assist API error (403): {"error":{"code":403,"message":"Forbidden","status":"PERMISSION_DENIED","details":[{"reason":"TOS_VIOLATION"}]}}'
+      }),
+      3
+    )
+    const rows = [...warnEvents, ...failedEvents].flatMap((event) =>
+      event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
+    )
+    expect(rows).toEqual([
+      { kind: 'status', tone: 'error', text: '⚠ PERMISSION_DENIED (code 403): Forbidden' }
+    ])
+    expect(observed).toHaveLength(2)
+    expect(observed.filter(isAntigravitySuspendedText)).toHaveLength(1)
+  })
 })
 
 describe('isAntigravitySuspendedText', () => {
