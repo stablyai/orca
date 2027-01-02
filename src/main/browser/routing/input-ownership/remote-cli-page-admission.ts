@@ -24,7 +24,7 @@ export const CANCELLING_MOUSE_RELEASE = {
   clickCount: 0
 }
 
-export type PageHoldHooks = {
+type PageHoldHooks = {
   /** Abort immediately retires the helper while admission is still held. */
   revoked?: AbortSignal
   /** Attachment revocation, independent of individual command cancellation. */

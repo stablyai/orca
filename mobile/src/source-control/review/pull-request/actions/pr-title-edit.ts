@@ -1,4 +1,4 @@
-import type { PRState } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { PRState } from '#shared/github/pull-requests/pull-request-types'
 
 export function canEditPRTitle(state: PRState | null | undefined): boolean {
   return state === 'open' || state === 'draft'
@@ -30,7 +30,7 @@ export function buildUpdatePRBodyParams(
   draft: string,
   current: string
 ): UpdatePRBodyParams | null {
-  return draft.trim() === current.trim() ? null : { prNumber, body: draft.trim() }
+  return draft === current ? null : { prNumber, body: draft }
 }
 
 // Save resolves after its reread, so only the latest edit may close the editor: a newer keystroke, Save or

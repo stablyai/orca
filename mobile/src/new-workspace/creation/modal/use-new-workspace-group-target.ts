@@ -5,12 +5,12 @@ import {
   createdWorkspaceWarning,
   type CreatedWorkspaceWarning
 } from '../../../host-new-worktree-session-route'
-import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
@@ -190,6 +190,7 @@ export function useGroupWorkspaceCreate(args: {
         executionHost: group.host.executionHost,
         computer: group.host.executionHost && group.host.label
       })
+      await sent?.ask()
       const launch = {
         client: group.host.client,
         agent: args.agent === '__blank__' ? null : args.agent,

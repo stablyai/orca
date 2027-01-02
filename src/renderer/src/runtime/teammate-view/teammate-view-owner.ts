@@ -1,7 +1,6 @@
 // The one place that enters and leaves a teammate's workspace as this window's active workspace.
 // Every way in or out comes through here, by name:
 //   in:  'people-row'  a teammate's row in the People panel
-//        'row-menu'    View tabs in that row's context menu
 //   out: 'pick-self'   your own row in the People panel
 //        'back'        the viewing row's Back button
 //        'escape'      Esc while a teammate's workspace is active
@@ -14,6 +13,8 @@ import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automati
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { selectPairedTeammateView } from '../rpc/subscriptions/paired-teammate-view-holds'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import {
   homeOfPersonWorkspace,
@@ -51,7 +52,7 @@ import {
   subscribeSharedBotHosts
 } from '../hosts/shared-bot-hosts/shared-bot-host-catalog'
 
-type TeammateViewEntry = 'people-row' | 'row-menu'
+type TeammateViewEntry = 'people-row'
 type TeammateViewExit = 'pick-self' | 'back' | 'escape' | 'agent-row' | 'list-gone'
 
 /** Whether this window can show a teammate's workspace for an agent: the owner's window on the host
@@ -143,6 +144,12 @@ export function useCanViewTeammates(bot: Pick<Bot, 'hostId' | 'shareViewer'> | n
   )
 }
 
+/** Whether the bot's host opens anybody else's workspace to this person; a team's Member sees only
+ *  their own chats. */
+export function seesOthersWorkspaces(bot: Pick<Bot, 'shareViewer'>): boolean {
+  return bot.shareViewer?.role !== 'member'
+}
+
 let viewMoves = 0
 
 /** Grows each time the person enters or leaves a teammate's workspace here. Neither records a
@@ -159,6 +166,7 @@ export function viewTeammateWorkspace(
 ): void {
   if (
     !canViewTeammates(bot) ||
+    !seesOthersWorkspaces(bot) ||
     !hostServesTeammateLists(bot) ||
     (accountId === OWNER_VIEW_ACCOUNT && !canViewOwner(bot))
   ) {
@@ -194,7 +202,18 @@ export function viewTeammateWorkspace(
     .then(() => ensureRuntimeEnvironmentCompatible(teammateViewOwner(view)))
     .catch(() => null)
   viewMoves += 1
+  const release = pairedHost && selectPairedTeammateView(view)
   state.setActiveWorktree(view, teammateViewHostId(view), { skipActivationSpawn: true })
+  if (release) {
+    const leave = (): void => {
+      if (useAppStore.getState().activeWorktreeId !== view) {
+        stop()
+        release()
+      }
+    }
+    const stop = subscribeAppStoreKeys(['activeWorktreeId'], leave)
+    leave()
+  }
   noteTeammateWorkspaceShown(view)
 }
 

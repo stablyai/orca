@@ -1,10 +1,12 @@
 import type { MutableRefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import { reconcileRichMarkdownBlockSource } from './rich-markdown-block-source'
+import { setRichMarkdownCommittedSource } from './rich-markdown-source-blocks'
+import { extractFrontMatter, keepDelimitersInBody } from '#shared/markdown/markdown-front-matter'
 import {
   reconcileSerializedMarkdown,
   restoreMarkdownSourceEol
-} from './rich-markdown-source-reconcile'
+} from '#shared/markdown/rich-markdown-source/rich-markdown-source-reconcile'
 
 type RichMarkdownReconcileRefs = {
   /** Source-style baseline, advanced by each serialization commit. */
@@ -116,11 +118,19 @@ export function commitRichMarkdownSerialization(
     }
   }
 
+  // A body that was loaded like this stands behind the front matter of its file.
+  if (!extractFrontMatter(refs.originalSourceRef.current)) {
+    reconciled = keepDelimitersInBody(reconciled)
+  }
+
   rememberCommittedSource(sources, edited, reconciled)
   refs.originalSourceRef.current = reconciled
   // Reconciled output is semantically equal to edited, whose canonical form seeds the next reconciliation.
   refs.baseCanonicalRef.current = edited
   // External-change guards need the exact reconciled output, not its canonical representation.
   refs.lastCommittedMarkdownRef.current = reconciled
+  if (editor) {
+    setRichMarkdownCommittedSource(editor, reconciled)
+  }
   return { markdown: reconciled, didSerialize: true }
 }

@@ -8,7 +8,7 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
-import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
@@ -26,7 +26,10 @@ import type { RepoCreateFailure } from '#shared/repository/creation/repo-create-
 import { errorMessage } from '#shared/errors/error-message'
 import { getDefaultCreateProjectParent } from './default-create-project-parent'
 import { admitProjectFolder } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
-import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
+import {
+  withoutDotSegments,
+  withoutWin32Namespace
+} from '../../filesystem/win32-namespaced-project-path'
 import { hasGitMarker } from '../files/server-browse/browse-git-repo-marker'
 
 type RuntimeRepositoryRegistrationDependencies = {
@@ -83,7 +86,7 @@ export class RuntimeRepositoryRegistrationController {
         : ((await gitRepoAccessDenied(path)) ?? new Error(`Not a valid git repository: ${path}`))
     }
     // Store Git's resolved toplevel; symlink aliases/subfolders hide the main checkout as external.
-    const repoPath = gitInfo?.rootPath ?? path
+    const repoPath = await withoutDotSegments(gitInfo?.rootPath ?? path)
     const sameHostRepos = (): Repo[] =>
       store.getRepos().filter((repo) => runtimeRepoIsRegistrationCandidate(repo, executionHostId))
     // Resolved toplevel lets symlink aliases find existing registrations.
@@ -209,11 +212,12 @@ export class RuntimeRepositoryRegistrationController {
     const targetPath = join(trimmedParentPath, trimmedName)
     let targetPathKeys = await getSavedProjectPathKeys(targetPath)
     // Qualify by host: identical SSH paths name another machine's directory.
-    const findLocalAtTarget = (): Repo | undefined =>
+    const findLocalAtTarget = (kind?: 'git' | 'folder'): Repo | undefined =>
       store
         .getRepos()
         .find(
           (repo) =>
+            (!kind || getRepoKind(repo) === kind) &&
             runtimeRepoIsRegistrationCandidate(repo) &&
             targetPathKeys.includes(getClonePathComparisonKey(repo.path))
         )
@@ -278,6 +282,11 @@ export class RuntimeRepositoryRegistrationController {
       kind: repoKind,
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
+    // Another add of the same project can finish during detection.
+    const lateWinner = findLocalAtTarget(repoKind)
+    if (lateWinner) {
+      return { repo: lateWinner }
+    }
     const repo: Repo = {
       id: randomUUID(),
       path: repoPath,

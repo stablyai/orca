@@ -16,7 +16,7 @@ import {
 import { applyMuseMspApprovalMode, setMuseMspApprovalWireMode } from './msp-options'
 import { parseMspApprovalMode, type MspApprovalMode } from './msp-protocol'
 
-export type MuseApprovalTurnReadiness = 'ready' | 'settle' | 'apply' | 'acquire'
+type MuseApprovalTurnReadiness = 'ready' | 'settle' | 'apply' | 'acquire'
 
 export class MuseMspSessionApprovalMode {
   private confirmedChoice: AgentChatPermissionChoice | undefined

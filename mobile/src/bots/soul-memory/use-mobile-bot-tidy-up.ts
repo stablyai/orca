@@ -1,8 +1,9 @@
 // A bot's Tidy-up on its host, re-read with the route (botsChanged, reconnect, foreground) so a
 // run that ends, or one started on the desktop, shows without reopening Settings.
-import { useCallback, useEffect, useState } from 'react'
-import type { BotTidyUpView } from '../../../../src/shared/bots/soul-memory/bot-tidy-up'
+import { useEffect, useState } from 'react'
+import type { BotTidyUpView } from '#shared/bots/soul-memory/bot-tidy-up'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { tidyUpGet, tidyUpNow, tidyUpUndo } from './bot-tidy-up-operations'
 import { failToast } from '../../components/feedback/fail-toast'
@@ -16,22 +17,31 @@ export function useMobileBotTidyUp(
   showToast: (message: string, durationMs?: number) => void
 ) {
   const t = useMobileTranslation()
-  const [view, setView] = useState<BotTidyUpView | null>(null)
+  const [loaded, setLoaded] = useState<{ botId: string; view: BotTidyUpView } | null>(null)
+  const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
-  const load = useCallback(async () => {
+  useEffect(() => {
     if (!client) {
       return
     }
-    try {
-      setView(tidyUpGet.interpret(await tidyUpGet.request(client, { botId })).tidyUp)
-    } catch {
-      // A host that predates Tidy-up has none to show.
-      setView(null)
-    }
-  }, [client, botId])
-  useEffect(() => {
-    void load()
-  }, [load, routeReads])
+    const reading = new AbortController()
+    const { signal } = reading
+    void readAcrossReconnect(client, () => tidyUpGet.request(client, { botId }), signal).then(
+      (reply) => {
+        if (signal.aborted) {
+          return
+        }
+        try {
+          setLoaded({ botId, view: tidyUpGet.interpret(reply).tidyUp })
+        } catch {
+          // A host that predates Tidy-up has none to show.
+          setLoaded(null)
+        }
+      },
+      () => undefined
+    )
+    return () => reading.abort()
+  }, [client, botId, routeReads, reload])
   const act = async (run: (rpc: RpcClient) => Promise<void>, failed: (error: unknown) => void) => {
     if (!client) {
       return
@@ -43,7 +53,7 @@ export function useMobileBotTidyUp(
       failed(error)
     } finally {
       setBusy(false)
-      void load()
+      setReload((count) => count + 1)
     }
   }
   const tidyNow = () =>
@@ -90,5 +100,7 @@ export function useMobileBotTidyUp(
           1800
         )
     )
+  // Not keyed by client: Reconnect replaces it, and bot ids are unique across hosts.
+  const view = loaded?.botId === botId ? loaded.view : null
   return { view, busy, tidyNow, undo }
 }

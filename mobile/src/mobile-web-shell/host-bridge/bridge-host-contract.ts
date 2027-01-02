@@ -3,7 +3,7 @@ import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed
 import type {
   ConnectorLinkDeepLink,
   ConnectorLinkSource
-} from '../../../../src/shared/connectors/connector-return-link-url'
+} from '#shared/connectors/connector-return-link-url'
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import type {
   BridgeTerminalKeyId,
@@ -26,6 +26,7 @@ import type {
 import type { BridgeAppFacts } from '../bridge/app-page/bridge-app-page'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import type { BridgeClearableRouteParam } from '../bridge/page-lifecycle/bridge-route-update'
+import type { BridgeKeyboardMove } from '../bridge/page-geometry/bridge-keyboard-inset'
 import type { BridgeSafeAreaInsets } from '../bridge/page-geometry/bridge-safe-area-insets'
 import type { BridgeChatDismissZone } from '../bridge/page-geometry/bridge-chat-dismiss-zone'
 import type { BridgeFoldDivision } from '../bridge/page-geometry/bridge-fold-division'
@@ -100,6 +101,8 @@ export type BridgeHostOptions = {
   sessionBack?: BridgeSessionBack
   /** Absent for an app page, which belongs to no computer. */
   host?: BridgeInitHost
+  /** Computer bridges on app pages have an ID without desktop page metadata. */
+  hostId?: string
   /** Bytes `post` adds to every frame, which native counts against its limit. */
   frameOverheadBytes?: number
   /** Makes this an app page: read at every `init`, so a change needs only `publishAppFacts`. */
@@ -185,8 +188,8 @@ export type BridgeHost = {
   // Hold same-screen param updates even when posting fails; repair from the next ready without delivery tracking. Different pathnames require remount; the page clears consumed params.
   publishRoute: (next: BridgeInitRoute) => void
   publishSafeAreaInsets: (next: BridgeSafeAreaInsets) => void
-  /** `motionMs` is how long the keyboard takes to get there; absent when the app cannot say. */
-  publishKeyboardInset: (next: number, motionMs?: number) => void
+  /** `motionMs` is how long the keyboard still takes to get there, `move` all of its way; absent when the app cannot say. */
+  publishKeyboardInset: (next: number, motionMs?: number, move?: BridgeKeyboardMove) => void
   /** Hands this session a moved fold over the same re-sent `init`. */
   publishPageGeometry: (next: BridgePageGeometry) => void
   publishFoldDivision: (next: BridgeFoldDivision | null) => void

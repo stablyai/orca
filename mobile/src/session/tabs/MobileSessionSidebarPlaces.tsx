@@ -1,8 +1,10 @@
 import type { MobileSessionGroups } from '../mobile-session-groups'
-import { useMemo, type ComponentType } from 'react'
+import { useContext, useMemo, type ComponentType } from 'react'
 import { Text, View } from 'react-native'
 import { Folder, GitBranch, ListChecks } from 'lucide-react-native'
 import { CountBadge } from '../../components/feedback/CountBadge'
+import { useFilesReadAhead } from '../../files/explorer/use-files-read-ahead'
+import { MakeRoomContext } from '../../layout/list-fold'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useSourceControlPrefetch } from '../../source-control/changes/use-source-control-prefetch'
 import { prStateIcon } from '../../source-control/review/status/pr-state-token'
@@ -10,7 +12,8 @@ import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
-import { UNCACHED_LINKED_PR_STATE } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import { splitWorktreeId } from '#shared/worktree/id'
+import { UNCACHED_LINKED_PR_STATE } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { ActivePanel } from '../session-panel-host'
 import { SIDEBAR_MARK_SIZE, SidebarRow } from './MobileSessionSidebarRow'
 import { useCachedHostWorktrees } from './use-cached-host-worktrees'
@@ -51,14 +54,16 @@ export function MobileSessionSidebarPlaces({
   const { canDockPanel, canDockItems, activePanel } = controller.screenLayout
   // The PR state from the host list's cached catalog, as the bar's source control button showed it.
   const worktrees = useCachedHostWorktrees(hostId)
-  const pr = useMemo(
-    () => worktrees?.find((row) => row.worktreeId === worktreeId)?.linkedPR ?? null,
+  const workspace = useMemo(
+    () => worktrees?.find((row) => row.worktreeId === worktreeId),
     [worktrees, worktreeId]
   )
+  const pr = workspace?.linkedPR ?? null
   const prState = pr && pr.state !== UNCACHED_LINKED_PR_STATE ? pr.state : null
+  const makesRoom = useContext(MakeRoomContext) !== null
   // An overlay sidebar closes for a place that docks beside the session; a pushed page slides over it.
   const go = (canDock: boolean, open: () => void) => () => {
-    if (!sidebar.docked && canDock) {
+    if (!sidebar.docked && (canDock || makesRoom)) {
       sidebar.close()
     }
     open()
@@ -79,10 +84,13 @@ export function MobileSessionSidebarPlaces({
   // A bot's home isn't a repository: its Items take Source control's place, and its Files are a tab there.
   const botItems = itemsOnPhone && routeBot
   const { client, connState } = controller.connection
-  useSourceControlPrefetch(
+  const asked = connState === 'connected' && !botItems ? client : null
+  useSourceControlPrefetch(hostId, asked, worktreeId)
+  useFilesReadAhead(
     hostId,
-    connState === 'connected' && !botItems ? client : null,
-    worktreeId
+    isFloatingWorkspaceRoute ? null : asked,
+    worktreeId,
+    splitWorktreeId(worktreeId)?.worktreePath ?? workspace?.path
   )
   const places: Place[] = [
     ...(botItems

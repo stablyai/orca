@@ -12,6 +12,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/bots/tool-relay/bot-tool-relay-upstream.test.ts',
   // Its Windows held-file case needs Node's no-sharing open, which Bun ignores.
   'src/main/filesystem/open-file-check.test.ts',
+  // Blocks the thread past a timer; Bun reads the waiting pipe before the overdue timer, Electron main does not.
+  'src/main/git/command-runner/git-inherited-output.win32.test.ts',
   'src/main/runtime/rpc/server/runtime-one-link-stream-lifecycle.test.ts',
   // Forks the plugin host entry over Node's advanced-serialization IPC, as Electron main does.
   'src/main/plugins/workers/plugin-host-entry.test.ts',
@@ -26,6 +28,7 @@ const NODE_RUNTIME_INCLUDE = [
   'src/shared/network/websocket/env-proxy-websocket-agent.test.ts',
   // Node https.request honors custom Agent.createConnection and tls.setDefaultCACertificates (matching orcad); Bun's does not.
   'src/main/network/node-env-proxy-fetch.test.ts',
+  'src/shared/network/system-trust-fallback.test.ts',
   'src/main/network/node-env-proxy-fetch.performance.test.ts',
   // Exercises the packaged Node transport and a blocked Node fs stream close.
   'src/main/managed-server/install/orcad-local-host-transport.test.ts',

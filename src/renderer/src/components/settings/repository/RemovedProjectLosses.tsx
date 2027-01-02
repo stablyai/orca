@@ -8,7 +8,7 @@ import {
   useRemovalLostTextLines,
   useRemovedTwinEntityIds
 } from '@/components/sidebar/workspace-actions/deletion/use-removal-lost-texts'
-import { wslMoveOpenChatsClose } from '@/components/wsl-move/wsl-move-left-out-copy'
+import { wslMoveOpenChatsClose } from '@/components/wsl-move/move-dialog/wsl-move-left-out-copy'
 import type { ProjectHostSetup } from '#shared/project/project-types'
 
 /** Chats and texts that go with a project. Mounted only in the open dialog: it reads live tabs. */

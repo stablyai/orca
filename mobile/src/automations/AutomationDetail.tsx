@@ -2,6 +2,7 @@ import { automationOrphanIssueText } from './automation-orphan-issue-copy'
 import type { Translate } from '../i18n/mobile-i18n'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
+import { useNavRail } from '../layout/nav-rail'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useEffect, useRef, useState } from 'react'
 import { View, type HostInstance } from 'react-native'
@@ -13,8 +14,9 @@ import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListRow } from '../components/list/ListGroup'
 import type { AutomationHeaderBar } from './AutomationControls'
 import { automationNextRunShortLabel } from './automation-next-run-label'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
+import { RailMainAction } from '../components/nav-bar/RailMainAction'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobilePendingControl } from '../components/controls/use-mobile-pending-control'
@@ -115,20 +117,30 @@ export function AutomationDetail(props: {
           valueIcon={<MobileAgentIcon agentId={automation.agentId} size={13} />}
           {...drill('where')}
         />
-        <ListRow
-          title={t('automations.mobile.project', 'Project')}
-          value={props.projectName ?? setup?.label ?? unavailable}
-          {...drill('where')}
-        />
-        <ListRow
-          title={t('automations.mobile.workspace', 'Workspace')}
-          value={
-            automation.workspaceMode === 'existing'
-              ? workspace?.displayName || unavailable
-              : t('automations.mobile.newEachRun', 'New each run')
-          }
-          {...drill('where')}
-        />
+        {automation.bot ? (
+          <ListRow
+            title={t('newWorkspace.launcher.bot', 'Bot')}
+            value={props.row.botName === null ? unavailable : props.row.botName}
+            {...drill('where')}
+          />
+        ) : (
+          <>
+            <ListRow
+              title={t('automations.mobile.project', 'Project')}
+              value={props.projectName ?? setup?.label ?? unavailable}
+              {...drill('where')}
+            />
+            <ListRow
+              title={t('automations.mobile.workspace', 'Workspace')}
+              value={
+                automation.workspaceMode === 'existing'
+                  ? workspace?.displayName || unavailable
+                  : t('automations.mobile.newEachRun', 'New each run')
+              }
+              {...drill('where')}
+            />
+          </>
+        )}
       </SettingsSection>
       <SettingsSection title={t('automations.mobile.instructions', 'Instructions')}>
         <ListRow
@@ -151,7 +163,7 @@ type DetailMenuActions = {
 /** The detail's bar: the automation's name over its next run, and ⋯. */
 export function automationDetailBar(
   row: MobileAutomationRow,
-  onBack: () => void,
+  onBack: (() => void) | null,
   actions: DetailMenuActions,
   t: Translate,
   intlLocale: string
@@ -229,21 +241,25 @@ function AutomationDetailMenu(props: DetailMenuActions & { name: string }) {
     </>
   )
 }
+asNavBarButton(AutomationDetailMenu)
 
 /** Run now, the detail's one action, in the bar at the foot of the screen. */
 export function AutomationRunNowBar(props: { disabled: boolean; onRun: () => Promise<boolean> }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(automationStylesSheet)
   const control = useMobilePendingControl<'run'>()
-  return (
+  const run = {
+    label: t('automations.mobile.runNow', 'Run now'),
+    icon: Play,
+    busy: control.pending === 'run',
+    disabled: props.disabled,
+    onPress: () => void control.run('run', props.onRun)
+  }
+  return useNavRail() ? (
+    <RailMainAction {...run} />
+  ) : (
     <View style={styles.bottomBar}>
-      <SheetPrimaryButton
-        label={t('automations.mobile.runNow', 'Run now')}
-        icon={Play}
-        busy={control.pending === 'run'}
-        disabled={props.disabled}
-        onPress={() => void control.run('run', props.onRun)}
-      />
+      <SheetPrimaryButton {...run} />
     </View>
   )
 }

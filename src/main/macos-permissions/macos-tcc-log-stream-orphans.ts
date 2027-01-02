@@ -20,9 +20,7 @@ function isLegacyOrphan(row: ProcessIdentityRow): boolean {
 }
 
 /** Only legacy streams reparented to launchd qualify; live streams belong to their wrapper. */
-export function findOrphanedTccLogStreams(
-  rows: readonly ProcessIdentityRow[]
-): ProcessIdentityRow[] {
+function findOrphanedTccLogStreams(rows: readonly ProcessIdentityRow[]): ProcessIdentityRow[] {
   return rows.filter((row) => row.executable === '/usr/bin/log' && isLegacyOrphan(row))
 }
 

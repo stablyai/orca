@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
-import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
-import type { AgentSessionContinuationContextMode } from '../../../src/shared/agent-session/conversation-context/agent-session-continuation'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AgentSessionContinuationContextMode } from '#shared/agent-session/conversation-context/agent-session-continuation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
@@ -24,7 +24,7 @@ import {
   supportsMobileHistoryHandoff,
   type MobileHistoryHandoff
 } from './mobile-history-session-handoff'
-import { requestsCwdOutsideWorkspaceRootForWorkspace } from '../../../src/shared/shell/launch/terminal-startup-cwd'
+import { requestsCwdOutsideWorkspaceRootForWorkspace } from '#shared/shell/launch/terminal-startup-cwd'
 
 type HandoffTarget = {
   session: AiVaultSession
@@ -179,7 +179,7 @@ export function useAgentHistoryHandoff(args: {
         unreachable()
         return
       }
-      const { assertCurrentOwner } = claimOwnership()
+      const { isStillShown, isTopRoute } = claimOwnership()
       setBusySessionId(picked.session.id)
       triggerSelection()
       try {
@@ -190,10 +190,8 @@ export function useAgentHistoryHandoff(args: {
           mode: picked.handoff.prompts.full ? contextMode : 'focused',
           option
         })
-        // The host accepted or refused the launch; a cutover now only stops navigation.
-        try {
-          assertCurrentOwner()
-        } catch {
+        // The host answered, maybe after a reconnect; only leaving or covering this screen stops navigation.
+        if (!isStillShown()) {
           return
         }
         switch (result.kind) {
@@ -201,7 +199,7 @@ export function useAgentHistoryHandoff(args: {
             // A host note (a terminal instead of a chat, another folder) is read before leaving.
             if (result.warning) {
               setNotice({ opens: result.opens, warning: result.warning })
-            } else if (!openLaunchedAgent(result.opens)) {
+            } else if (!isTopRoute() || !openLaunchedAgent(result.opens)) {
               showMessage(agentStartedMessage(null))
             }
             return

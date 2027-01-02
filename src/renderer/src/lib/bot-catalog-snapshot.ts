@@ -83,6 +83,7 @@ export function publishBots(
   answer?: {
     threadReplies: boolean
     webhooks: boolean | undefined
+    teamsEvents?: boolean
     waits?: BotListWaits
     pairedServerAskBotIds?: readonly string[]
     needsYou?: Readonly<Record<string, number>>
@@ -108,6 +109,7 @@ export function publishBots(
     entry.firstReadEnded = true
     entry.threadReplies = answer.threadReplies
     entry.webhooks = answer.webhooks
+    entry.teamsEvents = answer.teamsEvents
     entry.waits = reuseEqualJson(entry.waits, answer.waits ?? {})
     entry.pairedServerAskBotIds = reuseEqualJson(
       entry.pairedServerAskBotIds,
@@ -308,6 +310,11 @@ export function readHasBot(): boolean | null {
   return pending ? null : false
 }
 
+/** Whether any bot is listed, or one still may be: a connected host's first read hasn't ended. */
+export function readBotsListedOrPending(): boolean {
+  return flattened.length > 0 || liveHostIds.some((id) => !entryOf(id)?.firstReadEnded)
+}
+
 /**
  * Whether every listed host has answered this session with no bot. A host shown from its kept last
  * read, still pending (offline included) or whose read failed may have bots, so it isn't known.
@@ -359,6 +366,10 @@ export function readBotWorkIntros(): ReadonlyMap<ExecutionHostId, BotWorkIntro> 
 
 export function readBotWebhooks(hostId: ExecutionHostId): boolean | undefined {
   return entryOf(hostId)?.webhooks
+}
+
+export function readBotTeamsEvents(hostId: ExecutionHostId): boolean | undefined {
+  return entryOf(hostId)?.teamsEvents
 }
 
 /** The bot's waits still waiting, soonest deadline first. */

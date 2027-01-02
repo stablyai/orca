@@ -4,6 +4,7 @@ import type { TeammateHomeBots } from '../records/agent-session-record-home-name
 
 import type { PRWatchService } from '../../../github/pr-watch/pr-watch-service'
 import type { PRWatchWorkspace } from '../../../github/pr-watch/pr-watch-types'
+import { finishesPRActionCall } from '../../../github/pr-watch/pr-pending-actions'
 import type { JournalWriterCommit } from '../../../native-chat/agent-session-journal/writing/journal-writer-changes'
 import type { AgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -29,6 +30,10 @@ let admitted = false
 let admittedDeps: PRWatchRuntimeDeps | null = null
 let starting: Promise<void> | null = null
 let running: PRWatchService | null = null
+// True once the journal is verified to have no saved PR watches, pending actions, or owed deliveries.
+let idleWithoutWatches = false
+// A PR action finishing while a start reads the tables may have landed after those reads.
+let actionFinishedWhileStarting = false
 
 /** The open chat's journal, if any: the publication feed hands a new observer it at once. */
 function openChatJournal(chatId: string): AgentSessionJournal | null {
@@ -47,11 +52,14 @@ export function startPRWatchRuntime(
   options: { admit?: boolean } = {}
 ): Promise<void> {
   admitted ||= options.admit === true
-  if (!admitted || isHostShuttingDown()) {
+  if (!admitted || isHostShuttingDown() || idleWithoutWatches) {
     return Promise.resolve()
   }
   admittedDeps = deps
   const startedIn = generation
+  if (!starting) {
+    actionFinishedWhileStarting = false
+  }
   starting ??= (async () => {
     // Skip opening the chat journal writer/reader workers when no structured chat DB exists yet.
     if (
@@ -78,15 +86,45 @@ export function startPRWatchRuntime(
     if (startedIn !== generation) {
       return
     }
-    const [{ PRWatchService: PRWatchServiceCtor }, { prWatchStorage }] = await Promise.all([
-      import('../../../github/pr-watch/pr-watch-service'),
-      import('../../../github/pr-watch/pr-watch-storage')
+    const { prWatchStorage } = await import('../../../github/pr-watch/pr-watch-storage')
+    if (startedIn !== generation) {
+      return
+    }
+    const database = prWatchStorage(journalDatabase)
+    if (database.readOnly) {
+      idleWithoutWatches = true
+      if (startedIn === generation) {
+        starting = null
+      }
+      return
+    }
+    const [watchChats, owedChats, nextAction] = await Promise.all([
+      database.read({ kind: 'watch-chats' }),
+      database.read({ kind: 'owed-chats' }),
+      database.read({ kind: 'next', after: 0 })
     ])
     if (startedIn !== generation) {
       return
     }
+    if (
+      watchChats.length === 0 &&
+      owedChats.length === 0 &&
+      nextAction === null &&
+      !actionFinishedWhileStarting
+    ) {
+      idleWithoutWatches = true
+      if (startedIn === generation) {
+        starting = null
+      }
+      return
+    }
+    const { PRWatchService: PRWatchServiceCtor } =
+      await import('../../../github/pr-watch/pr-watch-service')
+    if (startedIn !== generation) {
+      return
+    }
     const service = new PRWatchServiceCtor({
-      database: prWatchStorage(journalDatabase),
+      database,
       chatExists: (chatId) => {
         const chat = store.getConversation(chatId)
         return !!chat && chat.chatMove?.state !== 'moved'
@@ -137,7 +175,7 @@ export function withPRWatchRecovery<T extends object>(
 }
 
 /** The journal's periodic maintenance pass retries an admitted start that failed; a no-op otherwise. */
-export function resumePRWatchRuntime(): void {
+function resumePRWatchRuntime(): void {
   if (admittedDeps && !running && !starting) {
     void startPRWatchRuntime(admittedDeps)
   }
@@ -149,6 +187,7 @@ export function stopPRWatchRuntime(): void {
   running?.stop()
   running = null
   starting = null
+  idleWithoutWatches = false
 }
 
 export function observePRWatchCommittedRows(
@@ -156,7 +195,16 @@ export function observePRWatchCommittedRows(
   journal: AgentSessionJournal,
   rows: JournalWriterCommit | undefined
 ): void {
+  if (starting && !running) {
+    actionFinishedWhileStarting ||= finishesPRActionCall(rows)
+  }
   if (!running && !starting && admittedDeps) {
+    if (idleWithoutWatches) {
+      if (!finishesPRActionCall(rows)) {
+        return
+      }
+      idleWithoutWatches = false
+    }
     resumePRWatchRuntime()
   }
   // Before watches start, captured obligations simply wait in their table for the first drain.

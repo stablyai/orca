@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '../i18n/mobile-i18n'
+import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 
 const REFUSAL_MS = 4_000
 // The words travel as an error message, and the language can change while they show.
@@ -17,6 +18,16 @@ export function offlineRefusal(): string {
 }
 
 export const isOfflineRefusal = (error: unknown): boolean => said.has(errorMessage(error))
+
+/** What to say of a write whose reply went with the connection: it may have landed. Null for any other failure. */
+export function lostWriteText(error: unknown): string | null {
+  return isRpcDeliveryUnknown(error)
+    ? translate(
+        'common.offline.mayHaveGoneThrough',
+        'The connection dropped. This may still have gone through, so check before you try again.'
+      )
+    : null
+}
 
 /**
  * A refusal for being offline leaves by itself, at the latest when the computer is back: until then the offline

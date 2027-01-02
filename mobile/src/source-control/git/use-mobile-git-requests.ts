@@ -2,19 +2,19 @@ import { useCallback } from 'react'
 import {
   GIT_WRITE_RPC_METHODS,
   GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS
-} from '../../../../src/shared/git/commands/git-write-rpc-timeout'
+} from '#shared/git/commands/git-write-rpc-timeout'
 import {
   type GitUpstreamDivergedProbeMode,
   shouldForcePushWithLeaseForUpstream
-} from '../../../../src/shared/git/remotes/git-upstream-status'
-import type { GitPushTarget } from '../../../../src/shared/worktree/types'
+} from '#shared/git/remotes/git-upstream-status'
+import type { GitPushTarget } from '#shared/worktree/types'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodedText } from '../../session/native-chat/host-copy-text'
 import type { MobileGitReply, SendMobileGitRequest } from './mobile-git-request'
-import { sendMobileGitCommit } from './send-mobile-git-commit'
+import { recoverMobileGitCommit, sendMobileGitCommit } from './send-mobile-git-commit'
 import { gitUpstreamStatusSchema } from './git-status-reply-schema'
 import { localizedForcePushWithLease } from '../workflows/mobile-source-control-count-copy'
 import type { MobileGitUpstreamStatus } from './git-status-reply-schema'
@@ -87,11 +87,16 @@ export function useMobileGitRequests({
   )
 
   const sendCommitRequest = useCallback(
-    async (message: string): Promise<{ recovered: boolean }> => {
+    async (
+      message: string,
+      beforeSend: (clientWriteId: string) => Promise<void>
+    ): Promise<{ recovered: boolean }> => {
       if (!client || connState !== 'connected') {
         throw new Error(offlineRefusal())
       }
-      const { reply, recovered } = await sendMobileGitCommit(client, worktreeId, message)
+      const { reply, recovered } = await sendMobileGitCommit(client, worktreeId, message, {
+        beforeSend
+      })
       const result = acceptGitReply<GitCommitResult>(reply)
       if (!result || result.success !== true) {
         throw new Error(
@@ -107,13 +112,19 @@ export function useMobileGitRequests({
     [client, connState, worktreeId]
   )
 
+  const recoverCommitRequest = useCallback(
+    async (clientWriteId: string) =>
+      client ? await recoverMobileGitCommit(client, clientWriteId) : false,
+    [client]
+  )
+
   const runGitSyncSteps = useCallback(
     async (pushTarget?: GitPushTarget) =>
       await runMobileGitSyncSteps(sendGitRequest, onSyncStopped, pushTarget),
     [onSyncStopped, sendGitRequest]
   )
 
-  return { sendGitRequest, sendCommitRequest, runGitSyncSteps }
+  return { sendGitRequest, sendCommitRequest, recoverCommitRequest, runGitSyncSteps }
 }
 
 function branchStatusUnavailable(): Error {
@@ -153,5 +164,31 @@ export async function runMobileGitSyncSteps(
   const nextUpstream = await readUpstreamStatusForSync(sendGitRequest, 'fast', pushTarget)
   if (nextUpstream.ahead > 0) {
     await sendGitRequest('git.push', { pushTarget })
+  }
+}
+
+const REJECTED_PUSH_PATTERN = /non-fast-forward|fetch first/i
+
+export async function runMobileGitSteps(
+  sendGitRequest: SendMobileGitRequest,
+  steps: readonly { method: string; params?: Record<string, unknown> }[]
+): Promise<void> {
+  for (const { method, params } of steps) {
+    try {
+      await sendGitRequest(method, params)
+    } catch (error) {
+      if (
+        method === 'git.push' &&
+        // A fetch would refresh the lease and let the next force push overwrite their commits.
+        !params?.forceWithLease &&
+        error instanceof Error &&
+        REJECTED_PUSH_PATTERN.test(error.message)
+      ) {
+        // The remote has commits this copy has not seen: fetch them, so the button offers Sync.
+        const fetchMethod: string = 'git.fetch'
+        await sendGitRequest(fetchMethod, { pushTarget: params?.pushTarget }).catch(() => undefined)
+      }
+      throw error
+    }
   }
 }

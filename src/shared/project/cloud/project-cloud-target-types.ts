@@ -16,7 +16,7 @@ type ProjectCloudExternalVaultConfig =
     }
 
 /** Cloud execution target metadata attached to a unified Project.
- * Replaces standalone Cloud `environments` and `CloudApiProject` wrappers. */
+ * Replaces standalone Cloud environments and API projects. */
 export type ProjectCloudTarget = {
   machineSize: ProjectCloudMachineSize
   region?: string

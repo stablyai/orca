@@ -9,7 +9,6 @@ import {
   parseBoundedSmartWorkspaceLinearIssueUrlIntent
 } from '#shared/new-workspace/smart-workspace-linear-intent'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
 import { getRequiredEntry } from './context/issue-context-resolution'
 import { readLinearIssueDetail } from './linear-issue-detail'
@@ -89,7 +88,6 @@ async function readIssueWithSignal(
     } catch (error) {
       signal.throwIfAborted()
       if (isAuthError(error)) {
-        await clearToken(entry.workspace.id)
         const authFailure = new Error(LINEAR_AUTHENTICATION_ERROR)
         if (shouldThrowAuthError(workspaceId)) {
           throw authFailure
@@ -120,18 +118,14 @@ export async function getIssueByUuidForAgent(
     return null
   }
 
-  return runLinearLookup(
-    entry,
-    async () => {
-      const result = await entry.client.client.rawRequest<
-        LinearIssueByUuidResponse,
-        LinearRawVariables
-      >(ISSUE_BY_UUID_QUERY, { id })
-      const issue = result.data?.issue ?? null
-      return issue ? mapRawIssueWriteRecord(issue) : null
-    },
-    signal
-  )
+  return runLinearLookup(async () => {
+    const result = await entry.client.client.rawRequest<
+      LinearIssueByUuidResponse,
+      LinearRawVariables
+    >(ISSUE_BY_UUID_QUERY, { id })
+    const issue = result.data?.issue ?? null
+    return issue ? mapRawIssueWriteRecord(issue) : null
+  }, signal)
 }
 
 export async function getCommentByUuidForAgent(
@@ -147,18 +141,14 @@ export async function getCommentByUuidForAgent(
     return null
   }
 
-  return runLinearLookup(
-    entry,
-    async () => {
-      const result = await entry.client.client.rawRequest<
-        LinearCommentByUuidResponse,
-        LinearRawVariables
-      >(COMMENT_BY_UUID_QUERY, { id })
-      const comment = result.data?.comment
-      return comment ? mapRawCommentWriteRecord(comment) : null
-    },
-    signal
-  )
+  return runLinearLookup(async () => {
+    const result = await entry.client.client.rawRequest<
+      LinearCommentByUuidResponse,
+      LinearRawVariables
+    >(COMMENT_BY_UUID_QUERY, { id })
+    const comment = result.data?.comment
+    return comment ? mapRawCommentWriteRecord(comment) : null
+  }, signal)
 }
 
 export async function getAttachmentByUuidForAgent(
@@ -171,18 +161,14 @@ export async function getAttachmentByUuidForAgent(
     return null
   }
 
-  return runLinearLookup(
-    entry,
-    async () => {
-      const result = await entry.client.client.rawRequest<
-        LinearAttachmentByUuidResponse,
-        LinearRawVariables
-      >(ATTACHMENT_BY_UUID_QUERY, { id })
-      const attachment = result.data?.attachment
-      return attachment ? mapRawAttachmentWriteRecord(attachment) : null
-    },
-    signal
-  )
+  return runLinearLookup(async () => {
+    const result = await entry.client.client.rawRequest<
+      LinearAttachmentByUuidResponse,
+      LinearRawVariables
+    >(ATTACHMENT_BY_UUID_QUERY, { id })
+    const attachment = result.data?.attachment
+    return attachment ? mapRawAttachmentWriteRecord(attachment) : null
+  }, signal)
 }
 
 export async function getIssueCommentThreadRoot(
@@ -233,9 +219,7 @@ export async function searchIssues(
           ? issues.filter((issue) => isSmartWorkspaceLinearIssueIntentMatch(link, issue))
           : issues
       } catch (error) {
-        if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
-        } else {
+        if (!isAuthError(error)) {
           console.warn('[linear] searchIssues failed:', error)
         }
         throw error
@@ -248,7 +232,7 @@ export async function searchIssues(
     result.status === 'fulfilled' ? result.value : []
   )
   const failure = results.find((result) => result.status === 'rejected')
-  if (failure?.status === 'rejected' && results.every((result) => result.status === 'rejected')) {
+  if (failure && successful.length === 0) {
     if (isIntegrationCredentialDecryptionError(failure.reason)) {
       throw failure.reason
     }

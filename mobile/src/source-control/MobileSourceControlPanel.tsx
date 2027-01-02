@@ -15,6 +15,7 @@ import { useMobileSourceControlRefresh } from './panel/use-mobile-source-control
 import { useMobileSourceControlActionSheet } from './workflows/use-mobile-source-control-action-sheet'
 import { MobileSourceControlHeader } from './panel/MobileSourceControlHeader'
 import { MobileSourceControlContent } from './changes/MobileSourceControlContent'
+import { useChangesReadAhead } from './changes/use-changes-read-ahead'
 import {
   buildMobileSourceControlPrimaryAction,
   resolveMobileSourceControlReviewInputs
@@ -133,6 +134,8 @@ export function MobileSourceControlPanel({
   }, [statusBranch, statusHead])
   const prBranch = status ? statusBranch : lastPrBranchRef.current
   const prHeadSha = statusHead ?? lastPrHeadRef.current
+  const changesOnScreen = ready && activeTab === 'changes' && !hubScreens.page
+  useChangesReadAhead({ hostId, worktreeId, head: statusHead, state, onScreen: changesOnScreen })
   const prController = useMobilePrSidebarController({
     hostId,
     client,
@@ -205,7 +208,7 @@ export function MobileSourceControlPanel({
     prState: prController.prSidebarState,
     reviewsSupported: isHostedRepo && prBranch !== null,
     rereadPr: prController.rereadPRSlices,
-    headSha: prHeadSha,
+    prBranch,
     showWorkflowErrors: activeTab !== 'changes',
     onMerge: openMergeSheet
   })
@@ -381,6 +384,7 @@ export function MobileSourceControlPanel({
       {ready ? (
         <MobileSourceControlNextStepBar
           view={nextStep.view}
+          branch={prBranch}
           notice={nextStep.notice ?? prTab.unlinkError}
           agentNotice={nextStep.agentNotice}
           mergeConfirm={nextStep.mergeConfirm}

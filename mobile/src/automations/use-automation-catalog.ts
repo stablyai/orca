@@ -10,13 +10,14 @@ import {
   type SetStateAction
 } from 'react'
 import { hashKey, useQueryClient } from '@tanstack/react-query'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
 import { hostStatusProbe } from '../transport/connection/host-status-probe-operations'
 import { hostConnectionEpoch, readHostStatusReply } from '../query/host-status-query'
 import { useClientState } from '../query/host-mutation'
-import { defineHostQuery, useHostQuery } from '../query/host-query'
+import { defineHostQuery, prefetchHostQuery, useHostQuery } from '../query/host-query'
+import { setScreenReadAhead } from '../query/screen-read-ahead'
 import { useHostEventRouter } from '../query/host-event-router'
 import { hostQueryKey, type HostQueryTarget } from '../query/host-query-key'
 import { isHostNotConnectedError } from '../query/host-query-errors'
@@ -28,10 +29,11 @@ import {
   automationOutcomeUnknownMessage,
   automationUpdateRefusal
 } from './automation-error'
-import { useRowsWithPausedBots } from './use-paused-automation-bots'
+import { useRowsWithBots } from './use-automation-bots'
+import { automationCatalogStorage } from './automation-catalog-storage'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
-type AutomationCatalog = {
+export type AutomationCatalog = {
   rows: MobileAutomationRow[]
   capabilities: readonly string[]
   // The connection the rows were read on.
@@ -60,7 +62,7 @@ async function readAutomationCatalog(
 }
 
 const automationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalog>({
-  family: 'automation.list',
+  ...automationCatalogStorage,
   fetch: (client) => readAutomationCatalog(client),
   // Mounts revalidate: events missed while no screen held the router never marked it stale.
   staleTime: 0,
@@ -69,6 +71,10 @@ const automationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalo
   refetchOnWindowFocus: true,
   signal: { events: ['automationsChanged'] }
 })
+
+setScreenReadAhead('automations', (queryClient, host) =>
+  prefetchHostQuery(queryClient, automationCatalogQuery, host, PAIRED_TARGET, NO_INPUT)
+)
 
 const serverAutomationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalog>({
   ...automationCatalogQuery,
@@ -112,7 +118,7 @@ export function useAutomationCatalog(
     NO_INPUT,
     { enabled: !server || reading, refetchInterval: server ? SERVER_POLL_MS : false }
   )
-  const rows = useRowsWithPausedBots(
+  const rows = useRowsWithBots(
     hostId,
     !server || reading ? client : null,
     catalog.data?.rows ?? NO_ROWS,
@@ -258,18 +264,21 @@ export function useAutomationCatalog(
       ? catalog.error
       : null
   const readError = readFailure ? automationErrorMessage(readFailure, t) : null
+  // Deleted since: its last action leaves nothing to check or try again.
+  const gone =
+    actionWarning !== null &&
+    actedOn !== null &&
+    catalog.data !== undefined &&
+    !rows.some((row) => row.automation.id === actedOn)
+  const warning = gone ? null : actionWarning
   const actionError =
-    actionWarning === null
+    warning === null
       ? null
-      : actionWarning === OUTCOME_UNKNOWN
+      : warning === OUTCOME_UNKNOWN
         ? automationOutcomeUnknownMessage(t)
-        : automationErrorMessage(actionWarning.failure, t)
+        : automationErrorMessage(warning.failure, t)
   const shownFailure =
-    actionWarning === null
-      ? readFailure
-      : actionWarning === OUTCOME_UNKNOWN
-        ? null
-        : actionWarning.failure
+    warning === null ? readFailure : warning === OUTCOME_UNKNOWN ? null : warning.failure
   const error = actionError ?? readError
   const hostOutdated = automationUpdateRefusal(shownFailure) === 'host'
   return {
@@ -277,7 +286,13 @@ export function useAutomationCatalog(
     setRows,
     capabilities: catalog.data?.capabilities ?? NO_CAPABILITIES,
     loaded: catalog.data !== undefined,
+    /** A server's, which may be stopped until something of it is opened. */
+    onServer: server,
     error,
+    /** The error under an open editor, which outlives the automation it edits. */
+    saveError: gone
+      ? t('automations.mobile.automationGone', 'This automation no longer exists')
+      : error,
     /** The error for one automation's page: not the failed action of another. */
     errorFor: (automationId: string) =>
       automationId === actedOn || hostOutdated ? error : readError,
@@ -311,8 +326,9 @@ export function useStartOnAutomation(
   automationId: string | undefined,
   open: (row: MobileAutomationRow) => void
 ): boolean {
-  // A cached list from an earlier visit may predate the automation, so only a newer read settles it.
-  const ask = useRef(automationId ? { id: automationId, after: catalog.revision } : null)
+  // A list from an earlier visit or launch may predate the automation, so only a read since this opened settles it.
+  const [openedAt] = useState(() => Date.now())
+  const ask = useRef(automationId ? { id: automationId, after: openedAt } : null)
   const [missing, setMissing] = useState(false)
   useEffect(() => {
     const pending = ask.current
@@ -320,7 +336,7 @@ export function useStartOnAutomation(
       return
     }
     const found = catalog.rows.find((entry) => entry.automation.id === pending.id)
-    if (found || catalog.revision > pending.after) {
+    if (found || catalog.revision >= pending.after) {
       ask.current = null
       if (found) {
         open(found)

@@ -15,12 +15,12 @@ import {
   releaseAutomationDispatchTokenUse
 } from './dispatch-tokens'
 
-export type AutomationWorkspaceProvenanceAuthority = {
+type AutomationWorkspaceProvenanceAuthority = {
   show: (id: string) => Automation
   listRuns: (automationId?: string) => readonly AutomationRun[]
 }
 
-export function invalidAutomationProvenanceRequest(): never {
+function invalidAutomationProvenanceRequest(): never {
   throw new z.ZodError([
     {
       code: z.ZodIssueCode.custom,

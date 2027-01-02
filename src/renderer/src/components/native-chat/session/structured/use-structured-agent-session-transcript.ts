@@ -19,6 +19,7 @@ type Paging = {
   hasOlder: boolean
   loadingOlder: boolean
   olderHistoryGeneration: number
+  transcriptGeneration?: number
   loadOlder: StructuredAgentSessionLoadOlder
 }
 
@@ -72,6 +73,7 @@ export function useStructuredAgentSessionTranscript({
         loadingOlder: window.loadingOlder,
         // Negative: keyed apart from the live tail's pages, so a window's paging starts fresh.
         olderHistoryGeneration: -window.generation,
+        transcriptGeneration: -window.generation,
         loadOlder: window.loadOlder
       }
     : live
@@ -84,8 +86,14 @@ export function useStructuredAgentSessionTranscript({
       hasOlder: paging.hasOlder,
       loadingOlder: paging.loadingOlder,
       olderHistoryGeneration: paging.olderHistoryGeneration,
+      transcriptGeneration: paging.transcriptGeneration,
       loadOlder: paging.loadOlder
     },
-    historyWindow: { open: window.open, returnToLive: window.returnToLive, shown: shown !== null }
+    historyWindow: {
+      open: window.open,
+      returnToLive: window.returnToLive,
+      shown: shown !== null,
+      endIsFixed: window.endIsFixed
+    }
   }
 }

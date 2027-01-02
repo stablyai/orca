@@ -243,7 +243,7 @@ function translateOwnershipCommandForServer(
   return null
 }
 
-export function translateServerResultForDesktop(
+function translateServerResultForDesktop(
   cache: RemoteServerLayoutCache,
   workspaceKey: string,
   result: LayoutCommandResult

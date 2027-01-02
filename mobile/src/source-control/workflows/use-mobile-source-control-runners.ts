@@ -1,18 +1,20 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { translate } from '../../i18n/mobile-i18n'
+import { lostWriteText } from '../../query/offline-refusal'
 import type { RouteHandoff } from '../../navigation/route-handoff'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { triggerError, triggerSelection, triggerSuccess } from '../../platform/haptics/haptics'
 import { useMobileCommitMessageGeneration } from '../commits/use-mobile-commit-message-generation'
 import { UnconfirmedCommitError } from '../commits/unconfirmed-commit'
 import { useMobileSourceControlCommitRunners } from '../commits/use-mobile-source-control-commit-runners'
+import type { RecoveredCommit, SentCommit } from '../commits/use-sent-commit'
 import { useMobileSourceControlActionSheetRunners } from './use-mobile-source-control-action-sheet-runners'
 import { useMobileLocalBranchesLoader } from './use-mobile-local-branches-loader'
 import { useMobileStageAllRunner } from './use-mobile-stage-all-runner'
 import { useMobileConflictRunners } from '../conflicts/use-mobile-conflict-runners'
-import type { RuntimeGitLocalBranches } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import type { GitPushTarget } from '../../../../src/shared/worktree/types'
+import type { RuntimeGitLocalBranches } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { GitPushTarget } from '#shared/worktree/types'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../git/git-status-reply-schema'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
 import { CHECKOUT_ACTION, isBranchWork } from '../changes/branch-work'
@@ -24,8 +26,9 @@ import type {
   RecordMobileCommitFailure
 } from '../commits/mobile-commit-failure-recovery'
 import type { SendMobileGitRequest } from '../git/mobile-git-request'
-
-type GitStep = { method: string; params?: Record<string, unknown> }
+import { runMobileGitSteps } from '../git/use-mobile-git-requests'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useForcePushConfirm, type GitStep } from './use-force-push-confirm'
 
 type Params = {
   client: RpcClient | null
@@ -39,12 +42,15 @@ type Params = {
   router: RouteHandoff
   sendGitRequest: SendMobileGitRequest
   sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
+  recoverCommitRequest: (clientWriteId: string) => Promise<RecoveredCommit>
+  unansweredCommit: SentCommit | null
   runGitSyncSteps: (pushTarget?: GitPushTarget) => Promise<void>
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>
   busyActionRef: MutableRefObject<string | null>
   setBusyAction: (next: string | null) => void
-  setActionError: (next: string | null) => void
+  /** `lostAction` is the action whose answer the connection took. */
+  setActionError: (next: string | null, lostAction?: string) => void
   /** The last action's error, without the refused files' own. */
   setWorkflowError: (next: string | null) => void
   setCommitMessage: Dispatch<SetStateAction<string>>
@@ -72,6 +78,8 @@ export function useMobileSourceControlRunners(params: Params) {
     router,
     sendGitRequest,
     sendCommitRequest,
+    recoverCommitRequest,
+    unansweredCommit,
     runGitSyncSteps,
     loadStatus,
     mountedRef,
@@ -130,7 +138,11 @@ export function useMobileSourceControlRunners(params: Params) {
         }
         triggerError()
         const text = translate('sourceControl.runners.actionFailed', 'Source control action failed')
-        setActionError(err instanceof Error ? err.message : text)
+        const lost = lostWriteText(err)
+        setActionError(
+          lost ?? (err instanceof Error ? err.message : text),
+          lost === null ? undefined : actionId
+        )
         if (options?.refreshOnError || err instanceof UnconfirmedCommitError) {
           // Keep the reason visible: a successful reload clears the action error by default.
           await loadStatus({
@@ -171,15 +183,10 @@ export function useMobileSourceControlRunners(params: Params) {
 
   const runGitSequence = useCallback(
     async (actionId: string, steps: GitStep[], options?: { clearCommitMessage?: string }) => {
-      return await runGitWorkflow(
-        actionId,
-        async () => {
-          for (const step of steps) {
-            await sendGitRequest(step.method, step.params)
-          }
-        },
-        options
-      )
+      return await runGitWorkflow(actionId, () => runMobileGitSteps(sendGitRequest, steps), {
+        ...options,
+        refreshOnError: true
+      })
     },
     [runGitWorkflow, sendGitRequest]
   )
@@ -228,6 +235,8 @@ export function useMobileSourceControlRunners(params: Params) {
     stagedEntries,
     sendGitRequest,
     sendCommitRequest,
+    recoverCommitRequest,
+    unansweredCommit,
     cancelGenerateCommitMessage,
     runGitSyncSteps,
     runGitWorkflow,
@@ -309,6 +318,11 @@ export function useMobileSourceControlRunners(params: Params) {
     [runGitWorkflow, sendGitRequest, setShowBranchPicker]
   )
 
+  const { forcePushQuestion, confirmForcePush, answerForcePush } = useForcePushConfirm(
+    status,
+    useMobileTranslation()
+  )
+
   const actionSheetRunners = useMobileSourceControlActionSheetRunners({
     client,
     sendGitRequest,
@@ -318,6 +332,7 @@ export function useMobileSourceControlRunners(params: Params) {
     commit,
     runCommitSequence,
     runCommitSyncSequence,
+    confirmForcePush,
     setShowActionSheet
   })
 
@@ -336,6 +351,8 @@ export function useMobileSourceControlRunners(params: Params) {
     loadLocalBranches,
     openHistory,
     checkoutBranch,
+    forcePushQuestion,
+    answerForcePush,
     ...conflictRunners,
     ...actionSheetRunners
   }

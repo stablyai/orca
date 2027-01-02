@@ -9,7 +9,7 @@ import {
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { type HostQueryKey, type HostQueryParams, hostScopeKey } from '../../query/host-query-key'
 import { persistedHostQueryKey, restoreStoredHostQueries } from '../../query/host-query-persistence'
-import type { TaskRepo } from '../../../../src/shared/work-items/task-repo-selection'
+import type { TaskRepo } from '#shared/work-items/task-repo-selection'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import {
@@ -23,7 +23,12 @@ import {
   taskListQuery,
   type TaskListSnapshot
 } from '../screen-state/task-queries'
-import { beginStreamInFlightSource, recordStreamSnapshotSource } from './stream-snapshot-sources'
+import { anyRepoMoved } from './keep-unread-rows'
+import {
+  beginStreamInFlightSource,
+  readStreamSnapshotSource,
+  recordStreamSnapshotSource
+} from './stream-snapshot-sources'
 import {
   taskLastListKey,
   taskLastListStorage,
@@ -198,7 +203,7 @@ export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
     )
   }, [hostId, queryClient])
 
-  // A read of a list starts on that filter's kept rows, else on its own rows still shown, else the spinner, so a new
+  // A read of a list starts on its own rows still shown, else on that filter's kept rows, else the spinner, so a new
   // search never starts on another filter's rows; it is also the list this provider opens on next launch.
   const begin = useCallback(
     (params: HostQueryParams | null, provider: string): void => {
@@ -209,22 +214,24 @@ export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
         queryClient.setQueryData(taskLastListKey(hostId, provider), params)
       }
       const kept = key ? queryClient.getQueryData<TaskListSnapshot>(key) : undefined
-      if (kept && key) {
-        view.setLoading(false)
-        paintRows(key, kept, provider, true)
-        return
-      }
+      // Kept rows are the first page alone, so a list that is already up stays, with every page read so far.
       if (
         shownRowsRef.current.length > 0 &&
         shownProviderRef.current === provider &&
         (!key || shownListRef.current === hashKey(key))
       ) {
         view.setLoading(false)
+        view.setError(kept?.notice ?? '')
         setRevalidating(true)
-      } else {
-        setRevalidating(false)
-        view.setLoading(true)
+        return
       }
+      if (kept && key) {
+        view.setLoading(false)
+        paintRows(key, kept, provider, true)
+        return
+      }
+      setRevalidating(false)
+      view.setLoading(true)
       if (key) {
         whenStored(key, (snapshot) => {
           view.setLoading(false)
@@ -280,6 +287,8 @@ export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
     awaitingStoredRef.current = null
     setRevalidating(false)
   }, [])
+  // A read cut short by a drop: the stored list that drop asked for may still be on its way.
+  const abandon = useCallback((): void => setRevalidating(false), [])
   // Drops the remembered list identity when a late-arriving server narrows away unrelated local rows.
   const clearShown = useCallback((): void => {
     awaitingStoredRef.current = null
@@ -309,9 +318,17 @@ export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
         currentRepos && currentRepos.length > 0
           ? taskStreamSourceSignature(currentRepos, parseTaskRepoKey(savedRepoKey), null, false)
           : undefined
-      const queryHash = hashKey(taskListKey(hostId, params))
+      const key = taskListKey(hostId, params)
+      const queryHash = hashKey(key)
+      const before = queryClient.getQueryData<TaskListSnapshot>(key)?.github?.sources
       const handle = beginStreamInFlightSource(queryClient, queryHash, initialSignature)
       return {
+        /** Whether the list on screen was read from these same repos, so its pages line up with this read. */
+        rereads: (repos: readonly TaskRepo[]): boolean =>
+          shownListRef.current === queryHash &&
+          readStreamSnapshotSource(queryClient, queryHash) === hostedReposSignature(repos),
+        /** Whether the read's rows come from other places than the ones up, which then can't stay below them. */
+        moved: (read: TaskListSnapshot): boolean => anyRepoMoved(before, read.github?.sources),
         setRepos: (repos: readonly TaskRepo[]) => handle.setSource(hostedReposSignature(repos)),
         read: (
           requestClient: RpcClient,
@@ -346,6 +363,7 @@ export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
     beginInFlight,
     shown,
     settle,
+    abandon,
     clearShown,
     cancelRead,
     rememberPageCount,

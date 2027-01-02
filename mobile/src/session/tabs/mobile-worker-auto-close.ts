@@ -10,7 +10,7 @@ import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useRouteShown } from '../../navigation/route-shown'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
-import { ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY } from '../../../../src/shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   pollWorkerAutoClose,
   publishWorkerAutoClose,
@@ -20,11 +20,11 @@ import {
   subscribeWorkerAutoClose,
   workerAutoClosePollIntervalMs,
   type WorkerAutoCloseState
-} from '../../../../src/shared/orchestration/workers/worker-auto-close'
+} from '#shared/orchestration/workers/worker-auto-close'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import { failToast } from '../../components/feedback/fail-toast'
 
-export type MobileWorkerSubject = { terminal: string } | { sessionId: string }
+type MobileWorkerSubject = { terminal: string } | { sessionId: string }
 
 export function workerSubjectOf(tab: MobileSessionTab | undefined): MobileWorkerSubject | null {
   if (tab?.type === 'agent-session') {
@@ -63,7 +63,7 @@ const workerKeepOpenSet = bindDeferredRpcOperation(
 
 const REQUEST_OPTIONS = { timeoutMs: 5_000, budgetSpansConnect: true }
 
-export function readMobileWorkerAutoClose(
+function readMobileWorkerAutoClose(
   client: RpcClient,
   subject: MobileWorkerSubject
 ): Promise<{ state: WorkerAutoCloseState | null; worker?: boolean }> {
@@ -73,7 +73,7 @@ export function readMobileWorkerAutoClose(
     .catch(() => ({ state: null }))
 }
 
-export function setMobileWorkerKeptOpen(
+function setMobileWorkerKeptOpen(
   client: RpcClient,
   subject: MobileWorkerSubject,
   keep: boolean

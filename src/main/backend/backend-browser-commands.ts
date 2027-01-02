@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto'
+import { backendBrowserGrab } from './backend-browser-grab'
+import { guestDocumentViewers, startBackendBrowserScreencast } from './backend-browser-screencast'
 import type { ManagedBrowserProfileOwner } from '#shared/browser/profiles/browser-profile-scope'
 import {
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
@@ -9,10 +12,11 @@ import type {
 } from '../runtime/browser/installation/runtime-browser-commands-factory'
 import { setManagedBrowserProfileDeleter } from '../runtime/browser-host/profiles/managed-browser-profile-removal'
 import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
-import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
+import type { BackendPortRpc, BackendPortRpcCallOptions } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_BROWSER_ANSWER,
-  BACKEND_BROWSER_COMMAND
+  BACKEND_BROWSER_COMMAND,
+  BACKEND_BROWSER_GRAB
 } from '#shared/backend/backend-runtime-contract'
 import { BrowserError } from '../browser/browser-error'
 import {
@@ -27,6 +31,7 @@ import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/brow
 import { readBrowserHostSnapshot, type BrowserHostSnapshot } from './backend-browser-host'
 
 export type BrowserCommandRequest = {
+  viewer?: { id: string; pairedDeviceId?: string; isBotShare?: boolean }
   snapshot?: BrowserHostSnapshot
   command: BrowserCommandName
   args: unknown[]
@@ -35,6 +40,12 @@ export type BrowserCommandRequest = {
 
 type Extensions = NonNullable<RuntimeBrowserCommandsFactoryOptions['extensions']>
 type BrowserServices = {
+  'browser.pagePromptAnswer': NonNullable<RuntimeBrowserCommandsFactoryOptions['answerPagePrompt']>
+  'browser.screencast.ack': (
+    subscriptionId: string,
+    deviceId: string | undefined,
+    seq: number
+  ) => boolean
   'browser.identity.get': RuntimeBrowserIdentity['get']
   'browser.identity.set': RuntimeBrowserIdentity['set']
   'browser.extensionList': Extensions['list']
@@ -65,10 +76,11 @@ async function sendBrowserCommand(
   control: Pick<BackendPortRpc, 'call'>,
   method: string,
   request: BrowserCommandRequest | BrowserServiceRequest,
-  signal: AbortSignal
+  signal: AbortSignal,
+  options?: BackendPortRpcCallOptions
 ): Promise<unknown> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only main's private control handler answers this method.
-  const reply = (await control.call(method, request, signal)) as BrowserCommandReply
+  const reply = (await control.call(method, request, signal, options)) as BrowserCommandReply
   if (!reply.ok) {
     throw new BrowserError(reply.code, reply.message, reply.data)
   }
@@ -85,7 +97,9 @@ export function backendBrowserServices(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main dispatches each service to the corresponding desktop provider.
     return sendBrowserCommand(
       control,
-      BACKEND_BROWSER_COMMAND,
+      request.service === 'browser.pagePromptAnswer'
+        ? BACKEND_BROWSER_ANSWER
+        : BACKEND_BROWSER_COMMAND,
       { ...request, caller: currentRpcCallRecord() },
       shutdown
     ) as ReturnType<BrowserServices[K]>
@@ -102,6 +116,7 @@ export function backendBrowserServices(
     set: (...args) => call({ service: 'browser.identity.set', args })
   }
   return {
+    answerPagePrompt: (...args) => call({ service: 'browser.pagePromptAnswer', args }),
     identity: () => identity,
     extensions: {
       list: (...args) => call({ service: 'browser.extensionList', args }),
@@ -122,6 +137,7 @@ export function backendBrowserCommands(
   async function forward(command: BrowserCommandName, args: unknown[]): Promise<unknown> {
     const kind = browserCommandArguments[command]
     let signal: AbortSignal | undefined
+    let watch: Parameters<RuntimeBrowserCommands['browserGrabWatch']>[1] | undefined
     switch (kind) {
       case 'data':
       case 'host':
@@ -149,13 +165,50 @@ export function backendBrowserCommands(
       case 'admit':
         args.length = 1
         break
-      case 'stream':
-      case 'watch':
-        // Viewer callbacks stay local until the viewer channel is available.
-        browserHostUnavailable()
+      case 'stream': {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The stream entry is browserScreencast.
+        const [params, stream] = args as Parameters<RuntimeBrowserCommands['browserScreencast']>
+        const {
+          binaryControl: _binary,
+          driverEvents: _driver,
+          fileChoosers: _files,
+          downloadCopyStreams: _copies,
+          prints: _prints,
+          clipboardViewerId: _viewer,
+          ...data
+        } = params
+        const request: BrowserCommandRequest = {
+          command,
+          args: [data],
+          caller: currentRpcCallRecord()
+        }
+        const streamSignal = stream.signal ? AbortSignal.any([shutdown, stream.signal]) : shutdown
+        if (host) {
+          throwIfSignalAborted(streamSignal)
+          request.snapshot = await readBrowserHostSnapshot(
+            host,
+            command,
+            data,
+            livePages,
+            streamSignal
+          )
+          throwIfSignalAborted(streamSignal)
+        }
+        return startBackendBrowserScreencast(control, shutdown, request, stream)
+      }
+      case 'watch': {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The watch entry is browserGrabWatch.
+        const [, emit, cancel] = args as Parameters<RuntimeBrowserCommands['browserGrabWatch']>
+        watch = emit
+        signal = cancel
+        args.length = 1
+      }
     }
-    const method =
-      kind === 'admit' || command === 'browserStop' || command === 'browserGrabCancel'
+    // A pick waits minutes for a person, so it never takes an ordinary command slot.
+    const longLived = watch !== undefined || command === 'browserGrabAwait'
+    const method = longLived
+      ? BACKEND_BROWSER_GRAB
+      : kind === 'admit' || command === 'browserStop' || command === 'browserGrabCancel'
         ? BACKEND_BROWSER_ANSWER
         : BACKEND_BROWSER_COMMAND
     const request: BrowserCommandRequest = { command, args, caller: currentRpcCallRecord() }
@@ -165,12 +218,32 @@ export function backendBrowserCommands(
       request.snapshot = await readBrowserHostSnapshot(host, command, args[0], livePages, lifetime)
       throwIfSignalAborted(lifetime)
     }
-    return sendBrowserCommand(control, method, request, lifetime)
+    if (!watch) {
+      return sendBrowserCommand(control, method, request, lifetime, { idleExempt: longLived })
+    }
+    const id = randomUUID()
+    request.viewer = { id }
+    guestDocumentViewers.set(id, watch)
+    try {
+      return await sendBrowserCommand(control, method, request, lifetime, { idleExempt: true })
+    } catch (error) {
+      if (lifetime.aborted) {
+        return
+      }
+      throw error
+    } finally {
+      guestDocumentViewers.delete(id)
+    }
   }
 
+  const grab = backendBrowserGrab(forward)
   const target: RuntimeBrowserCommands = Object.create(null)
   return new Proxy(target, {
     get: (_, name) =>
-      isBrowserCommandName(name) ? (...args: unknown[]) => forward(name, args) : undefined
+      name === 'browserGrabSetMode' || name === 'browserGrabCancel'
+        ? grab[name]
+        : isBrowserCommandName(name)
+          ? (...args: unknown[]) => forward(name, args)
+          : undefined
   })
 }

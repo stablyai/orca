@@ -57,11 +57,12 @@ import {
 } from './frame-serving/plugin-frame-source-serving'
 import { isFileMissing } from '#shared/errors/errno-code'
 
-export type PluginFrameProtocolDependencies = {
+type PluginFrameProtocolDependencies = {
   /** Installed, enabled and consented plugins only. */
   findApprovedPluginByFrameKey: (frameKey: string) => ValidDiscoveredPlugin | null
   /** Defaults to hashing the tree with per-file digests (plugin-frame-integrity.ts). */
   verifyTree?: PluginFrameTreeVerifier
+  stillApproved?: (plugin: ValidDiscoveredPlugin) => boolean
   log?: (pluginKey: string, line: string) => void
   now?: () => number
   /** The host's current theme, baked into each document so the first paint matches. */
@@ -270,10 +271,17 @@ export function createPluginFrameRequestHandler(
     // A streamed body releases its slot when it ends; everything else is done once answered.
     let streaming = false
     try {
-      return await serve(request, asset, () => {
+      const approved =
+        dependencies.stillApproved && dependencies.findApprovedPluginByFrameKey(sessionFrameKey)
+      const response = await serve(request, asset, () => {
         streaming = true
         return admission.release
       })
+      if (approved && dependencies.stillApproved?.(approved) === false) {
+        await response.body?.cancel()
+        return notFound()
+      }
+      return response
     } finally {
       if (!streaming) {
         admission.release()

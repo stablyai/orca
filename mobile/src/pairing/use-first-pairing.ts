@@ -1,9 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { useRouter } from 'expo-router'
-import {
-  isPairingInviteFresh,
-  type PairingOffer
-} from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { ConnectionLogEntry } from '../diagnostics/connection/connection-log-types'
 import { formatConnectionLogHistory } from '../diagnostics/connection-diagnostics-report'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -106,7 +103,7 @@ export function useFirstPairing(initially: 'idle' | 'connecting' = 'idle') {
 
   function retry() {
     const offer = offerRef.current
-    if (!offer || (offer.relay && !isPairingInviteFresh(offer.relay.inviteExpiresAt, Date.now()))) {
+    if (!offer || (offer.relay && offer.relay.inviteExpiresAt <= Date.now())) {
       fail(newCodeNeeded(expiredCodeMessage(t)))
       return
     }

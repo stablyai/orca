@@ -57,20 +57,20 @@ export function useGitLabDetailsEditing(
       return
     }
     setLabelOptionsLoading(true)
-    const ownsResult = claimDetailsOwner()
+    const { ownsSession } = claimDetailsOwner()
     try {
       // Opened by the user's Edit click, so it may start the repo's stopped WSL distro.
       const labels = await gitLabApiFor(repoSelector).listLabels({
         ...repoSelector,
         wakeWslDistro: true
       })
-      if (ownsResult()) {
+      if (ownsSession()) {
         setLabelOptions(normalizeGitLabLabels(labels))
       }
     } catch {
       // Options stay unset so the next click asks again.
     } finally {
-      if (ownsResult()) {
+      if (ownsSession()) {
         setLabelOptionsLoading(false)
       }
     }
@@ -161,7 +161,7 @@ export function useGitLabDetailsEditing(
 
     setDetailsSaving(true)
     editStart.unconfirmedUpdates = updates
-    const ownsResult = claimDetailsOwner()
+    const { ownsSession, stillOnSameItem } = claimDetailsOwner()
     try {
       const res = await gitLabApiFor(repoSelector).updateMR({
         ...repoSelector,
@@ -170,7 +170,7 @@ export function useGitLabDetailsEditing(
         updates
       })
       if (res.ok) {
-        if (ownsResult()) {
+        if (ownsSession()) {
           setDetails((current) =>
             current
               ? {
@@ -210,10 +210,11 @@ export function useGitLabDetailsEditing(
       }
     } finally {
       onItemChanged()
-      // Only while this item is still shown: a switched-to item keeps its own read and busy state.
-      if (ownsResult()) {
+      if (ownsSession()) {
         setDetailsSaving(false)
-        // Why: a failed response doesn't prove the host kept the old details; reread (drafts stay) on every attempted write.
+      }
+      // Why: a failed response doesn't prove the host kept the old details; reread on every attempted write.
+      if (stillOnSameItem()) {
         handleRefresh()
       }
     }

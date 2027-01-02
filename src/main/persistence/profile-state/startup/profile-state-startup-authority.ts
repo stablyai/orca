@@ -6,7 +6,6 @@ import {
 import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { getMainE2EConfig } from '../../../startup/testing/e2e-config'
 import type { AutomationStorageAuthority } from '../../scheduling-automations/automation-owner-projection'
-import '../database/profile-state-database'
 import { isSqliteAvailable as isProfileStateSqliteAvailable } from '../../../sqlite/sync-database'
 import type {
   ProfileStateStoreFactoryOptions,
@@ -25,6 +24,7 @@ export type ProfileStateStartupAuthorityOptions = Omit<
   'storageAuthority'
 > & {
   runtime: ProfileStateStartupRuntime
+  desktopProfile?: boolean
   /** See StoreRuntimeOptions.leaveUsageSharingUnset. */
   leaveUsageSharingUnset?: boolean
   /** See StoreRuntimeOptions.serverProfile. */
@@ -71,6 +71,7 @@ export async function createProfileStateStoreForStartup(
     options.runtime === 'desktop' && options.storageAuthority === 'desktop'
       ? getOnboardingAgentSurfaceAssignment(options.onboardingAgentSurfaceLaunch)
       : undefined
+  const desktopProfile = options.runtime === 'desktop' || options.desktopProfile
   const result = await createLiveProfileStateStore(
     {
       ...options,
@@ -80,10 +81,10 @@ export async function createProfileStateStoreForStartup(
       onSaveDelayChanged: options.onPersistenceSaveDelayChanged,
       writerIdleStopMs:
         options.writerIdleStopMs ??
-        (options.runtime === 'desktop' ? DESKTOP_PROFILE_WRITER_IDLE_STOP_MS : undefined),
+        (desktopProfile ? DESKTOP_PROFILE_WRITER_IDLE_STOP_MS : undefined),
       writerIdleStopMaxMs:
         options.writerIdleStopMaxMs ??
-        (options.runtime === 'desktop' && options.writerIdleStopMs === undefined
+        (desktopProfile && options.writerIdleStopMs === undefined
           ? DESKTOP_PROFILE_WRITER_IDLE_STOP_MAX_MS
           : undefined),
       onFailure:

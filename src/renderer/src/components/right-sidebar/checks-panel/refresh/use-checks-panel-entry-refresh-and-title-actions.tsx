@@ -8,6 +8,7 @@ import { useDiscoveredPullRequest } from './use-discovered-pull-request'
 import { ENTRY_REFRESH_GRACE_MS, shouldEntryRefresh } from './checks-entry-refresh'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { toast } from 'sonner'
+import { watchPostWriteCardFreshness, watchPostWritePrFreshness } from './post-write-read-freshness'
 
 import { translate } from '@/i18n/i18n'
 import { updateGitHubHostedReviewTitle } from '../../hosted-review/provider-actions/hosted-review-github-actions'
@@ -63,7 +64,13 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     prCacheKey,
     prNumber
   } = review
-  const { checksFetchedAt, commentsFetchedAt, prFetchedAt } = eligibility
+  const {
+    checksFetchedAt,
+    commentsFetchedAt,
+    isGitHubPRCacheTarget,
+    isGitHubProviderEligible,
+    prFetchedAt
+  } = eligibility
   const { fetchChecks, fetchGitLabDetails } = polling
   const { fetchComments } = reviewData
   const handleEntryRefresh = useCallback(
@@ -122,7 +129,11 @@ export function useChecksPanelEntryRefreshAndTitleActions({
 
   // Check freshness on tab entry to catch external changes before TTL expiry.
   const entryKey =
-    isPanelVisible && repo && !isFolder && branch
+    isPanelVisible &&
+    repo &&
+    !isFolder &&
+    branch &&
+    (isGitLabReviewContext || isGitHubProviderEligible)
       ? `${activeWorktreeId ?? ''}::${activeGitLabReview ? hostedReviewCacheKey : prCacheKey}`
       : ''
   const lastEntryKeyRef = useRef<string>('')
@@ -149,11 +160,12 @@ export function useChecksPanelEntryRefreshAndTitleActions({
           ? card.fetchedAt
           : undefined
     }
+    const detailNumber = !isGitLabReviewContext && isGitHubPRCacheTarget ? prNumber : null
     const stale = shouldEntryRefresh({
       prFetchedAt: reviewFetchedAt,
       checksFetchedAt,
       commentsFetchedAt,
-      prNumber: isGitLabReviewContext ? null : prNumber,
+      prNumber: detailNumber,
       now,
       graceMs: ENTRY_REFRESH_GRACE_MS
     })
@@ -162,9 +174,9 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     }
     const cutoff = now - ENTRY_REFRESH_GRACE_MS
     const refreshChecks =
-      prNumber !== null && (checksFetchedAt === undefined || checksFetchedAt < cutoff)
+      detailNumber !== null && (checksFetchedAt === undefined || checksFetchedAt < cutoff)
     const refreshComments =
-      prNumber !== null && (commentsFetchedAt === undefined || commentsFetchedAt < cutoff)
+      detailNumber !== null && (commentsFetchedAt === undefined || commentsFetchedAt < cutoff)
 
     // Reset the previous PR's backoff so this forced fetch establishes its own baseline.
     pollIntervalRef.current = 30_000
@@ -174,6 +186,7 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     entryKey,
     activeGitLabReview,
     hostedReviewCacheKey,
+    isGitHubPRCacheTarget,
     isGitLabReviewContext,
     linkedGitLabMR,
     prFetchedAt,
@@ -187,15 +200,22 @@ export function useChecksPanelEntryRefreshAndTitleActions({
 
   useDiscoveredPullRequest({ workspace, panel, review, eligibility })
 
-  const refreshHostedReviewAfterMutation = useCallback(async () => {
+  // Resolves false when the post-write read failed or returned stale cache data, so a caller can retry the read alone.
+  const refreshHostedReviewAfterMutation = useCallback(async (): Promise<boolean> => {
     if (!repo || !branch) {
-      return
+      return false
+    }
+    let read = true
+    const failedRead = () => {
+      read = false
+      return null
     }
     // The read must start after the write rather than join an older poll; its failure is not the write's.
     // Details read the panel's live model, so a write that settles after a repo/link switch must not reuse its MR number.
     const requestContextKey = panelContextKey
     const isRequestCurrent = (): boolean => panelContextKeyRef.current === requestContextKey
     if (activeReview?.provider === 'gitlab') {
+      const isCardFresh = watchPostWriteCardFreshness(hostedReviewCacheKey)
       const refreshedReview = await refreshHostedReviewCard(fetchHostedReviewForBranch, {
         repoPath: repo.path,
         repoId: repo.id,
@@ -209,7 +229,8 @@ export function useChecksPanelEntryRefreshAndTitleActions({
         linkedBitbucketPR,
         linkedAzureDevOpsPR,
         linkedGiteaPR
-      }).catch(() => null)
+      }).catch(failedRead)
+      const cardConfirmed = read && isCardFresh()
       const refreshedGitLabReview =
         refreshedReview?.provider === 'gitlab' ? refreshedReview : activeGitLabReview
       if (refreshedGitLabReview) {
@@ -222,8 +243,9 @@ export function useChecksPanelEntryRefreshAndTitleActions({
           isRequestCurrent
         })
       }
-      return
+      return cardConfirmed
     }
+    const isPrFresh = watchPostWritePrFreshness(prCacheKey)
     const refreshedPR = await fetchPRForBranch(repo.path, branch, {
       force: true,
       repoId: repo.id,
@@ -233,6 +255,7 @@ export function useChecksPanelEntryRefreshAndTitleActions({
       fallbackPRNumber: fallbackGitHubPRNumber,
       userRefresh: true
     })
+    const isCardFresh = watchPostWriteCardFreshness(hostedReviewCacheKey)
     await refreshHostedReviewCard(fetchHostedReviewForBranch, {
       repoPath: repo.path,
       repoId: repo.id,
@@ -246,7 +269,8 @@ export function useChecksPanelEntryRefreshAndTitleActions({
       linkedBitbucketPR,
       linkedAzureDevOpsPR,
       linkedGiteaPR
-    }).catch(() => null)
+    }).catch(failedRead)
+    return read && isPrFresh() && isCardFresh()
   }, [
     activeGitLabReview,
     activeReview?.provider,
@@ -257,6 +281,7 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     fetchGitLabDetails,
     fetchHostedReviewForBranch,
     fetchPRForBranch,
+    hostedReviewCacheKey,
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGiteaPR,
@@ -264,6 +289,7 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     linkedPR,
     panelContextKey,
     panelContextKeyRef,
+    prCacheKey,
     repo
   ])
 

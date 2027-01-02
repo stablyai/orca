@@ -1,8 +1,7 @@
-import { useContext, useEffect, useId, useRef, useState, type ComponentType } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentType } from 'react'
 import {
   Keyboard,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -14,10 +13,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { X } from 'lucide-react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
-import { hexToRgb } from '../../../../src/shared/color/rgba-contrast'
+import { hexToRgb } from '#shared/color/rgba-contrast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useKeyboardLeaving } from '../../platform/keyboard/keyboard-leaving'
 import { useWindowBottomKeyboardHeight } from '../../platform/keyboard/use-window-bottom-keyboard-height'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { useNavRailHasRoom } from '../../layout/nav-rail'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { hostOs } from '../../platform/host-os'
@@ -28,21 +29,25 @@ import { BOTTOM_DRAWER_EASING } from '../bottom-drawer/bottom-drawer-constants'
 import { MotionView } from '../motion/css-transition'
 import { useKeyboardFollow, useRaisedByKeyboard } from '../motion/keyboard-follow'
 import { MobileSearchField } from '../controls/MobileSearchField'
+import { GlassPressable } from '../controls/GlassPressable'
+import { pressFeedbackStyle } from '../controls/press-feedback'
+import { GLASS_ON, glassSurface } from '../glass/glass-surface'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
-import { MENU_SHADOW } from '../../ui/theme/ui-theme'
-import { TabBarHeightContext } from './above-tab-bar'
+import { useRouteShown } from '../../navigation/route-shown'
+import { useBottomBarSpace } from './above-tab-bar'
+import { RailSearchBar } from './RailSearchBar'
 import { useSecondTabTap } from './second-tab-tap'
 
 /** The fade over the field: part of the covered height, but only the page shows in it. */
 export const BOTTOM_SEARCH_BAR_FADE = 36
-const BUTTON_SIZE = 44
-const BAR_INSET = spacing.md
+const BUTTON_SIZE = 48
+// In line with Home's tab bar below it.
+const BAR_SIDE_INSET = 20
 
 /** The bar's height at rest, for what floats over a page that draws one. */
 export const bottomSearchBarHeight = (bottomInset: number) =>
   BOTTOM_SEARCH_BAR_FADE + BUTTON_SIZE + Math.max(bottomInset, spacing.lg)
 const LEADING_SLIDE_MS = 220
-const LIGHT_RIM = 'inset 0px 1px 0px #ffffff, inset 0px 0px 0px 1px rgba(255, 255, 255, 0.9)'
 
 function transparentColor(color: string): string {
   if (color.startsWith('#')) {
@@ -66,11 +71,9 @@ type BarButton = {
   disabled?: boolean
   /** A filter is applied: the button lights up and shows the count. */
   badge?: number
-  /** A primary drawn like the filter button instead of filled, e.g. Tasks' New issue. */
-  plain?: boolean
 }
 
-type BottomSearchBarProps = {
+export type BottomSearchBarProps = {
   value: string
   onChangeText: (text: string) => void
   placeholder: string
@@ -110,8 +113,19 @@ type BottomSearchBarProps = {
   inColumn?: boolean
 }
 
+export type SearchBarProps = BottomSearchBarProps & {
+  autoFocus?: boolean
+  /** Close was pressed. */
+  onClosed?: () => void
+}
+
 // Search lives under the thumb on every list screen: a wide field, with a filter button and the primary action beside it.
-export function BottomSearchBar({
+export function BottomSearchBar(props: BottomSearchBarProps) {
+  const inRail = useNavRailHasRoom() && !props.inSheet
+  return inRail ? <RailSearchBar {...props} Bar={SearchBar} /> : <SearchBar {...props} />
+}
+
+function SearchBar({
   value,
   onChangeText,
   placeholder,
@@ -131,15 +145,19 @@ export function BottomSearchBar({
   inSheet = false,
   roomBelow,
   grouped = false,
-  hidden = false,
+  hidden: hiddenProp = false,
   prominent = false,
-  inColumn = false
-}: BottomSearchBarProps) {
+  inColumn = false,
+  autoFocus = false,
+  onClosed
+}: SearchBarProps) {
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
+  const routeShown = useRouteShown()
+  const hidden = hiddenProp || (!inSheet && !routeShown)
   const barRef = useRef<HostInstance>(null)
   const keyboardHeight = useWindowBottomKeyboardHeight(
     aboveNavigationBar ? 0 : insets.bottom,
@@ -147,17 +165,23 @@ export function BottomSearchBar({
     roomBelow !== undefined
   )
   const keyboardUp = keyboardHeight > 0 && !hidden
-  const tabBarHeight = useContext(TabBarHeightContext)
-  const restingPadding = inSheet ? 0 : Math.max(bottomInset, spacing.lg)
+  const tabBarHeight = useBottomBarSpace()
+  const restingPadding = inSheet
+    ? 0
+    : tabBarHeight > 0
+      ? tabBarHeight + spacing.md
+      : Math.max(bottomInset, spacing.lg)
   // The keyboard also covers what is under the bar, such as a tab bar or the room for the home indicator.
-  const covered = (roomBelow ?? tabBarHeight) + restingPadding
+  const covered = (roomBelow ?? 0) + restingPadding
   const rides = !inSheet || roomBelow !== undefined
   const lift = keyboardUp && rides ? Math.max(0, keyboardHeight - covered + spacing.sm) : 0
   const follow = useKeyboardFollow(lift)
   const fadeId = `bottom-search-bar-fade-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const fadeColor = inSheet ? colors.sheetSurface : grouped ? colors.groupedPage : colors.bgBase
   const searchInputRef = useRef<TextInputInstance>(null)
-  const [focused, setFocused] = useState(false)
+  const [holdsFocus, setFocused] = useState(false)
+  const keyboardLeaving = useKeyboardLeaving()
+  const focused = holdsFocus && !keyboardLeaving
   const [barHeight, setBarHeight] = useState(0)
   const [shown, setShown] = useState(true)
   const coveredHeight = barHeight + lift
@@ -167,15 +191,17 @@ export function BottomSearchBar({
     }
   }, [barHeight, coveredHeight, onCoveredHeightChange])
   useEffect(() => {
-    if (hidden && focused) {
+    if (hidden && holdsFocus) {
       searchInputRef.current?.blur()
       setFocused(false)
     }
-  }, [hidden, focused])
+  }, [hidden, holdsFocus])
   useMobileDictationClearance(hidden || !shown ? 0 : coveredHeight)
   const searching = focused || keyboardUp || (hasSearch ?? value.trim() !== '')
   // Close stays until the bar has come down: iOS's late click at the tapped spot would otherwise hit the primary action that replaced it.
   const raised = useRaisedByKeyboard(keyboardUp)
+
+  const leadingHidden = leadingWithSearch ? focused || keyboardUp : searching
 
   const closeSearch = () => {
     if (onClear) {
@@ -185,6 +211,7 @@ export function BottomSearchBar({
     }
     setFocused(false)
     Keyboard.dismiss()
+    onClosed?.()
   }
   useSecondTabTap(searching && !hidden ? closeSearch : null)
   // iOS has no Back button, and its edge swipe leaves the screen, search or not.
@@ -210,8 +237,8 @@ export function BottomSearchBar({
         }
       }}
     >
-      {/* Solid fill starts at BOTTOM_SEARCH_BAR_FADE; web uses CSS gradient to avoid WebView SVG url(#id) collisions. */}
-      {Platform.OS === 'web' ? (
+      {/* As on iOS, a list runs on under glass at full strength; a solid bar still needs the page to fade out behind it. Web uses a CSS gradient to avoid WebView SVG url(#id) collisions. */}
+      {GLASS_ON ? null : Platform.OS === 'web' ? (
         <View
           pointerEvents="none"
           style={[
@@ -239,22 +266,25 @@ export function BottomSearchBar({
       <View
         style={[
           styles.row,
-          inColumn && isWideLayout && [styles.column, { maxWidth: contentMaxWidth - 2 * BAR_INSET }]
+          inColumn &&
+            isWideLayout && [styles.column, { maxWidth: contentMaxWidth - 2 * BAR_SIDE_INSET }]
         ]}
       >
         {leading ? (
-          <LeadingSlot
-            button={leading}
-            prominent={prominent}
-            hidden={leadingWithSearch ? focused || keyboardUp : searching}
-          />
+          <LeadingSlot button={leading} prominent={prominent} hidden={leadingHidden} />
         ) : null}
         <View style={styles.search}>
+          {/* Apart from the field: glass dimmed with it would lose its blur, and the list would show through. */}
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, styles.field, prominent && styles.prominent]}
+          />
           <MobileSearchField
             inputRef={searchInputRef}
             value={value}
             onChangeText={onChangeText}
             placeholder={placeholder}
+            autoFocus={autoFocus}
             onFocus={() => {
               setFocused(true)
               onFocus?.()
@@ -268,7 +298,7 @@ export function BottomSearchBar({
             showClear={false}
             editable={editable}
             accessibilityLabel={accessibilityLabel}
-            style={[styles.field, prominent && styles.prominent]}
+            style={styles.onGround}
           />
         </View>
         {searching || raised ? (
@@ -281,7 +311,7 @@ export function BottomSearchBar({
             prominent={prominent}
           />
         ) : primary ? (
-          <RoundButton button={primary} emphasis={!primary.plain} prominent={prominent} />
+          <RoundButton button={primary} prominent={prominent} />
         ) : null}
       </View>
     </MotionView>
@@ -325,21 +355,14 @@ function LeadingSlot({
   )
 }
 
-function RoundButton({
-  button,
-  emphasis = false,
-  prominent = false
-}: {
-  button: BarButton
-  emphasis?: boolean
-  prominent?: boolean
-}) {
+function RoundButton({ button, prominent = false }: { button: BarButton; prominent?: boolean }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const reduceMotion = useReduceMotion()
   const { icon: Icon, badge = 0 } = button
   const lit = badge > 0
   return (
-    <Pressable
+    <GlassPressable
       onPress={button.onPress}
       onLongPress={button.onLongPress}
       accessibilityHint={button.accessibilityHint}
@@ -359,26 +382,22 @@ function RoundButton({
       accessibilityRole="button"
       accessibilityLabel={button.accessibilityLabel}
       accessibilityState={{ disabled: button.disabled === true, selected: lit }}
-      style={({ pressed }) => [
+      style={(pressed) => [
         styles.button,
         prominent && styles.prominent,
-        emphasis && styles.buttonEmphasis,
         lit && styles.buttonLit,
-        pressed && styles.pressed,
-        button.disabled && styles.disabled
+        pressFeedbackStyle('glass', pressed, { fill: colors.translucentFill, reduceMotion })
       ]}
     >
-      <Icon
-        size={20}
-        color={emphasis ? colors.onCreateActionFill : colors.textPrimary}
-        strokeWidth={2.2}
-      />
+      <View style={button.disabled && styles.disabled}>
+        <Icon size={22} color={colors.textPrimary} strokeWidth={2} />
+      </View>
       {lit ? (
-        <View style={styles.badge}>
+        <View style={[styles.badge, button.disabled && styles.disabled]}>
           <Text style={styles.badgeText}>{badge}</Text>
         </View>
       ) : null}
-    </Pressable>
+    </GlassPressable>
   )
 }
 
@@ -389,7 +408,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     right: 0,
     bottom: 0,
     paddingTop: BOTTOM_SEARCH_BAR_FADE,
-    paddingHorizontal: BAR_INSET
+    paddingHorizontal: BAR_SIDE_INSET
   },
   // Overlap 1pt into the gradient's opaque edge to avoid fractional-DPI seams on native Android.
   scrimSolid: {
@@ -413,11 +432,18 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   },
   // The pill wears the round buttons' fill and hairline, so the bar reads as one set.
   field: {
+    borderRadius: radii.pill,
+    ...glassSurface('control', scheme, {
+      backgroundColor: colors.sheetGroup,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.composerBorder
+    })
+  },
+  onGround: {
     minHeight: BUTTON_SIZE,
     borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.composerBorder
+    borderWidth: 0,
+    backgroundColor: 'transparent'
   },
   button: {
     width: BUTTON_SIZE,
@@ -425,32 +451,18 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.composerBorder
+    ...glassSurface('control', scheme, {
+      backgroundColor: colors.sheetGroup,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.composerBorder
+    })
   },
   // Compiling the rim and border shaders can stall Android's first frame back on Feed.
   prominent:
-    Platform.OS === 'android'
-      ? { borderWidth: 0, backgroundColor: colors.sheetGroup }
-      : scheme === 'dark'
-        ? {
-            borderColor: 'rgba(255, 255, 255, 0.16)',
-            boxShadow: 'inset 0px 1px 0px rgba(255, 255, 255, 0.14)'
-          }
-        : {
-            borderColor: 'rgba(0, 0, 0, 0.06)',
-            boxShadow: `${LIGHT_RIM}, ${MENU_SHADOW}`
-          },
-  buttonEmphasis: {
-    backgroundColor: colors.createActionFill,
-    borderColor: 'transparent'
-  },
+    Platform.OS === 'android' ? { borderWidth: 0, backgroundColor: colors.sheetGroup } : {},
   buttonLit: {
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.textSecondary
-  },
-  pressed: {
-    opacity: feedback.pressedOpacity
   },
   disabled: {
     opacity: feedback.disabledOpacity

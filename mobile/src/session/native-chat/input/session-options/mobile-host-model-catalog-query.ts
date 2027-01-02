@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import type { AgentSessionModelCatalogResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
-import type { ExecutionHostId } from '../../../../../../src/shared/execution-host/execution-host'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   hostReadsSavedModelCatalogsOnly,
   selectHostModelCatalogSnapshot,
   withHostModelCatalogAnswer,
   type HostModelCatalogSnapshot
-} from '../../../../../../src/shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
-import { joinHostModelListingWait } from '../../../../../../src/shared/agent-session/options/model-catalog/host-model-listing-waits'
-import { optionCatalogAgent } from '../../../../../../src/shared/agent-session/options/option-catalog-agent'
+} from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
+import { joinHostModelListingWait } from '#shared/agent-session/options/model-catalog/host-model-listing-waits'
+import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import { defineHostQuery, useHostQueries, useHostQuery } from '../../../../query/host-query'
 import { hostQueryKey } from '../../../../query/host-query-key'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
@@ -125,6 +125,71 @@ export function useHostModelCatalogCache(args: {
 
 type HostModelList = { catalog: AgentSessionModelCatalogResult; pending: boolean }
 
+/** Reads one agent's live account catalog, waiting out a running listing. Returns `leave`. */
+function demandHostModelCatalog(args: {
+  queryClient: QueryClient
+  hostId: string
+  client: RpcClient
+  exec: ExecutionHostId
+  agent: string
+  onSettled?: () => void
+}): () => void {
+  const { queryClient, hostId, client, exec, agent, onSettled } = args
+  let stale = false
+  let leave: (() => void) | undefined
+  const settle = () => {
+    if (!stale) {
+      onSettled?.()
+    }
+  }
+  const wait = () => {
+    leave = joinHostModelListingWait(
+      `launcher\u0000${hostId}\u0000${exec}\u0000${agent}`,
+      () =>
+        callAgentSession(
+          client,
+          'agentSession.modelCatalog',
+          { agent, waitForListing: true },
+          LISTING_WAIT_TIMEOUT_MS
+        ),
+      (listed) => {
+        if (stale) {
+          return
+        }
+        if (listed) {
+          recordAccountCatalogAnswer(queryClient, hostId, exec, agent, listed)
+        }
+        if (!listed?.listingInProgress) {
+          settle()
+        }
+      },
+      client
+    )
+  }
+  void callAgentSession(client, 'agentSession.modelCatalog', { agent }).then((catalog) => {
+    if (stale) {
+      return
+    }
+    recordAccountCatalogAnswer(queryClient, hostId, exec, agent, catalog)
+    if (catalog.listingInProgress) {
+      wait()
+    } else {
+      settle()
+    }
+  }, settle)
+  return () => {
+    stale = true
+    leave?.()
+  }
+}
+
+function useClientConnected(client: RpcClient | null): boolean {
+  return useSyncExternalStore(
+    client?.onStateChange ?? (() => () => {}),
+    () => client?.getState() === 'connected'
+  )
+}
+
 /** Demands the live account catalog for one active agent so cold, stale or older hosts still list its models. */
 function useDemandHostModelCatalog(args: {
   hostId: string | undefined
@@ -134,10 +199,7 @@ function useDemandHostModelCatalog(args: {
 }): boolean {
   const { hostId, client, exec, agent } = args
   const queryClient = useQueryClient()
-  const connected = useSyncExternalStore(
-    client?.onStateChange ?? (() => () => {}),
-    () => client?.getState() === 'connected'
-  )
+  const connected = useClientConnected(client)
   const demandKey =
     hostId && client && connected && agent ? `${hostId}\u0000${exec}\u0000${agent}` : null
   const [settledKey, setSettledKey] = useState<string | null>(null)
@@ -145,55 +207,52 @@ function useDemandHostModelCatalog(args: {
     if (!demandKey || !hostId || !client || !agent) {
       return
     }
-    let stale = false
-    let leave: (() => void) | undefined
-    const settle = () => {
-      if (!stale) {
-        setSettledKey(demandKey)
-      }
-    }
-    const wait = () => {
-      leave = joinHostModelListingWait(
-        `launcher\u0000${demandKey}`,
-        () =>
-          callAgentSession(
-            client,
-            'agentSession.modelCatalog',
-            { agent, waitForListing: true },
-            LISTING_WAIT_TIMEOUT_MS
-          ),
-        (listed) => {
-          if (stale) {
-            return
-          }
-          if (listed) {
-            recordAccountCatalogAnswer(queryClient, hostId, exec, agent, listed)
-          }
-          if (!listed?.listingInProgress) {
-            settle()
-          }
-        },
-        client
-      )
-    }
-    void callAgentSession(client, 'agentSession.modelCatalog', { agent }).then((catalog) => {
-      if (stale) {
-        return
-      }
-      recordAccountCatalogAnswer(queryClient, hostId, exec, agent, catalog)
-      if (catalog.listingInProgress) {
-        wait()
-      } else {
-        settle()
-      }
-    }, settle)
+    const leave = demandHostModelCatalog({
+      queryClient,
+      hostId,
+      client,
+      exec,
+      agent,
+      onSettled: () => setSettledKey(demandKey)
+    })
     return () => {
-      stale = true
-      leave?.()
+      leave()
       setSettledKey((current) => (current === demandKey ? null : current))
     }
   }, [agent, client, demandKey, exec, hostId, queryClient])
   return demandKey !== null && settledKey !== demandKey
+}
+
+/** Lists each agent a search finds with nothing saved, once until the search ends or the connection changes. */
+function useDemandUnlistedCatalogs(args: {
+  hostId: string | undefined
+  client: RpcClient | null
+  exec: ExecutionHostId
+  searching: boolean
+  unlisted: readonly string[]
+}): void {
+  const { hostId, client, exec, searching, unlisted } = args
+  const queryClient = useQueryClient()
+  const connected = useClientConnected(client)
+  const active = searching && connected
+  const [asked] = useState(() => new Map<string, () => void>())
+  useEffect(
+    () => () => {
+      asked.forEach((leave) => leave())
+      asked.clear()
+    },
+    [active, asked, client, exec, hostId]
+  )
+  useEffect(() => {
+    if (!active || !hostId || !client) {
+      return
+    }
+    for (const agent of unlisted) {
+      if (!asked.has(agent)) {
+        asked.set(agent, demandHostModelCatalog({ queryClient, hostId, client, exec, agent }))
+      }
+    }
+  }, [active, asked, client, exec, hostId, queryClient, unlisted])
 }
 
 /** What a new chat with each agent could pick on one computer, in the order asked. */
@@ -206,6 +265,8 @@ export function useHostModelCatalogs(args: {
   savedOnly: boolean | undefined
   /** Active agent whose live listing is demanded even when saved-only has nothing or is stale. */
   demandAgent?: string
+  /** A search shows every agent's models, so those with no saved list are listed too. */
+  searching: boolean
 }): readonly HostModelList[] {
   const { agents, savedOnly } = args
   const normalizedAgents = useMemo(() => agents.map((agent) => optionCatalogAgent(agent)), [agents])
@@ -224,6 +285,26 @@ export function useHostModelCatalogs(args: {
     inputs,
     combineNewChatLists
   )
+  // An older host can't say what it has saved, so there only the active agent is listed.
+  const unlisted = useMemo(
+    () =>
+      savedOnly
+        ? normalizedAgents.filter(
+            (agent, index) =>
+              agent !== demanded &&
+              !lists[index]?.pending &&
+              lists[index]?.catalog.origin === 'unknown'
+          )
+        : [],
+    [demanded, lists, normalizedAgents, savedOnly]
+  )
+  useDemandUnlistedCatalogs({
+    hostId: args.hostId,
+    client: args.client,
+    exec: args.exec,
+    searching: args.searching,
+    unlisted
+  })
   return useMemo(
     () =>
       lists.map((list, index) => {

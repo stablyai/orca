@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { hashKey, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   homeWorktreeCountsKey,
   HOST_LIST_TARGET,
@@ -11,6 +11,7 @@ import { hostQueryOptions, useHostQuery } from '../../query/host-query'
 import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import { useRouteShown } from '../../navigation/route-shown'
 import type { ConnectionState } from '../../transport/connection/connection-state'
+import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { subscribeSharedClientEvents } from '../../transport/connection/shared-client-events'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { WorktreeCatalogSnapshot } from '../../worktree/catalog/worktree-catalog-snapshot-client'
@@ -31,9 +32,11 @@ const { persist: _serverCatalogPersist, ...SERVER_WORKTREE_CATALOG_QUERY } =
  */
 export function useCachedHostWorktrees(hostId: string): readonly Worktree[] | undefined {
   const shown = useRouteShown()
+  // Its client goes with it though it reads nothing: without one, this would take the read from a list kept live beside it.
+  const { client } = useHostClient(hostId)
   const { data } = useHostQuery(
     hostWorktreeCatalogQuery,
-    { hostId, client: null },
+    { hostId, client },
     HOST_LIST_TARGET,
     NO_HOST_LIST_INPUT,
     { enabled: false, subscribed: shown }

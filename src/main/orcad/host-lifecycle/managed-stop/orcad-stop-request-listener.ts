@@ -23,7 +23,7 @@ import { ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS } from './orcad-stop-deadlines'
 import { runBoundedOrcadStopPrepare } from './orcad-bounded-stop-prepare'
 import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
-export type OrcadStopRequestListener = { close(): void }
+type OrcadStopRequestListener = { close(): void }
 
 const DEFAULT_POLL_INTERVAL_MS = 1_000
 

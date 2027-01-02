@@ -32,7 +32,8 @@ import type {
   MobileDictationScreenRoute,
   MobileScreenDictationScope
 } from './mobile-screen-dictation-scope'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
+import { terminalQuestionSeen } from '../terminal/input-delivery/terminal-question'
 
 // A screen's side of the page's one dictation: start it here, show it in place while this screen is in front, and insert where it started.
 export function useMobileScreenDictation(
@@ -119,6 +120,7 @@ export function useMobileScreenDictation(
     )
   }
 
+  const startedAtRef = useRef(0)
   const destination = useMobileDictationDestination(nativeChatController, underway)
   // Chat dictation is inserted locally; a terminal's words are typed into it live, while it is the active one.
   const insertHere = (text: string): boolean => {
@@ -137,9 +139,12 @@ export function useMobileScreenDictation(
       return false
     }
     dictationRouteContextRef.current = null
+    const { current: startedAt } = startedAtRef
     void (async () => {
       const sent =
         (await flushPendingLiveInputBeforeExternalSend(insertHandle)) &&
+        // What the agent asked since then is not what was spoken to.
+        terminalQuestionSeen(insertHandle, { pressedAt: startedAt }) !== null &&
         (await sendLiveTerminalInput(insertHandle, text))
       // Live input lands in a terminal the keyboard may cover, so say where the words went.
       if (sent) {
@@ -233,6 +238,7 @@ export function useMobileScreenDictation(
     }
     const routeContext = activeHandle ? { handle: activeHandle } : null
     dictationRouteContextRef.current = routeContext
+    startedAtRef.current = performance.now()
     const target = destination.captureDestination(showNativeChat, activeHandle)
     route.onStart?.()
     // A refused start comes back through this screen's reportFailure while it is shown, or the host's toast.

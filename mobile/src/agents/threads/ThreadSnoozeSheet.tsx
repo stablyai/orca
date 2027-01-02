@@ -3,7 +3,7 @@ import { StyleSheet, Text } from 'react-native'
 import {
   threadSnoozeChoices,
   type ThreadSnoozeChoiceId
-} from '../../../../src/shared/threads/thread-snooze-choices'
+} from '#shared/threads/thread-snooze-choices'
 import { formatPhoneSnoozeTime } from '../../bots/items/bot-item-snooze-time'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../../components/bottom-drawer/bottom-drawer-modal-host'
@@ -17,7 +17,7 @@ import { spacing, type } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { ThreadPickTimeSheet } from './ThreadPickTimeSheet'
 
-function choiceLabel(id: ThreadSnoozeChoiceId, t: Translate): string {
+export function snoozeChoiceLabel(id: ThreadSnoozeChoiceId, t: Translate): string {
   switch (id) {
     case 'quarter-hour':
       return t('agents.threads.snoozeQuarterHour', '15 minutes')
@@ -34,7 +34,7 @@ function choiceLabel(id: ThreadSnoozeChoiceId, t: Translate): string {
 
 type SheetProps = {
   visible: boolean
-  /** The thread's workspace. */
+  /** The thread's title. */
   subtitle: string
   onClose: () => void
   onSnooze: (until: number) => void
@@ -74,7 +74,7 @@ function SnoozeChoices(props: SheetProps & { onPick: () => void }) {
           return (
             <ListRow
               key={id}
-              title={choiceLabel(id, t)}
+              title={snoozeChoiceLabel(id, t)}
               value={formatPhoneSnoozeTime(shown, now, locale)}
               onPress={() => {
                 props.onClose()

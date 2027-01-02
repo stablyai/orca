@@ -2,8 +2,8 @@
 // editor sheet, with the host's agents to pick from.
 import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { toAutomationOwnerPrecondition } from '#shared/automations/ownership/automation-owner-precondition'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useHostBotsEntry } from '../bots/core/host-bot-store'
 import { hostBotsKey, readHostBots, type HostBotsRead } from '../bots/core/host-bots-read'
@@ -63,7 +63,11 @@ export function AutomationPageBotEditor(props: {
         <View>
           <SheetHeader
             title={t('automations.mobile.editAutomation', 'Edit automation')}
-            leading={{ label: t('automations.mobile.cancel', 'Cancel'), onPress: props.onClose }}
+            leading={{
+              label: t('automations.mobile.cancel', 'Cancel'),
+              symbol: 'close',
+              onPress: props.onClose
+            }}
           />
           {read === 'no-capability' ? (
             <ListGroup>
@@ -83,7 +87,7 @@ export function AutomationPageBotEditor(props: {
               <SettingsNote error>
                 {t(
                   'automations.mobile.hostUnreachable',
-                  'Could not reach this host. Reconnect, then refresh to check its current state.'
+                  "Couldn't reach your computer. Reconnect, then refresh to check."
                 )}
               </SettingsNote>
               <ListGroup>

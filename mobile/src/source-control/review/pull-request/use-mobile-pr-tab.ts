@@ -9,7 +9,7 @@ import {
   type PrSidebarProvider,
   type PrSidebarState
 } from './mobile-pr-sidebar-state'
-import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type { PrSidebarLoadOptions } from './use-mobile-pr-sidebar-controller'
 import { prActionSlices, type PrQueryScope, type PrSlice } from './mobile-pr-queries'
 import type { PrActionBusyKey } from './actions/pr-actions-engine'
@@ -77,6 +77,8 @@ export type MobilePrCreateSettled = { created: MobilePrCreated | null; committed
 type MobilePrCreated = {
   url: string
   warning: string | null
+  /** One was already open, so none was made. */
+  existing: boolean
   provider: string
   committed: boolean
 }
@@ -130,7 +132,6 @@ export function useMobilePrTab(input: Input) {
     connState,
     worktreeId,
     prNumber,
-    headSha: input.headSha,
     prRepo,
     gitlabProject,
     checks: readyChecks,
@@ -175,7 +176,9 @@ export function useMobilePrTab(input: Input) {
     workspaceLabel: launchWorkspaceLabel,
     hostCapabilities,
     hostStatusPending: statusPending,
-    hostStatusReadable: statusReadable
+    hostStatusReadable: statusReadable,
+    branch: gitBranch,
+    prResource: prScope.resource
   })
   const actions = input.shared?.actions ?? ownActions
   const triage = input.shared?.triage ?? ownTriage

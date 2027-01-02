@@ -26,6 +26,7 @@ export async function moveWebRuntimeSessionTab(
     worktreeId: string
     /** The tab's owning runtime; a move never routes by the focused host. */
     environmentId: string | null
+    onFailed?: () => void
   }
 ): Promise<boolean> {
   const environmentId = args.environmentId?.trim() || null
@@ -111,6 +112,7 @@ export async function moveWebRuntimeSessionTab(
       clearWebSessionReorderIntent(intentOwner, args.worktreeId, args.targetGroupId)
     }
     console.warn('[web-runtime-session] failed to move tab:', errorMessage(error))
+    args.onFailed?.()
     return false
   }
 }

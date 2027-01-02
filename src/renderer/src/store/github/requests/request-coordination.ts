@@ -53,6 +53,7 @@ export type InflightComments = {
   requestId: number
   postedComments: PRComment[]
   savedReactions: PRCommentReactionChange[]
+  patches: ((entries: PRComment[]) => PRComment[])[]
 }
 export type InflightWorkItems = {
   promise: Promise<readonly GitHubWorkItem[] | undefined>

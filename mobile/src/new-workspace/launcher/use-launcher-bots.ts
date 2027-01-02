@@ -1,17 +1,19 @@
-import { MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { useWorkspacePeerRouteSupport } from '../../navigation/use-workspace-peer-route-support'
 import { peerBoundRpcClient } from '../../worktree/execution-hosts/peer-bound-rpc-client'
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { agentSessionRowId } from '../../../../src/shared/agent-session/view/structured-agent-session-host-tab-id'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
+import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
+import { readAgentSessionErrorRefusal } from '#shared/agent-session/failures/agent-session-write-failure'
+import { agentSessionRowId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { botSessionStart } from '../../bots/core/bot-sheet-operations'
 import { botHomeWorktreeId, hostBotsKey, readHostBots } from '../../bots/core/host-bots-read'
 import { useListedHostBots } from '../../bots/core/host-bot-store'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import { structuredSessionOperationId } from '../../session/native-chat/agent-session/structured-session-operation-id'
 import { sendMobileStructuredAgentSessionMessage } from '../../session/native-chat/agent-session/mobile-structured-agent-session-send'
@@ -305,6 +307,8 @@ export async function startLauncherBotChat(args: {
   hostId: string
   bot: LauncherBot
   newChatId?: string
+  /** Called if a deleted or already-used reserved chat is replaced with a fresh id. */
+  onNewChatId?: (id: string) => void
   text: string
   photos: LauncherPhotos
 }): Promise<LauncherThreadStart> {
@@ -335,32 +339,56 @@ export async function startLauncherBotChat(args: {
   }
   const client = launcherBotClient(desktopClient, args.bot)
   const text = args.text.trim()
-  let sessionId: string
-  try {
-    const reply = await botSessionStart.request(
-      client,
-      {
-        botId: bot.id,
-        ...(text ? { newChatId: args.newChatId ?? structuredSessionOperationId() } : {})
-      },
-      { failWhenDisconnected: true }
-    )
-    sessionId = botSessionStart.interpret(reply).sessionId
-  } catch (error) {
-    return lostReplyOrFailure(
-      error,
-      translate(
-        'session.chatForkFeedback.mayHaveOpened',
-        '{{agentName}} may have opened. Reconnect and check open tabs on the host before retrying.',
-        { agentName: bot.name }
+  const startChat = async (newChatId?: string): Promise<string | LauncherThreadStart> => {
+    try {
+      const reply = await botSessionStart.request(
+        client,
+        {
+          botId: bot.id,
+          ...(newChatId ? { newChatId } : {})
+        },
+        { failWhenDisconnected: true }
       )
-    )
+      return botSessionStart.interpret(reply).sessionId
+    } catch (error) {
+      return lostReplyOrFailure(
+        error,
+        translate(
+          'session.chatForkFeedback.mayHaveOpened',
+          '{{agentName}} may have opened. Reconnect and check open tabs on the host before retrying.',
+          { agentName: bot.name }
+        )
+      )
+    }
+  }
+  let started = await startChat(
+    text ? (args.newChatId ?? structuredSessionOperationId()) : undefined
+  )
+  if (typeof started !== 'string') {
+    return started
+  }
+  let sessionId = started
+  let sent: FirstMessageOutcome = text
+    ? await sendFirstMessage(client, sessionId, text, photos)
+    : { kind: 'sent' }
+  // An older host can hand back a deleted or already-used reserved chat on retry; start one fresh chat.
+  if (sent.kind === 'rejected' && sent.retryWithFreshChat) {
+    const freshId = structuredSessionOperationId()
+    args.onNewChatId?.(freshId)
+    started = await startChat(freshId)
+    if (typeof started !== 'string') {
+      return started
+    }
+    sessionId = started
+    sent = await sendFirstMessage(client, sessionId, text, photos)
+  }
+  if (sent.kind === 'rejected') {
+    return { kind: 'failed', uncertain: false, message: sent.message }
   }
   const worktreeId = botHomeWorktreeId(bot)
   const chatTabId = agentSessionRowId(sessionId, undefined)
-  const problem = text ? await sendFirstMessage(client, sessionId, text, photos) : null
-  // Kept in that chat, since it may not have arrived; one with its own draft leaves it in the launcher.
-  // Photos always stay in the launcher: a chat draft would keep only their paths.
+  const problem = sent.kind === 'unconfirmed' ? sent.message : null
+  // Only an unconfirmed send to a live chat moves its text there; photos stay in the launcher.
   const handedOver =
     problem === null ||
     (photos.paths.length === 0 &&
@@ -390,13 +418,35 @@ export async function startLauncherBotChat(args: {
   }
 }
 
-/** Null once the bot has it; otherwise why it is not known to. */
+type FirstMessageOutcome =
+  | { kind: 'sent' }
+  | { kind: 'unconfirmed'; message: string }
+  | { kind: 'rejected'; message: string; retryWithFreshChat?: true }
+
+function isMissingChatRefusal(error: unknown): boolean {
+  const refusal = readAgentSessionErrorRefusal(error)
+  return (
+    refusal?.code === 'agent_session_identity_required' &&
+    (!refusal.details?.reason || refusal.details.reason === 'recordMissing')
+  )
+}
+
+function hasExistingChatActivity(page: AgentSessionHistoryPage): boolean {
+  return (
+    page.items.length > 0 ||
+    page.hasOlder ||
+    page.submissions.length > 0 ||
+    (page.queuedMessages?.length ?? 0) > 0 ||
+    Boolean(page.working || page.latestTurn)
+  )
+}
+
 async function sendFirstMessage(
   client: RpcClient,
   sessionId: string,
   text: string,
   photos: LauncherPhotos
-): Promise<string | null> {
+): Promise<FirstMessageOutcome> {
   let problem = agentPromptNotSentMessage()
   try {
     const asImages =
@@ -412,7 +462,10 @@ async function sendFirstMessage(
     })
     const fence = history.page.fence ?? (history.ok ? undefined : history.fence)
     if (typeof fence !== 'number') {
-      return problem
+      return { kind: 'rejected', message: problem }
+    }
+    if (hasExistingChatActivity(history.page)) {
+      return { kind: 'rejected', message: problem, retryWithFreshChat: true }
     }
     const outcome = await sendMobileStructuredAgentSessionMessage({
       client,
@@ -426,13 +479,20 @@ async function sendFirstMessage(
       }
     })
     if (outcome === 'unknown') {
-      return translate(
-        'session.writeNotice.sendOutcomeLost',
-        "Orca couldn't confirm your message reached the agent. Check the chat, then send it again if needed."
-      )
+      return {
+        kind: 'unconfirmed',
+        message: translate(
+          'session.writeNotice.sendOutcomeLost',
+          "Orca couldn't confirm your message reached the agent. Check the chat, then send it again if needed."
+        )
+      }
     }
-    return outcome === 'rejected' ? problem : null
-  } catch {
-    return problem
+    return outcome === 'rejected' ? { kind: 'rejected', message: problem } : { kind: 'sent' }
+  } catch (error) {
+    return {
+      kind: 'rejected',
+      message: problem,
+      ...(isMissingChatRefusal(error) ? { retryWithFreshChat: true as const } : {})
+    }
   }
 }

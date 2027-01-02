@@ -1,8 +1,9 @@
 import { hashKey, type QueryClient } from '@tanstack/react-query'
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { translate } from '../../i18n/mobile-i18n'
 import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
+import { failedWithConnection } from '../../transport/rpc/lost-reply'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { GitLabView } from '../mobile-tasks-view-state-types'
@@ -178,7 +179,8 @@ export function useTaskStreamPagination(
           ...(retryScope ? { retryScope } : {}),
           ...(retry ? { wakeWslDistro: true as const } : {})
         })
-        if (!isRunCurrent()) {
+        const dropped = result.retryableError !== '' && (await failedWithConnection(client))
+        if (dropped || !isRunCurrent()) {
           return
         }
         if (!result.hadTargets) {

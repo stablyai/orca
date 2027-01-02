@@ -13,6 +13,12 @@ export type AgentSessionPrependedContext = { blocks: number } | { textChars: num
 export type StructuredAgentSessionDispatchInput = {
   /** A live batch may only be delivered to this turn. */
   liveTurnId?: string
+  /** The person pressed Send now on a queued message, so it may cut in on the agent's text. */
+  sentNow?: true
+  /** Orca released this queued card by itself; absent, a person or another caller sent it now. */
+  automaticRelease?: true
+  /** Proven that nobody outside the chat waits for the result of a turn this opens. */
+  unwatched?: true
   sessionId: string
   clientMessageId: string
   body: AgentJournalMessageItem
@@ -31,6 +37,8 @@ export type StructuredAgentSessionDispatchInput = {
   admitFreshInput?: StructuredAgentSessionAdmitFreshInput
   /** Mark preparation before choices mutate the provider. */
   onInputPreparation?: () => void
+  /** Mark a model command as it is written; preparation alone may end without a write. */
+  onModelCommandAdmitted?: () => void
   /** Checkpoint between choice application and execution-evidence capture. */
   onExecutionSnapshot?: () => void
 }
@@ -91,16 +99,43 @@ export function isPickedSteer(journal: AgentSessionJournal, id: string): boolean
   return pickedSteers.get(journal)?.has(id) ?? false
 }
 
+const sentNowSends = new WeakMap<AgentSessionJournal, Set<string>>()
+
+export function markSentNow(journal: AgentSessionJournal, id: string) {
+  sentNowSends.set(journal, (sentNowSends.get(journal) ?? new Set()).add(id))
+}
+
+const automaticReleases = new WeakMap<AgentSessionJournal, Set<string>>()
+
+export function markAutomaticRelease(journal: AgentSessionJournal, id: string) {
+  automaticReleases.set(journal, (automaticReleases.get(journal) ?? new Set()).add(id))
+}
+
+export type HandoverRelease = Pick<
+  StructuredAgentSessionDispatchInput,
+  'liveTurnId' | 'sentNow' | 'automaticRelease'
+>
+
 /** A live batch keeps its turn until its handover starts or it is rejected; a throw keeps it queued. */
 export async function withLiveBatchTurn<T, S extends { clientMessageId: string }>(
   journal: AgentSessionJournal,
   submission: S,
-  run: (submission: S & { liveTurnId?: string }) => Promise<T>
+  run: (submission: S & HandoverRelease) => Promise<T>
 ): Promise<T> {
   const liveTurnId = liveBatchTurns.get(journal)?.get(submission.clientMessageId)
-  const result = await run(liveTurnId === undefined ? submission : { ...submission, liveTurnId })
+  const sentNow =
+    liveTurnId !== undefined || sentNowSends.get(journal)?.has(submission.clientMessageId)
+  const automatic = automaticReleases.get(journal)?.has(submission.clientMessageId)
+  const result = await run({
+    ...submission,
+    ...(liveTurnId === undefined ? {} : { liveTurnId }),
+    ...(sentNow ? { sentNow } : {}),
+    ...(automatic ? { automaticRelease: true as const } : {})
+  })
   unbindLiveBatchTurn(journal, submission.clientMessageId)
   pickedSteers.get(journal)?.delete(submission.clientMessageId)
+  automaticReleases.get(journal)?.delete(submission.clientMessageId)
+  sentNowSends.get(journal)?.delete(submission.clientMessageId)
   return result
 }
 

@@ -4,7 +4,7 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
-import { gitReportedPath, literalPathspec } from '../git-pathspec'
+import { bulkPathspecCommands, gitReportedPath, literalPathspec } from '../git-pathspec'
 import { withoutVanishedPaths } from './vanished-stage-paths'
 import {
   findPathsBehindLinkedFolders,
@@ -34,6 +34,31 @@ import { trackGitOperationWriters } from '../../command-runner/git-writer-lifeti
 
 const STAGE_WRITE = ['add', '--update'] as const
 
+// Plain add stages a tracked file inside an ignored folder but exits 1; --update does not.
+async function partitionTrackedStagePaths(
+  worktreePath: string,
+  filePaths: readonly string[],
+  options: GitRuntimeOptions
+): Promise<{ trackedPaths: string[]; untrackedPaths: string[] }> {
+  const commands = bulkPathspecCommands(['ls-files', '-z', '--'], filePaths, worktreePath, options)
+  // Past one argv chunk, one diff lists every tracked path that has something to stage.
+  const { stdout } = await gitExecFileAsync(
+    commands.length === 1
+      ? commands[0]
+      : ['diff-files', '--ignore-submodules=dirty', '--name-only', '--relative', '-z'],
+    // An output cap would block staging in a worktree with very many changed files.
+    { ...gitOptionsForWorktree(worktreePath, options), maxBuffer: Number.MAX_SAFE_INTEGER }
+  )
+  const indexPaths = new Set(stdout.split('\0'))
+  // Exact entries only: a new file that replaced a tracked folder must still stage as untracked.
+  const isTracked = (filePath: string) =>
+    indexPaths.has(gitReportedPath(filePath, worktreePath, options))
+  return {
+    trackedPaths: filePaths.filter(isTracked),
+    untrackedPaths: filePaths.filter((filePath) => !isTracked(filePath))
+  }
+}
+
 export async function stageFile(
   worktreePath: string,
   filePath: string,
@@ -41,9 +66,15 @@ export async function stageFile(
 ): Promise<void> {
   invalidateGitReadCaches()
   try {
+    const { trackedPaths } = await partitionTrackedStagePaths(worktreePath, [filePath], options)
     try {
       await gitExecFileAsync(
-        ['add', '--', literalPathspec(filePath, worktreePath, options)],
+        [
+          'add',
+          ...(trackedPaths.length > 0 ? ['--update'] : []),
+          '--',
+          literalPathspec(filePath, worktreePath, options)
+        ],
         gitOptionsForWorktree(worktreePath, options)
       )
     } catch (error) {
@@ -116,8 +147,11 @@ export function resolveConflict(
         return
       }
       // Plain rm deletes through a linked folder. Git reports no file behind a symlink, but follows a junction.
+      // A submodule's folder can hold work that no other place has, so only its entry goes.
+      const [, , submodule, , , , worktreeMode] = record.split(' ')
       const keepWorktree =
-        record.split(' ')[6] === '000000' ||
+        worktreeMode === '000000' ||
+        submodule.startsWith('S') ||
         (await findPathsBehindLinkedFolders(worktreePath, [filePath], executionOptions)).size > 0
       invalidateGitReadCaches()
       try {
@@ -163,40 +197,51 @@ export async function bulkStageFiles(
     return
   }
   try {
-    let remaining = filePaths
+    const { trackedPaths, untrackedPaths } = await partitionTrackedStagePaths(
+      worktreePath,
+      filePaths,
+      options
+    )
     let behindLinks = new Set<string>()
     let partialFailure: unknown
-    while (remaining.length > 0) {
-      try {
-        await gitExecFileAsync(
-          ['add', '--ignore-errors', '--pathspec-from-file=-', '--pathspec-file-nul'],
-          {
-            ...gitOptionsForWorktree(worktreePath, options),
-            stdin: encodeGitPathspecs(
-              remaining.map((filePath) => literalPathspec(filePath, worktreePath, options))
-            )
-          }
-        )
-        break
-      } catch (error) {
-        if (isPartialStageFailure(error)) {
-          partialFailure = error
+    for (const [flags, paths] of [
+      [['--update'], trackedPaths],
+      [[], untrackedPaths]
+    ]) {
+      let remaining = paths
+      while (remaining.length > 0) {
+        try {
+          await gitExecFileAsync(
+            ['add', '--ignore-errors', ...flags, '--pathspec-from-file=-', '--pathspec-file-nul'],
+            {
+              ...gitOptionsForWorktree(worktreePath, options),
+              stdin: encodeGitPathspecs(
+                remaining.map((filePath) => literalPathspec(filePath, worktreePath, options))
+              )
+            }
+          )
           break
+        } catch (error) {
+          if (isPartialStageFailure(error)) {
+            partialFailure = error
+            break
+          }
+          if (isBeyondSymlinkRefusal(error)) {
+            const behind = await pathsBehindLinkedFolders(worktreePath, remaining, error, options)
+            behindLinks = behindLinks.union(behind)
+            remaining = remaining.filter((filePath) => !behind.has(filePath))
+            continue
+          }
+          // One path deleted since the listing makes Git stage nothing; each retry has fewer paths.
+          remaining = await withoutVanishedPaths(worktreePath, remaining, error, options)
         }
-        if (isBeyondSymlinkRefusal(error)) {
-          const behind = await pathsBehindLinkedFolders(worktreePath, remaining, error, options)
-          behindLinks = behindLinks.union(behind)
-          remaining = remaining.filter((filePath) => !behind.has(filePath))
-          continue
-        }
-        // One path deleted since the listing makes Git stage nothing; each retry has fewer paths.
-        remaining = await withoutVanishedPaths(worktreePath, remaining, error, options)
       }
+      // Per group: a refused untracked add must not skip the redo of what is already staged.
+      await redoWriteForDriveCheckoutSuspects(worktreePath, remaining, STAGE_WRITE, options)
     }
     if (behindLinks.size > 0) {
       await stageDeletionsBehindLinks(worktreePath, behindLinks, options)
     }
-    await redoWriteForDriveCheckoutSuspects(worktreePath, remaining, STAGE_WRITE, options)
     if (partialFailure !== undefined) {
       throw partialFailure
     }

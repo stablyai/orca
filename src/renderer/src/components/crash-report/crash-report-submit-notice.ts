@@ -8,13 +8,13 @@ import type { CrashReportDiagnosticBundle } from '#shared/crash-reporting/crash-
 
 export const CRASH_REPORT_SUBMIT_FAILURE_TOAST_ID = 'crash-report-submit-failure'
 
-export type CrashReportSubmitFailureNotice = {
+type CrashReportSubmitFailureNotice = {
   title: string
   description: string
   actionLabel: string
 }
 
-export type CrashReportSubmitWarningNotice = {
+type CrashReportSubmitWarningNotice = {
   title: string
   description: string
 }
@@ -100,7 +100,7 @@ export function getCrashReportSubmitFailureNotice(
           )
         : translate(
             'auto.components.crash.report.submit.notice.uncheckDiagnostics',
-            'Uncheck "Attach recent diagnostic logs" and try again, or copy the details.'
+            'Uncheck "Include recent logs (redacted)" and try again, or copy the details.'
           )
       : translate(
           'auto.components.crash.report.submit.notice.checkConnection',

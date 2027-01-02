@@ -1,13 +1,11 @@
 import type { ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { PressWash } from '../../components/list/PressWash'
 import { CircleAlert, Minus, Plus, Undo2 } from 'lucide-react-native'
-import { STATUS_LABELS } from '../../../../src/shared/git/status/git-status-labels'
-import type {
-  GitConflictKind,
-  GitFileStatus
-} from '../../../../src/shared/git/status/git-status-types'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
+import type { GitConflictKind, GitFileStatus } from '#shared/git/status/git-status-types'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -105,7 +103,11 @@ function FileRowBody({
             {subtitle}
           </Text>
         ) : null}
-        {actions ? <View style={styles.conflictActions}>{actions}</View> : null}
+        {actions ? (
+          <ReadFirst alike style={styles.conflictActions}>
+            {actions}
+          </ReadFirst>
+        ) : null}
       </View>
       <MobileDiffLineStats added={added} removed={removed} />
       {trailing}
@@ -371,6 +373,9 @@ export function GitFileRow({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const detail = oldPath
+    ? t('sourceControl.fileRows.renamedFrom', 'from {{path}}', { path: oldPath })
+    : undefined
   return (
     <Pressable
       style={[
@@ -383,7 +388,7 @@ export function GitFileRow({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={detail ? `${accessibilityLabel}, ${detail}` : accessibilityLabel}
     >
       {({ pressed }) => (
         <>
@@ -391,11 +396,7 @@ export function GitFileRow({
           <FileRowBody
             status={status}
             path={path}
-            detail={
-              oldPath
-                ? t('sourceControl.fileRows.renamedFrom', 'from {{path}}', { path: oldPath })
-                : undefined
-            }
+            detail={detail}
             added={added}
             removed={removed}
             trailing={trailing}

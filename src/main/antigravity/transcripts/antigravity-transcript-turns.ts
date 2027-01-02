@@ -32,7 +32,7 @@ const MAX_RAW_TRANSCRIPT_BYTES = 64 * 1024 * 1024
 const MAX_RAW_TRANSCRIPT_LINES = 100_000
 const OVERSIZED_SENTINEL = '__ORCA_OVERSIZED_LINE__'
 
-export type ReadAntigravityTranscriptResult =
+type ReadAntigravityTranscriptResult =
   | { ok: true; turns: AntigravityTranscriptTurn[] }
   | { ok: false; reason: 'malformed' | 'oversized' | 'too-large' | 'file-changed' }
 
@@ -277,6 +277,13 @@ function applyTranscriptLine(
   if (!parsedRecord || isDamagedConversationRecord(parsedRecord)) {
     return { ok: false, reason: 'malformed' }
   }
+  if (antigravityDecoder.isAntigravityDiscardedAttemptRecord(parsedRecord)) {
+    turnOverlay.recordTranscriptDiscard(overlay)
+    return null
+  }
+  if (antigravityDecoder.startsNextAntigravityAttempt(parsedRecord)) {
+    overlay.failedStep = undefined
+  }
   if (antigravityDecoder.isAntigravitySystemMessageRecord(parsedRecord)) {
     turnOverlay.recordTranscriptSystemMessage(overlay)
     return null
@@ -327,5 +334,8 @@ function applyTranscriptLine(
     (altFullText?.length ?? 0)
   overlay.heapBytes += serializedBytes + 2 * (textLen + step.recordId.length) + 256
   turnOverlay.recordTranscriptStep(overlay, step)
+  if (decoded.failed) {
+    overlay.failedStep = step
+  }
   return null
 }

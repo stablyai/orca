@@ -47,10 +47,12 @@ const MAX_ERRORS = 20
 async function runEditorActs(
   acts: readonly PluginEditorShotAct[],
   target: { contents: WebContents; origin: { x: number; y: number }; scale: number },
-  guest: { host: WebContents; contents: WebContents } | undefined
+  guest: { host: WebContents; contents: WebContents } | undefined,
+  assertActive?: () => void
 ): Promise<void> {
   let lastPoint: { x: number; y: number } | null = null
   for (const act of acts) {
+    assertActive?.()
     if ('key' in act && guest) {
       // A canvas can keep focus to itself between acts, dropping later keys.
       await focusEditorGuestForKeys(guest.host, guest.contents, lastPoint)
@@ -58,6 +60,7 @@ async function runEditorActs(
       const [x, y] = 'click' in act ? act.click : act.drag[1]
       lastPoint = { x, y }
     }
+    assertActive?.()
     for (const event of pluginEditorActInputEvents(act, target.origin, target.scale)) {
       target.contents.sendInputEvent(event)
     }
@@ -91,7 +94,7 @@ export async function shootPluginEditor(
     params.colorScheme,
     deps.windowShown()
   )
-  const { cursor } = deps.logsSince(pluginKey)
+  const { cursor } = await deps.logsSince(pluginKey)
   // Why a copy: acts are real input, and a shot must never change the author's file.
   const scratchDir =
     acts && !params.inPlace
@@ -105,6 +108,8 @@ export async function shootPluginEditor(
       if (scratchDir) {
         await copyFile(filePath, shotPath)
       }
+      const target = await pluginEditorFileTarget(shotPath)
+      deps.assertActive?.()
       const reply: PluginViewReply = await requestPluginViewFromRenderer(
         contents,
         {
@@ -112,7 +117,7 @@ export async function shootPluginEditor(
           pluginKey,
           editorId: editor.editorId,
           filePath: shotPath,
-          ...(await pluginEditorFileTarget(shotPath)),
+          ...target,
           capture: {
             ...(scratchDir ? { scratch: true as const } : {}),
             ...(acts && params.inPlace ? { keepOpen: true as const } : {}),
@@ -147,6 +152,7 @@ export async function shootPluginEditor(
                 : each.id === drawn.guestContentsId
             )
         : undefined
+      deps.bindGuest?.(guest, drawn.guestUrl)
       if (guest?.getBackgroundThrottling()) {
         guest.setBackgroundThrottling(false)
         wokeGuest = guest
@@ -158,9 +164,11 @@ export async function shootPluginEditor(
           guest
             ? { contents: guest, origin: { x: 0, y: 0 }, scale: 1 }
             : { contents, origin: drawn.rect, scale: contents.getZoomFactor() },
-          guest && { host: contents, contents: guest }
+          guest && { host: contents, contents: guest },
+          deps.assertActive
         )
       }
+      deps.assertActive?.()
       const image = await capturePluginPanelPng(
         contents,
         drawn.rect,
@@ -168,9 +176,8 @@ export async function shootPluginEditor(
           ? { contents: guest, rect: drawn.guestRect, fromBitmap: deps.imageFromBitmap }
           : undefined
       )
-      const logged = deps
-        .logsSince(pluginKey, cursor)
-        .lines.filter((line) => line.level === 'error')
+      const logged = (await deps.logsSince(pluginKey, cursor)).lines
+        .filter((line) => line.level === 'error')
         .map((line) => line.line)
       return {
         pluginKey,

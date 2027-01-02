@@ -118,7 +118,7 @@ export function DocPreviewAddressEdit({
         toast.error(
           translate(
             'auto.components.browser.pane.BrowserPane.fileUrlUnsupported',
-            'This browser tab cannot open local files. Use "Open Preview to the Side" on the file instead.'
+            'This browser tab cannot open local files. Use "Open in Orca Browser" on the file instead.'
           )
         )
         // A pick blurs the bar; refocus so a refused one keeps the typed address.
@@ -133,6 +133,18 @@ export function DocPreviewAddressEdit({
     [exitEdit, previewId]
   )
 
+  const openWorkspaceDoc = useCallback(
+    (docLocation: BrowserPageDocLocation): void => {
+      if (isSameWorkspaceDocTarget(docLocation, worktreeId, identity.absolutePath)) {
+        onReload()
+      } else {
+        convertBrowserPageToWorkspaceDoc(previewId, docLocation)
+      }
+      exitEdit()
+    },
+    [exitEdit, identity.absolutePath, onReload, previewId, worktreeId]
+  )
+
   const submit = useCallback((): void => {
     const typed = inputRef.current?.value ?? ''
     if (typed === editableAddress || typed === identity.absolutePath) {
@@ -140,24 +152,11 @@ export function DocPreviewAddressEdit({
       onReload()
       return
     }
-    const trimmed = typed.trim()
-    const isExplicitRelative = isExplicitRelativeDocPath(trimmed)
-    // Normalize Windows' leading .\ to ./ while keeping interior separators for joinPath.
-    const normalizedDocInput = trimmed.startsWith('.\\') ? `./${trimmed.slice(2)}` : typed
+    const isExplicitRelative = isExplicitRelativeDocPath(typed.trim())
     // Workspace paths retarget the preview or activate the document’s existing tab.
-    const docTarget = resolveTypedWorkspaceDocAddress(
-      useAppStore.getState(),
-      worktreeId,
-      normalizedDocInput
-    )
+    const docTarget = resolveTypedWorkspaceDocAddress(useAppStore.getState(), worktreeId, typed)
     if (docTarget.status === 'workspace-doc') {
-      if (isSameWorkspaceDocTarget(docTarget.docLocation, worktreeId, identity.absolutePath)) {
-        exitEdit()
-        onReload()
-        return
-      }
-      convertBrowserPageToWorkspaceDoc(previewId, docTarget.docLocation)
-      exitEdit()
+      openWorkspaceDoc(docTarget.docLocation)
       return
     }
     if (docTarget.status === 'unsupported') {
@@ -182,7 +181,7 @@ export function DocPreviewAddressEdit({
     identity.absolutePath,
     navigateToUrl,
     onReload,
-    previewId,
+    openWorkspaceDoc,
     worktreeId
   ])
 
@@ -216,10 +215,7 @@ export function DocPreviewAddressEdit({
         onChange={setValue}
         onSubmit={submit}
         onNavigate={navigateToUrl}
-        onOpenWorkspaceDoc={(docLocation) => {
-          convertBrowserPageToWorkspaceDoc(previewId, docLocation)
-          exitEdit()
-        }}
+        onOpenWorkspaceDoc={openWorkspaceDoc}
         inputRef={inputRef}
         dismissSuggestionsRef={dismissSuggestionsRef}
       />

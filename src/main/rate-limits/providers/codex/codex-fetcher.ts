@@ -2,9 +2,11 @@ import type {
   CodexRateLimitResetOutcome,
   ProviderRateLimits
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { withUsageReadingAccount } from '../usage-reading-account'
-import { isCodexAuthError } from '#shared/agent-accounts/codex/codex-auth-errors'
+import {
+  isCodexAuthError,
+  isCodexSignInMissingError
+} from '#shared/agent-accounts/codex/codex-auth-errors'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   resolveCodexHomeProcessLockKey,
@@ -23,7 +25,10 @@ import {
   runGuardedCodexProbe
 } from './codex-usage-retry-guard'
 import { classifyCodexApiKeyUsageRejection } from './codex-api-key-usage-rejection'
-import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
+import type {
+  CodexRateLimitFetchOptions,
+  CodexUsageProxySettings
+} from './codex-rate-limit-fetch-options'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 import { consumeCodexRateLimitResetCreditFromBackend } from './codex-reset-credit-client'
 import {
@@ -104,13 +109,13 @@ async function fetchViaRpc(
 export async function consumeCodexRateLimitResetCredit(options: {
   codexHomePath?: string | null
   idempotencyKey: string
-  networkProxySettings?: NetworkProxySettings
+  networkProxySettings?: CodexUsageProxySettings
 }): Promise<CodexRateLimitResetOutcome> {
   if (!options.idempotencyKey.trim()) {
     throw new Error('Codex reset idempotency key is required')
   }
   const authPresence = await probeCodexAuthPresence(options.codexHomePath)
-  if (authPresence !== 'present') {
+  if (authPresence !== 'present' && authPresence !== 'outside-file') {
     throw new Error(codexAuthPresenceFailureMessage(authPresence))
   }
   try {
@@ -137,7 +142,9 @@ export async function consumeCodexRateLimitResetCredit(options: {
   } catch (error) {
     // Older Codex CLIs lack account/rateLimitResetCredit/consume; fall back to HTTP (#5494).
     if (error instanceof CodexRpcMethodUnsupportedError) {
-      return consumeCodexRateLimitResetCreditFromBackend(options, requestCodexBackend)
+      return consumeCodexRateLimitResetCreditFromBackend(options, (url, init) =>
+        requestCodexBackend(url, init, options)
+      )
     }
     throw error
   }
@@ -147,6 +154,15 @@ export async function fetchCodexRateLimits(
   options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
   return withUsageReadingAccount(await readCodexRateLimits(options), options?.readingAccount)
+}
+
+function missingCodexCredentials(options?: CodexRateLimitFetchOptions): ProviderRateLimits {
+  const result = codexUnavailable(codexAuthPresenceFailureMessage('absent'), 'unavailable')
+  const slot = options?.readingAccount
+  if (slot?.runtime === 'host' && slot.accountId === null) {
+    result.usageMetadata = { failureKind: 'missing-credentials', signedOutAt: result.updatedAt }
+  }
+  return result
 }
 
 async function readCodexRateLimits(
@@ -161,11 +177,13 @@ async function readCodexRateLimits(
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
-  if (authPresence !== 'present') {
-    return codexUnavailable(
-      codexAuthPresenceFailureMessage(authPresence),
-      authPresence === 'absent' ? 'unavailable' : 'error'
-    )
+  if (authPresence === 'absent') {
+    return missingCodexCredentials(options)
+  }
+  const loginOutsideFile = authPresence === 'outside-file'
+  // Only Codex can read a keyring login, and running it could rotate one Orca has not selected.
+  if (authPresence !== 'present' && (!loginOutsideFile || options?.backendUsageOnly)) {
+    return codexUnavailable(codexAuthPresenceFailureMessage(authPresence), 'error')
   }
 
   if (options?.backendUsageOnly) {
@@ -215,8 +233,15 @@ async function readCodexRateLimits(
       const supplemented = await supplementBackendMetadata(rpcResult, options)
       return options?.signal?.aborted ? abortedCodexRateLimitResult() : supplemented
     }
+    if (loginOutsideFile && isCodexSignInMissingError(rpcResult.error)) {
+      return missingCodexCredentials(options)
+    }
     if (isCodexAuthError(rpcResult.error)) {
-      const rejection = await classifyCodexApiKeyUsageRejection(rpcResult, options)
+      const rejection = await classifyCodexApiKeyUsageRejection(
+        rpcResult,
+        options,
+        loginOutsideFile
+      )
       if (options?.signal?.aborted) {
         return abortedCodexRateLimitResult()
       }

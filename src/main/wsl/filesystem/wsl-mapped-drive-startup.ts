@@ -90,7 +90,8 @@ export async function loadWslMappedDriveStartup(
   const { classifyProjectDriveLetters } = await import('./wsl-mapped-drive-verification')
   const { resolveMainWslBridgeOffline } =
     await import('../host-lifecycle/wsl-bridge-offline-main-resolve')
-  const { loadWslHostSetupFailures } = await import('../host-lifecycle/wsl-host-setup-failures')
+  const { loadWslHostSetupFailures } =
+    await import('../host-lifecycle/setup-failures/wsl-host-setup-failures')
   const { wslBridgeHoldProjectRoots } =
     await import('../host-lifecycle/wsl-bridge-hold-project-roots')
   return async (store) => {

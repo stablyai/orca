@@ -1,6 +1,7 @@
 import type { List, ListItem } from 'mdast'
 import { Square, SquareCheck } from 'lucide-react-native'
 import { Text, View } from 'react-native'
+import { phoneListMarkerProps } from '#shared/markdown/selection-list-markers'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useSystemTextScale } from '../../../theme/use-system-text-scale'
 import type { MarkdownStyles } from '../mobile-markdown-styles'
@@ -8,6 +9,14 @@ import type { MarkdownBlockContext } from './mobile-markdown-blocks'
 import { listNumberColumn } from './mobile-markdown-list-item-direction'
 import { fadeInRef } from '../parsing/mobile-markdown-fade-in'
 import { mobileMarkdownStartsInFade } from '../parsing/mobile-markdown-word-fade'
+
+/** Chat keeps numbers as typed. */
+const itemNumber = (list: List, item: ListItem, index: number): number =>
+  item.data?.value ?? (list.start ?? 1) + index
+
+/** The marker for a quote of the item, since selected text has none. */
+export const listMarkerProps = (list: List, item: ListItem, index: number) =>
+  phoneListMarkerProps(list.ordered ? `${itemNumber(list, item, index)}. ` : '- ')
 
 /** What leads a list item: its typed number, a drawn bullet, or a GitHub task's read-only box. */
 export function MobileMarkdownListMarker({
@@ -68,7 +77,7 @@ export function MobileMarkdownListMarker({
           listNumberColumn(numberDigits, styles.listMarker.fontSize * textScale * systemScale, rtl)
         ]}
       >
-        {`${item.data?.value ?? (list.start ?? 1) + index}.`}
+        {`${itemNumber(list, item, index)}.`}
       </Text>
     )
   }

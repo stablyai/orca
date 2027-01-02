@@ -1,4 +1,4 @@
-import { asyncQuestionSourceScope } from '../../../../src/shared/native-chat/input/native-chat-ask'
+import { asyncQuestionSourceScope } from '#shared/native-chat/input/native-chat-ask'
 import { useCallback, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -16,8 +16,9 @@ import { useMobileBridgeChatPromptWrites } from './input/prompts/use-mobile-brid
 import { useMobileNativeChatActiveResolution } from './conversation/use-mobile-native-chat-active-resolution'
 import { useClaimTerminalAskDraft } from './input/prompts/mobile-native-chat-prompt-drafts'
 import { useMobileNativeChatPromptController } from './input/prompts/use-mobile-native-chat-prompt-controller'
-import { nativeChatPendingSendPlacement } from '../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
-import { agentStatusAuthorityObservedAt } from '../../../../src/shared/agent-status/contracts/agent-status-freshness'
+import { nativeChatPendingSendPlacement } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+import { TERMINAL_SEND_PRECEDING_WRITES_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import { agentStatusAuthorityObservedAt } from '#shared/agent-status/contracts/agent-status-freshness'
 import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scope-key'
 import {
   BARE_GITHUB_REFERENCES_SWITCH,
@@ -133,9 +134,13 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     ? client != null && activeChatSessionId != null && connState === 'connected'
     : nativeChatInputLeaseReady && connState === 'connected' && activeChatAgentConfirmed
 
+  const sendsWhole =
+    args.hostCapabilities?.includes(TERMINAL_SEND_PRECEDING_WRITES_RUNTIME_CAPABILITY) === true
+
   const { stop: handleNativeChatStop, ...bridgePromptWrites } = useMobileBridgeChatPromptWrites({
     client,
     enabled: inputSendable && !activeChatStructured,
+    sendsWhole,
     handleRef: activeHandleRef,
     deviceTokenRef,
     agentRef: activeChatAgentRef,
@@ -224,6 +229,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
   } = useMobileNativeChatMessageSend({
     client,
     enabled: inputSendable && !activeChatStructured,
+    sendsWhole,
     handleRef: activeHandleRef,
     deviceTokenRef,
     agentRef: activeChatAgentRef,
@@ -369,6 +375,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     nativeChatSteerInterrupts: activeChatStructured && structuredNativeChat.steering === 'queue',
     nativeChatForkSupport: activeChatStructured ? structuredNativeChat.forkSupport : undefined,
     nativeChatUsageLimit: activeChatStructured ? structuredNativeChat.usageLimit : null,
-    nativeChatUnresolvedFailureRows: structuredNativeChat.unresolvedFailureRows
+    nativeChatUnresolvedFailureRows: structuredNativeChat.unresolvedFailureRows,
+    nativeChatStartFailureId: activeChatStructured ? structuredNativeChat.startFailureId : null
   }
 }

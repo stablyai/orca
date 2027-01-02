@@ -10,7 +10,11 @@ import type {
 } from '../../runtime/environments/subscriptions/runtime-environment-subscription-setup'
 import { electronDocumentEndpoint } from '../../backend-desktop/electron-document-endpoint'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
-import { isHostWindowDocument } from './host-window-document'
+import {
+  isAppWindowDocument,
+  isFullTrustDocument,
+  isHostWindowDocument
+} from './host-window-document'
 import { ipcMain } from 'electron'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import type { Store } from '../../persistence/loading-store/store'
@@ -20,7 +24,6 @@ import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-hand
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import {
   closePendingSubscriptions,
-  invalidateRuntimeEnvironmentTransport,
   savedRuntimeEnvironmentsStarted,
   startSavedRuntimeEnvironments
 } from '../../runtime/environments/saved-runtime-environments'
@@ -46,7 +49,12 @@ export async function registerRuntimeEnvironmentHandlers(
     ipcMain.removeHandler(channel)
   }
   ipcMain.removeAllListeners('runtimeEnvironments:subscriptionBinary')
-  const host = { ipc: ipcMain, isHostWindowDocument }
+  const host = {
+    ipc: ipcMain,
+    isHostWindowDocument,
+    isFullTrustDocument,
+    isAppWindowDocument
+  }
   registerSavedServerCalls(store, host, readDesktopConnectorAccount, registerDesktopServerCalls)
   registerRuntimeEnvironmentSubscriptionHandlers(
     serverSubscriptionDependencies(store, shouldSkipRemoteLayoutFrame)
@@ -75,8 +83,6 @@ function registerDesktopServerCalls(store: Store): void {
       throw error
     })
   })
-
-  const invalidateTransport = invalidateRuntimeEnvironmentTransport
   registerLazyIpcHandleGroup(
     [
       'runtimeEnvironments:prepareBrowserClientHostPlacement',
@@ -100,12 +106,6 @@ function registerDesktopServerCalls(store: Store): void {
     const { registerRuntimeEnvironmentRecoveryHandler } =
       await import('./connectivity/runtime-environment-recovery-handler')
     registerRuntimeEnvironmentRecoveryHandler(ipc)
-  })
-
-  registerLazyIpcHandleGroup(['runtimeEnvironments:repairFromPairingCode'], async (ipc) => {
-    const { registerRuntimeEnvironmentRepairHandler } =
-      await import('./pairing/runtime-environment-repair-handler')
-    registerRuntimeEnvironmentRepairHandler({ getUserDataPath, invalidateTransport }, ipc)
   })
 }
 

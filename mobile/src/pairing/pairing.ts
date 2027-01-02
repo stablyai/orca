@@ -1,14 +1,15 @@
 import * as z from 'zod'
-import { lazyZodSchema } from '../../../src/shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
-  PairingOfferSchema,
+  createPairingOfferSchema,
   type PairingOffer
-} from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import { normalizePairingBase64 } from '../../../src/shared/remote-runtime/pairing/mobile-pairing-base64'
-import { cleanPastedPairingCode } from '../../../src/shared/remote-runtime/pairing/pasted-pairing-code'
-import { PAIRING_INPUT_MAX_CHARACTERS } from '../../../src/shared/remote-runtime/pairing/mobile-pairing-protocol-limits'
+} from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { normalizePairingBase64 } from '#shared/remote-runtime/pairing/mobile-pairing-base64'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
+import { PAIRING_INPUT_MAX_CHARACTERS } from '#shared/remote-runtime/pairing/mobile-pairing-protocol-limits'
 
-// Keep parsing aligned with src/shared/remote-runtime/pairing/pairing.ts; use mobile base64 APIs instead of Node Buffer.
+// Keep parsing aligned with src/shared/remote-runtime/pairing/pairing.ts; use mobile base64 APIs instead of Node Buffer,
+// and skip the client-side upper-bound invite TTL check so lagging phone clocks still pair while desktop stays strict.
 
 export function decodePairingUrl(url: string): PairingOffer | null {
   try {
@@ -93,8 +94,12 @@ export function isExpiredPairingCode(input: string): boolean {
   }
 }
 
+const MobilePairingOfferSchema = lazyZodSchema(() =>
+  createPairingOfferSchema(() => Date.now(), { enforceMaxInviteTtl: false })
+)
+
 function decodePairingBase64(base64url: string): PairingOffer {
-  return PairingOfferSchema.parse(readPairingJson(base64url))
+  return MobilePairingOfferSchema.parse(readPairingJson(base64url))
 }
 
 function readPairingJson(base64url: string): unknown {

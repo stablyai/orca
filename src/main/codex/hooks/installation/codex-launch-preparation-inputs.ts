@@ -17,7 +17,7 @@ import { normalizeCodexTrustSourcePath } from '../../trust/identity/codex-trust-
 import { getManagedScriptPath } from '../definitions/codex-hook-definition'
 import { getLegacyCodexProfileTomlPath } from '../reconciliation/codex-hook-legacy-cleanup'
 
-export type CodexLaunchPreparationInputs = {
+type CodexLaunchPreparationInputs = {
   digest: string
   mirrorDigest?: string
   files: ObservedFileContent[]

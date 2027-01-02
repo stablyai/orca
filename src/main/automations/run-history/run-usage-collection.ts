@@ -1,4 +1,7 @@
-import type { AutomationUsageClient } from '#shared/backend/backend-service-contract'
+import type {
+  AutomationUsageClient,
+  AutomationUsageInput
+} from '#shared/backend/backend-service-contract'
 import type { Automation } from '#shared/automations/automation-definition'
 import {
   automationRunTurnEnded,
@@ -66,11 +69,13 @@ function getAutomationUsageProvider(agent: string | undefined): AutomationRunUsa
 export async function collectAutomationRunUsage({
   automation,
   run,
+  claudeChatTurn,
   claudeUsage,
   codexUsage
 }: {
   automation: Automation | undefined
   run: AutomationRun
+  claudeChatTurn?: AutomationUsageInput['claudeChatTurn']
   claudeUsage: AutomationUsageClient | null
   codexUsage: AutomationUsageClient | null
 }): Promise<AutomationRunUsage> {
@@ -102,13 +107,16 @@ export async function collectAutomationRunUsage({
     if (!claudeUsage) {
       return unavailable('claude', 'scan_failed', 'Claude usage store is unavailable.')
     }
+    const requireChatTurn =
+      run.sessionKind === 'chat' && (automation.reuseSession || automation.bot?.runsIn === 'chat')
     return claudeUsage
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
         providerSessionId,
         startedAt: run.startedAt,
-        completedAt: collectedAt
+        completedAt: collectedAt,
+        ...(requireChatTurn ? { claudeChatTurn: claudeChatTurn ?? null } : {})
       })
       .catch(() =>
         unavailable('claude', 'scan_failed', 'Claude usage was unavailable when this run finished.')
@@ -137,6 +145,7 @@ export async function writeAutomationRunUsage(input: {
   store: Store
   runs: AutomationRunWriter
   run: AutomationRun
+  claudeChatTurn?: AutomationUsageInput['claudeChatTurn']
   claudeUsage: AutomationUsageClient | null
   codexUsage: AutomationUsageClient | null
 }): Promise<AutomationRun> {
@@ -144,6 +153,7 @@ export async function writeAutomationRunUsage(input: {
   const usage = await collectAutomationRunUsage({
     automation: store.listAutomations().find((entry) => entry.id === run.automationId),
     run,
+    claudeChatTurn: input.claudeChatTurn,
     claudeUsage: input.claudeUsage,
     codexUsage: input.codexUsage
   })

@@ -1,12 +1,13 @@
-import { useRef, useState } from 'react'
-import type { PairingOffer } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { useEffect, useRef, useState } from 'react'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { MobileStateButton } from '../components/feedback/MobileStateView'
 import { TextInputSheetContent } from '../components/sheets/TextInputModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useClipboardReader } from '../platform/clipboard/clipboard'
 import { triggerError } from '../platform/haptics/haptics'
-import { isExpiredPairingCode, parsePastedPairingCode } from './pairing'
+import { isExpiredPairingCode, parsePairingCode } from './pairing'
 import { expiredCodeMessage } from './expired-code-message'
 
 type Props = {
@@ -16,20 +17,40 @@ type Props = {
 
 /** Takes a pairing code by paste; one that can't be read stays in the field with the reason under it. */
 export function PastePairingCodeSheet({ visible, ...props }: Props & { visible: boolean }) {
+  const [code, setCode] = useState('')
+  const [shown, setShown] = useState(visible)
+  // A tap beside the field must not drop what was typed; the next opening starts empty.
+  if (visible !== shown) {
+    setShown(visible)
+    if (visible) {
+      setCode('')
+    }
+  }
   return (
-    <BottomDrawer visible={visible} onClose={props.onCancel}>
-      <PastePairingCode {...props} />
+    <BottomDrawer visible={visible} dismissible={code.trim() === ''} onClose={props.onCancel}>
+      <PastePairingCode {...props} code={code} onChangeCode={setCode} />
     </BottomDrawer>
   )
 }
 
-function PastePairingCode({ onCode, onCancel }: Props) {
+function PastePairingCode({
+  onCode,
+  onCancel,
+  code,
+  onChangeCode
+}: Props & { code: string; onChangeCode: (text: string) => void }) {
   const t = useMobileTranslation()
   const clipboard = useClipboardReader()
-  const [code, setCode] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
-  // A clipboard answer that comes after more typing is dropped.
+  // A clipboard answer that comes after more typing or a close is dropped.
   const edits = useRef(0)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   function refuse(message: string) {
     triggerError()
@@ -39,7 +60,7 @@ function PastePairingCode({ onCode, onCancel }: Props) {
   async function paste() {
     const edit = ++edits.current
     const text = await clipboard.readText().catch(() => null)
-    if (edit !== edits.current) {
+    if (!mounted.current || edit !== edits.current) {
       return
     }
     if (text === null) {
@@ -47,15 +68,16 @@ function PastePairingCode({ onCode, onCancel }: Props) {
     } else if (!text.trim()) {
       refuse(t('app.pairScan.nothingToPaste', 'Nothing to paste. Copy the code first.'))
     } else {
-      setCode(text.trim())
+      onChangeCode(text.trim())
       setProblem(null)
     }
   }
 
   function submit(input: string) {
-    const offer = parsePastedPairingCode(input)
+    const cleaned = cleanPastedPairingCode(input)
+    const offer = parsePairingCode(cleaned)
     if (offer) {
-      onCode(input, offer)
+      onCode(cleaned, offer)
       return
     }
     refuse(
@@ -80,7 +102,7 @@ function PastePairingCode({ onCode, onCancel }: Props) {
       value={code}
       onChangeText={(text) => {
         edits.current++
-        setCode(text)
+        onChangeCode(text)
         setProblem(null)
       }}
       trailing={

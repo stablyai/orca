@@ -20,11 +20,17 @@ import {
   getRuntimeTargetHostId,
   runtimeTargetEnvironmentId
 } from '@/runtime/rpc/targets/runtime-client-target'
-import { NATIVE_CHAT_VISUAL_RESERVED_HEIGHT, NativeChatVisualFrame } from './NativeChatVisualFrame'
+import {
+  NATIVE_CHAT_VISUAL_HEADER_HEIGHT,
+  NATIVE_CHAT_VISUAL_RESERVED_HEIGHT,
+  NativeChatVisualFrame,
+  peekRememberedVisualHeight
+} from './NativeChatVisualFrame'
 import { observeTranscriptVisibility } from '../images/native-chat-image-visibility'
 import { NativeChatForwardedGestureContext } from '../../viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-lifetime'
 import {
+  nativeChatVisualKey,
   peekCachedNativeChatVisual,
   readNativeChatVisualFile
 } from './native-chat-visual-read-client'
@@ -111,6 +117,7 @@ export function NativeChatInlineVisual({
   const boxRef = useRef<HTMLDivElement | null>(null)
   // The card outlives its iframe when the chat is hidden.
   const [savedState, setSavedState] = useState<{ key: string; value: string } | null>(null)
+  const visualKey = nativeChatVisualKey({ target: owner.target, sessionId: owner.sessionId, file })
   const [near, setNear] = useState(
     () =>
       peekCachedNativeChatVisual({
@@ -154,6 +161,11 @@ export function NativeChatInlineVisual({
       : ''
   const label = title ?? file
   const openLabel = t('components.native-chat.visualOpenInNewTab', 'Open in new tab')
+  const rememberedHeight = peekRememberedVisualHeight(visualKey)
+  const placeholderHeight =
+    rememberedHeight !== undefined
+      ? rememberedHeight + NATIVE_CHAT_VISUAL_HEADER_HEIGHT
+      : NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
 
   return (
     <div ref={boxRef} className="mt-1 mb-3 last:mb-0">
@@ -190,16 +202,18 @@ export function NativeChatInlineVisual({
             onSaveState={(value) => setSavedState(value === null ? null : { key: stateKey, value })}
             title={label}
             themeScope={boxRef}
+            heightMemoryKey={visualKey}
             onRetired={() => setRetired(true)}
             onReaderGesture={forwardGesture ?? undefined}
           />
         </>
       ) : (
         <div
+          data-native-chat-visual-loading=""
           role="status"
           aria-label={t('components.native-chat.visualLoading', 'Loading visualization')}
           className="w-full animate-pulse rounded-lg bg-muted/30"
-          style={{ height: NATIVE_CHAT_VISUAL_RESERVED_HEIGHT }}
+          style={{ height: placeholderHeight }}
         />
       )}
     </div>

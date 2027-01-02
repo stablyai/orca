@@ -35,10 +35,11 @@ type MoveAdds<Field extends keyof ClaudeHostRunningSessionsMove> = AddedReplyFie
 /** No saved account was selected as the terminal started, so agy ran on the login it held. */
 const NO_ACCOUNT = ''
 
-export type AntigravityRunningPaneMovesHost = {
+type AntigravityRunningPaneMovesHost = {
   getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
   hasNoWindow(): boolean
   tellWindow(change: AntigravityAccountSelectionChange): void
+  tellWindowPaneHeld(ptyId: string, worktreeId: string): void
   /** False while a worker in the pane must not be interrupted. */
   mayRestartWorker(pane: AutomaticSwitchTerminalPane): boolean
 }
@@ -255,6 +256,9 @@ export class AntigravityRunningPaneMoves {
       if (r.ok) {
         this.forget(ptyId)
         return
+      }
+      if (r.reason === 'unsent_input') {
+        this.host.tellWindowPaneHeld(ptyId, this.panes.ptys.get(ptyId)?.worktreeId ?? '')
       }
       console.warn('[runtime] an agy terminal did not move to the selected account', {
         ptyId,

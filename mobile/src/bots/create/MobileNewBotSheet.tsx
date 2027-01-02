@@ -262,7 +262,7 @@ function NewBotForm(props: NewBotSheetProps) {
     />
   ]
   const note =
-    computer?.refusal ??
+    listed?.refusal ??
     newBotComputerNote(t, {
       host: computer?.label ?? t('bots.link.computer', 'your computer'),
       reachable: client !== null,
@@ -378,11 +378,13 @@ function NewBotForm(props: NewBotSheetProps) {
           }
           leading={{
             label: t('common.cancel', 'Cancel'),
+            symbol: 'close',
             onPress: leave,
             disabled: creating
           }}
           trailing={{
             label: t('bots.new.create', 'Create'),
+            symbol: 'check',
             onPress: () => void create(),
             disabled: !ready,
             busy: creating

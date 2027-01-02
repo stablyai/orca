@@ -31,6 +31,16 @@ export function marginBefore(
   return user ?? 0
 }
 
+/** The prompt right ahead of a turn that names none: one the agent began by itself. */
+export function unnamedPromptBefore(scope: JournalSqlScope, turn: number): number[] {
+  const row = scope.db
+    .prepare(`SELECT sequence,kind FROM journal_items INDEXED BY journal_items_root_position
+      WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND sequence<?
+      AND (kind='turn' OR message_role='user') ORDER BY sequence DESC LIMIT 1`)
+    .get(...scope.prefix, turn)
+  return row?.kind === 'message' ? [Number(row.sequence)] : []
+}
+
 /** The newest row before `sequence` the index's own filter and `test` both hold for. `test` is no
  *  index column, so an indexed-only read looks back only as far as an admitted window could reach. */
 function newestBefore(

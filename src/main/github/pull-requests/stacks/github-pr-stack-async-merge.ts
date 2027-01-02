@@ -26,7 +26,7 @@ type AsyncMergeResult =
   | { kind: 'success'; queued: boolean }
   | { kind: 'failure'; message: string }
 
-export type GitHubPRStackMergeAction = 'direct_merge' | 'merge_queue'
+type GitHubPRStackMergeAction = 'direct_merge' | 'merge_queue'
 
 function parseResponse(value: string): AsyncMergeResponse | null {
   try {

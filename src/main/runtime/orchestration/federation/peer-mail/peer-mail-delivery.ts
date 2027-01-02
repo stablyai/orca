@@ -28,7 +28,7 @@ import { generateId } from '../../db/generated-id'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 
-export type PeerMailRuntime = {
+type PeerMailRuntime = {
   parts: {
     bots: Pick<RuntimeBotsPart, 'records'>
     records: Pick<TerminalRecordsPart, 'getTerminalHandleForPaneKey'>
@@ -67,7 +67,8 @@ export function peerMailSenderLabel(runtime: PeerMailRuntime, sender: string): s
 export function peerMailSender(runtime: PeerMailRuntime, address: string): PeerMailSender {
   const named = runtime.parts.mail.orchestrationSenderNames.sender(address)
   const sessionId = named.party.orcaSessionId ?? parseOrcaSessionAddress(address)
-  const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
+  const bot =
+    sessionId && !named.botWorker ? botOfSession(runtime.parts.bots.records, sessionId) : null
   const hostId = getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())?.installationId
   return {
     name: named.name,
@@ -197,6 +198,7 @@ export async function deliverPeerMail(
     sender: PeerMailSender
     askers?: readonly BotRequestAsker[]
     isFor?: readonly BotRequestAsker[]
+    card?: true
   }
 ): Promise<z.infer<typeof PeerMailDeliveryHeld>[]> {
   const result = await runtime.parts.orchestration.callOrchestrationWorkerServer(
@@ -219,7 +221,8 @@ export async function deliverPeerMail(
       ...(message.attachments?.length ? { attachments: message.attachments } : {}),
       sender: message.sender,
       ...(message.askers ? { askers: message.askers } : {}),
-      ...(message.isFor ? { isFor: message.isFor } : {})
+      ...(message.isFor ? { isFor: message.isFor } : {}),
+      ...(message.card ? { card: true } : {})
     },
     DELIVER_TIMEOUT_MS,
     undefined,

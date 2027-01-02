@@ -8,7 +8,7 @@ import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
-import * as AiVault from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import * as AiVault from '#shared/ai-vault/contracts/ai-vault-types'
 import { useMobileAgentHistoryState } from './use-mobile-agent-history-state'
 import { useAgentHistoryWorkspaceContext } from './use-agent-history-workspace-context'
 import { useRefreshHint } from '../query/refresh-hint'
@@ -40,6 +40,8 @@ import {
   agentHistoryShowsEveryAgent
 } from './AgentHistoryBottomBar'
 import { useAgentHistoryRestartOffer } from './use-agent-history-restart-offer'
+import { failToast } from '../components/feedback/fail-toast'
+import { loadErrorLine } from '../components/feedback/load-error-description'
 import { TransientToast } from '../components/feedback/TransientToast'
 import { useMobileResumeOperationOwnership } from './use-mobile-resume-operation-ownership'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -47,8 +49,8 @@ import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { AgentHistoryHandoffDrawer } from './AgentHistoryHandoffSheet'
 import { useAgentHistoryHandoff } from './use-agent-history-handoff'
-import { latestSessionConversationTurn } from '../../../src/shared/ai-vault/session-display/ai-vault-session-display'
-import { blockingAiVaultScanIssue } from '../../../src/shared/ai-vault/scanning/ai-vault-scan-issue-state'
+import { latestSessionConversationTurn } from '#shared/ai-vault/session-display/ai-vault-session-display'
+import { blockingAiVaultScanIssue } from '#shared/ai-vault/scanning/ai-vault-scan-issue-state'
 import { useAgentHistorySessionResume } from './use-agent-history-session-resume'
 import { useThemedStyles } from '../theme/themed-styles'
 import { LoadedContent } from '../components/motion/LoadedContent'
@@ -154,13 +156,18 @@ function MobileAgentSessionHistoryPanelContent({
   const owner = { hostId, worktreeId, client, connState, worktrees }
   const resume = useAgentHistorySessionResume({ ...owner, origin, claimResumeOwnership })
   const { onResumeSession, resumingSessionId, resumeMessage, setResumeMessage } = resume
+  const { showResumeToast: showToast } = resume
+  const refresh = useCallback(
+    () => onRefresh().catch((failure: unknown) => failToast(showToast, loadErrorLine(failure, t))),
+    [onRefresh, showToast, t]
+  )
   const handoff = useAgentHistoryHandoff({
     ...owner,
     claimOwnership: claimResumeOwnership,
     isBusy: resume.isBusy,
     setBusySessionId: resume.setBusySessionId,
     showMessage: setResumeMessage,
-    showToast: resume.showResumeToast
+    showToast
   })
 
   // A failed scan explains the empty list, so it outranks every other notice.
@@ -191,7 +198,7 @@ function MobileAgentSessionHistoryPanelContent({
               icon={RefreshCw}
               onPress={() => {
                 triggerSelection()
-                void onRefresh()
+                void refresh()
               }}
               disabled={refreshing || connState !== 'connected'}
               accessibilityLabel={t('agentHistory.panel.refreshSessions', 'Refresh agent threads')}
@@ -272,7 +279,7 @@ function MobileAgentSessionHistoryPanelContent({
               onResume={pickingHandoff ? handoff.open : onResumeSession}
               primaryAction={pickingHandoff ? 'handoff' : 'resume'}
               onLongPress={pickingHandoff ? undefined : setActionSession}
-              onRefresh={onRefresh}
+              onRefresh={refresh}
               bottomPadding={searchBarHeight}
               list={list}
               onClearSearch={clearSearch}

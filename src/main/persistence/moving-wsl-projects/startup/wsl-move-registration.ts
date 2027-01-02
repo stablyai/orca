@@ -5,12 +5,12 @@
 import type { Store } from '../../loading-store/store'
 import { installWslMoveRetention } from '../cutover-recovery/wsl-move-retention'
 import { registerWslMoveDesktopRewriteRegistry } from '../desktop-state/wsl-move-desktop-rewrite-registry'
-import { enableWslHostAutomations } from '../../../wsl/host-lifecycle/wsl-host-automation-enable'
+import { enableWslHostAutomations } from '../../../wsl/host-lifecycle/automations/wsl-host-automation-enable'
 import { setWslMoveHostAutomationRestorer } from '../cutover-recovery/wsl-move-rewrite-retry'
 import {
   disableWslHostAutomations,
   restoreWslHostAutomations
-} from '../../../wsl/host-lifecycle/wsl-host-automation-disable'
+} from '../../../wsl/host-lifecycle/automations/wsl-host-automation-disable'
 import { orchestrationDbFile } from '../../../runtime/orchestration/db/orchestration-db-file'
 import type { WslMoveBrowserCookieCopyDependencies } from '../desktop-state/wsl-move-browser-cookie-copy'
 

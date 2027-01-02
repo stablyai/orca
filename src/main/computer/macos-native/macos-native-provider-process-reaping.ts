@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 
-export const PROVIDER_SIGKILL_GRACE_MS = 2_000
+const PROVIDER_SIGKILL_GRACE_MS = 2_000
 
 const reaped = new WeakSet<ChildProcess>()
 const pendingReaps = new Set<() => void>()

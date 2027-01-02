@@ -1,10 +1,7 @@
-import { AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../src/shared/workspace-layout/stable-pane-id'
+import { AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { errorMessage } from '#shared/errors/error-message'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { translate } from '../../i18n/mobile-i18n'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { readAgentLaunchCreateOutcome } from '../../session/agent-launch/agent-launch-request'
@@ -51,6 +48,8 @@ type ThreadStartArgs = {
   sessionOptions?: Readonly<Record<string, string>>
   /** The project computer's settings, as it sent them. */
   hostSettings: unknown
+  /** Called as the launch goes out; an earlier start's id repeats it rather than making another one. */
+  mintOperationId?: () => string
 }
 
 async function startPlainTerminal(args: ThreadStartArgs): Promise<LauncherThreadStart> {
@@ -84,7 +83,7 @@ async function startPlainTerminal(args: ThreadStartArgs): Promise<LauncherThread
 
 /** Starts an agent, with its first message if there is one, in a workspace that is already there. */
 export async function startLauncherThread(args: ThreadStartArgs): Promise<LauncherThreadStart> {
-  const { client, agent, worktreeId } = args
+  const { client, agent, worktreeId, mintOperationId } = args
   try {
     if (agent === null) {
       return await startPlainTerminal(args)
@@ -105,7 +104,8 @@ export async function startLauncherThread(args: ThreadStartArgs): Promise<Launch
       nativeChatDefault: await phoneNativeChatDefault(args.hostSettings),
       launchSource: 'new_workspace_composer',
       ...(args.sessionOptions ? { sessionOptions: args.sessionOptions } : {}),
-      ...(text ? { prompt: { text, delivery: 'submit' as const } } : {})
+      ...(text ? { prompt: { text, delivery: 'submit' as const } } : {}),
+      ...(mintOperationId ? { mintOperationId } : {})
     })
     if (launched.kind === 'unsupported') {
       return { kind: 'failed', message: THREAD_NEEDS_NEWER_HOST, uncertain: false }

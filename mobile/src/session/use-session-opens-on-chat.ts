@@ -1,8 +1,8 @@
 import { createContext, useContext } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLocalSearchParams } from 'expo-router'
-import { structuredSessionIdFromNotificationPane } from '../../../src/shared/agent-session/view/structured-session-notification-pane'
-import { cachedHostWorktrees } from '../host-screen/catalog/host-list-queries'
+import { structuredSessionIdFromNotificationPane } from '#shared/agent-session/view/structured-session-notification-pane'
+import { cachedHostCatalog } from '../host-screen/catalog/host-list-queries'
 import { firstParam } from '../navigation/route-param-reader'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useShellStorage } from '../platform/shell-storage/shell-storage'
@@ -54,7 +54,9 @@ export function useSessionOpensOnChat(): boolean {
       ((picked ? picked === 'chat' : cliOpensAsChat) && resolveMobileNativeChat(tab, true) !== null)
     )
   }
-  const row = cachedHostWorktrees(queryClient, hostId)?.find((w) => w.worktreeId === worktreeId)
+  const row = cachedHostCatalog(queryClient, hostId)?.worktrees.find(
+    (w) => w.worktreeId === worktreeId
+  )
   if (row) {
     const agents = row.agents ?? []
     return cliOpensAsChat

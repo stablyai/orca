@@ -9,18 +9,15 @@ import {
   parseBotAvatar,
   PICKABLE_BOT_MASCOT_IDS,
   type BotMascotId
-} from '../../../../src/shared/bot-avatar'
-import {
-  BOT_AVATAR_COLORS,
-  DEFAULT_BOT_AVATAR_COLOR
-} from '../../../../src/shared/bots/avatars/bot-avatar-color'
-import { BOT_NAME_MAX_LENGTH } from '../../../../src/shared/bot-types'
+} from '#shared/bot-avatar'
+import { BOT_AVATAR_COLORS, DEFAULT_BOT_AVATAR_COLOR } from '#shared/bots/avatars/bot-avatar-color'
+import { BOT_NAME_MAX_LENGTH } from '#shared/bot-types'
 import {
   BOT_AVATAR_OUTFITS,
   wornBotOutfit,
   type BotAvatarOutfit
-} from '../../../../src/shared/bots/avatars/bot-avatar-outfit'
-import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
+} from '#shared/bots/avatars/bot-avatar-outfit'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import {
@@ -121,6 +118,11 @@ export function MobileBotIdentityPage(props: {
     t('bots.picture.profile', 'Bot profile'),
     props.onCancel
   )
+  const cancel = () => {
+    if (!guard.back() && !busy) {
+      props.onCancel()
+    }
+  }
   const done = async () => {
     if (locked || trimmed === '') {
       return
@@ -219,9 +221,15 @@ export function MobileBotIdentityPage(props: {
       <MobileBotFormHeader
         title={t('bots.picture.profile', 'Bot profile')}
         titleAccessibilityLabel={t('bots.picture.title', 'Name and picture')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel, disabled: busy }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: cancel,
+          disabled: busy
+        }}
         trailing={{
           label: t('common.done', 'Done'),
+          symbol: 'check',
           onPress: () => void done(),
           disabled: locked || trimmed === '',
           busy
@@ -236,7 +244,7 @@ export function MobileBotIdentityPage(props: {
         onChangeText={setName}
         placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
         maxLength={BOT_NAME_MAX_LENGTH}
-        editable={!locked}
+        editable={!busy}
         label={t('bots.picture.nameLabel', 'Bot name')}
         returnKeyType="done"
         onSubmitEditing={() => void done()}
@@ -337,6 +345,7 @@ function Tile(props: {
     <Pressable
       accessibilityRole="radio"
       accessibilityState={{ checked: props.checked, disabled: props.disabled }}
+      aria-checked={props.checked}
       accessibilityLabel={props.label}
       disabled={props.disabled}
       onPress={() => {

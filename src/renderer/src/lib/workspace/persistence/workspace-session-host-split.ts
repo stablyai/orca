@@ -20,7 +20,7 @@ import {
 } from '#shared/workspace-session/workspace-session-host-records'
 import { sessionEntryWorkspaceId } from '#shared/workspace-session/workspace-session-entry-workspace'
 
-/** Partition unified renderer sessions by execution host for writes and merge on hydration. FIELD_OWNERSHIP exhaustively classifies fields at compile time, matching workspace-session’s relevant-field gate. */
+/** Partition unified renderer sessions by execution host for writes and merge on hydration. WORKSPACE_SESSION_FIELD_OWNERSHIP exhaustively classifies fields at compile time, matching workspace-session’s relevant-field gate. */
 
 export type HostSessionSlices = Partial<Record<ExecutionHostId, WorkspaceSessionState>>
 
