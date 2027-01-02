@@ -87,15 +87,25 @@ function deliverJiraCollection(
   return items
 }
 
-/** A missing site may answer after any change of login, so its errors only stand until then. */
+/** Site errors stand until the login status changes, or for as long as it still refuses every one of those sites. */
 function reuseJiraCollection(
   entry: JiraCollectionCacheEntry | undefined,
   connection: string,
+  { runtimeKey }: JiraReadScope,
+  { jiraStatus, jiraStatusContextKey }: JiraSlice,
   onSiteErrors: ((errors: JiraSiteError[]) => void) | undefined
 ): JiraIssue[] | null {
-  return isFreshJiraCacheEntry(entry) &&
-    (!entry.siteErrors?.length || entry.connection === connection)
-    ? deliverJiraCollection({ items: entry.data ?? [], errors: entry.siteErrors }, onSiteErrors)
+  if (!isFreshJiraCacheEntry(entry)) {
+    return null
+  }
+  const errors = entry.siteErrors ?? []
+  const stillRefused = errors.every(({ siteId }) =>
+    jiraStatus.sites?.some((site) => site.id === siteId && site.accessRefused)
+  )
+  return entry.connection === connection ||
+    errors.length === 0 ||
+    (stillRefused && jiraStatusContextKey === runtimeKey)
+    ? deliverJiraCollection({ items: entry.data ?? [], errors }, onSiteErrors)
     : null
 }
 
@@ -127,7 +137,7 @@ export function createJiraCollectionReadActions(
       )
       const cached = options?.force ? undefined : get().jiraSearchCache[cacheKey]
       const connection = getJiraConnectionKey(scope, get())
-      const reused = reuseJiraCollection(cached, connection, options?.onSiteErrors)
+      const reused = reuseJiraCollection(cached, connection, scope, get(), options?.onSiteErrors)
       if (reused) {
         return reused
       }
@@ -233,7 +243,7 @@ export function createJiraCollectionReadActions(
       )
       const cached = options?.force ? undefined : get().jiraSearchCache[cacheKey]
       const connection = getJiraConnectionKey(scope, get())
-      const reused = reuseJiraCollection(cached, connection, options?.onSiteErrors)
+      const reused = reuseJiraCollection(cached, connection, scope, get(), options?.onSiteErrors)
       if (reused) {
         return reused
       }
