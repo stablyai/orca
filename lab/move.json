@@ -1,6 +1,6 @@
 [
   {
-    "name": "322-323-329-press",
+    "name": "322-323-329-cold",
     "versions": "1.4.322 1.4.323 1.4.329",
     "plan": "oneway",
     "copy": "ready",
@@ -8,11 +8,12 @@
     "nocopy": "0 1",
     "drop": "",
     "hold": "",
-    "press": "64K swappiness=0",
-    "minutes": 20
+    "press": "",
+    "cold": "15",
+    "minutes": 25
   },
   {
-    "name": "322-323-328-press",
+    "name": "322-323-328-cold",
     "versions": "1.4.322 1.4.323 1.4.328",
     "plan": "oneway",
     "copy": "ready",
@@ -20,11 +21,12 @@
     "nocopy": "0 1",
     "drop": "",
     "hold": "",
-    "press": "64K swappiness=0",
-    "minutes": 20
+    "press": "",
+    "cold": "15",
+    "minutes": 25
   },
   {
-    "name": "322-323-329-press-hold",
+    "name": "322-323-329-cold-hold",
     "versions": "1.4.322 1.4.323 1.4.329",
     "plan": "oneway",
     "copy": "ready",
@@ -32,11 +34,12 @@
     "nocopy": "0 1",
     "drop": "",
     "hold": "1",
-    "press": "64K swappiness=0",
-    "minutes": 20
+    "press": "",
+    "cold": "15",
+    "minutes": 25
   },
   {
-    "name": "rc-later-press",
+    "name": "rc-later-cold",
     "versions": "1.4.330-hourly.202701012101 1.4.330-hourly.202701020101 1.4.330-hourly.202701020401",
     "plan": "oneway",
     "copy": "ready",
@@ -44,7 +47,8 @@
     "nocopy": "0 1",
     "drop": "",
     "hold": "",
-    "press": "64K swappiness=0",
-    "minutes": 20
+    "press": "",
+    "cold": "15",
+    "minutes": 25
   }
 ]

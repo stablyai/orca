@@ -2,7 +2,19 @@
 import fs from 'node:fs'
 import * as d from './drive.mjs'
 import * as k from './kind.mjs'
-const { FILES, PLAN, COPY, SLOW, APPFILE, MINUTES, NOCOPY = '', DROP, HOLD, PRESS } = process.env,
+const {
+    FILES,
+    PLAN,
+    COPY,
+    SLOW,
+    APPFILE,
+    MINUTES,
+    NOCOPY = '',
+    DROP,
+    HOLD,
+    PRESS,
+    COLD
+  } = process.env,
   files = FILES.split(' '),
   kept = files.map((_, i) => `${d.HOME}/kept-${i}.AppImage`),
   end = Date.now() + +MINUTES * 60000,
@@ -131,6 +143,13 @@ const press = async (o) => {
     o.hostAlive = fs.existsSync(`/proc/${p.pid}`)
   }
 }
+const cool = async (o) => {
+  for (const p of d.daemon().hosts) {
+    o.cold = k.root(`python3 -I ${d.HERE}/cold.py ${p.pid} ${COLD}`)
+    await sleep(3000)
+    o.hostAlive = fs.existsSync(`/proc/${p.pid}`)
+  }
+}
 const held = new Set()
 let n = 0,
   bad = 0
@@ -144,6 +163,9 @@ while (Date.now() < end) {
       await press(r)
     }
     r.from = now
+    if (COLD && !HOLD) {
+      await cool(r)
+    }
     install(to)
     r.to = to
     r.late = late
@@ -161,6 +183,9 @@ while (Date.now() < end) {
         )
       }
     }
+    if (COLD && HOLD) {
+      await cool(r)
+    }
     const shells = d.pids(),
       a = d.tick()
     if (SLOW || DROP) {
@@ -171,6 +196,7 @@ while (Date.now() < end) {
     await d.start({ foreground: false })
     await d.until('a decision', () => log().match(DONE)?.length, 90000, 50)
     r.ms = Date.now() - t
+    r.at = new Date(t).toISOString()
     await sleep(1500)
     r.said = log().match(DONE)
     await sleep(1000)

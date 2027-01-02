@@ -43,6 +43,7 @@ jobs:
         DROP: '${{ matrix.job.drop }}',
         HOLD: '${{ matrix.job.hold }}',
         PRESS: '${{ matrix.job.press }}',
+        COLD: '${{ matrix.job.cold }}',
         MINUTES: '${{ matrix.job.minutes }}',
         TMO: '19000'
       }
