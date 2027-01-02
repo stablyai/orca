@@ -6,6 +6,7 @@ import {
   getRuntimeEnvironmentStatusSnapshot,
   getRuntimeEnvironmentStatusSnapshots
 } from '../connections/runtime-environment-request-connections'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { getRuntimeEnvironmentTransportGeneration } from '../connections/runtime-environment-transport-generation'
 import {
   callRuntimeEnvironment,
@@ -32,6 +33,7 @@ export function createRemoteServerLayoutTransport(
   getUserDataPath: () => string
 ): RemoteServerLayoutTransport {
   return {
+    isManuallyDisconnected: isRuntimeEnvironmentManuallyDisconnected,
     getInitialStatuses: () => getRuntimeEnvironmentStatusSnapshots(),
     getStatus: (environmentId) => getRuntimeEnvironmentStatusSnapshot(environmentId),
     onStatusChanged: (listener) => onRuntimeEnvironmentStatusPublished(listener),

@@ -3905,7 +3905,8 @@
           "antigravityCliTooOld": "获取 Antigravity 用量需要 agy {{minVersion}} 或更高版本（当前为 {{detectedVersion}}）。请更新 agy CLI，以在状态栏中显示配额。",
           "antigravityCliVersionUnreadable": "无法获取 Antigravity 用量，因为无法读取 agy CLI 版本。请将 agy 更新到 {{minVersion}} 或更高版本。",
           "antigravityUnifiedSessionCliTooOld": "当前统一会话需要 agy {{minVersion}} 或更高版本才能获取 Antigravity 用量（当前为 {{detectedVersion}}）。请运行 `agy update` 以显示准确配额。",
-          "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账户已更改"
+          "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账户已更改",
+          "zcodeUnsupportedRules": "ZCode 中的自定义规则导致 Orca 无法读取你的套餐。请在下方保存套餐 API 密钥。"
         }
       },
       "ephemeralVm": {
@@ -22208,9 +22209,9 @@
         "historyInOtherAccount": "此聊天的历史记录位于另一个 Claude 账户中，请切换回该账户以继续此聊天",
         "claudeAccountFolderMissing": "所选 Claude 账户的文件夹不存在，请重新登录该账户或选择其他账户",
         "claudeAccountSetupFailed": "无法设置所选 Claude 账户，请重试或选择其他账户",
-        "agentCommandNotRunnable": "设置 → 智能体中{{agent}}的“命令”必须以 Orca 能找到的程序开头。不支持变量、管道或其他 shell 语法；请在“环境”设置中配置变量。请修改或重置命令",
-        "agentCommandNotPlain": "设置 → 智能体中{{agent}}的“命令”必须是单纯的程序，不含管道或变量。变量请填在“环境”中",
-        "agentCommandFailed": "设置 → 智能体中{{agent}}的“命令”未能启动 {{agent}}：{{detail}}。请修改或重置命令",
+        "agentCommandNotRunnable": "设置 → 智能体中 {{agent}} 的“命令”必须以 Orca 能找到的程序开头。不支持变量、管道或其他 shell 语法；请在“环境”设置中配置变量。请修改或重置命令",
+        "agentCommandNotPlain": "设置 → 智能体中 {{agent}} 的“命令”必须是单纯的程序，不含管道或变量。变量请填在“环境”中",
+        "agentCommandFailed": "设置 → 智能体中 {{agent}} 的“命令”未能启动 {{agent}}：{{detail}}。请修改或重置命令",
         "runtimeNotInstalled": "运行此聊天的计算机上未安装 {{agent}}，请在最新版本的 Orca 中从聊天里安装",
         "fullAccessAsRoot": "{{agent}} 以 root 身份运行时不会使用完全访问。请在运行此聊天的计算机的“设置”→“智能体”中为 {{agent}} 选择其他权限，然后开始新的聊天",
         "botToolsNeedStatusHooks": "{{agent}} bots 需要智能体状态钩子：bot 的工具正是通过它们以 bot 身份运行。请在“设置 → 智能体”中为 {{agent}} 开启，然后开始新聊天。",
@@ -26695,7 +26696,9 @@
       "title": "浏览器页面已停止",
       "failed": "浏览器页面意外停止，请重试以恢复",
       "keyringUnavailable": "请解锁密钥环，然后使用 --password-store=gnome-libsecret（GNOME Keyring）或 --password-store=kwallet6（KWallet）重新启动 Orca。",
-      "keychainUnavailable": "请设置并解锁系统钥匙串，然后从已登录的桌面会话中重新启动 Orca。"
+      "keychainUnavailable": "请设置并解锁系统钥匙串，然后从已登录的桌面会话中重新启动 Orca。",
+      "pinnedWebsiteProfileRemoved": "此网站的浏览器配置文件已被删除。请打开“编辑网站…”以选择其他配置文件。",
+      "profileRemoved": "此页面的浏览器配置文件已被删除。请从浏览器工具栏菜单中选择其他配置文件。"
     },
     "serverPage": {
       "download": {
@@ -27341,6 +27344,11 @@
     },
     "popup": {
       "unknownOrigin": "未知"
+    },
+    "profileDelete": {
+      "pinnedWebsitesTitle": "要删除配置文件“{{profile}}”吗？",
+      "pinnedWebsitesDescriptionOne": "已固定的网站 {{websites}} 正在使用此配置文件。删除后，请打开“编辑网站…”以选择其他配置文件。",
+      "pinnedWebsitesDescriptionMany": "已固定的网站（{{websites}}）正在使用此配置文件。删除后，请分别为每个网站打开“编辑网站…”以选择其他配置文件。"
     }
   },
   "runtimeRpc": {
@@ -28819,7 +28827,8 @@
       "changed": "本机账户已更改，在启动 agy 之前再次选择已保存的账户",
       "refresh": "刷新账户",
       "saved": "已保存的 Google 账户",
-      "remove": "移除",
+      "removeTitle": "移除 Antigravity 账户？",
+      "removeDescription": "Orca 会删除其在 {{host}} 上为此账户保存的登录信息。你的 Antigravity CLI 登录状态会保留。如果当前选择的是此账户，下次使用 Google 账户启动 Antigravity 时，将使用 Antigravity CLI 的登录信息。",
       "searchDescription": "在执行主机上保存并选择本机 agy Google 账户",
       "title": "Antigravity",
       "keyword": {
@@ -30974,11 +30983,10 @@
   "agentPicker": {
     "refreshModels": "刷新模型",
     "catalogUnsupportedLaunch": "此主机上无法使用 {{agent}} 模型。当前选择仍会生效",
-    "catalogLoadFailed": "无法加载 {{agent}} 模型",
+    "catalogLoadFailed": "无法加载模型",
     "catalogLoading": "正在加载模型…",
     "catalogSignInToLoad": "登录 {{agent}} 以加载其模型",
     "catalogInstallToLoad": "在此主机上安装 {{agent}} 以加载其模型",
-    "catalogNotLoaded": "{{agent}} 模型尚未加载",
     "retryModels": "重试",
     "catalogEmpty": "{{agent}} 没有可用模型",
     "search": "搜索，例如 Opus 5.5…",
@@ -33208,8 +33216,9 @@
       "connecting": "正在连接…",
       "runsOn": "在 {{host}} 上运行",
       "noLongerShared": "已停止共享",
+      "belongsTo": "属于 {{name}}",
+      "notReady": "尚未就绪",
       "deleteTitle": "要删除 {{name}} 吗？",
-      "deleteDescription": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
       "deleteConfirm": "删除 bot",
       "rename": "重命名",
       "resume": "恢复 bot",
@@ -33220,8 +33229,7 @@
       "delete": "删除 bot",
       "settings": "Bot 设置…",
       "share": "共享…",
-      "permissionNeeded": "需要权限",
-      "deleteDescriptionNoPath": "它的文件夹会保留在 {{host}} 上，连同其灵魂与记忆"
+      "permissionNeeded": "需要权限"
     },
     "panel": {
       "needYou_other": "{{count}} 个需要你",
@@ -36685,7 +36693,8 @@
       "notItsOwn": "它的文件夹会保留，因为它可能还有其他用途",
       "changed": "情况有变，因此 {{name}} 尚未删除",
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
-      "agentCopies_other": "{{agents}} 会保留自己的聊天副本"
+      "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
+      "botOnly": "这将永久删除 {{name}}。它的聊天和文件会保留"
     },
     "move": {
       "cancel": "取消移动",
@@ -36718,6 +36727,7 @@
         "account": "{{name}} 无法移动：{{from}} 和 {{to}} 登录了不同的 Orca 账户",
         "signedOut": "{{name}} 无法移动：{{computer}} 未登录 Orca。请在那台电脑上登录，然后重试。",
         "absent": "{{name}} 无法移动：{{file}} 缺失",
+        "unreadable": "{{name}} 无法移动。Orca 无法读取文件 {{file}}。",
         "size": "{{name}} 无法移动：其文件夹超过 200 MB",
         "update": "{{name}} 无法移动：请先更新 {{computer}} 上的 Orca",
         "offline": "{{name}} 无法移动：{{computer}} 没有响应",
@@ -36796,10 +36806,10 @@
       "ended": "“{{title}}”已不再与你共享。"
     },
     "sharedBotsCard": {
-      "memberLine": "现在你只能看到自己的聊天。机器人的所有者可以给你更多权限。",
+      "memberLine": "现在你只能看到自己的聊天。bot 的所有者可以给你更多权限。",
       "dismiss": "关闭",
-      "title": "共享机器人现在有权限设置了",
-      "line": "选择谁可以查看所有聊天并更改机器人。",
+      "title": "共享 bot 现在有权限设置了",
+      "line": "选择谁可以查看所有聊天并更改 bot。",
       "choose": "选择"
     }
   },
@@ -38351,9 +38361,13 @@
     "checksPassed": "{{count}} 项已通过",
     "couldNotLoadChanges": "无法加载已更改的文件",
     "couldNotLoadChecks": "无法加载检查",
+    "couldNotLoadDescription": "无法加载描述",
+    "couldNotLoadLabels": "无法加载标签",
+    "couldNotUpdateLabels": "无法更新标签",
     "hiddenLines_other": "已隐藏 {{lines}} 行",
     "loadingChangedFiles": "正在加载已更改的文件",
     "loadingChecks": "正在加载检查",
+    "loadingDescription": "正在加载描述",
     "noChangedFiles": "没有已更改的文件",
     "noChecksYet": "暂无检查",
     "noTextChanges": "没有文本更改",
@@ -38381,7 +38395,19 @@
     "linkCopied": "链接已复制",
     "notLinked": "此 {{review}} 未关联到此工作区",
     "openedAt": "创建于 {{date}}",
-    "refreshing": "正在刷新…"
+    "refreshing": "正在刷新…",
+    "searchLabels": "搜索标签",
+    "couldNotLoadReviewers": "无法加载评审人",
+    "couldNotUpdateReviewers": "无法更新评审人",
+    "editReviewers": "编辑评审人",
+    "noReviewers": "没有评审人",
+    "reviewRequested": "已请求 {{login}} 评审",
+    "reviewerApproved": "{{login}} 已批准",
+    "reviewerAskedChanges": "{{login}} 已请求更改",
+    "reviewerCommented": "{{login}} 已评论",
+    "reviewerDismissed": "{{login}} 的评审已撤销",
+    "searchReviewers": "搜索评审人",
+    "someReviewersNotListed": "部分评审人未列出"
   },
   "announcements": {
     "dismiss": "关闭",
@@ -38456,6 +38482,8 @@
     "unpinned": "已取消固定 {{name}}",
     "undo": "撤销",
     "openedInTab": "已在浏览器标签页中打开 {{host}}",
-    "rename": "重命名"
+    "openInOrcaNeedsLocalWorkspace": "选择一个本地工作区，以在浏览器标签页中打开此内容。",
+    "rename": "重命名",
+    "removedProfileHint": "此网站的浏览器配置文件已被删除。请选择其他配置文件并保存以重新打开。"
   }
 }

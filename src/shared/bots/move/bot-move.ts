@@ -32,7 +32,7 @@ export type BotMark = { account: string; mark: string; deleted?: true }
 export type BotDeparture = {
   move: BotMoveIdentity
   state: 'locked' | 'open' | 'gone'
-  /** What the other computer is called, until the bot is gone. */
+  /** What the other computer is called. */
   label?: string
   bot?: Bot
   /** The locks of its chats are over. */
@@ -74,6 +74,9 @@ export const BotMoveLeft = lazyZodSchema(() =>
 )
 export type BotMoveLeft = z.infer<typeof BotMoveLeft>
 
+/** A bot that lived here, and what the computer it moved to is called, where that is known. */
+export type MovedAwayBot = Pick<Bot, 'id' | 'name'> & { label?: string | undefined }
+
 export function departureOf(state: object, botId: string): BotDeparture | undefined {
   return Reflect.get(state, `botDeparture:${botId}`)
 }
@@ -91,4 +94,7 @@ export type BotArrivalState = {
   home?: { bot: Omit<Bot, 'folder' | 'folderWorkspaceId'>; copy?: number; folder?: string }
   /** Its chats not installed yet, each with the file in the move's folder that holds it. */
   chats?: ChatMoveCreateParams[]
+  /** The bot went on from here since, which no later save takes back. If it is here again, another move
+   *  brought it. */
+  left?: true
 }

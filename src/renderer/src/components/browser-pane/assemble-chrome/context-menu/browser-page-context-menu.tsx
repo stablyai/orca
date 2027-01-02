@@ -12,6 +12,8 @@ import type { BrowserPageContextMenuState } from '../../describe-page/browser-pa
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { openLinkInNewBrowserTab } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
+import { openPinnedWebsiteLinkInOrca } from '@/lib/websites/pinned-website-links'
+import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
 import { normalizeExternalBrowserUrl } from '#shared/browser/navigation/browser-url'
 import { getRemoteRoutedOpenableExternalUrl } from '../../describe-page/browser-page-url-display'
 import {
@@ -178,8 +180,13 @@ export function BrowserPageContextMenu({
     },
     addWordToDictionary: (word) =>
       void window.api.browser.addWordToDictionary({ browserPageId, word }),
-    openInNewTab: (url, activate) =>
-      openLinkInNewBrowserTab({ sourcePageId: browserPageId, worktreeId, url, activate }),
+    openInNewTab: (url, activate) => {
+      if (worktreeId === PINNED_WEBSITES_OWNER_ID) {
+        openPinnedWebsiteLinkInOrca(browserPageId, { url, activate })
+      } else {
+        openLinkInNewBrowserTab({ sourcePageId: browserPageId, worktreeId, url, activate })
+      }
+    },
     externalUrl:
       externalUrl ??
       (remoteRoutedNetwork ? getRemoteRoutedOpenableExternalUrl : normalizeExternalBrowserUrl),

@@ -298,18 +298,72 @@ it('applies Claude Code rules to a custom Claude agent while keeping its custom 
   expect(currentRow()?.harness).toBe('claude')
 })
 
-it('applies Esc, cancel, and permission approval through the WSL/SSH relay with no settings', async () => {
-  const forwarded: AgentHookRelayEnvelope[] = []
+async function startRelay(connectionId: string, forwarded?: AgentHookRelayEnvelope[]) {
   const relay = new RelayAgentHookServer({
     endpointDir: join(root, 'relay'),
     env: 'production',
     forward: (envelope) => {
-      forwarded.push(envelope)
-      server.ingestRemote(envelope, 'ssh:remote-1')
+      forwarded?.push(envelope)
+      server.ingestRemote(envelope, connectionId)
     }
   })
   relays.push(relay)
   await relay.start({ publishEndpoint: false })
+  return relay
+}
+
+it.each([BUILTIN_CLAUDE_PATH, CUSTOM_CLAUDE_PATH])(
+  'uses the Windows terminal to confirm Esc for WSL %s',
+  async (path) => {
+    const relay = await startRelay('wsl:Ubuntu')
+    await postHook(relay, { hook_event_name: 'UserPromptSubmit', prompt: 'work' }, path)
+    const escape = () =>
+      server.observeClaudeTerminalEvidence(PANE, { kind: 'input', data: '\x1b', fromUser: true })
+    const title = (title: string) =>
+      server.observeClaudeTerminalEvidence(PANE, { kind: 'title', title })
+    title('◑ Claude Code')
+    escape()
+    title('◐ Claude Code')
+    expect(currentRow()?.state).toBe('working')
+    escape()
+    title('✳ Claude Code')
+    expect
+      .soft(currentRow())
+      .toMatchObject({ state: 'done', interrupted: true, connectionId: 'wsl:Ubuntu' })
+
+    await postHook(relay, { hook_event_name: 'UserPromptSubmit', prompt: 'next' }, path)
+    expect(currentRow()?.state).toBe('working')
+    const tool = { tool_name: 'Bash', tool_input: COMMAND, tool_use_id: 'toolu_wsl' }
+    await postHook(relay, { hook_event_name: 'PreToolUse', ...tool }, path)
+    server.observeClaudeTerminalEvidence(PANE, { kind: 'activity', status: 'working' })
+    escape()
+    await postHook(relay, { hook_event_name: 'PostToolUse', ...tool }, path)
+    server.observeClaudeTerminalEvidence(PANE, { kind: 'activity', status: 'idle' })
+    expect(currentRow()).toMatchObject({
+      state: 'done',
+      interrupted: true,
+      connectionId: 'wsl:Ubuntu'
+    })
+  }
+)
+
+it('settles a blocked WSL prompt without reporting an interrupt', async () => {
+  const relay = await startRelay('wsl:Ubuntu')
+  ingestProgramStatusOsc(server, '\x1b]7501;state=working:app=claude-code\x07')
+  await postHook(
+    relay,
+    { hook_event_name: 'UserPromptSubmit', prompt: 'blocked' },
+    BUILTIN_CLAUDE_PATH
+  )
+  expect(currentRow()).toMatchObject({ state: 'working', connectionId: 'wsl:Ubuntu' })
+  ingestProgramStatusOsc(server, '\x1b]7501;state=idle:app=claude-code\x07')
+  expect(currentRow()?.state).toBe('done')
+  expect(currentRow()?.interrupted).toBeFalsy()
+})
+
+it('applies Esc, cancel, and permission approval through the WSL/SSH relay with no settings', async () => {
+  const forwarded: AgentHookRelayEnvelope[] = []
+  const relay = await startRelay('ssh:remote-1', forwarded)
 
   await postHook(
     relay,

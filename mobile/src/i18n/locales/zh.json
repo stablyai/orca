@@ -4463,9 +4463,9 @@
     },
     "failure": {
       "accountSwitchInProgress": "正在此主机上更改 {{agent}} 的设置。请在完成后重试",
-      "agentCommandNotRunnable": "设置 → 智能体中{{agent}}的“命令”必须以 Orca 能找到的程序开头。不支持变量、管道或其他 shell 语法；请在“环境”设置中配置变量。请修改或重置命令",
-      "agentCommandNotPlain": "设置 → 智能体中{{agent}}的“命令”必须是单纯的程序，不含管道或变量。变量请填在“环境”中",
-      "agentCommandFailed": "设置 → 智能体中{{agent}}的“命令”未能启动 {{agent}}：{{detail}}。请修改或重置命令",
+      "agentCommandNotRunnable": "设置 → 智能体中 {{agent}} 的“命令”必须以 Orca 能找到的程序开头。不支持变量、管道或其他 shell 语法；请在“环境”设置中配置变量。请修改或重置命令",
+      "agentCommandNotPlain": "设置 → 智能体中 {{agent}} 的“命令”必须是单纯的程序，不含管道或变量。变量请填在“环境”中",
+      "agentCommandFailed": "设置 → 智能体中 {{agent}} 的“命令”未能启动 {{agent}}：{{detail}}。请修改或重置命令",
       "antigravityAccountTypeUnsupported": "Antigravity 不支持所选的账户类型。请更新 Antigravity，或在设置中更改账户类型。",
       "antigravityCloudProjectMissing": "Google Agent Platform 需要一个 Google Cloud 项目。请运行 `gcloud config set project <id>`，或在设置中输入项目。",
       "antigravityApiKeyUnreadable": "无法在此计算机上读取为 Antigravity 保存的 Gemini API 密钥。请在设置 → 账户 → Antigravity 中重新保存。",
@@ -7571,7 +7571,8 @@
           "antigravityCliTooOld": "获取 Antigravity 用量需要 agy {{minVersion}} 或更高版本（当前为 {{detectedVersion}}）。请更新 agy CLI，以在状态栏中显示配额。",
           "antigravityCliVersionUnreadable": "无法获取 Antigravity 用量，因为无法读取 agy CLI 版本。请将 agy 更新到 {{minVersion}} 或更高版本。",
           "antigravityUnifiedSessionCliTooOld": "当前统一会话需要 agy {{minVersion}} 或更高版本才能获取 Antigravity 用量（当前为 {{detectedVersion}}）。请运行 `agy update` 以显示准确配额。",
-          "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账号已变更"
+          "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账号已变更",
+          "zcodeUnsupportedRules": "ZCode 中的自定义规则导致 Orca 无法读取你的套餐。请在下方保存套餐 API 密钥。"
         }
       },
       "codex": {
@@ -7645,7 +7646,6 @@
       "nameTaken": "已有其他 bot 使用此名称",
       "deleteFailed": "出了点问题，请重试",
       "deleteTitle": "要删除 {{name}} 吗？",
-      "deleteDetail": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
       "deleteConfirm": "删除 bot",
       "useWorkers": "使用工作者智能体",
       "trackTasks": "跟踪任务和问题",
@@ -7702,7 +7702,6 @@
       "computerFoot": "它的连接器、工具和文件都位于 {{host}}",
       "computerDetail": "运行此 bot 的聊天、工具和自动化",
       "copyFailed": "无法复制",
-      "deleteDetailNoPath": "它的文件夹会保留在 {{host}} 上，连同其灵魂与记忆",
       "backToAgent": "返回智能体和模型",
       "tidyEveryDayLine": "每天 {{time}} 之后",
       "tidyEveryWeekLine": "每 7 天 {{time}} 之后",
@@ -10413,7 +10412,8 @@
       "changed": "情况有变，因此 {{name}} 尚未删除",
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
       "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
-      "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
+      "copiesLeft": "部分聊天可能仍在 {{agents}} 中",
+      "botOnly": "这将永久删除 {{name}}。它的聊天和文件会保留"
     },
     "people": {
       "title": "人员",
@@ -10424,7 +10424,7 @@
       "invited": "已邀请"
     },
     "member": {
-      "sharedBotsNotice": "共享机器人现在有权限设置了。现在你只能看到自己的聊天。机器人的所有者可以给你更多权限。",
+      "sharedBotsNotice": "共享 bot 现在有权限设置了。现在你只能看到自己的聊天。bot 的所有者可以给你更多权限。",
       "otherChat": "你无法打开此聊天",
       "otherChatAsk": "作为成员，你只能看到自己与 {{bot}} 的聊天。如果需要此聊天中的内容，请询问 {{owner}}。",
       "itsOwner": "所有者",

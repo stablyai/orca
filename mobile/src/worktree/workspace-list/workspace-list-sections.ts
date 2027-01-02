@@ -87,6 +87,7 @@ type MobileWorkspacePlanOptions = {
   groupMode: WorkspaceGroupBy
   pinnedIds: Set<string>
   projectCatalog?: ProjectSectionCatalog
+  includeEmptyProjects?: boolean
   workspaceStatuses?: readonly WorkspaceStatusDefinition[]
   showPinnedInGroups?: boolean
   repoHostIdByRepoId?: ReadonlyMap<string, ExecutionHostId>
@@ -103,6 +104,7 @@ export function buildMobileWorkspacePlan({
   groupMode,
   pinnedIds,
   projectCatalog = NO_PROJECT_SECTION_CATALOG,
+  includeEmptyProjects = true,
   workspaceStatuses = DEFAULT_WORKSPACE_STATUSES,
   showPinnedInGroups = false,
   repoHostIdByRepoId = new Map(),
@@ -203,10 +205,11 @@ export function buildMobileWorkspacePlan({
             projectCatalog.projectGroups,
             (w) => displayRootByIdentity.get(getWorktreeRowIdentity(w)) ?? w,
             childrenByParentIdentity,
-            hiddenRows.isHidden
+            hiddenRows.isHidden,
+            repoMap
           )
           const placeholderRepoIds = withoutUnlistedHostPlaceholders(
-            projectCatalog.repos.filter(listsPlaceholder),
+            (includeEmptyProjects ? projectCatalog.repos : []).filter(listsPlaceholder),
             folderLane.projectRows,
             (w) => folderLane.groupingRootOf(w).repoId,
             projectCatalog.unlistedHostIds,
@@ -239,7 +242,7 @@ export function buildMobileWorkspacePlan({
             folderRowsByGroupId: folderLane.folderRowsByGroupId,
             activityOnlyItems,
             repoMap,
-            narrowed: query !== null || listedFilterIds.length > 0,
+            narrowed: !includeEmptyProjects || query !== null || listedFilterIds.length > 0,
             projectSection,
             groupSection: (key, title, rows) =>
               makeSection(key, title, withFolderWorkspacesLast(rows))

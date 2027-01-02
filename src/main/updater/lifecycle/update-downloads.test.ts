@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { app, autoUpdater, powerMonitor } from 'electron'
+import type * as ElectronUpdaterLoader from '../electron-updater-loader'
 import type * as PrereleaseFeed from '../releases/updater-prerelease-feed'
 import type * as LinuxUpdatePackageType from '../linux-package/linux-update-package-type'
 import { UpdaterSetup } from './updater-setup'
@@ -41,7 +42,10 @@ vi.mock('../mac-install/macos-shipit-scheduling', () => ({
   configureMacShipItScheduling: () => {}
 }))
 vi.mock('./electron-updater-proxy-session')
-vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => jsUpdater }))
+vi.mock('../electron-updater-loader', async (importOriginal) => ({
+  ...(await importOriginal<typeof ElectronUpdaterLoader>()),
+  loadElectronAutoUpdater: () => jsUpdater
+}))
 vi.mock('../releases/updater-latest-stable-release', () => ({
   fetchLatestStableReleaseTag: async () => ({ tag: null })
 }))

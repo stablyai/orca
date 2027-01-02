@@ -14,10 +14,7 @@ import {
   type RepoCacheEviction
 } from '../cache/cache-identity'
 import { ERROR_TOAST_DURATION } from '../cache/cache-policy'
-import {
-  clearInflightWorkItemsForRepo,
-  confirmedIssueEdits
-} from '../requests/request-coordination'
+import { clearInflightReadsForRepo, confirmedIssueEdits } from '../requests/request-coordination'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { applyTaskChange } from '../task-records/task-change'
 
@@ -128,10 +125,11 @@ export const createWorkItemMutationActions = (
 
   evictGitHubRepoCaches: (repoId, repoPath, hostId) => {
     const eviction = repoCacheEvictionForRow(get(), repoId, repoPath, hostId)
-    clearInflightWorkItemsForRepo(eviction)
+    clearInflightReadsForRepo(eviction)
     set((s) => {
       const workItems = evictRepoCacheEntries(s.workItemsCache, eviction)
       const prs = evictRepoCacheEntries(s.prCache, eviction)
+      const reviews = evictRepoCacheEntries(s.hostedReviewCache, eviction)
       const issues = evictRepoCacheEntries(s.issueCache, eviction)
       const checks = evictRepoCacheEntries(s.checksCache, eviction)
       const comments = evictRepoCacheEntries(s.commentsCache, eviction)
@@ -143,6 +141,9 @@ export const createWorkItemMutationActions = (
       }
       if (prs.evicted) {
         updates.prCache = prs.cache
+      }
+      if (reviews.evicted) {
+        updates.hostedReviewCache = reviews.cache
       }
       if (issues.evicted) {
         updates.issueCache = issues.cache

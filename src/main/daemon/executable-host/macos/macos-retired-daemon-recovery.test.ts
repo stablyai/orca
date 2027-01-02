@@ -9,11 +9,14 @@ import {
   getDaemonTokenPath,
   publishDaemonPidFile
 } from '../../launch/daemon-spawner'
-import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import {
+  CHATS_ASIDE_PROTOCOL_VERSIONS,
+  PROTOCOL_VERSION
+} from '../../protocol/daemon-protocol-version'
 import { createPtySubprocess } from '../../pty-subprocess/pty-subprocess'
 import { DaemonServer } from '../../server/daemon-server'
 import type { RetiredMacDaemonJob } from './macos-retired-daemon-jobs'
-import { isRetiredMacDaemonEndpointRetired } from './macos-retired-daemon-recovery'
+import { hostsChatsAside, isRetiredMacDaemonEndpointRetired } from './macos-retired-daemon-recovery'
 
 describe('macOS retired launchd slot endpoint retirement verification', () => {
   const tempDirs: string[] = []
@@ -22,6 +25,27 @@ describe('macOS retired launchd slot endpoint retirement verification', () => {
     while (tempDirs.length > 0) {
       const dir = tempDirs.pop()!
       await rm(dir, { recursive: true, force: true }).catch(() => {})
+    }
+  })
+
+  // Recovery kills a service this misses, and its running agents with it.
+  it('finds a service with chats at every address it can move to, or behind an unreadable record', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-mac-aside-'))
+    tempDirs.push(dir)
+    const isKept = () => hostsChatsAside(dir, PROTOCOL_VERSION, 'chats')
+    expect(CHATS_ASIDE_PROTOCOL_VERSIONS).toHaveLength(4)
+    for (const version of CHATS_ASIDE_PROTOCOL_VERSIONS) {
+      const path = getDaemonPidPath(dir, version)
+      for (const [record, kept] of [
+        ['{"pid":4242,"startedAtMs":1,"launchNonce":"other"}', false],
+        ['{"pid":4242,"startedAtMs":1,"launchNonce":"chats"}', true],
+        ['{"pid":42', true]
+      ] as const) {
+        await writeFile(path, record)
+        expect(await isKept()).toBe(kept)
+      }
+      await rm(path)
+      expect(await isKept()).toBe(false)
     }
   })
 
