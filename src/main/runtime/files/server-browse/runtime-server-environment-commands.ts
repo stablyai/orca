@@ -11,7 +11,7 @@ function resolveServerBrowsePath(pathValue: string): string {
   if (requested.includes('\0')) {
     throw new Error('Path cannot contain null bytes')
   }
-  if (requested === '~') {
+  if (requested.trimEnd() === '~') {
     return homedir()
   }
   if (/^~[\\/]/.test(requested)) {
@@ -52,7 +52,9 @@ export class RuntimeServerEnvironmentCommands {
     if (isServerDriveListRequest(pathValue)) {
       return listWindowsDrives()
     }
-    const dirPath = resolveServerBrowsePath(await withoutStrayTrailingSpace(pathValue.trimStart()))
+    const dirPath = resolve(
+      await withoutStrayTrailingSpace(resolveServerBrowsePath(pathValue.trimStart()))
+    )
     const dirStat = await stat(dirPath)
     if (!dirStat.isDirectory()) {
       throw new Error(`${dirPath} is not a directory`)
