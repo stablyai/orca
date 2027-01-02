@@ -44,17 +44,14 @@ export function NativeChatPaneMenuItems({
       <CopyIdSubmenu>
         {actions.canCopyAgentSessionId ? (
           <DropdownMenuItem onSelect={actions.onCopyAgentSessionId}>
-            {t('components.terminalPane.TerminalContextMenu.copySessionId', 'Copy Session ID')}
+            {t('components.terminalPane.TerminalContextMenu.copySessionId', 'Session ID')}
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem onSelect={actions.onCopyTerminalId}>
-          {t(
-            'auto.components.terminal.pane.TerminalContextMenu.copyTerminalId',
-            'Copy Terminal ID'
-          )}
+          {t('auto.components.terminal.pane.TerminalContextMenu.copyTerminalId', 'Terminal ID')}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={actions.onCopyPaneId}>
-          {t('auto.components.terminal.pane.TerminalContextMenu.2cf85a6a55', 'Copy Pane ID')}
+          {t('auto.components.terminal.pane.TerminalContextMenu.2cf85a6a55', 'Pane ID')}
         </DropdownMenuItem>
       </CopyIdSubmenu>
       <PaneMenuEndItems expansion={actions.expansion} close={actions.close} />
