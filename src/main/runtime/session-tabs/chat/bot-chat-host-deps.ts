@@ -22,6 +22,7 @@ import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-jo
 import { chatPaused } from '../../../bots/chats/bot-paused-mail'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
 import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
+import { dispatchAssigneeBotId } from '../../../bots/items/bot-item-dispatch-facts'
 import type { SuggestInput } from '../../../bots/look-around/bot-look-around-state'
 import { suggestFromLook } from '../../../bots/look-around/bot-look-around-suggest'
 import { noteBotPermissionPicked } from '../../../bots/workspaces/bot-home-permission-sync'
@@ -160,6 +161,12 @@ function wireBotSessions(
     },
     botChats: (bot, sessionId) => bots.botSessions.chatsOf(bot, sessionId),
     pairedBotRosters: bots.pairedBotRosters.read,
+    workerBotId: (sessionId) =>
+      dispatchAssigneeBotId(
+        orchestration.getExistingOrchestrationDbForReceipts(),
+        sessionId,
+        bots.records.list()
+      ),
     clientName: (installationId) => listeningClients(host.key, installationId)[0]?.name ?? null,
     scrubToolSecrets: (bot, agent) => bots.scrubBotToolSecrets(bot, agent),
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,

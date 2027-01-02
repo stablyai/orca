@@ -40,8 +40,25 @@ export async function acpLaunchServers(
   const orcaNames = new Set(rawOrca.map((bot) => bot.name))
   const ownKept = own.filter((one) => !orcaNames.has(one.name))
   const absolute = launchContext?.absoluteCommandsIn
+  const botFolder = tools.botFolder
+  const botServerBase =
+    botFolder !== null
+      ? new Map(
+          orca.flatMap((server, index) => {
+            const rawName = rawOrca[index]?.name
+            return rawName !== undefined && !tools.hostNames.has(rawName)
+              ? ([[server, botFolder]] as const)
+              : []
+          })
+        )
+      : null
   const deliveredOrca = absolute
-    ? await withAbsoluteMcpCommands(orca, absolute.env, absolute.cwd)
+    ? await withAbsoluteMcpCommands(
+        orca,
+        absolute.env,
+        absolute.cwd,
+        botServerBase ? (server) => botServerBase.get(server) : undefined
+      )
     : orca
   const deliveredOwn = absolute
     ? await withAbsoluteMcpCommands(ownKept, absolute.env, absolute.cwd)

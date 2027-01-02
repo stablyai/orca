@@ -185,6 +185,17 @@ export class DispatchStore extends OrchestrationStore {
     return row
   }
 
+  /** The newest Dispatch that created a structured worker session. */
+  getDispatchContextForAssigneeSession(sessionId: string): DispatchContextRow | undefined {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type.
+    return this.db
+      .prepare(
+        `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
+         WHERE assignee_orca_session_id = ? ORDER BY rowid DESC LIMIT 1`
+      )
+      .get(sessionId) as DispatchContextRow | undefined
+  }
+
   /** The newest Dispatches a chat created, by the Orca session id it is addressed by. */
   listDispatchIdsCreatedBySession(orcaSessionId: string, limit: number): string[] {
     const rows = this.db
