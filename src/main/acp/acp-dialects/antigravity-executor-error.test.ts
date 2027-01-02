@@ -4,7 +4,8 @@ import { AcpAgentError } from '../transport/acp-errors'
 import { ANTIGRAVITY_ACP_DIALECT } from './antigravity-dialect'
 import {
   ANTIGRAVITY_LOST_MODELS_MESSAGE,
-  antigravityExecutorErrorWords
+  antigravityExecutorErrorWords,
+  isAntigravitySuspendedText
 } from './antigravity-executor-error'
 
 const KEY_DETAILS =
@@ -172,5 +173,150 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     expect(rows).toEqual([])
     expect(textDeltas).toEqual([reply])
     expect(turnEnd).toMatchObject({ type: 'turn.end', outcome: 'success' })
+  })
+  it('passes raw prompt RPC message and details to onFailureText without changing the chat row', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    const observed: string[] = []
+    lane.failures.onFailureText = (text) => observed.push(text)
+
+    lane.openPrompt('prompt-json', 1)
+    const jsonEvents = lane.promptFailed(
+      'prompt-json',
+      new AcpAgentError(-32603, 'Internal error', {
+        details:
+          'Cloud Code Assist API error (403): {"error":{"code":403,"message":"Forbidden","status":"PERMISSION_DENIED","details":[{"reason":"TOS_VIOLATION"}]}}'
+      }),
+      2
+    )
+    const jsonRows = jsonEvents.flatMap((event) =>
+      event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
+    )
+    expect(jsonRows).toEqual([{ kind: 'status', tone: 'error', text: 'Forbidden' }])
+    expect(observed).toHaveLength(1)
+    expect(isAntigravitySuspendedText(observed[0])).toBe(true)
+
+    lane.openPrompt('prompt-msg', 3)
+    const msgEvents = lane.promptFailed(
+      'prompt-msg',
+      new AcpAgentError(
+        -32603,
+        'Antigravity has been disabled in this account for violation of Terms of Service.',
+        { details: 'Request failed' }
+      ),
+      4
+    )
+    const msgRows = msgEvents.flatMap((event) =>
+      event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
+    )
+    expect(msgRows).toEqual([{ kind: 'status', tone: 'error', text: 'Request failed' }])
+    expect(observed).toHaveLength(2)
+    expect(isAntigravitySuspendedText(observed[1])).toBe(true)
+  })
+
+  it('observes raw prompt RPC suspension words once after a plain 403 warning without changing rows', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    const observed: string[] = []
+    lane.failures.onFailureText = (text) => observed.push(text)
+
+    lane.openPrompt('prompt-warn-then-rpc', 1)
+    const warnEvents = lane.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: '\n⚠ PERMISSION_DENIED (code 403): Forbidden\n' }
+        }
+      },
+      2
+    )
+    const failedEvents = lane.promptFailed(
+      'prompt-warn-then-rpc',
+      new AcpAgentError(-32603, 'Internal error', {
+        details:
+          'Cloud Code Assist API error (403): {"error":{"code":403,"message":"Forbidden","status":"PERMISSION_DENIED","details":[{"reason":"TOS_VIOLATION"}]}}'
+      }),
+      3
+    )
+    const rows = [...warnEvents, ...failedEvents].flatMap((event) =>
+      event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
+    )
+    expect(rows).toEqual([
+      { kind: 'status', tone: 'error', text: '⚠ PERMISSION_DENIED (code 403): Forbidden' }
+    ])
+    expect(observed).toHaveLength(2)
+    expect(observed.filter(isAntigravitySuspendedText)).toHaveLength(1)
+  })
+})
+
+describe('isAntigravitySuspendedText', () => {
+  it.each([
+    [
+      'RPC status 403 framing',
+      '⚠ PERMISSION_DENIED (code 403): Antigravity has been disabled in this account for violation of Terms of Service.',
+      true
+    ],
+    [
+      'executor error 403 framing',
+      '⚠ agent executor error: generating and executing: Error 403, Message: Antigravity has been disabled in this account for violation of Terms of Service., Status: PERMISSION_DENIED, Details: [map[@type:type.googleapis.com/google.rpc.ErrorInfo domain:cloudcode-pa.googleapis.com reason:TOS_VIOLATION]]',
+      true
+    ],
+    [
+      'code-less sentence',
+      'Antigravity has been disabled in this account for violation of Terms of Service.',
+      true
+    ],
+    [
+      'sentence with mixed case and whitespace',
+      'DISABLED\n  in\tthis account for violation of terms of service.',
+      true
+    ],
+    [
+      'JSON TOS_VIOLATION with 403',
+      'Cloud Code Assist API error (403): {"error":{"code":403,"message":"Forbidden","status":"PERMISSION_DENIED","details":[{"reason":"TOS_VIOLATION"}]}}',
+      true
+    ],
+    [
+      'Go map TOS_VIOLATION with Error 403',
+      '⚠ agent executor error: generating and executing: Error 403, Message: Forbidden, Status: PERMISSION_DENIED, Details: [map[reason:TOS_VIOLATION]]',
+      true
+    ],
+    [
+      'verification required',
+      'Cloud Code Assist API error (403): {"error":{"code":403,"message":"Verify your account.","status":"PERMISSION_DENIED","details":[{"reason":"VALIDATION_REQUIRED"}]}}',
+      false
+    ],
+    [
+      'prediction permission denied',
+      "⚠ PERMISSION_DENIED (code 403): Permission 'aiplatform.endpoints.predict' denied on resource",
+      false
+    ],
+    ['generic 403', '⚠ PERMISSION_DENIED (code 403): Caller does not have permission', false],
+    ['TOS_VIOLATION without 403', 'Details: [map[reason:TOS_VIOLATION]]', false],
+    [
+      'missing plan model',
+      '⚠ failed to construct executor: plan model not specified; you must specify a valid model',
+      false
+    ],
+    [
+      'quota exhausted',
+      '⚠ RESOURCE_EXHAUSTED (code 429): You have exhausted your capacity on this model.',
+      false
+    ],
+    [
+      'oversized input',
+      `${'x'.repeat(16_385)} disabled in this account for violation of Terms of Service`,
+      false
+    ]
+  ])('classifies %s as %s', (_label, text, expected) => {
+    expect(isAntigravitySuspendedText(text)).toBe(expected)
   })
 })

@@ -11,8 +11,9 @@ import {
   stripNonLinuxAppOpenedProps,
   type LinuxAppOpenedProps
 } from './linux-platform-props'
-import type { ActivityBarPosition } from '#shared/ui-chrome/ui-chrome-types'
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { EventName } from '#shared/telemetry/telemetry-event-classification'
 import type { Store } from '../persistence/loading-store/store'
 
 type WindowsSigningProvider = 'signpath' | 'azure' | 'unsigned'
@@ -67,16 +68,27 @@ export function stripNonWindowsSigningProvider(
   return platform === 'win32' ? { ...props } : rest
 }
 
-export function mergeAppOpenedProps(
+export function mergeCaptureProps(
+  name: EventName,
   callerProps: Readonly<Record<string, unknown>>,
   settings: GlobalSettings,
-  activityBarPosition: ActivityBarPosition | undefined
-): Record<string, unknown> {
-  return {
-    ...stripNonLinuxAppOpenedProps(stripNonWindowsSigningProvider(callerProps)),
-    ...appOpenedSettingProps(settings),
-    activity_bar_position: activityBarPosition === 'side' ? 'side' : 'top'
+  store: Store,
+  sampleRate: number
+): Readonly<Record<string, unknown>> {
+  if (name === 'app_opened') {
+    return {
+      ...stripNonLinuxAppOpenedProps(stripNonWindowsSigningProvider(callerProps)),
+      ...appOpenedSettingProps(settings),
+      activity_bar_position: store.getActivityBarPosition() === 'side' ? 'side' : 'top'
+    }
   }
+  if (name === 'antigravity_access_suspended') {
+    return {
+      ...callerProps,
+      automatic_switching: isAutomaticSwitchingOn(settings, 'antigravity')
+    }
+  }
+  return sampleRate < 1 ? { ...callerProps, sample_rate: sampleRate } : callerProps
 }
 
 type AppOpenedPlatformProps = Partial<LinuxAppOpenedProps> & {

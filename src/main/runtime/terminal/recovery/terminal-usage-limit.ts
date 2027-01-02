@@ -9,6 +9,7 @@ import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
+import { observeAntigravityTerminalSuspension } from './antigravity-terminal-suspension'
 import { trackAutomaticAccountSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
 import {
   classifyTerminalAdapterLimit,
@@ -169,6 +170,12 @@ export class TerminalUsageLimit {
     }
     const now = this.deps.now()
     const isRemote = Boolean(change.workspace?.sshHostId)
+    observeAntigravityTerminalSuspension({
+      isRetry: Boolean(retry),
+      isTurnEnd,
+      isRemote,
+      row: eligibleRow
+    })
     if (!switchingEnabled || isRemote) {
       noteDisabledOrRemoteTerminalLimit(
         this.limitReached,

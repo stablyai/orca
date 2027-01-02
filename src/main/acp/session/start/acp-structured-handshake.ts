@@ -1,3 +1,4 @@
+import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
 import { withStructuredHistoryInvocation } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import { retryAcpRequest } from '../../protocol/acp-request-retry'
 import { observeAcpForkSupport } from '../../capabilities/acp-fork-support'
@@ -34,6 +35,7 @@ import { startAcpSessionClassified } from '../../launch/acp-auth-error-classifie
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import { readAcpUsageLimitReset } from '../../turns/acp-usage-limit-reset'
+import { observeAntigravitySuspendedFailure } from '../../acp-dialects/antigravity-suspension-telemetry'
 import { notifyAcpAuthObserved } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
@@ -336,6 +338,11 @@ export async function initializeAcpStructuredSession(
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
   readAcpUsageLimitReset(child, now)
+  if (spec.agent === 'antigravity') {
+    const hostStore = Boolean(acquire.launch && isNativeLocalLocation(acquire.launch.location))
+    liveLane.translator.failures.onFailureText = (text) =>
+      observeAntigravitySuspendedFailure(text, hostStore)
+  }
   child.turns = new AcpStructuredTurns({
     connection,
     withdrawRequests: () => prompts.withdrawAll(),

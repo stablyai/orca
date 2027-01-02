@@ -1,4 +1,8 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { AntigravityAccountService } from './native-account-service'
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 
@@ -325,5 +329,51 @@ describe('prepareForLaunch unsaved native login handling', () => {
     expect(launchedC).toBeTruthy()
     expect(launchedC).not.toBe(b)
     expect(h.getVault().accounts).toHaveLength(2)
+  })
+})
+
+describe('prepareAntigravityAccountForTerminalLaunch', () => {
+  it('notes 0 saved accounts in the background when no vault file exists', async () => {
+    vi.resetModules()
+    const dir = mkdtempSync(join(tmpdir(), 'orca-agy-term-no-vault-'))
+    try {
+      const [
+        { setAppEnvironment },
+        { AGY_HOST_SELECTION },
+        { prepareAntigravityAccountForTerminalLaunch }
+      ] = await Promise.all([
+        import('#shared/app-lifecycle/app-environment'),
+        import('./agy-account-selection'),
+        import('./native-account-launch')
+      ])
+      const environment: AppEnvironment = {
+        getPath: (name) => join(dir, name),
+        getAppPath: () => dir,
+        getVersion: () => '0.0.0',
+        isPackaged: () => false,
+        onWillQuit: () => {},
+        exit: () => {},
+        getAppMetrics: () => []
+      }
+      setAppEnvironment(environment)
+
+      expect(AGY_HOST_SELECTION.savedAccountCount()).toBeUndefined()
+      expect(
+        await prepareAntigravityAccountForTerminalLaunch({
+          launchAgent: 'antigravity',
+          env: {},
+          envIsComplete: true
+        })
+      ).toBeUndefined()
+      await vi.waitFor(
+        () => {
+          expect(AGY_HOST_SELECTION.savedAccountCount()).toBe(0)
+        },
+        { timeout: 1000 }
+      )
+    } finally {
+      vi.resetModules()
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

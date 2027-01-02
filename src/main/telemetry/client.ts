@@ -40,7 +40,7 @@ import { commonPropsSchema, validate } from './validator'
 import {
   appOpenedEventIdForLaunch,
   createAppOpenedTracker,
-  mergeAppOpenedProps,
+  mergeCaptureProps,
   observeAppOpenedFlush
 } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
@@ -438,12 +438,7 @@ function trackEvent<N extends events.EventName>(
   ) {
     return 'dropped'
   }
-  const captureProps =
-    name === 'app_opened'
-      ? mergeAppOpenedProps(result.props, settings, storeRef.getActivityBarPosition())
-      : sampleRate < 1
-        ? { ...result.props, sample_rate: sampleRate }
-        : result.props
+  const captureProps = mergeCaptureProps(name, result.props, settings, storeRef, sampleRate)
 
   if (name === 'native_chat_picker_item_accepted') {
     return rollUpPickerAccept(result.props, now, storeRef, track) ? 'tracked' : 'dropped'

@@ -28,6 +28,7 @@ const NONE = ''
 export class AgyAccountSelection {
   /** Undefined until the host's vault was first read. */
   private selected: string | null | undefined
+  private savedCount: number | undefined
   private revision = 0
   private choice = 0
   get choiceRevision() {
@@ -95,6 +96,7 @@ export class AgyAccountSelection {
     if (clearedPreReadStuck) {
       this.stuck = null
     }
+    this.savedCount = vault.accounts.length
     this.selected = vault.selectedAccountId ?? null
     if (needsDriftSync) {
       this.emitDriftingChanged()
@@ -117,6 +119,11 @@ export class AgyAccountSelection {
   /** Saved credential timestamp for `accountId`, when noted from the vault. */
   updatedAt(accountId: string): number | undefined {
     return this.updatedAts.get(accountId)
+  }
+
+  /** Number of saved accounts from the last vault read in memory, or undefined before the first read. */
+  savedAccountCount(): number | undefined {
+    return this.savedCount
   }
 
   /** Monotonic counter bumped on every host selection or login change. */

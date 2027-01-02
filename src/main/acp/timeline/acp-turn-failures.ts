@@ -42,6 +42,7 @@ export class AcpTurnFailures {
   })
   readonly provisional: AcpProvisionalFailureNotices
   onUnknownReset?: (turn: string) => void
+  onFailureText?: (text: string) => void
   onDispose?: () => void
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
@@ -204,7 +205,13 @@ export class AcpTurnFailures {
 
   row(turn: string, report: AcpTurnFailureReport & { readUsageLimitReset?: true }) {
     const evidence = mergeAcpTurnFailureEvidence(this.rows.peek(turn), report)
-    const events = this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
+    const events = this.write(
+      turn,
+      evidence,
+      { thread: this.sessionId, turn },
+      report.stopReason,
+      report.failureRawText
+    )
     if (report.readUsageLimitReset && this.needsReset(turn)) {
       this.onUnknownReset?.(turn)
     }
@@ -216,11 +223,15 @@ export class AcpTurnFailures {
     turn: string,
     evidence: AcpTurnFailureEvidence,
     join: ProviderTimelineJoin,
-    stopReason = 'error'
+    stopReason = 'error',
+    observedText?: string
   ): ProviderTimelineEvent[] {
     const written = this.rows.peek(turn)
     const { notSignedIn: authenticationRequired, usageLimited, usageLimit: limit } = evidence
     const diagnostic = providerDiagnostic(evidence.text, 'person')
+    if (observedText) {
+      this.onFailureText?.(observedText)
+    }
     if (
       written &&
       written.text === (diagnostic?.text ?? '') &&
@@ -235,6 +246,12 @@ export class AcpTurnFailures {
       return []
     }
     this.rows.set(turn, evidence)
+    if (!observedText) {
+      const failureText = evidence.frame || evidence.text
+      if (failureText) {
+        this.onFailureText?.(failureText)
+      }
+    }
     const failure = authenticationRequired
       ? agentSessionFailureFact('notSignedIn', {
           detail: diagnostic,

@@ -241,6 +241,7 @@ export async function prepareAntigravityAccountForTerminalLaunch(args: {
   }
   // Skip waiting on foreign-authority probes and vault selection when no saved vault exists.
   if (!(await credentialFileExists(getAntigravityAccountVaultPath()))) {
+    void AGY_HOST_SELECTION.atLaunch()
     return undefined
   }
   if (

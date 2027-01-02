@@ -93,6 +93,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'claude_login_save_on_close',
   'account_sign_in_result',
   'antigravity_unreadable_usage_result',
+  'antigravity_access_suspended',
   'codex_restart_result',
   'codex_account_restore',
   'windows_claude_hook_helper_checked',

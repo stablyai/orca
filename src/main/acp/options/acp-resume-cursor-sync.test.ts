@@ -213,7 +213,8 @@ describe('mid-session ACP resumeCursor sync', () => {
         translator: {
           providerSessionId: 'kept-session',
           finishLoad: () => {},
-          contextModels: () => []
+          contextModels: () => [],
+          failures: {}
         }
       }
       const launch = {

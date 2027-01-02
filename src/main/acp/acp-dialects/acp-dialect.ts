@@ -209,6 +209,8 @@ export type AcpTurnEnding = {
   /** The agent's own failure line, verbatim, kept under Details when `failureDetail` is a shorter
    *  sentence drawn from it. */
   failureFrame?: string
+  /** Provider prompt error words (message and details) for observation only; never shown. */
+  failureRawText?: string
   notSignedIn?: boolean
   /** The agent had no model for the prompt; why (selection or sign-in) is unknown. */
   modelNotSelected?: boolean
