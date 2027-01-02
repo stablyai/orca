@@ -9,6 +9,7 @@ import {
 import { foldLatinAccents } from '#shared/text/latin-accent-folding'
 
 const JIRA_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
+const QUERY_WORD_SEPARATOR = /\s+/
 
 function isJiraProjectPickerQueryTooLarge(
   query: string,
@@ -62,32 +63,34 @@ export function filterJiraProjectPickerProjects({
   if (!trimmedQuery) {
     return [...projects]
   }
-  const searchQuery = toComposedSearchQuery(foldSearchText(trimmedQuery))
-  const matches = projects.filter((project) =>
-    includesComposedSearchText(
-      getJiraProjectPickerSearchText(project, includeSiteName),
-      searchQuery
-    )
-  )
+  const queryWords = trimmedQuery.split(QUERY_WORD_SEPARATOR)
+  const searchWords = queryWords.map((word) => toComposedSearchQuery(foldSearchText(word)))
+  const matches = projects.filter((project) => {
+    const searchText = getJiraProjectPickerSearchText(project, includeSiteName)
+    return searchWords.every((word) => includesComposedSearchText(searchText, word))
+  })
   if (matches.length > 0) {
     return matches
   }
-  const plainQuery = toComposedSearchQuery(foldSearchText(foldProjectLetters(trimmedQuery)))
+  const plainWords = queryWords.map((word) =>
+    toComposedSearchQuery(foldSearchText(foldProjectLetters(word)))
+  )
   return projects.filter((project) => {
     const key = foldProjectLetters(project.key)
     const name = foldProjectLetters(project.name)
     const siteName = foldProjectLetters(project.siteName ?? '')
     if (
-      plainQuery.lower === searchQuery.lower &&
+      plainWords.every((word, index) => word.lower === searchWords[index].lower) &&
       key === project.key &&
       name === project.name &&
       siteName === (project.siteName ?? '')
     ) {
       return false
     }
-    return includesComposedSearchText(
-      getJiraProjectPickerSearchText({ ...project, key, name, siteName }, includeSiteName),
-      plainQuery
+    const searchText = getJiraProjectPickerSearchText(
+      { ...project, key, name, siteName },
+      includeSiteName
     )
+    return plainWords.every((word) => includesComposedSearchText(searchText, word))
   })
 }

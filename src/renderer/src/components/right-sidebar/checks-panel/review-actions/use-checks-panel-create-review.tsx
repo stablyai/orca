@@ -213,7 +213,7 @@ export function useChecksPanelCreateReview(
         if ('existingReview' in result && result.existingReview?.url) {
           const number = result.existingReview.number
           toast.success(
-            number
+            number && hostedReviewCreateProvider !== 'gitlab'
               ? translate(
                   'auto.components.right.sidebar.ChecksPanel.b6ce28da5b',
                   '{{value0}} #{{value1}} is already open',
@@ -222,7 +222,7 @@ export function useChecksPanelCreateReview(
               : translate(
                   'auto.components.right.sidebar.ChecksPanel.cf9e69f3be',
                   '{{value0}} is already open',
-                  { value0: hostedReviewCreateCopy.titleLabel }
+                  { value0: `${hostedReviewCreateCopy.titleLabel}${number ? ` !${number}` : ''}` }
                 ),
             {
               action: {

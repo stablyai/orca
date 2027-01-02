@@ -31,13 +31,16 @@ function originMatchesAgent(
   return Boolean(origin.sessionId && agent.sessionIds?.includes(origin.sessionId))
 }
 
+type SearchedWorkspace = Pick<
+  ReferenceWorkspace,
+  'id' | 'hostId' | 'name' | 'repo' | 'kind' | 'isArchived' | 'linkedItems'
+>
+type ReferenceMatch = RuntimeReferenceFindResult['matches'][number]
+
 export async function findWorkspaceReferences(
   params: RuntimeReferenceFindParams,
   source: {
-    workspaces: readonly Pick<
-      ReferenceWorkspace,
-      'id' | 'hostId' | 'name' | 'repo' | 'kind' | 'isArchived' | 'linkedItems'
-    >[]
+    workspaces: readonly SearchedWorkspace[]
     agents: (
       workspaceKeys: ReadonlySet<string>
     ) => ReferenceAgentIndex | Promise<ReferenceAgentIndex>
@@ -50,12 +53,38 @@ export async function findWorkspaceReferences(
   if (!Number.isSafeInteger(limit) || limit < 1) {
     throw new Error('Reference limit must be a positive integer.')
   }
+  const { matches, workspaceKeys, truncated } = matchLinkedItems(params, source.workspaces, limit)
+  if (matches.length) {
+    const agents = await source.agents(workspaceKeys)
+    for (const match of matches) {
+      match.agents = agentsForMatch(match, agents)
+    }
+  }
+  return {
+    kind: 'reference_matches',
+    query: params.query,
+    scope: {
+      source: 'stored-metadata',
+      ...(params.worktree ? { worktree: params.worktree } : {}),
+      ...(params.repo ? { repo: params.repo } : {}),
+      includeArchived: params.includeArchived === true
+    },
+    truncated,
+    matches
+  }
+}
+
+/** The linked items the query names, each with its workspace, for at most `limit` workspaces. */
+function matchLinkedItems(
+  params: RuntimeReferenceFindParams,
+  workspaces: readonly SearchedWorkspace[],
+  limit: number
+): { matches: ReferenceMatch[]; workspaceKeys: ReadonlySet<string>; truncated: boolean } {
   const query = parseWorkspaceReferenceQuery(params.query)
-  const matches: RuntimeReferenceFindResult['matches'] = []
+  const matches: ReferenceMatch[] = []
   let workspaceCount = 0
-  let truncated = false
   const workspaceKeys = new Set<string>()
-  for (const workspace of source.workspaces) {
+  for (const workspace of workspaces) {
     // Why: an explicitly named workspace is wanted even when archived.
     if (workspace.isArchived && !params.includeArchived && !params.worktree) {
       continue
@@ -67,8 +96,7 @@ export async function findWorkspaceReferences(
       continue
     }
     if (workspaceCount === limit) {
-      truncated = true
-      break
+      return { matches, workspaceKeys, truncated: true }
     }
     workspaceCount += 1
     workspaceKeys.add(getWorktreeHostIdentity(workspace))
@@ -87,31 +115,21 @@ export async function findWorkspaceReferences(
       })
     }
   }
-  if (matches.length) {
-    const agents = await source.agents(workspaceKeys)
-    for (const match of matches) {
-      const candidates = agents.get(getWorktreeHostIdentity(match.workspace)) ?? []
-      match.agents = candidates.map((candidate) => {
-        const { hostId: _hostId, sessionIds: _sessionIds, ...agent } = candidate
-        return {
-          ...agent,
-          linked:
-            match.reference.origins?.some((origin) => originMatchesAgent(origin, candidate)) ??
-            false
-        }
-      })
+  return { matches, workspaceKeys, truncated: false }
+}
+
+/** Every agent in the match's workspace, marked when it added the reference itself. */
+function agentsForMatch(
+  match: ReferenceMatch,
+  agents: ReferenceAgentIndex
+): RuntimeReferenceAgent[] {
+  const candidates = agents.get(getWorktreeHostIdentity(match.workspace)) ?? []
+  return candidates.map((candidate) => {
+    const { hostId: _hostId, sessionIds: _sessionIds, ...agent } = candidate
+    return {
+      ...agent,
+      linked:
+        match.reference.origins?.some((origin) => originMatchesAgent(origin, candidate)) ?? false
     }
-  }
-  return {
-    kind: 'reference_matches',
-    query: params.query,
-    scope: {
-      source: 'stored-metadata',
-      ...(params.worktree ? { worktree: params.worktree } : {}),
-      ...(params.repo ? { repo: params.repo } : {}),
-      includeArchived: params.includeArchived === true
-    },
-    truncated,
-    matches
-  }
+  })
 }

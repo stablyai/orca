@@ -2,7 +2,7 @@
 // on a host that serves items to phones. Tabs Items · Chats · Files, Items first; the gear pushes the bot's
 // settings, and an item, an access request or an automation opens as a page pushed over it, with Back
 // returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
-import { useRef, useState, type ReactNode } from 'react'
+import { useReducer, useRef, useState, type ReactNode } from 'react'
 import { Animated as ScrollAnimated, View, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
@@ -10,6 +10,8 @@ import {
   BOT_ITEM_NO_FILTER,
   botItemStaleDays,
   isBotItemUnseen,
+  NO_BOT_ITEM_READ_MARKS,
+  withBotItemRead,
   type BotItemFilter
 } from '../../../../src/shared/bots/bot-item-groups'
 import { usePhonePanelNeedsYouAsks } from '../items/phone-needs-you-asks'
@@ -42,7 +44,10 @@ import { useNavBarScrollDivider } from '../../components/nav-bar/NavBar'
 import { SheetHeaderInRailContext } from '../../components/nav-bar/RailSheetHeader'
 import { SheetPageScroll } from '../../components/nav-bar/sheet-page-scroll'
 import { MobileBotUpNext } from '../automations/MobileBotUpNext'
-import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { MobileAgentHostContext, mobileAgentHostKey } from '../../agents/mobile-agent-host-context'
+import { useMobileRegisteredAgents } from '../../session/native-chat/agent-session/use-mobile-registered-agent'
+import { useBotAgentLabel } from '../core/mobile-bot-sheet-copy'
 import type { BotChatTreeActions } from '../chat-tree/MobileBotChatTree'
 import { useBotAccessRequests } from '../access/use-bot-access-requests'
 import { useBotUpNext } from '../automations/use-bot-up-next'
@@ -123,6 +128,10 @@ export function MobileBotPanel(props: {
   // An item's page rides the keyboard itself, so the panel stays put while the toast still has to clear it.
   const toastLift = useMobileSessionKeyboardLift(insets.bottom)
   const { bot } = props.routeBot
+  // Reads the computer's agents only for the name of one this build doesn't know.
+  useMobileRegisteredAgents(props.client, !isTuiAgent(bot.agent))
+  const agentHost = mobileAgentHostKey(props.hostKey)
+  const agentLabel = useBotAgentLabel(bot.agent, agentHost)
   const [tab, setTab] = useState<PanelTab>('items')
   const [visited, setVisited] = useState<ReadonlySet<PanelTab>>(new Set(['items']))
   const dividers = {
@@ -209,6 +218,8 @@ export function MobileBotPanel(props: {
   )
 
   const seenEventId = seenAtOpen ?? items.read?.seenEventId ?? 'e0'
+  const [readMarks, noteRead] = useReducer(withBotItemRead, NO_BOT_ITEM_READ_MARKS)
+  const isUnseen = (item: BotItem) => isBotItemUnseen(item, seenEventId, readMarks)
 
   const upNext = useBotUpNext({
     client: props.client,
@@ -294,6 +305,7 @@ export function MobileBotPanel(props: {
           onClearFilter={() => changeFilter(BOT_ITEM_NO_FILTER)}
           staleDays={staleDays}
           seenEventId={seenEventId}
+          isUnseen={isUnseen}
           now={now}
           online={props.online}
           hostName={props.hostName}
@@ -352,7 +364,7 @@ export function MobileBotPanel(props: {
     <View style={styles.root}>
       <MobileBotPanelHeader
         name={bot.name}
-        sub={`${botAgentLabel(bot.agent)} · ${props.hostName}`}
+        sub={`${agentLabel} · ${props.hostName}`}
         docked={props.docked}
         onBack={props.onClose}
         tab={tab}
@@ -435,7 +447,8 @@ export function MobileBotPanel(props: {
         onOpenFile={fileOpener}
         onCommentBoxHeight={setBoxHeight}
         rowOf={(uid) => (direct ? null : (listed.find((item) => item.uid === uid) ?? null))}
-        isNew={(row) => isBotItemUnseen(row, seenEventId)}
+        isNew={isUnseen}
+        onRead={noteRead}
         roomBelow={insets.bottom}
       />
     ) : null
@@ -447,43 +460,48 @@ export function MobileBotPanel(props: {
   )
   // The page stays outside the sheets' host, which moves its children into a Modal while one shows.
   return (
-    <BotHostConnectedContext value={props.connected}>
-      <View
-        ref={panelRef}
-        style={[
-          styles.root,
-          styles.screen,
-          // Docked, the session's bar is above the column.
-          { paddingTop: props.docked ? 0 : insets.top, paddingBottom: insets.bottom + keyboardLift }
-        ]}
-      >
-        {inRail ? <NavRailGround color={colors.panelPage} /> : null}
-        <SheetHeaderInRailContext value>
-          {direct ? detail : <OptionPager pager={pager} main={main} page={detail} fill />}
-        </SheetHeaderInRailContext>
-        <TransientToast
-          message={message}
-          action={action}
-          bottomInset={insets.bottom + (shownItem ? boxHeight : 0)}
-          lift={toastLift}
-        />
-      </View>
-      <BottomDrawerModalHost>
-        <MobileBotItemSheets
-          sheet={sheet}
-          setSheet={setSheet}
-          online={props.online}
-          hostName={props.hostName}
-          onSelect={
-            tab === 'items' && !shownItem ? (item) => setSelected(new Set([item.uid])) : null
-          }
-          onOpenChat={openItemChat}
-          move={(moved, to, reason) => endSelection(moves.move(moved, to, reason))}
-          snooze={(snoozed, until) => endSelection(moves.snooze(snoozed, until))}
-        />
-        {automations.sheets}
-      </BottomDrawerModalHost>
-    </BotHostConnectedContext>
+    <MobileAgentHostContext.Provider value={agentHost}>
+      <BotHostConnectedContext value={props.connected}>
+        <View
+          ref={panelRef}
+          style={[
+            styles.root,
+            styles.screen,
+            // Docked, the session's bar is above the column.
+            {
+              paddingTop: props.docked ? 0 : insets.top,
+              paddingBottom: insets.bottom + keyboardLift
+            }
+          ]}
+        >
+          {inRail ? <NavRailGround color={colors.panelPage} /> : null}
+          <SheetHeaderInRailContext value>
+            {direct ? detail : <OptionPager pager={pager} main={main} page={detail} fill />}
+          </SheetHeaderInRailContext>
+          <TransientToast
+            message={message}
+            action={action}
+            bottomInset={insets.bottom + (shownItem ? boxHeight : 0)}
+            lift={toastLift}
+          />
+        </View>
+        <BottomDrawerModalHost>
+          <MobileBotItemSheets
+            sheet={sheet}
+            setSheet={setSheet}
+            online={props.online}
+            hostName={props.hostName}
+            onSelect={
+              tab === 'items' && !shownItem ? (item) => setSelected(new Set([item.uid])) : null
+            }
+            onOpenChat={openItemChat}
+            move={(moved, to, reason) => endSelection(moves.move(moved, to, reason))}
+            snooze={(snoozed, until) => endSelection(moves.snooze(snoozed, until))}
+          />
+          {automations.sheets}
+        </BottomDrawerModalHost>
+      </BotHostConnectedContext>
+    </MobileAgentHostContext.Provider>
   )
 }
 

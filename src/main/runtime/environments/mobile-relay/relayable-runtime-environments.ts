@@ -7,7 +7,7 @@ import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
 import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
-import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
+import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/connecting/wsl-host-phone-reach'
 import { getWslHostPhoneGate } from '../../../wsl/host-lifecycle/wsl-host-service-instance'
 
 export type RelayableEnvironmentEntry = {

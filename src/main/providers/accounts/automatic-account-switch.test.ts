@@ -641,6 +641,39 @@ it.each([true, false])(
   }
 )
 
+it('starts the next menu read after the Claude account that was refused', async () => {
+  const rateLimits = new RateLimitService()
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  try {
+    rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
+    rateLimits.setClaudeOAuthUsageEnabledResolver(() => true)
+    rateLimits.setInactiveClaudeAccountsResolver(() => [{ id: 'b' }, { id: 'c' }, { id: 'd' }])
+    const { makeReading } = await import('./automatic-switch.test-fixture')
+    vi.mocked(fetchInactiveClaudeAccountUsage).mockImplementation(async ({ id }, options) => {
+      const reading = makeReading('claude', id, { updatedAt: Date.now() })
+      if (id === 'd') {
+        options!.onAdmissionOutcome!('network-dispatched')
+        return reading
+      }
+      const usageMetadata =
+        id === 'b'
+          ? { failureKind: 'rate-limited' as const, retryAtMs: Date.now() + 5 * 60_000 }
+          : { failureKind: 'stale-token' as const }
+      options!.onAdmissionOutcome!('fresh-http-denial', usageMetadata.retryAtMs)
+      return { ...reading, status: 'error', error: 'refused', usageMetadata }
+    })
+    for (let pass = 0; pass < 4; pass++) {
+      await rateLimits.fetchInactiveClaudeAccountsOnOpen()
+      vi.setSystemTime(Date.now() + 5 * 60_000)
+    }
+    const ids = vi.mocked(fetchInactiveClaudeAccountUsage).mock.calls.map(([a]) => a.id)
+    expect(ids).toEqual(['b', 'c', 'd', 'b', 'c'])
+  } finally {
+    vi.useRealTimers()
+    rateLimits.stop()
+  }
+})
+
 async function setupAgyChatSwitchTest() {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
   vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')

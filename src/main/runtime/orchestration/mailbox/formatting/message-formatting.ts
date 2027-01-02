@@ -221,6 +221,11 @@ export function orchestrationCheckMailboxFlag(mailboxHandle: string | undefined)
   return ''
 }
 
+/** Whether a turn's prompt is a notice `formatMessagePointer` wrote. */
+export function isMessagePointer(prompt: string): boolean {
+  return /^\s*You have \d+ (?:new )?orchestration messages?\b/.test(prompt)
+}
+
 export function formatMessagePointer(
   count: number,
   mailboxHandle?: string,

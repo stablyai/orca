@@ -15,6 +15,7 @@ import {
 } from './bot-team-share-deliveries'
 import { botSharedWithAccount } from '../team-share/bot-share-access'
 import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
+import type { BotTeam } from '#shared/bots/sharing/bot-share-role'
 import { connectorBots } from '../../connector-cloud/connector-places'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { withTeamSharingOn } from '../team-share/team-sharing-switch.test-fixture'
@@ -184,6 +185,30 @@ describe('a share its teammate declined', () => {
     })
     expect(hello[0]?.sharedWith).toEqual([{ shareId: 'share-bob', email: 'bob@example.com' }])
   })
+
+  it('names the team of a bot, and that its Members see their own chats, only while somebody has it', () => {
+    const team = 'org_00000001-0000-4000-8000-000000000000'
+    const told = (shares: BotShare[], of: string | null = team) => {
+      const [bot] = connectorBots(
+        { getBots: () => [makeTestBot({ id: 'bot-1', shares })] },
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { everyoneOf: () => of ?? undefined }
+      )
+      return [bot?.sharedWithEveryoneOf, bot?.agentCard?.membersSeeOwnChats]
+    }
+    const bob: BotShare = {
+      kind: 'invite',
+      shareId: 'share-bob',
+      email: 'bob@example.com',
+      addedAt: 1
+    }
+    const nothing = [undefined, undefined]
+    expect([told([bob]), told([]), told([bob], null)]).toEqual([[team, true], nothing, nothing])
+  })
 })
 
 describe('invite resolved on the host', () => {
@@ -203,9 +228,10 @@ describe('invite resolved on the host', () => {
     email: 'carol@example.com',
     accountId: 'acct-carol'
   }
-  function hostWith(listed: BotShare[], saved: BotShare[]) {
+  function hostWith(listed: BotShare[], saved: BotShare[], team?: BotTeam) {
     const writes: (BotShare[] | undefined)[] = []
     const bots = {
+      shareRoles: { teamOf: () => team },
       list: () => [{ id: 'bot-1', shares: listed }],
       update: async (
         _botId: string,
@@ -228,6 +254,30 @@ describe('invite resolved on the host', () => {
       resolveBotShareInvite(removedDuring.bots, resolved, async () => true)
     ).resolves.toBe(false)
     expect(removedDuring.writes).toEqual([undefined])
+  })
+
+  it('goes when an Admin asked somebody of the bot’s team under another address', async () => {
+    const asked: BotShare = {
+      ...invite,
+      level: 'member',
+      addedBy: { name: 'Ben', email: 'ben@example.com' }
+    }
+    const team: BotTeam = {
+      key: 'k',
+      orgId: 'org-1',
+      teamName: 'Acme',
+      ownerId: 'acct-owner',
+      readAt: 1,
+      people: [{ accountId: 'acct-carol', email: 'carol@work.example', role: 'member' }]
+    }
+    const host = hostWith([asked], [asked], team)
+    await expect(resolveBotShareInvite(host.bots, resolved, async () => true)).resolves.toBe(true)
+    expect(host.writes).toEqual([[]])
+    // Somebody the team has no address of is offered nothing, so theirs stays.
+    const noAddress = { ...team, people: [{ accountId: 'acct-carol', role: 'member' as const }] }
+    const kept = hostWith([asked], [asked], noAddress)
+    await resolveBotShareInvite(kept.bots, resolved, async () => true)
+    expect(kept.writes).toMatchObject([[{ kind: 'account', shareId: asked.shareId }]])
   })
 })
 

@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type {
   ProjectSecretConnectorsConfig,
   ProjectSecretDeclaration
@@ -109,7 +110,7 @@ export class HostProjectSecretBindingStore {
     return this.filePath ?? path.join(getProfileUserDataPath(), BINDINGS_FILE_NAME)
   }
 
-  private async readFile(): Promise<PersistedSecretBindingsFile> {
+  private async readFile(forWrite = false): Promise<PersistedSecretBindingsFile> {
     try {
       const raw = await fs.readFile(this.getFilePath(), 'utf8')
       const parsed: unknown = JSON.parse(raw)
@@ -130,8 +131,13 @@ export class HostProjectSecretBindingStore {
             record.sealedBlobs && typeof record.sealedBlobs === 'object' ? record.sealedBlobs : {}
         }
       }
-    } catch {
-      // Missing or unreadable file starts empty.
+    } catch (error) {
+      // A write replaces the whole file, so starting one from a failed read would erase every binding.
+      if (forWrite && !isDefinitiveAbsence(error)) {
+        throw new Error(`Could not read ${BINDINGS_FILE_NAME}, so no secrets were changed.`, {
+          cause: error
+        })
+      }
     }
     return emptyFile()
   }
@@ -171,7 +177,7 @@ export class HostProjectSecretBindingStore {
           throw new Error('1Password connector is disconnected for this project')
         }
       }
-      const data = await this.readFile()
+      const data = await this.readFile(true)
       const existing = data.bindings.find(
         (entry) => entry.projectId === input.projectId && entry.name === name
       )
@@ -237,7 +243,7 @@ export class HostProjectSecretBindingStore {
 
   deleteBinding(projectId: string, name: string): Promise<boolean> {
     return this.runSerializedWrite(async () => {
-      const data = await this.readFile()
+      const data = await this.readFile(true)
       const taken = takeBindingWithShadows(data.bindings, projectId, name)
       if (taken.removed.length === 0) {
         return false

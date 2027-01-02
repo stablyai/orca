@@ -204,3 +204,11 @@ it.each([{ source: 'startup' }, undefined])(
     ])
   }
 )
+
+it('keeps the resumed session when a recap ends after a restart', async () => {
+  relaunch(1)
+  reportIdle()
+  await restart()
+  await hook('Stop', { session_id: OTHER_SESSION, transcript_path: null })
+  expect(server.getStatusSnapshot()[0]?.providerSession?.id).toBe(SESSION)
+})

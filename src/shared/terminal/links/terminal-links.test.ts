@@ -10,6 +10,66 @@ import {
 import { allReadings, readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
+  it.each(['。', '，', '！', '：'])(
+    'offers both the prose boundary and a literal final mark %s in a file URI',
+    (mark) => {
+      expect(
+        allReadings(`請開啟 file:///demo/report.md${mark}`).map(({ displayText, pathText }) => [
+          displayText,
+          pathText
+        ])
+      ).toEqual([
+        ['file:///demo/report.md', '/demo/report.md'],
+        [`file:///demo/report.md${mark}`, `/demo/report.md${mark}`]
+      ])
+    }
+  )
+
+  it.each([
+    [
+      'file:///demo/report.md，請查看',
+      [
+        ['/demo/report.md，請查看', null],
+        ['/demo/report.md', null]
+      ]
+    ],
+    [
+      '(file:///demo/report.md:12)，請查看',
+      [
+        ['/demo/report.md:12)，請查看', null],
+        ['/demo/report.md', 12]
+      ]
+    ],
+    [
+      'file:///demo/第一章：簡介（上）.md。',
+      [
+        ['/demo/第一章：簡介（上）.md', null],
+        ['/demo/第一章：簡介（上）.md。', null],
+        ['/demo/第一章', null]
+      ]
+    ],
+    [
+      'file:///demo/報告（上）',
+      [
+        ['/demo/報告（上', null],
+        ['/demo/報告（上）', null],
+        ['/demo/報告', null]
+      ]
+    ],
+    ['file:///demo/report.md#L12，', [['/demo/report.md', 12]]],
+    ['file:///demo/report.md#L12，請查看。', [['/demo/report.md', 12]]],
+    ['file:///demo/report.md#第一章（上）', [['/demo/report.md', null]]],
+    [
+      `file:///demo/a${'，b'.repeat(900)}`,
+      [
+        [`/demo/a${'，b'.repeat(900)}`, null],
+        ['/demo/a', null]
+      ]
+    ]
+  ])('reads a file URI with prose marks inside it: %s', (text, readings) => {
+    expect(allReadings(text).map(({ pathText, line }) => [pathText, line])).toEqual(readings)
+  })
+
   it('keeps the whole Node stack frame location across punctuation in a folder name', () => {
     const text = '    at run (/work/R&D/start.cjs:2:9)'.padEnd(80)
     expect(readingsAt(text, text.indexOf('&'))).toEqual([
@@ -89,6 +149,18 @@ describe('terminal path helpers', () => {
     expect(extractTerminalFileLinks('see (notes.txt, line 2)')).toMatchObject([{ line: null }])
   })
 
+  it('reads the line Robot Framework prints after a quoted path', () => {
+    const text =
+      "[ ERROR ] Error in file '/home/dev/tests/login.robot' on line 3: Non-existing setting 'Suit Setup'."
+    expect(extractTerminalFileLinks(text)).toMatchObject([
+      { pathText: '/home/dev/tests/login.robot', line: 3, column: null }
+    ])
+    expect(extractTerminalFileLinks("see 'config.json' on line 42 of server.ts")).toMatchObject([
+      { pathText: 'config.json', line: null },
+      { pathText: 'server.ts', line: null }
+    ])
+  })
+
   it('opens a pip requirement error at the line before the path', () => {
     expect(extractTerminalFileLinks('    ^ (from line 3 of requirements.txt)')).toMatchObject([
       { pathText: 'requirements.txt', line: 3, column: null }
@@ -154,6 +226,20 @@ describe('terminal path helpers', () => {
       line: null,
       column: null
     })
+  })
+
+  it('offers a name with a part in parentheses whole, but guesses nothing for a remark', () => {
+    const paths = (text: string) => allReadings(text).map(({ pathText }) => pathText)
+    for (const path of [
+      'C:\\Users\\dev\\Screenshot (12).png',
+      'docs/report (final draft).pdf',
+      '/srv/My App (old copy)/a.ts'
+    ]) {
+      expect(paths(path)).toContain(path)
+    }
+    for (const remark of ['/tmp/app.js (12 kB) /tmp/b (see c). Then', './a.go:12: (*T).Errorf']) {
+      expect(paths(remark).filter((path) => path.includes(' '))).toEqual([])
+    }
   })
 
   it('keeps a spaced file name before the line and optional column in grep output', () => {
@@ -480,8 +566,17 @@ describe('terminal path helpers', () => {
     '\\\\attacker.example\\share\\file.txt',
     '//attacker.example/share/file.txt',
     '\\\\?\\UNC\\attacker.example\\share\\file.txt',
+    '\\\\?\\UNC\\\\attacker.example\\share\\file.txt',
+    '\\\\?\\GLOBALROOT\\Device\\Mup\\attacker.example\\share\\file.txt',
+    '\\\\?\\GLOBALROOT\\Device\\LanmanRedirector\\;Z:0\\attacker.example\\share\\file.txt',
+    '\\\\.\\pipe\\foo',
     'file://attacker.example/share/file.txt',
-    'file:////attacker.example/share/file.txt'
+    'file:////attacker.example/share/file.txt',
+    'file:///%5C%5Cattacker.example%5Cshare%5Cfile.txt',
+    'file:////?/GLOBALROOT/Device/Mup/attacker.example/share/file.txt',
+    'file:////%3F/GLOBALROOT/Device/Mup/attacker.example/share/file.txt',
+    'file:///%5C%5C%3F%5CGLOBALROOT%5CDevice%5CMup%5Cattacker.example%5Cshare%5Cfile.txt',
+    'file:////./pipe/foo'
   ])('rejects external UNC OSC hyperlink %s when not matching allowedUncHost', (target) => {
     expect(
       classifyTerminalOscLinkTarget(target, {
@@ -562,6 +657,23 @@ describe('terminal path helpers', () => {
       { x: 7, y: 2 },
       terminal.cols,
       true
+    )
+    terminal.dispose()
+    expect(readings).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
+  })
+
+  it('leaves the trailing prose mark of a file URI inside an OSC 8 link to the hyperlink target', async () => {
+    const terminal = new Terminal({ cols: 40, rows: 2, allowProposedApi: true })
+    await new Promise<void>((resolve) =>
+      terminal.write(
+        '\x1b]8;;file:///other/target.md\x07file:///demo/report.md。\x1b]8;;\x07',
+        resolve
+      )
+    )
+    const readings = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x: 23, y: 1 },
+      terminal.cols
     )
     terminal.dispose()
     expect(readings).toEqual({ links: [], guesses: [], repoRootGuesses: [] })

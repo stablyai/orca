@@ -11,11 +11,9 @@ import {
   structuredCallerFor as callerFor,
   structuredSendCallerFor as sendCallerFor
 } from '../creation/structured-agent-session-gate'
+import { QueuedMessagesResumeParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import {
-  QueuedMessageActionParams,
-  QueuedMessagesResumeParams
-} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import {
+  QueuedMessageDeleteParams,
   QueuedMessageSendParams,
   QueuedMessagesSendAllParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
@@ -26,6 +24,11 @@ import {
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
+import {
+  assertConfinedTeammateImageBlocks,
+  collectImageRefAllowlist,
+  confinedTeammateScopeOf
+} from '../attachments/confined-teammate-attachment-admission'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
@@ -40,16 +43,27 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
       params,
       ctx
     ): Promise<RpcResultByMethod['agentSession.queuedMessageUpdate']> => {
+      const host = requireSessionHost(ctx, params.envelope.sessionId)
+      if (params.images && params.images.length > 0 && confinedTeammateScopeOf(ctx)) {
+        const existingCard = await host
+          .readJournal(params.envelope.sessionId, (reads) =>
+            reads.queue({ kind: 'get', messageId: params.messageId, facts: { reopenFloor: null } })
+          )
+          .then((result) => (result.kind === 'get' ? result.card : null))
+          .catch(() => null)
+        await assertConfinedTeammateImageBlocks(
+          ctx,
+          params.images,
+          collectImageRefAllowlist(existingCard?.body.blocks)
+        )
+      }
       // A changed card is the editor's words now: it posts as whoever typed the edit.
       const typedBy = typedByOf(ctx)
-      return requireSessionHost(ctx, params.envelope.sessionId).queued.queuedMessageUpdate(
-        callerFor(ctx),
-        {
-          ...params,
-          ...(typedBy ? { typedBy } : {}),
-          queuedImageCards: readsQueuedImageCards(ctx)
-        }
-      )
+      return host.queued.queuedMessageUpdate(callerFor(ctx), {
+        ...params,
+        ...(typedBy ? { typedBy } : {}),
+        queuedImageCards: readsQueuedImageCards(ctx)
+      })
     }
   }),
   defineMethod({
@@ -102,7 +116,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
     callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
-    params: QueuedMessageActionParams,
+    params: QueuedMessageDeleteParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.queuedMessageDelete']> =>
       requireSessionHost(ctx, params.envelope.sessionId).queued.queuedMessageDelete(
         callerFor(ctx),

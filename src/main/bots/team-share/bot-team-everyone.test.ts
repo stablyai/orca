@@ -25,7 +25,7 @@ import { BotShareRoles } from './bot-share-roles'
 import { BotTeamEveryone } from './bot-team-everyone'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { endBotShare } from './end-bot-share'
-import { renewedTeamShareId, teamShareId, withTeamOffers } from './team-offers'
+import { renewedTeamShareId, teamShareId, toldTeamOf, withTeamOffers } from './team-offers'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -36,15 +36,16 @@ const member = (name: string, role = 'member', email: string | null = `${name}@a
   role
 })
 const MAYA = member('maya', 'owner')
-const listOf = (...members: unknown[]) => ({ status: 200, body: { members } })
+const listOf = (...members: unknown[]) => ({ status: 200, body: { teamPlan: true, members } })
 const NOT_ON_IT = { status: 403, body: { error: 'not_a_member' } }
 const DOWN = { status: 503, body: null }
-const byHand = (name: string): BotAccountShare => ({
+const byHand = (name: string, more: object = { level: 'admin' }): BotAccountShare => ({
   kind: 'account',
   shareId: `hand-${name}`,
   accountId: `acct-${name}`,
   email: `${name}@acme.example`,
-  addedAt: 1
+  addedAt: 1,
+  ...more
 })
 const SEEN = { orgId: 'acme', ownerId: 'acct-maya' }
 const endsNothing = async () => true
@@ -140,7 +141,7 @@ function rig(shares: BotShare[] = [], bots = 1) {
 }
 
 describe('Everyone on the team', () => {
-  it('offers the bot to the team, and gives it with the role of now to who accepts', async () => {
+  it('offers the bot to the team, and gives it to who accepts, a team admin too, as a Member', async () => {
     const r = rig()
     const host = r.start()
     r.state.answer = listOf(MAYA, member('lea'), member('ben', 'admin'), {
@@ -155,7 +156,7 @@ describe('Everyone on the team', () => {
     expect([r.people(), host.access('ben')]).toEqual([[], 'none'])
     await host.answer('ben', 'accepted')
     await host.answer('lea', 'accepted')
-    expect([host.access('ben'), host.access('lea')]).toEqual(['full', 'member'])
+    expect([host.access('ben'), host.access('lea')]).toEqual(['member', 'member'])
 
     r.later()
     r.state.answer = listOf(MAYA, member('ben'))
@@ -199,9 +200,11 @@ describe('Everyone on the team', () => {
   it.each([
     ['empty', listOf()],
     ['without the owner', listOf(member('ben'))],
-    ['cut in the middle', { status: 200, body: { members: [MAYA, { role: 'member' }] } }],
+    ['cut in the middle', listOf(MAYA, { role: 'member' })],
     ['no list', { status: 200, body: null }],
-    ['a refusal of another kind', { status: 403, body: { error: 'suspended' } }]
+    ['a refusal of another kind', { status: 403, body: { error: 'suspended' } }],
+    ['of a team without a plan', { status: 200, body: { teamPlan: false, members: [MAYA] } }],
+    ['silent about the plan', { status: 200, body: { members: [MAYA] } }]
   ])('2: changes nobody for a list that is %s', async (_name, broken) => {
     const r = rig([byHand('zoe')])
     const host = r.start()
@@ -213,11 +216,17 @@ describe('Everyone on the team', () => {
     r.state.answer = broken
     await host.everyone.sync()
     expect([host.access('ben'), host.access('zoe'), r.people()]).toEqual([
-      'full',
+      'member',
       'full',
       ['zoe', 'ben']
     ])
     expect(host.roles.teamOf('scout')!.readAt).toBe(readAt)
+    r.later(90 * 24 * HOUR)
+    await host.everyone.sync()
+    expect([host.access('ben'), host.access('zoe')]).toEqual(['paused', 'full'])
+    expect(r.people()).toEqual(['zoe', 'ben'])
+    await host.everyone.set('scout', SEEN, false)
+    expect(await host.everyone.view('scout', true)).toBeNull()
   })
 
   it('2: keeps the role of somebody whose email goes missing', async () => {
@@ -254,7 +263,7 @@ describe('Everyone on the team', () => {
     await host.everyone.set('scout', SEEN, true)
     await host.answer('ben', 'accepted')
     r.later(HOUR - 1)
-    expect(host.access('ben')).toBe('full')
+    expect(host.access('ben')).toBe('member')
     r.later(2)
     const again = r.start()
     expect([host.access('ben'), again.access('ben'), again.access('zoe')]).toEqual([
@@ -272,7 +281,7 @@ describe('Everyone on the team', () => {
     r.later()
     r.state.answer = listOf(MAYA, member('ben', 'admin'), member('zoe'))
     await again.everyone.sync()
-    expect(again.access('ben')).toBe('full')
+    expect(again.access('ben')).toBe('member')
   })
 
   it('pauses when the owner is not seen on the team, and ends it only when that stands an hour', async () => {
@@ -384,7 +393,7 @@ describe('Everyone on the team', () => {
         },
         endsNothing
       )
-      expect(host.access('kim')).toBe('full')
+      expect(host.access('kim')).toBe('member')
       await answerBotShare(host.records, { ...kim, answer: 'declined' }, clock)
       await host.records.update('scout', (bot: Bot) => ({
         shares: bot.shares?.filter((share) => share.shareId !== 'hand-zoe')
@@ -478,14 +487,14 @@ describe('Everyone on the team', () => {
     await endBotShare(runtime, 'scout', shareId)
   }
 
-  it('gives full access by hand to whoever has the address now, not to who had it', async () => {
+  it('gives the bot by hand to whoever has the address now, not to who had it', async () => {
     const r = rig()
     const host = r.start()
     r.state.answer = listOf(MAYA, member('lea'))
     await host.everyone.set('scout', SEEN, true)
     await host.answer('lea', 'accepted')
     const { ended } = await addByHand(host, 'lea', 'acct-new')
-    expect([ended, host.access('lea'), host.access('new')]).toEqual([[], 'member', 'full'])
+    expect([ended, host.access('lea'), host.access('new')]).toEqual([[], 'member', 'member'])
   })
 
   it('ends what a Member had before they are asked about full access, as a new share', async () => {
@@ -596,8 +605,10 @@ describe('Everyone on the team', () => {
     await host.everyone.sync()
     expect([host.offered(), r.people(), host.access('ben')]).toEqual([[], ['ben'], 'none'])
     const renewed = renewedTeamShareId(host.roles.teamOf('scout'), 'acct-ben')
-    await host.records.update('scout', () => ({ shares: [{ ...byHand('ben'), shareId: renewed }] }))
-    expect(host.access('ben')).toBe('full')
+    await host.records.update('scout', () => ({
+      shares: [{ ...byHand('ben', {}), shareId: renewed }]
+    }))
+    expect(host.access('ben')).toBe('member')
     await host.everyone.set('scout', SEEN, false)
     expect(r.people()).toEqual([])
   })
@@ -670,26 +681,23 @@ describe('Everyone on the team', () => {
     await host.answer('ben', 'accepted')
     const lea = host.offered()[0]!
     // Asked again after declining: saved, and not accepted.
-    const again = { ...byHand('mia'), shareId: `${lea.shareId}-again` }
+    const again = { ...byHand('mia', {}), shareId: `${lea.shareId}-again` }
     const told = () =>
       withTeamOffers(
         [{ ...r.state.bots[0]!, shares: [...r.state.bots[0]!.shares!, again] }],
         (id) => host.roles.offeringTeam(id)
       )[0]!.shares!.map((share) => share.email.split('@')[0])
-    expect(told()).toEqual(['zoe', 'ben', 'mia', 'lea'])
+    const toldTeam = () => toldTeamOf(host.roles, 'scout')
+    expect([told(), toldTeam()]).toEqual([['zoe', 'ben', 'mia', 'lea'], SEEN.orgId])
     const nobodyNew = async () => {
-      expect(told()).toEqual(['zoe', 'ben'])
+      expect([told(), toldTeam()]).toEqual([['zoe', 'ben'], undefined])
       expect(() => renewedTeamShareId(host.roles.offeringTeam('scout'), 'acct-lea')).toThrow()
       expect([host.access('ben'), host.access('zoe'), host.offered()]).toEqual([
         'paused',
         'full',
         []
       ])
-      await host.everyone.answered({
-        botId: 'scout',
-        accountId: 'acct-lea',
-        shareId: lea.shareId
-      })
+      await host.everyone.answered({ botId: 'scout', accountId: 'acct-lea', shareId: lea.shareId })
       expect(r.people()).toEqual(['zoe', 'ben'])
     }
     r.state.account = 'acct-sam'
@@ -699,7 +707,7 @@ describe('Everyone on the team', () => {
     host.roles.endPaused()
     expect(r.state.told).toBe(1)
     r.state.account = 'acct-maya'
-    expect([host.access('ben'), host.offered()]).toEqual(['full', [lea]])
+    expect([host.access('ben'), host.offered()]).toEqual(['member', [lea]])
     r.later(HOUR + 1)
     await nobodyNew()
   })
@@ -710,7 +718,7 @@ describe('Everyone on the team', () => {
     r.state.answer = listOf(MAYA, member('lea'))
     await host.everyone.set('scout', SEEN, true)
     // Asked again after declining: saved, and not accepted.
-    const lea = { ...byHand('lea'), shareId: `${host.offered()[0]!.shareId}-again` }
+    const lea = { ...byHand('lea', {}), shareId: `${host.offered()[0]!.shareId}-again` }
     r.state.bots = [{ ...r.state.bots[0]!, shares: [byHand('zoe'), lea] }]
     const paired = async (share: BotAccountShare) => {
       const mintOffer = vi.fn(() => Promise.reject(new Error('made')))
@@ -825,9 +833,9 @@ describe('Everyone on the team', () => {
       },
       endsNothing
     )
-    expect([r.people(), host.access('kim')]).toEqual([['kim'], 'full'])
+    expect([r.people(), host.access('kim')]).toEqual([['kim'], 'member'])
     await host.everyone.set('scout', SEEN, false)
-    expect(host.access('kim')).toBe('full')
+    expect(host.access('kim')).toBe('member')
   })
 
   it('counts an account that is listed twice once, with the lesser role', async () => {

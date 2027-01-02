@@ -26,7 +26,7 @@ export function typedByOf(context: {
       host: Pick<RuntimeHostPart, 'pairedDeviceAccount'>
       bots: {
         getConnectorCloud?: () => Pick<ConnectorCloud, 'signedInAccount'> | null
-        records?: { shareRoles?: Pick<BotShareRoles, 'teamOf'> }
+        records?: { shareRoles?: Pick<BotShareRoles, 'marksAuthors'> }
       }
     }
   }
@@ -55,15 +55,16 @@ export function typedByOf(context: {
     : null
   const own =
     claim && hostAccountId ? { own: claim.id === hostAccountId } : viewer ? { own: true } : {}
+  const share = actingShareScopeOf(context.callerScope)
+  const ofTeam = share && context.runtime.parts.bots.records?.shareRoles?.marksAuthors(share.botId)
+  const mark = ofTeam ? { share: true as const } : {}
   // An agent's CLI over a device's pairing is still that device's: whom it acts for reads it.
   if (isAgentRpcCaller(caller)) {
-    return { by: 'agent', deviceId, ...own }
+    return { by: 'agent', deviceId, ...own, ...mark }
   }
   if (!claim) {
     return { by: 'device', deviceId, ...own }
   }
-  const share = actingShareScopeOf(context.callerScope)
-  const ofTeam = share && context.runtime.parts.bots.records?.shareRoles?.teamOf(share.botId)
   return {
     by: 'device',
     deviceId,
@@ -72,6 +73,6 @@ export function typedByOf(context: {
     ...own,
     ...(claim.computer ? { computer: claim.computer } : {}),
     ...(claim.phone ? { phone: claim.phone } : {}),
-    ...(ofTeam ? { share: true as const } : {})
+    ...mark
   }
 }

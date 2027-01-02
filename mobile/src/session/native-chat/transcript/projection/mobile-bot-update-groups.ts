@@ -3,7 +3,6 @@ import { automationHookId } from '../../../../../../src/shared/automation-event-
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBotChatRowKind } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
-import { isAgentOwnItemStatusNote } from '../../../../../../src/shared/bots/items/bot-item-note'
 import { mailNoticeMessageIds } from '../../../../../../src/shared/bots/requests/bot-request-card-view'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
 import { isBotItemMail } from '../../../../../../src/shared/bots/items/bot-item-note-runs'
@@ -155,7 +154,7 @@ export function mobileBotUpdateGroups(
         row.automationRun ||
         saved ||
         row.waitEnded ||
-        (row.botItemNote && isAgentOwnItemStatusNote(row.botItemNote)) ||
+        row.botItemNote ||
         // An automation's result note is passive like its run, so an hourly automation folds.
         notice?.automationResult !== undefined ||
         notice?.botContext !== undefined ||

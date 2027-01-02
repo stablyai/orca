@@ -16,7 +16,7 @@ import {
   TERMINAL_INPUT_SEND_OPTIONS
 } from '../../input-delivery/terminal-send-request'
 import { normalizeTerminalTextInput } from '../../live-input/terminal-text-input-normalization'
-import { encodeTerminalKeyForModes } from '../../key-input/terminal-key-mode-encoding'
+import { encodeTerminalAccessoryInputForModes } from '../../key-input/terminal-key-mode-encoding'
 import { useTerminalTextFieldSubmitBinding } from '../../live-input/use-terminal-text-field-submit-binding'
 import { useAgentSendKeyboardDismissal } from './use-agent-send-keyboard-dismissal'
 import { useNotedTerminalQuestion } from '../accessory-keys/send-agent-smart-key'
@@ -42,7 +42,7 @@ export function useMobileSessionTerminalSendActions(
 ) {
   const { client } = scope.connection
   const { sendTerminalOrderedInput } = scope.terminalWebview
-  const { terminalRefs, ptyModesRef } = scope.streams
+  const { terminalRefs, ptyModesRef, terminalResume } = scope.streams
   const { activeHandle } = scope.tabState
   const { activeSessionTab, activeHandleRef, activeSessionTabTypeRef } = scope.selection
   const { deviceTokenRef, clientRef, connStateRef } = scope.connectionRefs
@@ -57,12 +57,12 @@ export function useMobileSessionTerminalSendActions(
     handleLiveInputSubmit,
     canSend
   } = scope.liveInput
-  const { getSendCompletionGeneration } = scope.nativeChat
+  const { getSendCompletionGeneration, showNativeChat } = scope.nativeChat
   const { showToast, refusesTerminalInput } = scope.feedback
   const { terminalScrollOnUserInput } = scope.hostSettings
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   const predictiveSeqRef = useRef(0)
-  useNotedTerminalQuestion(activeSessionTab)
+  useNotedTerminalQuestion(activeSessionTab, showNativeChat, terminalResume)
 
   const dismissSoftwareKeyboard = useCallback(() => {
     dismissTerminalKeyboard({
@@ -119,15 +119,12 @@ export function useMobileSessionTerminalSendActions(
     ) {
       return false
     }
-    // Encode first so the live-input commit sees the bytes the PTY will receive.
-    const encoded = {
-      ...input,
-      bytes: encodeTerminalKeyForModes(
-        input.bytes,
-        ptyModesRef.current.get(targetHandle),
-        hostPlatform
-      )
-    }
+    // Encode key combos before live-input commit sees the bytes; literal text shortcuts stay verbatim.
+    const encoded = encodeTerminalAccessoryInputForModes(
+      input,
+      ptyModesRef.current.get(targetHandle),
+      hostPlatform
+    )
     const accessoryCommit = await handleLiveInputAccessoryBytes(encoded)
     if (!isDeliveryTargetCurrent() || clientRef.current !== client) {
       return false
@@ -174,11 +171,7 @@ export function useMobileSessionTerminalSendActions(
 
   const sendLiveTerminalInput = useCallback<TerminalLiveInputSender>(
     async (handle, bytes, origin, enqueue): Promise<boolean> => {
-      const text = encodeTerminalKeyForModes(
-        normalizeTerminalTextInput(bytes),
-        ptyModesRef.current.get(handle),
-        hostPlatform
-      )
+      const text = normalizeTerminalTextInput(bytes)
       if (text.length === 0) {
         return false
       }
@@ -250,7 +243,7 @@ export function useMobileSessionTerminalSendActions(
         }
       )
     },
-    [hostPlatform, sendTerminalOrderedInput, showToast, terminalRefs, terminalScrollOnUserInput]
+    [sendTerminalOrderedInput, showToast, terminalRefs, terminalScrollOnUserInput]
   )
   sendLiveTerminalInputRef.current = sendLiveTerminalInput
 

@@ -36,7 +36,7 @@ export type RowWriteOptions = {
 }
 
 export type StoredRow = { seq: number; hash: string }
-export type PlannedRowWrite = { seq: number; json: string; hash: string }
+type PlannedRowWrite = { seq: number; json: string; hash: string }
 type RowWritePlan = {
   changes: Map<string, PlannedRowWrite | null>
   maxSeq: number
@@ -121,7 +121,7 @@ export function parseOrNull<T>(parse: (text: string) => T | null, text: string):
   }
 }
 
-export function receiptNames(stored: unknown, receipt: string): boolean {
+function receiptNames(stored: unknown, receipt: string): boolean {
   if (typeof stored !== 'string') {
     return false
   }
