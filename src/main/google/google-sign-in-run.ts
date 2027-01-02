@@ -291,13 +291,16 @@ async function finishGoogleSignIn(
     ...((await readGoogleAccount(account.email))?.choices ?? []),
     ...grantedGoogleChoices(grantedScopes)
   ])
+  args.signal.throwIfAborted()
   const services = await checkGoogleServices({
     http: deps.http,
     accessToken: tokens.accessToken,
     grantedScopes,
     choices,
+    signal: args.signal,
     ...(client.projectId ? { projectId: client.projectId } : {})
   })
+  args.signal.throwIfAborted()
   const record: GoogleAccountRecord = {
     email: account.email,
     sub: account.sub,
