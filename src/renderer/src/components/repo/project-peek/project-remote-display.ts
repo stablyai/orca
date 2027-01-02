@@ -18,9 +18,14 @@ export type ProjectRemoteDisplay = {
   webUrl: string | null
 }
 
-/** True for a known non-github.com GitHub host, excluding unresolved dotless SSH aliases. */
+/** True for a known non-github.com GitHub host, excluding unresolved SSH aliases. */
 export function isKnownNonPublicGitHubHost(remote: ProjectRemoteDisplay | null): boolean {
-  return remote?.provider === 'github' && remote.host !== null && remote.webUrl !== null
+  return (
+    remote?.provider === 'github' &&
+    remote.host !== null &&
+    remote.webUrl !== null &&
+    !remote.host.toLowerCase().startsWith('github.com')
+  )
 }
 
 type RemoteRepo = Pick<Repo, 'gitRemoteIdentity' | 'upstream' | 'repoIcon'>

@@ -83,6 +83,17 @@ describe('getProjectRemoteDisplay', () => {
         })
       )
     ).toBe(false)
+    expect(
+      isKnownNonPublicGitHubHost(
+        getProjectRemoteDisplay({
+          gitRemoteIdentity: {
+            canonicalKey: 'unused',
+            remoteName: 'origin',
+            remoteUrl: 'git@github.com-work:acme/widgets.git'
+          }
+        })
+      )
+    ).toBe(false)
     expect(fromAvatar('https://github.com/octocat.png?size=64', 'octocat/hello')?.host).toBeNull()
     expect(fromAvatar('not-a-url', 'octocat/hello')).toEqual({
       provider: 'github',
