@@ -97,6 +97,8 @@ export type BotControllerDependencies = {
   connectorCloud?: () => (Parameters<typeof stepBotMove>[0] & Partial<TakeOverCloud>) | null
   /** Closes what Orca holds for the old owner of a bot that got a new one. Safe to repeat. */
   closeOldOwner?: (botId: string, old: BotOldOwner) => Promise<void>
+  /** Whether bots are shared with teams at all now; absent is no. */
+  sharingOn?: () => boolean
   /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
   endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
   /** The bot stays: its chats can be used here again. */
