@@ -121,7 +121,7 @@ export class SleptLeafHandles {
    *  to it), or when Agent Sleep stopped the previous one: the handle stays on the stopped process
    *  (its output and identity still answer for the idle agent) until the resume takes it over. */
   retain(
-    leaf: Pick<RuntimeLeafRecord, 'tabId' | 'leafId' | 'tailLinesTotal'>,
+    leaf: Pick<RuntimeLeafRecord, 'tabId' | 'leafId' | 'tailLinesTotal' | 'tailCutLineNumbers'>,
     previousPtyId: string | null,
     ptyId: string | null,
     ptyGeneration: number
@@ -135,6 +135,8 @@ export class SleptLeafHandles {
     const adopted = previousPtyId === null && this.host.adoptFirstPty(leafKey, ptyId, ptyGeneration)
     if (adopted && ptyId) {
       leaf.tailLinesTotal = this.host.lineCursors.continueSavedPane(ptyId, leaf.tabId, leaf.leafId)
+      leaf.tailCutLineNumbers =
+        this.identity.ptys.get(ptyId)?.tailCutLineNumbers ?? leaf.tailCutLineNumbers
     }
     return adopted
   }
@@ -183,7 +185,7 @@ export class SleptLeafHandles {
 
   /** The resume takes over the slept handle: the stopped process's aliases go, the name moves on. */
   private rebind(
-    leaf: Pick<RuntimeLeafRecord, 'tabId' | 'leafId' | 'tailLinesTotal'>,
+    leaf: Pick<RuntimeLeafRecord, 'tabId' | 'leafId' | 'tailLinesTotal' | 'tailCutLineNumbers'>,
     ptyId: string,
     ptyGeneration: number
   ): boolean {
@@ -195,7 +197,9 @@ export class SleptLeafHandles {
     }
     // Usually counted when the spawn took the handle; the graph's copy follows the resumed count.
     this.host.lineCursors.continueHandle(handle, ptyId)
-    leaf.tailLinesTotal = this.identity.ptys.get(ptyId)?.tailLinesTotal ?? leaf.tailLinesTotal
+    const pty = this.identity.ptys.get(ptyId)
+    leaf.tailLinesTotal = pty?.tailLinesTotal ?? leaf.tailLinesTotal
+    leaf.tailCutLineNumbers = pty?.tailCutLineNumbers ?? leaf.tailCutLineNumbers
     if (this.identity.reverse.get(record.ptyId) === handle) {
       this.identity.unbindPty(record.ptyId)
     }
@@ -272,12 +276,13 @@ export class SleptLeafHandles {
   /** The handle saved on the pane's sleep record, only for the conversation the sleep row stopped. */
   private recordedHandle(
     paneKey: string,
-    row: Pick<AgentStatusIpcPayload, 'agentType' | 'providerSession'>
+    row: Pick<AgentStatusIpcPayload, 'agentType' | 'harness' | 'providerSession'>
   ): string | undefined {
     const record = this.host.sleepRecordOf(paneKey)
     const sameConversation =
       !!record &&
-      (row.agentType === undefined || conversationAgentOf(row.agentType) === record.agent) &&
+      (row.agentType === undefined ||
+        conversationAgentOf(row.agentType, row.harness) === record.agent) &&
       (!row.providerSession ||
         agentProviderSessionsEqual(record.agent, row.providerSession, record.providerSession))
     return sameConversation ? record.terminalHandle : undefined

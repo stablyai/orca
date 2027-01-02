@@ -174,6 +174,9 @@ async function armMobileDictationEngine(
       refused === 'busy' ? phoneDictationBusyMessage() : phoneDictationFailedMessage(translate)
     )
   }
+  if (setupIfHost) {
+    throw new Error('voice_model_not_selected')
+  }
   return { kind: 'host' }
 }
 

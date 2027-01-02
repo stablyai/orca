@@ -11,7 +11,7 @@ export const MAILBOX_POINTER_WRITE_ATTEMPTED = 2
 export const MAILBOX_POINTER_ENTER_ATTEMPTED = 3
 const POINTER_WORK_HANDLE_BATCH = 500
 
-export type MailboxPointerReservationTarget = {
+type MailboxPointerReservationTarget = {
   ptyId: string
   processIncarnation: string
 }

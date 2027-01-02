@@ -238,7 +238,8 @@ async function emitCaughtUp(
         fence: subscriber.fence,
         ...shared
       },
-      { currentWork: work, ...(queue ? { queuePublication: queue } : {}) }
+      // Older readers take a changed queue only with the journal it was read from.
+      { currentWork: work, journal, ...(queue ? { queuePublication: queue } : {}) }
     )
   }
 }

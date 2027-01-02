@@ -21,6 +21,7 @@ import {
 import { FooterKeyHint } from '@/components/ui/footer-key-hint'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { returnFocusFromBody, typingFocusTarget } from '@/components/languages/focus-return'
 import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { getWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
@@ -141,6 +142,18 @@ function BrowserHistoryDialogContent({
   const remainingCount = rows.length - visibleRows.length
   const days = useMemo(() => groupBrowserHistoryRowsByDay(visibleRows), [visibleRows])
   const { dateFormat, timeFormat } = useMemo(() => getHistoryFormats(intlLocale), [intlLocale])
+  const [opener] = useState(typingFocusTarget)
+  // The address bar selects all of its text on focus, so the next key would replace a half-typed address.
+  const [openerSelection] = useState(() =>
+    // Number fields have no selection to keep.
+    opener instanceof HTMLInputElement && opener.selectionStart !== null
+      ? ([
+          opener.selectionStart,
+          opener.selectionEnd,
+          opener.selectionDirection ?? undefined
+        ] as const)
+      : null
+  )
   const openedRowRef = useRef(false)
   const close = useCallback(() => setBrowserHistoryPageId(null), [setBrowserHistoryPageId])
 
@@ -177,7 +190,15 @@ function BrowserHistoryDialogContent({
       onOpenChange={(next) => !next && close()}
       shouldFilter={false}
       onCloseAutoFocus={(event) => {
-        if (!openedRowRef.current) {
+        if (!openedRowRef.current && opener) {
+          returnFocusFromBody(opener)
+          if (
+            openerSelection &&
+            opener instanceof HTMLInputElement &&
+            document.activeElement === opener
+          ) {
+            opener.setSelectionRange(...openerSelection)
+          }
           return
         }
         // Request page focus after dialog teardown so its focus trap cannot pull it back.

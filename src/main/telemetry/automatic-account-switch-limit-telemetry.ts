@@ -67,6 +67,38 @@ type Limit = {
 )
 const DEFAULT_MAX_DEDUPED_LIMIT_KEYS = 512
 
+type AttemptDecision = AutomaticAccountSwitchReason | 'moved'
+
+/** What one decision is reported as: why, which skip that was, and how the attempt ended. */
+function classifyAttempt(
+  decision: AttemptDecision,
+  external: boolean | undefined,
+  skip: Pick<AutomaticAccountSwitchSkip, 'reason'> | undefined,
+  threw: boolean
+) {
+  const reason: AttemptDecision =
+    external && !skip && decision !== 'moved' && !threw ? 'external_login' : decision
+  const skipReason =
+    skip && skip.reason !== 'stays-on-profile'
+      ? skip.reason
+      : reason === 'external_login' ||
+          reason === 'source_unknown' ||
+          reason === 'not_eligible' ||
+          reason === 'chain_limit' ||
+          reason === 'child_work_active'
+        ? reason
+        : undefined
+  const outcome: AutomaticAccountSwitchAttemptProps['outcome'] =
+    reason === 'moved'
+      ? 'moved'
+      : skipReason
+        ? 'skipped'
+        : reason === 'person_or_newer_work' || reason === 'unnamed'
+          ? 'superseded'
+          : 'failed'
+  return { reason, skipReason, outcome }
+}
+
 /** Bounded FIFO deduper so each (run, limit event) emits at most once without unbounded growth. */
 export class AutomaticSwitchLimitReachedDeduper {
   private readonly seen = new Map<string, Limit>()
@@ -124,7 +156,7 @@ export class AutomaticSwitchLimitReachedDeduper {
     id: string,
     cut: HostUsageLimitCut,
     now: number,
-    decision: AutomaticAccountSwitchReason | 'moved',
+    decision: AttemptDecision,
     hop = 0,
     skip?: Pick<AutomaticAccountSwitchSkip, 'reason'> & {
       room?: AutomaticAccountSwitchCooldownRoom
@@ -146,26 +178,7 @@ export class AutomaticSwitchLimitReachedDeduper {
     ) {
       return
     }
-    const reason =
-      limit.external && !skip && decision !== 'moved' && !threw ? 'external_login' : decision
-    const skipReason =
-      skip && skip.reason !== 'stays-on-profile'
-        ? skip.reason
-        : reason === 'external_login' ||
-            reason === 'source_unknown' ||
-            reason === 'not_eligible' ||
-            reason === 'chain_limit' ||
-            reason === 'child_work_active'
-          ? reason
-          : undefined
-    const outcome =
-      reason === 'moved'
-        ? 'moved'
-        : skipReason
-          ? 'skipped'
-          : reason === 'person_or_newer_work' || reason === 'unnamed'
-            ? 'superseded'
-            : 'failed'
+    const { reason, skipReason, outcome } = classifyAttempt(decision, limit.external, skip, threw)
     if (
       previous === reason &&
       outcome === limit.outcome &&

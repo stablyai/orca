@@ -2,7 +2,11 @@ import { abbreviateOrchestrationText } from '../../../shared/orchestration/orche
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
-import { getPresentStringFlag, getRequiredStringFlag } from '../../arguments/flags'
+import {
+  getPresentStringFlag,
+  getRequiredNonBlankStringFlag,
+  getRequiredStringFlag
+} from '../../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration/orchestration-run-pagination'
 import type { DisplacedCoordinator } from '../../../shared/orchestration/displaced-coordinator'
@@ -32,7 +36,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
       flags,
       'orchestration.runCreate',
       {
-        objective: getRequiredStringFlag(flags, 'objective'),
+        objective: getRequiredNonBlankStringFlag(flags, 'objective'),
         from
       }
     )

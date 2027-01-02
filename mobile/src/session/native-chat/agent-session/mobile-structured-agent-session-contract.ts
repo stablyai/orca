@@ -128,6 +128,8 @@ export type StructuredMobileSession = Omit<
     usageLimit: MobileNativeChatUsageLimit | null
     /** Rows whose failure no later successful turn resolved. */
     unresolvedFailureRows: ReadonlySet<string>
+    /** The failed start the composer says until the agent runs again. */
+    startFailureId: string | null
     /** The agent's suggested next message for an empty, idle composer; null when unavailable. */
     promptSuggestion: string | null
     preWorkAgent: string | null

@@ -43,5 +43,5 @@ export function useBotItemPageTitleScroll(jump: ReturnType<typeof useBotItemActi
     const { y, height } = event.nativeEvent.layout
     titleBottom.current = y + height
   }, [])
-  return { away, ref, onScroll, scrollToTop, onTitleLayout }
+  return { away, list: scrollView, ref, onScroll, scrollToTop, onTitleLayout }
 }

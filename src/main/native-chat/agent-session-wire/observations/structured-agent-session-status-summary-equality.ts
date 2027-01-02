@@ -48,6 +48,7 @@ const PLAIN_FIELDS = [
   'interruptedTurnKey',
   'stopping',
   'compacting',
+  'retrying',
   'awaitsAnswer',
   'asyncQuestionsSkippedThrough',
   'attentionAsksOnlyQuestions'
@@ -81,7 +82,7 @@ export function structuredStatusSummariesEqual(
     a.pendingPromptIds?.length === b.pendingPromptIds?.length &&
     (a.pendingPromptIds === b.pendingPromptIds ||
       a.pendingPromptIds?.every((id, i) => id === b.pendingPromptIds?.[i]) === true) &&
-    fieldsEqual(a.awaitsApproval, b.awaitsApproval, ['tool', 'input']) &&
+    fieldsEqual(a.awaitsApproval, b.awaitsApproval, ['tool', 'input', 'inputIsPlanTitle']) &&
     fieldsEqual(a.awaitsBlockingQuestion, b.awaitsBlockingQuestion, ['text']) &&
     stagedTargetSelectionsEqual(a.stagedTargetSelection, b.stagedTargetSelection) &&
     botLatestRequestsEqual(a.botLatestRequest, b.botLatestRequest) &&

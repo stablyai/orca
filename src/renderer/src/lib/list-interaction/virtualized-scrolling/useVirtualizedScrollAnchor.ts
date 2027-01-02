@@ -8,10 +8,12 @@ import {
 } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import {
+  anchorToVisibleRow,
   findVirtualizedDomScrollAnchor,
   getVirtualizedScrollAnchorForOffset,
   type ScrollAnchorItemRect
 } from './virtualized-scroll-anchor-recording'
+import { hasLayoutBox } from '../virtualized-hidden-row-measurement'
 import { createVirtualizedScrollAnchorListener } from './virtualized-scroll-anchor-listener'
 import { reanchorAfterReorder } from './virtualized-scroll-anchor-reorder'
 import { runVirtualizedScrollAnchorRestore } from './virtualized-scroll-anchor-restore'
@@ -39,6 +41,8 @@ type UseVirtualizedScrollAnchorOptions<
   getItemElementRect?: (element: TItemElement) => ScrollAnchorItemRect
   getRowKey: (row: TRow) => string
   hasDirectScrollInput?: () => boolean
+  // Keep restoring the anchor after every layout change. An unmarked scroll lets go of it; a press or key in a row holds that row where it is.
+  holdAnchor?: boolean
   itemElementSelector?: string
   // For lists that re-rank on their own: stay put instead of following the anchor row to its new rank.
   keepPlaceOnReorder?: boolean
@@ -63,7 +67,7 @@ type UseVirtualizedScrollAnchorOptions<
   virtualizer: Virtualizer<TScrollElement, TItemElement>
 }
 
-/** Preserve the top visible row and within-row offset as rows disappear or change height; pixel offsets alone cannot identify the same content. */
+/** Preserve the top visible row and within-row offset as rows disappear or change height; pixel offsets alone cannot identify the same content. The returned ref is true while a restore is pending or the anchor is held. */
 export function useVirtualizedScrollAnchor<
   TRow,
   TScrollElement extends Element,
@@ -74,6 +78,7 @@ export function useVirtualizedScrollAnchor<
   getItemElementRect,
   getRowKey,
   hasDirectScrollInput,
+  holdAnchor = false,
   itemElementSelector,
   keepPlaceOnReorder = false,
   programmaticScrollMarks,
@@ -89,7 +94,11 @@ export function useVirtualizedScrollAnchor<
   shouldSkipRestore,
   totalSize,
   virtualizer
-}: UseVirtualizedScrollAnchorOptions<TRow, TScrollElement, TItemElement>): void {
+}: UseVirtualizedScrollAnchorOptions<
+  TRow,
+  TScrollElement,
+  TItemElement
+>): MutableRefObject<boolean> {
   const rowIndexByKey = useMemo<ReadonlyMap<string, number>>(() => {
     if (providedRowIndexByKey) {
       return providedRowIndexByKey
@@ -106,23 +115,25 @@ export function useVirtualizedScrollAnchor<
   const recordVirtualScrollAnchor = useCallback(
     (scrollTop: number) => {
       anchorRef.current = getVirtualizedScrollAnchorForOffset({
+        allowNegativeOffset: holdAnchor,
         getRowKey,
         rows,
         scrollTop,
         virtualItems: virtualizer.getVirtualItems()
       })
     },
-    [anchorRef, getRowKey, rows, virtualizer]
+    [anchorRef, getRowKey, holdAnchor, rows, virtualizer]
   )
 
   const recordScrollAnchor = useCallback(
-    (scrollTop: number) => {
+    (scrollTop: number, pressed?: EventTarget | null) => {
       if (pendingRestoreRef.current) {
         return
       }
       const scrollElement = scrollElementRef.current
       if (scrollElement && itemElementSelector && getItemElementKey) {
         const domAnchor = findVirtualizedDomScrollAnchor<TItemElement>({
+          allowNegativeOffset: holdAnchor,
           getItemElementKey,
           getItemElementRect,
           itemElementSelector,
@@ -130,12 +141,18 @@ export function useVirtualizedScrollAnchor<
           scrollElement
         })
         if (domAnchor) {
-          anchorRef.current = domAnchor
+          const pressedRow =
+            pressed instanceof Element ? pressed.closest<TItemElement>(itemElementSelector) : null
+          anchorRef.current = anchorToVisibleRow(
+            domAnchor,
+            pressedRow && getItemElementKey(pressedRow)
+          )
           return
         }
       }
 
       anchorRef.current = getVirtualizedScrollAnchorForOffset({
+        allowNegativeOffset: holdAnchor,
         getRowKey,
         rows,
         scrollTop,
@@ -147,6 +164,7 @@ export function useVirtualizedScrollAnchor<
       getItemElementKey,
       getItemElementRect,
       getRowKey,
+      holdAnchor,
       itemElementSelector,
       rowIndexByKey,
       rows,
@@ -202,10 +220,10 @@ export function useVirtualizedScrollAnchor<
         })
       }, RECORD_ANCHOR_SCROLL_IDLE_DELAY_MS)
     }
-    const recordCurrentAnchor = (): void => {
+    const recordCurrentAnchor = (pressed?: EventTarget | null): void => {
       cancelScheduledRecord()
       scrollOffsetRef.current = el.scrollTop
-      recordScrollAnchorRef.current(el.scrollTop)
+      recordScrollAnchorRef.current(el.scrollTop, pressed)
     }
     const { onScroll, cancelMountRestore } = createVirtualizedScrollAnchorListener({
       el,
@@ -249,11 +267,17 @@ export function useVirtualizedScrollAnchor<
         scheduleRecordAnchor()
         return
       }
-      recordCurrentAnchor()
+      recordCurrentAnchor(event.target)
+      pendingRestoreRef.current = holdAnchor
     }
 
     el.addEventListener('scroll', onScroll, { passive: true })
     el.addEventListener(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT, recordRequestedAnchor)
+    if (holdAnchor) {
+      // Capture: editors inside the list stop these events.
+      el.addEventListener('pointerdown', recordRequestedAnchor, { capture: true, passive: true })
+      el.addEventListener('keydown', recordRequestedAnchor, { capture: true, passive: true })
+    }
     return () => {
       cancelScheduledRecord()
       if (recordAnchorOnCleanupRef.current) {
@@ -262,10 +286,13 @@ export function useVirtualizedScrollAnchor<
       }
       el.removeEventListener(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT, recordRequestedAnchor)
       el.removeEventListener('scroll', onScroll)
+      el.removeEventListener('pointerdown', recordRequestedAnchor, { capture: true })
+      el.removeEventListener('keydown', recordRequestedAnchor, { capture: true })
     }
     // Otherwise only stable values: cleanup on every row change would overwrite the pre-delete anchor.
-  }, [anchorRef, hasRows, restoreOffsetOnAttach, scrollElementRef, scrollOffsetRef])
+  }, [anchorRef, hasRows, holdAnchor, restoreOffsetOnAttach, scrollElementRef, scrollOffsetRef])
 
+  const heldViewportHeight = holdAnchor ? virtualizer.scrollRect?.height : undefined
   useLayoutEffect(() => {
     const el = scrollElementRef.current
     const signalChanged = prevRestoreSignalRef.current !== restoreSignal
@@ -290,7 +317,7 @@ export function useVirtualizedScrollAnchor<
         return
       }
       // Why: pending restores own layout shifts; unmarked user scrolls disarm them in the listener.
-      if (anchor.scrollTop !== undefined && !pendingRestoreRef.current) {
+      if (anchor.scrollTop !== undefined && (holdAnchor || !pendingRestoreRef.current)) {
         const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight)
         const clampExplained =
           anchor.scrollTop > maxScrollTop + 1 && el.scrollTop >= maxScrollTop - 2
@@ -307,6 +334,26 @@ export function useVirtualizedScrollAnchor<
       // Arm before input guards so skipped structural restores retry; the scroll listener disarms on user input.
       pendingRestoreRef.current = true
     }
+    if (holdAnchor && !hasLayoutBox(el)) {
+      // A hidden list reads as scrolled to 0; its place waits until it shows again.
+      return
+    }
+    if (
+      holdAnchor &&
+      !signalChanged &&
+      el.clientHeight > 0 &&
+      anchor.offset < 2 - el.clientHeight
+    ) {
+      // A shorter pane cut the held row off; hold what is in view instead.
+      pendingRestoreRef.current = false
+      recordScrollAnchor(el.scrollTop)
+      pendingRestoreRef.current = true
+      if (anchorRef.current) {
+        return
+      }
+      // No row has rendered there yet, so the restore still has to land.
+      anchorRef.current = anchor
+    }
     if (virtualizer.isScrolling && hasDirectScrollInputRef.current?.() === true) {
       // Avoid fighting active wheel input; programmatic remount scrolls still need anchor correction.
       return
@@ -317,9 +364,11 @@ export function useVirtualizedScrollAnchor<
 
     return runVirtualizedScrollAnchorRestore({
       anchor,
+      anchorRef,
       el,
       getItemElementKey,
       getItemElementRect,
+      holdAnchor,
       itemElementSelector,
       pendingRestoreRef,
       programmaticScrollMarks: programmaticScrollMarksRef.current,
@@ -333,6 +382,8 @@ export function useVirtualizedScrollAnchor<
     anchorRef,
     getItemElementKey,
     getItemElementRect,
+    holdAnchor,
+    heldViewportHeight,
     itemElementSelector,
     keepPlaceOnReorder,
     recordScrollAnchor,
@@ -346,4 +397,6 @@ export function useVirtualizedScrollAnchor<
     virtualizer,
     virtualizer.isScrolling
   ])
+
+  return pendingRestoreRef
 }

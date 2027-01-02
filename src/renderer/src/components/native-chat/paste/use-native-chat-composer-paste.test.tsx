@@ -17,7 +17,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { getNativeChatStagedFilePaths } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
-import { launchPromptFileStaging } from '../../agent/launch-prompt-attachments'
+import { launchPromptFileStaging } from '../../agent/launch-prompt/launch-prompt-attachments'
 import { useNativeChatExternalAttachments } from '../attachments/intake/use-native-chat-external-attachments'
 import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
 import { useNativeChatComposerPaste } from './use-native-chat-composer-paste'

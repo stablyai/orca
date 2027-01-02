@@ -24,7 +24,7 @@ export type JiraPagedResponse<T> = {
 
 export type JiraPageRequest = <T>(path: string) => Promise<T>
 
-export type JiraPageItemKey = 'values' | 'issueTypes' | 'comments'
+type JiraPageItemKey = 'values' | 'issueTypes' | 'comments'
 
 export function asRecord(value: unknown): JiraRecord {
   return value && typeof value === 'object' ? (value as JiraRecord) : {}
@@ -51,7 +51,7 @@ export function asFiniteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-export function getPageItems<T>(response: JiraPagedResponse<T>, key: JiraPageItemKey): T[] {
+function getPageItems<T>(response: JiraPagedResponse<T>, key: JiraPageItemKey): T[] {
   const keyedItems = response[key]
   if (Array.isArray(keyedItems)) {
     return keyedItems

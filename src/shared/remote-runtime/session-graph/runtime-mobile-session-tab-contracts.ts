@@ -163,6 +163,8 @@ export type RuntimeMobileSessionAgentTab = {
   unread?: true
   /** Turn timestamp the unread mark covers, so a late read ack cannot clear a newer turn. */
   unreadAt?: number
+  /** A row only this viewer's list shows; the list's saved tabs and their order never hold it. */
+  viewerOnly?: true
   color?: string | null
   isPinned?: boolean
   isActive: boolean
