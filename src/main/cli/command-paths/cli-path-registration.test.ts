@@ -67,7 +67,8 @@ describe('Windows CLI PATH registration with quoted entries', () => {
 it('recognizes, removes, and replaces pre-UTF-8 Windows forwarders for non-ASCII launchers while refusing altered ones', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-cli-legacy-forwarder-'))
   try {
-    const resourcesPath = join(root, '用户 100%', 'orca', 'resources')
+    const launcherFolder = '用户 \uFFFD 100%'
+    const resourcesPath = join(root, launcherFolder, 'orca', 'resources')
     const binDir = join(resourcesPath, 'bin')
     const launcherPath = join(binDir, 'orca.exe')
     const commandDir = join(root, 'cmd-bin')
@@ -133,21 +134,34 @@ it('recognizes, removes, and replaces pre-UTF-8 Windows forwarders for non-ASCII
     })
     expect(registryPath).toBe(`C:\\Tools;${commandDir}`)
 
-    const otherTarget = join(root, '用户 100%', 'other', 'orca.exe').replaceAll('%', '%%')
+    const otherTarget = join(root, launcherFolder, 'other', 'orca.exe').replaceAll('%', '%%')
+    const legacyBytes = Buffer.from(legacyForwarder, 'utf8')
+    const replacementUtf8 = Buffer.from([0xef, 0xbf, 0xbd])
+    const replacementIndex = legacyBytes.indexOf(replacementUtf8)
+    expect(replacementIndex).toBeGreaterThan(-1)
+    const invalidUtf8Forwarder = Buffer.concat([
+      legacyBytes.subarray(0, replacementIndex),
+      Buffer.from([0xff]),
+      legacyBytes.subarray(replacementIndex + replacementUtf8.length)
+    ])
     const refusedContents = [
-      '@echo off\necho foreign\n',
-      `${legacyForwarder}echo extra\n`,
-      '@echo off\n' +
-        'setlocal DisableDelayedExpansion\n' +
-        `set "ORCA_LAUNCHER=${otherTarget}"\n` +
-        '"%ORCA_LAUNCHER%" %*\n'
+      Buffer.from('@echo off\necho foreign\n', 'utf8'),
+      Buffer.from(`${legacyForwarder}echo extra\n`, 'utf8'),
+      Buffer.from(
+        '@echo off\n' +
+          'setlocal DisableDelayedExpansion\n' +
+          `set "ORCA_LAUNCHER=${otherTarget}"\n` +
+          '"%ORCA_LAUNCHER%" %*\n',
+        'utf8'
+      ),
+      invalidUtf8Forwarder
     ]
     for (const content of refusedContents) {
-      writeFileSync(commandPath, content, 'utf8')
+      writeFileSync(commandPath, content)
       registryPath = `${commandDir};C:\\Tools`
       expect(await installer.getStatus()).toMatchObject({ state: 'stale' })
       await expect(installer.remove()).rejects.toThrow('Refusing to remove')
-      expect(readFileSync(commandPath, 'utf8')).toBe(content)
+      expect(readFileSync(commandPath)).toEqual(content)
       expect(registryPath).toBe(`${commandDir};C:\\Tools`)
     }
   } finally {

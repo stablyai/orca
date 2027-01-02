@@ -213,7 +213,7 @@ export class CliCommandInspection {
         })
       }
 
-      const currentContent = await readFile(commandPath, 'utf8')
+      const currentContent = await readFile(commandPath)
       const isInstalled = isManagedWindowsForwarder(currentContent, launcherPath)
       return this.buildStatus({
         commandPath,

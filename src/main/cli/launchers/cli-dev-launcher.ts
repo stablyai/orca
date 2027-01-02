@@ -216,10 +216,10 @@ export function buildWindowsForwarder(launcherPath: string): string {
   ].join('\r\n')
 }
 
-export function isManagedWindowsForwarder(content: string, launcherPath: string): boolean {
+export function isManagedWindowsForwarder(content: Buffer, launcherPath: string): boolean {
   return (
-    content === buildWindowsForwarder(launcherPath) ||
-    content === buildPlainWindowsForwarder(launcherPath)
+    content.equals(Buffer.from(buildWindowsForwarder(launcherPath), 'utf8')) ||
+    content.equals(Buffer.from(buildPlainWindowsForwarder(launcherPath), 'utf8'))
   )
 }
 
