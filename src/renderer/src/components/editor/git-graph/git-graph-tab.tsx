@@ -67,6 +67,7 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
     onDraftWidthChange: setDraftGraphWidth
   })
   const columns = `160px ${draftGraphWidth}px minmax(200px,1fr) 120px 128px`
+  const [detailsScroller, setDetailsScroller] = useState<HTMLDivElement | null>(null)
   const getScrollOffset = useCallback(
     () => getGitGraphViewport(controller, 'scrollOffset'),
     [controller]
@@ -241,33 +242,36 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
             </div>
           )}
         </div>
-        <aside className="w-80 min-w-64 shrink-0 overflow-y-auto border-l border-border scrollbar-sleek">
-          <GitGraphCommitConfirmStrip controller={controller.actions} />
-          {selected && (
-            <GitGraphDetails
-              key={selected.id}
-              item={selected}
-              commitActions={
-                <GitGraphCommitActionControls
-                  item={selected}
-                  controller={controller.actions}
-                  support={commitActionSupport}
-                  leading={
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      onClick={() => void actions.openHistoryCommitDiff(selected)}
-                    >
-                      <FileDiff className="size-3.5" />
-                      {t('gitGraph.openDiff', 'Open diff')}
-                    </Button>
-                  }
-                />
-              }
-              actions={actions}
-              onParent={(id) => void history.reveal(id)}
-            />
-          )}
+        <aside className="w-80 min-w-64 shrink-0 border-l border-border">
+          <div ref={setDetailsScroller} className="h-full overflow-y-auto scrollbar-sleek">
+            <GitGraphCommitConfirmStrip controller={controller.actions} />
+            {selected && (
+              <GitGraphDetails
+                key={selected.id}
+                item={selected}
+                commitActions={
+                  <GitGraphCommitActionControls
+                    item={selected}
+                    controller={controller.actions}
+                    support={commitActionSupport}
+                    leading={
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={() => void actions.openHistoryCommitDiff(selected)}
+                      >
+                        <FileDiff className="size-3.5" />
+                        {t('gitGraph.openDiff', 'Open diff')}
+                      </Button>
+                    }
+                  />
+                }
+                actions={actions}
+                scrollElement={detailsScroller}
+                onParent={(id) => void history.reveal(id)}
+              />
+            )}
+          </div>
         </aside>
       </div>
     </div>

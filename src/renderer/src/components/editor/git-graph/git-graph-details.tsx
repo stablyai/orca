@@ -17,11 +17,13 @@ export function GitGraphDetails({
   item,
   commitActions,
   actions,
+  scrollElement,
   onParent
 }: {
   item: GitHistoryItem
   commitActions?: ReactNode
   actions: ReturnType<typeof useGitHistoryCommitActions>
+  scrollElement: HTMLDivElement | null
   onParent: (id: string) => void
 }) {
   const t = useTranslate()
@@ -95,6 +97,7 @@ export function GitGraphDetails({
       </div>
       <GitHistoryCommitFiles
         state={files}
+        scrollElement={scrollElement}
         onOpenFile={(entry, event) => actions.openCommitFile(item, entry, event)}
       />
     </div>
