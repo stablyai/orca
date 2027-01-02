@@ -174,7 +174,13 @@ it('can send again after replies were off while a picture uploaded', async () =>
   const uploaded = Promise.withResolvers<string>()
   mocks.upload.mockReturnValue(uploaded.promise)
   const onReply = vi.fn(async () => ({ ok: true as const }))
-  const on = { onReply, imageUploadAddress: () => ({}) as never }
+  const on: Partial<CardProps> = {
+    onReply,
+    imageUploadAddress: {
+      runtime: { kind: 'local' },
+      target: { kind: 'slug', owner: 'o', repo: 'r' }
+    }
+  }
   show([ROOT], on)
   type(boxes()[0], 'see ')
   const paste = new Event('paste', { bubbles: true })
