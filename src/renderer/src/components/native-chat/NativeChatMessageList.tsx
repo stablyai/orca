@@ -1,6 +1,5 @@
 import type { NativeChatMessageListProps } from './native-chat-message-list-props'
 import { nativeChatTranscriptOuterClass } from './appearance/native-chat-appearance-style'
-import { NativeChatNeedsYouIsland } from './bot-items/NativeChatNeedsYouIsland'
 import { NativeChatTranscriptViewport } from './NativeChatTranscriptViewport'
 import { useNativeChatToolRunScroll as useToolRunScroll } from './viewport/scroll/native-chat-transcript-scroll-context'
 import { NativeChatTranscriptColumn } from './NativeChatTranscriptColumn'
@@ -422,15 +421,6 @@ export function NativeChatMessageList({
             // An older window's end isn't the latest, so the jump stays offered there.
             showJump={showJump || session.returnToLive !== undefined}
             onJump={navigation.jumpToLatest}
-            besideJump={
-              isVisible && (
-                <NativeChatNeedsYouIsland
-                  slots={slots}
-                  range={transcriptWindow.visibleRange}
-                  scrollRef={scrollRef}
-                />
-              )
-            }
             label={scope.regionLabel}
             memoryKey={transcriptKey}
             overlays={

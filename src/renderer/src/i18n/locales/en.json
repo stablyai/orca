@@ -11828,11 +11828,6 @@
           "prAutoRefreshUnsupportedHost": "Update Orca on {{host}} to change this",
           "prAutoRefreshUnknownHost": "the selected server"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Arms the bold-glitch capture gestures on this machine: {{samplingShortcut}} starts a sampling burst; {{captureShortcut}} captures pane evidence to disk.",
-          "b09f24a51d": "Terminal render diagnostics",
-          "f2c81d904a": "Hidden experimental settings"
-        },
         "InputPane": {
           "db15068196": "Uses the Linux selection clipboard or a private buffer elsewhere. On by default on Linux and macOS.",
           "dc26974909": "Middle-click paste from selection"
@@ -26040,8 +26035,7 @@
       },
       "needsYou": {
         "tag": "Needs you",
-        "answered": "Answered",
-        "count": "Needs you · {{count}}"
+        "answered": "Answered"
       },
       "botFold": {
         "count": "{{count}} updates",
@@ -35357,7 +35351,15 @@
     "items": {
       "activity": {
         "canceled": "canceled this",
-        "changed": "changed {{field}}",
+        "edited": "edited this item",
+        "titleChanged": "changed the title",
+        "renamed": "renamed this to {{value}}",
+        "descriptionSet": "set the description to {{value}}",
+        "descriptionChanged": "changed the description",
+        "descriptionRemoved": "removed the description",
+        "doneMeansSet": "set done means to {{value}}",
+        "doneMeansChanged": "changed done means",
+        "doneMeansRemoved": "removed done means",
         "closed": "marked this done",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Replying to: {{question}}. Go to the question",
@@ -35469,9 +35471,7 @@
       },
       "field": {
         "chat": "Chat",
-        "description": "description",
         "doneMeans": "Done means",
-        "title": "title",
         "assignee": "Assignee"
       },
       "filter": {
@@ -36776,6 +36776,10 @@
       "agentCopies_other": "{{agents}} keep their own copies of the chats."
     },
     "move": {
+      "cancel": "Cancel move",
+      "menu": "Move to computer",
+      "offline": "Offline",
+      "thisComputer": "This computer",
       "row": {
         "stopped": "Couldn’t move",
         "moving": "Moving to {{computer}}…",
@@ -36819,7 +36823,19 @@
       "resume": "Resume",
       "keepHere": "Keep it here",
       "details": "Details",
-      "tryAgain": "Try again"
+      "tryAgain": "Try again",
+      "ask": {
+        "tools": "{{count}} tools",
+        "comesAlong": "{{name}}’s chats, memory and automations come along.",
+        "signIn": "You’ll sign in to {{apps}} again.",
+        "agentMissing": "It can’t work there until you install {{agent}} on {{computer}}.",
+        "agentSignedOut": "It can’t work there until you sign in to {{agent}} on {{computer}}.",
+        "programs": "Its tools need programs that aren’t on {{computer}}: {{list}}.",
+        "title": "Move {{name}} to {{computer}}?",
+        "confirm": "Move",
+        "hostTools": "The tools that it uses from {{computer}} stay there.",
+        "unchecked": "Orca couldn’t check everything, so something may be missing on {{computer}}."
+      }
     },
     "wish": {
       "you": "you",

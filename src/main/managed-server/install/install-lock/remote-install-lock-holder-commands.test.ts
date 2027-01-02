@@ -567,15 +567,19 @@ describe('SSH lock holder packet scanning', () => {
             if (failOn === 2) {
               stderr.emit('data', 'mux_client_request_session: ')
               stderr.emit('data', 'session request failed')
+              channel.emit('exit', 255)
+              channel.emit('close', 255)
+            } else {
+              channel.emit('data', '\nHOLDER_PROBE_READY\n')
             }
-            channel.emit('data', '\nHOLDER_PROBE_READY\n')
           } else {
             if (failOn === 3) {
               stderr.emit('data', 'Session open ')
               stderr.emit('data', 'refused by peer\r\n')
             }
-            channel.emit('exit', 0)
-            channel.emit('close', 0)
+            const code = failOn === 3 ? 255 : 0
+            channel.emit('exit', code)
+            channel.emit('close', code)
           }
         })
         return channel
