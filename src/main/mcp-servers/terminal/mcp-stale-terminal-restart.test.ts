@@ -241,7 +241,7 @@ describe('stale MCP terminal counting and restart safety', () => {
       writeFileSync(path, '{}\n')
       return path
     }
-    const { runtime, cleanup } = setupRuntime({
+    const { runtime, cleanup, rowsByPaneKey } = setupRuntime({
       panes: [
         {
           ptyId: 'pty-idle-done',
@@ -349,11 +349,27 @@ describe('stale MCP terminal counting and restart safety', () => {
       ]
     })
     try {
-      expect(await runtime.parts.usageLimits.mcpStaleTerminals.count()).toEqual({
-        count: 7,
-        restartable: 1,
-        busy: 6
-      })
+      const stale = await runtime.parts.usageLimits.mcpStaleTerminals.count()
+      expect(stale).toMatchObject({ count: 7, restartable: 1, busy: 6 })
+      expect(stale.panes.slice(0, 2)).toEqual([
+        {
+          worktreeId: WORKSPACE,
+          tabId: TAB,
+          leafId: '11111111-1111-4111-8111-111111111101',
+          agent: 'claude',
+          busy: false
+        },
+        {
+          worktreeId: WORKSPACE,
+          tabId: TAB,
+          leafId: '11111111-1111-4111-8111-111111111102',
+          agent: 'claude',
+          busy: true
+        }
+      ])
+      const key = `${TAB}:11111111-1111-4111-8111-111111111102`
+      rowsByPaneKey.set(key, [makeRow(key, { restoredUnconfirmed: true })])
+      expect((await runtime.parts.usageLimits.mcpStaleTerminals.count()).panes[1]?.busy).toBeNull()
     } finally {
       cleanup()
     }
@@ -470,7 +486,7 @@ describe('stale MCP terminal counting and restart safety', () => {
       systemDefaultHome: tempDir('mcp-stale-sysdefault-')
     }))
     try {
-      expect(await runtime.parts.usageLimits.mcpStaleTerminals.count()).toEqual({
+      expect(await runtime.parts.usageLimits.mcpStaleTerminals.count()).toMatchObject({
         count: 2,
         restartable: 1,
         busy: 0
@@ -522,7 +538,12 @@ describe('stale MCP terminal counting and restart safety', () => {
     const solo = setupRuntime({ panes: [soloSpec] })
     try {
       const { mcpStaleTerminals } = solo.runtime.parts.usageLimits
-      expect(await mcpStaleTerminals.count()).toEqual({ count: 0, restartable: 0, busy: 0 })
+      expect(await mcpStaleTerminals.count()).toEqual({
+        count: 0,
+        restartable: 0,
+        busy: 0,
+        panes: []
+      })
       const res = await solo.runtime.parts.restarts.restartAgentPaneInPlace('pty-shared-solo', {
         agent: 'claude',
         providerSession: soloSpec.providerSession
@@ -542,7 +563,13 @@ describe('stale MCP terminal counting and restart safety', () => {
     })
     try {
       const { mcpStaleTerminals } = mix.runtime.parts.usageLimits
-      expect(await mcpStaleTerminals.count()).toEqual({ count: 3, restartable: 2, busy: 0 })
+      const stale = await mcpStaleTerminals.count()
+      expect(stale).toMatchObject({ count: 3, restartable: 2, busy: 0 })
+      expect(stale.panes.map((pane) => pane.leafId)).toEqual([
+        '66666666-6666-4666-8666-666666666603',
+        '66666666-6666-4666-8666-666666666604',
+        '66666666-6666-4666-8666-666666666605'
+      ])
       expect(await mcpStaleTerminals.restartIdle()).toEqual({ restarted: 2, skipped: 1 })
       expect([...mix.stopped].sort()).toEqual(['pty-own-claude', 'pty-shared-codex'])
     } finally {
@@ -564,6 +591,7 @@ describe('stale MCP terminal counting and restart safety', () => {
         }
       )
       expect(await raceCtx.runtime.parts.usageLimits.mcpStaleTerminals.count()).toEqual({
+        panes: [],
         count: 0,
         restartable: 0,
         busy: 0

@@ -1,4 +1,6 @@
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
+import type { McpServerRpcResults } from '#shared/rpc-contract/mcp-servers-rpc-results'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { ClaudeRunningPaneMoves } from './claude-running-pane-account-move'
 import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -160,12 +162,15 @@ export class McpStaleTerminals {
     return holders
   }
 
-  private isBusy(pty: RuntimePtyWorktreeRecord): boolean {
+  private isBusy(pty: RuntimePtyWorktreeRecord): boolean | null {
     const recorded = this.panes.paneKeyOf(pty)
     if (!recorded) {
-      return false
+      return null
     }
-    return this.panes.statusRowsOf(recorded).some(isBusyAgentStatusRow)
+    const live = this.panes
+      .statusRowsOf(recorded)
+      .filter((row) => !row.providerSessionOnly && !row.restoredUnconfirmed)
+    return live.length ? live.some(isBusyAgentStatusRow) : null
   }
 
   private isSharedClaude(pty: RuntimePtyWorktreeRecord): boolean {
@@ -255,14 +260,27 @@ export class McpStaleTerminals {
     return { agent: resumeAgent, providerSession }
   }
 
-  /** mcpServers.sessions.stale: how many terminals still use an older list, how many idle ones
-   *  Orca can restart in place, and how many are currently busy. */
-  async count(): Promise<{ count: number; restartable: number; busy: number }> {
+  async count(): Promise<Required<McpServerRpcResults['mcpServers.sessions.stale']>> {
     const stale = await this.listStale()
     return {
       count: stale.length,
       restartable: stale.filter((entry) => entry.restartable).length,
-      busy: stale.filter((entry) => entry.busy).length
+      busy: stale.filter((entry) => entry.busy).length,
+      panes: stale.flatMap(({ pty, pane, busy }) => {
+        const address = parsePaneKey(this.panes.paneKeyOf(pty) ?? '')
+        if (!address) {
+          return []
+        }
+        return [
+          {
+            worktreeId: pty.worktreeId,
+            tabId: address.tabId,
+            leafId: address.leafId,
+            agent: mcpTerminalAgent(pty, pane),
+            busy
+          }
+        ]
+      })
     }
   }
 

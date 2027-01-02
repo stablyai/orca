@@ -33,6 +33,8 @@ type Ask = {
   contact: number
   unanswered: boolean
   shown: boolean
+  revision: number
+  menuCheck?: PromiseWithResolvers<boolean>
   target: RuntimeClientTarget
   hostName: string | null
 }
@@ -48,12 +50,15 @@ function askOnce(
   if (previous?.run === host.run && (!previous.unanswered || previous.contact === host.contact)) {
     return
   }
-  const ask: Ask = { ...host, unanswered: false, shown: false, target, hostName }
+  const ask: Ask = { ...host, unanswered: false, shown: false, revision: 0, target, hostName }
+  if (previous?.menuCheck) {
+    ask.menuCheck = previous.menuCheck
+    previous.menuCheck = undefined
+  }
   asks.set(hostKey, ask)
   // A newer run of the host, or its removal, takes over.
   const current = () => asks.get(hostKey) === ask
   void (async () => {
-    const { showMcpStaleTerminalsToast } = await import('./mcp-server-change-toast')
     for (const delay of [0, ...RETRY_DELAYS_MS]) {
       if (delay > 0) {
         await new Promise((resolve) => setTimeout(resolve, delay))
@@ -61,11 +66,7 @@ function askOnce(
       if (!current()) {
         return
       }
-      const outcome = await showMcpStaleTerminalsToast(target, hostName, current, () => {
-        ask.shown = false
-      })
-      if (outcome !== 'failed') {
-        ask.shown = outcome === 'shown'
+      if ((await refreshOffer(hostKey, ask)) !== 'failed') {
         return
       }
     }
@@ -73,21 +74,48 @@ function askOnce(
   })()
 }
 
+async function refreshOffer(hostKey: string, ask: Ask): Promise<'shown' | 'none' | 'failed'> {
+  const revision = ++ask.revision
+  const current = () => asks.get(hostKey) === ask && ask.revision === revision
+  const { showMcpStaleTerminalsToast } = await import('./mcp-server-change-toast')
+  if (!current()) {
+    return 'none'
+  }
+  const outcome = await showMcpStaleTerminalsToast(
+    ask.target,
+    ask.hostName,
+    current,
+    () => {
+      ask.shown = false
+      ask.revision++
+      ask.menuCheck?.resolve(true)
+      ask.menuCheck = undefined
+    },
+    async () => {
+      if (!ask.shown || asks.get(hostKey) !== ask) {
+        return false
+      }
+      // The latest read settles the menu, even if a background recheck overtook its own read.
+      ask.menuCheck ??= Promise.withResolvers<boolean>()
+      void refreshOffer(hostKey, ask)
+      return ask.menuCheck.promise
+    }
+  )
+  if (current()) {
+    ask.menuCheck?.resolve(outcome !== 'failed')
+    ask.menuCheck = undefined
+    if (outcome !== 'failed') {
+      ask.shown = outcome === 'shown'
+    }
+  }
+  return outcome
+}
+
 function recheckHost(hostKey: string): void {
   const ask = asks.get(hostKey)
-  // Only refresh or dismiss an already-open startup offer; edits show their own toast.
-  if (!ask || !ask.shown) {
-    return
+  if (ask?.shown) {
+    void refreshOffer(hostKey, ask)
   }
-  const current = () => asks.get(hostKey) === ask && ask.shown
-  void import('./mcp-server-change-toast').then(async ({ showMcpStaleTerminalsToast }) => {
-    const outcome = await showMcpStaleTerminalsToast(ask.target, ask.hostName, current, () => {
-      ask.shown = false
-    })
-    if (outcome === 'none') {
-      ask.shown = false
-    }
-  })
 }
 
 export function McpStaleTerminalsStartupOffer(): null {

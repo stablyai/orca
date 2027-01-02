@@ -25,16 +25,13 @@ export type StaleTerminal = {
   pane: TerminalMcpPaneLaunch
   /** Its agent's conversation, which a restart resumes; null when none is known. */
   session: StaleTerminalSession | null
-  /** Live agent or child work is running in this pane; never restarted automatically. */
-  busy: boolean
+  /** Null until a live agent status arrives after restoration. */
+  busy: boolean | null
   /** Safe to stop and resume in place right now. */
   restartable: boolean
 }
 
 export function isBusyAgentStatusRow(row: AgentStatusIpcPayload): boolean {
-  if (row.providerSessionOnly || row.restoredUnconfirmed) {
-    return false
-  }
   return (
     row.state !== 'done' ||
     (row.mainAgent !== undefined && row.mainAgent.state !== 'done') ||

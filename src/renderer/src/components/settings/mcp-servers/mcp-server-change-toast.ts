@@ -1,6 +1,7 @@
 // After a change to a host's servers, or after a host starts: a restart for the host's running
 // terminal sessions that still have the old list.
 import { toast } from 'sonner'
+import { staleMcpTerminalMenu } from './StaleMcpTerminalMenu'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { errorMessage } from '#shared/errors/error-message'
@@ -88,7 +89,8 @@ export async function showMcpStaleTerminalsToast(
   target: RuntimeClientTarget,
   hostName: string | null,
   current: () => boolean,
-  onDismiss?: () => void
+  onDismiss: () => void,
+  refresh: () => Promise<boolean>
 ): Promise<'shown' | 'none' | 'failed'> {
   const stale = await readStaleMcpSessions(target).catch(() => null)
   if (!current() || !stale) {
@@ -117,14 +119,17 @@ export async function showMcpStaleTerminalsToast(
             defaultValue_one: '{{count}} agent terminal on {{host}} uses an older MCP setup'
           }
         )
+  const message = staleTerminalsRestartLine(count, stale.restartable, busy)
   toast(title, {
     id: mcpStaleTerminalsToastId(target),
-    description: staleTerminalsRestartLine(count, stale.restartable, busy),
+    description: stale.panes?.length
+      ? staleMcpTerminalMenu(message, target, stale.panes, refresh)
+      : message,
     // Their tools stay broken until they restart, so the offer waits to be seen.
     duration: Infinity,
     closeButton: true,
     action: undefined,
-    ...(onDismiss ? { onDismiss } : {}),
+    onDismiss,
     ...restartAction(target, stale.restartable, busy)
   })
   return 'shown'
