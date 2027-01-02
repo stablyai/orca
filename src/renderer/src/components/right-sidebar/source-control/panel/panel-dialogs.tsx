@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { BaseRefPicker } from '@/components/source-control/BaseRefPicker'
 import { useTranslate } from '@/i18n/use-translate'
 import { toastFailedWorkspaceChange } from '@/store/slices/worktrees/metadata/workspace-change-not-saved-toast'
+import { resolveSameRepoGitHubLinkedIssueNumber } from '#shared/github/repositories/github-linked-issue-repo-match'
 import { readSourceControlLaunchRecipeAgentId } from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { SourceControlAgentActionDialog } from '../ai/SourceControlAgentActionDialog'
 import { SourceControlTextGenerationDialog } from '../ai/text-generation-dialog'
@@ -17,6 +18,11 @@ export function SourceControlPanelDialogs({
   model
 }: SourceControlPanelReadyProps) {
   const t = useTranslate()
+  const sameRepoLinkedIssue = resolveSameRepoGitHubLinkedIssueNumber({
+    meta: activeWorktree,
+    repoId: activeWorktree.repoId,
+    repo: activeRepo
+  })
   const {
     activeConnectionId,
     activeGroupId,
@@ -188,7 +194,7 @@ export function SourceControlPanelDialogs({
         settings={settings}
         repo={activeRepo}
         discoveryHostKey={sourceControlAiDiscoveryHostKey}
-        linkedIssue={activeWorktree.linkedIssue ?? null}
+        linkedIssue={sameRepoLinkedIssue}
         onGenerate={(params) => {
           void handleGenerate({ sourceControlAiResolvedParams: params })
         }}
@@ -210,7 +216,7 @@ export function SourceControlPanelDialogs({
         settings={settings}
         repo={activeRepo}
         discoveryHostKey={sourceControlAiDiscoveryHostKey}
-        linkedIssue={activeWorktree.linkedIssue ?? null}
+        linkedIssue={sameRepoLinkedIssue}
         onGenerate={(params) => {
           void handleGeneratePullRequestFields({ sourceControlAiResolvedParams: params })
         }}

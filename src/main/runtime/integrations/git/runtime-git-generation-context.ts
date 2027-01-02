@@ -94,15 +94,6 @@ export function localTextGenerationTargetForTarget(
   }
 }
 
-export function linkedIssueForTarget(
-  host: RuntimeGitCommandHost,
-  target: RuntimeGitTarget
-): number | null | undefined {
-  const live = host.getWorktreeLinkedIssue?.(target.worktree.id)
-  // Why: `undefined` means the host could not answer, not "unlinked".
-  return live === undefined ? target.worktree.linkedIssue : live
-}
-
 export function linkedIssueMetaForTarget(
   host: RuntimeGitCommandHost,
   target: RuntimeGitTarget

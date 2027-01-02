@@ -1,3 +1,6 @@
+import { parseGitRemoteFetchUrls } from '#shared/git/remotes/git-remote-url-index'
+import { resolveSameRepoGitHubLinkedIssueNumber } from '#shared/github/repositories/github-linked-issue-repo-match'
+import type { Repo } from '#shared/repository/repo-types'
 import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { PullRequestLinkedIssue } from '../../shared/source-control/ai/generation/pull-request-generation'
 import { isLinkedIssueNumber } from '../../shared/source-control/ai/recipes/source-control-ai-action-variables'
@@ -12,6 +15,7 @@ import type { GitLabIssueInfo } from '../../shared/gitlab/gitlab-types'
 import type { IssueInfo } from '../../shared/github/pull-requests/pull-request-types'
 import type { GitRuntimeOptions } from '../git/command-runner/git-runtime-options'
 import { getIssue as getGitHubIssue } from '../github/issues/issues'
+import { readCachedRemoteVerbose } from '../git/remotes/remote-verbose-cache'
 import { resolveGitHubApiRepositoryCandidates } from '../github/repositories/github-api-repository'
 
 export type PullRequestLinkedIssueMeta = {
@@ -143,4 +147,35 @@ export async function loadPullRequestLinkedIssue(
     title: issue?.title || fallbackTitle(args.meta, provider, number),
     description: issue?.description ?? ''
   }
+}
+
+/** Resolve `{linkedIssue}` only when the linked GitHub issue belongs to this checkout's repository. */
+export async function resolveSourceControlAiSameRepoLinkedIssue(args: {
+  meta: PullRequestLinkedIssueMeta | null | undefined
+  repoPath: string
+  repoId?: string | null
+  repo?: Pick<Repo, 'id' | 'gitRemoteIdentity' | 'upstream'> | null
+  localGitOptions?: LocalGitOptions
+}): Promise<number | null> {
+  const { meta, repoPath, repoId, repo, localGitOptions } = args
+  if (!meta || !isLinkedIssueNumber(meta.linkedIssue)) {
+    return null
+  }
+  const linkedRepo = getWorktreeGitHubIssueRepository({
+    linkedIssue: meta.linkedIssue,
+    linkedWorkItem: meta.linkedWorkItem,
+    linkedItems: meta.linkedItems
+  })
+  if (!linkedRepo) {
+    return resolveSameRepoGitHubLinkedIssueNumber({ meta, repoId, repo })
+  }
+  const remoteFetchUrls = await readCachedRemoteVerbose(repoPath, localGitOptions)
+    .then((stdout) => [...parseGitRemoteFetchUrls(stdout).values()])
+    .catch((): string[] => [])
+  return resolveSameRepoGitHubLinkedIssueNumber({
+    meta,
+    repoId,
+    repo,
+    remoteFetchUrls
+  })
 }

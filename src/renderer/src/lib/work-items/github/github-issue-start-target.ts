@@ -4,9 +4,11 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { normalizeDefaultWorktreeHostId } from '#shared/execution-host/default-worktree-host'
+import type { ExecutionHostRegistryEntry } from '#shared/execution-host/execution-host-registry-entry'
 import { getNewWorkspaceDialogEligibleRepos } from '#shared/new-workspace/new-workspace-dialog-repo'
 import { isRepoHiddenFromProjects, pickerRepos } from '#shared/project/catalog/hidden-projects'
 import type { ProjectHostSetup } from '#shared/project/project-types'
+import { runtimeHostContactForEntry } from '#shared/remote-runtime/host-status/runtime-host-contact'
 import type { Repo } from '#shared/repository/repo-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
@@ -26,6 +28,7 @@ import {
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   readRuntimeStatuses,
+  runtimeHostStatusEntry,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AppState } from '@/store/types'
@@ -50,6 +53,10 @@ const EMPTY_DIRECT_START_HOST_FACTS: DirectStartHostFactsState = {
   sshStateByEnvironment: new Map()
 }
 
+function isComposerHostLaunchAvailable(host: Pick<ExecutionHostRegistryEntry, 'health'>): boolean {
+  return host.health === 'local' || host.health === 'available'
+}
+
 export function getComposerActionableHostIds(
   state: Pick<
     AppState,
@@ -57,7 +64,11 @@ export function getComposerActionableHostIds(
   >,
   runtimeStatusByEnvironmentId: RuntimeStatuses = readRuntimeStatuses()
 ): ReadonlySet<ExecutionHostId> {
-  return new Set(buildComposerHosts(state, runtimeStatusByEnvironmentId).map((host) => host.id))
+  return new Set(
+    buildComposerHosts(state, runtimeStatusByEnvironmentId)
+      .filter(isComposerHostLaunchAvailable)
+      .map((host) => host.id)
+  )
 }
 
 function isDirectStartRepoHostLaunchable(
@@ -70,16 +81,13 @@ function isDirectStartRepoHostLaunchable(
     return false
   }
   const target = resolveRepoExecutionHostTarget(repo)
-  const sshTargetId = target.host?.kind === 'ssh' ? target.host.targetId : target.nestedSshTargetId
-  if (sshTargetId) {
-    const ownerEnvironmentId =
-      target.host?.kind === 'runtime' ? target.host.environmentId : target.sshOwnerEnvironmentId
-    const sshState = ownerEnvironmentId
-      ? hostFactsState.sshStateByEnvironment
-          .get(ownerEnvironmentId)
-          ?.connectionStates.get(sshTargetId)
-      : hostFactsState.sshConnectionStates.get(sshTargetId)
-    if (sshState?.status !== 'connected') {
+  // Direct Git worktree creation refuses SSH routes on local IPC and paired servers (SshHostNotServedError).
+  if (target.host?.kind === 'ssh' || target.nestedSshTargetId) {
+    return false
+  }
+  if (target.host?.kind === 'runtime') {
+    const entry = runtimeHostStatusEntry(runtimeStatusByEnvironmentId, target.host.environmentId)
+    if (runtimeHostContactForEntry(entry).verdict !== 'live') {
       return false
     }
   }

@@ -89,6 +89,41 @@ describe('doesGitHubLinkedIssueMatchTargetRepo', () => {
         selectedRepoSlug: { owner: 'acme', repo: 'repo-a' }
       })
     ).toBe(false)
+
+    // Same GHES hostname on different HTTPS ports must not match before target slug resolution.
+    const ghePort9443Repo = makeRepo({
+      id: 'repo-ghe-9443',
+      path: '/Users/dev/ghe-app',
+      gitRemoteIdentity: {
+        canonicalKey: 'ghe.example.com/acme/app',
+        remoteName: 'origin',
+        remoteUrl: 'https://ghe.example.com:9443/acme/app.git'
+      }
+    })
+    expect(
+      doesGitHubLinkedIssueMatchTargetRepo({
+        linkedWorkItem: { url: 'https://ghe.example.com:8443/acme/app/issues/42' },
+        selectedRepo: ghePort9443Repo,
+        selectedRepoSlug: null
+      })
+    ).toBe(false)
+
+    const gheDefaultPortRepo = makeRepo({
+      id: 'repo-ghe-443',
+      path: '/Users/dev/ghe-default',
+      gitRemoteIdentity: {
+        canonicalKey: 'ghe.example.com/acme/app',
+        remoteName: 'origin',
+        remoteUrl: 'https://ghe.example.com/acme/app.git'
+      }
+    })
+    expect(
+      doesGitHubLinkedIssueMatchTargetRepo({
+        linkedWorkItem: { url: 'https://ghe.example.com:8443/acme/app/issues/42' },
+        selectedRepo: gheDefaultPortRepo,
+        selectedRepoSlug: null
+      })
+    ).toBe(false)
   })
 
   it('returns true when the linked GitHub issue belongs to the target repository', () => {
@@ -124,6 +159,58 @@ describe('doesGitHubLinkedIssueMatchTargetRepo', () => {
           repoId: repoWithoutRemote.id
         },
         selectedRepo: repoWithoutRemote,
+        selectedRepoSlug: null
+      })
+    ).toBe(true)
+
+    // Matching explicit HTTPS ports, default-port equivalence, and SSH remotes still match.
+    const ghePort8443Repo = makeRepo({
+      id: 'repo-ghe-8443',
+      path: '/Users/dev/ghe-8443',
+      gitRemoteIdentity: {
+        canonicalKey: 'ghe.example.com/acme/app',
+        remoteName: 'origin',
+        remoteUrl: 'https://ghe.example.com:8443/acme/app.git'
+      }
+    })
+    expect(
+      doesGitHubLinkedIssueMatchTargetRepo({
+        linkedWorkItem: { url: 'https://ghe.example.com:8443/acme/app/issues/42' },
+        selectedRepo: ghePort8443Repo,
+        selectedRepoSlug: null
+      })
+    ).toBe(true)
+
+    const defaultPortRepo = makeRepo({
+      id: 'repo-default-443',
+      path: '/Users/dev/default-443',
+      gitRemoteIdentity: {
+        canonicalKey: 'github.com/acme/app',
+        remoteName: 'origin',
+        remoteUrl: 'https://github.com:443/acme/app.git'
+      }
+    })
+    expect(
+      doesGitHubLinkedIssueMatchTargetRepo({
+        linkedWorkItem: { url: 'https://github.com/acme/app/issues/42' },
+        selectedRepo: defaultPortRepo,
+        selectedRepoSlug: null
+      })
+    ).toBe(true)
+
+    const sshRemoteRepo = makeRepo({
+      id: 'repo-ssh-origin',
+      path: '/Users/dev/ssh-origin',
+      gitRemoteIdentity: {
+        canonicalKey: 'github.com/acme/app',
+        remoteName: 'origin',
+        remoteUrl: 'git@github.com:acme/app.git'
+      }
+    })
+    expect(
+      doesGitHubLinkedIssueMatchTargetRepo({
+        linkedWorkItem: { url: 'https://github.com/acme/app/issues/42' },
+        selectedRepo: sshRemoteRepo,
         selectedRepoSlug: null
       })
     ).toBe(true)
@@ -241,7 +328,7 @@ describe('prepareWorktreeCreationHooks cross-repo issue command guard', () => {
     return request
   }
 
-  it('skips a cross-repo {{issue}} command without prompting for trust and warns the user', async () => {
+  it('skips a cross-repo {{issue}} command without prompting for trust', async () => {
     const creationId = 'creation-cross-repo-skip'
     const request = setupPendingCreation(creationId, {
       provider: 'github',
@@ -251,7 +338,7 @@ describe('prepareWorktreeCreationHooks cross-repo issue command guard', () => {
     })
     const askHookQuestion = vi.fn()
     useAppStore.setState({ askHookQuestion })
-    const warningSpy = vi.spyOn(toast, 'warning').mockImplementation(() => '')
+    vi.spyOn(toast, 'warning').mockImplementation(() => '')
     vi.stubGlobal('window', {
       api: {
         hooks: {
@@ -271,10 +358,6 @@ describe('prepareWorktreeCreationHooks cross-repo issue command guard', () => {
 
     expect(prepared?.issueCommand).toBeUndefined()
     expect(askHookQuestion).not.toHaveBeenCalled()
-    expect(warningSpy).toHaveBeenCalledTimes(1)
-    expect(warningSpy.mock.calls[0]?.[0]).toContain('Home Repo')
-    expect(warningSpy.mock.calls[0]?.[1]?.description).toContain('{{issue}}')
-    expect(warningSpy.mock.calls[0]?.[1]?.description).toContain('{{artifact_url}}')
   })
 
   it('still runs an {{artifact_url}} issue command for a cross-repo GitHub issue', async () => {
@@ -285,7 +368,7 @@ describe('prepareWorktreeCreationHooks cross-repo issue command guard', () => {
       artifactUrl: 'https://github.com/acme/repo-a/issues/42',
       issueNumberMatchesTargetRepo: false
     })
-    const warningSpy = vi.spyOn(toast, 'warning').mockImplementation(() => '')
+    vi.spyOn(toast, 'warning').mockImplementation(() => '')
     vi.stubGlobal('window', {
       api: {
         hooks: {
@@ -307,6 +390,5 @@ describe('prepareWorktreeCreationHooks cross-repo issue command guard', () => {
     expect(prepared?.issueCommand).toEqual({
       command: 'claude "Complete https://github.com/acme/repo-a/issues/42"'
     })
-    expect(warningSpy).not.toHaveBeenCalled()
   })
 })

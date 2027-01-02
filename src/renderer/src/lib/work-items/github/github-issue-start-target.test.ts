@@ -6,6 +6,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import { runtimeEnvironmentStatusFromSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
 import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import type { Repo } from '#shared/repository/repo-types'
 import { withoutRemovedProject } from '@/components/start-page/start-page-resume'
@@ -15,6 +16,7 @@ import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   buildDefaultGitHubIssueProjectOptions,
+  getComposerActionableHostIds,
   resolveGitHubWorkItemComposerStartTarget,
   resolveGitHubWorkItemDirectStartRepoId
 } from './github-issue-start-target'
@@ -189,6 +191,122 @@ describe('resolveGitHubWorkItemComposerStartTarget', () => {
       initialWorkspaceTarget: undefined
     })
   })
+
+  it('excludes blocked and disconnected configured hosts when resolving the optional default project', () => {
+    const blockedRuntimeRepo = makeRepo({
+      id: 'repo-blocked-runtime',
+      path: '/srv/blocked',
+      displayName: 'Blocked Runtime',
+      executionHostId: RUNTIME_HOST
+    })
+    const sshRepo = makeRepo({
+      id: 'repo-ssh',
+      path: '/srv/ssh',
+      displayName: 'SSH Repo',
+      connectionId: 'devbox',
+      executionHostId: SSH_HOST
+    })
+    const issue = {
+      type: 'issue' as const,
+      number: 103598,
+      repoId: apiRepo.id,
+      url: 'https://github.com/acme/api/issues/103598'
+    }
+    const blockedStatuses: RuntimeStatuses = new Map([
+      [
+        'env-remote',
+        runtimeEnvironmentStatusFromSnapshot({
+          environmentId: 'env-remote',
+          pairingRevision: 1,
+          sequence: 1,
+          checkedAt: 1,
+          transport: 'ready',
+          verification: 'blocked',
+          blockedReason: 'incompatible',
+          status: null
+        })
+      ]
+    ])
+    const liveStatuses: RuntimeStatuses = new Map([
+      [
+        'env-remote',
+        runtimeEnvironmentStatusFromSnapshot({
+          environmentId: 'env-remote',
+          pairingRevision: 1,
+          sequence: 1,
+          checkedAt: 1,
+          transport: 'ready',
+          verification: 'verified',
+          status: {
+            runtimeId: 'rt-remote',
+            rendererGraphEpoch: 1,
+            graphStatus: 'ready',
+            authoritativeWindowId: 1,
+            liveTabCount: 0,
+            liveLeafCount: 0,
+            hostPlatform: 'linux',
+            runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION
+          }
+        })
+      ]
+    ])
+    const baseState = {
+      repos: [apiRepo, blockedRuntimeRepo, sshRepo],
+      settings: null,
+      sshTargetLabels: new Map([['devbox', 'Devbox']]),
+      sshConnectionStates: new Map<string, SshConnectionState>([
+        [
+          'devbox',
+          {
+            targetId: 'devbox',
+            status: 'disconnected',
+            error: null,
+            reconnectAttempt: 0
+          }
+        ]
+      ]),
+      runtimeEnvironments: [
+        {
+          id: 'env-remote',
+          name: 'Remote Server',
+          createdAt: 1,
+          updatedAt: 1,
+          lastUsedAt: null,
+          runtimeId: null,
+          endpoints: [],
+          preferredEndpointId: 'ep-1'
+        }
+      ]
+    }
+
+    const blockedHostIds = getComposerActionableHostIds(baseState, blockedStatuses)
+    expect(blockedHostIds.has(RUNTIME_HOST)).toBe(false)
+    expect(blockedHostIds.has(SSH_HOST)).toBe(false)
+    expect(
+      resolveGitHubWorkItemComposerStartTarget({
+        item: issue,
+        repos: baseState.repos,
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: blockedRuntimeRepo.id },
+        actionableHostIds: blockedHostIds
+      })
+    ).toEqual({
+      initialRepoId: apiRepo.id,
+      initialWorkspaceTarget: undefined
+    })
+
+    const liveHostIds = getComposerActionableHostIds(baseState, liveStatuses)
+    expect(liveHostIds.has(RUNTIME_HOST)).toBe(true)
+    expect(
+      resolveGitHubWorkItemComposerStartTarget({
+        item: issue,
+        repos: baseState.repos,
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: blockedRuntimeRepo.id },
+        actionableHostIds: liveHostIds
+      }).initialRepoId
+    ).toBe(blockedRuntimeRepo.id)
+  })
 })
 
 describe('buildDefaultGitHubIssueProjectOptions', () => {
@@ -322,6 +440,12 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
       path: '/srv/runtime-home',
       executionHostId: RUNTIME_HOST
     })
+    const nestedSshRuntimeRepo = makeRepo({
+      id: 'repo-nested-ssh-home',
+      path: '/srv/nested-ssh',
+      connectionId: 'devbox',
+      executionHostId: RUNTIME_HOST
+    })
     const issue = {
       type: 'issue' as const,
       number: 11,
@@ -339,18 +463,6 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
         }
       ]
     ])
-    const disconnectedSshWithCachedPlatform = new Map<string, SshConnectionState>([
-      [
-        'devbox',
-        {
-          targetId: 'devbox',
-          status: 'disconnected',
-          error: null,
-          reconnectAttempt: 0,
-          remotePlatform: 'linux'
-        }
-      ]
-    ])
     const connectedSsh = new Map<string, SshConnectionState>([
       [
         'devbox',
@@ -364,6 +476,42 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
       ]
     ])
     const emptyStatuses: RuntimeStatuses = new Map()
+    const cachedPlatformDisconnectedStatuses: RuntimeStatuses = new Map([
+      [
+        'env-remote',
+        {
+          checkedAt: 2,
+          status: {
+            runtimeId: 'rt-remote',
+            rendererGraphEpoch: 1,
+            graphStatus: 'ready',
+            authoritativeWindowId: 1,
+            liveTabCount: 0,
+            liveLeafCount: 0,
+            hostPlatform: 'linux',
+            runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION
+          },
+          snapshot: {
+            environmentId: 'env-remote',
+            pairingRevision: 1,
+            sequence: 2,
+            checkedAt: 2,
+            transport: 'disconnected',
+            verification: 'verified',
+            status: {
+              runtimeId: 'rt-remote',
+              rendererGraphEpoch: 1,
+              graphStatus: 'ready',
+              authoritativeWindowId: 1,
+              liveTabCount: 0,
+              liveLeafCount: 0,
+              hostPlatform: 'linux',
+              protocolVersion: 1
+            }
+          }
+        }
+      ]
+    ])
     const readyStatuses: RuntimeStatuses = new Map([
       [
         'env-remote',
@@ -382,13 +530,13 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
             liveTabCount: 0,
             liveLeafCount: 0,
             hostPlatform: 'linux',
-            protocolVersion: 1
+            runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION
           }
         })
       ]
     ])
 
-    // Disconnected SSH host without remotePlatform falls back cleanly to the issue's own local repo.
+    // Direct SSH repos are refused by local worktree creation IPC (SshHostNotServedError), even when connected.
     expect(
       resolveGitHubWorkItemDirectStartRepoId({
         item: issue,
@@ -403,22 +551,6 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
       })
     ).toBe(apiRepo.id)
 
-    // Disconnected SSH host even with stale remotePlatform falls back cleanly.
-    expect(
-      resolveGitHubWorkItemDirectStartRepoId({
-        item: issue,
-        repos: [sshHomeRepo, apiRepo],
-        projectHostSetups: [],
-        settings: { defaultGitHubIssueRepoId: sshHomeRepo.id },
-        hostFactsState: {
-          sshConnectionStates: disconnectedSshWithCachedPlatform,
-          sshStateByEnvironment: new Map()
-        },
-        runtimeStatusByEnvironmentId: emptyStatuses
-      })
-    ).toBe(apiRepo.id)
-
-    // Connected SSH host with known remotePlatform redirects cleanly to the saved default repo.
     expect(
       resolveGitHubWorkItemDirectStartRepoId({
         item: issue,
@@ -431,9 +563,35 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
         },
         runtimeStatusByEnvironmentId: emptyStatuses
       })
-    ).toBe(sshHomeRepo.id)
+    ).toBe(apiRepo.id)
 
-    // Unreachable runtime server falls back cleanly; verified runtime server redirects cleanly.
+    // Nested SSH repos on a live runtime host are also rejected by managed worktree creation.
+    expect(
+      resolveGitHubWorkItemDirectStartRepoId({
+        item: issue,
+        repos: [nestedSshRuntimeRepo, apiRepo],
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: nestedSshRuntimeRepo.id },
+        hostFactsState: {
+          sshConnectionStates: new Map(),
+          sshStateByEnvironment: new Map([
+            [
+              'env-remote',
+              {
+                connectionStates: connectedSsh,
+                targetLabels: new Map(),
+                targetGenerations: new Map(),
+                removedTargetLabels: new Map(),
+                targetsHydrated: true
+              }
+            ]
+          ])
+        },
+        runtimeStatusByEnvironmentId: readyStatuses
+      })
+    ).toBe(apiRepo.id)
+
+    // Runtime server that has never answered OR lost contact after caching hostPlatform falls back cleanly.
     expect(
       resolveGitHubWorkItemDirectStartRepoId({
         item: issue,
@@ -445,6 +603,20 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
           sshStateByEnvironment: new Map()
         },
         runtimeStatusByEnvironmentId: emptyStatuses
+      })
+    ).toBe(apiRepo.id)
+
+    expect(
+      resolveGitHubWorkItemDirectStartRepoId({
+        item: issue,
+        repos: [runtimeHomeRepo, apiRepo],
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: runtimeHomeRepo.id },
+        hostFactsState: {
+          sshConnectionStates: new Map(),
+          sshStateByEnvironment: new Map()
+        },
+        runtimeStatusByEnvironmentId: cachedPlatformDisconnectedStatuses
       })
     ).toBe(apiRepo.id)
 
