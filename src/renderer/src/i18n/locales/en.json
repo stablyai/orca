@@ -3832,7 +3832,19 @@
         "targetHost": "Bindings on host",
         "checkShort": "Check",
         "emptyState": "No secrets yet",
-        "hostUnsupported": "Update Orca on {{host}} to manage secrets there."
+        "hostUnsupported": "Update Orca on {{host}} to manage secrets there.",
+        "saveAgain": "Orca got no answer. Save the secret again to be sure.",
+        "clearAgain": "Orca got no answer. Clear the value again to be sure.",
+        "reconnectToRetry": "Reconnect the computer, then try again.",
+        "saveFailedHere": "Couldn't save {{name}} on this device.",
+        "saveFailedOnHost": "Couldn't save {{name}} on {{host}}.",
+        "clearFailedHere": "Couldn't clear {{name}} on this device.",
+        "clearFailedOnHost": "Couldn't clear {{name}} on {{host}}.",
+        "saveUnsureHere": "{{name}} may not be saved on this device.",
+        "saveUnsureOnHost": "{{name}} may not be saved on {{host}}.",
+        "clearUnsureHere": "{{name}} may still be saved on this device.",
+        "clearUnsureOnHost": "{{name}} may still be saved on {{host}}.",
+        "updateToRetry": "Update Orca there, then try again."
       },
       "hub": {
         "general": "General",
@@ -29617,6 +29629,7 @@
       "deletedApproveBody": "The workspace was deleted without running it. Approve to run it when future workspaces are removed. Only approve if you trust <repo/>.",
       "inspectionFailed": "Couldn't load orca.yaml for approval.",
       "inspectionFailedDescription": "Check that the repository host is reachable and orca.yaml is valid, then try again.",
+      "timeoutKept": "The archive script timed out and Orca could not confirm that it stopped, so the workspace was kept. Check for running processes, then try again.",
       "unreadableKept": "Archive script didn't run: orca.yaml can't be read. The workspace was kept. Fix the file, or delete again to delete without the script.",
       "saveFailed": "Couldn't save orca.yaml approval.",
       "saveFailedDescription": "Check that the repository host is reachable, then try again."
@@ -35948,11 +35961,11 @@
       },
       "member": "Member",
       "level": {
-        "memberLine": "Own chats with {{agent}}.",
-        "adminLine": "Changes {{agent}} and sees all chats.",
+        "memberLine": "Uses {{agent}}. Sees only their own chats.",
+        "adminLine": "Sees all chats and can change {{agent}}.",
         "none": "No access",
         "admin": "Admin",
-        "memberLineShared": "Own chats with {{agent}}, and chats shared with them."
+        "memberLineShared": "Uses {{agent}}. Sees their own chats and chats shared with them."
       },
       "accessWarningLevels": "{{name}} always uses your plan, files and accounts.",
       "addedBy": "Added by {{name}}",
@@ -36730,6 +36743,10 @@
       }
     },
     "member": {
+      "otherChat": "You can't open this chat",
+      "otherChatAsk": "As a Member, you see only your own chats with {{bot}}. If you need something from this one, ask {{owner}}.",
+      "itsOwner": "its owner",
+      "ownChatsOnly": "You see only your own chats. To see all chats or change {{bot}}, ask {{owner}} to make you an Admin.",
       "teamPaused": "This agent's computer can't check your team right now. You can use it again once it can.",
       "teamOwnerLeft": "{{owner}} is no longer on {{team}}, so you can't use {{bot}} right now.",
       "askAdmin": "Only an Admin can do this. Ask {{names}}.",
@@ -36806,7 +36823,8 @@
         "title": "Move {{name}} to {{computer}}?",
         "confirm": "Move",
         "hostTools": "The tools that it uses from {{computer}} stay there.",
-        "unchecked": "Orca couldn’t check everything, so something may be missing on {{computer}}."
+        "unchecked": "Orca couldn’t check everything, so something may be missing on {{computer}}.",
+        "comesAlongGoogle": "{{name}}’s chats, memory, automations and a copy of its Google sign-in come along."
       }
     },
     "wish": {
@@ -36853,6 +36871,13 @@
       "share": "Share chat",
       "failed": "Couldn't change who this chat is shared with",
       "ended": "“{{title}}” is no longer shared with you."
+    },
+    "sharedBotsCard": {
+      "memberLine": "You now see only your own chats. The bot's owner can give you more access.",
+      "dismiss": "Dismiss",
+      "title": "Shared bots now have permissions",
+      "line": "Choose who can see every chat and change the bot.",
+      "choose": "Choose"
     }
   },
   "plugins": {
@@ -37764,9 +37789,6 @@
   "sidebarPill": {
     "avail": "Orca update",
     "details": "Details",
-    "dl": "Downloading {{p}}%",
-    "orcaFail": "Orca failed",
-    "prep": "Preparing…",
     "ready": "Orca ready",
     "readyTitle": "Orca v{{v}} ready"
   },
@@ -38446,6 +38468,16 @@
     "rename": "Rename",
     "iconUpload": "Upload image…",
     "iconCustom": "Your image",
-    "iconFailed": "Couldn’t use that image. Try a PNG, JPEG, WebP, SVG or ICO file up to 10 MB."
+    "iconFailed": "Couldn’t use that image. Try a PNG, JPEG, WebP, SVG or ICO file up to 10 MB.",
+    "unpinFromRail": "Unpin from app rail",
+    "pinToRail": "Pin to app rail",
+    "pinHost": "Pin {{host}} to app rail",
+    "pinHostDescription": "Open it from any workspace",
+    "searchDescription": "Pinned website · {{address}}",
+    "addWebsite": "Website…",
+    "groupTitle": "Websites",
+    "pinned": "Pinned {{name}}",
+    "open": "Open",
+    "editShort": "Edit"
   }
 }

@@ -5,7 +5,16 @@
 import { createHash } from 'node:crypto'
 import type { Stats } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
-import { link, mkdir, readlink, realpath, symlink, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  link,
+  mkdir,
+  readFile,
+  readlink,
+  realpath,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { basename, join, posix } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
@@ -39,6 +48,8 @@ const Index = lazyZodSchema(() => {
     ),
     links: z.array(z.strictObject({ path: z.string(), to: z.string() })),
     records: z.unknown(),
+    /** What is read at SOUL.md and MEMORY.md, by way of any link. */
+    sums: z.record(z.string(), z.string()),
     base: z.number().int().positive().optional()
   })
 })
@@ -63,6 +74,9 @@ const unless = (codes: string[]) => (error: unknown) => {
   throw error
 }
 const unreadable = unless(['ENOENT', 'ENOTDIR', 'EINVAL', 'EACCES', 'EPERM', 'ELOOP'])
+
+/** Without these the bot would be another one. */
+const NEEDED = ['SOUL.md', 'MEMORY.md', 'bot.json']
 
 /** What can't come along, by its path in the home. */
 function leftOutOf() {
@@ -121,6 +135,19 @@ export type UnpackedHome = { copy: number; home: string }
 const UNSURE_MS = 2_000
 const SAVED_MS = 1_000
 
+/** Where a path leads through the links that come along: one that is left behind ends it. */
+function endOf(path: string, links: Index['links']): string {
+  let at = path
+  for (let hops = 0; hops < 40; hops++) {
+    const by = links.find((each) => at === each.path || at.startsWith(`${each.path}/`))
+    if (!by) {
+      return at
+    }
+    at = posix.join(posix.dirname(by.path), by.to, at.slice(by.path.length))
+  }
+  return at
+}
+
 async function listHome(home: string, leave: (path: string) => void) {
   const index: Pick<Index, 'folders' | 'files' | 'links'> = { folders: [], files: [], links: [] }
   const listed = new Map<string, Stats>()
@@ -133,6 +160,10 @@ async function listHome(home: string, leave: (path: string) => void) {
       const path = posix.join(folder, name)
       const at = join(home, path)
       const stat = await lstat(at).catch(unreadable)
+      if (!stat && NEEDED.includes(path)) {
+        // Taken away since the folder was read: told below.
+        continue
+      }
       if (stat?.isDirectory()) {
         index.folders.push({ path, mode: modeOf(stat) })
         await walk(path)
@@ -157,13 +188,13 @@ async function listHome(home: string, leave: (path: string) => void) {
     leave('.')
   }
   await walk('.')
-  const paths = new Set([...index.files, ...index.links].map(({ path }) => path))
-  const missing = ['SOUL.md', 'MEMORY.md', 'bot.json'].find((path) => !paths.has(path))
+  const missing = NEEDED.find((path) => !listed.has(endOf(path, index.links)))
   if (missing) {
     // Some programs take a file away for a moment while they save it.
     await delay(SAVED_MS)
-    const isBack = await lstat(join(home, missing)).catch(unreadable)
-    throw new BotFolderRefused(isBack ? 'changed' : 'absent', missing)
+    const there = await lstat(join(home, endOf(missing, index.links))).catch(unreadable)
+    const reason = !there ? 'absent' : there.isFile() ? 'changed' : 'invalid'
+    throw new BotFolderRefused(reason, missing)
   }
   return { index, listed }
 }
@@ -212,12 +243,22 @@ export async function packBotFolder(
       const before = listed.get(file.path)!
       const earlier = base?.files.get(file.path)
       if (base && earlier && isSurelySame(base, earlier, before)) {
+        // Saved since the list was made.
+        const now = await lstat(join(home, file.path)).catch(unreadable)
+        if (!now || !isSameFile(before, now)) {
+          throw new BotFolderRefused('changed', file.path)
+        }
         files.push({ ...file, same: earlier.sha256 })
         packed.set(file.path, earlier)
         continue
       }
       const input = await open(join(home, file.path), NATIVE_CHAT_VISUAL_OPEN_FLAGS).catch(
-        unreadable
+        (error: unknown) => {
+          if (NEEDED.includes(file.path) && errnoCodeOrUnknown(error) === 'ENOENT') {
+            throw new BotFolderRefused('changed', file.path)
+          }
+          return unreadable(error)
+        }
       )
       if (!input) {
         leave(file.path)
@@ -241,7 +282,16 @@ export async function packBotFolder(
       files.push(file)
       packed.set(file.path, { stat: before, sha256: sum.digest('hex') })
     }
-    const text = Buffer.from(JSON.stringify({ ...index, files, records, base: base?.copy }))
+    const sums = Object.fromEntries(
+      NEEDED.filter((path) => path !== 'bot.json').map((path) => {
+        const sum = packed.get(endOf(path, index.links))?.sha256
+        if (sum === undefined) {
+          throw new BotFolderRefused('invalid', path)
+        }
+        return [path, sum]
+      })
+    )
+    const text = Buffer.from(JSON.stringify({ ...index, files, records, sums, base: base?.copy }))
     const length = Buffer.alloc(4)
     length.writeUInt32LE(text.length)
     await append(text)
@@ -339,6 +389,17 @@ const linkKept = (from: string, at: string): Promise<boolean | null> =>
     (error: unknown) => (errnoCodeOrUnknown(error) === 'EEXIST' ? null : false)
   )
 
+/** Names that are one here, or a link that couldn't be made, can lead one of them to another file. */
+async function checkSums(home: string, sums: Index['sums']): Promise<void> {
+  for (const [path, sum] of Object.entries(sums)) {
+    check(NEEDED.includes(path))
+    const text = await readFile(join(home, path)).catch(unreadable)
+    if (!text || createHash('sha256').update(text).digest('hex') !== sum) {
+      throw new BotFolderRefused('invalid', path)
+    }
+  }
+}
+
 /** Unpacks a received home, whose sum its last piece checked, into the new folder `to`, and its records into
  *  the file `records`. Returns what this computer can't have: names of another system, a second one that is
  *  the same here, and links on Windows. */
@@ -394,6 +455,10 @@ export async function unpackBotFolder(
       if (at && !made) {
         leave(path)
       }
+      if (at && made) {
+        // This program's own mask took some of it away.
+        await chmod(at, mode | 0o700)
+      }
       folders.set(path, made === true)
     }
     let offset = 0
@@ -418,6 +483,7 @@ export async function unpackBotFolder(
           if (same !== undefined && sum.digest('hex') !== same) {
             throw new BotFolderRefused('changed', path)
           }
+          await (output && output.chmod(mode | 0o600))
           await (output && output.utimes(new Date(mtime), new Date(mtime)))
           await (output && output.sync())
         } finally {
@@ -440,6 +506,7 @@ export async function unpackBotFolder(
         leave(path)
       }
     }
+    await checkSums(to, index.sums)
     await writeFile(records, JSON.stringify(index.records ?? null), { flag: 'wx', mode: 0o600 })
     return leftOut
   } finally {
