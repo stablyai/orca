@@ -94,6 +94,10 @@ export function useNewWorkspaceRepositories(args: {
   preferLast?: boolean
   /** Picked once it is listed, in place of the last visited repo. */
   initialRepo?: { id: string; executionHostId: ExecutionHostId }
+  /** One-shot checkout requested when opening from a project heading `+`. */
+  initialProject?: string | null
+  /** Called once `initialProject` is matched, superseded by a pick, or repo discovery settles. */
+  onApplyInitialProject?: () => void
   /** The project shown on the computer the launcher was just moved from. */
   movedProject?: string | null
   /** The project the unsent text was written for. */
@@ -127,6 +131,8 @@ export function useNewWorkspaceRepositories(args: {
     hostId,
     visible,
     initialRepo,
+    initialProject,
+    onApplyInitialProject,
     movedProject,
     draftProject,
     defaultWorktreeHostId
@@ -146,9 +152,12 @@ export function useNewWorkspaceRepositories(args: {
       if (repo != null) {
         lockAutoSelection()
       }
+      if (initialProject) {
+        onApplyInitialProject?.()
+      }
       setPickedRepo(repo)
     },
-    [lockAutoSelection]
+    [initialProject, lockAutoSelection, onApplyInitialProject]
   )
   const lastVisitedRepo = useLastVisitedWorktreeRepoId(hostId, visible)
   const desktop = useDesktopRepos({ client, hostId, visible })
@@ -196,21 +205,30 @@ export function useNewWorkspaceRepositories(args: {
       : eligible
   }, [admittedRepo, allRepos, initialRepoHost, initialRepoId])
   // A failed send may restore its checkout after the last visit has locked auto-selection.
-  const restoreProject = draftProject || movedProject
+  const restoreProject = initialProject ? null : draftProject || movedProject
+  const initialProjectMatch = useMemo(
+    () =>
+      !initialRepoId && initialProject
+        ? resolveDraftProject(repos, initialProject, false)
+        : undefined,
+    [initialProject, initialRepoId, repos]
+  )
   const restored = useMemo(
     () =>
-      initialRepoId
+      initialRepoId || initialProject
         ? undefined
         : resolveDraftProject(repos, restoreProject, selectionLocked && !!pickedRepo),
-    [initialRepoId, repos, restoreProject, selectionLocked, pickedRepo]
+    [initialProject, initialRepoId, repos, restoreProject, selectionLocked, pickedRepo]
   )
   // Derive the pick so it follows updated listings and disappears when its host stops listing it.
   const selectedRepo = useMemo(
     () =>
-      restored !== undefined
-        ? restored
-        : refreshMobileNewWorkspaceDialogSelectedRepo(repos, pickedRepo),
-    [pickedRepo, repos, restored]
+      initialProjectMatch !== undefined
+        ? initialProjectMatch
+        : restored !== undefined
+          ? restored
+          : refreshMobileNewWorkspaceDialogSelectedRepo(repos, pickedRepo),
+    [initialProjectMatch, pickedRepo, repos, restored]
   )
   const loadedServerHostIds = useMemo(() => new Set(serverRepos.keys()), [serverRepos])
   const { initialMatch, waitingForRelayServers, selectionSettled } =
@@ -243,6 +261,16 @@ export function useNewWorkspaceRepositories(args: {
     if (initialRepoId) {
       if (!selectedRepo && initialMatch) {
         setPickedRepo(initialMatch)
+      }
+      return
+    }
+    if (initialProject) {
+      if (initialProjectMatch) {
+        setPickedRepo(initialProjectMatch)
+        lockAutoSelection()
+        onApplyInitialProject?.()
+      } else if (selectionSettled) {
+        onApplyInitialProject?.()
       }
       return
     }
@@ -305,7 +333,12 @@ export function useNewWorkspaceRepositories(args: {
   }, [
     restored,
     initialMatch,
+    initialProject,
+    initialProjectMatch,
     initialRepoId,
+    lockAutoSelection,
+    onApplyInitialProject,
+    selectionSettled,
     lastVisit,
     lastVisitedRepo.loaded,
     lastVisitedRepo.repoId,

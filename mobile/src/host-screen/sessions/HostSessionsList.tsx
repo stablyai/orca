@@ -1,4 +1,5 @@
-import { CheckCheck, ListFilter, Plus, Trash2 } from 'lucide-react-native'
+import { useIsFocused } from 'expo-router'
+import { CheckCheck, CircleAlert, ListFilter, Plus, Trash2 } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
 import {
@@ -27,6 +28,7 @@ import { useThreadWrites } from '../../agents/threads/use-thread-writes'
 import { useAgentActivityWrites } from '../../agents/use-agent-activity-writes'
 import { useAgentListRowActions } from '../../agents/use-agent-list-row-actions'
 import { RefreshControl } from '../../components/list/RefreshControl'
+import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { TransientToast } from '../../components/feedback/TransientToast'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -56,6 +58,7 @@ import {
 import { DEFAULT_HOST_AGENT_LIST_VIEW } from '../host-list-mode'
 import type { HostScreenController } from '../use-host-screen-controller'
 import { HostListHeader } from '../workspace-list/host-list-header'
+import { useHostSessionsRefetch } from './host-sessions-refetch'
 import { buildHostWorktreeInfoFromController } from './host-worktree-info-from-controller'
 
 const NO_GROUPS: ReadonlySet<string> = new Set()
@@ -70,7 +73,8 @@ function projectCheckoutParam(section: AgentListSection): string | undefined {
   if (!repoId) {
     return undefined
   }
-  const execHost = first.entry.executionHost?.id ?? LOCAL_EXECUTION_HOST_ID
+  const execHost =
+    first.entry.repoHostId ?? first.entry.executionHost?.id ?? LOCAL_EXECUTION_HOST_ID
   return `checkout:${JSON.stringify([execHost, repoId])}`
 }
 
@@ -89,6 +93,7 @@ export function HostSessionsList({
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const routeFocused = useIsFocused()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const {
     actions,
@@ -129,6 +134,7 @@ export function HostSessionsList({
     }
   }, [hostId])
 
+  const focused = routeFocused && !hidden
   const hosts = useMemo<HostProfile[]>(() => (hostProfile ? [hostProfile] : []), [hostProfile])
   const hostRefs = useMemo(() => [{ id: hostId }], [hostId])
   const allClients = useMemo(
@@ -143,6 +149,9 @@ export function HostSessionsList({
         worktrees: displayWorktrees,
         bots,
         hostContextOf,
+        repoHostIdByRepoId: state.repoHostIdByRepoId,
+        hostLabelById: state.hostLabelById,
+        serverHosts: state.serverWorkspaces.hosts,
         connected: connState === 'connected',
         loaded: controller.feed ? controller.feed.kind === 'ready' : state.worktreesLoaded,
         catalogError: state.catalogError,
@@ -157,17 +166,18 @@ export function HostSessionsList({
       hostContextOf,
       hostId,
       state.catalogError,
+      state.hostLabelById,
+      state.repoHostIdByRepoId,
+      state.serverWorkspaces.hosts,
       state.worktreesLoaded
     ]
   )
   const worktreeInfo = useMemo(() => ({ [hostId]: info }), [hostId, info])
-  const now = useThreadClock(!hidden)
-  const refetchHost = useCallback(async () => {
-    await catalog.fetchWorktrees()
-  }, [catalog])
+  const now = useThreadClock(focused)
+  const { refetchHost, refetchThreads, refetchClosedActive } = useHostSessionsRefetch(hostId)
   const agentActivity = useAgentActivityWrites(allClients, refetchHost)
-  const threadWrites = useThreadWrites(allClients, refetchHost)
-  const closedThreads = useClosedThreads(allClients, worktreeInfo, !hidden)
+  const threadWrites = useThreadWrites(allClients, refetchThreads)
+  const closedThreads = useClosedThreads(allClients, worktreeInfo, focused)
   const openSession = useCallback(
     (row: AgentListRow, withPane: boolean) => {
       openMobileSession({
@@ -187,7 +197,7 @@ export function HostSessionsList({
       applyAgentActivity: agentActivity.apply,
       changeThread: threadWrites.change
     },
-    !hidden,
+    focused,
     { openSession }
   )
   const agentList = useMemo(
@@ -210,7 +220,7 @@ export function HostSessionsList({
       worktreeInfo
     ]
   )
-  const orderHold = useOrderHold(!hidden)
+  const orderHold = useOrderHold(focused)
   const activeAgentList = useStillWhileHeld(agentList, orderHold.holding)
   const list = useMemo(
     () => buildAgentList(activeAgentList, { view, hostFilter: hostId, query: filterQuery }),
@@ -343,19 +353,28 @@ export function HostSessionsList({
   const offline = isConnectionOutage(controller.connectionVerdict)
   const rowsLoaded = controller.feed ? controller.feed.kind === 'ready' : state.worktreesLoaded
   const anyRead = (info.agents ?? info.lastSeenAgents) !== undefined
-  const emptyState = (
-    <View style={styles.content}>
-      <MobileThreadsEmpty
-        query={filterQuery.trim()}
-        paired
-        anyLive={list.anyLive}
-        anyRead={anyRead}
-        awaiting={!offline && !rowsLoaded}
-        filtered={filtered}
-        onClearFilters={() => setView(DEFAULT_HOST_AGENT_LIST_VIEW)}
+  const emptyState =
+    state.catalogError !== null && !anyRead ? (
+      <MobileStateView
+        icon={CircleAlert}
+        title={t('worktree.hostWorkspaceListStates.loadFailed', 'Couldn’t load workspaces')}
+        details={state.catalogError}
+        action={{ label: t('common.retry', 'Retry'), onPress: () => void catalog.fetchWorktrees() }}
+        bottomInset={Math.max(bottomBarHeight, insets.bottom)}
       />
-    </View>
-  )
+    ) : (
+      <View style={styles.content}>
+        <MobileThreadsEmpty
+          query={filterQuery.trim()}
+          paired
+          anyLive={list.anyLive}
+          anyRead={anyRead}
+          awaiting={!offline && !rowsLoaded && state.catalogError === null}
+          filtered={filtered}
+          onClearFilters={() => setView(DEFAULT_HOST_AGENT_LIST_VIEW)}
+        />
+      </View>
+    )
   const listHeader = (
     <>
       <HostListHeader
@@ -413,6 +432,7 @@ export function HostSessionsList({
             refreshing={catalog.refreshing}
             onRefresh={() => {
               setRefreshes((count) => count + 1)
+              refetchClosedActive()
               void catalog.onRefresh()
             }}
             tintColor={colors.textSecondary}
@@ -459,7 +479,7 @@ export function HostSessionsList({
         agentList={activeAgentList}
         hostFilter={hostId}
       />
-      <TransientToast message={rowActions.message} bottomInset={bottomBarHeight} />
+      <TransientToast {...rowActions.toast} bottomInset={bottomBarHeight} />
       {rowActions.sheet}
     </>
   )

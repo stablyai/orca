@@ -1,3 +1,7 @@
+import {
+  isLocalExecutionHost,
+  normalizeExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { AgentWorkingMode } from '../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
@@ -14,6 +18,7 @@ import type { WorktreeCatalogSnapshot } from './worktree-catalog-snapshot-client
 
 export type HomeWorktreeSummary = {
   worktreeId: string
+  hostId?: ExecutionHostId
   repo: string
   branch: string
   displayName: string
@@ -42,6 +47,8 @@ export type HomeAgentEntry = Readonly<{
   pullRequest?: Readonly<{ number: number; state: string }>
   /** Set when the agent is a bot's chat in its home: the row names and pictures the bot. */
   bot?: HomeAgentBot
+  /** Repository's owning host when non-local (e.g. `ssh:...` or `runtime:...`). */
+  repoHostId?: ExecutionHostId
   /** Set when the agent runs on a host the desktop relays to (its WSL host or a paired server), not on the desktop. */
   executionHost?: Readonly<{ id: ExecutionHostId; label: string }>
 }>
@@ -89,7 +96,7 @@ export type HostWorktreeInfo = {
 
 type AgentWorkspace = Pick<
   HomeWorktreeSummary,
-  'worktreeId' | 'displayName' | 'repo' | 'branch' | 'linkedPR' | 'agents'
+  'worktreeId' | 'hostId' | 'displayName' | 'repo' | 'branch' | 'linkedPR' | 'agents'
 >
 
 // Only what a row draws: check results change far more often and would redraw it.
@@ -112,6 +119,8 @@ export function appendHomeAgentEntries(
     return
   }
   const pullRequest = bot ? undefined : rowPullRequest(worktree)
+  const repoHost = normalizeExecutionHostId(worktree.hostId)
+  const repoHostId = repoHost && !isLocalExecutionHost(repoHost) ? repoHost : undefined
   for (let i = 0; i < agents.length; i++) {
     if (!(i in agents)) {
       continue
@@ -123,6 +132,7 @@ export function appendHomeAgentEntries(
       repo: textOf(worktree.repo),
       branch: textOf(worktree.branch),
       agent,
+      ...(repoHostId ? { repoHostId } : {}),
       ...(pullRequest ? { pullRequest } : {}),
       ...(bot ? { bot } : {})
     })

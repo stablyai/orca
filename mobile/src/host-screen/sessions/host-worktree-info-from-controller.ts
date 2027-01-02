@@ -1,4 +1,4 @@
-import { isLocalExecutionHost } from '#shared/execution-host/execution-host'
+import { isLocalExecutionHost, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
 import type { HostBotListing } from '../../bots/host-bot-listing'
 import {
@@ -7,9 +7,15 @@ import {
   type HomeAgentEntry,
   type HostWorktreeInfo
 } from '../../worktree/catalog/home-worktree-info'
-import type { WorktreeHostContextOf } from '../../worktree/row-presentation/worktree-host-context-labels'
+import { routeExecutionHostOf } from '../../worktree/row-presentation/host-list-highlight'
+import {
+  resolveWorktreeHostId,
+  type WorktreeHostContextOf
+} from '../../worktree/row-presentation/worktree-host-context-labels'
 import { isWorktreeActive } from '../../worktree/workspace-list/workspace-row-filtering'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+
+const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
 
 function botMapFromListings(bots: readonly HostBotListing[]): Map<string, HomeAgentBot> {
   const byHomeId = new Map<string, HomeAgentBot>()
@@ -36,15 +42,34 @@ export function buildHostWorktreeInfoFromController(args: {
   worktrees: readonly Worktree[]
   bots: readonly HostBotListing[]
   hostContextOf: WorktreeHostContextOf
+  repoHostIdByRepoId?: ReadonlyMap<string, ExecutionHostId>
+  hostLabelById?: ReadonlyMap<ExecutionHostId, string>
+  serverHosts?: readonly { hostId: ExecutionHostId; label: string }[]
   connected: boolean
   loaded: boolean
   catalogError: string | null
   readAt: number | null
 }): HostWorktreeInfo {
-  const { hostId, worktrees, bots, hostContextOf, connected, loaded, catalogError, readAt } = args
+  const {
+    hostId,
+    worktrees,
+    bots,
+    hostContextOf,
+    repoHostIdByRepoId = NO_REPO_HOSTS,
+    hostLabelById,
+    serverHosts,
+    connected,
+    loaded,
+    catalogError,
+    readAt
+  } = args
   const botByHomeId = botMapFromListings(bots)
   const agents: HomeAgentEntry[] = []
   const unreadWorktreeIds: string[] = []
+  const threadHostsById = new Map<ExecutionHostId, NonNullable<HomeAgentEntry['executionHost']>>()
+  for (const server of serverHosts ?? []) {
+    threadHostsById.set(server.hostId, { id: server.hostId, label: server.label })
+  }
   let totalWorktrees = 0
   let activeCount = 0
 
@@ -55,18 +80,30 @@ export function buildHostWorktreeInfoFromController(args: {
     const bot = botByHomeId.get(row.worktreeId)
     const before = agents.length
     appendHomeAgentEntries(agents, row, bot)
+    const resolvedHostId = resolveWorktreeHostId(row, repoHostIdByRepoId)
+    const repoHostId = !isLocalExecutionHost(resolvedHostId) ? resolvedHostId : undefined
+    const execHostId = routeExecutionHostOf(resolvedHostId)
     const context = hostContextOf(row)
-    if (
-      context?.hostContextHostId &&
-      context.hostContextLabel &&
-      !isLocalExecutionHost(context.hostContextHostId)
-    ) {
-      const executionHost = {
-        id: context.hostContextHostId,
-        label: context.hostContextLabel
-      }
+    const executionHost = execHostId
+      ? {
+          id: execHostId,
+          label:
+            context?.hostContextLabel ??
+            hostLabelById?.get(execHostId) ??
+            threadHostsById.get(execHostId)?.label ??
+            execHostId
+        }
+      : undefined
+    if (executionHost) {
+      threadHostsById.set(executionHost.id, executionHost)
+    }
+    if (repoHostId || executionHost) {
       for (let i = before; i < agents.length; i++) {
-        agents[i] = { ...agents[i], executionHost }
+        agents[i] = {
+          ...agents[i],
+          ...(repoHostId ? { repoHostId } : {}),
+          ...(executionHost ? { executionHost } : {})
+        }
       }
     }
     if (row.unread === true) {
@@ -81,11 +118,13 @@ export function buildHostWorktreeInfoFromController(args: {
   }
 
   const live = connected && loaded && catalogError === null
+  const threadHosts = [...threadHostsById.values()]
   return {
     hostId,
     totalWorktrees,
     activeCount,
     ...(live ? { agents, unreadWorktreeIds } : agents.length > 0 ? { lastSeenAgents: agents } : {}),
+    ...(threadHosts.length > 0 ? { threadHosts } : {}),
     ...(catalogError !== null ? { catalogUnavailable: true } : {}),
     countsProvenAt: readAt ?? undefined
   }

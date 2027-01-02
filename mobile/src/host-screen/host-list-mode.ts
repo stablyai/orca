@@ -1,5 +1,6 @@
 import { DEFAULT_AGENT_LIST_VIEW, type AgentListView } from '../agents/agent-list-model'
 import { createStoredSetting } from '../storage/create-stored-setting'
+import { persistMirrored } from '../storage/mirrored-storage-keys'
 
 export type HostListMode = 'sessions' | 'workspaces'
 
@@ -15,6 +16,7 @@ export const { load: loadHostListMode, save: saveHostListMode } = createStoredSe
   {
     key: 'orca:hostListMode',
     decode: (raw) => (raw === 'workspaces' ? 'workspaces' : 'sessions'),
-    encode: (mode) => mode
+    encode: (mode) => mode,
+    write: persistMirrored
   }
 )

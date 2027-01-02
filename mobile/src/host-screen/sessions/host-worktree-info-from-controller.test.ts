@@ -55,12 +55,11 @@ describe('buildHostWorktreeInfoFromController', () => {
   it('stamps executionHost for non-local relayed rows and falls back to lastSeenAgents when offline', () => {
     const info = buildHostWorktreeInfoFromController({
       hostId: 'mac-1',
-      worktrees: [baseWorktree({ worktreeId: 'repo1::/srv/wt' })],
+      worktrees: [baseWorktree({ worktreeId: 'repo1::/srv/wt', hostId: 'runtime:srv-1' })],
       bots: [],
-      hostContextOf: () => ({
-        hostContextHostId: 'runtime:srv-1',
-        hostContextLabel: 'Linux box'
-      }),
+      hostContextOf: NO_WORKTREE_HOST_CONTEXT,
+      hostLabelById: new Map([['runtime:srv-1', 'Linux box']]),
+      serverHosts: [{ hostId: 'runtime:srv-2', label: 'Idle relay' }],
       connected: false,
       loaded: true,
       catalogError: null,
@@ -71,5 +70,26 @@ describe('buildHostWorktreeInfoFromController', () => {
       id: 'runtime:srv-1',
       label: 'Linux box'
     })
+    expect(info.lastSeenAgents?.[0]?.repoHostId).toBe('runtime:srv-1')
+    expect(info.threadHosts).toEqual([
+      { id: 'runtime:srv-2', label: 'Idle relay' },
+      { id: 'runtime:srv-1', label: 'Linux box' }
+    ])
+  })
+
+  it('preserves SSH repoHostId without setting runtime executionHost', () => {
+    const info = buildHostWorktreeInfoFromController({
+      hostId: 'mac-1',
+      worktrees: [baseWorktree({ worktreeId: 'repo-ssh::/home/u/app', repoId: 'repo-ssh' })],
+      bots: [],
+      hostContextOf: NO_WORKTREE_HOST_CONTEXT,
+      repoHostIdByRepoId: new Map([['repo-ssh', 'ssh:box']]),
+      connected: true,
+      loaded: true,
+      catalogError: null,
+      readAt: 600
+    })
+    expect(info.agents?.[0]?.repoHostId).toBe('ssh:box')
+    expect(info.agents?.[0]?.executionHost).toBeUndefined()
   })
 })

@@ -68,7 +68,8 @@ export function NewWorkspaceOverlay({
     }
   }, [])
   const shownProject = useRef<string | null>(null)
-  const [carried, setCarried] = useState<string | null>(() => initialProject ?? null)
+  const [initial, setInitial] = useState<string | null>(() => initialProject ?? null)
+  const [carried, setCarried] = useState<string | null>(null)
   const shownSource = useRef<ComposerSourceState | null>(null)
   const [carriedSource, setCarriedSource] = useState<ComposerSourceState | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -116,6 +117,7 @@ export function NewWorkspaceOverlay({
           return
         }
         forgetRestoredSource(launcherDraftField(hostId, '').key)
+        setInitial(null)
         setCarried(moved.project)
         setCarriedSource(shownSource.current)
         setPicked(next)
@@ -153,14 +155,17 @@ export function NewWorkspaceOverlay({
         }
       : null
   }, [offline, hostId, hosts, label, menuOpen, pick, switching, t])
+  const onConsumeInitial = useCallback(() => setInitial(null), [])
   const project = useMemo(
     () => ({
       carried,
+      initial,
+      onConsumeInitial,
       onShown: (shown: string | null) => {
         shownProject.current = shown
       }
     }),
-    [carried]
+    [carried, initial, onConsumeInitial]
   )
   const source = useMemo(
     () => ({

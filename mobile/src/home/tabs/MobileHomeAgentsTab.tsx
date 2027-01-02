@@ -303,7 +303,8 @@ export function MobileHomeAgentsTab(props: {
         return
       }
       const repoId = splitWorktreeId(first.entry.worktreeId)?.repoId
-      const execHost = first.entry.executionHost?.id ?? LOCAL_EXECUTION_HOST_ID
+      const execHost =
+        first.entry.repoHostId ?? first.entry.executionHost?.id ?? LOCAL_EXECUTION_HOST_ID
       const project = repoId ? `checkout:${JSON.stringify([execHost, repoId])}` : undefined
       data.router.push(newWorkspaceOverlayHref([first.hostId], { project }))
     },

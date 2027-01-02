@@ -118,6 +118,15 @@ describe('persisted browser view mode storage key', () => {
   })
 })
 
+describe('persisted host list mode storage key', () => {
+  it('allows host pages to read/write orca:hostListMode only when negotiated', () => {
+    expect(isPageStorageKey('orca:hostListMode')).toBe(true)
+    expect(isPageStorageKeyForRoute('orca:hostListMode', 'host-1', HOST_ROUTE)).toBe(true)
+    expect(pageReadsStorageKey('orca:hostListMode', null)).toBe(false)
+    expect(pageReadsStorageKey('orca:hostListMode', ['orca:hostListMode'])).toBe(true)
+  })
+})
+
 describe('what init may carry', () => {
   it('keeps an ordinary value and names the oversized value it drops', () => {
     const held = {

@@ -186,7 +186,14 @@ export function MobileAgentSimpleRowContent(props: {
 function rowLines(props: Parameters<typeof MobileAgentSimpleRowContent>[0]): SimpleSessionLines {
   const { row, origin, askPreview } = props
   if (origin === undefined) {
-    return simpleSessionLines(row, props.footer, props.computer, props.feedLead)
+    const base = simpleSessionLines(row, props.footer, props.computer, props.feedLead)
+    if (!askPreview) {
+      return base
+    }
+    return {
+      ...base,
+      detail: [base.detail, askPreview].filter(Boolean).join(' · ') || null
+    }
   }
   const detail = [origin, askPreview].filter(Boolean).join(' · ')
   return {

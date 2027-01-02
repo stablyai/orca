@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useState, useLayoutEffect, useRef } from 'react'
+import { useCallback, useMemo, useEffect, useState, useLayoutEffect, useRef } from 'react'
 import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
 import { normalizeDefaultWorktreeHostId } from '#shared/execution-host/default-worktree-host'
 import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
@@ -59,19 +59,30 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
   const runHost =
     normalizeDefaultWorktreeHostId(saved.runHost) ?? desktopDefaultHost.defaultWorktreeHostId
   const project = useLauncherFrame()?.project
+  const initialProject = project?.initial ?? null
+  const onConsumeInitial = project?.onConsumeInitial
+  const [initialOverrideApplied, setInitialOverrideApplied] = useState(false)
+  const onApplyInitialProject = useCallback(() => {
+    setInitialOverrideApplied(true)
+    onConsumeInitial?.()
+  }, [onConsumeInitial])
+  const suppressDraftProject = Boolean(initialProject || initialOverrideApplied)
   const [pickedGroup, setPickedGroup] = useState<DraftGroup | null | undefined>()
   const restoredSource = useRestoredSource(saved.task.key)
   const unassignedPrompt =
     saved.status === 'loaded' && !saved.project && !!saved.prompt.trim() && !restoredSource
   const unused = saved.knownEmpty && !restoredSource
-  const draftProject = saved.status === 'loaded' && !unused ? saved.project : null
+  const draftProject =
+    saved.status === 'loaded' && !unused && !suppressDraftProject ? saved.project : null
   const takesNoProject = props.hostCapabilities?.includes(
     MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY
   )
   // A project brought from another computer comes before the last pick here.
   // Only once loaded: the draft may name a project of its own.
   const lastPick =
-    saved.status === 'loaded' && saved.noProject && takesNoProject ? NO_PROJECT_DRAFT : ''
+    saved.status === 'loaded' && saved.noProject && takesNoProject && !suppressDraftProject
+      ? NO_PROJECT_DRAFT
+      : ''
   const shownFirst = draftProject || project?.carried || lastPick
   const group =
     pickedGroup === undefined && !folderLaunch ? readDraftGroup(shownFirst) : (pickedGroup ?? null)
@@ -86,9 +97,12 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
     serverClients,
     hostId,
     visible,
-    preferLast: startsThreads && preferLast && (unused || unassignedPrompt),
+    preferLast:
+      startsThreads && preferLast && (unused || unassignedPrompt) && !suppressDraftProject,
     defaultWorktreeHostId: runHost,
     movedProject: project?.carried,
+    initialProject,
+    onApplyInitialProject,
     draftProject: group ? null : draftProject,
     initialRepo: folderLaunch && {
       id: folderLaunch.repoId,
@@ -128,6 +142,9 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
   const groupChoice = {
     picked: group,
     setPicked: (next: DraftGroup | null) => {
+      if (initialProject) {
+        onApplyInitialProject()
+      }
       setPickedGroup(next)
       setNoProject(isNoProject(next) ? '1' : '')
       if (next) {
