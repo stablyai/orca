@@ -66,7 +66,11 @@ export async function openWorkspaceFile(
         language: detectLanguage(filePath),
         mode: 'edit'
       },
-      { preview: false, ...(serverHostId ? { executionHostId: serverHostId } : {}) }
+      {
+        preview: false,
+        reuseAcrossGroups: true,
+        ...(serverHostId ? { executionHostId: serverHostId } : {})
+      }
     )
   )
   return fileId && (await pluginEditorOpened(workspace.id, fileId))

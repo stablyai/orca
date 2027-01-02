@@ -48,6 +48,8 @@ export type OpenFileOptions = {
   executionHostId?: ExecutionHostId
   preview?: boolean
   targetGroupId?: string
+  /** Plugin and runtime opens prefer an existing file view to a second copy in the target group. */
+  reuseAcrossGroups?: boolean
   recordReplacedPreview?: boolean
   suppressActiveRuntimeFallback?: boolean
   forceContentReload?: boolean

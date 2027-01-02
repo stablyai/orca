@@ -61,6 +61,7 @@ export async function openEditorFileThroughLayoutOwner(
     workspace: open.worktreeId,
     tabId: randomUUID(),
     contentType: 'editor',
+    reuseAcrossGroups: true,
     file: {
       filePath: open.filePath,
       relativePath: open.relativePath,

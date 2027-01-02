@@ -156,6 +156,8 @@ export type LayoutCommand =
       file?: LayoutModel.LayoutEditorFile
       /** What the tab shows beyond its file; not saved. */
       view?: LayoutEditorView
+      /** Main's file opens can reveal a tab in another group without creating a second view. */
+      reuseAcrossGroups?: boolean
       groupId?: string
       /** Placement in the group: at this index, else at its end. */
       index?: number
