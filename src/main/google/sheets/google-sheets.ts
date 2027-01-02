@@ -317,7 +317,12 @@ export async function upsertSheet(
   }
   // A key given by letter may mean a sheet without a header, so row 1 can hold a record.
   const firstKey = header[keyIndex] ?? ''
-  if (firstKey.toLowerCase() !== args.key.trim().toLowerCase() && existing.get(firstKey) === -1) {
+  const headerPassed = rows.length < args.values.length
+  if (
+    !headerPassed &&
+    firstKey.toLowerCase() !== args.key.trim().toLowerCase() &&
+    existing.get(firstKey) === -1
+  ) {
     existing.set(firstKey, 0)
   }
   const updates: RangeUpdate[] = []
