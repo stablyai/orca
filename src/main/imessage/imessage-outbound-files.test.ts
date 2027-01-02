@@ -122,8 +122,10 @@ describe('iMessage outbound workspace files', () => {
     const account = `imessage:${binding.generation}`
     let bot = makeTestBot({ id: 'bot-kestrel', name: 'Kestrel' })
     const seamCtrl = makeStubSeam()
+    const move = { now: false }
     const bridge = createIMessageBridge(binding, {
       bot: () => bot,
+      turnsAway: () => move.now,
       host: () => ({}),
       seam: seamCtrl.seam,
       journal: () => seamCtrl.journal,
@@ -140,6 +142,7 @@ describe('iMessage outbound workspace files', () => {
       outboundDir,
       bridge,
       seamCtrl,
+      move,
       add,
       addAttachment,
       setPaused: (paused: boolean) => {
@@ -171,6 +174,20 @@ describe('iMessage outbound workspace files', () => {
         })
     }
   }
+
+  it('reads what came while its bot was being moved once the bot stays', async () => {
+    const { bridge, seamCtrl, move, add, now, advance } = await setupStack()
+    const before = seamCtrl.messages.length
+    move.now = true
+    add('Check the build', 1, now())
+    add('Check the build', 0, now() + 50)
+    advance(2_500)
+    await bridge.poll()
+    expect(seamCtrl.messages).toHaveLength(before)
+    move.now = false
+    await bridge.poll()
+    expect(seamCtrl.messages).toHaveLength(before + 1)
+  })
 
   it('confirms an outgoing file even when newer attachments fill the delivery query', async () => {
     const { reader, add, addAttachment } = fixture()

@@ -22,6 +22,7 @@ export function createServeBrowserTabs(
     session: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
     hostId: (worktreeId) => sessions.sessionHostIdOf(worktreeId),
     save: (worktreeId, session) => sessions.setWorkspaceSessionForWorktree(worktreeId, session),
+    equalizeGroupSplits: () => host.store?.getSettings().terminalEqualizeSplits !== false,
     applyLayout: async (command, hostId) => {
       const store = host.requireStore()
       if (!store.applyLayoutCommand) {

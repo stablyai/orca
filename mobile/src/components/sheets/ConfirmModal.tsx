@@ -1,16 +1,15 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { View, Text, type HostInstance } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { View, Text } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { spacing, radii, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { ReadFirst } from '../bottom-drawer/ReadFirst'
 import { useHoldTaps, useReadBeforePress } from '../bottom-drawer/second-tap-guard'
-import { glassFillEdge } from '../glass/glass-surface'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
 import { useTapAfterFlick } from '../list/use-tap-after-flick'
-import { AlertCard } from './AlertCard'
 
 type ContentProps = {
   /** Above a centred title, e.g. a security confirm's shield tile. */
@@ -42,9 +41,9 @@ type Props = ContentProps & {
 
 export function ConfirmModal({ visible, dismissible, ...content }: Props) {
   return (
-    <AlertCard visible={visible} onClose={content.onCancel} dismissible={dismissible}>
+    <BottomDrawer visible={visible} onClose={content.onCancel} dismissible={dismissible}>
       <ConfirmContent {...content} />
-    </AlertCard>
+    </BottomDrawer>
   )
 }
 
@@ -66,10 +65,6 @@ export function ConfirmContent({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const holdTaps = useHoldTaps()
-  const cancelText = cancelLabel ?? t('common.cancel', 'Cancel')
-  const confirmText = confirmLabel ?? t('common.confirm', 'Confirm')
-  const [crowded, setStacked] = useState(false)
-  const stacked = crowded && cancelLabel !== null
   // Pulling a sheet with unsaved text brings the question up, and its answer comes right behind.
   const cancel = useTapAfterFlick(() => {
     holdTaps()
@@ -121,76 +116,30 @@ export function ConfirmContent({
         {details}
       </View>
       {/* Keyed, so when another question takes this one's place a tap on this one can't answer it. */}
-      <ReadFirst
-        key={[title, message, confirmLabel].flat().join('\n')}
-        style={[styles.buttons, stacked && styles.stacked]}
-      >
-        {cancelLabel === null ? null : (
-          <AnswersRuler cancel={cancelText} confirm={confirmText} onCrowdedChange={setStacked} />
-        )}
+      <ReadFirst key={[title, message, confirmLabel].flat().join('\n')} style={styles.buttons}>
         {cancelLabel === null ? null : (
           <MobilePendingButton
-            label={cancelText}
+            label={cancelLabel ?? t('common.cancel', 'Cancel')}
             numberOfLines={0}
             disabled={confirmInSheet?.busy}
             {...cancel}
-            spinnerColor={colors.textPrimary}
-            style={[styles.button, stacked && styles.stackedButton, styles.quietButton]}
-            labelStyle={styles.quietText}
+            spinnerColor={colors.textSecondary}
+            style={[styles.button, styles.cancelButton]}
+            labelStyle={styles.cancelText}
           />
         )}
         <MobilePendingButton
-          label={confirmText}
+          label={confirmLabel ?? t('common.confirm', 'Confirm')}
           numberOfLines={0}
           pending={confirmInSheet?.busy}
           disabled={confirmInSheet?.ready === false}
           {...confirm}
-          spinnerColor={destructive ? colors.statusRed : colors.onAccent}
-          style={[
-            styles.button,
-            stacked && styles.stackedButton,
-            destructive ? styles.quietButton : styles.confirmButton
-          ]}
+          spinnerColor={destructive ? colors.onStatusRed : colors.bgBase}
+          style={[styles.button, destructive ? styles.destructiveButton : styles.confirmButton]}
           labelStyle={destructive ? styles.destructiveText : styles.confirmText}
         />
       </ReadFirst>
     </>
-  )
-}
-
-/** Hidden copies at their natural width, which find out whether both answers fit side by side on one line. */
-function AnswersRuler({
-  cancel,
-  confirm,
-  onCrowdedChange
-}: {
-  cancel: string
-  confirm: string
-  onCrowdedChange: (crowded: boolean) => void
-}) {
-  const styles = useThemedStyles(stylesSheet)
-  const row = useRef<HostInstance>(null)
-  const widest = useRef<HostInstance>(null)
-  const measure = () => {
-    const width = (ref: typeof row) => ref.current?.getBoundingClientRect?.().width ?? 0
-    const available = width(row)
-    if (available > 0) {
-      onCrowdedChange(2 * width(widest) > available)
-    }
-  }
-  // Before the first paint; onLayout follows later width and text size changes.
-  useLayoutEffect(measure, [cancel, confirm])
-  return (
-    <View ref={row} style={styles.ruler} pointerEvents="none" aria-hidden onLayout={measure}>
-      <View ref={widest} style={styles.rulerLabels} onLayout={measure}>
-        <Text style={styles.quietText} numberOfLines={1}>
-          {cancel}
-        </Text>
-        <Text style={styles.confirmText} numberOfLines={1}>
-          {confirm}
-        </Text>
-      </View>
-    </View>
   )
 }
 
@@ -248,7 +197,7 @@ function keyedMessageLines(lines: readonly string[]): { key: string; text: strin
   return entries
 }
 
-const stylesSheet = themedStyleSheet((colors, scheme) => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   content: {
     paddingBottom: spacing.lg
   },
@@ -269,33 +218,37 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     flexDirection: 'row',
     gap: spacing.sm
   },
-  // As iOS stacks an alert's answers: the action on top, Cancel under it.
-  stacked: { flexDirection: 'column-reverse' },
-  stackedButton: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
-  ruler: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    height: 0,
-    flexDirection: 'row',
-    overflow: 'hidden',
-    opacity: 0
-  },
-  // A button's own padding, and half of the gap between the two.
-  rulerLabels: { flexShrink: 0, paddingHorizontal: spacing.md + spacing.sm / 2 },
   button: {
     flex: 1,
     minHeight: 48,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.button,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  quietButton: { backgroundColor: colors.translucentFill },
-  confirmButton: { backgroundColor: colors.accentBlue, ...glassFillEdge(scheme) },
-  quietText: { ...type.button, fontWeight: '500', color: colors.textPrimary, textAlign: 'center' },
-  confirmText: { ...type.button, color: colors.onAccent, textAlign: 'center' },
-  // As iOS draws a destructive answer: red words on the quiet fill.
-  destructiveText: { ...type.button, color: colors.statusRed, textAlign: 'center' }
+  cancelButton: {
+    backgroundColor: colors.sheetGroup
+  },
+  confirmButton: {
+    backgroundColor: colors.textPrimary
+  },
+  destructiveButton: {
+    backgroundColor: colors.statusRed
+  },
+  cancelText: {
+    ...type.button,
+    color: colors.textSecondary,
+    textAlign: 'center'
+  },
+  confirmText: {
+    ...type.button,
+    color: colors.bgBase,
+    textAlign: 'center'
+  },
+  // The desktop's destructive-foreground: dark ink on dark's light red, white on light's.
+  destructiveText: {
+    ...type.button,
+    color: colors.onStatusRed,
+    textAlign: 'center'
+  }
 }))

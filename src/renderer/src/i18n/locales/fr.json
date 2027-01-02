@@ -1650,6 +1650,10 @@
       "agentStatusHooks": {
         "wslDescription": "Affichez quand les agents travaillent, attendent ou ont terminé. Désactiver cette option arrête les hooks de statut d’Orca sur cet hôte WSL ; les entrées de hooks partagées avec le pont Windows restent en place."
       },
+      "codexAppVisibility": {
+        "title": "Masquer les chats Codex dans l’app ChatGPT",
+        "description": "Les nouveaux chats Codex n’apparaissent pas dans les listes de chats des apps Codex et ChatGPT, comme c’est déjà le cas pour ceux des bots et des workers. Nécessite Codex 0.169 ou version ultérieure."
+      },
       "codexHistorySharing": {
         "title": "Partager l'historique Codex entre les comptes",
         "description": "Reprenez les chats entre comptes Codex, y compris ~/.codex. Désactiver cette option conserve l’historique partagé.",
@@ -12127,7 +12131,6 @@
           "c2ee313198": "Utilisez des machines existantes via SSH pour les fichiers, les terminaux, Git et les espaces de travail.",
           "7686cb5c36": "Connectez ce navigateur à un serveur Orca enregistré.",
           "8acf3f22e0": "Statistiques Orca, plus analyses de tokens Claude, Codex, OpenCode, Muse et utilisation d'abonnement Grok.",
-          "a737a4bb22": "Raccourcis clavier pour les actions courantes.",
           "23bf7a1ad4": "Raccourcis",
           "7210ac09c4": "Notifications natives du bureau pour l'activité des agents et les événements du terminal.",
           "9907545fa3": "Notifications",
@@ -12204,7 +12207,6 @@
           "progressComplete": "{{value0}}/{{value1}} terminé"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "Statut",
           "8a1e78c14b": "Filtres d'état des raccourcis",
           "df8466f3fc": "Effacer la recherche de raccourcis",
           "f733c4b89f": "Rechercher une commande ou des touches",
@@ -12220,13 +12222,10 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "Terminal en priorité",
           "63308571d8": "Orca en priorité",
-          "c43c7ff5f9": "Priorité des raccourcis",
           "0f55c6f15c": "Choisissez qui gère un raccourci utilisé à la fois par Orca et le terminal.",
           "7d81bebd89": "Raccourcis du terminal"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "directement.",
-          "38e86e206a": "Personnalisez les raccourcis visuellement ou modifiez",
           "f0b35b0b2e": "Désactivé lorsqu'un terminal ou une TUI a le focus clavier.",
           "5c65d5db9d": "Terminal en priorité",
           "dfa8ff612f": "S'exécute également lorsqu'un terminal ou une TUI a le focus clavier.",
@@ -12235,9 +12234,7 @@
           "25b0004fbf": "Terminal actif",
           "781cb74d22": "S'exécute depuis les volets de terminal.",
           "cb02e00202": "Terminal",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "Le raccourci n'est plus disponible.",
-          "9a3a3ca03d": "Raccourcis clavier",
           "errors": {
             "disableFailed": "Échec de la désactivation du raccourci.",
             "launchFailed": "Impossible de lancer cet éditeur.",
@@ -22622,22 +22619,14 @@
         "expires": "Le lien expire {{when}}",
         "ArtifactPublishButton": {
           "a4a49da6af": "Partager comme artifact",
-          "confirmTitle": "Partager comme artifact",
-          "confirmDescription": "Ceci publie le fichier actuel à un lien consultable par toute personne disposant de l'URL.",
-          "accountTitle": "Compte Orca",
-          "accountDescription": "Connectez-vous pour créer et gérer ce lien.",
-          "signInAgain": "Se reconnecter",
-          "signIn": "Se connecter",
           "publishingOffTitle": "Le partage d'artifacts est désactivé",
           "publishingOffDescription": "Découvrez les liens publics et activez le partage dans les paramètres.",
           "openSettings": "Ouvrir les paramètres Artefacts",
-          "sharing": "Partage…",
-          "sharePublicLink": "Générer un lien",
           "shareAnyway": "Partager quand même",
-          "publishedDescription": "Toute personne disposant de ce lien peut consulter le fichier partagé.",
           "checkingLink": "Recherche d'un lien existant…",
           "checkFailed": "Impossible de rechercher un lien existant.",
-          "tryAgain": "Réessayer"
+          "tryAgain": "Réessayer",
+          "shareAndCopy": "Partager comme artifact et copier le lien public"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "Le partage d'artifacts est indisponible",
@@ -22653,10 +22642,17 @@
           "29a406be09": "Les artifacts doivent contenir du texte."
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "Copier le lien",
           "openLink": "Ouvrir le lien",
-          "updating": "Mise à jour…",
-          "update": "Mettre à jour le contenu partagé"
+          "copied": "Copié",
+          "updateAndCopy": "Mettre à jour et copier le lien",
+          "manage": "Gérer les artifacts",
+          "publishing": "Publication…",
+          "shared": "Ce fichier est partagé",
+          "live": "Votre lien est en ligne",
+          "updated": "Votre lien est à jour",
+          "copiedDescription": "Copié. Toute personne disposant du lien peut le consulter.",
+          "publicDescription": "Toute personne disposant du lien peut le consulter.",
+          "copy": "Copier"
         },
         "ArtifactDetailDrawer": {
           "description": "Prévisualisez et gérez cet artifact partagé."
@@ -22700,6 +22696,16 @@
           "selected_one": "{{count}} sélectionné",
           "selected_other": "{{count}} sélectionnés",
           "selected_many": "{{count}} sélectionnés"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "Activer le partage et obtenir le lien",
+          "getLink": "Obtenir le lien",
+          "signInAndGet": "Se connecter et obtenir le lien",
+          "noticeTitle": "Certaines images ne seront pas incluses",
+          "title": "Partagez ce fichier avec un lien",
+          "description": "Toute personne disposant du lien peut l'ouvrir dans un navigateur. Aucun compte Orca requis.",
+          "signInStep": "Connectez-vous dans votre navigateur. Laissez ceci ouvert pour obtenir votre lien.",
+          "turnOnStep": "Active le partage sur cet appareil. Les agents et la CLI orca pourront aussi publier des liens publics. Les liens restent publics jusqu’à leur suppression dans Artefacts."
         }
       },
       "NativeChatResumeOnRestartModal": {
@@ -24918,7 +24924,11 @@
         "titleLimitHit": "Limite du compte atteinte",
         "titleModelLimitHit": "Limite de {{model}} atteinte",
         "titleUnnamedModelLimitHit": "Limite du modèle atteinte",
-        "titleIsBack": "{{agent}} est de nouveau disponible",
+        "titleSessionReset": "{{agent}} : limite de session réinitialisée",
+        "titleWeeklyReset": "{{agent}} : limite hebdomadaire réinitialisée",
+        "titleWeeklyModelReset": "{{agent}} : limite hebdomadaire du modèle réinitialisée",
+        "titleCreditsReset": "{{agent}} : limite d’utilisation supplémentaire réinitialisée",
+        "titleLimitReset": "{{agent}} : limite réinitialisée",
         "backAt": "De retour à {{time}}",
         "backOn": "De retour : {{time}}",
         "autoAt": "Auto à {{time}}",
@@ -26402,8 +26412,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "Animer les changements de volets",
-        "animateSplitsDescription": "Redimensionne les volets en douceur quand vous les divisez, les agrandissez, les restaurez ou fermez un terminal.",
+        "animateSplits": "Animer les divisions de terminal",
+        "animateSplitsDescription": "Redimensionne les volets en douceur lorsque vous divisez ou fermez un terminal.",
         "equalizeSplits": "Égaliser les divisions de terminal",
         "equalizeSplitsDescription": "Répartit l’espace uniformément dans une ligne ou une colonne lorsque vous divisez ou fermez un volet.",
         "balance": "équilibrer",
@@ -26590,7 +26600,11 @@
         "bareGitHubReferencesCopy": "Ouvrez les issues et pull requests du projet. owner/repo#123 et les URL complètes restent toujours liés.",
         "bareGitHubReferencesSearchNumber": "numéro d'issue",
         "bareGitHubReferencesSearchAutolink": "lien automatique",
-        "bareGitHubReferencesSearchPreview": "aperçu"
+        "bareGitHubReferencesSearchPreview": "aperçu",
+        "promptHistoryTitle": "Historique des prompts",
+        "promptHistoryCopy": "Conserve sur cet appareil vos 50 derniers prompts de nouveaux chats. La désactivation les supprime.",
+        "promptHistorySearchRecent": "prompts récents",
+        "promptHistorySearchPrivacy": "confidentialité"
       },
       "voice": {
         "setupFailed": "Impossible de configurer la dictée.",
@@ -37682,6 +37696,7 @@
     }
   },
   "languages": {
+    "officialPacks": "Packs de langue officiels",
     "orcaOfficial": "Orca · officiel",
     "search": "Rechercher des langues",
     "searchPlaceholder": "Rechercher des langues",
@@ -38877,6 +38892,9 @@
     "baseBranchLookupFailedHelp": "Réessayez ou choisissez une autre branche de départ dans les options.",
     "missingBaseBranchHelp": "Créez un commit initial (par exemple sur main) ou choisissez une autre branche de départ dans les options, puis réessayez.",
     "moreProjects": "+{{count}} de plus",
+    "pinnedProjects": "Épinglés",
+    "pinProject": "Épingler le projet",
+    "unpinProject": "Désépingler le projet",
     "projectOrFolder": "Projet ou dossier",
     "clearProject": "Travailler sans projet",
     "startFrom": "Partir de",
@@ -38967,6 +38985,22 @@
       "copied": "Copié",
       "copySteps": "Copier les étapes",
       "notSent": "Orca sur {{host}} est mis à jour, mais votre tâche n’a pas été envoyée. Vérifiez les choix sous la tâche, puis envoyez-la."
+    },
+    "promptHistory": {
+      "clear": "Effacer l’historique des prompts",
+      "turnOff": "Désactiver l’historique des prompts",
+      "label": "Prompts récents",
+      "search": "Rechercher dans les prompts récents",
+      "noMatches": "Aucun prompt correspondant",
+      "copy": "Copier le prompt",
+      "remove": "Retirer de l’historique",
+      "cleared": "Historique des prompts effacé",
+      "undo": "Annuler",
+      "turnedOff": "L’historique des prompts est désactivé",
+      "turnedOffDetail": "Les prompts enregistrés ont été supprimés. Réactivez-le dans Paramètres > Chat et voix > Interface de chat.",
+      "options": "Options de l’historique des prompts",
+      "changeFailed": "Impossible de modifier l’historique des prompts",
+      "removed": "Prompt retiré de l’historique"
     }
   },
   "tabMove": {

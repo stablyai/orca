@@ -173,6 +173,7 @@ const HOST_OWNED_SETTINGS = {
   refreshLocalBaseRefOnWorktreeCreate: hostSwitch(false),
   localBaseRefSuggestionDismissed: hostSwitch(false),
   codexShareHistoryAcrossAccounts: hostSwitch(true),
+  codexHideChatsFromCodexApp: hostSwitch(false),
   ...DECLARED,
   providerAccountOrder: hostSetting(() => ProviderAccountOrderSchema, {}),
   automaticAccountSwitching: hostSwitch(false),

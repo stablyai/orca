@@ -68,7 +68,7 @@ export function AccountStartScreen() {
           <>
             <AccountButton
               tone="primary"
-              icon={<ScanQrCode size={18} color={colors.onAccent} strokeWidth={2.2} />}
+              icon={<ScanQrCode size={18} color={colors.bgBase} strokeWidth={2.2} />}
               label={t('account.start.scan', 'Scan QR code')}
               onPress={() => router.push('/pair-scan')}
             />

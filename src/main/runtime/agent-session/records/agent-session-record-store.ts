@@ -161,6 +161,11 @@ export class AgentSessionRecordStore {
         ({ targetInstallationId: to, targetSessionId, state }) =>
           state === 'moved' && to === installationId && targetSessionId === sessionId
       )
+  /** The chats here that are locked for the move of their bot. */
+  chatsLockedForBot = (botMove: string) =>
+    [...this.state.unreadableRecords.keys()]
+      .flatMap((id) => this.chatMove(id) ?? [])
+      .filter((move) => move.state === 'locked' && move.botMove === botMove)
   workspaceChatStatus = (id: string, operation: 'sleep' | 'retain') =>
     workspaceChatStatus(this.state, id, operation)
   private movedChats = () =>
@@ -364,7 +369,6 @@ export class AgentSessionRecordStore {
   onChatCopied: Forgets['onChatCopied'] = (...args) => this.forgets.onChatCopied(...args)
   forgetIdleChat: Forgets['forgetIdleChat'] = (...args) => this.forgets.forgetIdleChat(...args)
   forgetChat: Forgets['forgetChat'] = (...args) => this.forgets.forgetChat(...args)
-  noteCopies: Forgets['noteCopies'] = (...args) => this.forgets.noteCopies(...args)
 
   // Folder workspaces chats were saved under
   hasLoadedLocalFolderWorkspaces: FolderWorkspaces['hasLoadedLocalFolderWorkspaces'] = (...args) =>
