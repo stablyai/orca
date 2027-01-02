@@ -38,6 +38,8 @@ function addressProblem(address: PinnedWebsiteAddress, t: Translate): string | n
   switch (address.kind) {
     case 'not-address':
       return t('websites.address.invalid', 'Enter a website address, like linear.app.')
+    case 'too-long':
+      return t('websites.address.tooLong', 'This address is too long.')
     case 'blocked-scheme':
       return t(
         'websites.address.blockedScheme',

@@ -9,7 +9,11 @@ import {
   websiteIdOfPageKey
 } from '#shared/browser/pinned-websites'
 import { useWebsiteDialogStore } from '@/lib/websites/pinned-websites'
-import { ensureWebsiteBrowser, websiteIdOfBrowser } from '@/store/pinned-website-browsers'
+import {
+  ensureWebsiteBrowser,
+  usePendingWebsiteUnpinsStore,
+  websiteIdOfBrowser
+} from '@/store/pinned-website-browsers'
 
 const WebsiteView = lazyWithRetry(() => import('./WebsiteView'), { reloadKey: 'website-view' })
 const WebsiteDialog = lazyWithRetry(() => import('./WebsiteDialog'), {
@@ -20,6 +24,7 @@ const WebsiteDialog = lazyWithRetry(() => import('./WebsiteDialog'), {
 export function PinnedWebsitesHost(): React.JSX.Element {
   const sites = useAppStoreKey('settings', (settings) => settings?.pinnedWebsites)
   const browsers = useAppStoreEntry('browserTabsByWorktree', PINNED_WEBSITES_OWNER_ID)
+  const pendingUnpins = usePendingWebsiteUnpinsStore((state) => state.byWebsiteId)
   const openKey = useOpenPluginPage()?.tabKey
   const openId = openKey && isWebsitePageKey(openKey) ? websiteIdOfPageKey(openKey) : null
   const openSite = sites?.find((site) => site.id === openId)
@@ -35,7 +40,9 @@ export function PinnedWebsitesHost(): React.JSX.Element {
   return (
     <Suspense fallback={null}>
       {browsers?.map((browser) => {
-        const site = sites?.find(({ id }) => id === websiteIdOfBrowser(browser))
+        const websiteId = websiteIdOfBrowser(browser)
+        const liveSite = sites?.find(({ id }) => id === websiteId)
+        const site = liveSite ?? pendingUnpins[websiteId]?.site
         return site ? (
           <RecoverableRenderErrorBoundary
             key={browser.id}
@@ -43,7 +50,12 @@ export function PinnedWebsitesHost(): React.JSX.Element {
             surface="page"
             resetKey={browser.id}
           >
-            <WebsiteView site={site} browser={browser} active={site.id === openId} />
+            <WebsiteView
+              site={site}
+              browser={browser}
+              active={liveSite !== undefined && liveSite.id === openId}
+              suspended={liveSite === undefined}
+            />
           </RecoverableRenderErrorBoundary>
         ) : null
       })}

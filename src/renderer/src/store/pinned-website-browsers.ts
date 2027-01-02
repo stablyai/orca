@@ -1,3 +1,4 @@
+import { create } from 'zustand'
 import { PINNED_WEBSITES_OWNER_ID, websitePageKey } from '#shared/browser/pinned-websites'
 import type { PinnedWebsite, WebsitePageKey } from '#shared/browser/pinned-websites'
 import type {
@@ -14,6 +15,7 @@ import {
   buildWorkspaceFromPage
 } from './slices/browser/pages/browser-page-records'
 import { hasCompleteBrowserProfilesForHost } from './slices/browser/hosts/browser-host-state'
+import { omitRecordKeys } from './slices/worktrees/teardown/record-key-omission'
 
 // Each pinned website's browser lives as long as the window: leaving the page only hides it. It is a browser record
 // with no tab and no workspace, so it is not part of any workspace's layout.
@@ -109,8 +111,12 @@ export function closeWebsiteBrowser(websiteId: string): void {
   const id = websiteBrowserId(websiteId)
   destroyWorkspaceWebviews(useAppStore.getState().browserPagesByWorkspace, id)
   useAppStore.setState((state) => {
-    const { [id]: _closed, ...browserPagesByWorkspace } = state.browserPagesByWorkspace
-    void _closed
+    const { [id]: closedPages, ...browserPagesByWorkspace } = state.browserPagesByWorkspace
+    const browserAudioMutedTabIds = omitRecordKeys(state.browserAudioMutedTabIds, [id])
+    const browserAudiblePageIds = omitRecordKeys(
+      state.browserAudiblePageIds,
+      closedPages?.map((page) => page.id) ?? []
+    )
     return {
       browserTabsByWorktree: {
         ...state.browserTabsByWorktree,
@@ -118,7 +124,86 @@ export function closeWebsiteBrowser(websiteId: string): void {
           state.browserTabsByWorktree[PINNED_WEBSITES_OWNER_ID] ?? []
         ).filter((browser) => browser.id !== id)
       },
-      browserPagesByWorkspace
+      browserPagesByWorkspace,
+      ...(browserAudioMutedTabIds !== state.browserAudioMutedTabIds
+        ? { browserAudioMutedTabIds }
+        : {}),
+      ...(browserAudiblePageIds !== state.browserAudiblePageIds ? { browserAudiblePageIds } : {})
     }
   })
+}
+
+export type PendingWebsiteUnpin = {
+  site: PinnedWebsite
+  token: number
+  restoring: boolean
+  mutedForUnpin: boolean
+}
+
+const EMPTY_PENDING_UNPINS: Record<string, PendingWebsiteUnpin> = {}
+
+export const usePendingWebsiteUnpinsStore = create<{
+  byWebsiteId: Record<string, PendingWebsiteUnpin>
+}>()(() => ({ byWebsiteId: EMPTY_PENDING_UNPINS }))
+
+let nextPendingUnpinToken = 0
+
+export function stagePendingWebsiteUnpin(
+  site: PinnedWebsite,
+  mutedForUnpin: boolean
+): PendingWebsiteUnpin {
+  const prior = usePendingWebsiteUnpinsStore.getState().byWebsiteId[site.id]
+  const entry: PendingWebsiteUnpin = {
+    site,
+    token: ++nextPendingUnpinToken,
+    restoring: false,
+    mutedForUnpin: mutedForUnpin || prior?.mutedForUnpin === true
+  }
+  usePendingWebsiteUnpinsStore.setState((state) => ({
+    byWebsiteId: { ...state.byWebsiteId, [site.id]: entry }
+  }))
+  return entry
+}
+
+export function setPendingWebsiteUnpinRestoring(
+  websiteId: string,
+  token: number,
+  restoring: boolean
+): boolean {
+  const current = usePendingWebsiteUnpinsStore.getState().byWebsiteId[websiteId]
+  if (!current || current.token !== token || current.restoring === restoring) {
+    return false
+  }
+  usePendingWebsiteUnpinsStore.setState((state) => ({
+    byWebsiteId: { ...state.byWebsiteId, [websiteId]: { ...current, restoring } }
+  }))
+  return true
+}
+
+export function clearPendingWebsiteUnpin(websiteId: string, token: number): void {
+  if (usePendingWebsiteUnpinsStore.getState().byWebsiteId[websiteId]?.token !== token) {
+    return
+  }
+  usePendingWebsiteUnpinsStore.setState((state) => {
+    const { [websiteId]: _removed, ...rest } = state.byWebsiteId
+    void _removed
+    return { byWebsiteId: Object.keys(rest).length === 0 ? EMPTY_PENDING_UNPINS : rest }
+  })
+}
+
+export function finalizePendingWebsiteUnpin(websiteId: string, token: number): void {
+  const hold = usePendingWebsiteUnpinsStore.getState().byWebsiteId[websiteId]
+  if (!hold || hold.token !== token || hold.restoring) {
+    return
+  }
+  clearPendingWebsiteUnpin(websiteId, token)
+  const restored =
+    useAppStore.getState().settings?.pinnedWebsites?.some((site) => site.id === websiteId) === true
+  if (restored) {
+    if (hold.mutedForUnpin) {
+      useAppStore.getState().setBrowserTabAudioMuted(websiteBrowserId(websiteId), false)
+    }
+    return
+  }
+  closeWebsiteBrowser(websiteId)
 }

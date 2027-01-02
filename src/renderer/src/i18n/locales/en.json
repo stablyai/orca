@@ -38434,6 +38434,7 @@
     "pinAction": "Pin website…",
     "address": {
       "invalid": "Enter a website address, like linear.app.",
+      "tooLong": "This address is too long.",
       "blockedScheme": "Only web addresses can be pinned. This one starts with “{{scheme}}:”.",
       "credentials": "Remove the username and password from this address.",
       "insecure": "This address isn’t secure.",
@@ -38479,6 +38480,7 @@
     "copyLink": "Copy link",
     "limit": "You can pin up to {{count}} websites. Unpin one first.",
     "unpinned": "Unpinned {{name}}",
+    "unpinnedClosing": "Its pinned page closes when this message does.",
     "undo": "Undo",
     "openedInTab": "Opened {{host}} in a browser tab",
     "openInOrcaNeedsLocalWorkspace": "Select a local workspace to open this in a browser tab.",
