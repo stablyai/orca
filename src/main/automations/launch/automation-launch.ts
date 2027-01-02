@@ -27,10 +27,12 @@ export function eventHasNoThread(event: AutomationRun['event']): boolean {
 /** An event run meant for its thread that got none: an older cloud didn't bind it. */
 export function missedItsThread(
   automation: Pick<Automation, 'bot'>,
-  run: Pick<AutomationRun, 'trigger'>,
+  run: Pick<AutomationRun, 'trigger' | 'resultsTo'>,
   resultsTo: AutomationBotResultsTo
 ): boolean {
-  return resultsTo === 'none' && automation.bot?.resultsTo === 'thread' && run.trigger === 'event'
+  // The choice the run was made with: an edit since then is for later runs.
+  const meant = run.resultsTo ?? automation.bot?.resultsTo
+  return resultsTo === 'none' && meant === 'thread' && run.trigger === 'event'
 }
 
 export type AutomationLaunch = {

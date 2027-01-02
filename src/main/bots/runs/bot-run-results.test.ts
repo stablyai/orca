@@ -290,6 +290,43 @@ describe('deliverBotRunResult status table', () => {
     expect(h.notes.map((note) => note.result)).toEqual(['Deployed fine.'])
   })
 
+  it.each([
+    { made: 'thread', edited: 'none', status: 'dispatch_failed' },
+    { made: 'none', edited: 'thread', status: 'completed' }
+  ] as const)(
+    'ends a run made for $made as $status when the rule was changed to $edited meanwhile',
+    async ({ made, edited, status }) => {
+      const automation = { bot: { botId: BOT.id, runsIn: 'new' as const, resultsTo: edited } }
+      const run: Partial<AutomationRun> = {
+        trigger: 'event',
+        // A pull request the cloud bound no thread for.
+        event: {
+          triggerId: 't',
+          source: 'github',
+          event: 'pr_merged',
+          key: 'k',
+          occurredAt: 1,
+          subject: 'acme/web#8'
+        },
+        resultsTo: made
+      }
+      const completion = await deliverBotRunResult(
+        harness().deps,
+        makeResult({
+          automation,
+          run,
+          target: resolveReattachedBotRunDeliveryTarget(
+            automation,
+            { trigger: 'event', event: run.event, resultsTo: made },
+            BOT,
+            's-1'
+          )
+        })
+      )
+      expect(completion.status).toBe(status)
+    }
+  )
+
   it('sends Chat results with a valid run-derived operation id for idempotent retries', async () => {
     const messageIds: string[] = []
     const h = harness({
