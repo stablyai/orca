@@ -28,6 +28,8 @@ export const TEST_REPO_PATH_FILE = workerTestRepositoryPathFile(
   RUN_TEST_REPO_PATH_FILE,
   process.env.TEST_WORKER_INDEX
 )
+// Why: per-command -c so contributor global hooks/signing can't fail a fixture without persisting into repo config.
+export const ISOLATED_GIT_CONFIG = ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false']
 const ELECTRON_E2E_BUILD_TIMEOUT_MS = 300_000
 const CLI_E2E_BUILD_TIMEOUT_MS = 120_000
 const WEB_E2E_BUILD_TIMEOUT_MS = 300_000
@@ -122,8 +124,7 @@ export function seedTestRepository(): string {
   writeFileSync(path.join(testRepoDir, 'src', 'diff-note-layout.ts'), 'export const seed = true\n')
 
   execSync('git add -A', { cwd: testRepoDir, stdio: 'pipe' })
-  // Why: per-command -c so contributor global hooks/signing can't fail the seed without persisting into repo config.
-  const isolatedGit = 'git -c core.hooksPath=/dev/null -c commit.gpgsign=false'
+  const isolatedGit = `git ${ISOLATED_GIT_CONFIG.join(' ')}`
   execSync(`${isolatedGit} commit -m "Initial commit for E2E tests"`, {
     cwd: testRepoDir,
     stdio: 'pipe'

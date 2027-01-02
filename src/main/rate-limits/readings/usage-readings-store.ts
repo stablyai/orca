@@ -1,11 +1,11 @@
 import { readFile, stat } from 'node:fs/promises'
-import { clampUsedPercent } from '#shared/agent-usage/display/usage-percentage-display'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   buildUsageReadingSeriesKey,
+  clampUsageReadingUsedPercent,
   cloneUsageReadingsSnapshot,
   createEmptyUsageReadingsSnapshot,
   extractUsageReadingWindows,
@@ -222,7 +222,7 @@ export class UsageReadingsStore {
 
     for (const { windowKey, window } of windows) {
       const seriesKey = buildUsageReadingSeriesKey(hostId, limits.provider, accountKey, windowKey)
-      const used = clampUsedPercent(window.usedPercent)
+      const used = clampUsageReadingUsedPercent(window.usedPercent)
       const resetsAtSec =
         window.resetsAt !== null && Number.isFinite(window.resetsAt) && window.resetsAt > 0
           ? Math.floor(window.resetsAt / 1000)
