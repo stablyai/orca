@@ -74,7 +74,8 @@ export function runWorktreeDeleteWithToast(
   }
   const showFailureToast = (
     error: string,
-    state: ReturnType<typeof getDeleteStateForWorktreeHost>
+    state: ReturnType<typeof getDeleteStateForWorktreeHost>,
+    staysOpen = false
   ): Promise<void> => {
     const currentState = useAppStore.getState()
     const route = target.executionHostId
@@ -125,6 +126,7 @@ export function runWorktreeDeleteWithToast(
       worktreeId,
       executionHostId: target.executionHostId,
       dismissWhenRowRemoved: true,
+      staysOpen,
       instanceId: refusedRow?.instanceId,
       worktreeName,
       nestedRemovalTarget: route ? target : undefined,
@@ -157,8 +159,12 @@ export function runWorktreeDeleteWithToast(
     // Retries may fail at a different gate; show its actionable toast so another refusal is not a dead end.
     const failed = (description: string): void => {
       const retryState = deleteState()
-      if (retryState?.canForceDelete === true || retryState?.canWaiveArchiveHook === true) {
-        void showFailureToast(description, retryState)
+      const waivedArchive = retry.allowFailedArchiveHook === true
+      if (
+        retryState &&
+        (waivedArchive || retryState.canForceDelete || retryState.canWaiveArchiveHook)
+      ) {
+        void showFailureToast(description, retryState, waivedArchive)
         return
       }
       const [title, words] = uncodedFailureToastText(

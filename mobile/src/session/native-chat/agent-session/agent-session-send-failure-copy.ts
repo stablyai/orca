@@ -222,7 +222,21 @@ export function sendFailureCopy(t: Translate) {
     commandRefused: (values) =>
       t('session.failure.commandRefused', "This command didn't run.", values),
     commandRefusedTryAgain: (values) =>
-      t('session.failure.commandRefusedTryAgain', "This command didn't run. Try it again.", values)
+      t('session.failure.commandRefusedTryAgain', "This command didn't run. Try it again.", values),
+    promptAnswerInvalidDate: (values) =>
+      t(
+        'session.failure.promptAnswerInvalidDate',
+        '"{{field}}" needs a valid date (YYYY-MM-DD).',
+        values
+      ),
+    promptAnswerInvalidDateTime: (values) =>
+      t(
+        'session.failure.promptAnswerInvalidDateTime',
+        '"{{field}}" needs a valid date and time with a time-zone offset (YYYY-MM-DDTHH:MM:SSZ).',
+        values
+      ),
+    promptAnswerInvalidValue: (values) =>
+      t('session.failure.promptAnswerInvalidValue', '"{{field}}" isn\'t a valid answer.', values)
   } satisfies Partial<
     Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string>
   >

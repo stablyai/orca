@@ -13,6 +13,7 @@ import {
   waitForActiveWorktree,
   waitForSessionReady
 } from '../desktop/renderer-probes/store'
+import { startClaudeChatFromNewTabMenu } from './golden-claude-chat'
 import { installClaudeStubForGolden } from './multi-window/multi-window-bot-golden-setup'
 
 const SLOW = { timeout: 30_000 }
@@ -27,18 +28,7 @@ test.use({
 test.afterAll(() => rmSync(stubRoot, { recursive: true, force: true }))
 
 async function openClaudeChat(page: Page): Promise<Locator> {
-  await page.evaluate(async (claude) => {
-    await window.__store?.getState().updateSettings({
-      nativeChatProviders: { claude: true, codex: true },
-      defaultTuiAgent: 'claude',
-      claudeCodeThemeSyncOffer: 'settled',
-      agentCmdOverrides: { claude }
-    })
-  }, stub.wrapperPath)
-  await page.getByRole('button', { name: 'New tab', exact: true }).last().click({ force: true })
-  const claudeItem = page.getByRole('menuitem', { name: /^Claude(?:\s|$)/i }).first()
-  await expect(claudeItem).toBeVisible(SLOW)
-  await claudeItem.click({ force: true })
+  await startClaudeChatFromNewTabMenu(page, stub.wrapperPath)
   const chat = page.locator('[data-native-chat-root="true"]:visible')
   await expect(chat.getByRole('textbox')).toBeVisible(SLOW)
   return chat
@@ -163,8 +153,8 @@ test('@golden a slow chat fills its pane, with one loading sign and no old failu
     await expect(chat.locator('[data-native-chat-critical-action="stop"]')).toBeHidden(SLOW)
   }
   await send('Explain it with a long-reply', 'Turn 1: what changed')
-  // Longer than the first page, so a cold open starts partway through this request.
-  await send('commands: 120\nreply: Every part is checked.', 'Every part is checked.')
+  // Longer than the first page (up to 500 own rows), so a cold open starts partway through this request.
+  await send('commands: 540\nreply: Every part is checked.', 'Every part is checked.')
   await send('reply: You are welcome.', 'You are welcome.')
 
   const sendNewestRows = await slowChatReads(electronApp)

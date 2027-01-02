@@ -129,6 +129,7 @@ export async function acquireAcpStructuredSession(input: {
             lane: slot.lane,
             options,
             permissionModes: session?.permissionModes,
+            connection,
             turns: session?.turns
           },
           event,
@@ -231,6 +232,7 @@ export async function acquireAcpStructuredSession(input: {
       providerSessionId,
       attaching,
       reopening,
+      carriedChildIds: connection.kept?.openWork('subagent'),
       now,
       onChildNotification: () => session?.turns?.syncQueueBoundary(),
       onReplayOverflow: () =>

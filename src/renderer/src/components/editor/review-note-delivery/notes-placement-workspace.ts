@@ -7,6 +7,7 @@ import {
 import { isAbsolutePathLike } from '@/components/editor/view-mode/editor-panel-file-mode'
 import { joinHostRelativeFilePath } from '@/lib/path'
 import { recomputeOn } from '@/lib/recompute-on'
+import { isWorkspaceOfItsOwn } from '@/lib/workspace/ownership/workspace-of-its-own'
 import { useAppStore } from '@/store/index'
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { AppState } from '@/store/types'
@@ -15,7 +16,12 @@ import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-work
 /** The tab showing the editor; a folder workspace's tabs show its attached repos' files. */
 export const NotesViewTabContext = createContext<string | null | undefined>(undefined)
 
-type NotesPlacement = { workspaceId: string; toAgentPath: (filePath: string) => string }
+type NotesPlacement = {
+  workspaceId: string
+  toAgentPath: (filePath: string) => string
+  /** The notes' own checkout is no workspace, as in a multi-repo one, so a new agent can only open here. */
+  takesNewAgents: boolean
+}
 
 /** Absolute paths of `worktreeId`, for an agent that works in another workspace of its host. */
 export function resolveNotesPathForAgent(
@@ -56,7 +62,13 @@ function resolveNotesPlacement(
   )
     ? resolveNotesPathForAgent(state, worktreeId, placementWorkspaceId)
     : null
-  return toAgentPath && { workspaceId: placementWorkspaceId, toAgentPath }
+  return (
+    toAgentPath && {
+      workspaceId: placementWorkspaceId,
+      toAgentPath,
+      takesNewAgents: !isWorkspaceOfItsOwn(state, worktreeId, placementWorkspaceId)
+    }
+  )
 }
 
 /** Resolved on each open, and kept while closing so its agents stay listed through the exit. */

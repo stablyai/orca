@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react'
+import { memo } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { PRViewedCheckbox } from '@/components/github/PRViewedCheckbox'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
@@ -9,6 +9,8 @@ import { STATUS_COLORS } from '@/lib/source-control/paths/git-path-decoration'
 import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
 import { DiffLineCounts } from '../../source-control/listing/diff-line-counts'
 import { asBranchEntry, asGitHubFile, type ChangedFile } from '../review-actions/open-changed-file'
+import type { ChangesInlineDiffs } from '../review-actions/use-changes-inline-diffs'
+import { PullRequestInlineDiffBody } from './pull-request-inline-diff-body'
 
 export const PANE_FILE_ROW = 'flex h-9 items-center gap-1 pr-3 pl-2 text-[13px] leading-5'
 
@@ -80,7 +82,7 @@ type ChangesPaneFileProps = {
   onFold: (path: string, folded: boolean) => void
   onOpen?: (file: ChangedFile) => void
   onViewed?: (path: string, viewed: boolean) => void
-  renderBody?: (file: ChangedFile) => ReactNode
+  diffs: ChangesInlineDiffs | null
 }
 
 export const ChangesPaneFile = memo(function ChangesPaneFile({
@@ -92,7 +94,7 @@ export const ChangesPaneFile = memo(function ChangesPaneFile({
   onFold,
   onOpen,
   onViewed,
-  renderBody
+  diffs
 }: ChangesPaneFileProps): React.JSX.Element {
   const { path, oldPath, added, removed } = asBranchEntry(file)
   const githubFile = asGitHubFile(file)
@@ -161,7 +163,11 @@ export const ChangesPaneFile = memo(function ChangesPaneFile({
         ) : null}
       </div>
       {/* Hidden, not unmounted: a diff keeps the lines the user opened. */}
-      {renderBody ? <div hidden={folded}>{renderBody(file)}</div> : null}
+      {diffs ? (
+        <div hidden={folded}>
+          <PullRequestInlineDiffBody key={diffs.key} file={file} diffs={diffs} />
+        </div>
+      ) : null}
     </section>
   )
 })

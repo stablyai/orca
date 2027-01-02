@@ -69,6 +69,7 @@ export function MobileNativeChatUserMessageFold({
           hitSlop={8}
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
+          aria-expanded={open}
         >
           <Text style={[styles.toggleText, chatMetaType(fontScale)]}>
             {open

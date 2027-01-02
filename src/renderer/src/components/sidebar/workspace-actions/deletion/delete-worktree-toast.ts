@@ -8,7 +8,7 @@ import {
   isStructuredSessionForceDeleteReason,
   isUncheckedWorktreeRemovalRefusal,
   type WorktreeForceDeleteReason,
-  type WorktreeRemovalTarget
+  type WorktreeOnHost
 } from '#shared/worktree/removal/removal'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
@@ -21,14 +21,31 @@ type DeleteWorktreeToastCopy = {
 /** How long a failure toast that offers no destructive choice stays up. */
 export const DELETE_WORKTREE_FAILURE_TOAST_MS = 10000
 
-// Qualify toast IDs by host because worktree IDs may repeat across machines.
-export function deleteWorktreeFailureToastId(target: WorktreeRemovalTarget): string {
+const shownFailureToastIds = new Map<string, string>()
+let failureToastCount = 0
+
+// Qualify by host because worktree IDs may repeat across machines.
+function failureToastKey(target: WorktreeOnHost): string {
   return `delete-worktree-failure:${composeWorktreeHostIdentity(target.executionHostId ?? undefined, target.id)}`
 }
 
+/** Closes the target's last notice and returns a never-used ID: a closing toast takes a reused one with it. */
+export function replaceDeleteWorktreeFailureToast(target: WorktreeOnHost): string {
+  dismissDeleteWorktreeFailureToast(target)
+  const key = failureToastKey(target)
+  const id = `${key}:${++failureToastCount}`
+  shownFailureToastIds.set(key, id)
+  return id
+}
+
 /** A workspace deleted from another surface must not keep a toast offering to delete it. */
-export function dismissDeleteWorktreeFailureToast(target: WorktreeRemovalTarget): void {
-  toast.dismiss(deleteWorktreeFailureToastId(target))
+export function dismissDeleteWorktreeFailureToast(target: WorktreeOnHost): void {
+  const key = failureToastKey(target)
+  const id = shownFailureToastIds.get(key)
+  if (id) {
+    shownFailureToastIds.delete(key)
+    toast.dismiss(id)
+  }
 }
 
 export function getSubmoduleRemovalRefusalCopy(t: Translate = translate): string {

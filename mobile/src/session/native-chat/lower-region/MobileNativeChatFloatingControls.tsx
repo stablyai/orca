@@ -6,10 +6,10 @@ import { useReduceMotion } from '../../../platform/accessibility/use-reduced-mot
 import { feedback } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { stylesSheet } from '../mobile-native-chat-view-styles'
-import { GLASS_ON } from '../../../components/glass/glass-surface'
 import { NavBarButton } from '../../../components/nav-bar/NavBarButton'
 import { NavRailButton } from '../../../components/nav-bar/NavRailButton'
 import { useNavRail, useNavRailRoomOverKeyboard } from '../../../layout/nav-rail'
+import { useIsStepping } from '../../../navigation/open-beside'
 import { MobileEdgeFade } from '../../../components/list/MobileEdgeFade'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../theme/themed-styles'
@@ -31,7 +31,9 @@ export function MobileNativeChatFloatingControls({
   staysOver?: boolean
 }): React.JSX.Element {
   const overKeyboard = useNavRailRoomOverKeyboard() !== null
-  const inRail = useNavRail() && !staysOver && !overKeyboard
+  // Feed's steps need its place in the strip, so it floats over the chat.
+  const stepping = useIsStepping()
+  const inRail = useNavRail() && !staysOver && !overKeyboard && !stepping
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -52,13 +54,9 @@ export function MobileNativeChatFloatingControls({
   const jumpLabel = t('session.nativeChatFloatingControls.scrollToLatest', 'Scroll to latest')
   return (
     <>
-      {/* Rows fade into the canvas under the tabs and above the composer, not at a hard edge; glass lets them run on under both. */}
-      {canvasFades && !GLASS_ON ? (
-        <>
-          <MobileEdgeFade edge="top" color={colors.chatCanvas} />
-          <MobileEdgeFade edge="bottom" color={colors.chatCanvas} />
-        </>
-      ) : null}
+      {/* Rows fade into the canvas under the tabs and above the composer, not at a hard edge. */}
+      {canvasFades ? <MobileEdgeFade edge="top" color={colors.chatCanvas} /> : null}
+      {canvasFades ? <MobileEdgeFade edge="bottom" color={colors.chatCanvas} /> : null}
       {inRail && showJumpToTail ? (
         <NavRailButton slot="latest">
           <NavBarButton icon={ArrowDown} accessibilityLabel={jumpLabel} onPress={onJumpToTail} />

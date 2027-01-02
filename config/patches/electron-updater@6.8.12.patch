@@ -199,6 +199,87 @@ index 78b89a7ac91d2158583f642f6c608cbef8d5e711..77726b0b380f3cf9d2795ee0cf7499e9
                  this.nativeUpdater.checkForUpdates();
              }
          }
+diff --git a/out/differentialDownloader/DifferentialDownloader.js b/out/differentialDownloader/DifferentialDownloader.js
+--- a/out/differentialDownloader/DifferentialDownloader.js
++++ b/out/differentialDownloader/DifferentialDownloader.js
+@@ -218,7 +218,19 @@ class DifferentialDownloader {
+                 }, reject);
+             };
+             w(0);
+-        });
++        }).catch(async (e) => {
++            const fdIndex = fdList.findIndex(it => it.descriptor === newFileFd);
++            if (fdIndex >= 0) {
++                fdList.splice(fdIndex, 1);
++            }
++            if (!fileOut.closed) {
++                await new Promise(resolve => {
++                    fileOut.once("close", resolve);
++                    fileOut.destroy();
++                });
++            }
++            throw e;
++        });
+     }
+     async readRemoteBytes(start, endInclusive) {
+         const buffer = Buffer.allocUnsafe(endInclusive + 1 - start);
+diff --git a/out/electronHttpExecutor.js b/out/electronHttpExecutor.js
+--- a/out/electronHttpExecutor.js
++++ b/out/electronHttpExecutor.js
+@@ -4,6 +4,9 @@
+ exports.getNetSession = getNetSession;
+ const builder_util_runtime_1 = require("builder-util-runtime");
+ exports.NET_SESSION_NAME = "electron-updater";
++const rangeRequests = new WeakSet();
++// Allow the five-minute download stall timer to cancel before a range can trigger fallback.
++const RANGE_IDLE_MINUTES = 6;
+ function getNetSession() {
+     return require("electron").session.fromPartition(exports.NET_SESSION_NAME, {
+         cache: false,
+@@ -55,11 +58,43 @@
+             ...options,
+             session: this.cachedSession,
+         });
++        if (options.headers?.range) {
++            rangeRequests.add(request);
++        }
+         request.on("response", callback);
+         if (this.proxyLoginCallback != null) {
+             request.on("login", this.proxyLoginCallback);
+         }
+         return request;
++    }
++    addTimeOutHandler(request, callback, timeout) {
++        if (!rangeRequests.has(request)) {
++            return super.addTimeOutHandler(request, callback, timeout);
++        }
++        let response;
++        let idleMinutes = 0;
++        // Electron never emits socket. Count ticks so sleep costs at most one minute on wake.
++        const timer = setInterval(() => {
++            if (++idleMinutes === RANGE_IDLE_MINUTES) {
++                clearInterval(timer);
++                const error = new Error("Request timed out");
++                response?.destroy(error);
++                request.abort();
++                callback(error);
++            }
++        }, 60000);
++        const clear = () => clearInterval(timer);
++        const progress = () => {
++            idleMinutes = 0;
++            timer.refresh();
++        };
++        request.on("response", incoming => {
++            response = incoming;
++            progress();
++            incoming.on("data", progress);
++            for (const event of ["end", "error", "aborted", "close"]) incoming.once(event, clear);
++        });
++        for (const event of ["abort", "error", "aborted"]) request.once(event, clear);
+     }
+     /**
+      * A redirect aborts `request` and `handler` sends a new one to the target. Up to `maxRedirects` redirects are followed; `redirectCount`
 diff --git a/out/windowsExecutableCodeSignatureVerifier.js b/out/windowsExecutableCodeSignatureVerifier.js
 index c9a579eb3a7a21504ad89e663afc0f97399ac169..f1eefdb02d03049f7fa24c8344747f534ecc9ccb 100644
 --- a/out/windowsExecutableCodeSignatureVerifier.js

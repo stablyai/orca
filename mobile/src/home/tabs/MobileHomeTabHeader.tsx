@@ -1,15 +1,17 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { Animated, StyleSheet, Text, View } from 'react-native'
 import { scrollListToTop } from '../../components/list/scroll-to-top'
 import { NAV_BAR_HEIGHT, useNavBarScrollDivider } from '../../components/nav-bar/NavBar'
 import {
+  NAV_BAR_BUTTON_SIZE,
+  NAV_BAR_ICON_SIZE,
   NavBarButtonGroup,
   NavBarButtonOnSheetContext
 } from '../../components/nav-bar/NavBarButton'
-import { ScrollEdge } from '../../components/nav-bar/ScrollEdge'
-import { GLASS_ON } from '../../components/glass/glass-surface'
+import { FoldListButton } from '../../components/nav-bar/FoldListButton'
 import { useSecondTabTap } from '../../components/nav-bar/second-tab-tap'
 import { NavRailGround, NavRailSlot, useNavRail } from '../../layout/nav-rail'
+import { ListFoldContext } from '../../layout/list-fold'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { layout, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -17,6 +19,9 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileHomeTabComputerLine, type HomeTabComputer } from './MobileHomeTabComputer'
 
 export type MobileHomeTabTitleState = ReturnType<typeof useMobileHomeTabTitle>
+
+// Aligns a trailing NavBarButton's icon edge to the page margin, matching NavBar.
+const TRAILING_EDGE_OFFSET = -(NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
 
 /** Scroll-only hairline state shared by a Home tab's header and its list, which a second tap on the tab takes to its top. */
 export function useMobileHomeTabTitle() {
@@ -42,6 +47,7 @@ export function MobileHomeTabHeader(props: {
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const colors = useMobileColors()
   const inRail = useNavRail()
+  const fold = useContext(ListFoldContext)
   const inColumn = isWideLayout && props.title !== undefined
   return (
     <NavBarButtonOnSheetContext value>
@@ -71,11 +77,12 @@ export function MobileHomeTabHeader(props: {
               </Text>
             )}
             {props.note ? <View style={styles.note}>{props.note}</View> : null}
-            {(props.trailing || props.create) && !inRail ? (
+            {(props.trailing || props.create || fold) && !inRail ? (
               <View style={styles.trailing}>
                 <NavBarButtonGroup>
                   {props.trailing}
                   {props.create}
+                  {fold ? <FoldListButton fold={fold} /> : null}
                 </NavBarButtonGroup>
               </View>
             ) : null}
@@ -88,9 +95,8 @@ export function MobileHomeTabHeader(props: {
         </View>
         <Animated.View
           pointerEvents="none"
-          style={[styles.divider, { opacity: GLASS_ON ? 0 : props.tabTitle.dividerOpacity }]}
+          style={[styles.divider, { opacity: props.tabTitle.dividerOpacity }]}
         />
-        <ScrollEdge ground={colors.groupedPage} />
       </View>
     </NavBarButtonOnSheetContext>
   )
@@ -98,7 +104,6 @@ export function MobileHomeTabHeader(props: {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   chrome: {
-    zIndex: 1,
     backgroundColor: colors.groupedPage,
     paddingTop: spacing.xs,
     paddingBottom: spacing.xsm
@@ -125,7 +130,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm,
     flexShrink: 0,
-    marginLeft: 'auto'
+    marginLeft: 'auto',
+    marginRight: TRAILING_EDGE_OFFSET
   },
   subtitleRow: {
     flexDirection: 'row',

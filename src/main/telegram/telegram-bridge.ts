@@ -41,8 +41,8 @@ import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-re
 import type { TelegramStateStore } from './telegram-state-store'
 import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
 import { turnStatusText } from '../local-connectors/plan-steps'
-import type { OutboundFileItem } from '../local-connectors/outbound-files'
-import { sendTelegramFiles } from './telegram-outbound-files'
+import type { OutboundFileItem, OutboundFileWords } from '../local-connectors/outbound-files'
+import { sendTelegramFiles, telegramCaptionFor } from './telegram-outbound-files'
 import { CHOICE_NOT_TAKEN } from './telegram-reply-choices'
 import { answerTelegramByTyping } from './telegram-typed-answer'
 
@@ -68,6 +68,13 @@ export class TelegramBridge {
   // A wake during a drain: that drain reads again once it finishes, so a reply filled after its read
   // is not left owed.
   private readonly drainAgain = new Set<string>()
+  /** Files that carry words, oldest first: what their conversation says from `since` on waits until
+   *  `done`. Memory only: after a quit the outbox posts the words. */
+  private readonly captioned = new Set<{
+    externalId: string
+    since: number
+    done: Promise<unknown>
+  }>()
   private readonly progress = new TelegramAnswerProgress()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly sweeping = new Map<string, object>()
@@ -267,8 +274,35 @@ export class TelegramBridge {
       (onlyBotId ? [onlyBotId] : this.deps.listConnectedBotIds()).map((id) => this.drainBot(id))
     ).then(() => undefined)
 
-  sendFiles = (externalId: string, _replyId: string, files: readonly OutboundFileItem[]) =>
-    sendTelegramFiles(this.deps, (id) => this.drainReplies(id), externalId, files)
+  captionFor = (externalId: string, replyDeliveryId: string, text: string) =>
+    telegramCaptionFor(this.deps, externalId, replyDeliveryId, text)
+
+  sendFiles = async (
+    externalId: string,
+    _replyId: string,
+    files: readonly OutboundFileItem[],
+    words?: OutboundFileWords
+  ) => {
+    const drain = () =>
+      this.drainReplies(parseTelegramConversationExternalId(externalId)?.telegramBotId)
+    const earlier = [...this.captioned].findLast((file) => file.externalId === externalId)?.done
+    if (!words) {
+      await earlier
+      return sendTelegramFiles(this.deps, drain, externalId, files)
+    }
+    const { promise: done, resolve } = Promise.withResolvers<void>()
+    const file = { externalId, since: Date.now(), done }
+    this.captioned.add(file)
+    try {
+      await words.save()
+      await earlier
+      return await sendTelegramFiles(this.deps, drain, externalId, files, words)
+    } finally {
+      this.captioned.delete(file)
+      resolve()
+      void drain()
+    }
+  }
 
   private drainBot(id: string): Promise<void> {
     const running = this.draining.get(id)
@@ -307,6 +341,8 @@ export class TelegramBridge {
         finishSlot: (extId, ids) => finishTelegramTurns(this.turnUi, extId, ids),
         clearAckReactions: (deliveryIds) => this.ackReactions.clear(id, deliveryIds),
         progress: this.progress,
+        isHeld: (externalId, saidAt) =>
+          [...this.captioned].some((f) => f.externalId === externalId && f.since <= saidAt),
         onRetryAfter: (delayMs) => this.scheduleDrainRetry(id, delayMs),
         now: () => this.now()
       })

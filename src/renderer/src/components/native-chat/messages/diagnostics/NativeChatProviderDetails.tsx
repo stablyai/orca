@@ -84,6 +84,27 @@ type DisclosureOpenProps = {
   onOpenChange?: (open: boolean, details: HTMLDetailsElement) => void
 }
 
+/** The monospace text behind Details. */
+export function NativeChatDetailsBody({
+  className,
+  children
+}: {
+  className?: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <pre
+      data-native-chat-code-content
+      className={cn(
+        'scrollbar-sleek max-h-64 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted p-2 font-mono text-chat-code text-foreground',
+        className
+      )}
+    >
+      {children}
+    </pre>
+  )
+}
+
 /** A collapsed monospace body, for provider frames and the diagnostics behind a failure. */
 export function NativeChatDetailsDisclosure({
   summary,
@@ -135,15 +156,9 @@ export function NativeChatDetailsDisclosure({
           )}
         />
       </summary>
-      <pre
-        data-native-chat-code-content
-        className={cn(
-          'scrollbar-sleek mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted p-2 font-mono text-chat-code text-foreground',
-          bodyClassName
-        )}
-      >
+      <NativeChatDetailsBody className={cn('mt-1', bodyClassName)}>
         {children}
-      </pre>
+      </NativeChatDetailsBody>
     </details>
   )
 }

@@ -7,7 +7,7 @@ import type {
   GitHubProjectFieldMutationValue,
   GitHubProjectRow
 } from '#shared/github/projects/project-types'
-import { chipStyle, colorHex, singleSelectChipColors } from './project-cell-chip-colors'
+import { chipStyle, colorHex, singleSelectChipColors } from '../../github/github-chip-colors'
 import { EmptyProjectCell } from './ProjectCellValueEditors'
 
 type SelectionEditorProps = {

@@ -20,7 +20,8 @@ import { stringifyRouteHref, type RouterHref } from './route-href'
 import { RouteLeftContext } from './route-shown'
 import { useBackClaim } from './use-back-claim.web'
 import { leaveHostRoute } from '../host-route-exit'
-import { BesideHomeContext, openBeside, standsBeside } from './open-beside.web'
+import { BesideListContext, openBeside, opensBesideNow, standsBeside } from './open-beside.web'
+import { isSettingsPage, SETTINGS_PATH } from '../settings/settings-pages'
 import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 import type { RouteHandoff, ShellSessionHandoff } from './route-handoff'
 import {
@@ -167,23 +168,27 @@ function postRouteToShell(
   return 'handed-off'
 }
 
+// Beside Settings' list there is nothing between a page and leaving; Home's side empties first.
+const isOnList = (list: string): boolean =>
+  window.location.pathname === list || (list === SETTINGS_PATH && opensBesideNow())
+
 // Keep only served/authorized targets local; hand others to native and stay put on refusal so unsupported native screens cannot mount under RN Web.
 // Local calls retain router options; handoff carries only href. Prefetch never opens native screens, while Back uses the stack that can actually pop.
 export function useRouteHandoff(): RouteHandoff {
   const client = usePageBridgeClient()
   const peer = useContext(WorkspacePeerContext)
-  const besideHome = useContext(BesideHomeContext)
+  const list = useContext(BesideListContext)
   const router = useRouter()
   const hasLeft = useContext(RouteLeftContext)
   const canGoBack = useCanGoBack()
   // Recheck at the press because claim and Back cross separately; false returns a stale claim’s press to native.
   useBackClaim(
-    canGoBack || besideHome
+    canGoBack || list !== null
       ? () => {
           if (router.canGoBack()) {
             router.back()
-          } else if (besideHome) {
-            router.replace('/')
+          } else if (list !== null && !isOnList(list)) {
+            router.replace(list)
           } else {
             return false
           }
@@ -209,7 +214,10 @@ export function useRouteHandoff(): RouteHandoff {
         const { anchor: _anchor, ...params } = href.params
         target = stringifyRouteHref(workspacePeerHref({ ...href, params }, peer))
       }
-      return !besideHome && openBeside(target)
+      if (list === SETTINGS_PATH && isSettingsPage(target)) {
+        return 'local'
+      }
+      return list === null && openBeside(target)
         ? 'handed-off'
         : handOffRoute(client, target, report, replace)
     }
@@ -245,9 +253,9 @@ export function useRouteHandoff(): RouteHandoff {
       },
       // Pop in-page history when present; otherwise ask native, with local no-op fallback if posting is unavailable.
       back: () => {
-        // The first screen beside Home has only Home behind it.
-        if (besideHome && !router.canGoBack()) {
-          router.replace('/')
+        // The first screen beside a list has only the list behind it.
+        if (list !== null && !router.canGoBack() && !isOnList(list)) {
+          router.replace(list)
           return
         }
         if (router.canGoBack() || !client.notifyNavigateBack()) {
@@ -266,7 +274,7 @@ export function useRouteHandoff(): RouteHandoff {
         }
       }
     }
-  }, [client, hasLeft, router, peer, besideHome])
+  }, [client, hasLeft, router, peer, list])
 }
 
 // The session to return to is an entry on the native stack, so the shell is asked even for a target this document serves.
@@ -314,16 +322,16 @@ export function useBackPastBeneath(): () => void {
   const client = usePageBridgeClient()
   const router = useRouter()
   const navigation = useNavigation()
-  const besideHome = useContext(BesideHomeContext)
+  const list = useContext(BesideListContext)
   return useCallback(() => {
     if ((navigation.getState()?.index ?? 0) >= 2) {
       router.dismiss(2)
-    } else if (besideHome) {
-      // Only Home is beneath both.
+    } else if (list !== null) {
+      // Only the list is beneath both.
       router.dismissAll()
-      router.replace('/')
+      router.replace(list)
     } else if (!holdSessionLeave('shell') && !client.notifyNavigateBack()) {
       router.back()
     }
-  }, [besideHome, client, navigation, router])
+  }, [list, client, navigation, router])
 }

@@ -8,7 +8,11 @@ import { E2EEChannel } from './e2ee-channel'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { subscribeRemoteRuntimeTransport } from '../../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import { createRemoteRuntimeClientHandshake } from '../../../../../shared/remote-runtime/remote-runtime-client-framing'
-import { configureRemoteRuntimeE2EEV2HostLatch } from '../../../../../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
+import { openRemoteRuntimeWebSocket } from '#shared/remote-runtime/requests/remote-runtime-request-websocket'
+import {
+  configureRemoteRuntimeE2EEV2HostLatch,
+  remoteRuntimeE2EEV2HostLatchStore
+} from '../../../../../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import type { PairedRuntimeConnection } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type * as AuthValidation from './mobile-e2ee-auth-validation'
 import {
@@ -162,6 +166,30 @@ afterEach(async () => {
 })
 
 describe('remote runtime client E2EE framing', () => {
+  it('fails only the pending dial if another connection authenticates v2 before open', async () => {
+    const host = await startHost('current')
+    const result = Promise.withResolvers<string>()
+    const onOpen = vi.fn()
+    const opened = openRemoteRuntimeWebSocket(host.connection, {
+      onOpen,
+      onFrame: () => {},
+      onClose: () => result.resolve('closed'),
+      onError: (_, error) => result.resolve(error.code)
+    })
+    if (!opened.ok) {
+      throw opened.error
+    }
+    try {
+      remoteRuntimeE2EEV2HostLatchStore().latch(host.connection.hostPublicKeyB64)
+      await expect(result.promise).resolves.toBe('remote_runtime_unavailable')
+      expect(onOpen).not.toHaveBeenCalled()
+      expect(host.authFramings).toEqual([])
+    } finally {
+      opened.socket.cleanup()
+      opened.socket.ws.terminate()
+    }
+  })
+
   it('falls back to legacy for a host from before v2 without failing the request', async () => {
     const host = await startHost('pre-v2')
 

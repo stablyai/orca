@@ -1,4 +1,5 @@
-import { basename, join } from 'node:path'
+import { realpath } from 'node:fs/promises'
+import { basename, isAbsolute, join } from 'node:path'
 import {
   isExecutableFile,
   samePathEntry,
@@ -11,7 +12,7 @@ import {
 } from '../packaged-assets/bundled-cli-launcher-path'
 import { isSameDirectoryEntry } from './cli-command-filesystem-transaction'
 import type { CliCommandInspection } from './cli-command-inspection'
-import { DEV_COMMAND_NAME } from './cli-install-constants'
+import { DEV_COMMAND_NAME, LINUX_TERMINAL_SHIM_DIR } from './cli-install-constants'
 import type { CliInstallEnvironment } from './cli-install-environment'
 import type { InstallSpec } from './cli-installer-contracts'
 
@@ -103,8 +104,56 @@ export class CliInstallLocation {
     return null
   }
 
+  /** The deb/rpm links its own command into /usr/bin, which works without the user-scoped registration. */
+  async findPackagedLinuxCommand(launcherPath: string): Promise<string | null> {
+    const defaultCommandPath = this.resolveCommandPath()
+    if (
+      this.environment.platform !== 'linux' ||
+      !this.environment.isPackaged ||
+      this.environment.commandPathOverride ||
+      !defaultCommandPath
+    ) {
+      return null
+    }
+    const terminalShim = join(
+      this.environment.userDataPath,
+      LINUX_TERMINAL_SHIM_DIR,
+      LINUX_CLI_COMMAND_NAME
+    )
+    for (const commandPath of this.getPathCommandCandidates(defaultCommandPath)) {
+      // A terminal can start anywhere, so an earlier relative entry can shadow the package.
+      if (!isAbsolute(commandPath)) {
+        return null
+      }
+      // Only the first command found runs, except Orca's own terminal shim and launcher folder.
+      if (
+        !(await isExecutableFile(commandPath)) ||
+        (await isSameDirectoryEntry(commandPath, terminalShim).catch(() => false)) ||
+        (await isSameDirectoryEntry(commandPath, launcherPath))
+      ) {
+        continue
+      }
+      // Resolve fully: /opt or the link itself can go through another symlink.
+      const [command, launcher] = await Promise.all([
+        realpath(commandPath).catch(() => null),
+        realpath(launcherPath).catch(() => null)
+      ])
+      return command !== null && command === launcher ? commandPath : null
+    }
+    return null
+  }
+
   private getPathCommandCandidates(defaultCommandPath: string): string[] {
     const commandName = basename(defaultCommandPath)
+    if (this.environment.platform === 'linux') {
+      // Empty PATH components search the current directory. Preserve spaces and symlink/.. segments.
+      const entries =
+        (this.environment.shellPath ?? this.environment.processPathEnv)?.split(':') ?? []
+      return uniquePathEntries(
+        'linux',
+        entries.map((entry) => `${entry || '.'}/${commandName}`)
+      )
+    }
     const pathCandidates = splitPathEntries(
       this.environment.platform,
       this.environment.processPathEnv ?? ''
