@@ -191,6 +191,16 @@ for (let i = 0; i < (process.env.STARTONLY ? 1 : 5); i++) {
 const pid = child.pid!,
   real = readlinkSync(`/proc/${pid}/exe`)
 if (process.env.STARTONLY) {
+  if (process.env.NEED) {
+    execFileSync('sudo', [
+      'python3',
+      '-I',
+      join(import.meta.dirname, 'pages.py'),
+      String(pid),
+      real,
+      process.env.NEED
+    ])
+  }
   Object.assign(res, { real, faults: faults(), err: err.slice(0, 400) })
   writeFileSync(`${out}/result.json`, JSON.stringify(res))
   console.log(JSON.stringify(res))
