@@ -16,6 +16,7 @@ import {
 import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import {
   botShareJoined,
+  botShareOutside,
   botShareUsable,
   type BotAccountShare,
   type BotShare
@@ -79,10 +80,8 @@ export class BotShareRoles {
   private writing: Promise<void> = Promise.resolve()
   private readonly accessListeners = new Set<(people: readonly Person[]) => void>()
   private pausedSeen = ''
+  private outsideSeen: ReadonlyMap<string, Person | null> = new Map()
   private signIns: (SignIn & { person: Person })[] = []
-
-  /** Whether a rule of another team than this keeps somebody from getting the bot (TeamOnlyShares). */
-  leavesOut?: (person: { accountId: string; email?: string }, orgId: string) => boolean
 
   constructor(
     private readonly deps: {
@@ -233,7 +232,7 @@ export class BotShareRoles {
   /** The team the bot is offered to now: nobody new gets it while its people wait. */
   offeringTeam(botId: string): BotTeam | undefined {
     const team = this.isPaused(botId) ? undefined : this.teamOf(botId)
-    const people = team?.people.filter((person) => !this.leavesOut?.(person, team.orgId))
+    const people = team?.people.filter((person) => botShareOutside(person) === false)
     return team && people && people.length < team.people.length ? { ...team, people } : team
   }
 
@@ -322,14 +321,38 @@ export class BotShareRoles {
     this.endWhatTheyHaveOpen(people.filter((person) => this.accessOf(person) === 'paused'))
   }
 
-  /** A share list was saved: whoever's own level is another now, or who is outside the team or back on
-   *  it, starts again with it. What they started before goes on. */
+  /** A team's rule or its members changed by themselves: closes what those now outside have open, and the
+   *  shared bots read differently. */
+  followTeamRule(): void {
+    const outside = new Map<string, Person | null>()
+    for (const { id: botId, shares = [] } of this.deps.bots()) {
+      for (const share of shares.filter((entry) => botShareOutside(entry) === true)) {
+        const { accountId } = share.kind === 'account' ? share : {}
+        outside.set(`${botId} ${share.shareId}`, accountId ? { botId, accountId } : null)
+      }
+      for (const person of this.teamOf(botId)?.people ?? []) {
+        if (botShareOutside(person) !== false) {
+          outside.set(`${botId} ${person.accountId}`, null)
+        }
+      }
+    }
+    const before = this.outsideSeen
+    this.outsideSeen = outside
+    const fresh = [...outside].filter(([key]) => !before.has(key))
+    if (fresh.length > 0 || [...before.keys()].some((key) => !outside.has(key))) {
+      this.endWhatTheyHaveOpen(fresh.flatMap(([, person]) => person ?? []))
+      this.deps.changed()
+    }
+  }
+
+  /** A share list was saved: whoever's own level is another now, or who declined after all, starts again
+   *  with it. What they started before goes on. */
   sharesSaved(botId: string, before: Bot['shares'], after: Bot['shares']): void {
     const levelsOf = (shares: Bot['shares']) =>
       new Map(
         (shares ?? []).flatMap((share) =>
           share.kind === 'account'
-            ? [[share.accountId, share.outside ? 'outside' : botShareOwnLevel(share)] as const]
+            ? [[share.accountId, share.declinedAt ? 'declined' : botShareOwnLevel(share)] as const]
             : []
         )
       )

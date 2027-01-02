@@ -298,10 +298,11 @@ export function isTeamFeatureBlocked(flag: OrcaCloudTeamFeatureFlag): boolean {
 }
 
 /** The teams that only share bots with their members; null while the rules aren't surely known. */
-export function teamsSharingBotsInside(): readonly string[] | null {
-  return getActiveCloudSession()?.capabilities?.refreshedAtSource === 'server'
-    ? (getActiveTeamCapabilities()?.teamPolicy?.botSharingInsideOrgIds ?? [])
-    : null
+export function teamsSharingBotsInside(): readonly { orgId: string; ownerId: string }[] | null {
+  const ownerId = getActiveOrcaSessionAccount()
+  const isKnown = getActiveCloudSession()?.capabilities?.refreshedAtSource === 'server'
+  const orgIds = getActiveTeamCapabilities()?.teamPolicy?.botSharingInsideOrgIds ?? []
+  return ownerId && isKnown ? orgIds.map((orgId) => ({ orgId, ownerId })) : null
 }
 
 export function onTeamFeatureBlockChanged(

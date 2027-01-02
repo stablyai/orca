@@ -169,10 +169,12 @@ export function useBotTeamShareList(
     : account?.state === 'signed-in' && account.email
       ? { name: botAccountDisplayName(account) ?? account.email, email: account.email }
       : null
-  const failed = (error: unknown) =>
+  const failed = (error: unknown) => toast.error(botErrorMessage(error))
+  // Under the field with the picks; anything else done to a row says why in a message.
+  const refused = (error: unknown) =>
     botFailureOf(error)?.code === 'shareOutsideTeam'
       ? setRefusal(botErrorMessage(error))
-      : toast.error(botErrorMessage(error))
+      : failed(error)
   const stagedKeys = new Set(staged.map((suggestion) => suggestion.key))
   const suggestions =
     teamShareSuggestions(query, shares, viewer !== undefined)?.filter(
@@ -195,7 +197,11 @@ export function useBotTeamShareList(
   }
   // Every grant, a first share or Share again, asks Give access, then saves. In place, the ask stays
   // up (busy) until the save settles, so the dialog closes straight from it.
-  const grant = async (ask: GiveAccessAsk, save: () => Promise<unknown>): Promise<boolean> => {
+  const grant = async (
+    ask: GiveAccessAsk,
+    save: () => Promise<unknown>,
+    onError: (error: unknown) => unknown = failed
+  ): Promise<boolean> => {
     if (!(await askGive(ownersName ? { ...ask, owner: ownersName } : ask))) {
       return false
     }
@@ -203,7 +209,7 @@ export function useBotTeamShareList(
     const saved = await save().then(
       () => true,
       (error: unknown) => {
-        failed(error)
+        onError(error)
         return false
       }
     )
@@ -223,7 +229,8 @@ export function useBotTeamShareList(
         addBotTeamShare(
           bot,
           sent.map((suggestion) => suggestion.email)
-        )
+        ),
+      refused
     )
     if (saved) {
       setStaged((current) => current.filter((entry) => !sent.includes(entry)))

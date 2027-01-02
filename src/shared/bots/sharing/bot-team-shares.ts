@@ -46,7 +46,8 @@ const AddedByField = lazyZodSchema(() =>
 /** On somebody saved without a level: the owner has seen the card about levels. */
 const OwnerSawLevelsField = lazyZodSchema(() => z.literal(true).optional().catch(undefined))
 
-/** Its person isn't on a team of the owner that only shares bots with its members. */
+/** Its person isn't on a team of the owner that only shares bots with its members. Worked out as the list
+ *  is sent to a window (`withShareOutside`), and never saved. */
 const OutsideField = lazyZodSchema(() => z.literal(true).optional().catch(undefined))
 
 // shareId is minted on Add and kept when the invite resolves, so the cloud's row and a teammate's
@@ -405,14 +406,37 @@ function withBotShareNamed(
 /** A share's teammate answer, as the owner's list and the teammate's computer each keep it. */
 export type BotShareAnswered = { declinedAt?: number; outside?: true }
 
-/** Whether a share grants anything. A declined one never does, nor one of somebody `outside` the team:
+/** Absent accountId: only invited, so the address decides. */
+export type BotSharePerson = { accountId?: string; email?: string }
+
+let outsideNow: ((person: BotSharePerson) => boolean | undefined) | null = null
+
+/** Set where the owner's bots run (TeamOnlyRule). */
+export function setBotShareOutside(ask: typeof outsideNow): void {
+  outsideNow = ask
+}
+
+/** Whether a team rule keeps the owner's bots from this person; undefined while that isn't known. */
+export function botShareOutside({ accountId, email }: BotSharePerson): boolean | undefined {
+  // A teammate's own copy of a share names nobody.
+  return outsideNow && (accountId ?? email) !== undefined ? outsideNow({ accountId, email }) : false
+}
+
+/** The share as a window shows it. */
+export function withShareOutside(share: BotShare): BotShare {
+  return botShareOutside(share) ? { ...share, outside: true } : share
+}
+
+/** Whether a share grants anything. A declined one never does, nor one of somebody outside the team:
  *  no access or offer on the owner's host, no keys or pairing on the teammate's computer. */
-export function botShareUsable(share: BotShareAnswered): boolean {
-  return share.declinedAt === undefined && !share.outside
+export function botShareUsable(share: BotShareAnswered & BotSharePerson): boolean {
+  return share.declinedAt === undefined && !share.outside && botShareOutside(share) !== true
 }
 
 /** Whether its teammate accepted it: an open invitation is usable, but nobody joined by it yet. */
-export function botShareJoined(share: BotShareAnswered & { acceptedAt?: number }): boolean {
+export function botShareJoined(
+  share: BotShareAnswered & BotSharePerson & { acceptedAt?: number }
+): boolean {
   return share.acceptedAt !== undefined && botShareUsable(share)
 }
 
@@ -430,8 +454,8 @@ export function botAccountShare(
 
 export type BotShareAnswer = { shareId: string; accountId: string; answer: 'accepted' | 'declined' }
 
-/** The list with that account's share marked accepted or declined at `at`; the same list once it is
- *  answered, or the share isn't that account's (removed, or shared again under a new id). */
+/** The list with that account's share marked accepted or declined at `at`; a decline takes an older yes
+ *  back. The same list once it is accepted or declined already, or the share isn't that account's (removed, or shared again under a new id). */
 export function withBotShareAnswer(
   shares: readonly BotShare[],
   answer: BotShareAnswer,
@@ -439,14 +463,14 @@ export function withBotShareAnswer(
 ): readonly BotShare[] {
   const share = botAccountShare(shares, answer.shareId, answer.accountId)
   const field = answer.answer === 'accepted' ? 'acceptedAt' : 'declinedAt'
-  // The first answer stands.
-  if (!share || share.acceptedAt !== undefined) {
+  if (!share || (share.acceptedAt !== undefined && field === 'acceptedAt')) {
     return shares
   }
+  const { acceptedAt: _older, ...asked } = share
   // Who takes the bot only now lost nothing: the invite's window says what they see.
   const known = answer.answer === 'accepted' && isFromBeforeLevels(share)
   const answered: BotShare = {
-    ...share,
+    ...asked,
     [field]: at,
     ...(known ? { personLevels: 'joinedSince' } : {})
   }

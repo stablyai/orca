@@ -8,9 +8,10 @@ import {
   type BotTeam
 } from '#shared/bots/sharing/bot-share-role'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
+import { setBotShareOutside } from '#shared/bots/sharing/bot-team-shares'
 import type { BotController } from '../core/bot-controller'
 import { NOT_ON_TEAM_ENDS_MS } from './bot-share-roles'
-import { TeamOnlyShares } from './team-only-shares'
+import { TeamOnlyRule } from './team-only-rule'
 import { TeamLists, type SeenTeam, type TeamListRead } from './team-list-read'
 import { offeredTeamShares, teamInOrder } from './team-offers'
 
@@ -29,9 +30,11 @@ export type BotTeamEveryoneDeps = {
   sharingOn: () => boolean
   rules: {
     /** The owner's teams that only share bots with their members; null while that isn't known. */
-    teamOnly: () => readonly string[] | null
-    /** Asks for the rules of the owner's teams now. */
-    refresh: () => Promise<unknown>
+    teamOnly: () => readonly SeenTeam[] | null
+    /** Asks for the rules of the owner's teams now; false when there was no answer. */
+    refresh: () => Promise<boolean>
+    /** Keeps who was on each team when it was last read. */
+    membersFile: () => string
   }
 } & Pick<ConstructorParameters<typeof TeamLists>[0], 'ask' | 'account'>
 
@@ -45,21 +48,19 @@ export class BotTeamEveryone {
   private syncing: Promise<void> | null = null
   private timer: ReturnType<typeof setInterval> | undefined
   private readonly lists: TeamLists
-  private readonly teamOnly: TeamOnlyShares
+  private readonly teamOnly: TeamOnlyRule
   private rulesAskedAt = -Infinity
 
   constructor(private readonly deps: BotTeamEveryoneDeps) {
-    const { ask, account } = deps
-    this.lists = new TeamLists({ ask, account, apply: (team, read) => this.apply(team, read) })
-    const { records } = deps
-    const teams = deps.rules.teamOnly
-    this.teamOnly = new TeamOnlyShares({ records, lists: this.lists, teams, account })
-    records.shareRoles.leavesOut = (person, orgId) =>
-      this.teamOnly.isOutside(
-        person,
-        // Who the bot is offered to is on its own team.
-        teams()?.filter((id) => id !== orgId)
-      ) !== false
+    const { ask, account, rules } = deps
+    this.lists = new TeamLists({
+      ask,
+      account,
+      membersFile: rules.membersFile,
+      apply: (team, read) => this.apply(team, read)
+    })
+    this.teamOnly = new TeamOnlyRule({ lists: this.lists, teams: rules.teamOnly })
+    setBotShareOutside((person) => this.teamOnly.isOutside(person))
   }
 
   start(): void {
@@ -75,6 +76,7 @@ export class BotTeamEveryone {
 
   stop(): void {
     clearInterval(this.timer)
+    setBotShareOutside(null)
   }
 
   /** The row as last known; with `refresh`, after a read of the team. Null when there is no team, or it
@@ -86,7 +88,7 @@ export class BotTeamEveryone {
     if (refresh && asked) {
       await Promise.all([this.refreshRules(), this.lists.read(asked, WINDOW_GAP_MS)])
       await this.teamOnly.read(WINDOW_GAP_MS)
-      await this.teamOnly.mark()
+      shareRoles.followTeamRule()
     }
     const on = shareRoles.teamOf(botId)
     const team = teamNow()
@@ -133,12 +135,14 @@ export class BotTeamEveryone {
     const now = Date.now()
     if (Math.abs(now - this.rulesAskedAt) >= WINDOW_GAP_MS) {
       this.rulesAskedAt = now
-      await this.deps.rules.refresh().catch(warn)
+      if (!(await this.deps.rules.refresh().catch(() => false))) {
+        this.rulesAskedAt = -Infinity
+      }
     }
   }
 
   /** Refuses a new share with somebody outside a team that only shares bots with its members. */
-  async assertInside(people: Parameters<TeamOnlyShares['assertInside']>[0]): Promise<void> {
+  async assertInside(people: Parameters<TeamOnlyRule['assertInside']>[0]): Promise<void> {
     await this.teamOnly.assertInside(people, WINDOW_GAP_MS)
   }
 
@@ -189,6 +193,8 @@ export class BotTeamEveryone {
     if (!this.deps.sharingOn()) {
       return
     }
+    // A rule that is new counts at once by the members last read.
+    records.shareRoles.followTeamRule()
     const teams = records.list().flatMap(({ id }) => records.shareRoles.teamOf(id) ?? [])
     const due = teams.filter(
       (team, at) =>
@@ -197,9 +203,11 @@ export class BotTeamEveryone {
     )
     await Promise.all([
       ...due.map((team) => this.lists.read(team, READ_EVERY_MS)),
-      this.teamOnly.read(READ_EVERY_MS)
+      teams.length > 0 || records.list().some(({ shares }) => shares?.length)
+        ? this.teamOnly.read(READ_EVERY_MS)
+        : undefined
     ])
-    await this.teamOnly.mark()
+    records.shareRoles.followTeamRule()
     for (const bot of records.list()) {
       await this.dropLeftovers(bot)
     }

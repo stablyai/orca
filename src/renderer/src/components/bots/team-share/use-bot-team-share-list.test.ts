@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, renderHook, screen, waitFor } from '@testing-l
 import { afterEach, expect, it, vi } from 'vitest'
 import { makeBot } from '../../automations/automations-page-fixtures'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
+import { toast } from 'sonner'
 import { useBotTeamShareList } from './use-bot-team-share-list'
 
 afterEach(() => {
@@ -64,4 +65,25 @@ it('takes the bot from a team at work only after a yes', async () => {
   act(() => result.current.everyone?.onSwitch(false))
   fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }))
   await waitFor(() => expect(switched).toEqual([false]))
+})
+
+// The People tab has no field to say it under.
+it('says in a message why an invite can’t be sent again', async () => {
+  const words = 'Your team only shares bots with its members.'
+  const error = {
+    code: 'runtime_error',
+    message: words,
+    data: { botFailure: { code: 'shareOutsideTeam' } }
+  }
+  vi.stubGlobal('api', { ...window.api, runtime: { call: async () => ({ ok: false, error }) } })
+  const said = vi.spyOn(toast, 'error').mockReturnValue('')
+  const bot = makeBot({
+    shares: [{ kind: 'invite', shareId: 'zoe', email: 'zoe@example.com', addedAt: 1 }]
+  })
+  const { result } = renderHook(() => useBotTeamShareList(bot), {
+    wrapper: ConfirmationDialogProvider
+  })
+  act(() => result.current.onResend(result.current.people[0]!))
+  await waitFor(() => expect(said).toHaveBeenCalledWith(words))
+  expect(result.current.refusal).toBeUndefined()
 })

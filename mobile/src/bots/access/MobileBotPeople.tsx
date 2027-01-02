@@ -81,6 +81,7 @@ function PersonRow({ person }: { person: TeamSharePerson }) {
       // Whole, or two people of one name could read alike.
       wrapTitle
       subtitleLines={0}
+      valueLines={2}
       value={
         person.blocked
           ? t('bots.people.blocked', 'Blocked by your team')

@@ -179,6 +179,13 @@ describe('a share its teammate declined', () => {
     )
     const answer = { shareId: 'share-alice', accountId: 'acct-alice', answer: 'accepted' as const }
     expect(withBotShareAnswer(declined, answer, 9)).toBe(declined)
+    // A no after an older yes counts, and the yes is gone.
+    const joined = [{ ...declined[0]!, declinedAt: undefined, acceptedAt: 3 }, shares[1]!]
+    expect(withBotShareAnswer(joined, answer, 9)).toBe(joined)
+    expect(withBotShareAnswer(joined, { ...answer, answer: 'declined' }, 9)).toEqual([
+      { ...declined[0]!, declinedAt: 9 },
+      shares[1]!
+    ])
 
     const hello = connectorBots({
       getBots: () => [makeTestBot({ id: 'bot-1', shares: declined })]

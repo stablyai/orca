@@ -18,6 +18,7 @@ import {
   withBotLevelsSeen,
   withBotShareLevel,
   withBotShareRenewed,
+  withShareOutside,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
 import {
@@ -133,7 +134,7 @@ const addedByOf = (admin: Admin | null): Pick<BotShare, 'addedBy'> =>
   admin ? { addedBy: { name: admin.name, email: admin.email } } : {}
 
 const shownTo = (context: RpcContext, admin: object | null, bot: Bot): Bot =>
-  admin ? changedBotAnswer(context, bot).bot : bot
+  admin ? changedBotAnswer(context, bot).bot : { ...bot, shares: bot.shares?.map(withShareOutside) }
 
 // All of one press, for everyone in it: over before a paired computer gives up on the call (15 s).
 const PRESS_LIMIT_MS = 12_000
