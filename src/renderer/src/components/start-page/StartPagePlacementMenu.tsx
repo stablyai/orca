@@ -161,7 +161,7 @@ export function StartPagePlacementMenu({
     }
   }, [recentIds, lastId, workspaces])
   const query = search.trim()
-  const searchWords = useMemo(() => toSearchWords(query), [query])
+  const searchWords = toSearchWords(query)
   const main = workspaces.find((row) => row.isMainWorktree) ?? null
 
   const choose = (row: Worktree | null, startIn?: ChatStart): void => {
@@ -177,10 +177,7 @@ export function StartPagePlacementMenu({
       return searchWords.every((word) => includesComposedSearchText(folded, word))
     }
     const isFoundByBranch =
-      searchWords.length > 0 &&
-      branch !== undefined &&
-      !matchesAllWords(name) &&
-      matchesAllWords(`${name}\n${branch}`)
+      branch !== undefined && !matchesAllWords(name) && matchesAllWords(`${name}\n${branch}`)
     return (
       <CommandPlaceItem
         key={row?.id ?? NEW_WORKSPACE}
