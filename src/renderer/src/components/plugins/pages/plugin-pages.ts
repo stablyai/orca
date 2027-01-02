@@ -1,8 +1,15 @@
 import { useEffect, useMemo } from 'react'
+import {
+  pinnedWebsiteHost,
+  websitePageKey,
+  type PinnedWebsite,
+  type WebsitePageKey
+} from '#shared/browser/pinned-websites'
 import { pluginPageArrangementId } from '#shared/plugins/frames/plugin-tab-key'
 import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { mergeActivityOrder } from '@/components/right-sidebar/activity-bar/activity-bar-arrangement'
 import { pluginPanelAccessibleTitle } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
+import { canPinWebsites, registerWebsitePageOpener } from '@/lib/websites/website-page-access'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
@@ -23,21 +30,47 @@ import {
   type PluginPageMove
 } from './plugin-page-arrangement'
 
+/** A pinned website in the plugin page list: the same order, drag, hide and More. */
+type WebsitePage = {
+  tabKey: WebsitePageKey
+  title: string
+  /** The site's host, which tells apart two pages with one name. */
+  pluginName: string
+  website: PinnedWebsite
+}
+export type SidebarPage = ActivePluginPanel | WebsitePage
+
+const websitePages = (sites: readonly PinnedWebsite[] | undefined): WebsitePage[] =>
+  (sites ?? []).map((website) => ({
+    tabKey: websitePageKey(website.id),
+    title: website.name,
+    pluginName: pinnedWebsiteHost(website.url),
+    website
+  }))
+
+function readSidebarPages(): SidebarPage[] {
+  return [
+    ...collectPluginPages(usePluginPanelsStore.getState().plugins),
+    ...websitePages(useAppStore.getState().settings?.pinnedWebsites)
+  ]
+}
+
 export function collectPluginPages(plugins: readonly PluginHostListEntry[]): ActivePluginPanel[] {
   return collectActivePluginPanels(plugins).filter((panel) => panel.placement === 'page')
 }
 
-function inSavedOrder(pages: ActivePluginPanel[], saved: readonly string[]): ActivePluginPanel[] {
+function inSavedOrder(pages: SidebarPage[], saved: readonly string[]): SidebarPage[] {
   const place = new Map(saved.map((id, index) => [id, index]))
-  const placeOf = (page: ActivePluginPanel): number =>
+  const placeOf = (page: SidebarPage): number =>
     place.get(pluginPageArrangementId(page.tabKey)) ?? saved.length
   return [...pages].sort((a, b) => placeOf(a) - placeOf(b))
 }
 
-/** Pages of approved, enabled plugins in the person's order, split by whether their icon is shown. */
-export function usePluginPages(): { shown: ActivePluginPanel[]; hidden: ActivePluginPanel[] } {
+/** Pages of approved, enabled plugins and pinned websites in the person's order, split by whether their icon is shown. */
+export function usePluginPages(): { shown: SidebarPage[]; hidden: SidebarPage[] } {
   const enabled = useAppStoreKey('settings', (settings) => settings?.pluginSystemEnabled === true)
   const plugins = usePluginPanelsStore((state) => state.plugins)
+  const websites = useAppStoreKey('settings', (settings) => settings?.pinnedWebsites)
   const order = useAppStoreKey('activityBarOrder')
   const hiddenIds = useAppStoreKey('activityBarHidden')
   useEffect(() => {
@@ -46,21 +79,28 @@ export function usePluginPages(): { shown: ActivePluginPanel[]; hidden: ActivePl
     }
   }, [enabled])
   return useMemo(() => {
-    const pages = enabled ? inSavedOrder(collectPluginPages(plugins), order) : []
-    const isHidden = (page: ActivePluginPanel): boolean =>
-      isPluginPageHidden(hiddenIds, page.tabKey)
+    const pages = inSavedOrder(
+      [
+        ...(enabled ? collectPluginPages(plugins) : []),
+        ...(canPinWebsites() ? websitePages(websites) : [])
+      ],
+      order
+    )
+    const isHidden = (page: SidebarPage): boolean => isPluginPageHidden(hiddenIds, page.tabKey)
     return { shown: pages.filter((page) => !isHidden(page)), hidden: pages.filter(isHidden) }
-  }, [enabled, hiddenIds, order, plugins])
+  }, [enabled, hiddenIds, order, plugins, websites])
 }
 
-export const pluginPageName = (page: ActivePluginPanel): string =>
-  pluginPanelAccessibleTitle(page.pluginName.trim() || page.pluginKey, page.title)
+export const pluginPageName = (page: SidebarPage): string =>
+  'website' in page
+    ? page.title
+    : pluginPanelAccessibleTitle(page.pluginName.trim() || page.pluginKey, page.title)
 
 /** Names pages where only text tells them apart: a title another page or `taken` also has adds the plugin's name. */
 export function pluginPageLabeler(
-  pages: readonly ActivePluginPanel[],
+  pages: readonly SidebarPage[],
   taken: readonly string[]
-): (page: ActivePluginPanel) => string {
+): (page: SidebarPage) => string {
   const seen = new Set(taken)
   const clashing = new Set<string>()
   for (const { title } of pages) {
@@ -69,7 +109,12 @@ export function pluginPageLabeler(
     }
     seen.add(title)
   }
-  return (page) => (clashing.has(page.title) ? pluginPageName(page) : page.title)
+  return (page) =>
+    !clashing.has(page.title)
+      ? page.title
+      : 'website' in page
+        ? `${page.title} · ${page.pluginName}`
+        : pluginPageName(page)
 }
 
 export function useOpenPluginPage(): WorktreeNavHistoryPluginPageEntry | null {
@@ -106,9 +151,7 @@ export async function openPluginPage(tabKey: string): Promise<boolean> {
     routeAppViewToMainWindow({ view: 'plugins' })
     return false
   }
-  const page = collectPluginPages(usePluginPanelsStore.getState().plugins).find(
-    (entry) => entry.tabKey === tabKey
-  )
+  const page = readSidebarPages().find((entry) => entry.tabKey === tabKey)
   if (!page) {
     return false
   }
@@ -133,6 +176,8 @@ export async function openPluginPage(tabKey: string): Promise<boolean> {
   return opened
 }
 
+registerWebsitePageOpener(openPluginPage)
+
 /** Saves a move once; false when it changes nothing. */
 export function savePluginPageMove(
   layout: PluginPageLayout,
@@ -140,7 +185,7 @@ export function savePluginPageMove(
   move: PluginPageMove | null
 ): boolean {
   const saved = useAppStore.getState().activityBarOrder
-  const pages = inSavedOrder(collectPluginPages(usePluginPanelsStore.getState().plugins), saved)
+  const pages = inSavedOrder(readSidebarPages(), saved)
   const order = pages.map((page) => page.tabKey)
   const next = arrangePluginPages(order, layout, tabKey, move)
   if (!next) {

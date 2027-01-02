@@ -2,10 +2,9 @@ import type React from 'react'
 import { useCallback, useEffect } from 'react'
 import type { Editor } from '@tiptap/react'
 import type { EditorEvents } from '@tiptap/core'
-import type { Transaction } from '@tiptap/pm/state'
 import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
-import { positionAfterTransactions } from '../document/rich-markdown-changed-ranges'
+import { passageAfterTransactions } from '../document/rich-markdown-changed-ranges'
 import { getLinkBubblePosition, type LinkBubbleState } from './RichMarkdownLinkBubble'
 import {
   createNewMarkdownLinkBubble,
@@ -76,18 +75,6 @@ export function applyRichMarkdownLinkSave(
   })
 }
 
-/** Where the words of a link box are now, or null when they are gone or others. */
-function sameWordsAfter(
-  transactions: readonly [Transaction, ...Transaction[]],
-  { from, to }: { from: number; to: number }
-): { from: number; to: number } | null {
-  const start = positionAfterTransactions(transactions, from, 1)
-  const end = Math.max(start, positionAfterTransactions(transactions, to, -1))
-  const words = transactions[0].before.textBetween(from, to)
-  const isSame = (transactions.at(-1) ?? transactions[0]).doc.textBetween(start, end) === words
-  return isSame ? { from: start, to: end } : null
-}
-
 function applyRichMarkdownLinkRemove(
   editor: Editor,
   targetRange?: { from: number; to: number }
@@ -147,7 +134,7 @@ export function useLinkBubble(
       if (linkBubble && isEditingLink && transaction.getMeta('preventUpdate')) {
         const { targetRange, newLinkAt } = linkBubble
         const at = targetRange ?? newLinkAt
-        const moved = at && sameWordsAfter([transaction, ...appendedTransactions], at)
+        const moved = at && passageAfterTransactions([transaction, ...appendedTransactions], at)
         if (moved) {
           setLinkBubble({
             ...linkBubble,

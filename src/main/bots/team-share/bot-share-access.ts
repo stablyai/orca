@@ -26,7 +26,7 @@ import {
   type BotHomeOf
 } from '../../../shared/bots/chats/bot-home-of'
 import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
-import { isTeamShareId, type BotTeam } from '#shared/bots/sharing/bot-share-role'
+import { botShareOwnLevel, isTeamShareId, type BotTeam } from '#shared/bots/sharing/bot-share-role'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
@@ -107,7 +107,7 @@ export function shareDeviceGranted(
 /** The viewer's own role and whom a Member asks; for full access, the permission new chats start with. */
 export type BotShareViewerRole = Pick<
   NonNullable<Bot['shareViewer']>,
-  'role' | 'ownerConnects' | 'admins' | 'agentPermission'
+  'role' | 'levelsNews' | 'ownerConnects' | 'admins' | 'agentPermission'
 >
 
 /** The share list as an Admin reads it: who is on it and how they stand, not their chats or who added them. */
@@ -132,7 +132,9 @@ function peopleForAdmin(
   return {
     people,
     teamHasToo: people.flatMap((share) =>
-      share.kind === 'account' && share.level === 'member' && inTeam.has(share.accountId)
+      share.kind === 'account' &&
+      botShareOwnLevel(share) === 'member' &&
+      inTeam.has(share.accountId)
         ? [share.shareId]
         : []
     )
@@ -219,7 +221,7 @@ export function botShareListedBots(
         : {}),
       ...(teammateMayChangeBot(scope)
         ? botShareSettingsFields(bot)
-        : pausesSchedules(scope)
+        : seesSchedules(scope)
           ? botShareSchedules(bot)
           : {}),
       chatSessionId: botHome(bot, viewedHome),
@@ -240,9 +242,9 @@ export function botShareListedBots(
     }))
 }
 
-/** Until the levels are released, whoever isn't a Member pauses and resumes the bot's own schedules. */
-const pausesSchedules = (scope: Omit<BotShareCallerScope, 'kind'>): boolean =>
-  !isBotLevelsReleased() && !scope.member && !scope.paused && !scope.chatOnly
+/** A Member reads the bot's own schedules; until the levels are released the others pause them too. */
+const seesSchedules = (scope: Omit<BotShareCallerScope, 'kind'>): boolean =>
+  (scope.member === true || !isBotLevelsReleased()) && !scope.paused && !scope.chatOnly
 
 /** Whether they are on and when they run, without what the owner has it look for. */
 const botShareSchedules = (bot: Bot): Pick<Bot, 'lookAround' | 'tidyUp'> => ({

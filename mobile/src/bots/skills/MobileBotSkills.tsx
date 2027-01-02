@@ -6,7 +6,7 @@ import { BOT_MAX_SKILL_PROJECTS } from '#shared/bot-types'
 import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '#shared/bots/skills/bot-skill-projects'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
@@ -355,11 +355,14 @@ function LinkProjectPage(
     props.reads
   )
   const views = new Map(scan?.projects.map((project) => [project.repoId, project]))
-  const needle = toComposedSearchQuery(foldSearchText(query.trim()))
+  const searchWords = toSearchWords(query)
   const shown = [
     ...(repos ?? []),
     ...unlisted.map((id) => ({ id, displayName: views.get(id)?.name ?? id }))
-  ].filter((repo) => includesComposedSearchText(foldSearchText(repo.displayName), needle))
+  ].filter((repo) => {
+    const name = foldSearchText(repo.displayName)
+    return searchWords.every((word) => includesComposedSearchText(name, word))
+  })
   const detail = (view: PhoneSkillProject | undefined) => {
     if (!view) {
       return undefined

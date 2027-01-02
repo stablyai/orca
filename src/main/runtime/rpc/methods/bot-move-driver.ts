@@ -13,6 +13,7 @@ import {
   releaseChatMoveInstall
 } from '../../../updater/lifecycle/chat-move-install-hold'
 import type { RpcContext } from '../core'
+import { endHandOver, expectHandOver, type LocalStep } from './bot-move-hand-over'
 import { hideBotMove, showBotMove } from './bot-move-runs'
 import { moveBotChats, type Local as LocalChat } from './chat-move-driver'
 import { readMove, withRemoteHost } from './chat-move-remote'
@@ -22,12 +23,6 @@ type Result = Extract<BotMoveProgress, { result: string }>
 /** Nobody here knows who has the bot. `hear` asks both computers once more: one may never answer again. */
 type Unknown = { hear: () => Promise<Result | null> }
 type Reason = Extract<Result, { result: 'stayed' }>['reason']
-type LocalStep = (
-  ctx: RpcContext,
-  step: BotMoveStep,
-  signal: AbortSignal
-) => Promise<BotMoveStepReply>
-
 /** "Nothing changed" is good this long: then the bot is compared again before it is given away. */
 const UNCHANGED_MS = 5_000
 const ASK_AGAIN_MS = 1_000
@@ -207,7 +202,12 @@ async function driveBotMove(
           let close: (() => void) | undefined
           // From here to the end of the try: an update in between would leave the bot locked.
           const locked = await holdChatMoveInstall(botId, () =>
-            call(from, { action: 'lock', move }, active, (stop) => (close = stop))
+            call(
+              from,
+              { action: 'lock', move, label: params.targetLabel },
+              active,
+              (stop) => (close = stop)
+            )
           )
           if ('state' in locked) {
             release = close
@@ -230,6 +230,7 @@ async function driveBotMove(
     }
     /** From here on either computer may have it. */
     const give = async () => {
+      await expectHandOver(ctx, { move, from, to, at: Date.now() })
       const opened = await call(from, { action: 'open', move }, active)
       if (!('state' in opened) || opened.state !== 'open') {
         throw 'state' in opened ? new Stopped('changed') : refusal(opened)
@@ -319,6 +320,9 @@ async function driveBotMove(
         const callOff = async (active: AbortSignal) => {
           // A fault there says as little as silence.
           const ended = await call(from, { action: 'call-off', move }, active).catch(() => null)
+          if (ended && 'state' in ended) {
+            await endHandOver(ctx, move.moveId, ended.state === 'gone', local.step)
+          }
           return ended && endedWith(ended, leftOut)
         }
         let ended = await callOff(ending)
@@ -335,6 +339,9 @@ async function driveBotMove(
               const [its, there] = await Promise.all([callOff(soon), giveUp(soon)])
               if (its && its !== 'here') {
                 return its
+              }
+              if (!its && (there === 'arrived' || there === 'cancelled')) {
+                await endHandOver(ctx, move.moveId, there === 'arrived', local.step)
               }
               if (there === 'arrived') {
                 return { result: 'moved', leftOut, left: null }

@@ -6,12 +6,12 @@ import {
 } from '#shared/execution-host/execution-host'
 import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
 import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { ProjectHostSetup } from '#shared/project/project-types'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
-export type ArchiveProjectStore = Pick<
-  RuntimeStore,
-  'getRepo' | 'getProjects' | 'getProjectHostSetups'
->
+export type ArchiveProjectStore = Pick<RuntimeStore, 'getRepo'> & {
+  parts: { projects: Pick<RuntimeStore['parts']['projects'], 'getProjectOwner'> }
+}
 
 export async function archiveProjectEnv(
   store: ArchiveProjectStore | undefined,
@@ -24,27 +24,30 @@ export async function archiveProjectEnv(
   }
   // A shared script and a local command can execute in one shell. Only inject into local-only commands.
   const { id: repoId, path } = repo
-  const authorizedProject = () => {
+  const localOnly = (owner: WorkspaceHookOwner) =>
+    owner.hookSettings?.scripts.archive?.trim() === script &&
+    resolveHookCommandSourcePolicy(owner.hookSettings.commandSourcePolicy, {
+      hasLocalScript: true
+    }) === 'local-only'
+  if (!localOnly(repo)) {
+    return undefined
+  }
+  const authorized = (setup: ProjectHostSetup) => {
     const current = store.getRepo(repoId)
-    const local = current?.hookSettings?.scripts.archive?.trim()
-    const setup = store.getProjectHostSetups().find((entry) => entry.repoId === repoId)
-    return setup?.hostId === LOCAL_EXECUTION_HOST_ID &&
+    return (
+      setup.hostId === LOCAL_EXECUTION_HOST_ID &&
       setup.path === path &&
       current?.path === path &&
       getRepoExecutionHostId(current) === LOCAL_EXECUTION_HOST_ID &&
-      local === script &&
-      resolveHookCommandSourcePolicy(current.hookSettings?.commandSourcePolicy, {
-        hasLocalScript: true
-      }) === 'local-only'
-      ? store.getProjects().find((entry) => entry.id === setup.projectId)
-      : undefined
+      localOnly(current)
+    )
   }
-  const grant = authorizedProject()
-  if (!grant) {
+  const grant = store.parts.projects.getProjectOwner(repoId)
+  if (!grant || !authorized(grant.setup)) {
     return undefined
   }
   // Store records are mutable. Capture the grant before resolving project values.
-  const { id, updatedAt } = grant
+  const { id, updatedAt } = grant.project
   let bindingsCurrent: (() => boolean) | undefined
   const checkout = await archiveCheckoutIdentity(cwd)
   const { resolveProjectRuntimeContext } =
@@ -52,11 +55,12 @@ export async function archiveProjectEnv(
   const { env, project } = await resolveProjectRuntimeContext({
     store: {
       getRepo: store.getRepo.bind(store),
-      getProjects: store.getProjects.bind(store),
-      getProjectHostSetups: store.getProjectHostSetups.bind(store)
+      getProjects: () => [grant.project],
+      getProjectHostSetups: () => [grant.setup]
     },
     repoId,
     principal: { kind: 'user-terminal' },
+    loadHooks: async (path) => (await import('./hooks')).loadHooksAsync(path),
     stage: 'runtime',
     resolveSecrets: async (params) => {
       const { getHostProjectSecretBindingStore } =
@@ -71,10 +75,11 @@ export async function archiveProjectEnv(
   })
   const hasValues = Object.keys(env).length > 0
   const isCurrent = () => {
-    const current = authorizedProject()
+    const current = grant.current()
     return (
-      current?.id === id &&
-      (!hasValues || (current.updatedAt === updatedAt && (bindingsCurrent?.() ?? true)))
+      current?.project.id === id &&
+      authorized(current.setup) &&
+      (!hasValues || (current.project.updatedAt === updatedAt && (bindingsCurrent?.() ?? true)))
     )
   }
   if (project?.id !== id || checkout !== (await archiveCheckoutIdentity(cwd)) || !isCurrent()) {
