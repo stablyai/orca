@@ -59,7 +59,7 @@ export function useMobileNativeChatSendAgain(
   send: MobileNativeChatSendProps['onSend']
   /** The composer's Send, for the message in the box. */
   sendRef: RefObject<((intent?: MobileNativeChatSendIntent) => void) | null>
-  /** Absent unless the box still holds exactly the message that failed. */
+  /** Absent unless the box still holds exactly the message that failed, and it could go now. */
   sendAgain: MobileNativeChatSendAgain | undefined
 } {
   const sendRef = useRef<(intent?: MobileNativeChatSendIntent) => void>(null)
@@ -83,7 +83,8 @@ export function useMobileNativeChatSendAgain(
       clear?.()
     }
   }, [changed, clear])
-  const again = held && unsent ? sameDelivery(unsent.sentAs, followUp) : null
+  const again =
+    held && unsent && !failed?.sameMessageFails ? sameDelivery(unsent.sentAs, followUp) : null
   return {
     sendRef,
     send: async (text, intent) => {
