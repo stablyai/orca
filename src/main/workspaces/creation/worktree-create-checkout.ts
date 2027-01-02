@@ -115,7 +115,7 @@ export async function addLocalWorktreeCheckout(
           args.pushTarget
         )
       : args.pushTarget
-  await trackForkByUrl(worktreePath, branchName, args.pushTarget, gitOptions)
+  await pushToForkByUrl(worktreePath, branchName, args.pushTarget, gitOptions)
   const { created, worktrees, listingComplete } = await timing.time('list_created_worktree', () =>
     resolveCreatedWorktree(repo.path, worktreePath, branchName, gitOptions)
   )
@@ -125,8 +125,8 @@ export async function addLocalWorktreeCheckout(
   return { addResult, configuredPushTarget, created, worktrees, listingComplete }
 }
 
-/** Setup replaces the URL once it adds the fork's remote; until then a plain push would create the branch on origin. */
-async function trackForkByUrl(
+/** Until setup adds the fork's remote and drops this, a plain push would create the branch on origin. */
+async function pushToForkByUrl(
   worktreePath: string,
   branchName: string,
   pushTarget: GitPushTarget | undefined,
@@ -140,7 +140,6 @@ async function trackForkByUrl(
     const config = await readGitConfigSnapshot((gitArgs) =>
       gitExecFileAsync(gitArgs, { cwd: worktreePath, ...gitOptions })
     )
-    // With a push remote set, naming the fork here would make Git push to that remote even where it refuses now.
     if (config.has('remote.pushdefault') || config.has(`branch.${branchName}.pushremote`)) {
       return
     }
@@ -149,19 +148,16 @@ async function trackForkByUrl(
     if (upstreamRemote !== 'origin' && config.has(`remote.${upstreamRemote}.url`)) {
       return
     }
-    // `remote` goes first: with only `merge`, Git would still push to origin.
-    for (const [key, value] of [
-      ['remote', pushTarget.remoteUrl],
-      ['merge', `refs/heads/${pushTarget.branchName}`]
-    ]) {
-      await gitConfigWrite(
-        ['config', '--local', '--replace-all', `branch.${branchName}.${key}`, value],
-        worktreePath,
-        gitOptions
-      )
-    }
+    await gitConfigWrite(
+      ['config', '--local', `branch.${branchName}.pushRemote`, pushTarget.remoteUrl],
+      worktreePath,
+      gitOptions
+    )
   } catch (error) {
-    console.warn(`[worktrees] failed to track the fork of ${branchName} in ${worktreePath}`, error)
+    console.warn(
+      `[worktrees] failed to set the fork as push remote of ${branchName} in ${worktreePath}`,
+      error
+    )
   }
 }
 

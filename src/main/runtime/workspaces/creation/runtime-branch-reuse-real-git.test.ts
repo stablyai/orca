@@ -672,6 +672,8 @@ describe('push target owner with real Git', () => {
     const target = { remoteName: 'pr-alice-app', branchName: 'fix', remoteUrl }
     await checkoutForReview(f, worktreePath, 'fix', target)
     expect(await getUpstreamStatus(worktreePath)).toMatchObject({ hasUpstream: false })
+    await git(worktreePath, 'fetch', '--quiet')
+    await git(worktreePath, 'rev-parse', '--verify', 'refs/remotes/origin/main')
     const push = async () => {
       await git(worktreePath, 'commit', '--quiet', '--allow-empty', '-m', 'agent work')
       await git(worktreePath, 'push', '--quiet').catch(() => {})
@@ -687,6 +689,7 @@ describe('push target owner with real Git', () => {
 
     await materializeWorktreePushTargetRemote(worktreePath, target)
     expect(await git(worktreePath, 'config', 'branch.fix.remote')).toBe('pr-alice-app')
+    await expect(git(worktreePath, 'config', 'branch.fix.pushRemote')).rejects.toThrow()
     const afterSetup = await push()
     expect(await git(fork, 'rev-parse', 'fix')).toBe(afterSetup)
   })
