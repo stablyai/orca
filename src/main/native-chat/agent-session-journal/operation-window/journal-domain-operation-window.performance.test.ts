@@ -386,7 +386,7 @@ it('widens boundedly when a boundary handover send has rows before its moved pro
           fence: 1,
           origin: 'client' as const,
           source: { kind: 'user' as const },
-          handoverRecorded: true,
+          handoverRecorded: true as const,
           queuedMessageId: `card-${index}`
         }
         applyJournalDomainSubmission(
