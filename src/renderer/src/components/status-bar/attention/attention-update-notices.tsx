@@ -115,7 +115,8 @@ export function appUpdateNotice(
       'Update failed — click to see details'
     ),
     attention: true,
-    failed: true,
+    // Why: a version the team has not approved is held back, not failed.
+    failed: !(status.state === 'error' && status.messageCode === 'teamUpdatePolicy'),
     count: 1
   }
 }
