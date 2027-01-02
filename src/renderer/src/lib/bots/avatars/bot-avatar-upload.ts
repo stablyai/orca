@@ -17,6 +17,7 @@ import { hasApngAnimationControl } from './apng-decoder'
 import { isAnimatedPng } from './apng-encoder'
 import { pictureTint, rememberPictureTint } from './avatar-picture-tint'
 import { hasGifSignature } from './gif-decoder'
+import { BOT_AVATAR_ANIMATED_WEBP_UNSUPPORTED, isAnimatedWebp } from './webp-probe'
 
 // A paired server closes the connection on a larger request; 1 KB is left for the bot id and revision.
 const PAIRED_HOST_AVATAR_MAX_BASE64_CHARS = PAIRED_REQUEST_PARAMS_MAX_BYTES - 1024
@@ -101,6 +102,9 @@ async function recompressAnimatedApngAsync(
 
 export async function squareAvatarPng(file: Blob): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer())
+  if (isAnimatedWebp(bytes)) {
+    throw new Error(BOT_AVATAR_ANIMATED_WEBP_UNSUPPORTED)
+  }
   if (hasGifSignature(bytes) || hasApngAnimationControl(bytes)) {
     const animated = await processAnimatedAvatarAsync(bytes)
     if (animated) {

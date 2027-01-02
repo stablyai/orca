@@ -167,7 +167,8 @@ export function convertAnimatedGifToApng(bytes: Uint8Array): AnimatedAvatarResul
       }
       scaledFrames.push({
         rgba: scaleCenterSquare(rgba, gifWidth, gifHeight),
-        delayCs
+        delayNum: Math.min(0xffff, Math.max(1, delayCs)),
+        delayDen: 100
       })
     }
   })
@@ -215,7 +216,7 @@ export function convertAnimatedPngToApng(bytes: Uint8Array): AnimatedAvatarResul
         width = header.width
         height = header.height
       },
-      onFrame: (rgba, _delayCs, frameIndex) => {
+      onFrame: (rgba, _delayNum, _delayDen, frameIndex) => {
         if (frameIndex === 0) {
           firstFrames.push(scaleCenterSquare(rgba, width, height))
         }
@@ -244,14 +245,15 @@ export function convertAnimatedPngToApng(bytes: Uint8Array): AnimatedAvatarResul
       srcWidth = width
       srcHeight = height
     },
-    onFrame: (rgba, delayCs) => {
+    onFrame: (rgba, delayNum, delayDen) => {
       scaledBytes += SCALED_FRAME_BYTES
       if (scaledBytes > MAX_SCALED_FRAME_BYTES) {
         throw new Error(BOT_AVATAR_ANIMATED_TOO_LARGE)
       }
       scaledFrames.push({
         rgba: scaleCenterSquare(rgba, srcWidth, srcHeight),
-        delayCs
+        delayNum,
+        delayDen
       })
     }
   })
@@ -294,14 +296,15 @@ export function recompressAnimatedApng(bytes: Uint8Array, maxBytes: number): Uin
       srcWidth = width
       srcHeight = height
     },
-    onFrame: (rgba, delayCs) => {
+    onFrame: (rgba, delayNum, delayDen) => {
       scaledBytes += SCALED_FRAME_BYTES
       if (scaledBytes > MAX_SCALED_FRAME_BYTES) {
         throw new Error(BOT_AVATAR_ANIMATED_TOO_LARGE)
       }
       scaledFrames.push({
         rgba: scaleCenterSquare(rgba, srcWidth, srcHeight),
-        delayCs
+        delayNum,
+        delayDen
       })
     }
   })

@@ -7,6 +7,7 @@ import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import { convertAnimatedGifToApng } from './animated-bot-avatar'
 import { BOT_AVATAR_ANIMATED_TOO_LARGE, crc32, encodeApng, isAnimatedPng } from './apng-encoder'
 import { pairedHostAvatarPng, squareAvatarPng } from './bot-avatar-upload'
+import { BOT_AVATAR_ANIMATED_WEBP_UNSUPPORTED, isAnimatedWebp } from './webp-probe'
 
 function bytesToBase64(bytes: Uint8Array): string {
   const chunks: string[] = []
@@ -229,11 +230,11 @@ describe('pairedHostAvatarPng and Web Worker orchestration', () => {
       height: BOT_AVATAR_SIZE,
       loopCount: 0,
       frames: [
-        { rgba: makeNoisyRgba(BOT_AVATAR_SIZE, BOT_AVATAR_SIZE, 11), delayCs: 5 },
-        { rgba: makeNoisyRgba(BOT_AVATAR_SIZE, BOT_AVATAR_SIZE, 22), delayCs: 5 },
-        { rgba: makeNoisyRgba(BOT_AVATAR_SIZE, BOT_AVATAR_SIZE, 33), delayCs: 5 },
-        { rgba: makeNoisyRgba(BOT_AVATAR_SIZE, BOT_AVATAR_SIZE, 44), delayCs: 5 },
-        { rgba: makeNoisyRgba(BOT_AVATAR_SIZE, BOT_AVATAR_SIZE, 55), delayCs: 5 }
+        { rgba: makeNoisyRgba(BOT_AVATAR_SIZE, BOT_AVATAR_SIZE, 11), delayNum: 5 },
+        { rgba: makeNoisyRgba(BOT_AVATAR_SIZE, BOT_AVATAR_SIZE, 22), delayNum: 5 },
+        { rgba: makeNoisyRgba(BOT_AVATAR_SIZE, BOT_AVATAR_SIZE, 33), delayNum: 5 },
+        { rgba: makeNoisyRgba(BOT_AVATAR_SIZE, BOT_AVATAR_SIZE, 44), delayNum: 5 },
+        { rgba: makeNoisyRgba(BOT_AVATAR_SIZE, BOT_AVATAR_SIZE, 55), delayNum: 5 }
       ],
       maxBytes: MAX_BOT_AVATAR_BYTES
     })
@@ -312,5 +313,61 @@ describe('pairedHostAvatarPng and Web Worker orchestration', () => {
       BOT_AVATAR_ANIMATED_TOO_LARGE
     )
     expect(terminateCount).toBe(3)
+  })
+
+  it('rejects animated WebP (VP8X animation bit or ANIM chunk) before canvas decode while allowing static VP8X', async () => {
+    const buildWebp = (chunks: [string, Uint8Array][]): Uint8Array<ArrayBuffer> => {
+      const payloadSize =
+        4 + chunks.reduce((sum, [, data]) => sum + 8 + data.byteLength + (data.byteLength & 1), 0)
+      const out = new Uint8Array(8 + payloadSize)
+      const view = new DataView(out.buffer)
+      out.set([0x52, 0x49, 0x46, 0x46], 0)
+      view.setUint32(4, payloadSize, true)
+      out.set([0x57, 0x45, 0x42, 0x50], 8)
+      let offset = 12
+      for (const [fourCc, data] of chunks) {
+        for (let i = 0; i < 4; i += 1) {
+          out[offset + i] = fourCc.charCodeAt(i)
+        }
+        view.setUint32(offset + 4, data.byteLength, true)
+        out.set(data, offset + 8)
+        offset += 8 + data.byteLength + (data.byteLength & 1)
+      }
+      return out
+    }
+
+    const createImageBitmapSpy = vi.fn(() => Promise.reject(new Error('reached_static_decode')))
+    vi.stubGlobal('createImageBitmap', createImageBitmapSpy)
+
+    const vp8xAnimFlags = new Uint8Array(10)
+    vp8xAnimFlags[0] = 0x12 // Alpha (0x10) + Animation (0x02)
+    const animatedVp8x = buildWebp([['VP8X', vp8xAnimFlags]])
+    expect(isAnimatedWebp(animatedVp8x)).toBe(true)
+    await expect(squareAvatarPng(new Blob([animatedVp8x], { type: 'image/webp' }))).rejects.toThrow(
+      BOT_AVATAR_ANIMATED_WEBP_UNSUPPORTED
+    )
+    expect(createImageBitmapSpy).not.toHaveBeenCalled()
+
+    const animChunkWebp = buildWebp([
+      ['ICCP', new Uint8Array([1, 2, 3])], // Odd-sized chunk exercises RIFF padding
+      ['ANIM', new Uint8Array(6)]
+    ])
+    expect(isAnimatedWebp(animChunkWebp)).toBe(true)
+    await expect(
+      squareAvatarPng(new Blob([animChunkWebp], { type: 'image/webp' }))
+    ).rejects.toThrow(BOT_AVATAR_ANIMATED_WEBP_UNSUPPORTED)
+    expect(createImageBitmapSpy).not.toHaveBeenCalled()
+
+    const vp8xStaticFlags = new Uint8Array(10)
+    vp8xStaticFlags[0] = 0x30 // ICC (0x20) + Alpha (0x10), no animation bit
+    const staticVp8x = buildWebp([
+      ['VP8X', vp8xStaticFlags],
+      ['VP8L', new Uint8Array(8)]
+    ])
+    expect(isAnimatedWebp(staticVp8x)).toBe(false)
+    await expect(squareAvatarPng(new Blob([staticVp8x], { type: 'image/webp' }))).rejects.toThrow(
+      'reached_static_decode'
+    )
+    expect(createImageBitmapSpy).toHaveBeenCalledTimes(1)
   })
 })

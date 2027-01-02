@@ -205,8 +205,8 @@ describe('convertAnimatedPngToApng and encodeApng', () => {
       height: BOT_AVATAR_SIZE,
       loopCount: 0,
       frames: [
-        { rgba: f0, delayCs: 5 },
-        { rgba: f1, delayCs: 5 }
+        { rgba: f0, delayNum: 5 },
+        { rgba: f1, delayNum: 5 }
       ],
       maxBytes: MAX_BOT_AVATAR_BYTES
     })
@@ -298,8 +298,8 @@ describe('convertAnimatedPngToApng and encodeApng', () => {
       height: 256,
       loopCount: 2,
       frames: [
-        { rgba: f0, delayCs: 7 },
-        { rgba: f1, delayCs: 9 }
+        { rgba: f0, delayNum: 7 },
+        { rgba: f1, delayNum: 9 }
       ],
       maxBytes: MAX_BOT_AVATAR_BYTES
     })
@@ -339,8 +339,8 @@ describe('convertAnimatedPngToApng and encodeApng', () => {
       height: 300,
       loopCount: 0,
       frames: [
-        { rgba: rect0, delayCs: 6 },
-        { rgba: rect1, delayCs: 6 }
+        { rgba: rect0, delayNum: 6 },
+        { rgba: rect1, delayNum: 6 }
       ],
       maxBytes: MAX_BOT_AVATAR_BYTES
     })
@@ -359,8 +359,8 @@ describe('convertAnimatedPngToApng and encodeApng', () => {
       height: 64,
       loopCount: 0,
       frames: [
-        { rgba: new Uint8Array(64 * 64 * 4).fill(255), delayCs: 5 },
-        { rgba: new Uint8Array(64 * 64 * 4), delayCs: 5 }
+        { rgba: new Uint8Array(64 * 64 * 4).fill(255), delayNum: 5 },
+        { rgba: new Uint8Array(64 * 64 * 4), delayNum: 5 }
       ],
       maxBytes: MAX_BOT_AVATAR_BYTES
     })
@@ -370,8 +370,8 @@ describe('convertAnimatedPngToApng and encodeApng', () => {
   it('quantizes multi-color animations to PLTE+tRNS to fit maxBytes and rejects when still too large', () => {
     const size = 64
     const frames = [
-      { rgba: makeNoisyRgba(size, size, 1, true), delayCs: 5 },
-      { rgba: makeNoisyRgba(size, size, 99991, true), delayCs: 5 }
+      { rgba: makeNoisyRgba(size, size, 1, true), delayNum: 5 },
+      { rgba: makeNoisyRgba(size, size, 99991, true), delayNum: 5 }
     ]
     const fullRgba = encodeApng({
       width: size,

@@ -443,6 +443,28 @@ describe('convertAnimatedGifToApng', () => {
     ])
     expect(() => convertAnimatedGifToApng(forgedDescriptorGif)).toThrow('bot_avatar_invalid')
 
+    // 3-frame GIF truncated right after frame 2's sub-block terminator (no 0x3b trailer) must throw.
+    const makeTinyFrames = (count: number): SyntheticGifFrame[] =>
+      Array.from({ length: count }, (_, i) => ({
+        left: 0,
+        top: 0,
+        width: 1,
+        height: 1,
+        delayCs: 5,
+        pixels: Uint8Array.from([i & 1])
+      }))
+    const threeFrameGif = buildGif({
+      width: 128,
+      height: 128,
+      palette: [
+        [0, 0, 0],
+        [255, 0, 0]
+      ],
+      frames: makeTinyFrames(3)
+    })
+    const twoFrameNoTrailer = threeFrameGif.slice(0, threeFrameGif.lastIndexOf(0x21))
+    expect(() => convertAnimatedGifToApng(twoFrameNoTrailer)).toThrow('bot_avatar_invalid')
+
     const smallGif = buildGif({
       width: 64,
       height: 64,
@@ -458,17 +480,6 @@ describe('convertAnimatedGifToApng', () => {
     expect(() => convertAnimatedGifToApng(smallGif)).toThrow(BOT_AVATAR_TOO_SMALL)
 
     // 257 tiny 1x1 sub-frames on a 128x128 canvas exceed the 256-frame cap.
-    const frames: SyntheticGifFrame[] = []
-    for (let i = 0; i < 257; i += 1) {
-      frames.push({
-        left: 0,
-        top: 0,
-        width: 1,
-        height: 1,
-        delayCs: 5,
-        pixels: Uint8Array.from([i & 1])
-      })
-    }
     const tooManyFramesGif = buildGif({
       width: 128,
       height: 128,
@@ -476,7 +487,7 @@ describe('convertAnimatedGifToApng', () => {
         [0, 0, 0],
         [255, 0, 0]
       ],
-      frames
+      frames: makeTinyFrames(257)
     })
     expect(() => convertAnimatedGifToApng(tooManyFramesGif)).toThrow(BOT_AVATAR_ANIMATED_TOO_LARGE)
   })

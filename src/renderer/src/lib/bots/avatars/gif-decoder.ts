@@ -311,12 +311,14 @@ export function decodeGifFrames(
   let previousCanvas: Uint8Array | null = null
   let offset = screen.next
   let frameCount = 0
+  let sawTrailer = false
   let loopCount: number | null = null
   let gce: GraphicControl = { disposal: 0, delayCs: 0, hasTransparency: false, transparentIndex: 0 }
 
   while (offset < bytes.byteLength) {
     const introducer = bytes[offset++]!
     if (introducer === 0x3b) {
+      sawTrailer = true
       break
     }
     if (introducer === 0x00) {
@@ -425,7 +427,7 @@ export function decodeGifFrames(
     throw new Error('bot_avatar_invalid')
   }
 
-  if (frameCount === 0) {
+  if (frameCount === 0 || !sawTrailer) {
     throw new Error('bot_avatar_invalid')
   }
   return { width, height, loopCount, frameCount }

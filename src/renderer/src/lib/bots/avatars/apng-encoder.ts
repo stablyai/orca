@@ -250,7 +250,7 @@ function assembleApng(input: {
   loopCount: number
   colorType: number
   palette: ApngPalette | null
-  frames: readonly { rect: ApngRect; delayCs: number; raw: Uint8Array }[]
+  frames: readonly { rect: ApngRect; delayNum: number; delayDen: number; raw: Uint8Array }[]
   level: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 }): Uint8Array {
   const bpp = input.colorType === COLOR_TYPE_PALETTE ? 1 : 4
@@ -284,8 +284,8 @@ function assembleApng(input: {
     writeU32Be(fctl, 8, frame.rect.height)
     writeU32Be(fctl, 12, frame.rect.x)
     writeU32Be(fctl, 16, frame.rect.y)
-    writeU16Be(fctl, 20, Math.min(0xffff, Math.max(1, frame.delayCs)))
-    writeU16Be(fctl, 22, 100)
+    writeU16Be(fctl, 20, Math.min(0xffff, Math.max(0, Math.trunc(frame.delayNum))))
+    writeU16Be(fctl, 22, Math.min(0xffff, Math.max(0, Math.trunc(frame.delayDen))))
     fctl[24] = APNG_DISPOSE_OP_NONE
     fctl[25] = APNG_BLEND_OP_SOURCE
     chunks.push(makeChunk('fcTL', fctl))
@@ -336,11 +336,12 @@ export function encodeApng(input: {
   }
 
   const paletteSizes = input.paletteSizes ?? DEFAULT_QUANTIZED_PALETTE_SIZES
-  const exact = input.preferCompact ? null : extractExactPalette(input.frames)
+  const exact = extractExactPalette(input.frames)
   if (exact) {
     const indexedFrames = input.frames.map((frame, i) => ({
       rect: rects[i]!,
-      delayCs: frame.delayCs,
+      delayNum: frame.delayNum,
+      delayDen: frame.delayDen ?? 100,
       raw: mapExactIndexed(frame.rgba, input.width, rects[i]!, exact.colorToIndex)
     }))
     const encoded = assembleApng({
@@ -370,7 +371,8 @@ export function encodeApng(input: {
   } else if (!input.preferCompact) {
     const rgbaFrames = input.frames.map((frame, i) => ({
       rect: rects[i]!,
-      delayCs: frame.delayCs,
+      delayNum: frame.delayNum,
+      delayDen: frame.delayDen ?? 100,
       raw: cropRgbaRect(frame.rgba, input.width, rects[i]!)
     }))
     const rgbaEncoded = assembleApng({
@@ -394,7 +396,8 @@ export function encodeApng(input: {
     const quantized = buildQuantizedPalette(input.frames, maxEntries)
     const quantizedFrames = input.frames.map((frame, i) => ({
       rect: rects[i]!,
-      delayCs: frame.delayCs,
+      delayNum: frame.delayNum,
+      delayDen: frame.delayDen ?? 100,
       raw: mapQuantizedIndexed(
         frame.rgba,
         input.width,

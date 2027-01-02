@@ -105,8 +105,8 @@ function makeSolidApng(width: number, height: number): Uint8Array<ArrayBuffer> {
       height,
       loopCount: 0,
       frames: [
-        { rgba: f0, delayCs: 5 },
-        { rgba: f1, delayCs: 5 }
+        { rgba: f0, delayNum: 5 },
+        { rgba: f1, delayNum: 5 }
       ],
       maxBytes: MAX_BOT_AVATAR_BYTES
     })
@@ -180,7 +180,7 @@ describe('avatarPngFromBlob animated intake', () => {
       const rgba = new Uint8Array(128 * 128 * 4)
       rgba[0] = idx & 0xff
       rgba[3] = 255
-      return { rgba, delayCs: 5 }
+      return { rgba, delayNum: 5 }
     })
     const tooManyFramesApng = new Uint8Array(
       encodeApng({
@@ -194,5 +194,41 @@ describe('avatarPngFromBlob animated intake', () => {
     await expect(
       avatarPngFromBlob(new Blob([tooManyFramesApng], { type: 'image/apng' }))
     ).rejects.toEqual(new BotAvatarIntakeFailure('animated_too_big'))
+
+    // Animated WebP (VP8X animation bit and ANIM chunk) maps to 'animated_webp' without static canvas decode.
+    const buildWebp = (fourCc: string, payload: Uint8Array): Uint8Array<ArrayBuffer> => {
+      const padded = payload.byteLength + (payload.byteLength & 1)
+      const out = new Uint8Array(20 + padded)
+      const view = new DataView(out.buffer)
+      out.set([0x52, 0x49, 0x46, 0x46], 0)
+      view.setUint32(4, 12 + padded, true)
+      out.set([0x57, 0x45, 0x42, 0x50], 8)
+      for (let i = 0; i < 4; i += 1) {
+        out[12 + i] = fourCc.charCodeAt(i)
+      }
+      view.setUint32(16, payload.byteLength, true)
+      out.set(payload, 20)
+      return out
+    }
+    const createImageBitmapSpy = vi.fn(() => Promise.reject(new Error('static_canvas_path')))
+    vi.stubGlobal('createImageBitmap', createImageBitmapSpy)
+
+    const animFlags = new Uint8Array(10)
+    animFlags[0] = 0x02
+    await expect(
+      avatarPngFromBlob(new Blob([buildWebp('VP8X', animFlags)], { type: 'image/webp' }))
+    ).rejects.toEqual(new BotAvatarIntakeFailure('animated_webp'))
+    await expect(
+      avatarPngFromBlob(new Blob([buildWebp('ANIM', new Uint8Array(6))], { type: 'image/webp' }))
+    ).rejects.toEqual(new BotAvatarIntakeFailure('animated_webp'))
+    expect(createImageBitmapSpy).not.toHaveBeenCalled()
+
+    // Static VP8X (Alpha + ICC only, no animation bit) reaches static decode instead of 'animated_webp'.
+    const staticFlags = new Uint8Array(10)
+    staticFlags[0] = 0x30
+    await expect(
+      avatarPngFromBlob(new Blob([buildWebp('VP8X', staticFlags)], { type: 'image/webp' }))
+    ).rejects.toEqual(new BotAvatarIntakeFailure('type'))
+    expect(createImageBitmapSpy).toHaveBeenCalledTimes(1)
   })
 })

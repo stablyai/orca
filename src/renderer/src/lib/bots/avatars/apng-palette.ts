@@ -2,7 +2,8 @@
 
 export type ApngFrameInput = {
   rgba: Uint8Array
-  delayCs: number
+  delayNum: number
+  delayDen?: number
 }
 
 export type ApngRect = { x: number; y: number; width: number; height: number }
@@ -13,7 +14,9 @@ export type ApngPalette = {
   count: number
 }
 
-type ColorBucket = { r: number; g: number; b: number; count: number }
+const QUANT_HIST_SIZE = 65536
+
+type ColorBucket = { idx: number; r: number; g: number; b: number; a: number; count: number }
 
 /** Returns a lossless <= 256-entry palette when every frame uses at most 256 unique RGBA colors. */
 export function extractExactPalette(
@@ -60,98 +63,60 @@ export function extractExactPalette(
   return { palette: { rgb, alpha, count }, colorToIndex }
 }
 
-/** Builds a shared <= `maxEntries`-color median-cut palette (reserving index 0 for transparency when present). */
-export function buildQuantizedPalette(
-  frames: readonly ApngFrameInput[],
-  maxEntries = 256
-): {
-  palette: ApngPalette
-  hasTransparent: boolean
-  lut: Uint8Array
+function findBoxWidestChannel(box: readonly ColorBucket[]): {
+  range: number
+  channel: 'r' | 'g' | 'b' | 'a'
 } {
-  const hist = new Uint32Array(32768)
-  const sumR = new Float64Array(32768)
-  const sumG = new Float64Array(32768)
-  const sumB = new Float64Array(32768)
-  let hasTransparent = false
-
-  for (const frame of frames) {
-    const rgba = frame.rgba
-    for (let i = 0; i < rgba.byteLength; i += 4) {
-      if (rgba[i + 3]! < 128) {
-        hasTransparent = true
-        continue
-      }
-      const r = rgba[i]!
-      const g = rgba[i + 1]!
-      const b = rgba[i + 2]!
-      const idx = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
-      hist[idx]! += 1
-      sumR[idx]! += r
-      sumG[idx]! += g
-      sumB[idx]! += b
-    }
+  let minR = 255
+  let maxR = 0
+  let minG = 255
+  let maxG = 0
+  let minB = 255
+  let maxB = 0
+  let minA = 255
+  let maxA = 0
+  for (const entry of box) {
+    minR = Math.min(minR, entry.r)
+    maxR = Math.max(maxR, entry.r)
+    minG = Math.min(minG, entry.g)
+    maxG = Math.max(maxG, entry.g)
+    minB = Math.min(minB, entry.b)
+    maxB = Math.max(maxB, entry.b)
+    minA = Math.min(minA, entry.a)
+    maxA = Math.max(maxA, entry.a)
   }
+  const rRange = maxR - minR
+  const gRange = maxG - minG
+  const bRange = maxB - minB
+  const aRange = maxA - minA
+  const range = Math.max(rRange, gRange, bRange, aRange)
+  const channel =
+    aRange >= rRange && aRange >= gRange && aRange >= bRange
+      ? 'a'
+      : rRange >= gRange && rRange >= bRange
+        ? 'r'
+        : gRange >= bRange
+          ? 'g'
+          : 'b'
+  return { range, channel }
+}
 
-  const buckets: ColorBucket[] = []
-  for (let i = 0; i < 32768; i += 1) {
-    const count = hist[i]!
-    if (count > 0) {
-      buckets.push({
-        r: Math.round(sumR[i]! / count),
-        g: Math.round(sumG[i]! / count),
-        b: Math.round(sumB[i]! / count),
-        count
-      })
-    }
-  }
-
-  const clampedEntries = Math.max(2, Math.min(256, maxEntries))
-  const maxColors = hasTransparent ? clampedEntries - 1 : clampedEntries
+function splitBoxesByMedianCut(buckets: ColorBucket[], maxColors: number): ColorBucket[][] {
   const boxes: ColorBucket[][] = buckets.length > 0 ? [buckets] : []
   while (boxes.length < maxColors) {
     let bestBoxIndex = -1
     let bestRange = -1
-    let bestChannel: 'r' | 'g' | 'b' = 'r'
+    let bestChannel: 'r' | 'g' | 'b' | 'a' = 'r'
     for (let i = 0; i < boxes.length; i += 1) {
       const box = boxes[i]!
       if (box.length < 2) {
         continue
       }
-      let minR = 255
-      let maxR = 0
-      let minG = 255
-      let maxG = 0
-      let minB = 255
-      let maxB = 0
-      for (const entry of box) {
-        if (entry.r < minR) {
-          minR = entry.r
-        }
-        if (entry.r > maxR) {
-          maxR = entry.r
-        }
-        if (entry.g < minG) {
-          minG = entry.g
-        }
-        if (entry.g > maxG) {
-          maxG = entry.g
-        }
-        if (entry.b < minB) {
-          minB = entry.b
-        }
-        if (entry.b > maxB) {
-          maxB = entry.b
-        }
-      }
-      const rRange = maxR - minR
-      const gRange = maxG - minG
-      const bRange = maxB - minB
-      const range = Math.max(rRange, gRange, bRange)
+      const { range, channel } = findBoxWidestChannel(box)
       if (range > bestRange) {
         bestRange = range
         bestBoxIndex = i
-        bestChannel = rRange >= gRange && rRange >= bRange ? 'r' : gRange >= bRange ? 'g' : 'b'
+        bestChannel = channel
       }
     }
     if (bestBoxIndex === -1 || bestRange === 0) {
@@ -174,52 +139,148 @@ export function buildQuantizedPalette(
     }
     boxes.splice(bestBoxIndex, 1, box.slice(0, split), box.slice(split))
   }
+  return boxes
+}
 
-  const offset = hasTransparent ? 1 : 0
-  const count = Math.max(1, offset + boxes.length)
-  const rgb = new Uint8Array(count * 3)
-  for (let i = 0; i < boxes.length; i += 1) {
-    let total = 0
-    let r = 0
-    let g = 0
-    let b = 0
-    for (const entry of boxes[i]!) {
-      total += entry.count
-      r += entry.r * entry.count
-      g += entry.g * entry.count
-      b += entry.b * entry.count
-    }
-    const slot = (offset + i) * 3
-    rgb[slot] = Math.round(r / total)
-    rgb[slot + 1] = Math.round(g / total)
-    rgb[slot + 2] = Math.round(b / total)
-  }
-
-  const lut = new Uint8Array(32768)
-  for (let idx = 0; idx < 32768; idx += 1) {
-    if (hist[idx] === 0) {
-      continue
-    }
-    const r = ((idx >> 10) & 31) * 8 + 4
-    const g = ((idx >> 5) & 31) * 8 + 4
-    const b = (idx & 31) * 8 + 4
+function buildQuantizedLut(
+  buckets: readonly ColorBucket[],
+  rgb: Uint8Array,
+  fullAlpha: Uint8Array,
+  offset: number,
+  count: number
+): Uint8Array {
+  const lut = new Uint8Array(QUANT_HIST_SIZE)
+  for (const entry of buckets) {
+    const aNorm = entry.a / 255
+    const er = entry.r * aNorm
+    const eg = entry.g * aNorm
+    const eb = entry.b * aNorm
     let bestIdx = offset
     let bestDist = Infinity
     for (let p = offset; p < count; p += 1) {
-      const dr = r - rgb[p * 3]!
-      const dg = g - rgb[p * 3 + 1]!
-      const db = b - rgb[p * 3 + 2]!
-      const dist = dr * dr + dg * dg + db * db
+      const pa = fullAlpha[p]!
+      const paNorm = pa / 255
+      const dr = er - rgb[p * 3]! * paNorm
+      const dg = eg - rgb[p * 3 + 1]! * paNorm
+      const db = eb - rgb[p * 3 + 2]! * paNorm
+      const da = entry.a - pa
+      const dist = dr * dr + dg * dg + db * db + da * da
       if (dist < bestDist) {
         bestDist = dist
         bestIdx = p
       }
     }
-    lut[idx] = bestIdx
+    lut[entry.idx] = bestIdx
+  }
+  return lut
+}
+
+/** Builds a shared <= `maxEntries`-color 4D RGBA median-cut palette preserving translucency via `tRNS`. */
+export function buildQuantizedPalette(
+  frames: readonly ApngFrameInput[],
+  maxEntries = 256
+): {
+  palette: ApngPalette
+  hasTransparent: boolean
+  lut: Uint8Array
+} {
+  const hist = new Uint32Array(QUANT_HIST_SIZE)
+  const sumR = new Float64Array(QUANT_HIST_SIZE)
+  const sumG = new Float64Array(QUANT_HIST_SIZE)
+  const sumB = new Float64Array(QUANT_HIST_SIZE)
+  const sumA = new Float64Array(QUANT_HIST_SIZE)
+  let hasTransparent = false
+
+  for (const frame of frames) {
+    const rgba = frame.rgba
+    for (let i = 0; i < rgba.byteLength; i += 4) {
+      const a = rgba[i + 3]!
+      if (a === 0) {
+        hasTransparent = true
+        continue
+      }
+      const r = rgba[i]!
+      const g = rgba[i + 1]!
+      const b = rgba[i + 2]!
+      const idx = ((r >> 4) << 12) | ((g >> 4) << 8) | ((b >> 4) << 4) | (a >> 4)
+      hist[idx]! += 1
+      sumR[idx]! += r
+      sumG[idx]! += g
+      sumB[idx]! += b
+      sumA[idx]! += a
+    }
   }
 
+  const buckets: ColorBucket[] = []
+  for (let i = 0; i < QUANT_HIST_SIZE; i += 1) {
+    const count = hist[i]!
+    if (count > 0) {
+      buckets.push({
+        idx: i,
+        r: sumR[i]! / count,
+        g: sumG[i]! / count,
+        b: sumB[i]! / count,
+        a: sumA[i]! / count,
+        count
+      })
+    }
+  }
+
+  const clampedEntries = Math.max(2, Math.min(256, maxEntries))
+  const maxColors = hasTransparent ? clampedEntries - 1 : clampedEntries
+  const boxes = splitBoxesByMedianCut(buckets, maxColors)
+
+  const paletteColors: [number, number, number, number][] = boxes.map((box) => {
+    let total = 0
+    let r = 0
+    let g = 0
+    let b = 0
+    let a = 0
+    for (const entry of box) {
+      total += entry.count
+      r += entry.r * entry.count
+      g += entry.g * entry.count
+      b += entry.b * entry.count
+      a += entry.a * entry.count
+    }
+    return [
+      Math.round(r / total),
+      Math.round(g / total),
+      Math.round(b / total),
+      Math.max(1, Math.min(255, Math.round(a / total)))
+    ]
+  })
+  // Group translucent entries near the start so trailing opaque entries can be omitted from tRNS.
+  paletteColors.sort((left, right) => left[3] - right[3])
+
+  const offset = hasTransparent ? 1 : 0
+  const count = Math.max(1, offset + paletteColors.length)
+  const rgb = new Uint8Array(count * 3)
+  const fullAlpha = new Uint8Array(count).fill(255)
+  if (hasTransparent) {
+    fullAlpha[0] = 0
+  }
+  for (let i = 0; i < paletteColors.length; i += 1) {
+    const [r, g, b, a] = paletteColors[i]!
+    const slot = (offset + i) * 3
+    rgb[slot] = r
+    rgb[slot + 1] = g
+    rgb[slot + 2] = b
+    fullAlpha[offset + i] = a
+  }
+
+  let lastTranslucent = -1
+  for (let i = count - 1; i >= 0; i -= 1) {
+    if (fullAlpha[i]! < 255) {
+      lastTranslucent = i
+      break
+    }
+  }
+  const alpha = lastTranslucent >= 0 ? fullAlpha.subarray(0, lastTranslucent + 1) : null
+  const lut = buildQuantizedLut(buckets, rgb, fullAlpha, offset, count)
+
   return {
-    palette: { rgb, alpha: hasTransparent ? new Uint8Array([0]) : null, count },
+    palette: { rgb, alpha, count },
     hasTransparent,
     lut
   }
@@ -261,10 +322,15 @@ export function mapQuantizedIndexed(
     const rowStart = ((rect.y + row) * width + rect.x) * 4
     for (let col = 0; col < rect.width; col += 1) {
       const i = rowStart + col * 4
-      if (hasTransparent && rgba[i + 3]! < 128) {
+      const a = rgba[i + 3]!
+      if (hasTransparent && a === 0) {
         out[dst++] = 0
       } else {
-        const key = ((rgba[i]! >> 3) << 10) | ((rgba[i + 1]! >> 3) << 5) | (rgba[i + 2]! >> 3)
+        const key =
+          ((rgba[i]! >> 4) << 12) |
+          ((rgba[i + 1]! >> 4) << 8) |
+          ((rgba[i + 2]! >> 4) << 4) |
+          (a >> 4)
         out[dst++] = lut[key]!
       }
     }

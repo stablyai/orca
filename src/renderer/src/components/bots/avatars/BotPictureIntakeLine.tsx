@@ -35,6 +35,11 @@ export function useIntakeErrorMessage(): (error: BotAvatarIntakeError) => string
           'bots.avatar.intake.animatedTooBig',
           'That animated image is over the size limit once processed. Try a smaller or shorter animation.'
         )
+      case 'animated_webp':
+        return t(
+          'bots.avatar.intake.animatedWebp',
+          "Animated WebP isn't supported yet. Try an animated GIF or APNG."
+        )
     }
   }
 }

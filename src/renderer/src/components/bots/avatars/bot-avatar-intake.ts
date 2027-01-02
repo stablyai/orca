@@ -7,9 +7,15 @@ import { BOT_AVATAR_TOO_SMALL } from '../../../../../shared/bots/avatars/bot-ava
 import { avatarPngFromIcns, hasIcnsMagic } from './bot-avatar-icns'
 import { BOT_AVATAR_ANIMATED_TOO_LARGE } from '@/lib/bots/avatars/apng-encoder'
 import { squareAvatarPng } from '@/lib/bots/avatars/bot-avatar-upload'
+import { BOT_AVATAR_ANIMATED_WEBP_UNSUPPORTED } from '@/lib/bots/avatars/webp-probe'
 
 /** Why a pasted or dropped picture was not used. */
-export type BotAvatarIntakeError = 'too_big' | 'type' | 'too_small' | 'animated_too_big'
+export type BotAvatarIntakeError =
+  | 'too_big'
+  | 'type'
+  | 'too_small'
+  | 'animated_too_big'
+  | 'animated_webp'
 
 export class BotAvatarIntakeFailure extends Error {
   constructor(readonly error: BotAvatarIntakeError) {
@@ -54,6 +60,9 @@ export async function avatarPngFromBlob(blob: Blob): Promise<string> {
     }
     if (error instanceof Error && error.message === BOT_AVATAR_ANIMATED_TOO_LARGE) {
       throw new BotAvatarIntakeFailure('animated_too_big')
+    }
+    if (error instanceof Error && error.message === BOT_AVATAR_ANIMATED_WEBP_UNSUPPORTED) {
+      throw new BotAvatarIntakeFailure('animated_webp')
     }
     throw new BotAvatarIntakeFailure('type')
   }

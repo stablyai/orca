@@ -25,7 +25,8 @@ type ApngFrameControl = {
   height: number
   xOffset: number
   yOffset: number
-  delayCs: number
+  delayNum: number
+  delayDen: number
   disposeOp: number
   blendOp: number
 }
@@ -51,7 +52,7 @@ type ApngDecoderState = {
 type DecodeApngOptions = {
   maxFrames?: number
   onHeader?: (header: ApngHeader) => void
-  onFrame: (rgba: Uint8Array, delayCs: number, frameIndex: number) => void
+  onFrame: (rgba: Uint8Array, delayNum: number, delayDen: number, frameIndex: number) => void
 }
 
 function hasPngSignature(bytes: Uint8Array): boolean {
@@ -241,9 +242,7 @@ function parseFctlChunk(
     throw new Error('bot_avatar_invalid')
   }
   const effectiveDen = delayDen === 0 ? 100 : delayDen
-  const delayCs =
-    delayNum === 0 ? 1 : Math.min(0xffff, Math.max(1, Math.round((delayNum * 100) / effectiveDen)))
-  return { width, height, xOffset, yOffset, delayCs, disposeOp, blendOp }
+  return { width, height, xOffset, yOffset, delayNum, delayDen: effectiveDen, disposeOp, blendOp }
 }
 
 function flushPendingFrame(state: ApngDecoderState, options: DecodeApngOptions): void {
@@ -299,7 +298,7 @@ function flushPendingFrame(state: ApngDecoderState, options: DecodeApngOptions):
     state.previousCanvas.set(targetCanvas)
   }
   compositeFrame(targetCanvas, ihdr.width, frameRgba, fctl)
-  options.onFrame(targetCanvas, fctl.delayCs, state.decodedFrames)
+  options.onFrame(targetCanvas, fctl.delayNum, fctl.delayDen, state.decodedFrames)
   state.decodedFrames += 1
 
   if (fctl.disposeOp === 1 || (fctl.disposeOp === 2 && isFirstFrame)) {
