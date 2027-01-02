@@ -23,7 +23,7 @@ const nodefile = async () => {
   await check('run file in the real app, and a clean stop', async () => {
     await o1.open(); await three(o1); const d = o1.daemon(); need(d.kind === 'node', j(d))
     await until('sign-in id', () => run(o1).windowsLogonId, 20000)
-    const v = { files: runs(o1), pidRight: run(o1).pid === d.pid, sign: /^S-1-5-5-\d+-\d+$/.test(run(o1).windowsLogonId), boot: !!run(o1).bootId }
+    const v = { files: runs(o1), pidRight: run(o1).pid === d.pid, sign: run(o1).windowsLogonId === /S-1-5-5-\d+-\d+/.exec(spawnSync('whoami', ['/logonid'], { encoding: 'utf8' }).stdout)?.[0], boot: !!run(o1).bootId }
     await o1.quit(); v.afterQuit = runs(o1).length; await o1.stopDaemons(); v.afterStop = runs(o1); keep({ name: 'clean stop', ...v })
     need(v.pidRight && v.sign && v.boot && v.afterQuit === 1 && !v.afterStop.length && /^node-daemon-run-/.test(v.files[0]), 'not good')
   })
@@ -62,24 +62,63 @@ const nodefile = async () => {
 }
 
 const dir = (o) => join(process.env.LOCALAPPDATA, 'Orca', 'daemon-host-profiles', createHash('sha256').update(resolve(o.ud).toLowerCase()).digest('hex').slice(0, 16), L.appVersion(), 'bun-aot')
+const WORK = join(import.meta.dirname, 'work.mjs')
+const tail = (o, h, x = {}) => o.rpc('terminal.read', { terminal: h, limit: 2000, ...x }).then((r) => r.terminal.tail, () => [])
+const numbers = (lines, w) => lines.map((l) => new RegExp(`^${w} (\\d+) \\.`).exec(l.trim())?.[1]).filter(Boolean).map(Number)
+/** Gaps and repeats in a run of numbered lines. */
+const broken = (ns) => ns.slice(1).flatMap((v, i) => (v === ns[i] + 1 ? [] : [[ns[i], v]]))
+const setup = async (o) => {
+  const t = { hist: await o.create('cmd.exe', 120000), slow: await o.create('cmd.exe'), fast: await o.create('cmd.exe'), full: await o.create('cmd.exe'), half: await o.create('powershell.exe', 120000) }
+  await t.hist.send('for /L %k in (1,1,300) do @echo HIST %k .'); await t.hist.answers()
+  for (const k of ['slow', 'fast', 'full']) await t[k].send(`node "${WORK}" ${k} "${join(o.ud, k + '.json')}"`)
+  for (const k of ['slow', 'fast', 'full']) await until(`${k} runs`, () => fs.existsSync(join(o.ud, k + '.json')), 30000)
+  await t.half.send('echo ("HAL" + "F', false); return t
+}
+const log = (o, k) => JSON.parse(fs.readFileSync(join(o.ud, k + '.json'), 'utf8'))
+const after = async (o, t, v) => {
+  const all = (await o.rpc('terminal.list', {})).terminals.map((x) => x.handle), by = {}
+  await until('the terminals answer', async () => {
+    for (const h of all) { const s = (await tail(o, h)).join('\n'), sc = (await tail(o, h, { screen: true })).join('\n'); for (const [k, re] of [['hist', /HIST 300 \./], ['slow', /SLOW \d+ \./], ['fast', /FAST \d+ \./], ['full', /FULLTOP/], ['half', /"HAL"/]]) if (re.test(k === 'full' ? sc : s)) by[k] = h }
+    return ['hist', 'slow', 'fast', 'full', 'half'].every((k) => by[k])
+  }, 60000).catch(() => {}); v.found = Object.keys(by)
+  const back = (k, sh) => Object.assign(new L.Term(o, by[k], sh), { keep: t[k].keep })
+  v.hist = numbers(await tail(o, by.hist), 'HIST'); v.hist = { lines: new Set(v.hist).size, broken: broken(v.hist).length }
+  v.histAnswers = await back('hist', 'cmd.exe').answers().catch((e) => e.message)
+  const fast = numbers(await tail(o, by.fast), 'FAST'); v.fast = { lines: fast.length, broken: broken(fast).slice(0, 5) }
+  await sleep(3000); const slow = numbers(await tail(o, by.slow), 'SLOW'); v.slow = { from: slow[0], to: slow.at(-1), lines: slow.length, broken: broken(slow).slice(0, 5) }
+  const fast2 = numbers(await tail(o, by.fast), 'FAST'); v.fast2 = { lines: fast2.length, broken: broken(fast2).slice(0, 5), on: fast2.at(-1) > fast.at(-1) }
+  await o.rpc('terminal.send', { terminal: by.full, text: 'abc', enter: false }); await sleep(700); const s1 = (await tail(o, by.full, { screen: true })).join('\n'); await sleep(500); const s2 = (await tail(o, by.full, { screen: true })).join('\n'), f = (s) => Number(/frame (\d+)/.exec(s)?.[1])
+  v.full = { moves: f(s2) > f(s1), keys: /KEYS\[(.*?)\]/.exec(s2)?.[1], tops: s2.split('FULLTOP').length - 1, ends: s2.split('FULLEND').length - 1, rows: (s2.match(/row\d ####/g) ?? []).length }
+  await o.rpc('terminal.send', { terminal: by.half, text: '-END")', enter: true }); await sleep(1500); v.half = (await tail(o, by.half)).some((l) => l.trim() === 'HALF-END')
+  v.pauses = Object.fromEntries(['slow', 'fast', 'full'].map((k) => [k, log(o, k).worst]))
+  v.ok = v.hist.lines === 300 && !v.hist.broken && typeof v.histAnswers === 'number' && !v.slow.broken.length && v.slow.lines > 100 && !v.fast.broken.length && v.fast.lines > 100 && !v.fast2.broken.length && v.fast2.on && v.full.moves && v.full.keys === 'abc' && v.full.tops === 1 && v.full.ends === 1 && v.full.rows === 8 && v.half
+}
+const daemons = (o) => L.procs().filter((p) => /daemon-entry/.test(p.cmd ?? '') && (p.cmd ?? '').toLowerCase().includes(o.ud.toLowerCase())).map((p) => `${p.pid}:${p.name}`)
 const reopen = async () => {
   fresh(A)
-  for (let i = 0; i < 4; i++) {
+  // Node is the control: the same programs, the same closing and opening, but its daemon is not replaced.
+  for (let i = 0; i < 4; i++) for (const arm of i % 2 ? ['node', 'bun'] : ['bun', 'node']) {
+    const o = new Orca(newProfile(arm))
+    await check(`reopen ${i} ${arm}`, async () => {
+      await o.open(); const t = await setup(o); if (arm === 'bun') await until('the copy is ready', () => fs.existsSync(join(dir(o), 'ready-for')), 180000); else await sleep(15000)
+      const d = o.daemon(), before = shells(o); need(d.kind === 'node', j(d)); await o.quit(); need(L.alive(d.pid), 'the daemon ended with the app'); const closed = log(o, 'slow').worst
+      o.log = ''; const at = Date.now(); await o.open(); const v = { name: 'reopen', i, arm, closedPause: closed }; await after(o, t, v)
+      const a = o.daemon(), now = shells(o); Object.assign(v, { kept: before.length === 5 && before.every((s) => now.includes(s)), kind: a.kind, samePid: a.pid === d.pid, oldAlive: L.alive(d.pid), daemons: daemons(o), hosts: o.hosts().length, seconds: Math.round((Date.now() - at) / 1000), said: said(o) }); keep(v)
+      need(v.ok && v.kept && v.daemons.length === 1 && v.hosts === 1 && a.kind === arm && (arm === 'node') === v.samePid, 'not good')
+    })
+    await end(o)
+  }
+  // The handover fails halfway: the new daemon is ended at some moment after it was ready.
+  for (const wait of [0, 15, 30, 60, 120, 250]) {
     const o = new Orca(newProfile('bun'))
-    await check(`reopen ${i}`, async () => {
-      await o.open(); const ts = await three(o), lines = Array.from({ length: 60 }, (_, k) => `HIST${i}x${k}y`)
-      need(o.daemon().kind === 'node', `first daemon ${j(o.daemon())}`)
-      await ts[0].send(`for /L %k in (0,1,59) do @echo HIST${i}x%ky`); await ts[0].answers()
-      // One shell works on while the app is closed and the daemon is replaced.
-      const f = join(o.ud, 'count.txt'); await ts[1].send(`for /L %k in (1,1,90) do @(echo %k>>"${f}" & ping -n 2 127.0.0.1 >nul)`)
-      await until('the copy is ready', () => fs.existsSync(join(dir(o), 'ready-for')), 180000); const d = o.daemon(), before = shells(o)
-      await o.quit(); need(L.alive(d.pid), 'the daemon ended with the app'); const n = () => fs.readFileSync(f, 'utf8').trim().split(/\s+/).length, n0 = n()
-      o.log = ''; const at = Date.now(); await o.open(); const same = [!!(await o.find(ts[0]).catch(() => null)), null, !!(await o.find(ts[2]).catch(() => null))]
-      const a = o.daemon(), after = shells(o), all = (await o.rpc('terminal.list', {})).terminals; let text = ''
-      for (const x of all) text += await new L.Term(o, x.handle, 'cmd.exe').text().catch(() => '')
-      await sleep(4000); const v = { name: 'reopen', i, before, after, kept: before.every((s) => after.includes(s)), same, kind: a.kind, live: a.live, oldDaemonAlive: L.alive(d.pid), terminals: all.length, history: lines.filter((l) => text.includes(l)).length + '/60', counted: [n0, n(), Math.round((Date.now() - at) / 1000)], said: said(o) }
-      const t = await o.create('cmd.exe', 60000); v.newTerminalMs = t.promptMs; keep(v)
-      need(v.kept && same[0] && same[2] && a.kind === 'bun' && a.live === 1 && n() > n0 + 3, 'not good')
+    await check(`new daemon ended ${wait} ms after it was ready`, async () => {
+      await o.open(); const t = await setup(o); await until('the copy is ready', () => fs.existsSync(join(dir(o), 'ready-for')), 180000)
+      const d = o.daemon(), before = shells(o), runDir = join(o.ud, 'daemon'); await o.quit(); let hit; const begun = Date.now()
+      const w = setInterval(() => { if (hit) return; const f = fs.readdirSync(runDir).find((x) => /^\.ho-.*\.pid$/.test(x)); if (!f) return; try { const pid = JSON.parse(fs.readFileSync(join(runDir, f), 'utf8')).pid; hit = { pid, after: Date.now() - begun }; setTimeout(() => { try { process.kill(pid, 'SIGKILL'); hit.ended = true } catch (e) { hit.ended = e.code } }, wait) } catch { hit = undefined } }, 2)
+      o.log = ''; const v = { name: 'halfway', wait }
+      try { await o.open(); await sleep(2000); v.hit = hit; v.keptShells = before.filter((s) => shells(o).includes(s)).length + '/' + before.length; await after(o, t, v) } finally { clearInterval(w) }
+      const a = o.daemon(); Object.assign(v, { kind: a.kind, samePid: a.pid === d.pid, daemons: daemons(o), said: said(o) }); const n = await o.create('cmd.exe', 60000).then((x) => x.promptMs, (e) => e.message); v.newTerminal = n; keep(v)
+      need(hit, 'the new daemon was never seen'); need(v.ok, 'not good')
     })
     await end(o)
   }

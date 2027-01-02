@@ -41,7 +41,7 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=4096
       ORCA_WIN_HOURLY: '1'
       ORCA_HOURLY_BUILD_VERSION: ${{ matrix.what == 'fix' && '1.4.330-hourly.202701020501' || matrix.what == 'endsa' && '1.4.330-hourly.202701020600' || matrix.what == 'endsb' && '1.4.330-hourly.202701020700' || '1.4.330-hourly.202701020500' }}
-      REF: ${{ matrix.what == 'fix' && '292b86717340' || startsWith(matrix.what, 'ends') && '70199743ccd3c94da9fdb8f5090f870fbd26a93b' || 'aaf38e69eb0a' }}
+      REF: ${{ matrix.what == 'fix' && '292b86717340' || startsWith(matrix.what, 'ends') && 'd3892c5b9bb9a2ece944275d18a42f6f31a0721f' || 'aaf38e69eb0a' }}
     steps:
       - shell: bash
         run: |
