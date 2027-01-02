@@ -60,6 +60,7 @@ export async function askForBotChange(
   const { botSessions, botWishes, records } = runtime.parts.bots
   const { shareRoles } = records
   const wrote = (itsTurn && turn.wrote) || []
+  const atStart = botSessions.writerLines.membersAtStart(sessionId ?? chatId)
   const mayChange = (one: BotRequestAsker): boolean => {
     if (one.kind === 'person' && one.relayed) {
       return false
@@ -67,12 +68,12 @@ export async function askForBotChange(
     const accountId = teammateOf(one, true)?.accountId
     return (
       actsForOwner([one]) ||
-      (accountId !== undefined && shareRoles.accessOf({ botId: bot.id, accountId }) === 'full')
+      (accountId !== undefined &&
+        !atStart.has(accountId) &&
+        shareRoles.accessOf({ botId: bot.id, accountId }) === 'full')
     )
   }
-  const nobodyAsks =
-    !shareRoles.mayHaveMembers(bot.id) &&
-    botSessions.writerLines.membersAtStart(sessionId ?? chatId).size === 0
+  const nobodyAsks = atStart.size === 0 && !shareRoles.mayHaveMembers(bot.id)
   const allMay = turn.onlyPeopleWrote === true && wrote.length > 0 && wrote.every(mayChange)
   if (!requestId && (nobodyAsks || allMay)) {
     return { kind: 'allowed' }

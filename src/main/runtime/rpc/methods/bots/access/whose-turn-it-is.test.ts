@@ -534,12 +534,20 @@ it('holds a Member, and who Orca doesn’t know, on a bot without a team once so
   const change = { file: 'soul', old: '', next: 'Be brief.', title: 'brief', why: 'asked' } as const
   const make = vi.spyOn(runtime.parts.bots.botWishes, 'make')
   make.mockResolvedValue({ id: 'w1', again: false })
-  for (const wrote of [typed('lea'), slack('U_LEA', 'lea')]) {
+  const running = message('t1', {
+    kind: 'turn',
+    turnId: 'p1',
+    state: 'running',
+    userItemId: 'm1'
+  })
+  const nobodyNamed = { origin: 'connector' }
+  for (const wrote of [typed('lea'), slack('U_LEA', 'lea'), nobodyNamed]) {
     for (const after of [byHand.slice(1), byHand]) {
       Object.assign(bot, { shares })
       await writerLines.line(RANGER_THREAD, asMessage(message('m1', wrote).body), false)
       Object.assign(bot, { shares: after })
       expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(true)
+      journals[RANGER_THREAD].push(running)
       const orchestrationCaller = caller(RANGER_THREAD)
       const asked = await askForBotChange(change, { runtime, orchestrationCaller })
       expect(asked.kind).toBe('asked')
