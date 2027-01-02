@@ -1,9 +1,9 @@
 import { removeDirectoryLink } from '../../filesystem/merged-directory-link'
 import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import { readdirSync, statSync } from 'node:fs'
-import { lstat, readdir, rm, stat } from 'node:fs/promises'
+import { lstat, readdir, rm, rmdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -11,6 +11,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
+import { claudeProfileHistoryKind } from '../profiles/setup/claude-profile-history'
 import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain-mutations'
 import { readClaudeStateObjectAsync } from './claude-state-login'
 
@@ -264,13 +265,12 @@ export async function removeClaudeAccountFolder(
   dataRoot: string,
   accountId: string,
   keepHistory: boolean
-): Promise<void> {
+): Promise<'no_private_history' | 'private_history_kept'> {
   const { home } = describeClaudeProfile(dataRoot, accountId, {
     executionHostId: 'local',
     runtime: 'host'
   })
   const folder = dirname(home)
-  const links = keepHistory ? [join(home, 'projects'), join(home, 'transcripts')] : []
   let failure: unknown
   const failed = (error: unknown) => {
     failure ??= error
@@ -294,13 +294,14 @@ export async function removeClaudeAccountFolder(
   }
 
   // A running Claude reopens its transcript by path. Never descend into links, including junctions.
-  async function remove(path: string): Promise<boolean> {
+  async function remove(path: string, inHome = false): Promise<boolean> {
     try {
       const entry = await lstat(path)
+      const kind = inHome ? claudeProfileHistoryKind(basename(path), entry) : null
+      if (kind === 'private' || (kind === 'link' && keepHistory)) {
+        return true
+      }
       if (entry.isSymbolicLink()) {
-        if (links.includes(path)) {
-          return true
-        }
         await removeDirectoryLink(path)
         return false
       }
@@ -317,15 +318,31 @@ export async function removeClaudeAccountFolder(
           }
         }
         for (const name of names) {
-          if (await remove(join(path, name))) {
+          if (await remove(join(path, name), path === home)) {
             kept = true
           }
         }
         if (kept) {
           return true
         }
+        return await rmdir(path).then(
+          () => false,
+          async (error: unknown) => {
+            if (isDefinitiveAbsence(error)) {
+              return false
+            }
+            // Windows can report EPERM/EEXIST for non-empty folders; re-read instead of trusting code.
+            const left = await readdir(path).catch((e: unknown) =>
+              isDefinitiveAbsence(e) ? null : []
+            )
+            if (left === null || left.length > 0) {
+              return left !== null
+            }
+            throw error
+          }
+        )
       }
-      await rm(path, { recursive: true, force: true })
+      await rm(path, { force: true })
     } catch (error) {
       if (!isDefinitiveAbsence(error)) {
         failed(error)
@@ -336,7 +353,29 @@ export async function removeClaudeAccountFolder(
   }
 
   await remove(folder)
+  let privateHistoryKept = false
+  for (const name of await readdir(folder).catch((): string[] => [])) {
+    const dir = join(folder, name)
+    if (
+      (name !== 'home' && !name.startsWith('.reauth-')) ||
+      !(await lstat(dir).catch(() => null))?.isDirectory()
+    ) {
+      continue
+    }
+    await lstat(join(dir, '.credentials.json')).then(
+      () => failed(new Error('The Claude login remains in the account folder.')),
+      (e: unknown) => !isDefinitiveAbsence(e) && failed(e)
+    )
+    for (const item of dir === home ? await readdir(home).catch((): string[] => []) : []) {
+      const info = await lstat(join(home, item)).catch(() => null)
+      if (info && claudeProfileHistoryKind(item, info) === 'private') {
+        privateHistoryKept = true
+        break
+      }
+    }
+  }
   if (failure) {
     throw failure
   }
+  return privateHistoryKept ? 'private_history_kept' : 'no_private_history'
 }

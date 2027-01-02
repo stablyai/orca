@@ -2,6 +2,7 @@ import {
   appendFileSync,
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -29,6 +30,7 @@ import { checkClaudeTarget } from '../../claude/structured/launch/claude-launch-
 import { getClaudeProfileRouter } from '../profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
 import { ClaudeAccountService } from '../service'
+import type * as MergedDirectoryLink from '../../filesystem/merged-directory-link'
 import type * as ClaudeAccountFolder from '../sign-in/claude-account-folder'
 import { claudeStateFile, isSameClaudeLogin } from '../sign-in/claude-account-folder'
 import type { ClaudeCommandConfig } from '../sign-in/claude-command-process'
@@ -41,9 +43,31 @@ vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
   }
 }))
 
-const hooks = vi.hoisted((): { duringSignInRead: (() => void) | undefined } => ({
-  duringSignInRead: undefined
+const hooks = vi.hoisted(
+  (): {
+    duringSignInRead: (() => void) | undefined
+    afterUnlink: ((path: string) => void) | undefined
+    track: ReturnType<typeof vi.fn>
+  } => ({
+    duringSignInRead: undefined,
+    afterUnlink: undefined,
+    track: vi.fn()
+  })
+)
+vi.mock('../../telemetry/client', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  track: hooks.track
 }))
+vi.mock('../../filesystem/merged-directory-link', async (importOriginal) => {
+  const original = await importOriginal<typeof MergedDirectoryLink>()
+  return {
+    ...original,
+    removeDirectoryLink: async (path: string) => {
+      await original.removeDirectoryLink(path)
+      hooks.afterUnlink?.(path)
+    }
+  }
+})
 vi.mock('../sign-in/claude-account-folder', async (importOriginal) => {
   const original = await importOriginal<typeof ClaudeAccountFolder>()
   return {
@@ -67,6 +91,8 @@ beforeEach(() => {
   }
 })
 afterEach(async () => {
+  hooks.afterUnlink = undefined
+  hooks.track.mockReset()
   for (const cleanup of cleanups.splice(0)) {
     await cleanup()
   }
@@ -269,9 +295,133 @@ it('keeps the end of an answer in shared history when its account is removed mid
   await service.removeAccount('0')
   expect(existsSync(join(home('0'), '.credentials.json'))).toBe(false)
   expect(existsSync(join(home('1'), '.credentials.json'))).toBe(true)
+  expect(hooks.track).toHaveBeenCalledWith('claude_account_removed', {
+    result: 'no_private_history'
+  })
   mkdirSync(dirname(transcript), { recursive: true })
   appendFileSync(transcript, 'end\n')
   expect(readFileSync(join(home('1'), 'projects', 'chat.jsonl'), 'utf8')).toBe('start\nend\n')
+})
+
+it('keeps private history, links and history merge leftovers while deleting logins and other leftovers', async () => {
+  const { service, home, router, settings } = savedAccounts([{}])
+  writeLogin(home('0'), 'a@example.test')
+  const sharedTranscripts = join(router.systemDefaultHome(), 'transcripts')
+  mkdirSync(sharedTranscripts, { recursive: true })
+  writeFileSync(join(sharedTranscripts, 'shared.jsonl'), 'shared\n')
+  mkdirSync(join(home('0'), 'projects'), { recursive: true })
+  writeFileSync(join(home('0'), 'projects', 'private.jsonl'), 'private-chat\n')
+  writeFileSync(join(home('0'), 'history.jsonl'), 'prompt\n')
+  writeFileSync(join(home('0'), 'history.jsonl.orca-profile-merge'), 'pending-prompt\n')
+  writeFileSync(join(home('0'), 'history.jsonl.orca-profile-conflict'), 'conflict-prompt\n')
+  symlinkSync(sharedTranscripts, join(home('0'), 'transcripts'), 'junction')
+  symlinkSync(join(router.systemDefaultHome(), 'missing-todos'), join(home('0'), 'todos'), 'dir')
+  mkdirSync(join(home('0'), 'transcripts.orca-profile-merge'), { recursive: true })
+  writeFileSync(join(home('0'), 'transcripts.orca-profile-merge', 'leftover.jsonl'), 'leftover\n')
+  mkdirSync(join(home('0'), 'transcripts.1700000000000.orca-profile-merge'), { recursive: true })
+  writeFileSync(
+    join(home('0'), 'transcripts.1700000000000.orca-profile-merge', 'dated.jsonl'),
+    'dated\n'
+  )
+  mkdirSync(join(home('0'), 'sessions'), { recursive: true })
+  writeFileSync(join(home('0'), 'sessions', 'live.json'), '{}')
+  mkdirSync(join(home('0'), 'plugins.orca-profile-merge'), { recursive: true })
+  writeFileSync(join(home('0'), 'plugins.orca-profile-merge', 'key.json'), 'secret')
+  writeFileSync(join(home('0'), 'settings.json'), '{}')
+
+  await service.removeAccount('0')
+
+  expect(settings().claudeManagedAccounts).toEqual([])
+  expect(existsSync(join(home('0'), '.credentials.json'))).toBe(false)
+  expect(existsSync(join(home('0'), '.claude.json'))).toBe(false)
+  expect(existsSync(join(home('0'), 'settings.json'))).toBe(false)
+  expect(existsSync(join(home('0'), 'sessions'))).toBe(false)
+  expect(existsSync(join(home('0'), 'plugins.orca-profile-merge'))).toBe(false)
+  expect(readFileSync(join(home('0'), 'projects', 'private.jsonl'), 'utf8')).toBe('private-chat\n')
+  expect(readFileSync(join(home('0'), 'history.jsonl'), 'utf8')).toBe('prompt\n')
+  expect(readFileSync(join(home('0'), 'history.jsonl.orca-profile-merge'), 'utf8')).toBe(
+    'pending-prompt\n'
+  )
+  expect(readFileSync(join(home('0'), 'history.jsonl.orca-profile-conflict'), 'utf8')).toBe(
+    'conflict-prompt\n'
+  )
+  expect(
+    readFileSync(join(home('0'), 'transcripts.orca-profile-merge', 'leftover.jsonl'), 'utf8')
+  ).toBe('leftover\n')
+  expect(
+    readFileSync(
+      join(home('0'), 'transcripts.1700000000000.orca-profile-merge', 'dated.jsonl'),
+      'utf8'
+    )
+  ).toBe('dated\n')
+  expect(lstatSync(join(home('0'), 'transcripts')).isSymbolicLink()).toBe(true)
+  expect(lstatSync(join(home('0'), 'todos')).isSymbolicLink()).toBe(true)
+  expect(readFileSync(join(sharedTranscripts, 'shared.jsonl'), 'utf8')).toBe('shared\n')
+  expect(hooks.track).toHaveBeenCalledTimes(1)
+  expect(hooks.track).toHaveBeenCalledWith('claude_account_removed', {
+    result: 'private_history_kept'
+  })
+})
+
+it('removes an unsaved link-only folder completely but keeps real history on a cancelled add', async () => {
+  const { service, home, router } = savedAccounts([])
+  const sharedProjects = join(router.systemDefaultHome(), 'projects')
+  mkdirSync(sharedProjects, { recursive: true })
+  writeFileSync(join(sharedProjects, 'keep.jsonl'), 'shared\n')
+
+  const linksOnly = home('cancelled-links')
+  mkdirSync(linksOnly, { recursive: true })
+  writeFileSync(join(dirname(linksOnly), 'profile.json'), '{}')
+  symlinkSync(sharedProjects, join(linksOnly, 'projects'), 'junction')
+  writeFileSync(join(linksOnly, '.credentials.json'), 'login')
+  await service.cancelSignIn({ accountId: 'cancelled-links', runtime: 'host' })
+  expect(existsSync(dirname(linksOnly))).toBe(false)
+  expect(readFileSync(join(sharedProjects, 'keep.jsonl'), 'utf8')).toBe('shared\n')
+
+  const withPrivate = home('cancelled-private')
+  mkdirSync(join(withPrivate, 'projects'), { recursive: true })
+  writeFileSync(join(withPrivate, 'projects', 'unsaved.jsonl'), 'unsaved-chat\n')
+  symlinkSync(sharedProjects, join(withPrivate, 'transcripts'), 'junction')
+  await service.cancelSignIn({ accountId: 'cancelled-private', runtime: 'host' })
+  expect(existsSync(join(withPrivate, 'transcripts'))).toBe(false)
+  expect(readFileSync(join(withPrivate, 'projects', 'unsaved.jsonl'), 'utf8')).toBe(
+    'unsaved-chat\n'
+  )
+  expect(readFileSync(join(sharedProjects, 'keep.jsonl'), 'utf8')).toBe('shared\n')
+  expect(hooks.track).not.toHaveBeenCalled()
+})
+
+it('keeps a folder created late during cleanup and keeps the row when a login comes back', async () => {
+  const { service, home, settings } = savedAccounts([{}, { email: 'b@example.test' }])
+  const trigger = join(home('0'), 'cache-link')
+  writeLogin(home('0'), 'a@example.test')
+  symlinkSync(join(dirname(home('0')), 'nowhere'), trigger)
+  hooks.afterUnlink = (path) => {
+    if (path === trigger) {
+      mkdirSync(join(home('0'), 'projects'), { recursive: true })
+      writeFileSync(join(home('0'), 'projects', 'late.jsonl'), 'late-chat\n')
+    }
+  }
+  await service.removeAccount('0')
+  expect(readFileSync(join(home('0'), 'projects', 'late.jsonl'), 'utf8')).toBe('late-chat\n')
+  expect(hooks.track).toHaveBeenCalledWith('claude_account_removed', {
+    result: 'private_history_kept'
+  })
+
+  hooks.track.mockClear()
+  const trigger2 = join(home('1'), 'cache-link')
+  writeLogin(home('1'), 'b@example.test')
+  symlinkSync(join(dirname(home('1')), 'nowhere'), trigger2)
+  hooks.afterUnlink = (path) => {
+    if (path === trigger2) {
+      writeFileSync(join(home('1'), '.credentials.json'), 'returned-login')
+    }
+  }
+  await expect(service.removeAccount('1')).rejects.toThrow('delete')
+  expect(settings().claudeManagedAccounts.map(({ id }) => id)).toEqual(['1'])
+  expect(hooks.track).toHaveBeenCalledWith('claude_account_removed', {
+    result: 'cleanup_failed'
+  })
 })
 
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(

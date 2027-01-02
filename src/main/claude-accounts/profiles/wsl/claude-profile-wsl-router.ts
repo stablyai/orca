@@ -25,11 +25,14 @@ import {
   claudeProfileSetupFailed
 } from '../routing/claude-profile-launch-errors'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import {
   isSameClaudeLogin,
   readClaudeFolderLoginAsync,
   type ClaudeFolderLogin
 } from '../../sign-in/claude-account-folder'
+import { MERGE_PENDING_SUFFIX } from '../../../filesystem/merged-directory-link'
+import { CLAUDE_PROFILE_HISTORY_DIRS } from '../setup/claude-profile-history'
 import { runWslClaudeProfileSetup } from './claude-profile-wsl-setup'
 import { wslClaudeProfile, wslClaudeProfilePointer } from './claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
@@ -40,31 +43,45 @@ import {
 } from '../../selection/runtime-selection'
 
 const LOGIN_REMAINS = 'login'
+const PRIVATE_HISTORY_KEPT = 'private_history_kept'
 const REMOVE_SAVED_PROFILE = `
 home="$1/home"
-if [ -L "$1" ] || [ -L "$home" ]; then
-  rm -rf -- "$1"
-  exit 0
-fi
+if [ -L "$1" ] || [ ! -d "$1" ]; then [ ! -L "$1" ] && [ ! -e "$1" ] || rm -f -- "$1"; exit 0; fi
+kept() {
+  case "$1" in
+    ${[...CLAUDE_PROFILE_HISTORY_DIRS, 'history.jsonl', 'history.jsonl.orca-profile-*', ...CLAUDE_PROFILE_HISTORY_DIRS.map((d) => `${d}${MERGE_PENDING_SUFFIX}`)].join('|')}) return 0 ;;
+    ${CLAUDE_PROFILE_HISTORY_DIRS.map((d) => `${d}.[0-9]*${MERGE_PENDING_SUFFIX}`).join('|')}) ts=\${1%${MERGE_PENDING_SUFFIX}}; ts=\${ts#*.}; case "$ts" in ""|*[!0-9]*) return 1 ;; *) return 0 ;; esac ;;
+    *) return 1 ;;
+  esac
+}
 for dir in "$home" "$1"/.reauth-*; do
   [ ! -L "$dir" ] && [ -d "$dir" ] || continue
   rm -rf -- "$dir/.credentials.json" "$dir/.claude.json" "$dir/.config.json" "$dir/settings.json"
 done
-if [ ! -L "$home/projects" ] && [ ! -L "$home/transcripts" ]; then
-  rm -rf -- "$1"
-else
-  for entry in "$1"/* "$1"/.[!.]* "$1"/..?* "$home"/* "$home"/.[!.]* "$home"/..?*; do
-    [ "$entry" = "$home" ] && continue
-    case "$entry" in
-      "$home/projects"|"$home/transcripts") [ -L "$entry" ] && continue ;;
-    esac
-    rm -rf -- "$entry"
+if [ -L "$home" ] || { [ -e "$home" ] && [ ! -d "$home" ]; }; then rm -f -- "$home"
+elif [ -d "$home" ]; then
+  for e in "$home"/* "$home"/.[!.]* "$home"/..?*; do
+    [ -e "$e" ] || [ -L "$e" ] || continue
+    if kept "\${e##*/}"; then [ -L "$e" ] && [ "$2" != 1 ] && rm -f -- "$e"
+    elif [ -L "$e" ]; then rm -f -- "$e"; else rm -rf -- "$e"; fi
   done
+  rmdir -- "$home" 2>/dev/null || true
 fi
+for e in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+  [ -e "$e" ] || [ -L "$e" ] || continue
+  [ "$e" = "$home" ] && continue
+  if [ -L "$e" ]; then rm -f -- "$e"; else rm -rf -- "$e"; fi
+done
+rmdir -- "$1" 2>/dev/null || true
 for dir in "$home" "$1"/.reauth-*; do
-  [ ! -L "$dir" ] || continue
+  [ ! -L "$dir" ] && [ -d "$dir" ] || continue
   if [ -e "$dir/.credentials.json" ] || [ -L "$dir/.credentials.json" ]; then echo ${LOGIN_REMAINS}; break; fi
 done
+if [ ! -L "$home" ] && [ -d "$home" ]; then
+  for e in "$home"/* "$home"/.[!.]* "$home"/..?*; do
+    [ -e "$e" ] && [ ! -L "$e" ] && kept "\${e##*/}" && { echo ${PRIVATE_HISTORY_KEPT}; break; }
+  done
+fi
 exit 0`
 
 /** Route each distro through guest-owned profiles, history links, and selection pointers. */
@@ -293,27 +310,33 @@ export class ClaudeWslProfileRouter {
     return profile.home
   }
 
-  /** Wait for setup so it cannot recreate the folder; guest rm preserves linked history. */
-  async removeAccount(distro: string, accountId: string): Promise<void> {
+  /** Wait for setup so it cannot recreate the folder; guest cleanup preserves history. */
+  async removeAccount(
+    distro: string,
+    accountId: string
+  ): Promise<EventProps<'claude_account_removed'>['result']> {
+    let saved = false
+    let markers: Set<string>
     try {
       await this.setups.get(accountId)?.catch(() => {})
       await this.checks.remove(accountId)
       const { home } = await this.resolve(distro, 'remove')
       const folder = posix.dirname(wslClaudeProfile(home, distro, accountId).profile.home)
-      const saved = findClaudeAccount(this.args.getSettings(), accountId)
+      saved = Boolean(findClaudeAccount(this.args.getSettings(), accountId))
       const result = await runGuest(distro, {
-        script: saved ? REMOVE_SAVED_PROFILE : 'rm -rf -- "$1"',
-        args: [folder],
+        script: REMOVE_SAVED_PROFILE,
+        args: [folder, saved ? '1' : '0'],
         loginPath: 'none'
       })
-      if (!saved || result !== LOGIN_REMAINS) {
-        return
-      }
+      markers = new Set(result.split(/\r?\n/).filter(Boolean))
     } catch (error) {
       console.warn(`[claude-profile] Could not remove the account folder in WSL ${distro}:`, error)
-      return
+      return 'cleanup_failed'
     }
-    throw new Error('The Claude login remains in the WSL account folder.')
+    if (saved && markers.has(LOGIN_REMAINS)) {
+      throw new Error('The Claude login remains in the WSL account folder.')
+    }
+    return markers.has(PRIVATE_HISTORY_KEPT) ? 'private_history_kept' : 'no_private_history'
   }
 
   /** Falling back would run the wrong account. */

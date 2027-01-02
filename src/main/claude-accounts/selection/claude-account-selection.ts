@@ -12,7 +12,9 @@ import {
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { clearUnsharedClaudeHomeHolds } from '../../rate-limits/providers/claude/claude-usage-holds'
 import type { DefaultLogin, SelectionRouter } from './claude-listing-logins'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { claudeStateFile, readClaudeFolderLogin } from '../sign-in/claude-account-folder'
+import { track } from '../../telemetry/client'
 import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import { savedWslClaudeAccountHome } from '../profiles/wsl/claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
@@ -72,8 +74,12 @@ export type ClaudeAccountStore = Pick<Store, 'updateSettingsAndFlush'> & {
 
 export type ClaudeAccountRuntime = Pick<
   ClaudeRuntimeAuthService,
-  'syncForCurrentSelection' | 'publishAll' | 'removeAccountFolder' | 'prepareAccountFolder'
+  'syncForCurrentSelection' | 'publishAll' | 'prepareAccountFolder'
 > & {
+  removeAccountFolder: (
+    accountId: string,
+    target: ClaudeAccountSelectionTarget
+  ) => Promise<EventProps<'claude_account_removed'>['result'] | void>
   router: SelectionRouter
 }
 
@@ -198,10 +204,13 @@ export class ClaudeAccountSelection {
       activeClaudeManagedAccountIdsByRuntime: nextSelection
     })
     this.selectionApplied(wasSelected ? 'moved' : 'unchanged')
+    let cleanupResult: EventProps<'claude_account_removed'>['result']
     try {
-      await this.runtimeAuth.removeAccountFolder(accountId, target)
+      cleanupResult =
+        (await this.runtimeAuth.removeAccountFolder(accountId, target)) ?? 'no_private_history'
     } catch (error) {
       console.warn('[claude-accounts] Could not delete the account folder:', error)
+      track('claude_account_removed', { result: 'cleanup_failed' })
       throw new Error(CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE)
     }
     this.rateLimits.deleteAccountReadings?.('claude', accountId)
@@ -220,6 +229,7 @@ export class ClaudeAccountSelection {
         }
       }
     )
+    track('claude_account_removed', { result: cleanupResult })
     this.rateLimits.evictInactiveClaudeCache(accountId)
     const { router } = this.runtimeAuth
     const toH = (a: ClaudeManagedAccount) => ({

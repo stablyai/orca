@@ -19,6 +19,7 @@ import {
 } from './profiles/routing/claude-profile-installed-router'
 import { ClaudeObservedConfigDirs } from './profiles/routing/claude-observed-config-dirs'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 
 /** `readPath` exposes a guest configDir to the host through UNC on WSL. */
@@ -174,16 +175,15 @@ export class ClaudeRuntimeAuthService {
   async removeAccountFolder(
     accountId: string,
     target: ClaudeAccountSelectionTarget
-  ): Promise<void> {
+  ): Promise<EventProps<'claude_account_removed'>['result']> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
-      await this.router.removeAccount(accountId)
-      return
+      return this.router.removeAccount(accountId)
     }
     // The delete below starts the distro anyway, so a selection still waiting goes first: a terminal
     // there must never follow the old one to the deleted folder.
     await this.serializeMutation(() => this.publishWsl(wsl.router, wsl.distro))
-    await wsl.router.removeAccount(wsl.distro, accountId)
+    return wsl.router.removeAccount(wsl.distro, accountId)
   }
 
   /** Install skills and plugins in System default so accounts can share them. */
