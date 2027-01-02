@@ -14,12 +14,7 @@ import { forPerson, runStep, streamMove } from './chat-move'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
 import { chatWork } from './chat-move-check'
 import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
-import {
-  forgetSignIns,
-  keepSignIns,
-  sealSignIns,
-  signInKey
-} from '../../../bots/move/bot-move-sign-ins'
+import { forgetSignIns, keepSignIns, sealSignIns, signInKey } from './bot-move-sign-ins'
 import { canSeal } from '../../../bots/tools/bot-tool-credential-envelope'
 import { handOverSignIns } from './bot-move-hand-over'
 import type { OrcaRuntimeService } from '../../orca-runtime'

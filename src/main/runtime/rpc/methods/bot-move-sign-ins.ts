@@ -11,28 +11,28 @@ import {
   createConnectLoginKey,
   openWithKey,
   sealToKey
-} from '../../../../cloud/packages/connector-contract/src/connect-login-seal'
+} from '../../../../../cloud/packages/connector-contract/src/connect-login-seal'
 import {
   GoogleAccountsOnMove,
   googleAccountsToMove,
   keepGoogleAccounts
-} from '../../google/google-account-move'
-import { keepLarkApps, LarkAppOnMove, larkAppsToMove } from '../../lark/lark-app-move'
-import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
+} from '../../../google/google-account-move'
+import { keepLarkApps, LarkAppOnMove, larkAppsToMove } from '../../../lark/lark-app-move'
+import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
 import {
   forgetMovedTelegramBots,
   keepTelegramBots,
   TelegramBotOnMove,
   telegramBotsToMove
-} from '../../telegram/telegram-bot-move'
-import { botToolRefreshesSettled } from '../tool-oauth/bot-tool-oauth-tokens'
-import { canSeal, Entry } from '../tools/bot-tool-credential-envelope'
+} from '../../../telegram/telegram-bot-move'
+import { botToolRefreshesSettled } from '../../../bots/tool-oauth/bot-tool-oauth-tokens'
+import { canSeal, Entry } from '../../../bots/tools/bot-tool-credential-envelope'
 import {
   forgetBotToolCredentialsAsync,
   keepBotToolEntries,
   readBotToolEntries
-} from '../tools/bot-tool-credentials-async'
-import { botHomeFolder } from '../workspaces/bot-home'
+} from '../../../bots/tools/bot-tool-credentials-async'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 
 /** A newer Orca may send kinds that this one doesn't know: it doesn't say that it kept them. */
 const SignIns = lazyZodSchema(() =>

@@ -11,12 +11,12 @@ import {
   readBotToolCredential,
   readBotToolOAuth,
   useBotToolCredentialsRoot
-} from '../tools/bot-tool-credentials'
-import { installFakeSealingStore } from '../tool-relay/bot-tool-relay.test-fixtures'
+} from '../../../bots/tools/bot-tool-credentials'
+import { installFakeSealingStore } from '../../../bots/tool-relay/bot-tool-relay.test-fixtures'
 import { forgetSignIns, keepSignIns, sealSignIns, signInKey } from './bot-move-sign-ins'
 
 let root: string
-vi.mock('../workspaces/bot-home', () => ({
+vi.mock('../../../bots/workspaces/bot-home', () => ({
   botHomeFolder: ({ folder }: { folder: string }) => join(root, folder)
 }))
 
