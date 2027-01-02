@@ -69,8 +69,9 @@ export const CLI_CLIENT_CAPABILITIES = [
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ] as const
 
-// `agent read`, `send`, `wait`, and model catalog reads reach chats through the host, so they serve
-// every chat agent; only those requests say so, leaving how other commands launch chats unchanged.
+// `agent read`, `send`, `wait`, model catalog reads, and `agent launch` reach chats through the
+// host, so they serve every chat agent; only those requests say so, leaving launches that stay in
+// a terminal unchanged.
 const AGENT_READ_CLIENT_CAPABILITIES = [
   ...CLI_CLIENT_CAPABILITIES,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
@@ -88,7 +89,11 @@ function clientCapabilitiesFor(method: string) {
       AGENT_SESSION_CODEX_PROVIDER_MODELS_CLIENT_CAPABILITY
     ]
   }
-  return method === 'agent.read' || method === 'agent.send' || method === 'agent.wait'
+  return method === 'agent.read' ||
+    method === 'agent.send' ||
+    method === 'agent.wait' ||
+    method === 'agent.launch' ||
+    method === 'agent.launchReplay'
     ? AGENT_READ_CLIENT_CAPABILITIES
     : CLI_CLIENT_CAPABILITIES
 }
