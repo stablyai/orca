@@ -17,7 +17,7 @@ import { IpynbCellSource } from '../cells/IpynbCellEditor'
 import { IpynbCellRunOutputs, IpynbCellRunPrompt } from '../outputs/IpynbCellRun'
 import { cellsPastOutputDrawBudget } from '../outputs/ipynb-output-draw-budget'
 import { IpynbHeader } from './IpynbHeader'
-import { parseIpynb, type IpynbCellKind } from '@/lib/editor/notebook/ipynb-parse'
+import { parseIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import { hasIpynbSourceDraft, useIpynbDocumentEditing } from './useIpynbDocumentEditing'
 import { getIpynbCellKey } from './ipynb-source-drafts'
 import { retainedIpynbEditingCell, useIpynbEditingCellRetention } from './useIpynbEditingCell'
@@ -146,9 +146,7 @@ export default function IpynbViewer({
   // Shift+Enter runs a cell and moves to the next; Cmd/Ctrl+Enter runs it in place.
   const handleCellKeyDownCapture = (
     event: React.KeyboardEvent<HTMLElement>,
-    index: number,
-    cellKey: string,
-    cellKind: IpynbCellKind
+    index: number
   ): void => {
     const mod = getShortcutPlatform() === 'darwin' ? event.metaKey : event.ctrlKey
     if (
@@ -171,8 +169,9 @@ export default function IpynbViewer({
       nextPreview.focus()
       return
     }
-    if (cellKind === 'markdown' && editing?.key === cellKey) {
-      // Flush before focusing so the rendered preview exists on the same key press.
+    const cell = parsed.notebook?.cells[index]
+    if (cell?.kind === 'markdown' && editing?.key === getIpynbCellKey(cell, index)) {
+      // The preview must exist before it can take focus.
       flushSync(() => setEditing(null))
       section.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true })
     }
@@ -238,9 +237,7 @@ export default function IpynbViewer({
                 <section
                   key={cellKey}
                   className="group relative flex gap-2 py-1.5"
-                  onKeyDownCapture={(event) =>
-                    handleCellKeyDownCapture(event, index, cellKey, cell.kind)
-                  }
+                  onKeyDownCapture={(event) => handleCellKeyDownCapture(event, index)}
                 >
                   {/* Mirrors the code surface's border and padding so the count shares the first line's box. */}
                   <div className="flex w-12 shrink-0 justify-center border-y border-transparent py-1">
