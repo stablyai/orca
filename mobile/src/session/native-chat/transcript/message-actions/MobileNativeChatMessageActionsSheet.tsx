@@ -8,7 +8,9 @@ import {
 } from 'react'
 import { Alert } from 'react-native'
 import {
+  Bot,
   Copy,
+  GitBranch,
   GitFork,
   MessageSquarePlus,
   Pencil,
@@ -226,7 +228,32 @@ export function MobileNativeChatMessageActionsSheet({
                       icon: GitFork,
                       disabled: forkOffer !== 'available',
                       onPress: () => fork.fork(message)
-                    }
+                    },
+                    ...(fork.worktreeForkOffered()
+                      ? [
+                          {
+                            id: 'forkToWorktree',
+                            label: t('chat.fork.worktree.menu', 'Fork into New Worktree'),
+                            icon: GitBranch,
+                            disabled: forkOffer !== 'available',
+                            onPress: () => fork.forkToWorktree(message, 'worktree')
+                          },
+                          ...(fork.subagentForkOffered()
+                            ? [
+                                {
+                                  id: 'forkAsSubagent',
+                                  label: t(
+                                    'chat.fork.subagent.menu',
+                                    'Fork as Background Subagent'
+                                  ),
+                                  icon: Bot,
+                                  disabled: forkOffer !== 'available',
+                                  onPress: () => fork.forkToWorktree(message, 'subagent')
+                                }
+                              ]
+                            : [])
+                        ]
+                      : [])
                   ]
                 : [])
             ]

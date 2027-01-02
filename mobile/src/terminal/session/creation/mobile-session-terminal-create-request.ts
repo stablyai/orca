@@ -8,7 +8,8 @@ export type MobileSessionTerminalCreateOptions = NewTabAgentLaunchOptions & {
   errorToast?: string
   /** Replaces initialPrompt on hosts where the phone types the prompt itself. */
   typedPrompt?: string
-  sourceChatFork?: { sessionId: string; agent: string }
+  /** With throughEntryId, a terminal Claude chat's fork cut at that transcript entry. */
+  sourceChatFork?: { sessionId: string; agent: string; throughEntryId?: string }
   /** The host made the terminal's tab. */
   onTerminalTab?: (tabId: string, terminal?: string | null) => void
   /** Display name for a custom ACP agent launched via `agentSession.create`. */
@@ -25,7 +26,7 @@ export function requestMobileSessionTerminalCreate(args: {
   agent?: TuiAgent
   options?: MobileQuickCommandLaunch['options']
   shell?: string
-  sourceChatFork?: { sessionId: string }
+  sourceChatFork?: { sessionId: string; throughEntryId?: string }
   viewMode?: 'chat'
 }) {
   const {
@@ -50,7 +51,16 @@ export function requestMobileSessionTerminalCreate(args: {
     ...(options?.agentPrompt ? { agentPrompt: options.agentPrompt } : {}),
     ...(agent ? { agent } : {}),
     ...(shell ? { shell } : {}),
-    ...(sourceChatFork ? { sourceChatFork } : {}),
+    ...(sourceChatFork
+      ? {
+          sourceChatFork: {
+            sessionId: sourceChatFork.sessionId,
+            ...(sourceChatFork.throughEntryId
+              ? { throughEntryId: sourceChatFork.throughEntryId }
+              : {})
+          }
+        }
+      : {}),
     ...(viewMode ? { viewMode } : {}),
     activate: false,
     select: true,

@@ -26,6 +26,7 @@ import { requireUnownedStructuredAgentSessionAdoption } from '../../../runtime/a
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
 import type { JournalSqlForkCopy } from '../../agent-session-journal/forks/journal-sql-fork-copy'
 
+/** Copies the source chat's conversation for a fork, into the fork's own worktree when it differs. */
 export async function prepareStructuredAgentSessionFork(
   input: StructuredAgentSessionForkInput
 ): Promise<AgentSessionAttachParams> {
@@ -41,7 +42,8 @@ export async function prepareStructuredAgentSessionFork(
     providerSessionId,
     requireCurrent,
     fail,
-    throughItemId
+    throughItemId,
+    destinationCwd
   } = await admitStructuredAgentSessionFork(input)
   // The fork mark comes from the record's forkedFrom, so the name stays the source's own.
   const title = normalizeAgentSessionConversationName(
@@ -112,7 +114,8 @@ export async function prepareStructuredAgentSessionFork(
       },
       targetSessionId: input.envelope.sessionId,
       providerSessionId,
-      accountHome
+      accountHome,
+      ...(destinationCwd ? { destinationCwd } : {})
     })
   const copying = copyFromHome().catch((error: unknown) => {
     if (

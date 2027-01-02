@@ -27,7 +27,8 @@ const MOBILE_TERMINAL_CREATE_RESULT_TTL_MS = 60_000
 
 type MobileSessionTerminalCreateRequest = {
   afterTabId?: string
-  sourceChatFork?: { sessionId: string }
+  sourceChatFork?: { sessionId: string; throughEntryId?: string }
+  teammateCaller?: boolean
   targetGroupId?: string
   command?: string
   shellOverride?: string
