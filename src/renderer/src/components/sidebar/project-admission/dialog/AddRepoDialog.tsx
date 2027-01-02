@@ -54,6 +54,12 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     hostSelection.selectedParsedHost?.kind === 'runtime'
       ? hostSelection.selectedParsedHost.environmentId
       : null
+  const linkedRepositoryNames = hosted?.linkedRepositoryNames
+  const createHostId =
+    linkedRepositoryNames !== undefined &&
+    hostSelection.selectedHostId !== modalPaths.preferredHostId
+      ? null
+      : hostSelection.selectedHostId
   const {
     nestedScan,
     nestedConnectionId,
@@ -113,9 +119,12 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     (repoId, executionHostId) => completeGitRepoAdd(repoId, 'create_project', executionHostId),
     {
       folderHandoff,
-      hostId: hostSelection.selectedHostId,
+      hostId: createHostId,
       runtimeEnvironmentId: selectedRuntimeEnvironmentId,
-      onWindowsDriveRefusal: (refusal, kind) => windowsDrive.showRefusal(refusal, 'create', kind)
+      onWindowsDriveRefusal:
+        linkedRepositoryNames !== undefined
+          ? undefined
+          : (refusal, kind) => windowsDrive.showRefusal(refusal, 'create', kind)
     }
   )
 
@@ -133,7 +142,10 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     setCreateParent: createRepo.setCreateParent
   })
   const createKind: 'git' | 'folder' =
-    createRepo.createKindChoice ?? (createGitAvailability === 'unavailable' ? 'folder' : 'git')
+    linkedRepositoryNames !== undefined
+      ? 'folder'
+      : (createRepo.createKindChoice ??
+        (createGitAvailability === 'unavailable' ? 'folder' : 'git'))
 
   const {
     cloneUrl,
@@ -355,6 +367,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         createName={createRepo.createName}
         createParent={createRepo.createParent}
         createKind={createKind}
+        linkedRepositoryNames={linkedRepositoryNames}
         createError={createRepo.createError}
         isCreating={createRepo.isCreating}
         hostSelector={
@@ -364,7 +377,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
           />
         }
         windowsDriveNotice={startStepNotice}
-        actionsDisabled={!hostSelection.selectedHostId || windowsDrive.busy}
+        actionsDisabled={!createHostId || windowsDrive.busy}
         browseHostKind={hostSelection.selectedParsedHost?.kind === 'local' ? 'local' : 'runtime'}
         createDefaultParent={createDefaultParent}
         createGitAvailability={createGitAvailability}
