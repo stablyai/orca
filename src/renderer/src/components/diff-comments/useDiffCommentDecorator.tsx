@@ -371,7 +371,9 @@ export function useDiffCommentDecorator({
 
         // Monaco never remeasures inserted zones; underestimate and the card overlaps the next line.
         const lineCount = getCommentBodyLayoutLineCount(c.body)
-        const heightInPx = Math.max(ZONE_MIN_PX, ZONE_CHROME_PX + lineCount * ZONE_LINE_PX)
+        const heightInPx = c.isResolved
+          ? ZONE_MIN_PX
+          : Math.max(ZONE_MIN_PX, ZONE_CHROME_PX + lineCount * ZONE_LINE_PX)
 
         // Let card DOM receive mouse events instead of routing them to Monaco.
         const commentId = c.id

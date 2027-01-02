@@ -9,4 +9,5 @@ export type DecoratedDiffComment = DiffComment & {
   bodyImageUrls?: Record<string, string>
   canDelete?: boolean
   canEdit?: boolean
+  isResolved?: boolean
 }
