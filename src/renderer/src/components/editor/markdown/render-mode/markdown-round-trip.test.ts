@@ -71,10 +71,14 @@ describe('rich markdown round trip', () => {
     ).toBe('Before\n\n[\\[RFC\\] Auth \\[v2\\]: login](https://x.dev/12)\n\nAfter')
   })
 
-  it.each(['- ', '1. '])('keeps a table in a %j item that has no text', (marker) => {
-    const indent = ' '.repeat(marker.length)
+  it.each([
+    ['- ', '\n'],
+    ['1. ', '\n'],
+    ['1. [ ] ', '\n   \n']
+  ])('keeps a table in a %j item that has no text', (marker, gap) => {
+    const indent = ' '.repeat(marker.indexOf(' ') + 1)
     const table = '| A   | B   |\n| --- | --- |\n| 1   | 2   |'.replace(/^/gm, indent)
-    const markdown = `${marker}\n${table}`
+    const markdown = `${marker}${gap}${table}`
     expect(roundTripMarkdown(markdown)).toBe(markdown)
   })
 
