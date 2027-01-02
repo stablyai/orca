@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -24,8 +25,9 @@ import {
   setProjectSecretBinding,
   syncProjectConfigToRemoteHost
 } from '@/lib/project-secrets/project-secret-host-client'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { getHostSettingUpdateFailedMessage } from '@/components/settings/host-scope/use-host-setting'
 import type { SecretBindingSaveInput } from './ProjectSecretBindingDialog'
 
 type SecretBindingTarget = {
@@ -35,6 +37,10 @@ type SecretBindingTarget = {
 }
 
 const EMPTY_READINESS: Record<string, ProjectSecretCheckEntry> = {}
+
+function toastFailedWrite(t: Translate, hostLabel: string, name: string): void {
+  toast.error(getHostSettingUpdateFailedMessage(hostLabel, t), { description: name })
+}
 
 export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaHooks | null) {
   const t = useTranslate()
@@ -97,6 +103,9 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
   const activeHostLabel =
     activeTarget?.label ?? t('settings.project.secrets.localHost', 'This device')
   const hostUnsupported = unsupportedHostId === activeHostId
+  const projectId = project?.id
+  const owner = JSON.stringify([projectId, activeHostId])
+  const currentOwner = useRef<string | null>(null)
 
   const yamlSecretNames = useMemo(
     () => new Set((yamlHooks?.secrets ?? []).map((decl) => decl.name)),
@@ -117,8 +126,20 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
   const bindingsSeqRef = useRef(0)
   const readinessSeqRef = useRef(0)
 
+  useLayoutEffect(() => {
+    currentOwner.current = owner
+    setBindings([])
+    setReadinessState((prev) => ({ ...prev, byName: EMPTY_READINESS, checking: false }))
+    setCheckError(null)
+    return () => {
+      currentOwner.current = null
+      bindingsSeqRef.current += 1
+      readinessSeqRef.current += 1
+    }
+  }, [owner])
+
   const loadBindings = useCallback(async (): Promise<void> => {
-    if (!project) {
+    if (!project || currentOwner.current !== owner) {
       return
     }
     const seq = ++bindingsSeqRef.current
@@ -143,7 +164,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       setUnsupportedHostId((prev) => (prev === activeHostId ? null : prev))
       setCheckError(readIpcErrorDetail(error) ?? String(error))
     }
-  }, [project, activeHostId])
+  }, [project, activeHostId, owner])
 
   useEffect(() => {
     void loadBindings()
@@ -159,18 +180,14 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     if (!matched) {
       return
     }
-    readinessSeqRef.current += 1
     setSelectedHostIdOverride(matched.id)
-    setBindings([])
-    setReadinessState({ key: connectorsKey, byName: EMPTY_READINESS, checking: false })
-    setCheckError(null)
   }
 
   const clearReadinessFor = (name: string): void => {
+    if (currentOwner.current !== owner) {
+      return
+    }
     setReadinessState((prev) => {
-      if (prev.key !== connectorsKey) {
-        return { key: connectorsKey, byName: EMPTY_READINESS, checking: false }
-      }
       const next = { ...prev.byName }
       delete next[name]
       return { ...prev, byName: next }
@@ -186,6 +203,10 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       clearReadinessFor(name)
       await loadBindings()
     } catch (error) {
+      if (currentOwner.current !== owner) {
+        toastFailedWrite(t, activeHostLabel, name)
+        return
+      }
       if (isProjectSecretsMethodUnsupportedError(error)) {
         setUnsupportedHostId(activeHostId)
         setCheckError(null)
@@ -231,13 +252,24 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       activeTarget?.isRemote &&
       (input.kind === 'aws-secrets-manager' || input.kind === 'onepassword')
     ) {
-      await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId)
+      await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId).catch((error) => {
+        if (currentOwner.current !== owner) {
+          toastFailedWrite(t, activeHostLabel, input.name)
+        }
+        throw error
+      })
     }
     try {
       await setProjectSecretBinding(input, activeHostId)
     } catch (error) {
+      const isCurrent = currentOwner.current === owner
+      if (!isCurrent) {
+        toastFailedWrite(t, activeHostLabel, input.name)
+      }
       if (isProjectSecretsMethodUnsupportedError(error)) {
-        setUnsupportedHostId(activeHostId)
+        if (isCurrent) {
+          setUnsupportedHostId(activeHostId)
+        }
         throw new Error(
           t(
             'settings.project.secrets.hostUnsupported',
@@ -253,7 +285,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
   }
 
   const checkReadiness = (): void => {
-    if (!project) {
+    if (!project || currentOwner.current !== owner) {
       return
     }
     const seq = ++readinessSeqRef.current
