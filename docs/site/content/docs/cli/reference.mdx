@@ -278,7 +278,9 @@ close returns a failing `unverifiable` result rather than claiming the processes
 
 By default, `terminal read` returns the accumulated output stream with terminal escapes stripped. Programs that redraw lines can therefore appear as stacked fragments. Use `--screen` when you need the currently rendered frame; the response's `source` identifies `stream`, `screen`, or `screen-unavailable`. Screen reads have no history to page, so `--screen` and `--cursor` are mutually exclusive.
 
-For long output, use cursor reads. Save `nextCursor` from one stream read, then pass it back with `--cursor` to fetch only new output.
+For long output, use cursor reads while the terminal is running. Save `nextCursor` from one stream read, then pass it back with `--cursor` to fetch only new output.
+
+When the terminal process exits on its own, Orca keeps at most the last 120 lines (up to 32,768 UTF-16 code units). Neither `--cursor` nor a larger `--limit` can recover earlier output. If you need the full log after exit, redirect the command's output to a file.
 
 ## Installed agents
 

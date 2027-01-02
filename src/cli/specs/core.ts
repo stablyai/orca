@@ -182,6 +182,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'Use --cursor with the nextCursor value from a previous read to get only new output since that read. nextCursor is null when the terminal has no line cursors to page.',
       'latestCursor is the end of retained output, not a paging token: after a cursor read, keep paging with nextCursor while limited is true and nextCursor differs from latestCursor.',
       'Use --limit to request more retained lines for long agent responses; when a tail preview is limited and line cursors are available, page retained output from its start with --cursor <oldestCursor> --limit <n>.',
+      'When the terminal process exits on its own, Orca keeps at most the last 120 lines (up to 32,768 UTF-16 code units). Neither --cursor nor --limit can recover earlier output. Redirect long output to a file to keep it all.',
       'Useful for capturing the response to a command: read before sending, then read --cursor <prev> after waiting.'
     ],
     examples: [

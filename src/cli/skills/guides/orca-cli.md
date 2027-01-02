@@ -108,6 +108,7 @@ ORCA terminal close --terminal <handle> --json
 - Without `--terminal`, commands use the active terminal in your worktree. Keep the handle you were given; never look for a terminal by its `title`, because programs change it.
 - Read before you send. Plain `read` is the raw log, so anything that redraws comes out in pieces; use `--screen` to see what the terminal shows.
 - A plain `read` starts near the end of long output. If `limited` is true, the start is missing: read again with `--cursor <oldestCursor> --limit 1000`, then go on with `nextCursor` while `limited` is true and `nextCursor` is not `latestCursor`. `--cursor` and `--screen` do not go together.
+- When the terminal process exits on its own, Orca keeps at most the last 120 lines (up to 32,768 UTF-16 code units), even with `--cursor`. Redirect long output to a file if you need it all after exit.
 - Run commands in a terminal you created; type into any other shell only if the user asked.
 - Send only to shells, dev servers, REPLs and your own pane. Never type to another agent, and never answer its permission or trust menu: tell the user it is waiting. Accepted input is not a started turn, so never send again because nothing happened.
 - To wait for an agent use `--for tui-idle`, always with `--timeout-ms`.
