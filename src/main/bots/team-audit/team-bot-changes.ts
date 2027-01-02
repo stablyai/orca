@@ -14,6 +14,39 @@ import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-client-lim
 export const MAX_COUNT = 100_000
 const personId = () => z.string().regex(/^usr_[A-Za-z0-9_-]{1,124}$/)
 
+const TEAM_BOT_APPS = [
+  'slack',
+  'linear',
+  'github',
+  'discord',
+  'teams',
+  'telegram',
+  'lark',
+  'google',
+  'plugin'
+] as const
+export type TeamBotApp = (typeof TEAM_BOT_APPS)[number]
+
+const TEAM_BOT_SETTINGS = [
+  'name',
+  'model',
+  'paused',
+  'resumed',
+  'permissions',
+  'who_can_ask',
+  'project',
+  'project_secrets',
+  'skills',
+  'computer_tools',
+  'google_accounts',
+  'slack_posts',
+  'look_around',
+  'tidy_up',
+  'items',
+  'how_it_works'
+] as const
+export type TeamBotSetting = (typeof TEAM_BOT_SETTINGS)[number]
+
 // As strict as the server: one line it can't read makes it refuse all it came with.
 export const TeamBotEventSchema = lazyZodSchema(() =>
   z.object({
@@ -28,21 +61,33 @@ export const TeamBotEventSchema = lazyZodSchema(() =>
       'access_removed',
       'access_ended',
       'level_changed',
+      'app_connected',
+      'app_removed',
+      'settings_changed',
+      'deleted',
       'entries_lost'
     ]),
     /** The account that did it; absent where only Orca did. */
     actor: personId().optional(),
+    /** An agent, or a command in a terminal: whose word it was is not known. */
+    byAgent: z.literal(true).optional(),
     person: personId().optional(),
     byEmail: z.literal(true).optional(),
     level: z.enum(BOT_SHARE_LEVELS).optional(),
-    count: z.number().int().nonnegative().max(MAX_COUNT).optional()
+    count: z.number().int().nonnegative().max(MAX_COUNT).optional(),
+    app: z.enum(TEAM_BOT_APPS).optional(),
+    settings: z.array(z.enum(TEAM_BOT_SETTINGS)).min(1).optional()
   })
 )
 type TeamBotEvent = z.infer<typeof TeamBotEventSchema>
 
-type Change = Omit<TeamBotEvent, 'id' | 'at'>
+export type TeamBotChange = Omit<TeamBotEvent, 'id' | 'at'>
+/** Whose call saved it; empty for what Orca saved by itself. */
+export type TeamBotCaller = Pick<TeamBotEvent, 'actor' | 'byAgent'>
 
-export function teamBotEvent(change: Change, at: number): TeamBotEvent {
+const isCall = (by: TeamBotCaller): boolean => by.actor !== undefined || by.byAgent === true
+
+export function teamBotEvent(change: TeamBotChange, at: number): TeamBotEvent {
   return { id: randomUUID(), at, ...change }
 }
 
@@ -57,23 +102,21 @@ export const nameForLog = (name: string): string =>
 
 const levelOf = (share: BotShare): BotShareLevel => botShareOwnLevel(share) ?? 'member'
 
-/** `actor`: whose call saved the list; undefined for what Orca saved by itself. */
 export function shareListChanges(
   before: readonly BotShare[],
   after: readonly BotShare[],
-  actor: string | undefined
-): Change[] {
-  const by = actor === undefined ? {} : { actor }
+  by: TeamBotCaller
+): TeamBotChange[] {
   const accountIn = (shares: readonly BotShare[], accountId: string) =>
     shares.some((share) => share.kind === 'account' && share.accountId === accountId)
-  const changes: Change[] = []
+  const changes: TeamBotChange[] = []
   for (const share of after) {
     const had = before.find(({ shareId }) => shareId === share.shareId)
     const level = levelOf(share)
     if (!had) {
       if (share.kind === 'invite') {
         changes.push({ action: 'access_given', ...by, byEmail: true, level })
-      } else if (actor && (botShareOwnLevel(share) || accountIn(before, share.accountId))) {
+      } else if (isCall(by) && (botShareOwnLevel(share) || accountIn(before, share.accountId))) {
         // Any other is a person's own answer to their team's offer, which is saved next.
         changes.push({ action: 'access_given', ...by, person: share.accountId, level })
       }
@@ -84,7 +127,7 @@ export function shareListChanges(
           share.kind === 'account' ? { person: share.accountId } : { byEmail: true as const }
         changes.push({ action: 'level_changed', ...by, ...whom, level })
       } else if (
-        actor &&
+        isCall(by) &&
         share.kind === had.kind &&
         !botShareOwnLevel(had) &&
         botShareOwnLevel(share)
@@ -102,7 +145,7 @@ export function shareListChanges(
     }
     if (share.kind === 'invite') {
       // Gone without a call, it became the share of somebody who is on the list already.
-      if (actor) {
+      if (isCall(by)) {
         changes.push({ action: 'access_removed', ...by, byEmail: true })
       }
     } else if (share.declinedAt === undefined && !accountIn(after, share.accountId)) {
@@ -117,7 +160,7 @@ export function shareListChanges(
   return changes
 }
 
-function answers(had: BotShare, share: BotShare): Change[] {
+function answers(had: BotShare, share: BotShare): TeamBotChange[] {
   const answered = (field: keyof Pick<BotAccountShare, 'acceptedAt' | 'declinedAt'>) =>
     share.kind === 'account' &&
     share[field] !== undefined &&
@@ -132,14 +175,15 @@ function answers(had: BotShare, share: BotShare): Change[] {
   ]
 }
 
-/** The team switched on, off or to another one, each side told to the team it is about. */
+/** The team switched on, off or to another one, each side told to the team it is about. `deleted`: it is off
+ *  as the bot is gone. */
 export function teamSwitchChanges(
   before: BotTeam | undefined,
   after: BotTeam | null,
   shares: readonly BotShare[],
-  actor: string | undefined
-): { team: BotTeam; change: Change }[] {
-  const by = actor === undefined ? {} : { actor }
+  by: TeamBotCaller,
+  deleted: boolean
+): { team: BotTeam; change: TeamBotChange }[] {
   const had = shares.filter((share) => share.kind === 'account' && share.declinedAt === undefined)
   return [
     ...(before
@@ -147,9 +191,9 @@ export function teamSwitchChanges(
           {
             team: before,
             change: {
-              action: 'unshared_with_team' as const,
+              action: deleted ? ('deleted' as const) : ('unshared_with_team' as const),
               // It ends by itself once its owner has left the team.
-              ...(actor === undefined && before.notOnItSince !== undefined
+              ...(!deleted && !isCall(by) && before.notOnItSince !== undefined
                 ? { actor: before.ownerId }
                 : by)
             }
