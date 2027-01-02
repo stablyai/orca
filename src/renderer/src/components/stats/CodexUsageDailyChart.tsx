@@ -40,6 +40,7 @@ export function CodexUsageDailyChart({
               ? Math.max(0, entry.outputTokens - entry.reasoningOutputTokens)
               : entry.outputTokens,
           tooltipValue: (entry) => entry.outputTokens,
+          tooltipIncludes: reasoningIncludedInOutput ? 'reasoning' : undefined,
           className: 'bg-emerald-500/80'
         },
         {
