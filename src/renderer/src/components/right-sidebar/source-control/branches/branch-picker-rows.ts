@@ -78,7 +78,7 @@ export function branchPickerRows(
   for (const row of localRows) {
     const label = foldSearchText(row.label)
     if (row.current) {
-      current.push(row)
+      current.push(row.label === typedRemote?.localBranchName ? { ...row, exact: true } : row)
     } else if (row.label === name || row.label === typedRemote?.localBranchName) {
       exact.push({ ...row, exact: true })
     } else if (label.startsWith(normalized)) {

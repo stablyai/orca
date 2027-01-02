@@ -1,4 +1,4 @@
-import { memo, useMemo, type ReactNode } from 'react'
+import { memo, useMemo, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, ClipboardCheck, Copy, GitBranch, Info } from 'lucide-react'
 import { toast } from 'sonner'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
@@ -45,6 +45,9 @@ export function BranchPicker({
   }, [picker.open, showCopyBranch, branch, picker.rows])
   // Use the same keyed list so a pending copy survives discovery of the current branch.
   const rows = fallbackCurrentRow ? [fallbackCurrentRow, ...picker.rows] : picker.rows
+  // Remote discovery may finish after cmdk has already highlighted a prefix match.
+  const currentRemote = rows.find((row) => row.current && row.exact)
+  const [selection, setSelection] = useState<{ row: BranchPickerRow; value: string }>()
   return (
     <Popover open={picker.open} onOpenChange={picker.setOpen}>
       <PopoverTrigger asChild>
@@ -65,7 +68,17 @@ export function BranchPicker({
         )}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80">
-        <Command shouldFilter={false}>
+        <Command
+          shouldFilter={false}
+          value={
+            currentRemote
+              ? selection?.row === currentRemote
+                ? selection.value
+                : `local:${currentRemote.label}`
+              : undefined
+          }
+          onValueChange={(value) => currentRemote && setSelection({ row: currentRemote, value })}
+        >
           <CommandInput
             placeholder={t('sourceControl.branchPicker.search', 'Search branches')}
             value={picker.query}
@@ -97,7 +110,7 @@ export function BranchPicker({
                 exactCurrentMatch={
                   row.current === true &&
                   picker.branchQuery !== '' &&
-                  picker.branchQuery === row.label
+                  (picker.branchQuery === row.label || row.exact === true)
                 }
                 showCopy={row.current && showCopyBranch && (!searched || searched === row.label)}
               />
