@@ -80,6 +80,7 @@ export type CodexSessionParseState = {
   sawSessionMeta: boolean
   inInitialContext: boolean
   historyMode: string | null
+  expectedLegacyCopy?: string
   // Metadata titles outrank raw prompts; the name index wins at finalization.
   titleSource: 'meta' | 'user' | null
 }
@@ -149,12 +150,24 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
   }
   const record = parseJsonObject(line)
   if (!record) {
+    state.expectedLegacyCopy = undefined
     return
   }
   const { accumulator } = state
   updateTimeline(accumulator, extractString(record.timestamp))
 
   const payload = asRecord(record.payload)
+  const messageEvent =
+    record.type === 'event_msg' &&
+    (payload?.type === 'user_message' || payload?.type === 'agent_message')
+  if (
+    !messageEvent &&
+    !(record.type === 'response_item' && payload?.type === 'message') &&
+    !(record.type === 'event_msg' && payload?.type === 'token_count')
+  ) {
+    state.expectedLegacyCopy = undefined
+  }
+
   // Forks may copy parent metadata later; the first session_meta defines this thread.
   if (record.type === 'session_meta' && payload && !state.sawSessionMeta) {
     consumeCodexSessionMeta(state, payload)
@@ -179,8 +192,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
     if (state.historyMode === 'paginated') {
       return
     }
-    const initialCwd = state.inInitialContext ? accumulator.cwd : null
-    if (consumeCodexResponseMessage(accumulator, payload, record.timestamp, initialCwd)) {
+    if (consumeCodexResponseMessage(state, payload, record.timestamp)) {
       state.titleSource = 'user'
     }
     return
@@ -205,9 +217,9 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
     return
   }
 
-  if (payload.type === 'user_message' || payload.type === 'agent_message') {
+  if (messageEvent) {
     state.inInitialContext = false
-    if (consumeCodexLegacyEventMessage(accumulator, payload, record.timestamp)) {
+    if (consumeCodexLegacyEventMessage(state, payload, record.timestamp)) {
       state.titleSource = 'user'
     }
     return
@@ -292,6 +304,7 @@ export function codexResumeStateFromParseState(
         state.accumulator.messages.active && state.historyMode !== 'paginated'
       )
       if (timelineOnlyRecord) {
+        state.expectedLegacyCopy = undefined
         updateTimeline(state.accumulator, timelineOnlyRecord.timestamp)
       } else {
         consumeCodexRecordLine(state, line.toString('utf8'))

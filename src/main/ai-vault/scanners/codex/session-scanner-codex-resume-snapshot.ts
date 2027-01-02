@@ -31,6 +31,7 @@ export function codexParseStateSnapshot(state: CodexSessionParseState): unknown 
     sawSessionMeta: state.sawSessionMeta,
     inInitialContext: state.inInitialContext,
     historyMode: state.historyMode,
+    expectedLegacyCopy: state.expectedLegacyCopy,
     titleSource: state.titleSource
   }
 }
@@ -45,10 +46,18 @@ export function readCodexParseStateSnapshot(
     return null
   }
   const accumulator = readSessionAccumulatorSnapshot(value.accumulator, 'codex', filePath, messages)
-  const { previousTotals, sawSessionMeta, historyMode, titleSource, inInitialContext } = value
+  const {
+    expectedLegacyCopy,
+    previousTotals,
+    sawSessionMeta,
+    historyMode,
+    titleSource,
+    inInitialContext
+  } = value
   if (
     !accumulator ||
     !isUsage(previousTotals) ||
+    (expectedLegacyCopy !== undefined && typeof expectedLegacyCopy !== 'string') ||
     typeof sawSessionMeta !== 'boolean' ||
     (inInitialContext !== undefined && typeof inInitialContext !== 'boolean') ||
     !isNullableString(historyMode) ||
@@ -72,6 +81,7 @@ export function readCodexParseStateSnapshot(
   return {
     accumulator,
     previousTotals,
+    expectedLegacyCopy,
     nonUserOrigin: null,
     sawSessionMeta,
     inInitialContext: inInitialContext ?? false,
