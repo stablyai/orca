@@ -110,7 +110,7 @@ export function useLimitTimes(
       ? movedOutOfQuota
         ? actions.continueAt
         : Math.min(resetsAt, actions.continueAt)
-      : resetsAt
+      : (resetsAt ?? actions?.continueAt)
   const resetPassed = useUsageLimitTimePassed(resetAt, live)
   // The card names the time the host waits for.
   const shownAt = actions?.continueAt ?? resetsAt
