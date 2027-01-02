@@ -4,7 +4,7 @@ import type { BotItem } from '#shared/bots/items/bot-items'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { MobileBotItemWaitLine } from './MobileBotItemNowLine'
+import { MobileBotItemWaitLine } from './MobileBotItemLastLine'
 import type { PhoneBotItemView } from './use-phone-bot-item-view'
 
 /** Activity's place on an item drawn from its row: a wait or a failure there, then the Activity fades in. */

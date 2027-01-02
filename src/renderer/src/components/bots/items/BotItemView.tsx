@@ -44,7 +44,6 @@ import {
   useScrollToInitialBotItemQuestion
 } from './comments/bot-item-comment-reveal'
 import { BotItemHeader } from './BotItemHeader'
-import { useBotItemReadOnPrChange } from './links/use-bot-item-live-pr'
 import { setBotItemsStatus } from './list/use-bot-items'
 import { useBotItemSnoozing } from './status/BotItemSnooze'
 import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
@@ -157,7 +156,6 @@ export function BotItemBody(
   const offline = useBotItemOffline()
   const { botNames, owningBot: bot } = useBotItemHostOwnership(viewBot, item.owner.botId)
   const snoozing = useBotItemSnoozing(bot)
-  useBotItemReadOnPrChange(viewBot, item)
   const pane = useRef<HTMLDivElement | null>(null)
   const ownComment = useRef<BotItemCommentBoxHandle | null>(null)
   const comment = commentRef ?? ownComment

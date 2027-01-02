@@ -1,9 +1,8 @@
-// The line at the end of an item's Activity on the phone: what an In progress item waits for, or what a
+// The line at the end of an item's Activity on the phone: the pull request an In progress item waits for, or what a
 // Waiting one waits on, where the desktop has its card.
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import type { BotItem, BotItemNow } from '#shared/bots/items/bot-items'
-import { botItemNowText } from '#shared/bots/items/bot-item-now'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import { AgentStateDot } from '../../agents/presentation/AgentStateDot'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
@@ -23,7 +22,7 @@ function LastLine({
   const styles = useThemedStyles(stylesSheet)
   const time = useMobileMessageTime()
   return (
-    <View style={styles.event} testID="bot-item-now">
+    <View style={styles.event} testID="bot-item-last-line">
       <View style={styles.eventIcon}>{icon}</View>
       <View style={styles.eventBody}>
         <Text style={styles.line}>{children}</Text>
@@ -37,11 +36,8 @@ function LastLine({
   )
 }
 
-export function MobileBotItemNowLine({ now }: { now: BotItemNow }): React.JSX.Element {
-  const t = useMobileTranslation()
-  return (
-    <LastLine icon={<AgentStateDot state="idle" decorative />}>{botItemNowText(now, t)}</LastLine>
-  )
+export function MobileBotItemPrLine({ line }: { line: string }): React.JSX.Element {
+  return <LastLine icon={<AgentStateDot state="idle" decorative />}>{line}</LastLine>
 }
 
 export function MobileBotItemWaitLine({

@@ -3,20 +3,12 @@
 // shows merged, not its last CI result. While the item page shows, each PR's workspace counts as a
 // visible sidebar row, so the shared PR refresh queue keeps it fresh at the sidebar's cadence and
 // stops when the page closes.
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useGitHubLinkPeekPrState } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import {
-  botItemLinkRows,
-  type BotItemGitHubRow,
-  type BotItemLinkRow
-} from '#shared/bots/items/bot-item-link-rows'
+import type { BotItemGitHubRow, BotItemLinkRow } from '#shared/bots/items/bot-item-link-rows'
 import { appStoreActions } from '@/store/actions'
-import { useAppStore } from '@/store/index'
-import type { BotRef } from '@/lib/bot-hosts'
-import type { BotItem } from '#shared/bots/items/bot-items'
-import { rereadBotItemView } from '../use-bot-item-view'
 
 type PrRead = {
   title: string | null
@@ -96,32 +88,6 @@ export function useBotItemLivePr(row: BotItemGitHubRow, visible: boolean): BotIt
     return { ...live, state }
   }
   return state === 'merged' ? { ...live, state, checks: null } : live
-}
-
-/** Reads the open item once more when this window reads one of its PRs in another state or with other
- *  checks: the chip shows that at once, and its host's answer says what the item waits for. */
-export function useBotItemReadOnPrChange({ hostId, id }: BotRef, { uid, links }: BotItem): void {
-  const rows = useMemo(() => botItemLinkRows(links), [links])
-  const reads = useAppStoreKey('prCache', (prCache) =>
-    rows
-      .map((row) => {
-        const read = row.kind === 'github' && prReads(prCache).get(row.url.toLowerCase())
-        return read ? `${read.state} ${read.checks}` : ''
-      })
-      .join()
-  )
-  const last = useRef(reads)
-  useEffect(() => {
-    if (last.current === reads) {
-      return
-    }
-    last.current = reads
-    // Saved first: the host answers from the saved cache, which otherwise follows a second later.
-    const { prCache: pr, issueCache: issue } = useAppStore.getState()
-    void window.api.cache
-      .setGitHub({ cache: { pr, issue } })
-      .then(() => rereadBotItemView({ hostId, id }, uid))
-  }, [reads, hostId, id, uid])
 }
 
 /** Reports the workspaces behind the page's PR rows as visible while it is mounted. */

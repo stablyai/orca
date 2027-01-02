@@ -10,7 +10,6 @@ import { botItemQuestionView } from '../../../shared/bots/items/bot-item-questio
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrchestrationReaderClient } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { readBotItemCommentMail } from './bot-item-comment-mail'
-import { botItemNow } from './bot-item-now'
 import type { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemOwnerShowQuery } from './bot-items-reads'
@@ -141,10 +140,9 @@ export async function ownerShowBotItem(
     )
   ])
   signal?.throwIfAborted()
-  const now = botItemNow(view!)
   return {
     record,
-    item: now ? { ...view!, now } : view!,
+    item: view!,
     events: events.map(eventViewOf),
     recent: recentViews,
     ...(commentMail ? { commentMail } : {}),

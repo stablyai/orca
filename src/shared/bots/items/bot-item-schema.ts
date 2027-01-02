@@ -200,13 +200,6 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
         read: z.literal(true).optional()
       })
     ),
-    now: salvagedOptional(
-      'now',
-      z.looseObject({
-        kind: z.enum(['checks', 'checks-failed', 'not-merged']),
-        pr: z.string()
-      })
-    ),
     closeNote: z.string().nullable(),
     // Hosts before Waiting send none.
     wait: z.looseObject({ text: z.string(), at: z.number() }).nullable().catch(null),

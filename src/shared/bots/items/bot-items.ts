@@ -295,9 +295,6 @@ export type BotItemCommentMail = {
   read?: true
 }
 
-/** The pull request an In progress item waits for, as its link names it, and how it stands. */
-export type BotItemNow = { kind: 'checks' | 'checks-failed' | 'not-merged'; pr: string }
-
 export type BotItem = BotItemDescriptionFields & {
   uid: string
   number: number
@@ -322,8 +319,6 @@ export type BotItem = BotItemDescriptionFields & {
   waitingAsk?: string
   /** Only in the item's own view, while its newest comment is unanswered. Older hosts omit it. */
   commentMail?: BotItemCommentMail
-  /** Only in the item's own view, when its computer is sure. Older hosts omit it. */
-  now?: BotItemNow
   closeNote: string | null
   /** Waiting: what it waits on, and when that was set. Absent from hosts before v1.4.272. */
   wait?: { text: string; at: number } | null

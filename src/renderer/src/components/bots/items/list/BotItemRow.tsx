@@ -89,7 +89,6 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   // Read by the item's own view; the row never shows it.
   waitingAsk: skipped,
   commentMail: skipped,
-  now: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
   links: (a, b, now) =>

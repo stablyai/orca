@@ -34,7 +34,8 @@ import { MobileBotItemFoldedAskCard } from './MobileBotItemFoldedAskCard'
 import { MobileBotItemEventLine, MobileBotItemWorkerLine } from './MobileBotItemActivityEventLine'
 import { botItemUnansweredComment } from '../../../../src/shared/bots/items/bot-item-comment-wait'
 import { MobileBotItemCommentWaitCard } from './MobileBotItemCommentWaitCard'
-import { MobileBotItemNowLine, MobileBotItemWaitLine } from './MobileBotItemNowLine'
+import { botItemPrLine, botItemPrRows } from '#shared/bots/items/bot-item-pr-line'
+import { MobileBotItemPrLine, MobileBotItemWaitLine } from './MobileBotItemLastLine'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
 import { MobileBotItemPendingComments } from './MobileBotItemPendingComments'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
@@ -107,6 +108,7 @@ export function MobileBotItemActivity({
   // Its move shows after the other entries while the item waits.
   const waitKey = botItemWaitEntryKey(item, entries)
   const wait = item.status === 'waiting' ? item.wait : null
+  const prLine = botItemPrLine(item, botItemPrRows(item.links), t)
   const visibleEntries = waitKey ? entries.filter((entry) => entry.key !== waitKey) : entries
   const liveAsk = botItemLiveAskKey(visibleEntries)
   const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(
@@ -323,11 +325,11 @@ export function MobileBotItemActivity({
           comment={unanswered}
           botAvatar={botAvatar}
           held={unanswered.id !== openedOn}
-          room={!item.now}
+          room={!prLine}
         />
       ) : null}
-      {item.now ? <MobileBotItemNowLine now={item.now} /> : null}
-      {entries.length > 0 || pending.shown.length > 0 || wait || item.now ? null : (
+      {prLine ? <MobileBotItemPrLine line={prLine} /> : null}
+      {entries.length > 0 || pending.shown.length > 0 || wait || prLine ? null : (
         <Text style={[styles.line, styles.none]}>
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </Text>
