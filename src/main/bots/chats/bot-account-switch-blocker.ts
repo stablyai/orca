@@ -1,6 +1,7 @@
 import type { AccountBoundLinks } from '../../orca-profiles/orca-account-service'
 import type { BotController } from '../core/bot-controller'
 import { botLinkOwners } from '#shared/bot-link-owners'
+import { resolveGoogleConnect } from '../../google/google-connect-slot'
 
 /** A bot's Slack, Discord, Teams, Linear and GitHub links belong to the account that made them, so no
  * other account may become the host's account while they exist. Sign-out stays allowed. */
@@ -38,6 +39,7 @@ export function botAccountSwitchBlocker(args: {
     },
     takeOver: {
       bots: () => atWork().map(({ id, name }) => ({ id, name })),
+      google: googleOnThisHost,
       begin: async (...yes) => {
         const owners = args.bots()?.oldOwners
         if (!owners) {
@@ -47,4 +49,18 @@ export function botAccountSwitchBlocker(args: {
       }
     }
   }
+}
+
+/** Orca knows an account's address, not who connected it. */
+async function googleOnThisHost(
+  ownerEmail: string | undefined
+): Promise<'theirs' | 'some' | undefined> {
+  const connect = await resolveGoogleConnect().catch(() => null)
+  const accounts = (await connect?.accounts().catch(() => null)) ?? []
+  const owner = ownerEmail?.toLowerCase()
+  return accounts.length === 0
+    ? undefined
+    : accounts.length === 1 && accounts[0]!.email.toLowerCase() === owner
+      ? 'theirs'
+      : 'some'
 }
