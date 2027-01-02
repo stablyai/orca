@@ -192,7 +192,10 @@ export default function ProjectRow({
   if (draftBody) {
     return (
       <HoverCard openDelay={150}>
-        <HoverCardTrigger asChild>{rowInner}</HoverCardTrigger>
+        {/* Focus returns to the title when the draft's panel closes; only hover previews it. */}
+        <HoverCardTrigger asChild onFocus={(event) => event.preventDefault()}>
+          {rowInner}
+        </HoverCardTrigger>
         <HoverCardContent
           align="start"
           sideOffset={4}

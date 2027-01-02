@@ -22,7 +22,6 @@ export default function ProjectBoardCard({
   const title = restricted
     ? t('projectBoardCard.restrictedItem', 'Restricted item')
     : row.content.title
-  const clickable = !restricted && row.itemType !== 'DRAFT_ISSUE'
   const Glyph =
     row.itemType === 'PULL_REQUEST'
       ? GitPullRequest
@@ -53,7 +52,7 @@ export default function ProjectBoardCard({
       <div className="flex items-start gap-1.5">
         {Glyph ? <Glyph className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" /> : null}
         <div className="min-w-0 flex-1">
-          {clickable ? (
+          {!restricted ? (
             <button
               type="button"
               onClick={onOpenDialog}
