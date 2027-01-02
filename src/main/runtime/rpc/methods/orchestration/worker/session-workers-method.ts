@@ -44,6 +44,7 @@ import {
   type TerminalPresenceCandidate,
   type PartialTerminalPresenceReads
 } from './session-worker-terminal-presence'
+import { sessionWorkerStatusOnly } from './session-worker-status-only'
 import {
   filterDispatchFleetStatusRows,
   hasPendingQuestion,
@@ -62,10 +63,18 @@ export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: MEMBER_SCOPED, viewWindow: 'own-fact' },
     params: SessionWorkersParams,
-    handler: async (params, { runtime }): Promise<OrchestrationSessionWorkersResult> => ({
-      workers: await readSessionWorkers(runtime, params.session, { lostTerminalsEnded: true }),
-      workerNotices: true
-    })
+    handler: async (
+      params,
+      { runtime, callerScope }
+    ): Promise<OrchestrationSessionWorkersResult> => {
+      const workers = await readSessionWorkers(runtime, params.session, {
+        lostTerminalsEnded: true
+      })
+      return {
+        workers: callerScope?.kind === 'bot-share' ? workers.map(sessionWorkerStatusOnly) : workers,
+        workerNotices: true
+      }
+    }
   })
 ]
 
