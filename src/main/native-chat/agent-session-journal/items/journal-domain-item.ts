@@ -20,6 +20,7 @@ import type {
 import { agentJournalLinkageFields } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { JournalStopSettleFact } from '../writing/journal-writer-host-facts'
 import { journalItemRevisionValue } from '../projection/journal-item-fold'
+import { stampToolCallTiming } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { isProviderUserMessageEcho } from '../projection/journal-item-echo'
 import { isJournalProviderActivity } from '../projection/journal-provider-activity'
 import {
@@ -68,8 +69,9 @@ export function applyJournalDomainItem(
   stopSettle?: JournalStopSettleFact
 ): JournalDomainItemCommit {
   const { sessionId, epoch } = target
+  const { options } = input
   const prefix = [sessionId, epoch] as const
-  const head = assertJournalDomainItemAuthority(db, target, input.options.fence)
+  const head = assertJournalDomainItemAuthority(db, target, options.fence)
   const cursor = { epoch, sequence: Number(head.last_sequence) }
   const empty: JournalDomainItemCommit = {
     cursor,
@@ -80,7 +82,7 @@ export function applyJournalDomainItem(
     cards: [],
     inputChanged: false
   }
-  if (input.options.onlyBetweenTurns) {
+  if (options.onlyBetweenTurns) {
     const scope = new JournalSqlScope(db, sessionId, epoch)
     if (
       journalDomainNewestTurn(scope)?.state === 'running' ||
@@ -96,7 +98,7 @@ export function applyJournalDomainItem(
     .get(...prefix, rawId)
   let itemId = alias ? String(alias.item_id) : rawId
   let echo: AgentJournalSubmission | undefined
-  const declaration = Boolean(alias?.echo_declared) || Object.hasOwn(input.options, 'echoOf')
+  const declaration = Boolean(alias?.echo_declared) || Object.hasOwn(options, 'echoOf')
   if (
     !alias &&
     !declaration &&
@@ -153,7 +155,7 @@ export function applyJournalDomainItem(
       .get(...prefix, ...prefix, key, key)
     return row ? readJournalStoredRow(db, prefix, row) : null
   }
-  let scope = input.options.turnScope ?? { kind: 'thread' as const }
+  let scope = options.turnScope ?? { kind: 'thread' as const }
   for (const key of input.scopeItemIds ?? []) {
     const related = db
       .prepare(`SELECT json_extract(placement_json,'$.turnScope') AS scope_json
@@ -187,15 +189,13 @@ export function applyJournalDomainItem(
     kind: 'item',
     itemId: rawId,
     revision,
-    body: input.body,
-    ...journalRowBase(epoch, sequence, input.options.fence, input.options.observedAt ?? savedAt),
-    ownerFence: Number(stored?.owner_fence ?? input.options.ownerFence ?? input.options.fence),
-    ...(input.options.executionOwner === undefined
-      ? {}
-      : { executionOwner: input.options.executionOwner }),
-    ...(input.options.recovered ? { recovered: true } : {}),
+    body: stampToolCallTiming(input.body, previous?.body, savedAt, options),
+    ...journalRowBase(epoch, sequence, options.fence, options.observedAt ?? savedAt),
+    ownerFence: Number(stored?.owner_fence ?? options.ownerFence ?? options.fence),
+    ...(options.executionOwner !== undefined ? { executionOwner: options.executionOwner } : {}),
+    ...(options.recovered ? { recovered: true } : {}),
     turnScope: scope,
-    ...agentJournalLinkageFields(input.options)
+    ...agentJournalLinkageFields(options)
   }
   const rendered = journalRenderItem(itemId, revision, row.body, row, scope)
   const handover =
@@ -203,7 +203,7 @@ export function applyJournalDomainItem(
       ? null
       : readJournalDomainSubmissionAttempt(db, target, input.options.atHandoverOf, false)?.handover
   const next = previous
-    ? journalItemRevisionValue(previous, rendered, input.options.recovered ? null : savedAt)
+    ? journalItemRevisionValue(previous, rendered)
     : handover
       ? { ...rendered, sequence: handover.sequence, sequenceIndex: 1 }
       : rendered
@@ -231,9 +231,9 @@ export function applyJournalDomainItem(
           stopSettle,
           ownerFence: row.ownerFence!,
           executionOwner,
-          ...(input.options.recovered ? { recovered: true as const } : {})
+          ...(options.recovered ? { recovered: true as const } : {})
         })
-  if (!input.options.recovered) {
+  if (!options.recovered) {
     const storedItem = items.find((item) => item.itemId === itemId)
     if (storedItem) {
       const whole = withUncappedToolOutput(storedItem, next)
@@ -264,7 +264,7 @@ export function applyJournalDomainItem(
       rawId,
       itemId,
       Number(declaration),
-      declaration ? JSON.stringify(input.options.echoOf ?? null) : null
+      declaration ? JSON.stringify(options.echoOf ?? null) : null
     )
   }
   if (!declaration && itemId !== rawId) {

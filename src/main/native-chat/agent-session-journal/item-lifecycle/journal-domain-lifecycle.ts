@@ -13,7 +13,7 @@ import {
   removeJournalDomainItem,
   journalDomainEventItem
 } from '../items/journal-domain-item-removal'
-import { withSavedToolCallEnd } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import { keepToolCallTiming } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { agentJournalLinkageFields } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { journalLifecycleMutationItemId } from '../writing/journal-lifecycle-mutation'
 import {
@@ -169,7 +169,7 @@ export function applyJournalDomainLifecycle(
           : previous &&
             isDeepStrictEqual(
               previous.item.body,
-              withSavedToolCallEnd(previous.item.body, mutation.body)
+              keepToolCallTiming(mutation.body, previous.item.body)
             ) &&
             (!Object.hasOwn(mutation, 'echoOf') ||
               db
@@ -202,7 +202,8 @@ export function applyJournalDomainLifecycle(
           sequence,
           sequenceIndex: oversized ? 0 : index,
           savedAt,
-          stopSettle
+          stopSettle,
+          liveToolTiming: input.liveToolTiming
         })
         const revived = commit.items[0]!.itemId
         removedItemIds.splice(

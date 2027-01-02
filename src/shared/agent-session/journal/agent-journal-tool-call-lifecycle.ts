@@ -10,6 +10,20 @@ import type {
 
 export type AgentJournalToolCallLifecycle = AgentJournalToolCallState | 'interrupted'
 
+/** Covers restoring `"startedAt"` and `"completedAt"` epoch-ms fields (~60 JSON bytes max; ~54 for current epoch ms). */
+export const AGENT_JOURNAL_TOOL_TIMING_BYTES = 128
+
+export function toolCallTimingReserveBytes(body: AgentJournalItemBody): number {
+  return body.kind === 'tool-call' ? AGENT_JOURNAL_TOOL_TIMING_BYTES : 0
+}
+
+export function isLiveToolTiming(options: {
+  recovered?: boolean
+  liveToolTiming?: boolean
+}): boolean {
+  return !options.recovered && options.liveToolTiming !== false
+}
+
 /** How the turn or session around a still-running call ended. */
 export type AgentJournalRunningCallEnd = Exclude<AgentJournalTurnLifecycleState, 'running'>
 
@@ -62,4 +76,76 @@ export function withSavedToolCallEnd(
 /** A call an unverified end closed: still waiting on a proof that its owner died. */
 export function isUnverifiedEndAgentJournalToolCall(call: ToolCallLifecycleFields): boolean {
   return call.state === 'failed' && call.endedAs === 'unverifiable'
+}
+
+function finiteEpoch(value: number | undefined): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
+}
+
+function toolCallWithTiming(
+  body: AgentJournalToolCallItem,
+  startedAt: number | undefined,
+  completedAt: number | undefined
+): AgentJournalToolCallItem {
+  const { startedAt: _start, completedAt: _end, ...rest } = body
+  return {
+    ...rest,
+    ...(startedAt !== undefined ? { startedAt } : {}),
+    ...(completedAt !== undefined ? { completedAt } : {})
+  }
+}
+
+/** Saved host stamps replace the candidate's, keeping item equality and merges blind to them. */
+export function keepAgentJournalToolTiming(
+  body: AgentJournalToolCallItem,
+  saved: AgentJournalToolCallItem | undefined
+): AgentJournalToolCallItem {
+  return toolCallWithTiming(body, finiteEpoch(saved?.startedAt), finiteEpoch(saved?.completedAt))
+}
+
+/** Stamp first live start and observed end once on the host clock; history and recovery stay unstamped. */
+export function stampHostObservedToolCallTiming(
+  body: AgentJournalToolCallItem,
+  previous: AgentJournalToolCallItem | undefined,
+  at: number,
+  liveObservation: boolean
+): AgentJournalToolCallItem {
+  const startedAt =
+    finiteEpoch(previous?.startedAt) ??
+    (liveObservation && !previous && body.state === 'running' ? finiteEpoch(at) : undefined)
+  const completedAt =
+    finiteEpoch(previous?.completedAt) ??
+    (liveObservation &&
+    previous?.state === 'running' &&
+    (body.state === 'completed' || body.state === 'failed')
+      ? finiteEpoch(at)
+      : undefined)
+  return toolCallWithTiming(body, startedAt, completedAt)
+}
+
+export function stampToolCallTiming(
+  body: AgentJournalItemBody,
+  previous: AgentJournalItemBody | undefined,
+  at: number,
+  liveObservation: boolean | { recovered?: boolean; liveToolTiming?: boolean }
+): AgentJournalItemBody {
+  const live =
+    typeof liveObservation === 'boolean' ? liveObservation : isLiveToolTiming(liveObservation)
+  return body.kind === 'tool-call'
+    ? stampHostObservedToolCallTiming(
+        body,
+        previous?.kind === 'tool-call' ? previous : undefined,
+        at,
+        live
+      )
+    : body
+}
+
+export function keepToolCallTiming(
+  body: AgentJournalItemBody,
+  saved: AgentJournalItemBody | null | undefined
+): AgentJournalItemBody {
+  return body.kind === 'tool-call' && saved?.kind === 'tool-call'
+    ? keepAgentJournalToolTiming(body, saved)
+    : body
 }

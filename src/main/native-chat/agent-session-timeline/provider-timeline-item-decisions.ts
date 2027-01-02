@@ -1,3 +1,4 @@
+import { toolCallTimingReserveBytes } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { JOURNAL_RUNNING_PREVIEW_LIMITS } from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { requiresTerminalSettlement } from '../agent-session-journal/item-lifecycle/journal-terminal-settlement'
 import { estimateStructuredAgentSessionItemBytes } from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
@@ -44,6 +45,7 @@ export function decideItem(
       {
         reservedBytes:
           estimateStructuredAgentSessionItemBytes(row.identity, event.body) +
+          toolCallTimingReserveBytes(event.body) +
           (event.keepsSavedCall ? SAVED_CALL_BYTES : 0),
         lifecycle: change !== 'update',
         options: { ...event.producer, turnScope: scope },

@@ -10,7 +10,7 @@ import { historicalTurnLifecycle } from '../../structured/journal/codex-structur
 import { agentJournalTurnBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   interruptedAgentJournalToolCall,
-  withSavedToolCallEnd
+  keepToolCallTiming
 } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { codexJournalItem } from '../../structured/items/codex-structured-item-translation'
 import type { CodexHelperName } from '../../structured/items/codex-collab-agent-item-translation'
@@ -106,7 +106,7 @@ export function preserveSavedHistoryPayload(
   if (old?.kind === 'tool-call' && old.mcpApp && translated.kind === 'tool-call') {
     translated = { ...translated, mcpApp: old.mcpApp }
   }
-  return withSavedToolCallEnd(old, translated)
+  return keepToolCallTiming(translated, old)
 }
 
 export function projectCodexHistoryItem(

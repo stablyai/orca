@@ -7,6 +7,7 @@ import type {
   AgentJournalToolCallItem
 } from '../../journal/agent-session-journal-types'
 import type { NativeChatToolCallBlock } from '../../../native-chat/native-chat-types'
+import { toolCallDurationMs } from '../../../native-chat/tools/native-chat-tool-identity'
 import {
   mcpAppVersion,
   type AgentJournalMcpApp,
@@ -43,6 +44,7 @@ export function structuredAgentSessionToolCallBlock(
     }
   }
   const call = journalTaskCall(itemId, action)
+  const durationMs = toolCallDurationMs(action)
   return {
     type: 'tool-call',
     name: call.name,
@@ -53,7 +55,9 @@ export function structuredAgentSessionToolCallBlock(
     callId: action.callId ?? itemId,
     ...(action.mcpIdentity !== undefined ? { mcpIdentity: action.mcpIdentity } : {}),
     ...(action.exitCode !== undefined ? { exitCode: action.exitCode } : {}),
-    ...(action.durationMs !== undefined ? { durationMs: action.durationMs } : {}),
+    ...(durationMs !== undefined ? { durationMs } : {}),
+    ...(action.startedAt !== undefined ? { startedAt: action.startedAt } : {}),
+    ...(action.completedAt !== undefined ? { completedAt: action.completedAt } : {}),
     ...(action.webSearchResults !== undefined ? { webSearchResults: action.webSearchResults } : {}),
     ...(action.outputImagePaths !== undefined ? { outputImagePaths: action.outputImagePaths } : {}),
     ...(action.readImagePaths !== undefined ? { readImagePaths: action.readImagePaths } : {}),
