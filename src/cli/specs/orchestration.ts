@@ -124,6 +124,15 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['orchestration', 'resolve'],
+    summary: 'Stop the reminders on a question or handoff you sent',
+    usage: 'orca orchestration resolve --id <original_message_id> [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'retry-request'],
+    notes: [
+      'Use the original send ID after reviewing the result. This stops your reminders only. The other chat can still reply.'
+    ]
+  },
+  {
     path: ['orchestration', 'inbox'],
     summary: 'Show messages across (or for) recipients',
     rootHelp: {

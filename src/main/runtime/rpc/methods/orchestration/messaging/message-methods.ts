@@ -1,4 +1,4 @@
-import { ORCHESTRATION_REPLY_METHOD } from './reply-method'
+import { ORCHESTRATION_REPLY_METHOD, ORCHESTRATION_RESOLVE_METHOD } from './reply-method'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { inspectedRunAccess, taskCreateAccess, taskUpdateAccess } from '../access/run-access-rules'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -39,6 +39,7 @@ function assertRoleMailboxExists(db: OrchestrationDb, mailbox: string): void {
 
 export const ORCHESTRATION_MESSAGE_METHODS = [
   ORCHESTRATION_REPLY_METHOD,
+  ORCHESTRATION_RESOLVE_METHOD,
   defineOrchestrationMethod({
     name: 'orchestration.inbox',
     permission: 'workspace',

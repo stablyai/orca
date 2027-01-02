@@ -122,6 +122,8 @@ export function sendPointToPointMessage(args: {
       subject: params.subject,
       body: params.body,
       type: messageType,
+      deadlineMs: params.deadlineMs,
+      remindAfterMs: params.remindAfterMs,
       priority: params.priority as MessagePriority,
       threadId: params.threadId,
       payload: dispatch

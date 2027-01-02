@@ -276,6 +276,8 @@ async function admitBotRequestMail(
       subject: params.subject,
       body: params.body,
       type: purpose,
+      deadlineMs: params.deadlineMs,
+      remindAfterMs: params.remindAfterMs,
       priority: params.priority,
       threadId: params.threadId,
       payload,

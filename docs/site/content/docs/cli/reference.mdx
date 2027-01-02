@@ -240,6 +240,15 @@ orca orchestration send --to '<mailbox-from-find>' --subject 'Status' --body 'St
 
 Mailboxes are `dispatch:<id>` or `orca_session_id:<id>`; a `run:<id>` addresses a coordinator. Find never sends messages or assigns ownership. Adding references from a shell does not associate that shell with an agent.
 
+From a chat, add a deadline to a `question` or `handoff` sent to another existing chat or bot on the same computer.
+
+```bash
+orca orchestration send --to 'orca_session_id:<id>' --type question --subject 'Review the patch' \
+  --body 'Please reply with findings.' --remind-after 10m --deadline 30m
+```
+
+Both times run from acceptance. The optional reminder wakes the sending chat after 10 minutes and the deadline wakes it again at 30 minutes if the request is still unresolved. A reply can be partial. Once you have the result, run `orca orchestration resolve --id '<original-message-id>'` in the sending chat. Late replies can still arrive.
+
 ## Terminals
 
 ```bash

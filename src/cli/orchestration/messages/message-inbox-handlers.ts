@@ -19,6 +19,22 @@ import { resolveRecipientReference } from '../../tab-reference/copied-tab-refere
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
+  'orchestration resolve': async ({ flags, client, json }) => {
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.resolve']>(
+      client,
+      flags,
+      'orchestration.resolve',
+      {
+        id: getRequiredStringFlag(flags, 'id'),
+        from: await resolveOrchestrationTerminalHandle(flags, client, 'from')
+      }
+    )
+    printResult(
+      result,
+      json,
+      (value) => `Resolved ${value.messageId}. Late replies can still arrive.`
+    )
+  },
   'orchestration reply': async (ctx) => {
     const { flags, client, cwd, json } = ctx
     await requirePeerMailCarrier(ctx)

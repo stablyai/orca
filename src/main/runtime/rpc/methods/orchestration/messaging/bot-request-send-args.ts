@@ -7,7 +7,15 @@ import type { SendParams } from './send-params'
 
 export type SendParamsInput = Pick<
   z.infer<typeof SendParams>,
-  'subject' | 'body' | 'type' | 'priority' | 'threadId' | 'item' | 'payload'
+  | 'subject'
+  | 'body'
+  | 'type'
+  | 'priority'
+  | 'threadId'
+  | 'item'
+  | 'payload'
+  | 'deadlineMs'
+  | 'remindAfterMs'
 >
 
 export type SendBotRequestArgs = ActingMail & {

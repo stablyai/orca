@@ -130,6 +130,12 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   Add `--interrupt` to stop a running worker's current turn and make the message
   the next input. Check the receipt; if the worker couldn't be interrupted, it
   gets normal mail.
+- When a chat needs a result from another chat or bot on the same computer,
+  add `--deadline 30m` and optionally `--remind-after 10m` to a question or
+  handoff. Both times run from acceptance. You can end your turn. An
+  acknowledgment keeps the clock running. After reviewing the result, run
+  `ORCA orchestration resolve --id <original_message_id>`. Only the sending
+  chat can stop its reminders. The other chat can still reply.
 - Bots: status never wakes. A bot's `--type status` to another bot or to its
   own other chat goes on an item, and the other bot reads it there. To answer a
   bot waiting on you, use `ORCA orchestration reply --id <message_id>`; to make

@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { parseBotAddress } from '#shared/bot-roster'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import {
   OptionalString,
   OptionalPlainString,
@@ -44,6 +46,12 @@ export const SendParams = lazyZodSchema(() =>
         })
         .optional(),
       threadId: OptionalString,
+      deadlineMs: z
+        .int()
+        .positive()
+        .max(Number.MAX_SAFE_INTEGER / 2)
+        .optional(),
+      remindAfterMs: z.int().positive().optional(),
       payload: OptionalString,
       // Use remint-stable pane keys to attest worker_done/heartbeat; from handles only route.
       senderPaneKey: OptionalString,
@@ -72,6 +80,33 @@ export const SendParams = lazyZodSchema(() =>
       devMode: OptionalBoolean
     })
     .superRefine((params, ctx) => {
+      if (
+        params.remindAfterMs !== undefined &&
+        (params.deadlineMs === undefined || params.remindAfterMs >= params.deadlineMs)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['remindAfterMs'],
+          message: '--remind-after needs an earlier time than --deadline.'
+        })
+      }
+      if (
+        params.deadlineMs !== undefined &&
+        ((params.type !== 'question' && params.type !== 'handoff') ||
+          !params.to ||
+          (!parseOrcaSessionAddress(params.to) && !parseBotAddress(params.to)) ||
+          params.on !== undefined ||
+          params.onClient !== undefined ||
+          params.chat === 'new' ||
+          params.interrupt)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['deadlineMs'],
+          message:
+            '--deadline needs a question or handoff to an existing chat or bot on this computer.'
+        })
+      }
       if (isDispatchMutationMessageType(params.type) && params.to && isGroupAddress(params.to)) {
         // Lifecycle authority targets one coordinator; fanout would leak signals to unrelated terminals.
         ctx.addIssue({

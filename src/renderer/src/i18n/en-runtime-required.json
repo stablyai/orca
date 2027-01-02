@@ -2083,6 +2083,8 @@
       "askedYou": "{{bot}} asked you",
       "chatClosed": "Somebody joined it, so the bot no longer reads or writes there. To go on together, make a new group with the bot.",
       "chatStopped": "{{bot}} stopped in a direct chat in {{app}}",
+      "replyOverdue": "Reply overdue",
+      "replySenderUnavailable": "The sending chat cannot check {{id}}. The request has been open for {{seconds}}s.",
       "couldNotFinish": "{{bot}} couldn't finish",
       "folderMissing": "\"{{automation}}\" couldn't start because the bot's folder is missing.",
       "notDelivered": "\"{{automation}}\" couldn't deliver its result.",

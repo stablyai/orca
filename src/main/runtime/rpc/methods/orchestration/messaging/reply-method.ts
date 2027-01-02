@@ -33,7 +33,10 @@ import { replyAccess } from './reply-access'
 import { replyToRemoteRunHome } from '../../../../orchestration/legacy-remote/reply-remote'
 import { replyOverPeerMail } from './peer-mail-reply'
 import { withAnswerNext } from '../receipt-next'
-import { ReplyParams } from '#shared/rpc-contract/orchestration/orchestration-params'
+import {
+  ReplyParams,
+  ResolveReplyDeadlineParams
+} from '#shared/rpc-contract/orchestration/orchestration-params'
 import {
   completionReportDispatchId,
   reportFollowUpAction
@@ -45,7 +48,7 @@ import {
 import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { orcaSessionIdOrHandle } from '../../../../orchestration/addressing/orchestration-party'
-import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
+import { resolveReplyDeadline } from './resolve-reply-deadline'
 import { replySubject } from '#shared/orchestration/mailbox/reply-subject'
 import {
   isLegacyAttachmentRefusal,
@@ -56,6 +59,16 @@ import {
 import { supersededReplyWarning } from './superseded-reply-warning'
 import { withDeliveryHoldWarning } from './send-delivery-hold'
 import { continueUnreadWorkerMail } from './settled-worker-follow-through'
+
+export const ORCHESTRATION_RESOLVE_METHOD = defineOrchestrationMethod({
+  name: 'orchestration.resolve',
+  permission: 'workspace',
+  share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
+  params: ResolveReplyDeadlineParams,
+  access: { kind: 'writes', caller: 'from', targets: { id: 'message' } },
+  handler: resolveReplyDeadline
+})
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -271,7 +284,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     // Read before the reply is stored, so a reply to one's own mail never counts as newer mail.
     const supersededWarning = supersededReplyWarning(db, original)
     // The answer's record and its mail commit together, so a crash between them can't keep one alone.
-    const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
+    const reply = db.messages.commitMessageMutation(() => {
       refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
       assertReplyDeliverable(runtime, db, recipient.to)
       refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)

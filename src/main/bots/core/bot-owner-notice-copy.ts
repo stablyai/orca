@@ -4,6 +4,9 @@ import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 const BOT_OWNER_NOTICE_COPY = {
+  replyOverdue: 'Reply overdue',
+  replySenderUnavailable:
+    'The sending chat cannot check {{id}}. The request has been open for {{seconds}}s.',
   couldNotFinish: "{{bot}} couldn't finish",
   turnEnded: '"{{automation}}" ended before it finished.',
   notDelivered: '"{{automation}}" couldn\'t deliver its result.',

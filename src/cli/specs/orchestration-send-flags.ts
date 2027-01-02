@@ -15,6 +15,8 @@ export const ORCHESTRATION_SEND_FLAGS = [
   'type',
   'priority',
   'thread-id',
+  'remind-after',
+  'deadline',
   'payload',
   'task-id',
   'dispatch-id',

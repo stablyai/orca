@@ -54,6 +54,10 @@ export const WORKER_DONE_BLANK_BODY_ERROR =
 
 export const SEND_FOR_QUESTION_EMPTY_ERROR = '--for needs a message id.'
 
+export const ResolveReplyDeadlineParams = lazyZodSchema(() =>
+  z.object({ id: requiredString('Missing --id'), from: OptionalString })
+)
+
 export const CheckParams = lazyZodSchema(() =>
   z
     .object({

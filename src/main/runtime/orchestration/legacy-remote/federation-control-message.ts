@@ -2,6 +2,7 @@ import { MESSAGE_TYPES, type MessagePriority, type MessageType } from '../db/orc
 import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 import {
   BOT_SIDE_CHAT_NOTICE_SENDER,
+  REPLY_DEADLINE_SENDER,
   callerMailProvenance
 } from '../db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../db/orchestration-db'
@@ -74,7 +75,9 @@ export function importFederatedControlMessage(
   const parsed = parseFederatedControlMessage(params.payload)
   // An older home may have queued the reserved sender; refusing it here would stall the relay behind it.
   const message =
-    parsed.from === BOT_ITEM_MAIL_SENDER || parsed.from === BOT_SIDE_CHAT_NOTICE_SENDER
+    parsed.from === BOT_ITEM_MAIL_SENDER ||
+    parsed.from === BOT_SIDE_CHAT_NOTICE_SENDER ||
+    parsed.from === REPLY_DEADLINE_SENDER
       ? { ...parsed, from: 'unknown' }
       : parsed
   const recipient = `dispatch:${params.dispatchId}`
