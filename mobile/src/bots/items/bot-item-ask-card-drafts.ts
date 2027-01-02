@@ -330,7 +330,7 @@ export function retireBotItemAskCardDraft(
 
 export type ListedBotItem = Pick<BotItem, 'uid' | 'status'> & Partial<Pick<BotItem, 'question'>>
 
-export type BotItemListRetireReason = 'closed' | 'absent' | 'replaced' | null
+type BotItemListRetireReason = 'closed' | 'absent' | 'replaced' | null
 
 /** Tracks keys missing from one `openComplete` read; returns true on the 2nd consecutive miss. */
 export function confirmAbsentOnRead(
