@@ -242,7 +242,9 @@ describe('paired bot offer acceptance', () => {
     vi.spyOn(destination.runtime.parts.commands.automations, 'create').mockRejectedValueOnce(
       new Error('schedule failed')
     )
-    vi.spyOn(destination.bots, 'delete').mockRejectedValueOnce(new Error('cleanup interrupted'))
+    vi.spyOn(destination.bots, 'discardUnfinished').mockRejectedValueOnce(
+      new Error('cleanup interrupted')
+    )
     await expect(destination.call('bots.offer.create', submit)).rejects.toThrow(
       'cleanup interrupted'
     )

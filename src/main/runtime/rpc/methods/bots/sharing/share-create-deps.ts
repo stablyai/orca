@@ -3,13 +3,18 @@
 import { botsRootFolder, localBotHomeFilesystem } from '../../../../../bots/workspaces/bot-home'
 import type { BotShareCreateDeps } from '../../../../../bots/sharing/bot-share-create'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { discardInstalledBot } from '../roster/delete-cleanup'
 
 export function botShareCreateDeps(
   runtime: OrcaRuntimeService,
   remoteOffer = false
 ): BotShareCreateDeps {
   return {
-    bots: runtime.parts.bots.records,
+    bots: {
+      create: (params, origin) => runtime.parts.bots.records.create(params, origin),
+      setAvatarImage: (botId, bytes) => runtime.parts.bots.records.setAvatarImage(botId, bytes),
+      discardUnfinished: (botId) => discardInstalledBot(runtime, botId)
+    },
     filesystem: localBotHomeFilesystem,
     botsRoot: () => botsRootFolder(),
     reviewed: async (reviewId) => (await runtime.parts.bots.botShares()).reviewed(reviewId),

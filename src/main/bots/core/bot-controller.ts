@@ -1,8 +1,8 @@
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
 import { withBotSharesEmailed, withShareLevelsOf } from '#shared/bots/sharing/bot-team-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
-import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
+import { saveBotProtection } from './bot-protection'
 import { BotShareRoles } from '../team-share/bot-share-roles'
 import type { TeamBotReports } from '../team-audit/team-bot-reports'
 import {
@@ -10,7 +10,7 @@ import {
   type BotEdit,
   type BotHomeAgentUpdate,
   type BotStore,
-  findBotDeleteWorkspace,
+  editedBot,
   persistBotStore,
   requireBotStore,
   type BotHomeFollowChanges,
@@ -32,7 +32,7 @@ import {
   applyBotUpdates,
   type BotCreateParams,
   type BotDeleteParams
-} from '../../../shared/rpc-contract/bots-params'
+} from '#shared/rpc-contract/bots-params'
 import type { ChatMoveCreateParams } from '#shared/rpc-contract/chat-move/chat-move-params'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from '../requests/bot-offer-creation'
@@ -41,7 +41,6 @@ import { botMovedWith } from '../move/bot-moved-with'
 import { botDepartures } from '../move/bot-departure'
 import { botOldOwners, type TakeOverCloud } from '../move/bot-old-owner'
 import {
-  assertBotOwnsHome,
   type BotHomeFilesystem,
   type BotSpecialty,
   botHomeFolder,
@@ -60,7 +59,6 @@ import {
 } from '../avatars/bot-avatar-revision'
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-allocation'
 import { withoutBotHandover } from '../runs/bot-side-chat-handover'
-import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
 import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type {
@@ -70,6 +68,13 @@ import type {
   BotOldOwner
 } from '#shared/bots/move/bot-move'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
+import {
+  type BotBeforeDelete,
+  BotDeletionsInFlight,
+  type BotDeleteContext,
+  deleteBot,
+  discardUnfinishedBot
+} from './bot-delete'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -135,6 +140,7 @@ export type BotControllerDependencies = {
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
+  private readonly deleting = new BotDeletionsInFlight()
   private sharesWrite: Promise<void> | null = null
   /** The bot whose share list `sharesWrite` saves, as it was before. */
   private beforeSharesWrite: Bot | null = null
@@ -260,7 +266,7 @@ export class BotController {
   readonly offers = botOfferCreation({
     queue: (work) => this.serialize(() => work(requireBotStore(this.deps.getStore()))),
     makeBot: (store, input, origin, checkpoint) => this.makeBot(store, input, origin, checkpoint),
-    deleteBot: (botId) => this.delete({ botId, deleteFolder: true }, true),
+    deleteBot: (botId) => this.discardUnfinished(botId, true),
     notify: () => this.deps.notifyBotsWritten(true)
   })
   readonly createFromOffer = this.offers.local
@@ -366,7 +372,7 @@ export class BotController {
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBotsIncludingPending(), updates.name, botId)
       }
-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      const updated = editedBot(bot, updates)
       // A change and restore still supersede the previous Home choice if chat sync was offline.
       if (
         (updates.agent !== undefined || updates.launch !== undefined) &&
@@ -401,6 +407,12 @@ export class BotController {
       }
       return next
     })
+  }
+
+  /** The only way to change deletion protection: `update` keeps it as saved, since it neither commits
+   *  at once nor checks for a delete under way. */
+  setProtected(botId: string, value: boolean): Promise<Bot> {
+    return this.serialize(() => saveBotProtection(this.deps, this.deleting, botId, value))
   }
 
   /** Once what was changed of the bots is on disk. */
@@ -517,55 +529,35 @@ export class BotController {
     })
   }
 
+  /** `beforeDelete` runs once the saved record has passed every check, outside the queue, and
+   *  `update` won't protect the bot meanwhile (bot-delete.ts). */
   /** `moved`: the bot lives on, on another computer. */
   delete(
     params: BotDeleteParams,
     includePending = false,
+    beforeDelete?: BotBeforeDelete,
     { moved = false } = {}
   ): Promise<{ deleted: boolean }> {
-    const { botId, deleteFolder } = params
-    return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
-      const bot = requireStoredBot(store, botId, includePending)
-      const folderPath = botHomeFolder(bot, this.deps.botsRoot())
-      if (deleteFolder) {
-        await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)
+    return deleteBot(this.deleteContext(), params, includePending, beforeDelete, moved)
+  }
+
+  /** An install's or offer's rollback: removes a bot whose making failed, home folder and all,
+   *  even if it was protected meanwhile, so a half-made bot never stays. */
+  discardUnfinished(botId: string, includePending = false, beforeDelete?: BotBeforeDelete) {
+    return discardUnfinishedBot(this.deleteContext(), botId, includePending, beforeDelete)
+  }
+
+  private deleteContext(): BotDeleteContext {
+    return {
+      deps: this.deps,
+      deleting: this.deleting,
+      shareRoles: this.shareRoles,
+      serialize: (work, botId) => this.serialize(work, botId),
+      forgetCached: (botId) => {
+        this.specialties.delete(botId)
+        this.avatarUploads.forget(botId)
       }
-      // After the checks that refuse a delete; a failure leaves the bot, and its logins, to retry.
-      await this.deps.forgetLogins?.(botId)
-      // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
-      await this.deps.deleteBotAutomations(botId)
-      // Before its workspace goes, so its group turns freeze and a room it anchored moves.
-      await this.deps.leaveBotGroups?.(botId)
-      // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-      const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
-      if (workspace) {
-        // Stops the workspace's processes, which could otherwise hold the folder open.
-        await this.deps.deleteFolderWorkspace(workspace.id)
-      }
-      await suspendBotOwnSkillsSync(botId, folderPath, async () => {
-        if (deleteFolder) {
-          // Before the record goes, so a failed removal can be retried.
-          await this.deps.filesystem.removeTree(folderPath)
-        }
-        store.removeBot(bot)
-        const mark = store.parts.bots.getBotOfferRow('botMark', bot.id)
-        if (mark) {
-          // The cloud keeps a bot that ever moved until it hears that a person deleted it.
-          store.parts.bots.saveBotOfferRow('botMark', bot.id, { ...mark, deleted: true })
-        }
-      })
-      this.specialties.delete(bot.id)
-      this.avatarUploads.forget(bot.id)
-      await persistBotStore(store)
-      notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
-      await this.shareRoles
-        .saveTeams(new Map([[bot.id, null]]), moved ? bot.id : undefined, moved ? undefined : bot)
-        .catch((error: unknown) => console.warn('[bots] a deleted bot’s team stayed', error))
-      await this.deps.forgetBot?.(bot.id)
-      this.deps.notifyBotsWritten(true)
-      return { deleted: true }
-    }, botId)
+    }
   }
 
   private serialize<T>(work: () => Promise<T>, suppressBotId?: string): Promise<T> {

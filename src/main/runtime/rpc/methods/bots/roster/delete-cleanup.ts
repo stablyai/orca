@@ -5,6 +5,7 @@ import type { Bot } from '../../../../../../shared/bot-types'
 import { forEachWithConcurrency } from '../../../../../../shared/concurrency/map-with-concurrency'
 import type { BotDeleteParams } from '../../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { assertBotNotProtected } from '../../../../../bots/core/bot-protection'
 import { teammateTabListKey } from '../../../../../bots/team-share/teammate-rules'
 import { composioSetupHomes } from '../../../../../composio/composio-setup-homes'
 import { googleSetupRuns } from '../../../../../google/google-setup-runs'
@@ -151,6 +152,26 @@ export async function cleanupDeletedBotOrchestration(
   })
 }
 
+/** A failed install's rollback. It signs the bot out as an owner's delete does, since one waiting
+ *  behind it no longer finds the bot; a step that fails neither skips the next nor keeps the
+ *  half-made bot. */
+export async function discardInstalledBot(
+  runtime: OrcaRuntimeService,
+  botId: string
+): Promise<{ deleted: boolean }> {
+  const warn = (error: unknown) => console.warn('[bots] signing out a discarded bot failed', error)
+  const discarded = await runtime.parts.bots.records.discardUnfinished(
+    botId,
+    false,
+    async (bot) => {
+      await composioBotsOf(runtime).willDelete(bot.id).catch(warn)
+      await forgetDeletedBotTools(runtime, bot).catch(warn)
+    }
+  )
+  await composioBotsOf(runtime).forget(botId).catch(warn)
+  return discarded
+}
+
 // Deletion has committed. A failed cleanup must not skip the rest or turn it into a failed delete.
 async function cleanUpAfterDelete(label: string, run: () => unknown): Promise<boolean> {
   try {
@@ -163,13 +184,17 @@ async function cleanUpAfterDelete(label: string, run: () => unknown): Promise<bo
 }
 
 const deletes = new Map<string, Promise<void>>()
-
 /** Handles `bots.delete`: refuses unsaved drafts, deletes the bot, releases links, and prunes state. */
 export function deleteBotHandler(
   params: BotDeleteParams,
   runtime: OrcaRuntimeService
 ): Promise<BotDeleted> {
   return runKeyedSerializedOperation(deletes, params.botId, async () => {
+    const existing = findBot(runtime, params.botId)
+    if (existing) {
+      // Refuses before any step, so a protected bot's chats, folder and sign-ins stay as they were.
+      assertBotNotProtected(existing)
+    }
     const cut = await settleCutDeletion(runtime, params.botId)
     if (cut) {
       return cut

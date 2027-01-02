@@ -85,6 +85,21 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       throw new InvalidArgumentError(refusal)
     }
   }
+  if (u.protected !== undefined) {
+    // The owner's safeguard: a teammate or the bot itself could otherwise clear it before a delete.
+    const refusal = 'Only the owner can change deletion protection, in Orca.'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+    // Saved apart from the other fields, in the profile alone, so one sent with it would be lost.
+    if (Object.keys(u).length > 1) {
+      throw new InvalidArgumentError(
+        'Change deletion protection on its own, without other updates.'
+      )
+    }
+    return { bot: await context.runtime.parts.bots.records.setProtected(params.botId, u.protected) }
+  }
   if (u.codeWork !== undefined || u.questions !== undefined) {
     await ownersRequestOnly(context, BOT_WORK_CHOICES_REFUSAL, {
       botToken: params.botToken,

@@ -11,6 +11,7 @@ import { normalizeWorkspaceLineageByChildKey } from '../../applying-settings/ui-
 import { dropInferredParentsOverFolderParents } from '../workspace-lineage/folder-parent-lineage-persistence'
 import { normalizeCrossStoreLineageByChildKey } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
 import { partitionPersistedBots } from '../../../../shared/bot-types'
+import { readBotProtection, withKeptProtection } from '#shared/bots/core/bot-protection-store'
 import {
   moveRecordSharesToStore,
   sharesLiveInStore,
@@ -91,12 +92,16 @@ export function normalizeLoadedProfileState(
     markNeedsSave()
   }
   const botShares = sharesMove.store
+  const botsProtected = readBotProtection(parsed.botsProtected, markNeedsSave)
   const allBots = (
     normalizedBots && parsedBotOrder
       ? orderBotsBySavedOrder(normalizedBots, parsedBotOrder)
       : normalizedBots
   )?.map((bot) =>
-    sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : withSavedShares(bot)
+    withKeptProtection(
+      sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : withSavedShares(bot),
+      botsProtected
+    )
   )
   const savedBotLists = splitLoadedBots(parsed, allBots, parsedBotOrder, markNeedsSave)
   if (allBots !== undefined && parsed.botsPermissionDefaultMigrated !== true) {
@@ -147,6 +152,7 @@ export function normalizeLoadedProfileState(
     botsUnreadable: _parsedBotsUnreadable,
     botOrder: _parsedBotOrder,
     botShares: _parsedBotShares,
+    botsProtected: _parsedBotsProtected,
     ...restParsed
   } = parsed
 
@@ -223,6 +229,7 @@ export function normalizeLoadedProfileState(
     ),
     automationRuns: normalizeLoadedAutomationRuns(parsed, markNeedsSave),
     ...(botShares !== undefined ? { botShares } : {}),
+    ...(botsProtected !== undefined ? { botsProtected } : {}),
     ...(unreadable.length > 0 ? { botsUnreadable: unreadable } : {}),
     ...savedBotLists,
     orcadMigrationImportReceipts: normalizeOrcadMigrationImportReceipts(

@@ -82,7 +82,17 @@ You can still download any build directly from the [GitHub Releases page](https:
 <Callout title="Don't like the current update">
   Older versions are always available on the [GitHub Releases
   page](https://github.com/stablyai/orca/releases). Orca will not force-downgrade your worktree data
-  if you go back.
+  if you go back. Versions without bot deletion protection can't enforce it: there, a protected bot
+  can be deleted along with its home folder. Before you go back, copy the home folders you want to
+  keep, on each computer or server that runs those bots. Where they are depends on Orca's data
+  folder there, however it was chosen. They are in `~/.orca/bots` if the data folder is `~/.orca`,
+  `~/.orca-` followed by exactly eight characters from `0-9` and `a-f` (some SSH servers), `orca` or
+  `orca-dev` in the system's app data folder, or `Orca` in `$XDG_DATA_HOME`. Upper and lower case
+  count as the same when comparing your data folder with these, even on Linux. For any other data
+  folder, they are in the `bots` folder inside it. Check that the folder you copy from has your
+  bots' folders, and that the copy has them too, before you start the older version. The copy keeps
+  the files, but doesn't restore a deleted bot. Bots that still exist are protected again when you
+  return to a newer version.
 </Callout>
 
 ## Platform notes

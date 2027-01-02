@@ -18,7 +18,7 @@ export type BotTemplateCreateParams = BotCreateParams & {
 }
 
 export type BotTemplateCreateDeps = BotPackageApplyDeps & {
-  bots: Pick<BotController, 'create' | 'delete'>
+  bots: Pick<BotController, 'create' | 'discardUnfinished'>
 }
 
 export function templatePackage(

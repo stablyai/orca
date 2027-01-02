@@ -220,6 +220,9 @@ export const BotSchema = lazyZodSchema(() =>
     /** Rotated when an explicit picture choice repairs a lost revision history. */
     avatarRevisionEpoch: z.uuid().optional().catch(undefined),
     paused: z.boolean(),
+    /** When true, bots.delete refuses until the owner clears it. Older hosts drop it; a malformed
+     *  value reads as unset, so `botsProtected` can restore it. */
+    protected: z.boolean().optional().catch(undefined),
     /** Its confirmed delete is under way: it takes nothing new. `preparing`: nothing was deleted yet.
      *  `chats`: the confirmed ones, the only ones that go. `paused`: what it goes back to if it stays.
      *  Older hosts drop it. */
