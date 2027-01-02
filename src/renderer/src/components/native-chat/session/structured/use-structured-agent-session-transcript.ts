@@ -10,6 +10,8 @@ import { useStructuredAgentSessionMessages } from '../../conversation/projection
 import type { StructuredAgentSessionLoadOlder } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
 import { useStructuredAgentSessionTranscriptPending } from './delivery/use-structured-agent-session-transcript-pending'
 import { useStructuredAgentSessionHistoryWindow } from './read/use-structured-agent-session-history-window'
+import type { StreamedReply } from './read/streamed-reply-hold'
+import { streamedRowsFromFloor } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 type TranscriptPending = ReturnType<typeof useStructuredAgentSessionTranscriptPending>
 type PendingInputs = Parameters<typeof useStructuredAgentSessionTranscriptPending>
@@ -29,7 +31,8 @@ export function useStructuredAgentSessionTranscript({
   sessionId,
   epoch,
   agentName,
-  live
+  live,
+  streamedFrom = null
 }: {
   target: RuntimeClientTarget
   sessionId: string
@@ -45,6 +48,8 @@ export function useStructuredAgentSessionTranscript({
     /** A shared agent's held messages, drawn after the sends. */
     held: PendingInputs[3]
   }
+  /** The read whose reply text runs ahead of `live`, for a view that holds it. */
+  streamedFrom?: StreamedReply['owner'] | null
 }) {
   const { chat } = live
   const pending = useStructuredAgentSessionTranscriptPending(
@@ -62,10 +67,39 @@ export function useStructuredAgentSessionTranscript({
     [agentName, contextClear.rows]
   )
   const submissions = shown?.submissions ?? chat.submissions
-  const messages = useStructuredAgentSessionMessages(
+  const { messages, project } = useStructuredAgentSessionMessages(
     transcriptItems,
     shown ? NO_PENDING : pending,
     submissions
+  )
+  const { floor } = contextClear
+  const { journalItems } = chat
+  // An older window's rows are settled.
+  const streamsFrom = shown ? null : streamedFrom
+  const streamedReply = useMemo<StreamedReply | null>(
+    () =>
+      streamsFrom && {
+        owner: streamsFrom,
+        items: journalItems,
+        transcript: { journalItems: transcriptItems, messages },
+        project: (items) => {
+          const rows = withNativeChatCutTurnNotices(streamedRowsFromFloor(items, floor), {
+            agentName
+          })
+          return { journalItems: rows, messages: project(rows, pending, submissions) }
+        }
+      },
+    [
+      agentName,
+      floor,
+      journalItems,
+      messages,
+      pending,
+      project,
+      streamsFrom,
+      submissions,
+      transcriptItems
+    ]
   )
   const paging: Paging = shown
     ? {
@@ -81,6 +115,7 @@ export function useStructuredAgentSessionTranscript({
     contextClear,
     transcriptItems,
     messages,
+    streamedReply,
     submissions,
     paging: {
       hasOlder: paging.hasOlder,

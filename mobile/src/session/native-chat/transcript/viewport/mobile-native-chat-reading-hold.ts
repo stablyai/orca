@@ -1,4 +1,4 @@
-import { openBounds, visible } from '../../lower-region/mobile-native-chat-lower-geometry'
+import { visible } from '../../lower-region/mobile-native-chat-lower-geometry'
 
 export function createMobileNativeChatReadingHold(viewport: HTMLElement, content: HTMLElement) {
   let hold: { element: HTMLElement; offset: number } | null = null
@@ -14,7 +14,9 @@ export function createMobileNativeChatReadingHold(viewport: HTMLElement, content
     return offset
   }
   const edge = (element: HTMLElement) =>
-    element.getBoundingClientRect().top - openBounds(viewport).top + innerOffset(element)
+    element.getBoundingClientRect().top -
+    viewport.getBoundingClientRect().top +
+    innerOffset(element)
   const witness = () =>
     hold && content.contains(hold.element) && visible(hold.element) ? hold : null
   const displacement = () => {
@@ -29,17 +31,16 @@ export function createMobileNativeChatReadingHold(viewport: HTMLElement, content
       hold = null
       return
     }
-    const open = openBounds(viewport)
     let hit = viewport.ownerDocument.elementFromPoint(
       bounds.left + bounds.width / 2,
-      open.top + Math.min(4, open.height / 2)
+      bounds.top + Math.min(4, bounds.height / 2)
     )
     while (hit && content.contains(hit) && !(hit instanceof HTMLElement)) {
       hit = hit.parentElement
     }
     if (hit instanceof HTMLElement && hit !== content && content.contains(hit) && visible(hit)) {
       const rect = hit.getBoundingClientRect()
-      if (rect.bottom > open.top && rect.top < open.bottom) {
+      if (rect.bottom > bounds.top && rect.top < bounds.bottom) {
         // The new edge inherits the correction that has not yet reached scrollTop.
         hold = { element: hit, offset: edge(hit) - debt }
         return
@@ -49,7 +50,7 @@ export function createMobileNativeChatReadingHold(viewport: HTMLElement, content
       const offset = preserve ? old.offset : edge(old.element)
       const intended = offset - innerOffset(old.element)
       const rect = old.element.getBoundingClientRect()
-      if (intended < open.height && intended + rect.height > 0) {
+      if (intended < bounds.height && intended + rect.height > 0) {
         hold = { element: old.element, offset }
         return
       }

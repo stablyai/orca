@@ -23129,6 +23129,7 @@
       "ZoomOverlay": {
         "uiZoom": "UI Zoom",
         "editorZoom": "Editor Zoom",
+        "chatZoom": "Chat Zoom",
         "terminalZoom": "Terminal Zoom"
       },
       "issueCopy": {
@@ -23703,7 +23704,7 @@
         "botToolsNeedStatusHooks": "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
         "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
         "launchPreparationFailed": "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
-        "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
+        "conversationOpenElsewhere": "This chat is open in another app, terminal or chat. Close it there and try again.",
         "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
         "chooseClaudeAccount": "Choose or add one in Claude Accounts settings.",
@@ -25293,6 +25294,7 @@
       "botRequest": {
         "notSentTo": "Not sent to",
         "asked": "Asked",
+        "answered": "answered",
         "handedTo": "Handed to",
         "paused": "{{bot}} is paused.",
         "botsOff": "Bots are off.",
@@ -25332,7 +25334,7 @@
       "fork": {
         "action": "Fork from this response",
         "lockedAction": "Fork chat",
-        "lockedHint": "Or fork from the last reply and send your message in the new chat.",
+        "lockedHint": "This chat is open in another app, terminal or chat. Close it there, or fork it.",
         "pending": "Forking this chat…",
         "checking": "Checking whether this chat can fork…",
         "tooltip": "Fork from this response. The new chat includes this whole response, up to the end of its turn.",
@@ -25862,7 +25864,7 @@
         "notConnected": "Wasn’t connected",
         "pairedComputer": "Paired computer",
         "waitingForYou": "Waiting for you",
-        "waitingOn": "Waiting for approval on {{computer}}"
+        "waitingForApproval": "Waiting for approval"
       },
       "dock": {
         "label": "Message box and prompts"
@@ -35290,6 +35292,8 @@
       "openFileFailed": "Couldn’t open {{name}}’s folder.",
       "accountChecking": "Checking…",
       "noHome": "Can’t open {{name}}’s soul and memory here. They stay in its folder at {{path}}.",
+      "noHomeShared": "Can’t open {{name}}’s soul and memory here.",
+      "notYours": "You can’t change {{name}}’s settings.",
       "unreadOffline": "{{file}} opens once {{host}} is back.",
       "itemsStale": {
         "days": "{{days}} days",
@@ -36752,7 +36756,8 @@
       "everyone": "Everyone who has {{name}}",
       "note": "They can read all of it and write in it.",
       "share": "Share chat",
-      "failed": "Couldn't change who this chat is shared with"
+      "failed": "Couldn't change who this chat is shared with",
+      "ended": "“{{title}}” is no longer shared with you."
     }
   },
   "plugins": {
