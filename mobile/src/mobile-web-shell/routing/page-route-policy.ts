@@ -1,4 +1,5 @@
 import type { MobileWebBundleManifestRead } from '../../transport/web-bundle/mobile-web-bundle-reply-schemas'
+import { BRIDGE_TAILSCALE_SETTINGS_GRANT } from '../bridge/app-page/bridge-app-page-names'
 import { BRIDGE_TERMINAL_KEY_RAIL_GRANT } from '../bridge/native-capabilities/bridge-terminal-key'
 import { BRIDGE_EXTERNAL_NAVIGATION_GRANT } from './cancelled-navigation-target'
 import { BRIDGE_HAPTICS_GRANT } from '../bridge/native-capabilities/bridge-haptics-notify'
@@ -14,6 +15,7 @@ export const MOBILE_WEB_SHELL_GRANTS = [
   'navigate',
   'storage',
   'externalLink',
+  BRIDGE_TAILSCALE_SETTINGS_GRANT,
   BRIDGE_SCREENCAST_BINARY_GRANT,
   BRIDGE_HAPTICS_GRANT,
   // No page notify exists for cancelled browser navigation; this capability tells the page whether native can open those links externally.

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
+import { createStableLogicalRpcClient } from './stable-logical-rpc-client'
 import { RELAY_FOREGROUND_HEDGE_MS } from '../relay/mobile-relay-background-grace'
 import { RELAY_OPENING_HEDGE_MS } from '../relay/relay-opening-hedge'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
@@ -66,6 +67,41 @@ function createUnconfirmedReplacement(
 
 describe('foreground relay hedge and direct probe preemption', () => {
   afterEach(() => vi.useRealTimers())
+
+  it('keeps Relay when a Tailscale probe reconnects on a different route during sampling', async () => {
+    vi.useFakeTimers()
+    const active = new FakeRelaySession('connected')
+    const logical = createStableLogicalRpcClient(active, 'relay')
+    const openDirect = vi.fn(() => new FakeSession('connected'))
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({ directPath: 'tailscale', openDirect })
+    )
+    active.sendRequest.mockRejectedValue(new Error('Relay sample timed out'))
+    try {
+      await supervisor.start()
+      await vi.advanceTimersByTimeAsync(20_000)
+      // Direct answered on the old socket. Hold the last Relay sample across the route change.
+      const candidate = new FakeSession('connected')
+      openDirect.mockReturnValueOnce(candidate)
+      const sample = Promise.withResolvers<never>()
+      active.sendRequest.mockReturnValueOnce(sample.promise)
+      await vi.advanceTimersByTimeAsync(5_000)
+      candidate.publishState('reconnecting')
+      candidate.publishState('connected')
+      sample.reject(new Error('Relay sample timed out'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(logical.getActivePath()).toBe('relay')
+      expect(logical.getState()).toBe('connected')
+      await vi.advanceTimersByTimeAsync(25_000)
+      expect(logical.getActivePath()).toBe('tailscale')
+    } finally {
+      supervisor.stop()
+      logical.close()
+    }
+  })
 
   it('preempts an in-flight direct probe and seamlessly replaces a silent retained relay at the hedge deadline', async () => {
     vi.useFakeTimers()

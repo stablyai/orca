@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { TAILSCALE_STATES } from '../../../tailscale/tailscale-state'
 
 /** What the app's Settings page shows that only the app knows. */
 export const BridgeAppSettingsSchema = z.object({
@@ -21,6 +22,8 @@ export const BridgeAppSettingsSchema = z.object({
     .catch(undefined),
   /** This app can transcribe dictation on the phone itself. */
   phoneSpeech: z.boolean().catch(false),
+  /** Absent without the native module. 'off' still offers setup. */
+  tailscaleState: z.enum(TAILSCALE_STATES).optional().catch(undefined),
   /** Absent while phone sign-in is off or not known yet; `email` once signed in. */
   account: z
     .object({

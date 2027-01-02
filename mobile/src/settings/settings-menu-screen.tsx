@@ -7,6 +7,7 @@ import { SettingsScreen, SettingsSection } from './settings-screen-frame'
 import { appearanceOptions } from './appearance-settings-screen'
 import { useMobileAppearancePreference } from '../theme/mobile-appearance'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { tailscaleLabel, type TailscaleState } from '../tailscale/tailscale-state'
 
 export default function SettingsMenuScreen({
   push,
@@ -14,6 +15,7 @@ export default function SettingsMenuScreen({
   openExternal,
   aboutValue,
   accountItem,
+  tailscaleState,
   children
 }: {
   push: (route: string) => void
@@ -23,6 +25,7 @@ export default function SettingsMenuScreen({
   aboutValue?: string
   /** Alone above the other groups, where the phone has an Orca account to show. */
   accountItem?: MobileSettingsMenuItem
+  tailscaleState?: TailscaleState
   /** Notices that need the user, between the surfaces and help. */
   children?: ReactNode
 }) {
@@ -31,6 +34,7 @@ export default function SettingsMenuScreen({
   const preference = useMobileAppearancePreference()
   const [hosts, looks, surfaces, help] = mobileSettingsMenuGroups({
     push,
+    tailscaleValue: tailscaleState === undefined ? undefined : tailscaleLabel(tailscaleState, t),
     openExternal: (url) => void openExternal(url),
     appearanceValue: appearanceOptions(t).find((option) => option.value === preference)?.label,
     aboutValue,

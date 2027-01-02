@@ -1,0 +1,53 @@
+apply plugin: 'com.android.library'
+
+group = 'expo.modules.orcatailscale'
+version = '0.0.1'
+
+def expoModulesCorePlugin = new File(project(':expo-modules-core').projectDir.absolutePath, 'ExpoModulesCorePlugin.gradle')
+apply from: expoModulesCorePlugin
+applyKotlinExpoModulesCorePlugin()
+useCoreDependencies()
+useExpoPublishing()
+useDefaultAndroidSdkVersions()
+
+def output = layout.buildDirectory.dir('generated/tailnet').get().asFile
+android {
+  namespace 'expo.modules.orcatailscale'
+  ndkVersion rootProject.ext.ndkVersion
+  defaultConfig {
+    consumerProguardFiles 'consumer-rules.pro'
+  }
+  sourceSets.main.jniLibs.srcDir(output)
+  sourceSets.main.assets.srcDir('../ios/notices')
+}
+
+def targets = [
+  'arm64-v8a': ['arm64', 'aarch64-linux-android'],
+  'armeabi-v7a': ['arm', 'armv7a-linux-androideabi'],
+  'x86_64': ['amd64', 'x86_64-linux-android'],
+  'x86': ['386', 'i686-linux-android']
+]
+def abis = (findProperty('reactNativeArchitectures') ?: targets.keySet().join(',')).split(',')
+def ndk = androidComponents.sdkComponents.ndkDirectory
+def builds = abis.collect { abi ->
+  def (arch, triple) = targets[abi]
+  def library = new File(output, "${abi}/liborcatailnet.so")
+  tasks.register("buildTailnet_${arch}", Exec) {
+    workingDir file('../go')
+    inputs.files(fileTree('../go'), file('build.gradle'))
+    outputs.file(library)
+    environment 'CGO_ENABLED', '1'
+    environment 'GOOS', 'android'
+    environment 'GOARCH', arch
+    environment 'CGO_CFLAGS', "--target=${triple}24"
+    environment 'CGO_LDFLAGS', "--target=${triple}24 -Wl,-z,max-page-size=16384"
+    doFirst {
+      def tools = new File(ndk.get().asFile, 'toolchains/llvm/prebuilt').listFiles().find { it.isDirectory() }
+      def clang = new File(tools, 'bin/clang' + (System.getProperty('os.name').startsWith('Windows') ? '.exe' : ''))
+      environment 'CC', "\"${clang.absolutePath}\""
+    }
+    commandLine 'go', 'build', '-mod=readonly', '-trimpath', '-tags', 'ts_omit_logtail',
+      '-ldflags=-s -w', '-buildmode=c-shared', '-o', library, '.'
+  }
+}
+tasks.named('preBuild').configure { dependsOn(builds) }

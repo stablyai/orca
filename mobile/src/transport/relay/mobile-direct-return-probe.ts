@@ -121,49 +121,67 @@ export class DirectReturnProbe {
     }
     const startedAt = this.deps.now()
     const controller = new AbortController()
+    const cancelled = () => this.stopped || controller.signal.aborted
     this.activeProbe = controller
     this.hooks.beginOperation()
     let successful: Awaited<ReturnType<typeof openAuthenticatedDirectEndpoint>> = null
+    let stopWatching: (() => void) | undefined
     try {
       successful = await openAuthenticatedDirectEndpoint(
         this.deps.openDirect,
         this.deps.directProbeTimeoutMs,
         controller.signal
       )
-      if (this.stopped || controller.signal.aborted) {
+      if (cancelled()) {
         return
       }
-      this.hooks.onProbeResult(successful !== null)
       if (!successful) {
+        this.hooks.onProbeResult(false)
         this.hooks.hysteresis.recordDirectFailure(this.deps.now())
         return
       }
+      // A route change can reconnect the same client on a different socket while Relay is answering.
+      const candidate = successful
+      const checkSession = () => {
+        if (candidate.getState() !== 'connected') {
+          this.hooks.hysteresis.resetStreak()
+          controller.abort()
+        }
+      }
+      stopWatching = candidate.onStateChange(checkSession)
+      checkSession()
+      if (cancelled()) {
+        return
+      }
+      this.hooks.onProbeResult(true)
       if (
         !this.hooks.adoptsAtOnce() &&
-        !(await this.confirmsFasterDirect(successful, controller.signal, startedAt))
+        !(await this.confirmsFasterDirect(candidate, controller.signal, startedAt))
       ) {
         return
       }
-      if (this.stopped || controller.signal.aborted) {
+      if (cancelled()) {
         return
       }
-      const candidate = successful
       // Migration owns the candidate, including closing it if cutover is canceled.
       successful = null
       try {
-        await this.hooks.migrate(candidate, this.deps.directPath, () => this.stopped)
+        await this.hooks.migrate(candidate, this.deps.directPath, cancelled)
       } catch (error) {
-        if (this.stopped) {
+        if (cancelled()) {
           return
         }
         throw error
       }
+      stopWatching()
+      stopWatching = undefined
       if (this.stopped) {
         return
       }
       this.hooks.hysteresis.recordDirectMigration()
       await this.hooks.onDirectMigrated()
     } finally {
+      stopWatching?.()
       this.activeProbe = null
       successful?.close()
       // Release the probe mutex and replay recovery queued by a concurrent relay drop/backoff timer.
