@@ -16,12 +16,28 @@ import { launcherPlaces } from './launcher-places'
 
 const NO_ROWS: readonly Worktree[] = []
 
-type PickedPlace = { projectKey: string; worktreeId: string }
+type PickedPlace = { projectKey: string; worktreeId: string; asParent?: boolean }
+
+// Keep old thread targets readable. A child draft must never reopen as a thread in its parent.
+const CHILD = 'child\n'
+
+function writePlace(place: PickedPlace | null): string {
+  return place ? `${place.projectKey}\n${place.asParent ? CHILD : ''}${place.worktreeId}` : ''
+}
 
 /** `shown`, read back: a project key is a computer and a repo. */
 function readPlace(shown: string): PickedPlace | null {
   const end = shown.indexOf('\n', shown.indexOf('\n') + 1)
-  return end > 0 ? { projectKey: shown.slice(0, end), worktreeId: shown.slice(end + 1) } : null
+  if (end <= 0) {
+    return null
+  }
+  const id = shown.slice(end + 1)
+  const asParent = id.startsWith(CHILD)
+  return {
+    projectKey: shown.slice(0, end),
+    worktreeId: asParent ? id.slice(CHILD.length) : id,
+    asParent
+  }
 }
 
 /** A workspace choice belongs to one project on one computer. */
@@ -78,17 +94,17 @@ export function useLauncherPlace(args: {
   const { hasSource, lastVisit: visited, saved, setSaved } = args
   // Pin the exact visit once. Activity or removal must never redirect the task to a different row.
   useLayoutEffect(() => {
-    if (hasSource && picked) {
+    const restored = !picked && saved ? readPlace(saved) : null
+    if (hasSource && picked && !picked.asParent) {
       setPicked(null)
       setSaved('')
     } else if (
-      !picked &&
       enabled &&
-      !hasSource &&
       projectKey &&
-      saved.startsWith(`${projectKey}\n`)
+      restored?.projectKey === projectKey &&
+      (!hasSource || restored.asParent)
     ) {
-      setPicked({ projectKey, worktreeId: saved.slice(projectKey.length + 1) })
+      setPicked(restored)
     } else if (
       !picked &&
       enabled &&
@@ -112,24 +128,28 @@ export function useLauncherPlace(args: {
     visited
   ])
   const target =
-    enabled && !hasSource && picked && (!projectKey || picked.projectKey === projectKey)
+    enabled &&
+    picked &&
+    (!hasSource || picked.asParent) &&
+    (!projectKey || picked.projectKey === projectKey)
       ? picked
       : null
-  const place = target ? (places.find((row) => row.worktreeId === target.worktreeId) ?? null) : null
-  const missing = target !== null && !place
+  const row = target ? (places.find((row) => row.worktreeId === target.worktreeId) ?? null) : null
+  const missing = target !== null && !row
   return {
     places,
-    /** To save with the text; empty for a new workspace. */
-    shown: target ? `${target.projectKey}\n${target.worktreeId}` : '',
+    shown: writePlace(target),
     /** Null starts a new workspace. */
-    place,
+    place: target?.asParent ? null : row,
+    parent: target?.asParent ? row : null,
     /** The picked workspace went away: the form says so instead of quietly making a new one. */
     missing,
     /** Its computer hasn't listed them all yet, so it may still be there. */
     loading: missing && args.catalog.loading,
-    choose: (worktreeId: string | null) => {
-      setPicked(worktreeId === null ? null : { projectKey, worktreeId })
-      setSaved(worktreeId === null ? '' : `${projectKey}\n${worktreeId}`)
+    choose: (worktreeId: string | null, asParent = false) => {
+      const next = worktreeId === null ? null : { projectKey, worktreeId, asParent }
+      setPicked(next)
+      setSaved(writePlace(next))
     }
   }
 }

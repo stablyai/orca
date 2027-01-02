@@ -10,7 +10,7 @@ import type { MobileComposerSource } from '../source-selection/use-mobile-compos
 import type { LauncherDictation } from './launcher-dictation'
 import type { useLauncherPlace } from './use-launcher-place'
 
-export type LauncherView = 'project' | 'place' | 'details' | 'runTarget' | 'agent'
+export type LauncherView = 'project' | 'place' | 'parent' | 'details' | 'runTarget' | 'agent'
 
 /** Where the box leads and how its picked issue, PR or branch comes and goes. Leaving drops the last error. */
 export function launcherNavigation(args: {
@@ -18,7 +18,7 @@ export function launcherNavigation(args: {
     ReturnType<typeof useNewWorktreeDrawerNavigation>,
     'transitionDrawer' | 'openSourceDrawer' | 'closeSourceDrawer'
   >
-  placement: Pick<ReturnType<typeof useLauncherPlace>, 'choose'>
+  placement: Pick<ReturnType<typeof useLauncherPlace>, 'choose' | 'parent'>
   composer: Pick<MobileComposerSource, 'handleClearSmartNameSelection'>
   setError: (error: string) => void
 }) {
@@ -26,7 +26,7 @@ export function launcherNavigation(args: {
   return {
     openView: (view: LauncherView) => {
       // A search takes the keyboard over; the rest open without a field.
-      if (view !== 'project' && view !== 'place') {
+      if (view !== 'project' && view !== 'place' && view !== 'parent') {
         Keyboard.dismiss()
       }
       setError('')
@@ -37,7 +37,7 @@ export function launcherNavigation(args: {
       navigation.openSourceDrawer(from, page)
     },
     closeSource: (picked?: 'name' | 'source') => {
-      if (picked === 'name') {
+      if (picked === 'name' && !placement.parent) {
         // A name is for a new workspace, so it takes over from a picked one.
         placement.choose(null)
       }

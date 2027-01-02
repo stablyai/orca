@@ -151,6 +151,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     setError,
     onCreated: (worktreeId, name, warning) => onCreated(worktreeId, name, warning, repoServer),
     onClose,
+    parentId: placement.parent?.worktreeId,
     folderLaunch: folderLaunch && folderCreateTarget(folderLaunch)
   })
 

@@ -3,7 +3,7 @@ import type {
   SourcePage
 } from '../source-selection/mobile-smart-source-modes'
 import type { useLauncherAttachments } from './use-launcher-attachments'
-import { FolderPlus, MessageSquare, Plus, Search } from 'lucide-react-native'
+import { CornerDownRight, FolderPlus, MessageSquare, Plus, Search } from 'lucide-react-native'
 import type { Dispatch, SetStateAction } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -196,7 +196,7 @@ export function launcherPlaceChoice(
   ) {
     return null
   }
-  const { place } = placement
+  const { place, parent } = placement
   const typedName = composer.smartNameSelection === null ? composer.name.trim() : ''
   const newWorkspaceLabel = t('newWorkspace.launcher.newWorkspace', 'New workspace')
   const pickPlace = lockWith((worktreeId: string | null) =>
@@ -220,7 +220,11 @@ export function launcherPlaceChoice(
         ? t('newWorkspace.launcher.placeGone', 'Choose a workspace')
         : place
           ? launcherPlaceName(place, selectedRepoIsGit, t)
-          : typedName || newWorkspaceLabel,
+          : parent
+            ? t('newWorkspace.launcher.childOf', 'Child of {{name}}', {
+                name: launcherPlaceName(parent, selectedRepoIsGit, t)
+              })
+            : typedName || newWorkspaceLabel,
     icon: <LauncherPlaceIcon place={place} isGit={selectedRepoIsGit} size={15} />,
     menu:
       placement.places.length > 0 || placement.missing
@@ -241,10 +245,21 @@ export function launcherPlaceChoice(
                 {
                   id: 'new',
                   label: newWorkspaceLabel,
-                  checked: startsNew,
+                  checked: startsNew && !parent,
                   icon: FolderPlus,
                   onPress: () => pickPlace(null)
                 },
+                ...(placement.places.length
+                  ? [
+                      {
+                        id: 'child',
+                        label: t('newWorkspace.launcher.newChild', 'New child workspace…'),
+                        checked: !!parent,
+                        icon: CornerDownRight,
+                        ...menuExit(() => openView('parent'))
+                      }
+                    ]
+                  : []),
                 ...(main ? [placeAction(main)] : [])
               ],
               recent.slice(0, MENU_PLACES).map(placeAction)

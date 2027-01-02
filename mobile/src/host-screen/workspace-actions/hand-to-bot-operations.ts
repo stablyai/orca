@@ -13,16 +13,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
-
-const worktreeParentWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'worktree.set-parent',
-    method: 'worktree.set',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('parent-written', z.unknown())
-  })
-)
+import { worktreeParentWrite } from './workspace-row-menu-operations'
 
 const botTakeOver = bindDeferredRpcOperation(
   defineRpcOperation({

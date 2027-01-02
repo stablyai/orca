@@ -68,3 +68,17 @@ export function createWorkspaceErrorMessage(error: unknown): string {
     ? error.message
     : translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
 }
+
+export function parentProjectChangedMessage(): string {
+  return translate(
+    'newWorkspace.launcher.parentProjectChanged',
+    'Choose a parent in the same project as the new workspace.'
+  )
+}
+
+export function parentUnconfirmedMessage(): string {
+  return translate(
+    'newWorkspace.launcher.parentUnconfirmed',
+    'Workspace created. Check its position in the workspace list. Orca couldn’t confirm its parent.'
+  )
+}

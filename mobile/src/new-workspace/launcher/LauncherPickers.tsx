@@ -32,7 +32,7 @@ export function LauncherPickers(props: {
   onPickGroup: (group: NewWorkspaceGroupOption['group']) => void
   placement: ReturnType<typeof useLauncherPlace>
   selectedRepoIsGit: boolean
-  onPickPlace: (worktreeId: string) => void
+  onPickPlace: (worktreeId: string, asParent: boolean) => void
   agentPicker: WorkspaceAgentPicker
   /** Says what agents wait for, in place of the picker's own notice. */
   agentNotice?: string
@@ -45,6 +45,7 @@ export function LauncherPickers(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const { view, groupPick, placement, selectedRepoIsGit, selectedProjectId, bots, onClose } = props
+  const asParent = view === 'parent'
   return (
     <>
       <LauncherListPicker
@@ -86,8 +87,12 @@ export function LauncherPickers(props: {
         onClose={onClose}
       />
       <LauncherListPicker
-        visible={view === 'place'}
-        placeholder={t('newWorkspace.launcher.searchWorkspaces', 'Search workspaces')}
+        visible={view === 'place' || asParent}
+        placeholder={
+          asParent
+            ? t('newWorkspace.launcher.chooseParent', 'Choose parent workspace')
+            : t('newWorkspace.launcher.searchWorkspaces', 'Search workspaces')
+        }
         items={placement.places}
         describe={(row) => ({
           id: row.worktreeId,
@@ -95,8 +100,8 @@ export function LauncherPickers(props: {
           detail: launcherPlaceBranch(row)
         })}
         renderIcon={(row) => <LauncherPlaceIcon place={row} isGit={selectedRepoIsGit} />}
-        selectedId={placement.place?.worktreeId ?? null}
-        onPick={(row) => props.onPickPlace(row.worktreeId)}
+        selectedId={(asParent ? placement.parent : placement.place)?.worktreeId ?? null}
+        onPick={(row) => props.onPickPlace(row.worktreeId, asParent)}
         onClose={onClose}
       />
       <LauncherModelPicker
