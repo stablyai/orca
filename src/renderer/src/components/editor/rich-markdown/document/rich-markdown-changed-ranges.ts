@@ -84,10 +84,10 @@ export function passageAfterTransactions(
 ): DocumentRange | null {
   const start = positionAfterTransactions(transactions, from, 1)
   const end = Math.max(start, positionAfterTransactions(transactions, to, -1))
-  const words = transactions[0].before.textBetween(from, to, '\n')
+  const words = transactions[0].before.textBetween(from, to, '\n', '\ufffc')
   const { doc } = transactions.at(-1) ?? transactions[0]
   // A full reload leaves the editor's own last line out and adds it again, so a place in it is counted twice.
-  const isSame = end <= doc.content.size && doc.textBetween(start, end, '\n') === words
+  const isSame = end <= doc.content.size && doc.textBetween(start, end, '\n', '\ufffc') === words
   return isSame ? { from: start, to: end } : null
 }
 

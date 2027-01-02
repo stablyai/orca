@@ -194,8 +194,6 @@ export function buildUpdateCardErrorModel(
   if (status.messageCode === 'releaseNotReady') {
     return {
       variant: 'waiting',
-      // appUpdateNotice hides this status, so there is no status-bar entry to minimize to.
-      closeKind: 'dismiss',
       title: t('updates.releaseNotReady.title', 'No update yet'),
       summary: message,
       primaryAction: {
@@ -209,7 +207,7 @@ export function buildUpdateCardErrorModel(
       ? t('auto.components.UpdateCard.4cf109845a', 'Update Error')
       : t('auto.components.UpdateCard.updateCheckFailed', 'Update Check Failed'),
     summary:
-      cachedVersion && status.retryable === false
+      status.retryable === false
         ? message
         : cachedVersion
           ? t('auto.components.UpdateCard.updateIncomplete', 'Could not complete the update.')
@@ -217,16 +215,16 @@ export function buildUpdateCardErrorModel(
     detail: message,
     releaseUrl: getReleaseNotesUrlForVersion(cachedVersion),
     primaryAction:
-      cachedVersion && status.retryable !== false
-        ? {
-            label: t('auto.components.UpdateCard.48565a32bc', 'Retry Download'),
-            onClick: onRetryDownload
-          }
-        : !cachedVersion
+      status.retryable === false
+        ? undefined
+        : cachedVersion
           ? {
+              label: t('auto.components.UpdateCard.48565a32bc', 'Retry Download'),
+              onClick: onRetryDownload
+            }
+          : {
               label: t('auto.components.UpdateCard.6b0085010d', 'Re-check'),
               onClick: onRecheck
             }
-          : undefined
   }
 }

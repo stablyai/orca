@@ -5,30 +5,40 @@ import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import { gitEventNames } from '../../source-control/changes/mobile-git-status-query'
 import { subscribeSharedClientEvents } from '../../transport/connection/shared-client-events'
+import { keepMarkdownVisibleDuringRead } from './mobile-session-document-read-settlement'
 
 // A rebase or an agent's commits can signal several times a second.
 const READ_FLOOR_MS = 1_000
 
-/** Reads the open Git diff again when Git moves under the workspace, or may have while no event could say so. */
-export function useOpenDiffRefresh(
-  scope: Pick<MobileSessionGroups, 'route' | 'connection'>,
+/** Reads the open file, note or Git diff again when it may have changed unseen, and a diff also when Git moves under the workspace. */
+export function useOpenDocumentRefresh(
+  scope: Pick<MobileSessionGroups, 'route' | 'connection' | 'documents'>,
   tab: MobileSessionTab | null,
-  readFileTab: MobileSessionGroups['documentReaders']['readFileTab']
+  readers: Pick<MobileSessionGroups['documentReaders'], 'readFileTab' | 'readMarkdownTab'>
 ): void {
   const { worktreeId } = scope.route
   const { client } = scope.connection
-  const diffTab =
-    tab?.type === 'file' && (tab.diffSource === 'staged' || tab.diffSource === 'unstaged')
+  // A commit's diff never changes.
+  const openTab =
+    tab?.type === 'markdown' ||
+    (tab?.type === 'file' &&
+      (!tab.diffSource || tab.diffSource === 'staged' || tab.diffSource === 'unstaged'))
       ? tab
       : null
-  const readDiff = useEffectEvent(async () => {
-    if (diffTab) {
-      await readFileTab(diffTab)
+  const readTab = useEffectEvent(async () => {
+    if (openTab?.type === 'markdown') {
+      // A read would take the place of words not saved yet.
+      if (keepMarkdownVisibleDuringRead(scope.documents.markdownDocsRef.current.get(openTab.id))) {
+        await readers.readMarkdownTab(openTab)
+      }
+    } else if (openTab) {
+      await readers.readFileTab(openTab)
     }
   })
-  const diffTabId = diffTab?.id
+  const openTabId = openTab?.id
+  const showsDiff = openTab?.type === 'file' && openTab.diffSource !== undefined
   useEffect(() => {
-    if (!client || diffTabId === undefined) {
+    if (!client || openTabId === undefined) {
       return undefined
     }
     let open = true
@@ -43,7 +53,7 @@ export function useOpenDiffRefresh(
       reading = true
       while (moved && open && focusManager.isFocused()) {
         moved = false
-        await readDiff()
+        await readTab()
         await sleep(READ_FLOOR_MS)
       }
       reading = false
@@ -56,7 +66,11 @@ export function useOpenDiffRefresh(
       } else if (event.type === 'ready' && (broke || 'replayed' in event)) {
         broke = false
         void refresh()
-      } else if (event.type === 'gitStatusChanged' && gitEventNames(event, worktreeId)) {
+      } else if (
+        showsDiff &&
+        event.type === 'gitStatusChanged' &&
+        gitEventNames(event, worktreeId)
+      ) {
         void refresh()
       }
     })
@@ -70,5 +84,5 @@ export function useOpenDiffRefresh(
       stopEvents()
       stopFocus()
     }
-  }, [client, diffTabId, worktreeId])
+  }, [client, openTabId, showsDiff, worktreeId])
 }
