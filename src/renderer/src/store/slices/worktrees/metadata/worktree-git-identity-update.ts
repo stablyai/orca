@@ -7,6 +7,7 @@ import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-tr
 import { deriveGitIdentityDisplayName } from './detached-head-display-name'
 import {
   hostedReviewClearUpdates,
+  savedHostedReviewOwner,
   type HostedReviewClearUpdates
 } from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
 import { observeDetachedHostedReviewOwner } from './detached-hosted-review-owners'
@@ -50,7 +51,48 @@ export function createUpdateWorktreeGitIdentity(
   set: AppStoreSet,
   get: AppStoreGet
 ): WorktreeSlice['updateWorktreeGitIdentity'] {
-  return (worktreeId, identity, ownerHostId) => {
+  const rereading = new Set<string>()
+
+  /** A switch made while Orca was closed shows only as a saved owner that is not checked out. */
+  const clearAfterUnseenSwitch = (
+    worktreeId: string,
+    branch: string,
+    ownerHostId: ExecutionHostId | null
+  ): void => {
+    const isStale = (): boolean => {
+      const { row } = worktreeGitRows(get(), worktreeId, ownerHostId)
+      return (
+        row?.branch === branch &&
+        hostedReviewClearUpdates(savedHostedReviewOwner(row), branch, row) !== null
+      )
+    }
+    const key = `${ownerHostId ?? ''}\0${worktreeId}`
+    if (rereading.has(key) || !isStale()) {
+      return
+    }
+    rereading.add(key)
+    // Another window or device may have linked a new review since this row was read.
+    void Promise.resolve()
+      .then(() =>
+        get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId), {
+          forceFresh: true,
+          ...(ownerHostId ? { executionHostId: ownerHostId } : {})
+        })
+      )
+      .then((reread) => {
+        if (reread && isStale()) {
+          update(worktreeId, { branch }, ownerHostId, true)
+        }
+      })
+      .finally(() => rereading.delete(key))
+  }
+
+  const update = (
+    worktreeId: string,
+    identity: { head?: string; branch?: string | null },
+    ownerHostId: ExecutionHostId | null,
+    savedOwnerIsStale: boolean
+  ): void => {
     let shouldPersistHostedReviewClear = false
     let clearedBranch: string | null = null
     let clearedCopy: WorktreeCopyClear | undefined
@@ -68,7 +110,7 @@ export function createUpdateWorktreeGitIdentity(
     }
     const identityChanged = (row: Worktree): boolean =>
       nextHeadFor(row) !== row.head || nextBranchFor(row) !== row.branch
-    const changed = identityChanged(worktree)
+    const changed = savedOwnerIsStale || identityChanged(worktree)
     if (!changed && (!targets.detectedRow || !identityChanged(targets.detectedRow))) {
       return
     }
@@ -124,9 +166,11 @@ export function createUpdateWorktreeGitIdentity(
         hostId: worktree.hostId
       }
       // An unverified row's branch may predate the links it was joined with, so it owns none of them.
-      const owner = worktree.unverified
-        ? undefined
-        : observeDetachedHostedReviewOwner(worktreeId, copy.owner, worktree, nextBranch)
+      const owner = savedOwnerIsStale
+        ? savedHostedReviewOwner(worktree)
+        : worktree.unverified
+          ? undefined
+          : observeDetachedHostedReviewOwner(worktreeId, copy.owner, worktree, nextBranch)
       const clear = hostedReviewClearUpdates(owner, nextBranch, worktree)
       if (clear) {
         shouldPersistHostedReviewClear = true
@@ -275,5 +319,12 @@ export function createUpdateWorktreeGitIdentity(
         }
         console.error('Failed to persist branch-scoped review link clear:', err)
       })
+  }
+
+  return (worktreeId, identity, ownerHostId) => {
+    update(worktreeId, identity, ownerHostId, false)
+    if (identity.branch) {
+      clearAfterUnseenSwitch(worktreeId, identity.branch, ownerHostId)
+    }
   }
 }

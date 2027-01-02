@@ -32,12 +32,15 @@ const listing = (
   ...fields
 })
 
-function windowWith(known: () => Promise<DetectedWorktreeListResult[]>) {
+function windowWith(
+  known: () => Promise<DetectedWorktreeListResult[]>,
+  listDetected?: () => Promise<DetectedWorktreeListResult>
+) {
   const listKnownLocal = vi.fn(known)
   const updateMeta = vi.fn(async () => undefined)
   vi.stubGlobal('window', {
     ...globalThis.window,
-    api: { worktrees: { listKnownLocal, updateMeta } }
+    api: { worktrees: { listKnownLocal, listDetected, updateMeta } }
   })
   const store = createTestStore()
   seedStore(store, { repos: [TEST_REPO], worktreesByRepo: {} })
@@ -87,6 +90,26 @@ it.each([
   await Promise.resolve()
   expect(view.rows()?.[0]).toMatchObject(now)
   expect(view.updateMeta).not.toHaveBeenCalled()
+})
+
+// The switch happened while Orca was closed, so the first row already shows the new branch.
+it.each([
+  ['clears the review and push target of the branch checked out before a restart', 'cleared', null],
+  ['keeps a review another window linked after that switch', 'relinked', 99]
+])('%s', async (_case, name, relinked) => {
+  const now = { branch: 'refs/heads/new', head: 'bbb' }
+  const pushTarget = { remoteName: 'origin', branchName: 'old', localBranchName: 'old' }
+  const old = { linkedPR: 42, pushTarget }
+  const saved = relinked ? { linkedPR: relinked } : old
+  const view = windowWith(
+    async () => [listing([detected(name, { ...now, ...old })])],
+    async () => listing([detected(name, { ...now, ...saved })], { authoritative: true })
+  )
+  await view.show()
+  view.store.getState().updateWorktreeGitIdentity(`${repoId}::/repo1/${name}`, now, 'local')
+  await vi.waitFor(() => expect(view.rows()?.[0]?.linkedPR).toBe(relinked))
+  expect(view.rows()?.[0]?.pushTarget).toBeUndefined()
+  expect(view.updateMeta).toHaveBeenCalledTimes(relinked ? 0 : 1)
 })
 
 it.each([

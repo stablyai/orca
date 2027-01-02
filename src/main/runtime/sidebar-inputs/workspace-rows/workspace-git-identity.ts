@@ -9,6 +9,7 @@ import type { HOSTED_REVIEW_LINK_KEYS } from '#shared/worktree/hosted-review/hos
 import {
   branchHostedReviewOwner,
   hostedReviewClearUpdates,
+  savedHostedReviewOwner,
   type HostedReviewClearUpdates,
   type HostedReviewOwner
 } from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
@@ -86,7 +87,14 @@ export class WorkspaceGitIdentity {
         this.detachedTitles.set(key, before.displayName)
       }
       const previousOwner = sameInstance ? before.owner : undefined
-      const updates = hostedReviewClearUpdates(previousOwner, row.branch, row)
+      // A cached scan can predate the saved owner, so only a new git run may contradict it.
+      const savedOwner =
+        row.gitRun !== null && row.gitRun !== before?.gitRun
+          ? savedHostedReviewOwner(row)
+          : undefined
+      const updates =
+        hostedReviewClearUpdates(previousOwner, row.branch, row) ??
+        hostedReviewClearUpdates(savedOwner, row.branch, row)
       if (updates && row.hostId !== undefined) {
         clears.push({ target: hostWorktreeTarget({ id: row.id, hostId: row.hostId }), updates })
       }
