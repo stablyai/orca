@@ -35300,6 +35300,8 @@
       "openFileFailed": "Der Ordner von {{name}} konnte nicht geöffnet werden.",
       "accountChecking": "Wird geprüft…",
       "noHome": "Seele und Gedächtnis von {{name}} können hier nicht geöffnet werden. Sie bleiben in seinem Ordner unter {{path}}.",
+      "noHomeShared": "Seele und Gedächtnis von {{name}} können hier nicht geöffnet werden.",
+      "notYours": "Du kannst die Einstellungen von {{name}} nicht ändern.",
       "unreadOffline": "{{file}} lässt sich öffnen, sobald {{host}} wieder erreichbar ist.",
       "itemsStale": {
         "days": "{{days}} Tage",

@@ -34492,6 +34492,8 @@
       "openFileFailed": "无法打开 {{name}} 的文件夹",
       "accountChecking": "检查中…",
       "noHome": "无法在此打开 {{name}} 的灵魂与记忆。它们保存在其文件夹 {{path}} 中",
+      "noHomeShared": "无法在此打开 {{name}} 的灵魂与记忆。",
+      "notYours": "你无法更改 {{name}} 的设置。",
       "unreadOffline": "{{host}} 恢复连接后即可打开 {{file}}",
       "itemsStale": {
         "days": "{{days}} 天",

@@ -36100,6 +36100,8 @@
       "openFileFailed": "No se pudo abrir la carpeta de {{name}}.",
       "accountChecking": "Comprobando…",
       "noHome": "No se puede abrir aquí el alma y la memoria de {{name}}. Permanecen en su carpeta en {{path}}.",
+      "noHomeShared": "No se puede abrir aquí el alma y la memoria de {{name}}.",
+      "notYours": "No puedes cambiar los ajustes de {{name}}.",
       "unreadOffline": "{{file}} se abrirá cuando {{host}} vuelva.",
       "itemsStale": {
         "days": "{{days}} días",
