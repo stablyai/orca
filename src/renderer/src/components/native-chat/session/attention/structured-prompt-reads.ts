@@ -9,6 +9,8 @@ import {
 export type StructuredPromptReads = {
   latest?: StructuredAttentionRead
   explicit?: StructuredAttentionRead
+  /** A newer live status already answered the prompt: keep local unread, drop its stale banner. */
+  suppressDelivery?: boolean
 }
 
 /** `read`: the prompt raises nothing; `viewed`: a read of any kind already covers it. */

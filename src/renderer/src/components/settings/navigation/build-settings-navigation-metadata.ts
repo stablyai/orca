@@ -53,7 +53,7 @@ export function buildSettingsNavigationMetadata(
     promptCacheTimerEnabled = false,
     showZcodeCliSetup = !isWebClient,
     showAutomaticAccountSwitching = true,
-    showLocalNotifications = !isWebClient,
+    showLocalNotifications = true,
     showLocalBrowserSettings = !isWebClient,
     showUpdateDelay = true,
     showSettingsFile = false,

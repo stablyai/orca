@@ -47,6 +47,16 @@ export function reserveNotificationCooldown(
   return true
 }
 
+export function releaseNotificationCooldown(
+  recentNotifications: Map<string, number>,
+  dedupeKey: string | null,
+  reservedAt: number
+): void {
+  if (dedupeKey !== null && recentNotifications.get(dedupeKey) === reservedAt) {
+    recentNotifications.delete(dedupeKey)
+  }
+}
+
 type PhoneAlert = { attentionKey?: string; paneKey?: string; source?: string; agentState?: string }
 
 export function phoneAlertPane(alert: PhoneAlert) {

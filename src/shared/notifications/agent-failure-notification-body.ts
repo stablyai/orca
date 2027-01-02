@@ -1,14 +1,13 @@
-import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { readWholeAgentSessionFailureFact } from '../agent-session/failures/agent-session-failure'
 import {
   AGENT_SESSION_FAILURE_COPY,
   sayAgentSessionFailureEnglish
-} from '#shared/agent-session/failures/agent-session-failure-copy'
-import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
-import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
-import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
-import type { NotificationDispatchRequest } from '#shared/notifications/notification-settings-types'
-import { agentFailureSay } from '../i18n/agent-failure-say'
-import { getMainLanguageTag } from '../i18n/main-language-tag'
+} from '../agent-session/failures/agent-session-failure-copy'
+import { agentFailureSay } from '../agent-session/failures/agent-failure-say'
+import { agentSessionFailureSentence } from '../agent-session/failures/agent-session-failure-words'
+import { formatUsageLimitResetClock } from '../agent-session/failures/agent-session-usage-limit'
+import { formatAgentTypeLabel } from '../agent-status/presentation/agent-type-label'
+import type { NotificationDispatchRequest } from './notification-settings-types'
 
 export type NotificationTranslator = (key: string, fallback: string) => string
 
@@ -25,7 +24,8 @@ function resetClockLocale(language: string): string | undefined {
 export function buildAgentFailureNotificationText(
   args: NotificationDispatchRequest,
   translate: NotificationTranslator,
-  useEnglishCopy: boolean
+  useEnglishCopy: boolean,
+  languageTag: string = 'en'
 ): string | null {
   // Whole, or not at all: a newer host's fact whose detail this build can't read keeps the old body.
   const fact = readWholeAgentSessionFailureFact(args.agentFailure)
@@ -49,7 +49,7 @@ export function buildAgentFailureNotificationText(
     translate('components.native-chat.failureWords.usageLimitResetsAt', resetSentence) ===
       resetSentence
       ? 'en'
-      : getMainLanguageTag()
+      : languageTag
   return agentSessionFailureSentence(
     fact,
     'row',

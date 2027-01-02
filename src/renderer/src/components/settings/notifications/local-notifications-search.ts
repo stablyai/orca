@@ -7,6 +7,60 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
 
+function createMuteWhileFocusedSearchEntry(): SettingsSearchEntry {
+  return {
+    title: translate(
+      'auto.components.settings.notifications.search.8eeee85a4f',
+      'Mute while focused'
+    ),
+    description: translate(
+      'auto.components.settings.notifications.search.7247b97a31',
+      'Avoid notifying when Orca is focused on the active worktree.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.notifications.search.ca8faa40d7', 'notifications'],
+      ['auto.components.settings.notifications.search.a4c3b29a3c', 'focused'],
+      ['auto.components.settings.notifications.search.fa60d8e4ab', 'suppress'],
+      ['auto.components.settings.notifications.search.4ada6bfde9', 'filtering']
+    ])
+  }
+}
+
+function createDesktopSendTestNotificationSearchEntry(): SettingsSearchEntry {
+  return {
+    title: translate(
+      'auto.components.settings.notifications.search.55ecae5b7e',
+      'Send test notification'
+    ),
+    description: translate(
+      'auto.components.settings.notifications.search.4e30b1925e',
+      'Trigger a sample desktop notification using the native delivery path.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.notifications.search.ca8faa40d7', 'notifications'],
+      ['auto.components.settings.notifications.search.aa288005c3', 'test']
+    ])
+  }
+}
+
+function createWebSendTestNotificationSearchEntry(): SettingsSearchEntry {
+  return {
+    title: translate(
+      'auto.components.settings.notifications.search.55ecae5b7e',
+      'Send test notification'
+    ),
+    description: translate(
+      'auto.components.settings.notifications.search.webTestDescription',
+      'Trigger a sample browser notification using your browser’s notification permission.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.notifications.search.ca8faa40d7', 'notifications'],
+      ['auto.components.settings.notifications.search.aa288005c3', 'test'],
+      ['auto.components.settings.notifications.search.webBrowser', 'browser']
+    ])
+  }
+}
+
 const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.notifications.search.machines', 'Machines'),
@@ -23,22 +77,7 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
     ])
   },
   createHiddenWorkspacesSearchEntry(),
-  {
-    title: translate(
-      'auto.components.settings.notifications.search.8eeee85a4f',
-      'Mute while focused'
-    ),
-    description: translate(
-      'auto.components.settings.notifications.search.7247b97a31',
-      'Avoid notifying when Orca is focused on the active worktree.'
-    ),
-    keywords: searchKeywords([
-      ['auto.components.settings.notifications.search.ca8faa40d7', 'notifications'],
-      ['auto.components.settings.notifications.search.a4c3b29a3c', 'focused'],
-      ['auto.components.settings.notifications.search.fa60d8e4ab', 'suppress'],
-      ['auto.components.settings.notifications.search.4ada6bfde9', 'filtering']
-    ])
-  },
+  createMuteWhileFocusedSearchEntry(),
   {
     title: translate(
       'auto.components.settings.notifications.search.8517a2dd51',
@@ -115,20 +154,13 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
       ['settings.notifications.perfNotices.search.disk', 'disk']
     ])
   },
-  {
-    title: translate(
-      'auto.components.settings.notifications.search.55ecae5b7e',
-      'Send test notification'
-    ),
-    description: translate(
-      'auto.components.settings.notifications.search.4e30b1925e',
-      'Trigger a sample desktop notification using the native delivery path.'
-    ),
-    keywords: searchKeywords([
-      ['auto.components.settings.notifications.search.ca8faa40d7', 'notifications'],
-      ['auto.components.settings.notifications.search.aa288005c3', 'test']
-    ])
-  }
+  createDesktopSendTestNotificationSearchEntry()
+])
+
+const getWebLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
+  createHiddenWorkspacesSearchEntry(),
+  createMuteWhileFocusedSearchEntry(),
+  createWebSendTestNotificationSearchEntry()
 ])
 
 export function getUnreadBadgeLabel(t: Translate): string {
@@ -159,4 +191,8 @@ export function getLocalNotificationsPaneSearchEntries(): SettingsSearchEntry[] 
   return supportsUnreadIconBadge()
     ? [...getLocalNotificationsCatalog(), ...getDockBadgeCatalog()]
     : getLocalNotificationsCatalog()
+}
+
+export function getWebLocalNotificationsPaneSearchEntries(): SettingsSearchEntry[] {
+  return getWebLocalNotificationsCatalog()
 }
