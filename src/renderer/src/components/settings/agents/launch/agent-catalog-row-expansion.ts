@@ -5,8 +5,13 @@ import { resolveTuiAgentPermissionMode } from '#shared/agent-launch/permissions/
 import { scheduleSettingsListReveal } from '../../section-layout/settings-list-scroll'
 
 export function agentCatalogRowInitiallyExpanded(row: AgentCatalogRowProps): boolean {
-  const envSummary =
-    row.environmentNames?.join(' ') ?? stringifyAgentDefaultEnvDraft(row.envOverride)
+  // environmentNames holds only user-saved env names, so comparing it against
+  // permission-derived defaultEnv (e.g. dsh/goose) would always report a mismatch.
+  const hasCustomEnv =
+    row.environmentNames !== undefined
+      ? row.environmentNames.length > 0
+      : stringifyAgentDefaultEnvDraft(row.envOverride) !==
+        stringifyAgentDefaultEnvDraft(row.defaultEnv)
   return (
     Boolean(row.cmdOverride) ||
     (row.argsOverride !== row.defaultArgs &&
@@ -15,7 +20,7 @@ export function agentCatalogRowInitiallyExpanded(row: AgentCatalogRowProps): boo
         agentArgs: row.argsOverride,
         agentEnv: row.envOverride
       }) === 'mixed') ||
-    envSummary !== stringifyAgentDefaultEnvDraft(row.defaultEnv)
+    hasCustomEnv
   )
 }
 
