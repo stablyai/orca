@@ -36,6 +36,7 @@ export function preparePaneMotion(
     if (
       change === 'split' &&
       split?.classList.contains('pane-split') &&
+      split.firstElementChild === source &&
       Math.abs(split.getBoundingClientRect()[axis] - size) < 1 &&
       // Equalizing can move a neighboring divider even when the new split keeps its size.
       Array.from(before).every(
@@ -49,8 +50,7 @@ export function preparePaneMotion(
       const divider = split.querySelector<HTMLElement>(':scope > .pane-divider')
       // Translucent panes must paint the shared surface only once.
       if (incoming && divider && getComputedStyle(incoming).backgroundColor.startsWith('rgb(')) {
-        const distance =
-          incoming.getBoundingClientRect()[axis] * (split.firstElementChild === incoming ? -1 : 1)
+        const distance = incoming.getBoundingClientRect()[axis]
         const start = { translate: vertical ? `${distance}px 0` : `0 ${distance}px` }
         const end = { translate: '0px 0px' }
         const backdrop = { overflow: 'hidden', backgroundColor: 'var(--orca-pane-surface)' }
