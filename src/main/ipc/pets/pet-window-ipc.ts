@@ -1,4 +1,4 @@
-import { Menu, type WebContents } from 'electron'
+import { app, Menu, type WebContents } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
@@ -10,7 +10,7 @@ import { isLinuxWaylandSession } from '../../../shared/app-lifecycle/launch/linu
 import { PET_SIZE_MAX, PET_SIZE_MIN, type CustomPet } from '../../../shared/pets/pet-types'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
-import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
+import { safelyFocusApp, safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { mainWindowWebContents, windowOfSender } from '../../window/app-window-registry'
 import { sendToSenderWindow } from '../../window/app-window-routing'
 import { PetWindow } from '../../window/pet/pet-window'
@@ -141,9 +141,24 @@ export function registerPetWindowHandlers(
       petWindow.drag(Point.parse(grabbed))
     }
   })
+  const revealOrca = (): void => {
+    const target = publisher()
+    const orca = target && windowOfSender(target)?.window
+    if (!orca) {
+      return
+    }
+    safelyFocusApp(app)
+    safelyRevealWindow(orca)
+  }
+
   ipc.handle('petWindow:endDrag', (event): void => {
     if (petWindow.owns(event.sender)) {
       petWindow.endDrag()
+    }
+  })
+  ipc.handle('petWindow:openOrca', (event): void => {
+    if (petWindow.owns(event.sender)) {
+      revealOrca()
     }
   })
   ipc.handle('petWindow:openMenu', (event): void => {
@@ -154,13 +169,7 @@ export function registerPetWindowHandlers(
     Menu.buildFromTemplate([
       {
         label: translateMain('native.pet.openOrca', 'Open Orca'),
-        click: () => {
-          const target = publisher()
-          const orca = target && windowOfSender(target)?.window
-          if (orca) {
-            safelyRevealWindow(orca)
-          }
-        }
+        click: revealOrca
       },
       { type: 'separator' },
       {

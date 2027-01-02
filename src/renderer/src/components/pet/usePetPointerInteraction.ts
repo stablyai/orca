@@ -34,7 +34,8 @@ export const screenPoint = (event: ReactPointerEvent): Point => ({
 export function usePetPointerInteraction(
   position: Point,
   moveTo: (next: Point) => void,
-  pointOf: (event: ReactPointerEvent) => Point = clientPoint
+  pointOf: (event: ReactPointerEvent) => Point = clientPoint,
+  onClick?: () => void
 ): PetPointerInteraction {
   const [dragging, setDragging] = useState(false)
   const [dragAnimation, setDragAnimation] = useState<PetDragAnimation>(null)
@@ -101,10 +102,11 @@ export function usePetPointerInteraction(
     })
   }
 
-  const endDrag = (event: ReactPointerEvent<HTMLDivElement>): void => {
+  const finishDrag = (event: ReactPointerEvent<HTMLDivElement>, commitClick: boolean): void => {
     if (event.pointerId !== activePointerRef.current) {
       return
     }
+    const wasClick = commitClick && !dragMovedRef.current
     activePointerRef.current = null
     dragDirectionRef.current = null
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -112,6 +114,9 @@ export function usePetPointerInteraction(
     }
     setDragging(false)
     setDragAnimation(null)
+    if (wasClick) {
+      onClick?.()
+    }
   }
 
   return {
@@ -122,10 +127,10 @@ export function usePetPointerInteraction(
     handlers: {
       onPointerDown,
       onPointerMove,
-      onPointerUp: endDrag,
-      onPointerCancel: endDrag,
+      onPointerUp: (event) => finishDrag(event, true),
+      onPointerCancel: (event) => finishDrag(event, false),
       // Capture may be revoked without pointerup; end the drag then too.
-      onLostPointerCapture: endDrag,
+      onLostPointerCapture: (event) => finishDrag(event, false),
       onPointerEnter: () => setHovering(true),
       onPointerLeave: () => setHovering(false)
     }

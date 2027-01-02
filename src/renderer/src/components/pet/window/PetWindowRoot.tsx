@@ -24,7 +24,8 @@ function PetInWindow({ petId, customPet, size, baseAnimation }: PetWindowPresent
   const interaction = usePetPointerInteraction(
     ORIGIN,
     () => void window.petWindowHost.drag(grabbedRef.current),
-    screenPoint
+    screenPoint,
+    () => void window.petWindowHost.openOrca()
   )
 
   useLayoutEffect(() => {

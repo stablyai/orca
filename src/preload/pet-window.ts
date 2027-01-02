@@ -12,6 +12,7 @@ const petWindowHost: PetWindowHost = {
   fit: (size) => ipcRenderer.invoke('petWindow:fit', size),
   drag: (grabbed) => ipcRenderer.invoke('petWindow:drag', grabbed),
   endDrag: () => ipcRenderer.invoke('petWindow:endDrag'),
+  openOrca: () => ipcRenderer.invoke('petWindow:openOrca'),
   openMenu: () => ipcRenderer.invoke('petWindow:openMenu')
 }
 
