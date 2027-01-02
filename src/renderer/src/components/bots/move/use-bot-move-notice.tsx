@@ -6,15 +6,17 @@ import type { NativeChatComposerNotice } from '@/components/native-chat/composer
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { toast } from 'sonner'
-import type { Bot } from '#shared/bot-types'
+import { useBotForChat, type BotChatHome } from '@/lib/bots/workspaces/bot-workspace'
 import { botErrorMessage } from '../core/bot-presentation'
 import { useMovesBots } from './use-moves-bots'
 import { canCancelBotMove, cancelBotMove, useBotMoveRun } from './bot-move-runs'
 import { botMovedText, botMoveNotes, botMovePhaseText, botMoveStayedText } from './bot-move-words'
 import { startBotMove } from './start-bot-move'
 
-export function useBotMoveNotice(bot: Bot | null): NativeChatComposerNotice | null {
+/** By home, as every chat in it moves: also one that isn't listed as the bot's own. */
+export function useBotMoveNotice(home: BotChatHome | null): NativeChatComposerNotice | null {
   const t = useTranslate()
+  const bot = useBotForChat(home)
   const run = useBotMoveRun(bot, useMovesBots())
   const [openedRun, setOpenedRun] = useState<string>()
   if (!bot || !run) {
