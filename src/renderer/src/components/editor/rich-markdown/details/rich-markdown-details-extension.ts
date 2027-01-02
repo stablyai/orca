@@ -1,6 +1,6 @@
 import { registerMarkdownLookbehindTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
 import { guardMarkdownDirectiveTokenizer } from '../../markdown/source-scanning/markdown-directive-tokenizer'
-import type { AnyExtension, Editor } from '@tiptap/core'
+import type { AnyExtension, Editor, MarkdownLexerConfiguration } from '@tiptap/core'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
@@ -201,6 +201,36 @@ function exitEmptyDetailsBody(editor: Editor): boolean {
   return true
 }
 
+export function tokenizeDetails(
+  src: string,
+  lexer: MarkdownLexerConfiguration
+): DetailsHtmlToken | undefined {
+  const detailsBlock = matchDetailsHtmlBlock(src, 0)
+  if (!detailsBlock || !isEditableDetailsHtmlBlock(detailsBlock)) {
+    return undefined
+  }
+
+  const summaryHtml = extractDetailsSummaryHtml(detailsBlock.inner)
+  if (!summaryHtml) {
+    return undefined
+  }
+
+  const body = detailsBlock.inner.slice(summaryHtml.rawLength)
+
+  return {
+    type: 'details',
+    raw: detailsBlock.raw,
+    block: true,
+    attributes: parseDetailsAttributes(detailsBlock.openingAttributes),
+    summaryHtml: summaryHtml.content,
+    summaryTokens: readDetailsSummary(summaryHtml.content, (text) => lexer.inlineTokens(text)),
+    // In a list item, marked reads prose as bare text, which a toggle body cannot hold.
+    bodyTokens: lexer
+      .blockTokens(detailsBodyHtmlToMarkdown(body))
+      .map((token) => (token.type === 'text' ? { ...token, type: 'paragraph' } : token))
+  }
+}
+
 const OrcaDetails = Details.extend({
   // Handle summary Enter before StarterKit splits paragraphs so titles lead into the toggle body.
   priority: 1000,
@@ -245,30 +275,7 @@ const OrcaDetails = Details.extend({
       (source) => source.search(/(?<=[\n\r] {0,3})<details\b/i),
       4
     ),
-    tokenize(src, _tokens, lexer) {
-      const detailsBlock = matchDetailsHtmlBlock(src, 0)
-      if (!detailsBlock || !isEditableDetailsHtmlBlock(detailsBlock)) {
-        return undefined
-      }
-
-      const summaryHtml = extractDetailsSummaryHtml(detailsBlock.inner)
-      if (!summaryHtml) {
-        return undefined
-      }
-
-      const body = detailsBlock.inner.slice(summaryHtml.rawLength)
-
-      const details: DetailsHtmlToken = {
-        type: 'details',
-        raw: detailsBlock.raw,
-        block: true,
-        attributes: parseDetailsAttributes(detailsBlock.openingAttributes),
-        summaryHtml: summaryHtml.content,
-        summaryTokens: readDetailsSummary(summaryHtml.content, (text) => lexer.inlineTokens(text)),
-        bodyTokens: lexer.blockTokens(detailsBodyHtmlToMarkdown(body))
-      }
-      return details
-    }
+    tokenize: (src, _tokens, lexer) => tokenizeDetails(src, lexer)
   },
   parseMarkdown: (token, helpers) => {
     const detailsToken = token as DetailsHtmlToken

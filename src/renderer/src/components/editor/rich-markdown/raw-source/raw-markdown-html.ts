@@ -1,4 +1,8 @@
-import { createDetailsMatcher, isEditableDetailsHtmlBlock } from '../details/details-markdown-html'
+import {
+  createDetailsMatcher,
+  isEditableDetailsHtmlBlock,
+  matchDetailsHtmlBlock
+} from '../details/details-markdown-html'
 import {
   formatMarkdownDocLinkBody,
   parseMarkdownDocLink,
@@ -15,6 +19,7 @@ import {
 } from '../citations/rich-markdown-html-superscript-link-source'
 import { cutColumns } from '../lists/rich-markdown-ordered-item-dedent'
 import { createListContentColumnReader } from './markdown-list-content-column'
+import { maskMarkdownCodeTags } from '#shared/markdown/markdown-code-mask'
 import {
   hasBacktick,
   hasClosingFenceSuffix,
@@ -58,6 +63,45 @@ function matchBlockHtml(content: string, start: number): string | null {
   const lineEnd = findLineContentEnd(content, start)
   const line = content.slice(start, lineEnd)
   return isLineOnlyHtml(line) ? line : null
+}
+
+// Saving a toggle drops paragraph tags, and a list in its body can split a toggle it holds. Either
+// change to the HTML would lock the file to code mode.
+const UNSAFE_IN_LIST_TOGGLE = /<\/?p\b|<br\b|\n[ \t]+<details\b/i
+
+/** An editable toggle in a list item: its source end, and its HTML without the item's indent. */
+function matchListItemToggle(
+  source: string,
+  index: number,
+  column: number,
+  matchDetails: ReturnType<typeof createDetailsMatcher>
+): { end: number; html: string } | null {
+  const indent = /^ */.exec(source.slice(index, index + column + 4))![0].length
+  const start = index + indent
+  // Four columns past the item's text is code.
+  if (column === 0 || indent < column || indent > column + 3 || source[start] !== '<') {
+    return null
+  }
+  const raw = matchDetails(start)?.raw
+  if (!raw || source.slice(start + raw.length, findLineEnd(source, start + raw.length)).trim()) {
+    return null
+  }
+  // A table directly above takes in the line as a row.
+  if (source.slice(source.lastIndexOf('\n', index - 2) + 1, index).includes('|')) {
+    return null
+  }
+  const lines = raw.split('\n')
+  // A shallower line can end the list item, so the toggle is not all in it.
+  if (lines.some((line, i) => i > 0 && line.trim() !== '' && cutColumns(line).width < column)) {
+    return null
+  }
+  const html = lines.map((line, i) => (i > 0 ? cutColumns(line, indent).rest : line)).join('\n')
+  const toggle = matchDetailsHtmlBlock(html, 0)
+  return toggle?.raw === html &&
+    isEditableDetailsHtmlBlock(toggle) &&
+    !UNSAFE_IN_LIST_TOGGLE.test(maskMarkdownCodeTags(html))
+    ? { end: start + raw.length, html }
+    : null
 }
 
 type RawMarkdownHtmlEncodeOptions = { htmlSuperscriptLinks?: boolean }
@@ -328,6 +372,17 @@ function encodeMarkdownSource(
       if (detailsHtml) {
         result += transport.create('block-html', detailsHtml.raw)
         index += detailsHtml.raw.length
+        envelopeEnds?.push({ encoded: result.length, source: index })
+        continue
+      }
+
+      const listToggle = codec.allowTagsInDetailsCode
+        ? matchListItemToggle(source, index, listContentColumn, matchDetails)
+        : null
+      if (listToggle) {
+        // Every list tokenizer keeps a one-line envelope whole; raw toggle lines would be split.
+        result += ' '.repeat(listContentColumn) + transport.create('block-html', listToggle.html)
+        index = listToggle.end
         envelopeEnds?.push({ encoded: result.length, source: index })
         continue
       }

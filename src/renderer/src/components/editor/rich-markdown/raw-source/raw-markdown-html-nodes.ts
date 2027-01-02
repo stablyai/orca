@@ -1,11 +1,13 @@
-import { Node } from '@tiptap/core'
+import { Node, type MarkdownLexerConfiguration, type MarkdownToken } from '@tiptap/core'
 import {
   rawMarkdownSourceParseRules,
   renderRawMarkdownSourceHtml
 } from './raw-markdown-html-source-dom'
+import { tokenizeDetails } from '../details/rich-markdown-details-extension'
 import { createMarkdownTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
 import {
   skipInlineTransportStartScan,
+  type RichMarkdownEditorCodec,
   type RichMarkdownSourceKind,
   type RichMarkdownSourceTransport
 } from '../document/rich-markdown-source-transport'
@@ -37,7 +39,8 @@ function createRawSourceNode({
   inline,
   transport,
   marker,
-  className
+  className,
+  tokenizeValue
 }: {
   name: string
   kind: RichMarkdownSourceKind
@@ -45,6 +48,7 @@ function createRawSourceNode({
   transport: RichMarkdownSourceTransport
   marker: string
   className?: string
+  tokenizeValue?: (value: string, lexer: MarkdownLexerConfiguration) => MarkdownToken | undefined
 }) {
   return Node.create({
     name,
@@ -70,12 +74,17 @@ function createRawSourceNode({
       start: inline
         ? skipInlineTransportStartScan
         : createMarkdownTokenizerStart(transport.startFor(kind)),
-      tokenize(src) {
+      tokenize(src, _tokens, lexer) {
         // Indentation left in front of a block envelope is part of its HTML line.
         const indent = inline ? '' : src.slice(0, src.search(/[^ ]|$/))
         const matched = transport.match(src.slice(indent.length), kind)
         if (!matched) {
           return undefined
+        }
+
+        const valueToken = tokenizeValue?.(matched.value, lexer)
+        if (valueToken) {
+          return { ...valueToken, raw: indent + matched.raw }
         }
 
         return {
@@ -108,13 +117,18 @@ function createRawSourceNode({
   })
 }
 
-export function createRawMarkdownHtmlBlock(transport: RichMarkdownSourceTransport) {
+export function createRawMarkdownHtmlBlock(codec: RichMarkdownEditorCodec) {
   return createRawSourceNode({
     name: 'rawMarkdownHtmlBlock',
     kind: 'block-html',
     inline: false,
-    transport,
+    transport: codec.transport,
     marker: 'data-raw-markdown-html-block',
-    className: 'raw-markdown-html-block'
+    className: 'raw-markdown-html-block',
+    // A toggle inside a list item arrives in an envelope. Large files keep toggles as HTML.
+    tokenizeValue: (value, lexer) =>
+      codec.allowTagsInDetailsCode && /^<details\b/i.test(value)
+        ? tokenizeDetails(value, lexer)
+        : undefined
   })
 }
