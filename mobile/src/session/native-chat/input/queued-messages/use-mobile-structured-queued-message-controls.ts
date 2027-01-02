@@ -16,7 +16,10 @@ import type {
   AgentSessionQueuedMessage,
   AgentSessionQueuePause
 } from '#shared/agent-session/requests/agent-session-queued-message-wire'
-import { queuedMessagesQueuePause } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import {
+  heldQueuedMessageIds,
+  queuedMessagesQueuePause
+} from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import { createWaitingAgentMailRows } from '#shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
@@ -63,7 +66,7 @@ export type MobileStructuredQueuedMessageControls = {
   pause: AgentSessionQueuePause | null
   resume: () => Promise<boolean>
   sessionKey: string
-  /** The host still holds this message as a card. */
+  /** The host still holds this message, also one of Orca's that shows no card. */
   holds: (messageId: string) => boolean
 }
 
@@ -304,10 +307,11 @@ export function useMobileStructuredQueuedMessageControls(args: {
       ),
     [mutate, resolved]
   )
-  const holds = useCallback(
-    (messageId: string): boolean => allCards.some((card) => card.messageId === messageId),
-    [allCards]
+  const heldIds = useMemo(
+    () => heldQueuedMessageIds(allCards, queuedMessages, submissions),
+    [allCards, queuedMessages, submissions]
   )
+  const holds = useCallback((messageId: string): boolean => heldIds.has(messageId), [heldIds])
   const clearIds = useMemo(
     () => allCards.filter(clearAllTakes).map((card) => card.messageId),
     [allCards]

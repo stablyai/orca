@@ -9,10 +9,14 @@ import type { BotShareScopedMethod } from '../../../shared/bots/sharing/bot-shar
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { HostBotAgentChoices } from '../../runtime/rpc/methods/bots/roster/agent-choices'
-import { botShareListedBots } from './bot-share-access'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { botShareListedBots, type BotShareViewerRole } from './bot-share-access'
 import type { BotShareRoles } from './bot-share-roles'
 import { actingShareScopeOf } from './teammate-view-caller'
-import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
+import {
+  teammateMayChangeBot,
+  type BotShareCallerScope
+} from '../../runtime/rpc/callers/rpc-caller-scope'
 import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
 import { isWorkOf, workPersonOfSession } from './work-person'
 import { isInChatSharedWith } from './bot-chat-shares'
@@ -113,18 +117,26 @@ export const onlyOwnerConnects = (
   scope: BotShareCallerScope
 ): boolean => actingShareScopeOf(scope) !== null && shareRoles.onlyOwnerConnects(scope.botId)
 
+/** The owner's default alone, never the arguments saved beside it. */
+function newChatPermission(runtime: OrcaRuntimeService): BotShareViewerRole['agentPermission'] {
+  const saved = runtime.parts.commands.clientSettings.getAgentLaunch().agentPermission
+  return saved && { default: saved.default, overrides: saved.overrides }
+}
+
 /** The viewer's own role, theirs on a view of someone else's workspace too, and whom a Member asks. */
 function botShareViewerRole(
-  shareRoles: Pick<BotShareRoles, 'roleOf' | 'adminNames' | 'onlyOwnerConnects'>,
+  runtime: OrcaRuntimeService,
   scope: BotShareCallerScope,
   ownerName: string | null
-): Pick<NonNullable<Bot['shareViewer']>, 'role' | 'ownerConnects' | 'admins'> {
+): BotShareViewerRole {
+  const { shareRoles } = runtime.parts.bots.records
   const viewer = actingShareScopeOf(scope)
   const role = viewer ? shareRoles.roleOf(viewer) : undefined
   return {
     ...(role ? { role } : {}),
     ...(onlyOwnerConnects(shareRoles, scope) ? { ownerConnects: true } : {}),
-    ...(role === 'member' ? { admins: shareRoles.adminNames(scope.botId, ownerName) } : {})
+    ...(role === 'member' ? { admins: shareRoles.adminNames(scope.botId, ownerName) } : {}),
+    ...(teammateMayChangeBot(scope) ? { agentPermission: newChatPermission(runtime) } : {})
   }
 }
 
@@ -148,7 +160,7 @@ export function botShareScopedView(
         bots,
         scope,
         ownerName,
-        botShareViewerRole(runtime.parts.bots.records.shareRoles, scope, ownerName)
+        botShareViewerRole(runtime, scope, ownerName)
       )
     },
     // Built from the listed bot, so it links nowhere and reads no SOUL.md, chats or other computers.

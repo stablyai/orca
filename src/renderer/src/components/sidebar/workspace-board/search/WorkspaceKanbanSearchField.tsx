@@ -120,6 +120,10 @@ export default function WorkspaceKanbanSearchField({
             return
           }
           event.preventDefault()
+          // A held Escape that cleared the query must not cascade into closing the board.
+          if (event.repeat) {
+            return
+          }
           if (hasText) {
             onClear()
             return
