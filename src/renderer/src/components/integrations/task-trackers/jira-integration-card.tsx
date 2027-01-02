@@ -128,7 +128,7 @@ function JiraIntegrationCardView({
   const sites = jiraStatus.sites ?? []
   // Refused sites stay listed so they can be tested or removed.
   const usable = hasUsableJiraAccess({ connected, sites })
-  const siteCount = sites.length || (connected ? 1 : 0)
+  const siteCount = sites.filter((site) => !site.accessRefused).length || (connected ? 1 : 0)
   const subordinateRowClass = useIntegrationSubordinateRowClass(
     'flex flex-wrap items-center gap-x-3 gap-y-2'
   )
@@ -218,7 +218,7 @@ function JiraIntegrationCardView({
                       </div>
                       <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
                         {' '}
-                        {testResult?.state === 'ok' ? (
+                        {testResult?.state === 'ok' && !site.accessRefused ? (
                           <span className="flex shrink-0 items-center gap-1 text-xs text-status-success">
                             <CheckCircle2 className="size-3.5" />
                             {t(
