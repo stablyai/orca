@@ -23881,7 +23881,6 @@
         "continueAutomatically": "자동으로 계속",
         "switchingAutomatically": "계정 자동 전환 중",
         "continuesAt": "{{time}}에 계속됨",
-        "switchAccountsAutomatically": "계정 자동 전환",
         "resumeOnReset": "사용량 초기화 시 재개",
         "resumeOnResetAt": "사용량 초기화 시 재개 ({{time}})"
       },

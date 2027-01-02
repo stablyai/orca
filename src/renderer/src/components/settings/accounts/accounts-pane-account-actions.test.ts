@@ -568,7 +568,7 @@ describe('getClaudeCliLoginState', () => {
   })
 })
 
-// Writing the main switch here stops every other provider and gives up its waiting chats.
+// Writing the main switch here stops every other provider, so its waiting chats no longer move to another account.
 it.each([
   ['codex', { automaticAccountSwitchingByProvider: { codex: false } }],
   ['opencode2', { automaticAccountSwitchingByProvider: { opencode: false } }],

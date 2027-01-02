@@ -26775,7 +26775,6 @@
         "continueAutomatically": "Продолжать автоматически",
         "switchingAutomatically": "Автоматическое переключение учётных записей",
         "continuesAt": "Продолжится: {{time}}",
-        "switchAccountsAutomatically": "Переключать учётные записи автоматически",
         "resumeOnReset": "Продолжить после сброса квоты",
         "resumeOnResetAt": "Продолжить после сброса квоты ({{time}})"
       },

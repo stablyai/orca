@@ -25886,7 +25886,6 @@
         "continueAutomatically": "Automatisch fortsetzen",
         "switchingAutomatically": "Konten werden automatisch gewechselt",
         "continuesAt": "Fortsetzung: {{time}}",
-        "switchAccountsAutomatically": "Konten automatisch wechseln",
         "resumeOnReset": "Bei Zurücksetzung der Nutzung fortsetzen",
         "resumeOnResetAt": "Bei Zurücksetzung der Nutzung fortsetzen ({{time}})"
       },

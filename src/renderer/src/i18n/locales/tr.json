@@ -25888,7 +25888,6 @@
         "continueAutomatically": "Otomatik devam et",
         "switchingAutomatically": "Hesaplar otomatik olarak değiştiriliyor",
         "continuesAt": "{{time}} itibarıyla devam eder",
-        "switchAccountsAutomatically": "Hesapları otomatik olarak değiştir",
         "resumeOnReset": "Kullanım sıfırlandığında devam et",
         "resumeOnResetAt": "Kullanım sıfırlandığında devam et ({{time}})",
         "titleModelLimitHit": "{{model}} kullanım sınırına ulaşıldı",
