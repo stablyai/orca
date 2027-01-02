@@ -10413,11 +10413,6 @@
           "prAutoRefreshUnsupportedHost": "请更新 {{host}} 上的 Orca 以更改此设置",
           "prAutoRefreshUnknownHost": "所选服务器"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "在本机启用粗体故障捕获手势：{{samplingShortcut}} 开始采样突发，{{captureShortcut}} 将窗格证据捕获到磁盘",
-          "b09f24a51d": "终端渲染诊断",
-          "f2c81d904a": "隐藏实验设置"
-        },
         "InputPane": {
           "db15068196": "使用 Linux 选择剪贴板，其他平台使用私有缓冲区。Linux 和 macOS 上默认开启。",
           "dc26974909": "单击鼠标中键从所选内容粘贴"
@@ -33368,7 +33363,15 @@
       },
       "activity": {
         "canceled": "取消了此事项",
-        "changed": "更改了“{{field}}”",
+        "edited": "编辑了此事项",
+        "titleChanged": "更改了标题",
+        "renamed": "将标题改为 {{value}}",
+        "descriptionSet": "将描述设为 {{value}}",
+        "descriptionChanged": "更改了描述",
+        "descriptionRemoved": "移除了描述",
+        "doneMeansSet": "将完成标准设为 {{value}}",
+        "doneMeansChanged": "更改了完成标准",
+        "doneMeansRemoved": "移除了完成标准",
         "closed": "将此事项标记为已完成",
         "commentLabel": "{{name}}，{{time}}",
         "replyingTo": "回复：{{question}}。转到该问题",
@@ -33480,9 +33483,7 @@
       },
       "field": {
         "chat": "聊天",
-        "description": "描述",
         "doneMeans": "完成标准",
-        "title": "标题",
         "assignee": "负责人"
       },
       "filter": {
