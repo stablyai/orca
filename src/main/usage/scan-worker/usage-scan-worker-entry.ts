@@ -4,7 +4,7 @@ import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
 import { scanOpenCodeUsageDatabases } from '../../opencode-usage/scanner'
 import { scanMuseUsageFiles } from '../../muse-usage/scanner'
-import { scanAntigravityUsageFiles } from '../../antigravity-usage/scanner'
+import { scanAntigravityUsageFiles } from '../antigravity/scanner'
 import { normalizeMuseUsagePersistedFiles } from '../../muse-usage/persisted-file-normalization'
 import { normalizeOpenCodeUsagePersistedDatabases } from '../../opencode-usage/persisted-database-normalization'
 import {
@@ -16,7 +16,7 @@ import {
 import type { CodexUsagePersistedFile } from '../../codex-usage/types'
 import type { OpenCodeUsagePersistedDatabase } from '../../opencode-usage/types'
 import type { MuseUsagePersistedFile } from '../../muse-usage/types'
-import type { AntigravityUsagePersistedFile } from '../../antigravity-usage/types'
+import type { AntigravityUsagePersistedFile } from '../antigravity/types'
 import type {
   UsageScanWorkerProgress,
   UsageScanWorkerRequest,

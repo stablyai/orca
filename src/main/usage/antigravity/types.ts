@@ -2,7 +2,7 @@ import type {
   UsageAttributedEventFields,
   UsageDailyAggregate,
   UsageSession
-} from '../usage/rollups/usage-rollup-records'
+} from '../rollups/usage-rollup-records'
 
 // Antigravity transcripts carry no prices.
 export type AntigravityUsageMetric = Record<never, never>

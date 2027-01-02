@@ -9,7 +9,7 @@ import {
   getUsageRangeCutoff,
   type UsageCalendarRange
 } from '../usage/reporting/range-query/usage-calendar-range'
-import { AntigravityUsageStore } from '../antigravity-usage/store'
+import { AntigravityUsageStore } from '../usage/antigravity/store'
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import { stopUsageScanWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
 import type { UsageProviderKey } from '../../shared/backend/backend-service-contract'

@@ -8,7 +8,7 @@ import type {
   AntigravityUsageDailyAggregate,
   AntigravityUsageRoots,
   AntigravityUsageSession
-} from '../../antigravity-usage/types'
+} from '../antigravity/types'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import type {
   UsageScanWorkerProviderId,

@@ -22,7 +22,7 @@ import type {
   MuseUsageScope,
   MuseUsageSnapshot
 } from '../../../../../shared/agent-usage/analytics/muse-usage-types'
-import type { AntigravityUsageSnapshot } from '../../../../../shared/agent-usage/analytics/antigravity-usage-types'
+import type { AntigravityUsageSnapshot } from '#shared/agent-usage/analytics/antigravity-usage-types'
 import type { UsageSnapshot, UsageProviderTypes, UsageFailure } from './usage-provider-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 

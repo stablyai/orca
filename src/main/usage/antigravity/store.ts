@@ -1,29 +1,26 @@
 import { dirname, join } from 'node:path'
-import { antigravityChatBrainDir } from '../antigravity/chat/antigravity-chat-home'
-import { antigravitySessionSlotRoots } from '../antigravity/sessions/antigravity-session-slot-lookup'
+import { antigravityChatBrainDir } from '../../antigravity/chat/antigravity-chat-home'
+import { antigravitySessionSlotRoots } from '../../antigravity/sessions/antigravity-session-slot-lookup'
 import type {
   AntigravityUsageBreakdownKind,
   AntigravityUsageRange,
   AntigravityUsageScope,
   AntigravityUsageSnapshot,
   AntigravityUsageSummary
-} from '../../shared/agent-usage/analytics/antigravity-usage-types'
-import type { UsageStoreHost } from '../usage/usage-store-host'
-import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
+} from '#shared/agent-usage/analytics/antigravity-usage-types'
+import type { UsageStoreHost } from '../usage-store-host'
+import { UsageProviderStoreLifecycle } from '../provider-lifecycle/usage-provider-store-lifecycle'
 import {
   scanAntigravityUsageFilesViaWorker,
   splitAntigravityUsageCacheFileViaWorker
-} from '../usage/scan-worker/usage-scan-worker-spawn'
-import {
-  filterUsageDaily,
-  filterUsageSessions
-} from '../usage/reporting/range-query/usage-scope-filters'
-import { buildScopedUsageRecentSessions } from '../usage/rollups/scoped-recent-session-rows'
+} from '../scan-worker/usage-scan-worker-spawn'
+import { filterUsageDaily, filterUsageSessions } from '../reporting/range-query/usage-scope-filters'
+import { buildScopedUsageRecentSessions } from '../rollups/scoped-recent-session-rows'
 import {
   buildMuseUsageBreakdownRows,
   buildMuseUsageDailyPoints,
   buildMuseUsageSummary
-} from '../muse-usage/snapshot-rollups'
+} from '../../muse-usage/snapshot-rollups'
 import type {
   AntigravityUsageDailyAggregate,
   AntigravityUsagePersistedState,

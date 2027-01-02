@@ -1,27 +1,27 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isSafeAntigravityConversationId } from '../antigravity/transcripts/antigravity-brain-paths'
+import { isSafeAntigravityConversationId } from '../../antigravity/transcripts/antigravity-brain-paths'
 import {
   findAntigravityPromptBucketWorkspace,
   indexAntigravityHistory,
   type AntigravityHistoryIndex
-} from '../ai-vault/scanners/antigravity/antigravity-history-prompt'
-import { readAntigravityOpeningPrompt } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-parser'
-import { ANTIGRAVITY_INDEX_MAX_BYTES } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-metadata'
+} from '../../ai-vault/scanners/antigravity/antigravity-history-prompt'
+import { readAntigravityOpeningPrompt } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-parser'
+import { ANTIGRAVITY_INDEX_MAX_BYTES } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-metadata'
 import {
   NodeFileReadTooLargeError,
   readNodeFileWithinLimit
-} from '../../shared/file-content/node-bounded-file-reader'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { record } from '../../shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
-import { extractString } from '../../shared/text/trimmed-string'
-import { ensureNumber } from '../usage/source-input/usage-record-coercion'
-import { visitJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
-import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
-import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
-import { createUsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
-import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
+} from '#shared/file-content/node-bounded-file-reader'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { record } from '#shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
+import { extractString } from '#shared/text/trimmed-string'
+import { ensureNumber } from '../source-input/usage-record-coercion'
+import { visitJsonlLinesFromOffset } from '../source-input/jsonl/jsonl-line-offsets'
+import { createUsageEventAggregation } from '../rollups/usage-event-aggregation'
+import { attributeUsageEvent } from '../worktree-attribution/usage-event-attribution'
+import { createUsageWorktreeResolver } from '../worktree-attribution/usage-worktree-resolver'
+import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import type {
   AntigravityUsageAttributedEvent,
   AntigravityUsageDailyAggregate,

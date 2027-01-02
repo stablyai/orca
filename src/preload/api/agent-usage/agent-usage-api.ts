@@ -20,7 +20,7 @@ import type {
   MuseUsageBreakdownKind,
   MuseUsageSnapshot
 } from '../../../shared/agent-usage/analytics/muse-usage-types'
-import type { AntigravityUsageSnapshot } from '../../../shared/agent-usage/analytics/antigravity-usage-types'
+import type { AntigravityUsageSnapshot } from '#shared/agent-usage/analytics/antigravity-usage-types'
 import type { ShownCodexResetOffer } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
   AntigravityTargetUsageRead,
