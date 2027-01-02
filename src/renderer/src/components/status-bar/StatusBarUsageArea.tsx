@@ -20,6 +20,7 @@ import {
   ProviderSegment,
   isUsageUrgent
 } from './usage/StatusBarProviderSegment'
+import { UsageMenuViewContext, useUsageMenuView } from './usage/usage-menu-view'
 import { UsageOverflowChip } from './usage/usage-overflow-chip'
 import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
@@ -135,6 +136,7 @@ export function StatusBarUsageArea(props: UsageAreaProps): React.JSX.Element {
 
 function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
   const t = useTranslate()
+  const menuView = useUsageMenuView()
   const intlLocale = useIntlLocale()
   const [usageAreaRef, measuredWidths] = useUsageRowWidths()
   const {
@@ -342,17 +344,19 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                 compact
               >
                 {menu ? (
-                  <StatusBarUsageMenuPanel.WithFallback
-                    recoveryEnabled={false}
-                    fallback={
-                      <UsageRosterChunkFallback
-                        rowCount={Math.max(1, rosterProviders.length + waiting.length)}
-                        compact={compactBar}
-                      />
-                    }
-                    controller={menu}
-                    loading={{ isLoading: usageLoading, waiting }}
-                  />
+                  <UsageMenuViewContext value={menuView}>
+                    <StatusBarUsageMenuPanel.WithFallback
+                      recoveryEnabled={false}
+                      fallback={
+                        <UsageRosterChunkFallback
+                          rowCount={Math.max(1, rosterProviders.length + waiting.length)}
+                          compact={menuView.mode === 'compact'}
+                        />
+                      }
+                      controller={menu}
+                      loading={{ isLoading: usageLoading, waiting }}
+                    />
+                  </UsageMenuViewContext>
                 ) : null}
               </RecoverableRenderErrorBoundary>
             </DropdownMenuContent>

@@ -8588,6 +8588,8 @@
             "listPrices": "Geschätzt nach API-Listenpreisen"
           },
           "UsageOptionsMenu": {
+            "menuView": "Nutzungsmenü",
+            "statusBar": "Statusleiste",
             "title": "Nutzungsoptionen",
             "machine": "Rechner",
             "unreachable": "Nicht erreichbar",
