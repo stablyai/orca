@@ -56,14 +56,12 @@ const SidebarHeader = React.memo(function SidebarHeader({
 }: SidebarHeaderProps) {
   const t = useTranslate()
   const scopedWindow = projectScoped || windowScoped
-  const sidebarBody = useAppStoreKey('sidebarBody', (sidebarBody) =>
-    scopedWindow ? 'workspaces' : (sidebarBody ?? 'workspaces')
-  )
+  const sidebarBody = useAppStoreKey('sidebarBody', (sidebarBody) => sidebarBody ?? 'workspaces')
   const groupBy = useAppStoreKey('groupBy')
   const setSidebarBody = appStoreActions.setSidebarBody
   const unified = useAppStoreKey(
     'settings',
-    (settings) => !scopedWindow && settings?.experimentalUnifiedSidebar === true
+    (settings) => settings?.experimentalUnifiedSidebar === true
   )
   const threadListOnly = useAppStoreKey(
     'settings',
@@ -167,7 +165,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
           projectScoped={projectScoped}
           windowScoped={scopedWindow}
           activityBell={activityBell}
-          createInSearchRow={unified}
+          createInSearchRow={unified && !scopedWindow}
           threadListOnly={threadListOnly}
           folded={projectsCollapsed}
         />
