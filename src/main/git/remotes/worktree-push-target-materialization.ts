@@ -130,6 +130,9 @@ export async function materializeWorktreePushTargetRemote(
     )
   }
   if (reused) {
+    await dedupeInFlightRun(forkBranchFetchInflight, key, () =>
+      fetchMissingForkBranch(execGit, repoPath, target)
+    )
     return adoptExistingForkRemoteForBranch(
       execGit,
       repoPath,
@@ -137,8 +140,7 @@ export async function materializeWorktreePushTargetRemote(
       store,
       repoId,
       worktree,
-      queueConfig,
-      key
+      queueConfig
     )
   }
   const promise = prepareWorktreePushTarget(
@@ -165,6 +167,20 @@ export async function materializeWorktreePushTargetRemote(
   return promise
 }
 
+// Config widening imports no refs; fetch missing tracking refs before upstream assignment while repeat calls stay local.
+async function fetchMissingForkBranch(
+  execGit: GitRemoteExec,
+  repoPath: string,
+  { remoteName, branchName }: GitPushTarget
+): Promise<void> {
+  if (!(await forkRemoteTrackingRefExists(execGit, repoPath, remoteName, branchName))) {
+    await fetchDespiteSubmoduleFailure(
+      ['fetch', '--no-tags', remoteName, buildNarrowForkFetchRefspec(remoteName, branchName)],
+      (args) => execGit(args, repoPath)
+    )
+  }
+}
+
 // Remote reuse still needs this branch's refspec, tracking ref and upstream, including after the initial materialization.
 async function adoptExistingForkRemoteForBranch(
   execGit: GitRemoteExec,
@@ -173,25 +189,8 @@ async function adoptExistingForkRemoteForBranch(
   store: WorktreePushTargetStore | null | undefined,
   repoId: string | undefined,
   worktree: HostWorktreeTarget | undefined,
-  queueConfig: ForkRemoteConfigQueue,
-  inflightKey: string
+  queueConfig: ForkRemoteConfigQueue
 ): Promise<GitPushTarget> {
-  // Config widening imports no refs; fetch missing tracking refs before upstream assignment while repeat calls stay local.
-  await dedupeInFlightRun(forkBranchFetchInflight, inflightKey, async () => {
-    if (
-      !(await forkRemoteTrackingRefExists(execGit, repoPath, target.remoteName, target.branchName))
-    ) {
-      await fetchDespiteSubmoduleFailure(
-        [
-          'fetch',
-          '--no-tags',
-          target.remoteName,
-          buildNarrowForkFetchRefspec(target.remoteName, target.branchName)
-        ],
-        (args) => execGit(args, repoPath)
-      )
-    }
-  })
   const restored = await queueConfig(() =>
     restoreUpstreamAfterMaterialize(execGit, repoPath, target)
   )
