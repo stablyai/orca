@@ -307,6 +307,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     argvPromptSeparator: '--',
     // Grok’s shimmering logo never satisfies render quiet; its composer glyph arrives around 0.6s instead of the 8s timeout.
     draftPasteReadySignal: 'grok-composer-prompt',
+    preflightTrust: 'grok',
     ctrlEnterEncoding: 'csi-u'
   },
   muse: {

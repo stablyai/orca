@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { markQoderWorkspaceTrusted } from '../../qoder/workspace-trust'
 import { markQwenWorkspaceTrusted } from '../../qwen-code/workspace-trust'
+import { markGrokFolderTrusted, resolveGrokTrustKey } from '../../grok/grok-workspace-trust'
 import {
   type AgentTrustPreset,
   markAntigravityWorkspaceTrusted,
@@ -37,7 +38,7 @@ export type WorkspaceTrustHost = {
   guestWorkspacePath?: string
   /** KIMI_CODE_HOME for the launched Kimi; unset means `<agentHome>/.kimi-code`. */
   kimiHome?: string
-  /** The launched agent's env, for agents whose config root an env var moves (Copilot, Qoder, Qwen). */
+  /** The launched agent's env, for agents whose config root an env var moves (Copilot, Qoder, Qwen, Grok). */
   agentEnv?: Record<string, string | undefined>
   deadlineMs: number
 }
@@ -65,11 +66,12 @@ export const AGENT_TRUST_INHERITS_FROM_A_HOME: Record<AgentTrustPreset, boolean>
   'qoder-cn': true,
   'qwen-code': true,
   antigravity: false,
-  kimi: false
+  kimi: false,
+  grok: false
 }
 
-/** Exact-folder agents that load project config (Kimi: MCP servers) from a trusted home or root. */
-const AGENT_TRUST_UNSAFE_AT_A_HOME: ReadonlySet<AgentTrustPreset> = new Set(['kimi'])
+/** Agents that never inherit trust but load project config (MCP servers) from a trusted home or root. */
+const AGENT_TRUST_UNSAFE_AT_A_HOME: ReadonlySet<AgentTrustPreset> = new Set(['kimi', 'grok'])
 
 /** Trust these agents’ starting folders; a workspace ancestor may not be a valid trust key. */
 export const AGENT_TRUST_KEYED_BY_START_FOLDER: Record<AgentTrustPreset, boolean> = {
@@ -81,7 +83,8 @@ export const AGENT_TRUST_KEYED_BY_START_FOLDER: Record<AgentTrustPreset, boolean
   'qoder-cn': false,
   'qwen-code': false,
   antigravity: false,
-  kimi: true
+  kimi: true,
+  grok: true
 }
 
 // Claude stores resolved paths; resolve also collapses .. when realpath fails.
@@ -158,6 +161,14 @@ async function writePreset(
         storedPath,
         host.kimiHome || join(host.agentHome, '.kimi-code')
       )
+    case 'grok': {
+      const trustKey = await resolveGrokTrustKey(storedPath, (path) =>
+        wouldTrustAHomeAsync(path, homes)
+      )
+      if (trustKey) {
+        await markGrokFolderTrusted(trustKey, host.agentEnv ?? {}, host.agentHome)
+      }
+    }
   }
 }
 
