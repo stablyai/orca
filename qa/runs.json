@@ -1,1 +1,1 @@
-[{"name":"share50","sha":"256cec8eb03e02c0333183530c75c62387e1ad5c","tree":"7787ea3f1f957159ef0965e32094d39b49cb86d6","serverOnly":true,"rounds":["grp-rename","grp-drag","grp-oldhost","grp-control","grp-control-drag","grp-windows"]}]
+[{"name":"share50","sha":"d4050144c01c452a3dfb0eb35356c85202fec01c","tree":"fdf9d7223dd4494114a3aed34c39698716553ad4","serverOnly":true,"rounds":["svc-a-1","svc-a-2","svc-a-3","svc-a-3u","svc-a-4","svc-a-5","svc-c0-3u"]}]

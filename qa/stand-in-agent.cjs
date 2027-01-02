@@ -286,6 +286,22 @@ function startTurn(frame) {
     turnTimer = setTimeout(() => finishTurn(`@${hand[1]} please go on with it.`), 1500)
     return
   }
+  // QA #57828: a turn that ends when the script says so (file told-finish or told-exit), and an agent whose child outlives the end of its input
+  if (prompt.includes('until-told')) {
+    turnLog('start until-told')
+    const told = (n) => fs.existsSync(qaP.join(qaP.dirname(launchLog), n)), wait = setInterval(() => {
+      if (!told('told-finish') && !told('told-exit')) return
+      clearInterval(wait); finishTurn('Finished until-told.')
+      if (told('told-exit')) setTimeout(() => { turnLog('EXIT by itself'); process.exit(0) }, 1500)
+    }, 400)
+    return
+  }
+  if (prompt.includes('hold-child')) {
+    const child = require('node:child_process').spawn('ping.exe', ['-n', '9000', '127.0.0.1'], { stdio: 'ignore', windowsHide: true })
+    qaStays = true; turnLog(`CHILD ${child.pid}`)
+    turnTimer = setTimeout(() => finishTurn('Finished hold-child.'), 1000)
+    return
+  }
   const timed = /turn-(\d+)/.exec(prompt)
   if (timed) {
     turnLog(`start turn-${timed[1]}`)
@@ -407,6 +423,7 @@ function finishTurn(text) {
 }
 
 let asked = null
+var qaStays = false
 function interruptTurn() {
   turnLog('INTERRUPT')
   if (!turnTimer && !streamLoadTimer) {
@@ -493,4 +510,4 @@ process.stdin.on('data', (chunk) => {
     }
   }
 })
-process.stdin.on('end', () => process.exit(0))
+process.stdin.on('end', () => { if (qaStays) { turnLog('INPUT ENDED, stays'); setInterval(() => {}, 1000) } else process.exit(0) })

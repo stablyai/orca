@@ -574,6 +574,20 @@ jobs:
           set -e
           pnpm exec electron-builder --config config/electron-builder.config.cjs --win nsis --x64 --prepackaged dist/win-unpacked --publish never
           ls -l dist; rm -rf dist/win-unpacked; mkdir dist/win-unpacked; mv dist/orca-windows-setup.exe dist/win-unpacked/; sha256sum dist/win-unpacked/orca-windows-setup.exe
+      - name: A second installer of the same commit with a higher version, unsigned
+        if: contains(github.event.head_commit.message, '[offtwo]')
+        shell: bash
+        env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+        run: |
+          set -e
+          mv dist/win-unpacked/orca-windows-setup.exe "$RUNNER_TEMP/first.exe"; rm -rf dist
+          sed -i 's/"version": "1.4.330"/"version": "1.4.331"/' package.json; grep '"version": "1.4.331"' package.json
+          pack() { pnpm exec electron-builder --config config/electron-builder.config.cjs --dir --publish never; }
+          if [ ! -d out/orcad-template ]; then cp -r "$RUNNER_TEMP/tpl" out/orcad-template; fi
+          if pack; then echo "PACKED the second with the server files"; else mv out/orcad-template "$RUNNER_TEMP/tpl2"; rm -rf dist; pack; cp -r "$RUNNER_TEMP/tpl2" dist/win-unpacked/resources/orcad-template; fi
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --win nsis --x64 --prepackaged dist/win-unpacked --publish never
+          rm -rf dist/win-unpacked; mkdir dist/win-unpacked; mv dist/orca-windows-setup.exe dist/win-unpacked/orca-windows-setup-2.exe; mv "$RUNNER_TEMP/first.exe" dist/win-unpacked/orca-windows-setup.exe; sha256sum dist/win-unpacked/*
       - uses: actions/upload-artifact@v7
         with:
           name: offpack
