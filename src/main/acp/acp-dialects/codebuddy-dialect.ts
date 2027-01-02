@@ -5,7 +5,7 @@ import type { AgentJournalPlanApprovalSubject } from '#shared/agent-session/jour
 import { boundJournalPromptText } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { AcpAgentError } from '../transport/acp-errors'
-import type { AcpDialect } from './acp-dialect'
+import type { AcpDialect, AcpListedModelChoice } from './acp-dialect'
 
 const effortOptionsSchema = lazyZodSchema(() =>
   z.array(z.object({ value: z.string().min(1), name: z.string().min(1) })).min(1)
@@ -100,7 +100,46 @@ function planApproval({ _meta }: ToolCallUpdate): AgentJournalPlanApprovalSubjec
   return text ? { kind: 'plan', text, ...(filePath ? { filePath } : {}) } : undefined
 }
 
+const PAID_SUFFIX = '-paid'
+const BARE_CREDITS_MULTIPLIER = /^x\d+(?:\.\d+)?$/u
+
+function normalizeCreditDescription(description: string | undefined): string | undefined {
+  if (!description) {
+    return description
+  }
+  const trimmed = description.trim()
+  return BARE_CREDITS_MULTIPLIER.test(trimmed) ? `${trimmed} credits` : description
+}
+
+// CodeBuddy injects `<freeId>-paid` fallback models alongside `<freeId>` with inconsistent casing
+// and missing `credits` suffixes. Unify paired labels and clearly mark the paid fallback.
+function normalizeCodebuddyModels(models: readonly AcpListedModelChoice[]): AcpListedModelChoice[] {
+  const baseById = new Map<string, AcpListedModelChoice>()
+  for (const model of models) {
+    if (!model.id.endsWith(PAID_SUFFIX)) {
+      baseById.set(model.id, model)
+    }
+  }
+  return models.map((model) => {
+    const description = normalizeCreditDescription(model.description)
+    const baseId = model.id.endsWith(PAID_SUFFIX)
+      ? model.id.slice(0, -PAID_SUFFIX.length)
+      : undefined
+    const base = baseId ? baseById.get(baseId) : undefined
+    const label = base ? `${base.label} (Paid fallback)` : model.label
+    if (label === model.label && description === model.description) {
+      return model
+    }
+    return {
+      ...model,
+      label,
+      ...(description !== undefined ? { description } : {})
+    }
+  })
+}
+
 export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
+  normalizeModels: normalizeCodebuddyModels,
   // `session/steer` arrived in 2.134.0, and initialize reports neither it nor a version.
   sessionSteering: {
     live: true,
