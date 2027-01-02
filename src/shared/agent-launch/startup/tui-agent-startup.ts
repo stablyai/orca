@@ -10,7 +10,11 @@ import {
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import { hasControlByte } from '../../shell/launch/startup-command-submission'
-import { AGENT_PROMPT_FLAGS } from '../catalog/agent-prompt-flags'
+import {
+  AGENT_PROMPT_FLAGS,
+  promptFlagArgs,
+  type FlagPromptDashForm
+} from '../catalog/agent-prompt-flags'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { StartupCommandDelivery } from './codex-startup-delivery'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
@@ -54,6 +58,18 @@ type AgentStartupPlanArgs = AgentLaunchOptionInputs & {
   antigravityAgentViewOnStart?: true
   /** Orca pastes a prompt or draft into this launch after start rather than carrying it on the line. */
   pastesPromptAfterStart?: boolean
+}
+
+function flagPromptSuffix(
+  flag: string,
+  prompt: string,
+  shell: AgentStartupShell,
+  dashForm?: FlagPromptDashForm
+): string {
+  const [first, second] = promptFlagArgs(flag, prompt, dashForm)
+  return second === undefined
+    ? quoteStartupArg(first, shell)
+    : `${first} ${quoteStartupArg(second, shell)}`
 }
 
 export function buildAgentStartupPlan(args: AgentStartupPlanArgs): AgentStartupPlan | null {
@@ -139,12 +155,18 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
       config.argvPromptSeparatorDashPromptsOnly && !trimmedPrompt.startsWith('-')
         ? ''
         : argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
+    // When a wrapper blocks `--` (e.g. Happy for Claude), a leading space keeps dash text from reading as an option.
+    const argvPrompt =
+      promptSeparator === null && trimmedPrompt.startsWith('-')
+        ? quoteStartupArg(` ${trimmedPrompt}`, shell)
+        : quotedPrompt
+    const promptSuffix = `${promptSeparator ?? ''} ${argvPrompt}`
     return {
       agent,
       launchCommand:
         agent === 'omp'
-          ? withFreshOmpLaunch(baseCommand.command, shell, `${promptSeparator} ${quotedPrompt}`)
-          : `${launchCommand}${promptSeparator} ${quotedPrompt}`,
+          ? withFreshOmpLaunch(baseCommand.command, shell, promptSuffix)
+          : `${launchCommand}${promptSuffix}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
       launchConfig,
@@ -192,22 +214,15 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
     }
   }
 
-  if (config.promptInjectionMode === 'flag-prompt-interactive' && !windowsUnsafeInlinePrompt) {
+  if (
+    (config.promptInjectionMode === 'flag-prompt-interactive' ||
+      config.promptInjectionMode === 'flag-interactive') &&
+    !windowsUnsafeInlinePrompt
+  ) {
+    const flag = AGENT_PROMPT_FLAGS[config.promptInjectionMode]
     return {
       agent,
-      launchCommand: `${launchCommand} ${AGENT_PROMPT_FLAGS['flag-prompt-interactive']} ${quotedPrompt}`,
-      expectedProcess: config.expectedProcess,
-      followupPrompt: null,
-      launchConfig,
-      ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
-      ...(agentEnv ? { env: { ...agentEnv } } : {})
-    }
-  }
-
-  if (config.promptInjectionMode === 'flag-interactive' && !windowsUnsafeInlinePrompt) {
-    return {
-      agent,
-      launchCommand: `${launchCommand} ${AGENT_PROMPT_FLAGS['flag-interactive']} ${quotedPrompt}`,
+      launchCommand: `${launchCommand} ${flagPromptSuffix(flag, trimmedPrompt, shell, config.flagPromptDashForm)}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
       launchConfig,
@@ -284,14 +299,19 @@ export function buildAgentDraftLaunchPlan(requested: {
   })
   let plan: AgentDraftLaunchPlan | null = null
   if (config.draftPromptFlag) {
-    const quoted = quoteStartupArg(trimmed, shell)
-    if ((shell === 'cmd' || shell === 'powershell') && hasControlByte(quoted)) {
+    const suffix = flagPromptSuffix(
+      config.draftPromptFlag,
+      trimmed,
+      shell,
+      config.flagPromptDashForm
+    )
+    if ((shell === 'cmd' || shell === 'powershell') && hasControlByte(suffix)) {
       // Why: Windows PTYs type launch lines directly; raw C0/DEL bytes (or cmd CR/LF) edit/submit the line early.
       return null
     }
     plan = {
       agent,
-      launchCommand: `${launchCommand} ${config.draftPromptFlag} ${quoted}`,
+      launchCommand: `${launchCommand} ${suffix}`,
       expectedProcess: config.expectedProcess,
       launchConfig,
       ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),

@@ -1,3 +1,5 @@
+import type { FlagPromptDashForm } from './agent-prompt-flags'
+
 export type AgentPromptInjectionMode =
   | 'argv'
   | 'flag-prompt'
@@ -46,6 +48,8 @@ export type TuiAgentConfig = {
   argvReservedPrompts?: readonly string[]
   /** The CLI reads a whole positional prompt that starts with `@` as a file path, even after the separator; a leading space keeps it a prompt. */
   argvAtPromptsAreFiles?: true
+  /** How a flag-delivered prompt starting with `-` stays out of option parsing; defaults to `joined` (`<flag>=<prompt>`). */
+  flagPromptDashForm?: FlagPromptDashForm
   /** Native CLI flag that seeds the input without submitting (e.g. Claude's `--prefill <text>`); preferred over the paste-after-ready path. */
   draftPromptFlag?: string
   /** Startup env var that seeds the input without submitting, for agents with no `--prefill`-style flag (e.g. pi); avoids the paste-after-ready race. */

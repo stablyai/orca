@@ -192,6 +192,8 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   antigravity: {
     detectCmd: 'agy',
     promptInjectionMode: 'flag-prompt-interactive',
+    // agy 1.6.7 rejects both separate and `--prompt-interactive=-…` dash values.
+    flagPromptDashForm: 'leading-space',
     // Antigravity trust is exact-path, so every child workspace can show a menu that consumes paste; pre-write trust (agent-trust-presets.ts).
     preflightTrust: 'antigravity',
     // The shell's own 2004h armed the quiet window, so a slow agy start got the paste in cooked mode (#18088).
@@ -265,6 +267,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   droid: {
     detectCmd: 'droid',
     promptInjectionMode: 'argv',
+    // Why: `--` stops dash-leading prompts from being read as options; plain prompts keep their old launch.
+    argvPromptSeparator: '--',
+    argvPromptSeparatorDashPromptsOnly: true,
     // Why: Droid decodes CSI-u on Windows; the legacy Esc+CR fallback reads as Enter and submits instead of newline.
     windowsShiftEnterEncoding: 'csi-u',
     ctrlEnterEncoding: 'csi-u'
