@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
-import { lstatIfPresent } from '../bridges/codex-legacy-session-copy-name-ops'
+import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import { refreshShortHistoryBase } from './codex-refresh-history-base'
 import {
   codexHistorySources,
@@ -49,44 +49,16 @@ async function historyBaseRollouts(home: string, rolloutPaths: string[]): Promis
   return [...bases.values()].toReversed()
 }
 
-async function prepareExistingBase(
-  { targetHome, checkNamed }: Omit<AccountRestartResumeArgs, 'transcriptPath'>,
-  { home, tail }: NonNullable<ReturnType<typeof codexRolloutLocation>>,
-  sourcePath: string,
-  requiredBytes: number
-): Promise<boolean> {
-  const live = liveCodexRolloutPath(join(targetHome, tail))
+async function findHomeRollout(home: string, relativePath: string): Promise<string | null> {
+  const live = liveCodexRolloutPath(join(home, relativePath))
   for (const path of [live, archivedCodexRolloutPath(live)]) {
-    if (!path) {
-      continue
-    }
-    const target = await lstatIfPresent(path)
-    if (!target) {
-      if (await lstatIfPresent(rolloutTwinPath(path))) {
-        return true
+    for (const form of path ? [path, rolloutTwinPath(path)] : []) {
+      if (await lstatIfPresent(form)) {
+        return form
       }
-      continue
     }
-    if (
-      !path.endsWith('.zst') &&
-      target.size < requiredBytes &&
-      normalizeRuntimePathForComparison(home) !== normalizeRuntimePathForComparison(targetHome)
-    ) {
-      await checkNamed?.()
-      // Leave an uncertain or busy parent to Codex's existing resume behavior.
-      await refreshShortHistoryBase({
-        sourceHome: home,
-        sourcePath,
-        targetHome,
-        targetPath: path,
-        target,
-        requiredBytes,
-        checkNamed
-      })
-    }
-    return true
   }
-  return false
+  return null
 }
 
 /** Codex refuses to resume a side chat or reverted thread when its home lacks a base rollout. */
@@ -104,18 +76,31 @@ export async function installCodexHistoryBases(
     const transcriptPath = await preferPlainRolloutTwin(base.path)
     // The base's real home, since accounts can link their session folders to a shared one.
     const location = codexRolloutLocation(transcriptPath)
-    if (
-      location &&
-      !(await prepareExistingBase(args, location, transcriptPath, base.requiredBytes))
-    ) {
-      await prepareCodexAccountRestartResume({
-        ...install,
-        sourceHome: location.home,
-        transcriptPath,
-        // A copy would go stale while the base's own chat continues in its home.
-        hardlinkOnly: true
-      })
+    if (!location) {
+      continue
     }
+    const held = await findHomeRollout(install.targetHome, location.tail)
+    if (held) {
+      // Codex's own resume refusal covers a base that stays short.
+      await refreshShortHistoryBase({
+        sourceHome: location.home,
+        sourcePath: transcriptPath,
+        targetHome: install.targetHome,
+        targetPath: held,
+        requiredBytes: base.requiredBytes,
+        checkNamed: install.checkNamed
+      }).catch((error: unknown) =>
+        console.warn('[codex-history-bases] Could not refresh a short parent rollout:', error)
+      )
+      continue
+    }
+    await prepareCodexAccountRestartResume({
+      ...install,
+      sourceHome: location.home,
+      transcriptPath,
+      // A copy would go stale while the base's own chat continues in its home.
+      hardlinkOnly: true
+    })
   }
 }
 

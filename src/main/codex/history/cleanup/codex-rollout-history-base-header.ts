@@ -19,8 +19,9 @@ type RolloutHeader =
 const REQUIRED_META_FIELDS = ['session_id', 'id', 'timestamp', 'cwd', 'originator', 'cli_version']
 
 type SettledMeta = {
-  baseEndByteOffset?: number
   base: string | null
+  /** How much of `base` this rollout continues from. */
+  baseEndByteOffset?: number
   attachedTo: string | null
   historyMode: RolloutHistoryMode
   cwd?: string | null
@@ -46,12 +47,9 @@ function settleLine(line: string): SettledMeta | undefined {
     const historyMode = parseHistoryMode(payload.history_mode)
     const cwd = typeof payload.cwd === 'string' ? payload.cwd : null
     if (base || attachedTo) {
-      const end = historyMode === 'paginated' ? history?.end_byte_offset : undefined
-      const meta: SettledMeta = { base, attachedTo, historyMode, cwd }
-      if (typeof end === 'number' && Number.isSafeInteger(end) && end > 0) {
-        meta.baseEndByteOffset = end
-      }
-      return meta
+      const end = history?.end_byte_offset
+      const baseEndByteOffset = typeof end === 'number' ? end : undefined
+      return { base, baseEndByteOffset, attachedTo, historyMode, cwd }
     }
     const complete = REQUIRED_META_FIELDS.every((field) => typeof payload[field] === 'string')
     return complete ? { base: null, attachedTo: null, historyMode, cwd } : undefined
