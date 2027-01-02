@@ -2612,7 +2612,9 @@
       "vimMode": "Vim-Modus",
       "title": "Tastenbelegung im Editor",
       "description": "Vim-Navigation und -Befehle in bearbeitbaren Dateien und Diffs verwenden.",
-      "default": "Standard"
+      "default": "Standard",
+      "relativeLineNumbers": "Relative Zeilennummern",
+      "relativeLineNumbersDescription": "Nummeriert Zeilen nach ihrem Abstand zum Cursor."
     },
     "editorEndOfLine": {
       "title": "Zeilenenden",

@@ -1114,7 +1114,9 @@
       "vimMode": "Modo Vim",
       "title": "Atajos del editor",
       "description": "Usa los movimientos y comandos de Vim en archivos y diferencias editables.",
-      "default": "Predeterminados"
+      "default": "Predeterminados",
+      "relativeLineNumbers": "Números de línea relativos",
+      "relativeLineNumbersDescription": "Numera las líneas según su distancia al cursor."
     },
     "editorEndOfLine": {
       "title": "Finales de línea",

@@ -1083,7 +1083,9 @@
       "vimMode": "Vim 모드",
       "title": "편집기 키바인딩",
       "description": "편집 가능한 파일과 diff에서 Vim 이동 키와 명령을 사용합니다.",
-      "default": "기본값"
+      "default": "기본값",
+      "relativeLineNumbers": "상대 줄 번호",
+      "relativeLineNumbersDescription": "커서와의 거리로 줄 번호를 표시합니다."
     },
     "editorEndOfLine": {
       "title": "줄 끝 형식",

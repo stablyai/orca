@@ -1314,7 +1314,9 @@
       "vimMode": "Vim モード",
       "title": "エディターのキーバインド",
       "description": "編集可能なファイルや差分で Vim の移動操作とコマンドを使います。",
-      "default": "デフォルト"
+      "default": "デフォルト",
+      "relativeLineNumbers": "相対行番号",
+      "relativeLineNumbersDescription": "カーソルからの距離で行番号を表示します。"
     },
     "editorEndOfLine": {
       "title": "改行コード",

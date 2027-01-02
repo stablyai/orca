@@ -3205,7 +3205,9 @@
       "vimMode": "Vim modu",
       "title": "Düzenleyici tuş atamaları",
       "description": "Düzenlenebilir dosyalarda ve fark görünümlerinde Vim hareketlerini ve komutlarını kullanın.",
-      "default": "Varsayılan"
+      "default": "Varsayılan",
+      "relativeLineNumbers": "Göreli satır numaraları",
+      "relativeLineNumbersDescription": "Satırları imlece olan uzaklıklarına göre numaralandır."
     },
     "editorEndOfLine": {
       "title": "Satır sonları",

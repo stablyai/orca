@@ -2982,7 +2982,9 @@
       "vimMode": "Vim mode",
       "title": "Editor keybindings",
       "description": "Use Vim motions and commands in editable files and diffs.",
-      "default": "Default"
+      "default": "Default",
+      "relativeLineNumbers": "Relative line numbers",
+      "relativeLineNumbersDescription": "Number lines by their distance from the cursor."
     },
     "editorEndOfLine": {
       "title": "Line endings",

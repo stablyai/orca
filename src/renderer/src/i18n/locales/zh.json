@@ -1105,7 +1105,9 @@
       "vimMode": "Vim 模式",
       "title": "编辑器快捷键",
       "description": "在可编辑的文件和差异视图中使用 Vim 移动键和命令。",
-      "default": "默认"
+      "default": "默认",
+      "relativeLineNumbers": "相对行号",
+      "relativeLineNumbersDescription": "按与光标的距离显示行号。"
     },
     "editorEndOfLine": {
       "title": "换行符",

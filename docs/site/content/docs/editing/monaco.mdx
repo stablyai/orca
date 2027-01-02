@@ -39,6 +39,8 @@ Files with the same path on different hosts keep separate editor text and Undo h
 
 Choose **Vim** under [Settings → General → Editor and diffs → Editor keybindings](/docs/settings) or toggle **Vim mode** from a file tab’s **⋯** menu. Vim keybindings apply to files and editable diffs. Switching modes keeps your edits and undo history.
 
+Use `:set relativenumber` (`:set rnu`) for relative line numbers and `:set number` (`:set nu`) for line numbers; add `no` to turn either off, as in `:set nornu`. `:set relativenumber` also changes the saved **Relative line numbers** setting under **Editor keybindings**, for every file. `:set number` is not saved: it applies to the current editor and files you open later, until Orca restarts or reloads. Use `:setlocal` to change only the current editor.
+
 ## JSON schemas
 
 JSON and JSONC files can use their `$schema` or a matching SchemaStore schema for validation, completions, and hover information. Open the problems popover to inspect validation issues.

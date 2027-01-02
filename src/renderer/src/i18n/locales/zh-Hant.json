@@ -2428,7 +2428,9 @@
       "vimMode": "Vim 模式",
       "title": "編輯器快速鍵",
       "description": "在可編輯的檔案和差異檢視中使用 Vim 移動鍵和指令。",
-      "default": "預設"
+      "default": "預設",
+      "relativeLineNumbers": "相對行號",
+      "relativeLineNumbersDescription": "依與游標的距離顯示行號。"
     },
     "editorEndOfLine": {
       "title": "行尾字元",
