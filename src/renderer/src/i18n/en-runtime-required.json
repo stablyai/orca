@@ -4398,6 +4398,7 @@
         "pullRequestDetailsUnparseable": "Generated pull request details could not be parsed.",
         "sourceControlAgentUnsupported": "Choose a supported Source Control AI agent for this action in Settings -> Git -> Source Control AI. Supported agents: {{agents}}, or Custom command.",
         "sourceControlCustomCommandEmpty": "Custom command is empty. Add one in Settings -> Git -> Source Control AI.",
+        "stagedChangesChanged": "Staged files changed while generating the commit message. Generate again.",
         "stagedChangesReadFailed": "Failed to read staged changes.",
         "timedOut": "Generation timed out after {{seconds}}s.",
         "windowsBatchUnsafeArguments": "{{label}} runs through a Windows batch script that cannot take the multi-line prompt as an argument. Point Settings at the agent's executable, or use a custom command without {prompt} so Orca sends the prompt on stdin."

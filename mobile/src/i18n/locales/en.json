@@ -6143,7 +6143,8 @@
       "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.",
       "agentAccountPrepareFailed": "Failed to prepare the selected agent account for commit message generation.",
       "branchNameEmptyAfterSanitization": "Generated branch name was empty after sanitization.",
-      "dictationReturnedNoText": "{{agent}} returned no text."
+      "dictationReturnedNoText": "{{agent}} returned no text.",
+      "stagedChangesChanged": "Staged files changed while generating the commit message. Generate again."
     },
     "conflictActions": {
       "resolveFile": "{{action}}: {{path}}",

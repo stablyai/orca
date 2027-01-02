@@ -137,6 +137,19 @@ export function useSourceControlCommitMessageGeneration({
           runtimeTarget: activeRepoTarget
         })
       )
+      const getGenerationRecord = () =>
+        useAppStore.getState().commitMessageGenerationRecords[activeCommitMessageGenerationKey]
+      const finishWithFailure = (error: string | null, canceled = false) => {
+        const failed = resolveCommitMessageGenerationFailure({
+          record: getGenerationRecord(),
+          requestId,
+          error,
+          canceled
+        })
+        if (failed) {
+          setCommitMessageGenerationRecord(activeCommitMessageGenerationKey, failed)
+        }
+      }
       await runWithFinally(
         async () => {
           try {
@@ -154,57 +167,28 @@ export function useSourceControlCommitMessageGeneration({
             )
 
             if (!result.success) {
-              // Cancellation is an intentional action and must not surface as failure.
-              if (result.canceled) {
-                operationStore.setState({ generateError: null })
-                updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
-                  resolveCommitMessageGenerationFailure({
-                    record,
-                    requestId,
-                    canceled: true,
-                    error: null
-                  })
-                )
-                return
-              }
-              operationStore.setState({ generateError: result.error })
-              updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
-                resolveCommitMessageGenerationFailure({
-                  record,
-                  requestId,
-                  error: result.error
-                })
-              )
+              finishWithFailure(result.canceled ? null : result.error, result.canceled)
               return
             }
 
             const succeeded = resolveCommitMessageGenerationSuccess({
-              record:
-                useAppStore.getState().commitMessageGenerationRecords[
-                  activeCommitMessageGenerationKey
-                ],
+              record: getGenerationRecord(),
               requestId,
               message: result.message
             })
-            if (succeeded) {
-              setCommitMessageGenerationRecord(activeCommitMessageGenerationKey, succeeded)
+            if (!succeeded) {
+              return
             }
-            // Preserve typed (non-whitespace) edits and drop cancelled runs even if the host succeeds; their message may describe obsolete changes.
-            updateCommitDraft((current) =>
-              !succeeded || current.trim().length > 0 ? current : result.message
-            )
+            setCommitMessageGenerationRecord(activeCommitMessageGenerationKey, succeeded)
+            updateCommitDraft((current) => (current.trim().length > 0 ? current : result.message))
             useAppStore.getState().recordFeatureInteraction('ai-commit-generation')
-            operationStore.setState({ generateError: null })
           } catch (error) {
-            const message =
+            finishWithFailure(
               readIpcErrorDetail(error) ??
-              translate(
-                'auto.components.right.sidebar.SourceControl.generateCommitFailed',
-                'Failed to generate commit message'
-              )
-            operationStore.setState({ generateError: message })
-            updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
-              resolveCommitMessageGenerationFailure({ record, requestId, error: message })
+                translate(
+                  'auto.components.right.sidebar.SourceControl.generateCommitFailed',
+                  'Failed to generate commit message'
+                )
             )
           }
         },
@@ -222,7 +206,6 @@ export function useSourceControlCommitMessageGeneration({
       resolveCurrentAi,
       setCommitMessageGenerationRecord,
       updateCommitDraft,
-      updateCommitMessageGenerationRecord,
       worktreePath
     ]
   )

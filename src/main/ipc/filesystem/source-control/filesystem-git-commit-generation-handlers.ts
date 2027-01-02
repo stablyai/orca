@@ -1,7 +1,4 @@
-import {
-  textGenerationFailure,
-  textGenerationFailureCodeFields
-} from '../../../../shared/text-generation/text-generation-failure-copy'
+import { textGenerationFailureCodeFields } from '../../../../shared/text-generation/text-generation-failure-copy'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
@@ -12,17 +9,14 @@ import {
 } from '../../../text-generation/commit-message-text-generation'
 import type { GenerateCommitMessageResult } from '../../../text-generation/source-control-text-generation-types'
 import { getCommitMessageModelDiscoveryHostKey } from '../../../../shared/source-control/ai/generation/commit-message-host-key'
-import { getStagedCommitContext } from '../../../git/source-control/mutations/staged-commit-context'
 import { sshHostNotServedMessage } from '../../../providers/ssh-host-not-served-error'
 import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { withLinkedIssueDraftContext } from '../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import { resolveSourceControlAiLinkedIssue } from '../../source-control/source-control-ai-linked-issue'
 import { prepareLocalCommitMessageAgentEnv } from '../../../text-generation/execution/commit-message-agent-environment'
-import {
-  CANCELED_GENERATION_RESULT,
-  runCancelableLocalGeneration
-} from '../../../text-generation/execution/source-control-generation-lanes'
+import { CANCELED_GENERATION_RESULT } from '../../../text-generation/execution/source-control-generation-lanes'
+import { runStagedCommitMessageGeneration } from '../../../text-generation/execution/staged-commit-message-generation'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import {
   getLocalAgentRuntimeTarget,
@@ -83,27 +77,11 @@ export function registerFilesystemGitCommitGenerationHandlers(
         args.worktreePath,
         worktreePath
       )
-      return runCancelableLocalGeneration<GenerateCommitMessageResult>(
-        'commit-message',
+      return runStagedCommitMessageGeneration(
         worktreePath,
-        async (isCanceled) => {
-          let context
-          try {
-            context = await getStagedCommitContext(worktreePath, {
-              ...gitOptions,
-              admissionTier: 'interactive'
-            })
-          } catch (error) {
-            console.error('[filesystem] Failed to read staged commit context:', error)
-            return {
-              success: false,
-              ...textGenerationFailure('stagedChangesReadFailed')
-            }
-          }
-          if (!context) {
-            return { success: false, ...textGenerationFailure('noStagedChanges') }
-          }
-          context = withLinkedIssueDraftContext(
+        gitOptions,
+        async (context, isCanceled) => {
+          const draftContext = withLinkedIssueDraftContext(
             context,
             resolveSourceControlAiLinkedIssue(store, args, worktreePath)
           )
@@ -123,7 +101,7 @@ export function registerFilesystemGitCommitGenerationHandlers(
             return CANCELED_GENERATION_RESULT
           }
           return generateCommitMessageFromContext(
-            context,
+            draftContext,
             resolvedSettings.params,
             getLocalTextGenerationTarget(worktreePath, gitOptions, localEnv.env)
           )

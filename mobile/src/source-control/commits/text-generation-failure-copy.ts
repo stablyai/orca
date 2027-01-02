@@ -167,6 +167,12 @@ const COPY: Record<TextGenerationFailureCode, (values: CopyValues) => string> = 
       'Failed to read staged changes.',
       values
     ),
+  stagedChangesChanged: (values) =>
+    translate(
+      'sourceControl.textGenerationFailure.stagedChangesChanged',
+      'Staged files changed while generating the commit message. Generate again.',
+      values
+    ),
   noStagedChanges: (values) =>
     translate(
       'sourceControl.textGenerationFailure.noStagedChanges',

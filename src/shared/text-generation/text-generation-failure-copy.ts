@@ -38,6 +38,7 @@ export const TEXT_GENERATION_FAILURE_COPY = {
   jiraAccountDisconnected: 'Reconnect the selected Jira account on this host.',
   jiraSummaryBusyInOtherDraft: 'A Jira title is already being generated in another draft.',
   stagedChangesReadFailed: 'Failed to read staged changes.',
+  stagedChangesChanged: 'Staged files changed while generating the commit message. Generate again.',
   noStagedChanges: 'No staged changes to summarize.',
   noBranchChanges: 'No branch changes to summarize.',
   commandTemplateEmptyCommitMessage: 'Command template is empty for commit messages.',
