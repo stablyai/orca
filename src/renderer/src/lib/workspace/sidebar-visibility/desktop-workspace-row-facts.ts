@@ -29,8 +29,11 @@ import {
 } from '../../../../../shared/window-ownership/window-ownership-lookup'
 import type { BrowserActivityTab } from './visible-worktree-activity-inputs'
 import { isInactiveWorkspace } from '@/lib/workspace/activity/worktree-activity-state'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
 
 export type DesktopWorkspaceRowFactInputs = {
+  /** Every loaded repo row so same-id registrations on different hosts stay distinct; falls back to repoMap. */
+  repos?: readonly Repo[]
   repoMap: ReadonlyMap<string, Repo>
   /** indexHiddenProjects over every repo row; repoMap keeps one row per id. */
   hiddenProjects: HiddenProjects
@@ -52,8 +55,12 @@ export type DesktopWorkspaceRowFactInputs = {
 export function buildDesktopWorkspaceRowFactReader(
   inputs: DesktopWorkspaceRowFactInputs
 ): WorkspaceRowFactReader<Worktree> {
+  const repoOf = (worktree: Worktree): Repo | undefined =>
+    inputs.repos
+      ? findRepoOfTwinSafeWorktree(inputs.repos, worktree)
+      : inputs.repoMap.get(worktree.repoId)
   const hostId = (worktree: Worktree): ExecutionHostId | null => {
-    const repo = inputs.repoMap.get(worktree.repoId)
+    const repo = repoOf(worktree)
     return repo ? getWorktreeExecutionHostId(worktree, repo, inputs.defaultHostId) : null
   }
   const ownership = inputs.windowOwnership
@@ -71,10 +78,8 @@ export function buildDesktopWorkspaceRowFactReader(
     hostId,
     isOtherClient: (worktree) =>
       isWorkspaceOwnedBySomeoneElse(worktree, inputs.pairedDeviceIdsByEnvironment),
-    isDefaultBranch: (worktree) =>
-      isDefaultBranchWorkspace(worktree, inputs.repoMap.get(worktree.repoId)),
-    isFolderRoot: (worktree) =>
-      isFolderRootWorkspace(worktree, inputs.repoMap.get(worktree.repoId)),
+    isDefaultBranch: (worktree) => isDefaultBranchWorkspace(worktree, repoOf(worktree)),
+    isFolderRoot: (worktree) => isFolderRootWorkspace(worktree, repoOf(worktree)),
     isAutomationCreated: isAutomationGeneratedWorkspace,
     isCliCreated: isCliCreatedWorkspace,
     isDetachedHead: isDetachedHeadWorkspace,
@@ -85,11 +90,7 @@ export function buildDesktopWorkspaceRowFactReader(
         isWorkspaceOwnedByOtherWindow(
           ownership,
           workspaceIdentityOf(
-            getWorktreeExecutionHostId(
-              worktree,
-              inputs.repoMap.get(worktree.repoId),
-              inputs.defaultHostId
-            ),
+            getWorktreeExecutionHostId(worktree, repoOf(worktree), inputs.defaultHostId),
             worktree.id
           ),
           thisWindowKey

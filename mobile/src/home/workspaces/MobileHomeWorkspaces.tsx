@@ -198,6 +198,7 @@ export function MobileHomeWorkspaces(props: {
     activeFilterCount: listed.activeFilterCount,
     showClearProjectFilter: listed.showClearProjectFilter,
     mayHaveServerHosts: listed.rows.some((row) => row.desktopOtherClient === true),
+    supportsFolderRootFilter: true,
     hasFolderWorkspaces: listed.rows.some((row) => row.workspaceKind === 'folder-workspace'),
     pendingLine: null
   }

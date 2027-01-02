@@ -116,6 +116,7 @@ export function useWorktreeJumpPaletteWorktrees({
         visibleHostIds: null
       },
       buildDesktopWorkspaceRowFactReader({
+        repos,
         repoMap,
         hiddenProjects,
         defaultHostId,
@@ -141,6 +142,7 @@ export function useWorktreeJumpPaletteWorktrees({
     hideWorkspacesFromOtherDevices,
     pairedDeviceIdsByEnvironment,
     ptyIdsByTabId,
+    repos,
     repoMap,
     hiddenProjects,
     defaultHostId,

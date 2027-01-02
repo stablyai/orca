@@ -22,6 +22,8 @@ export function getEmptyProjectPlaceholderRepos(args: {
   sweepsSleepingMainWorktrees: boolean
   hideDefaultBranchWorkspace: boolean
   hideFolderRootWorkspaces: boolean
+  /** When sleeping main worktrees are swept, non-bare active hidden roots still keep their header. */
+  isSleeping?: (worktree: Worktree) => boolean
   /** The checkout's own registration; two hosts can share a repo id. */
   repoOf: (worktree: Worktree) => Repo | undefined
   isDefaultBranch?: (worktree: Worktree, repo: Repo) => boolean
@@ -44,6 +46,7 @@ export function getEmptyProjectPlaceholderRepos(args: {
   const listsOnlyHiddenRoots = (repoWorktrees: readonly Worktree[]): boolean => {
     listedRepos ??= new Set(args.repos)
     let listsAny = false
+    let hasUnsweptHiddenRoot = !args.sweepsSleepingMainWorktrees
     for (const worktree of repoWorktrees) {
       const ownRepo = repoOf(worktree)
       if (!ownRepo || !listedRepos.has(ownRepo) || worktree.isArchived) {
@@ -56,8 +59,11 @@ export function getEmptyProjectPlaceholderRepos(args: {
         return false
       }
       listsAny = true
+      if (!hasUnsweptHiddenRoot && !worktree.isBare && args.isSleeping?.(worktree) === false) {
+        hasUnsweptHiddenRoot = true
+      }
     }
-    return listsAny
+    return listsAny && hasUnsweptHiddenRoot
   }
   const listedFilterIds = withoutHiddenFilterRepoIds(args.filterRepoIds, args.hiddenProjects)
   const filterSet = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
@@ -78,14 +84,13 @@ export function getEmptyProjectPlaceholderRepos(args: {
       continue
     }
     // Workspace filters must not change persisted Project Group membership (#8865). An unused bare
-    // store (#16553) or a default branch hidden by its switch (#55373) has no row, so the header
+    // store (#16553) or a root workspace hidden by its switch (#55373) has no row, so the header
     // stands in unless the sleeping filter would hide that row.
     if (
       repo.projectGroupId != null ||
-      (!args.sweepsSleepingMainWorktrees &&
-        (repoWorktrees.some((worktree) => worktree.isBare) ||
-          ((args.hideDefaultBranchWorkspace || args.hideFolderRootWorkspaces) &&
-            listsOnlyHiddenRoots(repoWorktrees))))
+      (!args.sweepsSleepingMainWorktrees && repoWorktrees.some((worktree) => worktree.isBare)) ||
+      ((args.hideDefaultBranchWorkspace || args.hideFolderRootWorkspaces) &&
+        listsOnlyHiddenRoots(repoWorktrees))
     ) {
       if (!visibleRepoIds) {
         visibleRepoIds = new Set<string>()

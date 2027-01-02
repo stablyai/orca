@@ -146,6 +146,8 @@ type WorkspaceViewOptionContext = {
   mayHaveServerHosts: boolean
   /** False on surfaces whose ordinary rows use a fixed layout (e.g. phone Simple rows). */
   supportsCardDisplayOptions?: boolean
+  /** False when a paired host omits `hideFolderRootWorkspaces` (older desktops reject it on ui.set). */
+  supportsFolderRootFilter?: boolean
 }
 
 const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext) => boolean> = {
@@ -162,7 +164,7 @@ const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext
   // Why: the exemption only bites while sleeping workspaces are being swept.
   alwaysShowDefaultBranchWorkspace: (context) => context.hideSleepingWorkspaces,
   hideDefaultBranchWorkspace: () => true,
-  hideFolderRootWorkspaces: () => true,
+  hideFolderRootWorkspaces: (context) => context.supportsFolderRootFilter !== false,
   hideAutomationGeneratedWorkspaces: () => true,
   hideCliCreatedWorkspaces: () => true,
   // Why the current value: an active filter must stay reachable to turn it off.

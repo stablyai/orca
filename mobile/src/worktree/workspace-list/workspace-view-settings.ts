@@ -124,6 +124,8 @@ export type MobileViewState = {
   // Null until ui.get arrives, preventing new-host other-client marks from hiding rows before their filter value.
   // Older desktops mark only rows their own filter hides.
   sharesOtherClientFilter: boolean | null
+  // Null until ui.get arrives; older desktops omit hideFolderRootWorkspaces and reject it on ui.set.
+  sharesFolderRootFilter: boolean | null
   /** Desktop settings, not UI state: read with settings.get; Card layout writes the first. */
   compactWorktreeCards: boolean
   newCardStyle: boolean
@@ -139,13 +141,17 @@ export const INITIAL_MOBILE_VIEW: MobileViewState = {
   worktreeCardProperties: DEFAULT_WORKTREE_CARD_PROPERTIES,
   agentActivityDisplayMode: 'compact',
   sharesOtherClientFilter: null,
+  sharesFolderRootFilter: null,
   compactWorktreeCards: false,
   newCardStyle: false
 }
 
 // Patch only touched fields; compactWorktreeCards is written as a setting after host acceptance.
 export type MobileViewPatch = Partial<
-  Omit<MobileViewState, 'filters' | 'sharesOtherClientFilter' | 'newCardStyle'>
+  Omit<
+    MobileViewState,
+    'filters' | 'sharesOtherClientFilter' | 'sharesFolderRootFilter' | 'newCardStyle'
+  >
 > & {
   filters?: Partial<FilterState>
 }
@@ -242,12 +248,17 @@ export function applyDesktopViewSettings(
   const workspaceStatuses = settings.workspaceStatuses
     ? withDefaultWorkspaceStatuses(settings.workspaceStatuses)
     : current.workspaceStatuses
+  const sharesFolderRootFilter = settings.hideFolderRootWorkspaces !== undefined
   const filters: FilterState = { ...current.filters }
   for (const key of WORKSPACE_ROW_FILTER_KEYS) {
     const value = settings[WORKSPACE_ROW_FILTER_UI_FIELDS[key]]
     if (key !== 'visibleHostIds' && value !== undefined) {
       Object.assign(filters, { [key]: value })
     }
+  }
+  // Reset optimistic/stale values when an older host omits the field (including refusal recovery).
+  if (!sharesFolderRootFilter) {
+    filters.hideFolderRootWorkspaces = false
   }
   // As the desktop reads it: with no list saved, its legacy single-host scope still narrows.
   if (settings.visibleWorkspaceHostIds !== undefined || settings.workspaceHostScope !== undefined) {
@@ -269,6 +280,7 @@ export function applyDesktopViewSettings(
     agentActivityDisplayMode: settings.agentActivityDisplayMode ?? current.agentActivityDisplayMode,
     // Each ui.get is the desktop's whole state, so the field's absence means it keeps the filter.
     sharesOtherClientFilter: settings.hideWorkspacesFromOtherDevices !== undefined,
+    sharesFolderRootFilter,
     compactWorktreeCards: current.compactWorktreeCards,
     newCardStyle: current.newCardStyle
   }

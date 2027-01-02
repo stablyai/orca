@@ -23,6 +23,7 @@ export function useEmptyProjectPlaceholderRepos(args: {
   sweepsSleepingMainWorktrees: boolean
   hideDefaultBranchWorkspace: boolean
   hideFolderRootWorkspaces: boolean
+  isSleeping?: (worktree: Worktree) => boolean
   repoOf: (worktree: Worktree) => Repo | undefined
   defaultHostId: ExecutionHostId
 }): Map<string, Repo> {
@@ -35,6 +36,7 @@ export function useEmptyProjectPlaceholderRepos(args: {
     sweepsSleepingMainWorktrees,
     hideDefaultBranchWorkspace,
     hideFolderRootWorkspaces,
+    isSleeping,
     repoOf,
     defaultHostId
   } = args
@@ -51,6 +53,7 @@ export function useEmptyProjectPlaceholderRepos(args: {
         sweepsSleepingMainWorktrees,
         hideDefaultBranchWorkspace,
         hideFolderRootWorkspaces,
+        isSleeping,
         repoOf,
         hiddenProjects: indexHiddenProjects(repos, defaultHostId),
         pendingVmRepoIds: hiddenVmCheckouts.repoIds
@@ -65,6 +68,7 @@ export function useEmptyProjectPlaceholderRepos(args: {
       sweepsSleepingMainWorktrees,
       hideDefaultBranchWorkspace,
       hideFolderRootWorkspaces,
+      isSleeping,
       repoOf,
       defaultHostId,
       hiddenVmCheckouts

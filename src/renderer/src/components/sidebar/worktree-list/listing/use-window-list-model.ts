@@ -58,6 +58,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
   const doneLaneOrder = useOrderHeldWhileEngaged(sortOrder.doneLaneOrder, sortBy)
   const {
     visibleWorktrees: rawVisibleWorktrees,
+    isWorktreeSleeping,
     pairedDeviceIdsByEnvironment,
     botListedWorktreeIdentities,
     relayedWslCopies
@@ -194,6 +195,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     hideDefaultBranchWorkspace:
       !projectWindowScope && effectiveFilterState.hideDefaultBranchWorkspace,
     hideFolderRootWorkspaces: !projectWindowScope && effectiveFilterState.hideFolderRootWorkspaces,
+    isSleeping: isWorktreeSleeping,
     visibleWorkspaceHostIds: effectiveFilterState.visibleWorkspaceHostIds,
     workspaceHostScope: effectiveFilterState.workspaceHostScope,
     ignoreHiddenProjects: isTabScope,

@@ -171,7 +171,8 @@ function WorkspaceOptionsContent({
         hasRemoteHosts: model.hostFilter.hasRemote,
         projectCount: model.uniqueRepos.length,
         mayHaveServerHosts: model.mayHaveServerHosts,
-        supportsCardDisplayOptions: model.supportsCardDisplayOptions ?? false
+        supportsCardDisplayOptions: model.supportsCardDisplayOptions ?? false,
+        supportsFolderRootFilter: model.supportsFolderRootFilter
       })
     )
   ).map(({ section, options }) => ({

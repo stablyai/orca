@@ -12,6 +12,10 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { createLiveAgentWorktreeIdsSelector } from '@/lib/workspace/activity/worktree-activity-state'
+import {
+  buildDesktopWorkspaceRowFactReader,
+  type DesktopWorkspaceRowFactInputs
+} from '@/lib/workspace/sidebar-visibility/desktop-workspace-row-facts'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -68,6 +72,62 @@ function createSidebarPairedDeviceIdsSelector(enabled: boolean) {
     }
     return result
   }
+}
+
+function useWorktreeSleepingReader(
+  enabled: boolean,
+  {
+    repos,
+    repoMap,
+    hiddenProjects,
+    defaultHostId,
+    pairedDeviceIdsByEnvironment,
+    tabsByWorktree,
+    worktreeIdsWithLivePty,
+    browserTabsByWorktree,
+    worktreeIdsWithLiveAgent,
+    worktreeIdsWithStructuredChat,
+    sleepingSweepExemptWorktreeIds,
+    windowOwnership,
+    thisWindowKey
+  }: DesktopWorkspaceRowFactInputs
+) {
+  return useMemo(
+    () =>
+      enabled
+        ? buildDesktopWorkspaceRowFactReader({
+            repos,
+            repoMap,
+            hiddenProjects,
+            defaultHostId,
+            pairedDeviceIdsByEnvironment,
+            tabsByWorktree,
+            worktreeIdsWithLivePty,
+            browserTabsByWorktree,
+            worktreeIdsWithLiveAgent,
+            worktreeIdsWithStructuredChat,
+            sleepingSweepExemptWorktreeIds,
+            windowOwnership,
+            thisWindowKey
+          }).isSleeping
+        : undefined,
+    [
+      enabled,
+      repos,
+      repoMap,
+      hiddenProjects,
+      defaultHostId,
+      pairedDeviceIdsByEnvironment,
+      tabsByWorktree,
+      worktreeIdsWithLivePty,
+      browserTabsByWorktree,
+      worktreeIdsWithLiveAgent,
+      worktreeIdsWithStructuredChat,
+      sleepingSweepExemptWorktreeIds,
+      windowOwnership,
+      thisWindowKey
+    ]
+  )
 }
 
 // Share visibility filtering with shortcuts so displayed order and Cmd+1–9 numbering agree.
@@ -218,6 +278,7 @@ export function useVisibleSidebarWorktrees(args: {
           hideWorkspacesFromOtherDevices,
           pairedDeviceIdsByEnvironment,
           alwaysShowDefaultBranchWorkspace,
+          repos,
           repoMap,
           hiddenProjects,
           workspaceHostScope,
@@ -259,6 +320,7 @@ export function useVisibleSidebarWorktrees(args: {
       workspaceHostScope,
       visibleWorkspaceHostIds,
       defaultHostId,
+      repos,
       repoMap,
       hiddenProjects,
       tabsByWorktree,
@@ -279,9 +341,28 @@ export function useVisibleSidebarWorktrees(args: {
   }, [visibleTracker, visibleState])
   // Reuse equal visibility results across epochs to avoid churning the entire row-model chain.
   const visibleWorktrees = useReusedArrayIdentity(visibleState.visibleWorktrees)
+  const isWorktreeSleeping = useWorktreeSleepingReader(
+    !showSleepingWorkspaces && alwaysShowDefaultBranchWorkspace === false,
+    {
+      repos,
+      repoMap,
+      hiddenProjects,
+      defaultHostId,
+      pairedDeviceIdsByEnvironment,
+      tabsByWorktree,
+      worktreeIdsWithLivePty,
+      browserTabsByWorktree,
+      worktreeIdsWithLiveAgent,
+      worktreeIdsWithStructuredChat,
+      sleepingSweepExemptWorktreeIds,
+      windowOwnership: windowOwnershipForList,
+      thisWindowKey: thisWindowKeyForList
+    }
+  )
 
   return {
     visibleWorktrees,
+    isWorktreeSleeping,
     pairedDeviceIdsByEnvironment,
     botListedWorktreeIdentities,
     relayedWslCopies

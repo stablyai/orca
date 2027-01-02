@@ -78,6 +78,7 @@ export type SectionRowsArgs = {
   sweepsSleepingMainWorktrees: boolean
   hideDefaultBranchWorkspace: boolean
   hideFolderRootWorkspaces: boolean
+  isSleeping?: (worktree: Worktree) => boolean
   visibleWorkspaceHostIds: readonly ExecutionHostId[] | null
   workspaceHostScope: AppState['workspaceHostScope']
   ignoreHiddenProjects?: boolean

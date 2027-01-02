@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
 import { useAppStore } from '@/store'
 import { revealHostInHostFilter } from '../controls/host-filter-reveal'
 import { revealRepoInProjectFilter } from '@/lib/workspace/sidebar-visibility/project-filter-reveal'
@@ -127,7 +128,7 @@ export function useSidebarWorktreeFilters() {
   const revealWorkspaceFilters = useCallback(
     (worktree: Worktree) => {
       const state = useAppStore.getState()
-      const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
+      const repo = findRepoOfTwinSafeWorktree(state.repos, worktree)
       const targetHostId = getRevealTargetHostId(state, worktree, repo)
       const context = {
         state,

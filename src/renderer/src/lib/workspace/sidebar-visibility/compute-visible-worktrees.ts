@@ -10,6 +10,7 @@ import {
   type ExecutionHostScope
 } from '#shared/execution-host/execution-host'
 import { withoutUnlistedSessionWorkspaces } from '@/store/terminals/hydration/unlisted-session-workspaces'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
 import { getRepoRowsBehindMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -51,6 +52,7 @@ export type VisibleWorktreeOptions = {
   hideWorkspacesFromOtherDevices: boolean
   pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
   alwaysShowDefaultBranchWorkspace?: boolean
+  repos?: readonly Repo[]
   repoMap: Map<string, Repo>
   hiddenProjects: HiddenProjects
   workspaceHostScope: ExecutionHostScope
@@ -99,7 +101,13 @@ export function computeVisibleWorktrees(
     ? getWorktreeHostIdentity
     : (worktree: Worktree) => worktree.id
   const resolveHostId = (worktree: Worktree): ExecutionHostId =>
-    getWorktreeExecutionHostId(worktree, opts.repoMap.get(worktree.repoId), opts.defaultHostId)
+    getWorktreeExecutionHostId(
+      worktree,
+      opts.repos
+        ? findRepoOfTwinSafeWorktree(opts.repos, worktree)
+        : opts.repoMap.get(worktree.repoId),
+      opts.defaultHostId
+    )
   const { unusedBareStores } = opts
   const listedRows = withoutCompanionTaskFolderWorktrees(
     withoutBotListedWorktrees(

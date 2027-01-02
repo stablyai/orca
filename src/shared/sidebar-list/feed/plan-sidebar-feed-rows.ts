@@ -153,6 +153,14 @@ export function planSidebarFeedRows(
   const resolveWorktreeHostId = (worktree: Worktree): ExecutionHostId =>
     feedWorktreeHostId(index, worktree, defaultHostId) ?? defaultHostId
 
+  const isSleeping = (worktree: Worktree): boolean => {
+    if (ownershipFilter.isWorktreeForeignOwned(worktree, resolveWorktreeHostId(worktree))) {
+      return false
+    }
+    const identity = getWorktreeHostIdentity(worktree)
+    const activity = domains.activity.get(identity)
+    return !retained.has(identity) && (!activity || isIdleWorkspaceActivity(activity))
+  }
   const botListed = skipBotHiddenFilter ? undefined : extras.botListedWorktreeIdentities
   const projectWorktrees = withoutBotListedWorktrees(scopedWorktrees, botListed)
   const everyVisibleWorktree = selectVisibleSidebarWorktrees({
@@ -178,14 +186,7 @@ export function planSidebarFeedRows(
       isCliCreated: (worktree) => factsOf(worktree)?.cliCreated === true,
       isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
       isMainWorktree: (worktree) => worktree.isMainWorktree,
-      isSleeping: (worktree) => {
-        if (ownershipFilter.isWorktreeForeignOwned(worktree, resolveWorktreeHostId(worktree))) {
-          return false
-        }
-        const identity = getWorktreeHostIdentity(worktree)
-        const activity = domains.activity.get(identity)
-        return !retained.has(identity) && (!activity || isIdleWorkspaceActivity(activity))
-      }
+      isSleeping
     },
     worktreeLineageById: lineageById,
     lineageParentIdentities: index.lineageParentIdentities,
@@ -251,6 +252,7 @@ export function planSidebarFeedRows(
         sweepsSleepingMainWorktrees: sweepsSleepingMainWorktrees(view.filters),
         hideDefaultBranchWorkspace: view.filters.hideDefaultBranchWorkspace,
         hideFolderRootWorkspaces: view.filters.hideFolderRootWorkspaces,
+        isSleeping,
         repoOf: index.repoOf,
         // The row filter's own reader, so a header stands in exactly for the rows it hid.
         isDefaultBranch,

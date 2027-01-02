@@ -38,6 +38,7 @@ export function haveSameVisibleOptions(
     a.hideWorkspacesFromOtherDevices === b.hideWorkspacesFromOtherDevices &&
     a.pairedDeviceIdsByEnvironment === b.pairedDeviceIdsByEnvironment &&
     a.alwaysShowDefaultBranchWorkspace === b.alwaysShowDefaultBranchWorkspace &&
+    a.repos === b.repos &&
     a.repoMap === b.repoMap &&
     a.hiddenProjects === b.hiddenProjects &&
     a.workspaceHostScope === b.workspaceHostScope &&

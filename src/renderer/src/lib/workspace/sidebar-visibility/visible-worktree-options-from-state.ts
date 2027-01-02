@@ -60,6 +60,7 @@ export function buildVisibleWorktreeOptionsFromState(
       ? getPairedDeviceIdsByEnvironment(state.runtimeEnvironments, statuses)
       : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
+    repos: state.repos,
     repoMap,
     hiddenProjects: indexHiddenProjects(state.repos, defaultHostId),
     workspaceHostScope: state.workspaceHostScope,

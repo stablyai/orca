@@ -110,6 +110,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     sweepsSleepingMainWorktrees: args.sweepsSleepingMainWorktrees,
     hideDefaultBranchWorkspace: args.hideDefaultBranchWorkspace,
     hideFolderRootWorkspaces: args.hideFolderRootWorkspaces,
+    isSleeping: args.isSleeping,
     repoOf: repoOfWorktree,
     defaultHostId
   })
