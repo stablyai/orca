@@ -7,7 +7,11 @@ import {
 } from '@/lib/files/drop/workspace-file-drag'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { canDragOutFile, writeFileExplorerDragOut } from '../mutations/file-explorer-drag-out'
+import {
+  canDragOutFile,
+  startNativeFileDragIfRequested,
+  writeFileExplorerDragOut
+} from '../mutations/file-explorer-drag-out'
 import { getFileExplorerOperationExecutionHostId } from '@/lib/files/explorer/file-explorer-operation-owner'
 import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
@@ -133,12 +137,16 @@ export function useNameMatchRowActions({
   )
   const dragStart = useCallback(
     (event: React.DragEvent<HTMLElement>, node: TreeNode, workspaceId: string | null) => {
-      writeWorkspaceFileDragPaths(event.dataTransfer, [node.path])
       const owner = node.operationOwner
+      const executionHostId = getFileExplorerOperationExecutionHostId(owner)
+      if (startNativeFileDragIfRequested(event, [node.path], executionHostId)) {
+        return
+      }
+      writeWorkspaceFileDragPaths(event.dataTransfer, [node.path])
       writeWorkspaceFileDragSourceIfResolved(
         event.dataTransfer,
         workspaceId,
-        getFileExplorerOperationExecutionHostId(owner),
+        executionHostId,
         owner?.kind === 'runtime' ? owner.environmentId : undefined
       )
       if (canDragOutFile(node, 1)) {

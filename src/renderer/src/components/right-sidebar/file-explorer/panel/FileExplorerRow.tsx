@@ -19,7 +19,11 @@ import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-a
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { createMultiSelectDragGhost } from '../mutations/file-explorer-multi-drag-image'
 import { isFileExplorerSecondaryClick } from '../selection/file-explorer-selection'
-import { canDragOutFile, writeFileExplorerDragOut } from '../mutations/file-explorer-drag-out'
+import {
+  canDragOutFile,
+  startNativeFileDragIfRequested,
+  writeFileExplorerDragOut
+} from '../mutations/file-explorer-drag-out'
 import { FileExplorerRowContextMenu } from './file-explorer-row-context-menu'
 
 export type FileExplorerRowProps = {
@@ -189,8 +193,11 @@ export function FileExplorerRow({
               selectedPaths.has(node.path) && selectedPaths.size > 1
                 ? [...selectedPaths]
                 : [node.path]
-            writeWorkspaceFileDragPaths(event.dataTransfer, paths, node.path)
             const sourceOwner = resolveDragSourceOwner?.(paths)
+            if (startNativeFileDragIfRequested(event, paths, sourceOwner?.executionHostId)) {
+              return
+            }
+            writeWorkspaceFileDragPaths(event.dataTransfer, paths, node.path)
             writeWorkspaceFileDragSourceIfResolved(
               event.dataTransfer,
               sourceWorkspaceId,
@@ -268,7 +275,8 @@ export function FileExplorerRow({
           )}
           <span
             className={cn(
-              'truncate',
+              // Chromium starts no drag from a Shift-press on text, so let the row take the press.
+              'pointer-events-none truncate',
               isSelected && !nodeStatus && !isIgnored && 'text-accent-foreground',
               // Reserve space for italic overhang so truncation does not clip the final letter.
               isIgnored && 'italic pr-0.5'
@@ -290,7 +298,7 @@ export function FileExplorerRow({
           ) : null}
           {compactSegment && !compactSegment.last ? null : nodeStatus ? (
             <span
-              className="ml-auto shrink-0 text-[10px] font-semibold tracking-wide"
+              className="pointer-events-none ml-auto shrink-0 text-[10px] font-semibold tracking-wide"
               style={{ color: statusColor ?? undefined }}
             >
               {STATUS_LABELS[nodeStatus]}

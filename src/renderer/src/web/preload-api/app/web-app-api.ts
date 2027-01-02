@@ -25,6 +25,7 @@ export function createWebAppApi(): Partial<PreloadApi> {
         }),
       getLocalHostname: () => Promise.resolve(''),
       setWindowMaterialSuppressed: () => Promise.resolve(),
+      startNativeFileDrag: () => Promise.resolve(),
       relaunch: () => Promise.resolve(window.location.reload()),
       restart: () => Promise.resolve(window.location.reload()),
       // The browser client has no installed bundle and no companion windows.

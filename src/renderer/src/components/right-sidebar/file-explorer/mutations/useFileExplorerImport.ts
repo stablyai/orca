@@ -19,6 +19,7 @@ import {
   captureFileExplorerOperationGuard,
   type FileExplorerOperationGuard
 } from '@/lib/files/explorer/file-explorer-operation-owner'
+import { isNativeDragBackInPlace, takeNativeDragPaths } from './file-explorer-drag-out'
 import {
   dropFileExplorerHistoryThrough,
   getFileExplorerHistoryMark
@@ -42,6 +43,7 @@ type FileExplorerDropDestination =
       destinationDir: string
       guard: FileExplorerOperationGuard
       historyMark: number
+      nativeDragPaths: ReadonlySet<string>
     }
   | { error: unknown }
 
@@ -86,6 +88,7 @@ export function useFileExplorerImport({
     sequence,
     canAccept: (event) => resolveDropDir(event) !== null,
     captureDestination: (event) => {
+      const nativeDragPaths = takeNativeDragPaths()
       const destinationDir = resolveDropDir(event)
       if (!destinationDir || !worktreeId || !worktreePath) {
         return null
@@ -93,7 +96,7 @@ export function useFileExplorerImport({
       try {
         const guard = captureFileExplorerOperationGuard(worktreeId, operationOwner)
         const historyMark = getFileExplorerHistoryMark()
-        return { worktreeId, worktreePath, destinationDir, guard, historyMark }
+        return { worktreeId, worktreePath, destinationDir, guard, historyMark, nativeDragPaths }
       } catch (error) {
         return { error }
       }
@@ -127,7 +130,16 @@ export function useFileExplorerImport({
         return
       }
       try {
-        const { destinationDir, guard } = destination
+        const { destinationDir, guard, nativeDragPaths } = destination
+        const sourcePaths =
+          operationOwner?.kind === 'local'
+            ? prepared.paths.filter(
+                (path) => !isNativeDragBackInPlace(nativeDragPaths, path, destinationDir)
+              )
+            : prepared.paths
+        if (sourcePaths.length === 0) {
+          return
+        }
         guard.assertCurrent()
         const { results } = await importExternalPathsToRuntime(
           {
@@ -139,7 +151,7 @@ export function useFileExplorerImport({
             expectedSshTargetId: guard.route.expectedSshTargetId,
             expectedSshConnectionGeneration: guard.route.expectedSshConnectionGeneration
           },
-          prepared.paths,
+          sourcePaths,
           destinationDir,
           { assertCurrent: guard.assertCurrent, wake: true }
         )
