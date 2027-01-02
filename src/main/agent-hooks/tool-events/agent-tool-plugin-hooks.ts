@@ -7,6 +7,7 @@ import {
   pluginHookWanted,
   runPluginHook
 } from '../../plugins/hooks/plugin-hook-dispatch'
+import { claudeProfileMemoryPermissionAllow } from '../../claude/claude-profile-memory-permission'
 import { readAgentToolCall, type AgentToolCallOwner } from './agent-tool-call-reader'
 
 /** Sent by hook scripts that print Orca's answer as Claude Code's PreToolUse decision. */
@@ -23,6 +24,21 @@ function record(value: unknown): Record<string, unknown> | null {
 
 function claudePreToolUse(fields: Record<string, unknown>): string {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...fields } })
+}
+
+export async function respondWithClaudeProfileMemoryPermission(
+  res: ServerResponse,
+  source: AgentHookSource,
+  body: unknown,
+  headers: IncomingHttpHeaders
+): Promise<boolean> {
+  const memoryAllow = await claudeProfileMemoryPermissionAllow(source, body, headers)
+  if (!memoryAllow) {
+    return false
+  }
+  res.writeHead(200, { 'content-type': 'application/json' })
+  res.end(memoryAllow)
+  return true
 }
 
 /**
