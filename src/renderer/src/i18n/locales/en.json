@@ -36591,6 +36591,19 @@
       "activity": "View activity",
       "loadFailed": "Could not load pending decisions."
     },
+    "dividers": {
+      "new": "New divider",
+      "addBelow": "Add divider below",
+      "addLabel": "Add label",
+      "editLabel": "Edit label",
+      "removeLabel": "Remove label",
+      "delete": "Delete divider",
+      "labelPlaceholder": "Optional label",
+      "labelAria": "Divider label",
+      "options": "Divider options",
+      "optionsNamed": "Options for {{label}} divider",
+      "separatorAria": "Bot group divider"
+    },
     "offlineSkills": {
       "inWsl": "Skills not loaded from offline WSL projects: {{projects}}. To use them, copy their skill folders into {{bot}}'s own skills in its settings.",
       "onDrive": "Skills not loaded from offline projects on a Windows drive: {{projects}}. See each project in the sidebar for how to open it, then start a new chat."

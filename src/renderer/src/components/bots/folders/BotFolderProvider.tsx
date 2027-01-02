@@ -15,9 +15,21 @@ import { toast } from 'sonner'
 import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { saveFolders } from './bot-folder-storage'
 import { isBotPin, moveBotPin, toggleBotPin } from '../sidebar/ordering/bot-pins'
-import { moveToFolder } from './bot-sidebar-folders'
+import {
+  dividerKey,
+  insertBotDivider,
+  moveToFolder,
+  snapshotVisibleOrder,
+  type FolderLayout
+} from './bot-sidebar-folders'
+import { restoreFolderLayout } from './use-bot-folder-drag'
+import {
+  captureBotSortSwitchGuard,
+  switchBotSortToManualAfterDrop
+} from '../sidebar/ordering/bot-manual-sort-switch'
 import { botSidebarVirtualScrollers } from '../sidebar/rows/bot-sidebar-virtual-scroll'
 import type { useBotSidebarList } from '../sidebar/use-bot-sidebar-list'
 import type {
@@ -50,7 +62,7 @@ export function BotFolderProvider({
   startWithFolder,
   children,
   enabled,
-  list: { sharedLayout: layout, layout: shown, manual, grouped, rows, pinned, canPin },
+  list: { sharedLayout: layout, layout: shown, arranged, manual, grouped, rows, pinned, canPin },
   order,
   savedEntries,
   selectionForEntry,
@@ -78,17 +90,19 @@ export function BotFolderProvider({
     startWithFolder ? { kind: 'new', keys: [] } : null
   )
   const revision = useRef(0)
-  const reveal = useRef<((id: string | null) => void) | null>(null)
+  const reveal = useRef<
+    ((target: { kind: 'folder' | 'divider'; id: string } | null) => void) | null
+  >(null)
   useLayoutEffect(() => {
     if (!enabled) {
       return
     }
     let frame: number | undefined
-    reveal.current = (id) => {
+    reveal.current = (target) => {
       if (frame !== undefined) {
         cancelAnimationFrame(frame)
       }
-      if (!id) {
+      if (!target) {
         return
       }
       frame = requestAnimationFrame(() => {
@@ -97,11 +111,17 @@ export function BotFolderProvider({
         if (!list) {
           return
         }
-        const header = list.querySelector<HTMLElement>(`[data-bot-folder="${CSS.escape(id)}"]`)
-        if (header) {
-          revealElementInScrollContainer(list, header, 'instant')
+        const selector =
+          target.kind === 'folder'
+            ? `[data-bot-folder="${CSS.escape(target.id)}"]`
+            : `[data-bot-divider="${CSS.escape(target.id)}"]`
+        const element = list.querySelector<HTMLElement>(selector)
+        if (element) {
+          revealElementInScrollContainer(list, element, 'instant')
         } else {
-          botSidebarVirtualScrollers.get(list)?.(`folder:${id}`)
+          botSidebarVirtualScrollers.get(list)?.(
+            target.kind === 'folder' ? `folder:${target.id}` : dividerKey(target.id)
+          )
         }
       })
     }
@@ -117,9 +137,79 @@ export function BotFolderProvider({
       if (savedEntries[0]) {
         selectionForEntry(savedEntries[0]).onClearSelection()
       }
-      reveal.current?.(id)
+      reveal.current?.(id ? { kind: 'folder', id } : null)
     },
     [endForReveal, selectionForEntry, savedEntries]
+  )
+
+  const addDivider = useCallback(
+    (relativeTo?: string) => {
+      if (isSecondaryAppWindow()) {
+        return
+      }
+      const ticket = ++revision.current
+      const id = createNonSecureContextUuid()
+      const sortGuard = !manual ? captureBotSortSwitchGuard() : null
+      let beforeLayout: FolderLayout | null = null
+      let afterLayout: FolderLayout | null = null
+      const visibleOrder = arranged.map((entry) => entry.id)
+      const visibleUnpinned = manual
+        ? (manualRootIds ?? visibleOrder).filter((key) => !pinned?.own.has(key))
+        : [
+            ...shownFolders
+              .map((folder) => `folder:${folder.id}`)
+              .filter((key) => !pinned?.own.has(key)),
+            ...visibleOrder.filter((key) => !pinned?.own.has(key) && !grouped?.byKey.has(key))
+          ]
+      const anchor = relativeTo ?? (visibleUnpinned.length >= 2 ? visibleUnpinned[0] : undefined)
+      void saveFolders(
+        (current) => {
+          const base = manual ? current : snapshotVisibleOrder(current, visibleOrder)
+          const next = insertBotDivider(
+            base,
+            { id, relativeTo: anchor, after: true },
+            manual ? order : visibleOrder
+          )
+          if (next === base) {
+            return current
+          }
+          beforeLayout = current
+          afterLayout = next
+          return next
+        },
+        { recoverOnCreate: true }
+      ).then(
+        (saved) => {
+          const canSwitch = sortGuard?.shouldSwitch() ?? false
+          sortGuard?.release()
+          if (saved && ticket === revision.current) {
+            if (!manual && canSwitch && beforeLayout && afterLayout) {
+              switchBotSortToManualAfterDrop({
+                onRestore: restoreFolderLayout(beforeLayout, afterLayout)
+              })
+            }
+            endForReveal()
+            if (savedEntries[0]) {
+              selectionForEntry(savedEntries[0]).onClearSelection()
+            }
+            reveal.current?.({ kind: 'divider', id })
+          }
+        },
+        () => sortGuard?.release()
+      )
+    },
+    [
+      arranged,
+      endForReveal,
+      grouped,
+      manual,
+      manualRootIds,
+      order,
+      pinned,
+      savedEntries,
+      selectionForEntry,
+      shownFolders
+    ]
   )
   const pins = useMemo(() => {
     if (!canPin) {
@@ -160,6 +250,7 @@ export function BotFolderProvider({
             layout,
             pins,
             newBot: onNewBotInFolder,
+            addDivider: isSecondaryAppWindow() ? undefined : addDivider,
             rootIds: manualRootIds ?? shownFolders.map((f) => `folder:${f.id}`),
             manualOrder: manualRootIds || isSecondaryAppWindow() ? order : undefined,
             edit: (action: FolderAction) => {
@@ -190,6 +281,7 @@ export function BotFolderProvider({
       manualRootIds,
       order,
       finishFolderEdit,
+      addDivider,
       onNewBotInFolder,
       t
     ]

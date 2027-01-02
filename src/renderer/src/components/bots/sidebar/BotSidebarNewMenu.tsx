@@ -1,5 +1,13 @@
 import React from 'react'
-import { Download, FolderPlus, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import {
+  Download,
+  FolderPlus,
+  LayoutTemplate,
+  Link2,
+  Plus,
+  SeparatorHorizontal,
+  Users
+} from 'lucide-react'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { Button } from '@/components/ui/button'
 import {
@@ -25,7 +33,8 @@ export function BotSidebarNewMenu({
   onNewBot,
   onImport,
   onNewGroup,
-  onNewFolder
+  onNewFolder,
+  onNewDivider
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -35,6 +44,7 @@ export function BotSidebarNewMenu({
   onImport: () => void
   onNewGroup: () => void
   onNewFolder?: () => void
+  onNewDivider?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const unified = useAppStoreKey(
@@ -95,6 +105,12 @@ export function BotSidebarNewMenu({
           <DropdownMenuItem onSelect={onNewFolder}>
             <FolderPlus />
             {t('bots.folders.new', 'New folder')}
+          </DropdownMenuItem>
+        )}
+        {onNewDivider && (
+          <DropdownMenuItem onSelect={onNewDivider}>
+            <SeparatorHorizontal />
+            {t('bots.dividers.new', 'New divider')}
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />

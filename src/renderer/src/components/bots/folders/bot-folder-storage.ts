@@ -123,7 +123,7 @@ export async function saveFolders(
     if (next === before) {
       return false
     }
-    if (next.folders.length || next.loose.length) {
+    if (next.folders.length || next.loose.length || (next.dividers?.length ?? 0)) {
       localStorage.setItem(key, JSON.stringify(next))
     } else {
       localStorage.removeItem(key)

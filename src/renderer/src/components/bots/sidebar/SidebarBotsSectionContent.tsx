@@ -2,6 +2,7 @@ import { FolderMinus } from 'lucide-react'
 import { botRefKey } from '@/lib/bot-hosts'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
+import { BotDividerRow } from '../folders/BotDividerRow'
 import { BotFolderRow, BotPinnedHeader } from '../folders/BotFolderRow'
 import { BotFolderProvider } from '../folders/BotFolderProvider'
 import { useSidebarBotCreation } from './use-sidebar-bot-creation'
@@ -124,6 +125,7 @@ export function SidebarBotsSectionContent({
   const canReorder = !search.showingResults
   const canDragFolders =
     canReorder && ((grouped?.rootIds.length ?? 0) > 1 || Boolean(window.api?.ownership?.dropTarget))
+  const canDragDividers = canReorder && list.manual && (grouped?.rootIds.length ?? 0) > 1
   const review = useReviewFolder(onOpenBot)
   // Stable, so one bot's waiting panes don't re-render every row.
   const reviewBot = useLatestHandler((bot: Bot) =>
@@ -304,6 +306,17 @@ export function SidebarBotsSectionContent({
                       revealId={revealId}
                       previewId={keyboardPreview?.botEntryKey}
                       renderEntry={(entry, index, fallback, previewRef) => {
+                        if (entry.kind === 'divider') {
+                          const onPointerDown = (event: React.PointerEvent<HTMLElement>) =>
+                            drag.onHandlePointerDown(event, entry.id)
+                          return (
+                            <BotDividerRow
+                              row={entry}
+                              dragging={draggingId === entry.id}
+                              onPointerDown={canDragDividers ? onPointerDown : undefined}
+                            />
+                          )
+                        }
                         if (entry.kind === 'folder') {
                           const onPointerDown = (event: React.PointerEvent<HTMLElement>) =>
                             drag.onHandlePointerDown(event, entry.id)

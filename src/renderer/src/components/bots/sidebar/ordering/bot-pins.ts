@@ -5,7 +5,7 @@ import { askSet } from '@/lib/bot-catalog-attention'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { createListenerSet } from '../../../../../../shared/collections/listener-set'
-import type { FolderRow } from '../../folders/bot-sidebar-folders'
+import type { DividerRow, FolderRow } from '../../folders/bot-sidebar-folders'
 
 /** This device's pinned rows, in the owner's order: bot, group chat and `folder:` keys. */
 type BotPins = { keys: readonly string[]; folded: boolean }
@@ -130,11 +130,14 @@ export function stillDrops(release: PinRelease, { target, keys }: PinDrop): bool
 
 /** Lists each pin once, above the rest. A pinned folder brings its open members, less those pinned themselves. */
 export function arrangePins<T extends { id: string; kind: string }>(
-  rows: readonly (T | FolderRow<T>)[],
+  rows: readonly (T | FolderRow<T> | DividerRow)[],
   all: readonly T[],
   { keys, folded }: BotPins
 ) {
-  const isFolder = (row: T | FolderRow<T>): row is FolderRow<T> => row.kind === 'folder'
+  const isFolder = (row: T | FolderRow<T> | DividerRow): row is FolderRow<T> =>
+    row.kind === 'folder'
+  const isDivider = (row: T | FolderRow<T> | DividerRow): row is DividerRow =>
+    row.kind === 'divider'
   const byId = new Map([...all, ...rows.filter(isFolder)].map((row) => [row.id, row]))
   const listed = keys.filter((key) => byId.has(key))
   if (!listed.length) {
@@ -160,6 +163,6 @@ export function arrangePins<T extends { id: string; kind: string }>(
     reached: [...reached],
     topCount: top.length,
     rows: shown,
-    visible: shown.filter((row): row is T => !isFolder(row))
+    visible: shown.filter((row): row is T => !isFolder(row) && !isDivider(row))
   }
 }
