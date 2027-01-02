@@ -23,7 +23,6 @@ import {
   requireStructuredAgentAudience
 } from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
 import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
-import { sessionTabClosedCheck } from '../orchestration/mailbox/routing/structured-session-mail-address'
 import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { sendAgentTurn } from '../orchestration/turn-delivery/send-agent-turn'
 import { OrchestrationError } from '../orchestration/orchestration-error'
@@ -187,9 +186,8 @@ async function admitTarget(
     )
   }
   const host = await requireInstalledStructuredHost(ctx, sessionId)
-  if (sessionTabClosedCheck(store)(sessionId)) {
-    // Mail to it is refused too: a chat that a person closed must not work where nobody sees it. Asked after
-    // the install, which marks a bot's older chats without a tab as open.
+  if (host.deps.store.isSessionExplicitlyClosed(sessionId)) {
+    // Mail to it is refused too: a chat that a person closed must not work where nobody sees it.
     throw new AgentConversationRefusal(
       CODES.unavailable,
       `Agent ${orcaSessionId}'s chat was closed. Open it again in Orca, or start an agent with \`orca agent launch\`. Nothing was sent.`
