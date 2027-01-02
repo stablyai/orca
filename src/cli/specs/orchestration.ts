@@ -220,7 +220,12 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       'return-preamble',
       'retry-request'
     ],
-    identityFlagRoles: { from: 'caller' }
+    identityFlagRoles: { from: 'caller' },
+    notes: [
+      'Without --inject, dispatch only records the Dispatch: no prompt reaches the terminal.',
+      'While that Dispatch is active, dispatching to the same terminal again fails. Print its preamble with `orca orchestration dispatch-show --task <task_id> --preamble` and, once you have confirmed an agent is running there, deliver it yourself, or settle the attempt with `orca orchestration task-update --id <task_id> --status failed`.',
+      'For a supervised launch that tracks readiness and worker_done, use `orca orchestration worker-start` instead.'
+    ]
   },
   {
     path: ['orchestration', 'request-show'],

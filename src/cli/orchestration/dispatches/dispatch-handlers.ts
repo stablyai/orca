@@ -1,5 +1,5 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
-import { printOrchestrationReceipt } from '../agent-view'
+import { orchestrationCliName, printOrchestrationReceipt } from '../agent-view'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../../arguments/flags'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
@@ -28,7 +28,10 @@ export const ORCHESTRATION_DISPATCH_HANDLER: Record<string, CommandHandler> = {
       if (value.dryRun) {
         return value.preamble ?? ''
       }
-      const base = `Dispatched ${value.dispatch?.task_id} -> ${value.dispatch?.id} [${value.dispatch?.status}]`
+      const base =
+        value.injected === false
+          ? `Recorded ${value.dispatch?.task_id} -> ${value.dispatch?.id} [${value.dispatch?.status}] (not injected; no prompt sent).${value.preamble ? '' : ` Print the preamble with \`${orchestrationCliName()} orchestration dispatch-show --task ${value.dispatch?.task_id} --preamble\`.`}`
+          : `Dispatched ${value.dispatch?.task_id} -> ${value.dispatch?.id} [${value.dispatch?.status}]`
       return value.preamble ? `${base}\n\n--- Preamble ---\n${value.preamble}` : base
     })
   }
