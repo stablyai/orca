@@ -1,10 +1,12 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
-import type {
-  AiVaultAgent,
-  AiVaultSessionKind,
-  AiVaultGroup,
-  AiVaultSearchSort,
-  AiVaultSort
+import {
+  defaultAiVaultSortDirection,
+  type AiVaultAgent,
+  type AiVaultSessionKind,
+  type AiVaultGroup,
+  type AiVaultSearchSort,
+  type AiVaultSort,
+  type AiVaultSortDirection
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { persistedUIValuesEqual } from '../../../../../../shared/collections/persisted-ui-equality'
 import {
@@ -143,12 +145,14 @@ export function usePersistedAiVaultViewOptions(
   allAgentsSelected: boolean
   disabledAgents: readonly AiVaultAgent[]
   sort: AiVaultSort
+  sortDirection: AiVaultSortDirection
   searchSort: AiVaultSearchSort
   sessionKind: AiVaultSessionKind
   group: AiVaultGroup
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
   setSort: (sort: AiVaultSort) => void
+  setSortDirection: (sortDirection: AiVaultSortDirection) => void
   setSearchSort: (sort: AiVaultSearchSort) => void
   setSessionKind: (kind: AiVaultSessionKind) => void
   setGroup: (group: AiVaultGroup) => void
@@ -165,9 +169,21 @@ export function usePersistedAiVaultViewOptions(
     [extraAgents, localAgents]
   )
 
+  // A new sort starts in its own direction, so Oldest first never carries over as Z to A.
   const setSort = useCallback(
     (sort: AiVaultSort) =>
-      updateOptions((current) => (current.sort === sort ? current : { ...current, sort })),
+      updateOptions((current) =>
+        current.sort === sort
+          ? current
+          : { ...current, sort, sortDirection: defaultAiVaultSortDirection(sort) }
+      ),
+    []
+  )
+  const setSortDirection = useCallback(
+    (sortDirection: AiVaultSortDirection) =>
+      updateOptions((current) =>
+        current.sortDirection === sortDirection ? current : { ...current, sortDirection }
+      ),
     []
   )
   const setSearchSort = useCallback(
@@ -276,12 +292,14 @@ export function usePersistedAiVaultViewOptions(
     allAgentsSelected,
     disabledAgents,
     sort: options.sort,
+    sortDirection: options.sortDirection,
     searchSort: options.searchSort,
     sessionKind: options.sessionKind,
     group: options.group,
     hideEmptySessions: options.hideEmptySessions,
     sessionLimit: options.sessionLimit,
     setSort,
+    setSortDirection,
     setSearchSort,
     setSessionKind,
     setGroup,

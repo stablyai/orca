@@ -1,5 +1,4 @@
 import { useMemo, useRef } from 'react'
-import type { AiVaultSearchSort, AiVaultSort } from '#shared/ai-vault/contracts/ai-vault-types'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { useAiVaultSearchFilter, useResolvedAiVaultAgents } from './ai-vault-panel-agents'
 import { useShallow } from '@/store/shallow'
@@ -8,6 +7,7 @@ import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-c
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { useRepos } from '@/store/repos/use-repository-catalog'
 import { useAiVaultPanelSessions } from '../session-list/ai-vault-session-filters'
+import { useAiVaultSortName } from '../session-list/use-ai-vault-session-display-title'
 import {
   deriveAiVaultScopeSessionPaths,
   deriveAiVaultWorkspaceScopePaths
@@ -25,8 +25,7 @@ import { useAiVaultOriginalPaneActions } from '../session-actions/ai-vault-origi
 import { useAiVaultSessionRowHandlers } from '../session-actions/use-ai-vault-session-row-handlers'
 import { useTranslate } from '@/i18n/use-translate'
 import { AiVaultPanelHeader } from './AiVaultPanelHeader'
-import { AiVaultSessionListBar, EmptySessionKind } from '../session-list/AiVaultSessionListBar'
-import { aiVaultBrowseSortMenu, aiVaultSearchSortMenu } from '../scope/ai-vault-sort-options'
+import { AiVaultPanelSortBar, EmptySessionKind } from '../session-list/AiVaultSessionListBar'
 import { AiVaultShowMoreSessionsRow } from '../session-list/AiVaultShowMoreSessionsRow'
 import { useFloatingSessionOwnerWorkspace } from '../session-list/use-floating-session-owner-workspace'
 import { AiVaultSessionVirtualList } from '../session-list/AiVaultSessionVirtualList'
@@ -58,50 +57,6 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-
-function AiVaultPanelSortBar({
-  searching,
-  counts,
-  loaded,
-  sessionKind,
-  onSessionKindChange,
-  sort,
-  searchSort,
-  onSortChange,
-  onSearchSortChange
-}: {
-  searching: boolean
-  counts: Parameters<typeof AiVaultSessionListBar>[0]['counts']
-  loaded: number
-  sessionKind: Parameters<typeof AiVaultSessionListBar>[0]['sessionKind']
-  onSessionKindChange: Parameters<typeof AiVaultSessionListBar>[0]['onSessionKindChange']
-  sort: AiVaultSort
-  searchSort: AiVaultSearchSort
-  onSortChange: (value: AiVaultSort) => void
-  onSearchSortChange: (value: AiVaultSearchSort) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  return searching ? (
-    <AiVaultSessionListBar
-      counts={counts}
-      sessionKind={sessionKind}
-      onSessionKindChange={onSessionKindChange}
-      value={searchSort}
-      menu={aiVaultSearchSortMenu(t)}
-      onChange={onSearchSortChange}
-    />
-  ) : (
-    <AiVaultSessionListBar
-      counts={counts}
-      loaded={loaded}
-      sessionKind={sessionKind}
-      onSessionKindChange={onSessionKindChange}
-      value={sort}
-      menu={aiVaultBrowseSortMenu(t)}
-      onChange={onSortChange}
-    />
-  )
-}
 
 export default function AiVaultPanel({
   ref,
@@ -153,12 +108,14 @@ export default function AiVaultPanel({
     allAgentsSelected,
     disabledAgents,
     sort,
+    sortDirection,
     searchSort,
     group,
     sessionKind,
     hideEmptySessions,
     sessionLimit,
     setSort,
+    setSortDirection,
     setSearchSort,
     setSessionKind,
     setGroup,
@@ -317,6 +274,11 @@ export default function AiVaultPanel({
     sessionLimit
   })
 
+  const nameOf = useAiVaultSortName(
+    sort === 'name' && !(searching && searchSort === 'newest'),
+    resolverSessions,
+    paneActions.getOriginalPaneTarget
+  )
   const { filteredSessions, counts, groups, loadedCount } = useAiVaultPanelSessions(
     sessions,
     listMode,
@@ -326,6 +288,8 @@ export default function AiVaultPanel({
       agents: effectiveAgents,
       scope,
       sort: searching && searchSort === 'newest' ? 'updated' : sort,
+      sortDirection: searching && searchSort === 'newest' ? 'desc' : sortDirection,
+      nameOf,
       activeWorktreePaths,
       activeProjectKey,
       sessionProjectById,
@@ -427,6 +391,8 @@ export default function AiVaultPanel({
         sessionKind={sessionKind}
         onSessionKindChange={setSessionKind}
         sort={sort}
+        sortDirection={sortDirection}
+        onSortDirectionChange={setSortDirection}
         searchSort={searchSort}
         onSortChange={setSort}
         onSearchSortChange={setSearchSort}
