@@ -154,6 +154,7 @@ export function MobileAgentSimpleRowContent(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: workers.open }}
+          aria-expanded={workers.open}
           hitSlop={WORKERS_HIT_SLOP}
           onPress={(event) => {
             event.stopPropagation()

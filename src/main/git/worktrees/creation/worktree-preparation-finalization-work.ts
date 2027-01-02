@@ -1,6 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import {
+  printedCheckedOutBranch,
+  runCheckoutHook,
+  runGitKeepingFailedHook
+} from './checkout-hook-failure'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import type { AddWorktreeOptions } from '../worktree-operation-options'
 import { gitExecOptions, resolveWorktreeAddTimeoutMs } from '../worktree-operation-options'
@@ -21,7 +26,7 @@ import {
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import {
-  unlockWorktreePreparationAtPath,
+  releaseAttachedWorktreePreparation,
   verifyWorktreePreparationLock,
   verifyWorktreePreparationLockAtPath
 } from './worktree-preparation-lock'
@@ -70,16 +75,19 @@ async function attachPreparedBranch(
   branch: string,
   targetHead: string,
   canUseGitHookRun: boolean,
-  options: AddWorktreeOptions
-): Promise<void> {
+  options: AddWorktreeOptions,
+  captured: PreparedWorktreeFinalization['captured']
+): Promise<string | undefined> {
   // Peel explicitly so a tag named after the full commit hex cannot redirect checkout/branch creation.
   const targetCommit = `${targetHead}^{commit}`
   if (!canUseGitHookRun) {
-    await gitExecFileAsync(
+    const hookWarning = await runGitKeepingFailedHook(
+      printedCheckedOutBranch,
       ['checkout', '--no-track', '-b', branch, targetCommit],
       gitExecOptions(worktreePath, options)
     )
-    return
+    captured.branchAttached = true
+    return hookWarning
   }
 
   // `git branch --no-track` validates the ref name and atomically refuses an existing branch.
@@ -107,12 +115,8 @@ async function attachPreparedBranch(
     throw error
   }
 
-  // Pass null old-OID to match native `git worktree add` for a brand-new checkout; propagate hook failures/aborts.
-  const nullOid = '0'.repeat(targetHead.length)
-  await gitExecFileAsync(
-    ['hook', 'run', '--ignore-missing', 'post-checkout', '--', nullOid, targetHead, '1'],
-    gitExecOptions(worktreePath, options)
-  )
+  captured.branchAttached = true
+  return runCheckoutHook(worktreePath, targetHead, options)
 }
 
 async function checkoutConfigMayDiffer(
@@ -147,7 +151,7 @@ type PreparedWorktreeFinalization = {
   options?: AddWorktreeOptions
   expectedLockReason: string
   operation: WorktreePreparationOperation
-  captured: { lockPath?: string; targetWriter: boolean }
+  captured: { lockPath?: string; targetWriter: boolean; branchAttached?: boolean }
   knownLockPath?: string
 }
 
@@ -258,6 +262,7 @@ export async function performPreparedWorktreeFinalization({
         )
       }
 
+      let checkoutHookWarning: string | undefined
       try {
         try {
           await verifyOwnership()
@@ -278,14 +283,14 @@ export async function performPreparedWorktreeFinalization({
         }
         await unlinkPreparationOwnershipMarker(preparedPath, expectedLockReason, finalizeGitOptions)
         await verifyOwnership()
-        await attachPreparedBranch(
+        checkoutHookWarning = await attachPreparedBranch(
           worktreePath,
           branch,
           targetHead,
           canUseGitHookRun,
-          finalizeGitOptions
+          finalizeGitOptions,
+          captured
         )
-        await verifyOwnership()
         await persistWorktreeCreationBase(
           worktreePath,
           branch,
@@ -300,7 +305,7 @@ export async function performPreparedWorktreeFinalization({
           finalizeGitOptions
         )
         await configurePushAutoSetupRemote(worktreePath, finalizeGitOptions)
-        await unlockWorktreePreparationAtPath(
+        await releaseAttachedWorktreePreparation(
           lockPath,
           expectedLockReason,
           finalizeGitOptions.signal,
@@ -316,6 +321,7 @@ export async function performPreparedWorktreeFinalization({
       baseContext.updateCheckedOutLocalBase?.()
       return {
         preparedHeadReset,
+        ...(checkoutHookWarning ? { checkoutHookWarning } : {}),
         ...(localBaseRefRefresh ? { localBaseRefRefresh } : {}),
         ...(localBaseRefUpdateSuggestion ? { localBaseRefUpdateSuggestion } : {})
       }

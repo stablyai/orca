@@ -56,6 +56,34 @@ export function findRustLocalDeclarations(
   return []
 }
 
+/** In `use crate::a::{b::sum as total}`, `sum` names what `total` imports, even if another import binds `sum`. */
+export function findRustAliasedUse(
+  user: Node,
+  importNodes: readonly Node[]
+): { symbolName: string; importStatementsText: string } | undefined {
+  const path = user.parent?.childForFieldName('name')?.equals(user) ? user.parent : user
+  const clause = path.nextSibling?.type === 'as' ? path.parent : null
+  const alias = clause?.type === 'use_as_clause' ? clause.childForFieldName('alias')?.text : null
+  const statement = importNodes.find(
+    ({ startIndex, endIndex }) =>
+      clause && startIndex <= clause.startIndex && endIndex >= clause.endIndex
+  )
+  // `self` and `super` in an inline module do not start at the file's own path.
+  if (!alias || alias === '_' || statement?.parent?.type !== 'source_file') {
+    return undefined
+  }
+  const importStatementsText = importNodes
+    // `mod run;` is not what `use other::start as run;` imports.
+    .filter(
+      (node) =>
+        node === statement ||
+        (node.type === 'mod_item' && !isNamed(node.childForFieldName('name'), alias))
+    )
+    .map((node) => node.text)
+    .join('\n')
+  return { symbolName: alias, importStatementsText }
+}
+
 /** `r#opts` and `opts` are the same name. */
 function isNamed(node: Node | null | undefined, name: string): boolean {
   return node?.text.replace(/^r#/, '') === name

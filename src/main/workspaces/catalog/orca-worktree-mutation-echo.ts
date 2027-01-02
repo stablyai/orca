@@ -1,8 +1,11 @@
 import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { parseWorktreePreparationIdOwnerPid } from '#shared/worktree/creation/create-preparation'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
-import { headIdentityEntryKey } from '../watchers/head-identity/worktree-head-identity-scope'
-import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
+import {
+  invalidatedSinceWorktreeChange,
+  nextWorktreeChangeSeq,
+  runWorktreeChangeInvalidators
+} from './worktree-change-invalidators'
 import { WORKTREE_BASE_POLL_INTERVAL_MS } from './worktree-base-poll-interval'
 
 // The base marker poller reports a new checkout up to one poll (plus its debounce) after the write.
@@ -18,16 +21,17 @@ export const WORKTREE_CREATE_MUTATION_MAX_HOLD_MS = 60_000 + ORCA_WORKTREE_MUTAT
 export const WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS = 60_000 + ORCA_WORKTREE_MUTATION_SETTLE_MS
 
 export type WatchedWorktreeStructureAttribution =
-  | { kind: 'worktree-path'; path: string }
-  | { kind: 'git-admin-entry'; entryKey: string }
+  | { kind: 'worktree-path'; path: string; isDelete?: boolean }
+  | { kind: 'git-admin-entry'; entryName: string; isDelete?: boolean; mutableState?: boolean }
   | { kind: 'external' }
 
 type WorktreeMutationTarget = {
   worktreePaths: string[]
-  adminBaseKeys: string[]
+  adminBaseNames: string[]
 }
 
 type WorktreeMutationHold = {
+  id: number
   originSince: number
   since: number
   settleUntil: number
@@ -35,12 +39,26 @@ type WorktreeMutationHold = {
   hardMaxMs: number
   unscopedActive: number
   unscopedSettleUntil: number
+  hadUnscoped: boolean
+  settledAtSeq: number | null
+  announcedAtSeq: number | null
   targets: WorktreeMutationTarget[]
 }
 
+type SettledCreateHold = {
+  id: number
+  settledAtSeq: number | null
+  announcedAtSeq: number | null
+}
+
+let nextHoldId = 0
 const activeMutations = new Map<string, number>()
 // `settleUntil` is 0 while a write runs; the hold ends for good once nothing is active or settling.
 const holds = new Map<string, WorktreeMutationHold>()
+// Retained across hold expiry so out-of-phase watches (git-common + base) read the same release outcome.
+const settledCreateHolds = new Map<string, SettledCreateHold>()
+// Lowercased basenames of preparations finalized into live checkouts (never treated as hidden rearm).
+const finalizedPreparationNames = new Set<string>()
 
 const GIT_ADMIN_COLLISION_SUFFIX = /^[1-9]\d*$/
 
@@ -54,14 +72,21 @@ function buildMutationTarget(
   if (worktreePaths.length === 0) {
     return null
   }
-  const adminBaseKeys = [
+  const adminBaseNames = [
     ...new Set(
       worktreePaths
-        .map((path) => headIdentityEntryKey(getRuntimePathBasename(path)))
-        .filter((baseKey) => baseKey.length > 0)
+        .map((path) => getRuntimePathBasename(path))
+        .filter((baseName) => baseName.length > 0)
     )
   ]
-  return { worktreePaths, adminBaseKeys }
+  return { worktreePaths, adminBaseNames }
+}
+
+function normalizeAdminEntryName(name: string, platform: NodeJS.Platform): string {
+  if (platform === 'win32') {
+    return name.toLowerCase()
+  }
+  return platform === 'darwin' ? name.normalize('NFC') : name
 }
 
 function matchesCreateTargetPath(
@@ -76,16 +101,27 @@ function matchesCreateTargetPath(
   )
 }
 
-function matchesAdminEntryBaseKey(entryKey: string, baseKey: string): boolean {
-  if (!baseKey) {
+function matchesAdminEntryBaseName(
+  entryName: string,
+  baseName: string,
+  platform: NodeJS.Platform,
+  allowCollisionSuffix: boolean
+): boolean {
+  const normalizedBase = normalizeAdminEntryName(baseName, platform)
+  if (!normalizedBase) {
     return false
   }
-  if (entryKey === baseKey) {
+  const normalizedEntry = normalizeAdminEntryName(entryName, platform)
+  if (normalizedEntry === normalizedBase) {
     return true
+  }
+  if (!allowCollisionSuffix) {
+    return false
   }
   // Git resolves admin-dir collisions with positive decimal suffixes; sanitized `.lock`/`..` names safely bypass.
   return (
-    entryKey.startsWith(baseKey) && GIT_ADMIN_COLLISION_SUFFIX.test(entryKey.slice(baseKey.length))
+    normalizedEntry.startsWith(normalizedBase) &&
+    GIT_ADMIN_COLLISION_SUFFIX.test(normalizedEntry.slice(normalizedBase.length))
   )
 }
 
@@ -116,6 +152,7 @@ export async function runOrcaWorktreeMutation<T>(
   const target = buildMutationTarget(options?.targetPaths)
   const existing = liveHold(repoId, now)
   const hold = existing ?? {
+    id: ++nextHoldId,
     originSince: now,
     since: now,
     settleUntil: 0,
@@ -123,9 +160,15 @@ export async function runOrcaWorktreeMutation<T>(
     hardMaxMs: requestedMaxHoldMs,
     unscopedActive: 0,
     unscopedSettleUntil: 0,
+    hadUnscoped: false,
+    settledAtSeq: null,
+    announcedAtSeq: null,
     targets: []
   }
   hold.settleUntil = 0
+  hold.settledAtSeq = null
+  hold.announcedAtSeq = null
+  settledCreateHolds.delete(repoId)
   // Keep an already-expired hold released until the repo settles instead of re-arming it with a larger cap.
   if (!existing || isHoldWithinCap(existing, now)) {
     hold.maxHoldMs = Math.max(hold.maxHoldMs, requestedMaxHoldMs)
@@ -136,12 +179,14 @@ export async function runOrcaWorktreeMutation<T>(
   } else {
     hold.unscopedActive += 1
     hold.unscopedSettleUntil = 0
+    hold.hadUnscoped = true
   }
   holds.set(repoId, hold)
   activeMutations.set(repoId, (activeMutations.get(repoId) ?? 0) + 1)
   try {
     return await mutate()
   } finally {
+    const beforeInvalidateSeq = nextWorktreeChangeSeq()
     // A failed write may still have left admin state behind; invalidate either way.
     runWorktreeChangeInvalidators(repoId)
     const finishedAt = Date.now()
@@ -165,8 +210,92 @@ export async function runOrcaWorktreeMutation<T>(
         hold.maxHoldMs = ORCA_WORKTREE_MUTATION_MAX_HOLD_MS
       }
       hold.settleUntil = finishedAt + ORCA_WORKTREE_MUTATION_SETTLE_MS
+      hold.settledAtSeq = beforeInvalidateSeq
+      if (!hold.hadUnscoped && hold.targets.length > 0) {
+        settledCreateHolds.set(repoId, {
+          id: hold.id,
+          settledAtSeq: hold.settledAtSeq,
+          announcedAtSeq: hold.announcedAtSeq
+        })
+      }
     }
   }
+}
+
+/** Marks a consumed preparation as a live checkout while keeping it matched on the active create hold. */
+export function recordOrcaWorktreeFinalizedPreparation(repoId: string, preparedPath: string): void {
+  const baseName = getRuntimePathBasename(preparedPath)
+  if (!baseName) {
+    return
+  }
+  finalizedPreparationNames.add(baseName.toLowerCase())
+  const hold = liveHold(repoId, Date.now())
+  if (hold) {
+    hold.targets.push({ worktreePaths: [], adminBaseNames: [baseName] })
+  }
+}
+
+function matchesCreateTarget(
+  hold: WorktreeMutationHold,
+  attribution: Exclude<WatchedWorktreeStructureAttribution, { kind: 'external' }>,
+  platform: NodeJS.Platform,
+  allowAdminSuffix: boolean
+): boolean {
+  if (attribution.kind === 'worktree-path') {
+    if (attribution.isDelete) {
+      return false
+    }
+    return hold.targets.some((target) =>
+      target.worktreePaths.some((targetPath) =>
+        matchesCreateTargetPath(attribution.path, targetPath, platform)
+      )
+    )
+  }
+  if (
+    parseWorktreePreparationIdOwnerPid(attribution.entryName) === process.pid &&
+    !finalizedPreparationNames.has(attribution.entryName.toLowerCase())
+  ) {
+    return true
+  }
+  if (attribution.isDelete) {
+    return false
+  }
+  if (attribution.mutableState && hold.announcedAtSeq !== null) {
+    // Standard desktop runs a spawn-free head patch; headMovesNeedListing takes at most 1 listing on a late own HEAD echo.
+    return false
+  }
+  return hold.targets.some((target) =>
+    target.adminBaseNames.some((baseName) =>
+      matchesAdminEntryBaseName(attribution.entryName, baseName, platform, allowAdminSuffix)
+    )
+  )
+}
+
+function findOwnCreateEchoHoldId(
+  repoId: string,
+  attribution: WatchedWorktreeStructureAttribution,
+  now: number,
+  platform: NodeJS.Platform,
+  allowAdminSuffix: boolean
+): number | null {
+  if (attribution.kind === 'external') {
+    return null
+  }
+  const hold = liveHold(repoId, now)
+  if (!hold || !isHoldWithinCap(hold, now) || hold.targets.length === 0) {
+    return null
+  }
+  return matchesCreateTarget(hold, attribution, platform, allowAdminSuffix) ? hold.id : null
+}
+
+/** Hold id when a concrete structural watcher event matches an active/settling target-scoped Orca create. */
+export function matchOwnCreateEchoHoldId(
+  repoId: string,
+  attribution: WatchedWorktreeStructureAttribution,
+  now = Date.now(),
+  platform: NodeJS.Platform = process.platform
+): number | null {
+  return findOwnCreateEchoHoldId(repoId, attribution, now, platform, false)
 }
 
 /** True when a concrete structural watcher event does not match any active/settling Orca create target. */
@@ -176,26 +305,32 @@ export function isWatchedWorktreeStructureExternalToCreate(
   now = Date.now(),
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  if (attribution.kind === 'external') {
-    return true
+  return findOwnCreateEchoHoldId(repoId, attribution, now, platform, true) === null
+}
+
+/** How a watch should flush notices that matched only own create echoes of `holdId`. */
+export function getOwnCreateEchoReleaseAction(
+  repoId: string,
+  holdId: number
+): 'suppress' | 'settled' | 'changed' {
+  const live = holds.get(repoId)
+  if (live?.id === holdId && live.hadUnscoped) {
+    return 'changed'
   }
-  const hold = liveHold(repoId, now)
-  if (!hold || !isHoldWithinCap(hold, now) || hold.targets.length === 0) {
-    return true
+  const record = live?.id === holdId ? live : settledCreateHolds.get(repoId)
+  if (!record || record.id !== holdId) {
+    return 'changed'
   }
-  if (attribution.kind === 'worktree-path') {
-    return !hold.targets.some((target) =>
-      target.worktreePaths.some((targetPath) =>
-        matchesCreateTargetPath(attribution.path, targetPath, platform)
-      )
-    )
+  if (
+    record.announcedAtSeq !== null &&
+    invalidatedSinceWorktreeChange(repoId, record.announcedAtSeq)
+  ) {
+    return 'suppress'
   }
-  if (parseWorktreePreparationIdOwnerPid(attribution.entryKey) === process.pid) {
-    return false
+  if (record.settledAtSeq !== null && invalidatedSinceWorktreeChange(repoId, record.settledAtSeq)) {
+    return 'settled'
   }
-  return !hold.targets.some((target) =>
-    target.adminBaseKeys.some((baseKey) => matchesAdminEntryBaseKey(attribution.entryKey, baseKey))
-  )
+  return 'changed'
 }
 
 /** Listing now would be overtaken by the write's trailing invalidation or by its own late echoes. */
@@ -224,6 +359,14 @@ export function extendOrcaWorktreeSettle(repoId: string, now = Date.now()): void
     hold.settleUntil = nextSettleUntil
     if (hold.unscopedActive === 0 && hold.unscopedSettleUntil > now) {
       hold.unscopedSettleUntil = Math.max(hold.unscopedSettleUntil, nextSettleUntil)
+    }
+    if (!hold.hadUnscoped && hold.targets.length > 0 && isHoldWithinCap(hold, now)) {
+      hold.announcedAtSeq = nextWorktreeChangeSeq()
+      settledCreateHolds.set(repoId, {
+        id: hold.id,
+        settledAtSeq: hold.settledAtSeq,
+        announcedAtSeq: hold.announcedAtSeq
+      })
     }
   }
 }

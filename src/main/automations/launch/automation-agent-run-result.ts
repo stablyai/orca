@@ -4,7 +4,10 @@ import type { TerminalRecordsPart } from '../../runtime/terminal/records/termina
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { AutomationChatAgentLaunch } from './automation-chat-agent-launch'
 import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
-import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
+import {
+  automationRunCodedError,
+  automationRunFailure
+} from '#shared/automations/history/automation-run-failure-copy'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { readAutomationRunReceipt } from './automation-run-receipt'
 import { AutomationRunLaunchError } from './automation-launch'
@@ -100,7 +103,10 @@ export async function automationRunAcceptedTarget(
   }
   if (target) {
     throw new AutomationRunLaunchError(
-      `${tuiAgentDisplayName(agent)} could not confirm this run's prompt. Open the run before trying again.`,
+      automationRunCodedError(
+        'chatPromptUnconfirmed',
+        `${tuiAgentDisplayName(agent)} could not confirm this run's prompt. Open the run before trying again.`
+      ),
       target
     )
   }

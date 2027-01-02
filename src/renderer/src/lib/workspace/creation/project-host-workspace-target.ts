@@ -148,127 +148,146 @@ function findReadySetupTarget(
   return null
 }
 
+type SetupCandidates = {
+  allSetups: readonly ProjectHostSetup[]
+  /** The setups on hosts this window can act on. */
+  setups: readonly ProjectHostSetup[]
+  reposById: ReadonlyMap<string, readonly Repo[]>
+}
+
+type UnavailableReason = Extract<
+  WorkspaceCreationTargetResolution,
+  { status: 'unavailable' }
+>['reason']
+
+const unavailable = (reason: UnavailableReason): WorkspaceCreationTargetResolution => ({
+  status: 'unavailable',
+  reason
+})
+
+const readyOr = (
+  target: WorkspaceCreationTarget | null,
+  reason: UnavailableReason
+): WorkspaceCreationTargetResolution => (target ? { status: 'ready', target } : unavailable(reason))
+
+function groupReposById(eligibleRepos: readonly Repo[]): Map<string, Repo[]> {
+  const reposById = new Map<string, Repo[]>()
+  for (const repo of eligibleRepos) {
+    const sameId = reposById.get(repo.id) ?? []
+    sameId.push(repo)
+    reposById.set(repo.id, sameId)
+  }
+  return reposById
+}
+
+/** One exact setup was chosen: that checkout or nothing, never a sibling. */
+function resolveChosenSetup(
+  setupId: string,
+  { hostId, projectHostSetupHostId, actionableHostIds }: ProjectHostWorkspaceTargetInput,
+  { allSetups, setups, reposById }: SetupCandidates
+): WorkspaceCreationTargetResolution {
+  const isActionable = (setup: ProjectHostSetup): boolean =>
+    !actionableHostIds || actionableHostIds.has(setup.hostId)
+  const copies = allSetups.filter((entry) => entry.id === setupId)
+  const setupHostId = projectHostSetupHostId ?? (copies.length > 1 ? hostId : null)
+  // Unnamed: only actionable copies compete, so a lone runnable host still resolves.
+  const setup = findSoleHostCopy(
+    copies.filter((entry) => (setupHostId ? entry.hostId === setupHostId : isActionable(entry))),
+    (entry) => entry.hostId
+  )
+  // Exact setup selection must fail closed; a sibling host would run files/agents somewhere the user never chose.
+  if (!setup || !isActionable(setup)) {
+    return unavailable('setup-not-found')
+  }
+  if (!isReadySetup(setup)) {
+    return unavailable('setup-not-ready')
+  }
+  // Canonicalize legacy same-checkout duplicates to the first setup; a distinct same-host checkout is its own target.
+  const checkoutPath = normalizeRuntimePathForComparison(setup.path)
+  const firstOfCheckout = findReadySetupTarget(
+    setups,
+    reposById,
+    (entry) =>
+      entry.projectId === setup.projectId &&
+      entry.hostId === setup.hostId &&
+      normalizeRuntimePathForComparison(entry.path) === checkoutPath
+  )
+  return readyOr(firstOfCheckout ?? createTarget(setup, reposById), 'setup-not-found')
+}
+
+function resolveProjectOnHost(
+  projectId: string,
+  hostId: ExecutionHostId,
+  { setups, reposById }: SetupCandidates
+): WorkspaceCreationTargetResolution {
+  const isOnHost = (setup: ProjectHostSetup): boolean =>
+    setup.projectId === projectId && setup.hostId === hostId
+  const firstSetup = setups.find(isOnHost)
+  if (firstSetup && !isReadySetup(firstSetup)) {
+    return unavailable('setup-not-ready')
+  }
+  return readyOr(findReadySetupTarget(setups, reposById, isOnHost), 'project-not-set-up-on-host')
+}
+
+/** No host was named: the preferred, focused and active hosts come first, then any ready one. */
+function resolveProjectOnLikeliestHost(
+  projectId: string,
+  { preferredHostId, focusedHostScope, activeHostId }: ProjectHostWorkspaceTargetInput,
+  { setups, reposById }: SetupCandidates
+): WorkspaceCreationTargetResolution {
+  const focusedHostId = focusedHostScope === ALL_EXECUTION_HOSTS_SCOPE ? null : focusedHostScope
+  for (const likelyHostId of [preferredHostId, focusedHostId, activeHostId]) {
+    const target =
+      likelyHostId &&
+      findReadySetupTarget(
+        setups,
+        reposById,
+        (setup) => setup.projectId === projectId && sameExecutionHostId(setup.hostId, likelyHostId)
+      )
+    if (target) {
+      return { status: 'ready', target }
+    }
+  }
+  return readyOr(
+    findReadySetupTarget(setups, reposById, (setup) => setup.projectId === projectId),
+    'project-has-no-ready-setup'
+  )
+}
+
+/** The most exact choice made decides: a setup, then a project with or without its host, then a host alone. */
 export function resolveWorkspaceCreationTarget(
   input: ProjectHostWorkspaceTargetInput
 ): WorkspaceCreationTargetResolution {
-  const {
-    activeHostId,
-    eligibleRepos,
-    focusedHostScope,
-    hostId,
-    preferredHostId,
-    projectHostSetupId,
-    projectId
-  } = input
+  const { actionableHostIds, eligibleRepos, hostId, projectHostSetupId, projectId } = input
   if (eligibleRepos.length === 0) {
-    return { status: 'unavailable', reason: 'no-eligible-repo' }
+    return unavailable('no-eligible-repo')
   }
 
   const model = getProjectSetupModel(input)
-  const reposById = new Map<string, Repo[]>()
-  for (const repo of eligibleRepos) {
-    const candidates = reposById.get(repo.id) ?? []
-    candidates.push(repo)
-    reposById.set(repo.id, candidates)
-  }
-  const actionableHostIds = input.actionableHostIds
+  const reposById = groupReposById(eligibleRepos)
   const allSetups = model?.setups ?? []
   const setups = actionableHostIds
     ? allSetups.filter((setup) => actionableHostIds.has(setup.hostId))
     : allSetups
+  const candidates: SetupCandidates = { allSetups, setups, reposById }
 
   if (projectHostSetupId) {
-    const matchingSetups = allSetups.filter((entry) => entry.id === projectHostSetupId)
-    const setupHostId = input.projectHostSetupHostId ?? (matchingSetups.length > 1 ? hostId : null)
-    // Unnamed: only actionable copies compete, so a lone runnable host still resolves.
-    const setup = findSoleHostCopy(
-      setupHostId
-        ? matchingSetups.filter((entry) => entry.hostId === setupHostId)
-        : matchingSetups.filter(
-            (entry) => !actionableHostIds || actionableHostIds.has(entry.hostId)
-          ),
-      (entry) => entry.hostId
-    )
-    if (!setup) {
-      return { status: 'unavailable', reason: 'setup-not-found' }
-    }
-    if (actionableHostIds && !actionableHostIds.has(setup.hostId)) {
-      // Exact setup selection must fail closed; a sibling host would run files/agents somewhere the user never chose.
-      return { status: 'unavailable', reason: 'setup-not-found' }
-    }
-    if (!isReadySetup(setup)) {
-      return { status: 'unavailable', reason: 'setup-not-ready' }
-    }
-    // Canonicalize legacy same-checkout duplicates to the first setup; a distinct same-host checkout is its own target.
-    const checkoutPath = normalizeRuntimePathForComparison(setup.path)
-    const canonical =
-      findReadySetupTarget(
-        setups,
-        reposById,
-        (entry) =>
-          entry.projectId === setup.projectId &&
-          entry.hostId === setup.hostId &&
-          normalizeRuntimePathForComparison(entry.path) === checkoutPath
-      ) ?? createTarget(setup, reposById)
-    if (canonical) {
-      return { status: 'ready', target: canonical }
-    }
-    return { status: 'unavailable', reason: 'setup-not-found' }
+    return resolveChosenSetup(projectHostSetupId, input, candidates)
   }
-
-  if (projectId && !model?.projects.some((project) => project.id === projectId)) {
-    return { status: 'unavailable', reason: 'project-not-found' }
-  }
-
-  if (projectId && hostId) {
-    const hostSetup = setups.find(
-      (setup) => setup.projectId === projectId && setup.hostId === hostId
-    )
-    if (hostSetup && !isReadySetup(hostSetup)) {
-      return { status: 'unavailable', reason: 'setup-not-ready' }
-    }
-    const target = findReadySetupTarget(
-      setups,
-      reposById,
-      (setup) => setup.projectId === projectId && setup.hostId === hostId
-    )
-    if (target) {
-      return { status: 'ready', target }
-    }
-    return { status: 'unavailable', reason: 'project-not-set-up-on-host' }
-  }
-
   if (projectId) {
-    const focusedHostId =
-      focusedHostScope && focusedHostScope !== ALL_EXECUTION_HOSTS_SCOPE ? focusedHostScope : null
-    const candidateHosts = [preferredHostId, focusedHostId, activeHostId].filter(
-      (candidate): candidate is ExecutionHostId => Boolean(candidate)
-    )
-    for (const candidateHostId of candidateHosts) {
-      const hostTarget = findReadySetupTarget(
-        setups,
-        reposById,
-        (setup) =>
-          setup.projectId === projectId && sameExecutionHostId(setup.hostId, candidateHostId)
-      )
-      if (hostTarget) {
-        return { status: 'ready', target: hostTarget }
-      }
+    if (!model?.projects.some((project) => project.id === projectId)) {
+      return unavailable('project-not-found')
     }
-    const target = findReadySetupTarget(setups, reposById, (setup) => setup.projectId === projectId)
-    if (target) {
-      return { status: 'ready', target }
-    }
-    return { status: 'unavailable', reason: 'project-has-no-ready-setup' }
+    return hostId
+      ? resolveProjectOnHost(projectId, hostId, candidates)
+      : resolveProjectOnLikeliestHost(projectId, input, candidates)
   }
-
   if (hostId) {
-    const target = findReadySetupTarget(setups, reposById, (setup) => setup.hostId === hostId)
-    if (target) {
-      return { status: 'ready', target }
-    }
     // Explicit host selection must never fall through to another ready host or legacy repo.
-    return { status: 'unavailable', reason: 'project-not-set-up-on-host' }
+    return readyOr(
+      findReadySetupTarget(setups, reposById, (setup) => setup.hostId === hostId),
+      'project-not-set-up-on-host'
+    )
   }
 
   return resolveLegacyWorkspaceCreationTarget({
@@ -279,9 +298,9 @@ export function resolveWorkspaceCreationTarget(
     draftRepoId: input.draftRepoId,
     initialRepoId: input.initialRepoId,
     activeRepoId: input.activeRepoId,
-    focusedHostScope,
-    preferredHostId,
-    activeHostId,
+    focusedHostScope: input.focusedHostScope,
+    preferredHostId: input.preferredHostId,
+    activeHostId: input.activeHostId,
     actionableHostIds,
     createTarget,
     findReadySetupTarget

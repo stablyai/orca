@@ -139,26 +139,37 @@ export function registerFilesystemGitStatusHandlers(
   ipc.handle(
     'git:submoduleStatus',
     async (
-      _event,
+      event,
       args: {
         worktreePath: string
         submodulePath: string
         connectionId?: string
         area?: GitStagingArea
+        uncommittedOnly?: boolean
+        admissionTier?: GitAdmissionTier
+        requestToken?: string
       }
     ): Promise<GitStatusResult> => {
-      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      // Re-read on every status change: a background poll, so it never starts a stopped WSL distro.
-      return readWorktreeGitUnlessWslStopped(
-        store,
-        args.worktreePath,
-        false,
-        (worktreePath, gitOptions) =>
-          getSubmoduleStatus(worktreePath, args.submodulePath, {
-            ...gitOptions,
-            ...(args.area === 'staged' ? { staged: true } : {})
-          })
-      )
+      const controller = gitStatusCancellations.begin(event, args.requestToken)
+      try {
+        requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+        // Re-read on every status change: a background poll, so it never starts a stopped WSL distro.
+        return await readWorktreeGitUnlessWslStopped(
+          store,
+          args.worktreePath,
+          false,
+          (worktreePath, gitOptions) =>
+            getSubmoduleStatus(worktreePath, args.submodulePath, {
+              ...gitOptions,
+              ...(args.area === 'staged' ? { staged: true } : {}),
+              ...(args.uncommittedOnly === true ? { uncommittedOnly: true } : {}),
+              ...(args.admissionTier ? { admissionTier: args.admissionTier } : {}),
+              ...(controller ? { signal: controller.signal } : {})
+            })
+        )
+      } finally {
+        gitStatusCancellations.finish(event, args.requestToken, controller)
+      }
     }
   )
 

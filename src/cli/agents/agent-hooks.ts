@@ -8,7 +8,10 @@ import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
 import { ensureCliAppEnvironment } from '../runtime/profile/cli-app-environment'
-import type { AgentHooksStatusResult } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import type {
+  AgentHooksStatusResult,
+  RemoteAgentHookInstallStatus
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '#shared/orca-profiles/orca-profiles'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { ProfileStateOfflineLocation } from '../../main/persistence/profile-state/offline-access/profile-state-offline-settings'
@@ -109,7 +112,10 @@ async function updateAdmittedEnabledOnDisk(enabled: boolean): Promise<{
   return updateAgentHookSettingsFromProfileState(location, enabled)
 }
 
-async function updateRunningRuntime(client: RuntimeClient, enabled: boolean): Promise<boolean> {
+async function updateRunningRuntime(
+  client: RuntimeClient,
+  enabled: boolean
+): Promise<{ updated: false } | { updated: true; statuses?: RemoteAgentHookInstallStatus[] }> {
   const status = await client.getOfflineRuntimeAdmission()
   if (!status.reachable) {
     if (status.legacyPidRunning) {
@@ -118,10 +124,19 @@ async function updateRunningRuntime(client: RuntimeClient, enabled: boolean): Pr
         'Orca is running but unavailable. Retry when it responds, or stop Orca before changing agent hooks offline.'
       )
     }
-    return false
+    return { updated: false }
   }
-  await client.call('settings.update', { agentStatusHooksEnabled: enabled }, { timeoutMs: 10_000 })
-  return true
+  const response = await client.call(
+    'settings.update',
+    { agentStatusHooksEnabled: enabled },
+    { timeoutMs: 10_000 }
+  )
+  return {
+    updated: true,
+    statuses: response.result.agentHookStatuses?.length
+      ? response.result.agentHookStatuses
+      : undefined
+  }
 }
 
 /** Null when no runtime answers; a running app owns the live setting. */
@@ -150,16 +165,16 @@ async function setAgentHooksEnabled(
 ): Promise<AgentHookCommandResult> {
   const { applyAgentStatusHooksEnabled, getManagedAgentHookStatuses } =
     await import('../../main/agent-hooks/installation/managed-agent-hook-controls.js')
-  const updatedRuntime = await updateRunningRuntime(client, enabled)
-  const offlineUpdate = updatedRuntime ? null : await updateEnabledOnDisk(enabled)
+  const runtimeUpdate = await updateRunningRuntime(client, enabled)
+  const offlineUpdate = runtimeUpdate.updated ? null : await updateEnabledOnDisk(enabled)
   const settingsPath = offlineUpdate?.settingsPath ?? (await getSettingsPath())
-  const statuses = updatedRuntime
-    ? await getManagedAgentHookStatuses()
+  const statuses = runtimeUpdate.updated
+    ? (runtimeUpdate.statuses ?? (await getManagedAgentHookStatuses()))
     : await applyAgentStatusHooksEnabled(enabled, offlineUpdate?.settings)
   return {
     enabled,
     settingsPath,
-    appliedBy: updatedRuntime ? 'runtime' : 'offline',
+    appliedBy: runtimeUpdate.updated ? 'runtime' : 'offline',
     statuses
   }
 }

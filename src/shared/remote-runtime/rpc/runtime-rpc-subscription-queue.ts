@@ -1,5 +1,12 @@
 import { abortSignalReason, throwIfSignalAborted } from '../../concurrency/abort-signal-reason'
-import { isTimedPRRead, type RuntimeRpcCallQueuePool } from './runtime-rpc-call-queue'
+import {
+  isInnerRepoStatusRead,
+  isQueuedSubscriptionRead,
+  type RuntimeRpcCallQueuePool
+} from './runtime-rpc-call-queue'
+
+// Counted from a read's turn: its window's own limit also counts the wait.
+const INNER_REPO_READ_TIMEOUT_MS = 15_000
 
 export function enqueueRuntimeSubscription<T>(
   pool: RuntimeRpcCallQueuePool,
@@ -9,15 +16,16 @@ export function enqueueRuntimeSubscription<T>(
   open: (complete: () => void) => Promise<T>,
   close: (handle: T) => void,
   signal?: AbortSignal,
-  retainedBytes = 0
+  onTimeout?: (error: { code: string; message: string }) => void
 ): Promise<T> {
-  if (!isTimedPRRead(method, params)) {
-    return pool.enqueue(selector, method, () => open(() => {}), retainedBytes, signal, params)
+  if (!isQueuedSubscriptionRead(method, params)) {
+    return pool.enqueue(selector, method, () => open(() => {}), 0, signal, params)
   }
   const setup = Promise.withResolvers<T>()
   const completion = Promise.withResolvers<void>()
   let handle: T | undefined
   let completed = false
+  let deadline: ReturnType<typeof setTimeout> | undefined
   const closeHandle = (value: T): void => {
     try {
       close(value)
@@ -30,6 +38,7 @@ export function enqueueRuntimeSubscription<T>(
       return
     }
     completed = true
+    clearTimeout(deadline)
     completion.resolve()
     if (handle !== undefined) {
       const terminalHandle = handle
@@ -48,6 +57,15 @@ export function enqueueRuntimeSubscription<T>(
       selector,
       method,
       async () => {
+        if (!completed && isInnerRepoStatusRead(method, params)) {
+          deadline = setTimeout(() => {
+            onTimeout?.({
+              code: 'runtime_timeout',
+              message: `Runtime request timed out before ${method} completed`
+            })
+            complete()
+          }, INNER_REPO_READ_TIMEOUT_MS)
+        }
         void Promise.resolve()
           .then(() => {
             // Abort can land between admission and this microtask; never open a canceled transport.
@@ -69,7 +87,7 @@ export function enqueueRuntimeSubscription<T>(
           )
         await completion.promise
       },
-      retainedBytes,
+      0,
       signal,
       params
     )

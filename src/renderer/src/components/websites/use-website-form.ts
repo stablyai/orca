@@ -14,8 +14,14 @@ import {
   useWebsiteDialogStore,
   type WebsiteDialogRequest
 } from '@/lib/websites/pinned-websites'
-import { profileIdForNewWebsite } from '@/store/pinned-website-browsers'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
+import {
+  resolveProfileIdForNewWebsite,
+  resolveVerifiedProfileIdForNewWebsite
+} from '@/store/pinned-website-browsers'
+import { hasCompleteBrowserProfilesForHost } from '@/store/slices/browser/hosts/browser-host-state'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   parsePinnedWebsiteAddress,
   pinnedWebsiteColor,
@@ -66,7 +72,8 @@ function buildDraft(
   url: string,
   choices: WebsiteChoices,
   saved: PinnedWebsite | undefined,
-  identity: PinnedWebsiteIdentity | null
+  identity: PinnedWebsiteIdentity | null,
+  defaultProfileId: string | null
 ): WebsiteDraft {
   const fallback: WebsiteDraft = {
     url,
@@ -75,7 +82,7 @@ function buildDraft(
     iconUrl: null,
     customIconUrl: null,
     color: pinnedWebsiteColor(url),
-    profileId: profileIdForNewWebsite(),
+    profileId: defaultProfileId,
     links: 'orca'
   }
   return {
@@ -134,6 +141,19 @@ function useIconUpload(choose: (choice: WebsiteChoices) => void) {
 
 export function useWebsiteForm(request: WebsiteDialogRequest) {
   const sites = useAppStoreKey('settings', (settings) => settings?.pinnedWebsites) ?? NO_WEBSITES
+  const localProfilesLoaded = useAppStoreFields(
+    ['browserSessionProfilesByHostId', 'browserSessionProfilesCompleteByHostId'],
+    (state) => hasCompleteBrowserProfilesForHost(state, LOCAL_EXECUTION_HOST_ID)
+  )
+  useEffect(() => {
+    if (!localProfilesLoaded) {
+      void appStoreActions.fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
+    }
+  }, [localProfilesLoaded])
+  const defaultProfileId = useAppStoreFields(
+    ['settings', 'browserSessionProfilesByHostId', 'browserSessionProfilesCompleteByHostId'],
+    resolveProfileIdForNewWebsite
+  )
   const editedId = request.kind === 'edit' ? request.websiteId : null
   // The form keeps what it opened with; the saved entry can gain an icon meanwhile.
   const [saved] = useState(() => sites.find((site) => site.id === editedId))
@@ -149,7 +169,9 @@ export function useWebsiteForm(request: WebsiteDialogRequest) {
       ? sites.find((site) => site.url === address.url && site.id !== editedId)
       : undefined
   const draft =
-    address.kind === 'ok' && !duplicate ? buildDraft(address.url, choices, saved, identity) : null
+    address.kind === 'ok' && !duplicate
+      ? buildDraft(address.url, choices, saved, identity, defaultProfileId)
+      : null
 
   const choose = (choice: WebsiteChoices): void =>
     setChoices((current) => ({ ...current, ...choice }))
@@ -161,7 +183,11 @@ export function useWebsiteForm(request: WebsiteDialogRequest) {
       closeWebsiteDialog(session)
       return
     }
-    const pinned = await pinWebsite(site)
+    const profileId =
+      choices.profileId !== undefined
+        ? site.profileId
+        : await resolveVerifiedProfileIdForNewWebsite()
+    const pinned = await pinWebsite({ ...site, profileId })
     openPinnedWebsite(pinned.id, session)
     // Enter never waits for the site, so its name and icon can still be on the way.
     if (looking) {

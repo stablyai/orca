@@ -105,6 +105,21 @@ export function cliWriterExecutionMatcher(
   }
 }
 
+/** Whether the baseline's conversation goes on in a shared host that reported it itself. */
+function continuesSharedConversation(
+  row: AgentHookEventPayload,
+  baseline: AgentHookEventPayload
+): boolean {
+  return (
+    cliWriterTopology(baseline) === 'shared' &&
+    // Only a client was attached there; the conversation's own agent reporting is the pane's.
+    !baseline.attachedFrom &&
+    row.payload.agentType === baseline.payload.agentType &&
+    sameAgentStatusTerminalOwner(baseline, row) &&
+    agentProviderSessionsEqual(row.payload.agentType, baseline.providerSession, row.providerSession)
+  )
+}
+
 /** Validate before enriched listeners can recapture a replacement execution as this row's owner. */
 export function deriveCliWriterTopology<T extends AgentHookEventPayload>(
   row: T,
@@ -114,58 +129,42 @@ export function deriveCliWriterTopology<T extends AgentHookEventPayload>(
   sender: AgentProcessIdentity | undefined = row.agentPresence?.process
 ): T {
   const binding = row.providerSession
-  // The host follows the conversation's binding: a row that carries the baseline's own binding
-  // carries its host.
-  if (
-    binding &&
-    row.executionHost === undefined &&
-    baseline?.providerSession === binding &&
-    baseline.executionHost !== undefined
-  ) {
+  if (!binding) {
+    return row
+  }
+  const owner = baseline?.agentPresence?.process
+  const mayBeOwner = () => !sender || !owner || isSameAgentProcess(sender, owner)
+  const inherited = baseline?.providerSession === binding
+
+  if (row.executionHost === undefined) {
+    if (!inherited || baseline.executionHost === undefined) {
+      const continued =
+        baseline &&
+        !newRun &&
+        continuesSharedConversation(row, baseline) &&
+        mayBeOwner() &&
+        matches?.(row, baseline)
+      return continued ? tmuxCliWriterEvent(row) : row
+    }
+    // The host follows the conversation's binding.
     row = {
       ...row,
       executionHost: baseline.executionHost,
       ...(baseline.attachedFrom ? { attachedFrom: baseline.attachedFrom } : {})
     }
   }
-  if (!binding || row.executionHost === undefined) {
-    if (
-      binding &&
-      baseline &&
-      cliWriterTopology(baseline) === 'shared' &&
-      // Only a client was attached there; the conversation's own agent reporting is the pane's.
-      !baseline.attachedFrom &&
-      !newRun &&
-      row.payload.agentType === baseline.payload.agentType &&
-      sameAgentStatusTerminalOwner(baseline, row) &&
-      agentProviderSessionsEqual(row.payload.agentType, baseline.providerSession, binding) &&
-      (!sender ||
-        !baseline.agentPresence?.process ||
-        isSameAgentProcess(sender, baseline.agentPresence.process)) &&
-      matches?.(row, baseline)
-    ) {
-      return tmuxCliWriterEvent(row)
-    }
-    return row
-  }
-  const inherited = baseline?.providerSession === binding
-  const owner = baseline?.agentPresence?.process
-  if (
+
+  const verified =
     !newRun &&
     row.connectionId === null &&
-    (!sender || !owner || isSameAgentProcess(sender, owner)) &&
+    mayBeOwner() &&
     (!inherited ||
       (baseline.connectionId === null &&
         baseline.worktreeId === row.worktreeId &&
-        baseline.payload.agentType === row.payload.agentType &&
-        baseline.providerSession?.key === binding.key &&
-        baseline.providerSession.id === binding.id)) &&
+        baseline.payload.agentType === row.payload.agentType)) &&
     matches?.(row, inherited ? baseline : undefined)
-  ) {
-    return row
-  }
   // A tmux host outlives an unverified writer too; only an unverified pane-owned claim is dropped.
-  if (row.executionHost === 'shared') {
+  if (verified || row.executionHost === 'shared') {
     return row
   }
   const unverified = { ...row, providerSession: { ...binding } }

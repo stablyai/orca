@@ -34,6 +34,11 @@ import type { AgentPaneConversationIdentity } from '../conversation/agent-pane-c
 import type { AgentStatusStateUpdate } from '../status-ownership/agent-status-runtime'
 import type { ProgramStatusFacet } from '../../../../../../shared/program-status/facet'
 
+export type RuntimeAgentOrchestrationUpdateOptions = {
+  readonly base: Record<string, AgentStatusOrchestrationContext>
+  readonly changedKeys: ReadonlySet<string>
+}
+
 export type AgentStatusSlice = {
   agentSenderPublicationsByHost: AgentSenderPublications
   setAgentSenderPublication: (host: string, publication: AgentSenderPublication | undefined) => void
@@ -127,7 +132,8 @@ export type AgentStatusSlice = {
 
   setRuntimeAgentOrchestrationByPaneKey: (
     entries: Record<string, AgentStatusOrchestrationContext>,
-    producerHost?: string
+    producerHost?: string,
+    options?: RuntimeAgentOrchestrationUpdateOptions
   ) => void
 
   setMigrationUnsupportedPty: (entry: MigrationUnsupportedPtyEntry) => void

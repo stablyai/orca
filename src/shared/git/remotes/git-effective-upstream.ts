@@ -4,6 +4,8 @@ import { isNoUpstreamError, isUnmappedUpstreamError } from './git-remote-error'
 import type { GitUpstreamStatus } from '../status/git-status-types'
 import {
   getConfiguredBranchRemoteUpstream,
+  getGitConfigValue,
+  isUrlValuedRemote,
   resolveConfiguredBranchPushTarget
 } from './git-configured-branch-target'
 import { tracksOwnBranchOutsideOrigin } from './git-branch-tracked-remote'
@@ -98,21 +100,22 @@ async function getConfiguredUpstream(
       return null
     }
     // Push records the branch even in a clone that never fetches it.
-    const pushed = isUnmappedUpstreamError(error) ? await getPushedUpstream(runGit) : null
-    if (pushed) {
+    const branch = isUnmappedUpstreamError(error) ? await getGitCurrentBranchName(runGit) : null
+    if (!branch) {
+      throw error
+    }
+    const pushed = await getConfiguredBranchRemoteUpstream(runGit, branch, (remoteName, name) =>
+      remoteTrackingRefExists(runGit, remoteName, name)
+    )
+    // Git keeps no tracking ref for a URL remote, so there is nothing to compare with.
+    if (
+      pushed ||
+      isUrlValuedRemote((await getGitConfigValue(runGit, `branch.${branch}.remote`)) ?? '')
+    ) {
       return pushed
     }
     throw error
   }
-}
-
-async function getPushedUpstream(runGit: GitCommandRunner): Promise<EffectiveGitUpstream | null> {
-  const branch = await getGitCurrentBranchName(runGit)
-  return branch
-    ? getConfiguredBranchRemoteUpstream(runGit, branch, (remoteName, branchName) =>
-        remoteTrackingRefExists(runGit, remoteName, branchName)
-      )
-    : null
 }
 
 function stripRefPrefix(refName: string, prefix: string): string | null {

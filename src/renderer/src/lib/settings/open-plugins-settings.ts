@@ -1,7 +1,9 @@
 import { useAppStore } from '@/store/index'
-import type { SettingsNavigationTarget } from './settings-navigation-types'
+import type { AppState } from '@/store/types'
 
-function navigateToPluginsSettings(intent?: SettingsNavigationTarget['intent']): void {
+type SettingsTarget = Parameters<AppState['openSettingsTarget']>[0]
+
+function navigateToPluginsSettings(intent?: SettingsTarget['intent']): void {
   const state = useAppStore.getState()
   state.openSettingsTarget({ pane: 'plugins', repoId: null, intent })
   state.openSettingsPage()

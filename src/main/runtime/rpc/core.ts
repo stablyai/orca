@@ -289,6 +289,8 @@ export type RpcTypedMethod<TName extends string, TSchema extends ZodType | null,
   readonly share: RpcMethodShare
   // And whether a phone or a workspace teammate may.
   readonly callers: RpcMethodCallers
+  /** What a bot may ask for instead, added when a Member's turn is refused. Names nobody. */
+  readonly memberRefusalHint?: string
   readonly params: TSchema
   // Startup phases this method needs; the dispatcher waits for them, bounded (orcad only).
   readonly requires?: OrcadFeatureRequirement<RpcParsedParams<TSchema>>
@@ -332,6 +334,7 @@ type RpcMethodBase<P> = {
   readonly permission: RpcMethodPermission
   readonly share: RpcMethodShare
   readonly callers: RpcMethodCallers
+  readonly memberRefusalHint?: string
   readonly params: ZodType | null
   readonly requires?: OrcadFeatureRequirement<P>
   // Set only by defineOrchestrationMethod, whose checked handler the registry requires.

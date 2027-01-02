@@ -32,7 +32,7 @@ import {
   type MspConnectionHandlers
 } from './msp-connection'
 import { museProcessLaunchFromResolved, type MuseMspResolvedLaunch } from './msp-launch'
-import { mapMuseSkillsToCommands } from './msp-model-catalog'
+import { MuseMspSessionSkillCatalog } from './msp-model-catalog'
 import { applyMuseMspOption, buildMuseReportedOptions } from './msp-options'
 import { MuseMspSessionApprovalMode } from './msp-session-approval-mode'
 import {
@@ -101,7 +101,7 @@ export class MuseMspSession {
   private _mspSessionId: string | null = null
   private _viewCursor: string | null = null
   private readonly cursorSaveState = { failing: false }
-  private _commands: AgentSessionSlashCommand[] | undefined
+  private readonly skillCatalog: MuseMspSessionSkillCatalog
   private _openedLink: AgentSessionProviderHandleLink | null = null
   private subagentHydration: 'idle' | 'loading' | 'loaded' | 'failed' = 'idle'
   private requestedClose = false
@@ -134,6 +134,11 @@ export class MuseMspSession {
       ? deps.openConnection(procLaunch, handlers)
       : new StdioMspConnection(procLaunch, handlers)
     this.approval = new MuseMspSessionApprovalMode(this.connection, launch)
+    this.skillCatalog = new MuseMspSessionSkillCatalog(
+      this.connection,
+      () => this._mspSessionId,
+      launch.cwd
+    )
   }
 
   get mspSessionId(): string | null {
@@ -143,7 +148,7 @@ export class MuseMspSession {
     return this._openedLink
   }
   get commands(): AgentSessionSlashCommand[] | undefined {
-    return this._commands
+    return this.skillCatalog.commands
   }
   get liveTurnId(): string | null {
     return this.lane?.openTurnId ?? null
@@ -316,6 +321,7 @@ export class MuseMspSession {
         ...(this.currentEffort ? { effort: this.currentEffort } : {})
       }),
       approval: this.approval,
+      skills: this.skillCatalog,
       applyOption: (key, value, signal) => this.setOption(key, value, signal)
     })
   }
@@ -411,14 +417,7 @@ export class MuseMspSession {
   }
 
   async refreshCommands(): Promise<void> {
-    if (!this._mspSessionId || this.connection.closed) {
-      return
-    }
-    const raw = await this.connection.request('skill/list', {
-      sessionId: this._mspSessionId,
-      workspaceRoot: this.launch.cwd
-    })
-    this._commands = mapMuseSkillsToCommands(raw)
+    await this.skillCatalog.refresh()
   }
 
   async rename(name: string): Promise<void> {
@@ -432,6 +431,7 @@ export class MuseMspSession {
     options?: ProviderProcessCloseOptions
   ): Promise<ProviderProcessExit | null> {
     this.requestedClose ||= expected
+    this.skillCatalog.clear()
     if (this._mspSessionId && !this.connection.closed) {
       await this.connection
         .command('session/leave', { sessionId: this._mspSessionId }, { timeoutMs: 2_000 })
@@ -503,6 +503,7 @@ export class MuseMspSession {
       return
     }
     this.publishedExit = true
+    this.skillCatalog.clear()
     const recovered = this.timeline?.todos.release()
     if (recovered?.length) {
       this.lane?.apply(recovered)

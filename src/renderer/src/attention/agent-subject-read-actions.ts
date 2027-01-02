@@ -18,18 +18,21 @@ type AgentSubjectReadListener = (
   readsBySubjectKey: ReadonlyMap<string, AgentSubjectRead>
 ) => void
 
-const captures = new Map<string, (intent: AgentSubjectReadIntent) => StructuredSubjectRead | null>()
+type AgentSubjectReadCapture = (
+  subjectKey: string,
+  intent: AgentSubjectReadIntent
+) => StructuredSubjectRead | null
+
+let capture: AgentSubjectReadCapture | null = null
 const listeners = new Set<AgentSubjectReadListener>()
 const viewListeners = new Set<(read: StructuredSubjectRead) => void>()
 
-export function registerAgentSubjectReadCapture(
-  subjectKey: string,
-  capture: (intent: AgentSubjectReadIntent) => StructuredSubjectRead | null
-): () => void {
-  captures.set(subjectKey, capture)
+/** The chat attention watcher answers for every open chat; one is mounted per window. */
+export function provideAgentSubjectReadCapture(provided: AgentSubjectReadCapture): () => void {
+  capture = provided
   return () => {
-    if (captures.get(subjectKey) === capture) {
-      captures.delete(subjectKey)
+    if (capture === provided) {
+      capture = null
     }
   }
 }
@@ -40,7 +43,7 @@ export function captureAgentSubjectReads(
 ): AgentSubjectRead[] {
   return subjectKeys.map((subjectKey) => {
     try {
-      const structured = captures.get(subjectKey)?.(intent)
+      const structured = capture?.(subjectKey, intent)
       return { subjectKey, ...(structured ? { structured } : {}) }
     } catch (error) {
       console.warn('[agent-subject-read] could not capture accepted view', error)

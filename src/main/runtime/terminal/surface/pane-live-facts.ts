@@ -80,6 +80,11 @@ export class PaneLiveFacts<T> {
     return entry.fact
   }
 
+  /** Whether the fact stays while the pane has no terminal, until the next bind. */
+  protected outlivesUnbind(_fact: T): boolean {
+    return false
+  }
+
   /** The fact while the pane keeps the binding it was first published with; a new bind ends it. */
   get(paneKey: string, binding: string): T | null {
     const entry = this.byPaneKey.get(paneKey)
@@ -92,6 +97,10 @@ export class PaneLiveFacts<T> {
     }
     entry.binding ??= binding
     if (entry.binding !== binding) {
+      if (binding.startsWith('#') && this.outlivesUnbind(entry.fact)) {
+        entry.binding = binding
+        return entry.fact
+      }
       this.byPaneKey.delete(paneKey)
       return null
     }

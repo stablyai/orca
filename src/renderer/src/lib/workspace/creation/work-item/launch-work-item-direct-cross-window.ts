@@ -75,6 +75,7 @@ export function launchPreparedDirectWorkItemInWindow(args: {
   const prepareWorkspaceSurface = (): boolean => {
     if (args.activate) {
       activationHolder.value = activateAndRevealWorktree(args.worktreeId, {
+        executionHostId: args.executionHostId,
         sidebarRevealBehavior: 'auto',
         setup: args.setup,
         defaultTabs: args.defaultTabs,

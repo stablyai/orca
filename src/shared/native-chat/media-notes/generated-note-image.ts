@@ -52,6 +52,29 @@ function readUint32(bytes: Uint8Array, offset: number): number {
   )
 }
 
+type PngHeader = { width: number; height: number; bitDepth: number; colorType: number }
+
+/** What a 13-byte IHDR says, or null when it breaks PNG's rules or the notes-image limits. */
+function readHeader(body: Uint8Array): PngHeader | null {
+  const width = readUint32(body, 0)
+  const height = readUint32(body, 4)
+  const [bitDepth, colorType, compression, filter, interlace] = body.subarray(8, 13)
+  // A canvas writes no interlaced PNGs; refusing them keeps the decoded size exact.
+  if (
+    width === 0 ||
+    height === 0 ||
+    width > GENERATED_NOTE_IMAGE_MAX_EDGE ||
+    height > GENERATED_NOTE_IMAGE_MAX_EDGE ||
+    !BIT_DEPTHS[colorType]?.includes(bitDepth) ||
+    compression !== 0 ||
+    filter !== 0 ||
+    interlace !== 0
+  ) {
+    return null
+  }
+  return { width, height, bitDepth, colorType }
+}
+
 type GeneratedNoteImageLayout = {
   width: number
   height: number
@@ -73,7 +96,7 @@ export function generatedNoteImageLayout(bytes: unknown): GeneratedNoteImageLayo
   ) {
     return null
   }
-  let header: { width: number; height: number; bitDepth: number; colorType: number } | null = null
+  let header: PngHeader | null = null
   let palette = false
   const data: Uint8Array[] = []
   let dataEnded = false
@@ -103,23 +126,10 @@ export function generatedNoteImageLayout(bytes: unknown): GeneratedNoteImageLayo
       if (header || length !== 13) {
         return null
       }
-      const width = readUint32(body, 0)
-      const height = readUint32(body, 4)
-      const [bitDepth, colorType, compression, filter, interlace] = body.subarray(8, 13)
-      // A canvas writes no interlaced PNGs; refusing them keeps the decoded size exact.
-      if (
-        width === 0 ||
-        height === 0 ||
-        width > GENERATED_NOTE_IMAGE_MAX_EDGE ||
-        height > GENERATED_NOTE_IMAGE_MAX_EDGE ||
-        !BIT_DEPTHS[colorType]?.includes(bitDepth) ||
-        compression !== 0 ||
-        filter !== 0 ||
-        interlace !== 0
-      ) {
+      header = readHeader(body)
+      if (!header) {
         return null
       }
-      header = { width, height, bitDepth, colorType }
     } else if (type === 'PLTE') {
       if (palette || data.length > 0 || length === 0 || length % 3 !== 0) {
         return null

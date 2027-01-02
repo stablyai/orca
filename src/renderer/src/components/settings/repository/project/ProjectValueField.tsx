@@ -25,7 +25,7 @@ type ProjectValueFieldProps = Pick<
   onValueChange: (next: string) => void
   onSubmit: () => void
   onCancel?: () => void
-  onBlur?: () => void
+  onBlur?: (event: React.FocusEvent<FieldElement>) => void
 }
 
 /** One line until the value has line breaks, which an <input> replaces with spaces. */

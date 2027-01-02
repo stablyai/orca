@@ -235,6 +235,8 @@ export type BrowserTabProfileCloneResult = {
 
 export type BrowserProfileListResult = {
   profiles: BrowserSessionProfile[]
+  /** False when persisted profile metadata could not be read; older runtimes omit it. */
+  profilesComplete?: boolean
   /** Configured default profile for new tabs (`null` = built-in `'default'`). Older runtimes omit it. */
   defaultProfileId?: string | null
   executorRuntimeId?: string

@@ -1,4 +1,4 @@
-// Phase 2 per-host storage inside HostRelay: the credential store's tables (object-database.ts)
+// Per-host storage inside HostRelay: the credential store's tables (object-database.ts)
 // plus the assignment the director pushed. One object = one relayHostId, so every row here
 // belongs to that host.
 import type { AssignmentSource } from './edge-backend'

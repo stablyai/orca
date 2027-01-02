@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
 import { requireLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
@@ -57,6 +58,59 @@ const MUSE_BUILTIN_COMMANDS: readonly AgentSessionSlashCommand[] = [
     description: 'Manage MCP servers: sign in, reconnect, and inspect status'
   }
 ]
+
+export class MuseMspSessionSkillCatalog {
+  commands: AgentSessionSlashCommand[] | undefined
+  closed = false
+  private firstWait: PromiseWithResolvers<void> | null = null
+  private seq = 0
+  private appliedSeq = 0
+  constructor(
+    private readonly connection: MspConnection,
+    private readonly sessionId: () => string | null,
+    private readonly workspaceRoot: string
+  ) {}
+  has = (selector: string): boolean =>
+    !this.closed && Boolean(this.commands?.some((c) => c.kind === 'skill' && c.name === selector))
+  waitFirst = (signal?: AbortSignal) =>
+    this.firstWait ? waitForPromiseWithSignal(this.firstWait.promise, signal) : undefined
+  async refresh(): Promise<void> {
+    const sessionId = this.closed || this.connection.closed ? null : this.sessionId()
+    if (!sessionId) {
+      return
+    }
+    const seq = ++this.seq
+    this.firstWait = seq === 1 ? Promise.withResolvers<void>() : this.firstWait
+    try {
+      const raw = await this.connection.request('skill/list', {
+        sessionId,
+        workspaceRoot: this.workspaceRoot
+      })
+      if (!this.closed && !this.connection.closed && seq > this.appliedSeq) {
+        this.appliedSeq = seq
+        this.commands = mapMuseSkillsToCommands(raw)
+        this.finishFirst()
+      }
+    } finally {
+      if (seq === 1) {
+        this.finishFirst()
+      }
+    }
+  }
+  evict(selector: string): void {
+    this.appliedSeq = this.seq
+    this.commands = this.commands?.filter((c) => !(c.kind === 'skill' && c.name === selector))
+  }
+  clear(): void {
+    this.closed = true
+    this.appliedSeq = ++this.seq
+    this.finishFirst()
+  }
+  private finishFirst(): void {
+    this.firstWait?.resolve()
+    this.firstWait = null
+  }
+}
 
 export function mapMuseSkillsToCommands(raw: unknown): AgentSessionSlashCommand[] {
   const parsed = skillListResultSchema.safeParse(raw)

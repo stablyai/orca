@@ -116,8 +116,14 @@ export function desktop(
 }
 
 // A phone-like socket: auth frame, then the relay hello, then raw frames.
-export function phone(origin: string, relayHostId: string, credential: string) {
+export function phone(
+  origin: string,
+  relayHostId: string,
+  credential: string,
+  headers: Record<string, string> = {}
+) {
   const ws = new WebSocket(`${origin.replace(/^http/, 'ws')}/v1/connect/${relayHostId}`, {
+    headers,
     perMessageDeflate: false,
     maxPayload: 8 * 1024 * 1024
   })
@@ -146,8 +152,13 @@ export function phone(origin: string, relayHostId: string, credential: string) {
   ws.on('error', () => {})
   return { ws, state }
 }
-export async function phoneHello(origin: string, relayHostId: string, credential: string) {
-  const p = phone(origin, relayHostId, credential)
+export async function phoneHello(
+  origin: string,
+  relayHostId: string,
+  credential: string,
+  headers?: Record<string, string>
+) {
+  const p = phone(origin, relayHostId, credential, headers)
   await waitFor(() => p.state.hello !== null || p.state.closed !== null, 8000)
   return p
 }
