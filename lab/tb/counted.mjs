@@ -161,6 +161,9 @@ const stream = (d) => {
     from.push([text.length, at, pid])
     text += Buffer.from(data, 'base64').toString('latin1')
   }
+  // Blanked, not cut, so places stay right.
+  // oxlint-disable-next-line no-control-regex
+  text = text.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, (x) => ' '.repeat(x.length))
   const seen = new Map()
   for (const m of text.matchAll(/N (\d+) \./g)) {
     seen.set(m[1], [...(seen.get(m[1]) ?? []), m.index])
@@ -387,3 +390,5 @@ if (ONLY !== 'whole') {
     })
   )
 }
+// The helper that reads birth times would keep this process open on Windows.
+process.exit(0)

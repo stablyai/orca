@@ -252,7 +252,10 @@ if (mode === 'make') {
     }
     await sleep(100)
     out.size = existsSync(f) ? readFileSync(f, 'utf8').match(/\d+/g)?.slice(0, 2).map(Number) : null
-    const t = JSON.stringify(await c.request('getSnapshot', { sessionId: 'a' }, 5000)),
+    // cmd.exe puts the command it runs in the window's title, so the title can hold the newest line too.
+    const t = JSON.stringify(await c.request('getSnapshot', { sessionId: 'a' }, 5000), (k, v) =>
+        /title/i.test(k) ? undefined : v
+      ),
       all = [...t.matchAll(/N (\d+) \./g)].map((m) => Number(m[1]))
     out.lines = {
       first: all[0],
