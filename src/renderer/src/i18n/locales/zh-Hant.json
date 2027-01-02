@@ -38455,6 +38455,7 @@
     "unpinned": "已取消固定 {{name}}",
     "undo": "復原",
     "openedInTab": "已在瀏覽器分頁中開啟 {{host}}",
+    "openInOrcaNeedsLocalWorkspace": "選擇一個本機工作區，以在瀏覽器分頁中開啟此內容。",
     "rename": "重新命名"
   }
 }

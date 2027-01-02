@@ -39190,6 +39190,7 @@
     "unpinned": "{{name}} desafixado",
     "undo": "Desfazer",
     "openedInTab": "{{host}} aberto em uma aba do navegador",
+    "openInOrcaNeedsLocalWorkspace": "Selecione um espaço de trabalho local para abrir isto em uma aba do navegador.",
     "rename": "Renomear"
   }
 }

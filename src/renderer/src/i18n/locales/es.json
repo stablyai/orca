@@ -39174,6 +39174,7 @@
     "unpinned": "{{name}} desanclado",
     "undo": "Deshacer",
     "openedInTab": "Se abrió {{host}} en una pestaña del navegador",
+    "openInOrcaNeedsLocalWorkspace": "Selecciona un espacio de trabajo local para abrir esto en una pestaña del navegador.",
     "rename": "Renombrar"
   }
 }

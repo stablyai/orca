@@ -38447,6 +38447,7 @@
     "unpinned": "{{name}} 고정을 해제했습니다",
     "undo": "실행 취소",
     "openedInTab": "브라우저 탭에서 {{host}}을(를) 열었습니다",
+    "openInOrcaNeedsLocalWorkspace": "브라우저 탭에서 열려면 로컬 워크스페이스를 선택하세요.",
     "rename": "이름 바꾸기"
   }
 }

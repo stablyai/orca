@@ -38427,6 +38427,7 @@
     "unpinned": "{{name}} のピン留めを解除しました",
     "undo": "元に戻す",
     "openedInTab": "{{host}} をブラウザタブで開きました",
+    "openInOrcaNeedsLocalWorkspace": "ブラウザタブで開くには、ローカルワークスペースを選択してください。",
     "rename": "名前を変更"
   }
 }

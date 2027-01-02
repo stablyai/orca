@@ -38470,6 +38470,7 @@
     "unpinned": "{{name}} sabitlemesi kaldırıldı",
     "undo": "Geri al",
     "openedInTab": "{{host}} bir tarayıcı sekmesinde açıldı",
+    "openInOrcaNeedsLocalWorkspace": "Bunu bir tarayıcı sekmesinde açmak için yerel bir çalışma alanı seçin.",
     "rename": "Yeniden adlandır"
   }
 }
