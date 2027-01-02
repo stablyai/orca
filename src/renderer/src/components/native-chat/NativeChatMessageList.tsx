@@ -151,7 +151,7 @@ export function NativeChatMessageList({
   // Pending reads cannot page, and failed ones only by hand; recovery remounts the sentinel to recheck its range.
   const showOlderHistory =
     hasMore && (session.readPhase === 'ready' || catchUp === 'failed') && scope.pagesHistory
-  const endStanding = useNativeChatEndStanding(hasMore, scope, transcriptKey)
+  const endStanding = useNativeChatEndStanding(hasMore, scope, contentRef)
   // Ids never change with a reply's text, so the set holds while one streams.
   const saved = turnRows.structureMessages ?? messages
   const loadedMessageIds = useMemo(() => new Set(saved.map(({ id }) => id)), [saved])
