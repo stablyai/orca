@@ -61,9 +61,12 @@ export type WorktreeBaseNotificationWatch = WorktreeBaseWatchTarget & {
 const WATCH_DEBOUNCE_MS = 250
 // Latest arrival per repo of a watch's pending notices, in invalidation order.
 const pendingArrivalSeqs = new WeakMap<WorktreeBaseNotificationWatch, Map<string, number>>()
+// Repos whose pending structural notices include an event external to Orca's active creates.
+const pendingExternalStructureRepoIds = new WeakMap<WorktreeBaseNotificationWatch, Set<string>>()
 
 export function clearPendingWorktreeBaseNotifications(watch: WorktreeBaseNotificationWatch): void {
   pendingArrivalSeqs.delete(watch)
+  pendingExternalStructureRepoIds.delete(watch)
   watch.pendingStructureRepoIds.clear()
   watch.pendingGitStatusRepoIds.clear()
   watch.pendingHeadIdentityRepoIds.clear()
@@ -106,15 +109,35 @@ function changedWorktreePaths(
 
 // Orca's own write and its echoes end in one listing; hold just its structure and the head moves that
 // listing subsumes, while status and identity flow now. Held notices still take the full path.
-function takeHeldStructure(watch: WorktreeBaseNotificationWatch): string[] {
+function takeHeldStructure(
+  watch: WorktreeBaseNotificationWatch,
+  pendingExternal: ReadonlySet<string> | undefined
+): string[] {
+  const now = Date.now()
   const held = [...watch.pendingStructureRepoIds].filter((repoId) =>
-    holdsWatchedWorktreeStructure(repoId)
+    holdsWatchedWorktreeStructure(repoId, now, {
+      hasExternalStructure: pendingExternal?.has(repoId) ?? false
+    })
   )
   for (const repoId of held) {
     watch.pendingStructureRepoIds.delete(repoId)
     watch.pendingHeadMoveRepoIds.delete(repoId)
   }
   return held
+}
+
+function recordPendingExternalStructure(
+  watch: WorktreeBaseNotificationWatch,
+  repoIds: readonly string[]
+): void {
+  if (repoIds.length === 0) {
+    return
+  }
+  const external = pendingExternalStructureRepoIds.get(watch) ?? new Set<string>()
+  pendingExternalStructureRepoIds.set(watch, external)
+  for (const repoId of repoIds) {
+    external.add(repoId)
+  }
 }
 
 function stampArrivals(
@@ -137,9 +160,14 @@ function requeueHeldStructure(
   watch: WorktreeBaseNotificationWatch,
   held: readonly string[],
   arrivals: ReadonlyMap<string, number> | undefined,
-  headIdentityScope: WorktreeHeadIdentityScope
+  headIdentityScope: WorktreeHeadIdentityScope,
+  pendingExternal: ReadonlySet<string> | undefined
 ): void {
   stampArrivals(watch, held, (repoId) => arrivals?.get(repoId) ?? nextWorktreeChangeSeq())
+  recordPendingExternalStructure(
+    watch,
+    held.filter((repoId) => pendingExternal?.has(repoId) === true)
+  )
   for (const repoId of held) {
     watch.pendingStructureRepoIds.add(repoId)
   }
@@ -221,6 +249,7 @@ export function scheduleWorktreeBaseNotification(
   for (const repoId of changes.structureRepoIds ?? []) {
     watch.pendingStructureRepoIds.add(repoId)
   }
+  recordPendingExternalStructure(watch, changes.externalStructureRepoIds ?? [])
   for (const repoId of changes.gitStatusRepoIds ?? []) {
     watch.pendingGitStatusRepoIds.add(repoId)
   }
@@ -252,7 +281,8 @@ function armWorktreeBaseNotification(watch: WorktreeBaseNotificationWatch): void
     if (deferIfWindowless(watch)) {
       return
     }
-    const held = takeHeldStructure(watch)
+    const pendingExternal = pendingExternalStructureRepoIds.get(watch)
+    const held = takeHeldStructure(watch, pendingExternal)
     if (watch.pendingHeadMoveRepoIds.size > 0 && headMovesNeedListing(watch)) {
       for (const repoId of watch.pendingHeadMoveRepoIds) {
         watch.pendingStructureRepoIds.add(repoId)
@@ -282,7 +312,7 @@ function armWorktreeBaseNotification(watch: WorktreeBaseNotificationWatch): void
     const arrivals = pendingArrivalSeqs.get(watch)
     clearPendingWorktreeBaseNotifications(watch)
     if (held.length > 0) {
-      requeueHeldStructure(watch, held, arrivals, headIdentityScope)
+      requeueHeldStructure(watch, held, arrivals, headIdentityScope, pendingExternal)
     }
     if (pendingStructure.length > 0 || sourceControlRepoIds.size > 0) {
       // Staging can keep a file's status letters, and a phone's re-read must not join a read begun before the change.

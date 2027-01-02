@@ -223,13 +223,11 @@ export function MobileBotIdentityPage(props: {
         titleAccessibilityLabel={t('bots.picture.title', 'Name and picture')}
         leading={{
           label: t('common.cancel', 'Cancel'),
-          symbol: 'close',
           onPress: cancel,
           disabled: busy
         }}
         trailing={{
           label: t('common.done', 'Done'),
-          symbol: 'check',
           onPress: () => void done(),
           disabled: locked || trimmed === '',
           busy

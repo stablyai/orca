@@ -7,9 +7,11 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readlink,
   realpath,
   rename,
   symlink,
+  unlink,
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -31,6 +33,7 @@ import {
 } from '../worktree-background-removal'
 import type { WorktreeRemovalContext } from './worktree-removal-request'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
+import { createWorktreeSharedPaths } from '../../linked-paths/worktree-symlinks'
 import { runSerializedWorktreeRemovalAcceptance } from '../worktree-removal-acceptance-queue'
 
 const execFileAsync = promisify(execFile)
@@ -145,6 +148,31 @@ afterEach(async () => {
 describe.skipIf(process.platform === 'win32')(
   'executeWorktreeRemoval archive hook reporting',
   () => {
+    it('puts shared links back when Git refuses the delete after they were unlinked', async () => {
+      const [wt] = await setupFixture('worktree:\n  sharedDirectories:\n    - node_modules\n', [
+        'links'
+      ])
+      const shared = join(repo.path, 'node_modules')
+      await mkdir(shared)
+      await createWorktreeSharedPaths(repo.path, wt, ['node_modules'])
+      const ctx = makeCtx()
+      ctx.runtime.parts.stops.stopTerminalsForWorktree = async () => {
+        await writeFile(join(wt, 'late.txt'), 'written while the terminal stopped')
+        return { stopped: 1 }
+      }
+      const removal = removeWt(wt, {}, ctx).then((accepted) =>
+        finishAcceptedWorktreeRemoval(accepted, `repo::${wt}`, 'local')
+      )
+      await expect(removal).rejects.toThrow()
+      expect(existsSync(join(wt, 'late.txt'))).toBe(true)
+      expect(await readlink(join(wt, 'node_modules'))).toBe(shared)
+
+      await unlink(join(wt, 'late.txt'))
+      await finishWt(wt)
+      expect(existsSync(wt)).toBe(false)
+      expect(existsSync(shared)).toBe(true)
+    })
+
     it('refuses on failed archive hook and reports archiveHookOverride when waived', async () => {
       const failYaml = 'scripts:\n  archive: |\n    echo "boom" >&2\n    exit 7\n'
       const [wt] = await setupFixture(failYaml, ['fail'], SHARED_AUTO)

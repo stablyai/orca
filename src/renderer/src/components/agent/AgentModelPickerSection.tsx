@@ -19,6 +19,8 @@ export type AgentModelPickerRow = {
   disabled?: boolean
   /** Shows or hides further rows in place, rather than picking anything. */
   toggles?: 'open' | 'closed'
+  /** The row to light among those it shows: the picked one, else the first. */
+  opened?: string
   /** The agent this row starts, and what the row chooses for it; `null` drops any choice. */
   setup?: { entry: AgentPickerEntry; patch?: AgentDedicatedChoices | null }
   /** What the card says for a bot, whose own settings hold its model. */
@@ -38,6 +40,23 @@ export type AgentModelPickerSectionContent = {
   onFold?: () => void
   /** Its places on the rail: itself, or each of its agents. */
   jumps?: AgentModelJump[]
+}
+
+export function modelJumpTarget(
+  sections: readonly AgentModelPickerSectionContent[],
+  to: AgentModelJump
+): AgentModelPickerRow | undefined {
+  if (to.isRow) {
+    for (const section of sections) {
+      const row = section.rows.find((item) => item.key === to.key)
+      if (row) {
+        return row
+      }
+    }
+    return undefined
+  }
+  const rows = sections.find((section) => section.key === to.key)?.rows ?? []
+  return rows.find((row) => row.current && !row.disabled) ?? rows.find((row) => !row.disabled)
 }
 
 const SKELETON_WIDTHS = ['46%', '58%', '40%', '52%']

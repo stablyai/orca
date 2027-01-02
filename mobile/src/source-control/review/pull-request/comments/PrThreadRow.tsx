@@ -391,7 +391,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   hairline: {
     position: 'absolute',
     left: PR_COMMENT_TEXT_INSET,
-    right: spacing.lg,
+    right: 0,
     bottom: 0,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator

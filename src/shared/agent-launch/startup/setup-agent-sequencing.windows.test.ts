@@ -161,3 +161,30 @@ it.skipIf(process.platform !== 'win32')(
     }
   }
 )
+
+// A night asleep used up the 2-hour wait, so the person's task silently never ran.
+it.skipIf(process.platform === 'win32')(
+  'starts the agent once when Setup finishes after a sleep longer than the wait',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-setup-sleep-'))
+    try {
+      await writeFile(join(root, 'setup.sh'), 'exit 0\n')
+      const sequenced = createSequencedSetupAgentCommands({
+        runnerScriptPath: join(root, 'setup.sh'),
+        startupCommand: 'echo agent started',
+        platform: 'posix'
+      })
+      // Bash keeps its clock in SECONDS: the first pass sleeps past the limit, Setup ends during the second.
+      const sleep = `sleep() { if [ -z "$woke" ]; then woke=1; SECONDS=$((SECONDS + 30000)); else ${sequenced.setupCommand}; fi; }`
+      const result = await runProcess({
+        program: 'bash',
+        args: ['-c', `${sleep}; eval "$ORCA_SEQUENCED_STARTUP_SCRIPT"`],
+        cwd: root,
+        env: { ...process.env, ...sequenced.setupEnv, ...sequenced.startupEnv }
+      })
+      expect(result).toMatchObject({ code: 0, stdout: 'agent started\n' })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)

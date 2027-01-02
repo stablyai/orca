@@ -103,11 +103,18 @@ export function GitHubWorksAsLine({
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       <ConnectorWorksAsLine
-        text={t(
-          'bots.github.worksAs.app',
-          'Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.',
-          values
-        )}
+        text={
+          computer
+            ? t(
+                'bots.github.worksAs.app',
+                'Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.',
+                values
+              )
+            : t(
+                'bots.github.worksAs.appHere',
+                'Works as orca-bots. Run <code>gh auth login</code> to work as you.'
+              )
+        }
       />
       <CopyTextButton
         text={GH_AUTH_LOGIN}

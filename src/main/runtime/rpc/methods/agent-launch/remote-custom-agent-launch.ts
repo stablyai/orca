@@ -189,7 +189,7 @@ async function revealRemoteCustomAgentTabOnLocalHost(
   let onAbort: (() => void) | undefined
   try {
     const reveal = terminalFocus
-      .revealPane(target, { signal: revealAbort.signal })
+      .revealPane(target, { signal: revealAbort.signal, timeoutMs: remainingBudgetMs })
       .then((revealed) => revealed.navigated === true)
       .catch(() => false)
     const bounded = new Promise<boolean>((resolve) => {
@@ -254,12 +254,14 @@ export async function forwardCustomAgentLaunchIfRemote(
   const executionHostId = toRuntimeExecutionHostId(remote.environmentId)
   const shouldFocusLocalHost =
     params.presentation === 'focused' && agentLaunchMovesHostWindow(context)
+  // This host owns bounded local reveal; keep the remote launch background so a late follow frame cannot override a timeout.
+  const forwardedPresentation = shouldFocusLocalHost ? { presentation: 'background' as const } : {}
   try {
     if (method === 'customAcpAgent.launch') {
       const result = await context.runtime.parts.orchestration.callOrchestrationWorkerServer(
         remote.environmentId,
         'customAcpAgent.launch',
-        { ...params, worktree: remote.remoteWorktree },
+        { ...params, worktree: remote.remoteWorktree, ...forwardedPresentation },
         CUSTOM_AGENT_LAUNCH_REMOTE_TIMEOUT_MS,
         undefined,
         internal
@@ -282,7 +284,7 @@ export async function forwardCustomAgentLaunchIfRemote(
     const result = await context.runtime.parts.orchestration.callOrchestrationWorkerServer(
       remote.environmentId,
       'customCliAgent.launch',
-      { ...params, worktree: remote.remoteWorktree },
+      { ...params, worktree: remote.remoteWorktree, ...forwardedPresentation },
       CUSTOM_AGENT_LAUNCH_REMOTE_TIMEOUT_MS,
       undefined,
       internal

@@ -13,6 +13,7 @@ import type { DaemonAdoptedAppVersionMatch } from '#shared/telemetry/daemon-adop
 import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { errorMessage } from '#shared/errors/error-message'
 import { track } from '../telemetry/client'
+import { linuxPackageTypeProps } from '../telemetry/linux-platform-props'
 import {
   bunAotDisabledAfterFailureMarkerPath,
   downloadAndVerifyBunAotBinary,
@@ -44,6 +45,7 @@ export function trackBunAotLifecycle(
       action,
       platform: target.platform,
       arch: target.arch,
+      ...linuxPackageTypeProps(),
       ...extra
     })
   }

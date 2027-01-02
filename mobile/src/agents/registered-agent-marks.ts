@@ -1,7 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import type { AgentSessionRegisteredAgent } from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
 import { createListenerSet } from '#shared/collections/listener-set'
-import { mobileAgentHostKey, useMobileAgentHostScope } from './mobile-agent-host-context'
+import {
+  mobileAgentHostKey,
+  UNRESOLVED_MOBILE_AGENT_HOST,
+  useMobileAgentHostScope
+} from './mobile-agent-host-context'
 
 // Scoped per paired computer / relayed server so identical custom IDs never overwrite another host.
 const marksByHost = new Map<string, Map<string, AgentSessionRegisteredAgent>>()
@@ -40,6 +44,9 @@ export function rememberRegisteredAgentMarks(
 
   let changed = false
   if (scope !== undefined) {
+    if (scope === UNRESOLVED_MOBILE_AGENT_HOST) {
+      return
+    }
     const prevHost = marksByHost.get(scope)
     const nextHost = new Map<string, AgentSessionRegisteredAgent>()
     let hostChanged = !prevHost || prevHost.size !== deduped.size
@@ -52,18 +59,18 @@ export function rememberRegisteredAgentMarks(
         hostChanged = true
       }
     }
-    if (!hostChanged) {
-      return
+    if (hostChanged) {
+      marksByHost.set(scope, nextHost)
+      versionByHost.set(scope, (versionByHost.get(scope) ?? 0) + 1)
+      changed = true
     }
-    marksByHost.set(scope, nextHost)
-    versionByHost.set(scope, (versionByHost.get(scope) ?? 0) + 1)
-    changed = true
   }
 
   for (const [agent, row] of deduped) {
     const prev = lastReadMarks.get(agent)
     if (!samePresentation(prev, row)) {
-      lastReadMarks.set(agent, row)
+      const canonical = scope !== undefined ? marksByHost.get(scope)?.get(agent) : undefined
+      lastReadMarks.set(agent, canonical && samePresentation(canonical, row) ? canonical : row)
       changed = true
     }
   }
