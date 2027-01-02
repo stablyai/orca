@@ -53,6 +53,9 @@ export class NewerAgentHooks<H extends FiledHook> {
       return parsed.success && parsed.data.account === account ? parsed.data.hooks : []
     } catch (error) {
       if (!isFileMissing(error)) {
+        if (!(error instanceof SyntaxError)) {
+          throw error
+        }
         this.unreadable = true
         console.warn(`[webhooks] ${NEWER_AGENT_HOOKS_FILE} was unreadable; starting a new one`)
       }
