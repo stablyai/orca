@@ -32567,6 +32567,7 @@
       "worksAs": {
         "account": "以 @{{name}} 的身分工作，來自 {{host}} 上的 gh。",
         "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 <code>gh auth login</code>，即可讓它以你的身分工作。",
+        "appHere": "以 orca-bots 的身分工作。執行 <code>gh auth login</code>，即可讓它以你的身分工作。",
         "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。",
         "copy": "複製 {{text}}",
         "thisComputer": "這台電腦",
@@ -34385,7 +34386,8 @@
       "reachOwnName": "以 {{name}} 身分在 {{service}} 工作",
       "controlBriefAsApp": "對方可以讓 {{name}} 在 GitHub 上以 {{account}} 的身分工作。",
       "controlBriefIfAddedAsApp": "你新增的任何人都可以讓 {{name}} 在 GitHub 上以 {{account}} 的身分工作。",
-      "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送"
+      "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送",
+      "reachGitHubAsBots": "以 orca-bots 的身分在 GitHub 上工作"
     },
     "accessRequest": {
       "toast": "{{person}} 申請存取 {{name}}",
