@@ -63,7 +63,10 @@ export function registerHeadlessPtyRuntime(
   if (!store) {
     return Promise.resolve()
   }
-  return desktop
+  const hydrated = desktop
     ? hydrateDesktopPtyRegistry(store, runtime, desktop.trustSavedRows)
     : hydrateLocalPtyRegistryAtBoot(store)
+  return hydrated.then(() => {
+    runtime.parts.restarts.startChatAgentWatchdog()
+  })
 }

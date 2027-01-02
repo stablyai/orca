@@ -79,6 +79,7 @@ import type { PlainSshTerminalApi } from './api/terminal/plain-ssh-terminal-brid
 import type { LegacyRelayBridgeApi } from './api/mobile/legacy-relay-bridge-api'
 import type { DiagnosticsApi, MemoryApi, TelemetryApi } from './api/diagnostics/telemetry-api'
 import type { UiCommandEventApi } from './api/window-ui/ui-command-event-api'
+import type { PaneAgentRestartUiApi } from './api/window-ui/ui-pane-agent-restart-api'
 import type { HistorySwipeUiApi } from './api/window-ui/ui-history-swipe-api'
 import type { StartupDraftUiApi } from './api/window-ui/ui-startup-draft-api'
 import type { UiWindowApi } from './api/window-ui/ui-window-api'
@@ -186,7 +187,12 @@ export type PreloadApi = {
   fs: FilesystemApi['fs']
   git: Merged<GitInspectionApi & GitOperationApi>
   ui: Merged<
-    UiCommandEventApi & UiWindowApi & BotLinkEventApi & StartupDraftUiApi & HistorySwipeUiApi
+    UiCommandEventApi &
+      UiWindowApi &
+      BotLinkEventApi &
+      StartupDraftUiApi &
+      PaneAgentRestartUiApi &
+      HistorySwipeUiApi
   >
   runtime: RuntimeApi['runtime']
   runtimeEnvironments: RuntimeApi['runtimeEnvironments']

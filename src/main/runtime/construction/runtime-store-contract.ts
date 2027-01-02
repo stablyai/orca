@@ -4,6 +4,9 @@ import type { StoreParts } from '../../persistence/loading-store/store-parts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { HostOwnedSettings } from '../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import type { RuntimeNativeChatSettings } from './runtime-store-native-chat-settings'
+
+type RuntimeSharedSettings = RuntimeNativeChatSettings & Partial<Pick<GlobalSettings, 'uiLanguage'>>
 
 type StorePart<Name extends keyof StoreParts> = Pick<StoreParts[Name], keyof StoreParts[Name]>
 
@@ -132,7 +135,7 @@ export type RuntimeStore = {
   saveBot: Store['saveBot']
   removeBot: Store['removeBot']
   saveBotOfferDraft: Store['saveBotOfferDraft']
-  getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
+  getSettings(): RuntimeSharedSettings & {
     terminalEqualizeSplits?: boolean
     terminalEqualizeSplitsNoticePending?: boolean
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
@@ -193,7 +196,6 @@ export type RuntimeStore = {
     theme?: GlobalSettings['theme']
     agentDefaultSurface?: GlobalSettings['agentDefaultSurface']
     agentDefaultSurfaceChosen?: GlobalSettings['agentDefaultSurfaceChosen']
-    nativeChatProviders?: GlobalSettings['nativeChatProviders']
     antigravityChatAuth?: GlobalSettings['antigravityChatAuth']
     botsEnabled?: GlobalSettings['botsEnabled']
     terminalQuickCommands?: GlobalSettings['terminalQuickCommands']
@@ -216,14 +218,10 @@ export type RuntimeStore = {
     workspaceCleanupPolicy?: GlobalSettings['workspaceCleanupPolicy']
     hostSettingOverrides?: GlobalSettings['hostSettingOverrides']
     activeRuntimeEnvironmentId?: GlobalSettings['activeRuntimeEnvironmentId']
-    nativeChatSessionOptions?: GlobalSettings['nativeChatSessionOptions']
-    nativeChatPermissionMode?: GlobalSettings['nativeChatPermissionMode']
-    nativeChatQueueFollowUps?: GlobalSettings['nativeChatQueueFollowUps']
     botFollowUps?: GlobalSettings['botFollowUps']
     botCodeWork?: GlobalSettings['botCodeWork']
     botQuestions?: GlobalSettings['botQuestions']
     botWorkIntro?: GlobalSettings['botWorkIntro']
-    nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
     experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
     experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']
     aiVaultSearch?: GlobalSettings['aiVaultSearch']

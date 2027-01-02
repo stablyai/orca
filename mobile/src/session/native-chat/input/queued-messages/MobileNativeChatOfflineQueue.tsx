@@ -34,6 +34,7 @@ export function MobileNativeChatOfflineQueue({
   const { ready } = queue
   const agentLabel = useMobileTuiAgentLabels()
   const waits = queue.composerLock.offline && !hostOutage?.tellsSends
+  const agentGone = queue.lockReason === 'agent-exited'
   const cards = useMemo(() => {
     let prior = agent ?? undefined
     let pausedAhead = false
@@ -70,13 +71,18 @@ export function MobileNativeChatOfflineQueue({
                   ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
                       agent: agentLabel(switchesTo)
                     })
-                  : waits
-                    ? hostName
-                      ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
-                          host: hostName
-                        })
-                      : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
-                    : null
+                  : agentGone
+                    ? t(
+                        'chat.offlineQueue.waitingForAgent',
+                        'Sends when the agent is running again'
+                      )
+                    : waits
+                      ? hostName
+                        ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
+                            host: hostName
+                          })
+                        : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
+                      : null
       built.push({
         messageId: send.id,
         position: built.length,
@@ -97,7 +103,7 @@ export function MobileNativeChatOfflineQueue({
       })
     }
     return built
-  }, [agent, agentLabel, hostName, member, waits, queue.sends, ready, t])
+  }, [agent, agentGone, agentLabel, hostName, member, waits, queue.sends, ready, t])
   if (cards.length === 0) {
     return null
   }

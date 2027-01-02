@@ -36,12 +36,10 @@ import {
   TERMINAL_INPUT_SESSION_METHOD,
   withTerminalInputSequence
 } from './terminal-send-input-sequence'
+import { chatAgentPresenceGuard, partialSend, trackWrites } from './terminal-chat-sends'
 
 // Every refused send reports the same zero-byte result, with the guard's reason when it has one.
-function refusedSend(
-  handle: string,
-  refusedReason?: NonNullable<ReturnType<typeof getTerminalSendGuardRefusedReason>>
-) {
+function refusedSend(handle: string, refusedReason?: RuntimeTerminalSend['refusedReason']) {
   return {
     send: { handle, accepted: false, bytesWritten: 0, ...(refusedReason ? { refusedReason } : {}) }
   }
@@ -109,8 +107,16 @@ export const TERMINAL_SEND_METHODS = [
         ) {
           return refusedSend(params.terminal)
         }
-        if (leaf?.ptyId && isTerminalInputPaused(runtime.parts.views, leaf.ptyId, inputSource)) {
-          return refusedSend(params.terminal)
+        // A chat pane's shell is refused when this host knows or just read that its agent left; the client holds the
+        // message. An inconclusive read with no recorded exit still sends.
+        const chatRefusal = await runtime.parts.restarts.chatSendRefusal(
+          params.terminal,
+          params.chatInput
+        )
+        const paused =
+          leaf?.ptyId && isTerminalInputPaused(runtime.parts.views, leaf.ptyId, inputSource)
+        if (paused || chatRefusal) {
+          return refusedSend(params.terminal, chatRefusal)
         }
         if (
           leaf?.ptyId &&
@@ -174,15 +180,24 @@ export const TERMINAL_SEND_METHODS = [
         const promptGuard = answeredPromptAssertion(params, runtime)
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
+        const assertChatAgentPresent = chatAgentPresenceGuard(runtime.parts.restarts, params)
         const beforeWrite =
           assertSequenceBinding ||
           assertSendPreconditions ||
+          assertChatAgentPresent ||
           promptGuard?.beforeWrite ||
           (orchestrationMutation && params.agentPrompt === true)
             ? async (ptyId?: string): Promise<void> => {
                 assertSequenceBinding?.(ptyId)
                 await assertSendPreconditions?.(ptyId)
+                await assertChatAgentPresent?.()
                 await promptGuard?.beforeWrite?.(ptyId)
+                // The prompt guard can wait on screen catch-up, during which the agent may have left.
+                if (promptGuard?.beforeWrite) {
+                  await assertChatAgentPresent?.()
+                  // That read awaited too: a question drawn meanwhile was never shown to the sender.
+                  promptGuard.confirmUnchanged?.(ptyId)
+                }
                 assertSequenceBinding?.(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {
                   markMutationEffectPossible?.()
@@ -210,9 +225,11 @@ export const TERMINAL_SEND_METHODS = [
               }
             : undefined
         const answered = observeQuestionAnswerSend(params, runtime)
-        const afterWrite = withAnsweredPromptAfterWrite(
-          promptGuard,
-          terminalSendAfterWrite(runtime, params, mobileFloorClientId, mobileFloorClaim)
+        const writes = trackWrites(
+          withAnsweredPromptAfterWrite(
+            promptGuard,
+            terminalSendAfterWrite(runtime, params, mobileFloorClientId, mobileFloorClaim)
+          )
         )
         let result
         let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
@@ -223,7 +240,7 @@ export const TERMINAL_SEND_METHODS = [
                 inputSource,
                 beforeWrite,
                 refuseComposerDraft: 'person-typed',
-                ...(afterWrite ? { afterWrite } : {}),
+                afterWrite: writes.afterWrite,
                 observationSignal: signal,
                 ...(orchestrationMutation
                   ? {
@@ -259,7 +276,7 @@ export const TERMINAL_SEND_METHODS = [
                     : {}),
                   ...(params.clientWriteId ? { finishOnceTyping: true as const } : {}),
                   ...(reserveWrite ? { reserveWrite } : {}),
-                  ...(afterWrite ? { afterWrite } : {})
+                  afterWrite: writes.afterWrite
                 }
               )
         } catch (error) {
@@ -268,6 +285,9 @@ export const TERMINAL_SEND_METHODS = [
             return acceptedPromptCheckpoint
           }
           promptGuard?.forget()
+          if (writes.any) {
+            return partialSend(params.terminal)
+          }
           const refusedReason = getTerminalSendGuardRefusedReason(error)
           if (refusedReason) {
             return refusedSend(params.terminal, refusedReason)

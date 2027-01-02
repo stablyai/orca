@@ -62,6 +62,7 @@ export const TerminalCreateParams = lazyZodSchema(() =>
           .min(1)
           .max(32 * 1024)
           .optional(),
+        launchModelArgs: z.string().min(1).max(4096).optional(),
         forkParentSessionId: forkParentSessionIdSchema.optional()
       })
       .optional(),

@@ -23,12 +23,18 @@ import type { MobileNativeChatSendProps } from './composer/MobileNativeChatCompo
 import type { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
 import type { MobileNativeChatFailedSend } from './composer/delivery/use-mobile-native-chat-send-error'
 import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
+import type { MobileNativeChatAgentNotice } from './status/mobile-native-chat-agent-presence-copy'
 import type { MobileNativeChatPendingItem } from './transcript/projection/mobile-native-chat-render-data'
 import type { MobileAgentInstall } from './install/use-mobile-agent-install'
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
 
 // unreachable: the host is out and nothing can wait for it, so the composer gives way to why.
-export type MobileNativeChatInputLockReason = 'disconnected' | 'unreachable' | 'waiting'
+/** `agent-exited`: the pane's agent is gone, so Send would type into a bare shell. */
+export type MobileNativeChatInputLockReason =
+  | 'disconnected'
+  | 'unreachable'
+  | 'waiting'
+  | 'agent-exited'
 
 export type MobileNativeChatViewProps = MobileNativeChatSendProps &
   Omit<ComponentProps<typeof MobileNativeChatPromptCard>, 'answering' | 'requiresTerminal'> & {
@@ -93,6 +99,8 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     inputLockReason?: MobileNativeChatInputLockReason | null
     /** Why a `disconnected` lock holds: which host is out, and Reconnect when it can help. */
     hostOutage?: MobileNativeChatHostOutage | null
+    /** What became of a terminal chat's agent: exited, or back after an exit. */
+    agentNotice?: MobileNativeChatAgentNotice | null
     // Report send failures here only while mounted; the route uses a toast otherwise.
     sendErrorMessage?: string | null
     onClearSendError?: () => void

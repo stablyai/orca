@@ -227,11 +227,13 @@ export const TERMINAL_QUERY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalAgentStatus,
-    handler: async (params, { runtime }) => ({
-      agentStatus: await runtime.parts.agents.getTerminalAgentStatus(params.terminal, {
+    handler: async (params, { runtime }) => {
+      const agentStatus = await runtime.parts.agents.getTerminalAgentStatus(params.terminal, {
         retryForegroundWrappers: params.retryForegroundWrappers
       })
-    })
+      const chatAgent = await runtime.parts.restarts.chatAgentStateForHandle(params.terminal)
+      return { agentStatus: chatAgent ? { ...agentStatus, chatAgent } : agentStatus }
+    }
   }),
   defineLayoutWriteMethod({
     name: 'terminal.rename',

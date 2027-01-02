@@ -62,6 +62,11 @@ import { runNativeChatTerminalPaneShortcut } from './pane/routing/native-chat-pa
 import { NativeChatMarkdownImageOwnerContext } from './media/images/native-chat-markdown-image-owner'
 import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-native-chat-file-link-existence'
 import { useNativeChatLocalCommandAnswer } from './session/options/terminal/use-native-chat-local-command-answer'
+import { useNativeChatAgentPresenceStatus } from './session/status/use-native-chat-agent-presence'
+import { NativeChatPaneViewMemoryContext } from './pane/ownership/native-chat-pane-view-memory'
+import { useNativeChatPromptCardMemory } from './pane/ownership/use-native-chat-prompt-card-memory'
+import { nativeChatCardDismissKey } from '#shared/native-chat/input/approvals/native-chat-prompt-dismiss-key'
+import type { InteractivePromptCard } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import { appStoreActions } from '@/store/actions'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -106,8 +111,15 @@ export function NativeChatResolvedView({
   const paneLaunchPrompt = launchPrompt?.agent === agent ? launchPrompt : null
   // Adopt the TUI’s unsent launch context into the GUI composer.
   const launchDraftSignal = useNativeChatLaunchDraftSignal({ terminalTabId, agent, session })
-  // Use the live session’s reconciled lifecycle for every working-state consumer.
-  const liveWorking = session.status === 'working'
+  const agentPresence = useNativeChatAgentPresenceStatus({
+    paneKey,
+    agent,
+    sessionId,
+    transcriptPath: transcriptPath ?? null,
+    onShowTerminal: onSwitchToTerminal
+  })
+  // Use the live session’s reconciled lifecycle for every working-state consumer; an exited agent works on nothing.
+  const liveWorking = session.status === 'working' && !agentPresence.exited
   const { hookPreview, workingEpoch, turnEpoch } = useAgentStatusSelector(
     paneKey,
     useShallow((entry) => ({
@@ -206,10 +218,21 @@ export function NativeChatResolvedView({
     transcriptPath: transcriptPath ?? null,
     messages: sessionAfterCommandBoundaries.messages,
     transcriptSettled: session.readPhase === 'ready',
-    canSend
+    // An answer typed after the agent exited would run in the shell.
+    canSend: canSend && !agentPresence.sendBlocked
   })
   const { card: shownPromptCard, collapsedCard } = promptCardPresentation
   const mountedPromptCard = shownPromptCard ?? collapsedCard
+  // A transcript card only appears once its read settles, so an absent card is unknown until then.
+  const promptCardMemory = useNativeChatPromptCardMemory(
+    nativeChatPromptCardMemoryOwner(
+      mountedPromptCard,
+      promptCardPresentation.occurrenceKey,
+      paneKey,
+      sessionId
+    ),
+    canSend && !agentPresence.sendBlocked && session.readPhase === 'ready'
+  )
   const composerReady = shownPromptCard === null && targetPtyId !== null && canSend
   const pendingMessages = useMemo(
     () => pendingSendsAsMessages(pending, sessionAfterCommandBoundaries.messages, sendWorkingEpoch),
@@ -244,7 +267,12 @@ export function NativeChatResolvedView({
     }
   }, [sessionAfterCommandBoundaries, pending, pendingMessages, commandMarkers, streamingText])
   // Include pending sends when selecting view state so the first echo leaves the empty screen immediately.
-  const viewState = selectNativeChatViewState(sessionWithPending)
+  // An exited agent's stale working row must not hold an empty chat on its loading state.
+  const viewState = selectNativeChatViewState(
+    agentPresence.exited && sessionWithPending.status === 'working'
+      ? { ...sessionWithPending, status: 'ready' }
+      : sessionWithPending
+  )
 
   const isConversation = viewState.kind === 'ready'
   useEffect(() => {
@@ -268,7 +296,7 @@ export function NativeChatResolvedView({
   const { isWorking, turnActive, awaitingInput } = resolveNativeChatTerminalTurn({
     isConversation,
     working: liveWorking,
-    hookAwaitingInput: session.hookAwaitingInput === true,
+    hookAwaitingInput: session.hookAwaitingInput === true && !agentPresence.exited,
     interrupted: workingInterrupted,
     hasPromptCard: promptCard !== null
   })
@@ -364,22 +392,24 @@ export function NativeChatResolvedView({
               inert={collapsedCard !== null}
               className="contents"
             >
-              <NativeChatInteractiveCard
-                key={actionKey}
-                card={mountedPromptCard}
-                send={interactiveSend}
-                requiresTerminal={nativeChatAskRequiresTerminal(agent)}
-                onAnswerInTerminal={onSwitchToTerminal}
-                onDismiss={promptCardPresentation.dismiss}
-                onCollapse={
-                  mountedPromptCard?.kind === 'approval' &&
-                  approvalHoldsComposer(mountedPromptCard.approval)
-                    ? undefined
-                    : promptCardPresentation.collapse
-                }
-                shouldFocus={shownPromptCard !== null && isVisible && isFocusedGroup}
-                answerInputRef={questionAnswerInputRef}
-              />
+              <NativeChatPaneViewMemoryContext value={promptCardMemory}>
+                <NativeChatInteractiveCard
+                  key={actionKey}
+                  card={mountedPromptCard}
+                  send={interactiveSend}
+                  requiresTerminal={nativeChatAskRequiresTerminal(agent)}
+                  onAnswerInTerminal={onSwitchToTerminal}
+                  onDismiss={promptCardPresentation.dismiss}
+                  onCollapse={
+                    mountedPromptCard?.kind === 'approval' &&
+                    approvalHoldsComposer(mountedPromptCard.approval)
+                      ? undefined
+                      : promptCardPresentation.collapse
+                  }
+                  shouldFocus={shownPromptCard !== null && isVisible && isFocusedGroup}
+                  answerInputRef={questionAnswerInputRef}
+                />
+              </NativeChatPaneViewMemoryContext>
             </div>
           ) : null}
           {collapsedCard ? (
@@ -417,6 +447,8 @@ export function NativeChatResolvedView({
               onSubmitted={revealLatest}
               answerCommandLocally={answerLocally}
               onSwitchToTerminal={onSwitchToTerminal}
+              notices={agentPresence.notices}
+              sendBlocked={agentPresence.sendBlocked}
               launchSeed={{ ...launchDraftSignal, ownsTabWideLaunchDraft, readTerminalDraft }}
               // Recall uses sent prompts plus commands. Streaming assistant text changes on every update.
               recallSource={{ messages: messagesWithPending, commands: commandMarkers }}
@@ -426,4 +458,19 @@ export function NativeChatResolvedView({
       </NativeChatSubagentSheetLayer>
     </NativeChatSurface>
   )
+}
+
+/** A question's unsent answer outlives a same-session restart's new PTY; the PTY-scoped key still guards submission. */
+function nativeChatPromptCardMemoryOwner(
+  card: InteractivePromptCard,
+  occurrenceKey: string | null,
+  paneKey: string,
+  sessionId: string | null | undefined
+): string | null {
+  if (card === null || occurrenceKey === null) {
+    return null
+  }
+  return card.kind === 'question'
+    ? JSON.stringify([paneKey, sessionId ?? null, nativeChatCardDismissKey(card)])
+    : occurrenceKey
 }

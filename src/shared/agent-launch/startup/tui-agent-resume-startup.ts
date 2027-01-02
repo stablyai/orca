@@ -62,6 +62,8 @@ export function buildAgentResumeStartupPlan(requested: {
   /** The launch host's custom agents; unset reads this process's own Settings. */
   customCliAgents?: readonly CustomCliAgentConfig[]
   ompResumeFilePath?: string | null
+  /** Carried into the returned launch config only; the resume command never types it. */
+  launchModelArgs?: string | null
   sessionOptions?: Record<string, SessionOptionValue>
   listedEfforts?: readonly string[]
   sessionOptionsOverrideAgentArgs?: boolean

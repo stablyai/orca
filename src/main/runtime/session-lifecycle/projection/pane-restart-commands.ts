@@ -15,6 +15,7 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import { resolveRecordedFreshAntigravityRestartCommand } from './antigravity-fresh-restart-command'
 import type { PaneRestartSession } from './restart-agent-pane-types'
+import { withLaunchModelArgs } from '#shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
 
 type LaunchScope = Awaited<ReturnType<WorkspaceLookups['resolveTerminalWorkspaceLaunchScope']>>
 
@@ -86,13 +87,16 @@ export class PaneRestartCommands {
               ...session,
               providerSession,
               // The pane may hold a later launch than the one that ran this conversation.
-              launchConfig: launchConfigNamedByStatus(
-                (pty.launchConfig && pty.launchEvidence?.kind === 'held' && recorded) ||
-                  pty.launchConfig ||
-                  // Without its id, a custom agent would resume as plain Claude on another login.
-                  (recorded && customAgentIdOfLaunch(recorded) ? recorded : undefined),
-                row?.agentType,
-                row?.harness
+              launchConfig: this.resumeLaunchConfig(
+                session,
+                launchConfigNamedByStatus(
+                  (pty.launchConfig && pty.launchEvidence?.kind === 'held' && recorded) ||
+                    pty.launchConfig ||
+                    // Without its id, a custom agent would resume as plain Claude on another login.
+                    (recorded && customAgentIdOfLaunch(recorded) ? recorded : undefined),
+                  row?.agentType,
+                  row?.harness
+                )
               )
             })
           : ((store &&
@@ -119,5 +123,13 @@ export class PaneRestartCommands {
         return resume
       })
       .catch(() => null)
+  }
+
+  private resumeLaunchConfig(
+    session: PaneRestartSession,
+    paneConfig: PaneRestartSession['launchConfig']
+  ) {
+    const config = session.launchConfig ?? paneConfig
+    return session.keepLaunchModel ? withLaunchModelArgs(config) : config
   }
 }

@@ -130,7 +130,7 @@ export async function attachMainWindowServices(
   })
   scheduleTerminalUpkeep(store)
   const localPtyProviderStartupReady = options?.awaitLocalPtyProviderStartup?.()
-  const hydrateLocalPty = (): Promise<void> =>
+  const hydrateLocalPty = (): Promise<boolean> =>
     import('../memory/hydrate-local-pty-registry').then(({ hydrateDesktopPtyRegistry }) =>
       hydrateDesktopPtyRegistry(store, runtime)
     )

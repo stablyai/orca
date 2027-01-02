@@ -22,6 +22,7 @@ export class PtyRegistryPart implements PtyRegistry {
 
   registerPty(...args: Parameters<PtyRegistry['registerPty']>): void {
     this.registrar.register(...args)
+    this.deps.restarts.startChatAgentWatchdog()
   }
 
   onPtySpawned(

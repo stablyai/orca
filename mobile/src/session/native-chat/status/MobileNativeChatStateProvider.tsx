@@ -7,6 +7,7 @@ import {
 } from '../transcript/notices/MobileNativeChatUsageLimitStatus'
 import { MobileHeldBotContext, type MobileHeldBot } from '../use-mobile-held-bot'
 import type { MobileNativeChatHostOutage } from './mobile-native-chat-host-outage'
+import type { MobileNativeChatAgentNotice } from './mobile-native-chat-agent-presence-copy'
 import {
   MobileNativeChatStateContext,
   pickMobileNativeChatState,
@@ -19,6 +20,7 @@ type Shown = {
   state: MobileNativeChatState | null
   outage: MobileNativeChatHostOutage | null
   waitingText: string
+  agentNotice: MobileNativeChatAgentNotice | null
   heldBot: MobileHeldBot | null
   startFailure: NativeChatMessage | null
   limitRow: NativeChatMessage | null
@@ -30,6 +32,7 @@ export const MobileNativeChatShownStateContext = createContext<Shown>({
   state: null,
   outage: null,
   waitingText: '',
+  agentNotice: null,
   heldBot: null,
   startFailure: null,
   limitRow: null,
@@ -41,6 +44,7 @@ export function MobileNativeChatStateProvider({
   lockReason,
   waitingText = '',
   hostOutage,
+  agentNotice = null,
   messages = NO_MESSAGES,
   startFailure = null,
   error = null,
@@ -49,6 +53,8 @@ export function MobileNativeChatStateProvider({
   lockReason: MobileNativeChatInputLockReason | null
   waitingText?: string
   hostOutage: MobileNativeChatHostOutage | null
+  /** What became of a terminal chat's agent: exited, or back after an exit. */
+  agentNotice?: MobileNativeChatAgentNotice | null
   messages?: readonly NativeChatMessage[]
   startFailure?: NativeChatMessage | null
   error?: string | null
@@ -64,14 +70,15 @@ export function MobileNativeChatStateProvider({
     outage: outage !== null,
     moving: heldBot?.state === 'moving' || heldBot?.state === 'moved',
     waiting: lockReason === 'waiting' && waitingText !== '',
+    agent: agentNotice !== null,
     paused: heldBot?.state === 'paused',
     startFailed: startFailure !== null,
     limit: limitRow !== null,
     notSent: error !== null
   })
   const shown = useMemo(
-    () => ({ state, outage, waitingText, heldBot, startFailure, limitRow, error }),
-    [state, outage, waitingText, heldBot, startFailure, limitRow, error]
+    () => ({ state, outage, waitingText, agentNotice, heldBot, startFailure, limitRow, error }),
+    [state, outage, waitingText, agentNotice, heldBot, startFailure, limitRow, error]
   )
   return (
     <MobileNativeChatStateContext value={state}>

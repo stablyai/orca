@@ -171,6 +171,7 @@ export async function sendMobileNativeChatMessageWithOutcome(
         terminal: args.terminal,
         text: args.text,
         enter: args.enter ?? true,
+        chatInput: true,
         ...(clearInput ? { clearInput } : {}),
         ...(precedingWrites.length > 0 ? { precedingWrites } : {}),
         ...(args.requireWriteSettlement ? { requireWriteSettlement: true as const } : {}),
@@ -182,7 +183,8 @@ export async function sendMobileNativeChatMessageWithOutcome(
       // Spend reconnect and write time from one deadline so the composer cannot remain locked for twice its budget.
       { timeoutMs, budgetSpansConnect: true }
     )
-    if (args.requireWriteSettlement && response.ok) {
+    // Read even unasked: a send refused after part of it went out reports that, and must not be sent again.
+    if (response.ok) {
       const acknowledgment = readTerminalSendAcknowledgment(response.result)
       if (acknowledgment === 'unverifiable') {
         return 'unknown'
@@ -264,6 +266,7 @@ export async function clearMobileNativeChatInput(args: {
         terminal: args.terminal,
         text: args.clearInput,
         enter: false,
+        chatInput: true,
         ...(args.mobileClient ? { client: args.mobileClient } : {})
       },
       { timeoutMs, budgetSpansConnect: true }

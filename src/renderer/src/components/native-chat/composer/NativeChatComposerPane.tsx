@@ -75,6 +75,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       recallSource,
       inputOwnedByCard = false,
       notices: chatNotices,
+      sendBlocked = false,
       workspacePending: pending = false,
       launchPrompt
     },
@@ -121,6 +122,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onOptimisticSendCanceled,
       {
         inputOwnedByCard,
+        sendBlocked,
         onPendingSendRetired: optimisticSendOutcome?.reject,
         onPendingSendUncertain: optimisticSendOutcome?.rejectUncertain,
         onPendingSendAbandoned: optimisticSendOutcome?.returnToComposer
@@ -238,21 +240,22 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     })
 
     // What option commands and PTY sends share to reach, and read, the agent's input line.
+    // An exited agent's pause holds option and slash command writes too: they would reach the shell.
     const ptyCommandTarget = {
       agent,
-      disabled,
+      disabled: disabled || sendBlocked,
       resolveTarget,
       onSlashCommand,
       onSubmitted,
       readTerminalDraft: launchSeed?.readTerminalDraft
     }
+    const workspace = { terminalTabId, structuredTransport, isWorking }
     const sessionOptions = useNativeChatComposerSessionOptions({
       ...ptyCommandTarget,
-      terminalTabId,
+      ...workspace,
       targetPtyId,
       onSwitchToTerminal,
-      paneKey,
-      structuredTransport
+      paneKey
     })
 
     // What every send does to the box once it takes the draft.
@@ -299,14 +302,14 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       disabled,
       ...mentions.submitHold,
+      agentGone: sendBlocked,
       ...orcaAway?.submitHold,
       preparingDrop: fileDrops.preparingDrop,
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
       orcaCommands: pending || launchPrompt ? undefined : orcaCommands,
-      setDraft,
-      setCaret
+      ...draftEdits
     })
 
     const { sendHeld, ...sendButton } = nativeChatComposerSendState({
@@ -317,9 +320,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       pastedTextSaving: attachments.pastedTextSaving,
       preparingDrop: fileDrops.preparingDrop,
       disabled,
-      structuredTransport,
+      ...workspace,
       editSession,
-      isWorking,
       canStop: hasPty && onStop !== undefined,
       orcaCommand: submission.orcaCommand,
       goalMode: goalMode.active,
@@ -409,9 +411,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       flushPendingAttachments: attachments.flushPendingAttachments
     })
 
-    const workspace = useWorkspaceProps(terminalTabId, structuredTransport, isWorking)
+    const workspaceProps = useWorkspaceProps(terminalTabId, structuredTransport, isWorking)
     const workspaceFooter =
-      editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
+      editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspaceProps} />
     const dict = Dictation.useNativeChatDictation(textareaRef, disabled)
     const contextUsage = useNativeChatContextUsageSummary(structuredTransport)
     const executionHostId = structuredTransport

@@ -32,6 +32,7 @@ import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-wor
 import { listWslMovedProjectWorktreePaths } from '../workspaces/catalog/wsl-moved-project-worktrees'
 import { isWslMoveRepoHostOwned } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { listRegisteredPtys, registerPty } from './pty-registry'
+import { isLocalPtyCensusComplete, markLocalPtyCensusComplete } from './local-pty-census'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
 import { errorMessage } from '#shared/errors/error-message'
 
@@ -51,17 +52,16 @@ type LocalRepoCatalog = {
 export const LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS = 5_000
 export const LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY = 4
 
-let hasHydrated = false
-let hydrationInFlight: Promise<void> | null = null
+let hydrationInFlight: Promise<boolean> | null = null
 
 export function hydrateLocalPtyRegistryAtBoot(
   store: HydrationStore,
   onHydratedPty?: (ptyId: string, worktreeId: string) => void,
   /** A backend restart: a saved, unarchived local row proves a worktree without asking Git. */
   trustSavedRows = false
-): Promise<void> {
-  if (hasHydrated) {
-    return Promise.resolve()
+): Promise<boolean> {
+  if (isLocalPtyCensusComplete()) {
+    return Promise.resolve(true)
   }
   if (hydrationInFlight) {
     return hydrationInFlight
@@ -71,18 +71,20 @@ export function hydrateLocalPtyRegistryAtBoot(
   const deadline = setTimeout(() => {
     controller.abort(new Error('Boot-time pty-registry hydration deadline expired'))
   }, LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS)
-  let attempt!: Promise<void>
+  let attempt!: Promise<boolean>
   attempt = waitForPromiseWithSignal(
     hydrateLocalPtyRegistry(store, controller.signal, trustSavedRows, onHydratedPty),
     controller.signal
   )
     .then((complete) => {
       if (complete) {
-        hasHydrated = true
+        markLocalPtyCensusComplete()
       }
+      return complete
     })
     .catch((error) => {
       console.warn('[memory] Boot-time pty-registry hydration failed:', errorMessage(error))
+      return false
     })
     .finally(() => {
       clearTimeout(deadline)
@@ -331,7 +333,7 @@ export function hydrateDesktopPtyRegistry(
   store: Store,
   runtime: OrcaRuntimeService,
   trustSavedRows = false
-): Promise<void> {
+): Promise<boolean> {
   return hydrateLocalPtyRegistryAtBoot(
     store,
     (ptyId, worktreeId) =>

@@ -40,6 +40,12 @@ vi.mock('../../daemon/providers/lifecycle/daemon-provider-state', async (importO
     }) as unknown as DaemonProvider
 }))
 
+// The census outlives a test file in the shared pool; another file's hydration must not skip this one's.
+vi.mock('../../memory/local-pty-census', () => ({
+  isLocalPtyCensusComplete: () => false,
+  markLocalPtyCensusComplete: () => {}
+}))
+
 import { listCleanupGitWorktrees } from '../cleanup/scan/workspace-cleanup-worktree-listing'
 import { hydrateLocalPtyRegistryAtBoot } from '../../memory/hydrate-local-pty-registry'
 import type { Store } from '../../persistence/loading-store/store'

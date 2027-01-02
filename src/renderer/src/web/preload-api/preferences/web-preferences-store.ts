@@ -142,7 +142,7 @@ function hostSettingsKeptByBrowser(
     ...(Array.isArray(host.prBotAuthorOverrides)
       ? { prBotAuthorOverrides: normalizePRBotAuthorOverrides(host.prBotAuthorOverrides) }
       : {}),
-    ...prefNorm.runtimeChatPermissionSetting(host),
+    ...prefNorm.runtimeChatHostSettings(host),
     ...(pairingStillActive ? prefNorm.runtimeWorkspaceDirectorySettings(host) : {}),
     // Read-only host capability; a host without a sharing service omits it, which must not keep a stale local grant.
     artifactSharingEnabled: host.artifactSharingEnabled === true,
@@ -289,7 +289,8 @@ export async function syncRuntimeBackedSettings(
         if (
           visibilityDefaults ||
           hasWorkspaceDirUpdates ||
-          typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
+          typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
+          typeof runtimeUpdates.nativeChatAgentAutoRestart === 'boolean'
         ) {
           throw error
         }

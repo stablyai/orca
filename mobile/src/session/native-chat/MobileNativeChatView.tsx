@@ -128,6 +128,7 @@ export function MobileNativeChatView({
   onMicPressOut,
   inputLockReason,
   hostOutage = null,
+  agentNotice = null,
   agentInstall = null,
   startFailure = null,
   sendErrorMessage,
@@ -409,10 +410,9 @@ export function MobileNativeChatView({
           {...{ draftKey, sendSurfaceId, readOnly: member, sendRef: again.sendRef }}
           {...{ onChangeText: onComposerTextChange, onSend: questionAnswer.send }}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
-          {...{ steerHead: tray.steerHead, agent, sessionOptions, contextUsage }}
-          {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
-          {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
-          {...{ dictationMode, onMicPressIn, onMicPressOut }}
+          {...{ steerHead: tray.steerHead, agent, sessionOptions, contextUsage, dictationMode }}
+          {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment, onMicPressIn }}
+          {...{ isAttaching, onMicPress, onMicPressOut, micActive, micStarting, micProcessing }}
           {...{ ...offlineQueue.composerLock, ...Install.mobileInstallComposerLock(agentInstall) }}
           {...{ sendDisabled, placeholder: questionAnswer.placeholder ?? composerPlaceholder }}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
@@ -484,7 +484,7 @@ export function MobileNativeChatView({
         >
           <MobileNativeChatStateProvider
             {...{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder }}
-            {...{ hostOutage, messages, error: banner }}
+            {...{ hostOutage, agentNotice, messages, error: banner }}
             startFailure={agentInstall || firstScreen ? null : startFailure}
           >
             {readFailedFinally && emptyStateView ? (

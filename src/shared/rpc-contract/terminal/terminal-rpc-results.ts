@@ -25,6 +25,8 @@ import type { RuntimeTerminalSend } from '../../terminal/runtime/runtime-termina
 import type { CustomCliLaunchPublicTerminal } from '../../agent-launch/custom-cli-agents'
 import type { RuntimeTerminalReveal } from '../../workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type { WindowTabCreateReply } from './window-tab-start-params'
+import type { ChatAgentWatchdogState } from '../../native-chat/agent-presence/chat-agent-watchdog-policy'
+import type { PaneAgentRestartResult } from '../../native-chat/agent-presence/pane-agent-restart-contract'
 
 export type ExactTerminalStopResult = {
   stoppedPtyIds?: string[]
@@ -59,6 +61,7 @@ export type TerminalRpcResults = {
   }
   'terminal.agentId': { orcaSessionId: OrcaSessionAddress | null }
   'terminal.agentStatus': { agentStatus: RuntimeTerminalAgentStatus }
+  'terminal.chatAgentState': { chatAgent: ChatAgentWatchdogState | null; history?: string | null }
   'terminal.close': { close: RuntimeTerminalClose }
   'terminal.closeAll': RuntimeWorktreeTerminalCloseResult
   'terminal.closeTab': { close: RuntimeTerminalClose }
@@ -81,6 +84,7 @@ export type TerminalRpcResults = {
     /** Only when asked with a `conversationId`; older hosts never send it. */
     conversationCameFromPane?: boolean
   }
+  'terminal.restartAgent': { restart: PaneAgentRestartResult }
   'terminal.restoreFit': { restored: boolean }
   'terminal.reveal': { reveal: RuntimeTerminalReveal }
   'terminal.send': { send: RuntimeTerminalSend }

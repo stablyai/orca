@@ -1,3 +1,5 @@
+import { useDeliverNativeChatHeldSends } from '../../session/status/native-chat-held-sends'
+import { holdNativeChatComposerDraft } from './native-chat-composer-held-draft'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
@@ -142,9 +144,11 @@ export function useNativeChatComposerSubmit(args: {
   held?: boolean
   /** Reason shown on Enter when a picked bot chat holds Send. */
   heldReason?: string
+  /** The chat's agent is gone: a send is kept for it, not typed into the shell. */
+  agentGone?: boolean
   /** An optional-prompt action still passes the shared paste and attachment admission. */
   submitEmpty?: () => void
-  sendPty: () => void
+  sendPty: (retry?: { text: string; imagePaths?: string[] }) => boolean
   sendStructured: NativeChatStructuredComposerSend
   /** Commands Orca owns, like `/resume`; `consume` true means the draft never reaches the agent. */
   orcaCommands?: Pick<NativeChatResumeCommand, 'consume' | 'matchesDraft'>
@@ -158,9 +162,11 @@ export function useNativeChatComposerSubmit(args: {
 } {
   const { caret, disabled, draft, draftScopeKey, imageAttachments, sendPty, sendStructured } = args
   const held = args.held === true
-  const { heldReason, preparingDrop } = args
+  const { heldReason, preparingDrop, agentGone = false } = args
   const { agent, orcaCommands, setCaret, setDraft, structuredTransport, submitEmpty, textareaRef } =
     args
+  // Messages kept while the agent was gone go once it is back.
+  useDeliverNativeChatHeldSends(draftScopeKey, agentGone || disabled, sendPty)
   const reportedMentionHold = useRef(false)
   useEffect(() => {
     if (!held && reportedMentionHold.current) {
@@ -343,6 +349,11 @@ export function useNativeChatComposerSubmit(args: {
         if (!disabled) {
           setGoal(intent)
         }
+      } else if (!structuredTransport && agentGone) {
+        if (holdNativeChatComposerDraft(draftScopeKey, draft, imageAttachments.length, agent)) {
+          setDraft('')
+          setCaret(0)
+        }
       } else if (!structuredTransport) {
         sendPty()
       } else if (!disabled && draft.trim() === '' && imageAttachments.length === 0) {
@@ -357,6 +368,8 @@ export function useNativeChatComposerSubmit(args: {
     },
     [
       active,
+      agent,
+      agentGone,
       submitEmpty,
       orcaCommands,
       disabled,

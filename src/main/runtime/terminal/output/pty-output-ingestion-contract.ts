@@ -5,6 +5,7 @@ import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { AgentMail } from '../../orchestration/mailbox/agent-mail-contract'
 import type { RuntimeOrchestration } from '../../orchestration/runtime-orchestration-contract'
 import type { AgentWorkers } from '../../orchestration/workers/agent-workers-contract'
+import type { PaneRestarts } from '../../session-lifecycle/pane-restarts-contract'
 import type { Late } from '../../parts/late'
 import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
@@ -53,6 +54,7 @@ export type PtyOutputIngestionDeps = {
   layout: WorkspaceLayouts
   tabs: SessionTabLists
   workers: AgentWorkers
+  restarts: PaneRestarts
 
   pruning: Late<PtyPruning, 'resetStateLeftByExitedProcess'>
   registry: Late<PtyRegistry, 'ensurePtyRecord' | 'recordPtyWorktree'>
