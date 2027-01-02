@@ -104,7 +104,7 @@ async function readUsage(
       })
     }
   }
-  const { authPreparation, login, readLogin } = profile
+  const { authPreparation, childEnv, login, readLogin } = profile
   let { account } = profile
   const cache = runtime.parts.host.accounts.usageRateLimits()?.cachedAccountUsage('claude')
   const live =
@@ -125,6 +125,7 @@ async function readUsage(
   }
   const limits = await fetchActiveClaudeRateLimits({
     authPreparation,
+    launchEnv: childEnv,
     explicit: true,
     networkProxySettings: settings,
     signal
@@ -200,5 +201,5 @@ async function usageProfile(
   } else {
     account = { kind: custom ? 'shared' : 'system', email: login?.email }
   }
-  return { account, authPreparation, login, readLogin: checkLogin ? readLogin : null }
+  return { account, authPreparation, childEnv, login, readLogin: checkLogin ? readLogin : null }
 }

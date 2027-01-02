@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import { CLAUDE_NO_SUBSCRIPTION_MESSAGE, OAuthUsageError } from './claude-oauth-usage-error'
+import { isClaudeMissingScopeMessage } from './claude-usage-error-classification'
 
 type Held = 'cached-429-hold' | 'cached-auth-or-400-hold'
 type Live =
@@ -91,7 +92,8 @@ export function resolveClaudeUsageHomeKey(i?: ClaudeHomeIn): string {
   return `host:${n ? (process.platform === 'win32' ? n.toLowerCase() : n) : normP(raw)}`
 }
 const cls = (s: number, m?: string): R => {
-  const a: R = s === 403 && m?.includes('user:profile') ? 's' : m && /revoked/i.test(m) ? 'v' : 'a'
+  const a: R =
+    s === 403 && m && isClaudeMissingScopeMessage(m) ? 's' : m && /revoked/i.test(m) ? 'v' : 'a'
   return s === 429 ? 'r' : s === 400 ? 'u' : m === CLAUDE_USAGE_MSG.n ? 'n' : a
 }
 // Paying brings a plan back on the same token, so a refresh asks again, and any read does a day later.

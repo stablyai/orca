@@ -5,6 +5,7 @@ import type { ClaudeUsageAdmissionOutcome } from './claude-usage-holds'
 
 export type ClaudeRateLimitFetchOptions = {
   authPreparation?: ClaudeRuntimeAuthPreparation
+  launchEnv?: Record<string, string>
   allowPtyFallback?: boolean
   allowUsagePanelSupplement?: boolean
   networkProxySettings?: ClaudeUsageProxySettings
