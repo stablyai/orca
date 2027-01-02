@@ -3,7 +3,8 @@ export const PROJECT_ENV_NAME_RE = /^(?!__proto__$)[A-Za-z_][A-Za-z0-9_]{0,127}$
 
 type ParsedDotenvBlock = {
   entries: [string, string][]
-  skippedCount: number
+  /** 1-based line numbers. Text before `=` can be part of a secret value, so it is not returned. */
+  skippedLines: number[]
 }
 
 const DOUBLE_QUOTE_ESCAPES: Record<string, string> = {
@@ -91,7 +92,7 @@ function stripInlineComment(raw: string): string {
 /** Parses KEY=VALUE lines from pasted or imported .env content. */
 export function parseDotenvBlock(text: string): ParsedDotenvBlock {
   const map = new Map<string, string>()
-  let skippedCount = 0
+  const skippedLines: number[] = []
   const lines = text.split(/\r?\n/)
 
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
@@ -103,13 +104,13 @@ export function parseDotenvBlock(text: string): ParsedDotenvBlock {
     const stripped = line.replace(/^export[ \t]\s*/, '')
     const eqIndex = stripped.indexOf('=')
     if (eqIndex <= 0) {
-      skippedCount += 1
+      skippedLines.push(lineIndex + 1)
       continue
     }
     // Programs read a name with its case, as Terraform does with TF_VAR_region.
     const key = stripped.slice(0, eqIndex).trim()
     if (!PROJECT_ENV_NAME_RE.test(key)) {
-      skippedCount += 1
+      skippedLines.push(lineIndex + 1)
       continue
     }
     const rawValue = stripped.slice(eqIndex + 1)
@@ -132,6 +133,6 @@ export function parseDotenvBlock(text: string): ParsedDotenvBlock {
 
   return {
     entries: [...map.entries()],
-    skippedCount
+    skippedLines
   }
 }
