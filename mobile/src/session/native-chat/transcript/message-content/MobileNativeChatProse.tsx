@@ -1,6 +1,6 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { mobileNativeChatMarkdownImageBlock } from './mobile-native-chat-markdown-image-block'
-import { useCallback } from 'react'
+import { createContext, useCallback, useContext } from 'react'
 import { Text } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
@@ -12,6 +12,10 @@ import {
   type NativeChatBlock,
   type NativeChatMessage
 } from '#shared/native-chat/native-chat-types'
+import {
+  LEADING_COMMANDS_ONLY,
+  type NativeChatInvocations
+} from '#shared/native-chat/input/commands/native-chat-invocation-tokens'
 import { isAgentSessionHostStatusPresentation } from '#shared/agent-session/view/agent-session-host-status-rows'
 import { withoutPendingCodexAutomationCard } from '#shared/agent-session/view/messages/codex-automation-cards'
 import { withoutPendingNativeChatVisualDirectiveTail } from '#shared/native-chat/visuals/native-chat-visual-directive'
@@ -25,6 +29,10 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { nativeChatHostStatusCopy } from '../notices/native-chat-notice-copy'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+
+/** The skills this chat knows, which chip wherever a sent message names them. */
+export const MobileNativeChatInvocationsContext =
+  createContext<NativeChatInvocations>(LEADING_COMMANDS_ONLY)
 
 /** A user message's text as Prose draws it: a Slack message's drawn form in place of the readable
  *  text the message keeps for copy, without attachment tokens already shown as actions. */
@@ -68,6 +76,7 @@ export function Prose({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const invocations = useContext(MobileNativeChatInvocationsContext)
   const prose = useNativeChatProseText(fontScale, userMessage === true)
   const renderImage = useCallback(
     (href: string, alt: string): React.ReactNode => {
@@ -126,6 +135,7 @@ export function Prose({
           content={text}
           tone="userMessage"
           slackMentions={slackMentions}
+          invocations={invocations}
           // Where text selection is inline, long-press opens the message's menu instead, so it can't select.
           rangeSelectable={!(INLINE_TEXT_SELECTION && onLongPress)}
           {...prose}

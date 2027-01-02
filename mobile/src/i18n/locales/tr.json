@@ -1326,7 +1326,6 @@
         "notConnected": "Bağlı değildi",
         "declined": "Reddedildi",
         "waitingOn": "{{computer}} üzerinde onay bekleniyor",
-        "couldNotReach": "{{name}} ile iletişim kurulamadı",
         "waiting": "Yanıt bekleniyor"
       },
       "offer": {
@@ -1895,6 +1894,12 @@
       "download": "Bir defaya mahsus {{size}} MB indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
       "downloadNoSize": "Bir defaya mahsus indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
       "downloadShort": "{{size}} MB indirme"
+    },
+    "stateCard": {
+      "paused": "{{bot}}, siz devam ettirene kadar mesaj almaz.",
+      "unpaired": "{{host}} artık bu telefonu kabul etmiyor.",
+      "savedAt": "Sohbet {{time}} itibarıyla",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -2448,6 +2453,7 @@
       },
       "botRequest": {
         "asked": "Soru yöneltilen:",
+        "answered": "yanıtladı",
         "handedTo": "Devredilen:"
       },
       "clientAsk": {
@@ -4620,7 +4626,7 @@
       "startServerLog": "Sunucu günlüğünde daha fazla bilgi var: o bilgisayardaki Orca veri klasöründe logs/orcad.trace.ndjson.",
       "mcpServerFailed": "{{server}} MCP sunucusuna bağlanılamadı. Yeniden bağlayın veya kaldırın.",
       "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex CLI oturumunun klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
-      "conversationOpenElsewhere": "Bu konuşma başka bir Codex penceresinde, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
+      "conversationOpenElsewhere": "Bu sohbet başka bir uygulamada, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
       "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz.",
       "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı."
     },
@@ -4656,7 +4662,9 @@
       "quickCommands": "Hızlı komutlar",
       "items": "Öğeler",
       "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor",
-      "tabsAndFiles": "Sekmeler ve dosyalar"
+      "tabsAndFiles": "Sekmeler ve dosyalar",
+      "notPaired": "Eşleştirilmedi",
+      "limitReached": "Sınıra ulaşıldı"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Ajan Geçmişi",

@@ -1337,7 +1337,6 @@
         "notConnected": "Não estava conectado",
         "declined": "Recusado",
         "waitingOn": "Aguardando aprovação em {{computer}}",
-        "couldNotReach": "Não foi possível alcançar {{name}}",
         "waiting": "Aguardando uma resposta"
       },
       "offer": {
@@ -2023,6 +2022,12 @@
       "download": "Download único de {{size}} MB. Ele é compartilhado pelos chats do {{agent}} no computador que executa este chat.",
       "downloadNoSize": "Download único. Ele é compartilhado pelos chats do {{agent}} no computador que executa este chat.",
       "downloadShort": "Download de {{size}} MB"
+    },
+    "stateCard": {
+      "paused": "{{bot}} não recebe mensagens até você retomá-lo.",
+      "unpaired": "{{host}} não aceita mais este telefone.",
+      "savedAt": "Chat atualizado: {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -2585,6 +2590,7 @@
       },
       "botRequest": {
         "asked": "Perguntado",
+        "answered": "respondeu",
         "handedTo": "Passado para"
       },
       "clientAsk": {
@@ -4823,7 +4829,7 @@
       "startServerLog": "O log do servidor tem mais detalhes: logs/orcad.trace.ndjson na pasta de dados do Orca nesse computador.",
       "mcpServerFailed": "O servidor MCP {{server}} falhou ao conectar. Reconecte-o ou remova-o.",
       "codexSystemHomeMissing": "A pasta do login do Codex CLI estava ausente quando este chat tentou iniciar. No computador que executa este chat, use um terminal com o mesmo HOME deste chat e execute `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` com a mesma instalação compatível do Codex. Quando o Codex tiver criado ~/.codex, pare esse comando e tente o chat novamente.",
-      "conversationOpenElsewhere": "Outra janela, terminal ou chat do Codex está com esta conversa aberta. Feche-a lá e tente novamente.",
+      "conversationOpenElsewhere": "Este chat está aberto em outro app, terminal ou chat. Feche-o lá e tente novamente.",
       "permissionCheckUnavailable": "{{agent}} não conseguiu verificar as permissões de ferramentas. Algumas ações não foram executadas. Você pode continuar neste chat.",
       "antigravityAuthUnreachable": "O Antigravity não conseguiu acessar o Google para verificar seu login.",
       "hostDiskFull": "{{agent}} parou porque o disco do computador que executa este chat estava cheio.",
@@ -4862,7 +4868,9 @@
       "itemsNeedYou": "Itens, {{count}} precisam de você",
       "quickCommands": "Comandos rápidos",
       "items": "Itens",
-      "tabsAndFiles": "Abas e arquivos"
+      "tabsAndFiles": "Abas e arquivos",
+      "notPaired": "Não pareado",
+      "limitReached": "Limite atingido"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Histórico de Agentes",

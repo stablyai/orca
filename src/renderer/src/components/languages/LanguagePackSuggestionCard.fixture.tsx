@@ -1,6 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { LanguageOfferSummary } from './device-language-offer'
-import { LanguagePackSuggestionToast } from './LanguagePackSuggestionToast'
+import { LanguagePackSuggestionCard } from './LanguagePackSuggestionCard'
 
 const noop = (): void => {}
 const actions = { onAccept: noop, onClose: noop }
@@ -11,25 +11,25 @@ const italian: LanguageOfferSummary = {
   installed: false
 }
 
-export const suggestionToast = defineFixture({
+export const suggestionCard = defineFixture({
   width: 448,
-  render: () => <LanguagePackSuggestionToast offer={italian} {...actions} />
+  render: () => <LanguagePackSuggestionCard offer={italian} {...actions} />
 })
 
-export const suggestionToastInstalled = defineFixture({
+export const suggestionCardInstalled = defineFixture({
   width: 448,
-  render: () => <LanguagePackSuggestionToast offer={{ ...italian, installed: true }} {...actions} />
+  render: () => <LanguagePackSuggestionCard offer={{ ...italian, installed: true }} {...actions} />
 })
 
-export const suggestionToastInstalling = defineFixture({
+export const suggestionCardInstalling = defineFixture({
   width: 448,
-  render: () => <LanguagePackSuggestionToast offer={italian} progress="installing" {...actions} />
+  render: () => <LanguagePackSuggestionCard offer={italian} progress="installing" {...actions} />
 })
 
-export const suggestionToastError = defineFixture({
+export const suggestionCardError = defineFixture({
   width: 448,
   render: () => (
-    <LanguagePackSuggestionToast
+    <LanguagePackSuggestionCard
       offer={italian}
       error="Couldn’t download. Check your connection."
       {...actions}
@@ -37,30 +37,30 @@ export const suggestionToastError = defineFixture({
   )
 })
 
-export const suggestionToastCjk = defineFixture({
+export const suggestionCardCjk = defineFixture({
   width: 448,
   render: () => (
-    <LanguagePackSuggestionToast
+    <LanguagePackSuggestionCard
       offer={{ locale: 'yue', name: '粵語', englishName: 'Cantonese', installed: false }}
       {...actions}
     />
   )
 })
 
-export const suggestionToastRtl = defineFixture({
+export const suggestionCardRtl = defineFixture({
   width: 448,
   render: () => (
-    <LanguagePackSuggestionToast
+    <LanguagePackSuggestionCard
       offer={{ locale: 'ar', name: 'العربية', englishName: 'Arabic', installed: false }}
       {...actions}
     />
   )
 })
 
-export const suggestionToastNarrow = defineFixture({
+export const suggestionCardNarrow = defineFixture({
   width: 300,
   render: () => (
-    <LanguagePackSuggestionToast
+    <LanguagePackSuggestionCard
       offer={{
         locale: 'id',
         name: 'Bahasa Indonesia',

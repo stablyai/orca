@@ -35,6 +35,8 @@ export function useNativeChatContextClearFloor(
   items: readonly AgentJournalRenderItem[]
 ): {
   rows: readonly AgentJournalRenderItem[]
+  /** The sequence `rows` start from. */
+  floor: number
   clearing: boolean
   clears: number
   /** Names the conversation shown: its journal and the live `/clear`s this tab has seen in it. */
@@ -127,6 +129,7 @@ export function useNativeChatContextClearFloor(
   const conversationKey = useNativeChatConversationKey(epoch, current.clears)
   return {
     rows,
+    floor,
     clearing: fading !== null || awaitingDivider,
     clears: current.clears,
     conversationKey,
