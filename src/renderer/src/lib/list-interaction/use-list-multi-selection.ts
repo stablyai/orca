@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import {
-  areSelectionsEqual,
   getSelectionIntent,
   pruneSelection,
   updateSelection
 } from '@/lib/list-interaction/list-multi-selection'
-import { useReusedArrayIdentity } from '@/components/sidebar/worktree-list/listing/use-reused-array-identity'
+import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
+import { setsEqual } from '#shared/collections/sets-equal'
 
 export type ListMultiSelection<T> = {
   visibleKeys: string[]
@@ -74,7 +74,7 @@ export function useListMultiSelection<T>({
       getRetainedItem ? (key) => getRetainedItem(key) !== undefined : undefined,
       canSelectKey
     )
-    if (!areSelectionsEqual(selectedKeys, prunedSelection.selectedIds)) {
+    if (!setsEqual(selectedKeys, prunedSelection.selectedIds)) {
       setSelectedKeys(prunedSelection.selectedIds)
     }
     if (selectionAnchorKey !== prunedSelection.anchorId) {

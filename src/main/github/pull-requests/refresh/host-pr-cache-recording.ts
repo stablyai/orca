@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { PRInfo } from '../../../../shared/github/pull-requests/pull-request-types'
-import type { PRSnapshotReply } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { getGitHubPRCacheKeyCandidates } from '../../../../shared/github/cache/github-cache-key'
-import { withBoundedCacheEntry } from '../../../../shared/github/cache/bounded-cache-entries'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { PRSnapshotReply } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { getGitHubPRCacheKeyCandidates } from '#shared/github/cache/github-cache-key'
+import { withBoundedCacheEntry } from '#shared/github/cache/bounded-cache-entries'
 
 export type HostPRCacheStore = {
   getGitHubCache(): PersistedState['githubCache']

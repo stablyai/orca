@@ -7,7 +7,7 @@ import { agentJournalItemSubagentId } from '../../agent-session/journal/agent-se
 import { stripNoiseMessages } from './messages/native-chat-noise'
 import { automationRunCoversWaitEnded } from '../../automations/automation-run-message'
 import type { WaitEnding } from '../../automation-once'
-import type { BotAutomationFacts } from '../../bots/bot-automation-rows'
+import type { BotAutomationFacts } from '../../bots/automations/bot-automation-rows'
 import { foldToolMessages } from '../tools/native-chat-tool-fold'
 import { foldSubagentItems } from './subagents/native-chat-subagent-items'
 import {
@@ -17,10 +17,7 @@ import {
 
 /** Timestamp, then id. A null timestamp sorts first so a source that cannot supply
  *  one stays in place rather than jumping to the end. */
-export function compareNativeChatMessagesByTime(
-  a: NativeChatMessage,
-  b: NativeChatMessage
-): number {
+function compareNativeChatMessagesByTime(a: NativeChatMessage, b: NativeChatMessage): number {
   const at = a.timestamp ?? Number.NEGATIVE_INFINITY
   const bt = b.timestamp ?? Number.NEGATIVE_INFINITY
   if (at !== bt) {
@@ -58,6 +55,13 @@ export function compareNativeChatTranscriptMessages(
     a.transcriptOrder !== b.transcriptOrder
   ) {
     return a.transcriptOrder - b.transcriptOrder
+  }
+  if (a.transcriptOrder !== undefined && b.transcriptOrder !== undefined) {
+    const aOrderIndex = a.transcriptOrderIndex ?? 0
+    const bOrderIndex = b.transcriptOrderIndex ?? 0
+    if (aOrderIndex !== bOrderIndex) {
+      return aOrderIndex - bOrderIndex
+    }
   }
   if ((a.transcriptOrder === undefined) !== (b.transcriptOrder === undefined)) {
     return a.transcriptOrder === undefined ? 1 : -1

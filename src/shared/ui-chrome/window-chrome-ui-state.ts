@@ -1,5 +1,6 @@
-import { DEFAULT_BOT_SIDEBAR_VIEW } from '../bots/bot-sidebar-view'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../bots/sidebar/bot-sidebar-view'
 import { persistedUIValuesEqual } from '../collections/persisted-ui-equality'
+import { isPluginPageArrangementId } from '../plugins/frames/plugin-tab-key'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../workspace-view/sleeping-workspace-visibility'
 import { parseWindowChromeUIState } from './window-chrome-ui-state-parse'
@@ -7,7 +8,6 @@ import { parseWindowChromeUIState } from './window-chrome-ui-state-parse'
 export {
   MAX_LEFT_SIDEBAR_WIDTH,
   MAX_RIGHT_SIDEBAR_WIDTH,
-  MIN_SIDEBAR_WIDTH,
   clampSidebarWidth,
   parseRightSidebarExplorerView,
   parseRightSidebarTab,
@@ -15,7 +15,7 @@ export {
 } from './window-chrome-ui-state-parse'
 
 /** Window-frame chrome keys inherited from the source window when popping out. */
-export const WINDOW_CHROME_LAYOUT_KEYS = [
+const WINDOW_CHROME_LAYOUT_KEYS = [
   'rightSidebarOpen',
   'rightSidebarWidth',
   'rightSidebarTab',
@@ -32,7 +32,7 @@ export const WINDOW_CHROME_LAYOUT_KEYS = [
 ] as const satisfies readonly (keyof PersistedUIState)[]
 
 /** Per-window sidebar sort, group, hide filter, and fold keys (seeded from main when a window opens). */
-export const WINDOW_SIDEBAR_VIEW_KEYS = [
+const WINDOW_SIDEBAR_VIEW_KEYS = [
   'groupBy',
   'sortBy',
   'projectOrderBy',
@@ -51,25 +51,25 @@ export const WINDOW_SIDEBAR_VIEW_KEYS = [
 ] as const satisfies readonly (keyof PersistedUIState)[]
 
 /** PersistedUIState keys owned per window rather than shared across open windows. */
-export const PER_WINDOW_UI_KEYS = [
+const PER_WINDOW_UI_KEYS = [
   ...WINDOW_CHROME_LAYOUT_KEYS,
   ...WINDOW_SIDEBAR_VIEW_KEYS
 ] as const satisfies readonly (keyof PersistedUIState)[]
 
-export type WindowChromeLayoutKey = (typeof WINDOW_CHROME_LAYOUT_KEYS)[number]
-export type PerWindowUIKey = (typeof PER_WINDOW_UI_KEYS)[number]
+type WindowChromeLayoutKey = (typeof WINDOW_CHROME_LAYOUT_KEYS)[number]
+type PerWindowUIKey = (typeof PER_WINDOW_UI_KEYS)[number]
 
 /** Per-window chrome and sidebar-view overrides persisted with a secondary window's restore record. */
 export type WindowChromeUIState = Partial<Pick<PersistedUIState, PerWindowUIKey>>
 
 const PER_WINDOW_UI_KEY_SET: ReadonlySet<string> = new Set(PER_WINDOW_UI_KEYS)
 
-export function isPerWindowUIKey(key: string): key is PerWindowUIKey {
+function isPerWindowUIKey(key: string): key is PerWindowUIKey {
   return PER_WINDOW_UI_KEY_SET.has(key)
 }
 
 /** Extract sanitized per-window chrome fields from a full or partial PersistedUIState (sparse). */
-export function pickWindowChromeUIState(ui: Partial<PersistedUIState>): WindowChromeUIState {
+function pickWindowChromeUIState(ui: Partial<PersistedUIState>): WindowChromeUIState {
   return parseWindowChromeUIState(ui) ?? {}
 }
 
@@ -213,13 +213,66 @@ export function overlayWindowChromeUIState(
   }
 }
 
+/**
+ * Only the main window arranges plugin pages, and it saves them without a broadcast. Every comparison against a
+ * last-sent snapshot must go through this, or a later per-window write resends everything to every window.
+ */
+export function withoutPluginPageIds<T extends Partial<PersistedUIState>>(ui: T): T {
+  const others = (ids: string[] = []): string[] =>
+    ids.filter((id) => !isPluginPageArrangementId(id))
+  return {
+    ...ui,
+    activityBarOrder: others(ui.activityBarOrder),
+    activityBarHidden: others(ui.activityBarHidden)
+  }
+}
+
+type SharedActivityLists = Pick<Partial<PersistedUIState>, 'activityBarOrder' | 'activityBarHidden'>
+
+/** The lists in `incoming` with `own`'s plugin page ids: another window's copy can predate the last page change. */
+export function keepOwnPluginPages(
+  incoming: SharedActivityLists,
+  own: SharedActivityLists
+): SharedActivityLists {
+  const merge = (theirs: string[], ours: string[] = []): string[] => {
+    const merged = [
+      ...theirs.filter((id) => !isPluginPageArrangementId(id)),
+      ...ours.filter(isPluginPageArrangementId)
+    ]
+    return persistedUIValuesEqual(merged, ours) ? ours : merged
+  }
+  const { activityBarOrder, activityBarHidden } = incoming
+  return {
+    ...(activityBarOrder && { activityBarOrder: merge(activityBarOrder, own.activityBarOrder) }),
+    ...(activityBarHidden && {
+      activityBarHidden: merge(activityBarHidden, own.activityBarHidden)
+    })
+  }
+}
+
+/** True when `updates` only moves, hides or shows plugin pages. */
+export function onlyArrangesPluginPages(
+  previous: Partial<PersistedUIState>,
+  updates: Partial<PersistedUIState>
+): boolean {
+  const keys = Object.keys(updates)
+  return (
+    keys.length > 0 &&
+    keys.every((key) => key === 'activityBarOrder' || key === 'activityBarHidden') &&
+    persistedUIValuesEqual(
+      withoutPluginPageIds(previous),
+      withoutPluginPageIds({ ...previous, ...updates })
+    )
+  )
+}
+
 /** True when any shared (non-per-window, non-activeView) field differs between two PersistedUIState snapshots. */
 export function hasSharedPersistedUIChange(
   previous: PersistedUIState,
   next: PersistedUIState
 ): boolean {
-  const prevEntries = new Map<string, unknown>(Object.entries(previous))
-  const nextEntries = new Map<string, unknown>(Object.entries(next))
+  const prevEntries = new Map<string, unknown>(Object.entries(withoutPluginPageIds(previous)))
+  const nextEntries = new Map<string, unknown>(Object.entries(withoutPluginPageIds(next)))
   const keys = new Set<string>([...prevEntries.keys(), ...nextEntries.keys()])
   for (const key of keys) {
     if (key === 'activeView' || isPerWindowUIKey(key)) {

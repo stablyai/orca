@@ -1,9 +1,6 @@
 import type { BrowserExtensionMainWorldBridge } from '../api/browser-extension-main-world'
 
-/** Main-only namespace carrying page storage writes to the worker; never installed on `chrome`. */
-export const PRELOAD_STORAGE_RELAY_NAMESPACE = 'orcaStorageRelay'
-
-export type BrowserExtensionStorageContext = 'page' | 'worker'
+type BrowserExtensionStorageContext = 'page' | 'worker'
 
 type ApiObject = Record<string, unknown>
 type ExtensionCallable = (...args: unknown[]) => unknown
@@ -162,12 +159,9 @@ export function installBrowserExtensionStorageRelay(
         continue
       }
       define(area, method, function orcaStorageWrite(...input: unknown[]): unknown {
-        const args = [...input]
-        const last = args.at(-1)
+        const last = input.at(-1)
         const callback = isCallable(last) ? last : undefined
-        if (callback) {
-          args.pop()
-        }
+        const args = callback || last === undefined || last === null ? input.slice(0, -1) : input
         const keys = keysOf(args)
         if (keys === undefined) {
           return native.call(area, ...input)

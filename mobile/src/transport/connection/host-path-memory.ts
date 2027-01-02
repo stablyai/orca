@@ -34,12 +34,16 @@ export async function recordHostGoodPath(hostId: string, path: HostGoodPath): Pr
   }
 }
 
+export function forgetHostPath(hostId: string): Promise<void> {
+  return AsyncStorage.removeItem(storageKey(hostId))
+}
+
 // The fingerprint of a network a LAN host can be on (one with a local /24), else null.
 export async function readLocalNetworkFingerprint(): Promise<string | null> {
   return (await readNetwork())?.local ?? null
 }
 
-async function readNetworkFingerprint(): Promise<string | null> {
+export async function readNetworkFingerprint(): Promise<string | null> {
   const network = await readNetwork()
   return network ? (network.local ?? network.type) : null
 }

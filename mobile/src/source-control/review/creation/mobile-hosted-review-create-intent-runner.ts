@@ -10,7 +10,7 @@ import {
   prepareMobileHostedReviewCreateIntent,
   type MobileHostedReviewCreateIntentProgress
 } from './mobile-hosted-review-create-intent'
-import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
 type RunInput = {
   branch: string
@@ -18,15 +18,18 @@ type RunInput = {
   /** What the user chose in the Create PR sheet; without it the host's prefill decides. */
   fields?: { title: string; body: string; base: string; draft: boolean }
   status: MobileGitStatusResult | null
+  forcePushConfirmed?: boolean
   commitMessage?: string
   readCommitMessage?: () => string
   onProgress?: (progress: MobileHostedReviewCreateIntentProgress) => void
 }
 
-export type MobileHostedReviewCreateIntentRunOutcome =
+type MobileHostedReviewCreateIntentRunOutcome =
   | {
       ok: true
       url: string
+      /** The new review's number; absent for one that was already open. */
+      number?: number
       warning?: string
       prefill: MobilePrPrefill
       status: MobileGitStatusResult | null
@@ -38,6 +41,7 @@ export type MobileHostedReviewCreateIntentRunOutcome =
       committed?: boolean
       status?: MobileGitStatusResult | null
       commitMessage?: string
+      needsForcePush?: true
     }
 
 export function isMobileHostedReviewCommitFailure(
@@ -50,7 +54,7 @@ export function isMobileHostedReviewCommitFailure(
 }
 
 export async function runMobileHostedReviewCreateIntent(
-  client: UnvalidatedRpcRequestPort,
+  client: RpcClient,
   worktreeId: string,
   input: RunInput
 ): Promise<MobileHostedReviewCreateIntentRunOutcome> {
@@ -94,6 +98,7 @@ export async function runMobileHostedReviewCreateIntent(
   return {
     ok: true,
     url: created.url,
+    ...(created.existing ? {} : { number: created.number }),
     warning: getMobilePrCreateSuccessWarning(created, prepared.prefill.provider),
     prefill: prepared.prefill,
     status: prepared.status,

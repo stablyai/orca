@@ -1,26 +1,28 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CommandHandler } from '../dispatch/dispatch'
+import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { getPresentStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
+import { parseOrcaYaml, parseOrcaYamlFile } from '#shared/workspace-setup/orca-yaml'
 import {
   getEphemeralVmRecipeResultProjectRoot,
   type EphemeralVmRecipeDoctorCheck,
   type EphemeralVmRecipeDoctorResult
-} from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
-import { getEphemeralVmRecipeResultWarnings } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
-import { redactEphemeralVmRecipeDiagnosticText } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import { getEphemeralVmRecipeResultWarnings } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
+import { redactEphemeralVmRecipeDiagnosticText } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
 import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit
-} from '../../shared/text/surrogate-safe-text-slice'
+} from '#shared/text/surrogate-safe-text-slice'
 // This module uses Node fs/path; exporting it through the shared barrel would break browser bundles.
-import { doctorEphemeralVmRecipe } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor'
+import { doctorEphemeralVmRecipe } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor'
 import {
   runEphemeralVmRecipeCleanup,
   runEphemeralVmRecipeStart
-} from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
-import type { OrcaVmRecipe } from '../../shared/workspace-setup/orca-yaml-hook-types'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
+import type { OrcaVmRecipe } from '#shared/workspace-setup/orca-yaml-hook-types'
 
 export const VM_HANDLERS: Record<string, CommandHandler> = {
   'vm recipe doctor': async ({ flags, cwd, json }) => {
@@ -28,7 +30,8 @@ export const VM_HANDLERS: Record<string, CommandHandler> = {
     if (!recipeId) {
       throw new RuntimeClientError('invalid_argument', 'Missing recipe id.')
     }
-    const repoPath = getStringFlag(flags, 'repo-path') ?? cwd
+    const repoPathFlag = getPresentStringFlag(flags, 'repo-path')
+    const repoPath = repoPathFlag ? resolveCallerFilePath(repoPathFlag, cwd) : cwd
     const shouldProvision = flags.get('provision') === true || flags.get('connect') === true
     const result = shouldProvision
       ? await doctorRecipeWithProvision(repoPath, recipeId)
@@ -62,7 +65,22 @@ function doctorRecipe(repoPath: string, recipeId: string): DoctorResult {
     }
   }
 
-  const hooks = parseOrcaYaml(readTextFile(yamlPath))
+  const hooks = parseOrcaYamlFile(readTextFile(yamlPath))
+  if (hooks === undefined) {
+    return {
+      recipeId,
+      repoPath,
+      ok: false,
+      checks: [
+        {
+          id: 'orca_yaml.parse',
+          status: 'fail',
+          message: 'orca.yaml could not be parsed.'
+        }
+      ]
+    }
+  }
+
   const parseCheck: EphemeralVmRecipeDoctorCheck = {
     id: 'orca_yaml.parse',
     status: hooks ? 'pass' : 'fail',
@@ -73,6 +91,7 @@ function doctorRecipe(repoPath: string, recipeId: string): DoctorResult {
     repoPath,
     recipeId,
     recipes: hooks?.environmentRecipes ?? [],
+    diagnostics: hooks?.environmentRecipeDiagnostics,
     localExecutionSupported: true
   })
   return {

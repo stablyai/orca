@@ -6,6 +6,7 @@ import { downloadedMegabytesCaption } from '../../mobile-web-shell/presentation/
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { fileExplorerStylesSheet } from './mobile-file-explorer-styles'
 import {
   dismissUpload,
@@ -65,17 +66,20 @@ export function MobileFileExplorerUploadRow({
                 })
               : t('files.fileExplorerUpload.waiting', 'Waiting')
   const fraction = upload.byteLength > 0 ? sent / upload.byteLength : 0
+  const destination = item.showDestination ? upload.parent : null
 
   const problem = failed || unconfirmed
   return (
-    <View style={[styles.row, own.row, { paddingLeft }]}>
+    <ReadFirst alike style={[styles.row, own.row, { paddingLeft }]}>
       <Pressable
         style={({ pressed }) => [own.main, pressed && actionable && styles.rowPressed]}
         disabled={!actionable}
         onPress={() => (failed ? retryUpload(upload.id) : setClashPromptClosed([upload.id], false))}
         accessibilityRole="button"
         accessibilityState={{ disabled: !actionable }}
-        accessibilityLabel={`${upload.name}, ${detail}`}
+        accessibilityLabel={
+          destination ? `${upload.name}, ${destination}, ${detail}` : `${upload.name}, ${detail}`
+        }
       >
         <View style={styles.iconSlot}>
           {failed ? (
@@ -88,6 +92,11 @@ export function MobileFileExplorerUploadRow({
           <Text style={styles.rowTitle} numberOfLines={1}>
             {upload.name}
           </Text>
+          {destination ? (
+            <Text style={own.detail} numberOfLines={1} ellipsizeMode="middle">
+              {destination}
+            </Text>
+          ) : null}
           <View style={own.detailLine}>
             {upload.status === 'uploading' ? (
               <View
@@ -122,13 +131,13 @@ export function MobileFileExplorerUploadRow({
           <X size={16} color={colors.textMuted} />
         </Pressable>
       ) : null}
-    </View>
+    </ReadFirst>
   )
 }
 
 // The download bar's colours, thinned to sit under a name.
 const uploadStylesSheet = themedStyleSheet((colors) => ({
-  // Two lines, so ListRow's two-line height.
+  // Match ListRow's two-line height and let longer error rows grow.
   row: { minHeight: 60 },
   // The row's own padding and gap stay on the outer row; this fills it up to the ×.
   main: {

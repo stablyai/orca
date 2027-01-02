@@ -1,8 +1,9 @@
 // Install lazily after Electron finalizes the profile path; runtimes without structured requests need no store. Journal-open failures install a refusal.
 
+import { registerStructuredAgentSessionStop } from '../../../shutdown-hooks/core-shutdown-hooks'
 import { stopPRWatchRuntime, withPRWatchRecovery } from '../lifecycle/pr-watch-runtime'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
-import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   structuredAgentSessionTeardownTrigger,
   tearDownRuntime,
@@ -170,12 +171,6 @@ export function ensureStructuredAgentSessionHost(
   )
 }
 
-/** Wait until observed exits publish and host reconciliation settles; callbacks alone cannot tell callers when lease updates land. */
-export async function waitForStructuredAgentSessionRecovery(): Promise<void> {
-  const installed = await installing?.catch(() => null)
-  await installed?.waitForRecovery()
-}
-
 /** Stop every provider child; retain failed teardowns for retry after the install slot clears. */
 export function stopStructuredAgentSessionRuntime(options?: {
   trigger?: AgentSessionResumeTrigger
@@ -193,6 +188,8 @@ export function stopStructuredAgentSessionRuntime(options?: {
   }
   return stopping
 }
+
+registerStructuredAgentSessionStop((trigger) => stopStructuredAgentSessionRuntime({ trigger }))
 
 async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
   stopPRWatchRuntime()

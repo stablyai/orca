@@ -9,29 +9,23 @@ import {
   type PairedE2EEClientHandshake,
   type PairedE2EEDeviceKeyCredential
 } from '../../e2ee/paired-e2ee-client-handshake'
+import {
+  encodePacedReceipt,
+  PacedFrameAssembler,
+  type PacedLane
+} from '../../e2ee/paired-e2ee-paced-frame'
 import type { InflatedFrame } from '../../e2ee/paired-e2ee-compressed-frame'
 import type { RelayClientSocket } from './relay-client-platform'
+import { toError } from '../../../errors/to-error'
 
-function utf8ByteLengthFast(value: string): number {
-  let bytes = 0
-  for (let index = 0; index < value.length; index++) {
-    const code = value.charCodeAt(index)
-    if (code < 0x80) {
-      bytes += 1
-    } else if (code < 0x800) {
-      bytes += 2
-    } else if (code >= 0xd800 && code <= 0xdbff && index + 1 < value.length) {
-      bytes += 4
-      index += 1
-    } else {
-      bytes += 3
-    }
-  }
-  return bytes
-}
+const UTF8_ENCODER = new TextEncoder()
+const UTF8_DECODER = new TextDecoder()
 
 type ChannelState = 'awaiting-ready' | 'awaiting-authenticated' | 'ready'
-type OutboundItem = { kind: 'text'; plaintext: string } | { kind: 'binary'; plaintext: Uint8Array }
+type OutboundItem = (
+  | { kind: 'text'; plaintext: string }
+  | { kind: 'binary'; plaintext: Uint8Array }
+) & { attempted?: true }
 
 // Match desktop E2EEChannel: tolerate isolated noise, fail fast on counter desync instead of waiting for liveness timeout.
 const MAX_CONSECUTIVE_DECRYPT_FAILURES = 5
@@ -62,6 +56,7 @@ export class PairedE2EEV2PhysicalChannel {
   private authSent = false
   private generation = 0
   private consecutiveDecryptFailures = 0
+  private readonly pacedFrames = new PacedFrameAssembler()
   private readonly inbound: WsInboundMessageQueue
   private readonly outboundQueue: WsOutboundBackpressureQueue<OutboundItem>
 
@@ -76,6 +71,8 @@ export class PairedE2EEV2PhysicalChannel {
       inflateFrame: (frame: Uint8Array) => InflatedFrame | null
       onReadyAccepted?: () => void
       onAuthenticated: () => void
+      /** Part of a larger frame arrived: the link is alive though nothing is readable yet. */
+      onPart?: (lane: PacedLane) => void
       onText: (plaintext: string) => void
       onBinary: (plaintext: Uint8Array) => void
       onError: (error: Error) => void
@@ -87,20 +84,22 @@ export class PairedE2EEV2PhysicalChannel {
     const { channel } = args.handshake
     this.inbound = new WsInboundMessageQueue(
       (raw) => this.processMessage(raw, this.generation),
-      (error) => args.onError(asError(error))
+      (error) => args.onError(toError(error))
     )
     this.outboundQueue = createWsOutboundBackpressureQueue<OutboundItem>({
       // Why: encryption happens only when an admitted item reaches the wire,
       // so a bounded-queue rejection cannot burn an ordered v2 counter.
       send: (item) => {
-        args.socket.send(
+        const frame =
           item.kind === 'text'
             ? channel.sealText(item.plaintext)
             : channel.sealBinary(item.plaintext)
-        )
+        item.attempted = true
+        args.socket.send(frame)
       },
+      // Encode natively: Hermes interprets a per-unit loop, which held the phone's thread for each attachment chunk.
       byteLengthOf: (item) =>
-        (item.kind === 'text' ? utf8ByteLengthFast(item.plaintext) : item.plaintext.length) + 82,
+        (item.kind === 'text' ? UTF8_ENCODER.encode(item.plaintext) : item.plaintext).length + 82,
       getBufferedAmount: () => args.socket.bufferedAmount,
       isWritable: () => args.socket.readyState === args.socket.OPEN,
       onOverflow: () => args.onError(new Error('E2EE v2 outbound buffer overflow'))
@@ -132,6 +131,10 @@ export class PairedE2EEV2PhysicalChannel {
     return this.enqueueReady({ kind: 'binary', plaintext })
   }
 
+  queuedBytes(): number {
+    return this.outboundQueue.queuedBytes()
+  }
+
   getTranscriptHashB64(): string | null {
     return this.args.handshake.transcriptHashB64()
   }
@@ -144,6 +147,7 @@ export class PairedE2EEV2PhysicalChannel {
     this.generation++
     this.authSent = false
     this.consecutiveDecryptFailures = 0
+    this.pacedFrames.reset()
     this.inbound.dispose()
     this.outboundQueue.dispose()
   }
@@ -202,12 +206,33 @@ export class PairedE2EEV2PhysicalChannel {
     } else if (typeof plaintext === 'string') {
       this.args.onText(plaintext)
     } else {
-      const inflated = this.args.inflateFrame(plaintext)
-      if (inflated?.kind === 'text') {
-        this.args.onText(inflated.text)
-      } else {
-        this.args.onBinary(inflated?.bytes ?? plaintext)
+      this.acceptBinary(plaintext)
+    }
+  }
+
+  private acceptBinary(plaintext: Uint8Array): void {
+    const part = this.pacedFrames.accept(plaintext)
+    if (part) {
+      // Ahead of our own uploads: a late receipt reads as a slow link.
+      this.outboundQueue.enqueue(
+        { kind: 'binary', plaintext: encodePacedReceipt(part.receipt) },
+        { priority: 'high' }
+      )
+      if (!part.complete) {
+        this.args.onPart?.(part.lane)
+        return
       }
+      if (part.complete.kind === 'text') {
+        this.args.onText(UTF8_DECODER.decode(part.complete.bytes))
+        return
+      }
+    }
+    const frame = part?.complete?.bytes ?? plaintext
+    const inflated = this.args.inflateFrame(frame)
+    if (inflated?.kind === 'text') {
+      this.args.onText(inflated.text)
+    } else {
+      this.args.onBinary(inflated?.bytes ?? frame)
     }
   }
 
@@ -239,7 +264,7 @@ export class PairedE2EEV2PhysicalChannel {
       }
     } catch (error) {
       if (generation === this.generation) {
-        this.args.onError(asError(error))
+        this.args.onError(toError(error))
       }
       return
     }
@@ -247,7 +272,7 @@ export class PairedE2EEV2PhysicalChannel {
       (frame) => this.finishSendAuth(frame, generation),
       (error) => {
         if (generation === this.generation) {
-          this.args.onError(asError(error))
+          this.args.onError(toError(error))
         }
       }
     )
@@ -260,7 +285,7 @@ export class PairedE2EEV2PhysicalChannel {
     try {
       this.args.socket.send(frame)
     } catch (error) {
-      this.args.onError(asError(error))
+      this.args.onError(toError(error))
       return
     }
     this.authSent = true
@@ -271,10 +296,7 @@ export class PairedE2EEV2PhysicalChannel {
     if (this.state !== 'ready') {
       return false
     }
-    this.outboundQueue.enqueue(item)
-    return true
+    // Once the socket send starts, even a throw is ambiguous. Only refused frames may retry.
+    return this.outboundQueue.enqueue(item) || !!item.attempted
   }
-}
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

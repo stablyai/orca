@@ -2,11 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserWindow } from 'electron'
+import { ipcMain, type BrowserWindow } from 'electron'
 
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       ipcHandlers.set(channel, handler)
@@ -16,33 +15,45 @@ vi.mock('electron', async (original) => ({
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
-import type { BrowserWorkspace } from '../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab, TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
+} from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import { wt } from '../../../shared/window-ownership/window-ownership.test-fixture'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { startOfLocalDay } from '#shared/automations/scheduling/automation-cron-occurrence'
+import type { BrowserHistoryEdit } from '#shared/workspace-session/browser-history-edit'
+import { normalizeBrowserHistoryEntries } from '#shared/workspace-session/workspace-session-browser-history'
+import { wt } from '#shared/window-ownership/window-ownership.test-fixture'
 import { createRendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
+import { setFullWindowBroadcaster } from '../../host/full-window-broadcast-port'
 import { registerSessionHandlers } from '../../ipc/session'
 import { setActiveSink } from '../../observability/tracer'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
+import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import {
+  hasFullTrustWindow,
   registerAppWindow,
   resetAppWindowRegistryForTests,
+  windowOfSender,
   type AppWindowKind
 } from '../../window/app-window-registry'
-import { installDesktopWindowRehydrationLifecycle } from '../../window/ownership/desktop-window-rehydration-lifecycle'
-import { teammateViewHostId } from '../../../shared/workspace/identity/teammate-view-owner-name'
-import { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
+import type { SessionSenderResolver } from '../../ipc/session-write-trace'
+
+const resolveTestSender: SessionSenderResolver = (event) => {
+  const s = event?.sender ? windowOfSender(event.sender) : null
+  if (s) {
+    return s.trust === 'full'
+      ? { windowKey: s.windowKey, windowKind: s.kind, webContentsId: s.webContentsId }
+      : null
+  }
+  return hasFullTrustWindow() ? null : { windowKey: MAIN_WINDOW_KEY }
+}
 import { WindowOwnershipService } from './window-ownership'
 import { createNoopWindowOwnershipPorts } from './window-ownership-validation'
 
@@ -209,7 +220,9 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
   })
 
   afterEach(async () => {
+    vi.useRealTimers()
     setActiveSink(null)
+    setFullWindowBroadcaster(null)
     resetAppWindowRegistryForTests()
     await closeTestStores()
     rmSync(tempDir, { recursive: true, force: true })
@@ -273,7 +286,7 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
     }
 
     store = createStore()
-    store.setWorkspaceSession(prePopOutSession, SHARED_BOT_HOST)
+    store.parts.sessionSnapshots.setWorkspaceSession(prePopOutSession, SHARED_BOT_HOST)
 
     const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
     const ports = createNoopWindowOwnershipPorts()
@@ -308,15 +321,25 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
 
     const mainEvent = registerWindow('main', MAIN_WINDOW_KEY, 501)
     const runtime = {
-      windowOwnership: ownership,
-      resolveWorkspaceIdentity: (key: string) =>
-        key === SHARED_BOT_FOLDER
-          ? workspaceIdentityOf(SHARED_BOT_HOST, key)
-          : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
-      closeTerminalSurfaceFromRenderer: vi.fn(async () => {})
+      parts: {
+        window: { windowOwnership: ownership },
+        catalog: {
+          resolveWorkspaceIdentity: (key: string) =>
+            key === SHARED_BOT_FOLDER
+              ? workspaceIdentityOf(SHARED_BOT_HOST, key)
+              : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)
+        },
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
+        tabClose: { closeTerminalSurfaceFromRenderer: async () => {} }
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
-    registerSessionHandlers(store, runtime as unknown as OrcaRuntimeService)
+    registerSessionHandlers(
+      store,
+      runtime as unknown as OrcaRuntimeService,
+      ipcMain,
+      resolveTestSender
+    )
 
     // 1. Pop out the shared-bot folder workspace into a bot window.
     const claimed = await ownership.claim(
@@ -481,142 +504,221 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
     ])
   })
 
-  it('skips teammate-view hosts, releases barrier on explicit failure fallback or TTL expiry, and clears on renderer reload without wedging shutdown checkpoints', async () => {
-    const logs: string[] = []
-    let clock = 1_000
-    const barrier = new RuntimeRehydrationBarrier({
-      ttlMs: 5_000,
-      now: () => clock,
-      onReleaseLog: (message) => logs.push(message)
-    })
-
-    // 1. Teammate-view hosts (shared bot over relay) never enter the rehydration barrier.
-    const teammateHost = teammateViewHostId('person:bot-1:home')
-    const teammateIdentity = workspaceIdentityOf(teammateHost, 'person:bot-1:home')
-    barrier.noteOwnershipChanges([
-      { workspace: teammateIdentity, fromWindowKey: 'win-bot', toWindowKey: MAIN_WINDOW_KEY }
-    ])
-    expect(barrier.hasPendingRehydration(MAIN_WINDOW_KEY, teammateHost)).toBe(false)
-    expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, teammateIdentity)).toBe(false)
-
-    // 2. Explicit release after failed session:get retries unblocks writes and shutdown checkpoints.
-    const sharedBotIdentity = workspaceIdentityOf(SHARED_BOT_HOST, SHARED_BOT_FOLDER)
-    const homeGroupId = `headless-terminals:${SHARED_BOT_FOLDER}`
-    const homeTab = makeUnifiedTab(
-      'structured-agent-session-home',
-      'home-session',
-      SHARED_BOT_FOLDER,
-      homeGroupId,
-      'agent-session',
-      'Home'
-    )
-    const editedTab = makeUnifiedTab(
-      'bt-after-fallback',
-      'bw-after-fallback',
-      SHARED_BOT_FOLDER,
-      homeGroupId,
-      'browser',
-      'After Fallback'
-    )
+  async function createHistoryHandoffHarness(
+    initial: Parameters<Store['parts']['sessionSnapshots']['patchWorkspaceSession']>[0]
+  ) {
     store = createStore()
-    store.setWorkspaceSession(
-      {
-        activeRepoId: null,
-        activeWorktreeId: null,
-        activeTabId: null,
-        tabsByWorktree: {},
-        terminalLayoutsByTabId: {},
-        unifiedTabs: { [SHARED_BOT_FOLDER]: [homeTab] }
+    store.parts.sessionSnapshots.patchWorkspaceSession(initial)
+    const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
+    const ports = createNoopWindowOwnershipPorts()
+    const ownership = new WindowOwnershipService({
+      ...ports,
+      windows: {
+        ...ports.windows,
+        isLive: (key) => liveWindows.has(key),
+        isReady: (key) => liveWindows.has(key),
+        openWindow: ({ windowKey }) => Boolean(liveWindows.add(windowKey)),
+        waitUntilReady: async () => true,
+        requestRelease: async (_key, req) => ({ transferId: req.transferId, heldInput: {} })
       },
-      SHARED_BOT_HOST
-    )
-
-    const mainEvent = registerWindow('main', MAIN_WINDOW_KEY, 601)
-    const runtime = {
-      windowOwnership: {
-        ready: Promise.resolve(),
-        ownerOf: () => MAIN_WINDOW_KEY,
-        shareOf: () => ({ kind: 'all' as const }),
-        hasSecondaryClaims: () => false,
-        getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
-        updateWindowView: () => {},
-        runtimeRehydration: barrier,
-        groups: { ownerOfTab: () => MAIN_WINDOW_KEY }
-      },
-      resolveWorkspaceIdentity: (key: string) => workspaceIdentityOf(SHARED_BOT_HOST, key),
-      closeTerminalSurfaceFromRenderer: vi.fn(async () => {})
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
-    registerSessionHandlers(store, runtime as unknown as OrcaRuntimeService)
-
-    barrier.noteOwnershipChanges([
-      { workspace: sharedBotIdentity, fromWindowKey: 'win-bot', toWindowKey: MAIN_WINDOW_KEY }
-    ])
-    expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, sharedBotIdentity)).toBe(true)
-
-    await invokeIpc('session:release-rehydration-barrier', mainEvent, SHARED_BOT_HOST)
-    expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, sharedBotIdentity)).toBe(false)
-    expect(logs.some((line) => line.includes('renderer-rehydration-failed'))).toBe(true)
-
-    const checkpoint = createRendererShutdownCheckpointService(store, () => [], undefined, {
-      ownerOf: () => MAIN_WINDOW_KEY,
-      updateWindowView: () => {},
-      hasSecondaryClaims: () => false,
-      runtimeRehydration: barrier
+      catalog: {
+        ...ports.catalog,
+        // The history is saved on this computer only, also for a workspace on another host.
+        getMembershipInput: () => ({
+          rows: [wt(SHARED_BOT_FOLDER, 'folder-group:bots', { hostId: SHARED_BOT_HOST })]
+        })
+      }
     })
-    checkpoint.stage(
-      {
-        sessions: [
-          {
-            hostId: SHARED_BOT_HOST,
-            state: {
-              activeRepoId: null,
-              activeWorktreeId: null,
-              activeTabId: null,
-              tabsByWorktree: {},
-              terminalLayoutsByTabId: {},
-              unifiedTabs: { [SHARED_BOT_FOLDER]: [homeTab, editedTab] }
-            }
-          }
-        ],
-        ui: {}
-      },
-      MAIN_WINDOW_KEY
+    const runtime = {
+      parts: {
+        window: { windowOwnership: ownership },
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) }
+      }
+    }
+    registerSessionHandlers(
+      store,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields the session handlers read.
+      runtime as unknown as OrcaRuntimeService,
+      ipcMain,
+      resolveTestSender
     )
-    expect(store.getWorkspaceSession(SHARED_BOT_HOST).unifiedTabs?.[SHARED_BOT_FOLDER]).toEqual([
-      homeTab,
-      editedTab
-    ])
+    const edits: BrowserHistoryEdit[] = []
+    setFullWindowBroadcaster((_fallback, _channel, edit) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the session handlers only broadcast history edits.
+      edits.push(edit as BrowserHistoryEdit)
+      return 1
+    })
+    const main = registerWindow('main', MAIN_WINDOW_KEY, 501)
+    const claimed = await ownership.claim(
+      { kind: 'workspace', hostId: SHARED_BOT_HOST, workspaceKey: SHARED_BOT_FOLDER },
+      'new-window',
+      { cause: 'user' }
+    )
+    if (!claimed.ok) {
+      throw new Error('expected the workspace to open in a new window')
+    }
+    const other = registerWindow('workspace', claimed.windowKey, 502)
+    return { ownership, edits, main, other, secondWindowKey: claimed.windowKey }
+  }
 
-    // 3. Renderer reload and render-process-gone during an active barrier clear it immediately and log.
-    const lifecycle = installDesktopWindowRehydrationLifecycle(barrier)
-    try {
-      barrier.noteOwnershipChanges([
-        { workspace: sharedBotIdentity, fromWindowKey: 'win-bot', toWindowKey: MAIN_WINDOW_KEY }
-      ])
-      expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, sharedBotIdentity)).toBe(true)
-      mainEvent.emitWebContents('dom-ready')
-      expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, sharedBotIdentity)).toBe(false)
-      expect(logs.some((line) => line.includes('renderer-reload'))).toBe(true)
+  const makeVisit = (name: string, lastVisitedAt: number) => {
+    const url = `https://docs.test/${name}`
+    return { url, normalizedUrl: url, title: name, lastVisitedAt, visitCount: 1 }
+  }
+  const makeDoc = (filePath: string, lastVisitedAt: number) => ({
+    docLocation: { kind: 'workspace-doc' as const, worktreeId: SHARED_BOT_FOLDER, filePath },
+    title: filePath,
+    lastVisitedAt,
+    visitCount: 1
+  })
 
-      barrier.noteOwnershipChanges([
-        { workspace: sharedBotIdentity, fromWindowKey: 'win-bot', toWindowKey: MAIN_WINDOW_KEY }
-      ])
-      mainEvent.emitWebContents('render-process-gone')
-      expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, sharedBotIdentity)).toBe(false)
-      expect(logs.some((line) => line.includes('render-process-gone'))).toBe(true)
-    } finally {
-      lifecycle.dispose()
+  it("hands a closed window's browsing history to main before main alone saves over it", async () => {
+    const readme = makeDoc('README.md', 40)
+    const own = makeVisit('own', 10)
+    const { ownership, edits, main, other, secondWindowKey } = await createHistoryHandoffHarness({
+      browserUrlHistory: [own]
+    })
+    await invokeIpc('session:patch', other, {
+      browserUrlHistory: [makeVisit('removed', 30), makeVisit('kept', 20), own],
+      workspaceDocHistory: [readme]
+    })
+    const removed = { id: 'one', at: 50, normalizedUrl: 'https://docs.test/removed' }
+    await invokeIpc('session:edit-browser-history', main, { removed })
+
+    edits.length = 0
+    expect(await ownership.handleWindowClosing(secondWindowKey, null)).toBe(true)
+    await invokeIpc('session:get', main, SHARED_BOT_HOST)
+    // Main merges what it was handed, then saves its whole list as the only window.
+    const handed = edits.flatMap((edit) => ('restored' in edit ? [edit.restored] : []))
+    await invokeIpc('session:patch', main, {
+      browserUrlHistory: normalizeBrowserHistoryEntries([
+        makeVisit('later', 60),
+        own,
+        ...handed.flatMap((rows) => rows.browserUrlHistory)
+      ]),
+      workspaceDocHistory: handed.flatMap((rows) => rows.workspaceDocHistory)
+    })
+
+    const saved = store.getWorkspaceSession()
+    expect(saved.browserUrlHistory?.map(({ title }) => title)).toEqual(['later', 'kept', 'own'])
+    expect(saved.workspaceDocHistory).toEqual([readme])
+  })
+
+  it('does not bring back future-dated cleared history when the clock is set back and the last second window closes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const tTodayStart = startOfLocalDay(Date.UTC(2027, 0, 2, 14, 0, 0))
+    const tNow = tTodayStart + 14 * 60 * 60 * 1000
+    const tAhead = tNow + 30 * 60 * 1000
+    const tSmallSkewAhead = tNow + 10_000
+    const tPostClear = tNow + 15_000
+
+    // Record visits while the clock is ahead (10s NTP skew and 30m ahead), then set it back.
+    vi.setSystemTime(tAhead)
+    const futureUrl = makeVisit('future-url', tAhead)
+    const skewUrl = makeVisit('skew-url', tSmallSkewAhead)
+    const singleUrl = makeVisit('single-url', tAhead)
+    const importedFutureUrl = makeVisit('imported-future', tAhead)
+    const futureDoc = makeDoc('FUTURE.md', tAhead)
+    const skewDoc = makeDoc('SKEW.md', tSmallSkewAhead)
+    const singleDoc = makeDoc('SINGLE.md', tAhead)
+    const { ownership, edits, main, other, secondWindowKey } = await createHistoryHandoffHarness({
+      browserUrlHistory: [
+        futureUrl,
+        singleUrl,
+        skewUrl,
+        makeVisit('before-hour', tNow - 90 * 60 * 1000),
+        makeVisit('yesterday', tTodayStart - 4 * 60 * 60 * 1000)
+      ],
+      workspaceDocHistory: [
+        futureDoc,
+        singleDoc,
+        skewDoc,
+        makeDoc('EARLIER.md', tNow - 90 * 60 * 1000),
+        makeDoc('YESTERDAY.md', tTodayStart - 4 * 60 * 60 * 1000)
+      ]
+    })
+    await invokeIpc('session:get', main, SHARED_BOT_HOST)
+    await invokeIpc('session:get', other, SHARED_BOT_HOST)
+    const edit = (sender: unknown, payload: unknown) =>
+      invokeIpc('session:edit-browser-history', sender, payload)
+    await edit(main, {
+      removed: { id: 'seed-recent', normalizedUrl: 'https://docs.test/seed', at: tAhead - 1000 }
+    })
+    await edit(other, {
+      imported: [[importedFutureUrl.normalizedUrl, importedFutureUrl.lastVisitedAt]]
+    })
+    await invokeIpc('session:patch', other, { browserUrlHistory: [importedFutureUrl] })
+
+    vi.setSystemTime(tNow)
+    const saved = () => {
+      const s = store.getWorkspaceSession()
+      return {
+        urls: s.browserUrlHistory?.map(({ title }) => title),
+        docs: s.workspaceDocHistory?.map(({ title }) => title)
+      }
+    }
+    const allKept = {
+      urls: ['future-url', 'imported-future', 'skew-url', 'before-hour', 'yesterday'],
+      docs: ['FUTURE.md', 'SKEW.md', 'EARLIER.md', 'YESTERDAY.md']
     }
 
-    // 4. Even without an explicit release or reload, TTL expiry unblocks writes and shutdown checkpoints.
-    barrier.noteOwnershipChanges([
-      { workspace: sharedBotIdentity, fromWindowKey: 'win-bot', toWindowKey: MAIN_WINDOW_KEY }
-    ])
-    expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, sharedBotIdentity)).toBe(true)
-    clock += 5_000
-    expect(barrier.hasPendingRehydration(MAIN_WINDOW_KEY, SHARED_BOT_HOST)).toBe(false)
-    expect(logs.some((line) => line.includes('expired'))).toBe(true)
+    // Single-row deletes drop future-dated URL and workspace doc entries even on a peer's late save.
+    await edit(main, {
+      removed: { id: 'del-url', at: tNow, normalizedUrl: singleUrl.normalizedUrl }
+    })
+    await edit(main, { removed: { id: 'del-doc', at: tNow, docLocation: singleDoc.docLocation } })
+    await invokeIpc('session:patch', other, {
+      browserUrlHistory: [singleUrl],
+      workspaceDocHistory: [singleDoc]
+    })
+    expect(saved()).toEqual(allKept)
+
+    // Clear "Last hour" drops future-dated rows; Undo restores them.
+    await edit(main, { removed: { id: 'clear-hour', at: tNow, since: tNow - 60 * 60 * 1000 } })
+    expect(saved()).toEqual({
+      urls: ['before-hour', 'yesterday'],
+      docs: ['EARLIER.md', 'YESTERDAY.md']
+    })
+    await edit(main, {
+      restored: {
+        removalId: 'clear-hour',
+        browserUrlHistory: [futureUrl, skewUrl],
+        workspaceDocHistory: [futureDoc, skewDoc]
+      }
+    })
+    expect(saved()).toEqual(allKept)
+
+    // Clear "Today" keeps yesterday's rows; Clear "All time" replaces Undo and empties everything.
+    await edit(main, { removed: { id: 'clear-today', at: tNow, since: tTodayStart } })
+    expect(saved()).toEqual({ urls: ['yesterday'], docs: ['YESTERDAY.md'] })
+    await edit(main, { removed: { id: 'clear-all', at: tNow, since: 0 } })
+    expect(saved()).toEqual({ urls: [], docs: [] })
+
+    // Pending future-dated import from an awaiting peer still belongs to the Clear.
+    const lateImported = makeVisit('late-imported-future', tAhead)
+    await edit(other, { imported: [[lateImported.normalizedUrl, lateImported.lastVisitedAt]] })
+
+    // After the clock catches up past tSmallSkewAhead (+15s > +10s), peer's late save must still
+    // drop both future-dated and caught-up dropped rows while keeping genuine post-clear visits.
+    vi.setSystemTime(tPostClear)
+    await invokeIpc('session:patch', other, {
+      browserUrlHistory: [
+        futureUrl,
+        skewUrl,
+        importedFutureUrl,
+        lateImported,
+        makeVisit('post-clear', tPostClear)
+      ],
+      workspaceDocHistory: [futureDoc, skewDoc, makeDoc('POST_CLEAR.md', tPostClear)]
+    })
+
+    // Closing the last secondary window hands only post-clear visits to main.
+    edits.length = 0
+    expect(await ownership.handleWindowClosing(secondWindowKey, null)).toBe(true)
+    const handed = edits.flatMap((e) => ('restored' in e ? [e.restored] : []))
+    expect(handed).toHaveLength(1)
+    expect(handed[0]?.browserUrlHistory.map(({ title }) => title)).toEqual(['post-clear'])
+    expect(handed[0]?.workspaceDocHistory.map(({ title }) => title)).toEqual(['POST_CLEAR.md'])
   })
 
   it('persists popped-out browser tab window pages through shutdown checkpoints without main wiping them', async () => {
@@ -647,7 +749,7 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
       createdAt: 100
     }
     store = createStore()
-    store.setWorkspaceSession(
+    store.parts.sessionSnapshots.setWorkspaceSession(
       {
         ...getDefaultWorkspaceSession(),
         tabsByWorktree: { [localWs]: [termTab] },

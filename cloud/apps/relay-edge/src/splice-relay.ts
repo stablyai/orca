@@ -1,8 +1,8 @@
 // Pooled splice objects: each host has up to SPLICE_SLOTS of them (`<relayHostId>.<slot>`), reused
 // across phone connects so a connect never pays for creating a new object. An object holds the
-// phone socket and host data socket of every splice in its slot (normally one; more only when the
-// host's slot hint collides) and forwards frames between them. A slow or flooding phone can only
-// exhaust (or get reset) its own slot's object, never the host's control socket or other slots.
+// phone socket and host data socket of every splice in its slot (one, or about four on a full
+// host) and forwards frames between them. A slow or flooding phone can only exhaust (or get reset)
+// its own slot's object, never the host's control socket or other slots.
 import { DurableObject } from 'cloudflare:workers'
 import {
   HostDataAuthSchema,
@@ -21,9 +21,11 @@ import { RelayAuthSchema } from '../../../packages/relay-contract/src/credential
 import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-codes'
 import { RELAY_PROTOCOL_LIMITS } from '../../../packages/relay-contract/src/protocol-limits'
 import { MESSAGE_TOO_BIG, frameOver, timingSafeEqualStr } from './bytes'
-import type { Env } from './env'
+import { edgeConfig, type Env } from './env'
 import { metric } from './metrics'
 import { parseConnId } from './splice-slot'
+import { bothSilent, noteHeard, silentMs, type SlotDetail } from './slot-census'
+import { objectColo } from './object-colo'
 import { KEY_PREFIX, NO_DEADLINE, type GuardAttachment, type SocketKind, type State } from './splice-state'
 
 const ATTACHMENT_FLUSH_INTERVAL_MS = 10_000
@@ -31,12 +33,18 @@ const ATTACHMENT_TRAILING_FLUSH_MS = 1_000
 const ATTACHMENT_FLUSH_BYTES = 512 * 1024
 // Match mobile's 30s awaiting-hello stage budget so slow authorizePhone RPCs do not trip first-frame timeout.
 const HEADER_PHONE_AUTH_DEADLINE_MS = 30_000
+const ENDED_PENDING_MAX = 32
 
 type CachedGuard = {
   attachment: GuardAttachment
   dirtyBytes: number
   lastFlushAt: number
   flushTimer: ReturnType<typeof setTimeout> | null
+}
+
+function socketPair(): { client: WebSocket; server: WebSocket } {
+  const { 0: client, 1: server } = new WebSocketPair()
+  return { client, server }
 }
 
 export class SpliceRelay extends DurableObject<Env> {
@@ -49,6 +57,10 @@ export class SpliceRelay extends DurableObject<Env> {
   private readonly dataAttachInFlight = new Set<string>()
   private readonly closedDuringAuth = new Map<string, { code: number; reason: string }>()
   private readonly guardCache = new WeakMap<WebSocket, CachedGuard>()
+  // Connections that ended before their desktop attached, to time a late one. In memory only: a late
+  // desktop comes within seconds, before the object sleeps.
+  private readonly endedPending = new Map<string, { at: number; why: 'timeout' | 'phone_gone' | 'data_gone' | 'closed' }>()
+  private coloReported = false
 
   async fetch(request: Request): Promise<Response> {
     const kind = request.headers.get('x-edge-kind')
@@ -56,130 +68,114 @@ export class SpliceRelay extends DurableObject<Env> {
     const connId = request.headers.get('x-edge-conn-id') ?? ''
     const parsed = parseConnId(connId)
     if (!parsed) { return new Response(null, { status: 404 }) }
-    const pair = new WebSocketPair()
-    const [client, server] = Object.values(pair) as [WebSocket, WebSocket]
+    if (kind === 'phone') { return this.openPhone(request, connId, parsed.relayHostId) }
+    if (kind === 'data') { return this.openData(request, connId) }
+    return new Response(null, { status: 404 })
+  }
+
+  private async openPhone(request: Request, connId: string, relayHostId: string): Promise<Response> {
+    const { client, server } = socketPair()
     const now = Date.now()
-    if (kind === 'phone') {
-      if ((await this.state(connId)) !== undefined) { return new Response(null, { status: 409 }) }
-      await this.sweepOrphans()
-      const place = request.headers.get('x-edge-place') ?? undefined
-      const earlyAuthHeader = request.headers.get(RELAY_PHONE_AUTH_HEADER)
-      if (earlyAuthHeader !== null) {
-        const credential = decodeRelayPhoneAuthHeader(earlyAuthHeader)
-        const auth = RelayAuthSchema.safeParse({
-          v: 1,
-          mode: 'connect',
-          credential: credential ?? ''
-        })
-        if (!auth.success) {
-          this.ctx.acceptWebSocket(server, ['reject'])
-          this.phoneFail(server, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL)
-          return new Response(null, { status: 101, webSocket: client })
-        }
-        const earlyE2eeHello =
-          decodeEarlyE2eeHeader(
-            request.headers.get(RELAY_PHONE_E2EE_HELLO_HEADER),
-            MAX_EARLY_E2EE_HEADER_BYTES
-          ) ?? undefined
-        // Accept and return 101 immediately so authorizePhone RPC latency counts against awaiting-hello rather than socket-open.
-        this.ctx.acceptWebSocket(server, ['phone', connId])
-        metric(this.env, 'phone_open', 1, '', [], '', place)
-        server.serializeAttachment({ silentBytes: 0, windowStart: now, place } satisfies GuardAttachment)
-        await this.save({
-          connId,
-          relayHostId: parsed.relayHostId,
-          phase: 'auth',
-          deadline: now + HEADER_PHONE_AUTH_DEADLINE_MS,
-          expectRedundantAuth: true
-        })
-        await this.reschedule()
-        const authTask = this.completeHeaderPhoneAuth(
-          server,
-          connId,
-          parsed.relayHostId,
-          auth.data.credential,
-          earlyE2eeHello
-        ).finally(() => {
-          if (this.authInFlight.get(connId) === authTask) {
-            this.authInFlight.delete(connId)
-          }
-        })
-        this.authInFlight.set(connId, authTask)
-        this.ctx.waitUntil(authTask)
-        return new Response(null, { status: 101, webSocket: client })
-      }
-      this.ctx.acceptWebSocket(server, ['phone', connId])
-      metric(this.env, 'phone_open', 1, '', [], '', place)
-      server.serializeAttachment({ silentBytes: 0, windowStart: now, place } satisfies GuardAttachment)
-      await this.save({
-        connId,
-        relayHostId: parsed.relayHostId,
-        phase: 'auth',
-        deadline: now + RELAY_PROTOCOL_LIMITS.firstFrameDeadlineMs
-      })
-    } else if (kind === 'data') {
-      const pendingAuth = this.authInFlight.get(connId)
-      if (pendingAuth) {
-        await pendingAuth
-      }
-      const state = await this.state(connId)
-      if (
-        !state ||
-        state.phase !== 'pending' ||
-        this.socket(connId, 'data') ||
-        this.dataAttachInFlight.has(connId)
-      ) {
-        // Unknown, already-attached, or attach-in-flight connection: same answer as a bad ticket.
-        this.ctx.acceptWebSocket(server, ['reject'])
-        server.close(RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'invalid host data ticket')
-        return new Response(null, { status: 101, webSocket: client })
-      }
-      const ticketHeader = request.headers.get(RELAY_HOST_DATA_TICKET_HEADER)
-      const generationHeader = request.headers.get(RELAY_HOST_DATA_GENERATION_HEADER)
-      if (ticketHeader !== null && generationHeader !== null) {
-        const parsedGen = /^\d+$/.test(generationHeader) ? Number(generationHeader) : Number.NaN
-        const auth = HostDataAuthSchema.safeParse({ v: 1, connTicket: ticketHeader, generation: parsedGen })
-        const phone = this.socket(connId, 'phone')
-        const ok =
-          auth.success &&
-          timingSafeEqualStr(auth.data.connTicket, state.connTicket ?? '') &&
-          auth.data.generation === state.generation
-        if (!ok || !phone) {
-          this.ctx.acceptWebSocket(server, ['reject'])
-          server.close(RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'invalid host data ticket')
-          return new Response(null, { status: 101, webSocket: client })
-        }
-        const earlyE2eeReady = state.earlyE2eeRequested
-          ? decodeEarlyE2eeHeader(
-              request.headers.get(RELAY_HOST_DATA_E2EE_READY_HEADER),
-              MAX_EARLY_E2EE_HEADER_BYTES
-            )
-          : null
-        // Claim the data slot synchronously before returning 101 and persisting basis so no second socket can attach and slow storage does not inflate desktop open time.
-        this.dataAttachInFlight.add(connId)
-        this.ctx.acceptWebSocket(server, ['data', connId])
-        server.serializeAttachment({ silentBytes: 0, windowStart: now, place: request.headers.get('x-edge-place') ?? undefined } satisfies GuardAttachment)
-        this.stateCache.set(connId, { ...state, expectRedundantHostAuth: true })
-        const attachTask = this.completeHeaderDataAttach(server, state, earlyE2eeReady).finally(() => {
-          this.dataAttachInFlight.delete(connId)
-        })
-        this.ctx.waitUntil(attachTask)
-        return new Response(null, {
-          status: 101,
-          webSocket: client,
-          headers: {
-            [RELAY_HOST_DATA_ATTACHED_HEADER]: '1',
-            ...(earlyE2eeReady !== null ? { [RELAY_HOST_DATA_E2EE_READY_FORWARDED_HEADER]: '1' } : {})
-          }
-        })
-      }
-      this.ctx.acceptWebSocket(server, ['data', connId])
-      server.serializeAttachment({ silentBytes: 0, windowStart: now, place: request.headers.get('x-edge-place') ?? undefined } satisfies GuardAttachment)
-    } else {
-      return new Response(null, { status: 404 })
+    if ((await this.state(connId)) !== undefined) { return new Response(null, { status: 409 }) }
+    await this.sweepOrphans()
+    const authHeader = request.headers.get(RELAY_PHONE_AUTH_HEADER)
+    const auth = authHeader === null ? null : RelayAuthSchema.safeParse({
+      v: 1,
+      mode: 'connect',
+      credential: decodeRelayPhoneAuthHeader(authHeader) ?? ''
+    })
+    if (auth && !auth.success) {
+      this.ctx.acceptWebSocket(server, ['reject'])
+      this.phoneFail(server, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL)
+      return new Response(null, { status: 101, webSocket: client })
     }
+    const place = request.headers.get('x-edge-place') ?? undefined
+    this.ctx.acceptWebSocket(server, ['phone', connId])
+    metric(this.env, 'phone_open', 1, '', [], '', place)
+    server.serializeAttachment({ silentBytes: 0, windowStart: now, openedAt: now, place } satisfies GuardAttachment)
+    await this.save({
+      connId,
+      relayHostId,
+      phase: 'auth',
+      ...(auth
+        ? { deadline: now + HEADER_PHONE_AUTH_DEADLINE_MS, expectRedundantAuth: true }
+        : { deadline: now + RELAY_PROTOCOL_LIMITS.firstFrameDeadlineMs })
+    })
     await this.reschedule()
+    if (auth) {
+      // Not awaited: the 101 goes out now, so authorizePhone RPC latency counts against awaiting-hello rather than socket-open.
+      const earlyE2eeHello = decodeEarlyE2eeHeader(request.headers.get(RELAY_PHONE_E2EE_HELLO_HEADER), MAX_EARLY_E2EE_HEADER_BYTES) ?? undefined
+      const authTask = this.completeHeaderPhoneAuth(server, connId, relayHostId, auth.data.credential, earlyE2eeHello).finally(() => {
+        if (this.authInFlight.get(connId) === authTask) {
+          this.authInFlight.delete(connId)
+        }
+      })
+      this.authInFlight.set(connId, authTask)
+      this.ctx.waitUntil(authTask)
+    }
     return new Response(null, { status: 101, webSocket: client })
+  }
+
+  private async openData(request: Request, connId: string): Promise<Response> {
+    const { client, server } = socketPair()
+    const now = Date.now()
+    const pendingAuth = this.authInFlight.get(connId)
+    if (pendingAuth) { await pendingAuth }
+    const state = await this.state(connId)
+    const refuse = () => {
+      this.dataRefusedMetric(connId, state, request)
+      this.ctx.acceptWebSocket(server, ['reject'])
+      server.close(RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'invalid host data ticket')
+      return new Response(null, { status: 101, webSocket: client })
+    }
+    // Unknown, already-attached, or attach-in-flight connection: same answer as a bad ticket.
+    if (
+      !state ||
+      state.phase !== 'pending' ||
+      this.socket(connId, 'data') ||
+      this.dataAttachInFlight.has(connId)
+    ) {
+      return refuse()
+    }
+    const attachment: GuardAttachment = { silentBytes: 0, windowStart: now, openedAt: now, place: request.headers.get('x-edge-place') ?? undefined }
+    const ticket = request.headers.get(RELAY_HOST_DATA_TICKET_HEADER)
+    const generation = request.headers.get(RELAY_HOST_DATA_GENERATION_HEADER)
+    if (ticket === null || generation === null) {
+      this.ctx.acceptWebSocket(server, ['data', connId])
+      server.serializeAttachment(attachment)
+      await this.reschedule()
+      return new Response(null, { status: 101, webSocket: client })
+    }
+    const auth = HostDataAuthSchema.safeParse({
+      v: 1,
+      connTicket: ticket,
+      generation: /^\d+$/.test(generation) ? Number(generation) : Number.NaN
+    })
+    const ok =
+      auth.success &&
+      timingSafeEqualStr(auth.data.connTicket, state.connTicket ?? '') &&
+      auth.data.generation === state.generation
+    if (!ok || !this.socket(connId, 'phone')) { return refuse() }
+    const earlyE2eeReady = state.earlyE2eeRequested
+      ? decodeEarlyE2eeHeader(request.headers.get(RELAY_HOST_DATA_E2EE_READY_HEADER), MAX_EARLY_E2EE_HEADER_BYTES)
+      : null
+    // Claim the data slot synchronously before returning 101 and persisting basis so no second socket can attach and slow storage does not inflate desktop open time.
+    this.dataAttachInFlight.add(connId)
+    this.ctx.acceptWebSocket(server, ['data', connId])
+    server.serializeAttachment(attachment)
+    this.stateCache.set(connId, { ...state, expectRedundantHostAuth: true })
+    const attachTask = this.completeHeaderDataAttach(server, state, earlyE2eeReady).finally(() => {
+      this.dataAttachInFlight.delete(connId)
+    })
+    this.ctx.waitUntil(attachTask)
+    return new Response(null, {
+      status: 101,
+      webSocket: client,
+      headers: {
+        [RELAY_HOST_DATA_ATTACHED_HEADER]: '1',
+        ...(earlyE2eeReady !== null ? { [RELAY_HOST_DATA_E2EE_READY_FORWARDED_HEADER]: '1' } : {})
+      }
+    })
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -237,19 +233,42 @@ export class SpliceRelay extends DurableObject<Env> {
       this.closedDuringAuth.set(connId, { code, reason })
     }
     for (const ws of this.ctx.getWebSockets(connId)) { this.close(ws, code, reason) }
+    const state = await this.state(connId).catch(() => undefined)
+    if (state?.phase === 'pending') { this.noteEndedPending(connId, 'closed') }
     await this.forget(connId)
     await this.reschedule()
   }
 
-  async isAlive(connId: string): Promise<boolean> {
+  // `detail`: a live splice answers with its SlotDetail instead of true.
+  async isAlive(connId: string, detail = false): Promise<boolean | SlotDetail> {
     if (this.authInFlight.has(connId)) {
       return !this.closedDuringAuth.has(connId)
     }
-    if ((await this.state(connId)) === undefined) { return false }
-    if (this.socket(connId, 'phone') !== null) { return true }
+    const state = await this.state(connId)
+    if (state === undefined) { return false }
+    if (this.socket(connId, 'phone') !== null) { return detail && state.phase === 'spliced' ? this.slotDetail(connId) : true }
     await this.forget(connId) // its sockets died in a reset; drop the leftover state
     await this.reschedule()
     return false
+  }
+
+  // Closes a splice only if both sides are still silent now. 4408, as when a peer drops: shipped
+  // phones redial with backoff and shipped desktops end that phone's session; neither reads it as a
+  // verdict on the credential (4401), the host (4404) or the cell (4409, 4503).
+  async closeIfSilent(connId: string, silentForMs: number): Promise<boolean> {
+    if ((await this.state(connId))?.phase !== 'spliced' || !bothSilent(this.slotDetail(connId), silentForMs)) { return false }
+    await this.closeSplice(connId, RELAY_CLOSE_CODE.PEER_DROPPED, 'replaced by same device')
+    return true
+  }
+
+  private slotDetail(connId: string): SlotDetail {
+    const now = Date.now()
+    const phone = this.guardOf(this.socket(connId, 'phone'))
+    return {
+      ageMs: phone?.openedAt === undefined ? null : Math.max(0, now - phone.openedAt),
+      phoneSilentMs: silentMs(phone, now),
+      hostSilentMs: silentMs(this.guardOf(this.socket(connId, 'data')), now)
+    }
   }
 
   // ---------------- phone auth ----------------
@@ -289,6 +308,7 @@ export class SpliceRelay extends DurableObject<Env> {
       phase: 'pending',
       connTicket: result.connTicket,
       generation: result.generation,
+      hostPlace: result.hostPlace,
       deadline: Date.now() + RELAY_PROTOCOL_LIMITS.hostAttachDeadlineMs
     })
     await this.reschedule()
@@ -307,6 +327,7 @@ export class SpliceRelay extends DurableObject<Env> {
     try {
       result = await host.authorizePhone(connId, credential, earlyE2eeHello)
     } catch {
+      metric(this.env, 'phone_auth', Date.now() - started, 'error', [], '', this.place(server))
       this.closedDuringAuth.delete(connId)
       if (this.socket(connId, 'phone') === server) {
         this.phoneFail(server, RELAY_CLOSE_CODE.DRAINING)
@@ -319,6 +340,8 @@ export class SpliceRelay extends DurableObject<Env> {
     }
     const earlyClose = this.closedDuringAuth.get(connId)
     this.closedDuringAuth.delete(connId)
+    const authLabel = earlyClose ? 'closed' : result.ok ? 'ok' : `refused:${result.code}`
+    metric(this.env, 'phone_auth', Date.now() - started, authLabel, [], '', this.place(server))
     if (this.env.SPIKE_ADMIN === '1') { console.log(`spike_rpc_authorize_ms=${Date.now() - started}`) }
     const latestState = await this.state(connId)
     if (earlyClose) {
@@ -346,6 +369,7 @@ export class SpliceRelay extends DurableObject<Env> {
       phase: 'pending',
       connTicket: result.connTicket,
       generation: result.generation,
+      hostPlace: result.hostPlace,
       deadline: Date.now() + RELAY_PROTOCOL_LIMITS.hostAttachDeadlineMs,
       ...(result.e2eeHelloSent ? { earlyE2eeRequested: true } : {})
     })
@@ -361,6 +385,7 @@ export class SpliceRelay extends DurableObject<Env> {
       .confirmSplice(state.connId, state.generation ?? -1, earlyE2eeReady !== null)
       .catch(() => ({ ok: false as const, code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED }))
     if (!confirmed.ok) {
+      this.hostRefusedMetric(server, confirmed.code)
       const livePhone = this.socket(state.connId, 'phone')
       if (confirmed.code === RELAY_CLOSE_CODE.LIMIT_EXCEEDED) {
         if (livePhone) {
@@ -403,6 +428,7 @@ export class SpliceRelay extends DurableObject<Env> {
         // Socket already closing.
       }
     }
+    this.reportColo(livePhone, server)
     await this.reschedule()
   }
 
@@ -429,6 +455,7 @@ export class SpliceRelay extends DurableObject<Env> {
     }
     const phone = this.socket(state.connId, 'phone')
     if (!ok || !phone) {
+      if (edgeConfig(this.env).slotMetrics) { metric(this.env, 'data_refused', -1, 'bad_ticket', [], '', this.place(ws)) }
       this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'invalid host data ticket')
       return
     }
@@ -439,6 +466,7 @@ export class SpliceRelay extends DurableObject<Env> {
         .confirmSplice(state.connId, state.generation ?? -1)
         .catch(() => ({ ok: false as const, code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED }))
       if (!confirmed.ok) {
+        this.hostRefusedMetric(ws, confirmed.code)
         if (confirmed.code === RELAY_CLOSE_CODE.LIMIT_EXCEEDED) {
           // As the cells when the basis write fails: both legs 4429.
           this.phoneFail(phone, RELAY_CLOSE_CODE.LIMIT_EXCEEDED)
@@ -466,6 +494,7 @@ export class SpliceRelay extends DurableObject<Env> {
       }
       await this.save({ ...latestState, phase: 'spliced', connTicket: undefined, deadline: NO_DEADLINE })
       this.send(livePhone, { type: 'relay-hello', ...confirmed.hello })
+      this.reportColo(livePhone, ws)
       await this.reschedule()
     } finally {
       this.dataAttachInFlight.delete(state.connId)
@@ -493,6 +522,7 @@ export class SpliceRelay extends DurableObject<Env> {
     }
     fromGuard.sentBytes = (fromGuard.sentBytes ?? 0) + size
     fromGuard.sentFrames = (fromGuard.sentFrames ?? 0) + 1
+    noteHeard(fromGuard, now)
     fromEntry.dirtyBytes += size
     const budget = Number(this.env.SPLICE_SILENT_BYTES_MAX ?? '0')
     if (
@@ -558,8 +588,13 @@ export class SpliceRelay extends DurableObject<Env> {
     }
     const counters = [...sent('phone'), ...sent('data')]
     const place = this.place(ws)
-    metric(this.env, 'phone_close', 1, `${id.kind}:${code}`, [], '', place)
+    if (id.kind === 'phone' && state.phase === 'auth' && this.authInFlight.has(id.connId)) {
+      // deadline is not rewritten while the phase is auth, so this is ms since the upgrade.
+      metric(this.env, 'phone_auth', Date.now() - (state.deadline - HEADER_PHONE_AUTH_DEADLINE_MS), 'abandoned', [], '', place)
+    }
+    metric(this.env, 'phone_close', 1, `${id.kind}:${code}`, [], state.phase, place)
     metric(this.env, 'splice_bytes', counters[0] + counters[2], '', counters, '', place)
+    if (state.phase === 'pending') { this.noteEndedPending(id.connId, id.kind === 'phone' ? 'phone_gone' : 'data_gone') }
     const reason = code === 1000 ? '' : 'peer dropped'
     for (const other of this.ctx.getWebSockets(id.connId)) {
       if (other !== ws) { this.close(other, RELAY_CLOSE_CODE.PEER_DROPPED, reason) }
@@ -576,6 +611,11 @@ export class SpliceRelay extends DurableObject<Env> {
       if (now < state.deadline) { continue }
       const phone = this.socket(state.connId, 'phone')
       if (state.phase === 'pending') {
+        this.noteEndedPending(state.connId, 'timeout')
+        if (phone && edgeConfig(this.env).slotMetrics) {
+          const label = this.socket(state.connId, 'data') ? 'data_unproven' : 'no_data'
+          metric(this.env, 'attach_timeout', 1, label, [now - state.deadline], state.hostPlace, this.place(phone))
+        }
         // OTA phones redial this edge once, quickly: the control is still seated here.
         if (phone) { this.phoneFail(phone, RELAY_CLOSE_CODE.HOST_OFFLINE, 'attach-timeout') }
       } else if (state.phase === 'auth' && this.authInFlight.has(state.connId)) {
@@ -606,6 +646,39 @@ export class SpliceRelay extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(target)
       this.lastScheduledAlarm = target
     }
+  }
+
+  // ---------------- slot metrics ----------------
+
+  private noteEndedPending(connId: string, why: 'timeout' | 'phone_gone' | 'data_gone' | 'closed'): void {
+    this.endedPending.set(connId, { at: Date.now(), why })
+    if (this.endedPending.size > ENDED_PENDING_MAX) { this.endedPending.delete(this.endedPending.keys().next().value!) }
+  }
+
+  private dataRefusedMetric(connId: string, state: State | undefined, request: Request): void {
+    if (!edgeConfig(this.env).slotMetrics) { return }
+    const ended = state ? undefined : this.endedPending.get(connId)
+    const label = ended
+      ? `late:${ended.why}`
+      : !state
+        ? 'unknown'
+        : this.socket(connId, 'data') || this.dataAttachInFlight.has(connId)
+          ? 'duplicate'
+          : state.phase === 'pending' ? 'bad_ticket' : 'not_pending'
+    metric(this.env, 'data_refused', ended ? Date.now() - ended.at : -1, label, [], '', request.headers.get('x-edge-place') ?? undefined)
+  }
+
+  private hostRefusedMetric(data: WebSocket, code: number): void {
+    if (edgeConfig(this.env).slotMetrics) { metric(this.env, 'data_refused', -1, 'host_refused', [], String(code), this.place(data)) }
+  }
+
+  // At most once per wake, after the phone has its answer; wakes that only forward frames never ask.
+  private reportColo(phone: WebSocket, data: WebSocket): void {
+    if (this.coloReported) { return }
+    this.coloReported = true
+    if (Math.random() >= edgeConfig(this.env).spliceColoSample) { return }
+    const [phonePlace, dataPlace] = [this.place(phone), this.place(data)]
+    this.ctx.waitUntil(objectColo().then((colo) => metric(this.env, 'splice_colo', 1, colo, [], dataPlace, phonePlace)))
   }
 
   // ---------------- helpers ----------------
@@ -741,14 +814,17 @@ export class SpliceRelay extends DurableObject<Env> {
   }
 
   private place(ws: WebSocket): string | undefined {
+    return this.guardOf(ws)?.place
+  }
+
+  private guardOf(ws: WebSocket | null): GuardAttachment | null {
+    if (!ws) { return null }
     const cached = this.guardCache.get(ws)
-    if (cached) {
-      return cached.attachment.place
-    }
+    if (cached) { return cached.attachment }
     try {
-      return (ws.deserializeAttachment() as GuardAttachment | null)?.place
+      return ws.deserializeAttachment() as GuardAttachment | null
     } catch {
-      return undefined
+      return null
     }
   }
 

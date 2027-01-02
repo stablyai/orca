@@ -1,37 +1,26 @@
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import { getFirstTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { useAppStore } from '@/store/index'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentTurnEndedUncleanly } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { parseLegacyNumericPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { getProviderSessionClaimKey } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
+import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import {
-  parseLegacyNumericPaneKey,
-  parsePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
-import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { isWorkspaceSleepRecord } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
-import {
-  isPaneResumingInPlace,
-  isPaneSpawnDeferred
-} from '../../../components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-registry'
+  activationTreatsNoteAsFinished,
+  isWorkspaceSleepRecord
+} from '#shared/workspace/lifecycle/workspace-sleep'
+import { isTabOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { isPaneResumingInPlace, isPaneSpawnDeferred } from './pane-spawn-deferral-registry'
+import { isStructuredAgentSyntheticSleepingRecord } from './structured-agent-synthetic-sleeping-record'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
-
-// Why live+done counts (#16308): workspace activation must not resume a finished turn's idle anchor.
-// Quit asks to keep work resumable and a live stopped or failed turn is unfinished.
-export function activationTreatsNoteAsFinished(record: SleepingAgentSessionRecord): boolean {
-  return (
-    record.origin !== 'quit' &&
-    !(record.origin === 'live' && agentTurnEndedUncleanly(record)) &&
-    record.state === 'done'
-  )
-}
 
 function getLegacyPaneTabId(record: SleepingAgentSessionRecord): string | null {
   const legacy = parseLegacyNumericPaneKey(record.paneKey)
@@ -144,6 +133,30 @@ function findPreservedTabOwner(
   return tab && worktreeId ? { tab, worktreeId } : null
 }
 
+function tabIsGone(state: AppStoreState, worktreeId: string, tabId: string): boolean {
+  return (
+    !findPreservedTabOwner(state, worktreeId, tabId) &&
+    // Another window still shows this tab, and resumes its agent there.
+    isTabOwnedByThisWindow(worktreeId, tabId, getExecutionHostIdForWorktree(state, worktreeId))
+  )
+}
+
+/** Record and pane-key tab ids can drift apart, so every tab the record names must be gone. */
+export function sleepingRecordTabIsGone(
+  record: SleepingAgentSessionRecord,
+  state: AppStoreState
+): boolean {
+  // A structured session's tab id is synthetic and never names a terminal tab.
+  if (isStructuredAgentSyntheticSleepingRecord(record)) {
+    return false
+  }
+  const tabIds = [
+    record.tabId,
+    parsePaneKey(record.paneKey)?.tabId ?? parseLegacyNumericPaneKey(record.paneKey)?.tabId
+  ].filter((tabId) => tabId !== undefined)
+  return tabIds.length > 0 && tabIds.every((tabId) => tabIsGone(state, record.worktreeId, tabId))
+}
+
 /** A workspace sleep's record whose tab is gone: main has no pane to resume it in, so the window reopens it in a fresh tab (#22657). */
 export function isStrandedWorkspaceSleepRecord(
   record: SleepingAgentSessionRecord,
@@ -155,96 +168,115 @@ export function isStrandedWorkspaceSleepRecord(
     isWorkspaceSleepRecord(record) &&
     tabId !== undefined &&
     !getWorktreeTabIds?.().has(tabId) &&
-    !findPreservedTabOwner(state, record.worktreeId, tabId)
+    tabIsGone(state, record.worktreeId, tabId)
   )
 }
 
+/** Disconnect clears the live map while remote processes survive; only a connected host's map is authoritative, including for sleep-killed PTYs with preserved IDs. */
+function paneMayStillRunOnUnreachableSshHost(
+  tab: TerminalTab,
+  leafId: string,
+  state: AppStoreState
+): boolean {
+  const layout = state.terminalLayoutsByTabId[tab.id]
+  const isSingleLeafLayout = layout?.root?.type === 'leaf' && layout.root.leafId === leafId
+  const leafPtyId = layout?.ptyIdsByLeafId?.[leafId] ?? (isSingleLeafLayout ? tab.ptyId : null)
+  const sshPty = leafPtyId ? parseAppSshPtyId(leafPtyId) : null
+  return (
+    sshPty !== null && state.sshConnectionStates.get(sshPty.connectionId)?.status !== 'connected'
+  )
+}
+
+/** A stable pane key names its leaf, so the pane owns the session while that leaf is in the layout and runs, holds or will resume it. */
+function stablePaneOwnsRecord(
+  record: SleepingAgentSessionRecord,
+  stable: NonNullable<ReturnType<typeof parsePaneKey>>,
+  state: AppStoreState,
+  getWorktreeTabIds?: () => ReadonlySet<string>
+): boolean {
+  if (record.tabId && record.tabId !== stable.tabId) {
+    return false
+  }
+  const { leafId } = stable
+  const tabId = record.tabId ?? stable.tabId
+  const finished = activationTreatsNoteAsFinished(record)
+  if (finished && getWorktreeTabIds?.().has(tabId)) {
+    return hasMatchingStablePaneLayout(tabId, leafId, state.terminalLayoutsByTabId)
+  }
+  const owner = findPreservedTabOwner(state, record.worktreeId, tabId)
+  if (!owner || !hasMatchingStablePaneLayout(tabId, leafId, state.terminalLayoutsByTabId)) {
+    return false
+  }
+  const { tab, worktreeId } = owner
+  if (finished) {
+    return true
+  }
+  // Deferred panes own resume without PTYs; launching elsewhere would put two --resume writers on one transcript.
+  if (isPaneSpawnDeferred(record.paneKey)) {
+    return true
+  }
+  // Current live PTYs own sessions regardless of activation reconnect ownership; never launch a duplicate.
+  const layout = state.terminalLayoutsByTabId[tabId]
+  if (stablePaneHasLivePty(tabId, leafId, state.ptyIdsByTabId, layout)) {
+    return true
+  }
+  if (paneMayStillRunOnUnreachableSshHost(tab, leafId, state)) {
+    return true
+  }
+  // In-place restart clears bindings; its active start still owns the session.
+  if (isPaneResumingInPlace(record.paneKey)) {
+    return true
+  }
+  // Scrollback-only leaves without PTY/session IDs can repaint but cannot cold-resume active sessions.
+  return (
+    hasRestorableStablePanePty(
+      tab,
+      tabId,
+      leafId,
+      state.ptyIdsByTabId,
+      state.terminalLayoutsByTabId
+    ) && paneWillConnectOnActivation(worktreeId, tabId, state)
+  )
+}
+
+/** Legacy numeric keys lack leaf identity; a running agent needs tab wake evidence plus exactly one provider session, to avoid claiming the wrong split. */
+function legacyPaneOwnsRecord(
+  record: SleepingAgentSessionRecord,
+  state: AppStoreState,
+  getWorktreeTabIds?: () => ReadonlySet<string>
+): boolean {
+  const tabId = getLegacyPaneTabId(record)
+  if (!tabId) {
+    return false
+  }
+  const needsOnlyItsTab =
+    activationTreatsNoteAsFinished(record) || isPaneSpawnDeferred(record.paneKey)
+  if (needsOnlyItsTab && getWorktreeTabIds?.().has(tabId)) {
+    return true
+  }
+  const tab = state.tabsByWorktree[record.worktreeId]?.find((candidate) => candidate.id === tabId)
+  if (!tab) {
+    return false
+  }
+  if (needsOnlyItsTab) {
+    return true
+  }
+  const hasPty = Boolean(tab.ptyId) || (state.ptyIdsByTabId[tab.id]?.length ?? 0) > 0
+  return (
+    hasPty &&
+    getLegacyProviderSessionKeysForTab(state, record.worktreeId, tabId).size === 1 &&
+    paneWillConnectOnActivation(record.worktreeId, tabId, state)
+  )
+}
+
+/** Whether a pane that is still in the layout owns this session, so nothing else may resume it. */
 export function recordPaneIsOwnedByPreservedPane(
   record: SleepingAgentSessionRecord,
   state: AppStoreState,
   getWorktreeTabIds?: () => ReadonlySet<string>
 ): boolean {
-  const worktreeTabs = state.tabsByWorktree[record.worktreeId] ?? []
   const stable = parsePaneKey(record.paneKey)
-  if (stable) {
-    if (record.tabId && record.tabId !== stable.tabId) {
-      return false
-    }
-    const tabId = record.tabId ?? stable.tabId
-    if (activationTreatsNoteAsFinished(record) && getWorktreeTabIds?.().has(tabId)) {
-      return hasMatchingStablePaneLayout(tabId, stable.leafId, state.terminalLayoutsByTabId)
-    }
-    const owner = findPreservedTabOwner(state, record.worktreeId, tabId)
-    if (
-      !owner ||
-      !hasMatchingStablePaneLayout(tabId, stable.leafId, state.terminalLayoutsByTabId)
-    ) {
-      return false
-    }
-    const tab = owner.tab
-    if (activationTreatsNoteAsFinished(record)) {
-      return true
-    }
-    // Deferred panes own resume without PTYs; launching elsewhere would put two --resume writers on one transcript.
-    if (isPaneSpawnDeferred(record.paneKey)) {
-      return true
-    }
-    // Current live PTYs own sessions regardless of activation reconnect ownership; never launch a duplicate.
-    if (
-      stablePaneHasLivePty(
-        tabId,
-        stable.leafId,
-        state.ptyIdsByTabId,
-        state.terminalLayoutsByTabId[tabId]
-      )
-    ) {
-      return true
-    }
-    // Disconnect clears the live map while remote processes survive; unreachable SSH is unverifiable. Connected targets’ runtime map is authoritative, including sleep-killed PTYs with preserved IDs.
-    const layout = state.terminalLayoutsByTabId[tabId]
-    const isSingleLeafLayout = layout?.root?.type === 'leaf' && layout.root.leafId === stable.leafId
-    const leafPtyId =
-      layout?.ptyIdsByLeafId?.[stable.leafId] ?? (isSingleLeafLayout ? tab.ptyId : null)
-    const sshPty = leafPtyId ? parseAppSshPtyId(leafPtyId) : null
-    if (sshPty && state.sshConnectionStates.get(sshPty.connectionId)?.status !== 'connected') {
-      return true
-    }
-    // In-place restart clears bindings with either layout owner; its active start still owns the session.
-    if (isPaneResumingInPlace(record.paneKey)) {
-      return true
-    }
-    // Scrollback-only leaves without PTY/session IDs can repaint but cannot cold-resume active sessions.
-    return (
-      hasRestorableStablePanePty(
-        tab,
-        tabId,
-        stable.leafId,
-        state.ptyIdsByTabId,
-        state.terminalLayoutsByTabId
-      ) && paneWillConnectOnActivation(owner.worktreeId, tabId, state)
-    )
-  }
-
-  const tabId = getLegacyPaneTabId(record)
-  if (!tabId) {
-    return false
-  }
-  if (
-    (activationTreatsNoteAsFinished(record) || isPaneSpawnDeferred(record.paneKey)) &&
-    getWorktreeTabIds?.().has(tabId)
-  ) {
-    return true
-  }
-  const tab = worktreeTabs.find((candidate) => candidate.id === tabId) ?? null
-  if (tab && (activationTreatsNoteAsFinished(record) || isPaneSpawnDeferred(record.paneKey))) {
-    return true
-  }
-  const providerKeys = getLegacyProviderSessionKeysForTab(state, record.worktreeId, tabId)
-  // Legacy numeric keys lack leaf identity; require tab wake evidence plus exactly one provider session to avoid claiming the wrong split.
-  return Boolean(
-    tab &&
-    (tab.ptyId || (state.ptyIdsByTabId[tab.id]?.length ?? 0) > 0) &&
-    providerKeys.size === 1 &&
-    paneWillConnectOnActivation(record.worktreeId, tabId, state)
-  )
+  return stable
+    ? stablePaneOwnsRecord(record, stable, state, getWorktreeTabIds)
+    : legacyPaneOwnsRecord(record, state, getWorktreeTabIds)
 }

@@ -5,7 +5,11 @@ import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { refreshBotGitHub, useBotGitHub, useGitHubAwait } from '@/lib/bot-github-state'
+import {
+  refreshBotGitHub,
+  useBotGitHub,
+  useGitHubAwait
+} from '@/lib/bots/connectors/bot-github-state'
 import {
   addGitHubAccount,
   closeGitHubInstall,
@@ -14,30 +18,36 @@ import {
   gitHubSetupOwner,
   markGitHubTurnedOn,
   minimizeGitHubInstall
-} from '@/lib/bot-github-install-record'
+} from '@/lib/bots/connectors/bot-github-install-record'
 import { readBots, updateBot } from '@/lib/bot-catalog'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
-import { cancelConnectorConnect } from '@/lib/connector-connect-state'
-import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
-import { BotHostSignInButton } from '../BotHostSignInButton'
-import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
-import { useBotHostLabel } from '../use-bot-host-label'
-import type { Bot } from '../../../../../shared/bot-types'
+import { cancelConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
+import { useResumeAfterConnect } from '@/lib/bots/connectors/use-resume-after-connect'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
+import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
+import type { Bot } from '#shared/bot-types'
 import {
   type ConnectorGitHubInstallation,
-  gitHubLinkedAccounts
-} from '../../../../../shared/connector-bot-github-contract'
-import { signedOutHere } from '../bot-host-copy'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
-import { botErrorMessage } from '../bot-presentation'
+  gitHubLinkedAccounts,
+  gitHubWorksAsOf
+} from '#shared/connector-bot-github-contract'
+import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import { botErrorMessage } from '../core/bot-presentation'
 import {
   OrcaCloudSignInDialogBody,
   OrcaCloudSignInGate,
   orcaCloudSignInReason
-} from '../orca-cloud-sign-in'
-import { ConnectWaiting, ConnectorSetupHeader, connectorSetupFor } from '../connector-connect-parts'
-import { useConfirmConnectorSignOut } from '../connector-sign-out-confirm'
+} from '../connectors/orca-cloud-sign-in'
+import {
+  ConnectWaiting,
+  ConnectorSetupHeader,
+  connectorSetupFor
+} from '../connectors/connector-connect-parts'
+import { useConfirmConnectorSignOut } from '../connectors/connector-sign-out-confirm'
+import { GitHubWorksAsLine } from './GitHubWorksAsLine'
 import { botGitHubErrorMessage, gitHubInstallMessage, gitHubPushesAs } from './bot-github-copy'
 import { GitHubTryItPreview } from './GitHubTryItPreview'
 import { GitHubLinkedPeople } from './GitHubLinkedPeople'
@@ -115,6 +125,7 @@ function BotGitHubSetupFlow({
   )
   const intlLocale = useIntlLocale()
   const logins = view.status === 'ready' ? gitHubLinkedAccounts(view.github) : []
+  const worksAs = gitHubWorksAsOf(view.status === 'ready' ? view.github : null, bot.id)
   // Only the login shown, on a cloud that links several; an older one unlinks its one link.
   const userId = view.status === 'ready' && view.github.accounts ? logins[0]?.userId : undefined
   const signedIn = (login: string): React.JSX.Element => (
@@ -330,7 +341,11 @@ function BotGitHubSetupFlow({
           <div className="space-y-4">
             <div className="space-y-2">
               <GitHubTryItPreview bot={bot} login={step.login} userId={step.userId} />
-              <p className="text-xs text-muted-foreground">{gitHubPushesAs(bot, hostName)}</p>
+              {worksAs ? (
+                <GitHubWorksAsLine bot={bot} worksAs={worksAs} />
+              ) : (
+                <p className="text-xs text-muted-foreground">{gitHubPushesAs(bot, hostName)}</p>
+              )}
             </div>
             {installed(step)}
             {step.error ? (

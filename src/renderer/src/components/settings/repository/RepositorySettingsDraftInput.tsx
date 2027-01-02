@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { Input } from '../../ui/input'
 
 type RepoTextDraft = { repoId: string; text: string }
@@ -8,7 +9,9 @@ type RepoTextDraft = { repoId: string; text: string }
 export function RepoSettingsDraftInput({
   repoId,
   storeValue,
+  blankReplacement,
   onTextChange,
+  onWindowClose,
   onBlur,
   onCompositionStart,
   onCompositionEnd,
@@ -16,7 +19,11 @@ export function RepoSettingsDraftInput({
 }: {
   repoId: string
   storeValue: string
+  /** Saved in place of blank text on leaving the field; blank text is not saved while typing. */
+  blankReplacement?: string
   onTextChange: (text: string) => void
+  /** For a field that saves on blur, which a keyboard quit skips. */
+  onWindowClose?: (text: string) => void | Promise<unknown>
 } & Omit<React.ComponentProps<typeof Input>, 'value' | 'onChange'>): React.JSX.Element {
   const [draft, setDraft] = useState<RepoTextDraft>({ repoId, text: storeValue })
   const pendingStoreEchoesRef = useRef<string[]>([])
@@ -27,7 +34,13 @@ export function RepoSettingsDraftInput({
   // Track persisted text so blur/unmount flush saves only genuinely uncommitted composition.
   const lastPersistedRef = useRef(storeValue)
 
+  const replaceBlank = (text: string): string =>
+    blankReplacement && !text.trim() ? blankReplacement : text
+
   const persist = (text: string): void => {
+    if (replaceBlank(text) !== text) {
+      return
+    }
     pendingStoreEchoesRef.current.push(text)
     lastPersistedRef.current = text
     onTextChange(text)
@@ -77,10 +90,18 @@ export function RepoSettingsDraftInput({
       }
       composingRef.current = false
       skipNextChangeRef.current = draft.text
-      persist(draft.text)
+      const flushedText = replaceBlank(draft.text)
+      setDraft({ repoId, text: flushedText })
+      persist(flushedText)
     }
   })
   useEffect(() => () => flushRef.current(), [])
+  useSaveBeforeWindowClose(text, async (automatic) => {
+    if (!automatic) {
+      flushRef.current()
+      await onWindowClose?.(text)
+    }
+  })
 
   return (
     <Input
@@ -100,7 +121,10 @@ export function RepoSettingsDraftInput({
         persist(nextText)
       }}
       onBlur={(e) => {
-        flushRef.current()
+        // Leaving the app also blurs the field; a blank name may still be retyped on return.
+        if (document.hasFocus() || replaceBlank(text) === text) {
+          flushRef.current()
+        }
         onBlur?.(e)
       }}
       onCompositionStart={(e) => {

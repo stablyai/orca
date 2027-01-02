@@ -4,15 +4,12 @@ import { createDeltaLineage } from '../../collections/delta-lineage'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import type { SessionRefsIndex } from './workspace-layout-session-refs-cache'
 
-export const MAX_SESSION_PATCH_DELTA_CHAIN = 64
+const MAX_SESSION_PATCH_DELTA_CHAIN = 64
 
 const sessionPatchLineage = /* @__PURE__ */ createDeltaLineage<
   WorkspaceSessionState,
   { keys: readonly string[]; refs?: readonly string[] }
 >(MAX_SESSION_PATCH_DELTA_CHAIN)
-
-/** Latest session recorded by noteSlicedSessionPatch, held weakly so abandoned sessions can GC. */
-let latestDeltaSession: WeakRef<WorkspaceSessionState> | null = null
 
 /** Record that `next` differs from `previous` only on `keys` and workspaces holding `refs` (empty when workspace refs are unchanged). */
 export function noteSlicedSessionPatch(
@@ -29,22 +26,6 @@ export function noteSlicedSessionPatch(
     next,
     refs !== undefined && refs.length > 0 ? { keys, refs } : { keys }
   )
-  latestDeltaSession = new WeakRef(next)
-}
-
-export function hasPendingSessionPatchDeltaFor(session: WorkspaceSessionState): boolean {
-  return latestDeltaSession?.deref() === session
-}
-
-export function consumeLatestDeltaSession(session: WorkspaceSessionState): void {
-  const latest = latestDeltaSession?.deref()
-  if (latest === undefined || latest === session) {
-    latestDeltaSession = null
-  }
-}
-
-export function clearLatestDeltaSession(): void {
-  latestDeltaSession = null
 }
 
 /** Collect keys touched between `previous` and `current` along a single bounded lineage; null on fork, cap overflow, or unknown write. */

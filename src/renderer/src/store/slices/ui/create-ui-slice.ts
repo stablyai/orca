@@ -14,6 +14,7 @@ import { createUiSurfaceActions } from './ui-slice-surface-actions'
 import { createUiPersistenceActions } from './ui-slice-persistence-actions'
 import { createUiHydrationActions } from './ui-slice-hydration-actions'
 import { createUiUpdateActions } from './ui-slice-update-actions'
+import { createUiPinnedProjectActions } from './ui-slice-pinned-project-actions'
 import { createUiWslMovedSectionActions } from './ui-slice-wsl-moved-section-actions'
 
 export const createUISlice: StateCreator<AppState, [], [], UISlice> = (set, get) =>
@@ -32,5 +33,6 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (set, get)
     ...createUiPersistenceActions(set, get),
     ...createUiHydrationActions(set, get),
     ...createUiUpdateActions(set, get),
-    ...createUiWslMovedSectionActions(set)
+    ...createUiWslMovedSectionActions(set),
+    ...createUiPinnedProjectActions(set)
   }) as UISlice

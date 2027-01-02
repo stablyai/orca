@@ -11,12 +11,12 @@ import {
   type WindowOwnershipLookup
 } from './window-ownership-lookup'
 
-/** Read slice of the §9 WindowOwnership service used by routing. */
+/** What routing reads of the runtime's `windowOwnership`. */
 export type WindowOwnershipReader = {
   ownerOf(ws: WorkspaceIdentity): string
   claimsSnapshot(): WindowOwnershipSnapshot
   hasNonMainOwners?(): boolean
-  /** Stage 2: a split workspace's tabs, PTYs and browser pages may be drawn by a tab window. */
+  /** A split workspace's tabs, PTYs and browser pages may be drawn by a tab window. */
   readonly groups?: {
     ownerOfTab(ws: WorkspaceIdentity, tabId: string): string
     ownerOfPty(ptyId: string): string | undefined
@@ -166,4 +166,18 @@ export function createWindowOwnershipSnapshotReader(
       }
     }
   }
+}
+
+/** Which workspaces changed windows between two snapshots. */
+export function movedWorkspaces(
+  before: WindowOwnershipSnapshot['ownerByWorkspace'],
+  after: WindowOwnershipSnapshot['ownerByWorkspace']
+): { workspace: string; from: string; to: string }[] {
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .map((workspace) => ({
+      workspace,
+      from: before[workspace] ?? MAIN_WINDOW_KEY,
+      to: after[workspace] ?? MAIN_WINDOW_KEY
+    }))
+    .filter(({ from, to }) => from !== to)
 }

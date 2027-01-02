@@ -1,10 +1,12 @@
+import { returnFocusAfterCancel } from '@/components/dismiss/use-cancelled-dialog-focus'
+import { isFloatingWorkspaceInUse } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
-import { hasContextualTourActionStep } from '../../../../shared/feature-education/contextual-tours/contextual-tour-action-steps'
+import { hasContextualTourActionStep } from '#shared/feature-education/contextual-tours/contextual-tour-action-steps'
 import { useEffect, useRef, type RefObject } from 'react'
 import {
   getContextualTour,
   type ContextualTourId
-} from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+} from '#shared/feature-education/contextual-tours/contextual-tours'
 import { getContextualTourFocusableElements } from './ContextualTourOverlaySurface'
 
 // Moves focus into a newly shown tour step and gives it back when the tour ends.
@@ -32,30 +34,32 @@ export function useContextualTourFocus({
     }
     const firstStepOfActivation = focusedStepRef.current === null
     focusedStepRef.current = focusKey
-    // Passive announcements and action tours must not redirect ongoing typing.
-    const focusWasInCallout =
-      document.activeElement === document.body ||
-      !!panelRef.current?.contains(document.activeElement)
     const tour = getContextualTour(activeTourId)
-    if (
-      tour.preserveFocus ||
-      (hasContextualTourActionStep(tour) && (firstStepOfActivation || !focusWasInCallout))
-    ) {
-      return
-    }
-
     const currentFocus = document.activeElement
+    const focusWasInCallout =
+      currentFocus === document.body || !!panelRef.current?.contains(currentFocus)
+    const actionTour = hasContextualTourActionStep(tour)
     if (
-      !previousFocusRef.current &&
+      !focusWasInCallout &&
       currentFocus instanceof HTMLElement &&
-      !panelRef.current?.contains(currentFocus)
+      (tour.preserveFocus || (!actionTour && !previousFocusRef.current))
     ) {
       previousFocusRef.current = currentFocus
+    }
+    // Passive announcements and action tours must not redirect ongoing typing.
+    if ((tour.preserveFocus || actionTour) && (firstStepOfActivation || !focusWasInCallout)) {
+      return
     }
 
     const timeout = window.setTimeout(() => {
       const panel = panelRef.current
-      if (!panel || hasVisibleOverlay({ ignoreContaining: panel })) {
+      if (
+        !panel ||
+        (tour.preserveFocus &&
+          document.activeElement !== document.body &&
+          document.activeElement !== currentFocus) ||
+        hasVisibleOverlay({ ignoreContaining: panel })
+      ) {
         return
       }
       const firstFocusable = getContextualTourFocusableElements(panel)[0]
@@ -64,18 +68,21 @@ export function useContextualTourFocus({
     return () => window.clearTimeout(timeout)
   }, [activeStepIndex, activeTourId, panelRef, rendered])
 
-  useEffect(() => {
-    if (activeTourId) {
-      return
-    }
-    focusedStepRef.current = null
-    const previousFocus = previousFocusRef.current
-    previousFocusRef.current = null
-    if (
-      previousFocus?.isConnected &&
-      !hasVisibleOverlay({ ignoreContaining: previousFocus, ignoreDismissed: true })
-    ) {
-      previousFocus.focus({ preventScroll: true })
-    }
-  }, [activeTourId])
+  // Ending a tour unmounts it, so there is no later render to do this in.
+  useEffect(
+    () => () => {
+      const previousFocus = previousFocusRef.current
+      previousFocusRef.current = null
+      if (
+        focusedStepRef.current !== null &&
+        document.activeElement === document.body &&
+        !hasVisibleOverlay({ ignoreContaining: previousFocus ?? [], ignoreDismissed: true })
+      ) {
+        // An action tour remembers no field, as the user can be at work in another pane by now.
+        returnFocusAfterCancel(previousFocus, isFloatingWorkspaceInUse())
+      }
+      focusedStepRef.current = null
+    },
+    []
+  )
 }

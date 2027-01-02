@@ -1,17 +1,17 @@
-import { isGeminiTerminalTitle as isGeminiTerminalTitleDefault } from '../../../../../shared/agent-status/title/agent-title-core'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { isGeminiTerminalTitle as isGeminiTerminalTitleDefault } from '#shared/agent-status/title/agent-title-core'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
-export type TerminalGpuAccelerationMode = GlobalSettings['terminalGpuAcceleration']
+type TerminalGpuAccelerationMode = GlobalSettings['terminalGpuAcceleration']
 
 /** Content compatibility gate only; PaneManager also enforces user mode, WebGL availability and context-loss containment. */
-export type RendererPolicyDecision = {
+type RendererPolicyDecision = {
   gpuEnabled: boolean
   reason: 'user-setting' | 'capability' | 'context-loss' | 'agent-compatibility'
   confidence: 'authoritative' | 'fallback'
 }
 
-export type ResolvePaneRendererPolicyInput = {
+type ResolvePaneRendererPolicyInput = {
   isGeminiTerminalTitle?: typeof isGeminiTerminalTitleDefault
   rawTitle: string | null
   ownerAgentType: AgentType | null | undefined

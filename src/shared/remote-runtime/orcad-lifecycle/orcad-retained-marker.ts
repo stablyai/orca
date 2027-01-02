@@ -1,8 +1,8 @@
-import { isRecord } from '../../orcad-migration/orcad-migration-manifest-fields'
+import { isPlainRecord } from '../../validation/plain-record'
 
 /**
- * The mark a local project row carries once a committed WSL move retains it (mover design, section
- * 4.5). The journal, not this mark, decides what is hidden: an older build may strip it, and the
+ * The mark a local project row carries once a committed WSL move retains it.
+ * The journal, not this mark, decides what is hidden: an older build may strip it, and the
  * next start puts it back. It stays on this desktop and is never part of a move's manifest.
  */
 export type OrcadRetainedMarker = {
@@ -22,7 +22,7 @@ function boundedString(value: unknown): value is string {
 
 /** Undefined for anything malformed, so a bad mark reads as no mark and the next start rewrites it. */
 export function normalizeOrcadRetainedMarker(value: unknown): OrcadRetainedMarker | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const { migrationId, environmentId, sourceChangedAt } = value

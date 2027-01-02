@@ -1,147 +1,131 @@
-import { useCallback, useRef, useState } from 'react'
-import { Check, Copy, ExternalLink, Loader2, RefreshCw } from 'lucide-react'
+import { ExternalLink, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { copyArtifactLink, openArtifactInBrowser } from './artifact-link-actions'
+import { openArtifactInBrowser } from './artifact-link-actions'
+import type { PublishedArtifact } from './artifact-publish-flow'
 
 export function ArtifactPublishedLinkPanel({
   shareUrl,
+  justShared,
+  copied,
   publishing,
-  sharingEnabled,
-  onUpdate
+  onCopy,
+  onUpdate,
+  onManage
 }: {
-  shareUrl: string
+  /** Null while a first link is being made. */
+  shareUrl: string | null
+  justShared: PublishedArtifact | null
+  copied: boolean
   publishing: boolean
-  sharingEnabled: boolean
-  onUpdate: () => void
+  onCopy: () => void
+  /** Absent once the link shows the current file, or while sharing is off. */
+  onUpdate?: () => void
+  onManage: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [copied, setCopied] = useState(false)
-  const copiedResetTimerRef = useRef<number | null>(null)
-  const mountedRef = useRef(false)
+  const openLabel = t('auto.components.artifacts.ArtifactPublishedLinkPanel.openLink', 'Open link')
+  const done = justShared !== null && !publishing
 
-  const clearCopiedResetTimer = useCallback((): void => {
-    if (copiedResetTimerRef.current !== null) {
-      window.clearTimeout(copiedResetTimerRef.current)
-      copiedResetTimerRef.current = null
-    }
-  }, [])
-  const setPanelRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      mountedRef.current = node !== null
-      if (!node) {
-        clearCopiedResetTimer()
-      }
-    },
-    [clearCopiedResetTimer]
-  )
-
-  const copyLink = async (): Promise<void> => {
-    if (!(await copyArtifactLink(shareUrl, { showSuccessToast: false }))) {
-      return
-    }
-    if (!mountedRef.current) {
-      return
-    }
-    setCopied(true)
-    clearCopiedResetTimer()
-    copiedResetTimerRef.current = window.setTimeout(() => {
-      copiedResetTimerRef.current = null
-      setCopied(false)
-    }, 1_500)
-  }
-
-  const copyLabel = copied
-    ? t('auto.components.artifacts.copySuccess', 'Artifact link copied')
-    : t('auto.components.artifacts.ArtifactPublishedLinkPanel.copyLink', 'Copy link')
+  const title = publishing
+    ? t('auto.components.artifacts.ArtifactPublishedLinkPanel.publishing', 'Publishing…')
+    : justShared === null
+      ? t('auto.components.artifacts.ArtifactPublishedLinkPanel.shared', 'This file is shared')
+      : justShared.change === 'created'
+        ? t('auto.components.artifacts.ArtifactPublishedLinkPanel.live', 'Your link is live')
+        : t(
+            'auto.components.artifacts.ArtifactPublishedLinkPanel.updated',
+            'Your link is up to date'
+          )
 
   return (
-    <div ref={setPanelRef} className="space-y-3">
-      <div className="flex min-w-0 items-center gap-0.5">
-        <p
-          className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground"
-          title={shareUrl}
-        >
-          {shareUrl}
-        </p>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="text-muted-foreground hover:text-foreground"
-              onClick={() => void copyLink()}
-              aria-label={copyLabel}
-            >
-              {copied ? <Check className="size-3.5" /> : <Copy />}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={4}>
-            {copyLabel}
-          </TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="text-muted-foreground hover:text-foreground"
-              onClick={() => openArtifactInBrowser(shareUrl)}
-              aria-label={t(
-                'auto.components.artifacts.ArtifactPublishedLinkPanel.openLink',
-                'Open link'
-              )}
-            >
-              <ExternalLink />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={4}>
-            {t('auto.components.artifacts.ArtifactPublishedLinkPanel.openLink', 'Open link')}
-          </TooltipContent>
-        </Tooltip>
+    <>
+      <div className="space-y-4 p-4">
+        <div role="status">
+          <h3 className="text-sm font-semibold">{title}</h3>
+          <p className="text-xs leading-5 text-muted-foreground">
+            {done && justShared.copied
+              ? t(
+                  'auto.components.artifacts.ArtifactPublishedLinkPanel.copiedDescription',
+                  'Copied. Anyone with the link can view it.'
+                )
+              : t(
+                  'auto.components.artifacts.ArtifactPublishedLinkPanel.publicDescription',
+                  'Anyone with the link can view it.'
+                )}
+          </p>
+        </div>
+
+        <div className="flex h-10 min-w-0 items-center gap-1 rounded-md border border-border bg-muted/30 pr-1 pl-3">
+          {shareUrl ? (
+            <p className="min-w-0 flex-1 truncate font-mono text-xs" title={shareUrl}>
+              {shareUrl.replace(/^https?:\/\//, '')}
+            </p>
+          ) : (
+            <span className="flex-1">
+              <span className="block h-2 w-3/5 animate-pulse rounded-full bg-muted-foreground/25 motion-reduce:animate-none" />
+            </span>
+          )}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost-muted"
+                size="icon-sm"
+                disabled={!shareUrl}
+                onClick={() => shareUrl && openArtifactInBrowser(shareUrl)}
+                aria-label={openLabel}
+              >
+                <ExternalLink className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {openLabel}
+            </TooltipContent>
+          </Tooltip>
+          <Button type="button" size="sm" disabled={publishing || !shareUrl} onClick={onCopy}>
+            {/* Both labels share one grid cell, so swapping them never resizes the button. */}
+            <span className="grid justify-items-center">
+              <span className={cn('col-start-1 row-start-1', copied && 'invisible')}>
+                {t('auto.components.artifacts.ArtifactPublishedLinkPanel.copy', 'Copy')}
+              </span>
+              <span className={cn('col-start-1 row-start-1', !copied && 'invisible')}>
+                {t('auto.components.artifacts.ArtifactPublishedLinkPanel.copied', 'Copied')}
+              </span>
+            </span>
+          </Button>
+        </div>
+
+        {onUpdate && !publishing ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-auto min-h-8 w-full whitespace-normal"
+            onClick={onUpdate}
+          >
+            <RefreshCw />
+            {t(
+              'auto.components.artifacts.ArtifactPublishedLinkPanel.updateAndCopy',
+              'Update and copy link'
+            )}
+          </Button>
+        ) : null}
       </div>
 
-      {sharingEnabled ? (
+      <div className="flex border-t border-border/60 px-2 py-1.5">
         <Button
           type="button"
-          variant="outline"
-          size="sm"
-          className="h-auto min-h-8 w-full whitespace-normal"
+          variant="ghost-muted"
+          size="xs"
           disabled={publishing}
-          onClick={onUpdate}
+          onClick={onManage}
         >
-          {/* Both labels share one grid cell, so a wrapped label cannot resize the popover mid-update. */}
-          <span className="grid justify-items-center py-1">
-            <span
-              className={cn(
-                'col-start-1 row-start-1 inline-flex items-center gap-1.5 text-left',
-                publishing && 'invisible'
-              )}
-              aria-hidden={publishing}
-            >
-              <RefreshCw />
-              {t(
-                'auto.components.artifacts.ArtifactPublishedLinkPanel.update',
-                'Update shared content'
-              )}
-            </span>
-            <span
-              className={cn(
-                'col-start-1 row-start-1 inline-flex items-center gap-1.5 text-left',
-                !publishing && 'invisible'
-              )}
-              aria-hidden={!publishing}
-            >
-              <Loader2 className={cn(publishing && 'animate-spin')} />
-              {t('auto.components.artifacts.ArtifactPublishedLinkPanel.updating', 'Updating…')}
-            </span>
-          </span>
+          {t('auto.components.artifacts.ArtifactPublishedLinkPanel.manage', 'Manage artifacts')}
         </Button>
-      ) : null}
-    </div>
+      </div>
+    </>
   )
 }

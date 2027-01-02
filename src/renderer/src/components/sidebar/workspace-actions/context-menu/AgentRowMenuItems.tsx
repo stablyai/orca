@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Folder, SquareArrowOutUpRight } from 'lucide-react'
+import { useState } from 'react'
+import { Bell, BellOff, Check, Folder, SquareArrowOutUpRight } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -9,23 +9,23 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import { useRowArchive } from '@/components/sidebar/threads/unified/use-row-archive'
 import { useTranslate } from '@/i18n/use-translate'
+import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
-import { NativeChatCliForkMenuItems } from '@/components/tab-bar/session-actions/NativeChatCliForkMenuItems'
 import { resolveAgentRowMenuTab, type AgentRowMenuTarget } from './agent-row-menu-target'
 
 export function AgentRowAwareMenuContent({
   agentRow,
   worktreeId,
   openedFromKeyboard,
-  onClose,
   children,
   ...props
 }: React.ComponentProps<typeof DropdownMenuContent> & {
   agentRow: AgentRowMenuTarget | null
   worktreeId: string
   openedFromKeyboard: boolean
-  onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -53,7 +53,6 @@ export function AgentRowAwareMenuContent({
             key={agentRow.event.timeStamp}
             target={agentRow}
             worktreeId={worktreeId}
-            onClose={onClose}
           />
           <DropdownMenuSeparator />
           <DropdownMenuSub>
@@ -75,49 +74,61 @@ export function AgentRowAwareMenuContent({
 
 function AgentRowMenuItems({
   target,
-  worktreeId,
-  onClose
+  worktreeId
 }: {
   target: AgentRowMenuTarget
   worktreeId: string
-  onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const live = useRef(true)
-  useEffect(() => {
-    live.current = true
-    return () => {
-      live.current = false
-    }
-  }, [])
-  const [tab] = useState(() =>
-    resolveAgentRowMenuTab(useAppStore.getState(), worktreeId, target.agent)
+  const { agent } = target
+  const [reference] = useState(() =>
+    resolveAgentRowMenuTab(useAppStore.getState(), worktreeId, agent)
   )
+  const [unread] = useState(() =>
+    isAgentRowUnvisited(
+      agent,
+      useAppStore.getState().acknowledgedAgentsByPaneKey[agent.paneKey] ?? 0
+    )
+  )
+  // Only rows that can show unread emphasis get the toggle; sub-agent and turnless rows never do.
+  const markable = isAgentRowUnvisited(agent, 0)
+  const { dismissAs, onArchive } = useRowArchive(agent.paneKey)
+  const running = dismissAs === 'running'
+  const select = (action: () => void) => () => target.thread.run(action)
   return (
     <>
-      <DropdownMenuItem onSelect={() => target.open()}>
+      <DropdownMenuItem onSelect={select(target.open)}>
         <SquareArrowOutUpRight className="size-3.5" />
         {t('components.sidebar.agentRowMenu.open', 'Open')}
       </DropdownMenuItem>
-      {tab ? (
+      {markable ? (
+        <DropdownMenuItem
+          onSelect={select(() =>
+            unread
+              ? appStoreActions.acknowledgeAgents([agent.paneKey], undefined, 'explicit')
+              : appStoreActions.unacknowledgeAgents([agent.paneKey])
+          )}
+        >
+          {unread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
+          {unread
+            ? t('auto.components.sidebar.WorktreeContextMenu.8dacff1fe0', 'Mark Read')
+            : t('auto.components.sidebar.WorktreeContextMenu.f50603c6b2', 'Mark Unread')}
+        </DropdownMenuItem>
+      ) : null}
+      {reference ? (
         <CopyTabIdMenuItem
-          reference={tab.reference}
+          reference={reference}
           label={t('components.sidebar.agentRowMenu.copyId', 'Copy ID')}
         />
       ) : null}
-      {tab?.localChat ? (
-        <NativeChatCliForkMenuItems
-          tab={tab.localChat.tab}
-          nativeChat={tab.localChat.nativeChat}
-          leadingSeparator={false}
-          menuKind="dropdown"
-          // Keyed per open, so a late fork completion closes only the menu that started it.
-          onComplete={() => {
-            if (live.current) {
-              onClose()
-            }
-          }}
-        />
+      {onArchive ? (
+        <DropdownMenuItem disabled={running} onSelect={select(() => onArchive(agent.paneKey))}>
+          <Check className="size-3.5" />
+          {t('threads.markDone', 'Mark as done')}
+          {running ? (
+            <span className="ml-auto pl-4 text-xs">{t('threads.running', 'Running')}</span>
+          ) : null}
+        </DropdownMenuItem>
       ) : null}
     </>
   )

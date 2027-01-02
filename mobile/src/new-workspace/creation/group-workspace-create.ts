@@ -1,18 +1,20 @@
 // A project group's folder workspace from New workspace: agent.launch when an agent starts in it, else
 // folderWorkspace.create. Never resent: each create makes a new workspace, so a lost reply is reported, not retried.
 import * as z from 'zod'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '../../i18n/mobile-i18n'
 import { readAgentLaunchCreateOutcome } from '../../session/agent-launch/agent-launch-request'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { RpcIncompatibleReplyError } from '../../transport/rpc/rpc-incompatible-reply-error'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { agentLaunchRun } from './mobile-workspace-create-operations'
 import { WORKTREE_CREATE_TIMEOUT_MS } from './workspace-create-timeout'
 
-const folderWorkspaceCreateRun = bindDeferredRpcOperation(
+export const folderWorkspaceCreateRun = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'folderWorkspace.create',
     method: 'folderWorkspace.create',
@@ -21,7 +23,7 @@ const folderWorkspaceCreateRun = bindDeferredRpcOperation(
     read: rpcResultVariant(
       'created-folder-workspace',
       z.looseObject({
-        folderWorkspace: z.looseObject({ id: z.string(), name: z.string() }),
+        folderWorkspace: z.looseObject({ id: z.string().min(1), name: z.string() }),
         warning: z.string().optional(),
         setupTrustMismatch: z.unknown().optional()
       })
@@ -30,7 +32,14 @@ const folderWorkspaceCreateRun = bindDeferredRpcOperation(
 )
 
 export type GroupWorkspaceCreateResult =
-  | { worktreeId: string; name: string; warning?: string }
+  | {
+      worktreeId: string
+      name: string
+      warning?: string
+      structuredTabId?: string
+      promptNotSent?: true
+      promptUnconfirmed?: true
+    }
   | { error: string; uncertain: boolean }
 
 function setupSkippedNotice(): string {
@@ -46,6 +55,10 @@ export async function createGroupWorkspace(args: {
   /** Empty: the host names it "<group> workspace", as the desktop does. */
   name: string
   agent: TuiAgent | null
+  /** The agent's first message. */
+  prompt?: string
+  sessionOptions?: Readonly<Record<string, string>>
+  nativeChatDefault?: boolean
 }): Promise<GroupWorkspaceCreateResult> {
   const create = { projectGroupId: args.projectGroupId, ...(args.name ? { name: args.name } : {}) }
   try {
@@ -53,18 +66,26 @@ export async function createGroupWorkspace(args: {
       const reply = agentLaunchRun.interpret(
         await agentLaunchRun.request(
           args.client,
-          { agent: args.agent, target: { kind: 'create-folder-workspace', create } },
+          {
+            agent: args.agent,
+            target: { kind: 'create-folder-workspace', create },
+            ...(args.prompt ? { prompt: { text: args.prompt, delivery: 'submit' } } : {}),
+            ...(args.sessionOptions ? { sessionOptions: { ...args.sessionOptions } } : {}),
+            ...(args.nativeChatDefault !== undefined
+              ? { nativeChatDefault: args.nativeChatDefault }
+              : {})
+          },
           { timeoutMs: WORKTREE_CREATE_TIMEOUT_MS }
         )
       )
-      const outcome = readAgentLaunchCreateOutcome(reply)
+      const outcome = readAgentLaunchCreateOutcome(reply, Boolean(args.prompt))
       if (!outcome) {
         return {
           error: translate(
             'newWorkspace.groupCreateUnconfirmed',
             'The computer didn’t say which workspace it made. Check your workspaces before creating another.'
           ),
-          uncertain: false
+          uncertain: true
         }
       }
       return { name: args.name, ...outcome }
@@ -84,8 +105,8 @@ export async function createGroupWorkspace(args: {
     }
   } catch (error) {
     return {
-      error: error instanceof Error ? error.message : String(error),
-      uncertain: isRpcDeliveryUnknown(error)
+      error: errorMessage(error),
+      uncertain: isRpcDeliveryUnknown(error) || error instanceof RpcIncompatibleReplyError
     }
   }
 }

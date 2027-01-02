@@ -3,24 +3,22 @@ import { join } from 'node:path'
 import {
   readGitConfigSnapshot,
   type GitConfigSnapshot
-} from '../../../../shared/git/commands/git-config-snapshot-runner'
+} from '#shared/git/commands/git-config-snapshot-runner'
 import { findEnclosingGitDir } from '../resolve-git-dir'
 import { canProveUnchangedByStamp, readHostFilesStamp } from '../input-stamps/worktree-diff-stamp'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type {
   EffectiveGitUpstream,
   GitCommandRunner
-} from '../../../../shared/git/remotes/git-effective-upstream'
-import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
-import type { GitPushTarget } from '../../../../shared/worktree/types'
-import {
-  isNoUpstreamError,
-  normalizeGitErrorMessage
-} from '../../../../shared/git/remotes/git-remote-error'
-import { getEffectiveGitUpstreamStatus } from '../../../../shared/git/remotes/git-effective-upstream'
-import { getPublishTargetStatus } from '../../../../shared/git/remotes/git-publish-target-status'
+} from '#shared/git/remotes/git-effective-upstream'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { GitPushTarget } from '#shared/worktree/types'
+import { isNoUpstreamError, normalizeGitErrorMessage } from '#shared/git/remotes/git-remote-error'
+import { getEffectiveGitUpstreamStatus } from '#shared/git/remotes/git-effective-upstream'
+import { getPublishTargetStatus } from '#shared/git/remotes/git-publish-target-status'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { validateGitPushTarget } from '../../remotes/push-target-validation'
+import { readFormerBranchTip } from './effective-upstream-status-probe'
 import {
   hasCurrentCollisionFreeProbe,
   invalidateDivergedUpstreamProbes,
@@ -29,6 +27,13 @@ import {
   type UpstreamGitExecOptions
 } from './diverged-upstream-probe'
 import { nativeAndWslGitUpstreamStatusReadOwner } from './git-upstream-status-read-owner'
+import {
+  clearPushTargetStatusCache,
+  clearPushTargetStatusCacheForWorktrees,
+  readCachedOrProbePushTargetStatus
+} from './push-target-status-cache'
+
+export { clearPushTargetStatusCache, clearPushTargetStatusCacheForWorktrees }
 
 // Compare effective routing across scopes without retaining credentials in the receipt.
 function configDigest(config: GitConfigSnapshot): string {
@@ -134,8 +139,24 @@ export async function canReuseSyncComparison(
 
 export function invalidateGitUpstreamStatusReads(): void {
   syncFetches.clear()
+  clearPushTargetStatusCache()
   invalidateDivergedUpstreamProbes()
   nativeAndWslGitUpstreamStatusReadOwner.invalidate()
+}
+
+export function readPushTargetStatusForGitStatus(
+  worktreePath: string,
+  head: string | undefined,
+  pushTarget: GitPushTarget,
+  options: UpstreamGitExecOptions & { bypassCache?: boolean } = {}
+): Promise<GitUpstreamStatus> {
+  return readCachedOrProbePushTargetStatus(worktreePath, head, pushTarget, options, () =>
+    getUpstreamStatus(worktreePath, pushTarget, {
+      wslDistro: options.wslDistro,
+      admissionTier: options.admissionTier,
+      divergedProbeMode: options.divergedProbeMode ?? 'fast'
+    })
+  )
 }
 
 async function readUpstreamStatus(
@@ -143,18 +164,21 @@ async function readUpstreamStatus(
   pushTarget?: GitPushTarget,
   options: UpstreamGitExecOptions = {}
 ): Promise<GitUpstreamStatus> {
+  const runGit: GitCommandRunner = (args) =>
+    gitExecFileAsync(args, toUpstreamGitExecOptions(worktreePath, options))
   try {
-    if (pushTarget) {
+    // A branch's former name is its own upstream, whose status also says whether that still holds.
+    if (pushTarget && !pushTarget.formerBranchTip) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
-      return await getPublishTargetStatus(
-        (args) => gitExecFileAsync(args, toUpstreamGitExecOptions(worktreePath, options)),
-        target,
-        (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options)
+      return await getPublishTargetStatus(runGit, target, (upstreamName) =>
+        probeDivergedUpstream(worktreePath, upstreamName, options)
       )
     }
     return await getEffectiveGitUpstreamStatus(
-      (args) => gitExecFileAsync(args, toUpstreamGitExecOptions(worktreePath, options)),
-      (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options)
+      runGit,
+      (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options),
+      (git, branchName, upstream) =>
+        readFormerBranchTip(git, worktreePath, branchName, upstream, options)
     )
   } catch (error) {
     // Suppress only proven no-upstream errors; auth, corruption and unavailable repos must surface.

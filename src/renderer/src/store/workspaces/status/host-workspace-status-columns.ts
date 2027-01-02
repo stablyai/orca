@@ -2,12 +2,9 @@ import type { AppState } from '../../types'
 import {
   DEFAULT_WORKSPACE_STATUS_ID,
   mergeHostWorkspaceStatuses
-} from '../../../../../shared/workspace/status/workspace-statuses'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type {
-  WorkspaceStatus,
-  WorkspaceStatusDefinition
-} from '../../../../../shared/worktree/types'
+} from '#shared/workspace/status/workspace-statuses'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceStatus, WorkspaceStatusDefinition } from '#shared/worktree/types'
 import { getIndexedAllWorktrees } from '../../slices/worktrees/listing/worktree-catalog-index'
 import { selectFolderWorkspaces, selectWorktreesByRepo } from '../catalog/workspace-record-fields'
 import { isRemovedRuntimeEnvironmentId } from '../../host-catalog/removed-runtime-host-rows'

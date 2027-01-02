@@ -1,12 +1,11 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import {
   DEFAULT_LOCAL_ORCA_PROFILE_ID,
   getOrcaProfileBrowserSessionPartition
-} from '../../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import { BROWSER_SESSION_META_FILE_NAME } from './browser-session-meta-store'
 import { ensureManagedBrowserProfile } from './browser-managed-session-profiles'
 import { browserSessionRegistry } from './browser-session-registry'
@@ -21,6 +20,13 @@ vi.mock('../../cookies/session-restore/browser-session-cookie-restore', () => ({
 }))
 vi.mock('../../cookies/session-restore/browser-session-cookie-clear', () => ({
   clearBrowserProfileCookieJar: async () => {}
+}))
+vi.mock('./browser-profile-owned-stores', () => ({
+  forgetBrowserProfileOwnedStores: () => true
+}))
+vi.mock('./browser-session-profile-retirement', () => ({
+  fenceDeletedBrowserSessionProfileSync: () => true,
+  retireDeletedBrowserSessionProfile: async () => {}
 }))
 vi.mock('../proxy/browser-session-proxy', () => ({}))
 vi.mock('../../../network/proxy-settings', () => ({}))
@@ -59,57 +65,66 @@ it('merges a new profile with recovered metadata and preserves concurrent additi
   }
 })
 
-it('keeps extensions disabled and unpinned when an older cookie cleanup read completes', async () => {
-  const profileDirectory = mkdtempSync(join(tmpdir(), 'orca-cookie-cleanup-'))
+it('marks listings incomplete after a failed startup read and recovers once metadata is readable', async () => {
+  const profileDirectory = mkdtempSync(join(tmpdir(), 'orca-profile-list-status-'))
   const path = join(profileDirectory, BROWSER_SESSION_META_FILE_NAME)
-  try {
-    browserSessionRegistry.configureForOrcaProfile({
-      orcaProfileId: DEFAULT_LOCAL_ORCA_PROFILE_ID,
-      profileDirectory
-    })
-    browserSessionRegistry.updateEnabledExtensionIds(() => ({ default: ['extension'] }))
-    browserSessionRegistry.updatePinnedExtensionIds(() => ({ default: ['extension'] }))
-    using _read = vi.spyOn(fsPromises, 'readFile').mockImplementationOnce(async () => {
-      const stale = readFileSync(path, 'utf8')
-      browserSessionRegistry.updateEnabledExtensionIds(() => ({}))
-      browserSessionRegistry.updatePinnedExtensionIds(() => ({}))
-      return stale
-    })
-    await browserSessionRegistry.clearPendingCookieImport(
-      browserSessionRegistry.getDefaultProfile().partition
-    )
-    expect(browserSessionRegistry.getEnabledExtensionIds('default')).toEqual([])
-    expect(browserSessionRegistry.getPinnedExtensionIds('default')).toEqual([])
-  } finally {
-    rmSync(profileDirectory, { recursive: true, force: true })
+  const orcaProfileId = DEFAULT_LOCAL_ORCA_PROFILE_ID
+  const work = {
+    id: '33333333-3333-3333-3333-333333333333',
+    partition: getOrcaProfileBrowserSessionPartition(
+      orcaProfileId,
+      '33333333-3333-3333-3333-333333333333'
+    ),
+    label: 'Work',
+    scope: 'isolated',
+    source: null
   }
-})
-
-it('clears both pending import references even if staging missed the metadata', async () => {
-  const profileDirectory = mkdtempSync(join(tmpdir(), 'orca-profile-clear-'))
-  const path = join(profileDirectory, BROWSER_SESSION_META_FILE_NAME)
-  const staging = vi
-    .spyOn(browserSessionRegistry, 'clearPendingCookieImport')
-    .mockResolvedValueOnce()
+  const onProfilesChanged = vi.fn()
+  const previousListener = browserSessionRegistry.onProfilesChanged
+  browserSessionRegistry.onProfilesChanged = onProfilesChanged
   try {
-    browserSessionRegistry.configureForOrcaProfile({
-      orcaProfileId: DEFAULT_LOCAL_ORCA_PROFILE_ID,
-      profileDirectory
+    // Missing metadata file (fresh profile): conservative startup read returns false, listing is complete.
+    browserSessionRegistry.configureForOrcaProfile({ orcaProfileId, profileDirectory })
+    expect(await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(false)
+    expect(await browserSessionRegistry.listProfilesWithStatus()).toEqual({
+      profiles: [expect.objectContaining({ id: 'default' })],
+      complete: true
     })
-    const { partition } = browserSessionRegistry.getDefaultProfile()
-    writeFileSync(
-      path,
-      JSON.stringify({
-        pendingCookieDbPath: 'legacy',
-        pendingCookieImports: { [partition]: { format: 'scoped', path: 'staged' }, other: 'kept' }
-      })
-    )
-    expect(await browserSessionRegistry.clearProfileSessionCookies('default')).toBe(true)
-    const meta = JSON.parse(readFileSync(path, 'utf8'))
-    expect(meta.pendingCookieDbPath).toBeNull()
-    expect(meta.pendingCookieImports).toEqual({ other: 'kept' })
+
+    // Unreadable metadata file at startup: listing stays incomplete until disk becomes readable.
+    mkdirSync(path)
+    browserSessionRegistry.configureForOrcaProfile({ orcaProfileId, profileDirectory })
+    expect(await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(false)
+    expect(await browserSessionRegistry.listProfilesWithStatus()).toEqual({
+      profiles: [expect.objectContaining({ id: 'default' })],
+      complete: false
+    })
+    expect(onProfilesChanged).not.toHaveBeenCalled()
+
+    // Once the lock/read error clears, listing re-reads metadata and restores profiles + default.
+    rmSync(path, { recursive: true })
+    writeFileSync(path, JSON.stringify({ profiles: [work], defaultProfileId: work.id }))
+    const recovered = await browserSessionRegistry.listProfilesWithStatus()
+    expect(recovered.complete).toBe(true)
+    expect(recovered.profiles.map((p) => p.id)).toEqual(['default', work.id])
+    expect(browserSessionRegistry.getDefaultProfileId()).toBe(work.id)
+    expect(onProfilesChanged).toHaveBeenCalledTimes(1)
+
+    // Subsequent calls hit the fast path without firing extra change notifications.
+    expect((await browserSessionRegistry.listProfilesWithStatus()).complete).toBe(true)
+    expect(onProfilesChanged).toHaveBeenCalledTimes(1)
+
+    // Recovering to an empty profile list still notifies because completeness flipped false -> true.
+    rmSync(path, { force: true })
+    mkdirSync(path)
+    browserSessionRegistry.configureForOrcaProfile({ orcaProfileId, profileDirectory })
+    expect(await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(false)
+    rmSync(path, { recursive: true })
+    writeFileSync(path, JSON.stringify({ profiles: [] }))
+    expect((await browserSessionRegistry.listProfilesWithStatus()).complete).toBe(true)
+    expect(onProfilesChanged).toHaveBeenCalledTimes(2)
   } finally {
-    staging.mockRestore()
+    browserSessionRegistry.onProfilesChanged = previousListener
     rmSync(profileDirectory, { recursive: true, force: true })
   }
 })

@@ -3,7 +3,7 @@
 import {
   agentSessionFailureFact,
   type SubmissionRejectionKind
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED,
   DISPATCH_DOUBT_PROVIDER_IDLE
@@ -25,6 +25,11 @@ const UNSTARTED_VERDICT = {
   refused: 'providerRejected'
 } satisfies Record<string, SubmissionRejectionKind>
 
+/** A send Claude is done with; before `started`, it never ran. */
+export function claudeSendEnded(state: unknown): boolean {
+  return state === 'completed' || isTerminalState(state)
+}
+
 function isTerminalState(state: unknown): state is keyof typeof UNSTARTED_VERDICT {
   return state === 'cancelled' || state === 'discarded' || state === 'refused'
 }
@@ -43,10 +48,11 @@ export function observeClaudeCommandLifecycle(
     return
   }
   const state = message.state
+  const mayHaveStarted = waiter.commandLifecycle === 'started' || waiter.sentBeforeReopen === true
   if (state === 'started' || (state === 'queued' && waiter.commandLifecycle !== 'started')) {
     // Redelivery can emit queued again after started.
     waiter.commandLifecycle = state
-  } else if (isTerminalState(state) && waiter.commandLifecycle === 'started') {
+  } else if (isTerminalState(state) && mayHaveStarted) {
     releaseClaudeDispatchWaitersInDoubt(
       session,
       [waiter],
@@ -129,16 +135,31 @@ export function claudeHeldSends(session: ClaudeSession): ReadonlySet<string> {
   ])
 }
 
-/** Pending lifecycle-tracked sends must keep the idle sweep from resting the child. */
+/** Pending lifecycle-tracked or pre-reopen sends must keep the idle sweep from resting the child. */
 export function claudeHoldsDispatch(session: ClaudeSession | undefined): boolean {
-  return session?.dispatchWaiters.some((waiter) => waiter.commandLifecycle !== undefined) ?? false
+  return (
+    session?.dispatchWaiters.some(
+      (waiter) => waiter.commandLifecycle !== undefined || waiter.sentBeforeReopen === true
+    ) ?? false
+  )
 }
 
-/** Idle can precede queued work starting; release only started, unanswered sends as uncertain. */
+/** Idle can precede reading or starting a send; release only sends Claude started, or read and passed over. */
 export function releaseClaudeDispatchesUnansweredAtIdle(
   session: ClaudeSession,
   onSettledLate?: ClaudeLateDispatchSettlement
 ): void {
-  const started = session.dispatchWaiters.filter((waiter) => waiter.commandLifecycle === 'started')
-  releaseClaudeDispatchWaitersInDoubt(session, started, DISPATCH_DOUBT_PROVIDER_IDLE, onSettledLate)
+  const unanswered = session.dispatchWaiters.filter(
+    (waiter) =>
+      waiter.commandLifecycle === 'started' ||
+      // CLIs without `command_lifecycle` never name a prompt a steer preempted.
+      (waiter.commandLifecycle === undefined &&
+        waiter.dispatchSequence < session.latestReadDispatchSequence)
+  )
+  releaseClaudeDispatchWaitersInDoubt(
+    session,
+    unanswered,
+    DISPATCH_DOUBT_PROVIDER_IDLE,
+    onSettledLate
+  )
 }

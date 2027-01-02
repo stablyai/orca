@@ -1,7 +1,8 @@
+import { orcadRecoveryRefusalError } from '../activation/orcad-launch-blocked'
 import { OrcadCrashLoopError, wakeManagedOrcadUnlessCrashLooping } from './orcad-managed-crash-loop'
 import { wakeStoppedManagedOrcad } from './orcad-managed-wake'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
-import { refreshManagedOrcadSshAuthSock } from '../install/orcad-ssh-auth-sock'
+import { refreshManagedOrcadSshAuthSock } from '../install/launch/orcad-ssh-auth-sock'
 
 /** Already-active deploys launch nothing; wake that slot only on proven exit, including after reboot. Return whether it was started. */
 export async function wakeAlreadyActiveOrcad(
@@ -16,7 +17,7 @@ export async function wakeAlreadyActiveOrcad(
     throw new OrcadCrashLoopError(wake.detail)
   }
   if (wake.outcome === 'recovery-refused') {
-    throw new Error(wake.reason)
+    throw orcadRecoveryRefusalError(wake)
   }
   if (wake.outcome === 'serving') {
     await refreshManagedOrcadSshAuthSock({

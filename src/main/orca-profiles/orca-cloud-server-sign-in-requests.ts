@@ -1,6 +1,10 @@
 import { mainSessionFetch } from '../network/main-session-fetch'
-import type { OrcaAccountMachinePlatform } from '../../shared/orca-account-server-sign-in'
+import {
+  isOnOrcaCloudOrigin,
+  type OrcaAccountMachinePlatform
+} from '#shared/orca-account-server-sign-in'
 import type { OrcaCloudAuthConfig } from './cloud-auth/profile-cloud-auth-config'
+import { isRecord } from '#shared/validation/record'
 
 const REQUEST_TIMEOUT_MS = 15_000
 const USER_CODE_PATTERN = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/
@@ -19,12 +23,24 @@ export type ServerSignInRequestBody = {
   localProfileId: string
 }
 
+export function machinePlatform(platform: NodeJS.Platform): OrcaAccountMachinePlatform {
+  return platform === 'darwin' ? 'macos' : platform === 'win32' ? 'windows' : 'linux'
+}
+
 /** What the approval page shows before it moves the host to another account; an older cloud takes none. */
 export type ServerSignInMoveContext = {
   previousUserId?: string
   previousEmail?: string
   linkOwnerUserIds?: string[]
   linkedBotNames?: string[]
+  /** With these the page may offer the bots to an owner or admin of a team their owner left. An older cloud
+   *  takes none of them. */
+  takeOver?: {
+    machineId: string
+    bots: { id: string; name: string }[]
+    /** Whose Google accounts this computer has: only the bots' owner's, or ones it can't tell. */
+    google?: 'theirs' | 'some'
+  }
 }
 
 /** `claimToken` is a bearer secret for this request: it stays in the host process and is never logged. */
@@ -37,7 +53,7 @@ export type ServerSignInRequest = {
   expiresInSeconds: number
 }
 
-export type ServerSignInPollResult =
+type ServerSignInPollResult =
   | { status: 'pending' | 'denied' | 'expired' }
   /** `intervalSeconds` is the slower pace Orca Cloud asks for, when it says. */
   | { status: 'slow_down'; intervalSeconds?: number }
@@ -47,7 +63,7 @@ export type ServerSignInPollResult =
 /** Network trouble or a 5xx: worth asking again until the request expires. */
 export class ServerSignInRequestRetryableError extends Error {}
 
-export class ServerSignInRequestUnsupportedError extends Error {
+class ServerSignInRequestUnsupportedError extends Error {
   constructor() {
     super("Orca Cloud doesn't support server sign-in yet.")
   }
@@ -57,17 +73,17 @@ export async function startServerSignInRequest(
   config: Pick<OrcaCloudAuthConfig, 'apiBaseUrl'>,
   body: ServerSignInRequestBody,
   signal: AbortSignal,
-  move?: ServerSignInMoveContext
+  context?: ServerSignInMoveContext
 ): Promise<ServerSignInRequest> {
-  let { status, json } = await post(
-    config,
-    '/v1/server-sign-in/requests',
-    move ? { ...body, ...move } : body,
-    signal
-  )
+  const { takeOver, ...move } = context ?? {}
+  const start = (sent: object) => post(config, '/v1/server-sign-in/requests', sent, signal)
+  let { status, json } = await start({ ...body, ...move, ...takeOver })
+  if (status === 400 && takeOver) {
+    ;({ status, json } = await start({ ...body, ...move }))
+  }
   // An older Orca Cloud refuses fields it doesn't know; its page then shows no move warning.
-  if (status === 400 && move) {
-    ;({ status, json } = await post(config, '/v1/server-sign-in/requests', body, signal))
+  if (status === 400 && context) {
+    ;({ status, json } = await start(body))
   }
   if (status === 404) {
     throw new ServerSignInRequestUnsupportedError()
@@ -114,6 +130,26 @@ export async function closeServerSignInRequest(
     { requestId: request.requestId, claimToken: request.claimToken },
     AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   ).catch(() => undefined)
+}
+
+/** The same page for the desktop's own sign-in, which ends at its loopback address. Null from a cloud that
+ *  has none: the usual address then. */
+export async function startDesktopMoveRequest(
+  config: Pick<OrcaCloudAuthConfig, 'apiBaseUrl' | 'authorizeEndpoint'>,
+  body: ServerSignInRequestBody & { redirectUri: string },
+  { takeOver, ...move }: ServerSignInMoveContext,
+  signal: AbortSignal
+): Promise<string | null> {
+  try {
+    const sent = { ...body, ...move, ...takeOver }
+    const { status, json } = await post(config, '/v1/server-sign-in/requests', sent, signal)
+    const page = status === 200 ? parseRequest(json).verificationUrl : null
+    return page && isOnOrcaCloudOrigin(page, config.authorizeEndpoint) ? page : null
+  } catch (error) {
+    signal.throwIfAborted()
+    console.warn('[orca-account] The sign-in page for a computer with bots is not there:', error)
+    return null
+  }
 }
 
 async function post(
@@ -216,8 +252,4 @@ function parsePoll(value: unknown): ServerSignInPollResult | null {
   }
   const state = POLL_STATES.find((candidate) => candidate === value.status)
   return state ? { status: state } : null
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }

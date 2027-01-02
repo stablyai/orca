@@ -1,49 +1,35 @@
-import { useCallback, useEffect } from 'react'
-import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
+import { useCallback, useEffect, useEffectEvent } from 'react'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function usePaneTitleRenameActions({
-  renamingPaneId,
-  renameSubmittedRef,
-  renamePrefillRef,
-  renameValue,
-  paneTitlesRef,
-  removePaneTitle,
-  closeRenameSession,
-  setRenamingPaneId,
-  changePaneTitle,
-  renameBlurCommitEnabledRef,
-  renameUserRequestedBlurCommitRef,
-  renameRefocusFrameRef,
-  renameSessionIdRef,
-  renameInputRef,
-  renameFocusFrameRef,
-  renameEnableBlurFrameRef,
-  cancelPendingRenameFrames
-}: Pick<
-  TerminalPaneCloseController,
-  | 'renamingPaneId'
-  | 'renameSubmittedRef'
-  | 'renamePrefillRef'
-  | 'renameValue'
-  | 'paneTitlesRef'
-  | 'removePaneTitle'
-  | 'closeRenameSession'
-  | 'setRenamingPaneId'
-  | 'changePaneTitle'
-  | 'renameBlurCommitEnabledRef'
-  | 'renameUserRequestedBlurCommitRef'
-  | 'renameRefocusFrameRef'
-  | 'renameSessionIdRef'
-  | 'renameInputRef'
-  | 'renameFocusFrameRef'
-  | 'renameEnableBlurFrameRef'
-  | 'cancelPendingRenameFrames'
->) {
+  titles,
+  rename,
+  titleActions,
+  tabSurface
+}: Pick<TerminalPaneGroups, 'titles' | 'rename' | 'titleActions' | 'tabSurface'>) {
+  const { paneTitlesRef } = titles
+  const {
+    renamingPaneId,
+    renameEndedRef,
+    renamePrefillRef,
+    renameValue,
+    closeRenameSession,
+    setRenamingPaneId,
+    renameBlurCommitEnabledRef,
+    renameUserRequestedBlurCommitRef,
+    renameRefocusFrameRef,
+    renameSessionIdRef,
+    renameInputRef,
+    renameFocusFrameRef,
+    renameEnableBlurFrameRef,
+    cancelPendingRenameFrames
+  } = rename
+  const { removePaneTitle, changePaneTitle } = titleActions
   const handleRenameSubmit = useCallback(() => {
-    if (renamingPaneId === null || renameSubmittedRef.current) {
+    if (renamingPaneId === null || renameEndedRef.current) {
       return
     }
-    renameSubmittedRef.current = true
+    renameEndedRef.current = true
     const trimmed = renameValue.trim()
     if (trimmed.length === 0 || trimmed === renamePrefillRef.current.trim()) {
       if (paneTitlesRef.current[renamingPaneId]) {
@@ -64,16 +50,24 @@ export function usePaneTitleRenameActions({
     removePaneTitle,
     changePaneTitle,
     paneTitlesRef,
-    renameSubmittedRef,
+    renameEndedRef,
     setRenamingPaneId
   ])
+  // A jump to another tab or workspace removes the field without a click elsewhere.
+  const { isRendererVisible } = tabSurface
+  const submitRenameOnHide = useEffectEvent(handleRenameSubmit)
+  useEffect(() => {
+    if (!isRendererVisible) {
+      submitRenameOnHide()
+    }
+  }, [isRendererVisible])
   const handleRenameCancel = useCallback(() => {
-    renameSubmittedRef.current = true
+    renameEndedRef.current = true
     closeRenameSession()
     setRenamingPaneId(null)
-  }, [closeRenameSession, renameSubmittedRef, setRenamingPaneId])
+  }, [closeRenameSession, renameEndedRef, setRenamingPaneId])
   const handleRenameBlur = useCallback(() => {
-    if (renameSubmittedRef.current) {
+    if (renameEndedRef.current) {
       return
     }
     if (renameBlurCommitEnabledRef.current && renameUserRequestedBlurCommitRef.current) {
@@ -106,7 +100,7 @@ export function usePaneTitleRenameActions({
     renameInputRef,
     renameRefocusFrameRef,
     renameSessionIdRef,
-    renameSubmittedRef,
+    renameEndedRef,
     renameUserRequestedBlurCommitRef
   ])
   const handleRemoveTitle = useCallback(
@@ -120,7 +114,7 @@ export function usePaneTitleRenameActions({
     }
     const sessionId = renameSessionIdRef.current
     const paneId = renamingPaneId
-    renameSubmittedRef.current = false
+    renameEndedRef.current = false
     renameFocusFrameRef.current = requestAnimationFrame(() => {
       renameFocusFrameRef.current = null
       if (renameSessionIdRef.current !== sessionId || renamingPaneId !== paneId) {
@@ -153,7 +147,7 @@ export function usePaneTitleRenameActions({
     renameFocusFrameRef,
     renameInputRef,
     renameSessionIdRef,
-    renameSubmittedRef
+    renameEndedRef
   ])
   return { handleRenameSubmit, handleRenameCancel, handleRenameBlur, handleRemoveTitle }
 }

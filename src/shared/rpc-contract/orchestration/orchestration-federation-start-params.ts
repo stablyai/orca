@@ -14,6 +14,8 @@ export const FederationAttachStartParams = lazyZodSchema(() =>
     dispatchId: requiredString('Missing Dispatch ID'),
     taskId: requiredString('Missing Task ID'),
     taskSpec: requiredString('Missing Task spec'),
+    /** Titles the worker's terminal; omitted by older coordinators. */
+    taskDisplayName: OptionalString,
     /** Depth stamped by the Run home; omitted by older clients and defaults to 1. */
     depth: z.number().int().min(1).optional(),
     protocolVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),

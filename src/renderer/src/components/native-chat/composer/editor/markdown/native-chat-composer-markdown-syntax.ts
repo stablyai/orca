@@ -7,6 +7,7 @@ import {
   openingFence,
   type FencedBlock
 } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
+import { remarkCjkStrikethrough } from '#shared/markdown/remark-cjk-emphasis'
 import { remarkSkipImpossibleGfm } from '../../../../../../../shared/markdown/remark-gfm-probes'
 import { doubleTildeStrikethrough } from '../../../../../../../shared/markdown/comment-markdown-remark-plugins'
 
@@ -46,6 +47,7 @@ const parser = unified()
   .use([doubleTildeStrikethrough])
   .use(remarkSkipImpossibleGfm)
   .use(remarkCjkFriendly)
+  .use(remarkCjkStrikethrough)
 // Bigger blocks stay plain: parsing one costs about 3 ms per keystroke at this size.
 const MAX_PARSED_BLOCK = 5_000
 // Emphasis matching grows faster than the text with many delimiters, as does redrawing their runs.
@@ -206,7 +208,8 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
       }
     } else if (node.type === 'heading') {
       // At the node, so a heading inside a quote or list item finds its hashes too.
-      const atx = /^[ \t]*#{1,6}(?:[ \t]+|$)/.exec(source.slice(from, to))
+      // Styling a bare `#` early would hold an IME's next syllables at heading size.
+      const atx = /^[ \t]*#{1,6}[ \t]+/.exec(source.slice(from, to))
       const style = node.depth === 1 ? 'h1' : node.depth === 2 ? 'h2' : 'h3'
       if (atx) {
         block.lines.push({ line: firstLine, style, marker: { from, to: from + atx[0].length } })

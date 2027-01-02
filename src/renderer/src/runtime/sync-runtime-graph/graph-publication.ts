@@ -1,7 +1,7 @@
-import { rendererStatusGraphAccepted } from '../agent-status/renderer-status-publication'
+import { rendererStatusGraphAccepted } from './renderer-status-publication'
 import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
-import { warnTerminalLifecycleAnomaly } from '@/components/terminal-pane/layout/reconciliation/terminal-lifecycle-diagnostics'
-import { serializePaneTree } from '@/components/terminal-pane/layout/terminal-layout-dom-serialization'
+import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
+import { serializePaneTree } from '@/lib/terminal/layout/terminal-layout-dom-serialization'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { applyNativeChatLaunchDraftResolved } from '../native-chat/launch-drafts/native-chat-launch-draft-runtime-resolution'
 import { buildMobileSessionTabSnapshots } from './mobile-session-snapshots'
@@ -166,8 +166,13 @@ export async function syncRuntimeGraph(): Promise<void> {
 
   appendParkedTerminalTabsToGraph(graph, state, ambiguousTerminalTabIds, generatedTitlesEnabled)
 
+  const resetEpoch = graphState.backendResetEpoch
   try {
     const result = await window.api.runtime.syncWindowGraph(graph)
+    if (graphState.backendResetEpoch !== resetEpoch) {
+      scheduleTrailingGraphSync()
+      return
+    }
     rendererStatusGraphAccepted()
     graphState.publishedTerminalGroupGridSizesKey = JSON.stringify(gridSizes ?? null)
     graphState.publishedProjectSectionCatalog =
@@ -175,7 +180,7 @@ export async function syncRuntimeGraph(): Promise<void> {
     commitWindowViewReport(windowViews)
     commitMobileSessionPublication(mobileSessionTabs, result?.mobileSessionResyncWorktrees)
     const currentState = graphState.getStoreState()
-    let needsSenderResync = false
+    let needsResync = false
     if (result?.agentSenderDelta) {
       const currentWhole = currentState?.agentSenderPublicationsByHost?.local?.['*']
       const applied =
@@ -188,12 +193,13 @@ export async function syncRuntimeGraph(): Promise<void> {
       if (applied) {
         currentState?.setAgentSenderPublication?.('local', applied)
       } else {
-        needsSenderResync = true
+        needsResync = true
       }
     } else if (!result?.agentSenderRevision) {
       currentState?.setAgentSenderPublication?.('local', result?.agentSenderAssociations)
     }
-    applyOrchestrationReply(currentState, state, orchestrationBase, result)
+    needsResync =
+      applyOrchestrationReply(currentState, state, orchestrationBase, result) || needsResync
     for (const resolution of result?.nativeChatLaunchDraftResolutions ?? []) {
       if (currentState) {
         applyNativeChatLaunchDraftResolved(currentState, {
@@ -202,7 +208,7 @@ export async function syncRuntimeGraph(): Promise<void> {
         })
       }
     }
-    if (needsSenderResync || result?.mobileSessionResyncWorktrees?.length) {
+    if (needsResync || result?.mobileSessionResyncWorktrees?.length) {
       scheduleTrailingGraphSync()
     }
   } catch (error) {

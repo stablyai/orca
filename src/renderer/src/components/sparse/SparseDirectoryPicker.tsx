@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, ChevronsUpDown, LoaderCircle, Plus } from 'lucide-react'
 import { FolderIcon } from '@/components/icons/FileTypeIcon'
 import { Button } from '@/components/ui/button'
@@ -11,19 +11,20 @@ import {
 } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { getWorktreeSymlinkPathFilterState } from '@/lib/directory-input/directory-path-suggestion-filter'
-import { joinPath } from '@/lib/path'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getSparseBrowseTrail,
   joinSparseBrowsePath,
-  listBrowsableDirectories
+  readSparseBrowseDirectories
 } from './sparse-directory-browse'
 import { parseSparseDirectoryEntryInput } from './sparse-directory-entry-input'
 
 type SparseDirectoryPickerProps = {
   rootPath: string
+  hostId: ExecutionHostId
   connectionId?: string
   selected: string[]
   disabled: boolean
@@ -39,6 +40,7 @@ type BrowseState =
 
 export function SparseDirectoryPicker({
   rootPath,
+  hostId,
   connectionId,
   selected,
   disabled,
@@ -51,6 +53,7 @@ export function SparseDirectoryPicker({
   const [relativePath, setRelativePath] = useState('')
   const [query, setQuery] = useState('')
   const [state, setState] = useState<BrowseState>({ status: 'loading' })
+  const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!open || !rootPath) {
@@ -58,11 +61,10 @@ export function SparseDirectoryPicker({
     }
     let cancelled = false
     setState({ status: 'loading' })
-    void window.api.fs
-      .readDir({ dirPath: joinPath(rootPath, relativePath), connectionId })
-      .then((entries) => {
+    void readSparseBrowseDirectories(rootPath, relativePath, hostId, connectionId)
+      .then((directories) => {
         if (!cancelled) {
-          setState({ status: 'ready', directories: listBrowsableDirectories(entries) })
+          setState({ status: 'ready', directories })
         }
       })
       .catch(() => {
@@ -73,7 +75,13 @@ export function SparseDirectoryPicker({
     return () => {
       cancelled = true
     }
-  }, [open, rootPath, relativePath, connectionId])
+  }, [open, rootPath, relativePath, hostId, connectionId])
+
+  const browse = (path: string): void => {
+    setRelativePath(path)
+    // The button just pressed may go away with its folder, and one types on in the search field.
+    inputRef.current?.focus()
+  }
 
   const handleOpenChange = useCallback((nextOpen: boolean): void => {
     setOpen(nextOpen)
@@ -137,13 +145,18 @@ export function SparseDirectoryPicker({
         sideOffset={4}
         className="w-[var(--radix-popover-trigger-width)]"
         onEscapeKeyDown={(event) => event.stopPropagation()}
+        onOpenAutoFocus={(event) => {
+          // By default the folder trail gets it, which comes first.
+          event.preventDefault()
+          inputRef.current?.focus()
+        }}
       >
         <div className="flex max-h-[min(var(--radix-popover-content-available-height),22rem)] flex-col">
           <div className="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-border px-2 py-1.5 text-xs text-muted-foreground">
             <button
               type="button"
               className="rounded px-1 py-0.5 hover:bg-accent hover:text-accent-foreground"
-              onClick={() => setRelativePath('')}
+              onClick={() => browse('')}
             >
               {t('sparsePreset.repositoryRoot', 'Repository root')}
             </button>
@@ -153,7 +166,7 @@ export function SparseDirectoryPicker({
                 <button
                   type="button"
                   className="max-w-32 truncate rounded px-1 py-0.5 font-mono hover:bg-accent hover:text-accent-foreground"
-                  onClick={() => setRelativePath(segment.path)}
+                  onClick={() => browse(segment.path)}
                 >
                   {segment.name}
                 </button>
@@ -162,9 +175,16 @@ export function SparseDirectoryPicker({
           </div>
           <Command shouldFilter={false} className="min-h-0 flex-1">
             <CommandInput
+              ref={inputRef}
               placeholder={t('sparsePreset.findOrTypePath', 'Find a folder, or type any path…')}
               value={query}
               onValueChange={setQuery}
+              onKeyDown={(event) => {
+                // The Enter that opened a folder, still held down, must not add one in it.
+                if (event.key === 'Enter' && event.repeat) {
+                  event.preventDefault()
+                }
+              }}
             />
             <CommandList className="min-h-0 flex-1">
               <CommandEmpty>
@@ -237,7 +257,7 @@ export function SparseDirectoryPicker({
                       })}
                       onClick={(event) => {
                         event.stopPropagation()
-                        setRelativePath(path)
+                        browse(path)
                         setQuery('')
                       }}
                       onKeyDown={(event) => {

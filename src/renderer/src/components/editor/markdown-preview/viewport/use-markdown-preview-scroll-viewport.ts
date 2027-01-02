@@ -1,9 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { markdownDomScrollTarget } from './markdown-preview-dom-reading-position'
-import {
-  scrollTopCache,
-  setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { scrollTopCache } from '@/lib/editor/view-state/editor-view-state-cache'
+import { useRememberedScrollTop } from '../../viewer-viewport/use-remembered-scroll-top'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 
 export function useMarkdownPreviewScrollViewport({
@@ -15,38 +13,23 @@ export function useMarkdownPreviewScrollViewport({
   restorePixels?: boolean
   scrollCacheKey: string
 }): void {
-  const { rootRef, bodyRef, readingPositionRef, renderedContent } = foundation
+  const { rootRef, bodyRef, readingPositionRef, renderedContent, scrollMarks } = foundation
+
+  useRememberedScrollTop(rootRef, scrollCacheKey)
 
   useLayoutEffect(() => {
     const container = rootRef.current
-    if (!container) {
+    if (!restorePixels || !container) {
       return
     }
-
-    let throttleTimer: ReturnType<typeof setTimeout> | null = null
-
-    const onScroll = (): void => {
-      if (throttleTimer !== null) {
-        clearTimeout(throttleTimer)
-      }
-      throttleTimer = setTimeout(() => {
-        setWithLRU(scrollTopCache, scrollCacheKey, container.scrollTop)
-        throttleTimer = null
-      }, 150)
+    // Why: an unconsumed restore mark would claim a later user scroll to the same offset.
+    const consumeMark = (event: Event): void => {
+      const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
+      scrollMarks.consume(event, container.scrollTop, maxScrollTop)
     }
-
-    container.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      // Why: StrictMode's zero-height mount must not clobber a valid cached position.
-      if (container.scrollHeight > container.clientHeight || container.scrollTop > 0) {
-        setWithLRU(scrollTopCache, scrollCacheKey, container.scrollTop)
-      }
-      if (throttleTimer !== null) {
-        clearTimeout(throttleTimer)
-      }
-      container.removeEventListener('scroll', onScroll)
-    }
-  }, [rootRef, scrollCacheKey])
+    container.addEventListener('scroll', consumeMark, { passive: true })
+    return () => container.removeEventListener('scroll', consumeMark)
+  }, [rootRef, restorePixels, scrollMarks])
 
   useLayoutEffect(() => {
     const container = rootRef.current
@@ -71,7 +54,11 @@ export function useMarkdownPreviewScrollViewport({
     const tryRestore = (): void => {
       const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
       const nextScrollTop = Math.min(targetScrollTop, maxScrollTop)
+      const previousScrollTop = container.scrollTop
       container.scrollTop = nextScrollTop
+      if (container.scrollTop !== previousScrollTop) {
+        scrollMarks.mark(container.scrollTop)
+      }
 
       if (Math.abs(container.scrollTop - targetScrollTop) <= 1 || maxScrollTop >= targetScrollTop) {
         return
@@ -85,5 +72,13 @@ export function useMarkdownPreviewScrollViewport({
 
     tryRestore()
     return () => window.cancelAnimationFrame(frameId)
-  }, [rootRef, bodyRef, readingPositionRef, scrollCacheKey, renderedContent, restorePixels])
+  }, [
+    rootRef,
+    bodyRef,
+    readingPositionRef,
+    scrollCacheKey,
+    renderedContent,
+    restorePixels,
+    scrollMarks
+  ])
 }

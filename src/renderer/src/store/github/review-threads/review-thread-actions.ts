@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
@@ -15,13 +14,18 @@ import {
   getGitHubWorkItemRequestContext
 } from '../work-items/work-item-routing'
 import {
+  inflightCommentsRequests,
+  pendingReviewThreadResolutions,
+  type PendingReviewThreadResolution
+} from '../requests/request-coordination'
+import {
   reviewThreadInFlightKey,
   withReviewThreadInFlight
 } from './review-thread-resolution-in-flight'
 
 export const createReviewThreadActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'resolveReviewThread'> => ({
   resolveReviewThread: async (repoPath, prNumber, threadId, resolve, options) => {
     try {
@@ -33,16 +37,16 @@ export const createReviewThreadActions = (
       )
       const repoId = options?.repoId ?? repo?.id
       const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-      const cacheKey = sourceScopedRepoCacheKey(
+      const cacheKey = sourceScopedRepoCacheKey({
         repoPath,
         repoId,
-        prCommentsCacheSuffix(prNumber, options?.prRepo),
-        requestSettings,
-        repo?.connectionId,
-        repo?.executionHostId,
-        options?.sourceContext,
-        repo !== undefined
-      )
+        suffix: prCommentsCacheSuffix(prNumber, options?.prRepo),
+        settings: requestSettings,
+        connectionId: repo?.connectionId,
+        executionHostId: repo?.executionHostId,
+        sourceContext: options?.sourceContext,
+        hasRepoOwner: repo !== undefined
+      })
 
       const inFlightKey = reviewThreadInFlightKey(cacheKey, threadId)
       // Why: overlapping opposite requests can settle in either order; true keeps callers from toasting or rolling back.
@@ -72,6 +76,12 @@ export const createReviewThreadActions = (
           })
         }
 
+        const pendingResolution: PendingReviewThreadResolution = {
+          cacheKey,
+          threadId,
+          resolved: resolve
+        }
+        pendingReviewThreadResolutions.add(pendingResolution)
         let ok = false
         try {
           const requestContext = getGitHubWorkItemRequestContext(
@@ -83,7 +93,7 @@ export const createReviewThreadActions = (
           )
           ok =
             requestContext.target.kind === 'environment'
-              ? await callRuntimeRpc<boolean>(
+              ? await callRuntimeRpc(
                   { kind: 'environment', environmentId: requestContext.target.environmentId },
                   'github.resolveReviewThread',
                   {
@@ -106,8 +116,15 @@ export const createReviewThreadActions = (
         } catch (err) {
           console.error('Failed to update review thread:', err)
           ok = false
+        } finally {
+          pendingReviewThreadResolutions.delete(pendingResolution)
         }
-        if (!ok && previousThreadComments.length > 0) {
+        if (ok) {
+          inflightCommentsRequests
+            .get(cacheKey)
+            ?.patches.push((comments) => markPRCommentThreadResolved(comments, threadId, resolve))
+        } else {
+          const { readResolved } = pendingResolution
           set((s) => {
             const entry = s.commentsCache[cacheKey]
             if (!entry?.data) {
@@ -118,7 +135,10 @@ export const createReviewThreadActions = (
                 ...s.commentsCache,
                 [cacheKey]: {
                   ...entry,
-                  data: restorePRCommentThreadSnapshot(entry.data, previousThreadComments)
+                  data:
+                    readResolved === undefined
+                      ? restorePRCommentThreadSnapshot(entry.data, previousThreadComments)
+                      : markPRCommentThreadResolved(entry.data, threadId, readResolved)
                 }
               }
             }

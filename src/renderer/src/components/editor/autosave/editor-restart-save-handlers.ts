@@ -1,18 +1,20 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
-import { canAutoSaveOpenFile } from './editor-autosave'
+import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import { canAutoSaveOpenFile, requestEditorFileClose } from '@/lib/editor/autosave/editor-autosave'
 import {
   flushEditorViewsForSave,
   flushPendingEditorBuffer,
   hasPendingEditorBufferChange
-} from '../save/flush/editor-pending-flush'
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import { getDuplicateDirtySavePaths, restartSaveTargets } from './editor-autosave-state-projections'
 import type { AppStoreApi, EditorSaveQueue } from '../save/queue/editor-save-queue-contract'
 import type {
   EditorPrepareHotExitDetail,
   EditorSaveDirtyFilesDetail
-} from '../../../../../shared/editor/saving/editor-save-events'
+} from '#shared/editor/saving/editor-save-events'
 
 type EditorRestartSaveHandlerOptions = {
   store: AppStoreApi
@@ -27,6 +29,7 @@ export function createEditorRestartSaveHandlers({
 }: EditorRestartSaveHandlerOptions): {
   handleSaveDirtyFiles: (event: Event) => Promise<void>
   handlePrepareHotExit: (event: Event) => Promise<void>
+  handleCheckRestartLoss: (event: Event) => void
 } {
   const getLatestWritableContent = (file: OpenFile): string | null => {
     return store.getState().editorDrafts[file.id] ?? null
@@ -124,6 +127,12 @@ export function createEditorRestartSaveHandlers({
         }
       }
 
+      if (dirtyFiles.length > 0 && isWebClientLocation()) {
+        // The browser's saved session holds no open files, so a reload would lose the text.
+        detail.reject('Unsaved editor changes cannot be backed up in the browser.')
+        return
+      }
+
       if (dirtyFiles.length > 0 && !shouldPersistWorkspaceSession(state)) {
         detail.reject(
           'Unsaved editor changes cannot be backed up until workspace restore finishes.'
@@ -138,5 +147,16 @@ export function createEditorRestartSaveHandlers({
     }
   }
 
-  return { handleSaveDirtyFiles, handlePrepareHotExit }
+  const handleCheckRestartLoss = (event: Event): void => {
+    const state = store.getState()
+    // The saved session holds the text of edit tabs only. Without a draft, a paired host has the text.
+    for (const file of filesWithUnsavedEdits(state)) {
+      if (file.mode !== 'edit' && state.editorDrafts[file.id] !== undefined) {
+        event.preventDefault()
+        requestEditorFileClose(file.id)
+      }
+    }
+  }
+
+  return { handleSaveDirtyFiles, handlePrepareHotExit, handleCheckRestartLoss }
 }

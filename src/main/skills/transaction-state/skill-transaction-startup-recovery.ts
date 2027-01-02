@@ -1,6 +1,11 @@
+import {
+  deferUntilWslDistroRunning,
+  isWslDistroRunningForBackgroundWork
+} from '../../wsl/discovery/wsl-background-distro-gate'
+import { wslStopWindowKey } from '../../wsl/discovery/wsl-distro-stop-window'
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import {
   acquireSkillInstallLock,
   reclaimDeadSkillInstallLocks,
@@ -24,22 +29,21 @@ import {
   recoverSkillDeleteTransaction
 } from '../skill-delete/skill-delete-recovery'
 import { recoverSkillPlacementTransaction } from '../provider-placement/skill-placement-transaction'
+import {
+  DeferredSkillJournals,
+  mergeJournalCandidates,
+  pendingTransactions,
+  type SkillRecoveryScope
+} from './skill-pending-transactions'
 
 const MAX_PENDING_TRANSACTION_JOURNALS = 64
 const MAX_TRANSACTION_JOURNAL_BYTES = 4 * 1024 * 1024
 
-type PendingTransaction = {
-  canonicalPath: string
-  journalKey: string
-  install: boolean
-  removal: boolean
-  placement: boolean
-  delete: boolean
-}
-
 export type SkillTransactionStartupRecoveryReport = {
   scanned: number
   recovered: number
+  /** Journals kept for a stopped WSL distro; recovery runs again once it runs. */
+  deferred: number
   orphanedExtractionsRecovered: number
   orphanedLocksReclaimed: number
   failures: { journalKey: string; code: string }[]
@@ -107,64 +111,34 @@ async function scanJournalDirectory(
   }
 }
 
-function pendingTransactions(
-  installs: readonly { canonicalPath: string; journalKey: string }[],
-  removals: readonly { canonicalPath: string; journalKey: string }[]
-): PendingTransaction[] {
-  const pending = new Map<string, PendingTransaction>()
-  const add = (
-    candidate: { canonicalPath: string; journalKey: string },
-    kind: 'install' | 'removal'
-  ): void => {
-    const current = pending.get(candidate.canonicalPath) ?? {
-      canonicalPath: candidate.canonicalPath,
-      journalKey: candidate.journalKey,
-      install: false,
-      removal: false,
-      placement: false,
-      delete: false
-    }
-    current[kind] = true
-    pending.set(candidate.canonicalPath, current)
+/** All journals of one skill must name the same distro, and only Windows can reach one. */
+function soleWslDistro(named: readonly (string | null | undefined)[]): string | undefined {
+  const distros = new Map(
+    named
+      .filter((distro): distro is string => Boolean(distro))
+      .map((distro): [string, string] => [wslStopWindowKey(distro), distro])
+  )
+  if (distros.size > 1 || (distros.size && process.platform !== 'win32')) {
+    throw new Error('skill-transaction-wsl-recovery-unavailable')
   }
-  removals.forEach((candidate) => add(candidate, 'removal'))
-  installs.forEach((candidate) => add(candidate, 'install'))
-  return [...pending.values()]
-}
-
-/** Merge shared-path journal kinds into the existing transaction rather than replaying them concurrently. */
-function mergeJournalCandidates(
-  pending: PendingTransaction[],
-  candidates: readonly { canonicalPath: string; journalKey: string }[],
-  kind: 'placement' | 'delete'
-): void {
-  for (const candidate of candidates) {
-    const current = pending.find((entry) => entry.canonicalPath === candidate.canonicalPath)
-    if (current) {
-      current[kind] = true
-      continue
-    }
-    pending.push({
-      ...candidate,
-      install: false,
-      removal: false,
-      placement: false,
-      delete: false,
-      [kind]: true
-    })
-  }
+  const [distro] = distros.values()
+  return distro
 }
 
 async function recoverPendingSkillTransactionsUnobserved(
-  stateDirectory: string
+  stateDirectory: string,
+  scope: SkillRecoveryScope | undefined
 ): Promise<SkillTransactionStartupRecoveryReport> {
   const [installs, removals, placements, deletes, extractions, locks] = await Promise.all([
     scanJournalDirectory(stateDirectory, 'journals'),
     scanJournalDirectory(stateDirectory, 'removal-journals'),
     scanJournalDirectory(stateDirectory, 'placement-journals'),
     scanJournalDirectory(stateDirectory, 'delete-journals'),
-    recoverPendingSkillExtractions(stateDirectory),
-    reclaimDeadSkillInstallLocks(stateDirectory)
+    recoverPendingSkillExtractions(stateDirectory, scope?.extractionKeys),
+    // A deferred replay runs mid-session: it touches only its own journals.
+    scope
+      ? { scanned: 0, reclaimed: 0, truncated: false }
+      : reclaimDeadSkillInstallLocks(stateDirectory)
   ])
   const report: SkillTransactionStartupRecoveryReport = {
     scanned:
@@ -174,6 +148,7 @@ async function recoverPendingSkillTransactionsUnobserved(
       deletes.candidates.length +
       extractions.scanned,
     recovered: extractions.recovered,
+    deferred: extractions.deferred.length,
     orphanedExtractionsRecovered: extractions.recovered,
     orphanedLocksReclaimed: locks.reclaimed,
     failures: [
@@ -194,39 +169,47 @@ async function recoverPendingSkillTransactionsUnobserved(
   const pending = pendingTransactions(installs.candidates, removals.candidates)
   mergeJournalCandidates(pending, placements.candidates, 'placement')
   mergeJournalCandidates(pending, deletes.candidates, 'delete')
+  const deferred = new DeferredSkillJournals()
+  for (const { distro, journalKey } of extractions.deferred) {
+    deferred.add(distro, 'extractionKeys', journalKey)
+  }
   for (const pendingTransaction of pending) {
+    const { canonicalPath, journalKey } = pendingTransaction
+    if (scope && !scope.canonicalPaths.has(canonicalPath)) {
+      continue
+    }
     let releaseLock: (() => Promise<void>) | null = null
     try {
       releaseLock = await acquireSkillInstallLock({
-        path: skillInstallLockPath(stateDirectory, pendingTransaction.canonicalPath)
+        path: skillInstallLockPath(stateDirectory, canonicalPath)
       })
       const installJournal = pendingTransaction.install
-        ? await readSkillInstallRecoveryJournal(stateDirectory, pendingTransaction.canonicalPath)
+        ? await readSkillInstallRecoveryJournal(stateDirectory, canonicalPath)
         : null
       const removalJournal = pendingTransaction.removal
-        ? await readSkillRemovalRecoveryJournal(stateDirectory, pendingTransaction.canonicalPath)
+        ? await readSkillRemovalRecoveryJournal(stateDirectory, canonicalPath)
         : null
       const placementJournal = pendingTransaction.placement
-        ? await readSkillPlacementRecoveryJournal(stateDirectory, pendingTransaction.canonicalPath)
+        ? await readSkillPlacementRecoveryJournal(stateDirectory, canonicalPath)
         : null
       const deleteJournal = pendingTransaction.delete
-        ? await readSkillDeleteRecoveryJournal(stateDirectory, pendingTransaction.canonicalPath)
+        ? await readSkillDeleteRecoveryJournal(stateDirectory, canonicalPath)
         : null
-      const distros = new Set(
-        [
-          installJournal?.receipt.wslDistro,
-          removalJournal?.receipt.wslDistro,
-          placementJournal?.wslDistro,
-          deleteJournal?.wslDistro
-        ].filter((distro): distro is string => Boolean(distro))
-      )
-      if (distros.size > 1 || (distros.size && process.platform !== 'win32')) {
-        throw new Error('skill-transaction-wsl-recovery-unavailable')
+      const distro = soleWslDistro([
+        installJournal?.receipt.wslDistro,
+        removalJournal?.receipt.wslDistro,
+        placementJournal?.wslDistro,
+        deleteJournal?.wslDistro
+      ])
+      // Startup is no user act: a stopped distro keeps its journal until it runs.
+      if (distro && !(await isWslDistroRunningForBackgroundWork(distro))) {
+        deferred.add(distro, 'canonicalPaths', canonicalPath)
+        report.deferred += 1
+        continue
       }
-      const distro = [...distros][0]
       const filesystem = distro
         ? new WslSkillInstallFilesystem(distro, [
-            dirname(pendingTransaction.canonicalPath),
+            dirname(canonicalPath),
             ...(removalJournal?.allowedProviderRoots ?? []),
             ...(placementJournal?.actions.map((action) => action.rootPath) ?? [])
           ])
@@ -235,63 +218,51 @@ async function recoverPendingSkillTransactionsUnobserved(
       if (deleteJournal) {
         filesystem?.authorizeRoots(deleteJournal.allowedRoots)
       }
-      if (removalJournal) {
-        await recoverSkillRemovalTransaction(
-          stateDirectory,
-          pendingTransaction.canonicalPath,
-          filesystem
-        )
-        report.recovered += 1
-      }
-      if (installJournal) {
-        await recoverSkillInstallTransaction(
-          stateDirectory,
-          pendingTransaction.canonicalPath,
-          filesystem
-        )
-        report.recovered += 1
-      }
-      if (placementJournal) {
-        await recoverSkillPlacementTransaction(
-          stateDirectory,
-          pendingTransaction.canonicalPath,
-          filesystem
-        )
-        report.recovered += 1
-      }
-      if (deleteJournal) {
-        await recoverSkillDeleteTransaction(
-          stateDirectory,
-          pendingTransaction.canonicalPath,
-          filesystem
-        )
-        report.recovered += 1
+      // Placement needs the delete's outcome: a restored skill to place, or nothing left to do.
+      for (const [journal, replay] of [
+        [removalJournal, recoverSkillRemovalTransaction],
+        [installJournal, recoverSkillInstallTransaction],
+        [deleteJournal, recoverSkillDeleteTransaction],
+        [placementJournal, recoverSkillPlacementTransaction]
+      ] as const) {
+        if (journal) {
+          await replay(stateDirectory, canonicalPath, filesystem)
+          report.recovered += 1
+        }
       }
     } catch (error) {
       report.failures.push({
-        journalKey: pendingTransaction.journalKey,
+        journalKey,
         code: failureCode(error)
       })
     } finally {
       await releaseLock?.().catch((error) => {
         report.failures.push({
-          journalKey: pendingTransaction.journalKey,
+          journalKey,
           code: failureCode(error)
         })
       })
     }
   }
+  for (const [distro, held] of deferred.entries()) {
+    deferUntilWslDistroRunning(distro, `skill-recovery:${stateDirectory}`, () =>
+      recoverPendingSkillTransactions(stateDirectory, held)
+    )
+  }
   return report
 }
 
+/** `scope`: a deferred replay's held-back journals; without it, startup's full recovery. */
 export async function recoverPendingSkillTransactions(
-  stateDirectory: string
+  stateDirectory: string,
+  scope?: SkillRecoveryScope
 ): Promise<SkillTransactionStartupRecoveryReport> {
   const operation = startSkillPhaseOperation({ phase: 'recovery', destination: 'startup' })
   try {
-    const report = await recoverPendingSkillTransactionsUnobserved(stateDirectory)
+    const report = await recoverPendingSkillTransactionsUnobserved(stateDirectory, scope)
     operation.complete({
-      status: report.failures.length || report.truncated ? 'partial' : 'complete',
+      status:
+        report.failures.length || report.truncated || report.deferred ? 'partial' : 'complete',
       scannedCount: report.scanned,
       recoveredCount: report.recovered,
       failureCount: report.failures.length,

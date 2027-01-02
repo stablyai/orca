@@ -4,9 +4,9 @@ import {
   type ScheduleTimer
 } from '../../platform/timer-scheduler'
 
-export const LIVENESS_IDLE_MS = 20_000
-export const LIVENESS_PROBE_TIMEOUT_MS = 8_000
-export const MISSED_PROBE_LIMIT = 3
+const LIVENESS_IDLE_MS = 20_000
+const LIVENESS_PROBE_TIMEOUT_MS = 8_000
+const MISSED_PROBE_LIMIT = 3
 export const LIVENESS_REQUEST_ID_PREFIX = 'mobile-liveness-'
 // One miss ends a session already suspected dead; long enough for radio wake and TCP retransmit before redial.
 export const DECISIVE_PROBE_TIMEOUT_MS = 4_000
@@ -106,8 +106,9 @@ export class RpcSessionLivenessWatchdog {
   // A distinct background stay invalidates recent health evidence, but not an already running deadline.
   probeAfterBackground = (
     identity: RpcSessionIdentity,
-    decisiveTimeoutMs = DECISIVE_PROBE_TIMEOUT_MS
-  ): void => this.requestProbe(identity, decisiveTimeoutMs, true, 1)
+    decisiveTimeoutMs = DECISIVE_PROBE_TIMEOUT_MS,
+    decisiveMissedLimit = 1
+  ): void => this.requestProbe(identity, decisiveTimeoutMs, true, decisiveMissedLimit)
 
   private requestProbe(
     identity: RpcSessionIdentity,
@@ -271,6 +272,8 @@ export class RpcSessionLivenessWatchdog {
     // Frames heard within the window prove the link alive; on a slow link the reply queues behind them (#42588).
     if (decisiveTimeoutMs !== null && this.lastInboundAt > sentAt) {
       const heardAt = this.lastInboundAt
+      // A slow relay pauses between frames; a direct path that stutters is better redialed soon.
+      this.missedProbes = this.options.transport === 'relay' ? 0 : this.missedProbes
       this.timer = this.setTimer(
         () => this.handleProbeTimeout(identity, heardAt, decisiveTimeoutMs),
         Math.max(1, heardAt + decisiveTimeoutMs - this.now())

@@ -19,7 +19,8 @@ export type MobileWebShellLoadState =
   | { state: 'loading' }
   | { state: 'ready' }
   // reclaimed: the OS took the renderer while Orca was off screen or for memory (Android didCrash false), not the page failing.
-  | { state: 'failed'; reason: MobileWebShellFailureReason; reclaimed?: true }
+  // offScreen: Orca wasn't in front, so nothing the user was looking at caused it.
+  | { state: 'failed'; reason: MobileWebShellFailureReason; reclaimed?: true; offScreen?: true }
 
 // Check own properties: Zod shape reads would otherwise accept inherited reason as a native event.
 const loadStatePayloadSchema = z.object({
@@ -63,6 +64,6 @@ export function parseMobileWebShellLoadState(payload: unknown): MobileWebShellLo
     return null
   }
   return reason === 'render-process-gone' && (background === true || crashed === false)
-    ? { state: 'failed', reason, reclaimed: true }
+    ? { state: 'failed', reason, reclaimed: true, ...(background ? { offScreen: true } : {}) }
     : { state: 'failed', reason }
 }

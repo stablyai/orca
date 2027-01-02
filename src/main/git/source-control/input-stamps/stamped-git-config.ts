@@ -1,7 +1,7 @@
 import * as path from 'node:path'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { GitStatusReadLeaseOwner } from '#shared/git/status/git-status-read-lease-owner'
 import {
   gitReadOptionsForWorktree,
   type GitRuntimeOptions
@@ -36,16 +36,7 @@ import {
 export type { StampedGitConfigKey }
 
 /** Effective Git config of a worktree whose config inputs the host can stamp. */
-export type StampedGitConfig = {
-  /** Retained canonical keys; the last value wins, as in Git. A bare boolean key reads as `true`. */
-  values: ReadonlyMap<StampedGitConfigKey, string>
-  /** Diff driver names that define a non-empty `diff.<driver>.textconv` command. */
-  diffTextconvDrivers: ReadonlySet<string>
-  /** Host paths of every config input: files Git read, include targets, and standard files it could create. */
-  files: readonly string[]
-  /** info/attributes and the global attributes file, which shape diffs without being config. */
-  attributeFiles: readonly string[]
-}
+export type StampedGitConfig = ReturnType<typeof buildStampedGitConfig>
 
 type CachedConfig = {
   config: StampedGitConfig
@@ -59,6 +50,8 @@ type CachedConfig = {
 type SharedRepoConfig = {
   values: ReadonlyMap<StampedGitConfigKey, string>
   diffTextconvDrivers: ReadonlySet<string>
+  hasBlameIgnoreRevsFile: boolean
+  hasSubmodules: boolean
   sharedFiles: readonly string[]
   stamp: WorktreeDiffStamp
   atMs: number
@@ -69,7 +62,7 @@ const STAMPED_GIT_CONFIG_MAX_AGE_MS = 5 * 60_000
 const SHARED_REPO_READ_WAIT_MS = 2_000
 const cachedConfigs = new BoundedMap<string, CachedConfig>({ maxEntries: 4096 })
 const cachedRepoConfigs = new BoundedMap<string, SharedRepoConfig>({ maxEntries: 1024 })
-const configReads = new InFlightPromiseDedupe<StampedGitConfig | null>()
+const configReads = new GitStatusReadLeaseOwner<StampedGitConfig | null>(128, 30_000)
 const sharedRepoReads = new Map<string, Promise<unknown>>()
 const configStampProbes: StampProbes = new Map()
 const configLocationProbes: StampProbes<ConfigLocations> = new Map()
@@ -138,9 +131,10 @@ export async function readStampedGitConfig(
       return cached.config
     }
   }
-  // Shared by concurrent pollers, so one caller's abort must not cancel the others' read.
-  const { signal: _signal, ...sharedOptions } = options
-  return configReads.run(key, () => readConfig(worktreePath, sharedOptions, cached))
+  // Shared by concurrent pollers, so only the last caller's abort cancels the read.
+  return configReads.lease(key, options.signal, (signal) =>
+    readConfig(worktreePath, { ...options, signal }, cached)
+  )
 }
 
 async function tryReuseSharedRepoConfig(
@@ -171,7 +165,7 @@ async function tryReuseSharedRepoConfig(
   ) {
     return null
   }
-  const config = buildStampedGitConfig(shared.values, shared.diffTextconvDrivers, files, locations)
+  const config = buildStampedGitConfig(shared, files, locations)
   cachedConfigs.set(worktreePath, {
     config,
     stamp: canProveUnchangedByStamp(fullStamp) ? fullStamp : null,
@@ -272,18 +266,21 @@ async function readUncachedConfig(
   } catch {
     return null
   }
+  const parsed = parseStampedGitConfigList(stdout, locations)
   const {
     values,
     diffTextconvDrivers,
+    hasBlameIgnoreRevsFile,
+    hasSubmodules,
     inputFiles,
     originFiles,
     conditionalIncludeTargets,
     hasConditionalInclude,
     hasNonFileOrigin
-  } = parseStampedGitConfigList(stdout, locations)
+  } = parsed
   recordDiscoveredSystemConfigFiles(candidates, originFiles, conditionalIncludeTargets, locations)
   const files = dedupeConfigFiles([...stampedFiles, ...inputFiles])
-  const config = buildStampedGitConfig(values, diffTextconvDrivers, files, locations)
+  const config = buildStampedGitConfig(parsed, files, locations)
   const provable = files.length === stampedFiles.length && canProveUnchangedByStamp(stampBefore)
   const atMs = performance.now()
   cachedConfigs.set(worktreePath, {
@@ -316,6 +313,8 @@ async function readUncachedConfig(
     cachedRepoConfigs.set(repoKey, {
       values,
       diffTextconvDrivers,
+      hasBlameIgnoreRevsFile,
+      hasSubmodules,
       sharedFiles: sharedStampedFiles,
       stamp: sharedStampBefore,
       atMs

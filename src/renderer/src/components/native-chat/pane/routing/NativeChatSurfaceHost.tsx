@@ -1,5 +1,7 @@
-import { Activity, memo, Suspense, useCallback, useMemo, useState } from 'react'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { isOthersBot } from '@/lib/bots/others-bot'
+import { useAgentOfHome } from '@/lib/bots/workspaces/bot-workspace'
+import { Activity, memo, useCallback, useMemo, useState } from 'react'
+import { NativeChatView } from '@/components/native-chat/lazy-native-chat-view'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
@@ -10,7 +12,7 @@ import {
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { ActivityPortalContainer } from '@/components/ui/activity-portal-container'
-import { takePendingChatPaneFlash } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
+import { takePendingChatPaneFlash } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
 import { RetainedPaneHost } from '../../../tab-group/retained-pane/RetainedPaneHost'
 import { PaneCard } from '../../../tab-group/panel/PaneCard'
 import { NativeChatComposerEditorOwner } from '../../composer/editor/native-chat-composer-editor-owner'
@@ -26,8 +28,6 @@ import {
   type StructuredAgentSessionTab
 } from './native-chat-surface-slots'
 import { appStoreActions } from '@/store/actions'
-
-const NativeChatView = lazy(() => import('../../NativeChatView'))
 
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_GROUPS: readonly TabGroup[] = []
@@ -178,18 +178,17 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
               <NativeChatComposerEditorOwner>
                 <ActivityPortalContainer visible={isActive}>
                   <Activity mode={effectsConnected ? 'visible' : 'hidden'}>
-                    <Suspense fallback={null}>
-                      <NativeChatView
-                        mode="structured"
-                        tabId={tab.id}
-                        groupId={groupId}
-                        sessionId={tab.entityId}
-                        agent={tab.agentSessionAgent}
-                        isVisible={isActive}
-                        isFocusedGroup={isFocusedGroup}
-                        target={target}
-                      />
-                    </Suspense>
+                    <NativeChatView.WithFallback
+                      fallback={null}
+                      mode="structured"
+                      tabId={tab.id}
+                      groupId={groupId}
+                      sessionId={tab.entityId}
+                      agent={tab.agentSessionAgent}
+                      isVisible={isActive}
+                      isFocusedGroup={isFocusedGroup}
+                      target={target}
+                    />
                   </Activity>
                 </ActivityPortalContainer>
               </NativeChatComposerEditorOwner>
@@ -375,9 +374,10 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   isTerminalViewActive: boolean
 }): React.JSX.Element {
   const selectEntries = useMemo(() => createNativeChatSurfaceEntriesSelector(), [])
-  const shownEntries = useAppStore((state) =>
-    selectEntries(state, activeWorktreeId, isTerminalViewActive)
-  )
+  // While a bot is still another owner's, its home says only that (TerminalWorktreeSplitSurface).
+  const bot = useAgentOfHome(activeWorktreeId)
+  const isShown = isTerminalViewActive && !(bot && isOthersBot(bot))
+  const shownEntries = useAppStore((state) => selectEntries(state, activeWorktreeId, isShown))
 
   const [heldSlots, setHeldSlots] = useState<{
     entries: readonly ShownNativeChatSurfaceEntry[]

@@ -1,5 +1,8 @@
+import { readCurrentPluginProvenance } from '../installation/plugin-install-provenance'
+import type { PluginLockEntry } from '#shared/plugins/installation/plugin-install-lockfile'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
 import {
+  getUserPluginsDir,
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
@@ -16,6 +19,7 @@ import { PluginCommandRegistry } from '../commands/plugin-command-registry'
 import { settleAllOrThrowFirst } from '../../../shared/concurrency/map-with-concurrency'
 import { verifyDeclarativePluginContent } from '../artifacts/plugin-declarative-content-integrity'
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { PluginAppearanceService } from '../appearance/plugin-appearance-service'
 import type { PluginServiceOptions } from '../plugin-service-options'
 
@@ -45,9 +49,10 @@ export class PluginContentPackRegistry {
     /** Read per reconcile: inert floating aliases own no chord while it is false. */
     private readonly floatingWorkspaceShortcutsActive: () => boolean = () => false,
     /** Read per reconcile: board aliases own no chord on a profile without the board. */
-    private readonly workspaceBoardAvailable: () => boolean = () => true
+    private readonly workspaceBoardAvailable: () => boolean = () => true,
+    provenance?: (pluginKey: string) => Promise<PluginLockEntry | null>
   ) {
-    this.languagePacks = new PluginLanguagePackRegistry(contentVerifier)
+    this.languagePacks = new PluginLanguagePackRegistry(contentVerifier, provenance)
     this.themes = createPluginThemeRegistry(contentVerifier, appearance?.overlayAppThemes)
     this.terminalThemes = createPluginTerminalThemeRegistry(
       contentVerifier,
@@ -103,10 +108,7 @@ export class PluginContentPackRegistry {
           await verifyDeclarativePluginContent(plugin)
         } catch (error) {
           excluded.add(plugin.pluginKey)
-          this.activationErrors.set(
-            plugin.pluginKey,
-            error instanceof Error ? error.message : String(error)
-          )
+          this.activationErrors.set(plugin.pluginKey, errorMessage(error))
         }
       })
     )
@@ -192,6 +194,7 @@ export function createPluginContentPacks(
     options.appearance,
     () => options.getFloatingWorkspaceShortcutsActive?.() === true,
     // Fail-open like the setting: only a stamped new profile drops board aliases.
-    () => options.getWorkspaceBoardAvailable?.() !== false
+    () => options.getWorkspaceBoardAvailable?.() !== false,
+    (key) => readCurrentPluginProvenance(getUserPluginsDir(options.userDataPath), key)
   )
 }

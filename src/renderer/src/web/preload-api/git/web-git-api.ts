@@ -5,12 +5,12 @@ import type { PreloadApi } from '../../../../../preload/api-types'
 import { callAbortableRuntimeEnvironment } from '../../../runtime/rpc/calls/abortable-runtime-environment-call'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { createWebGitRebaseApi } from './web-git-rebase-api'
-import { translate } from '@/i18n/i18n'
+import { createWebGitGenerationUnavailableApi } from './web-git-generation-unavailable-api'
+import { fromRemoteGitDiffReply } from '#shared/git/diff/git-diff-symlink-reply'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createWebGitAtRiskLocalFilesApi } from './web-git-at-risk-local-files-api'
 import { mutateGitPath, mutateGitPaths, resolveGitConflict } from './web-git-mutations'
-import { requireGitStageWorktreeScopeReceipt } from '../../../../../shared/git/paths/git-stage-worktree-scope'
-import type { DiscardStagedReceipt } from '../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import { requireGitStageWorktreeScopeReceipt } from '#shared/git/paths/git-stage-worktree-scope'
 import {
   requireActiveEnvironment,
   updateEnvironmentFromResponse
@@ -20,10 +20,11 @@ import {
   resolveRuntimeWorktreeByPath
 } from '../workspaces/web-runtime-worktree-catalog'
 
-export const webGitStatusAbortControllers = new Map<string, AbortController>()
+const webGitStatusAbortControllers = new Map<string, AbortController>()
 
-export async function callAbortableRuntimeStatus<TResult>(
+async function callAbortableRuntimeStatus<TResult>(
   requestToken: string,
+  method: 'git.status' | 'git.submoduleStatus',
   params: unknown
 ): Promise<TResult> {
   const environment = requireActiveEnvironment()
@@ -33,9 +34,10 @@ export async function callAbortableRuntimeStatus<TResult>(
   try {
     const response = await callAbortableRuntimeEnvironment(
       environment.id,
-      'git.status',
+      method,
       params,
-      undefined,
+      // Inner repo reads also wait for their turn.
+      method === 'git.submoduleStatus' ? 150_000 : undefined,
       controller.signal
     )
     updateEnvironmentFromResponse(environment, response)
@@ -56,37 +58,53 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       worktreePath,
       includeIgnored,
       includeLineStats,
+      includeUpstreamStatus,
       bypassEffectiveUpstreamNegativeCache,
       reuseLineStats,
       branchLineTotalMergeBase,
-      requestToken
+      requestToken,
+      wakeWslDistro
     }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       const params = {
         worktree: toRuntimeWorktreeSelector(worktree.id),
         includeIgnored,
         includeLineStats,
+        ...(includeUpstreamStatus === false ? { includeUpstreamStatus: false } : {}),
         bypassEffectiveUpstreamNegativeCache,
         reuseLineStats,
-        ...(branchLineTotalMergeBase ? { branchLineTotalMergeBase } : {})
+        ...(branchLineTotalMergeBase ? { branchLineTotalMergeBase } : {}),
+        ...(wakeWslDistro ? { wakeWslDistro: true } : {})
       }
       // Why: no token = nothing to cancel (pooled); a token routes via the subscription bridge so cancelStatus can abort.
       if (!requestToken) {
         return callRuntimeResult('git.status', params)
       }
-      return callAbortableRuntimeStatus(requestToken, params)
+      return callAbortableRuntimeStatus(requestToken, 'git.status', params)
     },
     cancelStatus: async ({ requestToken }) => {
       webGitStatusAbortControllers.get(requestToken)?.abort()
     },
     setStatusUpstreamRefWatch: async () => {},
-    submoduleStatus: async ({ worktreePath, submodulePath, area }) => {
+    submoduleStatus: async ({
+      worktreePath,
+      submodulePath,
+      area,
+      uncommittedOnly,
+      admissionTier,
+      requestToken
+    }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      return callRuntimeResult('git.submoduleStatus', {
+      const params = {
         worktree: toRuntimeWorktreeSelector(worktree.id),
         submodulePath,
-        area
-      })
+        area,
+        ...(uncommittedOnly ? { uncommittedOnly: true } : {}),
+        ...(admissionTier ? { admissionTier } : {})
+      }
+      return requestToken
+        ? callAbortableRuntimeStatus(requestToken, 'git.submoduleStatus', params)
+        : callRuntimeResult('git.submoduleStatus', params)
     },
     checkIgnored: async ({ worktreePath, paths }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
@@ -119,16 +137,27 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       })
     },
     ...createWebGitRebaseApi(),
-    diff: async ({ worktreePath, filePath, staged, compareAgainstHead, oldPath, encoding }) => {
+    diff: async ({
+      worktreePath,
+      filePath,
+      staged,
+      stagedInSubmodule,
+      compareAgainstHead,
+      oldPath,
+      encoding,
+      wakeWslDistro
+    }) => {
       const file = await resolveRuntimeFilePath(filePath, worktreePath)
       return callRuntimeResult('git.diff', {
         worktree: toRuntimeWorktreeSelector(file.worktree.id),
         filePath: file.relativePath,
         staged,
+        ...(stagedInSubmodule ? { stagedInSubmodule: true } : {}),
         compareAgainstHead,
         ...(encoding ? { encoding } : {}),
-        ...(oldPath ? { oldPath } : {})
-      })
+        ...(oldPath ? { oldPath } : {}),
+        ...(wakeWslDistro ? { wakeWslDistro: true } : {})
+      }).then(fromRemoteGitDiffReply)
     },
     branchCompare: async ({ worktreePath, baseRef, admissionTier }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
@@ -140,9 +169,11 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
     },
     commitCompare: async ({ worktreePath, commitId }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
+      // Only opening a commit asks, a user act; the desktop twin is ungated.
       return callRuntimeResult('git.commitCompare', {
         worktree: toRuntimeWorktreeSelector(worktree.id),
-        commitId
+        commitId,
+        wakeWslDistro: true
       })
     },
     upstreamStatus: async ({ worktreePath, pushTarget, divergedProbeMode }) => {
@@ -155,19 +186,25 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
     },
     fetch: ({ worktreePath, pushTarget, forSync }) =>
       callGitWriteRpc('git.fetch', worktreePath, { pushTarget, forSync }),
-    syncFork: async ({ worktreePath, expectedUpstream }) => {
+    syncFork: async ({ worktreePath, expectedUpstream, background }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult(
         'git.forkSync',
         {
           worktree: toRuntimeWorktreeSelector(worktree.id),
-          expectedUpstream
+          expectedUpstream,
+          ...(background ? { background } : {})
         },
         60_000
       )
     },
-    push: ({ worktreePath, publish, forceWithLease, pushTarget }) =>
-      callGitWriteRpc('git.push', worktreePath, { publish, forceWithLease, pushTarget }),
+    push: ({ worktreePath, publish, forceWithLease, pushLease, pushTarget }) =>
+      callGitWriteRpc('git.push', worktreePath, {
+        publish,
+        forceWithLease,
+        pushLease,
+        pushTarget
+      }),
     pull: ({ worktreePath, pushTarget, afterFetch }) =>
       callGitWriteRpc('git.pull', worktreePath, { pushTarget, afterFetch }),
     fastForward: ({ worktreePath, pushTarget }) =>
@@ -179,17 +216,26 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         baseRef
       })
     },
-    branchDiff: async ({ worktreePath, filePath, compare, oldPath, encoding }) => {
+    branchDiff: async ({ worktreePath, filePath, compare, oldPath, encoding, wakeWslDistro }) => {
       const file = await resolveRuntimeFilePath(filePath, worktreePath)
       return callRuntimeResult('git.branchDiff', {
         worktree: toRuntimeWorktreeSelector(file.worktree.id),
         filePath: file.relativePath,
         compare,
         ...(encoding ? { encoding } : {}),
-        oldPath
+        oldPath,
+        ...(wakeWslDistro ? { wakeWslDistro: true } : {})
       })
     },
-    commitDiff: async ({ worktreePath, filePath, commitOid, parentOid, oldPath, encoding }) => {
+    commitDiff: async ({
+      worktreePath,
+      filePath,
+      commitOid,
+      parentOid,
+      oldPath,
+      encoding,
+      wakeWslDistro
+    }) => {
       const file = await resolveRuntimeFilePath(filePath, worktreePath)
       return callRuntimeResult('git.commitDiff', {
         worktree: toRuntimeWorktreeSelector(file.worktree.id),
@@ -197,35 +243,14 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         commitOid,
         parentOid,
         ...(encoding ? { encoding } : {}),
-        oldPath
+        oldPath,
+        ...(wakeWslDistro ? { wakeWslDistro: true } : {})
       })
     },
     commit: ({ worktreePath, message }) => callGitWriteRpc('git.commit', worktreePath, { message }),
     ...createGitCommitActionsApi(),
     completeMerge: ({ worktreePath }) => callGitWriteRpc('git.completeMerge', worktreePath),
-    generateCommitMessage: async () => ({
-      success: false,
-      error: translate(
-        'auto.web.web.preload.api.9fc90740b6',
-        'Commit message generation is unavailable in the web client.'
-      )
-    }),
-    discoverCommitMessageModels: async () => ({
-      success: false,
-      error: translate(
-        'auto.web.web.preload.api.e57c82d276',
-        'Commit message model discovery is unavailable in the web client.'
-      )
-    }),
-    cancelGenerateCommitMessage: () => Promise.resolve(),
-    generatePullRequestFields: async () => ({
-      success: false,
-      error: translate(
-        'auto.web.web.preload.api.b8a1618172',
-        'Pull request detail generation is unavailable in the web client.'
-      )
-    }),
-    cancelGeneratePullRequestFields: () => Promise.resolve(),
+    ...createWebGitGenerationUnavailableApi(),
     stage: async ({ worktreePath, filePath }) => mutateGitPath('git.stage', worktreePath, filePath),
     resolveConflict: async ({ worktreePath, filePath, resolution }) =>
       resolveGitConflict(worktreePath, filePath, resolution),
@@ -251,7 +276,7 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
     bulkDiscard: async ({ worktreePath, filePaths, stagedPaths }) => {
       if (stagedPaths) {
         const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-        return callRuntimeResult<DiscardStagedReceipt>('git.bulkDiscard', {
+        return callRuntimeResult('git.bulkDiscard', {
           worktree: toRuntimeWorktreeSelector(worktree.id),
           filePaths: [],
           stagedPaths
@@ -268,14 +293,17 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         worktree: toRuntimeWorktreeSelector(worktree.id),
         relativePath,
         line,
-        endLine
+        endLine,
+        // Only a click asks, a user act; the desktop twin is ungated.
+        wakeWslDistro: true
       })
     },
     remoteCommitUrl: async ({ worktreePath, sha }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult('git.remoteCommitUrl', {
         worktree: toRuntimeWorktreeSelector(worktree.id),
-        sha
+        sha,
+        wakeWslDistro: true
       })
     }
   }

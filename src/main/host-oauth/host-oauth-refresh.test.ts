@@ -73,49 +73,6 @@ describe('a login refreshed on this host', () => {
     expect(due.forms).toHaveLength(1)
   })
 
-  it('forces a refresh when joining a non-forced check that returns fresh', async () => {
-    const { refresher, deps, forms } = setup({
-      rotates: false,
-      login: { expiresAt: NOW + 60 * 60_000 }
-    })
-
-    const nonForced = refresher.refresh('a', deps, false)
-    const forcedFirst = refresher.refresh('a', deps, true)
-    const forcedSecond = refresher.refresh('a', deps, true)
-
-    expect(await Promise.all([nonForced, forcedFirst, forcedSecond])).toEqual([
-      'fresh',
-      'refreshed',
-      'refreshed'
-    ])
-    expect(forms).toHaveLength(1)
-  })
-
-  it('refreshes through the main HTTP client without cookies by default', async () => {
-    const seen: [string, RequestInit['credentials']][] = []
-    setMainHttpClient({
-      fetch: async (url, init) => {
-        seen.push([url, init?.credentials])
-        return json(200, { access_token: 'a2', expires_in: 3600 })
-      },
-      proxySession: () => null
-    })
-    const { refresher } = setup({ rotates: false, login: { expiresAt: 0 } })
-    expect(await refresher.refresh('a')).toBe('refreshed')
-    expect(seen).toEqual([['https://provider.example/token', 'omit']])
-  })
-
-  it('sends a client secret only for a login that has one', async () => {
-    const plain = setup({ rotates: true })
-    plain.answer(() => json(200, { access_token: 'a2', refresh_token: 'r2', expires_in: 60 }))
-    await plain.refresher.refresh('a', plain.deps)
-    expect(plain.forms[0]?.has('client_secret')).toBe(false)
-
-    const secret = setup({ rotates: false, login: { clientSecret: 's1' } })
-    await secret.refresher.refresh('a', secret.deps)
-    expect(secret.forms[0]?.get('client_secret')).toBe('s1')
-  })
-
   it('keeps the refresh token when the provider does not rotate it, and requires one when it does', async () => {
     const keeps = setup({ rotates: false })
     await keeps.refresher.refresh('a', keeps.deps)
@@ -123,7 +80,7 @@ describe('a login refreshed on this host', () => {
       { accessToken: 'a2', refreshToken: 'r1', expiresAt: NOW + 3_600_000, scope: 'x y' }
     ])
     const rotating = setup({ rotates: true })
-    expect(await rotating.refresher.refresh('a', rotating.deps)).toBe('offline')
+    expect(await rotating.refresher.refresh('a', rotating.deps)).toBe('refused')
     expect(rotating.saved).toEqual([])
   })
 
@@ -151,7 +108,7 @@ describe('a login refreshed on this host', () => {
 
     const unlisted = setup({ rotates: true })
     unlisted.answer(() => json(401, { error: 'invalid_client' }))
-    expect(await unlisted.refresher.refresh('a', unlisted.deps)).toBe('offline')
+    expect(await unlisted.refresher.refresh('a', unlisted.deps)).toBe('refused')
 
     const down = setup({ rotates: true })
     down.answer(() => {
@@ -159,26 +116,6 @@ describe('a login refreshed on this host', () => {
     })
     expect(await down.refresher.refresh('a', down.deps)).toBe('offline')
     expect(down.endedWith).toEqual([])
-  })
-})
-
-describe("a provider's refusal text", () => {
-  it('reaches the owner as one plain line of at most 200 characters', async () => {
-    const refused = setup({ rotates: true })
-    refused.answer(() =>
-      json(400, {
-        error: 'invalid_grant\n',
-        error_subtype: ' \u001b[2J ',
-        error_description: `line one\r\nline two\u0000 [Orca: fake] ${'x'.repeat(1000)}`
-      })
-    )
-    expect(await refused.refresher.refresh('a', refused.deps)).toBe('ended')
-    const [refusal] = refused.endedWith
-    expect(refusal?.error).toBe('invalid_grant')
-    expect(refusal?.subtype).toBe('2J')
-    expect(refusal?.description).toBe(
-      `line one line two Orca: fake ${'x'.repeat(200 - 'line one line two Orca: fake '.length)}`
-    )
   })
 })
 

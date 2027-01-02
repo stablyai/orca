@@ -1,6 +1,6 @@
 // Settings › Orca Account › Linked accounts: the Slack, GitHub and Linear people linked to the account,
 // several per service. Presentational; LinkedAccountsSettings feeds it the host's state.
-import { useMemo, useState, type ComponentType } from 'react'
+import { useMemo, useState } from 'react'
 import { Loader2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -10,17 +10,18 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/class-names'
-import { useTranslate } from '@/i18n/use-translate'
-import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
-import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '@/components/settings/section-layout/SettingsGroup'
-import { BOT_CONNECTORS } from '@/components/bots/bot-connectors'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import {
+  SettingsGroup,
+  SettingsGroupScrollRows
+} from '@/components/settings/section-layout/SettingsGroup'
+import { BotAppBrandLogo } from '@/components/bots/apps/BotAppBrandLogo'
+import { BOT_CONNECTORS } from '@/components/bots/connectors/bot-connectors'
 import {
   CONNECTOR_LINK_SOURCES,
   type ConnectorLink,
   type ConnectorLinkSource
-} from '../../../../../../shared/connectors/connector-links-contract'
+} from '#shared/connectors/connector-links-contract'
 
 /** One service's sign-in trip: `null` where this window can't start one; `canLink` false where the
  *  host's cloud has no sign-in for the service. */
@@ -28,20 +29,17 @@ export type LinkedAccountsTrip = { waiting: boolean; error: string | null; canLi
 
 type Trips = Readonly<Partial<Record<ConnectorLinkSource, LinkedAccountsTrip>>>
 
-const ROW = 'group flex h-10 items-center gap-3 rounded-md px-2.5'
-const ROW_HOVER =
-  'hover:bg-accent/50 focus-within:bg-accent/50 has-[[data-state=open]]:bg-accent/50'
-// Kept focusable while hidden so keyboard users reach it; focus inside the row reveals it.
-const REVEAL =
-  'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100'
+const ROW = 'flex items-center gap-3 py-3'
 
-function connectorOf(source: ConnectorLinkSource): {
-  label: string
-  Icon: ComponentType<{ className?: string }> | undefined
-} {
-  const connector = BOT_CONNECTORS.find((entry) => entry.id === source)
-  return { label: connector?.label ?? source, Icon: connector?.Icon }
+function serviceLabel(source: ConnectorLinkSource): string {
+  return BOT_CONNECTORS.find((entry) => entry.id === source)?.label ?? source
 }
+
+// The cloud keeps no names of Teams, and an id says nothing.
+const isNamelessTeams = ({ source, name }: ConnectorLink): boolean => source === 'teams' && !name
+
+const shownLinkName = (link: ConnectorLink): string =>
+  isNamelessTeams(link) ? serviceLabel(link.source) : link.name || link.userId
 
 function canStartLink(trip: LinkedAccountsTrip): boolean {
   return Boolean(trip?.canLink && !trip.waiting)
@@ -58,41 +56,52 @@ function UnlinkButton({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const name = link.name || link.userId
+  const name = shownLinkName(link)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <span className={REVEAL}>
-        <PopoverTrigger asChild>
-          <Button size="sm" variant="muted-field-icon">
-            {t('settings.linkedAccounts.unlink', 'Unlink')}
-          </Button>
-        </PopoverTrigger>
-      </span>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="muted-field-icon">
+          {t('settings.linkedAccounts.unlink', 'Unlink')}
+        </Button>
+      </PopoverTrigger>
       <PopoverContent align="end" className="w-72">
         <div className="space-y-3 p-3.5">
-          <div className="space-y-1">
+          <div className="space-y-1 wrap-anywhere">
             <p className="text-sm font-medium">
-              {link.workspaceName
-                ? t('settings.linkedAccounts.unlinkTitleIn', 'Unlink {{name}} in {{workspace}}?', {
-                    name,
-                    workspace: link.workspaceName
-                  })
-                : t('settings.linkedAccounts.unlinkTitle', 'Unlink {{name}} on {{service}}?', {
-                    name,
+              {isNamelessTeams(link) && !link.workspaceName
+                ? t('settings.linkedAccounts.unlinkTitleService', 'Unlink {{service}}?', {
                     service: label
-                  })}
+                  })
+                : link.workspaceName
+                  ? t(
+                      'settings.linkedAccounts.unlinkTitleIn',
+                      'Unlink {{name}} in {{workspace}}?',
+                      {
+                        name,
+                        workspace: link.workspaceName
+                      }
+                    )
+                  : t('settings.linkedAccounts.unlinkTitle', 'Unlink {{name}} on {{service}}?', {
+                      name,
+                      service: label
+                    })}
             </p>
             <p className="text-xs text-muted-foreground">
-              {link.workspaceName
+              {link.source === 'teams'
                 ? t(
-                    'settings.linkedAccounts.unlinkNoteWorkspace',
-                    'Bots shared with you won’t know it’s you in that workspace.'
+                    'settings.linkedAccounts.unlinkNoteTeams',
+                    'Bots shared with you won’t know it’s you there, and your own bots there stop answering until you sign in to Microsoft again.'
                   )
-                : t(
-                    'settings.linkedAccounts.unlinkNote',
-                    'Bots shared with you won’t know it’s you on {{service}}.',
-                    { service: label }
-                  )}
+                : link.workspaceName
+                  ? t(
+                      'settings.linkedAccounts.unlinkNoteWorkspace',
+                      'Bots shared with you won’t know it’s you in that workspace.'
+                    )
+                  : t(
+                      'settings.linkedAccounts.unlinkNote',
+                      'Bots shared with you won’t know it’s you on {{service}}.',
+                      { service: label }
+                    )}
             </p>
           </div>
           <div className="flex justify-end gap-2">
@@ -132,58 +141,72 @@ function LinkedAccountsSourceRows({
   onUnlink: (link: ConnectorLink) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { label, Icon } = connectorOf(source)
-  const glyph = Icon ? <Icon className="size-3.5 shrink-0" /> : <span className="size-3.5" />
+  const intlLocale = useIntlLocale()
+  const label = serviceLabel(source)
   return (
     <>
       {links.map((link) => (
-        <div key={`${link.workspaceId}\0${link.userId}`} className={cn(ROW, ROW_HOVER)}>
-          {glyph}
-          <div className="flex min-w-0 flex-1 items-baseline gap-2">
-            <p className="truncate text-sm">{link.name || link.userId}</p>
+        <div key={`${link.workspaceId}\0${link.userId}`} data-settings-row="" className={ROW}>
+          <BotAppBrandLogo app={{ id: source }} />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="truncate text-sm font-medium">{shownLinkName(link)}</p>
             <p className="truncate text-xs text-muted-foreground">
-              {link.workspaceName ? `${label} · ${link.workspaceName}` : label}
+              {isNamelessTeams(link)
+                ? [
+                    link.workspaceName,
+                    t('settings.linkedAccounts.linkedOn', 'Linked {{date}}', {
+                      date: new Date(link.linkedAt).toLocaleString(intlLocale, {
+                        dateStyle: 'medium',
+                        timeStyle: 'short'
+                      })
+                    })
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : link.workspaceName
+                  ? `${label} · ${link.workspaceName}`
+                  : label}
             </p>
           </div>
           <UnlinkButton link={link} label={label} onUnlink={onUnlink} />
         </div>
       ))}
       {trip?.waiting ? (
-        <div className={ROW}>
-          <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-hidden />
-          <p className="min-w-0 flex-1 truncate text-sm">
-            {t('settings.linkedAccounts.waiting', 'Waiting for {{service}}…', { service: label })}
-          </p>
+        <div data-settings-row="" className={ROW}>
+          <BotAppBrandLogo app={{ id: source }} />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="truncate text-sm font-medium">{label}</p>
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Loader2 className="size-3 shrink-0 animate-spin" aria-hidden />
+              <span className="truncate">
+                {t('settings.linkedAccounts.waiting', 'Waiting for {{service}}…', {
+                  service: label
+                })}
+              </span>
+            </p>
+          </div>
           <Button size="sm" variant="muted-field-icon" onClick={() => onCancel(source)}>
             {t('settings.linkedAccounts.cancel', 'Cancel')}
           </Button>
         </div>
       ) : links.length === 0 ? (
-        <div className={cn(ROW, canStartLink(trip) && ROW_HOVER)}>
-          {glyph}
-          <p className="min-w-0 flex-1 truncate text-sm">{label}</p>
-          {/* "Not linked" and Link share one cell, so hover swaps them in place. */}
-          <div className="grid items-center justify-items-end">
-            <p
-              className={cn(
-                'col-start-1 row-start-1 pr-3 text-xs text-muted-foreground',
-                canStartLink(trip) && 'group-hover:invisible group-focus-within:invisible'
-              )}
-            >
+        <div data-settings-row="" className={ROW}>
+          <BotAppBrandLogo app={{ id: source }} />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="truncate text-sm font-medium">{label}</p>
+            <p className="truncate text-xs text-muted-foreground">
               {t('settings.linkedAccounts.none', 'Not linked')}
             </p>
-            {canStartLink(trip) ? (
-              <span className={cn('col-start-1 row-start-1', REVEAL)}>
-                <Button size="sm" variant="muted-field-icon" onClick={() => onLink(source)}>
-                  {t('settings.linkedAccounts.link', 'Link')}
-                </Button>
-              </span>
-            ) : null}
           </div>
+          {canStartLink(trip) ? (
+            <Button size="sm" variant="outline" onClick={() => onLink(source)}>
+              {t('settings.linkedAccounts.link', 'Link')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
       {trip?.error ? (
-        <p role="alert" className="px-2.5 pb-1 pl-9 text-xs text-destructive">
+        <p role="alert" className="pb-3 pl-11 text-xs text-destructive">
           {trip.error}
         </p>
       ) : null}
@@ -207,27 +230,20 @@ function LinkAccountMenu({
   if (sources.length === 0) {
     return null
   }
-  const label = t('settings.linkedAccounts.linkAccount', 'Link account')
   return (
     <DropdownMenu modal={false}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button variant="muted-field-icon" size="icon-xs" aria-label={label} className="mr-2">
-              <Plus className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={4}>
-          {label}
-        </TooltipContent>
-      </Tooltip>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm">
+          <Plus />
+          {t('settings.linkedAccounts.linkAccount', 'Link account')}
+        </Button>
+      </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">
         {sources.map((source) => {
-          const { label: service, Icon } = connectorOf(source)
+          const service = serviceLabel(source)
           return (
             <DropdownMenuItem key={source} onSelect={() => onLink(source)}>
-              {Icon ? <Icon className="size-3.5" /> : null}
+              <BotAppBrandLogo app={{ id: source }} size="xs" />
               <span className="flex-1">{service}</span>
               {linksBySource.has(source) ? (
                 <span className="text-xs text-muted-foreground">
@@ -243,7 +259,7 @@ function LinkAccountMenu({
 }
 
 export function LinkedAccountsList({
-  sources = CONNECTOR_LINK_SOURCES,
+  sources: offered = CONNECTOR_LINK_SOURCES,
   links,
   trips,
   onLink,
@@ -258,34 +274,33 @@ export function LinkedAccountsList({
   onUnlink: (link: ConnectorLink) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const title = t('settings.linkedAccounts.title', 'Linked accounts')
   const linksBySource = useMemo(() => Map.groupBy(links, (link) => link.source), [links])
+  // Teams has no Link button ("Link Orca account" in Teams does it), so without a link there is nothing to show.
+  const sources = offered.filter((source) => source !== 'teams' || linksBySource.has(source))
   // One row per link, or one placeholder row for a service with none or a sign-in waiting.
   const rowCount = sources.reduce((count, source) => {
     const linked = linksBySource.get(source)?.length ?? 0
     return count + linked + (trips[source]?.waiting || linked === 0 ? 1 : 0)
   }, 0)
   return (
-    <section className="space-y-2">
-      <SettingsSubsectionHeader
-        className="items-center"
-        title={t('settings.linkedAccounts.title', 'Linked accounts')}
-        action={
-          <LinkAccountMenu
-            sources={sources}
-            linksBySource={linksBySource}
-            trips={trips}
-            onLink={onLink}
-          />
-        }
-      />
-      <div
-        className={cn(
-          '-mx-2.5',
-          // Rows are h-10; past five the list scrolls with half the sixth in view.
-          rowCount > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
-            'scrollbar-sleek scrollbar-sleek-persistent max-h-55 overflow-y-auto overscroll-contain'
-        )}
-      >
+    <SettingsGroup
+      title={title}
+      wrapAction
+      description={t(
+        'settings.linkedAccounts.description',
+        'Lets bots shared with you know it’s you on each service.'
+      )}
+      action={
+        <LinkAccountMenu
+          sources={sources}
+          linksBySource={linksBySource}
+          trips={trips}
+          onLink={onLink}
+        />
+      }
+    >
+      <SettingsGroupScrollRows rowCount={rowCount} label={title} preserveRowState>
         {sources.map((source) => (
           <LinkedAccountsSourceRows
             key={source}
@@ -297,7 +312,7 @@ export function LinkedAccountsList({
             onUnlink={onUnlink}
           />
         ))}
-      </div>
-    </section>
+      </SettingsGroupScrollRows>
+    </SettingsGroup>
   )
 }

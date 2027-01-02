@@ -35,7 +35,7 @@ export function pluginCatalogTypes(manifest: PluginManifest): PluginCatalogType[
   const declared = new Set<PluginCatalogType>()
   for (const point of PLUGIN_CONTRIBUTION_POINTS) {
     const type = PLUGIN_CONTRIBUTION_POINT_POLICY[point].catalogType
-    if (type && manifest.contributes[point].length > 0) {
+    if (type && (manifest.contributes[point]?.length ?? 0) > 0) {
       declared.add(type)
     }
   }

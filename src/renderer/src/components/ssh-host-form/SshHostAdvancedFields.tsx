@@ -1,15 +1,16 @@
 import { ChevronDown } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/class-names'
 import { Switch } from '@/components/ui/switch'
-import { appStoreActions } from '@/store/actions'
-import { useAppStore } from '@/store/index'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { SshAdvancedTextField } from './SshAdvancedTextField'
+import {
+  SshBrowserRoutingPausedNote,
+  type SshBrowserRoutingPause
+} from './SshBrowserRoutingPausedNote'
 import type { EditingTarget } from './ssh-target-draft'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -45,7 +46,7 @@ export function SshHostAdvancedFields({
   const browserRoutingPausedByDevice = useAppStoreKeyWhen(
     usesDesktopRoutingSetting && open,
     'settings',
-    (settings): 'global' | 'host' | null => {
+    (settings): SshBrowserRoutingPause | null => {
       if (settings?.browserSshWorkspaceRoutingEnabled === false) {
         return 'global'
       }
@@ -59,8 +60,7 @@ export function SshHostAdvancedFields({
     },
     null
   )
-  const showBrowserRoutingPaused =
-    form.allowRemoteCliControl && browserRoutingPausedByDevice !== null
+  const browserControlPausedBy = form.allowRemoteCliControl ? browserRoutingPausedByDevice : null
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="col-span-2 sm:col-span-2">
       <CollapsibleTrigger asChild>
@@ -72,48 +72,36 @@ export function SshHostAdvancedFields({
       </CollapsibleTrigger>
       <CollapsibleContent className="collapsible-height-content">
         <div className="space-y-4 pt-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="add-ssh-proxy-command">
-              {t('auto.components.settings.SshTargetForm.c7d0e18ecb', 'Proxy Command')}
-            </Label>
-            <Input
-              id="add-ssh-proxy-command"
-              value={form.proxyCommand}
-              disabled={disabled}
-              onChange={(e) => onFormChange((f) => ({ ...f, proxyCommand: e.target.value }))}
-              placeholder={t(
-                'auto.components.settings.SshTargetForm.f42d844544',
-                'e.g. cloudflared access ssh --hostname %h'
-              )}
-            />
-            <p className="text-[11px] text-muted-foreground">
-              {t(
-                'auto.components.settings.SshTargetForm.3b01ca44a0',
-                'Optional. Used for tunneling (e.g. Cloudflare Access, ProxyCommand).'
-              )}
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="add-ssh-jump-host">
-              {t('auto.components.settings.SshTargetForm.b2ab248ded', 'Jump Host')}
-            </Label>
-            <Input
-              id="add-ssh-jump-host"
-              value={form.jumpHost}
-              disabled={disabled}
-              onChange={(e) => onFormChange((f) => ({ ...f, jumpHost: e.target.value }))}
-              placeholder={t(
-                'auto.components.settings.SshTargetForm.11bcb4507a',
-                'bastion.example.com'
-              )}
-            />
-            <p className="text-[11px] text-muted-foreground">
-              {t(
-                'auto.components.settings.SshTargetForm.feae1d1e69',
-                'Optional. Equivalent to ProxyJump / ssh -J.'
-              )}
-            </p>
-          </div>
+          <SshAdvancedTextField
+            id="add-ssh-proxy-command"
+            label={t('auto.components.settings.SshTargetForm.c7d0e18ecb', 'Proxy Command')}
+            placeholder={t(
+              'auto.components.settings.SshTargetForm.f42d844544',
+              'e.g. cloudflared access ssh --hostname %h'
+            )}
+            help={t(
+              'auto.components.settings.SshTargetForm.3b01ca44a0',
+              'Optional. Used for tunneling (e.g. Cloudflare Access, ProxyCommand).'
+            )}
+            value={form.proxyCommand}
+            disabled={disabled}
+            onChange={(proxyCommand) => onFormChange((f) => ({ ...f, proxyCommand }))}
+          />
+          <SshAdvancedTextField
+            id="add-ssh-jump-host"
+            label={t('auto.components.settings.SshTargetForm.b2ab248ded', 'Jump Host')}
+            placeholder={t(
+              'auto.components.settings.SshTargetForm.11bcb4507a',
+              'bastion.example.com'
+            )}
+            help={t(
+              'auto.components.settings.SshTargetForm.feae1d1e69',
+              'Optional. Equivalent to ProxyJump / ssh -J.'
+            )}
+            value={form.jumpHost}
+            disabled={disabled}
+            onChange={(jumpHost) => onFormChange((f) => ({ ...f, jumpHost }))}
+          />
           <div className="flex items-start justify-between gap-4 py-1 text-xs">
             <div className="min-w-0 flex-1 space-y-0.5">
               <Label className="text-xs font-medium">
@@ -214,7 +202,7 @@ export function SshHostAdvancedFields({
                     'Browser tab control'
                   )}
                 </Label>
-                {showBrowserRoutingPaused ? (
+                {browserControlPausedBy ? (
                   <Badge variant="compactMuted">
                     {t(
                       'auto.components.settings.SshTargetForm.allowRemoteCliControlPausedBadge',
@@ -229,56 +217,13 @@ export function SshHostAdvancedFields({
                   'Lets agents on this host use browser tabs in its workspaces. No access to files, clipboard, or cookies.'
                 )}
               </p>
-              {showBrowserRoutingPaused ? (
-                <div
-                  role="note"
-                  className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground"
-                >
-                  <span>
-                    {browserRoutingPausedByDevice === 'host'
-                      ? t(
-                          'auto.components.settings.SshTargetForm.allowRemoteCliControlPausedHost',
-                          'Paused while this host uses this device.'
-                        )
-                      : t(
-                          'auto.components.settings.SshTargetForm.allowRemoteCliControlPausedGlobal',
-                          'Paused by "This device" routing.'
-                        )}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="inlineText"
-                    disabled={disabled}
-                    onClick={() => {
-                      if (browserRoutingPausedByDevice === 'host' && targetId != null) {
-                        const current =
-                          useAppStore.getState().settings
-                            ?.browserSshWorkspaceRoutingDisabledTargetIds ?? []
-                        if (!current.includes(targetId)) {
-                          return
-                        }
-                        void appStoreActions.updateSettings({
-                          browserSshWorkspaceRoutingDisabledTargetIds: current.filter(
-                            (id) => id !== targetId
-                          )
-                        })
-                        return
-                      }
-                      onOpenRoutingSettings?.()
-                      appStoreActions.openSettingsTarget({
-                        pane: 'browser',
-                        repoId: null,
-                        sectionId: BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID
-                      })
-                      appStoreActions.openSettingsPage()
-                    }}
-                  >
-                    {browserRoutingPausedByDevice === 'host' && targetId != null
-                      ? t('settings.browser.sshWorkspaceRouting.useHost', 'Use SSH host')
-                      : t('browser.sshEgress.settingsLink', 'Routing settings')}
-                  </Button>
-                </div>
+              {browserControlPausedBy ? (
+                <SshBrowserRoutingPausedNote
+                  pausedBy={browserControlPausedBy}
+                  targetId={targetId}
+                  disabled={disabled}
+                  onOpenRoutingSettings={onOpenRoutingSettings}
+                />
               ) : null}
             </div>
             <Switch

@@ -1,6 +1,6 @@
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { WorktreeMeta } from '../../shared/worktree/meta-types'
-import { worktreeMetaIdentityKey } from '../../shared/worktree/identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
 
 type IdentityMeta = Pick<WorktreeMeta, 'instanceId' | 'hostId'>
 

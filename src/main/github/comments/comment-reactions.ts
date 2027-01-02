@@ -1,7 +1,4 @@
-import type {
-  GitHubReaction,
-  GitHubReactionContent
-} from '../../../shared/github/comments/comment-types'
+import type { GitHubReaction, GitHubReactionContent } from '#shared/github/comments/comment-types'
 
 type GitHubGraphQLReactionContent =
   | 'THUMBS_UP'
@@ -13,7 +10,7 @@ type GitHubGraphQLReactionContent =
   | 'ROCKET'
   | 'EYES'
 
-export type GitHubGraphQLReactionGroup = {
+type GitHubGraphQLReactionGroup = {
   content?: string | null
   reactors?: { totalCount?: number | null } | null
   viewerHasReacted?: boolean | null

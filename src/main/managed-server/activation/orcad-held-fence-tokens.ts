@@ -1,8 +1,8 @@
-/** Keep local fence tokens beside the profile to recognize this desktop's exited holders after restart (BUG-23). Lost entries only forfeit early reclaim; they never grant fence authority. */
+/** Keep local fence tokens beside the profile to recognize this desktop's exited holders after restart. Lost entries only forfeit early reclaim; they never grant fence authority. */
 import { readFileSync } from 'node:fs'
 import { hostname, uptime } from 'node:os'
 import { dirname, join } from 'node:path'
-import { writeDurableSecureJsonFile } from '../../../shared/secure-storage/secure-file'
+import { writeDurableSecureJsonFile } from '#shared/secure-storage/secure-file'
 
 export const ORCAD_HELD_FENCE_TOKENS_FILE_NAME = 'orcad-held-fence-tokens.json'
 // Older entries are leaks from releases never confirmed; the fence went stale long ago anyway.

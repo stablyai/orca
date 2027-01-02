@@ -1,7 +1,7 @@
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { AgentSessionJournalError } from '../../../../native-chat/agent-session-journal/writing/journal-write-guards'
 import { resolveStructuredWorkerIdentityForSession } from '../../terminal-authority/structured-sessions/structured-worker-authority'
@@ -10,7 +10,8 @@ import {
   buildChatWorkerRequestError,
   chatWorkerErrorEscalationId,
   isSenderOwnRejection,
-  REPEATABLE_START_FAILURES
+  REPEATABLE_START_FAILURES,
+  type ChatRequestError
 } from './chat-worker-error-words'
 import {
   lastReportWasSameFailure,
@@ -25,6 +26,7 @@ import { redactFailure } from './worker-turn-stop-wording'
 import {
   sendWorkerReport,
   workerTurnStopDispatchId,
+  type WorkerRequestError,
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
@@ -50,13 +52,14 @@ export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): Ch
   if (isOrcaSessionId(sessionId)) {
     // A `/clear` successor keeps its root's address, so the Dispatch names the root.
     const address = formatOrcaSessionAddress(canonicalOrcaSessionId(sessionId))
-    const dispatch = db.getActiveDispatchForTerminal(address)
+    const dispatch = db.dispatchLookup.getActiveDispatchForTerminal(address)
     if (dispatch) {
       found.push({ dispatch, from: address })
     }
   }
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const dispatch = worker && db.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
+  const dispatch =
+    worker && db.dispatchLookup.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
   if (worker && dispatch && !found.some((entry) => entry.dispatch.id === dispatch.id)) {
     found.push({ dispatch, from: worker.handle })
   }
@@ -79,13 +82,36 @@ export type ChatWorkerRunLiveness = (
 
 /** Lets a restart that failed on a proven-ended agent settle its Dispatch instead of reporting a rest.
  *  `settledRun` is read as the failure arrives: a lease adjudicated later does not explain this refusal. */
-export type ChatWorkerRestartFailure = {
+type ChatWorkerRestartFailure = {
   runtimeId: string
   /** The lease's run fence once adjudicated with no handoff under way; null otherwise. */
   settledRun: (sessionId: string) => number | null
   runLiveness: ChatWorkerRunLiveness
   /** Read again with no await before settling: an agent started meanwhile keeps its Dispatch. */
   idleNow: (sessionId: string) => boolean
+}
+
+/** Request error for a backup account refusing a worker right after a usage-limit move. */
+function buildBackupRefusalRequestError(
+  request: StructuredAgentSessionRequestFailure,
+  error: ChatRequestError,
+  failure: { quotaStop?: { retries: string[]; refused?: true } } | null
+): WorkerRequestError | null {
+  const quotaStop = failure?.quotaStop
+  if (!quotaStop?.refused) {
+    return null
+  }
+  const receiptRequest = quotaStop.retries[0] ? { ...request, id: quotaStop.retries[0] } : request
+  return buildChatWorkerRequestError(
+    receiptRequest,
+    {
+      ...error,
+      kind: 'usageLimitReached',
+      text: `The worker reached its usage limit, and the account it moved to refused it: ${redactFailure(error.text)}`,
+      detail: error.detail ? redactFailure(error.detail) : undefined
+    },
+    { continues: false, mayContinue: true, unconfirmed: true }
+  )
 }
 
 /** Capture authority synchronously; notification bookkeeping never rejects a committed write. */
@@ -96,6 +122,8 @@ export async function escalateChatWorkerError(
 ): Promise<void> {
   // Before any await: a refusal while the lease was unreconciled or conflicted proves nothing.
   const failedRun = restart?.settledRun(request.sessionId) ?? null
+  // Already aborted here is no proof of a newer turn: a turn first saved as failed never counts as started.
+  const nextTurn = request.turn?.superseded.aborted ? undefined : request.turn?.superseded
   try {
     const db = deps.getDb()
     const targets = db ? chatWorkerDispatches(request.sessionId, db) : []
@@ -126,33 +154,35 @@ export async function escalateChatWorkerError(
     if (!error || isSenderOwnRejection(error)) {
       return
     }
-    const { kind } = error
+    const refusalError = buildBackupRefusalRequestError(request, error, failure)
+    const kind = refusalError ? 'usageLimitReached' : error.kind
     const quotaTurn =
       kind === 'usageLimitReached' && request.kind === 'turn' && request.outcome === 'failure'
     const text = quotaTurn ? 'The worker reached its usage limit.' : redactFailure(error.text)
     const detail = !quotaTurn && error.detail ? redactFailure(error.detail) : undefined
     const notFoundCandidate = isAntigravityNotFoundTurn(request, error)
     let limit =
-      kind === 'usageLimitReached' && request.kind === 'turn'
+      !refusalError && kind === 'usageLimitReached' && request.kind === 'turn'
         ? await readChatWorkerUsageLimitAfterSwitch(request.sessionId, request.id)
         : null
     if (limit === 'moved') {
       return
     }
     const resetsAt = failure?.quotaStop?.resetsAt
-    if (resetsAt && resetsAt <= 8.64e15 && limit?.resetsAt === undefined) {
+    if (!limit?.switchHeld && resetsAt && resetsAt <= 8.64e15 && limit?.resetsAt === undefined) {
       limit = { continues: false, ...limit, resetsAt }
     }
-    const baseRequestError = buildChatWorkerRequestError(request, { ...error, text, detail }, limit)
+    const baseRequestError =
+      refusalError ?? buildChatWorkerRequestError(request, { ...error, text, detail }, limit)
     const retries = failure?.quotaStop?.retries
     const retry =
-      quotaTurn && limit?.continues && retries?.length
+      quotaTurn && (refusalError || limit?.continues) && retries?.length
         ? { sessionId: request.sessionId, ids: retries }
         : undefined
     const turnFailure =
-      request.kind === 'turn' &&
       request.outcome === 'failure' &&
-      (quotaTurn || endsWorkerAttempt(baseRequestError))
+      ((request.kind === 'turn' && (quotaTurn || endsWorkerAttempt(baseRequestError))) ||
+        (kind === 'hostStopped' && request.undeliveredTaskDispatchId))
         ? { turnKey: `${request.sessionId}:${request.id}`, requestError: baseRequestError }
         : null
     if (remote) {
@@ -175,7 +205,7 @@ export async function escalateChatWorkerError(
     // again. Unknown liveness is no proof, and a worker of this Orca, or a chat assigned a Task directly
     // (it has no worker row to say who started it), reports a rest as before.
     const startedEarlier = (dispatchId: string): boolean => {
-      const worker = db.getWorkerDispatch(dispatchId)
+      const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
       return worker !== undefined && worker.runtime_epoch !== restart?.runtimeId
     }
     const ended =
@@ -188,7 +218,7 @@ export async function escalateChatWorkerError(
     const settlements: Promise<void>[] = []
     for (const { dispatch, from } of targets) {
       const dispatchOpen = () => {
-        const current = db.getDispatchContextById(dispatch.id)
+        const current = db.dispatches.getDispatchContextById(dispatch.id)
         return (
           (current?.status === 'pending' || current?.status === 'dispatched') &&
           current.assignee_handle === dispatch.assignee_handle
@@ -199,6 +229,7 @@ export async function escalateChatWorkerError(
       // The journal read awaited: the Dispatch may have settled, or the worker moved on.
       if (
         !dispatchOpen() ||
+        nextTurn?.aborted ||
         (quotaTurn && request.turn?.superseded.aborted) ||
         ((!turnFailure || quotaTurn) && movedOnSince(db, dispatch.id, seen.get(dispatch.id)))
       ) {
@@ -233,13 +264,15 @@ export async function escalateChatWorkerError(
         continue
       }
       let requestError = baseRequestError
-      if (notFoundCandidate && !db.isWorkerStopRequested(dispatch.id)) {
+      if (notFoundCandidate && !db.workerStops.isWorkerStopRequested(dispatch.id)) {
         const outcome = await runAntigravityNotFoundContinue({
           db,
           dispatch,
           request,
-          isDispatchCurrent: () => dispatchCurrent() && !db.isWorkerStopRequested(dispatch.id),
-          isDispatchOpen: () => dispatchOpen() && !db.isWorkerStopRequested(dispatch.id),
+          isDispatchCurrent: () =>
+            dispatchCurrent() && !db.workerStops.isWorkerStopRequested(dispatch.id),
+          isDispatchOpen: () =>
+            dispatchOpen() && !db.workerStops.isWorkerStopRequested(dispatch.id),
           recordContinued: () =>
             sendWorkerReport(
               db,

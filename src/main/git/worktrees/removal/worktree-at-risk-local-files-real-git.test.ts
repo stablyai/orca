@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync } from 'node:fs'
-import { mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -86,30 +86,101 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
     })
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'takes a symlink to a project file as proof, but not a symlink to a directory',
-    async () => {
-      await writeFile(join(scratch, 'Shared.csproj'), '<Project />\n')
-      await mkdir(join(scratch, 'Folder.csproj'))
-      await symlink(join(scratch, 'Shared.csproj'), join(worktreePath, 'tools', 'Tools.csproj'))
-      await writeWorktreeFile('tools/bin/Tools.dll')
-      await mkdir(join(worktreePath, 'local', 'Linked'), { recursive: true })
-      await symlink(
-        join(scratch, 'Shared.csproj'),
-        join(worktreePath, 'local', 'Linked', 'L.csproj')
-      )
-      await writeWorktreeFile('local/Linked/obj/L.assets.json')
-      await mkdir(join(worktreePath, 'local', 'Dir'), { recursive: true })
-      await symlink(join(scratch, 'Folder.csproj'), join(worktreePath, 'local', 'Dir', 'D.csproj'))
-      await writeWorktreeFile('local/Dir/obj/notes.json')
+  it('counts an ignored env file beside committed files in build/, but not build output', async () => {
+    await writeWorktreeFile('build/icon.svg')
+    await writeFile(join(worktreePath, '.gitignore'), '.env*\n*.map\ndist/\n')
+    git(['add', '.'], worktreePath)
+    git(['commit', '-qm', 'build resources'], worktreePath)
+    await writeWorktreeFile('build/.env')
+    await writeWorktreeFile('build/icon.map')
+    await writeWorktreeFile('dist/.env')
 
-      await expect(
-        readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
-      ).resolves.toEqual({ count: 1, samplePaths: ['local/'], paths: ['local/'], complete: true })
-      await rm(join(worktreePath, 'local', 'Dir'), { recursive: true })
-      await expect(
-        readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
-      ).resolves.toEqual({ count: 0, samplePaths: [], paths: [], complete: true })
+    await expect(
+      readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+    ).resolves.toEqual({
+      count: 1,
+      samplePaths: ['build/.env'],
+      paths: ['build/.env'],
+      complete: true
+    })
+  })
+
+  it('names tracked edits that git status hides, but not hidden files left unedited', async () => {
+    for (const name of ['skipped.json', 'assumed é.json', 'same.json', 'absent.json']) {
+      await writeFile(join(worktreePath, name), 'original\n')
     }
-  )
+    git(['add', '.'], worktreePath)
+    git(['commit', '-qm', 'config'], worktreePath)
+    git(
+      ['update-index', '--skip-worktree', 'skipped.json', 'same.json', 'absent.json'],
+      worktreePath
+    )
+    git(['update-index', '--assume-unchanged', 'assumed é.json'], worktreePath)
+    await writeWorktreeFile('skipped.json')
+    await writeWorktreeFile('assumed é.json')
+    await rm(join(worktreePath, 'absent.json'))
+    // Sparse checkouts flag every excluded file, which must not crowd out the edits.
+    const blob = execFileSync('git', ['hash-object', 'same.json'], {
+      cwd: worktreePath,
+      encoding: 'utf8'
+    }).trim()
+    const excluded = Array.from({ length: 600 }, (_, index) => `excluded/${index}`)
+    execFileSync('git', ['update-index', '--index-info'], {
+      cwd: worktreePath,
+      input: excluded.map((path) => `100644 ${blob}\t${path}\n`).join('')
+    })
+    execFileSync('git', ['update-index', '--skip-worktree', '--stdin'], {
+      cwd: worktreePath,
+      input: excluded.join('\n')
+    })
+
+    await expect(
+      readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+    ).resolves.toMatchObject({
+      paths: ['assumed é.json', 'skipped.json'],
+      complete: true,
+      trackedEdits: true
+    })
+  })
+
+  it('keeps the deletion warning when Git cannot list the autostash that removal would lose', async () => {
+    const gitDir = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
+      cwd: worktreePath,
+      encoding: 'utf8'
+    }).trim()
+    // The worktree has a stash pointer, but its object is unavailable.
+    await writeFile(join(gitDir, 'MERGE_AUTOSTASH'), `${'1'.repeat(40)}\n`)
+
+    await expect(
+      readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+    ).resolves.toMatchObject({ count: 0, complete: false, trackedEdits: true })
+  })
+
+  it('names edits a paused rebase set aside, which leave git status clean', async () => {
+    const readme = join('tools', 'README.md')
+    await writeFile(join(worktreePath, 'conflict.txt'), 'feature\n')
+    git(['add', '.'], worktreePath)
+    git(['commit', '-qm', 'feature'], worktreePath)
+    await writeFile(join(mainPath, 'conflict.txt'), 'main\n')
+    git(['add', '.'], mainPath)
+    git(['commit', '-qm', 'main'], mainPath)
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: mainPath, encoding: 'utf8' })
+    await writeFile(join(worktreePath, readme), 'unsaved\n')
+    const stagedOnly = join(worktreePath, 'src', 'App', 'App.csproj')
+    await writeFile(stagedOnly, 'staged\n')
+    git(['add', '.'], worktreePath)
+    await writeFile(stagedOnly, '<Project />\n')
+    expect(() => git(['rebase', '--autostash', base.trim()], worktreePath)).toThrow()
+    await writeFile(join(worktreePath, 'conflict.txt'), 'main\n')
+    git(['add', '.'], worktreePath)
+
+    await expect(
+      readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+    ).resolves.toMatchObject({
+      count: 2,
+      paths: ['tools/README.md', 'src/App/App.csproj'],
+      complete: true,
+      trackedEdits: true
+    })
+  })
 })

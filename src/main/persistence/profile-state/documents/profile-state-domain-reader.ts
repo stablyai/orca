@@ -3,7 +3,6 @@ import {
   assertProfileStateDocumentRevision,
   readProfileStateRevision
 } from '../database/profile-state-revision'
-import '../automation-runs/profile-state-automation-runs'
 import { readProfileStateAutomationRunsDocument } from '../automation-runs/profile-state-automation-runs-reader'
 import {
   AUTOMATION_RUNS_ABSENT,

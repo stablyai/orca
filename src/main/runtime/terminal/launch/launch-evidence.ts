@@ -1,14 +1,26 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type {
+  AgentProviderSessionMetadata,
+  SleepingAgentLaunchConfig,
+  SleepingAgentSessionRecord
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
+import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
+import type { AgentStatusHarness } from '#shared/agent-status/contracts/agent-status-types'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 
 /** Main's word on whether a PTY's process still runs an Orca launch. Always replaced whole, so its
  *  identity fences an async check; never persisted, so a main restart starts unknown. */
 export type LaunchEvidence =
-  | { readonly kind: 'unknown' }
-  | { readonly kind: 'gone'; readonly incarnationId: PtyIncarnationId | null }
+  | { readonly kind: 'unknown'; readonly token?: string; readonly handedOver?: boolean }
+  | {
+      readonly kind: 'gone'
+      readonly incarnationId: PtyIncarnationId | null
+      /** The launch command's own exit status; absent when main can't tell. */
+      readonly exitCode?: number
+    }
   | {
       readonly kind: 'held'
       readonly incarnationId: PtyIncarnationId | null
@@ -28,7 +40,8 @@ export type PtyLaunchFacts = {
 type HeldLaunch = { agent: TuiAgent; token: string; config: SleepingAgentLaunchConfig }
 
 /** The recipe of the Orca launch running in this PTY's process as `agent`; a typed agent gets none.
- *  A wrapper launch (Claude agent teams) reports its wrapped agent, which is still that launch. */
+ *  A wrapper launch (Claude agent teams) reports its wrapped agent, and a resumed custom agent
+ *  launches as Claude but reports its own id; both are still that launch. */
 export function heldLaunchConfig(
   pty: PtyLaunchFacts | null | undefined,
   agent: string | null | undefined
@@ -38,7 +51,7 @@ export function heldLaunchConfig(
     // A launch recorded before its process id was known belongs to the process until a replacement.
     (evidence.incarnationId === null || evidence.incarnationId === pty?.incarnationId) &&
     agent &&
-    sameAgentIdentity(evidence.agent, agent)
+    (sameAgentIdentity(evidence.agent, agent) || customAgentIdOfLaunch(evidence.config) === agent)
     ? evidence.config
     : undefined
 }
@@ -63,8 +76,35 @@ export function launchStatement(
   pty: PtyLaunchFacts | null | undefined,
   agent: string | null | undefined
 ): SleepingAgentLaunchConfig | null | undefined {
-  const kind = pty?.launchEvidence?.kind ?? 'unknown'
-  return kind === 'unknown' ? undefined : (heldLaunchConfig(pty, agent) ?? null)
+  const evidence = pty?.launchEvidence
+  // An update may have replaced a handed-over agent, so its launch counts as none until proven.
+  const unsure = !evidence || (evidence.kind === 'unknown' && !evidence.handedOver)
+  return unsure ? undefined : (heldLaunchConfig(pty, agent) ?? null)
+}
+
+export type ReportedLaunch = {
+  agentType?: string
+  harness?: AgentStatusHarness
+  launchToken?: string
+  providerSession?: AgentProviderSessionMetadata
+}
+
+/** Main's word on the launch behind a report. One naming another launch than the held one keeps its
+ *  conversation's own saved settings. So does a row `atRest` that names none: a held launch saves its
+ *  settings with its first report, so other settings on that record are another launch's. */
+export function reportedLaunchStatement(
+  pty: PtyLaunchFacts | null | undefined,
+  report: ReportedLaunch,
+  saved: SleepingAgentSessionRecord | undefined,
+  atRest = false
+): SleepingAgentLaunchConfig | null | undefined {
+  const statement = launchStatement(pty, report.agentType)
+  const evidence = pty?.launchEvidence
+  const { launchToken } = report
+  if (evidence?.kind !== 'held' || launchToken === evidence.token || !(launchToken || atRest)) {
+    return statement
+  }
+  return recordLaunchConfigForStatus(saved, report) ?? (launchToken ? null : statement)
 }
 
 export function holdLaunch(
@@ -100,6 +140,48 @@ export function retireLaunch(
   pty.launchConfig = null
 }
 
+/** A job the shell reports as stopped (Ctrl-Z): 128 plus a stop signal, numbered 17-22 on macOS and Linux. */
+function isStoppedJobStatus(exitCode: number): boolean {
+  return exitCode >= 145 && exitCode <= 150
+}
+
+/** After a command mark retired the launch: the mark that ended a held launch has its status, and
+ *  later marks are other commands'. */
+export function recordLaunchExitCode(
+  pty: PtyLaunchFacts & { launchHasMoreSteps?: boolean },
+  before: LaunchEvidence | undefined,
+  exitCode: number | null,
+  commandStartSeen: boolean
+): void {
+  const gone = pty.launchEvidence
+  if (
+    gone?.kind !== 'gone' ||
+    !gone.incarnationId ||
+    !before ||
+    before.kind === 'unknown' ||
+    before.incarnationId !== gone.incarnationId
+  ) {
+    return
+  }
+  if (before.kind === 'gone') {
+    pty.launchEvidence = { ...gone, exitCode: before.exitCode }
+  } else if (
+    // A mark with no command before it is a first prompt's.
+    commandStartSeen &&
+    !pty.launchHasMoreSteps &&
+    exitCode !== null &&
+    !isStoppedJobStatus(exitCode)
+  ) {
+    pty.launchEvidence = { ...gone, exitCode }
+  }
+}
+
+/** Main saw this process's launch end; a reattach's own copy of the launch must not bring it back. */
+export function isLaunchGone(pty: PtyLaunchFacts): boolean {
+  const evidence = pty.launchEvidence
+  return evidence?.kind === 'gone' && evidence.incarnationId === pty.incarnationId
+}
+
 /** Learning the first id of the same process binds its evidence; a new process can't still run its
  *  predecessor's launch, and the newcomer establishes its own. */
 export function retireReplacedLaunch(pty: PtyLaunchFacts, next: PtyIncarnationId | null): void {
@@ -120,12 +202,13 @@ export function retireReplacedLaunch(pty: PtyLaunchFacts, next: PtyIncarnationId
 }
 
 /** A reattach to process `incarnationId` can't revive or replace what main proved about it. Else a
- *  retired note proves the launch gone; anything else is unknown, returned when a foreground check
- *  of the note may settle it. */
+ *  retired note proves the launch gone; anything else is unknown. Returned when a foreground check
+ *  may settle who runs there now. */
 export function recordReattachedLaunch(
   pty: PtyLaunchFacts,
   incarnationId: PtyIncarnationId | undefined,
-  note: DaemonLaunchNote | null | undefined
+  note: DaemonLaunchNote | null | undefined,
+  source: 'main' | 'pane'
 ): LaunchEvidence | null {
   const current = pty.launchEvidence
   if (current && current.kind !== 'unknown' && current.incarnationId === (incarnationId ?? null)) {
@@ -133,9 +216,15 @@ export function recordReattachedLaunch(
   }
   if (note === null && incarnationId) {
     retireLaunch(pty, incarnationId)
-    return null
+    return pty.launchEvidence ?? null
   }
-  const pending: LaunchEvidence = { kind: 'unknown' }
+  // A finish can beat the foreground read. Keep the token for retirement only. No pane may follow a
+  // main attach to settle a handed-over launch, so there it stays as unsure as any other.
+  const pending: LaunchEvidence = {
+    kind: 'unknown',
+    token: note?.launchToken,
+    handedOver: source === 'pane' && note?.handoverPgid !== undefined
+  }
   pty.launchEvidence = pending
   return note && incarnationId ? pending : null
 }

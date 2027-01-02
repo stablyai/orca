@@ -16,7 +16,7 @@ import {
   claimItemIdentity,
   claimedBotHomesOf,
   hasMembershipClaim,
-  isBotWindowClaims,
+  isFloatingTerminalWindowClaim,
   isTabWindowClaims,
   projectIdentityOf,
   workspaceIdentityOf,
@@ -34,8 +34,8 @@ import {
   type LayoutGroupsByWorkspace,
   type OwnershipLevels
 } from './window-group-claims'
-import { desiredOwners, ownerOf } from './window-owner-resolution'
-import { expectOwners, wsId } from './window-ownership.test-fixture'
+import { ownerOf } from './window-owner-resolution'
+import { desiredOwners, expectOwners, wsId } from './window-ownership.test-fixture'
 
 export const HOST = LOCAL_EXECUTION_HOST_ID
 
@@ -77,7 +77,7 @@ export function folderParentsOf(
   return (row) => byId.get(row.id)
 }
 
-/** Assert K1 (one owner per bot, no workspace claim splitting a claimed home), K2 (whole bot set, never a project window), and K3 (stage 1 & 2 invariants). */
+/** Assert one owner per bot with no workspace claim splitting a claimed home, every bot member without its own claim in its bot's window, and every tab and group in exactly one window. */
 export function assertBotInvariants(params: {
   readonly windows: readonly WindowClaims[]
   readonly rows: readonly Worktree[]
@@ -125,7 +125,7 @@ export function assertBotInvariants(params: {
     }
   }
 
-  // K1: no workspace claim may sit beside a bot claim on that bot's home.
+  // No workspace claim may sit beside a bot claim on that bot's home.
   for (const homeId of botWindowByHome.keys()) {
     expect(workspaceClaimIdentities.has(homeId)).toBe(false)
   }
@@ -155,7 +155,7 @@ export function assertBotInvariants(params: {
     )
 
     if (!row.isArchived && botHome !== undefined && !hasDirectWorkspaceClaim) {
-      // K2: every non-archived bot member resolves to its bot window, never a project window.
+      // Every non-archived bot member resolves to its bot window, never a project window.
       const expectedBotWin = botWindowByHome.get(botHome)
       expect(owner).toBe(expectedBotWin)
       expect(projectWindowKeys.has(owner)).toBe(false)
@@ -196,7 +196,7 @@ export function assertBotInvariants(params: {
   }
 
   if (layoutGroups) {
-    // K3 (J1–J3): every tab/group of every layout belongs to exactly one window with no loss or duplication.
+    // Every tab/group of every layout belongs to exactly one window with no loss or duplication.
     const groups = desiredGroupOwners(windows, layoutGroups)
     const levels: OwnershipLevels = { workspaces: desired, groups }
     const allWindowKeys = [MAIN_WINDOW_KEY, ...windowKeys]
@@ -236,4 +236,13 @@ export function resolveAndCheck(params: {
   expectOwners(desired, expected)
   assertBotInvariants({ windows, rows, roots, desired, layoutGroups })
   return { roots, desired }
+}
+
+/** True for a bot window's claims: one or more bot claims (claims[0] is a bot), plus at most the floating terminal. */
+export function isBotWindowClaims(claims: readonly WindowClaim[]): boolean {
+  const first = claims[0]
+  if (first?.kind !== 'bot') {
+    return false
+  }
+  return claims.every((claim) => claim.kind === 'bot' || isFloatingTerminalWindowClaim(claim))
 }

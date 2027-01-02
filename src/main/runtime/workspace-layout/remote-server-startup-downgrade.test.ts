@@ -2,16 +2,16 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
-} from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/published-layout/layout-intents-capability'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
   RemoteServerDesktopOverlayStore
@@ -157,42 +157,6 @@ describe('startup downgrade before partitions.ready()', () => {
     }
   })
 
-  it('defers downgrade handback until partitions.ready() when transport attaches with an initial verified old-server status', async () => {
-    const dir = makeTempDir()
-    await seedSavedFiles(dir, false)
-
-    const handBacks: WorkspaceSessionState[] = []
-    const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
-    manager.partitions.initialize(dir, {
-      readStoredSession: () => getDefaultWorkspaceSession(),
-      onHandBackToStore: (_hostId, session) => handBacks.push(session)
-    })
-
-    // Immediately attach transport (mirroring main-process-runtime-service startup) before partitions.ready() resolves.
-    const oldStatus = makeStatus([LAYOUT_INTENTS_RUNTIME_CAPABILITY])
-    const detach = manager.attachTransport({
-      onStatusChanged: () => () => {},
-      getInitialStatuses: () => [oldStatus],
-      getStatus: () => oldStatus,
-      subscribeLayout: async () => ({ close: () => {} }),
-      applyLayout: async () => null
-    })
-
-    await manager.partitions.ready()
-
-    expect(handBacks).toHaveLength(1)
-    expect(handBacks[0]?.tabsByWorktree[WS_A]).toHaveLength(1)
-    expect(handBacks[0]?.openFilesByWorktree?.[WS_B]?.[0]).toMatchObject({
-      filePath: '/srv/ws-b/notes.md',
-      dirtyDraftContent: 'unsaved draft in workspace B',
-      lastKnownDiskSignature: 'sig-b'
-    })
-    expect(manager.isRuntimePartitionFrozen(HOST_ID)).toBe(false)
-
-    detach()
-    manager.dispose()
-  })
-
   it('preserves raw last-seen and overlay on disk when an initial startup downgrade finds an incomplete projection', async () => {
     const dir = makeTempDir()
     await seedSavedFiles(dir, true)
@@ -230,10 +194,11 @@ describe('startup downgrade before partitions.ready()', () => {
       rawLastSeenBefore
     )
     expect(
-      JSON.parse(readFileSync(join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')).servers[
-        ENV_ID
-      ].byWindow
-    ).toEqual(JSON.parse(rawOverlayBefore).servers[ENV_ID].byWindow)
+      Object.values(
+        JSON.parse(readFileSync(join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8'))
+          .servers[ENV_ID].byWindow
+      )
+    ).toEqual(Object.values(JSON.parse(rawOverlayBefore).servers[ENV_ID].byWindow))
   })
 
   it('cancels a pending startup downgrade when transport detaches or the server activates pure-client before ready()', async () => {

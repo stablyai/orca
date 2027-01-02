@@ -9,12 +9,12 @@ import {
   agentPickerDraft,
   type AgentPickerDraft,
   type AgentPickerEntry
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { automationLaunchChoices } from '../../../../../shared/automations/launch/automation-launch-choices'
-import { mergeExtraAgentArgs } from '../../../../../shared/agent-launch/startup/automation-extra-agent-args'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import { automationLaunchChoices } from '#shared/automations/launch/automation-launch-choices'
+import { mergeExtraAgentArgs } from '#shared/agent-launch/startup/automation-extra-agent-args'
 import type { AutomationDraft } from './AutomationEditorDialog'
 import { automationChatSupport } from './automation-launch-surface'
-import { keptSetupCatalog } from '../../../../../shared/agent-launch/picker/agent-launch-kept-setup-catalog'
+import { keptSetupCatalog } from '#shared/agent-launch/picker/agent-launch-kept-setup-catalog'
 
 type Projection = { signature: unknown[]; entry: AgentPickerEntry; draft: AgentPickerDraft }
 

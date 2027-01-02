@@ -3,7 +3,7 @@
 
 import type { RpcBinarySender } from './transports/rpc-binary-sender'
 
-// Unix per-request hooks: connection close aborts long polls; only opted-in long polls pay for keepalive timers (design §3.1).
+// Unix per-request hooks: connection close aborts long polls; only opted-in long polls pay for keepalive timers.
 export type RpcMessageContext = {
   signal: AbortSignal
   startKeepalive: () => void

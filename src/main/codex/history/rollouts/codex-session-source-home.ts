@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 
@@ -12,25 +13,8 @@ export function resolveHostCodexSessionSourceHome(
   return home && expandLeadingHomePath(home, homedir())
 }
 
-export function resolveWslCodexSessionSourceHome(
-  settings: Pick<GlobalSettings, 'codexSessionSourceHome'>,
-  distro: string
-): string | undefined {
-  const perDistro = settings.codexSessionSourceHome?.wsl
-  if (!perDistro) {
-    return undefined
-  }
-  // WSL distro names are case-insensitive.
-  const normalizedDistro = distro.trim().toLowerCase()
-  for (const [key, value] of Object.entries(perDistro)) {
-    if (key.trim().toLowerCase() === normalizedDistro) {
-      return normalizeSourceHome(value)
-    }
-  }
-  return undefined
-}
-
 function normalizeSourceHome(value: string | undefined): string | undefined {
-  const trimmed = value?.trim()
+  // Pasted "Copy as path" quotes would make the path read as relative.
+  const trimmed = value && withoutPastedWindowsPathWrapping(value).trim()
   return trimmed ? trimmed : undefined
 }

@@ -15,12 +15,15 @@ import {
   getCommitMessageAgentSpec,
   getCommitMessageModel,
   isCustomAgentId,
-  type ClaudeGenerationArgOptions
+  type ClaudeGenerationArgOptions,
+  type CommitMessageAgentSpec,
+  type CommitMessageModel
 } from './commit-message-agent-spec'
 import { planCustomCommand, type CommandTemplateBackslash } from './commit-message-prompt'
 import {
   KIMI_VALUE_OPTIONS,
   findRecipeOption,
+  insertAdditionalAgentArgs,
   planAdditionalAgentArgs,
   compactRecipeOptions
 } from './commit-message-generation-options'
@@ -34,7 +37,7 @@ import {
   isDirectOpenCodeGenerationCommand,
   openCodeGenerationLauncherBoundary,
   mergeOpenCodeGenerationArgs
-} from '../../../text-generation/launch/opencode-generation-command'
+} from './opencode-generation-command'
 import { buildAntigravityGenerationInput } from '../../../text-generation/output/antigravity-generation-stream'
 
 // Share pure request/prompt-to-spawn validation and argv planning between local main and SSH JSON-RPC generators.
@@ -44,12 +47,16 @@ export type CommitMessagePlanInput = {
   /** Default POSIX escapes; use literal backslashes only for known native-Windows execution, where they separate paths (#11375). */
   backslash?: CommandTemplateBackslash
   model: string
+  /** Let the CLI use its own configured default model instead of passing Orca's fallback `--model`. */
+  omitDefaultModel?: boolean
   thinkingLevel?: string
+  /** `thinkingLevel` is Orca's own default, so `omitDefaultModel` drops it too; a picked effort stays. */
+  usesOrcaDefaultEffort?: boolean
   customAgentCommand?: string
   agentCommandOverride?: string
   agentArgs?: string
-  /** The prompt is the user's own words, not a repo task: the agent gets no tools where its CLI allows. */
   toolFree?: boolean
+  systemPrompt?: string
 }
 
 export type CommitMessagePlan<Argument = string> = {
@@ -68,48 +75,96 @@ export type CommitMessagePlan<Argument = string> = {
   label: string
   /** Leading command assignments, applied on the execution host. */
   env?: Record<string, string>
-  outputFormat?: 'cursor-text' | 'opencode-json' | 'antigravity-stream-json' | 'kimi-stream-json'
+  outputFormat?: 'opencode-json' | 'antigravity-stream-json' | 'kimi-stream-json'
   /** Resolved native-task inputs; the receiving execution runtime owns the server. */
   openCodeTask?: { prefixArgs: string[]; runArgs: string[] }
 }
 
-export type CommitMessagePlanResult =
+type CommitMessagePlanResult =
   | { ok: true; plan: CommitMessagePlan; localArgs: GenerationArgument[] }
   | ({ ok: false } & TextGenerationFailureFields)
 
 const DEFAULT_SINGLETON_OPTIONS: readonly (readonly string[])[] = [['--model']]
 
-function insertAdditionalAgentArgs(args: {
-  baseArgs: GenerationArgument[]
-  agentArgs: GenerationArgument[]
-  promptDelivery: 'argv' | 'stdin' | 'file'
-  prompt?: GenerationArgument
-  /** Built-in argv, whose `--` before the prompt ends options; a custom `--` may pass args through a wrapper. */
-  builtIn?: boolean
-}): GenerationArgument[] {
-  if (!args.agentArgs.length) {
-    return args.baseArgs
+function planCustomAgentGeneration(
+  input: CommitMessagePlanInput,
+  prompt: string
+): CommitMessagePlanResult {
+  const command = input.customAgentCommand?.trim() ?? ''
+  if (!command) {
+    return { ok: false, ...textGenerationFailure('planCustomCommandEmpty') }
   }
-  const promptPlaceholderIndex = args.baseArgs.lastIndexOf('{prompt}')
-  if (promptPlaceholderIndex !== -1) {
-    const merged = [...args.baseArgs]
-    merged.splice(promptPlaceholderIndex, 0, ...args.agentArgs)
-    return merged
+  const planned = planCustomCommand(command, prompt, input.backslash)
+  if (!planned.ok) {
+    return { ok: false, error: planned.error }
   }
-  if (
-    args.promptDelivery === 'argv' &&
-    args.prompt !== undefined &&
-    generationArgumentText(args.prompt).length > 0 &&
-    args.baseArgs.at(-1) === args.prompt
-  ) {
-    const insertAt = args.builtIn && args.baseArgs.at(-2) === '--' ? -2 : -1
-    return [
-      ...args.baseArgs.slice(0, insertAt),
-      ...args.agentArgs,
-      ...args.baseArgs.slice(insertAt)
-    ]
+  const agentArgs = planAdditionalAgentArgs(input.agentArgs, input.backslash)
+  if (!agentArgs.ok) {
+    return agentArgs
   }
-  return [...args.baseArgs, ...args.agentArgs]
+  const localArgs = insertAdditionalAgentArgs({
+    baseArgs: planned.localArgs,
+    agentArgs: agentArgs.args,
+    promptDelivery: planned.stdinPayload === null ? 'argv' : 'stdin',
+    prompt: planned.trailingPrompt
+  })
+  return {
+    ok: true,
+    localArgs,
+    plan: {
+      binary: planned.binary,
+      args: localArgs.map(generationArgumentText),
+      stdinPayload: planned.stdinPayload,
+      label: planned.binary,
+      ...(planned.env ? { env: planned.env } : {})
+    }
+  }
+}
+
+/** Why the model can't run at this thinking level, or null when it can or only the CLI knows. */
+function thinkingLevelRefusal(
+  spec: CommitMessageAgentSpec,
+  model: CommitMessageModel,
+  level: string
+): TextGenerationFailureFields | null {
+  if (!model.thinkingLevels) {
+    return spec.modelSource === 'dynamic'
+      ? null
+      : textGenerationFailure('planModelWithoutThinking', { model: model.label })
+  }
+  // Levels guessed from an unlisted model's ID cannot rule out one the CLI itself reported.
+  const isListed = spec.models.includes(model)
+  return isListed && !model.thinkingLevels.some((l) => l.id === level)
+    ? textGenerationFailure('planThinkingLevelInvalid', { level, model: model.label })
+    : null
+}
+
+/** What the native OpenCode task runs: the launcher's own arguments, then those of the run. */
+function planOpenCodeTask({
+  binary,
+  merged,
+  args,
+  generationArgs
+}: {
+  binary: string
+  merged: ReturnType<typeof applySingletonOptionOverrides<GenerationArgument>>
+  args: GenerationArgument[]
+  generationArgs: GenerationArgument[]
+}): NonNullable<CommitMessagePlan['openCodeTask']> {
+  if (isDirectOpenCodeGenerationCommand(binary, merged.prefixArgs.map(generationArgumentText))) {
+    return { prefixArgs: [], runArgs: generationArgs.slice(1).map(generationArgumentText) }
+  }
+  const { nativePrefixArgs, nativePrefixOptions } = merged
+  // What follows a known launcher's own arguments goes to OpenCode.
+  const boundary =
+    openCodeGenerationLauncherBoundary(binary, nativePrefixArgs.map(generationArgumentText)) ??
+    nativePrefixArgs.length
+  return {
+    prefixArgs: nativePrefixArgs.slice(0, boundary).map(generationArgumentText),
+    runArgs: [...nativePrefixOptions, ...nativePrefixArgs.slice(boundary), ...args.slice(1)].map(
+      generationArgumentText
+    )
+  }
 }
 
 export function planCommitMessageGeneration(
@@ -118,35 +173,7 @@ export function planCommitMessageGeneration(
   options: ClaudeGenerationArgOptions = {}
 ): CommitMessagePlanResult {
   if (isCustomAgentId(input.agentId)) {
-    const command = input.customAgentCommand?.trim() ?? ''
-    if (!command) {
-      return { ok: false, ...textGenerationFailure('planCustomCommandEmpty') }
-    }
-    const planned = planCustomCommand(command, prompt, input.backslash)
-    if (!planned.ok) {
-      return { ok: false, error: planned.error }
-    }
-    const agentArgs = planAdditionalAgentArgs(input.agentArgs, input.backslash)
-    if (!agentArgs.ok) {
-      return agentArgs
-    }
-    const localArgs = insertAdditionalAgentArgs({
-      baseArgs: planned.localArgs,
-      agentArgs: agentArgs.args,
-      promptDelivery: planned.stdinPayload === null ? 'argv' : 'stdin',
-      prompt: planned.trailingPrompt
-    })
-    return {
-      ok: true,
-      localArgs,
-      plan: {
-        binary: planned.binary,
-        args: localArgs.map(generationArgumentText),
-        stdinPayload: planned.stdinPayload,
-        label: planned.binary,
-        ...(planned.env ? { env: planned.env } : {})
-      }
-    }
+    return planCustomAgentGeneration(input, prompt)
   }
 
   const spec = getCommitMessageAgentSpec(input.agentId)
@@ -160,22 +187,10 @@ export function planCommitMessageGeneration(
       ...textGenerationFailure('planModelUnavailable', { model: input.model, label: spec.label })
     }
   }
-  if (input.thinkingLevel) {
-    if (!model.thinkingLevels && spec.modelSource !== 'dynamic') {
-      return {
-        ok: false,
-        ...textGenerationFailure('planModelWithoutThinking', { model: model.label })
-      }
-    }
-    if (model.thinkingLevels && !model.thinkingLevels.some((l) => l.id === input.thinkingLevel)) {
-      return {
-        ok: false,
-        ...textGenerationFailure('planThinkingLevelInvalid', {
-          level: input.thinkingLevel,
-          model: model.label
-        })
-      }
-    }
+  const thinkingRefusal =
+    input.thinkingLevel && thinkingLevelRefusal(spec, model, input.thinkingLevel)
+  if (thinkingRefusal) {
+    return { ok: false, ...thinkingRefusal }
   }
 
   const argvPrompt =
@@ -201,13 +216,13 @@ export function planCommitMessageGeneration(
     toolFree: input.toolFree
   })
   const baseArgs = spec.buildArgs({
+    ...options,
     prompt: argvPrompt,
-    model: input.model,
-    thinkingLevel: input.thinkingLevel,
-    strictMcp: options.strictMcp,
-    legacyToolPolicy: options.legacyToolPolicy,
-    omitSessionPersistence: options.omitSessionPersistence,
+    model: input.omitDefaultModel ? '' : input.model,
+    thinkingLevel:
+      input.omitDefaultModel && input.usesOrcaDefaultEffort ? undefined : input.thinkingLevel,
     toolFree: input.toolFree,
+    systemPrompt: input.systemPrompt,
     userArgs: [...prefixArgs, ...recipeArgs]
   })
   // Replace singleton values rather than stack them: yargs arrays crash CLIs such as OpenCode model.split.
@@ -234,30 +249,18 @@ export function planCommitMessageGeneration(
     merged.prefixArgs.map(generationArgumentText),
     args
   )
-  const formatOption =
-    input.agentId === 'opencode' || input.agentId === 'opencode2'
-      ? findOptionOccurrence(generationOptionTokens(generationArgs), ['--format'], true)
-      : null
+  const isOpenCode = input.agentId === 'opencode' || input.agentId === 'opencode2'
+  const formatOption = isOpenCode
+    ? findOptionOccurrence(generationOptionTokens(generationArgs), ['--format'], true)
+    : null
   const kimiFormatOption =
     input.agentId === 'kimi'
       ? findRecipeOption(generationArgs, ['--output-format'], KIMI_VALUE_OPTIONS)
       : null
-  const directOpenCode = isDirectOpenCodeGenerationCommand(
-    command.binary,
-    merged.prefixArgs.map(generationArgumentText)
-  )
-  const launcherBoundary = openCodeGenerationLauncherBoundary(
-    command.binary,
-    merged.nativePrefixArgs.map(generationArgumentText)
-  )
-  const nativePrefixArgs =
-    launcherBoundary === null
-      ? merged.nativePrefixArgs
-      : merged.nativePrefixArgs.slice(0, launcherBoundary)
-  const nativeRunOptions =
-    launcherBoundary === null
-      ? merged.nativePrefixOptions
-      : [...merged.nativePrefixOptions, ...merged.nativePrefixArgs.slice(launcherBoundary)]
+  const systemPromptArgIndex =
+    input.agentId === 'claude' && input.systemPrompt
+      ? generationArgs.findIndex((arg) => generationArgumentText(arg) === '{system-prompt-file}')
+      : -1
   const env = withStartupUpdatePromptSuppressionEnv(input.agentId, command.env)
   return {
     ok: true,
@@ -279,6 +282,17 @@ export function planCommitMessageGeneration(
             }
           }
         : {}),
+      ...(systemPromptArgIndex !== -1 && input.systemPrompt
+        ? {
+            taskFiles: [
+              {
+                name: 'system-prompt.txt',
+                content: input.systemPrompt,
+                argIndex: systemPromptArgIndex
+              }
+            ]
+          }
+        : {}),
       label: spec.label,
       ...(input.agentId === 'codex'
         ? {
@@ -295,20 +309,11 @@ export function planCommitMessageGeneration(
         ? { policyProbeArgs: merged.prefixArgs.map(generationArgumentText) }
         : {}),
       ...(input.toolFree ? { toolFree: true } : {}),
-      ...(input.agentId === 'opencode' || input.agentId === 'opencode2'
+      ...(isOpenCode
         ? {
-            openCodeTask: {
-              prefixArgs: directOpenCode ? [] : nativePrefixArgs.map(generationArgumentText),
-              runArgs: directOpenCode
-                ? generationArgs.slice(1).map(generationArgumentText)
-                : [
-                    ...nativeRunOptions.map(generationArgumentText),
-                    ...args.slice(1).map(generationArgumentText)
-                  ]
-            }
+            openCodeTask: planOpenCodeTask({ binary: command.binary, merged, args, generationArgs })
           }
         : {}),
-      ...(input.agentId === 'cursor' ? { outputFormat: 'cursor-text' as const } : {}),
       ...(formatOption?.value === 'json' ? { outputFormat: 'opencode-json' as const } : {}),
       ...(kimiFormatOption?.value === 'stream-json'
         ? { outputFormat: 'kimi-stream-json' as const }

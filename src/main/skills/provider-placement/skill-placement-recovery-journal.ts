@@ -1,6 +1,6 @@
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { isSkillInstallProviderId } from '../../../shared/skills/installation/skill-install-providers'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { isSkillInstallProviderId } from '#shared/skills/installation/skill-install-providers'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import type { SkillInstalledFileMode } from '../filesystem/skill-install-filesystem'
 import {
   skillInstallStateKey,
@@ -87,12 +87,39 @@ function validProviderRootOverrides(value: unknown): value is SkillProviderRootO
   }
   return Object.entries(value).every(
     ([provider, root]) =>
-      (provider === 'claude' || provider === 'grok') &&
+      isSkillInstallProviderId(provider) &&
       typeof root === 'string' &&
       root.length > 0 &&
       root.length <= 32_768 &&
       !root.includes('\0') &&
       isAbsolute(root)
+  )
+}
+
+/** An action places the skill where its provider looks now, or removes it from where it was before. */
+function isExpectedAction(
+  action: SkillPlacementJournalActionV1,
+  canonicalPath: string,
+  desired: { rootPath: string } | undefined,
+  previous: { path: string } | undefined
+): boolean {
+  const rootPath = action.desired ? desired?.rootPath : previous && dirname(previous.path)
+  if (rootPath === undefined || action.rootPath !== rootPath) {
+    return false
+  }
+  // A root that is still wanted keeps its placement.
+  if (!action.desired && desired && normalizedPath(desired.rootPath) === normalizedPath(rootPath)) {
+    return false
+  }
+  const name = basename(canonicalPath)
+  const folder = dirname(action.destinationPath)
+  return (
+    normalizedPath(action.destinationPath) === normalizedPath(join(rootPath, name)) &&
+    dirname(action.stagingPath) === folder &&
+    dirname(action.backupPath) === folder &&
+    basename(action.stagingPath).startsWith(`.${name}.orca-placement-staging-`) &&
+    basename(action.backupPath).startsWith(`.${name}.orca-placement-backup-`) &&
+    action.stagingPath !== action.backupPath
   )
 }
 
@@ -164,34 +191,7 @@ function isJournal(value: unknown, canonicalPath: string): value is SkillPlaceme
           placement.provider === action.provider &&
           normalizedPath(placement.path) === normalizedPath(action.destinationPath)
       )
-      const destination = action.desired
-        ? desiredDestination
-        : previousPlacement
-          ? {
-              provider: action.provider,
-              rootPath: dirname(previousPlacement.path),
-              readsCanonicalRoot: false
-            }
-          : undefined
-      const name = basename(canonicalPath)
-      return Boolean(
-        destination &&
-        action.rootPath === destination.rootPath &&
-        (action.desired
-          ? Boolean(desiredDestination)
-          : Boolean(
-              previousPlacement &&
-              (!desiredDestination ||
-                normalizedPath(desiredDestination.rootPath) !== normalizedPath(action.rootPath))
-            )) &&
-        normalizedPath(action.destinationPath) ===
-          normalizedPath(join(destination.rootPath, name)) &&
-        dirname(action.stagingPath) === dirname(action.destinationPath) &&
-        dirname(action.backupPath) === dirname(action.destinationPath) &&
-        basename(action.stagingPath).startsWith(`.${name}.orca-placement-staging-`) &&
-        basename(action.backupPath).startsWith(`.${name}.orca-placement-backup-`) &&
-        action.stagingPath !== action.backupPath
-      )
+      return isExpectedAction(action, canonicalPath, desiredDestination, previousPlacement)
     })
   )
 }

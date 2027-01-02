@@ -1,33 +1,42 @@
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-inspection'
 import { START_TIME_TOLERANCE_MS } from '../../endpoint/identity/daemon-process-start-time'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
+import { DaemonStartError } from '../../launch/daemon-start-error'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
-import { macDaemonJobLabel } from './macos-daemon-job-label'
+import {
+  isMacPrimaryStandbySlot,
+  MAC_PRIMARY_SLOTS,
+  macDaemonJobLabel,
+  type MacPrimarySlot
+} from './macos-daemon-job-label'
 import { readMacDaemonStartupJobState, releaseMacDaemonJob } from './macos-daemon-job-state'
 import { listRunningMacPrimaryJobs, readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
 import {
+  canInspectMacPrimaries,
+  hostsChatsAside,
   isRetiredMacDaemonEndpointRetired,
-  recoverRetiredMacDaemonJob
+  recoverRetiredMacDaemonJob,
+  retiredMacDaemonHoldsTerminalHost
 } from './macos-retired-daemon-recovery'
 
-export class RetiredMacPrimaryBlockedError extends Error {}
+export class RetiredMacPrimaryBlockedError extends DaemonStartError {
+  constructor(message: string) {
+    super('launchd_slot_busy', message)
+  }
+}
 
 export type RetiredMacPrimary = {
   protocol: number
-  suffix: 'primary-ho' | undefined
+  suffix: MacPrimarySlot
   owner: DaemonEndpointIdentity
-}
-
-function canInspectMacPrimaries(): boolean {
-  return (
-    process.platform === 'darwin' && process.type === 'browser' && getAppEnvironment().isPackaged()
-  )
+  /** Its terminal host protects it, so the confirmation says it keeps running and Restart leaves it. */
+  kept?: boolean
 }
 
 function blocksPrimaryLaunch(protocol: number, suffix: RetiredMacPrimary['suffix']): boolean {
@@ -47,7 +56,13 @@ export async function discoverRetiredMacPrimary(
   )
 }
 
-/** Explicit Restart covers both primary slots across all supported protocols. */
+/** Whether the primary slot belongs to a daemon that gave its address to a successor but still hosts chats. */
+export async function hasMacPrimaryMovedAside(runtimeDir: string): Promise<boolean> {
+  const owner = await discoverRetiredMacPrimary(runtimeDir).catch(() => null)
+  return owner !== null && hostsChatsAside(runtimeDir, PROTOCOL_VERSION, owner.launchNonce)
+}
+
+/** Explicit Restart covers every primary slot across all supported protocols. */
 export async function discoverRetiredMacPrimaries(): Promise<RetiredMacPrimary[] | undefined> {
   if (!canInspectMacPrimaries()) {
     return undefined
@@ -57,10 +72,11 @@ export async function discoverRetiredMacPrimaries(): Promise<RetiredMacPrimary[]
   const retired: RetiredMacPrimary[] = []
   const jobs = await listRunningMacPrimaryJobs(userDataPath).catch((error: unknown) => {
     console.warn('[daemon] Could not list macOS services, checking current primary slots', error)
-    return [
-      { protocol: PROTOCOL_VERSION, suffix: undefined, pid: undefined },
-      { protocol: PROTOCOL_VERSION, suffix: 'primary-ho' as const, pid: undefined }
-    ]
+    return MAC_PRIMARY_SLOTS.map((suffix) => ({
+      protocol: PROTOCOL_VERSION,
+      suffix,
+      pid: undefined
+    }))
   })
   for (const { protocol, suffix, pid } of jobs) {
     const owner = await discoverRetiredMacDaemon(userDataPath, dir, suffix, protocol).catch(
@@ -81,7 +97,12 @@ export async function discoverRetiredMacPrimaries(): Promise<RetiredMacPrimary[]
           'The macOS terminal service changed during discovery'
         )
       }
-      retired.push({ protocol, suffix, owner })
+      // Orca still reaches a daemon that moved aside, so Restart leaves it out.
+      if (await hostsChatsAside(dir, protocol, owner.launchNonce)) {
+        continue
+      }
+      const kept = await retiredMacDaemonHoldsTerminalHost(owner.pid, dir).catch(() => false)
+      retired.push({ protocol, suffix, owner, ...(kept ? { kept } : {}) })
     }
   }
   return retired.length ? retired : undefined
@@ -108,17 +129,39 @@ export async function discoverRetiredMacDaemon(
     : null
 }
 
+async function hasRetiredMacPrimaryEnded({
+  protocol,
+  suffix,
+  owner
+}: RetiredMacPrimary): Promise<boolean> {
+  if (inspectProcessLiveness(owner.pid).status !== 'exited') {
+    return false
+  }
+  const label = macDaemonJobLabel(getAppEnvironment().getPath('userData'), protocol, suffix)
+  const state = await readMacDaemonStartupJobState(`gui/${process.getuid?.()}/${label}`)
+  return state === 'stopped' || state === 'missing'
+}
+
+/** A service the user was told keeps running needs nothing once it ended, so it can't make their answer outdated. */
+export async function withoutEndedKeptMacPrimaries(
+  confirmed: readonly RetiredMacPrimary[]
+): Promise<readonly RetiredMacPrimary[] | undefined> {
+  const left: RetiredMacPrimary[] = []
+  for (const primary of confirmed) {
+    if (!primary.kept || !(await hasRetiredMacPrimaryEnded(primary))) {
+      left.push(primary)
+    }
+  }
+  return left.length ? left : undefined
+}
+
 async function isApprovedStandby(
   userDataPath: string,
   runtimeDir: string,
+  slot: MacPrimarySlot,
   owner: DaemonEndpointIdentity
 ): Promise<boolean> {
-  const job = await readMacDaemonRecoveryJob(
-    userDataPath,
-    runtimeDir,
-    PROTOCOL_VERSION,
-    'primary-ho'
-  )
+  const job = await readMacDaemonRecoveryJob(userDataPath, runtimeDir, PROTOCOL_VERSION, slot)
   if (job?.pid !== owner.pid || job.launchNonce !== owner.launchNonce) {
     return false
   }
@@ -137,27 +180,28 @@ export async function recoverConfirmedMacPrimaries(
   for (const primary of confirmed) {
     const { protocol, suffix, owner } = primary
     const blocksLaunch = blocksPrimaryLaunch(protocol, suffix)
-    const recovered = await recoverRetiredMacDaemonJob(userDataPath, runtimeDir, protocol, suffix, {
-      owner,
-      isCanceled,
-      exactStart: true
-    }).catch((error: unknown) => {
-      if (blocksLaunch || isCanceled() || error instanceof DaemonEndpointOwnershipError) {
-        throw error
-      }
-      console.warn('[daemon] Retired macOS terminal service recovery failed', error)
-      return false
-    })
+    // The user was told this one keeps running, so it stays even if its terminal host has since left.
+    const recovered = primary.kept
+      ? false
+      : await recoverRetiredMacDaemonJob(userDataPath, runtimeDir, protocol, suffix, {
+          owner,
+          isCanceled,
+          exactStart: true
+        }).catch((error: unknown) => {
+          if (blocksLaunch || isCanceled() || error instanceof DaemonEndpointOwnershipError) {
+            throw error
+          }
+          console.warn('[daemon] Retired macOS terminal service recovery failed', error)
+          return false
+        })
     if (isCanceled()) {
       throw new Error('Daemon restart canceled during shutdown')
     }
     if (recovered) {
       continue
     }
-    if (!blocksLaunch && inspectProcessLiveness(owner.pid).status === 'exited') {
-      const label = macDaemonJobLabel(userDataPath, protocol, suffix)
-      const state = await readMacDaemonStartupJobState(`gui/${process.getuid?.()}/${label}`)
-      if (state === 'stopped' || state === 'missing') {
+    if ((primary.kept || !blocksLaunch) && inspectProcessLiveness(owner.pid).status === 'exited') {
+      if (await hasRetiredMacPrimaryEnded(primary)) {
         continue
       }
     } else {
@@ -176,24 +220,30 @@ export async function recoverConfirmedMacPrimaries(
     return preserved.length ? { preserved } : {}
   }
   // The approved live daemon can occupy the only usable slot until its shutdown.
-  const standby = macDaemonJobLabel(userDataPath, PROTOCOL_VERSION, 'primary-ho')
-  const service = `gui/${process.getuid?.()}/${standby}`
-  const state = await readMacDaemonStartupJobState(service)
-  if (state === 'missing' || state === 'stopped') {
-    return { preserved }
+  let service: string | undefined
+  for (const slot of MAC_PRIMARY_SLOTS.filter(isMacPrimaryStandbySlot)) {
+    const standby = `gui/${process.getuid?.()}/${macDaemonJobLabel(userDataPath, PROTOCOL_VERSION, slot)}`
+    const state = await readMacDaemonStartupJobState(standby)
+    if (state === 'missing' || state === 'stopped') {
+      return { preserved }
+    }
+    if (
+      state === 'running' &&
+      currentOwner &&
+      (await isApprovedStandby(userDataPath, runtimeDir, slot, currentOwner))
+    ) {
+      service = standby
+    }
   }
-  if (
-    state !== 'running' ||
-    !currentOwner ||
-    !(await isApprovedStandby(userDataPath, runtimeDir, currentOwner))
-  ) {
+  if (!service) {
     throw new RetiredMacPrimaryBlockedError('No free macOS terminal service slot for restart')
   }
+  const approved = service
   return {
     preserved,
     releaseStandby: async () => {
       const deadline = Date.now() + DAEMON_SHUTDOWN_TIMEOUT_MS
-      if (!(await releaseMacDaemonJob(service, deadline, isCanceled))) {
+      if (!(await releaseMacDaemonJob(approved, deadline, isCanceled))) {
         throw new RetiredMacPrimaryBlockedError('Could not release the macOS terminal service slot')
       }
     }

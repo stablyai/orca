@@ -1,14 +1,21 @@
 import { isMainThread, parentPort } from 'node:worker_threads'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
+import { clearOpenCodeSqliteDiscoveryCache } from './session-scanner-opencode-sqlite-discovery-cache'
 import { handleOpenCodeSqliteRequest } from './session-scanner-opencode-sqlite-dispatch'
 import type { OpenCodeSqliteWorkerRequest } from './session-scanner-opencode-sqlite-worker-protocol'
 import {
   createOpenCodeSqliteLineDecoder,
   encodeOpenCodeSqliteFrame,
   OPENCODE_SQLITE_PROCESS_MAX_TIMEOUT_MS,
+  OPENCODE_SQLITE_PROCESS_TIMEOUT_EXIT_CODE,
   OPENCODE_SQLITE_REQUEST_MAX_BYTES,
   OPENCODE_SQLITE_RESPONSE_MAX_BYTES
 } from './session-scanner-opencode-sqlite-process-framing'
+
+function isOptional(request: object, key: string, type: 'boolean' | 'string'): boolean {
+  const field: unknown = Reflect.get(request, key)
+  return field === undefined || typeof field === type
+}
 
 function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
   if (
@@ -48,7 +55,14 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
       (!('beforeMessageRowId' in value) ||
         (typeof value.beforeMessageRowId === 'number' &&
           Number.isSafeInteger(value.beforeMessageRowId) &&
-          value.beforeMessageRowId >= 0))
+          value.beforeMessageRowId >= 0)) &&
+      isOptional(value, 'includeAliases', 'boolean') &&
+      isOptional(value, 'olderThan', 'string')
+    )
+  }
+  if (value.kind === 'fork-coverage') {
+    return ['dbPath', 'sessionId', 'sourceSessionId'].every(
+      (key) => typeof Reflect.get(value, key) === 'string'
     )
   }
   if (value.kind === 'stored-session-ids') {
@@ -112,7 +126,8 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
       'cygwin',
       'netbsd'
     ].includes(value.platform) &&
-    (!('fullFirstUserPrompt' in value) || typeof value.fullFirstUserPrompt === 'boolean')
+    isOptional(value, 'fullFirstUserPrompt', 'boolean') &&
+    isOptional(value, 'keepOrcaContext', 'boolean')
   )
 }
 
@@ -121,6 +136,7 @@ if (!isMainThread) {
   if (!port) {
     throw new Error('Missing OpenCode SQLite process worker port.')
   }
+  port.on('close', clearOpenCodeSqliteDiscoveryCache)
   port.on('message', (request: OpenCodeSqliteWorkerRequest) => {
     void handleOpenCodeSqliteRequest(request).then((response) => {
       try {
@@ -156,7 +172,7 @@ if (!isMainThread) {
     }
     activeId = request.id
     deadline = setTimeout(
-      () => stop(124),
+      () => stop(OPENCODE_SQLITE_PROCESS_TIMEOUT_EXIT_CODE),
       Math.min(request.timeoutMs ?? 30_000, OPENCODE_SQLITE_PROCESS_MAX_TIMEOUT_MS)
     )
     worker.postMessage(request)

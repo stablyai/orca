@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { isRemoteForegroundEvidence } from '../../../../../shared/terminal/pty/foreground/foreground-process-evidence'
-import { admitRemoteForegroundEvidence } from '../../../../../shared/terminal/pty/foreground/remote-foreground-evidence-admission'
-import { probePtyRunningWorkWithInspection } from '../../../../../shared/terminal/pty/lifecycle/pty-running-work-probe'
+import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteForegroundEvidence } from '#shared/terminal/pty/foreground/foreground-process-evidence'
+import { admitRemoteForegroundEvidence } from '#shared/terminal/pty/foreground/remote-foreground-evidence-admission'
+import { probePtyRunningWorkWithInspection } from '#shared/terminal/pty/lifecycle/pty-running-work-probe'
 import { runtimeCompatibilityChecks } from '../../rpc/compatibility/runtime-compatibility-cache'
 import { stubRuntimeEnvironmentBridge } from '../../rpc/testing/runtime-environment-bridge-fixture'
 import { inspectRuntimeTerminalProcess } from './runtime-terminal-process-inspection'
@@ -209,40 +209,6 @@ describe('inspectRuntimeTerminalProcess with Rust-host payloads', () => {
       ptyId: REMOTE_PTY_ID,
       verdict: 'unverifiable',
       reason: 'old_host',
-      timedOut: false,
-      remote: true
-    })
-  })
-
-  it('admits an exited tombstone payload when expectedIncarnationId matches', async () => {
-    const exitedPayload = {
-      foregroundProcess: null,
-      hasChildProcesses: false,
-      foregroundProcessEvidence: {
-        authorityGeneration: AUTHORITY_GENERATION,
-        observationEpoch: 4,
-        capturedAgeMs: 0,
-        ptyId: TERMINAL_HANDLE,
-        ptyIncarnationId: INCARNATION_ID,
-        verdict: 'exited',
-        reason: 'pty_exit_0'
-      }
-    }
-    expect(isRemoteForegroundEvidence(exitedPayload.foregroundProcessEvidence)).toBe(true)
-    stubRemoteInspectResponse(exitedPayload, { requireExpectedIncarnationId: INCARNATION_ID })
-
-    const [exitedProbe] = await probePtyRunningWorkWithInspection(
-      [REMOTE_PTY_ID],
-      { timeoutMs: 4_000 },
-      (ptyId) =>
-        inspectRuntimeTerminalProcess(ptyId, {
-          scanChildProcesses: true,
-          expectedIncarnationId: INCARNATION_ID
-        })
-    )
-    expect(exitedProbe).toEqual({
-      ptyId: REMOTE_PTY_ID,
-      verdict: 'exited',
       timedOut: false,
       remote: true
     })

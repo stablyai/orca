@@ -1,22 +1,23 @@
 /**
- * A committed WSL move's source rows, as this build keeps them (mover design, section 4.5). The
+ * A committed WSL move's source rows, as this build keeps them. The
  * journal hides them; the `orcadRetained` mark records, on the row itself, which move took it and
  * whether an older build changed it since. Only identity counts as a change, as for SSH: an older
  * build's tabs and edits inside a moved project stay in the retained rows.
  */
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { OrcadRetainedMarker } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { OrcadRetainedMarker } from '#shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   WSL_MOVE_CUTOVER_PHASES,
+  wslMoveCutoverScope,
   type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { createUncToLinuxPathRewriter } from '../manifest-scope/wsl-move-path-rewriter'
 import type { WslMoveRetainedMark } from './wsl-move-retained-marks'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 
-export type WslMoveRowKind = 'repo' | 'folder'
+type WslMoveRowKind = 'repo' | 'folder'
 export type WslMoveRowRef = { kind: WslMoveRowKind; id: string }
 
 type IdentityRow = Pick<Repo, 'id' | 'path' | 'displayName'> | FolderIdentityRow
@@ -57,11 +58,13 @@ export function wslMoveTakenRowIdentity(
   return row ? identity(row, (path) => path) : null
 }
 
-export function wslMoveScopeRefs(cutover: Pick<WslMoveCutover, 'manifest'>): WslMoveRowRef[] {
-  const { scopeRepoIds, scopeFolderWorkspaceIds } = cutover.manifest.source
+export function wslMoveScopeRefs(
+  cutover: Pick<WslMoveCutover, 'manifest' | 'released' | 'phase'>
+): WslMoveRowRef[] {
+  const { repoIds, folderWorkspaceIds } = wslMoveCutoverScope(cutover)
   return [
-    ...scopeRepoIds.map((id) => ({ kind: 'repo' as const, id })),
-    ...scopeFolderWorkspaceIds.map((id) => ({ kind: 'folder' as const, id }))
+    ...repoIds.map((id) => ({ kind: 'repo' as const, id })),
+    ...folderWorkspaceIds.map((id) => ({ kind: 'folder' as const, id }))
   ]
 }
 
@@ -69,7 +72,7 @@ export const wslMoveRowKey = (ref: WslMoveRowRef): string => `${ref.kind}:${ref.
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 
-export type WslMoveRetainedMarkPlan = {
+type WslMoveRetainedMarkPlan = {
   marks: WslMoveRetainedMark[]
   /** Retained rows whose identity an older build changed: candidates for a later move. */
   changed: WslMoveRowRef[]

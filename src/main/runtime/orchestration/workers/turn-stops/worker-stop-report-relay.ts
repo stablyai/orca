@@ -47,7 +47,7 @@ export function relayWorkerMail(
     onInserted?: (sequence: number) => void
   }
 ): true {
-  db.enqueueFederationRelay({
+  db.relayQueue.enqueueFederationRelay({
     dispatchId: attachment.dispatch_id,
     direction: 'to_home',
     kind: 'escalation',
@@ -78,7 +78,7 @@ export function recordRemoteQuotaReceipt(
   const { sessionId, requestId } = error?.facts ?? {}
   if (
     error?.kind === 'usageLimitReached' &&
-    error.usageLimit?.continues &&
+    (error.usageLimit?.continues || error.usageLimit?.mayContinue) &&
     typeof sessionId === 'string' &&
     typeof requestId === 'string'
   ) {

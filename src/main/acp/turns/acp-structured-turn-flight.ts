@@ -4,6 +4,7 @@ import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-t
 import { AcpAgentError, AcpConnectionClosedError } from '../transport/acp-errors'
 import { AcpSteerReadPoint, type AcpSteerReadRequest } from './acp-steer-read-point'
 import { AcpWaitingSteers } from './acp-waiting-steers'
+import { createAcpBusyWaitObserver } from './acp-busy-wait-activity'
 import {
   acceptAcpSteersInto,
   failAcpTurnKeepingSend,
@@ -37,6 +38,8 @@ import { AcpQueueBoundary } from './acp-queue-boundary'
 export class AcpTurnFlight {
   active: AcpInFlightTurn | null = null
   cancelPromoted: AcpPromptCancel | null = null
+  /** The steer that last opened a turn of its own. */
+  private promoted: AcpInFlightTurn | null = null
   /** Steers released into the active turn, oldest first; the last one's answer ends that turn. */
   joined: readonly AcpInFlightTurn[] = []
   private readonly readPoint = new AcpSteerReadPoint()
@@ -77,6 +80,10 @@ export class AcpTurnFlight {
   }
 
   start(send: AcpTurnSend): void {
+    // A queued send may start a prompt after the previous turn changed models.
+    if (send.promptSelection) {
+      send.answeringFor = send.promptSelection()
+    }
     const entry = this.begin(send)
     const opened = openAcpPromptTurn(this.ctx.deps.lane, send)
     this.send(entry, opened.promptId)
@@ -103,20 +110,24 @@ export class AcpTurnFlight {
     return this.ctx.deps.dialect?.promptSteers === true && this.active !== null
   }
 
-  adoptEarlier(id: string, answered: AcpEarlierPromptAnswer, ...opening: AcpPromptOpening): void {
+  adoptEarlier(
+    send: Pick<AcpTurnSend, 'clientMessageId' | 'prompt'>,
+    answered: AcpEarlierPromptAnswer,
+    ...opening: AcpPromptOpening
+  ): void {
     this.queueBoundary.clear()
     const at = this.ctx.deps.now()
     const entry: AcpInFlightTurn = {
-      send: { clientMessageId: id, prompt: [], requestedAt: at, adopted: true },
+      send: { ...send, requestedAt: at, adopted: true },
       sent: true
     }
     if (this.active !== null) {
       this.waiting.add(entry)
-      this.send(entry, acpPromptTurnId(id), answered)
+      this.send(entry, acpPromptTurnId(send.clientMessageId), answered)
       return
     }
     this.active = entry
-    this.send(entry, openAdoptedAcpPrompt(this.ctx, id, at, opening), answered)
+    this.send(entry, openAdoptedAcpPrompt(this.ctx, send.clientMessageId, at, opening), answered)
     this.advanceActive(entry)
   }
 
@@ -143,16 +154,11 @@ export class AcpTurnFlight {
   }
 
   private send(entry: AcpInFlightTurn, promptId: string, earlier?: AcpEarlierPromptAnswer): void {
-    sendAcpTurnPrompt(
-      this.ctx.deps,
-      entry,
-      promptId,
-      {
-        onResult: (result) => this.onResult(entry, result),
-        onError: (error) => this.onError(entry, error)
-      },
-      earlier
-    )
+    const onResult = (result: PromptResponse): void => this.onResult(entry, result)
+    const onError = (error: unknown): void => this.onError(entry, error)
+    const isActive = (): boolean => this.active === entry && !this.ctx.isEnded()
+    const busyObserver = createAcpBusyWaitObserver(this.ctx.deps, isActive, promptId)
+    sendAcpTurnPrompt(this.ctx.deps, entry, promptId, { onResult, onError, busyObserver }, earlier)
   }
 
   private advanceActive(entry: AcpInFlightTurn): void {
@@ -179,6 +185,7 @@ export class AcpTurnFlight {
     const group = this.waiting.take()
     const last = group.at(-1)!
     this.active = group[0]!
+    this.promoted = this.active
     this.joined = group.slice(1)
     const interrupted = this.cancelPromoted
     this.cancelPromoted = null
@@ -287,6 +294,25 @@ export class AcpTurnFlight {
     if (active && held?.ok && !this.ctx.isEnded() && !this.keepsReplying(held.result)) {
       active.settled = undefined
       this.answerActive(held.result)
+    }
+  }
+
+  /** agy retries silently and reports a failure only when it gives up, then never answers a steer
+   *  sent during that request. It keeps the message in the conversation, so the turn ends here with
+   *  every waiting steer in it. A reply that broke off may already have opened the steer's own turn,
+   *  which then ends too unless a Stop is ending it. */
+  endAtFailureNotice(): void {
+    const { active } = this
+    const { newest } = this.waiting
+    if (!active || this.ctx.isEnded()) {
+      return
+    }
+    if (newest) {
+      if (active.settled && !newest.settled) {
+        this.onSteerAnswer(newest, { ok: true, result: { stopReason: 'end_turn' } })
+      }
+    } else if (active === this.promoted && this.ctx.stopCancel() === null) {
+      this.answerActive({ stopReason: 'end_turn' })
     }
   }
 

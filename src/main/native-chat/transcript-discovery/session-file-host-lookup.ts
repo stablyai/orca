@@ -9,13 +9,15 @@ import { findCopilotSessionTranscript } from '../../copilot/copilot-transcript-i
 import {
   findGrokChatHistoryByCwd,
   findGrokChatHistoryBySessionId
-} from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { findGrokAgentHostTranscriptBySessionId } from '../../../shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
+} from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { findGrokAgentHostTranscriptBySessionId } from '#shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
 import { findClaudeSessionFile } from './session-file-resolver-claude-probe'
 import { SESSION_FILE_ID_LAYOUTS, type SessionIdLookupAgent } from './session-file-id-layouts'
 
 export type HostSessionLookupOptions = {
   cwd?: string
+  /** Claude only: probe just the cwd's own buckets, as given and resolved, never every bucket. */
+  cwdBucketOnly?: boolean
   signal?: AbortSignal
   strictErrors?: boolean
   assertCurrent?: () => void

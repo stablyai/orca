@@ -4,7 +4,8 @@ import '../db/contract-constants'
 import '../db/messages/mailbox-routing-page'
 import '../db/dispatch-row-writer'
 import '../db/attempt-outcome-projection'
-import { testOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -19,25 +20,9 @@ let db: OrchestrationDb
 
 afterEach(() => db.close())
 
-it('rebuilds inside the TTL after a question write, even once another reader consumed it', () => {
-  db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
-    objective: 'ask',
-    coordinatorHandle: null,
-    coordinatorPaneKey: null,
-    coordinatorOrcaSessionId: null
-  })
-  const handle = mintStructuredWorkerHandle()
-  const dispatch = db.createDispatchContext({
-    taskId: db.createTask({ runId: run.id, spec: 'Ask the lead' }).id,
-    assigneeHandle: handle,
-    assigneePaneKey: mintStructuredWorkerPaneKey(WORKER),
-    processIncarnation: structuredWorkerProcessIncarnation(WORKER),
-    creator: { kind: 'system' },
-    maxDepth: 99
-  })
-  const projection = new RuntimeAgentOrchestrationProjection({
-    getDb: () => db,
+function createProjection(targetDb: OrchestrationDb): RuntimeAgentOrchestrationProjection {
+  return new RuntimeAgentOrchestrationProjection({
+    getDb: () => targetDb,
     getLeaves: () => [],
     getPtys: () => [],
     getSessionRecords: () => null,
@@ -51,6 +36,26 @@ it('rebuilds inside the TTL after a question write, even once another reader con
     getDispatchAuthority: () => null,
     getAgentStatusSnapshot: () => []
   })
+}
+
+it('rebuilds inside the TTL after a question write, even once another reader consumed it', () => {
+  db = new OrchestrationDb(':memory:')
+  const run = db.runs.createRun({
+    objective: 'ask',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: null
+  })
+  const handle = mintStructuredWorkerHandle()
+  const dispatch = db.dispatches.createDispatchContext({
+    taskId: db.tasks.createTask({ runId: run.id, spec: 'Ask the lead' }).id,
+    assigneeHandle: handle,
+    assigneePaneKey: mintStructuredWorkerPaneKey(WORKER),
+    processIncarnation: structuredWorkerProcessIncarnation(WORKER),
+    creator: { kind: 'system' },
+    maxDepth: 99
+  })
+  const projection = createProjection(db)
   // A frozen clock keeps every read inside the TTL.
   const reply = new AgentOrchestrationGraphRevision(projection, {
     now: () => 1_000,
@@ -63,7 +68,7 @@ it('rebuilds inside the TTL after a question write, even once another reader con
     agentOrchestrationRevision: before.agentOrchestrationRevision
   })
 
-  const question = db.createQuestion({
+  const question = db.questions.createQuestion({
     runId: run.id,
     dispatchId: dispatch.id,
     askerHandle: handle,
@@ -73,7 +78,7 @@ it('rebuilds inside the TTL after a question write, even once another reader con
   expect(asked.agentOrchestrationRevision).toBe(before.agentOrchestrationRevision + 1)
   expect(asked.agentOrchestrationByPaneKey).not.toEqual(before.agentOrchestrationByPaneKey)
 
-  db.answerQuestion({
+  db.questions.answerQuestion({
     messageId: question.message.id,
     runId: run.id,
     body: 'A',
@@ -86,60 +91,61 @@ it('rebuilds inside the TTL after a question write, even once another reader con
   expect(answered.agentOrchestrationByPaneKey).not.toEqual(asked.agentOrchestrationByPaneKey)
 })
 
-it('current() reuses the cached projection across reads and stays coherent with since() after mutations', () => {
+it('preserves map identity across TTL rebuilds and keeps unchanged dispatch references', () => {
   db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
-    objective: 'cache',
+  const run = db.runs.createRun({
+    objective: 'multi-worker',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: null
   })
-  const handle = mintStructuredWorkerHandle()
-  const dispatch = db.createDispatchContext({
-    taskId: db.createTask({ runId: run.id, spec: 'Cache test' }).id,
-    assigneeHandle: handle,
+  const otherWorker = testOrcaSessionId('d44c9d15-2c4a-4f86-a0b1-5c9e2d7f3b65')
+  const handleA = mintStructuredWorkerHandle()
+  const paneA = chatPaneKey(WORKER)
+  const paneB = chatPaneKey(otherWorker)
+  const dispatchA = db.dispatches.createDispatchContext({
+    taskId: db.tasks.createTask({ runId: run.id, spec: 'Worker A' }).id,
+    assigneeHandle: handleA,
     assigneePaneKey: mintStructuredWorkerPaneKey(WORKER),
     processIncarnation: structuredWorkerProcessIncarnation(WORKER),
     creator: { kind: 'system' },
     maxDepth: 99
   })
-  const projection = new RuntimeAgentOrchestrationProjection({
-    getDb: () => db,
-    getLeaves: () => [],
-    getPtys: () => [],
-    getSessionRecords: () => null,
-    paneOf: () => ({ tabId: null, paneKey: null, recordedAtGraphSequence: 0 }),
-    issueLeafHandle: () => '',
-    issuePtyHandle: () => '',
-    makePaneKey: () => '',
-    getWorktreeId: () => null,
-    getHandleForPaneKey: () => null,
-    getPaneKey: () => null,
-    getDispatchAuthority: () => null,
-    getAgentStatusSnapshot: () => []
+  db.dispatches.createDispatchContext({
+    taskId: db.tasks.createTask({ runId: run.id, spec: 'Worker B' }).id,
+    assigneeHandle: mintStructuredWorkerHandle(),
+    assigneePaneKey: mintStructuredWorkerPaneKey(otherWorker),
+    processIncarnation: structuredWorkerProcessIncarnation(otherWorker),
+    creator: { kind: 'system' },
+    maxDepth: 99
   })
-  const reply = new AgentOrchestrationGraphRevision(projection, {
-    now: () => 1_000,
+  let now = 1_000
+  const reply = new AgentOrchestrationGraphRevision(createProjection(db), {
+    now: () => now,
     readInputs: createOrchestrationReplyInputs({ getDb: () => db, getSessionRecords: () => null })
   })
 
-  const first = reply.current()
-  const second = reply.current()
-  expect(first).toBeDefined()
-  expect(second).toBe(first)
-  const initialSync = reply.since(undefined)
-  expect(initialSync.agentOrchestrationByPaneKey).toBe(first)
+  const first = reply.since(undefined)
+  const publishedFirst = reply.current()!
+  expect(publishedFirst[paneA]).toBeDefined()
+  expect(publishedFirst[paneB]).toBeDefined()
 
-  db.createQuestion({
+  // Crossing the cache TTL without changes must keep the same published map and revision.
+  now += 2_000
+  expect(reply.since(first.agentOrchestrationRevision)).toEqual({
+    agentOrchestrationRevision: first.agentOrchestrationRevision
+  })
+  expect(reply.current()).toBe(publishedFirst)
+
+  // Updating worker A must bump revision while keeping worker B's exact object reference.
+  db.questions.createQuestion({
     runId: run.id,
-    dispatchId: dispatch.id,
-    askerHandle: handle,
+    dispatchId: dispatchA.id,
+    askerHandle: handleA,
     question: 'Proceed?'
   })
-  const afterQuestion = reply.current()
-  expect(afterQuestion).not.toEqual(first)
-  // A window syncing from the previous revision still receives the updated projection.
-  const nextSync = reply.since(initialSync.agentOrchestrationRevision)
-  expect(nextSync.agentOrchestrationRevision).toBe(initialSync.agentOrchestrationRevision + 1)
-  expect(nextSync.agentOrchestrationByPaneKey).toBe(afterQuestion)
+  const second = reply.since(first.agentOrchestrationRevision)
+  expect(second.agentOrchestrationRevision).toBe(first.agentOrchestrationRevision + 1)
+  expect(second.agentOrchestrationByPaneKey?.[paneA]).not.toBe(publishedFirst[paneA])
+  expect(second.agentOrchestrationByPaneKey?.[paneB]).toBe(publishedFirst[paneB])
 })

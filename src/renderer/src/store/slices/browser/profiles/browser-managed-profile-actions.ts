@@ -1,15 +1,15 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
-import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type { BrowserSlice } from '../browser-slice-contract'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   isManagedBrowserProfileOf,
   managedBrowserProfileOwnerKey,
   unadmittedBrowserPartition,
   type ManagedBrowserProfileOwner
-} from '../../../../../../shared/browser/profiles/browser-profile-scope'
-import { withoutKey } from '../../../../../../shared/workspace-layout/persistence/stored-record-fields'
-import type { AppState } from '../../../types'
+} from '#shared/browser/profiles/browser-profile-scope'
+import { withoutKey } from '#shared/workspace-layout/persistence/stored-record-fields'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
 // Use an inadmissible placeholder partition: failed/quit creations must never fall back to shared Default jar.
 const placeholderProfile = (
@@ -38,8 +38,8 @@ const localProfilesUpdate = (
 })
 
 export function createBrowserManagedProfileActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'ensureManagedBrowserSessionProfile' | 'deleteManagedBrowserSessionProfile'> {
   // Placeholder ids handed out while main creates an owner's profile, so a second tab joins the first.
   const placeholderIdByOwner = new Map<string, string>()
@@ -128,18 +128,23 @@ export function createBrowserManagedProfileActions(
       if (!profile) {
         return
       }
+      let deleted = false
       try {
-        await window.api.browser.sessionDeleteProfile({ profileId: profile.id })
+        deleted = await window.api.browser.sessionDeleteProfile({ profileId: profile.id })
       } catch {
         // Why: best-effort; a profile that outlives its workspace only costs disk until deleted in Settings.
       }
-      // Why regardless of the answer: the owner's removal on its host may already have deleted it in main.
-      set((s) =>
-        localProfilesUpdate(
-          s,
-          localProfiles(s).filter((existing) => existing.id !== profile.id)
+      if (deleted) {
+        set((s) =>
+          localProfilesUpdate(
+            s,
+            localProfiles(s).filter((existing) => existing.id !== profile.id)
+          )
         )
-      )
+        return
+      }
+      // Why refresh: deletion may have failed (profile still exists) or another path may have already removed it.
+      await get().fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
     }
   }
 }

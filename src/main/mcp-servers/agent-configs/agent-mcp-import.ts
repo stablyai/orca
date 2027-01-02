@@ -4,18 +4,16 @@
 // this host: any other agent would lose a working server, so it keeps its copy.
 import { homedir } from 'node:os'
 import { basename } from 'node:path'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { botToolDetail, type BotToolServer } from '../../../shared/bot-tools'
-import type {
-  DiscoveredMcpServer,
-  McpServerWorkspaces
-} from '../../../shared/mcp-servers/mcp-servers'
-import { agentMcpServerMergeKey } from '../../../shared/mcp/agent-mcp-config-entry'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import type { BotToolServer } from '#shared/bot-tools'
+import type { DiscoveredMcpServer, McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
+import { agentMcpServerMergeKey } from '#shared/mcp/agent-mcp-config-entry'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../shared/file-access/cross-platform-path'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/file-access/cross-platform-path'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { redactedBotToolDetail } from '../../bots/tools/bot-tool-redaction'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
 import { getOrcaUserDataPath } from '../../codex/configuration/homes/codex-home-paths'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -27,15 +25,15 @@ import {
 } from './agent-mcp-config-read'
 import { removeAgentMcpServerEntries } from './agent-mcp-config-removal'
 
-export type AgentMcpServerRow = DiscoveredMcpServer
+type AgentMcpServerRow = DiscoveredMcpServer
 
 /** Only these workspaces; null keeps a server on everywhere. */
-export type AgentMcpServerWorkspaces = McpServerWorkspaces | null
+type AgentMcpServerWorkspaces = McpServerWorkspaces | null
 
 /** The host's workspace key and name for a project folder, or null when Orca doesn't know it. */
-export type WorkspaceForPath = (projectPath: string) => { key: string; name: string } | null
+type WorkspaceForPath = (projectPath: string) => { key: string; name: string } | null
 
-export type ImportedMcpServerScope = {
+type ImportedMcpServerScope = {
   workspaces: AgentMcpServerWorkspaces
   /** Agents whose own copy was switched off: the server stays off for them in Orca. */
   agentsOff: string[]
@@ -95,8 +93,13 @@ function isOrcaDataProject(projectPath: string): boolean {
   )
 }
 
+type ImportableAgentMcpServer = DiscoveredAgentMcpServer & {
+  /** Agents left out of `sources` because all of their copies are switched off. */
+  switchedOff: string[]
+}
+
 type ImportRow = {
-  found: DiscoveredAgentMcpServer
+  found: ImportableAgentMcpServer
   /** The copies Move takes out: those of agents Orca's list reaches. */
   removing: AgentMcpConfigSource[]
   row: AgentMcpServerRow
@@ -121,7 +124,7 @@ const agentsOf = (sources: readonly AgentMcpConfigSource[]): string[] =>
 type MappedPath = { path: string; workspace: ReturnType<WorkspaceForPath> }
 
 function importRow(
-  found: DiscoveredAgentMcpServer,
+  found: ImportableAgentMcpServer,
   mapped: MappedPath[] | null,
   listReaches: AgentMcpReach
 ): ImportRow {
@@ -134,14 +137,17 @@ function importRow(
     removing,
     scope: {
       workspaces: mapped ? { later: false, on: keys, off: [] } : null,
-      agentsOff: agents.filter((agent) =>
-        found.sources.every((source) => source.agent !== agent || source.disabled)
-      )
+      agentsOff: [
+        ...agents.filter((agent) =>
+          found.sources.every((source) => source.agent !== agent || source.disabled)
+        ),
+        ...found.switchedOff
+      ]
     },
     row: {
       key: found.key,
       name: found.server.name,
-      detail: botToolDetail(found.server),
+      detail: redactedBotToolDetail(found.server),
       transport: 'url' in found.server ? 'http' : 'command',
       agents,
       removesFrom: [...new Set(removing.map((source) => source.agent))],
@@ -162,7 +168,7 @@ function importRow(
  */
 async function importRows(
   host: AgentMcpImportHost,
-  found: readonly DiscoveredAgentMcpServer[],
+  found: readonly ImportableAgentMcpServer[],
   removals: boolean | readonly string[] = true
 ): Promise<ImportRow[]> {
   const limits = found.map(limitedTo)
@@ -186,8 +192,22 @@ async function importRows(
   )
 }
 
-const discover = (host: AgentMcpImportHost): Promise<DiscoveredAgentMcpServer[]> =>
-  discoverAgentMcpServers(host.context, host.isOrcaProject)
+const importable = (servers: readonly DiscoveredAgentMcpServer[]): ImportableAgentMcpServer[] =>
+  servers.flatMap((server) => {
+    // Antigravity does not load a switched-off entry, but importing another copy still leaves it off.
+    const sources = server.sources.filter(
+      (source) => source.agent !== 'antigravity' || !source.disabled
+    )
+    if (sources.length === 0) {
+      return []
+    }
+    const shown = new Set(agentsOf(sources))
+    const switchedOff = [...new Set(agentsOf(server.sources))].filter((agent) => !shown.has(agent))
+    return [{ ...server, sources, switchedOff }]
+  })
+
+const discover = async (host: AgentMcpImportHost): Promise<ImportableAgentMcpServer[]> =>
+  importable(await discoverAgentMcpServers(host.context, host.isOrcaProject))
 
 export async function listAgentMcpServers(host: AgentMcpImportHost): Promise<AgentMcpServerRow[]> {
   return (await importRows(host, await discover(host))).map(({ row }) => row)
@@ -283,7 +303,7 @@ export async function moveAgentMcpServer<T>(
   })
 }
 
-export type HostWorkspaceFolders = {
+type HostWorkspaceFolders = {
   repos: readonly { id: string; path: string; displayName: string }[]
   worktrees: readonly { repoId: string; path: string }[]
   folderWorkspaces: readonly { id: string; name: string; folderPath: string }[]

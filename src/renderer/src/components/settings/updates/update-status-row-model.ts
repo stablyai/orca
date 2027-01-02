@@ -1,6 +1,5 @@
-import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
-import { isDelayedUpdatePending } from '../../../../../shared/updater/update-delay'
-import { isMacStagingStillRunning } from '../../../../../shared/updater/update-staging-status'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
+import { isDelayedUpdatePending } from '#shared/updater/update-delay'
 
 export type UpdateStatusLine =
   | { kind: 'none' }
@@ -18,7 +17,7 @@ export type UpdateStatusLine =
   | { kind: 'install-blocked' }
   | { kind: 'failed'; phase: 'check' | 'update' }
 
-export type UpdateStatusActionKind =
+type UpdateStatusActionKind =
   | 'check'
   | 'skip-delay'
   | 'download'
@@ -29,10 +28,10 @@ export type UpdateStatusActionKind =
   | 'quit'
   | 'none'
 
-export type UpdateStatusAction = { kind: UpdateStatusActionKind; busy: boolean; disabled: boolean }
+type UpdateStatusAction = { kind: UpdateStatusActionKind; busy: boolean; disabled: boolean }
 
 /** Text kept behind "Show details" so the status line stays one short line. */
-export type UpdateStatusDetails =
+type UpdateStatusDetails =
   | 'message'
   | 'install-block'
   | 'unsupported-system'
@@ -99,7 +98,8 @@ export function getUpdateStatusRowModel(
     secondaryCheck: showSecondary
       ? {
           // A stuck macOS staging can't be fixed by another check.
-          disabled: teamOff || isMacStagingStillRunning(status)
+          disabled:
+            teamOff || (status.state === 'error' && status.messageCode === 'macStagingTimeout')
         }
       : null
   }
@@ -212,6 +212,15 @@ function getPrimaryModel(
           action,
           details: 'install-block',
           notesVersion: null
+        }
+      }
+      if (status.recovery?.kind === 'linux-package-install') {
+        return {
+          line: { kind: 'ready', version: status.recovery.version },
+          // Distro packages install outside Orca, so Settings offers Check rather than Restart.
+          action: act('check'),
+          details: 'message',
+          notesVersion: notesFor(status, status.recovery.version)
         }
       }
       if (status.messageCode === 'releaseNotReady') {

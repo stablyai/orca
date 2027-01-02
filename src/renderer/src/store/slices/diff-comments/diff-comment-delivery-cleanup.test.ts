@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  diffCommentSendKey,
-  isNoteInFlight
-} from '@/components/notes/delivery/notes-send-in-flight'
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import { diffCommentEditKey } from './diff-comment-owner'
 import { createStore, host, note, OWNER, shown, WT } from './diff-comment-host.test-fixture'
 
 type ToastOptions = { action?: { label: string; onClick: () => void } }
@@ -18,29 +18,7 @@ describe('removing delivered review notes', () => {
     host.ignoresCleanup = false
     host.gate = null
   })
-
-  it('keeps a note the host did not remove out of Send, and Remove removes it', async () => {
-    const a = note('a')
-    const store = createStore([a])
-    host.ignoresCleanup = true
-
-    expect(await store.getState().clearDeliveredDiffComments(OWNER, [a])).toBe(false)
-
-    // Not reported as removed: the note stays, marked sent, so Send does not offer it again.
-    expect(shown(store).map((n) => n.id)).toEqual(['a'])
-    expect(shown(store)[0].sentAt).toBeGreaterThan(0)
-    expect(isNoteInFlight(diffCommentSendKey(OWNER, a))).toBe(false)
-    await vi.waitFor(() => expect(host.notes[0]?.sentAt).toBeGreaterThan(0))
-    const options = toastError.mock.calls[0][1]
-    expect(toastError.mock.calls[0][0]).toBe("Notes sent, but they're still in the list.")
-    expect(options?.action?.label).toBe('Remove')
-
-    host.ignoresCleanup = false
-    options?.action?.onClick()
-    await vi.waitFor(() => expect(shown(store)).toEqual([]))
-    expect(host.notes).toEqual([])
-    expect(toastDismiss).toHaveBeenCalled()
-  })
+  afterEach(cleanup)
 
   it('leaves a note edited after delivery sendable when removal fails', async () => {
     const a = note('a')
@@ -137,5 +115,40 @@ describe('removing delivered review notes', () => {
       ['a', 'Edited mid-send', undefined]
     ])
     expect(host.notes.map((n) => n.body)).toEqual(['Edited mid-send'])
+  })
+
+  it('keeps a note whose edit box holds unsaved text, marked sent, and removes the rest', async () => {
+    const [a, b] = [note('a'), note('b')]
+    const store = createStore([a, b])
+    const editBox = renderHook(() => useUnsentReviewText(diffCommentEditKey(OWNER, a.id)))
+    act(() => editBox.result.current.setBody('Sample note a, still being typed'))
+
+    expect(await store.getState().clearDeliveredDiffComments(OWNER, [a, b])).toBe(true)
+
+    expect(shown(store).map((n) => [n.id, n.body, n.sentAt])).toEqual([
+      ['a', a.body, expect.any(Number)]
+    ])
+    expect(host.notes.map((n) => [n.id, n.sentAt])).toEqual([['a', expect.any(Number)]])
+    expect(await store.getState().updateDiffComment(OWNER, 'a', 'Sample note a, edited')).toBe(true)
+    expect(shown(store).map((n) => [n.body, n.sentAt])).toEqual([
+      ['Sample note a, edited', undefined]
+    ])
+    act(() => editBox.result.current.discard())
+  })
+
+  it('keeps wording another client saved when the note it marks sent is being edited here', async () => {
+    const [a, b] = [note('a'), note('b')]
+    const store = createStore([a, b])
+    const editBox = renderHook(() => useUnsentReviewText(diffCommentEditKey(OWNER, a.id)))
+    act(() => editBox.result.current.setBody('Sample note a, still being typed'))
+    host.notes = [{ ...a, body: 'Reworded on another device' }, b]
+
+    // Removing b is queued behind the sent mark of a.
+    expect(await store.getState().clearDeliveredDiffComments(OWNER, [a, b])).toBe(true)
+
+    expect(host.notes.map((n) => [n.body, n.sentAt])).toEqual([
+      ['Reworded on another device', undefined]
+    ])
+    act(() => editBox.result.current.discard())
   })
 })

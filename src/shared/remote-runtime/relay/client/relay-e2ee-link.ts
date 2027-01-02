@@ -6,6 +6,7 @@ import {
   RelayPhoneHelloSchema,
   type RelayPhoneHello
 } from '../mobile-relay-phone-protocol'
+import type { PacedLane } from '../../e2ee/paired-e2ee-paced-frame'
 import { relayHostCloseReasonFrom, type RelayHostCloseReason } from '../relay-host-close-reason'
 import {
   PairedE2EEV2PhysicalChannel,
@@ -14,6 +15,7 @@ import {
 import type { RelayClientPlatform, RelayClientSocket } from './relay-client-platform'
 import { relayConnectWebSocketUrl } from './relay-connect-url'
 import { relayOriginKind, type RelayOriginKind } from './relay-origin-kind'
+import { toError } from '../../../errors/to-error'
 
 // Sockets normally emit close immediately after error or a relay-hello
 // refusal; bound the missing-close case so recovery is never left pending.
@@ -47,6 +49,7 @@ export type RelayE2eeLinkOptions = {
   desktopPublicKeyB64: string
   onReadyAccepted?: () => void
   onAuthenticated: () => void
+  onPart?: (lane: PacedLane) => void
   onText: (plaintext: string) => void
   onBinary: (plaintext: Uint8Array) => void
   onHello?: (hello: Extract<RelayPhoneHello, { ok: true }>) => void
@@ -109,7 +112,8 @@ export class RelayE2eeLink {
           }),
         onClose: (code, reason) => wired(() => this.handleClose(code, reason))
       },
-      upgradeHeaders
+      upgradeHeaders,
+      options.expectedCredentialKind
     )
     // Overlap Curve25519 ECDH with the OS TCP/TLS handshake so acceptReady() only runs HKDF.
     queueMicrotask(() => {
@@ -129,6 +133,7 @@ export class RelayE2eeLink {
         platform.latchHostToE2EEV2?.(options.desktopPublicKeyB64)
         options.onAuthenticated()
       },
+      onPart: options.onPart,
       onText: options.onText,
       onBinary: options.onBinary,
       onError: (error) => this.fail(error)
@@ -146,6 +151,11 @@ export class RelayE2eeLink {
 
   sendBinary(plaintext: Uint8Array): boolean {
     return !this.closed && this.channel.sendBinary(plaintext)
+  }
+
+  /** Sent or queued here, and not yet on the wire. */
+  backlogBytes(): number {
+    return this.socket.bufferedAmount + this.channel.queuedBytes()
   }
 
   getTranscriptHashB64(): string | null {
@@ -178,7 +188,7 @@ export class RelayE2eeLink {
     try {
       this.acceptHello(raw)
     } catch (error) {
-      this.fail(asError(error))
+      this.fail(toError(error))
     }
   }
 
@@ -198,7 +208,7 @@ export class RelayE2eeLink {
           })
         )
       } catch (error) {
-        this.fail(asError(error))
+        this.fail(toError(error))
         return
       }
     }
@@ -289,10 +299,6 @@ export class RelayE2eeLink {
 
 function toBase64Url(base64: string): string {
   return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }
 
 // A token client stamps its token on every request; a device-key socket is itself the principal.

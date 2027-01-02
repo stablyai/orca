@@ -3,8 +3,9 @@ import type {
   BrowserPasswordEntrySummary,
   BrowserPasswordFillOutcome,
   BrowserPasswordSavePromptResponse,
+  BrowserPasswordSavePromptResult,
   BrowserPasswordsStatus
-} from '../../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { fillBrowserPassword } from '../../browser-passwords/browser-password-guest-service'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -43,20 +44,29 @@ export function registerBrowserPasswordsCoreHandlers(ipc: IpcHandleRegistrar = i
 
   handleBrowserPasswordsChannel(
     'browserPasswords:respondSavePrompt',
-    async (event, raw): Promise<boolean> => {
+    async (event, raw): Promise<BrowserPasswordSavePromptResult> => {
       const response = readBrowserPasswordsArgs(raw)
-      const { promptId, action, username } = response
+      const { promptId, action, username, expectedMode } = response
       if (
         !isTrustedBrowserRenderer(event.sender) ||
         typeof promptId !== 'string' ||
         (action !== 'save' && action !== 'never' && action !== 'dismiss')
       ) {
-        return false
+        return { ok: false, reason: 'failed' }
       }
-      const parsed: BrowserPasswordSavePromptResponse = {
-        promptId,
-        action,
-        ...(typeof username === 'string' ? { username } : {})
+      let parsed: BrowserPasswordSavePromptResponse
+      if (action === 'save') {
+        if (expectedMode !== 'save' && expectedMode !== 'update') {
+          return { ok: false, reason: 'failed' }
+        }
+        parsed = {
+          promptId,
+          action,
+          expectedMode,
+          ...(typeof username === 'string' ? { username } : {})
+        }
+      } else {
+        parsed = { promptId, action }
       }
       const { respondToBrowserPasswordSavePrompt } =
         await import('../../browser-passwords/browser-password-save-prompts')

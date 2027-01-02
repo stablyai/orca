@@ -3,6 +3,7 @@ import type { VirtualItem } from '@tanstack/react-virtual'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 
@@ -11,7 +12,7 @@ import {
   isConfirmedStaleFolderPathStatus
 } from '../../../../../../shared/folder-workspaces/folder-workspace-path-status'
 import {
-  folderWorkspaceToWorktree,
+  getFolderWorkspaceWorktree,
   getFolderWorkspaceHostIdentity
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
@@ -70,24 +71,17 @@ export type FolderWorkspaceRowContext = {
   ) => void
 } & Pick<
   WorktreeItemRowContext,
-  'getActiveSurfaceVariant' | 'worktreeDragState' | 'nativeLineageDropTargetIdentity'
+  | 'getActiveSurfaceVariant'
+  | 'worktreeDragState'
+  | 'nativeLineageDropTargetIdentity'
+  | 'startPageFocused'
 >
 
 /** The folder's own nested workspaces: its disclosure, and their cards when shown inline. */
-export type FolderRowLineage = {
+type FolderRowLineage = {
   onToggle: LineageToggleHandler | undefined
   children?: React.ReactNode
   childIsActive?: boolean
-}
-
-export function renderFolderWorkspaceVirtualRow(args: {
-  ctx: FolderWorkspaceRowContext
-  row: FolderWorkspaceItemRow
-  vItem: VirtualItem
-  measureVirtualRowElement: (element: HTMLDivElement | null) => void
-  lineage?: FolderRowLineage
-}): React.JSX.Element {
-  return renderFolderWorkspaceOption(args)
 }
 
 /** Without `vItem`, the option sits inside a lineage group's frame instead of owning one. */
@@ -100,7 +94,7 @@ export function renderFolderWorkspaceOption(args: {
   lineage?: FolderRowLineage
 }): React.JSX.Element {
   const { ctx, row, vItem, lineage, frame } = args
-  const folderWorktree = folderWorkspaceToWorktree(row.folderWorkspace)
+  const folderWorktree = getFolderWorkspaceWorktree(row.folderWorkspace)
   const folderWorktreeIdentity = getWorktreeHostIdentity(folderWorktree)
   const rowKey = workspaceRowKey(row)
   const pinned = isPinnedWorktreeRow(row)
@@ -119,6 +113,8 @@ export function renderFolderWorkspaceOption(args: {
       worktreeId: ctx.activeWorktreeId,
       hostId: ctx.activeWorkspaceExecutionHostId ?? null
     })
+  const isInFront = isActiveWorktree && !ctx.startPageFocused
+  const isMultiSelected = ctx.selectedWorktreeIds.has(folderWorktreeIdentity)
   const pathStatus = ctx.getCachedFolderWorkspacePathStatus({
     scope: 'folder-workspace',
     folderWorkspaceId: row.folderWorkspace.id
@@ -149,8 +145,8 @@ export function renderFolderWorkspaceOption(args: {
       key={vItem?.key ?? row.key}
       id={getWorktreeOptionId(rowKey)}
       role="option"
-      aria-selected={ctx.selectedWorktreeIds.has(folderWorktreeIdentity)}
-      aria-current={isActiveWorktree ? 'page' : undefined}
+      aria-selected={isMultiSelected}
+      aria-current={isInFront ? 'page' : undefined}
       data-worktree-id={folderWorktree.id}
       data-worktree-host-identity={folderWorktreeIdentity}
       data-worktree-row-key={rowKey}
@@ -175,10 +171,16 @@ export function renderFolderWorkspaceOption(args: {
         <WorktreeCard
           worktree={folderWorktree}
           repo={undefined}
+          offlineMarkInHeader={
+            !pinned &&
+            ctx.groupBy === 'repo' &&
+            row.projectGroup.parentPath !== null &&
+            isPathInsideOrEqual(row.projectGroup.parentPath, row.folderWorkspace.folderPath)
+          }
           isActive={isActiveWorktree}
-          isMultiSelected={ctx.selectedWorktreeIds.has(folderWorktreeIdentity)}
+          isMultiSelected={isMultiSelected}
           // A child-active folder looks active without the active card's side effects.
-          isActiveSurface={!isWindowMarker && (lineage?.childIsActive === true || isActiveWorktree)}
+          isActiveSurface={!isWindowMarker && (lineage?.childIsActive === true || isInFront)}
           isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === folderWorktree.id}
           windowMarkerLabel={windowMarkerLabel}
           windowMarkerOwnerKey={windowMarkerOwnerKey}
@@ -191,7 +193,7 @@ export function renderFolderWorkspaceOption(args: {
           inPinnedSection={pinned}
           pinnedFolderGroupName={pinned ? row.projectGroup.name : undefined}
           activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(row) : 'primary'}
-          onSelectionGesture={(event) => ctx.onSelectionGesture(event, folderWorktree)}
+          onSelectionGesture={ctx.onSelectionGesture}
           onContextMenuSelect={ctx.onContextMenuSelect}
           statusPrDisplay={folderPrDisplay}
           hostContextLabel={row.hostContextLabel}

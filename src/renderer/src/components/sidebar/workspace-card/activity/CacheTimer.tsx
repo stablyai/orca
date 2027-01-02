@@ -1,53 +1,80 @@
-import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
-import { SEAM_TAB_MAP_FIELDS } from '@/store/workspace-layout/seam-record-fields'
+import { useCallback } from 'react'
+import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
+import {
+  useAppStateView,
+  useAppViewExternalStore,
+  type AppStateView
+} from '@/store/retained-views/app-state-view'
+import type { AppState } from '@/store/types'
+import { subscribeAppStoreKeys, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { Timer } from 'lucide-react'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
-import { useShallow } from '@/store/shallow'
-import { usePromptCacheCountdownNow } from './prompt-cache-countdown-clock'
+import { usePromptCacheRemainingMs } from './prompt-cache-countdown-clock'
 import {
   getMostUrgentPromptCacheStartedAt,
-  getPromptCacheCountdownForPane,
-  type PromptCacheCountdownSelection
+  getRowPromptCacheStartedAt
 } from './prompt-cache-timer-selection'
 import { useTranslate } from '@/i18n/use-translate'
 
+const selectTimerTtlMs = (settings: AppState['settings']): number =>
+  settings?.promptCacheTimerEnabled ? (settings.promptCacheTtlMs ?? 0) : 0
+
+/** Wakes only when this workspace's own agent rows or a title timer change, not on every status write. */
+function subscribeWorktreePromptCache(
+  store: AppStateView,
+  worktreeId: string,
+  listener: () => void
+): () => void {
+  const releaseRows = store
+    .getState()
+    .agentStatusByPaneKey.projection.subscribe(`list\0${worktreeId}`, listener)
+  const releaseTitleTimers = subscribeAppStoreKeys(['cacheTimerByKey'], listener)
+  return () => {
+    releaseRows()
+    releaseTitleTimers()
+  }
+}
+
 /** Resolve the soonest-expiring Claude cache once for both row visibility and countdown rendering. */
 export function usePromptCacheCountdownStartedAt(worktreeId: string, active = true): number | null {
-  return useAppStoreFieldsWhen(
-    active,
-    ['settings', SEAM_TAB_MAP_FIELDS[0], 'cacheTimerByKey'],
-    ({ settings, tabsByWorktree, cacheTimerByKey }) => {
-      const enabled = settings?.promptCacheTimerEnabled ?? false
-      const ttlMs = settings?.promptCacheTtlMs ?? 0
-      if (!enabled || ttlMs <= 0) {
-        return null
-      }
-      return getMostUrgentPromptCacheStartedAt(tabsByWorktree[worktreeId], cacheTimerByKey)
-    },
-    null
+  const enabled = useAppStoreKeyWhen(active, 'settings', selectTimerTtlMs, 0) > 0
+  const store = useAppStateView()
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      enabled ? subscribeWorktreePromptCache(store, worktreeId, listener) : () => {},
+    [store, worktreeId, enabled]
   )
+  const read = useCallback(() => {
+    if (!enabled) {
+      return null
+    }
+    const { agentStatusByPaneKey, cacheTimerByKey } = store.getState()
+    return getMostUrgentPromptCacheStartedAt(
+      agentStatusByPaneKey.projection.list(worktreeId),
+      cacheTimerByKey
+    )
+  }, [store, worktreeId, enabled])
+  return useAppViewExternalStore(subscribe, read)
 }
 
 export function usePromptCacheCountdownForPane(
   paneKey: string,
   active = true
-): PromptCacheCountdownSelection | null {
-  return useAppStoreFieldsWhen(
-    active,
-    ['settings', 'cacheTimerByKey'],
-    useShallow(({ settings, cacheTimerByKey }) => {
-      if (!(settings?.promptCacheTimerEnabled ?? false)) {
-        return null
-      }
-      return getPromptCacheCountdownForPane(
-        paneKey,
-        cacheTimerByKey,
-        settings?.promptCacheTtlMs ?? 0
-      )
-    }),
+): { startedAt: number; ttlMs: number } | null {
+  const ttlMs = useAppStoreKeyWhen(active, 'settings', selectTimerTtlMs, 0)
+  const titleStartedAt = useAppStoreKeyWhen(
+    ttlMs > 0,
+    'cacheTimerByKey',
+    (cacheTimerByKey) => cacheTimerByKey[paneKey] ?? null,
     null
   )
+  const rowStartedAt = useAgentStatusSelector(
+    ttlMs > 0 ? paneKey : null,
+    getRowPromptCacheStartedAt
+  )
+  const startedAt = rowStartedAt === undefined ? titleStartedAt : rowStartedAt
+  return startedAt === null ? null : { startedAt, ttlMs }
 }
 
 /** Expose cache expiry so users can resume before uncached conversation input increases cost. */
@@ -59,8 +86,7 @@ export default function CacheTimer({
   ttlMs: number
 }): React.JSX.Element {
   const t = useTranslate()
-  const now = usePromptCacheCountdownNow(true)
-  const remainingMs = Math.max(0, ttlMs - (now - startedAt))
+  const remainingMs = usePromptCacheRemainingMs(startedAt + ttlMs)
 
   const totalSeconds = Math.ceil(remainingMs / 1000)
   const minutes = Math.floor(totalSeconds / 60)

@@ -2,11 +2,46 @@ export function isChromiumInternalErrorUrl(url: string): boolean {
   return url.startsWith('chrome-error://')
 }
 
+export type GuestHttpStatusEntry = { status: number; pathKey: string }
+
+export function httpStatusPathKey(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl)
+    return `${parsed.origin}${parsed.pathname}`
+  } catch {
+    return rawUrl
+  }
+}
+
+export function recordGuestHttpStatus(
+  statuses: Map<number, GuestHttpStatusEntry>,
+  guest: Pick<Electron.WebContents, 'id' | 'getURL'>,
+  url: string,
+  httpResponseCode?: number
+): void {
+  if (typeof httpResponseCode === 'number' && httpResponseCode > 0) {
+    statuses.set(guest.id, {
+      status: httpResponseCode,
+      pathKey: httpStatusPathKey(guest.getURL() || url)
+    })
+  } else {
+    statuses.delete(guest.id)
+  }
+}
+
 export type PendingMainFrameNavigation = {
   currentUrl: string
   supersededUrls: string[]
   /** A link or script in the guest's own page started it, not an opener or the browser. */
   startedByOwnPage: boolean
+  /** The load that replaces the document; a same-document start leaves it as it is. */
+  documentLoad: MainFrameDocumentLoad | null
+}
+
+type MainFrameDocumentLoad = {
+  currentUrl: string
+  /** The address of a start with no initiator, before redirects; a page may still have picked it. */
+  sentToUrl: string | null
 }
 
 export function isStartedByOwnPage(

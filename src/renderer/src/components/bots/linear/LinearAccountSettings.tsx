@@ -7,16 +7,22 @@ import {
   SettingsGroupInsetList
 } from '@/components/settings/section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useHostBots } from '@/lib/bot-catalog'
-import { useBotHostPagesOpen } from '@/lib/bot-host-page'
+import { useBotHostPagesOpen } from '@/lib/bots/hosts/bot-host-page'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { connectAnotherAccount, useConnectorConnect } from '@/lib/connector-connect-state'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { refreshBotLinear, useBotLinear } from '@/lib/bot-linear-state'
-import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
-import { ConnectorDefaultBotPicker } from '../ConnectorDefaultBotPicker'
+import {
+  connectAnotherAccount,
+  useConnectorConnect
+} from '@/lib/bots/connectors/connector-connect-state'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { refreshBotLinear, useBotLinear } from '@/lib/bots/connectors/bot-linear-state'
+import type { ConnectorLinearWorkspace } from '#shared/connector-bot-linear-contract'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
+import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
+import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
 import { botLinearErrorMessage, linearWorkspaceLabel } from './bot-linear-copy'
 
 function DefaultBotPicker({
@@ -66,6 +72,7 @@ export function LinearAccountSettings({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const view = useBotLinear(hostId)
+  const signedOut = useOrcaCloudSignedOut(hostId)
   const connect = useConnectorConnect(hostId, 'linear')
   const pagesOpen = useBotHostPagesOpen(hostId)
 
@@ -103,6 +110,14 @@ export function LinearAccountSettings({
       }
     />
   )
+  if (signedOut && view.status === 'failed' && view.error === BOT_SLACK_DESKTOP_ERRORS.signedOut) {
+    return (
+      <section className={SETTINGS_GROUP_BLOCK_CLASS}>
+        {header}
+        <OrcaCloudSignInLine text={botLinearErrorMessage(view.error, hostName)} />
+      </section>
+    )
+  }
   if (view.status === 'failed') {
     return (
       <section className={SETTINGS_GROUP_BLOCK_CLASS}>

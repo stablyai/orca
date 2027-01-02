@@ -10,15 +10,12 @@ import {
   unlinkSync,
   writeFileSync
 } from 'node:fs'
-import { hostname } from 'node:os'
+import { hostname, uptime } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ProfileStateAccessError } from './profile-state-access-error'
-import {
-  bestEffortFsyncDirectorySync,
-  fsyncFileSync
-} from '../../../../shared/secure-storage/secure-file'
-import '../../../filesystem/atomic-file-publication'
-import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
+import { bestEffortFsyncDirectorySync, fsyncFileSync } from '#shared/secure-storage/secure-file'
+import { renameFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
+import { inspectProcessSignal } from '../../../daemon/endpoint/identity/daemon-process-inspection'
 import {
   START_TIME_TOLERANCE_MS,
   startTimesWithinTolerance
@@ -29,8 +26,9 @@ import {
   profileStateAccessProcessIdentity,
   profileStateAccessWrittenThisBoot
 } from './profile-state-access-identity'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
-export type ProfileStateAccessPaths = ReturnType<typeof profileStateAccessPaths>
+type ProfileStateAccessPaths = ReturnType<typeof profileStateAccessPaths>
 
 export function profileStateAccessPaths(userDataPath: string) {
   mkdirSync(userDataPath, { recursive: true, mode: 0o700 })
@@ -47,7 +45,7 @@ export function profileStateAccessPaths(userDataPath: string) {
   return paths
 }
 
-export const PROFILE_STATE_ACCESS_TOKEN = /^[a-f0-9-]{36}$/
+const PROFILE_STATE_ACCESS_TOKEN = /^[a-f0-9-]{36}$/
 
 type AccessOwner = {
   token: string
@@ -121,7 +119,7 @@ function readOwner(path: string): AccessOwner | undefined {
       }
     }
   } catch (error) {
-    if (hasCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return undefined
     }
     throw new ProfileStateAccessError(`Profile state ownership is unverifiable: ${path}`)
@@ -129,24 +127,95 @@ function readOwner(path: string): AccessOwner | undefined {
   throw new ProfileStateAccessError(`Profile state ownership is malformed: ${path}`)
 }
 
-function ownerExited(owner: AccessOwner, path: string): boolean {
-  const currentBoot = profileStateAccessBootIdentity()
-  const currentMachine = profileStateAccessMachineIdentity()
-  const sameBoot = Boolean(owner.bootIdentity && owner.bootIdentity === currentBoot)
-  const sameMachine = Boolean(owner.machineIdentity && owner.machineIdentity === currentMachine)
-  const sameHost = owner.host === hostname()
-  // Windows has no boot UUID to verify a renamed host.
-  if (
-    (process.platform === 'win32' && !sameHost) ||
-    (!sameBoot && !sameHost) ||
-    owner.platform !== process.platform ||
-    (!sameBoot && owner.machineIdentity && currentMachine && !sameMachine)
-  ) {
+/** What an owner record says about the computer and boot it was written on, against this one. */
+type OwnerOrigin = {
+  sameHost: boolean
+  /** macOS changes its own host name, so its hardware UUID identifies it. */
+  renamedMac: boolean
+  samePlatform: boolean
+  /** Neither this nor `otherBoot` when one of the two boots is unknown; likewise for the machine. */
+  sameBoot: boolean
+  otherBoot: boolean
+  sameMachine: boolean
+  otherMachine: boolean
+}
+
+function compareOwnerOrigin(
+  owner: AccessOwner,
+  current: { boot: string | null; machine: string | null; host: string }
+): OwnerOrigin {
+  const sameHost =
+    process.platform === 'win32'
+      ? owner.host.toLowerCase() === current.host.toLowerCase()
+      : owner.host === current.host
+  const bootsKnown = Boolean(owner.bootIdentity && current.boot)
+  const machinesKnown = Boolean(owner.machineIdentity && current.machine)
+  return {
+    sameHost,
+    renamedMac: process.platform === 'darwin' && !sameHost,
+    samePlatform: owner.platform === process.platform,
+    sameBoot: bootsKnown && owner.bootIdentity === current.boot,
+    otherBoot: bootsKnown && owner.bootIdentity !== current.boot,
+    sameMachine: machinesKnown && owner.machineIdentity === current.machine,
+    otherMachine: machinesKnown && owner.machineIdentity !== current.machine
+  }
+}
+
+/** Whether a PID from the record means the same process here. */
+function ownerPidIsComparable(origin: OwnerOrigin): boolean {
+  if (!origin.samePlatform) {
     return false
   }
-  if (sameHost && sameMachine && owner.bootIdentity && currentBoot && !sameBoot) {
-    // Clones repeat machine-id and hostname; only a record older than this boot is this machine's.
-    return !profileStateAccessWrittenThisBoot(path)
+  // Windows has no boot UUID to verify a renamed host.
+  if (!origin.sameHost && (process.platform === 'win32' || !origin.sameBoot)) {
+    return false
+  }
+  return origin.sameBoot || !origin.otherMachine
+}
+
+function ownerStartIsComparable(owner: AccessOwner, origin: OwnerOrigin): boolean {
+  // Absolute Windows creation times also detect PID reuse across reboots, including legacy null-machineIdentity records.
+  return (
+    origin.sameBoot ||
+    (process.platform === 'win32' &&
+      origin.sameHost &&
+      (origin.sameMachine || owner.machineIdentity == null))
+  )
+}
+
+/** False as well when the two starts were read from different clocks. */
+function startedAtAnotherTime(actualStart: string, recordedStart: string): boolean {
+  const [actualClock, actualTime] = actualStart.split(':')
+  const [recordedClock, recordedTime] = recordedStart.split(':')
+  if (actualClock !== recordedClock) {
+    return false
+  }
+  return actualClock === 'darwin-utc-start-ms'
+    ? !startTimesWithinTolerance(Number(actualTime), Number(recordedTime), START_TIME_TOLERANCE_MS)
+    : actualStart !== recordedStart
+}
+
+/** True only with proof that the owner's process is gone; anything unclear counts as running. */
+function ownerExited(owner: AccessOwner, path: string): boolean {
+  const origin = compareOwnerOrigin(owner, {
+    boot: profileStateAccessBootIdentity(),
+    machine: profileStateAccessMachineIdentity(),
+    host: hostname()
+  })
+  if (
+    (origin.sameHost || origin.renamedMac) &&
+    origin.samePlatform &&
+    origin.sameMachine &&
+    origin.otherBoot
+  ) {
+    // Clones repeat the machine identity; only a record older than this boot is this machine's.
+    return !profileStateAccessWrittenThisBoot(
+      path,
+      origin.renamedMac ? Date.now() - uptime() * 1000 : undefined
+    )
+  }
+  if (!ownerPidIsComparable(origin)) {
+    return false
   }
   // Windows/WSL and Linux PID namespaces cannot establish each other's process absence.
   if (
@@ -155,44 +224,24 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
   ) {
     return false
   }
-  try {
-    process.kill(owner.pid, 0)
-  } catch (error) {
-    // EPERM is a live process this one may not signal; its start time can still prove PID reuse.
-    if (!hasCode(error, 'EPERM')) {
-      return hasCode(error, 'ESRCH')
-    }
+  // EPERM is a live process this one may not signal; its start time can still prove PID reuse.
+  const signal = inspectProcessSignal(owner.pid)
+  if (signal !== 'occupied' && signal !== 'permission_denied') {
+    return signal === 'missing'
   }
   const recordedStart = owner.processStartIdentity
-  // Absolute Windows creation times also detect PID reuse across reboots, including legacy null-machineIdentity records.
-  const canCompareStart =
-    sameBoot ||
-    (process.platform === 'win32' && sameHost && (sameMachine || owner.machineIdentity == null))
-  const actualStart =
-    !canCompareStart || recordedStart == null ? null : profileStateAccessProcessIdentity(owner.pid)
-  return (
-    actualStart !== null &&
-    recordedStart != null &&
-    actualStart.split(':')[0] === recordedStart.split(':')[0] &&
-    (actualStart.startsWith('darwin-utc-start-ms:')
-      ? !startTimesWithinTolerance(
-          Number(actualStart.split(':')[1]),
-          Number(recordedStart.split(':')[1]),
-          START_TIME_TOLERANCE_MS
-        )
-      : actualStart !== recordedStart)
-  )
+  if (!ownerStartIsComparable(owner, origin) || recordedStart == null) {
+    return false
+  }
+  const actualStart = profileStateAccessProcessIdentity(owner.pid)
+  return actualStart !== null && startedAtAnotherTime(actualStart, recordedStart)
 }
 
-export function hasCode(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === code
-}
-
-export function removeOwnerEntry(path: string): void {
+function removeOwnerEntry(path: string): void {
   try {
     unlinkSync(path)
   } catch (error) {
-    if (!hasCode(error, 'ENOENT')) {
+    if (!isFileMissing(error)) {
       throw error
     }
   }
@@ -202,7 +251,7 @@ function removeEmptyOwnerDirectory(path: string): void {
   try {
     rmdirSync(path)
   } catch (error) {
-    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EBUSY'].some((code) => hasCode(error, code))) {
+    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EBUSY'].some((code) => hasErrorCode(error, code))) {
       throw error
     }
   }
@@ -217,7 +266,7 @@ export function reclaimExitedOwner(path: string): void {
     }
     entries = readdirSync(path)
   } catch (error) {
-    if (hasCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return
     }
     throw error

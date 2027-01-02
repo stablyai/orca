@@ -101,50 +101,6 @@ export const mobileTasksProjectPickerStylesSheet = themedStyleSheet((colors) => 
     color: colors.statusAmber,
     fontSize: 13
   },
-  projectGroupHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.bgPanel
-  },
-  projectGroupChevronCollapsed: {
-    transform: [{ rotate: '-90deg' }]
-  },
-  projectGroupTitle: {
-    flex: 1,
-    minWidth: 0,
-    color: colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '600'
-  },
-  projectGroupMeta: {
-    color: colors.textMuted,
-    fontSize: 11
-  },
-  projectFieldPillRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-    marginTop: spacing.xs
-  },
-  projectFieldPill: {
-    maxWidth: '100%',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgPanel,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2
-  },
-  projectFieldPillText: {
-    color: colors.textSecondary,
-    fontSize: 11
-  },
-  projectFieldPillEmptyText: {
-    color: colors.textMuted
-  },
   projectPasteRow: {
     flexDirection: 'row',
     alignItems: 'center',

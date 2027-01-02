@@ -1,19 +1,19 @@
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import type {
   RuntimeMobileSessionBrowserTab,
   RuntimeMobileSessionClientTab,
   RuntimeMobileSessionTerminalTab,
   RuntimeMobileTerminalTheme
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabGroup,
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
-import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { RuntimeAgentRowSnapshot } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type {
   RuntimeLeafRecord,
@@ -22,6 +22,7 @@ import type {
 import type { TitleDisplayClear } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 
 export type RuntimeMobileSessionProjectionHost = {
+  withLimitSwitch?(row: AgentStatusEntry): AgentStatusEntry
   getRendererStatus?(paneKey: string): { row: AgentStatusEntry | undefined } | undefined
   tabs: ReadonlyMap<string, RuntimeSyncedTab>
   leaves: ReadonlyMap<string, RuntimeLeafRecord>
@@ -68,6 +69,11 @@ export type RuntimeMobileSessionProjectionHost = {
     retained: RuntimeAgentRowSnapshot | null,
     getRows: (paneKey: string) => AgentStatusIpcPayload[]
   ): { agentStatus: AgentStatusEntry } | Record<string, never>
+  /** `status` with the question the pane's terminal shows, which its hooks can have wrong. */
+  withShownQuestion?(
+    paneKey: string,
+    status: AgentStatusEntry | undefined
+  ): AgentStatusEntry | undefined
   /** The host saw the pane's user end its agent (`refusesPaneResume`'s user-end half). */
   paneResumeRetired?(paneKey: string): boolean
   sanitizeGroups(

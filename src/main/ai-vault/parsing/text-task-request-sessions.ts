@@ -1,5 +1,5 @@
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-task-prompt-openings'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { TEXT_TASK_PROMPT_OPENINGS } from '#shared/text-generation/text-task-prompt-openings'
 
 export const MAX_TEXT_TASK_REQUEST_MESSAGES = 6
 

@@ -1,6 +1,6 @@
 import type { SshTarget, SshTargetOwner } from './ssh-types'
 
-/** The runtime id phase-3 builds wrote into `owner` before the fence moved to `orcadFence`. */
+/** The runtime id older builds wrote into `owner` before the fence moved to `orcadFence`. */
 const LEGACY_MANAGED_ORCAD_RUNTIME_ID_PREFIX = 'managed-orcad:'
 
 /** The managed Orca server this host serves, or null for a direct SSH host. */
@@ -8,6 +8,16 @@ export function getManagedOrcadFenceEnvironmentId(
   target: Pick<SshTarget, 'orcadFence'> | undefined
 ): string | null {
   return target?.orcadFence?.environmentId || null
+}
+
+/** Managed hosts cannot serve direct relays unless older retained projects still require their previous relay. */
+export function allowsDirectSshRelay(
+  target: Pick<SshTarget, 'orcadFence' | 'orcadProvisioning'>
+): boolean {
+  if (target.orcadProvisioning) {
+    return false
+  }
+  return !target.orcadFence || Boolean(target.orcadFence.sourceChangedAt)
 }
 
 /** Every server id a managed-host claim names: its fence and any unfinished setup. */

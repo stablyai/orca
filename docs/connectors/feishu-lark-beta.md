@@ -10,24 +10,24 @@
 
 - An Orca desktop or paired server build with local Feishu / Lark support (on by default; no Orca Cloud sign-in required).
 - A **Feishu (中国大陆)** account with the mobile app installed for QR scanning, or a **Lark (International)** account that can create a Custom App in the Lark Developer Console.
-- At least one group chat (for `@mention` and thread tests) and optionally a teammate to verify `Who can ask`.
+- At least one group chat (for `@mention`, quote and thread tests) and optionally a teammate to verify `Who can ask`.
 
 ### Setup
 
-Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu sets up with a QR scan; Lark (International) sets up manually.
+Open **Connectors → Add → Feishu / Lark** and pick the one your account is on: **Feishu (中国大陆)** (`feishu.cn`) or **Lark** (`larksuite.com`). A QR code opens; **Set up manually** is under it. **Back** returns to the choice and keeps the keys you typed. On a paired computer with an older Orca, Lark opens the manual setup right away.
 
 #### Feishu (中国大陆): QR scan
 
-1. Choose **Feishu (中国大陆)** and click **Show QR code**.
+1. Choose **Feishu (中国大陆)**.
 2. Scan the QR code with the Feishu mobile app, or click **Open in browser**, and confirm app creation.
-   - Orca requests group-message access (`im:message.group_msg`) at setup so threads can accept follow-up replies without repeating `@mention`. If your org requires admin approval, click **Copy admin approval link**, send it to an admin, and click **Check again** once approved.
+   - Orca requests group-message access (`im:message.group_msg`) at setup so quotes of an answer and thread replies are heard without repeating `@mention`, and so a new question comes with the last group messages. If your org requires admin approval, click **Copy admin approval link**, send it to an admin, and click **Check again** once approved.
 3. To use an app you create yourself instead, click **Set up manually** and follow the Lark steps below in the Feishu Developer Console.
 
 #### Lark (International): manual setup
 
-1. Choose **Lark** and click **Set up manually**.
-2. Click **Open Lark Developer Console** and click **Create Custom App**, named after your Orca agent.
-3. In **Add Features**, enable **Bot**. In **Permissions & Scopes**, batch-import the permissions JSON (**Copy permissions JSON** in the dialog).
+1. Choose **Lark**, then **Set up manually**.
+2. Click **Open console** and choose **Create Custom App**, named after your Orca agent.
+3. In **Add Features**, enable **Bot**. In **Permissions & Scopes**, batch-import the permissions JSON (**Copy permissions** in the dialog).
 4. In **Credentials & Basic Info**, copy the **App ID** (for example `cli_a1b2c3d4e5f60001`) and **App Secret** into Orca and click **Connect**. Orca connects first, then shows the remaining console steps under **Finish in Lark**:
    1. **Events & Callbacks → Event configuration:** set Subscription mode to **Receive events through persistent connection**, then **Verify** and **Save**.
    2. **Add Events:** add `im.message.receive_v1` (Messenger tab → "Message received").
@@ -35,14 +35,26 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
    4. **Version Management & Release:** create a version and publish.
    5. Direct message the app in Lark. If Orca shows a `pair <code>` message, send exactly that message so Orca knows you own the app; the dialog switches to the connected screen once it arrives.
 
+#### A company's own Feishu or Lark server
+
+In the manual setup, open **Advanced** under the keys and type the address of your server's Developer Console, for example `open.example.com`.
+
+- Only HTTPS is used. A path is dropped, and a server that redirects is refused.
+- The App ID, App Secret and everything Orca sends go only to that address. The server names the WebSocket address for live messages; Orca opens it only over `wss://` and only on the same host or the same company domain (for example `ws.example.com`). If the server does not answer, Orca shows an error and never tries the public one.
+- If your company signs its own certificates, install its certificate on the computer that runs Orca.
+- The same App ID on another server is another app. To change the address, remove the app and add it again; the people under **Who can ask** are chosen anew. **Update credentials** changes only the App Secret.
+- An older Orca on the same computer can't use such an app: it shows it as disconnected. A paired computer needs a current Orca too; until then **Advanced** says so.
+- The QR code works only with the public Feishu and Lark.
+
 ### Core Verification Checklist
 
 1. **Direct message:** Send `Summarize today's deploy` to your newly created app (for example `Scout`). Verify the `👀` reaction, live-updating status card with **Stop**, and final answer card.
-2. **Group `@mention` & threads:** Add the app to a test group and send `@Scout check staging logs`. Confirm a thread opens, then send an unmentioned follow-up inside that thread.
-3. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds, invited **Who can ask** members can answer or approve prompts, and uninvited people are refused.
-4. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour, no thread). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
-5. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
-6. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
+2. **Group `@mention`:** Add the app to a test group and send `@Scout check staging logs`. Confirm the answer is a normal message that quotes yours, then quote that answer without a mention to follow up. A quick question leaves only the answer; after 20 seconds a status card with **Stop** appears. Before that, quoting your question with `stop` stops it.
+3. **Threads:** Mention the app inside a thread, then send an unmentioned follow-up there. The follow-up shows only the reaction until its first step or question, then the status card; a follow-up the assistant stays silent on leaves nothing if it took no step, and a short `Done` line if it did.
+4. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds, invited **Who can ask** members can answer or approve prompts, and uninvited people are refused.
+5. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
+6. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
+7. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
 
 ### Exporting Redacted Diagnostics
 
@@ -68,12 +80,20 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 ### 扫码连接步骤
 
 1. 在 Orca 中打开 **Connectors → Add → Feishu / Lark**。
-2. 选择 **Feishu (中国大陆)**，点击 **Show QR code**。
+2. 选择 **Feishu (中国大陆)**（`feishu.cn`），随即显示二维码。选错时点击 **Back** 返回重新选择，已填写的密钥会保留。
 3. 使用飞书手机端「扫一扫」扫描二维码（或点击 **Open in browser**）并确认创建专属应用。
    - 若企业开启了应用审核，可点击 **Copy admin approval link** 将审批链接发给管理员，审批完成后点击 **Check again**。
 4. 如需手动配置，可点击 **Set up manually**：在开发者后台创建自建应用、导入权限 JSON，将 `App ID` 与 `App Secret` 粘贴到 Orca 并点击 **Connect**；随后按弹窗中的 **Finish in Feishu** 步骤，以「长连接」方式订阅 `im.message.receive_v1` 与 `card.action.trigger`，发布版本，并在私聊中发送弹窗显示的 `pair <code>` 消息完成绑定。
 
-> Lark（国际版）目前仅支持上述手动配置，不提供扫码创建。
+#### 私有化部署的飞书
+
+在手动配置中展开密钥下方的 **Advanced**，填写贵公司服务器的开发者后台地址，例如 `open.example.com`。
+
+- 仅使用 HTTPS。App ID、App Secret 及所有请求只发送到该地址；服务器无响应时 Orca 会提示错误，绝不会改用公网服务器。
+- 如果公司使用自签证书，请先在运行 Orca 的电脑上安装该证书。
+- 旧版 Orca 无法使用此类应用；已配对的电脑也需要更新 Orca。
+
+> 使用 Lark（国际版）时请选择 **Lark**（`larksuite.com`），步骤相同。
 
 ### 反馈问题与导出脱敏诊断信息
 

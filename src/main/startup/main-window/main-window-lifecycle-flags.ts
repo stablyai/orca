@@ -9,8 +9,8 @@ import {
   getProcessGoneDedupeKey
 } from '../../crash-reporting/process-exits/process-gone-dedupe'
 import { recordCoalescedDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
-import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
+import { rendererCrashBreadcrumbOrigin } from '#shared/crash-reporting/crash-breadcrumb-origin'
+import { isCrashReportReason } from '#shared/crash-reporting/crash-reporting'
 import { isNativeUpdateInstallUnderWay } from '../../updater/updater-service-slot'
 import { mainProcessState as state } from '../main-process-state'
 

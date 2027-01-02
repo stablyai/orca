@@ -21,7 +21,7 @@ export function settleRemovedPairedServer(
 ): void {
   const reason = `${serverName} was removed from this Orca's paired servers.`
   closeRemoteRunLinksOfRemovedServer(db, environmentId, reason, (handle, type) =>
-    runtime.notifyMessageArrived(handle, type)
+    runtime.parts.mail.notifyMessageArrived(handle, type)
   )
   tellUnpairedPeerQuestions(runtime, db, { environmentId, serverName, reason })
   settleRemovedPairedServerAsks(runtime, environmentId)
@@ -34,7 +34,7 @@ export function settleRepairedServer(
   server: OrchestrationWorkerServer
 ): void {
   closeRemoteRunLinksOfChangedPairing(db, remoteServerPin(server), server.name, (handle, type) =>
-    runtime.notifyMessageArrived(handle, type)
+    runtime.parts.mail.notifyMessageArrived(handle, type)
   )
   tellUnpairedPeerQuestions(runtime, db, { environmentId: server.environmentId, server })
 }

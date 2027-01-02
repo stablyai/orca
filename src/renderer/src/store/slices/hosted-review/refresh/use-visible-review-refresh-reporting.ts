@@ -5,14 +5,14 @@ import type { AppState } from '../../../types'
 import {
   canShowRightSidebarForView,
   rightSidebarShowsPullRequestData
-} from '../../../../components/right-sidebar/visibility/right-sidebar-visibility'
+} from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { findWorktreeById, buildPRRefreshCandidate } from '../../../github/refresh/worktree-refresh'
 import { getHostedReviewCacheKey } from '../hosted-review-cache-identity'
 import { getVisibleHostedReviewWorkspaces } from './visible-hosted-review-refresh-targets'
 import { dropBridgeWhileInactive, followActiveForBridgeRows } from './bridge-review-blur-pause'
 import { shouldCoordinateVisibleGitHubReview } from './visible-hosted-review-refresh-ownership'
 import { getPRRefreshRuntimeRepoTarget } from '../../../github/repositories/repository-routing'
-import { reviewForegroundFreshnessMs } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+import { reviewForegroundFreshnessMs } from '#shared/source-control/hosted-review/review-refresh-policy'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -35,7 +35,7 @@ function visibleReviewWorkspacesForState(state: AppState) {
   )
 }
 
-export function visibleReviewWorktreeIdsForState(state: AppState): string[] {
+function visibleReviewWorktreeIdsForState(state: AppState): string[] {
   // Main's coordinator polls these rows itself, so bridge rows leave the report while inactive.
   const workspaces = dropBridgeWhileInactive(visibleReviewWorkspacesForState(state))
   return [...new Set(workspaces.map(({ worktree }) => worktree.id))]
@@ -103,7 +103,7 @@ type ReviewReportInputs = Pick<AppState, (typeof REPORT_INPUT_KEYS)[number]> & {
   cards: readonly string[]
 }
 
-export function createVisibleReviewReportIdentitySelector(): (state: AppState) => string {
+function createVisibleReviewReportIdentitySelector(): (state: AppState) => string {
   let previous: ReviewReportInputs | null = null
   let identity = ''
   return (state) => {
@@ -143,7 +143,7 @@ export function createVisibleReviewReportIdentitySelector(): (state: AppState) =
   }
 }
 
-export function refreshForegroundVisibleReview(state: AppState): void {
+function refreshForegroundVisibleReview(state: AppState): void {
   const id = state.activeWorktreeId
   if (!id || !rightSidebarShowsPullRequestData(state)) {
     return

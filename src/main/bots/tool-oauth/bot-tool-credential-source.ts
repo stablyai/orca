@@ -1,8 +1,8 @@
 // What the relay asks for each call: the real address and headers for one bot credential, from saved
 // headers, a source Orca fills (a hub's key), or Orca's own sign-in, which it refreshes here.
 import { createHash } from 'node:crypto'
-import { botToolCredentialsReader, type BotToolCredential } from '../bot-tool-credentials'
-import { botToolUrlOf } from '../bot-tools-path'
+import { botToolCredentialsReader, type BotToolCredential } from '../tools/bot-tool-credentials'
+import { botToolUrlOf } from '../tools/bot-tools-path'
 import type { BotToolOAuthKey } from './bot-tool-oauth'
 import {
   botToolAccessToken,
@@ -11,7 +11,7 @@ import {
   refreshBotToolAccessToken
 } from './bot-tool-oauth-tokens'
 
-export type BotToolCredentialRequest = {
+type BotToolCredentialRequest = {
   /** The runtime host whose store holds it; v1 has only this computer's, `local`. */
   host: 'local'
   folder: string

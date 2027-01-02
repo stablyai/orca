@@ -6,7 +6,7 @@ export function bindingOf(pane: { ptyId?: string; ptyGeneration?: number }): str
 }
 
 /** A bind the fact waits for: to `ptyId`, at a generation above `afterGeneration` when given. */
-export type AwaitedBind = { ptyId: string; afterGeneration?: number }
+type AwaitedBind = { ptyId: string; afterGeneration?: number }
 
 function isAwaitedBind(binding: string, { ptyId, afterGeneration }: AwaitedBind): boolean {
   const prefix = `${ptyId}#`
@@ -34,6 +34,21 @@ export class PaneLiveFacts<T> {
     if (this.byPaneKey.delete(paneKey)) {
       this.changed(paneKey)
     }
+  }
+
+  /** The same terminal moved. Keep its original generation so a later rebind still expires the fact. */
+  move(from: string, to: string, ptyId: string | null): void {
+    const entry = this.byPaneKey.get(from)
+    if (!entry || from === to) {
+      return
+    }
+    const follows = ptyId && this.peekBoundTo(from, ptyId) !== null
+    this.byPaneKey.delete(from)
+    if (follows) {
+      this.byPaneKey.set(to, entry)
+      this.changed(to)
+    }
+    this.changed(from)
   }
 
   get size(): number {
@@ -65,6 +80,11 @@ export class PaneLiveFacts<T> {
     return entry.fact
   }
 
+  /** Whether the fact stays while the pane has no terminal, until the next bind. */
+  protected outlivesUnbind(_fact: T): boolean {
+    return false
+  }
+
   /** The fact while the pane keeps the binding it was first published with; a new bind ends it. */
   get(paneKey: string, binding: string): T | null {
     const entry = this.byPaneKey.get(paneKey)
@@ -77,6 +97,10 @@ export class PaneLiveFacts<T> {
     }
     entry.binding ??= binding
     if (entry.binding !== binding) {
+      if (binding.startsWith('#') && this.outlivesUnbind(entry.fact)) {
+        entry.binding = binding
+        return entry.fact
+      }
       this.byPaneKey.delete(paneKey)
       return null
     }

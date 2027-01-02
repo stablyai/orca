@@ -24,7 +24,7 @@ export type PasswordFieldDescriptor = {
 
 const TEXT_LIKE_TYPES = new Set(['text', 'email', 'number', 'search', 'tel', 'url'])
 const OTP_PATTERN =
-  /one.?time|\b(otp|otc|totp|sms|2fa|mfa)\b|verif(y|ication)?.?code|two.?factor|2.?factor|security.?code/i
+  /one.?time|\b(otp|otc|totp|sms|2fa|mfa)(?:code)?\b|verif(y|ication)?.?code|two.?factor|2.?factor|security.?code/i
 const SSN_PATTERN = /ssn|social.?security/i
 const CVC_PATTERN = /cvc|cvv|csc|card.?(verification|security)/i
 const USERNAME_WORDS_PATTERN = /user.?name|login|email|e-mail|account|userid|user.?id|identifier/i
@@ -55,15 +55,25 @@ export function isCandidatePasswordFormField(field: PasswordFieldDescriptor): bo
   if (field.disabled || !isCredentialInputType(field.type, field.wasPassword)) {
     return false
   }
+  return credentialFieldKind(field) === 'credential'
+}
+
+export function credentialFieldKind(
+  field: Pick<PasswordFieldDescriptor, 'autocomplete' | 'name' | 'id'>
+): 'credential' | 'verification' | 'excluded' {
   const role = autocompleteRoleToken(field.autocomplete)
-  if (role === 'one-time-code' || role.startsWith('cc-')) {
-    return false
+  if (role === 'one-time-code') {
+    return 'verification'
+  }
+  if (role.startsWith('cc-')) {
+    return 'excluded'
   }
   // Why word-split: `\b` alone misses `otp_code` and `otpCode`.
   const nameAndId = words(`${field.name} ${field.id}`).join(' ')
-  return (
-    !OTP_PATTERN.test(nameAndId) && !SSN_PATTERN.test(nameAndId) && !CVC_PATTERN.test(nameAndId)
-  )
+  if (OTP_PATTERN.test(nameAndId)) {
+    return 'verification'
+  }
+  return SSN_PATTERN.test(nameAndId) || CVC_PATTERN.test(nameAndId) ? 'excluded' : 'credential'
 }
 
 export function matchesUsernameWords(field: PasswordFieldDescriptor): boolean {

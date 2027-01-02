@@ -9,7 +9,8 @@ import { getSelectedWorkspaceId } from '@/store/slices/linear/linear-cache'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { parseBoundedSmartWorkspaceLinearIssueUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
 import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../../shared/new-workspace/smart-workspace-source-query'
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -28,7 +29,7 @@ import { localPreflightContextKey } from '../../../runtime/hosts/preflight/local
 import type {
   NormalizedWorkItemSourceSearchProps,
   RepoBackedSearchTarget
-} from '../name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
 export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearchProps) {
   const {
@@ -200,7 +201,6 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     sourceContext: jiraSourceContext,
     connection: jiraConnection
   })
-  const jiraSourceConnected = jiraConnectionStatus?.connected === true
   const jiraProject = useJiraComposerProject(
     selectedRepo,
     jiraSourceContext,
@@ -224,7 +224,7 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     linearStatusChecked: hasLinearSearchSource || linearStatusChecked,
     linearStatusPending: hasLinearSearchSource && !linearConnection.loaded,
     checkLinearConnection,
-    jiraSourceConnected
+    jiraConnection
   })
   const linearUrlIntentOwnsInput =
     parseBoundedSmartWorkspaceLinearIssueUrlIntent(value) !== null &&
@@ -249,16 +249,32 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     JSON.stringify([linearResultScope, query]),
     [],
     recomputeOn([providerRuntimeSessionGeneration], () => getLinearSourceScope(source)),
-    (previousData, previousTarget) => {
-      const previous: unknown = JSON.parse(previousTarget)
+    ({ target, value: previousValue }) => {
+      const previous: unknown = JSON.parse(target)
       return ordinaryLinearQuery &&
         query.trim() !== '' &&
         Array.isArray(previous) &&
         previous[0] === linearResultScope
-        ? previousData
-        : []
+        ? { data: previousValue.data }
+        : {}
     }
   )
+
+  const searchScope = repoBackedSearchTargets.map(
+    ({ repo }) => `${getRepoExecutionHostId(repo)}:${repo.id}`
+  )
+  const [rowScope, setRowScope] = useState(searchScope)
+  if (rowScope.join() !== searchScope.join()) {
+    // Rows of a project or host no longer searched could be clicked until the new search answers.
+    const isStillSearched = (row: { repoId: string }) =>
+      repoBackedSearchTargets.some(
+        ({ repo }, index) => repo.id === row.repoId && rowScope.includes(searchScope[index])
+      )
+    setRowScope(searchScope)
+    state.setBranches([])
+    state.setGithubItems((items) => items.filter(isStillSearched))
+    state.setGitlabItems((items) => items.filter(isStillSearched))
+  }
 
   return {
     ...props,
@@ -294,8 +310,9 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     repoBackedSearchTargets,
     linearSourceContext,
     jiraConnectionStatus,
+    jiraConnection,
     jiraSource,
-    jiraSourceConnected,
+    jiraSourceConnected: jiraConnectionStatus?.connected === true,
     ...jiraProject,
     showJiraSiteContext,
     jiraStatusId,

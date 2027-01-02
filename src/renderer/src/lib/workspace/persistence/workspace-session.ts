@@ -3,6 +3,7 @@ import type {
   PersistedOpenFile,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { isMarkdownPreviewFileId } from '../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { pruneLocalTerminalScrollbackBuffers } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
 import { normalizeBrowserHistoryEntries } from '../../../../../shared/workspace-session/workspace-session-browser-history'
 import { normalizeWorkspaceDocHistoryEntries } from '../../../../../shared/workspace-session/workspace-doc-history'
@@ -16,13 +17,15 @@ import { buildPersistedUnifiedTabSessionData } from './workspace-session-unified
 import { buildLastVisitedAtByWorktreeId } from './workspace-session-focus-recency'
 import { buildSleepingAgentSessionData } from './workspace-session-sleeping-agents'
 import { buildActiveConnectionIdsAtShutdown } from './workspace-session-reconnect-targets'
-import { withoutStagedBrowserTabs } from './workspace-session-staged-browser-tabs'
+import { withoutUnsavedBrowserTabs } from './workspace-session-staged-browser-tabs'
 import { savedWorkspaceKey } from './workspace-session-view-routing'
 import { buildBrowserSessionData } from './workspace-session-browser-tabs'
 import { pickCloseIntents, type CloseIntentFields } from './workspace-session-close-intents'
 import { buildSanitizedTabsByWorktree } from './workspace-session-sanitized-tabs'
+import { withShownTabLabels, type SavedTitleOptions } from './workspace-session-live-titles'
 import { withStrandedEditorDrafts, type StrandedEditorDrafts } from './stranded-editor-drafts'
 import { filterPersistedActiveTabTypes } from './workspace-session-editor-filters'
+import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 
 /** Why (issue #1158): require both flags so a hydration failure can't overwrite orca-data.json with empty error-path state. */
 export function shouldPersistWorkspaceSession(
@@ -149,7 +152,10 @@ export function buildEditorSessionData(
     for (const f of editFiles) {
       const arr = byWorktree[f.worktreeId] ?? (byWorktree[f.worktreeId] = [])
       // Why: never persist a dirty draft for a read-only tab — restoring one would reintroduce writable/hot-exit state for an agent transcript.
-      const dirtyDraftContent = f.isDirty && f.readOnly !== true ? editorDrafts[f.id] : undefined
+      const dirtyDraftContent =
+        f.isDirty && f.readOnly !== true && !isEditDroppedOnClose(f.id)
+          ? editorDrafts[f.id]
+          : undefined
       arr.push({
         filePath: f.filePath,
         relativePath: f.relativePath,
@@ -182,15 +188,14 @@ export function buildEditorSessionData(
     for (const [worktreeId, fileId] of Object.entries(activeFileIdByWorktree)) {
       if (
         fileId &&
-        (editFileIdsByWorktree[worktreeId]?.has(fileId) || restorablePrFileIds.has(fileId))
+        (editFileIdsByWorktree[worktreeId]?.has(fileId) ||
+          restorablePrFileIds.has(fileId) ||
+          isMarkdownPreviewFileId(fileId))
       ) {
         activeFileEntries.push([worktreeId, fileId])
       }
     }
-    persistedActiveFileIdByWorktree = Object.fromEntries(activeFileEntries) as Record<
-      string,
-      string
-    >
+    persistedActiveFileIdByWorktree = Object.fromEntries(activeFileEntries)
     const allEditFileIds = new Set(Object.values(editFileIdsByWorktree).flatMap((ids) => [...ids]))
     // Why: preserve the value so per-file hide overrides survive restart (map only carries `false`; visible is the default).
     persistedMarkdownFrontmatterVisible = Object.fromEntries(
@@ -276,9 +281,10 @@ export function buildTerminalSessionData(
 }
 
 export function buildWorkspaceSessionPayload(
-  fullSnapshot: WorkspaceSessionSnapshot
+  fullSnapshot: WorkspaceSessionSnapshot,
+  options?: SavedTitleOptions & { keepsPairedDesktopTabs?: boolean }
 ): WorkspaceSessionState {
-  const snapshot = withoutStagedBrowserTabs(fullSnapshot)
+  const snapshot = withoutUnsavedBrowserTabs(fullSnapshot, options)
   const terminalSessionData = buildTerminalSessionData(snapshot)
 
   const payload = {
@@ -287,7 +293,7 @@ export function buildWorkspaceSessionPayload(
     activeWorkspaceExecutionHostId: snapshot.activeWorkspaceExecutionHostId,
     activeWorktreeId: snapshot.activeWorktreeId,
     activeTabId: snapshot.activeTabId,
-    tabsByWorktree: buildSanitizedTabsByWorktree(snapshot.tabsByWorktree),
+    tabsByWorktree: buildSanitizedTabsByWorktree(snapshot.tabsByWorktree, options),
     terminalLayoutsByTabId: snapshot.terminalLayoutsByTabId,
     localOnlyScrollbackByTabId: snapshot.localOnlyScrollbackByTabId,
     // Why: session:set fully replaces the persisted object, so dropping this silently disables eager terminal reconnect on restart.
@@ -312,13 +318,13 @@ export function buildWorkspaceSessionPayload(
     browserUrlHistory: normalizeBrowserHistoryEntries(snapshot.browserUrlHistory),
     workspaceDocHistory: normalizeWorkspaceDocHistoryEntries(snapshot.workspaceDocHistory ?? []),
     // Why: persist only layouts backed by real tabs so a reload can't restore a blank split pane from the split-before-tab midpoint.
-    ...buildPersistedUnifiedTabSessionData(snapshot),
+    ...withShownTabLabels(buildPersistedUnifiedTabSessionData(snapshot), options),
     activeConnectionIdsAtShutdown: buildActiveConnectionIdsAtShutdown(
       snapshot,
       terminalSessionData.remoteSessionIdsByTabId ?? null
     ),
     remoteSessionIdsByTabId: terminalSessionData.remoteSessionIdsByTabId,
-    // Why: omit when empty so builds that never stamped focus-recency don't bloat the payload. See docs/cmd-j-empty-query-ordering.md.
+    // Why: omit when empty so builds that never stamped focus-recency don't bloat the payload.
     lastVisitedAtByWorktreeId: buildLastVisitedAtByWorktreeId(snapshot),
     defaultTerminalTabsAppliedByWorktreeId:
       snapshot.defaultTerminalTabsAppliedByWorktreeId &&

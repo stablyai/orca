@@ -1,30 +1,24 @@
-import { agentEntryCompletionAt } from '../../../../../../shared/agent-status/lifecycle/agent-completion-time'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import { agentEntryCompletionAt } from '#shared/agent-status/lifecycle/agent-completion-time'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   agentStatusEvidenceObservedAt
-} from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
-import { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import { KeyedDeadlines } from '#shared/collections/keyed-deadlines'
 import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
 
-export type FreshnessSchedulerDeps = {
+type FreshnessSchedulerDeps = {
   getStatusEntries: () => AcceptedAgentStatuses
   bumpEpochs: (keys?: readonly string[]) => void
 }
-export type FreshnessScheduler = {
+type FreshnessScheduler = {
   schedule: () => void
   scheduleDeferred: () => void
   noteChanges: (changes: readonly AgentStatusChange[]) => void
   dispose: () => void
 }
-export const agentStatusFreshnessScanCounters = { fullScans: 0, cachedScans: 0, entryVisits: 0 }
-export function resetAgentStatusFreshnessScanCounters(): void {
-  agentStatusFreshnessScanCounters.fullScans = 0
-  agentStatusFreshnessScanCounters.cachedScans = 0
-  agentStatusFreshnessScanCounters.entryVisits = 0
-}
-
+const agentStatusFreshnessScanCounters = { fullScans: 0, cachedScans: 0, entryVisits: 0 }
 export function createFreshnessScheduler(deps: FreshnessSchedulerDeps): FreshnessScheduler {
   const deadlines = new KeyedDeadlines()
   let source: AcceptedAgentStatuses | null = null

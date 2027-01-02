@@ -1,6 +1,6 @@
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import type { PackRepackMaintenanceOutcome } from '../../../../shared/git/maintenance/repo-pack-index-maintenance-policy'
-import type { RefMaintenanceSpan } from '../../../../shared/git/maintenance/repo-ref-maintenance-policy'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import type { PackRepackMaintenanceOutcome } from './repo-pack-index-maintenance-policy'
+import type { RefMaintenanceSpan } from './repo-ref-maintenance-policy'
 import { wslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
@@ -14,17 +14,18 @@ import {
   probeRepoPackIndexDirectoryCached,
   readRepoPackDirectoryStamp
 } from './repo-pack-index-state'
+import { readLateRepackFinish } from './repo-pack-repack-late-finish'
+import { repackFailureCause, type PackRepackFacts } from './repo-pack-repack-policy'
 import {
   hasActiveGcPid,
   hasActiveMaintenanceLock,
   hasCustomGitExecPath,
   hasRepoAlternates,
-  isDefaultObjectsPath,
-  resolveCommonDirPath,
-  supportsGeometricMaintenance
+  supportsGeometricMaintenance,
+  type RepackConfigGuards
 } from './repo-pack-repack-guards'
+import { REPACK_LAYOUT_ARGS, readRepackLayout } from './repo-pack-repack-layout'
 import {
-  hasShallowFile,
   isMappedDriveClassificationVerified,
   isRepoPackRepackActive,
   isRepackStoreSafeToWrite,
@@ -35,6 +36,7 @@ import {
   refreshPromisorMultiPackIndex,
   runAdmittedGeometricRepack
 } from './repo-pack-repack-promisor-midx'
+import { reclaimOrphanedMaintenanceLock } from './orphaned-maintenance-lock'
 
 // Consolidate fragmented packfiles once MIDX alone leaves directory scans growing unboundedly.
 export const PACK_REPACK_THRESHOLD = 128
@@ -49,31 +51,72 @@ type PackRepackMaintenanceArgs = {
   canWrite: () => boolean
   /** When true (agent active on this repo), only repack at >= PACK_REPACK_SEVERE_THRESHOLD and skip 128..511. */
   severeOnly?: boolean
+  allowShallow?: boolean
+  /** Filled in as the attempt learns about the repo. */
+  facts?: PackRepackFacts
   /** Reports the admitted writer's termination promise so shutdown can await exit. */
   onActiveWriter?: (termination: Promise<void>) => void
+}
+
+/** True when Git would not run as a plain host process on this repo: a deleting repack must never
+ *  cross a WSL login shell, 9p or a mapped drive, or follow a redirected host environment. */
+function leavesPlainHostGit(args: PackRepackMaintenanceArgs): boolean {
+  return Boolean(
+    args.wslDistro ||
+    isWslUncPath(args.repoPath) ||
+    wslDistroForPath(args.repoPath) ||
+    hasRelocatingGitEnv() ||
+    hasCustomGitExecPath()
+  )
+}
+
+/** Why the packs found must not be repacked, or are too few to be worth it; undefined to go on. */
+function packStoreRefusal(
+  probe: Awaited<ReturnType<typeof probeRepoPackIndexDirectoryCached>>,
+  guards: RepackConfigGuards,
+  severeOnly: boolean | undefined
+): PackRepackMaintenanceOutcome | undefined {
+  if (probe.timedOut) {
+    return 'probe_timed_out'
+  }
+  if (
+    probe.protected ||
+    probe.hasPackBitmap ||
+    (!guards.multiPackIndexEnabled && probe.hasMultiPackIndex)
+  ) {
+    return 'protected'
+  }
+  if (probe.eligiblePackCountFloor < PACK_REPACK_THRESHOLD) {
+    return 'below_threshold'
+  }
+  if (severeOnly && probe.eligiblePackCountExact < PACK_REPACK_SEVERE_THRESHOLD) {
+    return 'below_severe_threshold'
+  }
+  return undefined
 }
 
 export async function repackRepoPacks(
   args: PackRepackMaintenanceArgs
 ): Promise<PackRepackMaintenanceOutcome> {
-  const { signal, span } = args
+  const { signal, span, facts = {} } = args
   const outcome = (value: PackRepackMaintenanceOutcome): PackRepackMaintenanceOutcome => {
     span.setAttribute('git.pack_repack_outcome', value)
     return value
+  }
+  const blocked = (
+    value: PackRepackMaintenanceOutcome,
+    blockedBy: NonNullable<PackRepackFacts['blockedBy']>
+  ): PackRepackMaintenanceOutcome => {
+    facts.blockedBy = blockedBy
+    span.setAttribute('git.pack_repack_blocked_by', blockedBy)
+    return outcome(value)
   }
   const deferred = (): boolean => signal.aborted || !args.canWrite()
   // Require a fresh drive classification without opening the drive before classifying WSL boundaries.
   if (deferred() || !(await isMappedDriveClassificationVerified(args.repoPath)) || deferred()) {
     return outcome('deferred')
   }
-  // Never run deleting geometric repacks across WSL login-shell/9p/mapped-drive boundaries or redirected host environments.
-  if (
-    args.wslDistro ||
-    isWslUncPath(args.repoPath) ||
-    wslDistroForPath(args.repoPath) ||
-    hasRelocatingGitEnv() ||
-    hasCustomGitExecPath()
-  ) {
+  if (leavesPlainHostGit(args)) {
     return outcome('protected')
   }
   const offlineEnv = offlineGitEnv()
@@ -94,43 +137,12 @@ export async function repackRepoPacks(
     if (!supportsGeometricMaintenance(versionStdout.trim())) {
       return outcome('unsupported_git')
     }
-    const { stdout: repoMetaOut } = await gitExecFileAsync(
-      [
-        'rev-parse',
-        '--path-format=absolute',
-        '--git-dir',
-        '--git-common-dir',
-        '--git-path',
-        'objects',
-        '--is-shallow-repository'
-      ],
-      gitOptions
-    )
-    const [rawGitDir = '', rawCommonDir = '', rawObjectsDir = '', shallowFlag = ''] = repoMetaOut
-      .trim()
-      .split(/\r?\n/)
-    if (!rawGitDir || !rawCommonDir || !rawObjectsDir) {
-      return outcome('failed')
+    const { stdout: layoutAnswer } = await gitExecFileAsync([...REPACK_LAYOUT_ARGS], gitOptions)
+    const layout = readRepackLayout(args.repoPath, layoutAnswer)
+    if ('refusal' in layout) {
+      return outcome(layout.refusal)
     }
-    if (
-      shallowFlag.trim() !== 'false' ||
-      !isDefaultObjectsPath(rawCommonDir.trim(), rawObjectsDir.trim())
-    ) {
-      return outcome('protected')
-    }
-    const pinnedGitDir = rawGitDir.trim()
-    const commonDir = resolveCommonDirPath(args.repoPath, rawCommonDir.trim(), undefined)
-    const hostGitDir = resolveCommonDirPath(args.repoPath, pinnedGitDir, undefined)
-    // Reject native checkouts whose `.git` file points into a WSL UNC share or mapped WSL drive before reading store state.
-    if (
-      isWslUncPath(pinnedGitDir) ||
-      isWslUncPath(commonDir) ||
-      isWslUncPath(hostGitDir) ||
-      wslDistroForPath(commonDir) ||
-      wslDistroForPath(hostGitDir)
-    ) {
-      return outcome('protected')
-    }
+    const { pinnedGitDir, commonDir, hostGitDir } = layout
     if (
       deferred() ||
       !(await isMappedDriveClassificationVerified(commonDir)) ||
@@ -139,7 +151,7 @@ export async function repackRepoPacks(
     ) {
       return outcome('deferred')
     }
-    if ((await hasRepoAlternates(commonDir)) || (await hasShallowFile(commonDir))) {
+    if (await hasRepoAlternates(commonDir)) {
       return outcome('protected')
     }
     const { guards, originConfigPaths } = await probeRepackConfigAndOrigins({
@@ -152,18 +164,27 @@ export async function repackRepoPacks(
     if (!store) {
       return outcome('deferred')
     }
+    facts.shallow = layout.isShallow || store.shallowBoundary !== undefined
+    if (facts.shallow && !args.allowShallow) {
+      return blocked('protected', 'shallow')
+    }
     if (guards.optedOut) {
       return outcome('opted_out')
     }
     if (guards.preciousObjects || guards.hasRepackFilter) {
       return outcome('protected')
     }
-    if (
-      deferred() ||
-      (await hasActiveGcPid(commonDir)) ||
-      (await hasActiveMaintenanceLock(commonDir))
-    ) {
+    if (deferred()) {
       return outcome('deferred')
+    }
+    if (await hasActiveGcPid(commonDir)) {
+      return blocked('deferred', 'gc_pid')
+    }
+    if (!deferred() && (await reclaimOrphanedMaintenanceLock(commonDir))) {
+      span.setAttribute('git.orphaned_maintenance_lock_removed', true)
+    }
+    if (await hasActiveMaintenanceLock(commonDir, facts)) {
+      return blocked('deferred', 'maintenance_lock')
     }
     const stamp = await readRepoPackDirectoryStamp(store.directory)
     if (!stamp) {
@@ -177,31 +198,22 @@ export async function repackRepoPacks(
     )
     span.setAttribute('git.pack_repack_pack_count_floor', probe.eligiblePackCountFloor)
     const isPromisorRepo = probe.hasPromisorPacks || guards.isPartialClone
+    facts.partialClone = isPromisorRepo
     if (isPromisorRepo) {
       span.setAttribute('git.pack_repack_has_promisor_packs', true)
     }
     if (deferred()) {
       return outcome('deferred')
     }
-    if (probe.timedOut) {
-      return outcome('probe_timed_out')
-    }
-    if (
-      probe.protected ||
-      probe.hasPackBitmap ||
-      (!guards.multiPackIndexEnabled && probe.hasMultiPackIndex)
-    ) {
-      return outcome('protected')
-    }
-    if (probe.eligiblePackCountFloor < PACK_REPACK_THRESHOLD) {
-      return outcome('below_threshold')
+    const refusal = packStoreRefusal(probe, guards, args.severeOnly)
+    if (refusal) {
+      return outcome(refusal)
     }
     if (args.severeOnly) {
-      if (probe.eligiblePackCountExact < PACK_REPACK_SEVERE_THRESHOLD) {
-        return outcome('below_severe_threshold')
-      }
       span.setAttribute('git.pack_repack_severe_fallback', true)
     }
+    // A repack leaves retained promisor packs out of the multi-pack index it writes.
+    const needsPromisorIndexRefresh = isPromisorRepo && guards.multiPackIndexEnabled
     const startedAt = Date.now()
     const runResult = await runAdmittedGeometricRepack({
       repoPath: args.repoPath,
@@ -213,7 +225,7 @@ export async function repackRepoPacks(
       canWrite: args.canWrite,
       onActiveWriter: args.onActiveWriter,
       onWriterExited: () => {
-        if (isPromisorRepo && guards.multiPackIndexEnabled) {
+        if (needsPromisorIndexRefresh) {
           markPendingPromisorMidxRepair(commonDir)
         }
       },
@@ -236,13 +248,15 @@ export async function repackRepoPacks(
       }
     })
     if (runResult.status === 'refused') {
-      return outcome('deferred')
+      const lockHeld = await hasActiveMaintenanceLock(commonDir, facts)
+      return lockHeld ? blocked('deferred', 'maintenance_lock') : outcome('deferred')
     }
     if (runResult.status === 'detached') {
+      facts.lateFinish = readLateRepackFinish(runResult.finished, store, probe, isPromisorRepo)
       return outcome(runResult.deadline ? 'failed' : 'deferred')
     }
     // Mark promisor MIDX coverage potentially incomplete immediately after writer exit so cancellations cannot drop the repair.
-    if (isPromisorRepo && guards.multiPackIndexEnabled) {
+    if (needsPromisorIndexRefresh) {
       markPendingPromisorMidxRepair(commonDir)
     }
     const afterProbe = await probeRepoPackIndexDirectory(
@@ -250,6 +264,7 @@ export async function repackRepoPacks(
       PACK_REPACK_THRESHOLD,
       signal
     ).catch(() => undefined)
+    facts.packsAfter = afterProbe?.timedOut ? undefined : afterProbe?.eligiblePackCountExact
     if (
       afterProbe &&
       !afterProbe.timedOut &&
@@ -258,9 +273,9 @@ export async function repackRepoPacks(
     ) {
       return outcome('no_progress')
     }
-    let midxCurrent = !isPromisorRepo
-    if (isPromisorRepo && guards.multiPackIndexEnabled) {
-      midxCurrent = await refreshPromisorMultiPackIndex({
+    const isIndexComplete =
+      !needsPromisorIndexRefresh ||
+      (await refreshPromisorMultiPackIndex({
         repoPath: args.repoPath,
         pinnedGitDir,
         store,
@@ -268,13 +283,12 @@ export async function repackRepoPacks(
         signal,
         canWrite: args.canWrite,
         onActiveWriter: args.onActiveWriter
-      })
-    }
+      }))
     span.setAttribute('git.pack_repack_ms', Date.now() - startedAt)
+    if (!isIndexComplete) {
+      return outcome('repacked_unindexed')
+    }
     if (guards.multiPackIndexEnabled) {
-      if (!midxCurrent) {
-        return outcome('repacked_unindexed')
-      }
       const finalStamp = await readRepoPackDirectoryStamp(store.directory).catch(() => undefined)
       if (finalStamp) {
         recordRepoPackDirectoryIndexed(commonDir, finalStamp)
@@ -287,6 +301,6 @@ export async function repackRepoPacks(
       return outcome('deferred')
     }
     span.setAttribute('git.pack_repack_error', String(error))
-    return outcome('failed')
+    return blocked('failed', repackFailureCause(error))
   }
 }

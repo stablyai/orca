@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type {
   BrowserPasswordSavePrompt,
-  BrowserPasswordSavePromptResponse
-} from '../../shared/browser/passwords/browser-passwords-types'
+  BrowserPasswordSavePromptMode,
+  BrowserPasswordSavePromptResponse,
+  BrowserPasswordSavePromptResult
+} from '#shared/browser/passwords/browser-passwords-types'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
 import type { BrowserPasswordSucceededLogin } from './browser-password-login-tracker'
 import { decideBrowserPasswordSave } from './browser-password-save-decision'
@@ -22,30 +24,106 @@ type PendingPrompt = {
   password: string
   existingEntryId: string | null
   expireTimer: NodeJS.Timeout
+  unsubscribeVault: () => void
 }
 
 // Chrome keeps the save offer reachable from the key icon until the user moves on; five minutes here.
 const SAVE_PROMPT_TTL_MS = 5 * 60 * 1000
 
-// Why main keeps the password: the renderer only ever learns the site and username of an offer.
+// Why main keeps the password: the renderer only ever learns the site and usernames of an offer.
 const prompts = new Map<string, PendingPrompt>()
 
-/** Offers to save or update a login that worked, unless it is already saved or the site said never. */
+function sameStringSet(
+  a: readonly string[] | undefined,
+  b: readonly string[] | undefined
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (!a || !b || a.length !== b.length) {
+    return false
+  }
+  const bSet = new Set(b)
+  return a.every((value) => bSet.has(value))
+}
+
+function sendPromptToRenderer(pending: PendingPrompt): void {
+  const context = browserManager.getRendererContextForGuest(pending.guestId)
+  if (context && !context.renderer.isDestroyed()) {
+    context.renderer.send(BROWSER_PASSWORDS_RENDERER_EVENTS.savePrompt, pending.prompt)
+  }
+}
+
+function syncPromptWithVault(promptId: string, options: { forceEmit?: boolean } = {}): void {
+  const pending = prompts.get(promptId)
+  if (!pending) {
+    return
+  }
+  const never = pending.vault.isNever(pending.prompt.origin)
+  if (!never.ok) {
+    return
+  }
+  if (never.value) {
+    closePrompt(promptId)
+    return
+  }
+  const matches = pending.vault.findForOrigin(pending.prompt.origin)
+  if (!matches.ok) {
+    return
+  }
+  const exact = matches.value.exact
+  const keepsExistingEntry =
+    pending.existingEntryId !== null &&
+    exact.some(
+      (entry) => entry.id === pending.existingEntryId && entry.username === pending.prompt.username
+    )
+  const nextExistingEntryId = keepsExistingEntry ? pending.existingEntryId : null
+  const nextMode: BrowserPasswordSavePromptMode = nextExistingEntryId ? pending.prompt.mode : 'save'
+  const nextUsernameEditable =
+    nextMode === 'update' && pending.prompt.usernameEditable ? true : undefined
+  const canEditUsername = nextMode === 'save' || Boolean(nextUsernameEditable)
+  const nextSavedUsernames =
+    canEditUsername && exact.length > 0 ? exact.map((entry) => entry.username) : undefined
+
+  const changed =
+    nextExistingEntryId !== pending.existingEntryId ||
+    nextMode !== pending.prompt.mode ||
+    nextUsernameEditable !== pending.prompt.usernameEditable ||
+    !sameStringSet(nextSavedUsernames, pending.prompt.savedUsernames)
+
+  if (!changed && !options.forceEmit) {
+    return
+  }
+
+  pending.existingEntryId = nextExistingEntryId
+  pending.prompt = {
+    promptId: pending.prompt.promptId,
+    browserPageId: pending.prompt.browserPageId,
+    origin: pending.prompt.origin,
+    username: pending.prompt.username,
+    mode: nextMode,
+    ...(nextUsernameEditable ? { usernameEditable: true } : {}),
+    ...(nextSavedUsernames ? { savedUsernames: nextSavedUsernames } : {})
+  }
+  sendPromptToRenderer(pending)
+}
+
+/** Offers to save or update a login that worked, returning the created prompt id if shown. */
 export function offerBrowserPasswordSave(input: {
   guestId: number
   browserProfileId: string
   vault: BrowserPasswordStore
   login: BrowserPasswordSucceededLogin
-}): void {
+}): string | null {
   const { vault, login } = input
   const password = login.capture.newPassword ?? login.capture.password
   const never = vault.isNever(login.origin)
   if (!password || !never.ok || never.value) {
-    return
+    return null
   }
   const matches = vault.findForOrigin(login.origin)
   if (!matches.ok) {
-    return
+    return null
   }
   const saved = matches.value.exact.flatMap((entry) => {
     const stored = vault.getPassword(entry.id)
@@ -54,6 +132,7 @@ export function offerBrowserPasswordSave(input: {
   const decision = decideBrowserPasswordSave({
     username: login.username,
     password,
+    currentPassword: login.capture.newPassword ? login.capture.password : null,
     formKind: login.capture.kind,
     saved
   })
@@ -61,11 +140,11 @@ export function offerBrowserPasswordSave(input: {
     if (decision.usedEntryId) {
       vault.markUsed(decision.usedEntryId)
     }
-    return
+    return null
   }
   const context = browserManager.getRendererContextForGuest(input.guestId)
   if (!context) {
-    return
+    return null
   }
   // One offer per page: a newer login replaces the one the user hasn't answered yet.
   for (const [promptId, pending] of prompts) {
@@ -73,22 +152,43 @@ export function offerBrowserPasswordSave(input: {
       closePrompt(promptId)
     }
   }
+  const inferredUpdate = decision.kind === 'update' && Boolean(decision.inferredUsername)
+  const canEditUsername = decision.kind === 'save' || inferredUpdate
+  const savedUsernames =
+    canEditUsername && matches.value.exact.length > 0
+      ? matches.value.exact.map((entry) => entry.username)
+      : undefined
   const prompt: BrowserPasswordSavePrompt = {
     promptId: randomUUID(),
     browserPageId: context.browserPageId,
     origin: login.origin,
     username: decision.username,
-    mode: decision.kind
+    mode: decision.kind,
+    ...(inferredUpdate ? { usernameEditable: true } : {}),
+    ...(savedUsernames ? { savedUsernames } : {})
   }
+  const unsubscribeVault = vault.subscribe((change) => {
+    if (change === 'deleted') {
+      closePrompt(prompt.promptId)
+      return
+    }
+    syncPromptWithVault(prompt.promptId)
+  })
   prompts.set(prompt.promptId, {
     prompt,
     guestId: input.guestId,
     vault,
     password: decision.password,
     existingEntryId: decision.kind === 'update' ? decision.entryId : null,
-    expireTimer: setTimeout(() => closePrompt(prompt.promptId), SAVE_PROMPT_TTL_MS)
+    expireTimer: setTimeout(() => closePrompt(prompt.promptId), SAVE_PROMPT_TTL_MS),
+    unsubscribeVault
   })
   context.renderer.send(BROWSER_PASSWORDS_RENDERER_EVENTS.savePrompt, prompt)
+  return prompt.promptId
+}
+
+export function closeBrowserPasswordSavePrompt(promptId: string): void {
+  closePrompt(promptId)
 }
 
 function closePrompt(promptId: string): void {
@@ -98,6 +198,7 @@ function closePrompt(promptId: string): void {
   }
   prompts.delete(promptId)
   clearTimeout(pending.expireTimer)
+  pending.unsubscribeVault()
   const context = browserManager.getRendererContextForGuest(pending.guestId)
   if (context && !context.renderer.isDestroyed()) {
     context.renderer.send(BROWSER_PASSWORDS_RENDERER_EVENTS.savePromptClosed, { promptId })
@@ -114,22 +215,68 @@ export function closeBrowserPasswordSavePromptsForGuest(guestId: number): void {
 
 export function respondToBrowserPasswordSavePrompt(
   response: BrowserPasswordSavePromptResponse
-): boolean {
+): BrowserPasswordSavePromptResult {
   const pending = prompts.get(response.promptId)
   if (!pending) {
-    return false
+    return { ok: false, reason: 'failed' }
   }
-  closePrompt(response.promptId)
-  if (response.action === 'dismiss') {
-    return true
+  if (response.action !== 'save') {
+    closePrompt(response.promptId)
+    if (response.action === 'dismiss') {
+      return { ok: true }
+    }
+    return pending.vault.addNever(pending.prompt.origin).ok
+      ? { ok: true }
+      : { ok: false, reason: 'failed' }
   }
   const { vault } = pending
-  if (response.action === 'never') {
-    return vault.addNever(pending.prompt.origin).ok
+  const never = vault.isNever(pending.prompt.origin)
+  if (!never.ok || never.value) {
+    closePrompt(response.promptId)
+    return { ok: false, reason: 'failed' }
   }
-  if (pending.existingEntryId) {
-    return vault.updatePassword(pending.existingEntryId, pending.password).ok
+  const matches = vault.findForOrigin(pending.prompt.origin)
+  if (!matches.ok) {
+    closePrompt(response.promptId)
+    return { ok: false, reason: 'failed' }
   }
-  const username = (response.username ?? pending.prompt.username).trim()
-  return vault.add({ origin: pending.prompt.origin, username, password: pending.password }).ok
+  const liveExact = matches.value.exact
+  const liveSavedUsernames = liveExact.map((entry) => entry.username)
+  const canEditUsername = pending.prompt.mode === 'save' || Boolean(pending.prompt.usernameEditable)
+  const rawUsername =
+    !canEditUsername || response.username === undefined
+      ? pending.prompt.username
+      : response.username
+  // Preserve unchanged, exact saved, or update-targeted usernames verbatim; trim other edits.
+  const submittedUsername =
+    rawUsername === pending.prompt.username ||
+    liveSavedUsernames.includes(rawUsername) ||
+    response.expectedMode === 'update'
+      ? rawUsername
+      : rawUsername.trim()
+  const existingTarget =
+    pending.existingEntryId && (!canEditUsername || submittedUsername === pending.prompt.username)
+      ? (liveExact.find(
+          (entry) =>
+            entry.id === pending.existingEntryId && entry.username === pending.prompt.username
+        ) ?? null)
+      : null
+  const matchedByUsername = existingTarget
+    ? null
+    : (liveExact.find((entry) => entry.username === submittedUsername) ?? null)
+  const targetEntry = existingTarget ?? matchedByUsername
+  const liveMode: BrowserPasswordSavePromptMode = targetEntry ? 'update' : 'save'
+  if (response.expectedMode !== liveMode) {
+    syncPromptWithVault(response.promptId, { forceEmit: true })
+    return { ok: false, reason: 'stale' }
+  }
+  closePrompt(response.promptId)
+  const saved = targetEntry
+    ? vault.updatePassword(targetEntry.id, pending.password)
+    : vault.add({
+        origin: pending.prompt.origin,
+        username: submittedUsername,
+        password: pending.password
+      })
+  return saved.ok ? { ok: true } : { ok: false, reason: 'failed' }
 }

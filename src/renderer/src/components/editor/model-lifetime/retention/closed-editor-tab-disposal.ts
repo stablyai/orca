@@ -2,7 +2,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   scrollTopCache,
   unpinEditorViewStateOwner
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+} from '@/lib/editor/view-state/editor-view-state-cache'
 import {
   createModelPathPrefixMatcher,
   disposeUnattachedMonacoModelsByPathPrefixes,
@@ -12,7 +12,10 @@ import {
   type MonacoModelRegistry,
   type DisposableMonacoModel
 } from '../../diff/monaco-view/diff-monaco-model-disposal'
-import { toEditorModelUriWith, type EditorModelUriFactory } from '../identity/editor-model-uri-core'
+import {
+  toEditorModelUriWith,
+  type EditorModelUriFactory
+} from '@/lib/editor/monaco/editor-model-uri-core'
 import {
   isKeptEditorBufferView,
   type EditorBufferKeptRecords

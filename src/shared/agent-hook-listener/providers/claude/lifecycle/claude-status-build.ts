@@ -24,6 +24,7 @@ export function buildClaudeStatusPayload(
     /** A new prompt_id opened the turn on this event, ahead of its prompt event. */
     opensTurn?: boolean
     sessionBoundary?: boolean
+    hasEarlierTurns?: boolean
     claudeTaskWakeupPending?: ParsedAgentStatusPayload['claudeTaskWakeupPending']
   }
 ): ParsedAgentStatusPayload | null {
@@ -37,6 +38,10 @@ export function buildClaudeStatusPayload(
 
   // Read mainAgent/verdict/turn stamp from one lead record; keep interruption there while child-held rows omit it.
   const mainAgentRecord = state.claudeLeadStateByPaneKey.get(paneKey)
+  const tasks =
+    options.workingMode === 'monitoring'
+      ? state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
+      : undefined
   // Validate directly to avoid hot-path stringify/parse overhead.
   return normalizeAgentStatusPayload({
     state: options.stateName,
@@ -55,13 +60,18 @@ export function buildClaudeStatusPayload(
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     interrupted: mainAgentTurnInterrupted(mainAgentRecord),
     sessionBoundary: options.sessionBoundary,
+    hasEarlierTurns: options.hasEarlierTurns,
     turnCompletedAt: mainAgentRecord?.turnCompletedAt,
-    subagents: claudeRosterToSnapshots(state.claudeSubagentRosterByPaneKey.get(paneKey)),
+    subagents: claudeRosterToSnapshots(
+      state.claudeSubagentRosterByPaneKey.get(paneKey),
+      state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey)
+    ),
     // Only a row its background shells hold open names them; a turn in progress does not.
-    backgroundCommands:
-      options.workingMode === 'monitoring'
-        ? state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
-        : undefined,
+    backgroundCommands: tasks?.flatMap(({ command }) => command ?? []),
+    claudeCommandsOnly:
+      !!tasks?.length &&
+      !state.claudeActiveSessionCronPaneKeys.has(paneKey) &&
+      tasks.every((task) => task.interruptible),
     mainAgent: mainAgentRecord ? claudeMainAgentStatusForPayload(mainAgentRecord) : undefined
   })
 }

@@ -1,11 +1,11 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type ClipboardEvent } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { basename } from '@/lib/path'
-import { AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS } from '../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import { clipboardEventImageFile } from '../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
+import { AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
+import { clipboardEventImageFile } from '#shared/native-chat/input/composer/native-chat-clipboard-event'
 import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewState
@@ -21,7 +21,7 @@ import {
 import { NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES } from '../paste/native-chat-context-paste-limit'
 
 /** One file on a question's answer; `path` is null while it uploads to the chat's host. */
-export type NativeChatQuestionAttachment = {
+type NativeChatQuestionAttachment = {
   id: string
   question: number
   name: string
@@ -60,6 +60,53 @@ const notify = (notice: string | null): void => {
   if (notice) {
     toast.error(notice, { id: notice })
   }
+}
+
+/** Why a question can't take one more file now, in words for the person; null when it can. */
+function questionFileRefusal(
+  items: readonly NativeChatQuestionAttachment[],
+  question: number,
+  takesFiles: boolean,
+  collapsed: boolean
+): string | null {
+  if (collapsed) {
+    return translate(
+      'components.native-chat.question.attachFolded',
+      'Open the question to attach files to its answer.'
+    )
+  }
+  if (!takesFiles) {
+    return translate(
+      'components.native-chat.question.noAttachments',
+      'This question takes a choice only, so files cannot go with it.'
+    )
+  }
+  return items.filter((item) => item.question === question).length >=
+    AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS
+    ? translate(
+        'components.native-chat.question.tooManyAttachments',
+        'An answer takes up to {{count}} files.',
+        { count: AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS }
+      )
+    : null
+}
+
+/** Settles a pasted picture's chip: with the saved picture, or without one when the clipboard named files instead. */
+async function fillWithPastedImage(
+  image: File,
+  owner: Parameters<typeof saveNativeChatClipboardImage>[0],
+  attachFiles: (paths: string[]) => unknown,
+  settle: (path: string | null) => void
+): Promise<void> {
+  // A file copied in Finder pastes as its icon; the native clipboard names the file itself.
+  const read = await readClipboardPasteText(NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES).catch(() => null)
+  if (read && read.copiedFilePaths.length > 0) {
+    settle(null)
+    await attachFiles(read.copiedFilePaths)
+    return
+  }
+  const saved = await saveNativeChatClipboardImage(owner, { setNotice: notify, eventImage: image })
+  settle(saved.status === 'saved' ? saved.tempPath : null)
 }
 
 /** Each question's files, through the composer's intake, kept with the prompt's view. */
@@ -121,35 +168,9 @@ export function useNativeChatQuestionAttachments({
   const begin = useCallback(
     (name: string): string | null => {
       const { at, takesFiles } = questionRef.current
-      if (collapsedRef.current) {
-        notify(
-          translate(
-            'components.native-chat.question.attachFolded',
-            'Open the question to attach files to its answer.'
-          )
-        )
-        return null
-      }
-      if (!takesFiles) {
-        notify(
-          translate(
-            'components.native-chat.question.noAttachments',
-            'This question takes a choice only, so files cannot go with it.'
-          )
-        )
-        return null
-      }
-      if (
-        itemsRef.current.filter((item) => item.question === at).length >=
-        AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS
-      ) {
-        notify(
-          translate(
-            'components.native-chat.question.tooManyAttachments',
-            'An answer takes up to {{count}} files.',
-            { count: AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS }
-          )
-        )
+      const refusal = questionFileRefusal(itemsRef.current, at, takesFiles, collapsedRef.current)
+      if (refusal !== null) {
+        notify(refusal)
         return null
       }
       const item = { id: createNonSecureContextUuid(), question: at, name, path: null }
@@ -161,6 +182,7 @@ export function useNativeChatQuestionAttachments({
 
   const pendingChips = useMemo<NativeChatPendingAttachmentChips>(
     () => ({
+      has: (id) => itemsRef.current.some((item) => item.id === id),
       begin: (_previewUrl, pendingName) => begin(pendingName ?? pastedImageName()),
       resolve: (id, path, connectionId) => update(id, path, connectionId),
       drop: (id) => update(id, null),
@@ -228,22 +250,7 @@ export function useNativeChatQuestionAttachments({
       }
       const attachFiles = captureExternalPaths()
       const owner = resolveAttachmentOwner()
-      void (async () => {
-        // A file copied in Finder pastes as its icon; the native clipboard names the file itself.
-        const read = await readClipboardPasteText(NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES).catch(
-          () => null
-        )
-        if (read && read.copiedFilePaths.length > 0) {
-          update(id, null)
-          await attachFiles(read.copiedFilePaths)
-          return
-        }
-        const saved = await saveNativeChatClipboardImage(owner, {
-          setNotice: notify,
-          eventImage: image
-        })
-        update(id, saved.status === 'saved' ? saved.tempPath : null)
-      })()
+      void fillWithPastedImage(image, owner, attachFiles, (path) => update(id, path))
     },
     [begin, captureExternalPaths, disabled, resolveAttachmentOwner, update]
   )

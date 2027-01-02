@@ -1,4 +1,7 @@
-import { readCallerPaneKey } from '../agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import {
+  ORCA_SCRUB_SAFE_LAUNCH_ENV,
+  readCallerPaneKey
+} from '../agent-hook-listener/transport/agent-hook-scrub-safe-env'
 
 const MAX_EVIDENCE_FIELD_LENGTH = 4_096
 
@@ -39,6 +42,7 @@ const SECRET_KEYS = new Set([
   'compatibilityEvidence',
   'orchestrationCompatibilityEvidence',
   'ORCA_AGENT_LAUNCH_TOKEN',
+  ORCA_SCRUB_SAFE_LAUNCH_ENV,
   ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV,
   ORCHESTRATION_COMPATIBILITY_ATTACHMENT_ENV
 ])
@@ -53,7 +57,7 @@ export function readOrchestrationCompatibilityEvidence(
 ): OrchestrationCompatibilityEvidence | undefined {
   const terminalHandle = boundedValue(env.ORCA_TERMINAL_HANDLE)
   const paneKey = boundedValue(readCallerPaneKey(env))
-  const launchToken = boundedValue(env.ORCA_AGENT_LAUNCH_TOKEN)
+  const launchToken = boundedValue(env[ORCA_SCRUB_SAFE_LAUNCH_ENV] || env.ORCA_AGENT_LAUNCH_TOKEN)
   const host = readHostStamp(env)
   if (!terminalHandle && !paneKey && !launchToken && !host) {
     return undefined

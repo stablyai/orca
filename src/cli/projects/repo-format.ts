@@ -1,10 +1,15 @@
-import { branchRefLabels } from '../../shared/git/refs/branch-ref-label'
+import { branchRefLabels } from '#shared/git/refs/branch-ref-label'
 import type {
   RuntimeRepoList,
   RuntimeRepoSearchRefs
-} from '../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
 
-export function formatRepoList(result: RuntimeRepoList): string {
+type RepoListRow = Pick<
+  RuntimeRepoList['repos'][number],
+  'id' | 'displayName' | 'path' | 'hiddenAt'
+>
+
+export function formatRepoList(result: { repos: RepoListRow[] }): string {
   if (result.repos.length === 0) {
     return 'No repos found.'
   }

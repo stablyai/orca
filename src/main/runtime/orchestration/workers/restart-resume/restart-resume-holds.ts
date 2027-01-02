@@ -1,10 +1,13 @@
 // The workers a restart resume holds: each reopens or binds once, and ends bound or given up.
 
+import { paneIdentityKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalPromptSubmitHold } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import { continueResumedWorker } from './resumed-worker-continue'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { noteQuestionEdge } from '../../db/messages/question-edges'
 import {
+  isWorkerRestartOffered,
   isWorkerRestartResumeOpen,
   rebindRestartedWorkerTerminal,
   type WorkerRestartResumeClaim
@@ -25,6 +28,8 @@ export type TerminalWorkerRestartResumeDeps = {
     session: WorkerResumeSession,
     mutationId: string
   ) => Promise<{ handle: string } | null>
+  /** Starts the pane again in its conversation, never as a shell or a fresh agent; false when it is gone. */
+  startPane: (worktreeId: string, paneKey: string, session: WorkerResumeSession) => Promise<boolean>
   terminalAuthority: (
     handle: string
   ) => { paneKey: string; processIncarnation: string; hostScope?: string } | null
@@ -35,12 +40,15 @@ export type TerminalWorkerRestartResumeDeps = {
   paneSessions: (paneKey: string) => readonly string[]
   /** Resolves once the resumed agent's composer takes input; false when it never does. */
   waitForAgentReady: (handle: string, agent: TuiAgent) => Promise<boolean>
-  /** False when the agent provably did not start the turn; the hold when Orca left it unsubmitted. */
+  /** False when the agent provably did not start the turn, 'unobserved' when nothing shows either
+   *  way; the hold when Orca left it unsubmitted. */
   sendPrompt: (
     handle: string,
     prompt: string,
-    operationId: string
-  ) => Promise<boolean | { withheldFor: RuntimeTerminalPromptSubmitHold }>
+    operationId: string,
+    /** The prompt was submitted; its turn may not have started yet. */
+    onSubmitted: () => void
+  ) => Promise<boolean | 'unobserved' | { withheldFor: RuntimeTerminalPromptSubmitHold }>
   /** The continue prompt waits unsent behind a dialog or typing: its coordinator is told once. */
   reportContinueWithheld: (
     dispatchId: string,
@@ -58,6 +66,14 @@ export type TerminalWorkerRestartResumeDeps = {
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
 }
 
+export type PaneRestartOwner = {
+  exited: boolean
+  agentExited?: boolean
+  canBind: (process: string) => boolean | 'pending'
+  ownsExit: () => boolean
+  settled: (bound: boolean) => void
+}
+
 export type HeldWorker = {
   claim: WorkerRestartResumeClaim
   /** Today's outcome for this worker: its Dispatch fails and its coordinator hears it was lost. */
@@ -71,26 +87,45 @@ export type HeldWorker = {
   replaced?: true
   /** Held from main's restart stop: every process its restarts stopped, and whether the latest
    *  restart's start has yet to say which conversation it resumed. */
-  restart?: { stopped: Set<string>; startPending: boolean }
+  restart?: { stopped: Set<string>; startPending: boolean; owner?: PaneRestartOwner }
   /** A person's Resume waiting on this worker: told whether its agent came back. */
   settled?: (resumed: boolean) => void
   /** That Resume's answer, which a repeat Resume shares. */
   answer?: Promise<boolean>
 }
 
+type WorkerLoss = { orcaRestarted: boolean }
+
 export abstract class RestartResumeHolds {
   protected readonly held = new Map<string, HeldWorker>()
-  protected readonly heldByPaneKey = new Map<string, Set<string>>()
+  protected readonly heldByPaneKey = new Map<string, { paneKey: string; ids: Set<string> }>()
   /** Each in-place hold's lost processes, so a process's exit finds its holds without visiting the rest. */
   protected readonly heldByLostProcess = new Map<string, Set<string>>()
   private readonly reopening = new Set<string>()
   /** Dispatches this start resumed: the restart's own stop report leaves them to their new terminal. */
   protected readonly resumed = new Set<string>()
+  /** Why each lost worker stopped. An Orca restart stands through later losses until the worker is
+   *  told; an offer keeps its entry until it is answered. */
+  protected readonly losses = new Map<string, WorkerLoss>()
+
+  holdsPane(paneKey: string): boolean {
+    return !!this.heldForPane(paneKey)
+  }
+
+  deferAgentExit(dispatchId: string): boolean {
+    const worker = this.held.get(dispatchId)
+    const owner = worker?.restart?.owner
+    if (owner && !owner.exited) {
+      owner.agentExited = true
+    }
+    return !!worker
+  }
 
   /** Marks an already-held in-place worker on `paneKey` so `continueResumedWorker` does not double-prompt. */
   skipContinueForHeldPane(paneKey: string): void {
-    for (const worker of this.held.values()) {
-      if (worker.inPlace?.paneKey === paneKey) {
+    for (const id of this.heldForPane(paneKey)?.ids ?? []) {
+      const worker = this.held.get(id)
+      if (worker) {
         worker.skipContinue = true
       }
     }
@@ -104,11 +139,19 @@ export abstract class RestartResumeHolds {
 
   constructor(protected readonly deps: TerminalWorkerRestartResumeDeps) {}
 
+  protected heldForPane(paneKey: string) {
+    return this.heldByPaneKey.get(paneIdentityKey(paneKey))
+  }
+
   protected indexInPlaceHold(dispatchId: string, worker: HeldWorker): void {
     if (!worker.inPlace) {
       return
     }
-    addIndexed(this.heldByPaneKey, worker.inPlace.paneKey, dispatchId)
+    const { paneKey } = worker.inPlace
+    const key = paneIdentityKey(paneKey)
+    const pane = this.heldByPaneKey.get(key) ?? { paneKey, ids: new Set<string>() }
+    pane.ids.add(dispatchId)
+    this.heldByPaneKey.set(key, pane)
     for (const lostProcess of lostProcesses(worker)) {
       addIndexed(this.heldByLostProcess, lostProcess, dispatchId)
     }
@@ -130,7 +173,11 @@ export abstract class RestartResumeHolds {
     }
     this.held.delete(dispatchId)
     if (worker.inPlace) {
-      deleteIndexed(this.heldByPaneKey, worker.inPlace.paneKey, dispatchId)
+      const key = paneIdentityKey(worker.inPlace.paneKey)
+      const pane = this.heldByPaneKey.get(key)
+      if (pane?.ids.delete(dispatchId) && pane.ids.size === 0) {
+        this.heldByPaneKey.delete(key)
+      }
     }
     for (const lostProcess of lostProcesses(worker)) {
       deleteIndexed(this.heldByLostProcess, lostProcess, dispatchId)
@@ -141,6 +188,7 @@ export abstract class RestartResumeHolds {
   /** A person dismissed this worker: no resume of it settles later. */
   forget(dispatchId: string): void {
     const worker = this.removeHeld(dispatchId)
+    this.losses.delete(dispatchId)
     worker?.inPlace?.timer.cancel()
     worker?.settled?.(false)
   }
@@ -151,11 +199,16 @@ export abstract class RestartResumeHolds {
       return false
     }
     this.reopening.add(dispatchId)
+    return this.inReopenSlot(() => this.reopenNow(dispatchId, worker)).finally(() =>
+      this.reopening.delete(dispatchId)
+    )
+  }
+
+  protected async inReopenSlot(start: () => Promise<boolean>): Promise<boolean> {
     await this.reopenSlot()
     try {
-      return await this.reopenNow(dispatchId, worker)
+      return await start()
     } finally {
-      this.reopening.delete(dispatchId)
       this.reopensRunning -= 1
       this.reopenQueue.shift()?.()
     }
@@ -176,7 +229,7 @@ export abstract class RestartResumeHolds {
 
   private reopenNow(dispatchId: string, worker: HeldWorker): Promise<boolean> {
     const db = this.deps.getDb()
-    // Stopped, released or dismissed while it waited: nothing starts, and today's outcome settles it.
+    // Stopped, released or dismissed while it waited: nothing starts, and `giveUp` settles it.
     if (this.held.get(dispatchId) !== worker || !db || !isWorkerRestartResumeOpen(db, dispatchId)) {
       this.giveUp(dispatchId)
       return Promise.resolve(false)
@@ -246,6 +299,7 @@ export abstract class RestartResumeHolds {
     // A Dispatch its coordinator settled meanwhile keeps that outcome.
     if (rebind && !rebindRestartedWorkerTerminal(db, { dispatchId, handle, ...authority })) {
       this.removeHeld(dispatchId)
+      this.forgetLoss(dispatchId)
       worker.settled?.(false)
       if (!worker.inPlace) {
         await this.deps.closeTerminal(handle).catch(() => undefined)
@@ -257,20 +311,24 @@ export abstract class RestartResumeHolds {
     if (worker.offered) {
       return true
     }
+    // No entry: offered by an earlier run, so Orca has restarted since.
+    const loss = this.losses.get(dispatchId) ?? { orcaRestarted: true }
+    this.losses.set(dispatchId, loss)
+    const { orcaRestarted } = loss
     if (!worker.replaced) {
       this.resumed.add(dispatchId)
     }
     worker.settled?.(true)
-    if (worker.skipContinue) {
-      if (worker.claim.presence !== 'working') {
-        this.deps.decideHeldRest(dispatchId)
-      }
-      return true
-    }
     // A worker at rest or at a prompt was waiting already; only a cut turn is asked to go on.
     if (worker.claim.presence !== 'working') {
+      this.forgetLoss(dispatchId)
       // The restart's own pass skipped it while resuming: a report a wait held back goes out now.
       this.deps.decideHeldRest(dispatchId)
+      noteQuestionEdge({ kind: 'dispatch', id: dispatchId })
+      return true
+    }
+    if (worker.skipContinue) {
+      this.forgetLoss(dispatchId)
       return true
     }
     await continueResumedWorker(this.deps, {
@@ -278,8 +336,17 @@ export abstract class RestartResumeHolds {
       handle,
       paneKey: authority.paneKey,
       agent: worker.claim.session.agent,
-      agentReady
+      agentReady,
+      orcaRestarted,
+      // Told now, so a later loss gives its own reason.
+      onSubmitted: () => {
+        loss.orcaRestarted = false
+      }
     })
+    // Lost again meanwhile: the new loss is its own hold's to forget.
+    if (this.losses.get(dispatchId) === loss) {
+      this.forgetLoss(dispatchId)
+    }
     return true
   }
 
@@ -293,7 +360,27 @@ export abstract class RestartResumeHolds {
     console.warn('[orchestration] a terminal worker was not resumed after a restart', {
       dispatchId
     })
-    worker.fail()
+    if (!worker.restart?.owner || worker.restart.owner.ownsExit()) {
+      worker.fail()
+    }
+    this.forgetLoss(dispatchId)
+  }
+
+  protected noteLoss(dispatchId: string, orcaRestarted: boolean): void {
+    const earlier = this.losses.get(dispatchId)
+    this.losses.set(dispatchId, { orcaRestarted: earlier?.orcaRestarted ?? orcaRestarted })
+  }
+
+  /** An offer still open needs the reason when a person resumes it. */
+  private forgetLoss(dispatchId: string): void {
+    if (this.losses.has(dispatchId) && !this.isOffered(dispatchId)) {
+      this.losses.delete(dispatchId)
+    }
+  }
+
+  protected isOffered(dispatchId: string): boolean {
+    const db = this.deps.getDb()
+    return db !== null && isWorkerRestartOffered(db, dispatchId)
   }
 }
 

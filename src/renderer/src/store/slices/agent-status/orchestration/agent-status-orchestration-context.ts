@@ -1,35 +1,7 @@
-import type { AgentStatusOrchestrationContext } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { orchestrationFleetAttentionEqual } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-attention'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
+import { orchestrationContextsEqual } from '#shared/orchestration/agent-orchestration-publication-delta'
 
-export function orchestrationContextsEqual(
-  a: AgentStatusOrchestrationContext,
-  b: AgentStatusOrchestrationContext
-): boolean {
-  return (
-    a.taskId === b.taskId &&
-    a.dispatchId === b.dispatchId &&
-    a.dispatchStatus === b.dispatchStatus &&
-    a.taskTitle === b.taskTitle &&
-    a.displayName === b.displayName &&
-    a.parentTerminalHandle === b.parentTerminalHandle &&
-    a.parentPaneKey === b.parentPaneKey &&
-    a.coordinatorHandle === b.coordinatorHandle &&
-    a.orchestrationRunId === b.orchestrationRunId &&
-    orchestrationFleetAttentionEqual(a.attention, b.attention)
-  )
-}
-
-export function orchestrationMapsEqual(
-  a: Record<string, AgentStatusOrchestrationContext>,
-  b: Record<string, AgentStatusOrchestrationContext>
-): boolean {
-  const aKeys = Object.keys(a)
-  const bKeys = Object.keys(b)
-  if (aKeys.length !== bKeys.length) {
-    return false
-  }
-  return aKeys.every((key) => b[key] !== undefined && orchestrationContextsEqual(a[key]!, b[key]!))
-}
+export { orchestrationContextsEqual }
 
 export function mergeCurrentOrchestrationContext(
   existing: AgentStatusOrchestrationContext | undefined,

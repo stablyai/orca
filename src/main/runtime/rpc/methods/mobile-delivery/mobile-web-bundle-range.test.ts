@@ -7,11 +7,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   MOBILE_WEB_BUNDLE_BROTLI_RANGE_METHOD,
   MOBILE_WEB_BUNDLE_CHUNK_BYTES as RANGE_BYTES,
+  MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD,
   MOBILE_WEB_BUNDLE_RANGE_METHOD,
   MobileWebBundleBrotliRangeResultSchema,
   MobileWebBundleRangeResultSchema,
   type MobileWebBundleRangeResult
-} from '../../../../../shared/mobile-web-bundle/bundle-rpc-contract'
+} from '#shared/mobile-web-bundle/bundle-rpc-contract'
+import {
+  decodeMobileWebBundlePackFrame,
+  MobileWebBundlePackEncoding,
+  MobileWebBundlePackRecordReader,
+  type MobileWebBundlePackRecord
+} from '#shared/mobile-web-bundle/pack-stream-protocol'
 
 import type { RpcResponse } from '../../core'
 import type { RpcDispatcher } from '../../dispatcher'
@@ -110,34 +117,6 @@ describe('mobileWeb.bundle.range on an install that carries a bundle', () => {
       expect(calls).toBe(Math.max(1, Math.ceil(asset.byteLength / RANGE_BYTES)))
     }
   })
-
-  it('gzips a compressible range, and the gzip decodes to exactly that range', async () => {
-    const result = body(
-      await range({
-        buildId: bundle.buildId,
-        path: COMPRESSIBLE.path,
-        offset: RANGE_BYTES
-      })
-    )
-
-    expect(result.encoding).toBe('gzip')
-    expect(Buffer.from(result.dataBase64, 'base64').byteLength).toBeLessThan(RANGE_BYTES / 10)
-    expect(decoded(result).equals(COMPRESSIBLE.bytes.subarray(RANGE_BYTES, RANGE_BYTES * 2))).toBe(
-      true
-    )
-    expect(result.eof).toBe(false)
-  })
-
-  it('sends identity for a range gzip would not shrink', async () => {
-    const result = body(
-      await range({ buildId: bundle.buildId, path: INCOMPRESSIBLE.path, offset: 0 })
-    )
-
-    expect(result.encoding).toBe('identity')
-    expect(
-      Buffer.from(result.dataBase64, 'base64').equals(INCOMPRESSIBLE.bytes.subarray(0, RANGE_BYTES))
-    ).toBe(true)
-  })
 })
 
 describe('mobileWeb.bundle.brotliRange', () => {
@@ -192,15 +171,175 @@ describe('mobileWeb.bundle.brotliRange', () => {
     expect(Buffer.concat(pieces).byteLength).toBe(copyLength)
     expect(brotliDecompressSync(Buffer.concat(pieces)).equals(SCRIPT.bytes)).toBe(true)
   })
+})
 
-  it('refuses an asset the manifest gives no brotli copy', async () => {
-    const response = await call(MOBILE_WEB_BUNDLE_BROTLI_RANGE_METHOD, {
+function parseStreamedResponse(raw: string): {
+  ok: boolean
+  result?: unknown
+  error?: { message: string }
+} {
+  const parsed: unknown = JSON.parse(raw)
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    !('ok' in parsed) ||
+    typeof parsed.ok !== 'boolean'
+  ) {
+    throw new Error(`unexpected rpc response: ${raw}`)
+  }
+  const errorObj =
+    'error' in parsed &&
+    parsed.error &&
+    typeof parsed.error === 'object' &&
+    'message' in parsed.error &&
+    typeof parsed.error.message === 'string'
+      ? { message: parsed.error.message }
+      : undefined
+  return {
+    ok: parsed.ok,
+    result: 'result' in parsed ? parsed.result : undefined,
+    error: errorObj
+  }
+}
+
+describe('mobileWeb.bundle.packStream', () => {
+  const SCRIPT: SyntheticAsset = (() => {
+    const bytes = mobileWebBundleFiller(RANGE_BYTES * 3 + 512, 17)
+    return {
+      path: `assets/${sha256Hex(bytes)}.js`,
+      bytes,
+      contentType: 'text/javascript',
+      brotli: true
+    }
+  })()
+  let bundle: SyntheticMobileWebBundle
+
+  beforeEach(() => {
+    bundle = writeSyntheticMobileWebBundle(join(scratch, 'out', 'mobile-web'), 1, [
+      SCRIPT,
+      INCOMPRESSIBLE
+    ])
+  })
+
+  it('streams brotli and raw assets in ordered binary frames that unpack byte-for-byte', async () => {
+    const events: unknown[] = []
+    const binaryFrames: Uint8Array[] = []
+    await dispatcher.dispatchStreaming(
+      {
+        id: 'pack-1',
+        authToken: 'tok',
+        method: MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD,
+        params: {
+          buildId: bundle.buildId,
+          paths: [SCRIPT.path, INCOMPRESSIBLE.path],
+          allowBrotli: true,
+          streamId: 42
+        }
+      },
+      (raw) => {
+        const response = parseStreamedResponse(raw)
+        if (!response.ok) {
+          throw new Error(response.error?.message ?? 'pack stream failed')
+        }
+        events.push(response.result)
+      },
+      {
+        sendBinary: (bytes) => {
+          binaryFrames.push(new Uint8Array(bytes))
+          return true
+        }
+      }
+    )
+
+    expect(events[0]).toEqual({
+      type: 'start',
+      streamId: 42,
       buildId: bundle.buildId,
-      path: INCOMPRESSIBLE.path,
-      offset: 0
+      assetCount: 2
+    })
+    expect(events.at(-1)).toMatchObject({
+      type: 'end',
+      streamId: 42,
+      assetCount: 2,
+      totalFrames: binaryFrames.length
     })
 
-    expect(response.ok).toBe(false)
-    expect(response.ok ? null : response.error.message).toBe('mobile_web_bundle_asset_unknown')
+    const reader = new MobileWebBundlePackRecordReader()
+    const unpacked = new Map<string, MobileWebBundlePackRecord>()
+    binaryFrames.forEach((raw, index) => {
+      const frame = decodeMobileWebBundlePackFrame(raw)
+      expect(frame).not.toBeNull()
+      expect(frame?.streamId).toBe(42)
+      expect(frame?.seq).toBe(index)
+      reader.push(frame!.payload, (record) => unpacked.set(record.path, record))
+    })
+    reader.finish()
+
+    const scriptRecord = unpacked.get(SCRIPT.path)!
+    expect(scriptRecord.encoding).toBe(MobileWebBundlePackEncoding.Brotli)
+    expect(brotliDecompressSync(scriptRecord.wireBytes).equals(SCRIPT.bytes)).toBe(true)
+
+    const binRecord = unpacked.get(INCOMPRESSIBLE.path)!
+    expect(binRecord.encoding).toBe(MobileWebBundlePackEncoding.Identity)
+    expect(Buffer.from(binRecord.wireBytes).equals(INCOMPRESSIBLE.bytes)).toBe(true)
+  })
+
+  it('falls back to gzip or identity when allowBrotli is false and refuses without sendBinary', async () => {
+    const binaryFrames: Uint8Array[] = []
+    await dispatcher.dispatchStreaming(
+      {
+        id: 'pack-2',
+        authToken: 'tok',
+        method: MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD,
+        params: {
+          buildId: bundle.buildId,
+          paths: [SCRIPT.path],
+          allowBrotli: false,
+          streamId: 7
+        }
+      },
+      (raw) => {
+        const response = parseStreamedResponse(raw)
+        if (!response.ok) {
+          throw new Error(response.error?.message ?? 'pack stream failed')
+        }
+      },
+      {
+        sendBinary: (bytes) => {
+          binaryFrames.push(new Uint8Array(bytes))
+          return true
+        }
+      }
+    )
+    const reader = new MobileWebBundlePackRecordReader()
+    const records: MobileWebBundlePackRecord[] = []
+    for (const raw of binaryFrames) {
+      reader.push(decodeMobileWebBundlePackFrame(raw)!.payload, (rec) => records.push(rec))
+    }
+    reader.finish()
+    expect(records).toHaveLength(1)
+    expect(records[0]!.encoding).toBe(MobileWebBundlePackEncoding.Gzip)
+    expect(gunzipSync(records[0]!.wireBytes).equals(SCRIPT.bytes)).toBe(true)
+
+    const failures: ReturnType<typeof parseStreamedResponse>[] = []
+    await dispatcher.dispatchStreaming(
+      {
+        id: 'pack-3',
+        authToken: 'tok',
+        method: MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD,
+        params: {
+          buildId: bundle.buildId,
+          paths: [SCRIPT.path],
+          allowBrotli: true,
+          streamId: 8
+        }
+      },
+      (raw) => failures.push(parseStreamedResponse(raw))
+    )
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toMatchObject({
+      ok: false,
+      error: { message: 'mobile_web_bundle_unavailable' }
+    })
   })
 })

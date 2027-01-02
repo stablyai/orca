@@ -1,5 +1,5 @@
 import { wslHostsServing } from '../../wsl/host-lifecycle/wsl-host-gate'
-import { readFakeWslHostsConfig } from '../../wsl/host-lifecycle/wsl-host-e2e-fake-connector'
+import { readFakeWslHostsConfig } from '../../wsl/host-lifecycle/connecting/wsl-host-e2e-fake-connector'
 
 export function canCreateWslHostService(): boolean {
   return (

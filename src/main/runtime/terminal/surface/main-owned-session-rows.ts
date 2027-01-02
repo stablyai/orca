@@ -1,13 +1,13 @@
 // Main's session.tabs rows for the workspaces it owns. A layout write re-rows only the workspaces whose inputs it changed,
 // so a write's cost does not grow with the number of workspaces.
 
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
 import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-rows'
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { TerminalSurfaceIndex } from './terminal-surface-index'
-import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { verifyMainOwnedSessionRowsState } from './terminal-surface-oracle'
 import {
   createMainRowExternalChangeReader,
@@ -70,29 +70,18 @@ export class MainOwnedSessionRows {
         : null
     // Forget removed workspaces whenever the owned set was rebuilt (size alone misses replacements).
     if (!sameWorktrees) {
-      if (incrementalWorktrees !== null) {
-        for (const gone of incrementalWorktrees) {
-          if (!surfaces.worktreeIds.has(gone)) {
-            this.rowsFrom.delete(gone)
-            this.browserWorktrees.delete(gone)
-            if (this.write(gone, held.get(gone), emptyRows(gone))) {
-              anyChanged = true
-            }
+      for (const gone of incrementalWorktrees ?? this.rowsFrom.keys()) {
+        if (!surfaces.worktreeIds.has(gone)) {
+          this.rowsFrom.delete(gone)
+          this.browserWorktrees.delete(gone)
+          // Its last tab closed, so main holds no layout for it: no closed row may stay listed.
+          if (this.write(gone, held.get(gone), emptyRows(gone))) {
+            anyChanged = true
           }
         }
-        this.checkedWorktrees = surfaces.worktreeIds
-      } else {
-        for (const gone of this.rowsFrom.keys()) {
-          if (!surfaces.worktreeIds.has(gone)) {
-            this.rowsFrom.delete(gone)
-            this.browserWorktrees.delete(gone)
-            // Its last tab closed, so main holds no layout for it: no closed row may stay listed.
-            if (this.write(gone, held.get(gone), emptyRows(gone))) {
-              anyChanged = true
-            }
-          }
-        }
-        this.checkedWorktrees = surfaces.worktreeIds
+      }
+      this.checkedWorktrees = surfaces.worktreeIds
+      if (incrementalWorktrees === null) {
         this.allSeeded = false
       }
     }

@@ -117,7 +117,7 @@ async function statFolderPath(
     return { path, exists: false, reason: 'unavailable' }
   }
 
-  // A stat of a stopped distro's \\wsl.localhost folder boots it (E9): unknown, never missing.
+  // A stat of a stopped distro's \\wsl.localhost folder boots it: unknown, never missing.
   // A user act on the distro (runAsWslUserAct) passes and may start it.
   if (await blockedWslDistroForPath(path)) {
     return { path, exists: false, reason: 'unavailable' }
