@@ -50,8 +50,8 @@ export function useTerminalKeyboardShortcuts({
     const isWindows = navigator.userAgent.includes('Windows')
     const shortcutPlatform: KeybindingPlatform = isMac ? 'darwin' : isWindows ? 'win32' : 'linux'
 
-    // Prefetch async KeyboardLayoutMap before kitty Option encoding needs the base key.
-    if (isMac) {
+    // Prefetch async KeyboardLayoutMap before kitty Option or Windows Ctrl+Alt classification needs the base key.
+    if (isMac || isWindows) {
       prefetchLayoutCharacters()
     }
 
