@@ -5,10 +5,10 @@ const history = (...reviews: [login: string | null, state: string][]): string =>
   reviews.map(([login, state]) => `${JSON.stringify({ user: { login }, state })}\n`).join('')
 
 const standing = (rest: string, requested: string[] = []): string[] =>
-  latestReviewsFromRest(
-    rest,
-    requested.map((login) => ({ login, name: null, avatarUrl: '' }))
-  ).map(({ login, state }) => `${login} ${state}`)
+  latestReviewsFromRest(rest, {
+    author: 'maker[bot]',
+    reviewRequests: requested.map((login) => ({ login, name: null, avatarUrl: '' }))
+  }).map(({ login, state }) => `${login} ${state}`)
 
 it('never reads a withdrawn approval as standing in the REST review history', () => {
   expect(standing(history(['sam', 'APPROVED'], ['sam', 'CHANGES_REQUESTED']))).toEqual([
@@ -20,7 +20,7 @@ it('never reads a withdrawn approval as standing in the REST review history', ()
   ])
 })
 
-it('keeps a verdict through later comments and skips unsent and deleted-account reviews', () => {
+it("keeps a verdict through later comments and skips unsent, deleted-account and the author's own reviews", () => {
   expect(
     standing(
       history(
@@ -29,6 +29,7 @@ it('keeps a verdict through later comments and skips unsent and deleted-account 
         ['sam', 'COMMENTED'],
         ['kim', 'PENDING'],
         [null, 'APPROVED'],
+        ['maker', 'COMMENTED'],
         ['checker[bot]', 'CHANGES_REQUESTED']
       )
     )

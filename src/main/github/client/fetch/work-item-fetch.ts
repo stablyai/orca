@@ -101,7 +101,7 @@ export async function fetchIssueWorkItem(
 async function fetchRestLatestReviews(
   number: number,
   ownerRepo: GitHubApiRepository,
-  requested: MainWorkItem['reviewRequests'],
+  pullRequest: MainWorkItem,
   ghOptions: GhExecOptions
 ): Promise<Pick<MainWorkItem, 'latestReviews'>> {
   try {
@@ -115,7 +115,7 @@ async function fetchRestLatestReviews(
       ],
       ghOptions
     )
-    return { latestReviews: latestReviewsFromRest(stdout, requested) }
+    return { latestReviews: latestReviewsFromRest(stdout, pullRequest) }
   } catch {
     return {}
   }
@@ -224,7 +224,7 @@ export async function fetchPullRequestWorkItem(
       )
       return {
         ...mapped,
-        ...(await fetchRestLatestReviews(number, ownerRepo, mapped.reviewRequests, ghOptions))
+        ...(await fetchRestLatestReviews(number, ownerRepo, mapped, ghOptions))
       }
     }
   }

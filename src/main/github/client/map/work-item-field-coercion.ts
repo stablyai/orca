@@ -178,17 +178,20 @@ export function latestReviewsFromUnknown(
 /** REST lists every review, oldest first, one per line here; a later comment leaves a verdict standing. */
 export function latestReviewsFromRest(
   history: string,
-  requested: GitHubWorkItem['reviewRequests'] = []
+  { author: prAuthor, reviewRequests = [] }: Pick<GitHubWorkItem, 'author' | 'reviewRequests'>
 ): NonNullable<GitHubWorkItem['latestReviews']> {
   const reviews = new Map<string, NonNullable<GitHubWorkItem['latestReviews']>[number]>()
   // REST ends an app's login with [bot]; gh does not.
   const loginOf = (login: string): string => login.replace(/\[bot\]$/, '')
-  const asked = new Set(requested.map((user) => loginOf(user.login)))
+  // As in GitHub's own list: not the author's replies, nor anyone asked to review again.
+  const unlisted = new Set(
+    [prAuthor ?? '', ...reviewRequests.map((user) => user.login)].map(loginOf)
+  )
   for (const line of history.split('\n').filter(Boolean)) {
-    const { user, state } = JSON.parse(line) as Record<string, unknown>
+    const { user, state }: Record<string, unknown> = JSON.parse(line)
     const author = userFromUnknown(user)
     const login = author && loginOf(author.login)
-    if (!login || typeof state !== 'string' || state === 'PENDING' || asked.has(login)) {
+    if (!login || typeof state !== 'string' || state === 'PENDING' || unlisted.has(login)) {
       continue
     }
     if (state !== 'COMMENTED' || !reviews.has(login)) {
