@@ -79,6 +79,11 @@ it('finds the bot of a worker, and whether its task is still open', async () => 
   noteChatStart(RANGER_THREAD, true)
   onTestFinished(() => [WORKER, RANGER_THREAD].forEach((chat) => noteChatStart(chat, false)))
   expect(await startsAgain()).toBe(false)
+  // Nor while bots are off, when no bot is found for it.
+  const enabled = vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(false)
+  expect(worker()).toBeNull()
+  expect(await startsAgain()).toBe(false)
+  enabled.mockRestore()
 
   db.dispatchCompletion.completeDispatch(id)
   expect(worker()).toEqual(['ranger', false])

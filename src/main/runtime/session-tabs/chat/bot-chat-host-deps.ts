@@ -11,7 +11,10 @@ import {
 } from '../../../bots/github/started-github-account'
 import { gitHubIsHandledOutside } from '../../../bots/github/bot-github-sign-in'
 import { sharesToolProcess } from '../../../agent-acp/acp-launch-registry'
-import { chatStartsWithoutGitHub } from '../../orchestration/workers/launch/worker-without-github-mark'
+import {
+  chatStartsWithoutGitHub,
+  chatTaskHasEnded
+} from '../../orchestration/workers/launch/worker-without-github-mark'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { assertAuthorStillInChat } from '../../../bots/team-share/waiting-message-author'
@@ -48,9 +51,11 @@ export function botChatHostDeps(
     return worker?.working ? worker.bot : botOfSession(bots.records, sessionId)
   }
   // After its task a worker's chat is its person's, whose commits carry their own name.
-  const outlivedTask = async (sessionId: string) => {
-    const db = startedAway(sessionId) && orchestration.getExistingOrchestrationDbForReceipts()
-    return db && !chatStartsWithoutGitHub(db, sessionId) && (await botOfChat(sessionId)) === null
+  const mayOutliveTask = (sessionId: string) =>
+    startedAway(sessionId) && botOfSession(bots.records, sessionId) === null
+  const outlivedTask = (sessionId: string) => {
+    const db = mayOutliveTask(sessionId) && orchestration.getExistingOrchestrationDbForReceipts()
+    return db && chatTaskHasEnded(db, sessionId)
   }
   return {
     owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
@@ -60,11 +65,11 @@ export function botChatHostDeps(
     launchTools: {
       ...wired.launchTools,
       changed: async (sessionId: string) =>
-        (await outlivedTask(sessionId)) ||
+        outlivedTask(sessionId) ||
         (await gitHub.hasOtherAccount(sessionId, () => botOfChat(sessionId))) ||
         (await wired.launchTools.changed(sessionId)),
       outdated: (sessionId: string) =>
-        (startedAway(sessionId) && botOfSession(bots.records, sessionId) === null) ||
+        mayOutliveTask(sessionId) ||
         gitHub.mayHaveOtherAccount(sessionId) ||
         wired.launchTools.outdated(sessionId)
     },
