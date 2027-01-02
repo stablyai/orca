@@ -88,6 +88,7 @@ export type OrcaDeclarativeRuntime = {
   /** Logs `error` and posts it as `ui.error`, located at its first plugin stack frame. */
   report(error: unknown): void
   readonly themeAtom: OrcaAtom<OrcaTheme>
+  readonly localeAtom: OrcaAtom<string>
   readonly bridge: OrcaBridge | null
   dispose(): void
 }

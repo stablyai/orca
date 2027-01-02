@@ -20,6 +20,8 @@ export const FRAME_EVENTS = {
   hello: 'hello',
   /** host → frame, payload {@link PluginFrameTheme}: restyle in place so frame state survives. */
   theme: 'theme',
+  /** host → frame, payload {@link PluginFrameLocale}: update `orca.locale` in place so frame state survives. */
+  locale: 'locale',
   ping: 'ping',
   pong: 'pong',
   /** frame → host: a modifier chord, so Orca's save shortcut works inside an editor. */
@@ -46,6 +48,7 @@ export const EDITOR_METHODS = {
 } as const
 
 export type PluginFrameTheme = { colorScheme: 'light' | 'dark'; tokens: string }
+export type PluginFrameLocale = { locale: string }
 
 export type PluginFrameHello = {
   protocol: typeof PLUGIN_PROTOCOL_VERSION
