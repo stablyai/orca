@@ -2,6 +2,7 @@
 import { botMemoryLineFact } from '../../bot-memory-line-fact'
 import type { BotMemoryLine } from '../../bot-memory-lines'
 import type { BotChatTranslate } from '../chat-tree/bot-chat-tree'
+import type { BotChangedRow } from '../wishes/bot-wish-text-change'
 import type { BotMemoryHistoryView } from './bot-memory-history'
 
 /** The row's mark: what kind of change it was. */
@@ -10,6 +11,18 @@ export type BotMemoryHistoryKind = 'tidy-up' | 'undo' | 'edit' | 'forget' | 'add
 /** The line without its bullet, for the opened change. */
 export function botMemoryHistoryLine({ line }: BotMemoryLine): string {
   return line.replace(/^\s*[-*]\s+/, '').trim()
+}
+
+/** The opened change, line by line; the soul's as they stand there, its list marks too. */
+export function botMemoryHistoryRows(
+  { removed, added }: BotMemoryHistoryView['change'],
+  soul: boolean
+): BotChangedRow[] {
+  const row = (kind: 'old' | 'new') => (entry: BotMemoryLine) => ({
+    kind,
+    parts: [{ text: soul ? entry.line : botMemoryHistoryLine(entry) }]
+  })
+  return [...removed.map(row('old')), ...added.map(row('new'))]
 }
 
 export function botMemoryHistoryKind({ by, change }: BotMemoryHistoryView): BotMemoryHistoryKind {
@@ -109,6 +122,9 @@ function authorOf(t: BotChatTranslate, { by, chat }: BotMemoryHistoryView): stri
             asker: by.approved.askedBy ?? t('settings.bots.memoryHistory.somebody', 'somebody')
           }
         )
+      }
+      if (by.name) {
+        return by.name
       }
       return by.via === 'cli'
         ? t('settings.bots.memoryHistory.cli', 'From the Orca CLI')

@@ -3,6 +3,7 @@ import type {
   ConnectorActionArgs,
   ConnectorActionResponse
 } from '#shared/connector-action-contract'
+import { larkAppOfKey } from '#shared/connector-bot-lark-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { buildAnswerCard, cardFits } from './lark-cards'
 import { normalizeLarkEmoji } from './lark-emoji'
@@ -108,7 +109,8 @@ export async function handleLarkReact(
       }): boolean =>
         r.emojiType === emojiType &&
         (!r.operatorType || r.operatorType === 'app') &&
-        (r.operatorId === dest.appId || (Boolean(botOpenId) && r.operatorId === botOpenId))
+        (r.operatorId === larkAppOfKey(dest.appId).appId ||
+          (Boolean(botOpenId) && r.operatorId === botOpenId))
       const { reactions, complete } = await listLarkReactions(
         client,
         dest.messageId,

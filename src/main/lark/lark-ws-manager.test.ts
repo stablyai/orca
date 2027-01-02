@@ -47,10 +47,12 @@ describe('LarkWsManager with FakeLarkServer', () => {
     const messages: LarkInboundMessageEvent[] = []
     const cardActions: LarkCardActionEvent[] = []
     let gate: Promise<void> | null = null
+    const moving = { now: false }
 
     const manager = new LarkWsManager({
       stateStore: store,
       isEnabled: () => enabled,
+      turnsAway: () => moving.now,
       handlers: {
         onMessage: async (evt) => {
           if (gate) {
@@ -71,6 +73,7 @@ describe('LarkWsManager with FakeLarkServer', () => {
       store,
       manager,
       messages,
+      moving,
       cardActions,
       blockMessageHandler: () => {
         let release!: () => void
@@ -84,6 +87,34 @@ describe('LarkWsManager with FakeLarkServer', () => {
       }
     }
   }
+
+  // Lark sends a refused message again, to whichever computer has the bot then.
+  it('refuses a message while its bot is being moved, and takes it when it comes again', async () => {
+    const { server, manager, messages, moving } = await setupHarness(true)
+    await manager.connectApp({
+      appId: APP_SCOUT,
+      appSecret: 'sec_scout_1',
+      region: 'lark',
+      domainOverride: server.baseUrl
+    })
+    await server.waitForClient(APP_SCOUT)
+    const push = () =>
+      server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_owner_1' }, sender_type: 'user' },
+        message: {
+          message_id: 'om_moving_1',
+          chat_id: 'oc_dm_1',
+          chat_type: 'p2p',
+          message_type: 'text',
+          content: JSON.stringify({ text: 'hello scout' })
+        }
+      })
+    moving.now = true
+    expect((await push()).ackCode).toBe(500)
+    moving.now = false
+    expect((await push()).ackCode).toBe(200)
+    await vi.waitFor(() => expect(messages).toHaveLength(1))
+  })
 
   it('connects, ACKs messages immediately while handler is blocked, deduplicates message_id, and returns card action toast', async () => {
     const { server, manager, messages, cardActions, blockMessageHandler } = await setupHarness(true)

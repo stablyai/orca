@@ -17,7 +17,7 @@ export type NativeChatCommandMarker = {
   output?: string
 }
 
-export type NativeChatCommandMarkerScope = {
+type NativeChatCommandMarkerScope = {
   paneKey: string
   agent: string
   sessionId: string | null

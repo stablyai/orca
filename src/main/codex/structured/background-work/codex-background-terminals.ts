@@ -278,7 +278,7 @@ export function settleCodexUnprovenCommands(
       })
       .catch((error: unknown) => {
         if (error instanceof CodexAppServerTimeoutError) {
-          // A slow answer proves nothing; the session's next frame asks again.
+          // A slow answer proves nothing; the session's next frame or idle sweep asks again.
           session.backgroundTasks.markUnprovenCommands(threadId, itemIds)
         } else {
           deps.logger?.warn('Codex background commands could not be checked', {
@@ -289,6 +289,25 @@ export function settleCodexUnprovenCommands(
         }
       })
   }
+}
+
+/** Codex can drop an exit while the chat is idle, when no turn end will ask about it again. */
+export function recheckIdleCodexBackgroundCommands(
+  sessions: ReadonlyMap<string, CodexSession>,
+  sessionId: string,
+  deps: Pick<CodexStructuredSessionAdapterDeps, 'requestTimeoutMs' | 'logger'>
+): void {
+  const session = sessions.get(sessionId)
+  if (
+    !session ||
+    session.dispatchPending ||
+    session.activeTurnIds?.size ||
+    session.backgroundTasks.terminalListUnsupported
+  ) {
+    return
+  }
+  session.backgroundTasks.markBackgroundedProcessesUnproven()
+  settleCodexUnprovenCommands(sessions, sessionId, session, deps)
 }
 
 /** Runs async background-work probes after a frame's journal and child-work writes land. */

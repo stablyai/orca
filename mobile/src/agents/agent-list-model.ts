@@ -1,6 +1,6 @@
-import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
-import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
-import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
+import { mobileAgentHostKey } from './mobile-agent-host-context'
+import { formatMobileAgentTypeLabel } from './mobile-tui-agents'
+import { toSearchWords } from '../../../src/shared/quick-open/quick-open-path-search'
 import { splitWorktreeId } from '../../../src/shared/worktree/id'
 import type { ThreadPlace } from './threads/row-thread'
 import { agentListEntryMatches } from './agent-list-row-text'
@@ -175,6 +175,10 @@ function filterWorkers(row: AgentListRow, shown: (worker: AgentListRow) => boole
 
 /** With workers off, as desktop: a live worker, or one without a verdict that needs the user. */
 function listsAlone(row: AgentListRow): boolean {
+  // Detached or woken restored-lineage threads keep their own place even if desktop folds them.
+  if (row.thread && (row.depth === 0 || row.thread.state === 'woke')) {
+    return true
+  }
   const verdict = listedAgentVerdict(row.entry.agent)
   // One under a cleared coordinator, whose computer lists it on its own.
   if (verdict && row.depth > 0 && !verdict.childOf) {
@@ -295,7 +299,7 @@ export function buildAgentList(
   // Paired isn't enough: with one computer's agents listed, its name on every row says nothing.
   const listsAny = (root: AgentListRow) => inProject(root) || root.workers.some(inProject)
   const nameDesktop = hosts.filter((host) => host.roots.some(listsAny)).length > 1
-  const query = toComposedSearchQuery(foldSearchText(options.query.trim()))
+  const words = toSearchWords(options.query)
 
   // Unread is the desktop's verdict, or a relayed host's own. Rows with neither stay: hiding them
   // would claim they were read. A coordinator stays for its unread worker.
@@ -309,11 +313,17 @@ export function buildAgentList(
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (listed: HostAgents, flat = false): AgentListRow[] => {
     // Search finds a thread wherever it was put; the other views list those aside at the end.
-    const host = query.lower ? listed : { ...listed, roots: withPlace(listed, 'open') }
-    if (query.lower) {
+    const host = words.length > 0 ? listed : { ...listed, roots: withPlace(listed, 'open') }
+    if (words.length > 0) {
       // A match is shown on its own; its coordinator may not match.
       return everyRow(host.roots)
-        .filter((row) => agentListEntryMatches(row.entry, query))
+        .filter((row) =>
+          agentListEntryMatches(
+            row.entry,
+            words,
+            mobileAgentHostKey(row.hostId, row.entry.executionHost?.id)
+          )
+        )
         .map(asTopLevel)
         .filter(shown)
     }
@@ -333,9 +343,11 @@ export function buildAgentList(
               ? [filterWorkers(root, inProject)]
               : root.workers.filter(inProject).map(asTopLevel)
           )
-    // A worker that needs the user, or failed where no heading says so, can't hide inside a folded coordinator.
+    // Waiting, woken, or unheaded failed workers cannot stay hidden inside a folded coordinator.
     const surfaces = (row: AgentListRow) =>
-      rowNeedsYou(row) || (view.groupBy === 'none' && agentStatusGroup(row.dotState) === 'failed')
+      rowNeedsYou(row) ||
+      row.thread?.state === 'woke' ||
+      (view.groupBy === 'none' && agentStatusGroup(row.dotState) === 'failed')
     const surfaced = roots.flatMap((root) => root.workers.filter(surfaces).map(asTopLevel))
     const rows = [...roots, ...surfaced]
     if (!view.unreadOnly) {
@@ -366,7 +378,7 @@ export function buildAgentList(
   })
 
   // Search is one flat list in row order whatever the grouping; last-seen rows rank as idle, so sort last.
-  if (query.lower) {
+  if (words.length > 0) {
     const rows = hosts.flatMap((host) => topLevel(host))
     return {
       sections:
@@ -475,7 +487,10 @@ export function buildAgentList(
             hostId: row.hostId
           }))
         : groupRows(rows, (row) => {
-            const label = formatAgentTypeLabel(row.entry.agent.agentType)
+            const label = formatMobileAgentTypeLabel(
+              row.entry.agent.agentType,
+              mobileAgentHostKey(row.hostId, row.entry.executionHost?.id)
+            )
             return { key: label, title: label }
           })
   const kind = view.groupBy

@@ -53,6 +53,7 @@ import { registerLazyPluginHandlers } from '../plugins/lazy-plugins-ipc'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
 import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame, registerUIHandlers } from '../ui'
 import { registerLazyEmulatorHandlers } from '../emulator/lazy-emulator-handlers'
+import { registerDictationScreenAwakeHandler } from '../dictation-screen-awake'
 import { registerLazySpeechHandlers } from '../lazy-speech-handlers'
 import { scheduleProfileRelaunch } from '../profiles/orca-profile-relaunch'
 import { registerDesktopOrcaProfileHandlers } from '../profiles/orca-profiles'
@@ -294,16 +295,26 @@ export async function registerCoreHandlers({
         runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(environmentId)
     )
     if (process.platform === 'win32' || canCreateWslHostService()) {
-      const [{ registerWslMoveWiring }, { registerLazyWslDriveProjectHandlers }] =
-        await Promise.all([
-          import('../wsl/wsl-move-driver-wiring'),
-          import('../wsl/lazy-wsl-drive-project-handlers')
-        ])
-      registerWslMoveWiring(store, runtime, {
-        list: () => lifecycleOptions.getPairedDevices?.() ?? null,
-        settled: () => lifecycleOptions.pairedDevicesSettled?.() ?? false
-      })
-      registerLazyWslDriveProjectHandlers(store, runtime)
+      const [
+        { registerWslMoveWiring },
+        { wslMoveMainPorts },
+        { registerLazyWslDriveProjectHandlers }
+      ] = await Promise.all([
+        import('../wsl/wsl-move-driver-wiring'),
+        import('../wsl/wsl-move-main-ports'),
+        import('../wsl/lazy-wsl-drive-project-handlers')
+      ])
+      const ports = wslMoveMainPorts()
+      registerWslMoveWiring(
+        store,
+        runtime,
+        {
+          list: () => lifecycleOptions.getPairedDevices?.() ?? null,
+          settled: () => lifecycleOptions.pairedDevicesSettled?.() ?? false
+        },
+        ports
+      )
+      registerLazyWslDriveProjectHandlers(store, runtime, ports)
     } else {
       registerNonWindowsWslIpcStubs()
     }
@@ -347,6 +358,7 @@ export async function registerCoreHandlers({
     })
     registerUpdaterHandlers()
     registerLazySpeechHandlers(store, commitMessageAgentEnv)
+    registerDictationScreenAwakeHandler()
     void hostsReady.catch((error: unknown) =>
       console.warn('[startup] Host initialization failed:', error)
     )

@@ -6,7 +6,7 @@ import {
   CONNECTOR_TURN_ORIGINS,
   ConnectorFailure
 } from '#shared/connectors/connector-cloud-contract'
-import { ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import { ConnectorWorkLink } from '#shared/connectors/connector-work-link-contract'
 import {
   CONNECTOR_SOURCES,
   type ExternalConversationLink,

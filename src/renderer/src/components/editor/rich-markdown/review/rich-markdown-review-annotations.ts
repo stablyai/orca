@@ -35,6 +35,8 @@ export type RichMarkdownAnnotationTarget = RichMarkdownComposerState & {
   buttonTop: number
   /** Text a box that comes back after its view left starts with. */
   body?: string
+  /** That text was being typed when the view left, so the box takes the keyboard back. */
+  inUse?: boolean
 }
 
 export function clampRichMarkdownAnnotationTarget(
@@ -50,6 +52,18 @@ export function clampRichMarkdownAnnotationTarget(
     return null
   }
   return { ...target, from: clampedFrom, to: clampedTo }
+}
+
+/** The same target with the place and lines of `range`. */
+export function getRichMarkdownTargetAt(
+  editor: Editor,
+  target: RichMarkdownAnnotationTarget,
+  { from, to }: RichMarkdownAnnotationHighlightRange
+): RichMarkdownAnnotationTarget {
+  const lines = getRichMarkdownLineRangeFromBlocks(
+    getRichMarkdownCommentBlocks(editor).filter((block) => from <= block.to && to >= block.from)
+  )
+  return lines ? { ...target, ...lines, from, to } : target
 }
 
 export function clearRichMarkdownNotePositions(

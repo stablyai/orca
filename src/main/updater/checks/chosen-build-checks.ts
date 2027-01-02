@@ -127,6 +127,7 @@ export class ChosenBuildChecks {
         ...updaterCodedMessage('channelUnsupportedPlatform', {
           channel: RELEASE_CHANNEL_LABELS[channel]
         }),
+        retryable: false,
         userInitiated: true
       })
       return
@@ -142,6 +143,7 @@ export class ChosenBuildChecks {
       status.send({
         state: 'error',
         ...updaterCodedMessage('unsignedDevChannel', { channel: RELEASE_CHANNEL_LABELS[channel] }),
+        retryable: false,
         userInitiated: true
       })
       return
@@ -206,9 +208,11 @@ export class ChosenBuildChecks {
       check.releaseFromUser()
       available.clear()
       feed.restoreRelease()
+      const coded = updaterErrorMessage(error)
       status.sendSettledCheck({
         state: 'error',
-        ...updaterErrorMessage(error),
+        ...coded,
+        ...(coded.messageCode === 'profileStateRollbackRequired' ? { retryable: false } : {}),
         userInitiated: true
       })
     } finally {

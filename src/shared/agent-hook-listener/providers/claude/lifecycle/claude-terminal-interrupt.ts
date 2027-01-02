@@ -3,6 +3,7 @@ import {
   containsAgentSpinnerGlyph
 } from '../../../../agent-status/title/agent-title-glyphs'
 import { escapeInputEvent } from '../../../../terminal/input/agent-interrupt-key'
+import { statusHarnessOf } from '../../../../agent-status/contracts/agent-status-types'
 import { isAskUserQuestionTool } from '../../../../agent-status/lifecycle/agent-question-answered-intent'
 import type { AgentHookEventPayload } from '../../../listener-event'
 import type { AgentStatus } from '../../../../agent-status/title/agent-title-core'
@@ -71,6 +72,7 @@ function isSameLeadTurn(
 function isSameHostTurn(earlier: AgentHookEventPayload, row: AgentHookEventPayload): boolean {
   return (
     earlier === row ||
+    (row.hostTurnRevision !== undefined && earlier.hostTurnRevision === row.hostTurnRevision) ||
     (row.hostTurn !== undefined &&
       earlier.hostTurn?.currentTurnKey === row.hostTurn.currentTurnKey &&
       isSameLeadTurn(earlier, row))
@@ -97,7 +99,7 @@ export class ClaudeTerminalInterruptTracker<Row extends AgentHookEventPayload> {
     const row = this.readRow(paneKey)
     if (
       !row ||
-      row.payload.agentType !== 'claude' ||
+      statusHarnessOf(row.payload) !== 'claude' ||
       row.providerSessionOnly ||
       row.restoredUnconfirmed ||
       row.isReplay ||
