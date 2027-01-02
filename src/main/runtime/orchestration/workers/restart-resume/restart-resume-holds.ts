@@ -100,8 +100,9 @@ export abstract class RestartResumeHolds {
   private readonly reopening = new Set<string>()
   /** Dispatches this start resumed: the restart's own stop report leaves them to their new terminal. */
   protected readonly resumed = new Set<string>()
-  /** Lost their terminal while this Orca run kept going; an offer keeps its entry until it is answered. */
-  protected readonly lostThisRun = new Set<string>()
+  /** Whether an Orca restart cut each lost worker. The first loss stands until the worker is told;
+   *  an offer keeps its entry until it is answered. */
+  private readonly cutByOrcaRestart = new Map<string, boolean>()
 
   holdsPane(paneKey: string): boolean {
     return !!this.heldForPane(paneKey)
@@ -306,20 +307,22 @@ export abstract class RestartResumeHolds {
     if (worker.offered) {
       return true
     }
-    const orcaRestarted = !this.lostThisRun.has(dispatchId)
-    this.forgetLoss(dispatchId)
+    // No entry: offered by an earlier run, so Orca has restarted since.
+    const orcaRestarted = this.cutByOrcaRestart.get(dispatchId) ?? true
     if (!worker.replaced) {
       this.resumed.add(dispatchId)
     }
     worker.settled?.(true)
     // A worker at rest or at a prompt was waiting already; only a cut turn is asked to go on.
     if (worker.claim.presence !== 'working') {
+      this.forgetLoss(dispatchId)
       // The restart's own pass skipped it while resuming: a report a wait held back goes out now.
       this.deps.decideHeldRest(dispatchId)
       noteQuestionEdge({ kind: 'dispatch', id: dispatchId })
       return true
     }
     if (worker.skipContinue) {
+      this.forgetLoss(dispatchId)
       return true
     }
     await continueResumedWorker(this.deps, {
@@ -330,6 +333,10 @@ export abstract class RestartResumeHolds {
       agentReady,
       orcaRestarted
     })
+    // Lost again before it was told: the new hold still owes it the first reason.
+    if (!this.held.has(dispatchId)) {
+      this.forgetLoss(dispatchId)
+    }
     return true
   }
 
@@ -349,12 +356,22 @@ export abstract class RestartResumeHolds {
     this.forgetLoss(dispatchId)
   }
 
+  protected noteLoss(dispatchId: string, orcaRestarted: boolean): void {
+    if (!this.cutByOrcaRestart.has(dispatchId)) {
+      this.cutByOrcaRestart.set(dispatchId, orcaRestarted)
+    }
+  }
+
   /** An offer still open needs the reason when a person resumes it. */
   private forgetLoss(dispatchId: string): void {
-    const db = this.deps.getDb()
-    if (this.lostThisRun.has(dispatchId) && !(db && isWorkerRestartOffered(db, dispatchId))) {
-      this.lostThisRun.delete(dispatchId)
+    if (this.cutByOrcaRestart.has(dispatchId) && !this.isOffered(dispatchId)) {
+      this.cutByOrcaRestart.delete(dispatchId)
     }
+  }
+
+  protected isOffered(dispatchId: string): boolean {
+    const db = this.deps.getDb()
+    return db !== null && isWorkerRestartOffered(db, dispatchId)
   }
 }
 

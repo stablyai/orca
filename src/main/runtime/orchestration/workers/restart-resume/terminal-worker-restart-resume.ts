@@ -8,7 +8,6 @@ import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   claimLostWorkerRestart,
   claimWorkerRestartResume,
-  isWorkerRestartOffered,
   isWorkerRestartResumeOpen,
   openWorkerRestartStage,
   readReplacedWorkerRestartClaim,
@@ -58,13 +57,12 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
       return true
     }
     // Offered already, maybe before the setting was turned on: only the person's Resume takes it.
-    const offered = !this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)
+    const wasOffered = this.isOffered(dispatchId)
+    const offered = !this.deps.resumeWorkOnRestart() || wasOffered
     if (!(offered ? this.offer(dispatchId) : this.hold(dispatchId, fail))) {
       return false
     }
-    if (options.lostThisRun) {
-      this.lostThisRun.add(dispatchId)
-    }
+    this.noteLoss(dispatchId, wasOffered || !options.lostThisRun)
     if (offered) {
       return true
     }
@@ -93,6 +91,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     if (this.held.has(dispatchId)) {
       return true
     }
+    const wasOffered = this.isOffered(dispatchId)
     if (options.replaced === true) {
       const claim = readReplacedWorkerRestartClaim(this.deps.getDb(), dispatchId)
       if (!claim) {
@@ -100,14 +99,12 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
       }
       this.held.set(dispatchId, { claim, fail, replaced: true })
     } else {
-      const offered = !this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)
+      const offered = !this.deps.resumeWorkOnRestart() || wasOffered
       if (!this.hold(dispatchId, fail, offered)) {
         return false
       }
     }
-    if (options.replaced || options.lostThisRun) {
-      this.lostThisRun.add(dispatchId)
-    }
+    this.noteLoss(dispatchId, wasOffered || !(options.replaced || options.lostThisRun))
     const worker = this.held.get(dispatchId)!
     if (options.restart) {
       worker.restart = options.restart
@@ -167,15 +164,10 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
         : null
     }
     const restart = { stopped: new Set([lostIncarnation]), startPending: true, owner }
-    const lostBefore = this.lostThisRun.has(dispatchId)
     return this.holdInPlace(dispatchId, paneKey, lostIncarnation, fail, { replaced: true, restart })
       ? () => {
           if (this.held.get(dispatchId)?.restart === restart) {
             this.forget(dispatchId)
-            // The stop never landed, so this restart is no reason an open offer should give.
-            if (!lostBefore) {
-              this.lostThisRun.delete(dispatchId)
-            }
           }
         }
       : null
@@ -399,11 +391,6 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     if (!started && this.held.get(dispatchId) === worker) {
       this.giveUp(dispatchId)
     }
-  }
-
-  private isOffered(dispatchId: string): boolean {
-    const db = this.deps.getDb()
-    return db !== null && isWorkerRestartOffered(db, dispatchId)
   }
 
   /** Resume work on restart is off: the resume waits on a person, durably, and nothing happens meanwhile. */

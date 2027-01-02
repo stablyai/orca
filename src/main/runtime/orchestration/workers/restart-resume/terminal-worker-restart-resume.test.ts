@@ -359,6 +359,66 @@ describe('TerminalWorkerRestartResume', () => {
       }
     },
     {
+      name: 'a pane restart while a restart offer is open, and the Resume after it',
+      expected: ORCA_RESTARTED_PROMPT,
+      run: async (dispatchId: string) => {
+        const ctx = owner({ resumeWorkOnRestart: false, paneConversation: 'own' })
+        ctx.resume.holdForReopen(dispatchId, vi.fn())
+        ctx.resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-mid:mid', vi.fn())
+        ctx.resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }])
+        await vi.waitFor(() => expect(ctx.sendPrompt).toHaveBeenCalledTimes(1))
+        expect(await ctx.resume.resumeOffered(dispatchId, vi.fn())).toBe(true)
+        expect(ctx.sendPrompt.mock.calls.map((call: unknown[]) => call[1])).toEqual([
+          ORCA_RESTARTED_PROMPT,
+          ORCA_RESTARTED_PROMPT
+        ])
+        return ctx.sendPrompt
+      }
+    },
+    {
+      name: 'a second loss while a restart offer is open',
+      expected: ORCA_RESTARTED_PROMPT,
+      run: async (dispatchId: string) => {
+        const ctx = owner({ resumeWorkOnRestart: false })
+        ctx.resume.holdForReopen(dispatchId, vi.fn())
+        ctx.resume.holdForReopen(dispatchId, vi.fn(), { lostThisRun: true })
+        expect(await ctx.resume.resumeOffered(dispatchId, vi.fn())).toBe(true)
+        return ctx.sendPrompt
+      }
+    },
+    {
+      name: 'a pane restart before the resumed agent was told',
+      expected: ORCA_RESTARTED_PROMPT,
+      run: async (dispatchId: string) => {
+        let isReady = false
+        const ctx = owner({ waitForAgentReady: async () => isReady })
+        const agent = [{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }]
+        ctx.resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
+        ctx.resume.observePaneAgents(agent)
+        await vi.waitFor(() => expect(ctx.resume.isHeld(dispatchId)).toBe(false))
+        isReady = true
+        ctx.resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-mid:mid', vi.fn())
+        ctx.resume.observePaneAgents(agent)
+        return ctx.sendPrompt
+      }
+    },
+    {
+      name: 'a pane restart once an earlier restart was told',
+      expected: TERMINAL_RESTARTED_PROMPT,
+      run: async (dispatchId: string) => {
+        const ctx = owner()
+        const agent = [{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }]
+        ctx.resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
+        ctx.resume.observePaneAgents(agent)
+        await vi.waitFor(() => expect(ctx.sendPrompt).toHaveBeenCalledTimes(1))
+        await new Promise((resolve) => setImmediate(resolve))
+        ctx.sendPrompt.mockClear()
+        ctx.resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-mid:mid', vi.fn())
+        ctx.resume.observePaneAgents(agent)
+        return ctx.sendPrompt
+      }
+    },
+    {
       name: 'Resume on an offer from an earlier run',
       expected: ORCA_RESTARTED_PROMPT,
       run: async (dispatchId: string) => {

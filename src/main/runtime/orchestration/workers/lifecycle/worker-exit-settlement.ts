@@ -151,13 +151,17 @@ export class WorkerExitSettlement {
           settle,
           replacedWithResume && !paneRespawning
             ? { replaced: true }
-            : {
-                lostThisRun:
-                  !exited?.incarnationId ||
-                  this.deps.records.ptysById.get(exited.ptyId)?.incarnationId ===
-                    exited.incarnationId
-              }
+            : { lostThisRun: this.ranThisRun(exited) }
         )
+  }
+
+  /** Whether this Orca run saw the process alive; saved state never fills either field. */
+  private ranThisRun(exited: TerminalExitFacts['exited']): boolean {
+    const seen = exited && this.deps.records.ptysById.get(exited.ptyId)
+    return exited?.incarnationId
+      ? seen?.incarnationId === exited.incarnationId
+      : // A host that numbers no process: only its listing or attach reply sets the root, null included.
+        seen?.adoptedRootProcess !== undefined
   }
 
   private settleTerminal(
