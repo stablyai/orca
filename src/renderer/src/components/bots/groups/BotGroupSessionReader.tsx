@@ -32,6 +32,11 @@ import { useNativeChatStartFailureNotice } from '../../native-chat/messages/noti
 import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
 import { useStructuredAgentSessionHostLabel } from '../../native-chat/pane/ownership/use-structured-agent-session-host-label'
 import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history-paging'
+import {
+  useNativeChatFork,
+  type NativeChatForkSurface
+} from '@/components/native-chat/messages/actions/use-native-chat-fork'
+import { botGroupSideChatLaunch } from './bot-group-side-chat-launch'
 
 /** The question a member asked without stopping, as its own chat would show it. */
 export type BotGroupMemberAsyncQuestion = {
@@ -52,6 +57,8 @@ export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
   /** The failed start the room's composer says, as the member's own chat would. */
   startFailure: NativeChatComposerNotice | null
   startFailureFacts: readonly AgentSessionFailureFact[]
+  /** A side chat forked from this member's conversation, beside the room. */
+  sideChat?: NativeChatForkSurface
 }
 
 export function useBotGroupSessions(): {
@@ -130,6 +137,9 @@ function failuresOf(
 export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   target,
   turn,
+  botWorkspaceId,
+  roomWorkspaceId,
+  tabId,
   chosen = false,
   visible,
   report
@@ -141,6 +151,11 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     /** The room's person posts, whose steer into a turn a person's post opened takes its reply. */
     personOperationIds?: ReadonlySet<string>
   }
+  /** The member bot's workspace, where its side chats live. */
+  botWorkspaceId?: string
+  /** The room's workspace and tab, where its side chats open beside it. */
+  roomWorkspaceId?: string
+  tabId: string
   chosen?: boolean
   visible: boolean
   report: (sessionId: string, session: BotGroupSession | null) => void
@@ -153,7 +168,8 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     target,
     isVisible: visible,
     readRailOutline: false,
-    readComposerOptions: chosen,
+    // A member with a room turn offers side chat, so its session needs the fork support read.
+    readComposerOptions: chosen || (botWorkspaceId !== undefined && turn.operationIds.length > 0),
     queueFollowUps: true,
     holdsStreamedReply: true,
     ...structuredAgentSessionHostExecutionArgs(hostExecution)
@@ -220,6 +236,25 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     () => agentSessionComposerStartFailureFacts(structure),
     [structure]
   )
+  const sideChatLaunch = useMemo(
+    () => botGroupSideChatLaunch(target.kind, botWorkspaceId, roomWorkspaceId, tabId),
+    [botWorkspaceId, roomWorkspaceId, tabId, target.kind]
+  )
+  const sideChat = useNativeChatFork({
+    sessionId: turn.sessionId,
+    tabId,
+    agent: activeAgent,
+    target,
+    worktreeId: sideChatLaunch?.worktreeId ?? null,
+    surface: sideChatLaunch?.surface,
+    pendingKey: `bot-group-side-chat:${turn.sessionId}`,
+    items: controller.journalItems,
+    submissions: controller.submissions,
+    latestTurn: controller.latestTurn,
+    epoch: controller.epoch,
+    contextFloor: controller.contextFloor,
+    sessionForkSupport: controller.forkSupport
+  })
   const session = useMemo(
     () => ({
       ...controller,
@@ -229,7 +264,8 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
       asyncQuestion,
       answerCards,
       startFailure,
-      startFailureFacts
+      startFailureFacts,
+      sideChat
     }),
     [
       controller,
@@ -239,7 +275,8 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
       asyncQuestion,
       answerCards,
       startFailure,
-      startFailureFacts
+      startFailureFacts,
+      sideChat
     ]
   )
   useEffect(() => {

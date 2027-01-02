@@ -69,6 +69,7 @@ import { botGroupNoReplyLabel } from './bot-group-no-reply-label'
 import { NativeChatHarnessSwitchedRow } from '../../native-chat/messages/notices/NativeChatHarnessSwitchedRow'
 import { BotGroupLimitLine } from './BotGroupLimitLine'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
+import { BotGroupSideChatAction } from './BotGroupSideChatAction'
 const noItems: never[] = []
 
 type BotGroupTurnProps = {
@@ -118,6 +119,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       }
       roster={session?.subagentRoster}
       actionablePromptIds={session?.hostWork?.actionablePromptIds}
+      sideChat={session?.sideChat}
     />
   )
 })
@@ -138,6 +140,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   refusalInComposer,
   roster,
   actionablePromptIds,
+  sideChat,
   onStop,
   onReply,
   scrollMessageToTop,
@@ -156,6 +159,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     refusalInComposer: boolean
     roster?: BotGroupSession['subagentRoster']
     actionablePromptIds: NativeChatTranscriptRowContext['actionablePromptIds']
+    sideChat?: BotGroupSession['sideChat']
   }): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -447,6 +451,12 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
                     <Square className="size-3" />
                   </Button>
                 ) : null}
+                <BotGroupSideChatAction
+                  botName={turn.botName}
+                  items={items}
+                  ready={!working && (finished || settledLifecycle !== null)}
+                  sideChat={sideChat}
+                />
                 <Button
                   variant="ghost"
                   size="icon-xs"

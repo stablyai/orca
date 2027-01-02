@@ -26,6 +26,7 @@ import {
   nativeChatForkRequiresInheritedOriginal,
   nativeChatForkSupport,
   nativeChatLatestForkItemId,
+  nativeChatLatestTurnForkableItemIds,
   type NativeChatForkSupport
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-fork-offer'
 import {
@@ -59,6 +60,8 @@ export type NativeChatForkLatestOutcome = 'started' | 'pending' | 'none'
 export type NativeChatForkSurface = NativeChatForkRowAction & {
   contextFloorSequence: number
   forkableItemIds: ReadonlySet<string>
+  /** Responses in the newest turn, whose fork a tip-only agent accepts without inherited history. */
+  latestTurnForkableItemIds: ReadonlySet<string>
   inheritedThroughSequence?: number
   /** Handed to offered rows, so a change in which rows offer it re-renders only those rows. */
   rowAction: NativeChatForkRowAction
@@ -76,6 +79,10 @@ export function useNativeChatFork(input: {
   agent: AgentType
   target: RuntimeClientTarget
   worktreeId: string | null
+  /** Where a side chat opens; defaults to the launched chat's workspace and tab. */
+  surface?: { worktreeId: string; tabId: string }
+  /** Keeps pending state separate when sibling views share one tab. */
+  pendingKey?: string
   items: readonly AgentJournalRenderItem[]
   submissions?: readonly AgentJournalSubmission[]
   latestTurn?: AgentSessionLatestTurn | null
@@ -108,7 +115,7 @@ export function useNativeChatFork(input: {
   const inFlight = useRef(false)
   // Kept with the chat tab and its conversation: a view released mid-fork returns still waiting on it.
   const [pendingItemId, setPendingItemId, readPending] = useNativeChatViewGuard<string | null>(
-    'fork-pending',
+    input.pendingKey ?? 'fork-pending',
     null
   )
   const request = useCallback(
@@ -120,9 +127,12 @@ export function useNativeChatFork(input: {
       if (inFlight.current || readPending() !== null || !worktreeId || !isTuiAgent(agent)) {
         return Promise.resolve(undefined)
       }
+      const surface = latest.current.surface ?? { worktreeId, tabId }
       inFlight.current = true
       setPendingItemId(throughItemId)
-      const placement = side ? beginNativeChatSideChatPlacement(worktreeId, tabId) : undefined
+      const placement = side
+        ? beginNativeChatSideChatPlacement(surface.worktreeId, surface.tabId)
+        : undefined
       let outcome: NativeChatForkOutcome = {}
       return launchNativeChatFork({
         agent,
@@ -141,7 +151,7 @@ export function useNativeChatFork(input: {
                 }
               )
             : undefined,
-        surfaceAddress: nativeChatForkSurfaceAddress(worktreeId, tabId),
+        surfaceAddress: nativeChatForkSurfaceAddress(surface.worktreeId, surface.tabId),
         ...(side ? { side } : {})
       })
         .then((launched) => (outcome = launched))
@@ -179,6 +189,14 @@ export function useNativeChatFork(input: {
   useLayoutEffect(() => {
     forkableRef.current = forkableItemIds
   }, [forkableItemIds])
+  const latestTurnForkableItemIds = useMemo(
+    () =>
+      nativeChatLatestTurnForkableItemIds(structure, inventory.forkableItemIds, {
+        submissions: input.submissions ?? [],
+        latestTurn: input.latestTurn
+      }),
+    [input.latestTurn, input.submissions, inventory, structure]
+  )
   const forkLatest = useCallback((): NativeChatForkLatestOutcome => {
     if (inFlight.current || readPending() !== null) {
       return 'pending'
@@ -216,6 +234,7 @@ export function useNativeChatFork(input: {
             ...rowAction,
             contextFloorSequence,
             forkableItemIds,
+            latestTurnForkableItemIds,
             inheritedThroughSequence,
             rowAction,
             forkLatest
@@ -223,6 +242,7 @@ export function useNativeChatFork(input: {
     [
       contextFloorSequence,
       forkableItemIds,
+      latestTurnForkableItemIds,
       forkLatest,
       inheritedThroughSequence,
       input.agent,

@@ -3,11 +3,14 @@ import { shallow } from '@/store/shallow'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup, BotGroupMessage, BotGroupTurn } from '#shared/bots/groups/bot-group'
 import { isBotGroupPersonPost } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 type BotGroupReader = Pick<BotGroupTurn, 'sessionId' | 'agent'> & {
   operationIds: string[]
   /** The room's own person posts among them, which take over a turn they joined. */
   personOperationIds: ReadonlySet<string>
+  /** The member bot's workspace, where a side chat for it is created. */
+  botWorkspaceId?: string
 }
 
 // Compare once per room refresh so recipient switches never rescan idle members' histories.
@@ -19,6 +22,7 @@ function createReaderProjection() {
       if (
         last &&
         last.agent === reader.agent &&
+        last.botWorkspaceId === reader.botWorkspaceId &&
         shallow(last.operationIds, reader.operationIds) &&
         shallow(last.personOperationIds, reader.personOperationIds)
       ) {
@@ -49,7 +53,8 @@ export function useBotGroupReaders(
           sessionId: member.sessionId,
           agent: bot.agent,
           operationIds: [],
-          personOperationIds: new Set()
+          personOperationIds: new Set(),
+          botWorkspaceId: folderWorkspaceKey(bot.folderWorkspaceId)
         })
       }
     }
@@ -68,7 +73,8 @@ export function useBotGroupReaders(
             sessionId: turn.sessionId,
             agent: turn.agent,
             operationIds,
-            personOperationIds
+            personOperationIds,
+            ...(reader?.botWorkspaceId ? { botWorkspaceId: reader.botWorkspaceId } : {})
           })
         }
       }

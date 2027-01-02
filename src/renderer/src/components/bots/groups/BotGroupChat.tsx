@@ -29,6 +29,7 @@ import { useBotGroupComposerTransport } from './use-bot-group-composer-transport
 import { useBotTranscriptFollow } from '../chats/use-bot-transcript-follow'
 import { NativeChatMentionNamesContext } from '../../native-chat/native-chat-markdown-mentions'
 import { botGroupRoomTimeline } from '../../../../../shared/bots/groups/bot-group-room-order'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { unaskedOwnerPostIds } from './BotGroupUnaskedLine'
 import { NativeChatTranscriptColumn } from '../../native-chat/NativeChatTranscriptColumn'
 import { BOT_GROUP_TRANSCRIPT_COLUMN_CLASS } from '../../native-chat/appearance/native-chat-appearance-style'
@@ -311,6 +312,9 @@ export function BotGroupChat({
                 key={turn.sessionId}
                 target={botTarget(group)}
                 turn={turn}
+                botWorkspaceId={turn.botWorkspaceId}
+                roomWorkspaceId={folderWorkspaceKey(group.folderWorkspaceId)}
+                tabId={tabId}
                 chosen={turn.sessionId === chosenId}
                 visible={isVisible}
                 report={report}

@@ -87,6 +87,43 @@ export function nativeChatLatestForkItemId(
   return latest?.itemId
 }
 
+function nativeChatForkTurnContext(
+  items: readonly AgentJournalRenderItem[],
+  journal: Omit<NativeChatTurnJournal, 'items'> = { submissions: [] }
+) {
+  const messages = projectStructuredAgentSessionMessages(items, [], journal.submissions).filter(
+    isRootAgentJournalItem
+  )
+  const { turnKeys } = nativeChatTurnMembership(messages, { ...journal, items })
+  return { messages, turnKeys }
+}
+
+/** Forkable responses belonging to the conversation's newest turn. */
+export function nativeChatLatestTurnForkableItemIds(
+  items: readonly AgentJournalRenderItem[],
+  forkableItemIds: ReadonlySet<string>,
+  journal: Omit<NativeChatTurnJournal, 'items'> = { submissions: [] }
+): ReadonlySet<string> {
+  const { messages, turnKeys } = nativeChatForkTurnContext(items, journal)
+  const latestTurn = turnKeys.findLast((key) => key !== undefined)
+  const ids = new Set<string>()
+  if (latestTurn === undefined) {
+    return ids
+  }
+  messages.forEach((message, index) => {
+    if (
+      turnKeys[index] === latestTurn &&
+      forkableItemIds.has(message.id) &&
+      message.role === 'assistant' &&
+      message.source === 'transcript' &&
+      !message.agentStart
+    ) {
+      ids.add(message.id)
+    }
+  })
+  return ids
+}
+
 /** A finished response of the chat's own agent, still in its current context. A fork copies through
  *  the end of that response's turn, so any of its responses can fork it: the phone offers each one,
  *  the desktop the turn's last words, where its response actions sit. */
@@ -141,10 +178,7 @@ export function nativeChatForkRequiresInheritedOriginal(
   if (!selected || selected.sequence > nativeChatForkInventory(items).inheritedThroughSequence) {
     return false
   }
-  const messages = projectStructuredAgentSessionMessages(items, [], journal.submissions).filter(
-    isRootAgentJournalItem
-  )
-  const { turnKeys } = nativeChatTurnMembership(messages, { ...journal, items })
+  const { messages, turnKeys } = nativeChatForkTurnContext(items, journal)
   const selectedTurn = turnKeys[messages.findIndex((message) => message.id === throughItemId)]
   return (
     selectedTurn === undefined || selectedTurn !== turnKeys.findLast((key) => key !== undefined)
