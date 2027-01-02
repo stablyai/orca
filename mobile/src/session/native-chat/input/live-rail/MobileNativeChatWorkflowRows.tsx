@@ -174,6 +174,7 @@ function Phase({ phase }: { phase: WorkflowRunPhase }) {
       <Pressable
         accessibilityRole={empty ? undefined : 'button'}
         accessibilityState={empty ? undefined : { expanded: open }}
+        aria-expanded={empty ? undefined : open}
         disabled={empty}
         accessibilityLabel={[
           title,
@@ -208,6 +209,7 @@ function Phase({ phase }: { phase: WorkflowRunPhase }) {
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: showAll }}
+            aria-expanded={showAll}
             style={({ pressed }) => [styles.moreButton, pressed && styles.pressed]}
             onPress={() => {
               // Asking for more keeps the phase open after it finishes.
@@ -280,6 +282,7 @@ export function MobileNativeChatWorkflowRows({
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
+          aria-expanded={open}
           accessibilityLabel={[
             workflow.title,
             waiting,

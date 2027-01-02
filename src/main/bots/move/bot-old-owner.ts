@@ -9,6 +9,7 @@ import { botLinkOwners, withBotLinkOwner } from '#shared/bot-link-owners'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { BotToolSignOutError } from '../tools/bot-tools-removal'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { BotControllerDependencies } from '../core/bot-controller'
 import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
@@ -90,11 +91,19 @@ export function botOldOwners(
   wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms).unref())
 ) {
   const lanes = new Map<string, Promise<void>>()
+  /** The tool of a bot that the last try couldn't sign it out of. */
+  const heldBy = new Map<string, string>()
+  /** What a bot goes back to after a sign-in that never was. It counts from then on, also while it can't be saved. */
+  const undone = new Map<string, { row: BotOldOwner; next: BotOldOwner | undefined }>()
   let round = 0
   // Those that run now decide what was said for them.
   let signingIn = 0
   const store = () => requireBotStore(deps().getStore())
   const rowOf = (botId: string) => store().parts.bots.getBotOfferRow('botOldOwner', botId)
+  const counts = (botId: string) => {
+    const undo = undone.get(botId)
+    return undo ? undo.next : rowOf(botId)
+  }
   const verdict = (row: BotOldOwner) =>
     signingIn > 0 ? 'rest' : verdictOn(row, deps().connectorCloud?.()?.signedInAccount() ?? null)
 
@@ -136,9 +145,21 @@ export function botOldOwners(
       return true
     })
 
+  const undo = async (botId: string) => {
+    const it = undone.get(botId)
+    if (it) {
+      await save(botId, it.row, it.next)
+      // A newer one may have come meanwhile.
+      if (undone.get(botId) === it) {
+        undone.delete(botId)
+      }
+    }
+  }
+
   /** From now on it is at work here. */
   const release = async (botId: string, row: BotOldOwner, holds: () => boolean) => {
     if (await save(botId, row, undefined, { holds })) {
+      heldBy.delete(botId)
       deps().notifyBotsWritten(false)
       deps().releaseHeldMail?.(botId)
     }
@@ -146,6 +167,7 @@ export function botOldOwners(
 
   /** Whether it has to be tried again. */
   const step = async (botId: string): Promise<boolean> => {
+    await undo(botId)
     let row = rowOf(botId)
     if (!row) {
       return false
@@ -210,6 +232,8 @@ export function botOldOwners(
         mine === round ? await step(botId) : false
       ).catch((error: unknown) => {
         console.warn('[bots] could not give a bot its new owner; trying again', error)
+        heldBy.set(botId, error instanceof BotToolSignOutError ? error.tool : '')
+        deps().notifyBotsWritten(false)
         return true
       })
       if (!again) {
@@ -230,10 +254,17 @@ export function botOldOwners(
   return {
     of: (botId: string): BotOldOwner | undefined =>
       deps().getStore()?.parts.bots.getBotOfferRow('botOldOwner', botId),
+    /** While it rests: whose it still is, or '' once the new owner has it and it isn't ready yet. */
+    nameOf: (botId: string): string | undefined => {
+      const rows = deps().getStore()?.parts.bots.getBotOldOwners() ?? []
+      const row = rows.find(([id]) => id === botId)?.[1]
+      return row?.phase === 'given' ? '' : row?.name
+    },
+    heldBy: (botId: string): string | undefined => heldBy.get(botId) || undefined,
     /** Whether the bot keeps `next` not from signing in: it waits for an answer about its new owner or has one,
      *  or they are who takes it, also as they come back before that is over. */
     letsIn: (botId: string, next?: string): boolean => {
-      const row = deps().getStore()?.parts.bots.getBotOfferRow('botOldOwner', botId)
+      const row = deps().getStore() ? counts(botId) : undefined
       if (row?.phase !== 'said') {
         return row !== undefined
       }
@@ -255,7 +286,7 @@ export function botOldOwners(
           const { bots } = saved.parts
           for (const bot of saved.getBots()) {
             const { id } = bot
-            const before = rowOf(id)
+            const before = counts(id)
             const isOver = before?.phase === 'said' || before?.phase === 'rests'
             // One with a third account's links keeps anybody else from signing in, as ever.
             const isTheirs = botLinkOwners(bot).every(
@@ -270,6 +301,7 @@ export function botOldOwners(
           try {
             begun.forEach(({ id, row }) => bots.saveBotOfferRow('botOldOwner', id, row))
             await persistBotStore(saved)
+            begun.forEach(({ id }) => undone.delete(id))
           } catch (error) {
             begun.forEach(({ id, before }) => bots.saveBotOfferRow('botOldOwner', id, before))
             throw error
@@ -283,8 +315,14 @@ export function botOldOwners(
       return async (isSignedIn) => {
         try {
           // As it was before, or at rest without that yes: who is signed in then decides, as always.
-          for (const { id, before, row } of isSignedIn ? [] : begun) {
-            await save(id, row, before ?? { ...row, named: false })
+          const over = isSignedIn ? [] : begun
+          over.forEach(({ id, before, row }) => {
+            undone.set(id, { row, next: before ?? { ...row, named: false } })
+          })
+          for (const { id } of over) {
+            await undo(id).catch((error: unknown) => {
+              console.warn('[bots] could not undo a yes yet; it does not count', error)
+            })
           }
         } finally {
           signingIn -= 1
