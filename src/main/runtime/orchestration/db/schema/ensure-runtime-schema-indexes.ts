@@ -141,6 +141,9 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
     -- Named by INDEXED BY in listUnreadBotRequests and readChatHandoffs, so they must exist however the file was made.
     CREATE INDEX IF NOT EXISTS idx_bot_requests_to_bot
       ON bot_requests(to_bot_id, message_id);
+    -- Counts a chain's requests as each one is sent (botRequestBlocked).
+    CREATE INDEX IF NOT EXISTS idx_bot_requests_chain
+      ON bot_requests(root_key) WHERE purpose != 'status';
     CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_unread_id
       ON messages(id) WHERE read = 0;
     ${RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL}

@@ -30,6 +30,7 @@ export type BotRequestRefusalCode =
   | 'bot_self'
   | 'bot_request_type'
   | 'bot_request_worker'
+  | 'bot_request_chain_limit'
 
 type TargetBot = Pick<Bot, 'id' | 'name' | 'paused'>
 
@@ -91,6 +92,15 @@ export const BOT_REQUEST_WORKER_HANDOFF_REFUSAL: BotRequestRefusal = {
 export const BOT_REQUEST_GROUP_WORKER_REFUSAL: BotRequestRefusal = {
   code: 'bot_request_worker',
   message: "A group's bots talk in the group's own chats, so report to the bot that started you."
+}
+
+/** Requests one person's message (or one automation run) may lead to, so bots that keep waking each
+ *  other stop. Well above what a real job sends: a new message from the owner starts a new count. */
+export const BOT_REQUEST_CHAIN_LIMIT = 20
+
+export const BOT_REQUEST_CHAIN_REFUSAL: BotRequestRefusal = {
+  code: 'bot_request_chain_limit',
+  message: `This job has already led to ${BOT_REQUEST_CHAIN_LIMIT} requests between bots, so nothing was sent. Do what is left yourself, or say where it stands and ask your owner whether to go on.`
 }
 
 export type BotRequestCheck = {
