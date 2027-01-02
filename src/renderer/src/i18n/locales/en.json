@@ -29815,7 +29815,8 @@
   },
   "updates": {
     "ready": {
-      "cliBusy": "Waiting for local agent CLI update to finish"
+      "cliBusy": "Waiting for local agent CLI update to finish",
+      "title": "A new version of Orca is ready"
     },
     "releaseNotReady": {
       "title": "No update yet"
@@ -29913,7 +29914,10 @@
       "deadline": "Restart by {{deadline}}. Orca saves your sessions before restarting.",
       "download": "Open downloads"
     },
-    "remoteUpdateBusy": "This server is already updating. Check again once it finishes."
+    "remoteUpdateBusy": "This server is already updating. Check again once it finishes.",
+    "available": {
+      "title": "A new version of Orca is available"
+    }
   },
   "jira": {
     "connect": {

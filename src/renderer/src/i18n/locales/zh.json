@@ -29886,7 +29886,8 @@
   },
   "updates": {
     "ready": {
-      "cliBusy": "正在等待本地智能体 CLI 更新完成"
+      "cliBusy": "正在等待本地智能体 CLI 更新完成",
+      "title": "Orca 新版本已准备就绪"
     },
     "installOnQuit": {
       "title": "更新已准备就绪，可安装",
@@ -29984,6 +29985,9 @@
     "remoteUpdateBusy": "此服务器已在更新中。请在更新完成后重新检查",
     "releaseNotReady": {
       "title": "暂无更新"
+    },
+    "available": {
+      "title": "Orca 有新版本可用"
     }
   },
   "onboarding": {
