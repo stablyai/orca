@@ -4,6 +4,7 @@ import {
   type AgentBrowserOfflineState
 } from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import { agentBrowserCookieSetArguments } from '../../../browser/agent-browser/protocol/agent-browser-cookie-set-arguments'
+import { agentBrowserFindArguments } from '../../../browser/agent-browser/protocol/agent-browser-find-arguments'
 import { toInterceptList } from '../../../browser/agent-browser/protocol/agent-browser-intercept'
 import { agentBrowserSetMediaArguments } from '../../../browser/agent-browser/protocol/agent-browser-set-media-arguments'
 import { agentBrowserWaitArguments } from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
@@ -75,7 +76,12 @@ export function externalChromiumCommandArguments(
     case 'browserMouseWheel':
       return ['mouse', 'wheel', text('dy'), ...optional('dx')]
     case 'browserFind':
-      return ['find', text('locator'), text('value'), text('action'), ...optional('text')]
+      return agentBrowserFindArguments({
+        locator: text('locator'),
+        value: text('value'),
+        action: text('action'),
+        text: params.text == null ? undefined : text('text')
+      })
     case 'browserSetDevice':
       return ['set', 'device', text('name')]
     case 'browserSetOffline':

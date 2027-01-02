@@ -35,6 +35,15 @@ export const BROWSER_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, str
     fn: '--fn <js>              Wait until this JavaScript expression is truthy',
     state: '--state <state>        With --selector, wait for hidden or visible'
   },
+  'browser find': {
+    locator:
+      '--locator <type>       role, text, label, placeholder, alt, title, testid, or first or last with a CSS selector',
+    value:
+      '--value <text>         The role, text, label or selector to find; the first match is used',
+    name: '--name <name>          With --locator role, the exact name of the element, as in a snapshot',
+    action: '--action <action>      click, fill, check, hover, or text to read it',
+    text: '--text <text>          What to fill in'
+  },
   'browser download': {
     selector: '--selector <ref>       Element ref or CSS selector of the download link',
     path: '--path <path>          File path to save the download to'

@@ -160,8 +160,9 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     retiredPaths: [['find']],
     summary: 'Find element by semantic locator and perform action',
     usage:
-      'orca browser find --locator <type> --value <text> --action <action> [--text <text>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'locator', 'value', 'action', 'text', 'worktree']
+      'orca browser find --locator <type> --value <text> [--name <name>] --action <action> [--text <text>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'locator', 'value', 'name', 'action', 'text', 'worktree'],
+    examples: ['orca browser find --locator role --value button --name Save --action click']
   },
   {
     path: ['browser', 'set', 'device'],
