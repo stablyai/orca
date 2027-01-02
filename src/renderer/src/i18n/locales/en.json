@@ -1703,6 +1703,13 @@
       }
     },
     "appearance": {
+      "threadsPerGroup": {
+        "title": "Threads shown per group",
+        "description": "In the Threads view, longer groups end with Show more. The open thread and threads with a status mark always show.",
+        "keyword": {
+          "limit": "limit"
+        }
+      },
       "language": {
         "title": "Language",
         "description": "Choose the language used by the Orca interface.",

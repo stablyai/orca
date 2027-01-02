@@ -5,6 +5,7 @@ import { useProjectHostSetupProjection } from '@/store/projects/use-project-host
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getProjectGroupingSettings } from '#shared/project/grouping/project-grouping-settings'
+import { getEffectiveThreadsPerGroup } from '#shared/threads/threads-per-group'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { filterProjectGroupsForVisibleHosts } from '#shared/sidebar-list/hosts/host-filtering'
 import {
@@ -56,6 +57,9 @@ export function useThreadListRows(
   const projectOrderBy = useAppStoreKey('projectOrderBy')
   const { projects, setups } = useProjectHostSetupProjection()
   const groupingSettings = useAppStoreKey('settings', getProjectGroupingSettings)
+  const threadsPerGroup = useAppStoreKey('settings', (settings) =>
+    getEffectiveThreadsPerGroup(settings?.threadsPerGroup)
+  )
   const projectGrouping = useMemo(
     () => ({ projects, projectHostSetups: setups, groupingSettings }),
     [projects, setups, groupingSettings]
@@ -135,6 +139,7 @@ export function useThreadListRows(
             folded: folds,
             opened,
             uncapped: options?.uncapped,
+            threadsPerGroup,
             frontKey,
             shownWorkspaces,
             offlineCopies
@@ -157,6 +162,7 @@ export function useThreadListRows(
       lanes,
       opened,
       openMore,
+      threadsPerGroup,
       frontKey,
       shownWorkspaces,
       offlineCopies

@@ -1,6 +1,7 @@
 import type { GlobalSettings } from '../global-settings-types'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { normalizeUiLanguage } from '../../i18n/ui-language'
+import { MAX_THREADS_PER_GROUP, MIN_THREADS_PER_GROUP } from '../../threads/threads-per-group'
 
 type ValueCheck = (value: unknown) => boolean
 type StringSettingKey = {
@@ -93,6 +94,10 @@ const PORTABLE_SETTINGS = {
   showAutomationsButton: setting('sidebar.showAutomations', bool),
   showArtifactsButton: setting('sidebar.showArtifacts', bool),
   showSkillsButton: setting('sidebar.showSkills', bool),
+  threadsPerGroup: setting(
+    'sidebar.threadsPerGroup',
+    range(MIN_THREADS_PER_GROUP, MAX_THREADS_PER_GROUP)
+  ),
   showPinnedWorktreesInGroups: setting('sidebar.keepPinnedInLists', bool),
   compactWorktreeCards: setting('sidebar.compactCards', bool),
 
