@@ -19,7 +19,6 @@ import {
 import { memberSearchText } from '#shared/bots/access/bot-member-search-text'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
-  type ComposedSearchQuery,
   includesComposedSearchText,
   toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
@@ -78,11 +77,6 @@ function useMemberSearch(
   return { search, seen, retry: () => setAttempt((count) => count + 1) }
 }
 
-const matchesName = (name: string, searchWords: readonly ComposedSearchQuery[]): boolean => {
-  const text = foldSearchText(name)
-  return searchWords.every((word) => includesComposedSearchText(text, word))
-}
-
 const NoMatch = ({ title, detail }: { title: string; detail?: string }) => (
   <MobileStateView title={title} message={detail} />
 )
@@ -125,7 +119,10 @@ export function MobileBotWhoCanAskPicker(props: {
     ticks,
     found,
     isOwner: (id) => connector.ownerIds.includes(id),
-    matches: (member) => matchesName(whoCanAskName(member), searchWords)
+    matches: (member) => {
+      const name = foldSearchText(whoCanAskName(member))
+      return searchWords.every((word) => includesComposedSearchText(name, word))
+    }
   })
   const shown = [
     ...rows.first,
