@@ -269,7 +269,12 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       runtime.parts.records.getTerminalPaneKey(replyFrom) ?? undefined
     )?.id
     // Read before the reply is stored, so a reply to one's own mail never counts as newer mail.
-    const supersededWarning = supersededReplyWarning(db, original)
+    const supersededWarning = supersededReplyWarning(db, {
+      ...original,
+      // A reply stores no pane, and its sender's handle can be newer than the ones the Run remembers.
+      sender_pane_key:
+        original.sender_pane_key ?? runtime.parts.records.getTerminalPaneKey(original.from_handle)
+    })
     // The answer's record and its mail commit together, so a crash between them can't keep one alone.
     const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
       refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
