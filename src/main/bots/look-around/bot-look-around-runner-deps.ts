@@ -29,6 +29,8 @@ export type BotLookAroundRunnerDeps = {
   /** Turns the bot's Look around off, after too many failed looks in a row. */
   turnOff: (bot: Bot) => Promise<void>
   power: BackgroundRunPower
+  /** Holds a scheduled run until its first message; one a person starts goes on. */
+  newWorkPaused?: () => boolean
   now: () => number
   unsettled?: UnsettledBotSessions
 }

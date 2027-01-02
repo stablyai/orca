@@ -1,9 +1,16 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatEnvironment, formatEnvironmentList } from './environment-format'
-import { formatHostList, formatHostName, type HostNameResult } from './host-format'
+import {
+  formatHostList,
+  formatHostName,
+  formatNewWorkPause,
+  formatNewWorkResume,
+  type HostNameResult
+} from './host-format'
 import { printResult } from '../output/command-result-output'
 import { parseHostFlag } from './execution-host-flag'
+import { followUpServerFlag } from './remote-server-selection'
 import {
   fetchSshTargetSummaries,
   formatSavedEnvironmentSelector,
@@ -30,6 +37,16 @@ import {
 import { refuseReservedEnvironmentName } from './local-environment-selector'
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 
+function newWorkCommand<T>(
+  method: string,
+  format: (result: T, server?: string) => string
+): CommandHandler {
+  return async ({ client, flags, json }) =>
+    printResult(await client.call<T>(method), json, (result) =>
+      format(result, followUpServerFlag(flags))
+    )
+}
+
 export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
   'host name': async ({ client, flags, json }) => {
     const requestedName = flags.get('name')
@@ -51,6 +68,9 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     const status = await client.call('status.get')
     printResult({ ...status, result: describeRuntimeHost(status.result) }, json, formatHostName)
   },
+  'host pause': newWorkCommand('host.newWork.pause', formatNewWorkPause),
+  'host status': newWorkCommand('host.newWork.status', formatNewWorkPause),
+  'host resume': newWorkCommand('host.newWork.resume', formatNewWorkResume),
   'environment add': async ({ flags, json }) => {
     const usage = json
       ? undefined

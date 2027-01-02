@@ -1,6 +1,7 @@
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionLaunchContinuationDeps } from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
 import type { WorkerRecoveryDeps } from '../worker-recovery-contract'
+import { resumesWorkOnRestart } from '#shared/settings/new-work-pause'
 
 /** Continues the chats a restart cut, after startup restoration, whichever path ran it, and off the
  *  startup path. A failed restoration only lets waiters go on, so a retry that reconciles leases
@@ -30,7 +31,7 @@ export function continueChatsAfterRestoration(
     () => {
       const continuation = structuredAgentSessionLaunchContinuationDeps(
         getStructuredAgentSessionHost(),
-        () => host.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true
+        () => resumesWorkOnRestart(host.store?.getSettings?.())
       )
       launch.start(continuation)
       if (!continuation) {

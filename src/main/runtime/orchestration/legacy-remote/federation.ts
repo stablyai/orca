@@ -25,6 +25,7 @@ import {
   isWorkerStartTimeoutWithinTimerLimit,
   resolveWorkerStartReadinessTimeoutMs
 } from '../../../../shared/orchestration/orchestration-timing-budgets'
+import { NEW_WORK_REFUSED, isNewWorkPaused } from '#shared/settings/new-work-pause'
 import { assertWorkerStartTaskSpecWithinPromptBudget } from '../../rpc/methods/orchestration/worker/start/admission/worker-start-prompt-budget'
 import { prepareFederatedAttachmentAuthority } from './federation-attachment-authority'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../rpc/callers/workspace-creator-context'
@@ -50,6 +51,12 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           'invalid_argument',
           'Federated worker attachment requires a durable retry request.'
         )
+      }
+      if (isNewWorkPaused(runtime.parts.host.peekStore()?.getSettings?.())) {
+        // Only v1.4.257 and older start workers here, and they know this code as a failed start.
+        throw new OrchestrationError('invalid_argument', NEW_WORK_REFUSED, {
+          effectsApplied: false
+        })
       }
       await assertWorkerStartTaskSpecWithinPromptBudget(params.taskSpec)
       if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {

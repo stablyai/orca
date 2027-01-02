@@ -4,8 +4,31 @@ import { isWslAvailableAsync } from '../../../../wsl/discovery/wsl-availability'
 import { listWslDistrosAsync } from '../../../../wsl/discovery/distro-catalog'
 import { refreshGitBashAvailabilityAsync } from '../../../../pty/shell-startup/git-bash'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { pauseNewWork, readNewWorkPause, resumeNewWork } from '../../../hosts/new-work-pause'
+
+const NEW_WORK_ACCESS = {
+  permission: 'host-admin',
+  share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
+  params: null
+} as const
 
 export const HOST_CAPABILITY_METHODS = [
+  defineMethod({
+    name: 'host.newWork.pause',
+    ...NEW_WORK_ACCESS,
+    handler: async (_params, { runtime }) => pauseNewWork(runtime)
+  }),
+  defineMethod({
+    name: 'host.newWork.status',
+    ...NEW_WORK_ACCESS,
+    handler: async (_params, { runtime }) => readNewWorkPause(runtime)
+  }),
+  defineMethod({
+    name: 'host.newWork.resume',
+    ...NEW_WORK_ACCESS,
+    handler: async (_params, { runtime }) => resumeNewWork(runtime)
+  }),
   defineMethod({
     name: 'host.platform',
     permission: 'workspace',

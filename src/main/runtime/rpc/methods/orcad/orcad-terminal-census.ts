@@ -9,6 +9,7 @@ import {
   type OrcadTerminalCensus
 } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { resumesWorkOnRestart } from '#shared/settings/new-work-pause'
 
 const UNVERIFIABLE: OrcadTerminalCensus = {
   liveSessions: null,
@@ -72,8 +73,7 @@ async function withChatSessions(
     }
     const stillFenced = mode === 'preview' ? undefined : () => active && mode.stillFenced()
     const resumeEnabled = () =>
-      !keepRunningTurns &&
-      runtime.parts.host.requireStore().getSettings().nativeChatResumeWorkOnRestart === true
+      !keepRunningTurns && resumesWorkOnRestart(runtime.parts.host.requireStore().getSettings())
     const assessment = host
       ? await withTimeout(host.assessUpdateChats(stillFenced, resumeEnabled()), 5_000, null)
       : { blockedIds: [], needsRelay: false }

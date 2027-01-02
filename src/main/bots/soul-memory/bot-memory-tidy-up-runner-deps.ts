@@ -48,6 +48,8 @@ export type BotTidyUpRunnerDeps = {
    *  `stillNeeded` rechecks inside the bot update queue so a later owner edit wins. */
   turnOff: (bot: Bot, lastError: string, stillNeeded: (bot: Bot) => boolean) => Promise<void>
   power: BackgroundRunPower
+  /** Holds a scheduled run until its first message; one a person starts goes on. */
+  newWorkPaused?: () => boolean
   /** The bot's Tidy now began waiting for a slot, or its run ended, so its view reads again. */
   changed?: (botId: string) => void
   now: () => number

@@ -5,6 +5,7 @@ import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent
 import { automationRunFailure } from '../../shared/automations/history/automation-run-failure-copy'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { announceStillPaused } from '../runtime/hosts/new-work-pause'
 import { AutomationService } from './automation-service'
 import { createRuntimeRunTerminalRetention } from './terminal-retention/runtime-run-terminal-retention'
 import {
@@ -299,6 +300,11 @@ export function createRuntimeAutomationService(input: {
   service.wakeGate.settled = () => automationSystemSettled()
   runtime.parts.commands.automations.setService(service)
   bindBotAutomations(service, store, runtime)
+  const start = service.start.bind(service)
+  service.start = (options) => {
+    start(options)
+    announceStillPaused(runtime)
+  }
   if (input.onTelemetryTick) {
     const withTelemetry = (action: (() => void) | null) => () => {
       action?.()

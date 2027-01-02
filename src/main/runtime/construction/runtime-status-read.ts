@@ -16,6 +16,7 @@ import { buildRuntimeStatusDegradations } from '../hosts/runtime-status-degradat
 import { serveWslProjectsDegradation } from '../../wsl/host-lifecycle/serve-wsl-projects'
 import { WORKTREE_CREATE_MIN_RETENTION_MS } from '../workspaces/creation/worktree-create-idempotency'
 import type { RuntimeHost, RuntimeHostDeps } from './runtime-host-contract'
+import { newWorkPausedAt } from '#shared/settings/new-work-pause'
 
 type StatusHost = Pick<RuntimeHost, 'runtimeId' | 'store' | 'accounts'> & {
   readMachineName(): string
@@ -58,7 +59,8 @@ export function readRuntimeStatus(
     hostBrowserUnavailableCause(service, deps.browser().hostLeases, hasRenderer || hasOffscreen),
     inputs.canRecoverPersistentLocalPtys,
     // A window on the same process brings WSL hosts with it.
-    window.headlessServer && !hasRenderer ? serveWslProjectsDegradation(host.store) : null
+    window.headlessServer && !hasRenderer ? serveWslProjectsDegradation(host.store) : null,
+    newWorkPausedAt(settings)
   )
   const gitBashAvailable =
     process.platform === 'win32' ? readCachedGitBashAvailability() : undefined

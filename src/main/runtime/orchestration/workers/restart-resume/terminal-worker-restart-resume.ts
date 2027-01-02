@@ -391,7 +391,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
   }
 
   /** Resume work on restart is off: the resume waits on a person, durably, and nothing happens meanwhile. */
-  private offer(dispatchId: string): boolean {
+  protected offer(dispatchId: string, givenBack = false): boolean {
     // Offered before: still offered, and no news that would bring a closed toast back.
     if (this.isOffered(dispatchId)) {
       return true
@@ -399,7 +399,8 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     const claim = claimLostWorkerRestart(
       this.deps.getDb(),
       dispatchId,
-      WORKER_RESTART_OFFERED_STAGE
+      WORKER_RESTART_OFFERED_STAGE,
+      { givenBack }
     )
     if (claim) {
       this.deps.offersChanged()

@@ -40,6 +40,7 @@ import { snapshotCoordinatorChatPermission } from './start/worker-chat-permissio
 import { prepareCodeWorkTip } from './start/worker-code-work-tip'
 import { handoffOfWorkerStart } from './start/worker-handoff-link'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
+import { assertTakesNewWork } from '../../../../hosts/new-work-pause'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
   Pick<RpcContext, 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'>
@@ -76,6 +77,9 @@ export async function startWorker(
   startFollowUp?: WorkerFollowUp
 ): Promise<WorkerStartReceipt> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
+  if (!startParams.on) {
+    assertTakesNewWork(runtime)
+  }
   if (startParams.origin !== undefined && startParams.on) {
     throw new OrchestrationError(
       'invalid_argument',

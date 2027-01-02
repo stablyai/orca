@@ -243,6 +243,8 @@ export type StructuredAgentSessionHostDeps = {
   idleCompaction?: { enabled: () => boolean }
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
     isEnabled: (provider?: string) => boolean
+    /** New work is paused: a continue still comes, but none starts before the pause is lifted. */
+    startsHeld?: () => boolean
     isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
     isWorkspaceAsleep: (id: string, host?: ExecutionHostId, awake?: boolean) => boolean

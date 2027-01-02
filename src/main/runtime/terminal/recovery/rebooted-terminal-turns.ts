@@ -18,11 +18,12 @@ import { findPaneSleepingRecord } from '../../session-lifecycle/projection/pane-
 import { storedPaneBindingIn } from '../../session-lifecycle/projection/stored-pane-binding'
 import { waitForWorkerAgentReady } from '../wait/launched-agent-composer-readiness'
 import { isPtyIdMintedForAnotherWorkspace } from './foreign-pane-bindings'
+import { resumesWorkOnRestart } from '#shared/settings/new-work-pause'
 
 type RecoveryHost = {
   runtime: OrcaRuntimeService
   store: Parameters<typeof resolveAgentWorkspaceExecutionHostId>[1] & {
-    getSettings(): { nativeChatResumeWorkOnRestart?: boolean }
+    getSettings(): Parameters<typeof resumesWorkOnRestart>[0]
   }
   probe: (ptyId: string) => Promise<boolean | null>
 }
@@ -32,7 +33,7 @@ export async function recoverRebootedTerminalTurns(
   turns: readonly EnrichedAgentHookEventPayload[]
 ): Promise<void> {
   const { runtime, store } = host
-  if (!store.getSettings().nativeChatResumeWorkOnRestart) {
+  if (!resumesWorkOnRestart(store.getSettings())) {
     return
   }
   await runtime.parts.orchestration.startupWorkerAuthority.wait([], 120_000)
@@ -78,7 +79,7 @@ async function recoverTurn(
   const binding = () =>
     storedPaneBindingIn(runtime.parts.sessions.getWorkspaceSessionForWorktree(worktreeId), pane)
   const allowed = () =>
-    store.getSettings().nativeChatResumeWorkOnRestart === true &&
+    resumesWorkOnRestart(store.getSettings()) &&
     !runtime.parts.orchestration
       .getExistingOrchestrationDb()
       ?.dispatchLookup.getActiveDispatchForPane(paneKey)

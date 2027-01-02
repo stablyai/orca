@@ -17,6 +17,7 @@ import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-
 import type { ResumeCommandScope } from '../../../ai-vault/structured-sessions/structured-session-ownership'
 import type { MailboxDeliveryHold } from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import type { SleptMailRecord } from '../../orchestration/mailbox/routing/mail-wake-obligation'
+import { isNewWorkPaused } from '#shared/settings/new-work-pause'
 import { readSleepingMailHold } from '../../orchestration/mailbox/routing/sleeping-mail-hold'
 import type { SleepingMailScope } from '../../orchestration/mailbox/routing/sleeping-mail-passes'
 import {
@@ -244,6 +245,10 @@ export class AgentResumePart implements AgentResume {
   }
 
   readSleepingMailHold(mailbox: string): Promise<MailboxDeliveryHold | null> {
+    // Read before any other hold, for a send's receipt and for `--delivery immediate`.
+    if (isNewWorkPaused(this.deps.host.store?.getSettings?.())) {
+      return Promise.resolve({ kind: 'host-paused' })
+    }
     const { sleepingMail, mailWakeLaunches, paneRecords } = this.sleptAgentControls
     return readSleepingMailHold(mailbox, sleepingMail, mailWakeLaunches, (record) => {
       // By the record's host and id, so a receipt reads one catalog row.

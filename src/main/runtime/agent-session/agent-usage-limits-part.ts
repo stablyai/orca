@@ -21,6 +21,7 @@ import type { AgentUsageLimits, AgentUsageLimitsDeps } from './agent-usage-limit
 import { usageLimitAutoContinueSwitchDeps } from './installation/usage-limit-account-usage'
 import { createAccountPaneMoves, type AccountPaneMoves } from './usage-limits/account-pane-moves'
 import { createAutomaticSwitch, type AutomaticSwitch } from './usage-limits/automatic-switch'
+import { isNewWorkPaused } from '#shared/settings/new-work-pause'
 
 export class AgentUsageLimitsPart implements AgentUsageLimits {
   readonly antigravityPaneMoves: AgentUsageLimits['antigravityPaneMoves']
@@ -38,7 +39,10 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
     this.mcpStaleTerminals = this.paneMoves.mcpStale
     this.terminalUsageLimit = new TerminalUsageLimit({
       runFacts: deps.records.terminalRunFacts,
-      isSwitchingEnabled: (agent) => isAutomaticSwitchingOn(host.store?.getSettings(), agent),
+      isSwitchingEnabled: (agent) => {
+        const settings = host.store?.getSettings()
+        return isAutomaticSwitchingOn(settings, agent) && !isNewWorkPaused(settings)
+      },
       adapters: () => this.getAutomaticSwitchRuntime().adapters,
       paneMover: () => this.getAutomaticSwitchRuntime().paneMover,
       hostLaunchHome: (provider) => chatHost.resolveStructuredAgentAccountHome(provider, 'read'),

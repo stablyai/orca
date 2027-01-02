@@ -17,6 +17,8 @@ type ResumedWorker = {
   agent: TuiAgent
   /** Its composer was seen up already, so the prompt goes now. */
   agentReady: boolean
+  /** True when a pause took its resume back meanwhile: it is not asked to go on. */
+  heldBack: () => boolean
 }
 
 /** Sends the continue prompt; a worker that does not take it is reported resting, so mail continues it. */
@@ -60,7 +62,7 @@ export async function continueResumedWorker(
 /** A pane started again in place takes input only once its new process is attached and its agent up. */
 async function continueWhenReady(
   deps: Parameters<typeof continueResumedWorker>[0],
-  { dispatchId, handle, agent, agentReady }: ResumedWorker
+  { dispatchId, handle, agent, agentReady, heldBack }: ResumedWorker
 ): ReturnType<typeof deps.sendPrompt> {
   const deadline = Date.now() + RESTART_CONTINUE_BUDGET_MS
   while (!agentReady && !(await deps.waitForAgentReady(handle, agent))) {
@@ -71,7 +73,7 @@ async function continueWhenReady(
   }
   const db = deps.getDb()
   // Stopped during the wait: the stop owns the outcome, and the agent is not asked to go on.
-  if (!db || !isWorkerRestartResumeOpen(db, dispatchId)) {
+  if (!db || !isWorkerRestartResumeOpen(db, dispatchId) || heldBack()) {
     return true
   }
   // Sent once, even when it fails: a send can fail after writing, and a second paste could stack

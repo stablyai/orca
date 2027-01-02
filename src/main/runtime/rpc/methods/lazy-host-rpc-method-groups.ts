@@ -15,6 +15,9 @@ export const LAZY_HOST_RPC_METHOD_GROUPS = [
     async () => (await import('./host-management/host-capabilities')).HOST_CAPABILITY_METHODS,
     {
       exactNames: [
+        'host.newWork.pause',
+        'host.newWork.status',
+        'host.newWork.resume',
         'host.platform',
         'host.wsl.isAvailable',
         'host.wsl.listDistros',

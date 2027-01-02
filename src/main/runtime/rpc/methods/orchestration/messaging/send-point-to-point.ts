@@ -14,6 +14,7 @@ import {
   bindCoordinatorMutationPayload,
   workerReportSettings
 } from '../../../../orchestration/workers/reports/dispatch-message-binding'
+import { isNewWorkPaused } from '#shared/settings/new-work-pause'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTaskId, withMessageTaskId } from './message-payload'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
@@ -28,7 +29,7 @@ import {
   workerReportRefusal,
   type WorkerReportRefusal
 } from '../../../../orchestration/workers/reports/worker-report-admission'
-import { interruptWorkerTurnAndNudge } from './worker-turn-interrupt'
+import { interruptWorkerTurnAndNudge, withUnavailableSendInterrupt } from './worker-turn-interrupt'
 import {
   prepareSentSessionRequest,
   type CapturedSentSessionRequest
@@ -227,7 +228,8 @@ export function sendPointToPointMessage(args: {
     messageType === 'worker_done'
       ? db.messages.commitMessageMutation(commitMessage)
       : commitMessage()
-  if (params.interrupt) {
+  // While new work is paused the new mail is held, so the running turn finishes.
+  if (params.interrupt && !isNewWorkPaused(runtime.parts.host.peekStore()?.getSettings?.())) {
     // The Stop binds to the Dispatch the sender named; routing may have moved the mail elsewhere.
     const interrupt = interruptWorkerTurnAndNudge(
       db,
@@ -243,7 +245,8 @@ export function sendPointToPointMessage(args: {
     return { ...committed, receipt: { ...committed.receipt, interrupt } }
   }
   committed.nudge()
-  return committed
+  const receipt = withUnavailableSendInterrupt(committed.receipt, params.interrupt)
+  return { ...committed, receipt }
 }
 
 type LifecycleRefusal = {

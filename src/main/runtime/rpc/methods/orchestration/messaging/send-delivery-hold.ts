@@ -22,8 +22,10 @@ import {
 } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 import type { SendRecipientWarning } from './recipient-routing'
 
-const isScheduledUsageLimit = (hold: MailboxDeliveryHold | undefined) =>
-  hold?.kind === 'failed-turn' && hold.usageLimit?.state === 'scheduled'
+/** Orca delivers this mail itself later, so it is not handed back to its sender meanwhile. */
+const endsByItself = (hold: MailboxDeliveryHold | undefined) =>
+  hold?.kind === 'host-paused' ||
+  (hold?.kind === 'failed-turn' && hold.usageLimit?.state === 'scheduled')
 
 type HoldRuntime = RuntimeKey & {
   parts: {
@@ -125,7 +127,7 @@ export async function withDeliveryHoldWarning<T>(
   if (!result || typeof sent !== 'object' || sent === null) {
     return sent
   }
-  if (!isScheduledUsageLimit(result.hold)) {
+  if (!endsByItself(result.hold)) {
     const msg =
       'message' in sent && sent.message && typeof sent.message === 'object' ? sent.message : null
     const id = msg && 'id' in msg && typeof msg.id === 'string' ? msg.id : undefined
@@ -197,7 +199,7 @@ export function armStrandedDispatchMailCheck(
     const chat = async (id: string) => (signal.aborted ? null : readPublishedChatMailAdmitFacts(id))
     const r = await readDeliveryHoldWithWarning(runtime, cur, recipient, chat, signal)
     return r && !signal.aborted
-      ? { description: r.warning.message, scheduledUsageLimit: isScheduledUsageLimit(r.hold) }
+      ? { description: r.warning.message, scheduledUsageLimit: endsByItself(r.hold) }
       : null
   }
   armStrandedDispatchMail(runtime, recipient, readHold, messageId)

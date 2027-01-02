@@ -360,7 +360,8 @@ export const PROT_CHECKS = {
     spec('state:candidate|new', { version: lit(1) }),
     spec('state:=new', { version: lit(2) })
   ),
-  agentCliAutoUpdateDefault: or(lit('on'), spec('installedVersion:s startsAt:n'))
+  agentCliAutoUpdateDefault: or(lit('on'), spec('installedVersion:s startsAt:n')),
+  newWorkPausedAt: nil(rng(1, 8.64e15))
 } as const satisfies Partial<Record<keyof GlobalSettings, Check>>
 
 export const DESK_CHECKS = {

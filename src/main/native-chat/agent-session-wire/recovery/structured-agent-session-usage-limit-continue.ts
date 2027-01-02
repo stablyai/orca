@@ -138,8 +138,9 @@ export class StructuredAgentSessionUsageLimitContinue {
           activeCut: this.activeCut,
           noteLimitReached: this.noteLimitReached,
           noteLimitedCut: this.noteLimitedCut,
-          continuable: this.continuable,
-          eligible: this.eligible,
+          continuable: (id, cut) => !this.startsHeld() && this.continuable(id, cut),
+          eligible: (id, cut, schedulable): cut is send.UsageLimitContinueSendCut =>
+            !this.startsHeld() && this.eligible(id, cut, schedulable),
           resetContinue: this.reset,
           publishScheduled: this.publishScheduled
         })
@@ -183,6 +184,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private warn = (message: string, error: unknown): void =>
     void this.deps.host.logger.warn(message, { scope: 'usage-limit-continue', error })
 
+  private startsHeld = () => this.deps.host.usageLimitAutoContinue?.startsHeld?.() === true
   private activeCut = (id: string, read: HostUsageLimitCut | null) => {
     if (read && modelFallbackBlocked(read, this.deps.host.usageLimitAutoContinue, this.deps.now)) {
       return null

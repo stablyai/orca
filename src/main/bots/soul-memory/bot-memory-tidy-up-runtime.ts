@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { Bot } from '#shared/bot-types'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
+import { isNewWorkPaused } from '#shared/settings/new-work-pause'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -199,6 +200,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       }
     },
     power: systemBackgroundRunPower(),
+    newWorkPaused: () => isNewWorkPaused(runtime.parts.host.requireStore().getSettings()),
     changed: (botId) =>
       runtime.parts.bots.notifyBotsChanged({ botIds: [botId], kinds: ['lookAround'] }),
     now: Date.now

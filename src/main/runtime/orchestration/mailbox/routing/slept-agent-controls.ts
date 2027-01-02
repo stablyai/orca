@@ -6,6 +6,7 @@ import { SleptAgentPanes } from './slept-agent-panes'
 import { SleptAgentWakes } from './slept-agent-wakes'
 import { SleptPaneRecords } from './slept-pane-records'
 import { SleptPaneResumer } from './slept-pane-resume'
+import { isNewWorkPaused } from '#shared/settings/new-work-pause'
 
 export type SleptAgentControls = ReturnType<typeof createSleptAgentControls>
 
@@ -43,6 +44,7 @@ export function createSleptAgentControls(deps: AgentResumeDeps) {
   const sleepingMail: SleepingMail = new SleepingMail(
     {
       getDb: () => orchestration.openedDb,
+      newWorkPaused: () => isNewWorkPaused(host.store?.getSettings?.()),
       openDb: () => void orchestration.getExistingOrchestrationDb(),
       getWaiters: (mailbox) => input.messageWaiters.get(mailbox),
       paneOfHandle: (handle) => sleptAgents.paneForHandle(handle)?.paneKey ?? null,

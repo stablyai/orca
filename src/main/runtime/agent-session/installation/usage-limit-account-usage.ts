@@ -34,6 +34,7 @@ import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { agyUsageLimitAccounts } from '../../../antigravity/accounts/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { isNewWorkPaused } from '#shared/settings/new-work-pause'
 
 type AccountUsageReader = NonNullable<
   NonNullable<StructuredAgentSessionHostDeps['usageLimitAutoContinue']>['accountUsage']
@@ -280,6 +281,7 @@ export function usageLimitAutoContinueSwitchDeps(
   const cache = new Map<string, CE>()
   return {
     isEnabled: (provider?: string) => continuesAfterUsageLimit(settings(), provider),
+    startsHeld: () => isNewWorkPaused(settings()),
     manualSwitchAt: (provider: string) =>
       isSwitchProvider(provider) ? (settings().automaticAccountSwitchFloors?.[provider] ?? 0) : 0,
     followsPickedAccount: (provider: string) => {

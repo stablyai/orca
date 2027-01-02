@@ -1,3 +1,5 @@
+import type { NewWorkPauseStatus, NewWorkResumeResult } from '#shared/settings/new-work-pause'
+
 export type HostListEntry = {
   kind: 'local' | 'ssh' | 'environment' | 'wsl'
   name: string
@@ -60,4 +62,30 @@ function formatHostConnection(host: HostListEntry): string {
   return host.connected
     ? `connected${host.connectionStatus ? ` (${host.connectionStatus})` : ''}`
     : `not connected${host.connectionStatus ? ` (${host.connectionStatus})` : ''}`
+}
+
+export function formatNewWorkPause(status: NewWorkPauseStatus, server?: string): string {
+  const list = (title: string, rows: string[]) =>
+    rows.length ? [title, ...rows.map((row) => `  ${row}`)] : []
+  return [
+    status.pausedAt === null
+      ? 'New work: allowed'
+      : `New work: paused since ${new Date(status.pausedAt).toLocaleString()}. Lift it with \`orca host resume${server ? ` ${server}` : ''}\`.`,
+    ...(status.running.length ? list('Still running:', status.running) : ['Still running: none']),
+    ...list('Could not be counted, so check it yourself:', status.unknown),
+    ...list(
+      'Held automations:',
+      status.heldAutomations.map(
+        (row) => `${row.name}, due ${new Date(row.dueAt).toLocaleString()}`
+      )
+    )
+  ].join('\n')
+}
+
+export function formatNewWorkResume({ pausedAt, happened }: NewWorkResumeResult): string {
+  return pausedAt === null
+    ? 'New work was not paused.'
+    : ['New work is allowed again.', ...(happened.length ? happened : ['No new work came.'])].join(
+        '\n'
+      )
 }

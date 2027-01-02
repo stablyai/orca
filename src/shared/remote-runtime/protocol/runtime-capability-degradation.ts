@@ -56,11 +56,13 @@ export type RuntimeDegradation = {
   /** Open vocabulary: new codes/reasons need no protocol bump; clients render message instead of exhaustive switching. */
   code:
     | 'browser_unavailable'
+    | 'new_work_paused'
     | typeof TERMINAL_UNAVAILABLE_ERROR_CODE
     | typeof TERMINAL_PERSISTENCE_UNAVAILABLE_CODE
     | typeof WSL_PROJECTS_NEED_APP_CODE
   capability:
     | 'browser.headless.v1'
+    | 'host.newWork'
     | typeof TERMINAL_PTY_DEGRADATION_CAPABILITY
     | typeof TERMINAL_PERSISTENCE_DEGRADATION_CAPABILITY
     | typeof WSL_PROJECTS_DEGRADATION_CAPABILITY

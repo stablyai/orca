@@ -132,6 +132,7 @@ export class BotTidyUpRunner {
     // A run being admitted is in the state already; its own slot is judged without it.
     const before = sessionId ? withoutBackgroundRun(state, sessionId) : state
     return (
+      !this.deps.newWorkPaused?.() &&
       (sessionId !== undefined || !this.slots.holds(bot.id)) &&
       tidyUpOwed(bot, before, now, this.deps.selectedAccount?.(bot.agent)) &&
       this.idle(bot)

@@ -225,6 +225,10 @@ export abstract class RestartResumeHolds {
       this.giveUp(dispatchId)
       return Promise.resolve(false)
     }
+    if (this.offerIfPaused(dispatchId, worker)) {
+      this.removeHeld(dispatchId)
+      return Promise.resolve(false)
+    }
     const { worktreeId, session } = worker.claim
     const reopened = this.deps.reopen(worktreeId, session, `${dispatchId}:restart-resume`)
     let timedOut: (() => void) | undefined
@@ -273,6 +277,19 @@ export abstract class RestartResumeHolds {
     ])
   }
 
+  /** New work was paused after an automatic resume claimed this worker: a person decides, as for
+   *  one lost under the pause. A person's own Resume, and a replaced pane, go on. */
+  private offerIfPaused(dispatchId: string, worker: HeldWorker): boolean {
+    return (
+      !worker.answer &&
+      !worker.replaced &&
+      !this.deps.resumeWorkOnRestart() &&
+      this.offer(dispatchId, true)
+    )
+  }
+
+  protected abstract offer(dispatchId: string, givenBack?: boolean): boolean
+
   protected async bind(
     dispatchId: string,
     worker: HeldWorker,
@@ -320,7 +337,8 @@ export abstract class RestartResumeHolds {
       handle,
       paneKey: authority.paneKey,
       agent: worker.claim.session.agent,
-      agentReady
+      agentReady,
+      heldBack: () => this.offerIfPaused(dispatchId, worker)
     })
     return true
   }

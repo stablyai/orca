@@ -31,16 +31,30 @@ export function buildRuntimeStatusDegradations(
   runtime: object,
   cause: BrowserUnavailableCause | null,
   fallbackPersistentLocalPtys: () => boolean,
-  wslProjects: RuntimeDegradation | null
+  wslProjects: RuntimeDegradation | null,
+  newWorkPausedAt: number | null = null
 ): RuntimeDegradation[] | undefined {
   const terminalDegradation = runtimeTerminalDegradation()
   const persistentPtysUnavailable = !(
     freshLocalPtysPersistentChecks.get(runtime) ?? fallbackPersistentLocalPtys
   )()
-  if (!cause && !terminalDegradation && !persistentPtysUnavailable && !wslProjects) {
+  if (
+    !cause &&
+    !terminalDegradation &&
+    !persistentPtysUnavailable &&
+    !wslProjects &&
+    newWorkPausedAt === null
+  ) {
     return undefined
   }
   const degradations: RuntimeDegradation[] = []
+  if (newWorkPausedAt !== null) {
+    degradations.push({
+      code: 'new_work_paused',
+      capability: 'host.newWork',
+      message: `new work is paused since ${new Date(newWorkPausedAt).toLocaleString()}; lift it with orca host resume`
+    })
+  }
   if (cause) {
     degradations.push({
       code: BROWSER_UNAVAILABLE_ERROR_CODE,

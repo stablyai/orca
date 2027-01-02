@@ -35,7 +35,7 @@ const ALREADY_SALVAGED = F.keySet(
   'agentCmdOverrides claudeManagedAccounts codexManagedAccounts commitMessageAi sourceControlAi voice'
 )
 const PRE_NORMALIZED = F.keySet(
-  'workspaceDirHistory defaultTuiAgent defaultWorktreeHostId agentDefaultSurface nativeChatAppearance workspaceCleanupPolicy prBotAuthorOverrides terminalRemotePredictiveEcho terminalRemotePredictiveEchoStyle terminalDefaultShell newTabMenuLayout floatingTerminalNewTabMenuLayout terminalCustomThemes appIcon machineName nativeChatShellEnvironmentVariables defaultTaskViewPreset terminalShortcutPolicy disabledTuiAgents customAcpAgents customCliAgents openInApplications allowedUncHosts automaticAccountSwitchingByProvider pausedAccounts giteaApiBaseUrl'
+  'workspaceDirHistory defaultTuiAgent defaultWorktreeHostId agentDefaultSurface nativeChatAppearance workspaceCleanupPolicy prBotAuthorOverrides terminalRemotePredictiveEcho terminalRemotePredictiveEchoStyle terminalDefaultShell newTabMenuLayout floatingTerminalNewTabMenuLayout terminalCustomThemes appIcon machineName newWorkPausedAt nativeChatShellEnvironmentVariables defaultTaskViewPreset terminalShortcutPolicy disabledTuiAgents customAcpAgents customCliAgents openInApplications allowedUncHosts automaticAccountSwitchingByProvider pausedAccounts giteaApiBaseUrl'
 )
 const isParser = (x: unknown): x is { safeParse: (v: unknown) => { success: boolean } } =>
   typeof x === 'object' && x !== null && 'safeParse' in x && typeof x.safeParse === 'function'

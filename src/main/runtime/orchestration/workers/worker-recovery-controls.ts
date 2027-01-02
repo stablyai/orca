@@ -14,6 +14,7 @@ import { TerminalWorkerRestartResume } from './restart-resume/terminal-worker-re
 import { RestartWorkerStopReporter } from './turn-stops/restart-worker-stop-reporter'
 import { reconsiderRestAfterWait } from './turn-stops/worker-presence-report'
 import type { WorkerRecovery, WorkerRecoveryDeps } from './worker-recovery-contract'
+import { resumesWorkOnRestart } from '#shared/settings/new-work-pause'
 
 /** The part's own passes, which its controllers start again. */
 type RecoveryPasses = Pick<
@@ -172,7 +173,7 @@ function createRollback({ window, host, records, tabs }: WorkerRecoveryDeps) {
 function createRestartResume({ window, host, mobileTerminals, workers }: WorkerRecoveryDeps) {
   const resume = new TerminalWorkerRestartResume({
     ...reopenedWorkerTerminals(host.service, mobileTerminals),
-    resumeWorkOnRestart: () => host.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true,
+    resumeWorkOnRestart: () => resumesWorkOnRestart(host.store?.getSettings?.()),
     reportResting: (paneKey) => workers.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
     reportContinueWithheld: (dispatchId, handle, hold) =>
       workers.unconfirmedWorkerStarts.reportWithheldContinue(dispatchId, handle, hold),

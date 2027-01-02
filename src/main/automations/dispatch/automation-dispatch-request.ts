@@ -14,10 +14,11 @@ import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CancellableRunWriter } from '../run-history/run-writer'
-import type {
-  AutomationBotLauncher,
-  AutomationLauncher,
-  AutomationMainLauncher
+import {
+  AutomationRetryableStartError,
+  type AutomationBotLauncher,
+  type AutomationLauncher,
+  type AutomationMainLauncher
 } from '../launch/automation-launch'
 import type { AutomationLaunchContext } from './automation-launch-runner'
 import { AutomationDispatchRefusedError, runAutomationLaunch } from './automation-launch-runner'
@@ -49,6 +50,7 @@ import {
 import { earlierRunWaitsInChat } from './earlier-run-waits'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
 import { START_RETRY_DELAYS_MS } from '#shared/automations/scheduling/automation-start-retry'
+import { NEW_WORK_PAUSED_REASON, isNewWorkPaused } from '#shared/settings/new-work-pause'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -272,6 +274,10 @@ export async function requestAutomationDispatch(
           throw new AutomationDispatchCancelledError(
             'The run changed before its agent could launch.'
           )
+        }
+        if (run.trigger !== 'manual' && isNewWorkPaused(ctx.store.getSettings())) {
+          // Unlike a refusal, this is tried again after the lift, by its Grace.
+          throw new AutomationRetryableStartError(NEW_WORK_PAUSED_REASON)
         }
         const latestTarget = resolveCurrentTarget()
         if (!latestTarget.ok) {

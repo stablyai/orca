@@ -1,3 +1,4 @@
+import { isNewWorkPaused } from '#shared/settings/new-work-pause'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { AgentMail, AgentMailDeps } from './agent-mail-contract'
 import { createChatMailDelivery } from './chat-mail-delivery'
@@ -25,6 +26,7 @@ export function createAgentMailControls(
   const { orchestration, records, input, resume, workers } = deps
   // Pointers, notifications and restored mail refer to each other, so each reaches the rest only when called.
   const recheck = () => terminalMail.recheck
+  const paused = () => isNewWorkPaused(deps.host.store?.getSettings?.())
   const deliver = (handle: string, reservedTypes?: ReadonlySet<string>) =>
     terminalMail.deliverForHandle(handle, reservedTypes)
 
@@ -47,7 +49,9 @@ export function createAgentMailControls(
     deliveryTarget,
     getDb: () => orchestration.openedDb,
     getTerminal: (ptyId) => terminals.forPty(ptyId),
-    isAgentSettledForDelivery: (ptyId, reserved) => terminalMail.checkSettled(ptyId, reserved),
+    // 'stopping' leaves mail unread without a recheck; lifting the pause offers it again.
+    isAgentSettledForDelivery: (ptyId, reserved) =>
+      paused() ? 'stopping' : terminalMail.checkSettled(ptyId, reserved),
     isPtyAwaitingUserInput: (ptyId) => input.terminalInputHolds.isAwaitingUserInput(ptyId),
     getMessageWaiters: (mailbox) => input.messageWaiters.get(mailbox),
     getCliCommand: (handle) =>

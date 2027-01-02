@@ -15,6 +15,7 @@ import {
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed, onceHasRetryableStartFailure, waitMadeAt } from '../../shared/automation-once'
+import { NEW_WORK_PAUSED_REASON } from '#shared/settings/new-work-pause'
 import { isAutomationMovingToWsl } from '../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 
@@ -313,6 +314,17 @@ async function admitEvent(
   )
   if (reserved) {
     gate?.created(run)
+  }
+  // The dispatch checks only the target, so it would start this one.
+  if (refusal?.error === NEW_WORK_PAUSED_REASON) {
+    const { workspaceId } = automation
+    const skipped = {
+      runId: run.id,
+      status: 'skipped_unavailable',
+      workspaceId,
+      ...refusal
+    } as const
+    return { run: await ctx.runs.updateRun(skipped) }
   }
   return { run, launch: { automation, target } }
 }

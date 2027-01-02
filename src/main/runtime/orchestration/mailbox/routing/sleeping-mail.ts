@@ -18,6 +18,7 @@ import type { SleptPaneRecords } from './slept-pane-records'
 import type { SleptPaneResumer } from './slept-pane-resume'
 
 export type SleepingMailHost = {
+  newWorkPaused: () => boolean
   getDb(): OrchestrationDb | null
   /** Opens a database that already exists, so its restored mail is found. */
   openDb(): void
@@ -119,7 +120,7 @@ export class SleepingMail {
 
   request(mailbox: string, reservedTypes?: ReadonlySet<string>): void {
     this.watch()
-    if (this.owesAny()) {
+    if (this.owesAny() && !this.host.newWorkPaused()) {
       this.wake.request(mailbox, reservedTypes)
       this.heldWorktrees.publish()
     }
@@ -166,7 +167,7 @@ export class SleepingMail {
         ) {
           launches.settle(attempt)
         }
-        for (const mailbox of wake.mailboxesForPane(pane)) {
+        for (const mailbox of this.host.newWorkPaused() ? [] : wake.mailboxesForPane(pane)) {
           wake.request(mailbox)
         }
       }
@@ -192,6 +193,8 @@ export class SleepingMail {
       const accepted = await this.host.queueWake(record.worktreeId, async () => {
         const current = this.record(record.paneKey)
         if (
+          // Paused while it waited in the queue: lifting the pause retries every failed wake.
+          this.host.newWorkPaused() ||
           !current ||
           !this.wake.owesPane(record.paneKey) ||
           mailWakeObligation(current) === 'manual' ||

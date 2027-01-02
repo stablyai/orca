@@ -28,6 +28,12 @@ export type WorkerRestartResumeClaim = {
   presence: Exclude<WorkerPresence, 'gone'> | null
 }
 
+type WorkerRestartClaimOptions = {
+  replacedInPlace?: boolean
+  /** An automatic resume gives its own claim back before its agent goes on: a person decides. */
+  givenBack?: boolean
+}
+
 /**
  * Claims an open Dispatch's one restart resume. Refuses a Dispatch already resumed once, one its
  * coordinator stopped or released, one still starting or already gone, and a conversation this
@@ -36,11 +42,12 @@ export type WorkerRestartResumeClaim = {
 export function claimWorkerRestartResume(
   db: OrchestrationDb,
   dispatchId: string,
-  stage: WorkerRestartStage = WORKER_RESTART_RESUMED_STAGE
+  stage: WorkerRestartStage = WORKER_RESTART_RESUMED_STAGE,
+  options: WorkerRestartClaimOptions = {}
 ): WorkerRestartResumeClaim | null {
   db.db.exec('BEGIN IMMEDIATE')
   try {
-    const claim = readClaimable(db, dispatchId)
+    const claim = readClaimable(db, dispatchId, options)
     if (claim) {
       // Claimed again at the same stage, it keeps the time it was first offered.
       db.db
@@ -62,10 +69,11 @@ export function claimWorkerRestartResume(
 export function claimLostWorkerRestart(
   db: OrchestrationDb | null,
   dispatchId: string,
-  stage: WorkerRestartStage
+  stage: WorkerRestartStage,
+  options: WorkerRestartClaimOptions = {}
 ): WorkerRestartResumeClaim | null {
   try {
-    const claim = db ? claimWorkerRestartResume(db, dispatchId, stage) : null
+    const claim = db ? claimWorkerRestartResume(db, dispatchId, stage, options) : null
     if (claim) {
       console.info('[orchestration] holding a terminal worker for its restart resume', {
         dispatchId,
@@ -96,7 +104,7 @@ export function readReplacedWorkerRestartClaim(
 function readClaimable(
   db: OrchestrationDb,
   dispatchId: string,
-  options: { replacedInPlace?: boolean } = {}
+  options: WorkerRestartClaimOptions = {}
 ): WorkerRestartResumeClaim | null {
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
@@ -107,7 +115,9 @@ function readClaimable(
     !dispatch ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
     worker?.state !== 'ready' ||
-    (!options.replacedInPlace && worker.stage === WORKER_RESTART_RESUMED_STAGE) ||
+    (!options.replacedInPlace &&
+      !options.givenBack &&
+      worker.stage === WORKER_RESTART_RESUMED_STAGE) ||
     !resource?.worktree_id ||
     // A pane replaced in place comes back whoever opened it, `worker-start --terminal` included.
     (resource.ownership_state !== 'owned' &&
