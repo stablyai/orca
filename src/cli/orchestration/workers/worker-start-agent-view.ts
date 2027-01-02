@@ -11,7 +11,7 @@ import type {
   WorkerStartReceipt
 } from '#shared/orchestration/workers/orchestration-worker-start-result'
 
-export type WorkerStartAgentReceipt = WorkerStartReceipt & { keptOpen?: true }
+export type WorkerStartAgentReceipt = WorkerStartReceipt & { keptOpen?: true; workerHost?: string }
 
 // A hook-capable agent that has not shown its turn yet is usually slow, not dead; a resend duplicates the task.
 export function isUnobservedTurnStart(value: WorkerStartAgentReceipt): boolean {
@@ -33,6 +33,7 @@ export function isLiveWorkerStart(value: WorkerStartAgentReceipt): boolean {
 
 type WorkerStartFields = {
   dispatchId: string
+  workerHost?: string
   taskId: string
   runId?: string
   runCreated?: true
@@ -68,6 +69,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
       const unobserved = isUnobservedTurnStart(value)
       return {
         dispatchId: value.dispatchId,
+        workerHost: value.workerHost,
         taskId: value.taskId,
         runId: value.runId ?? value.run?.id,
         runCreated: value.run?.created ? true : undefined,
