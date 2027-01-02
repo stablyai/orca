@@ -48,16 +48,18 @@ export function launchModelValues(
         typeof raw === 'string' || typeof raw === 'boolean' ? raw : undefined
       )
       if (explicitValue !== undefined) {
+        const effectiveModelId = model?.id ?? catalog.models.find((row) => row.isDefault)?.id
         const unsupportedGrokEffort =
-          model?.id === 'grok-4.7' &&
+          effectiveModelId === 'grok-4.7' &&
           option.id === 'effort' &&
           typeof explicitValue === 'string' &&
-          supportedEffortChoices('grok', model.id, [{ value: explicitValue, label: explicitValue }])
-            .length === 0
+          supportedEffortChoices('grok', effectiveModelId, [
+            { value: explicitValue, label: explicitValue }
+          ]).length === 0
         if (unsupportedGrokEffort && option.kind.type === 'select') {
           const fallback = supportedEffortDefault(
             'grok',
-            model.id,
+            effectiveModelId,
             option.kind.choices,
             option.kind.defaultValue
           )

@@ -46,4 +46,21 @@ describe('discovered model effort options', () => {
       )
     ).toEqual({ effort: 'medium' })
   })
+
+  it('normalizes Low when the default model is implicit', () => {
+    const option = discoveredModel(model('grok-4.7', 'low'), false, 'grok').options[0]!
+    expect(
+      launchModelValues(
+        {
+          models: [{ id: 'grok-4.7', label: 'Grok 4.7', isDefault: true, options: [option] }],
+          modelApply: {}
+        },
+        null,
+        [option],
+        { effort: 'low' },
+        false,
+        ['low']
+      )
+    ).toEqual({ effort: 'medium' })
+  })
 })
