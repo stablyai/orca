@@ -9,7 +9,7 @@ import {
 import { WORKER_MODEL_WAIT_MS } from '../runtime/orchestration/workers/turn-stops/worker-model-wait-report'
 
 /** Same as a worker's model-wait limit. */
-const BOT_CHAT_STALL_MS = WORKER_MODEL_WAIT_MS
+export const BOT_CHAT_STALL_MS = WORKER_MODEL_WAIT_MS
 
 export type HungBotTurn = { turnItemId: string; turnId: string }
 
