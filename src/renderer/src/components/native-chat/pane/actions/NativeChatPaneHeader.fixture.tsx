@@ -74,13 +74,13 @@ export const settings = defineFixture({
   }
 })
 
-function headerButtons(hidden?: HideablePaneHeaderButton[]) {
+function headerButtons(pinned?: HideablePaneHeaderButton[]) {
   return defineFixture({
     width: 468,
     setup: () => {
       const { settings } = useAppStore.getState()
       if (settings) {
-        useAppStore.setState({ settings: { ...settings, paneHeaderHiddenButtons: hidden } })
+        useAppStore.setState({ settings: { ...settings, paneHeaderPinnedButtons: pinned } })
       }
     },
     render: () => (
@@ -138,8 +138,8 @@ export const settingsSubmenu = defineFixture({
   }
 })
 
-export const buttonsMenu = headerButtons([])
-export const buttonsMenuHandOffHidden = headerButtons(['hand_off'])
+export const buttonsMenu = headerButtons(['hand_off', 'split'])
+export const buttonsMenuHandOffHidden = headerButtons()
 
 const PAIRED_HOST: ExecutionHostId = 'runtime:fixture-server'
 const HOME = 'folder:fixture-atlas'

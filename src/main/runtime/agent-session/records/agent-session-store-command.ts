@@ -103,8 +103,6 @@ export type AgentSessionStoreCommand =
       tabless?: boolean
     } & AgentSessionIdleForget)
   | ({ kind: 'forget-chat'; legacyTabIds: readonly string[] } & AgentSessionChatForget)
-  /** Saves the tombstones again, as their copies went or were tried. */
-  | { kind: 'deleted-chats'; chats: readonly AgentSessionChatForget[] }
 
 type AgentSessionStoreCommandResultMap = {
   'chat-move': MoveResult
@@ -146,7 +144,6 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
 } {
   switch (command.kind) {
     case 'chat-move':
-    case 'deleted-chats':
       return { recordIds: [] }
     case 'reserve':
     case 'found':
@@ -305,9 +302,6 @@ export function applyAgentSessionStoreCommand(
       return forgetIdleAgentSessionRecord(state, command, command.legacyTabIds)
     case 'forget-chat':
       return forgetAgentSessionChat(state, command, command.legacyTabIds)
-    case 'deleted-chats':
-      // The writer saves them: no record changes.
-      return undefined
     case 'permission-backfill':
       applyAgentSessionPermissionBackfill(state.records, command.fullAccess)
       return undefined

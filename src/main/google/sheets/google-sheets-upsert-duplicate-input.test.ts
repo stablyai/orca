@@ -75,6 +75,28 @@ it('prefers a later row over row 1 when both hold the key given by column letter
   })
 })
 
+it('never writes a record over the header passed with the data when the key is a column letter', async () => {
+  const writes: GoogleWrite[] = []
+  const result = await upsertSheet(
+    sheetApi(writes, [
+      ['ID', 'Status'],
+      ['INV-1', 'open']
+    ]),
+    {
+      ref: id,
+      key: 'A',
+      values: [
+        ['ID', 'Status'],
+        ['ID', 'paid']
+      ]
+    }
+  )
+  expect(result.done).toBe('Updated 0, added 1')
+  expect(writes.map((write) => write.json)).toEqual([
+    { majorDimension: 'ROWS', values: [['ID', 'paid']] }
+  ])
+})
+
 it('adds a header passed with the data to an empty sheet when the key is a column letter', async () => {
   const writes: GoogleWrite[] = []
   const values = [header, ['INV-1', 'open']]
