@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path'
 import { isHostOwnedWslMovedRepo } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionLeaseIsReleased } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
@@ -8,7 +9,7 @@ import {
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { splitWorktreeId } from '#shared/worktree/id'
+import { isFolderWorkspaceInstanceId, splitWorktreeId } from '#shared/worktree/id'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-owner-worker'
 import { forgetHostChatFiles } from '../../../native-chat/chat-files/chat-file-cleanup'
@@ -46,12 +47,17 @@ function classifyNativeChatForSweep(
   if (location.workspaceKind === 'git-worktree') {
     const worktree = splitWorktreeId(location.workspaceId)
     // A project moved off a mapped drive leaves its chats here; the letter may lead elsewhere now.
-    if (
-      worktree &&
-      !parseWslUncPath(worktree.worktreePath) &&
-      !isHostOwnedWslMovedRepo(worktree.repoId)
-    ) {
-      path = worktree.worktreePath
+    if (worktree && !isHostOwnedWslMovedRepo(worktree.repoId)) {
+      if (isFolderWorkspaceInstanceId(location.workspaceId)) {
+        // Multi-repo folder project workspaces carry a synthetic `::workspace:<uuid>` suffix on the
+        // project root, so their on-disk workspace folder comes from the pinned launchDirectory.
+        const launchDirectory = record.launchDirectory
+        if (launchDirectory && isAbsolute(launchDirectory) && !parseWslUncPath(launchDirectory)) {
+          path = launchDirectory
+        }
+      } else if (!parseWslUncPath(worktree.worktreePath)) {
+        path = worktree.worktreePath
+      }
     }
   } else if (location.workspaceKind === 'folder' && !isFloatingWorkspaceId(location.workspaceId)) {
     const launchDirectory = record.launchDirectory

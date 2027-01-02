@@ -7,13 +7,14 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
 import type { WorkspaceLookups } from '../catalog/workspace-lookups-contract'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { WorktreeTeardownRuntime } from './worktree-teardown'
-import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
   isRepoOnCatalogHost,
-  parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import type { WorktreeTeardownRuntime } from './worktree-teardown'
+import { splitWorktreeId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import {
   hostWorktreeTargetForRepo,
@@ -40,6 +41,7 @@ import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
 import { teardownStops } from './owned-session-teardown-policy'
+import { pinRemovedFolderTaskChatLaunchDirectories } from '../../agent-session/launch/agent-session-launch-directory'
 import type { RuntimeWorkspaces } from '../runtime-workspaces-contract'
 import type { WorkspaceRemoval } from './workspace-removal-contract'
 import type { BeforeCallerStop } from './reply-before-caller-stop'
@@ -254,6 +256,9 @@ export async function removeOrphanOrFolderWorktree({
           })
         }
       })
+    }
+    if (removalHostId === LOCAL_EXECUTION_HOST_ID && existingMeta?.taskFolderRoot) {
+      await pinRemovedFolderTaskChatLaunchDirectories(removalTarget.id, existingMeta.taskFolderRoot)
     }
     await removal.removeWorktreeMetadataAndHistory(store, removalTarget.id, removalHostId, {
       unsavedTextUnasked: true
