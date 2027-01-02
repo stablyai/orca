@@ -420,6 +420,29 @@ describe('commitExchangedCloudSession', () => {
     ).toBe('pending')
   })
 
+  it.each([
+    [{}, true],
+    [{ capabilities: null }, true],
+    [{ capabilities: { flags: null, refreshedAt: 2 } }, true],
+    [{ capabilities: { flags: {}, refreshedAt: 2 } }, undefined]
+  ])('takes saved sharing away only with an answer that lists rights (%j)', async (body, kept) => {
+    const session = sessionFromExchange({
+      ...exchangeFor('user-a', 'a-token'),
+      capabilities: {
+        flags: { 'bots.teamSharing': true, 'relay.oneLink': true },
+        refreshedAt: 1,
+        refreshedAtSource: 'server'
+      }
+    })
+    vi.stubGlobal('fetch', async () => Response.json(body))
+    const reply = await refreshOrcaCloudCapabilities(
+      { ...config, capabilitiesEndpoint: 'https://auth.example.test/capabilities' },
+      session
+    )
+    expect(reply.capabilities.flags['bots.teamSharing']).toBe(kept)
+    expect(reply.capabilities.flags['relay.oneLink']).toBeUndefined()
+  })
+
   it('signs out only the expected account, and leaves a replacement and its services running', async () => {
     vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
     vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')

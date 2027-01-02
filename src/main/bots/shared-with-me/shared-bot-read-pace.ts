@@ -1,5 +1,6 @@
-// When the share list is read next: the timed read (none while the invite wake is up and nothing is
-// pairing or held), and the reads a wake asks for, spread so many desktops never read at once.
+// When the share list is read next: the timed read (none while the invite wake is up, the last read
+// was answered and nothing is pairing or held), and the reads a wake asks for, spread so many
+// desktops never read at once.
 import type { InviteWake, InviteWakeEvent } from '../../connector-cloud/connector-invite-wake'
 
 // A share-change wake reads within this, spread so one change to many accounts isn't one burst.
@@ -12,7 +13,7 @@ const REOPEN_READ_SKIP_MS = 10 * 60_000
 export type SharedBotReadPaceDeps = {
   /** The share list's wake; while it is up the idle read waits for it instead of a timer. */
   invites?: Pick<InviteWake, 'up' | 'listen'> | null
-  /** The timed read's delay, or null for none, given whether the wake is up. */
+  /** The timed read's delay, or null for none, given whether the wake can be waited for. */
   nextReadMs: (woken: boolean) => number | null
   read: () => void
   now: () => number
@@ -30,6 +31,8 @@ export class SharedBotReadPace {
   // When the last read began (it covers any wake before it), and when one last got an answer.
   private lastReadAt = Number.NEGATIVE_INFINITY
   private lastAnsweredAt = Number.NEGATIVE_INFINITY
+  // A wake says the list changed, not that a read failed: after a failed one the timer stays on.
+  private lastReadAnswered = true
   private stopped = false
 
   constructor(private readonly deps: SharedBotReadPaceDeps) {
@@ -57,6 +60,7 @@ export class SharedBotReadPace {
 
   /** A read settled; only one the cloud answered makes a catch-up read needless. */
   settled(answered: boolean): void {
+    this.lastReadAnswered = answered
     if (answered) {
       this.lastAnsweredAt = this.lastReadAt
     }
@@ -69,7 +73,8 @@ export class SharedBotReadPace {
     if (this.stopped) {
       return
     }
-    const waitMs = this.deps.nextReadMs(this.deps.invites?.up ?? false)
+    const woken = this.lastReadAnswered && (this.deps.invites?.up ?? false)
+    const waitMs = this.deps.nextReadMs(woken)
     if (waitMs !== null) {
       this.timer = setTimeout(() => this.deps.read(), waitMs)
       this.timer.unref?.()

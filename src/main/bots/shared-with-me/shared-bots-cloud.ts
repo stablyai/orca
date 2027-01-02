@@ -93,8 +93,8 @@ export class CloudSharesSupport {
   }
 }
 
-/** A shares answer says the cloud takes shares; a 404 (an older cloud), a sign-out or no cloud says it
- *  doesn't; anything else (no answer, a 5xx) leaves what was known. */
+/** A shares answer says the cloud takes shares; its own `not_found`, a sign-out or no cloud says it
+ *  doesn't; anything else (no answer, a 5xx, a 404 from something in between) leaves what was known. */
 function sharesSupported(
   answer: Awaited<ReturnType<SharedBotsCloud['mine']>> | null,
   known: boolean | null
@@ -102,5 +102,6 @@ function sharesSupported(
   if (!answer || answer.ok) {
     return answer !== null
   }
-  return answer.error === 'signed_out' || answer.status === 404 ? false : known
+  const off = answer.status === 404 && answer.error === 'not_found'
+  return answer.error === 'signed_out' || off ? false : known
 }

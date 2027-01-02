@@ -81,3 +81,62 @@ describe('an account switch while a shares read is out', () => {
     }
   })
 })
+
+describe('a share list read that fails while the invite wake is up', () => {
+  it.each([
+    [404, null, true],
+    [503, 'unavailable', true],
+    [404, 'not_found', false]
+  ])('is read again by itself (%s %s)', async (status, error, sharing) => {
+    vi.useFakeTimers()
+    const dir = mkdtempSync(join(tmpdir(), 'shared-bot-sharing-'))
+    dirs.push(dir)
+    const invite = {
+      shareId: 'share-1',
+      botId: 'bot-1',
+      botName: 'Ivy',
+      ownerName: 'Ada',
+      hostOnline: true,
+      state: 'needs-accept' as const,
+      held: []
+    }
+    const answers = [
+      { ok: true as const, value: { v: 1 as const, shares: [] } },
+      { ok: false as const, status, error, retryAfterMs: null }
+    ]
+    let reads = 0
+    const hosts = new SharedBotHosts({
+      userDataPath: dir,
+      account: () => 'ada',
+      cloud: () => ({
+        mine: async () => {
+          reads += 1
+          return answers.shift() ?? { ok: true, value: { v: 1, shares: [invite] } }
+        },
+        accept: async () => ({ ok: true, value: { status: 'queued' } }),
+        decline: async () => ({ ok: true, value: { status: 'declined' } }),
+        hold: async () => ({ ok: true, value: { status: 'held' } })
+      }),
+      invites: { up: true, listen: () => () => {} },
+      publish: () => {}
+    })
+    try {
+      await hosts.refresh()
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(reads).toBe(1)
+
+      await hosts.refresh()
+      expect(hosts.state().sharing).toBe(sharing)
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      expect(hosts.state().requests?.map((request) => request.shareId)).toEqual(['share-1'])
+      expect(hosts.state().sharing).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(reads).toBe(3)
+    } finally {
+      hosts.stop()
+      await hosts.flushed()
+      vi.useRealTimers()
+    }
+  })
+})
