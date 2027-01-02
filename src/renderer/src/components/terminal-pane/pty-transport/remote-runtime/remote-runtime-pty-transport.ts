@@ -1366,6 +1366,8 @@ export function createRemoteRuntimePtyTransport(
     const subscribedPtyId = bound.ptyId
     const opening = openings.mark()
     const generation = streamLink.nextGeneration()
+    // Empty or oversized initial snapshots skip replay, so live output can arrive first.
+    outputProcessor.resetEscapeCarry()
     const recoveryEpoch =
       expectedRecoveryEpoch ?? (recovery.isActive ? recovery.currentEpoch : undefined)
     streamLink.setReady(false)

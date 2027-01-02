@@ -23,6 +23,7 @@ const {
   runtimeSubscribe,
   subscriptionSendBinary,
   latestSubscribePayload,
+  emitOutput,
   emitSnapshot,
   subscribeFrameCount,
   resetRemoteRuntimeTransport
@@ -65,7 +66,11 @@ async function createServerPaneTransport(options: PaneOptions = {}) {
 }
 
 /** Completes the latest subscribe as a real host does: `subscribed`, then the snapshot. */
-async function completeSubscribe(count: number, inputLedgerId?: string): Promise<void> {
+async function completeSubscribe(
+  count: number,
+  inputLedgerId?: string,
+  snapshot = 'prompt$ '
+): Promise<void> {
   await vi.waitFor(() => expect(subscribeFrameCount()).toBe(count))
   const streamId = latestSubscribePayload().streamId
   subscriptionCallbacks?.onResponse({
@@ -77,7 +82,7 @@ async function completeSubscribe(count: number, inputLedgerId?: string): Promise
       ...(inputLedgerId ? { inputLedgerId } : {})
     }
   })
-  emitSnapshot(streamId, 'prompt$ ')
+  emitSnapshot(streamId, snapshot)
 }
 
 /** Records each activation's intent; while `gate` is set, activations wait on it. */
@@ -323,8 +328,39 @@ describe('a server pane against a host that sleeps it', () => {
   })
 })
 
-describe('a bound server pane whose terminal is replaced while it reconnects', () => {
+describe('a bound server pane reconnecting', () => {
   beforeEach(resetRemoteRuntimeTransport)
+
+  async function attachForOutput(snapshot: string) {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const transport = await createServerPaneTransport()
+    let output = ''
+    transport.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      callbacks: {
+        onData(data) {
+          output += data
+        }
+      }
+    })
+    await completeSubscribe(1, undefined, snapshot)
+    return () => output
+  }
+
+  it.each(['empty', 'oversized'])(
+    'keeps live output after an %s reconnect snapshot',
+    async (kind) => {
+      const readOutput = await attachForOutput('prompt$ ')
+      emitOutput(latestSubscribePayload().streamId, 'before\x1b]9999;{"state":"')
+      subscriptionCallbacks?.onClose?.()
+      await completeSubscribe(2, undefined, kind === 'empty' ? '' : 'x'.repeat(2 * 1024 * 1024 + 1))
+      emitOutput(latestSubscribePayload().streamId, 'after')
+      expect(readOutput()).toBe('prompt$ beforeafter')
+    }
+  )
 
   it.each([
     { typed: 'echo typed\r', successor: 'terminal-2', notices: 1, sent: '' },

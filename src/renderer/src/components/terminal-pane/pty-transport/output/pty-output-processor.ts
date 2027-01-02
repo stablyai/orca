@@ -184,6 +184,20 @@ export function createPtyOutputProcessor({
     sideEffects.scheduleDrain()
   }
 
+  function resetEscapeCarry(): void {
+    processAgentStatusChunk = createAgentStatusOscProcessor()
+    titleScanTail = ''
+    partialEscapeTail = ''
+  }
+
+  function restoreSnapshotTail(tail: string): string | undefined {
+    // Only the parser should hold a split status. Sending it to xterm too would leave an open OSC.
+    processAgentStatusChunk = createAgentStatusOscProcessor()
+    const { cleanData } = processAgentStatusChunk(tail)
+    partialEscapeTail = tail
+    return cleanData || undefined
+  }
+
   function processData(
     data: string,
     callbacks: PtyOutputCallbacks,
@@ -192,18 +206,20 @@ export function createPtyOutputProcessor({
   ): void {
     const rawLength = meta?.rawLength ?? data.length
     const suppressAttentionEvents = options.suppressAttentionEvents === true
-    partialEscapeTail = advancePartialEscapeTail(partialEscapeTail, data)
-    if (options.pendingEscapeTailAnsi) {
-      partialEscapeTail = options.pendingEscapeTailAnsi
+    if (options.replayingBufferedData) {
+      // A lost OSC 9999 terminator would let the old frame swallow the entire snapshot.
+      resetEscapeCarry()
     }
+    partialEscapeTail = advancePartialEscapeTail(partialEscapeTail, data)
     const processed = processAgentStatusChunk(data)
     data = processed.cleanData
+    const pendingEscapeTailAnsi = options.pendingEscapeTailAnsi
+      ? restoreSnapshotTail(options.pendingEscapeTailAnsi)
+      : undefined
     const programStatus = scanProgramStatus(data)
     if (options.replayingBufferedData && callbacks.onReplayData) {
       const replayMeta = {
-        ...(options.pendingEscapeTailAnsi
-          ? { pendingEscapeTailAnsi: options.pendingEscapeTailAnsi }
-          : {}),
+        ...(pendingEscapeTailAnsi ? { pendingEscapeTailAnsi } : {}),
         ...(options.kittyKeyboardFlags !== undefined
           ? { kittyKeyboardFlags: options.kittyKeyboardFlags }
           : {}),
@@ -229,19 +245,18 @@ export function createPtyOutputProcessor({
     } else {
       callbacks.onData?.(data)
     }
-    if (options.replayingBufferedData) {
-      titleScanTail = ''
-    }
     // Why only activity: the execution host owns OSC 7501 rows, their lifetime and hook precedence.
     enqueueSideEffects(data, processed.payloads, suppressAttentionEvents, programStatus.activity)
-    if (onTitleChange && options.pendingEscapeTailAnsi) {
+    if (onTitleChange && pendingEscapeTailAnsi) {
       // The snapshot's pending escape is the stream state the next live chunk continues.
-      titleScanTail = extractOpenOscTitleTail(options.pendingEscapeTailAnsi)
+      titleScanTail = extractOpenOscTitleTail(pendingEscapeTailAnsi)
     }
   }
 
   return {
     processData,
+    // Keeps the program status scanner, which must stay in step with the title observer's activity.
+    resetEscapeCarry,
     clearAccumulatedState: () => {
       sideEffects.clear()
       titleObserver.reset()
