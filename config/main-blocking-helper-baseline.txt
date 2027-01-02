@@ -129,7 +129,6 @@
 1 src/main/bots/tools/bot-tools-snapshot.ts # moved from bot-tools-file.ts with the snapshot read of the credential store
 1 src/main/bots/turns/bot-turn-ended.ts
 1 src/main/bots/turns/bot-turn-for.ts
-1 src/main/bots/wishes/bot-wish-store.ts # writeOwnerOnlyFileDurable: async; only its Windows add-on lookup is sync, once a process
 1 src/main/bots/work/bot-work-runtime.ts
 4 src/main/browser-passwords/browser-password-chromium-import.ts
 3 src/main/browser-passwords/browser-password-store.ts
