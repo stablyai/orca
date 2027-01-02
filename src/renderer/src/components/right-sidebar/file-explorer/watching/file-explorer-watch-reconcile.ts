@@ -106,6 +106,53 @@ function isPlainDirectory(
   return true
 }
 
+/** The link's parent shows a row whose target or type may be wrong now. Returns true when only a
+ *  full refresh can replace the read that is running. */
+function rereadChangedLink(
+  args: ProcessFileExplorerFsPayloadArgs,
+  parent: string,
+  target: TreeNode['symlinkTarget'],
+  rootKey: string,
+  rereadByFullRefresh: boolean
+): boolean {
+  const { isDirLoadOutstanding } = args
+  // Invalidate before the first expansion too: a second event may beat the parent read.
+  if (target) {
+    invalidatedTargets.add(target)
+  }
+  // A pre-retarget listing could otherwise publish a fresh row with the old hint.
+  if (rereadByFullRefresh || !isDirLoadOutstanding?.(parent)) {
+    return false
+  }
+  if (normalizeRuntimePathForComparison(parent) === rootKey) {
+    // Superseding the root read would abort a running full refresh before its open folders.
+    return true
+  }
+  args.invalidateDirLoads?.(new Set([parent]), 'exact')
+  return false
+}
+
+/** Whether an event inside the link's target would name the target's real path. */
+function isLinkTargetWatched(
+  args: ProcessFileExplorerFsPayloadArgs,
+  index: ReadonlyMap<string, string>,
+  rootKey: string,
+  parent: string,
+  target: TreeNode['symlinkTarget']
+): target is NonNullable<TreeNode['symlinkTarget']> {
+  const { cache, currentWorktreePath, isDirLoadOutstanding } = args
+  return (
+    !!target &&
+    !invalidatedTargets.has(target) &&
+    !cache[parent].error &&
+    !isDirLoadOutstanding?.(parent) &&
+    // The WSL poll sees only two levels, so an event may never name the target.
+    !isWslUncPath(target.path) &&
+    isCoveredByRecursiveWatch(target.path, currentWorktreePath) &&
+    isPlainDirectory(target.path, rootKey, args, index)
+  )
+}
+
 /** Worktree events can name a real folder rather than any of its open aliases. */
 function addLinkedFolderReads(
   args: ProcessFileExplorerFsPayloadArgs,
@@ -116,7 +163,7 @@ function addLinkedFolderReads(
   aliasDirs: Set<string>,
   fullRefresh: boolean
 ): 'full' | 'linked' | 'none' {
-  const { cache, currentWorktreePath, expanded, displayRootPath, isDirLoadOutstanding } = args
+  const { cache, currentWorktreePath, expanded, displayRootPath } = args
   const parents = Array.from(index.values()).filter(
     (path) => cachedLinks(cache[path].children).length
   )
@@ -147,19 +194,7 @@ function addLinkedFolderReads(
       const linkChanged = replaced(row.path)
       full ||= ancestors.has(key) || (listed && linkChanged)
       if (linkChanged || (target && replaced(target.path))) {
-        // Invalidate before the first expansion too: a second event may beat the parent read.
-        if (target) {
-          invalidatedTargets.add(target)
-        }
-        // A pre-retarget listing could otherwise publish a fresh row with the old hint.
-        if (!rereadByFullRefresh && isDirLoadOutstanding?.(parent)) {
-          if (normalizeRuntimePathForComparison(parent) === rootKey) {
-            // Superseding the root read would abort a running full refresh before its open folders.
-            full = true
-          } else {
-            args.invalidateDirLoads?.(new Set([parent]), 'exact')
-          }
-        }
+        full = rereadChangedLink(args, parent, target, rootKey, rereadByFullRefresh) || full
         linked = true
         dirs.add(parent)
       }
@@ -167,16 +202,7 @@ function addLinkedFolderReads(
         continue
       }
       linked = true
-      if (
-        target &&
-        !invalidatedTargets.has(target) &&
-        !cache[parent].error &&
-        !isDirLoadOutstanding?.(parent) &&
-        // The WSL poll sees only two levels, so an event may never name the target.
-        !isWslUncPath(target.path) &&
-        isCoveredByRecursiveWatch(target.path, currentWorktreePath) &&
-        isPlainDirectory(target.path, rootKey, args, index)
-      ) {
+      if (isLinkTargetWatched(args, index, rootKey, parent, target)) {
         if (!ancestors.has(normalizeRuntimePathForComparison(target.path))) {
           continue
         }
@@ -194,17 +220,8 @@ function addLinkedFolderReads(
     return 'none'
   }
   const inAlias = affected.size ? createSubtreeMatcher(affected) : null
-  // A first read may already be running before the cache renders its pending entry.
-  const pending = (path: string): boolean =>
-    !(path in cache) &&
-    (ancestors.has(normalizeRuntimePathForComparison(path)) || !!inAlias?.(path))
-  if (displayRootPath && pending(displayRootPath)) {
+  if (hasUncachedFolderToRead(args, ancestors, inAlias)) {
     return 'full'
-  }
-  for (const path of expanded) {
-    if (pending(path)) {
-      return 'full'
-    }
   }
   if (inAlias) {
     for (const path of index.values()) {
@@ -215,6 +232,26 @@ function addLinkedFolderReads(
     }
   }
   return 'linked'
+}
+
+/** A first read may already be running before the cache renders its pending entry. */
+function hasUncachedFolderToRead(
+  { cache, expanded, displayRootPath }: ProcessFileExplorerFsPayloadArgs,
+  ancestors: ReadonlySet<string>,
+  inAlias: ((path: string) => boolean) | null
+): boolean {
+  const pending = (path: string): boolean =>
+    !(path in cache) &&
+    (ancestors.has(normalizeRuntimePathForComparison(path)) || !!inAlias?.(path))
+  if (displayRootPath && pending(displayRootPath)) {
+    return true
+  }
+  for (const path of expanded) {
+    if (pending(path)) {
+      return true
+    }
+  }
+  return false
 }
 
 function scheduleDirectoryReads(
@@ -298,18 +335,119 @@ export function omitKnownCachedRegularFileUpdates(
   })
 }
 
+/** What the events of one batch ask to read again. */
+type EventReads = {
+  args: ProcessFileExplorerFsPayloadArgs
+  batch: BatchStructure
+  dirsToRefresh: Set<string>
+  /** A folder recreated without a delete event keeps its cached row (and any read error) until reread. */
+  createdCachedDirs: Set<string>
+  changed: Set<string>
+  cachedDirAt: (path: string) => string | null
+}
+
+function collectEventReads(
+  evt: FsChangeEvent,
+  path: string,
+  rootKey: string,
+  reads: EventReads
+): void {
+  const { args, batch, dirsToRefresh, createdCachedDirs, changed, cachedDirAt } = reads
+  const cachedParent = cachedDirAt(parentDirForWatchPath(path))
+  const updatedChild =
+    evt.kind === 'update' && cachedParent
+      ? cachedDirectoryChild(args.cache, cachedParent, path)
+      : undefined
+  if (!isKnownRegularFileUpdateChild(evt, updatedChild) && !args.fromLinkedFolder) {
+    changed.add(path)
+  }
+
+  if (evt.kind === 'delete') {
+    // Files are never dirCache or expandedDirs keys, so purging a deleted file path is a no-op.
+    batch.remove(path)
+    if (normalizeRuntimePathForComparison(path) === rootKey) {
+      // The root's own read relists it or reports it missing.
+      dirsToRefresh.add(args.currentWorktreePath)
+    }
+    if (cachedParent) {
+      dirsToRefresh.add(cachedParent)
+    }
+  } else if (evt.kind === 'create' || evt.kind === 'rename') {
+    // Refresh create/rename parents immediately (#10264); case-insensitive lookup covers Windows watcher casing drift.
+    if (cachedParent) {
+      dirsToRefresh.add(cachedParent)
+    }
+    if (evt.kind === 'rename') {
+      collectRenameReads(evt, path, reads)
+      return
+    }
+    const cachedCreatedDir = evt.isDirectory !== false ? cachedDirAt(path) : null
+    if (cachedCreatedDir) {
+      createdCachedDirs.add(cachedCreatedDir)
+    }
+    batch.create(path, evt.isDirectory)
+  } else if (evt.kind === 'update') {
+    collectUpdateReads(evt, path, cachedParent, updatedChild, reads)
+  }
+}
+
+function collectRenameReads(
+  evt: FsChangeEvent,
+  path: string,
+  { args, batch, dirsToRefresh, changed, cachedDirAt }: EventReads
+): void {
+  const { currentWorktreePath, fromLinkedFolder, isDirLoadOutstanding } = args
+  const oldPath = evt.oldAbsolutePath
+    ? canonicalizeFileExplorerWatchPath(currentWorktreePath, evt.oldAbsolutePath)
+    : null
+  if (oldPath) {
+    if (!fromLinkedFolder) {
+      changed.add(oldPath)
+    }
+    batch.remove(oldPath)
+    const cachedOldParent = cachedDirAt(parentDirForWatchPath(oldPath))
+    if (cachedOldParent) {
+      dirsToRefresh.add(cachedOldParent)
+    }
+  }
+  // A rename onto a listed dir, or one still being read, replaces that tree.
+  if (cachedDirAt(path) || isDirLoadOutstanding?.(path)) {
+    batch.remove(path)
+  }
+  batch.create(path, evt.isDirectory)
+}
+
+function collectUpdateReads(
+  evt: FsChangeEvent,
+  path: string,
+  cachedParent: string | null,
+  updatedChild: TreeNode | undefined,
+  { dirsToRefresh, cachedDirAt }: EventReads
+): void {
+  const cachedDir = cachedDirAt(path)
+  // The parent owns the row type. A replacement can arrive as just one update.
+  if (
+    cachedParent &&
+    updatedChild &&
+    !updatedChild.isSymlink &&
+    evt.isDirectory !== undefined &&
+    updatedChild.isDirectory !== evt.isDirectory
+  ) {
+    dirsToRefresh.add(cachedParent)
+  }
+  if (evt.isDirectory !== false && cachedDir) {
+    dirsToRefresh.add(cachedDir)
+  } else if (cachedParent && !updatedChild) {
+    // Windows can classify a new file as an update.
+    dirsToRefresh.add(cachedParent)
+  }
+}
+
 /** Applies a watch batch; returns what it purged so callers can hide it from a stale snapshot. */
 export function processFileExplorerFsPayload(
   args: ProcessFileExplorerFsPayloadArgs
 ): FileExplorerBatchPurge | null {
-  const {
-    payload,
-    fromLinkedFolder,
-    currentWorktreePath,
-    cache,
-    refreshTree,
-    isDirLoadOutstanding
-  } = args
+  const { payload, currentWorktreePath, cache, refreshTree } = args
   if (
     normalizeRuntimePathForComparison(payload.worktreePath) !==
     normalizeRuntimePathForComparison(currentWorktreePath)
@@ -317,16 +455,21 @@ export function processFileExplorerFsPayload(
     return null
   }
 
-  const dirsToRefresh = new Set<string>()
-  // A folder recreated without a delete event keeps its cached row (and any read error) until reread.
-  const createdCachedDirs = new Set<string>()
-  const changed = new Set<string>()
   let cachedDirKeys: string[] | undefined
   let cachedDirPathIndex: ReadonlyMap<string, string> | undefined
   const cacheKeys = (): string[] => (cachedDirKeys ??= Object.keys(cache))
   const cachePathIndex = (): ReadonlyMap<string, string> =>
     (cachedDirPathIndex ??= createCachedDirPathIndex(cache, cacheKeys()))
   const batch = createBatchStructure()
+  const reads: EventReads = {
+    args,
+    batch,
+    dirsToRefresh: new Set(),
+    createdCachedDirs: new Set(),
+    changed: new Set(),
+    cachedDirAt: (path) => resolveCachedDirPath(cache, path, currentWorktreePath, cachePathIndex)
+  }
+  const { dirsToRefresh, createdCachedDirs, changed } = reads
   const rootKey = normalizeRuntimePathForComparison(
     normalizeExplorerAbsolutePath(currentWorktreePath)
   )
@@ -343,99 +486,7 @@ export function processFileExplorerFsPayload(
       continue
     }
 
-    const parent = parentDirForWatchPath(normalizedPath)
-    const cachedParent = resolveCachedDirPath(cache, parent, currentWorktreePath, cachePathIndex)
-    const updatedChild =
-      evt.kind === 'update' && cachedParent
-        ? cachedDirectoryChild(cache, cachedParent, normalizedPath)
-        : undefined
-    if (!isKnownRegularFileUpdateChild(evt, updatedChild) && !fromLinkedFolder) {
-      changed.add(normalizedPath)
-    }
-
-    if (evt.kind === 'delete') {
-      // Files are never dirCache or expandedDirs keys, so purging a deleted file path is a no-op.
-      batch.remove(normalizedPath)
-      if (normalizeRuntimePathForComparison(normalizedPath) === rootKey) {
-        // The root's own read relists it or reports it missing.
-        dirsToRefresh.add(currentWorktreePath)
-      }
-
-      if (cachedParent) {
-        dirsToRefresh.add(cachedParent)
-      }
-    } else if (evt.kind === 'create' || evt.kind === 'rename') {
-      // Refresh create/rename parents immediately (#10264); case-insensitive lookup covers Windows watcher casing drift.
-      if (cachedParent) {
-        dirsToRefresh.add(cachedParent)
-      }
-      if (evt.kind === 'create') {
-        if (evt.isDirectory !== false) {
-          const cachedCreatedDir = resolveCachedDirPath(
-            cache,
-            normalizedPath,
-            currentWorktreePath,
-            cachePathIndex
-          )
-          if (cachedCreatedDir) {
-            createdCachedDirs.add(cachedCreatedDir)
-          }
-        }
-        batch.create(normalizedPath, evt.isDirectory)
-      } else {
-        const oldPath = evt.oldAbsolutePath
-          ? canonicalizeFileExplorerWatchPath(currentWorktreePath, evt.oldAbsolutePath)
-          : null
-        if (oldPath) {
-          if (!fromLinkedFolder) {
-            changed.add(oldPath)
-          }
-          batch.remove(oldPath)
-          const oldParent = parentDirForWatchPath(oldPath)
-          const cachedOldParent = resolveCachedDirPath(
-            cache,
-            oldParent,
-            currentWorktreePath,
-            cachePathIndex
-          )
-          if (cachedOldParent) {
-            dirsToRefresh.add(cachedOldParent)
-          }
-        }
-
-        // A rename onto a listed dir, or one still being read, replaces that tree.
-        if (
-          resolveCachedDirPath(cache, normalizedPath, currentWorktreePath, cachePathIndex) ||
-          isDirLoadOutstanding?.(normalizedPath)
-        ) {
-          batch.remove(normalizedPath)
-        }
-        batch.create(normalizedPath, evt.isDirectory)
-      }
-    } else if (evt.kind === 'update') {
-      const cachedDir = resolveCachedDirPath(
-        cache,
-        normalizedPath,
-        currentWorktreePath,
-        cachePathIndex
-      )
-      // The parent owns the row type. A replacement can arrive as just one update.
-      if (
-        cachedParent &&
-        updatedChild &&
-        !updatedChild.isSymlink &&
-        evt.isDirectory !== undefined &&
-        updatedChild.isDirectory !== evt.isDirectory
-      ) {
-        dirsToRefresh.add(cachedParent)
-      }
-      if (evt.isDirectory !== false && cachedDir) {
-        dirsToRefresh.add(cachedDir)
-      } else if (cachedParent && !updatedChild) {
-        // Windows can classify a new file as an update.
-        dirsToRefresh.add(cachedParent)
-      }
-    }
+    collectEventReads(evt, normalizedPath, rootKey, reads)
   }
 
   const purged = reconcileFileExplorerWatchSubtrees(args, batch, cachePathIndex, cacheKeys)

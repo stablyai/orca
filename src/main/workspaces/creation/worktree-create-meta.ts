@@ -6,6 +6,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { CreateWorktreeArgs } from '../../../shared/worktree/create-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
+import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 import { resolveWorktreeCreateDisplayNameMeta } from './worktree-display-name'
 import { getWorktreeCreationLayout } from '../paths/worktree-logic'
 import type { WorktreeMetaCreateMutation } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
@@ -45,6 +46,8 @@ export function buildCreatedWorktreeMeta(args: {
   /** The commit-ish checked out, before any separate compare target. */
   baseRef: string
   branchName: string
+  /** The branch Git reports for the new checkout. */
+  createdBranch: string
   checkoutExistingBranch: boolean
   pushTarget: GitPushTarget | undefined
   sparseDirectories: string[]
@@ -59,6 +62,10 @@ export function buildCreatedWorktreeMeta(args: {
   const { request, repo, createdAt, taskFolder, branchName, createdWithAgent } = args
   // Review head SHA/ref seeds creation; Source Control comparison uses the review target branch.
   const baseRef = request.compareBaseRef ?? args.baseRef
+  // macOS Git may store another spelling of the requested name; a hook may leave an unrelated branch.
+  const storedBranch = args.createdBranch.replace(/^refs\/heads\//, '')
+  const ownerBranch =
+    storedBranch.normalize('NFC') === branchName.normalize('NFC') ? storedBranch : branchName
   return {
     // Path IDs can be reused after external deletion; rotate instance identity to reject stale lineage.
     instanceId: randomUUID(),
@@ -82,7 +89,10 @@ export function buildCreatedWorktreeMeta(args: {
     ...(args.checkoutExistingBranch || request.branchIntent === 'open-existing-v2'
       ? { preserveBranchOnDelete: true }
       : {}),
-    ...(args.pushTarget ? { pushTarget: args.pushTarget } : {}),
+    ...(args.pushTarget
+      ? { pushTarget: pushTargetWithLocalBranch(args.pushTarget, ownerBranch) }
+      : {}),
+    reviewLinkBranch: ownerBranch,
     ...resolveWorktreeCreateDisplayNameMeta(
       args.displayName.requested,
       branchName,

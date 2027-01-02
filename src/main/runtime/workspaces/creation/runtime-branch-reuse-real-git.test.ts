@@ -16,6 +16,7 @@ import { resolveLocalWorktreeCreateBase } from '../../../workspaces/creation/loc
 import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
 import type { CompanionRepo } from '../../../workspaces/creation/worktree-create-candidates'
 import { addLocalWorktreeCheckout } from '../../../workspaces/creation/worktree-create-checkout'
+import { buildCreatedWorktreeMeta } from '../../../workspaces/creation/worktree-create-meta'
 import { openWorktreeCreatePathClaim } from '../../../workspaces/creation/worktree-create-in-flight'
 import {
   exactNameLateCollision,
@@ -570,14 +571,16 @@ describe('push target owner with real Git', () => {
     worktreePath: string,
     branchName: string
   ) => {
-    const { configuredPushTarget } = await addLocalWorktreeCheckout({
-      repo: { id: 'repo', path: f.repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 },
+    const repo = { id: 'repo', path: f.repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 }
+    const settings = {
+      workspaceDir: f.workspaceRoot,
+      nestWorkspaces: false,
+      refreshLocalBaseRefOnWorktreeCreate: false
+    }
+    const { configuredPushTarget, created } = await addLocalWorktreeCheckout({
+      repo,
       store: { addRetiredWorktreeName: () => {} },
-      settings: {
-        workspaceDir: f.workspaceRoot,
-        nestWorkspaces: false,
-        refreshLocalBaseRefOnWorktreeCreate: false
-      },
+      settings,
       workspaceRoot: f.workspaceRoot,
       worktreePath,
       branchName,
@@ -596,7 +599,28 @@ describe('push target owner with real Git', () => {
       rearm: { fire: () => {} },
       timing: createWorktreeCreateTimingRecorder()
     })
-    return configuredPushTarget
+    return buildCreatedWorktreeMeta({
+      request: { linkedPR: 7 },
+      source: 'runtime',
+      repo,
+      projectHostSetups: [],
+      settings,
+      createdAt: 1,
+      taskFolder: null,
+      baseRef: f.initialTip,
+      branchName,
+      createdBranch: created.branch,
+      checkoutExistingBranch: false,
+      pushTarget: configuredPushTarget,
+      sparseDirectories: [],
+      sparsePresetId: undefined,
+      displayName: {
+        requested: undefined,
+        kind: 'generated',
+        fallback: { requestedName: branchName, sanitizedName: branchName }
+      },
+      createdWithAgent: undefined
+    })
   }
 
   it.skipIf(process.platform === 'win32')(
@@ -621,8 +645,9 @@ process.exit(run.status ?? 1)
       }
       const worktreePath = join(f.root, 'review')
       const requested = 'cafe\u0301'
-      const configuredPushTarget = await checkoutForReview(f, worktreePath, requested)
-      expect(configuredPushTarget?.localBranchName).toBe('caf\u00e9')
+      const meta = await checkoutForReview(f, worktreePath, requested)
+      expect(meta.pushTarget?.localBranchName).toBe('caf\u00e9')
+      expect(meta.reviewLinkBranch).toBe('caf\u00e9')
       expect(await git(worktreePath, 'symbolic-ref', '--short', 'HEAD')).toBe('caf\u00e9')
     }
   )
@@ -638,8 +663,9 @@ process.exit(run.status ?? 1)
     )
     await git(f.repoPath, 'config', 'core.hooksPath', hooks)
     const worktreePath = join(f.root, 'review')
-    const configuredPushTarget = await checkoutForReview(f, worktreePath, 'fix')
+    const meta = await checkoutForReview(f, worktreePath, 'fix')
     expect(await git(worktreePath, 'symbolic-ref', '--short', 'HEAD')).toBe('hooked')
-    expect(configuredPushTarget?.localBranchName).toBe('fix')
+    expect(meta.pushTarget?.localBranchName).toBe('fix')
+    expect(meta.reviewLinkBranch).toBe('fix')
   })
 })

@@ -4,10 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  hostedReviewClearUpdates,
-  savedHostedReviewOwner
-} from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
+import { belongsToAnotherBranch } from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
 import type { GitPushTarget } from '#shared/worktree/types'
 import { clearEffectiveUpstreamStatusCaches } from '../../../git/source-control/upstream/effective-upstream-status-cache'
 import { invalidateGitUpstreamStatusReads } from '../../../git/source-control/upstream/upstream'
@@ -234,9 +231,11 @@ describe('RuntimeGitSyncCommands default pushTarget (real Git)', () => {
     await expect(s.sync.pullRuntimeGit(s.sel, saved)).rejects.toThrow('belongs to')
     await expect(s.sync.pushRuntimeGit(s.sel, false, saved)).rejects.toThrow('belongs to')
     expect(s.git(s.fork, 'rev-parse', 'refs/heads/fix-typo').trim()).toBe(s.prHeadSha)
-    const review = { linkedPR: 7, pushTarget: saved }
-    expect(
-      hostedReviewClearUpdates(savedHostedReviewOwner(review), lookAlike, review)
-    ).not.toBeNull()
+    for (const review of [
+      { linkedPR: 7, pushTarget: saved },
+      { linkedPR: 7, reviewLinkBranch: own }
+    ]) {
+      expect(belongsToAnotherBranch(review, lookAlike)).toBe(true)
+    }
   })
 })
