@@ -5,8 +5,6 @@ import {
   readRecordChanges,
   readTabMapChanges
 } from '@/store/record-transitions/keyed-record-change-reads'
-import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
-import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { AppState } from '@/store/types'
 import {
@@ -17,7 +15,11 @@ import {
 import { worktreeOwnerRowsTokenOf } from '../../workspace/ownership/worktree-owner-rows-token'
 import type { AiVaultTitleRequestInputs } from '../history/title-sync/ai-vault-tab-title-request-inputs'
 import type { PaneRecordTabIndex } from './pane-conversation-record-index'
-import { findLastTabWithId, type AgentPaneConversation } from './pane-tab-conversation-resolution'
+import {
+  findLastTabWithId,
+  findWorkspaceRepoOnHost,
+  type AgentPaneConversation
+} from './pane-tab-conversation-resolution'
 
 export type WorkspaceOwnerFact = {
   hostId: ExecutionHostId
@@ -86,8 +88,7 @@ export function computeWorkspaceOwnerFact(
   if (!includeConnectionId) {
     return { hostId, connectionId: undefined }
   }
-  const worktree = getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId)
-  const repo = worktree ? getIndexedRepoMap(state.repos).get(worktree.repoId) : undefined
+  const repo = findWorkspaceRepoOnHost(state, worktreeId, hostId)
   return {
     hostId,
     connectionId: repo === undefined ? undefined : (repo.connectionId ?? null)
