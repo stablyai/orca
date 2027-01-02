@@ -1461,6 +1461,7 @@
       "weeklyHasReset": "{{agent}} 주간 한도가 초기화되었습니다",
       "weeklyModelHasReset": "{{agent}} 모델별 주간 한도가 초기화되었습니다",
       "creditsHasReset": "{{agent}} 추가 사용량 한도가 초기화되었습니다",
+      "canContinueNow": "{{agent}}이(가) 지금 계속할 수 있습니다",
       "limitHasReset": "{{agent}} 한도가 초기화되었습니다",
       "metaResets": "{{time}}에 초기화",
       "metaLimitedAccount": "{{account}} · {{time}}",
