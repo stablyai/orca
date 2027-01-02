@@ -1,5 +1,5 @@
 // LAB ONLY. Whole-app memory of Orca on Windows, Node and Bun terminal daemon side by side. Rule: RULE.md
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -31,8 +31,8 @@ setTimeout(() => {
   process.exit(3)
 }, 52 * 60_000).unref()
 
-const ARMS = ['node', 'bun', 'node2', 'bun2']
-const order = ARMS.map((_, i) => ARMS[(i + RUNNER) % 4])
+const ARMS = (process.env.ARMS || 'node bun node2 bun2').split(' ')
+const order = ARMS.map((_, i) => ARMS[(i + RUNNER) % ARMS.length])
 const kind = (arm) => (arm.startsWith('bun') ? 'bun' : 'node')
 const rows = []
 const keep = (v) => {
@@ -153,6 +153,11 @@ fs.writeFileSync(
   ).join('\r\n')
 )
 
+spawn(
+  'powershell.exe',
+  ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(DIR, 'sampler.ps1'), '-Out', join(OUT, 'sampler.jsonl')],
+  { windowsHide: true, stdio: 'ignore' }
+).unref()
 const open = []
 for (const arm of order) {
   const o = new Orca(newProfile(kind(arm), { terminalWindowsShell: 'cmd.exe' }))
@@ -247,5 +252,5 @@ for (const x of open.toReversed()) {
   x.o.destroy()
 }
 await until('rows', () => rows.length > 0, 1000)
-say('END', `${good().length} of 4 arms whole`)
-process.exit(good().length === 4 ? 0 : 1)
+say('END', `${good().length} of ${ARMS.length} arms whole`)
+process.exit(good().length === ARMS.length ? 0 : 1)

@@ -50,6 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TRIAL: ${{ matrix.trial }}
           RUNNER: ${{ matrix.runner }}
+          ARMS: ${{ matrix.arms }}
           TERMINALS: ${{ matrix.terminals }}
           SETUP: C:\wd3\new\orca-windows-setup.exe
         run: |
