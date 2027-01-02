@@ -198,7 +198,7 @@ export type IPtyProvider = {
     opts?: PtyProviderBufferSnapshotOptions
   ) => Promise<PtyProviderBufferSnapshot | null>
   /** Images the text of the snapshot at `paintedSeq` cannot carry. */
-  getImages?: (id: string, paintedSeq: number) => Promise<SavedKittyImage[]>
+  getImages?: (id: string, paintedSeq?: number) => Promise<SavedKittyImage[]>
   supportsVisibleProjectionSnapshot?(id: string): boolean
   /** Whether this exact PTY can return a sequence-safe provider snapshot. */
   canProvideAuthoritativeBufferSnapshot?: (id: string) => boolean

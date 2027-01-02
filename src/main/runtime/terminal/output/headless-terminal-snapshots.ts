@@ -107,9 +107,11 @@ export class HeadlessTerminalSnapshots {
     screen: TerminalBufferKind,
     paintedSeq?: number
   ): Promise<string[]> {
-    await this.live.get(ptyId)?.imagesSeeded
-    return (
-      this.live.get(ptyId)?.placeholderImages.replayCommands(imageIds, screen, paintedSeq) ?? []
-    )
+    const state = this.live.get(ptyId)
+    await state?.imagesSeeded
+    // A model that took over meanwhile holds images for other text.
+    return state && this.live.get(ptyId) === state
+      ? state.placeholderImages.replayCommands(imageIds, screen, paintedSeq)
+      : []
   }
 }

@@ -201,7 +201,7 @@ export class HeadlessTerminalSeeds {
           alternateScreen: state.emulator.isAlternateScreen
         })
         this.host.providerPreferred.delete(ptyId)
-        await this.seedImages(ptyId, state, seededSequence)
+        await this.seedImages(ptyId, state, metadata.providerSeq)
       })
       // Live writes continue even if snapshot replay failed.
       .then(finish, finish)
@@ -212,7 +212,7 @@ export class HeadlessTerminalSeeds {
   private async seedImages(
     ptyId: string,
     state: RuntimeHeadlessTerminal,
-    paintedSeq: number
+    paintedSeq?: number
   ): Promise<void> {
     const reading = this.host.getController()?.readProviderImages?.(ptyId, paintedSeq)
     if (!reading) {

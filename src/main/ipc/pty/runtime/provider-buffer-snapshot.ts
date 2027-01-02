@@ -13,7 +13,7 @@ export async function serializeProviderBufferFromRuntimeController(
   }
 }
 
-export async function readProviderImagesFromRuntimeController(ptyId: string, paintedSeq: number) {
+export async function readProviderImagesFromRuntimeController(ptyId: string, paintedSeq?: number) {
   try {
     return (await getProviderForPty(ptyId).getImages?.(ptyId, paintedSeq)) ?? []
   } catch {

@@ -43,7 +43,7 @@ type SessionEmulatorSlotOptions = {
 
 export class SessionEmulatorSlot {
   private state: EmulatorSlotState
-  private images: KittyPlaceholderImages
+  private readonly images: KittyPlaceholderImages
   private readonly recreateOptions: EmulatorRecreateOptions
   private readonly canSuspend: () => boolean
   private currentDelayMs: number | null
@@ -77,14 +77,8 @@ export class SessionEmulatorSlot {
   }
 
   saveImages = (paintedSeq?: number): SavedKittyImage[] => this.images.save(paintedSeq)
+  exportImages = (): SavedKittyImage[] => [...this.images.save(), ...this.images.saveUpload()]
   markImages = (seq: number): void => this.images.markSnapshot(seq)
-
-  private moveImagesTo(next: (saved: SavedKittyImage[]) => KittyPlaceholderImages): void {
-    const saved = this.images.save()
-    // First, so the bytes are not counted twice against the shared limit.
-    this.images.dispose()
-    this.images = next(saved)
-  }
 
   get diagnostics(): EmulatorSuspendDiagnostics {
     const suspendedBytes =
@@ -160,7 +154,7 @@ export class SessionEmulatorSlot {
       this.currentDelayMs = null
       return false
     }
-    this.moveImagesTo((saved) => KittyPlaceholderImages.suspended(saved, checkpoint.rows))
+    this.images.suspend()
     this.state = { kind: 'suspended', checkpoint }
     this.deferredRetries = 0
     disposeEmulatorSafely(emulator)
@@ -324,11 +318,7 @@ export class SessionEmulatorSlot {
     if (recoveredFromFailure) {
       this.currentDelayMs = null
     }
-    this.moveImagesTo((saved) => {
-      const images = KittyPlaceholderImages.of(emulator)
-      images.restore(saved)
-      return images
-    })
+    this.images.resume(emulator)
     this.state = { kind: 'resident', emulator }
     this.lastActivityAt = Date.now()
     this.activitySinceArm = false

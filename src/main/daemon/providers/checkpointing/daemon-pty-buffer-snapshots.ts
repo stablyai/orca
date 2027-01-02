@@ -92,7 +92,7 @@ export class DaemonPtyBufferSnapshots {
     }
   }
 
-  async getImages(sessionId: string, paintedSeq: number): Promise<SavedKittyImage[]> {
+  async getImages(sessionId: string, paintedSeq?: number): Promise<SavedKittyImage[]> {
     try {
       const { images } = await this.parts.client.request<{ images?: unknown }>('getImages', {
         sessionId,

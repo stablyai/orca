@@ -8,6 +8,8 @@ type BundleHandle = Awaited<ReturnType<typeof open>>
 // The terminal host buffers live output only up to a cap during a takeover, so kept output must not prolong it.
 const KEPT_OUTPUT_MAX_BYTES = 64 * 1024 * 1024
 const KEPT_OUTPUT_MAX_MS = 1_000
+/** Their bytes are already limited for the whole daemon. */
+const KEPT_IMAGES_MAX_MS = 500
 // Together below the 15 s the app waits, so storage that hangs ends with the terminals back in use here.
 const FIRST_TRY_MAX_MS = 3_000
 const SECOND_TRY_MAX_MS = 8_000
@@ -41,7 +43,8 @@ export async function writeHandoverBundle(
 ): Promise<string | null> {
   let keptBytes = 0
   const write = async (path: string, maxKeptBytes: number, isLate: () => boolean) => {
-    const keepUntil = performance.now() + KEPT_OUTPUT_MAX_MS
+    let keepUntil = performance.now() + KEPT_OUTPUT_MAX_MS
+    let imageMs = 0
     const handle = await open(path, 'w', 0o600)
     try {
       await writeAllHandoverText(handle, `${JSON.stringify(header)}\n`)
@@ -53,21 +56,24 @@ export async function writeHandoverBundle(
         const { pendingOutputParts, images } = record.output
         const plain = JSON.stringify(withKeptOutput(record, {}))
         let line = plain
-        // Text before pictures, when both do not fit.
-        for (const kept of [
-          ...(images ? [{ pendingOutputParts, images }] : []),
-          ...(pendingOutputParts ? [{ pendingOutputParts }] : [])
-        ]) {
-          if (performance.now() >= keepUntil) {
-            break
-          }
-          const full = JSON.stringify(withKeptOutput(record, kept))
+        if (pendingOutputParts && performance.now() < keepUntil) {
+          const full = JSON.stringify(withKeptOutput(record, { pendingOutputParts }))
           const extra = Buffer.byteLength(full) - Buffer.byteLength(plain)
           if (keptBytes + extra <= maxKeptBytes) {
             keptBytes += extra
             line = full
-            break
           }
+        }
+        if (images && maxKeptBytes > 0 && imageMs < KEPT_IMAGES_MAX_MS) {
+          const startedAt = performance.now()
+          const kept = line === plain ? { images } : { pendingOutputParts, images }
+          line = JSON.stringify(withKeptOutput(record, kept))
+          await writeAllHandoverText(handle, `${line}\n`)
+          const spentMs = performance.now() - startedAt
+          imageMs += spentMs
+          // Images never use up the time the text of later sessions has.
+          keepUntil += spentMs
+          continue
         }
         await writeAllHandoverText(handle, `${line}\n`)
       }

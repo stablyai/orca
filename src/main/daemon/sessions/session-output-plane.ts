@@ -112,7 +112,7 @@ export class SessionOutputPlane {
   exportHandoverState(): OutputPlaneHandoverState | null {
     return buildOutputPlaneHandoverState({
       checkpoint: this.emulatorSlot.exportCheckpoint(),
-      images: this.emulatorSlot.saveImages(),
+      images: this.emulatorSlot.exportImages(),
       outputSequence: this._outputSequence,
       streamOpened: this.streamOpened,
       pendingOutputRecords: this.pendingOutput.records,

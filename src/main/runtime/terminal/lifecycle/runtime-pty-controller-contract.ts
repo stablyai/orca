@@ -253,7 +253,7 @@ export type RuntimePtyController = {
     ptyId: string,
     opts?: PtyProviderBufferSnapshotOptions
   ): Promise<PtyProviderBufferSnapshot | null>
-  readProviderImages?(ptyId: string, paintedSeq: number): Promise<SavedKittyImage[]>
+  readProviderImages?(ptyId: string, paintedSeq?: number): Promise<SavedKittyImage[]>
   supportsVisibleProjectionSnapshot?(ptyId: string): boolean
   canProvideAuthoritativeBufferSnapshot?(ptyId: string): boolean
   // Probe renderer authority before hydration.

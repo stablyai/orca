@@ -2,6 +2,9 @@ import { INLINE_IMAGE_STORAGE_LIMIT_MB } from '#shared/terminal/images/terminal-
 
 export const MAX_REPLAY_PIXELS = (INLINE_IMAGE_STORAGE_LIMIT_MB * 1_000_000) / 4
 
+/** Whole base64 groups, small enough that xterm can yield between writes. */
+const REPLAY_PAYLOAD_CHARS = 64 * 1024
+
 export const TRANSMISSION_KEYS = ['i', 'f', 's', 'v', 'o'] as const
 export const PLACEMENT_KEYS = ['i', 'p', 'x', 'y', 'w', 'h', 'X', 'Y', 'c', 'r', 'z'] as const
 
@@ -49,4 +52,17 @@ export function asciiText(data: Uint32Array, start: number, end: number): string
 
 export function fileKey(path: string, offset: number, length: number | undefined): string {
   return JSON.stringify([path, offset, length ?? null])
+}
+
+export function transmitCommands(image: { command: KittyCommand; payload: string }): string[] {
+  const { payload } = image
+  const commands: string[] = []
+  for (let start = 0; start < payload.length; start += REPLAY_PAYLOAD_CHARS) {
+    const end = start + REPLAY_PAYLOAD_CHARS
+    const control = start === 0 ? `a=t,${controlFor(image.command, TRANSMISSION_KEYS)},` : ''
+    commands.push(
+      `\x1b_G${control}q=2,m=${end < payload.length ? 1 : 0};${payload.slice(start, end)}\x1b\\`
+    )
+  }
+  return commands
 }

@@ -70,7 +70,7 @@ export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
     return (await this.providerFor(id).getBufferSnapshot?.(id, opts)) ?? null
   }
 
-  async getImages(id: string, paintedSeq: number): Promise<SavedKittyImage[]> {
+  async getImages(id: string, paintedSeq?: number): Promise<SavedKittyImage[]> {
     return (await this.providerFor(id).getImages?.(id, paintedSeq)) ?? []
   }
 

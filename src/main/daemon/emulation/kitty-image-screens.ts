@@ -64,6 +64,8 @@ export type SavedKittyImage = {
   placements: Record<TerminalBufferKind, string[]>
   /** With the screen row and column each one showed at. */
   cursorPlacements: Record<TerminalBufferKind, string[]>
+  /** Its last chunks had not arrived. */
+  unfinished?: boolean
 }
 
 /** Stands in for the lines of a suspended emulator, whose screen cannot change. */
