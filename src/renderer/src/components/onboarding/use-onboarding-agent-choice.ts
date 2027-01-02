@@ -42,7 +42,10 @@ export function useOnboardingAgentChoice(
   // The stable pick handler needs current detection evidence at click time.
   const detection = { detectedAgentIds, isDetectingAgents, pathSource, pathFailureReason }
   const detectionRef = useRef(detection)
+  // Written while rendering: from an effect, a click or detection answer before it would read the previous choice.
+  // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   selectedAgentRef.current = selectedAgent
+  // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   detectionRef.current = detection
   const pickAgent = useCallback((value: TuiAgent | null, fromCollapsedSection = false) => {
     interactedRef.current = true
