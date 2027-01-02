@@ -1,5 +1,5 @@
-// Back-to-back background updates in a bot's chat as one row: a stack of up to 3 distinct kind
-// icons (most recent on top), "N updates", the newest line and a chevron. Clicking opens the
+// Back-to-back background updates in a bot's chat as one row: up to 3 distinct kind
+// icons side by side, "N updates", the newest line and a chevron. Clicking opens the
 // updates in place on a rail, where they stay until clicked again. The row is one line whatever
 // arrives, and changes calmly: at most once every 1.5s, latest wins, its number fading up and its
 // line crossfading, with no movement.
@@ -18,7 +18,6 @@ import {
   botUpdateMemberIds
 } from '../../conversation/slots/native-chat-bot-chat-folds'
 import { NativeChatAgentMessageMark } from './NativeChatAgentMessageCard'
-import { FoldedIconStack } from './NativeChatFoldedMailIcons'
 import {
   NATIVE_CHAT_TIMELINE_ROW_CLASS,
   NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS,
@@ -194,9 +193,17 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
         </button>
         <span
           aria-hidden
-          className="pointer-events-none relative flex min-h-lh shrink-0 items-center"
+          data-native-chat-bot-fold-marks=""
+          className="pointer-events-none relative flex min-h-lh shrink-0 items-center gap-1"
         >
-          <FoldedIconStack items={stackItems} unit="var(--spacing)" />
+          {stackItems.map((item) => (
+            <span
+              key={item.key}
+              className="flex size-[calc(18/4*var(--spacing))] shrink-0 items-center justify-center"
+            >
+              {item.icon}
+            </span>
+          ))}
         </span>
         <span
           key={`count:${head.count}`}
