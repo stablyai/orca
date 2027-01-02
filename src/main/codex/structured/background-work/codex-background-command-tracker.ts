@@ -35,6 +35,8 @@ type Command = {
   idReused?: boolean
   /** This accepted start; every restatement of the command carries the same one. */
   occurrence: StructuredCommandOccurrence
+  /** The agent was told that the user stopped it. */
+  stopNoted?: true
 }
 
 export type CodexListedBackgroundTerminals = {
@@ -253,6 +255,11 @@ export class CodexBackgroundCommandTracker {
     return [...this.commands.values()].flatMap(({ threadId, backgrounded, task, processId }) =>
       backgrounded && processId !== undefined && named.has(task.id) ? [{ threadId, processId }] : []
     )
+  }
+
+  /** One call's live command, in the background or not. An approved one may not know its process yet. */
+  liveCall(itemId: string): Command | undefined {
+    return [...this.commands.values()].find((command) => command.itemId === itemId)
   }
 
   /** Live processes, including foreground tools that are absent from the strip. */

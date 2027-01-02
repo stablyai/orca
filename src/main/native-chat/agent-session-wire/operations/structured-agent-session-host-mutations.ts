@@ -159,6 +159,15 @@ export function cancelStructuredAgentSessionTurn(
       openForProviderWrite(context, params.envelope)
     )
   }
+  if (params.callId) {
+    return mutateStructuredAgentSession(
+      context,
+      caller,
+      params.envelope,
+      cancelPlan(params),
+      openForProviderWrite(context, params.envelope)
+    )
+  }
   const plan = cancelPlan(params)
   const { prompt } = params
   const stoppedPrePrompt = abortProviderWaitForStop(context, caller, params, plan)

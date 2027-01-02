@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { CancelParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
@@ -11,6 +12,7 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -155,3 +157,30 @@ it.each(['interrupted', 'failed'] as const)(
     expect(dispatched(current, 'continue on Codex')).toHaveLength(1)
   }
 )
+
+it('a stop that names a call reaches the agent as that call and leaves the turn alone', async () => {
+  const stopCommand = vi.fn(async () => ({ cancelled: true }))
+  rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    wrapAdapter: (adapter) => Object.assign(adapter, { stopCommand })
+  })
+  const working = await rig.workingSend()
+  await rig.settleAccepted(working, 'working')
+  await providerTurn(working, 'running')
+  const fields = { callId: 'call-2' }
+  const envelope = rig.envelope(fields, 'agentSession.cancel', hostTestOperationId())
+  const stopped = await rig.host.mutations.cancel(
+    QUEUED_RIG_CALLER,
+    CancelParams.parse({ envelope, ...fields })
+  )
+  expect(stopped).toMatchObject({ ok: true, value: { cancelled: true } })
+  expect(stopCommand).toHaveBeenCalledExactlyOnceWith({
+    sessionId: SESSION,
+    fence: 1,
+    callId: 'call-2'
+  })
+  expect(rig.cancelTurn).not.toHaveBeenCalled()
+  expect(rig.interruptTurn).not.toHaveBeenCalled()
+  // Naming a turn as well would be read as a Stop of that turn.
+  expect(CancelParams.safeParse({ envelope, ...fields, turnId: 'turn-1' }).success).toBe(false)
+})
