@@ -354,6 +354,33 @@ Use this for routing only. A child process can inherit the same session context.
 
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
 
+### Bot tools over MCP
+
+`orca mcp serve` offers bot tools to any MCP client over stdio. Register it with an agent:
+
+```bash
+claude mcp add orca -- orca mcp serve
+codex mcp add orca -- orca mcp serve --environment local
+```
+
+- `list_bots` returns each bot's ID, name, purpose, agent and picture, and its sidebar folder when the desktop has shared its folders with that host. `self: true` marks the bot whose chat asked, only when the MCP client passes that chat's environment to the server and the bot is on the same host.
+- `rename_bot` takes `bot` (an ID or a unique name) and `name`. It changes only the display name: the ID, home folder and chats stay. It refuses a blank name, a name another bot has, an unknown bot, and a name that matches more than one bot.
+
+The tools act on the host the server process selects: `--environment <selector>` after `serve`, else `ORCA_ENVIRONMENT`, else this computer's Orca. `--environment local` always means this computer.
+
+Codex starts MCP servers with only a few of its own environment variables, and `ORCA_ENVIRONMENT` isn't one of them. Without `--environment`, the tools would act on this computer's Orca even when your shell selects a paired server, and could rename a bot of the same name there. Name the server when you register it (`--environment <selector>`), or have Codex pass the variables on in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.orca]
+command = "orca"
+args = ["mcp", "serve"]
+env_vars = ["ORCA_ENVIRONMENT", "ORCA_PAIRING_CODE", "ORCA_USER_DATA_PATH", "ORCA_AGENT_SESSION_ID"]
+```
+
+`ORCA_AGENT_SESSION_ID` is what lets `list_bots` mark `self`; it is not available in Orca chats that share one Codex server. If you pair a server again, restart the MCP server so it uses the new pairing.
+
+The tools have the permissions the `orca` CLI has there, so an agent that can run `rename_bot` can rename any bot on that host.
+
 ## Chats
 
 ```bash
