@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { ChevronDown, ChevronsDownUp, ChevronsUpDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -25,14 +25,8 @@ export const PANE_TOOLBAR = 'flex h-10 shrink-0 items-center border-b border-bor
 
 // Why: toLowerCase misses İstanbul, a curly apostrophe, and a name macOS stores decomposed.
 function changedFileJumpMatches(path: string, query: string): boolean {
-  const trimmed = query.trim()
-  if (trimmed === '') {
-    return true
-  }
-  return includesComposedSearchText(
-    foldSearchText(path),
-    toComposedSearchQuery(foldSearchText(trimmed))
-  )
+  const text = foldSearchText(path)
+  return toSearchWords(query).every((word) => includesComposedSearchText(text, word))
 }
 
 function FileJumpMenu({

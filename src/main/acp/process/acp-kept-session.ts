@@ -25,6 +25,7 @@ type AdoptedEntry = {
   onRejected?: (error: unknown) => void
   fail: (error: unknown) => void
   whole: boolean
+  answeredInReplay: boolean
 }
 
 /**
@@ -88,7 +89,8 @@ export class AcpKeptSession {
         id,
         promise,
         fail: (error) => finish({ ok: false, error }),
-        whole: this.kept.wholePromptIds.includes(id)
+        whole: this.kept.wholePromptIds.includes(id),
+        answeredInReplay: this.kept.answeredPromptIds.includes(id)
       }
       let sent = false
       const send = (outcome: NonNullable<AdoptedEntry['settled']>): void => {
@@ -220,6 +222,19 @@ export class AcpKeptSession {
   /** The earlier app's prompt is still owed, or answered in the held replay. */
   get owesPrompt(): boolean {
     return this.kept.earlierPromptId !== null
+  }
+
+  /** True while this event is inside the attach replay or an earlier app's prompt is still owed. */
+  get expectsEarlierOutput(): boolean {
+    if (this.adopted.some((entry) => !entry.answeredInReplay && entry.settled === undefined)) {
+      return true
+    }
+    const replayThrough = this.child.attachResult?.replayThroughSeq
+    if (replayThrough === undefined) {
+      return false
+    }
+    const seq = this.child.stdout.relayRecords.seq?.() ?? null
+    return seq !== null ? seq <= replayThrough : this.child.holdsOutput()
   }
 
   /** Names this replay's start: the daemon's cut, else the cursor, which the adopted prompt's floor
