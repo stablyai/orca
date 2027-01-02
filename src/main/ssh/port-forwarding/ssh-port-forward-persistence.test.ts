@@ -8,6 +8,8 @@ import type { SshConnectionManager } from '../connection/ssh-connection-manager'
 import type { SshConnectionStore } from '../targets/ssh-connection-store'
 import { SshPortForwardManager } from './ssh-port-forward'
 import type { SshPortForwardProvider } from './ssh-port-forward-provider'
+import { restorePortForwards } from './ssh-port-forward-persistence'
+import { forgetForwardFailures, listUnrestoredPortForwards } from './ssh-port-forward-unrestored'
 import { Ssh2PortForwardProvider } from './ssh2-port-forward-provider'
 import { setSshTargetRegistryStore } from '../targets/ssh-target-registry'
 import {
@@ -250,6 +252,40 @@ describe('ssh:updatePortForward', () => {
 
     expect(harness.manager.listForwards('target')).toEqual([])
     expect(harness.getSaved()).toEqual([{ localPort, remoteHost: '127.0.0.1', remotePort: 9000 }])
+  })
+})
+
+describe('a local server on every address of a forward port', () => {
+  // Linux refuses the overlapping bind by itself; only macOS and Windows need Orca's own check.
+  it('keeps its port through restore, add and edit, and gives it back when it stops', async () => {
+    const harness = setupEnsureHarness()
+    const mapping = { targetId: 'target', remoteHost: '127.0.0.1', remotePort: 5432 }
+    const { localPort } = await harness.add({ ...mapping, localPort: 0 })
+    const saved = harness.getSaved()
+    await harness.manager.removeAllForwards('target')
+    const localServer = await listen('0.0.0.0', localPort)
+
+    await restorePortForwards('target')
+    expect(harness.manager.listForwards('target')).toEqual([])
+    expect(listUnrestoredPortForwards('target')).toEqual([
+      { ...saved[0], error: expect.stringContaining('EADDRINUSE') }
+    ])
+    await expect(harness.add({ ...mapping, localPort })).rejects.toThrow('EADDRINUSE')
+    expect(harness.getSaved()).toEqual(saved)
+
+    const other = await harness.add({ ...mapping, localPort: 0, remotePort: 5433 })
+    await expect(harness.update({ ...mapping, id: other.id, localPort })).rejects.toThrow(
+      'EADDRINUSE'
+    )
+    expect(harness.manager.listForwards('target')).toEqual([other])
+
+    await close(localServer)
+    forgetForwardFailures('target')
+    await restorePortForwards('target')
+    expect(harness.manager.listForwards('target').map((forward) => forward.localPort)).toEqual([
+      other.localPort,
+      localPort
+    ])
   })
 })
 
