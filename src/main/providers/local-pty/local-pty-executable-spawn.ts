@@ -65,17 +65,17 @@ export function getShellValidationError(shellPath: string): string | null {
  *  since the child can only exit. */
 export function resolveUnixShell(
   shellPath: string,
-  cwd: string | null | undefined,
+  cwd: string | undefined,
   pathEnv = process.env.PATH
 ): { path: string; isFallback: boolean } {
   // Only execvp knows the folder that another relative path starts from.
   if (shellPath.includes('/') && !/^~?\//.test(shellPath)) {
     return { path: shellPath, isFallback: false }
   }
-  const searchPath =
-    cwd === null
-      ? pathEnv
-      : pathEnvRelativeTo(pathEnv || '/usr/bin:/bin', cwd || resolveSafePtyDefaultCwd())
+  const searchPath = pathEnvRelativeTo(
+    pathEnv || '/usr/bin:/bin',
+    cwd || resolveSafePtyDefaultCwd()
+  )
   const candidates = [shellPath, ...UNIX_SHELL_FALLBACKS]
   for (const candidate of candidates) {
     const path = resolveExecutableCommand(candidate, { pathEnv: searchPath })

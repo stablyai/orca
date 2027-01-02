@@ -88,20 +88,19 @@ export class DaemonPtySpawnRequest {
     context: DaemonPtySpawnContext,
     historySeedSegments: readonly string[] | null
   ): Promise<CreateOrAttachResult> {
-    let launch = context.prepareShell(context.effectiveCwd)
     const shellRequest = context.attachOnly
       ? undefined
       : await resolveWindowsHostShellRequestAsync({
           shellOverride: context.opts.shellOverride,
           terminalWindowsPowerShellImplementation:
             context.opts.terminalWindowsPowerShellImplementation,
-          env: launch.opts.env
+          env: context.opts.env
         })
     const requestCreateOrAttach = async (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
     ): Promise<CreateOrAttachReply> => {
-      const { opts, shellReadySupported } = launch
+      const { opts, shellReadySupported } = context.prepareShell(context.effectiveCwd)
       const { sessionId } = context
       if (isHostStoppingOrShuttingDown()) {
         throw new Error('Terminal startup canceled during shutdown')
@@ -243,9 +242,6 @@ export class DaemonPtySpawnRequest {
       }
       context.effectiveCwd = requestedCwd
       context.restoreInfo = { ...recovered, cwd: requestedCwd }
-      if (process.platform !== 'win32') {
-        launch = context.prepareShell(requestedCwd)
-      }
       return deliverSeedAndCreate()
     })
     return historySeedUnavailable && result.historySeeded === undefined
