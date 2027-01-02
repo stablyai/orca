@@ -126,4 +126,108 @@ describe('resolveNativeChatFileLink', () => {
       line: null
     })
   })
+
+  it.each([
+    [
+      'text',
+      'file:///demo/page.html#L12—notes',
+      {
+        absolutePath: '/demo/page.html',
+        line: null,
+        column: null,
+        htmlHash: '#L12%E2%80%94notes'
+      }
+    ],
+    [
+      'text',
+      '"file:///demo/page.html#L12—notes"',
+      {
+        absolutePath: '/demo/page.html',
+        line: null,
+        column: null,
+        htmlHash: '#L12%E2%80%94notes'
+      }
+    ],
+    [
+      'inlineCode',
+      'file:///demo/page.htm#L12，請查看',
+      {
+        absolutePath: '/demo/page.htm',
+        line: null,
+        column: null,
+        htmlHash: '#L12%EF%BC%8C%E8%AB%8B%E6%9F%A5%E7%9C%8B'
+      }
+    ],
+    [
+      'text',
+      'file:///demo/page.html?v=1#L12C3-L15…x',
+      {
+        absolutePath: '/demo/page.html',
+        line: null,
+        column: null,
+        htmlHash: '#L12C3-L15%E2%80%A6x'
+      }
+    ],
+    [
+      'text',
+      'file:///demo/page.html#L12',
+      {
+        absolutePath: '/demo/page.html',
+        line: 12,
+        column: null
+      }
+    ],
+    [
+      'text',
+      'file:///demo/page.html?v=1:7:31#section',
+      {
+        absolutePath: '/demo/page.html',
+        line: 7,
+        column: 31
+      }
+    ],
+    [
+      'text',
+      'file:///demo/page.html?v=1:7:31，notes#sec',
+      {
+        absolutePath: '/demo/page.html',
+        line: 7,
+        column: 31
+      }
+    ],
+    [
+      'text',
+      '    at file:///demo/page.html#section:7:31',
+      {
+        absolutePath: '/demo/page.html',
+        line: 7,
+        column: 31
+      }
+    ],
+    [
+      'text',
+      'file:///demo/app.ts#L12，請查看',
+      {
+        absolutePath: '/demo/app.ts',
+        line: 12,
+        column: null
+      }
+    ]
+  ])(
+    'keeps HTML section hashes while preserving line positions for %s %s',
+    (nodeType, value, expected) => {
+      type Node = { type: string; url?: string; value?: string; children?: Node[] }
+      const files = ['/demo/page.html', '/demo/page.htm', '/demo/app.ts']
+      const tree: Node = { type: 'root', children: [{ type: nodeType, value }] }
+      linkNativeChatFilePaths(tree, ({ pathText }) => files.includes(pathText))
+      const url = tree.children?.find(({ type }) => type === 'link')?.url ?? ''
+      expect(
+        resolveNativeChatFileLink(url, {
+          worktreeId: 'w',
+          worktreePath: '/demo',
+          runtimeEnvironmentId: null
+        })
+      ).toEqual(expected)
+    }
+  )
 })

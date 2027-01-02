@@ -117,14 +117,19 @@ function nodeFramePosition(
 
 /** Reads the line of `a.md#L12，…`, where the mark and the prose after it hide the position. */
 function withPositionBeforeProse(
-  link: ParsedTerminalFileLink | null
+  link: ParsedTerminalFileLink | null,
+  acceptsFileAnchor?: (pathText: string) => boolean
 ): ParsedTerminalFileLink | null {
   const suffixStart = link?.displayText.search(/[?#]/) ?? -1
   if (!link || link.line !== null || suffixStart === -1) {
     return link
   }
   const markOffset = findProseUrlTerminator(link.displayText.slice(suffixStart))
-  if (markOffset === -1) {
+  if (
+    markOffset === -1 ||
+    (acceptsFileAnchor?.(link.pathText) &&
+      link.displayText.slice(suffixStart, suffixStart + markOffset).includes('#'))
+  ) {
     return link
   }
   const uriText = trimTrailingProse(link.displayText.slice(0, suffixStart + markOffset))
@@ -149,7 +154,8 @@ function readingBeforeMark(
 
 export function detectTerminalFileUriLinks(
   lineText: string,
-  guesses?: ParsedTerminalFileLink[]
+  guesses?: ParsedTerminalFileLink[],
+  acceptsFileAnchor?: (pathText: string) => boolean
 ): ParsedTerminalFileLink[] {
   const links: ParsedTerminalFileLink[] = []
   for (const match of lineText.matchAll(FILE_URI_REGEX)) {
@@ -161,7 +167,7 @@ export function detectTerminalFileUriLinks(
     if (!trimmed) {
       continue
     }
-    let link = withPositionBeforeProse(toFileUriLink(trimmed, startIndex))
+    let link = withPositionBeforeProse(toFileUriLink(trimmed, startIndex), acceptsFileAnchor)
     const firstMark = guesses && link ? findProseUrlTerminator(link.displayText) : -1
     if (guesses && link && firstMark !== -1) {
       const literal = link
