@@ -9800,6 +9800,7 @@
       "copiesLeft": "Some chats may still be in {{agents}}."
     },
     "people": {
+      "blocked": "Blocked by your team",
       "title": "People",
       "admin": "Admin",
       "member": "Member",

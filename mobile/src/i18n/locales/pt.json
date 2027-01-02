@@ -10835,6 +10835,7 @@
       "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
     },
     "people": {
+      "blocked": "Bloqueado pela sua equipe",
       "title": "Pessoas",
       "admin": "Administrador",
       "member": "Membro",

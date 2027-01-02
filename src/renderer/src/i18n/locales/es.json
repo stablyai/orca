@@ -36534,6 +36534,7 @@
       "lostLogin": "Falta el inicio de sesión o la clave guardada"
     },
     "teamShare": {
+      "blocked": "Bloqueado por tu equipo",
       "shareWithTeammates": "Compartir con compañeros…",
       "addLabel": "Agregar personas",
       "done": "Listo",

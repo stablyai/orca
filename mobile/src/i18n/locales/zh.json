@@ -10417,6 +10417,7 @@
       "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
     },
     "people": {
+      "blocked": "已被你的团队阻止",
       "title": "人员",
       "admin": "管理员",
       "member": "成员",

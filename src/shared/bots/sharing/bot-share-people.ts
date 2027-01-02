@@ -12,6 +12,8 @@ export type TeamSharePerson = {
   level?: BotShareLevel
   /** They have it through the team alone, so there is nothing of theirs to remove. */
   fromTeam?: true
+  /** Outside a team that only shares bots with its members: it gives them nothing. */
+  blocked?: true
   /** The Admin who added them. */
   addedBy?: BotShare['addedBy']
   /** On an Admin's list an Admin, whom only the owner changes; on a Member's, everybody. */
@@ -54,6 +56,7 @@ export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSh
     const own = listedOwnLevel(share)
     const level = {
       ...(own ? { level: own } : { level: 'member' as const, fromTeam: true as const }),
+      ...(share.outside ? { blocked: true as const } : {}),
       ...(share.addedBy ? { addedBy: share.addedBy } : {})
     }
     return share.kind === 'account'

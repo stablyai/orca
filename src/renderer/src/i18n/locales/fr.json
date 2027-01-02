@@ -36531,6 +36531,7 @@
       }
     },
     "teamShare": {
+      "blocked": "Bloqué par votre équipe",
       "shareWithTeammates": "Partager avec des coéquipiers…",
       "addLabel": "Ajouter des personnes",
       "done": "Terminé",

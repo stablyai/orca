@@ -35862,6 +35862,7 @@
       "lostLogin": "Saved sign-in or key is missing"
     },
     "teamShare": {
+      "blocked": "Blocked by your team",
       "addLabel": "Add people",
       "done": "Done",
       "emailNotSent": "Email not sent",

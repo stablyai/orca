@@ -10421,6 +10421,7 @@
       "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
     },
     "people": {
+      "blocked": "Ekibin tarafından engellendi",
       "title": "Kişiler",
       "admin": "Yönetici",
       "member": "Üye",

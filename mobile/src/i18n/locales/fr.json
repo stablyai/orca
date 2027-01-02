@@ -10835,6 +10835,7 @@
       "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
     },
     "people": {
+      "blocked": "Bloqué par votre équipe",
       "title": "Personnes",
       "admin": "Administrateur",
       "member": "Membre",

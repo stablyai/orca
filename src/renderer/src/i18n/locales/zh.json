@@ -35785,6 +35785,7 @@
       "lostLogin": "已保存的登录信息或密钥缺失"
     },
     "teamShare": {
+      "blocked": "已被你的团队阻止",
       "shareWithTeammates": "与队友分享…",
       "addLabel": "添加成员",
       "done": "完成",

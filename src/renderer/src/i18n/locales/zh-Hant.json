@@ -35702,6 +35702,7 @@
       "lostLogin": "缺少已儲存的登入資訊或金鑰"
     },
     "teamShare": {
+      "blocked": "已被你的團隊封鎖",
       "shareWithTeammates": "與隊友分享…",
       "addLabel": "新增人員",
       "done": "完成",

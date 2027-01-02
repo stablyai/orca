@@ -153,7 +153,7 @@ function OwnersPeople({ bot }: { bot: Bot }): React.JSX.Element {
       manage={{
         list,
         // Asked, not in yet, or declined: the Share dialog's rows, with its actions.
-        waiting: list.people.filter(teamSharePersonWaiting),
+        waiting: list.people.filter(hasNoWorkspace),
         onShare: sharingOffered ? () => setSharing('people') : null,
         dialog:
           sharing === 'people' ? (
@@ -226,7 +226,7 @@ function TeammatesPeople({
         listed
           ? {
               list,
-              waiting: list.people.filter(teamSharePersonWaiting),
+              waiting: list.people.filter(hasNoWorkspace),
               onShare: manages && sharingOffered ? () => setSharing('people') : null,
               dialog:
                 sharing === 'people' ? (
@@ -238,6 +238,10 @@ function TeammatesPeople({
     />
   )
 }
+
+/** Without a workspace to open: not in yet, or blocked. */
+const hasNoWorkspace = (person: TeamSharePerson): boolean =>
+  person.blocked === true || teamSharePersonWaiting(person)
 
 type PeopleManage = {
   list: BotTeamShareList

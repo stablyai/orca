@@ -21,6 +21,7 @@ import { BOT_SHARE_LEVELS } from '#shared/bots/sharing/bot-share-role'
 import type { TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
 import {
   shareLevelName,
+  teamSharePersonRole,
   teamShareResendable,
   type TeamSharePersonActions
 } from './bot-team-share-people'
@@ -129,14 +130,18 @@ function levelChoices(
   }
 }
 
-/** A person's level to pick; null for somebody who declined, and where the computer knows no levels. */
+/** A person's level to pick; null for somebody who declined or is blocked, and where the computer knows no levels. */
 export function personLevel(
   t: Translate,
   agent: string,
   person: TeamSharePerson,
   { onSetLevel, savingLevels }: Pick<TeamSharePersonActions, 'onSetLevel' | 'savingLevels'>
 ): LevelChoice | null {
-  if (!onSetLevel || (person.kind === 'account' && person.answer === 'declined')) {
+  if (
+    !onSetLevel ||
+    person.blocked ||
+    (person.kind === 'account' && person.answer === 'declined')
+  ) {
     return null
   }
   const levels = levelChoices(t, agent)
@@ -191,9 +196,9 @@ export function PersonLevelMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const { onRemove, onResend, onShareAgain } = actions
-  const declined = person.kind === 'account' && person.answer === 'declined'
+  const declined = person.kind === 'account' && person.answer === 'declined' && !person.blocked
   const level = personLevel(t, agent, person, actions)
-  const value = declined ? '' : shareLevelName(t, person.level ?? 'member')
+  const value = teamSharePersonRole(person, t)
   const removable = !person.fromTeam
   // Nothing in the menu: somebody only the owner changes, or from the team.
   if (!level && (person.fixed || (!declined && !teamShareResendable(person) && !removable))) {

@@ -112,8 +112,8 @@ export type BotShareViewerRole = Pick<
 /** The share list as an Admin or a Member reads it: who is on it and how they stand, not their chats or who added them. */
 const sharesForTeammate = (bot: Pick<Bot, 'shares'>): BotShare[] =>
   (bot.shares ?? []).map((share) => {
-    const { shareId, email, level, addedAt } = share
-    const listed = { shareId, email, level, addedAt }
+    const { shareId, email, level, addedAt, outside } = share
+    const listed = { shareId, email, level, addedAt, outside }
     if (share.kind === 'invite') {
       return { ...listed, kind: share.kind, emailedAt: share.emailedAt }
     }

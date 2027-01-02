@@ -20,11 +20,11 @@ import {
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { cn } from '@/lib/class-names'
 import type { BotTeamShareList } from '../team-share/use-bot-team-share-list'
-import type { TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
+import { teamSharePersonWaiting, type TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
 import {
   nameWithEmail,
-  shareLevelName,
   teamSharePersonName,
+  teamSharePersonRole,
   teamShareResendable,
   teamShareWaitingStatus
 } from '../team-share/bot-team-share-people'
@@ -43,7 +43,7 @@ export function WaitingPersonRow({
   list: BotTeamShareList
 }): React.JSX.Element {
   const t = useTranslate()
-  const declined = person.kind === 'account' && person.answer === 'declined'
+  const declined = person.kind === 'account' && person.answer === 'declined' && !person.blocked
   const level = personLevel(t, agent, person, list)
   const remove: PersonAction = {
     key: 'remove',
@@ -79,8 +79,8 @@ export function WaitingPersonRow({
         ) : undefined
       }
       description={[
-        teamShareWaitingStatus(person, t),
-        list.showsLevels && !declined ? shareLevelName(t, person.level ?? 'member') : ''
+        teamSharePersonWaiting(person) ? teamShareWaitingStatus(person, t) : '',
+        list.showsLevels ? teamSharePersonRole(person, t) : ''
       ]}
       email={email}
       onOpen={null}

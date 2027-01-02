@@ -36441,6 +36441,7 @@
       "workspaceHygiene": "Manutenção de espaços de trabalho"
     },
     "teamShare": {
+      "blocked": "Bloqueado pela sua equipe",
       "shareWithTeammates": "Compartilhar com colegas…",
       "addLabel": "Adicionar pessoas",
       "done": "Concluído",

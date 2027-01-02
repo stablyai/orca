@@ -35910,6 +35910,7 @@
       "lostLogin": "保存されたサインイン情報またはキーがありません"
     },
     "teamShare": {
+      "blocked": "チームによりブロック",
       "shareWithTeammates": "チームメイトと共有…",
       "addLabel": "メンバーを追加",
       "done": "完了",

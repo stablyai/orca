@@ -82,11 +82,13 @@ function PersonRow({ person }: { person: TeamSharePerson }) {
       wrapTitle
       subtitleLines={0}
       value={
-        declined
-          ? undefined
-          : person.level === 'admin'
-            ? t('bots.people.admin', 'Admin')
-            : t('bots.people.member', 'Member')
+        person.blocked
+          ? t('bots.people.blocked', 'Blocked by your team')
+          : declined
+            ? undefined
+            : person.level === 'admin'
+              ? t('bots.people.admin', 'Admin')
+              : t('bots.people.member', 'Member')
       }
     />
   )

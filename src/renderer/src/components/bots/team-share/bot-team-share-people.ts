@@ -37,7 +37,10 @@ export type TeamShareOwner = {
 
 /** An invite, or an account not in yet whose invite email never went out. */
 export function teamShareResendable(person: TeamSharePerson): boolean {
-  return person.kind === 'invite' || (person.answer === 'pending' && person.emailed === false)
+  return (
+    !person.blocked &&
+    (person.kind === 'invite' || (person.answer === 'pending' && person.emailed === false))
+  )
 }
 
 /** Where someone not in yet stands, the same on every list of people. */
@@ -74,6 +77,19 @@ export function shareLevelName(t: ReturnType<typeof useTranslate>, level: BotSha
   return level === 'admin'
     ? t('bots.teamShare.level.admin', 'Admin')
     : t('bots.teamShare.member', 'Member')
+}
+
+/** What a row says somebody may do; nothing for one who declined. */
+export function teamSharePersonRole(
+  person: TeamSharePerson,
+  t: ReturnType<typeof useTranslate>
+): string {
+  if (person.blocked) {
+    return t('bots.teamShare.blocked', 'Blocked by your team')
+  }
+  return person.kind === 'account' && person.answer === 'declined'
+    ? ''
+    : shareLevelName(t, person.level ?? 'member')
 }
 
 export function teamSharePersonName(person: TeamSharePerson): string {

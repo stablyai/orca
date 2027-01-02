@@ -10621,6 +10621,7 @@
       "copiesLeft": "일부 채팅이 아직 {{agents}}에 남아 있을 수 있습니다."
     },
     "people": {
+      "blocked": "팀에서 차단함",
       "title": "사람",
       "admin": "관리자",
       "member": "멤버",

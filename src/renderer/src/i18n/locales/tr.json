@@ -35619,6 +35619,7 @@
       }
     },
     "teamShare": {
+      "blocked": "Ekibin tarafından engellendi",
       "shareWithTeammates": "Ekip arkadaşlarıyla paylaş…",
       "addLabel": "Kişi ekle",
       "done": "Bitti",

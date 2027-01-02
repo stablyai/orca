@@ -10835,6 +10835,7 @@
       "copiesLeft": "Es posible que algunos chats sigan en {{agents}}."
     },
     "people": {
+      "blocked": "Bloqueado por tu equipo",
       "title": "Personas",
       "admin": "Administrador",
       "member": "Miembro",

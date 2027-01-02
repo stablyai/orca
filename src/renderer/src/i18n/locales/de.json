@@ -35728,6 +35728,7 @@
       "lostLogin": "Gespeicherte Anmeldung oder Schlüssel fehlt"
     },
     "teamShare": {
+      "blocked": "Von deinem Team blockiert",
       "shareWithTeammates": "Mit Teammitgliedern teilen…",
       "addLabel": "Personen hinzufügen",
       "done": "Fertig",
