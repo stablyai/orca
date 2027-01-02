@@ -2153,6 +2153,20 @@
         }
       }
     },
+    "threadActivity": {
+      "askingHelper": "Asking a helper",
+      "editing": "Editing {{detail}}",
+      "listing": "Listing {{detail}}",
+      "lookingAt": "Looking at {{detail}}",
+      "reading": "Reading {{detail}}",
+      "runningCommand": "Running a command",
+      "searching": "Searching",
+      "stepLeftOut": "Step left out: it looked like it held a secret",
+      "updatingPlan": "Updating the plan",
+      "using": "Using {{detail}}",
+      "usingTool": "Using a tool",
+      "writing": "Writing {{detail}}"
+    },
     "tools": {
       "input": {
         "invalid": "Enter a valid server name and URL or executable.",

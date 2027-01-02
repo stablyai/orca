@@ -15,6 +15,7 @@ import {
 } from '#shared/native-chat/input/task-lists/native-chat-task-list'
 import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import type { ConversationPane } from './external-conversation-types'
 
 // A thread's status is one message edited in place: slower than its source's edit limit, and slow
@@ -33,10 +34,11 @@ type ActivityLink = {
 type Told = { turnId: number; said: string; at: number; steps?: ConnectorTurnActivityStep[] }
 
 function stepsOf(list: NativeChatTaskList | null): ConnectorTurnActivityStep[] | undefined {
+  const { translateNotification } = getRuntimeDesktopSurface()
   const steps = list?.tasks
     .slice(0, CONNECTOR_TURN_ACTIVITY_LIMITS.maxActivitySteps)
     .map((task) => ({
-      title: connectorTurnActivityStepTitle(task.content),
+      title: connectorTurnActivityStepTitle(task.content, translateNotification),
       status:
         task.status === 'completed' || task.status === 'in_progress'
           ? task.status
@@ -95,7 +97,13 @@ export class ConversationTurnActivity {
     }
     this.readPlan(paneKey, turnId, linked.link.sessionId, row)
     const command = this.deps.turnCommand?.(linked.link.sessionId)
-    const { text, own } = connectorTurnActivityLine(row.toolName, row.toolInput, command) ?? {}
+    const { text, own } =
+      connectorTurnActivityLine(
+        row.toolName,
+        row.toolInput,
+        command,
+        getRuntimeDesktopSurface().translateNotification
+      ) ?? {}
     // By name too: a call's input can arrive after its name, and must not read as a new step.
     const isCommand = command !== undefined || isCommandToolName(row.toolName ?? '')
     const last = this.told.get(paneKey)
