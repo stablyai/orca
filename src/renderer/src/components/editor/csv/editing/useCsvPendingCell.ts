@@ -64,7 +64,13 @@ export function cancelCsvCellEdit({
   onSelectionSource: (source: string) => void
   onDirtyStateHint?: (dirty: boolean) => void
 }): void {
-  if (!previous || !isCsvSessionAlignedToDocument(previous, documentSource)) {
+  if (!previous) {
+    return
+  }
+  if (!isCsvSessionAlignedToDocument(previous, documentSource)) {
+    if (!previous.wasDirty) {
+      onDirtyStateHint?.(false)
+    }
     return
   }
   if (previous.originSource !== previous.source) {

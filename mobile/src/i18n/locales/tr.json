@@ -4634,7 +4634,10 @@
       "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex CLI oturumunun klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
       "conversationOpenElsewhere": "Bu sohbet başka bir uygulamada, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
       "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz.",
-      "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı."
+      "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı.",
+      "promptAnswerInvalidDate": "\"{{field}}\" için geçerli bir tarih (YYYY-MM-DD) gerekiyor.",
+      "promptAnswerInvalidDateTime": "\"{{field}}\" için saat dilimi farkı içeren geçerli bir tarih ve saat (YYYY-MM-DDTHH:MM:SSZ) gerekiyor.",
+      "promptAnswerInvalidValue": "\"{{field}}\" geçerli bir yanıt değil."
     },
     "fileReader": {
       "copyReviewNotes": "İnceleme notlarını kopyala",
@@ -5146,7 +5149,8 @@
       "pickDropsApprovals": "Bu ajan işlem yapmadan önce onay isteyemiyor ve bu sohbet onay gerektiriyor; bu nedenle sohbet kendi ajanıyla devam ediyor.",
       "pickUnavailable": "Bu ajan, sohbetin çalıştığı bilgisayarda kullanılamıyor; bu nedenle sohbet kendi ajanıyla devam ediyor. Ajanı o bilgisayara yükleyin veya başka bir ajan seçin.",
       "workerTaskOpen": "Bu sohbette hâlâ açık bir çalışan görevi var.",
-      "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin."
+      "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin.",
+      "promptAnswerInvalid": "Bu yanıt geçerli değil."
     },
     "workerAutoClose": {
       "changeFailed": "Otomatik kapatma değiştirilemedi. Yeniden deneyin.",
@@ -5561,8 +5565,12 @@
     },
     "nativeChatText": {
       "heading": "Metin",
-      "footer": "Sohbette iki parmakla metin boyutunu değiştirin.",
+      "footer": "Metin boyutu her sohbetin menüsünde de var.",
       "size": "Metin boyutu",
+      "smaller": "Daha küçük metin",
+      "larger": "Daha büyük metin",
+      "sizeReset": "Sıfırla",
+      "sizeEverywhere": "Tüm sohbetlerinize uygulanır.",
       "sizeDefault": "Varsayılan",
       "sizePoints": "{{size}} nk",
       "sizeSpoken": "{{size}} nokta",
@@ -7702,6 +7710,7 @@
       "reachSlack": "Slack'te {{name}} olarak mesaj gönderme",
       "reachGitHub": "GitHub’da sizin adınıza yorum yapma, değişiklikleri inceleme ve kod gönderme",
       "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme",
+      "reachGitHubAsBots": "GitHub’da orca-bots olarak çalışma",
       "reachGoogleEmail": "E-postalarınızı okuma ve sizin adınıza e-posta gönderme",
       "reachGoogleCalendar": "Takviminizi kullanma",
       "reachGoogleDrive": "Drive dosyalarınızı kullanma",
@@ -10265,7 +10274,8 @@
         "issueClosed": "Bir sorun kapatıldığında",
         "deployFinished": "Dağıtım tamamlandığında",
         "securityAlert": "Güvenlik uyarısı geldiğinde",
-        "workflowFinished": "İş akışının çalışması sona erdiğinde"
+        "workflowFinished": "İş akışının çalışması sona erdiğinde",
+        "releasePublished": "Bir sürüm yayımlandığında"
       },
       "linear": {
         "assigned": "Linear’da size görev atandığında",

@@ -119,11 +119,17 @@ export const DAEMON_JIT_HELPERS: Partial<Record<NodeJS.Platform, BunAotStagedHel
   win32: 'windows-daemon-v4'
 }
 
+/** AppImages use this instead, and only for a daemon that runs from the extracted copy. */
+export const APPIMAGE_DAEMON_HELPER: BunAotStagedHelper =
+  process.arch === 'arm64' ? 'linux-daemon-appimage-arm64-v4' : 'linux-daemon-appimage-v4'
+
 /** The daemon-only AOT runtime, which only Macs download. */
 export const DAEMON_JIT_RUNTIME_NAME = 'orca-daemon-runtime'
 
-export function resolveDaemonJitRuntimePath(env: NodeJS.ProcessEnv = process.env): string | null {
-  const helper = DAEMON_JIT_HELPERS[process.platform]
+export function resolveDaemonJitRuntimePath(
+  env: NodeJS.ProcessEnv = process.env,
+  helper = DAEMON_JIT_HELPERS[process.platform]
+): string | null {
   if (!helper || env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
     return null
   }

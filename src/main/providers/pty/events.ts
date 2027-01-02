@@ -23,7 +23,11 @@ export type PtyTransientFact =
 export type PtyAttachScreen = Pick<
   PtyProviderBufferSnapshot,
   'data' | 'cols' | 'rows' | 'pendingEscapeTailAnsi' | 'kittyKeyboardFlags' | 'terminalOwner'
-> & { connection?: number }
+> & {
+  connection?: number
+  /** Where the provider's own count was when it captured the screen; main's count can differ. */
+  providerSeq?: number
+}
 
 export type PtyBackgroundStreamEvent =
   | { kind: 'attachScreen'; id: string; screen: PtyAttachScreen }
