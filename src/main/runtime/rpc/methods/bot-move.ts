@@ -1,5 +1,7 @@
 // What each of the two computers does when a bot moves between them. The order of the steps is the desktop's
 // that drives them; every step is safe to repeat, and none relies on the one before having been heard.
+import { randomUUID } from 'node:crypto'
+import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
 import type { Bot } from '#shared/bot-types'
 import { ArrivingBot, BotMoveStep, type BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
@@ -100,7 +102,7 @@ async function runStep(
     case 'call-off':
       return { state: await departures.callOff(step.move), left: departures.leftBehind(botId) }
     case 'arrive':
-      return { answer: await arrivals.arrive(step.move, step.bot) }
+      return arrivals.arrive(step.move, step.bot)
     case 'take': {
       const answer = await arrivals.take(step.move)
       return typeof answer === 'string' ? { answer } : answer
@@ -118,6 +120,15 @@ export const BOT_MOVE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotMoveStep,
     handler: (params, ctx, emit) =>
-      streamMove(ctx, emit, (signal) => runStep(ctx, params, signal).catch(refusedWith))
+      streamMove(ctx, emit, async (signal) => {
+        const reply = await runStep(ctx, params, signal).catch(refusedWith)
+        if (params.action === 'lock' && 'state' in reply) {
+          // The desktop that drives the move keeps this open: without it, nobody would end the lock.
+          bindStructuredAgentSessionStream(ctx, `botMove.lock:${randomUUID()}`, () => {
+            void ctx.runtime.parts.bots.records.departures.callOff(params.move)
+          })
+        }
+        return reply
+      })
   })
 ]

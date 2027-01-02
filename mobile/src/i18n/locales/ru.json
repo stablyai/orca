@@ -5833,8 +5833,12 @@
     },
     "nativeChatText": {
       "heading": "Текст",
-      "footer": "Меняйте размер текста щипком в чате.",
+      "footer": "«Размер текста» есть и в меню каждого чата.",
       "size": "Размер текста",
+      "smaller": "Мельче",
+      "larger": "Крупнее",
+      "sizeReset": "Сбросить",
+      "sizeEverywhere": "Применяется ко всем чатам.",
       "sizeDefault": "По умолчанию",
       "sizePoints": "{{size}} пт",
       "sizeSpoken": "Размер текста: {{size}}",
