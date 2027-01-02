@@ -36,6 +36,12 @@ const DECLARED_SETTINGS = {
     settingsFile: 'diff.showFileTree',
     clients: 'no-access'
   },
+  /** Windows: close (X) minimizes the window. The row turns minimizeToTrayOnClose off with it. */
+  minimizeToTaskbarOnClose: {
+    byDefault: false,
+    settingsFile: 'appearance.closeToTaskbar',
+    clients: 'no-access'
+  },
   /** Why: Codex's shared server runs every tab's hooks with the first tab's env; off opts new terminals back into it. */
   codexTerminalServerIsolation: {
     byDefault: true,

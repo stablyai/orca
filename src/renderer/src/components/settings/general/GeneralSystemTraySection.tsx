@@ -16,8 +16,9 @@ export function GeneralSystemTraySection({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const query = useAppStoreKey('settingsSearchQuery')
-  const entry = getSystemTrayEntries()[0]
-  if (!entry || !matchesSettingsSearch(query, entry)) {
+  const entries = getSystemTrayEntries()
+  const [entry, taskbarEntry] = entries
+  if (!entry || !matchesSettingsSearch(query, entries)) {
     return null
   }
   return (
@@ -38,10 +39,28 @@ export function GeneralSystemTraySection({
           )}
           checked={settings.minimizeToTrayOnClose === true}
           onChange={() =>
-            updateSettings({ minimizeToTrayOnClose: !settings.minimizeToTrayOnClose })
+            updateSettings({
+              minimizeToTrayOnClose: !settings.minimizeToTrayOnClose,
+              minimizeToTaskbarOnClose: false
+            })
           }
         />
       </SearchableSetting>
+      {taskbarEntry ? (
+        <SearchableSetting {...taskbarEntry} id="general-minimize-to-taskbar">
+          <SettingsSwitchRow
+            label={taskbarEntry.title}
+            description={taskbarEntry.description}
+            checked={settings.minimizeToTaskbarOnClose === true}
+            onChange={() =>
+              updateSettings({
+                minimizeToTaskbarOnClose: !settings.minimizeToTaskbarOnClose,
+                minimizeToTrayOnClose: false
+              })
+            }
+          />
+        </SearchableSetting>
+      ) : null}
     </SettingsGroup>
   )
 }

@@ -99,14 +99,20 @@ export function installMainWindowCloseLifecycle(args: {
     })
   }
 
-  const canMinimizeOnClose = (): boolean =>
+  const canMinimizeOnClose = (
+    setting: 'minimizeToTrayOnClose' | 'minimizeToTaskbarOnClose' = 'minimizeToTrayOnClose'
+  ): boolean =>
     !mainWindow.isDestroyed() &&
     !focus.isRendererProcessGone() &&
     !(mainWindow.webContents.isCrashed?.() ?? false) &&
     opts?.getIsQuitting?.() !== true &&
-    nativeSettings?.getSettings().minimizeToTrayOnClose === true
+    nativeSettings?.getSettings()[setting] === true
 
   const hideToTrayIfEnabled = (): boolean => {
+    if (process.platform === 'win32' && canMinimizeOnClose('minimizeToTaskbarOnClose')) {
+      mainWindow.minimize()
+      return true
+    }
     if (!['win32', 'linux'].includes(process.platform) || !canMinimizeOnClose()) {
       cancelPendingTrayClose(mainWindow)
       return false
