@@ -193,7 +193,7 @@ describe('resolveNativeChatFileLink', () => {
           type: 'text',
           value: [
             'Check file:///demo/page.html#L12—notes and file:///demo/page.html#L12',
-            'Ending file:///demo/page.html#L12。 file:///demo/page.html#L12。） file:///demo/page.html#L12， file:///demo/page.html#L12—',
+            'Ending file:///demo/page.html#L12。 file:///demo/page.html#L12。） file:///demo/page.html#L12。؟ file:///demo/page.html#L12。” file:///demo/page.html#L12， file:///demo/page.html#L12—',
             'Query file:///demo/page.html?v=1:7:31#section and file:///demo/page.html?v=1:7:31，notes#sec',
             'Also file:///demo/app.ts#L12，請查看'
           ].join(' ')
@@ -213,6 +213,16 @@ describe('resolveNativeChatFileLink', () => {
         line: null,
         column: null,
         htmlHash: '#L12%E2%80%94notes'
+      },
+      {
+        absolutePath: '/demo/page.html',
+        line: 12,
+        column: null
+      },
+      {
+        absolutePath: '/demo/page.html',
+        line: 12,
+        column: null
       },
       {
         absolutePath: '/demo/page.html',

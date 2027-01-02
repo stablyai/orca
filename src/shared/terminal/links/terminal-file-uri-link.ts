@@ -1,6 +1,10 @@
 import { parseLineColumn, type LineHashLocation } from '../../file-links/file-link-location'
 import { resolveTerminalFileUrlTarget } from './terminal-file-url-target'
-import { findProseUrlTerminator, isProseUrlTerminator } from '../../text/prose-url-boundary'
+import {
+  findProseUrlTerminator,
+  isArabicSentenceMark,
+  isProseUrlTerminator
+} from '../../text/prose-url-boundary'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
 // Share OSC 8 resolution for plain file URIs missed by HTTP/local-path detectors.
@@ -15,6 +19,8 @@ const FILE_URI_DESTINATION_REGEX = new RegExp(`^${FILE_URI_TOKEN.source}$`, 'i')
 const SCHEME_ONLY_FILE_URI_REGEX = /^file:\/*$/i
 
 const TRAILING_PROSE_CHARS = new Set(['.', ',', ';', ':', '!', '?', '>', '"', "'", '`'])
+// Accept Unicode punctuation except connector marks (`_`), which can belong to section ids.
+const PROSE_TAIL_PUNCTUATION = /[\p{Pd}\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Po}]/u
 
 function trimTrailingProse(uriText: string): string {
   let parentheses = 0
@@ -119,10 +125,9 @@ function isTrailingProseTail(text: string): boolean {
   for (const char of text) {
     if (
       !isProseUrlTerminator(char) &&
+      !isArabicSentenceMark(char) &&
       !TRAILING_PROSE_CHARS.has(char) &&
-      char !== ')' &&
-      char !== ']' &&
-      char !== '}'
+      !PROSE_TAIL_PUNCTUATION.test(char)
     ) {
       return false
     }
