@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import type { Components, ExtraProps } from 'react-markdown'
 import { MarkdownPreviewImage } from '../../markdown-preview/render-tree/MarkdownPreviewImage'
 import { MarkdownPreviewTable } from '../../markdown-preview/render-tree/MarkdownPreviewTable'
+import { markdownImageThemeOnly } from '../../markdown-preview/render-tree/markdown-theme-only-image'
 import { isExternalUrl } from '../../document-images/useLocalImageSrc'
 import {
   reservedImageBoxStyle,
@@ -115,9 +116,12 @@ function IpynbMarkdownImage({ node: _node, ...props }: ImageProps): React.JSX.El
   }
   // Why: web images need no host, so an unresolved owner must not hide what notebooks always showed.
   if (props.src && isExternalUrl(props.src)) {
-    return <img {...props} alt={props.alt ?? ''} />
+    return (
+      <img {...props} alt={props.alt ?? ''} data-theme-only={markdownImageThemeOnly(props.src)} />
+    )
   }
-  return <IpynbViewportLocalImage {...props} />
+  // Why: an image out of view is drawn without its src, which names the theme.
+  return <IpynbViewportLocalImage {...props} data-theme-only={markdownImageThemeOnly(props.src)} />
 }
 
 // Why: a stable component set, so edits don't rebuild the markdown pipeline or remount images.

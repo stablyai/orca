@@ -19,6 +19,7 @@ import {
 import { setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import type { MarkdownCarouselImageContext } from '../../document-images/markdown-image-carousel-export'
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
+import { markdownImageThemeOnly } from './markdown-theme-only-image'
 
 const MAX_IMAGE_SIZES = 512
 const imageSizes = new Map<string, ImageBox & { inTable: boolean }>()
@@ -112,6 +113,7 @@ export function MarkdownPreviewImage({
   }
   return (
     <img
+      data-theme-only={markdownImageThemeOnly(src)}
       {...props}
       src={resolvedSrc}
       alt={alt ?? ''}

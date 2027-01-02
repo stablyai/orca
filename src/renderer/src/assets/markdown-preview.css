@@ -803,6 +803,13 @@
   border-radius: 6px;
 }
 
+/* Why important: a notebook image out of view keeps its box with an inline display.
+   In a <picture>, the <img> also draws the <source> that fits the theme. */
+.markdown-dark img[data-theme-only='light']:not(picture img),
+.markdown-light img[data-theme-only='dark']:not(picture img) {
+  display: none !important;
+}
+
 /* Why: preflight's height: auto ignores a lone height attribute; a cap keeps aspect when narrow. */
 .markdown-body img[height]:not([width]) {
   max-height: attr(height px, none);

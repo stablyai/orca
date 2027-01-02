@@ -127,6 +127,8 @@ html, body {
   height: auto;
 }
 
+.orca-export-root img[data-theme-only="dark"]:not(picture img) { display: none; }
+
 .orca-export-root ul,
 .orca-export-root ol { padding-left: 2em; }
 
