@@ -344,7 +344,10 @@ describe('the items of a bot that moves', () => {
     const uid = add(store, scout('old-chat'), 'Look')
     const path = `${from.root}/${upload}/a b.png`
     store.ownerComment(uid, `"${path}"`, OWNER, [{ path, name: 'a b.png', bytes: 6 }], 2000)
-    const ask = { context: `Look at "${path}"`, questions: [{ prompt: `"${path}"?`, options: [] }] }
+    // As long as one may be: with the longer path of here the question would lose its buttons.
+    const label = `"${path}"`.padStart(150, 'x')
+    const questions = [{ prompt: `"${path}"?`, options: [{ label }, { label: 'No' }] }]
+    const ask = { context: `Look at "${path}"`, questions }
     store.set(uid, { status: 'needs_you', ask }, scout('old-chat'), 2500)
     expect(store.botCommentUploads('scout', from.root)).toEqual([upload])
     expect(store.botCommentUploads('robin', from.root)).toEqual([])
@@ -358,7 +361,7 @@ describe('the items of a bot that moves', () => {
     const asked = there.store.events(uid, 0, 50).find(({ data }) => data.ask)!
     expect(asked.data.ask).toMatchObject({
       context: `Look at "${here}"`,
-      questions: [{ prompt: `"${here}"?` }]
+      questions: [{ prompt: `"${here}"?`, options: [{ label }, { label: 'No' }] }]
     })
     expect(there.store.movedItemIds('move-1')).toEqual({
       ids: IDS,

@@ -441,6 +441,34 @@ it.each([
   }
 )
 
+// The run of 9 AM was over there; here it would come again.
+it('keeps the second run of a day that has two', () => {
+  vi.stubEnv('TZ', 'UTC')
+  onTestFinished(() => void vi.unstubAllEnvs())
+  const { store } = twoComputers().old.stores
+  const made = store.createAutomation({
+    name: 'Each Monday',
+    prompt: 'Look',
+    agentId: 'claude',
+    bot: { botId: 'scout', runsIn: 'new', resultsTo: 'none' },
+    projectId: '',
+    workspaceMode: 'existing',
+    timezone: 'UTC',
+    rrule: '0 9,15 * * 1',
+    dtstart: Date.UTC(2026, 0, 1)
+  })
+  const mondays = { ...made, nextRunAt: Date.UTC(2027, 0, 4, 20) }
+  const { automations } = reseedOffZoneNextRuns(
+    [mondays],
+    'desktop',
+    Date.UTC(2027, 0, 4, 14, 30),
+    {
+      [mondays.id]: 5 * 60
+    }
+  )
+  expect(automations[0]!.nextRunAt).toBe(Date.UTC(2027, 0, 4, 15))
+})
+
 // Else what it found comes again, an Undo is gone, its team loses it, or an accepted call never runs.
 it('brings what lies in files of its own, and runs the calls its webhooks took', async () => {
   const { root, old, here } = twoComputers()

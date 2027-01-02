@@ -190,7 +190,18 @@ async function listHome(home: string, leave: (path: string) => void) {
     leave('.')
   }
   await walk('.')
-  const missing = NEEDED.find((path) => !listed.has(endOf(path, index.links)))
+  /** By each needed file, the one that is read for it. */
+  const needed = new Map<string, string>()
+  for (const path of NEEDED) {
+    const end = endOf(path, index.links)
+    // A link may spell it otherwise where that is the same file.
+    const stat = listed.has(end) ? null : await lstat(join(home, end)).catch(unreadable)
+    const spelled = stat && [...listed].find(([, each]) => each.ino === stat.ino)?.[0]
+    if (listed.has(spelled ?? end)) {
+      needed.set(path, spelled ?? end)
+    }
+  }
+  const missing = NEEDED.find((path) => !needed.has(path))
   if (missing) {
     // Some programs take a file away for a moment while they save it.
     await delay(SAVED_MS)
@@ -198,7 +209,7 @@ async function listHome(home: string, leave: (path: string) => void) {
     const reason = !there ? 'absent' : there.isFile() ? 'changed' : 'invalid'
     throw new BotFolderRefused(reason, missing)
   }
-  return { index, listed }
+  return { index, listed, needed }
 }
 
 function refuseTooLarge({ files }: Pick<Index, 'files'>): void {
@@ -225,7 +236,8 @@ export async function packBotFolder(
 ): Promise<Omit<ChatMoveFile, 'id'> & { leftOut: string[]; packed: Omit<PackedHome, 'copy'> }> {
   const at = Date.now()
   const { paths: leftOut, leave } = leftOutOf()
-  const { index, listed } = await listHome(home, leave)
+  const { index, listed, needed } = await listHome(home, leave)
+  const isNeeded = new Set([...NEEDED, ...needed.values()])
   refuseTooLarge(index)
   const files: Index['files'] = []
   const packed = new Map<string, { stat: Stats; sha256: string }>()
@@ -256,7 +268,7 @@ export async function packBotFolder(
       }
       const input = await open(join(home, file.path), NATIVE_CHAT_VISUAL_OPEN_FLAGS).catch(
         (error: unknown) => {
-          if (NEEDED.includes(file.path) && errnoCodeOrUnknown(error) === 'ENOENT') {
+          if (isNeeded.has(file.path) && errnoCodeOrUnknown(error) === 'ENOENT') {
             throw new BotFolderRefused('changed', file.path)
           }
           return unreadable(error)
@@ -286,7 +298,7 @@ export async function packBotFolder(
     }
     const sums = Object.fromEntries(
       NEEDED.filter((path) => path !== 'bot.json').map((path) => {
-        const sum = packed.get(endOf(path, index.links))?.sha256
+        const sum = packed.get(needed.get(path)!)?.sha256
         if (sum === undefined) {
           throw new BotFolderRefused('invalid', path)
         }

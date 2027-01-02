@@ -188,6 +188,16 @@ describe("a bot's folder on its way to another computer", () => {
       expect(readFileSync(join(there, 'SOUL.md'), 'utf8')).toBe('its character')
     })
 
+    it.runIf(process.platform === 'darwin')(
+      'brings SOUL.md along when its link spells the file otherwise',
+      async () => {
+        renameSync(join(home, 'SOUL.md'), join(home, 'Mine.md'))
+        symlinkSync('mine.md', join(home, 'SOUL.md'))
+        await move()
+        expect(readFileSync(join(there, 'SOUL.md'), 'utf8')).toBe('I am Scout')
+      }
+    )
+
     // On a computer where Soul and soul are one file the second link can't be made, and SOUL.md leads to Soul.
     it('is refused there when SOUL.md would say something else', async () => {
       const files = ['notes/Soul', 'notes/real.md'].map((path) => fileOf(path))
