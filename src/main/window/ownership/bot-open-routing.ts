@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { app, type BrowserWindow, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import {
@@ -68,7 +69,8 @@ function isCrashedWithoutReload(entry: AppWindowEntry): boolean {
 }
 
 async function resolveOwnerWindow(
-  ownerKey: string
+  ownerKey: string,
+  background: boolean
 ): Promise<{ readonly window: BrowserWindow; readonly created: boolean } | null> {
   const live = appWindowByKey(ownerKey)
   if (live) {
@@ -77,7 +79,7 @@ async function resolveOwnerWindow(
   if (ownerKey !== MAIN_WINDOW_KEY) {
     return null
   }
-  if (!(await openMainWindowIfAvailable())) {
+  if (!(await openMainWindowIfAvailable(background ? { inBackground: true } : undefined))) {
     return null
   }
   const reopened = appWindowByKey(MAIN_WINDOW_KEY)
@@ -94,12 +96,24 @@ async function deliverBotOpenToOwner(
     readonly focus: boolean
     readonly beforeOpen?: (window: BrowserWindow) => void
   }
-): Promise<boolean> {
-  const resolved = await resolveOwnerWindow(ownerKey)
+): Promise<boolean | 'busy'> {
+  const resolved = await resolveOwnerWindow(
+    ownerKey,
+    request.target.kind === 'web' && request.target.background
+  )
   if (!resolved) {
     return false
   }
   const { window, created } = resolved
+  if (window.isDestroyed() || window.webContents.isDestroyed()) {
+    return false
+  }
+  const webContentsId = window.webContents.id
+  const pending = pendingByWebContentsId.get(webContentsId)
+  const hasPending = pending && Date.now() <= pending.until
+  if (hasPending && !isDeepStrictEqual(pending.request, request)) {
+    return 'busy'
+  }
   if (options.focus) {
     if (process.platform === 'darwin' && !isBackgroundLaunch()) {
       try {
@@ -113,8 +127,10 @@ async function deliverBotOpenToOwner(
   if (window.isDestroyed() || window.webContents.isDestroyed()) {
     return false
   }
+  if (hasPending) {
+    return true
+  }
 
-  const webContentsId = window.webContents.id
   if (
     created ||
     window.webContents.isLoadingMainFrame() ||
@@ -133,7 +149,7 @@ async function routePoppedOutChatTab(
   homeIdentity: ReturnType<typeof workspaceIdentityOf>,
   homeOwnerKey: string,
   request: BotOpenRequest
-): Promise<boolean> {
+): Promise<boolean | 'busy'> {
   if (request.target.kind !== 'chat') {
     return false
   }
@@ -165,19 +181,20 @@ export async function routeBotOpenInMain(
   const homeIdentity = workspaceIdentityOf(request.hostId, request.homeWorkspaceKey)
   const homeOwnerKey = ownerOf(homeIdentity)
 
-  if (
-    request.target.kind === 'chat' &&
-    (await routePoppedOutChatTab(homeIdentity, homeOwnerKey, request))
-  ) {
-    return true
+  if (request.target.kind === 'chat') {
+    const tabResult = await routePoppedOutChatTab(homeIdentity, homeOwnerKey, request)
+    if (tabResult !== false) {
+      return tabResult === true
+    }
   }
 
   // The new owner may already have moved on while the previous window was reading the folder.
   const forwarded = request.target.kind === 'item' && request.target.forwardedClickAt !== undefined
-  return await deliverBotOpenToOwner(homeOwnerKey, request, {
+  const delivered = await deliverBotOpenToOwner(homeOwnerKey, request, {
     focus: !forwarded && (request.target.kind !== 'web' || !request.target.background),
     beforeOpen
   })
+  return delivered === true
 }
 
 export function registerBotOpenRoutingIpc(
