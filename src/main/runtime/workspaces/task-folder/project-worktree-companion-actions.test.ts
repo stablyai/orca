@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { createConflictingRebaseRepo } from '../../../git/source-control/mutations/rebase-real-git.test-fixture'
 import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
 import {
   commitCompanionMember,
@@ -75,37 +76,26 @@ it('refuses a stale commit before touching the index and stages only reviewed li
 })
 
 it('refuses a commit while git am is paused', async () => {
-  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-paused-am-')))
-  tempDirs.push(root)
-  git(root, 'init', '-q', '-b', 'main')
-  git(root, 'config', 'user.name', 'Test')
-  git(root, 'config', 'user.email', 'test@example.invalid')
-  const commitFile = async (content: string) => {
-    await fs.writeFile(path.join(root, 'a.txt'), content)
-    git(root, 'add', '.')
-    git(root, 'commit', '-qm', content)
-  }
-  await commitFile('base')
-  await commitFile('theirs')
-  const patch = path.join(root, '.git', 'theirs.patch')
-  await fs.writeFile(patch, gitOutput(root, 'format-patch', '-1', '--stdout'))
-  git(root, 'reset', '-q', '--hard', 'HEAD~1')
-  await commitFile('ours')
-  expect(() => execFileSync('git', ['am', '-3', patch], { cwd: root, stdio: 'pipe' })).toThrow()
-  await fs.writeFile(path.join(root, 'a.txt'), 'resolved')
-  git(root, 'add', '.')
-  const head = gitOutput(root, 'rev-parse', 'HEAD')
+  const repo = createConflictingRebaseRepo(tempDirs)
+  const root = await fs.realpath(repo.repoPath)
+  const patch = path.join(root, '.git', 'a.patch')
+  await fs.writeFile(patch, repo.git('format-patch', '-1', '--stdout', 'HEAD~1'))
+  repo.git('checkout', '--quiet', 'main')
+  expect(() => repo.git('am', patch)).toThrow()
+  repo.write('d.txt', 'new\n')
+  repo.git('add', 'd.txt')
+  const head = repo.git('rev-parse', 'HEAD')
 
   await expect(
     commitCompanionMember({
       store: companionStore(root),
       worktreeId: 'task-ws',
       memberRootPath: root,
-      message: 'resolved',
+      message: 'during am',
       expectedStatus: await readStatusToken(root)
     })
   ).rejects.toThrow('Finish or abort the git am in progress before committing.')
-  expect(gitOutput(root, 'rev-parse', 'HEAD')).toBe(head)
+  expect(repo.git('rev-parse', 'HEAD')).toBe(head)
 })
 
 it.skipIf(process.platform === 'win32')(
