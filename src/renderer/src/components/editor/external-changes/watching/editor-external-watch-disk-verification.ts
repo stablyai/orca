@@ -1,6 +1,6 @@
-import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStore } from '@/store'
-import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { joinPath } from '@/lib/path'
 import {
@@ -174,6 +174,7 @@ const liveDiskVerifyGeneration = new Map<string, number>()
 let liveDiskVerifyCounter = 0
 
 type LiveDiskVerifyCandidate = {
+  paired?: (files: OpenFile[]) => OpenFile | undefined
   fileId: string
   baseline: string | undefined
   generation: number
@@ -194,7 +195,9 @@ function resolveLiveDiskVerification(
   }
   liveDiskVerifyGeneration.delete(fileId)
   const state = useAppStore.getState()
-  const file = openFileIndex(state.openFiles).get(fileId)
+  const file = candidate.paired
+    ? candidate.paired(state.openFiles)
+    : state.openFiles.find((candidateFile) => candidateFile.id === fileId)
   if (
     !file ||
     !file.isDirty ||
@@ -221,6 +224,7 @@ function scheduleDirtyTabDiskVerification(
     operationId?: string
     consumeProvenance?: boolean
     resync?: boolean
+    paired?: LiveDiskVerifyCandidate['paired']
   } = {}
 ): Promise<void> {
   const {
@@ -232,6 +236,7 @@ function scheduleDirtyTabDiskVerification(
   const generation = ++liveDiskVerifyCounter
   liveDiskVerifyGeneration.set(file.id, generation)
   const candidate: LiveDiskVerifyCandidate = {
+    paired: opts.paired,
     fileId: file.id,
     baseline: file.lastKnownDiskSignature,
     generation,
@@ -310,8 +315,6 @@ export function verifyLatchedEditorMoveDestinations(
   }
 }
 
-const resyncReads = new PrioritySemaphore(3)
-
 /** `resync`: a watch reconnect check, where a failed read leaves the tab to its guarded save. */
 export function scheduleEditorSelfMoveEchoVerification(
   target: EditorExternalWatchTarget,
@@ -319,33 +322,61 @@ export function scheduleEditorSelfMoveEchoVerification(
   consumeProvenance: boolean,
   resync = false
 ): void {
-  const verify = (fileId: string): Promise<void> | undefined => {
-    const file = openFileIndex(useAppStore.getState().openFiles).get(fileId)
-    if (!file?.isDirty || file.externalMutation === 'changed') {
-      return
+  const state = useAppStore.getState()
+  for (const fileId of fileIds) {
+    const file = state.openFiles.find((candidate) => candidate.id === fileId)
+    if (!file || !file.isDirty || file.externalMutation === 'changed') {
+      continue
     }
-    const owner = file.runtimeEnvironmentId?.trim() || null
-    const { worktreeId, runtimeEnvironmentId } = target
-    if (resync && (file.worktreeId !== worktreeId || owner !== runtimeEnvironmentId)) {
-      return
-    }
-    return scheduleDirtyTabDiskVerification(target, file, {
+    void scheduleDirtyTabDiskVerification(target, file, {
       operationId: file.pendingSelfMoveEcho?.operationId,
       consumeProvenance,
       resync
     })
   }
-  if (resync) {
-    void resyncReads.acquire(0).then(async (release) => {
-      try {
-        await Promise.all(fileIds.map(verify))
-      } finally {
-        release()
-      }
+}
+
+const pendingResumes = new Map<string, OpenFile[][]>()
+
+export async function verifyPairedDrafts(
+  target: EditorExternalWatchTarget,
+  snapshot: OpenFile[],
+  drafts: OpenFile[]
+): Promise<void> {
+  const key = JSON.stringify([target.runtimeEnvironmentId, target.worktreeId])
+  // Workers stop taking groups when the previous list is emptied.
+  pendingResumes.get(key)?.splice(0)
+  const queuedAt = liveDiskVerifyCounter
+  const pathKey = (f: OpenFile): string => JSON.stringify([f.filePath, f.externalSshTargetId])
+  const groups = Map.groupBy(drafts, pathKey)
+  const pending = Array.from(groups.values())
+  pendingResumes.set(key, pending)
+  const verify = (view: OpenFile): Promise<void> | undefined => {
+    const files = useAppStore.getState().openFiles
+    const file = files === snapshot ? view : firstOpenFileById(files, view.id)
+    if (
+      !file?.isDirty ||
+      file.externalMutation === 'changed' ||
+      file.worktreeId !== target.worktreeId ||
+      file.runtimeEnvironmentId?.trim() !== target.runtimeEnvironmentId ||
+      (file !== view && pathKey(file) !== pathKey(view)) ||
+      (liveDiskVerifyGeneration.get(view.id) ?? 0) > queuedAt
+    ) {
+      return
+    }
+    return scheduleDirtyTabDiskVerification(target, file, {
+      operationId: file.pendingSelfMoveEcho?.operationId,
+      resync: true,
+      paired: (live) => (live === files ? file : firstOpenFileById(live, file.id))
     })
-  } else {
-    fileIds.forEach(verify)
   }
+  await forEachWithConcurrency(pending, 3, async (views) => {
+    await Promise.all(views.map(verify))
+  }).finally(() => {
+    if (pendingResumes.get(key) === pending) {
+      pendingResumes.delete(key)
+    }
+  })
 }
 
 export function scheduleSelfWriteAwareEditorExternalReload(
