@@ -15,6 +15,7 @@ import {
 } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { BotRosterEntry } from '../../shared/bot-roster'
+import { getProviderChecksOutcome } from '#shared/source-control/checks/provider-check-summary'
 import { sliceAtGraphemeCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   formatListingHostScope,
@@ -132,7 +133,9 @@ function linkLine(row: RuntimeWorktreePsSummary): string | null {
   const pr = row.linkedPR
   if (pr) {
     const title = pr.title ? ` "${oneLine(pr.title)}"` : ''
-    const checks = pr.checksStatus ? `, checks ${pr.checksStatus}` : ''
+    const checks = pr.checksStatus
+      ? `, checks ${getProviderChecksOutcome(pr.checksSummary, pr.checksStatus)}`
+      : ''
     parts.push(`PR #${pr.number} ${pr.state.toLowerCase()}${title}${checks}`)
   }
   if (row.linkedLinearIssue) {
