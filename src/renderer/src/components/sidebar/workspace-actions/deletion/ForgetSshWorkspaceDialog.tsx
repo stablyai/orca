@@ -118,8 +118,7 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
   // The workspace's named SSH target, or its own local host, is the host confirmed for removal.
   const removalTarget: WorktreeRemovalTarget = {
     id: worktreeId,
-    executionHostId: forgetResolutionHostId(resolution),
-    checkoutId: null
+    executionHostId: forgetResolutionHostId(resolution)
   }
 
   // Why (STA-11912): a replacement at the same host and id must not inherit this confirmation.

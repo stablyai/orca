@@ -526,10 +526,19 @@ describe('a bot that moves away', () => {
     second.departures.resume()
     await vi.waitFor(() => expect(second.departures.leaving().size).toBe(0))
     const isHere = ends === 'here'
+    await vi.waitFor(() => expect(second.store.parts.bots.hasCutMove()).toBe(false))
     expect([second.here(), second.store.listAutomations().length]).toEqual(
       isHere ? [[first.id], 1] : [[], 0]
     )
-    expect(second.store.parts.bots.hasCutMove()).toBe(false)
+    if (!isHere) {
+      // What is left to close here is closed at the next start too.
+      const row = second.store.parts.bots.getBotOfferRow('botDeparture', first.id)!
+      second.store.parts.bots.saveBotOfferRow('botDeparture', first.id, {
+        ...row,
+        chatsEnded: undefined
+      })
+      expect(second.store.parts.bots.hasCutMove()).toBe(true)
+    }
     await closeTestStores()
     const third = start(first.cloud)
     expect(third.here()).toEqual(isHere ? [first.id] : [])

@@ -166,7 +166,7 @@ export async function forgetDeletedBotTools(
  *  before an entry goes whose sign-in couldn't be ended, as only the entry says which that is. */
 export async function removeAllBotTools(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
   await forgetDeletedBotTools(runtime, bot, undefined, true)
-  await keepBotTools(botHomeFolder(bot), () => false)
+  await keepBotTools(botHomeFolder(bot), () => false, true)
 }
 
 /** A pasted URL, or the command line that starts a server; its name from the URL or package. */

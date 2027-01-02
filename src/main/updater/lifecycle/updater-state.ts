@@ -1,8 +1,6 @@
-import { createRequire } from 'node:module'
 import { AUTO_UPDATE_CHECK_INTERVAL_MS } from '#shared/updater/automatic-update-mode'
 import type { AppUpdateOutcome } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
 import type { UpdateStatus } from '#shared/updater/update-status-types'
-import type { ElectronAutoUpdater } from '../electron-updater-loader'
 import type { UpdateCheckVariant } from './updater-types'
 
 export { AUTO_UPDATE_CHECK_INTERVAL_MS }
@@ -77,30 +75,5 @@ export function recordUpdaterOutcome(outcome: AppUpdateOutcome): void {
     updaterOutcomeSink?.(outcome)
   } catch {
     // Telemetry failures must never interrupt update download, restart, or quit bookkeeping.
-  }
-}
-
-export type DownloadCancellationToken = Parameters<ElectronAutoUpdater['downloadUpdate']>[0]
-
-function isCancellationToken(value: unknown): value is NonNullable<DownloadCancellationToken> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'cancel' in value &&
-    typeof value.cancel === 'function' &&
-    'dispose' in value &&
-    typeof value.dispose === 'function'
-  )
-}
-
-export function createDownloadCancellationToken(): DownloadCancellationToken {
-  try {
-    const rt: unknown = createRequire(require.resolve('electron-updater'))('builder-util-runtime')
-    const Ctor =
-      rt && typeof rt === 'object' && 'CancellationToken' in rt ? rt.CancellationToken : null
-    const token: unknown = typeof Ctor === 'function' ? Reflect.construct(Ctor, []) : undefined
-    return isCancellationToken(token) ? token : undefined
-  } catch {
-    return undefined
   }
 }

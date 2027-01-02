@@ -125,6 +125,11 @@ function describeUsageLimitNextStep(
       `Orca continues this worker by itself ${when}. If it is still stopped ${check}, ${move}.`
     ]
   }
+  if (limit?.mayContinue && limit.unconfirmed) {
+    return [
+      `Orca may still continue this worker by itself on another account. If it stays stopped, ${move}.`
+    ]
+  }
   const reset =
     limit?.resetsAt !== undefined
       ? `the limit resets at ${at(limit.resetsAt)}`

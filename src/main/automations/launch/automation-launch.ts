@@ -13,6 +13,7 @@ import type { AutomationBotRunTarget } from '../bot-run-target'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
 import type { AutomationLaunchGate } from './automation-launch-gate'
 import type {
+  AutomationRunExtraFailureCode,
   AutomationRunFailure,
   AutomationRunFailureCodeFields
 } from '../../../shared/automations/history/automation-run-failure-copy'
@@ -44,7 +45,7 @@ export type AutomationLaunch = {
   terminalPaneKey?: string | null
   terminalPtyId?: string | null
   /** Settles once a newly opened terminal's prompt is handed over, or with why it was not; never rejects. */
-  delivery?: Promise<{ error: string | null }>
+  delivery?: Promise<{ error: string | null } & AutomationRunFailureCodeFields>
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: AutomationDispatchResult['setupSkippedContent']
   completion?: Promise<
@@ -84,22 +85,20 @@ export type AutomationTerminalLauncher = {
 }
 
 export class AutomationRunLaunchError extends Error {
-  readonly failure?: AutomationRunFailure
-
   constructor(
-    message: string | AutomationRunFailure,
+    readonly failure: AutomationRunFailure,
     readonly target?: AutomationLaunch
   ) {
-    super(typeof message === 'string' ? message : message.error)
-    if (typeof message !== 'string') {
-      this.failure = message
-    }
+    super(failure.error)
   }
 }
 
 /** Transient pre-start failure (e.g. unreachable kept relay) that the scheduler may retry with backoff. */
 export class AutomationRetryableStartError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly errorCode: AutomationRunExtraFailureCode = 'transientStartFailure'
+  ) {
     super(message)
     this.name = 'AutomationRetryableStartError'
   }

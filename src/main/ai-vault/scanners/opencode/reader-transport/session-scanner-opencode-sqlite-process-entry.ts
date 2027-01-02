@@ -1,6 +1,7 @@
 import { isMainThread, parentPort } from 'node:worker_threads'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
 import { readGuestCodexMarkdown } from './read-guest-codex-markdown'
+import { clearOpenCodeSqliteDiscoveryCache } from './session-scanner-opencode-sqlite-discovery-cache'
 import { handleOpenCodeSqliteRequest } from './session-scanner-opencode-sqlite-dispatch'
 import type { OpenCodeSqliteWorkerRequest } from './session-scanner-opencode-sqlite-worker-protocol'
 import {
@@ -151,6 +152,7 @@ if (!isMainThread) {
   if (!port) {
     throw new Error('Missing OpenCode SQLite process worker port.')
   }
+  port.on('close', clearOpenCodeSqliteDiscoveryCache)
   port.on('message', (request: OpenCodeSqliteWorkerRequest) => {
     void handleOpenCodeSqliteRequest(request, readGuestCodexMarkdown).then((response) => {
       try {

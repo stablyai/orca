@@ -4,7 +4,10 @@ import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { ProviderRelayError } from '../daemon/protocol/provider-relay-error'
 import { providerRelayChannel } from './provider-relay-channel'
-import { stopListedDedicatedProviderRelay } from './provider-relay-chat-drop'
+import {
+  closeDeletedChatEndedRelays,
+  stopListedDedicatedProviderRelay
+} from './provider-relay-chat-drop'
 import {
   forgetListedProviderRelayChat,
   keptProviderRelay,
@@ -213,4 +216,24 @@ describe('stopListedDedicatedProviderRelay', () => {
     expect(closeCalls).toEqual([])
     expect(relays.has(info.relayId)).toBe(true)
   })
+})
+
+it('closes only ended agents of the deleted chat on a daemon that lists every chat', async () => {
+  const { client, relays, closeCalls } = fakeDaemonClient()
+  const ended = { code: 0, signal: null }
+  const add = (chatKey: string, relayId: string, fields: Partial<ProviderRelayInfo>) =>
+    relays.set(relayId, { ...liveRelayInfo(chatKey, relayId), ...fields })
+  add('deleted', 'ended-unread', { exit: ended, nextSeq: 3 })
+  add('deleted', 'running', {})
+  add('deleted', 'read-by-another-app', { exit: ended, attached: true })
+  add('kept', 'other-chat-unread', { exit: ended, nextSeq: 3 })
+  installProviderRelayRoute({
+    current: async () => client,
+    all: async () => [client],
+    appVersion: '0.0.0',
+    idleStopMs: () => null
+  })
+
+  await closeDeletedChatEndedRelays(['deleted'])
+  expect(closeCalls).toEqual(['ended-unread'])
 })

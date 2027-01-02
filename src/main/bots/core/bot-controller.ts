@@ -39,6 +39,7 @@ import { botOfferCreation } from '../requests/bot-offer-creation'
 import { botArrivals } from '../move/bot-arrival'
 import { botMovedWith } from '../move/bot-moved-with'
 import { botDepartures } from '../move/bot-departure'
+import { botOwnerOffers } from '../move/bot-owner-offers'
 import { botOldOwners, type TakeOverCloud } from '../move/bot-old-owner'
 import {
   assertBotOwnsHome,
@@ -107,6 +108,8 @@ export type BotControllerDependencies = {
   selectTeam?: (orgId: string) => Promise<void>
   /** Whether bots are shared with teams at all now; absent is no. */
   sharingOn?: () => boolean
+  /** A bot came whose old owner was somebody else: what is missing until it goes to work is done. */
+  newOwnerCame?: () => void
   /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
   endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
   /** What changed in it since the copy the other computer has; null where that isn't known any more. */
@@ -234,7 +237,14 @@ export class BotController {
   /** The list with what a client needs to draw it as this host's own sidebar does. */
   listing(): { bots: Bot[]; botsEnabled: boolean; hideBotCreatedWorkspaces: boolean } {
     return {
-      bots: this.list(),
+      bots: this.list().map((bot) => {
+        const belongsTo = this.oldOwners.nameOf(bot.id)
+        if (belongsTo === undefined) {
+          return bot
+        }
+        const waitsForTool = belongsTo ? undefined : this.oldOwners.heldBy(bot.id)
+        return { ...bot, belongsTo, waitsForTool }
+      }),
       botsEnabled: this.enabled(),
       hideBotCreatedWorkspaces: this.deps.getStore()?.getUI?.().hideBotCreatedWorkspaces !== false
     }
@@ -269,7 +279,7 @@ export class BotController {
 
   /** Bots that move here from another computer. */
   readonly arrivals = botArrivals(
-    () => this.deps,
+    () => ({ ...this.deps, newOwnerCame: () => this.oldOwners.settle() }),
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
   )
 
@@ -283,6 +293,13 @@ export class BotController {
   readonly oldOwners = botOldOwners(
     () => this.deps,
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
+  )
+
+  /** Bots here that their owner offers to somebody else. */
+  readonly ownerOffers = botOwnerOffers(
+    () => this.deps,
+    (work) => this.serialize(() => work(requireBotStore(this.deps.getStore()))),
+    (botId, offerId) => this.departures.stop(botId, offerId)
   )
 
   movedWith = (move: BotMoveIdentity): Bot | undefined =>

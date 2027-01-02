@@ -1,8 +1,6 @@
 import { retireClaimedSleepRecord } from '@/lib/agent-session/resume/sleep-record-retirement'
 import { recordTabWasClosed } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
-// upward-import-ok: the window's one PTY exit fan-out lives with the terminal panes.
 import { subscribeToPtyExit } from '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
-// upward-import-ok: an exit heard before the close's frame is kept only there.
 import { hasPreHandlerPtyExit } from '@/components/terminal-pane/pty-transport/delivery/pty-pre-handler-buffer'
 import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
 import { recordDraft } from '../../record-transitions/keyed-record-transitions'

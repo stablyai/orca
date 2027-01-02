@@ -62,22 +62,42 @@ export async function searchRuntimeFiles(
   )
 }
 
+type ListRuntimeFilesArgs = {
+  rootPath: string
+  candidatePaths?: string[]
+  includeIgnored?: boolean
+  allowLegacyIncludeIgnored?: boolean
+  followSymlinks?: boolean
+  excludePaths?: string[]
+  requestToken?: string
+  // State a limit so a full page proves more may exist; uncapped host listings cannot distinguish a bound from a total.
+  maxResults?: number
+  /** Local hosts only; SSH and runtime hosts list unfiltered. */
+  nameFilter?: string
+  signal?: AbortSignal
+}
+
+type HostListingPlan = 'list' | 'list-without-ignored-filter' | 'check-candidates' | 'refuse'
+
+/** What to ask a host that answered with `quickOpenSearchVersion`; older hosts ignore options they don't know. */
+function planHostListing(
+  quickOpenSearchVersion: number | undefined,
+  args: ListRuntimeFilesArgs
+): HostListingPlan {
+  const neededVersion = args.candidatePaths === undefined ? 2 : 3
+  if (typeof quickOpenSearchVersion === 'number' && quickOpenSearchVersion >= neededVersion) {
+    return 'list'
+  }
+  const mayListIgnored = args.allowLegacyIncludeIgnored && (quickOpenSearchVersion ?? 0) < 2
+  if ((args.includeIgnored === false && !mayListIgnored) || args.followSymlinks) {
+    return 'refuse'
+  }
+  return args.candidatePaths === undefined ? 'list-without-ignored-filter' : 'check-candidates'
+}
+
 export async function listRuntimeFiles(
   context: RuntimeFileOperationArgs,
-  args: {
-    rootPath: string
-    candidatePaths?: string[]
-    includeIgnored?: boolean
-    allowLegacyIncludeIgnored?: boolean
-    followSymlinks?: boolean
-    excludePaths?: string[]
-    requestToken?: string
-    // State a limit so a full page proves more may exist; uncapped host listings cannot distinguish a bound from a total.
-    maxResults?: number
-    /** Local hosts only; SSH and runtime hosts list unfiltered. */
-    nameFilter?: string
-    signal?: AbortSignal
-  }
+  args: ListRuntimeFilesArgs
 ): Promise<string[]> {
   const target = context.target
   if (target.kind !== 'environment' || !context.worktreeId) {
@@ -107,30 +127,22 @@ export async function listRuntimeFiles(
       },
       { timeoutMs: 5_000, signal: args.signal }
     )
-    if (
-      includeIgnored === false &&
-      args.allowLegacyIncludeIgnored &&
-      (capability.quickOpenSearchVersion ?? 0) < 2
-    ) {
-      includeIgnored = undefined
+    const plan = planHostListing(capability.quickOpenSearchVersion, args)
+    if (plan === 'refuse') {
+      throw new Error('Update the remote host to use Quick Open listing options.')
     }
-    if (!(
-      typeof capability.quickOpenSearchVersion === 'number' &&
-      capability.quickOpenSearchVersion >= (args.candidatePaths === undefined ? 2 : 3)
-    )) {
-      if (args.candidatePaths !== undefined && includeIgnored !== false && !args.followSymlinks) {
-        return validateLegacyQuickOpenRecentCandidates({
-          target,
-          worktreeId: context.worktreeId,
-          worktreePath: context.worktreePath,
-          excludePaths: args.excludePaths,
-          candidatePaths: args.candidatePaths,
-          signal: args.signal
-        })
-      }
-      if (includeIgnored === false || args.followSymlinks) {
-        throw new Error('Update the remote host to use Quick Open listing options.')
-      }
+    if (plan === 'check-candidates' && args.candidatePaths !== undefined) {
+      return validateLegacyQuickOpenRecentCandidates({
+        target,
+        worktreeId: context.worktreeId,
+        worktreePath: context.worktreePath,
+        excludePaths: args.excludePaths,
+        candidatePaths: args.candidatePaths,
+        signal: args.signal
+      })
+    }
+    if (plan === 'list-without-ignored-filter') {
+      includeIgnored = undefined
     }
   }
   return callRuntimeRpc(

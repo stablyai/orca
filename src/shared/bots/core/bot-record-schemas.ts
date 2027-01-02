@@ -319,7 +319,12 @@ export const BotSchema = lazyZodSchema(() =>
     questions: BotQuestionsSchema.optional().catch(undefined),
     /** Only in a host's answers, never saved: its default for both. An older host sends none. */
     workChoiceDefaults: BotWorkChoicesSchema.optional().catch(undefined),
-    /** Who had it before, on the same computer, and until when, oldest first: what was typed there until then
+    /** Only in a host's answers, never saved: whose it still is, while somebody else is signed in there and it
+     *  rests. */
+    belongsTo: z.string().max(1024).optional().catch(undefined),
+    /** With `belongsTo` '': the tool it couldn't be signed out of yet. */
+    waitsForTool: z.string().max(1024).optional().catch(undefined),
+    /** Who had it before, on this computer or the one named, and until when, oldest first: what was typed there until then
      *  is theirs. `gh`: the login gh had there then, null for none and '' where it couldn't be read. Older hosts
      *  drop it. */
     pastOwners: z
@@ -328,6 +333,7 @@ export const BotSchema = lazyZodSchema(() =>
           accountId: z.string(),
           name: z.string(),
           until: z.number(),
+          computer: z.string().optional(),
           gh: z.string().nullable().optional()
         })
       )

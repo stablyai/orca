@@ -10,6 +10,7 @@ import {
   hasActiveEditorPathMoves,
   isActiveMoveSourcePath
 } from '@/lib/editor/file-operations/editor-path-move-inflight'
+import { followsWorkingFileMove } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
 import { lazyWorktreeHostIgnoresLetterCase } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
@@ -32,9 +33,10 @@ import { scheduleCleanTabReloads } from './editor-external-watch-clean-tab-reloa
 import {
   hasPendingEditTabProbe,
   reconcileEditorTabsAfterOverflow,
-  settleCaseOnlyRenamedTabs,
-  settleTabsBelowChangedFolder,
-  supersedeOverflowProbesForBatch
+  settleDeletedTabs,
+  settleTabsWithoutOwnEvent,
+  supersedeOverflowProbesForBatch,
+  takesDeletedMark
 } from './editor-external-watch-overflow'
 import { hasRenameCorrelatedCreate } from './editor-external-watch-rename-correlation'
 import { WATCH_BATCH_INTERVAL_MS } from '#shared/file-watch/filesystem-watch-batch-window'
@@ -49,7 +51,7 @@ function isTargetList(
 export const EXTERNAL_MUTATION_DEBOUNCE_MS = WATCH_BATCH_INTERVAL_MS * 2 + 50
 
 type PendingDelete = {
-  fileId: string
+  fileIds: readonly string[]
   /** Absent below a deleted folder: that batch's shared timer settles the tab from disk. */
   timer?: ReturnType<typeof setTimeout>
 }
@@ -81,7 +83,7 @@ function clearMarksOfReturnedFiles(
     if (
       file.worktreeId !== target.worktreeId ||
       getOpenFileRuntimeOwner(file) !== target.runtimeEnvironmentId ||
-      (file.mode !== 'edit' && file.mode !== 'markdown-preview')
+      !followsWorkingFileMove(file)
     ) {
       continue
     }
@@ -98,7 +100,7 @@ function clearMarksOfReturnedFiles(
     }
   }
   if (belowCreatedFolder.length > 0) {
-    settleTabsBelowChangedFolder(target, belowCreatedFolder)
+    settleTabsWithoutOwnEvent(target, belowCreatedFolder)
   }
 }
 
@@ -189,6 +191,7 @@ export function buildEditorExternalWatchEventHandler(
   dispose: () => void
 } {
   const pendingDeletes = new Map<string, PendingDelete>()
+  let overflowCount = 0
   const folderDeleteTimers = new Set<ReturnType<typeof setTimeout>>()
   const clearPendingDelete = (key: string): void => {
     clearTimeout(pendingDeletes.get(key)?.timer)
@@ -200,6 +203,15 @@ export function buildEditorExternalWatchEventHandler(
         ? externalChangePathKeyFor(target.worktreePath)(target.documentPath)
         : absolutePath
     }`
+  /** A file can be open in a tab and as a diff; both wait for the one pending delete of its path. */
+  const tabsByPendingKey = (
+    target: EditorExternalWatchTarget,
+    deletedEditors: EditorExternalWatchBatchPathIndex['deletedOpenEditors']
+  ): Map<string, EditorExternalWatchBatchPathIndex['deletedOpenEditors'][number][]> =>
+    Map.groupBy(
+      deletedEditors.filter(({ file }) => takesDeletedMark(file)),
+      ({ normalizedDeletePath }) => pendingKey(target, normalizedDeletePath)
+    )
 
   const handleFsChanged = (
     payload: FsChangedPayload,
@@ -234,15 +246,17 @@ export function buildEditorExternalWatchEventHandler(
     belowDeletedFolders: EditorExternalWatchBatchPathIndex['openEditorsBelowDeletedFolders']
   ): void => {
     const pending = new Map<string, PendingDelete>()
-    for (const { file, normalizedDeletePath } of belowDeletedFolders) {
-      const key = pendingKey(target, normalizedDeletePath)
-      // Why: a file's own pending delete (or an earlier folder's) already decides this tab.
+    for (const [key, tabs] of tabsByPendingKey(target, belowDeletedFolders)) {
+      // Why: a file's own pending delete (or an earlier folder's) already decides these tabs.
       if (
-        file.mode === 'edit' &&
         !pendingDeletes.has(key) &&
-        !isActiveMoveSourcePath(target.worktreeId, target.runtimeEnvironmentId, file.filePath)
+        !isActiveMoveSourcePath(
+          target.worktreeId,
+          target.runtimeEnvironmentId,
+          tabs[0].file.filePath
+        )
       ) {
-        const entry = { fileId: file.id }
+        const entry = { fileIds: tabs.map(({ file }) => file.id) }
         pendingDeletes.set(key, entry)
         pending.set(key, entry)
       }
@@ -257,32 +271,42 @@ export function buildEditorExternalWatchEventHandler(
         // A file create or a newer own delete replaced the entry and owns the tab now.
         if (pendingDeletes.get(key) === entry) {
           pendingDeletes.delete(key)
-          fileIds.add(entry.fileId)
+          entry.fileIds.forEach((fileId) => fileIds.add(fileId))
         }
       }
       const files = useAppStore.getState().openFiles.filter((file) => fileIds.has(file.id))
       if (files.length > 0) {
-        settleTabsBelowChangedFolder(target, files)
+        settleTabsWithoutOwnEvent(target, files)
       }
     }, EXTERNAL_MUTATION_DEBOUNCE_MS)
     folderDeleteTimers.add(timer)
   }
 
-  /** Marks the tab as deleted, unless the file comes back within the debounce. */
-  const scheduleDeletedMark = (key: string, fileId: string): void => {
+  /** Marks the file's tabs as deleted, unless the file comes back within the debounce. */
+  const scheduleDeletedMark = (
+    target: EditorExternalWatchTarget,
+    key: string,
+    fileIds: readonly string[]
+  ): void => {
     clearPendingDelete(key)
+    const overflowsBefore = overflowCount
     const timer = setTimeout(() => {
       pendingDeletes.delete(key)
-      // Why: the debounce window lets the tab close or leave edit mode, so re-check before writing to avoid tombstoning a stale tab.
+      // Why: the debounce window lets a tab close or leave edit mode, so re-check before writing to avoid tombstoning a stale tab.
       const state = useAppStore.getState()
-      const stillEditing = state.openFiles.some(
-        (candidate) => candidate.id === fileId && candidate.mode === 'edit'
+      const files = state.openFiles.filter(
+        (file) => fileIds.includes(file.id) && takesDeletedMark(file)
       )
-      if (stillEditing) {
-        state.setExternalMutation(fileId, 'deleted')
+      // Why: an overflow may have dropped the create that would have cancelled this mark.
+      if (overflowCount !== overflowsBefore) {
+        settleDeletedTabs(target, files)
+        return
+      }
+      for (const file of files) {
+        state.setExternalMutation(file.id, 'deleted')
       }
     }, EXTERNAL_MUTATION_DEBOUNCE_MS)
-    pendingDeletes.set(key, { fileId, timer })
+    pendingDeletes.set(key, { fileIds, timer })
   }
 
   const markDeletedEditors = (
@@ -302,11 +326,12 @@ export function buildEditorExternalWatchEventHandler(
       }
       return
     }
-    for (const { file, normalizedDeletePath } of deletedEditors) {
-      // Why: only edit tabs get the mark; a markdown preview shares the path key and would replace its source's timer.
-      if (file.mode === 'edit') {
-        scheduleDeletedMark(pendingKey(target, normalizedDeletePath), file.id)
-      }
+    for (const [key, tabs] of tabsByPendingKey(target, deletedEditors)) {
+      scheduleDeletedMark(
+        target,
+        key,
+        tabs.map(({ file }) => file.id)
+      )
     }
   }
 
@@ -328,7 +353,7 @@ export function buildEditorExternalWatchEventHandler(
     const deletedEditors = withoutOwnMoveSources(target, batchPaths.deletedOpenEditors)
     markDeletedEditors(payload, target, deletedEditors, openFilesAtStart)
     if (batchPaths.caseOnlyRenamedEditors.length > 0) {
-      settleCaseOnlyRenamedTabs(target, batchPaths.caseOnlyRenamedEditors)
+      settleDeletedTabs(target, batchPaths.caseOnlyRenamedEditors)
     }
     if (batchPaths.openEditorsBelowDeletedFolders.length > 0) {
       scheduleFolderDeleteSettle(target, batchPaths.openEditorsBelowDeletedFolders)
@@ -336,6 +361,7 @@ export function buildEditorExternalWatchEventHandler(
     clearMarksOfReturnedFiles(target, batchPaths)
 
     if (payload.events.some((event) => event.kind === 'overflow')) {
+      overflowCount += 1
       reconcileEditorTabsAfterOverflow(target, payload.resync === true)
       return
     }
