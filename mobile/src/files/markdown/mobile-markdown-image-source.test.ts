@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
-import { loadMarkdownPreviewImage } from './mobile-markdown-image-source'
+import {
+  loadMarkdownPreviewImage,
+  loadMarkdownPreviewImageSource
+} from './mobile-markdown-image-source'
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>'
 
@@ -45,5 +48,46 @@ describe('loadMarkdownPreviewImage', () => {
       loadMarkdownPreviewImage(host.client, 'wt', 'docs/guide.md', href)
     ).rejects.toThrow()
     expect(host.reads).toEqual([])
+  })
+
+  it('returns chunked media fallback for oversized local images without failing generically', async () => {
+    const client: MobileFilePreviewRpcSender = {
+      sendRequest: async (method) =>
+        method === 'files.readPreview'
+          ? { id: 'r', ok: false, error: { code: 'file_too_large', message: 'File is too large' } }
+          : { id: 'x', ok: false, error: { code: 'not_found', message: 'missing' } }
+    }
+
+    await expect(
+      loadMarkdownPreviewImageSource(client, 'wt-1', 'docs/guide.md', 'shots/large.png')
+    ).resolves.toEqual({
+      kind: 'media',
+      media: {
+        worktreeId: 'wt-1',
+        relativePath: 'docs/shots/large.png',
+        mimeType: 'image/png'
+      }
+    })
+    await expect(
+      loadMarkdownPreviewImage(client, 'wt-1', 'docs/guide.md', 'shots/large.png')
+    ).rejects.toThrow('Image is too large to preview inline')
+  })
+
+  it('still returns inline data URIs for normal local images', async () => {
+    const content = 'iVBORw0KGgo='
+    const client: MobileFilePreviewRpcSender = {
+      sendRequest: async (method) =>
+        method === 'files.readPreview'
+          ? {
+              id: 'r',
+              ok: true,
+              result: { content, isBinary: true, isImage: true, mimeType: 'image/png' }
+            }
+          : { id: 'x', ok: false, error: { code: 'not_found', message: 'missing' } }
+    }
+
+    await expect(
+      loadMarkdownPreviewImageSource(client, 'wt-1', 'docs/guide.md', 'shots/small.png')
+    ).resolves.toEqual({ kind: 'uri', uri: `data:image/png;base64,${content}` })
   })
 })
