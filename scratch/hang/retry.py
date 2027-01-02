@@ -513,7 +513,9 @@ def slow(case, how):
             time.sleep(1)
             lift = holder.kill
         else:
-            lift = lambda: open(f'{group}/cpu.max', 'w').write('max 1000000')
+            def lift():
+                rival.kill()
+                open(f'{group}/cpu.max', 'w').write('max 1000000')
             sh(f'rm -f {case.data}/orcad.lock')
         case.connect(d)
         if how == 'starved':
@@ -523,6 +525,10 @@ def slow(case, how):
             wait(lambda: os.path.exists(f'{case.data}/orcad.lock') or not case.alive(), 30, 0.002)
             for pid, _ in case.family():
                 open(f'{group}/cgroup.procs', 'w').write(str(pid))
+            # Shares the same 0.1% of a core: alone, a quick x64 start is over before one whole check.
+            rival = subprocess.Popen(['sh', '-c', 'while :; do :; done'], user=case.own.pw_uid, group=case.own.pw_gid, extra_groups=[])
+            case.procs.append(rival)
+            open(f'{group}/cgroup.procs', 'w').write(str(rival.pid))
             case.note('starved', published=case.published())
         case.second_server()
         ended = wait(lambda: case.published() or started(case.pid) != case.ticks, max(1, case.began + SLOW_FOR - time.time()))
