@@ -6,7 +6,8 @@ import {
   isSequencerStepUnapplied,
   pathExists,
   readOperationInProgress,
-  refuseAbortOverIgnoredFile
+  refuseAbortOverIgnoredFile,
+  sequencerAbortKeepsHead
 } from '../../source-control/mutations/git-conflict-operation'
 import { assertOperationRunIdentity } from '../../source-control/mutations/operation-run-identity'
 import type { GitAbortOperationRequest } from '#shared/git/status/git-status-types'
@@ -310,7 +311,9 @@ export async function recoverSequencer(
         request.expectedRunIdentity,
         options
       )
-      await refuseAbortOverIgnoredFile(execution, ['sequencer/head'])
+      if (!(await sequencerAbortKeepsHead(worktreePath, options))) {
+        await refuseAbortOverIgnoredFile(execution, ['sequencer/head'])
+      }
     }
     return runWithGitReadCacheInvalidation(() => runSequencerCommand(operation, action, execution))
       .then(() => undefined)

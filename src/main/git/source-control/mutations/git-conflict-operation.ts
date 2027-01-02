@@ -119,10 +119,34 @@ export async function isSequencerStepUnapplied(
   operation: 'cherry-pick' | 'revert',
   options: GitRuntimeOptions = {}
 ): Promise<boolean> {
-  const gitDir = await resolveGitDir(worktreePath, options)
-  const [hasMarker, abortSafety, head] = await Promise.all([
+  const [hasMarker, { expected, actual }] = await Promise.all([
     hasUncommittedSequencerStep(worktreePath, operation, options),
-    readFile(path.join(gitDir, 'sequencer', 'abort-safety'), 'utf8').catch(() => null),
+    readSequencerHead(worktreePath, options)
+  ])
+  return !hasMarker && expected === actual
+}
+
+/** Git's rollback_is_safe (sequencer.c): after a commit made by hand, --abort changes no files. */
+export async function sequencerAbortKeepsHead(
+  worktreePath: string,
+  options: GitRuntimeOptions = {}
+): Promise<boolean> {
+  const { expected, actual } = await readSequencerHead(worktreePath, options)
+  // An unreadable HEAD ('') is no proof of a hand-made commit.
+  return expected !== null && actual !== '' && expected !== actual
+}
+
+/** `expected`: where the sequence last left HEAD, null if unreadable. `actual`: '' if unreadable. */
+async function readSequencerHead(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<{ expected: string | null; actual: string }> {
+  const gitDir = await resolveGitDir(worktreePath, options)
+  const [expected, actual] = await Promise.all([
+    readFile(path.join(gitDir, 'sequencer', 'abort-safety'), 'utf8').then(
+      (content) => content.trim(),
+      () => null
+    ),
     gitExecFileAsync(
       ['rev-parse', '--verify', '--quiet', 'HEAD'],
       gitOptionsForWorktree(worktreePath, options)
@@ -131,7 +155,7 @@ export async function isSequencerStepUnapplied(
       () => ''
     )
   ])
-  return !hasMarker && abortSafety?.trim() === head
+  return { expected, actual }
 }
 
 /** Treat inaccessible paths as absent without throwing. */
