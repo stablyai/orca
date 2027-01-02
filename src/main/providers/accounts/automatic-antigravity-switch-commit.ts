@@ -182,6 +182,13 @@ export function commitAgySwitchSelection(args: {
     let beforeState: AccountSwitchSettings | undefined
     let releaseWrite: (() => void) | undefined
     let [committed, definiteUnpublished, settled] = [false, false, false]
+    let walk: string[] = []
+    const saveWalk = () => {
+      if (walk.length) {
+        deps.saveState(recordHandledSwitchCuts(deps.settings(), 'antigravity', walk))
+        args.onSettingsUpdated(deps.settings())
+      }
+    }
     const stillEligible = (at: number) =>
       current() &&
       at < entryDeadlineAt &&
@@ -221,13 +228,8 @@ export function commitAgySwitchSelection(args: {
               at,
               args.scanned
             )
-            recorded = nextManagedSwitchState(
-              beforeState,
-              'antigravity',
-              queued.cooldowns,
-              quotaCuts.agyWalkBatch([...queued.walkUpdates, ...args.walkIds], source),
-              at
-            )
+            walk = quotaCuts.agyWalkBatch([...queued.walkUpdates, ...args.walkIds], source)
+            recorded = nextManagedSwitchState(beforeState, 'antigravity', queued.cooldowns, [], at)
             deps.saveState(recorded)
             args.onSettingsUpdated(deps.settings())
             await boundedSwitchAwait(
@@ -273,7 +275,7 @@ export function commitAgySwitchSelection(args: {
         quotaCuts.settleAgyTimedOutSelect(
           selectP,
           candidate.accountId,
-          () => ({ beforeState, recorded, releaseWrite }),
+          () => ({ beforeState, recorded, releaseWrite, saveWalk }),
           isDefinitePrePublishFailure,
           deps
         )
@@ -289,15 +291,18 @@ export function commitAgySwitchSelection(args: {
       if (settled) {
         releaseWrite?.()
       }
+      const keep = settled && (committed || (Boolean(releaseWrite) && !definiteUnpublished))
+      const flush = () =>
+        boundedSwitchAwait(deps.flushState(), deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS, deps.now)
+      if (keep) {
+        saveWalk()
+        await flush().catch(() => {})
+      }
       await quotaCuts.restoreAgySwitchOnFailure(
-        {
-          ...deps,
-          flushState: () =>
-            boundedSwitchAwait(deps.flushState(), deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS, deps.now)
-        },
+        { ...deps, flushState: flush },
         beforeState,
         recorded,
-        settled && !committed && (!releaseWrite || definiteUnpublished)
+        settled && !keep
       )
     }
   })

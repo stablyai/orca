@@ -141,7 +141,12 @@ export function createAccountSwitchController(
         ? verdicts.deferSchedule(id, cut)
         : current
     }
-    const isCurrent = (candidate: AutomaticAccountSwitchCut) => check(candidate) === true
+    let deferred = false
+    const isCurrent = (candidate: AutomaticAccountSwitchCut) => {
+      const current = check(candidate)
+      deferred ||= current === 'defer'
+      return current === true
+    }
     return {
       collect: (id: string, cut: HostUsageLimitCut) => {
         const entry = eligibleAccountSwitchCut(
@@ -272,6 +277,7 @@ export function createAccountSwitchController(
             candidateKeys.forEach((key) => deferredKeys.add(key))
             continue
           }
+          deferred = false
           let stopped: AutomaticSwitchStop | undefined
           const stop = (reason: AutomaticSwitchStop): undefined => {
             stopped ??= reason
@@ -310,7 +316,12 @@ export function createAccountSwitchController(
               await notes.writeResult(moved, adapter.label, canNote)
             }
           } else {
-            if (wroteReasons && adapter.idle() && (failed || adapter.after() === currentAfter)) {
+            if (
+              !deferred &&
+              wroteReasons &&
+              adapter.idle() &&
+              (failed || adapter.after() === currentAfter)
+            ) {
               skipped.set(provider, {
                 report,
                 stamp,
