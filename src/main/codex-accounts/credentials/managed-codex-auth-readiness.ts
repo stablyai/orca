@@ -21,6 +21,7 @@ type StoredCodexAuth = {
   agent_identity?: unknown
   personal_access_token?: unknown
   bedrock_api_key?: unknown
+  bedrock_access_keys?: unknown
   last_refresh?: unknown
   tokens?: unknown
 }
@@ -30,7 +31,8 @@ const KNOWN_CREDENTIAL_KEYS = [
   'tokens',
   'agent_identity',
   'personal_access_token',
-  'bedrock_api_key'
+  'bedrock_api_key',
+  'bedrock_access_keys'
 ] as const
 const KNOWN_AGENT_IDENTITY_RECORD_KEYS = [
   'agent_runtime_id',
@@ -163,6 +165,8 @@ function hasCredentialForDeclaredMode(auth: StoredCodexAuth): boolean {
       return isNonEmptyString(auth.personal_access_token)
     case 'bedrockApiKey':
       return hasBedrockApiKey(auth.bedrock_api_key)
+    case 'bedrockAccessKeys':
+      return hasBedrockAccessKeys(auth.bedrock_access_keys)
     default:
       return true
   }
@@ -176,14 +180,19 @@ function hasCredentialWithoutDeclaredMode(auth: StoredCodexAuth): boolean {
       hasChatGptCredential(auth.tokens) ||
       hasAgentIdentityCredential(auth.agent_identity) ||
       isNonEmptyString(auth.personal_access_token) ||
-      hasBedrockApiKey(auth.bedrock_api_key)
+      hasBedrockApiKey(auth.bedrock_api_key) ||
+      hasBedrockAccessKeys(auth.bedrock_access_keys)
     )
   }
   return Object.keys(auth).some((key) => key !== 'auth_mode' && key !== 'last_refresh')
 }
 
 function hasIncompleteCredentialMaterial(auth: StoredCodexAuth): boolean {
-  return hasChatGptTokenMaterial(auth.tokens) || hasAgentIdentityMaterial(auth.agent_identity)
+  return (
+    hasChatGptTokenMaterial(auth.tokens) ||
+    hasAgentIdentityMaterial(auth.agent_identity) ||
+    hasBedrockAccessKeysMaterial(auth.bedrock_access_keys)
+  )
 }
 
 function hasAgentIdentityCredential(value: unknown): boolean {
@@ -200,6 +209,21 @@ function hasAgentIdentityCredential(value: unknown): boolean {
 
 function hasBedrockApiKey(value: unknown): boolean {
   return isPlainRecord(value) && isNonEmptyString(value.api_key)
+}
+
+function hasBedrockAccessKeys(value: unknown): boolean {
+  return (
+    isPlainRecord(value) &&
+    isNonEmptyString(value.access_key_id) &&
+    isNonEmptyString(value.secret_access_key)
+  )
+}
+
+function hasBedrockAccessKeysMaterial(value: unknown): boolean {
+  return (
+    isPlainRecord(value) &&
+    [value.access_key_id, value.secret_access_key, value.session_token].some(isNonEmptyString)
+  )
 }
 
 function hasChatGptTokenMaterial(tokens: unknown): boolean {
