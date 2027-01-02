@@ -15,24 +15,28 @@ import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import type { OpenAiCompatibleSpeechProviderSummary } from '../../../../../shared/speech/speech-types'
+import type {
+  OpenAiCompatibleSpeechProvider,
+  OpenAiCompatibleSpeechProviderSummary
+} from '../../../../../shared/speech/speech-types'
 import { isSameOpenAiCompatibleEndpoint } from '../../../../../shared/speech/openai-compatible-endpoint'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import { keptOrSaved } from './first-run-setup'
 
 type OpenAiCompatibleProviderDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSaved: () => void
+  onSave: (input: OpenAiCompatibleSpeechProvider) => Promise<void>
 }
 
 export function OpenAiCompatibleProviderDialog({
   open,
   onOpenChange,
-  onSaved
+  onSave
 }: OpenAiCompatibleProviderDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const [baseUrl, setBaseUrl] = useState('')
-  const [model, setModel] = useState('')
+  const [typedBaseUrl, setTypedBaseUrl] = useState<string | null>(null)
+  const [typedModel, setTypedModel] = useState<string | null>(null)
   const [apiKey, setApiKey] = useState('')
   const [saved, setSaved] = useState<OpenAiCompatibleSpeechProviderSummary | null>(null)
   const [pending, setPending] = useState(false)
@@ -42,22 +46,25 @@ export function OpenAiCompatibleProviderDialog({
       return
     }
     let cancelled = false
+    setTypedBaseUrl(null)
+    setTypedModel(null)
     setApiKey('')
+    setSaved(null)
     void window.api.speech
       .getOpenAiCompatibleProvider()
       .then((summary) => {
-        if (cancelled) {
-          return
+        if (!cancelled) {
+          setSaved(summary)
         }
-        setBaseUrl(summary?.baseUrl ?? '')
-        setModel(summary?.model ?? '')
-        setSaved(summary)
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
   }, [open])
+
+  const baseUrl = keptOrSaved(typedBaseUrl, saved?.baseUrl)
+  const model = keptOrSaved(typedModel, saved?.model)
 
   const [attempted, setAttempted] = useSubmitAttempt(open)
   const urlError = useFieldError(attempted && !baseUrl.trim())
@@ -77,8 +84,7 @@ export function OpenAiCompatibleProviderDialog({
     }
     setPending(true)
     try {
-      await window.api.speech.saveOpenAiCompatibleProvider({ baseUrl, model, apiKey })
-      onSaved()
+      await onSave({ baseUrl, model, apiKey })
       onOpenChange(false)
     } catch (err) {
       toast.error(
@@ -124,7 +130,7 @@ export function OpenAiCompatibleProviderDialog({
               )}
               spellCheck={false}
               disabled={pending}
-              onChange={(event) => setBaseUrl(event.target.value)}
+              onChange={(event) => setTypedBaseUrl(event.target.value)}
             />
             {urlError.hint}
           </div>
@@ -142,7 +148,7 @@ export function OpenAiCompatibleProviderDialog({
               )}
               spellCheck={false}
               disabled={pending}
-              onChange={(event) => setModel(event.target.value)}
+              onChange={(event) => setTypedModel(event.target.value)}
             />
             {modelError.hint}
           </div>

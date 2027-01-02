@@ -376,7 +376,7 @@ describe('a saved dictation provider key', () => {
       const badEnvelope = sealed(malformed)
       writeFileSync(path, badEnvelope)
 
-      await expect(save(blankEdit)).rejects.toThrow(/could not be decrypted/)
+      await expect(save(blankEdit)).rejects.toThrow(/could not be read/)
       expect(verify).not.toHaveBeenCalled()
       expect(onDisk()).toBe(badEnvelope)
 
@@ -452,4 +452,306 @@ describe('a saved dictation provider key', () => {
     const zcode = await import('../zcode/zcode-plan-api-key-store')
     expect(await zcode.readZcodePlanApiKey()).toBe('made-up-plan-key')
   })
+})
+
+describe('saved speech keys: last action wins', () => {
+  const CHANGED = 'This changed since you looked, so nothing was saved.'
+
+  const makeSecretStore = () => ({
+    isEncryptionAvailable: () => true,
+    encryptString: (plaintext: string) => Buffer.from(`sealed:${plaintext}`, 'utf8'),
+    decryptString: (ciphertext: Buffer) => {
+      const text = ciphertext.toString('utf8')
+      if (!text.startsWith('sealed:')) {
+        throw new Error('foreign ciphertext')
+      }
+      return text.slice('sealed:'.length)
+    },
+    describeProtectionGap: () => null
+  })
+
+  type StoreKind = 'openai' | 'openai-compatible'
+
+  async function createHarness(kind: StoreKind) {
+    vi.resetModules()
+    const secretStoreMod = await import('#shared/secure-storage/secret-store')
+    secretStoreMod.setSecretStore(makeSecretStore())
+    const sessionFetch = await import('../network/main-session-fetch')
+    const held: PromiseWithResolvers<Response>[] = []
+    const arrived: (() => void)[] = []
+    const waitForRequests = (count: number): Promise<void> =>
+      held.length >= count
+        ? Promise.resolve()
+        : new Promise((resolve) => {
+            arrived.push(() => {
+              if (held.length >= count) {
+                resolve()
+              }
+            })
+          })
+    vi.spyOn(sessionFetch, 'cloudSessionFetch').mockImplementation(() => {
+      const deferred = Promise.withResolvers<Response>()
+      held.push(deferred)
+      arrived.forEach((cb) => cb())
+      return deferred.promise
+    })
+
+    const verify = await import('../speech/openai-api-key-verification')
+    if (kind === 'openai') {
+      const store = await import('../speech/openai-api-key-store')
+      return {
+        held,
+        waitForRequests,
+        path: () => store.getOpenAiKeyPath(),
+        save: (key: string) => verify.saveVerifiedOpenAiSpeechApiKey(key),
+        saveDirect: (key: string) => store.saveOpenAiSpeechApiKey(key),
+        clear: () => store.clearOpenAiSpeechApiKey(),
+        readKey: async (): Promise<string | null> => {
+          try {
+            return await store.readOpenAiSpeechApiKey()
+          } catch (error) {
+            if (error instanceof Error && error.message === 'OpenAI API key is not configured') {
+              return null
+            }
+            throw error
+          }
+        }
+      }
+    }
+
+    const store = await import('../speech/openai-compatible-speech-provider-store')
+    const base = { baseUrl: 'https://one.example/v1', model: 'one' }
+    return {
+      held,
+      waitForRequests,
+      path: () => store.openAiCompatibleSpeechProviderEnvelopeFile().path,
+      save: (key: string, model = 'one') =>
+        verify.saveVerifiedOpenAiCompatibleSpeechProvider({ ...base, model, apiKey: key }),
+      saveDirect: (key: string, model = 'one') =>
+        store.saveOpenAiCompatibleSpeechProvider({ ...base, model, apiKey: key }),
+      clear: () => store.clearOpenAiCompatibleSpeechProvider(),
+      readKey: async (): Promise<string | null> =>
+        (await store.readOpenAiCompatibleSpeechProvider())?.apiKey ?? null
+    }
+  }
+
+  beforeEach(() => {
+    homeState.dir = mkdtempSync(join(tmpdir(), 'orca-key-order-'))
+  })
+
+  afterEach(async () => {
+    const secretStoreMod = await import('#shared/secure-storage/secret-store')
+    secretStoreMod._resetSecretStoreForTests()
+    vi.restoreAllMocks()
+    delete fsFailure.readFile
+    delete fsFailure.rename
+    rmSync(homeState.dir, { recursive: true, force: true })
+  })
+
+  it.each<StoreKind>(['openai', 'openai-compatible'])(
+    '%s: save then remove removes at once, leaves disk untouched before reply, and refuses late save',
+    async (kind) => {
+      const h = await createHarness(kind)
+      // Also covers starting from absent file (file stays absent before reply and after remove).
+      const fromAbsent = h.save('made-up-key-a')
+      await h.waitForRequests(1)
+      expect(await h.readKey()).toBeNull()
+      await h.clear()
+      h.held[0].resolve(new Response(null, { status: 400 }))
+      await expect(fromAbsent).rejects.toThrow(CHANGED)
+      expect(await h.readKey()).toBeNull()
+
+      // Starting from an existing saved key: file stays untouched until reply, remove wins at once.
+      await h.saveDirect('made-up-key-0')
+      const before = readFileSync(h.path())
+      const pending = h.save('made-up-key-a')
+      await h.waitForRequests(2)
+      expect(readFileSync(h.path())).toEqual(before)
+      await h.clear()
+      expect(await h.readKey()).toBeNull()
+      h.held[1].resolve(new Response(null, { status: 400 }))
+      await expect(pending).rejects.toThrow(CHANGED)
+      expect(await h.readKey()).toBeNull()
+    }
+  )
+
+  it.each<StoreKind>(['openai', 'openai-compatible'])(
+    '%s: save A then save B, B ends first -> B wins and A is refused',
+    async (kind) => {
+      const h = await createHarness(kind)
+      const saveA = h.save('made-up-key-a')
+      const saveB = h.save('made-up-key-b')
+      await h.waitForRequests(2)
+
+      h.held[1].resolve(new Response(null, { status: 400 }))
+      await saveB
+      expect(await h.readKey()).toBe('made-up-key-b')
+
+      h.held[0].resolve(new Response(null, { status: 400 }))
+      await expect(saveA).rejects.toThrow(CHANGED)
+      expect(await h.readKey()).toBe('made-up-key-b')
+    }
+  )
+
+  it.each<StoreKind>(['openai', 'openai-compatible'])(
+    '%s: save A then save B, A ends first -> A then B',
+    async (kind) => {
+      const h = await createHarness(kind)
+      const saveA = h.save('made-up-key-a')
+      const saveB = h.save('made-up-key-b')
+      await h.waitForRequests(2)
+
+      h.held[0].resolve(new Response(null, { status: 400 }))
+      await saveA
+      expect(await h.readKey()).toBe('made-up-key-a')
+
+      h.held[1].resolve(new Response(null, { status: 400 }))
+      await saveB
+      expect(await h.readKey()).toBe('made-up-key-b')
+    }
+  )
+
+  it.each<StoreKind>(['openai', 'openai-compatible'])(
+    '%s: save A then save B, B rejected (401) -> A still saves',
+    async (kind) => {
+      const h = await createHarness(kind)
+      const saveA = h.save('made-up-key-a')
+      const saveB = h.save('made-up-key-b')
+      await h.waitForRequests(2)
+
+      h.held[1].resolve(
+        new Response(JSON.stringify({ error: { message: 'rejected' } }), { status: 401 })
+      )
+      await expect(saveB).rejects.toThrow(/rejected/)
+
+      h.held[0].resolve(new Response(null, { status: 400 }))
+      await saveA
+      expect(await h.readKey()).toBe('made-up-key-a')
+    }
+  )
+
+  it.each<StoreKind>(['openai', 'openai-compatible'])(
+    '%s: remove then save -> saved',
+    async (kind) => {
+      const h = await createHarness(kind)
+      await h.saveDirect('made-up-key-0')
+      const removing = h.clear()
+      const saving = h.save('made-up-key-new')
+      await removing
+      await h.waitForRequests(1)
+      h.held[0].resolve(new Response(null, { status: 400 }))
+      await saving
+      expect(await h.readKey()).toBe('made-up-key-new')
+    }
+  )
+
+  it('openai-compatible: blank-key save is refused when another save lands during the check', async () => {
+    const h = await createHarness('openai-compatible')
+    await h.saveDirect('made-up-key-0')
+    const saveA = h.save('made-up-key-a', 'model-a')
+    const saveBlank = h.save('', 'model-b')
+    await h.waitForRequests(2)
+
+    h.held[0].resolve(new Response(null, { status: 400 }))
+    await saveA
+    expect(await h.readKey()).toBe('made-up-key-a')
+
+    h.held[1].resolve(new Response(null, { status: 400 }))
+    await expect(saveBlank).rejects.toThrow(CHANGED)
+    expect(await h.readKey()).toBe('made-up-key-a')
+
+    // Pressing Save again with a blank key now keeps the newer key.
+    const retry = h.save('', 'model-b')
+    await h.waitForRequests(3)
+    h.held[2].resolve(new Response(null, { status: 400 }))
+    await retry
+    expect(await h.readKey()).toBe('made-up-key-a')
+  })
+
+  it.each<StoreKind>(['openai', 'openai-compatible'])(
+    '%s: second process replacing or removing during check causes refusal without overwriting',
+    async (kind) => {
+      const process1 = await createHarness(kind)
+      await process1.saveDirect('made-up-key-0')
+
+      const p1Replace = process1.save('made-up-key-p1')
+      await process1.waitForRequests(1)
+      const process2 = await createHarness(kind)
+      await process2.saveDirect('made-up-key-p2')
+      const bytesAfterP2 = readFileSync(process1.path())
+      process1.held[0].resolve(new Response(null, { status: 400 }))
+      await expect(p1Replace).rejects.toThrow(CHANGED)
+      expect(readFileSync(process1.path())).toEqual(bytesAfterP2)
+
+      const p1AfterRemove = process1.save('made-up-key-p1-again')
+      await process1.waitForRequests(2)
+      await process2.clear()
+      process1.held[1].resolve(new Response(null, { status: 400 }))
+      await expect(p1AfterRemove).rejects.toThrow(CHANGED)
+      expect(await process1.readKey()).toBeNull()
+    }
+  )
+
+  it('openai: in-memory key is invalidated when a second process replaces or removes the file', async () => {
+    const process1 = await createHarness('openai')
+    await process1.saveDirect('made-up-key-1')
+    expect(await process1.readKey()).toBe('made-up-key-1')
+
+    const process2 = await createHarness('openai')
+    await process2.saveDirect('made-up-key-2')
+    expect(await process1.readKey()).toBe('made-up-key-2')
+
+    await process2.clear()
+    expect(await process1.readKey()).toBeNull()
+  })
+
+  it.each<StoreKind>(['openai', 'openai-compatible'])(
+    '%s: crash between stage and rename leaves original file intact and lets a newer save succeed',
+    async (kind) => {
+      const h = await createHarness(kind)
+      await h.saveDirect('made-up-key-0')
+      const before = readFileSync(h.path())
+      const saveA = h.save('made-up-key-a')
+      const saveB = h.save('made-up-key-b')
+      await h.waitForRequests(2)
+
+      fsFailure.rename = Object.assign(new Error('stopped'), { code: 'EIO' })
+      h.held[0].resolve(new Response(null, { status: 400 }))
+      await expect(saveA).rejects.toThrow('stopped')
+      expect(readFileSync(h.path())).toEqual(before)
+      expect(
+        readdirSync(homeState.dir, { recursive: true }).filter((name) =>
+          String(name).includes('.tmp')
+        )
+      ).toHaveLength(0)
+
+      delete fsFailure.rename
+      h.held[1].resolve(new Response(null, { status: 400 }))
+      await saveB
+      expect(await h.readKey()).toBe('made-up-key-b')
+    }
+  )
+
+  it.each<StoreKind>(['openai', 'openai-compatible'])(
+    '%s: unreadable and damaged files can still be repaired by typing a key',
+    async (kind) => {
+      const h = await createHarness(kind)
+      await h.saveDirect('made-up-key-0')
+
+      fsFailure.readFile = Object.assign(new Error('denied'), { code: 'EACCES' })
+      const repairUnreadable = h.save('made-up-key-repaired-1')
+      await h.waitForRequests(1)
+      h.held[0].resolve(new Response(null, { status: 400 }))
+      await repairUnreadable
+      delete fsFailure.readFile
+      expect(await h.readKey()).toBe('made-up-key-repaired-1')
+
+      writeFileSync(h.path(), 'damaged-bytes')
+      const repairDamaged = h.save('made-up-key-repaired-2')
+      await h.waitForRequests(2)
+      h.held[1].resolve(new Response(null, { status: 400 }))
+      await repairDamaged
+      expect(await h.readKey()).toBe('made-up-key-repaired-2')
+    }
+  )
 })

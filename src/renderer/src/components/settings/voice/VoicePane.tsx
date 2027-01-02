@@ -4,7 +4,11 @@ import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-re
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
-import type { SpeechModelManifest, VoiceSettings } from '#shared/speech/speech-types'
+import type {
+  OpenAiCompatibleSpeechProvider,
+  SpeechModelManifest,
+  VoiceSettings
+} from '#shared/speech/speech-types'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -18,7 +22,9 @@ import { VoiceInputSettings } from './VoiceInputSettings'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
 import { VoiceDictationSettings } from './VoiceDictationSettings'
 import {
+  clearRemovedCloudModel,
   createSpeechCatalogLoader,
+  nextCloudModel,
   speechCatalogKey,
   recommendedLocalModel,
   setUpDictation
@@ -75,27 +81,26 @@ export function VoicePane({
   const [pendingCloudModelId, setPendingCloudModelId] = useState<string | null>(null)
   const [compatibleDialogOpen, setCompatibleDialogOpen] = useState(false)
   const mountedRef = useRef(true)
-  // Merge async whole-object writes into committed current settings; render snapshots could undo toggles changed during IPC and disable the microphone picker.
-  const voiceSettingsRef = useRef(voiceSettings)
-  useEffect(() => {
-    voiceSettingsRef.current = voiceSettings
-  }, [voiceSettings])
 
   const handlePaneRef = useCallback((node: HTMLDivElement | null): void => {
     mountedRef.current = node !== null
   }, [])
 
+  const readVoice = useCallback(
+    () => useAppStore.getState().settings?.voice ?? defaultVoiceSettings,
+    [defaultVoiceSettings]
+  )
   const setupId = useRef(0)
   const inputWrite = useRef<Promise<void> | undefined>(undefined)
   const updateVoiceSettings = useCallback(
     (updates: Partial<VoiceSettings>): void | Promise<void> => {
-      const write = updateSettings({ voice: { ...voiceSettingsRef.current, ...updates } })
+      const write = updateSettings({ voice: { ...readVoice(), ...updates } })
       if ('dictationLanguage' in updates || 'speechGpu' in updates || 'sttModel' in updates) {
         inputWrite.current = Promise.resolve(write)
       }
       return write
     },
-    [updateSettings]
+    [readVoice, updateSettings]
   )
 
   useEffect(() => {
@@ -154,7 +159,6 @@ export function VoicePane({
       void updateVoiceSettings({ enabled: false })
       return
     }
-    const readVoice = () => useAppStore.getState().settings?.voice ?? defaultVoiceSettings
     const id = downloadId && readVoice().sttModel ? setupId.current : ++setupId.current
     await setUpDictation({
       readVoice,
@@ -177,7 +181,6 @@ export function VoicePane({
   const selectedModel = catalog.find((m) => m.id === voiceSettings.sttModel)
 
   // Unfiltered: a saved provider stays removable while the team blocks cloud models.
-  const selectedProvider = loadedCatalog?.find((m) => m.id === voiceSettings.sttModel)?.provider
   const compatibleModel = loadedCatalog?.find((m) => m.provider === 'openai-compatible')
   const compatibleConfigured =
     compatibleModel !== undefined &&
@@ -202,19 +205,23 @@ export function VoicePane({
     }
   }
 
-  const handleCompatibleSaved = (): void => {
-    if (pendingCloudModelId) {
-      updateVoiceSettings({ sttModel: pendingCloudModelId })
+  const saveCompatibleProvider = async (input: OpenAiCompatibleSpeechProvider): Promise<void> => {
+    const modelId = pendingCloudModelId
+    const previous = readVoice().sttModel
+    await window.api.speech.saveOpenAiCompatibleProvider(input)
+    const patch = nextCloudModel(readVoice().sttModel, previous, modelId)
+    if (patch.sttModel) {
+      updateVoiceSettings(patch)
     }
-    setPendingCloudModelId(null)
     refreshModelStates()
   }
 
   const removeCompatibleProvider = async (): Promise<void> => {
     try {
       await window.api.speech.clearOpenAiCompatibleProvider()
-      if (selectedProvider === 'openai-compatible') {
-        updateVoiceSettings({ sttModel: '' })
+      const patch = clearRemovedCloudModel(readVoice().sttModel, loadedCatalog, 'openai-compatible')
+      if ('sttModel' in patch) {
+        updateVoiceSettings(patch)
       }
       refreshModelStates()
     } catch (err) {
@@ -229,17 +236,18 @@ export function VoicePane({
   }
 
   const saveOpenAiApiKey = async (): Promise<void> => {
+    const modelId = pendingCloudModelId
+    const previousModel = readVoice().sttModel
     setOpenAiKeyPending(true)
     try {
       await window.api.speech.saveOpenAiApiKey(openAiApiKeyDraft)
       updateVoiceSettings({
         openAiApiKeyConfigured: true,
-        sttModel: pendingCloudModelId ?? voiceSettings.sttModel
+        ...nextCloudModel(readVoice().sttModel, previousModel, modelId)
       })
       await refreshModelStates()
       setOpenAiDialogOpen(false)
       setOpenAiApiKeyDraft('')
-      setPendingCloudModelId(null)
       toast.success(t('auto.components.settings.VoicePane.506df81ba6', 'OpenAI API key saved'))
     } catch (err) {
       toast.error(
@@ -259,12 +267,11 @@ export function VoicePane({
       await window.api.speech.clearOpenAiApiKey()
       updateVoiceSettings({
         openAiApiKeyConfigured: false,
-        sttModel: selectedProvider === 'openai' ? '' : voiceSettings.sttModel
+        ...clearRemovedCloudModel(readVoice().sttModel, loadedCatalog, 'openai')
       })
       await refreshModelStates()
       setOpenAiDialogOpen(false)
       setOpenAiApiKeyDraft('')
-      setPendingCloudModelId(null)
       toast.success(t('auto.components.settings.VoicePane.37aba8bb63', 'OpenAI API key cleared'))
     } catch (err) {
       toast.error(
@@ -394,7 +401,7 @@ export function VoicePane({
       <OpenAiCompatibleProviderDialog
         open={compatibleDialogOpen}
         onOpenChange={setCompatibleDialogOpen}
-        onSaved={handleCompatibleSaved}
+        onSave={saveCompatibleProvider}
       />
 
       <OpenAiTranscriptionKeyDialog

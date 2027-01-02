@@ -1,8 +1,9 @@
 import { liveElectronSyncEncryptionAvailable } from '../credentials/electron-sync-secret-sealing'
-import { saveOpenAiSpeechApiKey } from './openai-api-key-store'
+import { beginOpenAiSpeechApiKeyEdit, saveOpenAiSpeechApiKey } from './openai-api-key-store'
 import { OPENAI_TRANSCRIPTION_URL } from './cloud-transcription-target'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import {
+  beginOpenAiCompatibleSpeechProviderEdit,
   resolveOpenAiCompatibleSpeechProviderForSave,
   saveOpenAiCompatibleSpeechProvider
 } from './openai-compatible-speech-provider-store'
@@ -19,12 +20,18 @@ const KEY_CHECK_TIMEOUT_MS = 10_000
 /** Refuses keys OpenAI rejects for transcription; offline or other failures still save, as before. */
 export async function saveVerifiedOpenAiSpeechApiKey(apiKey: string): Promise<void> {
   assertTeamAllowsCloudVoice()
-  const available = await liveElectronSyncEncryptionAvailable()
-  const trimmed = apiKey.trim()
-  if (trimmed) {
-    await rejectUnauthorizedKey(OPENAI_TRANSCRIPTION_URL, trimmed, 'OpenAI')
+  const edit = beginOpenAiSpeechApiKeyEdit()
+  try {
+    await edit.ready
+    const available = await liveElectronSyncEncryptionAvailable()
+    const trimmed = apiKey.trim()
+    if (trimmed) {
+      await rejectUnauthorizedKey(OPENAI_TRANSCRIPTION_URL, trimmed, 'OpenAI')
+    }
+    await saveOpenAiSpeechApiKey(apiKey, available, { edit })
+  } finally {
+    edit.end()
   }
-  await saveOpenAiSpeechApiKey(apiKey, available)
 }
 
 /** Same check against the provider's own endpoint, which also catches a wrong base URL. */
@@ -32,15 +39,21 @@ export async function saveVerifiedOpenAiCompatibleSpeechProvider(
   input: OpenAiCompatibleSpeechProvider
 ): Promise<void> {
   assertTeamAllowsCloudVoice()
-  const available = await liveElectronSyncEncryptionAvailable()
-  const { provider, requireSealed } = await resolveOpenAiCompatibleSpeechProviderForSave(
-    input,
-    available
-  )
-  const url = openAiCompatibleTranscriptionUrl(provider.baseUrl)
-  await rejectUnauthorizedKey(url, provider.apiKey, new URL(url).host)
-  const writeAvailable = requireSealed ? await liveElectronSyncEncryptionAvailable() : available
-  await saveOpenAiCompatibleSpeechProvider(provider, writeAvailable, { requireSealed })
+  const edit = beginOpenAiCompatibleSpeechProviderEdit(input.apiKey.trim() !== '')
+  try {
+    await edit.ready
+    const available = await liveElectronSyncEncryptionAvailable()
+    const { provider, requireSealed } = await resolveOpenAiCompatibleSpeechProviderForSave(
+      input,
+      available
+    )
+    const url = openAiCompatibleTranscriptionUrl(provider.baseUrl)
+    await rejectUnauthorizedKey(url, provider.apiKey, new URL(url).host)
+    const writeAvailable = requireSealed ? await liveElectronSyncEncryptionAvailable() : available
+    await saveOpenAiCompatibleSpeechProvider(provider, writeAvailable, { requireSealed, edit })
+  } finally {
+    edit.end()
+  }
 }
 
 async function rejectUnauthorizedKey(url: string, apiKey: string, label: string): Promise<void> {

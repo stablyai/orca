@@ -1,10 +1,10 @@
 import type { BigIntStats } from 'node:fs'
 import { readFile, rm, stat } from 'node:fs/promises'
+import { createCredentialFileEdits, type CredentialFileEdit } from './credential-file-edits'
 import {
   credentialFileExists,
   hardenCredentialFile,
-  inCredentialFileOrder,
-  stageCredentialFile
+  inCredentialFileOrder
 } from './credential-file-io'
 import {
   canUnsealElectronSyncSecret,
@@ -29,10 +29,11 @@ type EncryptedApiKeyFileStore = {
   envelopeFile: () => { path: string; envelopePrefix: string }
   protection: () => Promise<SecretAtRestProtection | null>
   has: () => Promise<boolean>
+  beginEdit: (replacesKey: boolean) => CredentialFileEdit
   save: (
     key: string,
     liveAvailable?: boolean,
-    options?: { requireSealed?: boolean }
+    options?: { requireSealed?: boolean; edit?: CredentialFileEdit }
   ) => Promise<void>
   read: (liveAvailable?: boolean) => Promise<string | null>
   readForUpdate: (liveAvailable?: boolean) => Promise<{ value: string; sealed: boolean } | null>
@@ -67,6 +68,8 @@ export function createEncryptedApiKeyFileStore({
   function getApiKeyPath(): string {
     return join(orcaUserDir(), fileName)
   }
+
+  const edits = createCredentialFileEdits(getApiKeyPath)
 
   function keyFileSignature(stats: BigIntStats): string | null {
     // Skip stat-only caching on filesystems without stable inodes (e.g. FAT32/synthetic mounts).
@@ -191,7 +194,7 @@ export function createEncryptedApiKeyFileStore({
   async function save(
     key: string,
     liveAvailable?: boolean,
-    options?: { requireSealed?: boolean }
+    options?: { requireSealed?: boolean; edit?: CredentialFileEdit }
   ): Promise<void> {
     const trimmed = key.trim()
     if (!trimmed) {
@@ -207,9 +210,8 @@ export function createEncryptedApiKeyFileStore({
         `[${logScope}] safeStorage encryption unavailable — storing ${providerLabel} API key in plaintext`
       )
     }
-    await stageCredentialFile(
-      getApiKeyPath(),
-      encodeApiKeyEnvelope(prepared.kind, prepared.payload),
+    await options!.edit!.publish(
+      Buffer.from(encodeApiKeyEnvelope(prepared.kind, prepared.payload), 'utf8'),
       { durable: true, createDirectory: true }
     )
   }
@@ -315,13 +317,18 @@ export function createEncryptedApiKeyFileStore({
   }
 
   return {
+    beginEdit: (replacesKey) => edits.begin(replacesKey),
     has: () => inCredentialFileOrder(getApiKeyPath(), has),
-    save: (key, liveAvailable, options) =>
-      inCredentialFileOrder(getApiKeyPath(), () => save(key, liveAvailable, options)),
+    save: (key, liveAvailable, options) => {
+      const edit = options?.edit ?? edits.begin(true)
+      return inCredentialFileOrder(getApiKeyPath(), () =>
+        save(key, liveAvailable, { ...options, edit })
+      ).finally(edit.end)
+    },
     read: (liveAvailable) => inCredentialFileOrder(getApiKeyPath(), () => read(liveAvailable)),
     readForUpdate: (liveAvailable) =>
       inCredentialFileOrder(getApiKeyPath(), () => readForUpdate(liveAvailable)),
-    clear: () => inCredentialFileOrder(getApiKeyPath(), clear),
+    clear: () => edits.remove(clear),
     protection: () => inCredentialFileOrder(getApiKeyPath(), protection),
     envelopeFile: () => ({ path: getApiKeyPath(), envelopePrefix })
   }

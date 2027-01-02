@@ -3,6 +3,7 @@ import { isSecretUnavailableError } from '../credentials/protected-secret-async-
 import { z } from 'zod'
 import { liveElectronSyncEncryptionAvailable } from '../credentials/electron-sync-secret-sealing'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import type { CredentialFileEdit } from '../credentials/credential-file-edits'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import { savedCredentialUnreadable } from '../credentials/saved-credential-readability'
 import type {
@@ -19,6 +20,7 @@ const store = createEncryptedApiKeyFileStore({
   logScope: 'speech'
 })
 
+export const beginOpenAiCompatibleSpeechProviderEdit = store.beginEdit
 export const hasOpenAiCompatibleSpeechProvider = store.has
 export const clearOpenAiCompatibleSpeechProvider = store.clear
 export const openAiCompatibleSpeechProviderEnvelopeFile = store.envelopeFile
@@ -132,7 +134,7 @@ async function savedKeyFor(
     throw new Error(
       isSecretUnavailableError(error)
         ? 'OpenAI-compatible speech provider API key could not be decrypted because the key store is unavailable'
-        : 'OpenAI-compatible speech provider API key could not be decrypted. Enter the key again or remove the provider.',
+        : 'OpenAI-compatible speech provider could not be read. Enter the key again or remove the provider.',
       { cause: error }
     )
   }
@@ -141,7 +143,7 @@ async function savedKeyFor(
 export async function saveOpenAiCompatibleSpeechProvider(
   provider: OpenAiCompatibleSpeechProvider,
   liveAvailable?: boolean,
-  options?: { requireSealed?: boolean }
+  options?: { requireSealed?: boolean; edit?: CredentialFileEdit }
 ): Promise<void> {
   await store.save(
     JSON.stringify(provider),

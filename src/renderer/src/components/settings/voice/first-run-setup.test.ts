@@ -5,7 +5,14 @@ import type {
   SpeechModelState,
   VoiceSettings
 } from '#shared/speech/speech-types'
-import { createSpeechCatalogLoader, setUpDictation, speechCatalogKey } from './first-run-setup'
+import {
+  clearRemovedCloudModel,
+  createSpeechCatalogLoader,
+  keptOrSaved,
+  nextCloudModel,
+  setUpDictation,
+  speechCatalogKey
+} from './first-run-setup'
 import { voiceSpeechModelRows } from './voice-speech-model-rows'
 
 vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, text: string) => text }))
@@ -256,4 +263,33 @@ it('preserves an explicit selection while the model state is loading', async () 
   await setUpDictation(options)
   expect(voice).toMatchObject({ sttModel: 'manual', enabled: false })
   expect(downloads).toEqual([])
+})
+
+it('keeps a model chosen meanwhile when a cloud save or removal finishes', () => {
+  const models: SpeechModelManifest[] = [
+    ...catalog,
+    { ...catalog[0], id: 'openai-gpt-transcribe', provider: 'openai', recommended: false },
+    { ...catalog[0], id: 'openai-compatible', provider: 'openai-compatible', recommended: false }
+  ]
+  expect(nextCloudModel('local-multilingual', 'local-multilingual', 'openai-compatible')).toEqual({
+    sttModel: 'openai-compatible'
+  })
+  expect(nextCloudModel('other-model', 'local-multilingual', 'openai-compatible')).toEqual({})
+  expect(clearRemovedCloudModel('openai-compatible', models, 'openai-compatible')).toEqual({
+    sttModel: ''
+  })
+  expect(clearRemovedCloudModel('local-multilingual', models, 'openai-compatible')).toEqual({})
+  expect(clearRemovedCloudModel('openai-gpt-transcribe', models, 'openai')).toEqual({
+    sttModel: ''
+  })
+  expect(clearRemovedCloudModel('local-multilingual', models, 'openai')).toEqual({})
+})
+
+it('keeps text typed in the provider dialog when the saved summary arrives late', () => {
+  expect(keptOrSaved(null, undefined)).toBe('')
+  expect(keptOrSaved(null, 'https://old.example/v1')).toBe('https://old.example/v1')
+  expect(keptOrSaved('https://new.example/v1', 'https://old.example/v1')).toBe(
+    'https://new.example/v1'
+  )
+  expect(keptOrSaved('', 'https://old.example/v1')).toBe('')
 })
