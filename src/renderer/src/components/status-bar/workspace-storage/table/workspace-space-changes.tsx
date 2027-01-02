@@ -34,9 +34,6 @@ export function WorkspaceSpaceChanges({
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const rows = useMemo(() => {
     const words = toSearchWords(query)
-    if (words.length === 0) {
-      return entries
-    }
     return entries.filter((entry) => {
       const path = foldSearchText(entry.path)
       return words.every((word) => includesComposedSearchText(path, word))
