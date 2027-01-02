@@ -1,8 +1,10 @@
 import { getOptionalJsonFlag, getOptionalStringFlag } from '../../arguments/flags'
+import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { RuntimeClientError } from '../../runtime/connection/types'
 
 export function getOptionalStructuredMessagePayload(
-  flags: Map<string, string | boolean>
+  flags: Map<string, string | boolean>,
+  cwd: string
 ): string | undefined {
   const rawPayload = getOptionalJsonFlag(flags, 'payload')
   const taskId = getOptionalStringFlag(flags, 'task-id')
@@ -51,7 +53,8 @@ export function getOptionalStructuredMessagePayload(
       .filter(Boolean)
   }
   if (reportPath) {
-    payload.reportPath = reportPath
+    // The reader works in another folder, where a relative path names another file.
+    payload.reportPath = resolveCallerFilePath(reportPath, cwd)
   }
   if (phase) {
     payload.phase = phase
