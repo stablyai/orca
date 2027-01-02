@@ -54,17 +54,21 @@ export function ShortcutRowTitle({
         </Badge>
       ) : null}
       {terminalStatus ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="absolute -left-4 text-muted-foreground transition-opacity can-hover:opacity-0 group-hover/shortcut:opacity-100 group-focus-within/shortcut:opacity-100">
-              <Terminal className="size-3" />
-              <span className="sr-only">{terminalStatus.label}</span>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {terminalStatus.label} · {terminalStatus.description}
-          </TooltipContent>
-        </Tooltip>
+        <>
+          <span className="sr-only text-2xs text-muted-foreground group-focus-within/shortcut:not-sr-only">
+            {terminalStatus.label}
+          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="absolute -left-4 text-muted-foreground transition-opacity can-hover:opacity-0 group-hover/shortcut:opacity-100 group-focus-within/shortcut:opacity-100">
+                <Terminal className="size-3" />
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {terminalStatus.label} · {terminalStatus.description}
+            </TooltipContent>
+          </Tooltip>
+        </>
       ) : null}
     </div>
   )
