@@ -35,7 +35,6 @@ export type ToolRevision = {
 export type HermesOverlapPlan = {
   revisions: ToolRevision[]
   pending: NativeChatMessage[]
-  incomplete?: true
 }
 
 type SavedToolCandidate = {
@@ -105,7 +104,7 @@ async function collectStraddleToolCandidates(input: {
   signal: AbortSignal
   check: () => void
   onTool: (candidate?: SavedToolCandidate) => void
-}): Promise<boolean> {
+}): Promise<void> {
   const {
     dbPath,
     sessionId,
@@ -119,17 +118,14 @@ async function collectStraddleToolCandidates(input: {
   } = input
   let cursor: string | null = input.startCursor
   let bytes = input.initialBytes
-  while (cursor !== null) {
-    if (bytes >= maxReadBytes) {
-      return false
-    }
+  while (cursor !== null && bytes < maxReadBytes) {
     const olderPage = await readHermesChatTranscriptWithAliasesViaWorker(
       { dbPath, sessionId, limit: olderPageMessages, olderThan: cursor },
       signal
     )
     check()
     if (!olderPage) {
-      return false
+      break
     }
     bytes += olderPage.bytes
     const olderTools = olderPage.messages.filter(
@@ -150,7 +146,6 @@ async function collectStraddleToolCandidates(input: {
     }
     cursor = olderPage.nextCursor
   }
-  return true
 }
 
 async function loadSavedToolItems(
@@ -328,7 +323,7 @@ export async function planFoldedToolResultRevisions(input: {
     overlap.nextCursor !== null &&
     pending.some((message) => message.role === 'tool' && message.timestamp === straddleTimestamp)
   ) {
-    const complete = await collectStraddleToolCandidates({
+    await collectStraddleToolCandidates({
       dbPath,
       sessionId,
       straddleTimestamp,
@@ -346,9 +341,6 @@ export async function planFoldedToolResultRevisions(input: {
         }
       }
     })
-    if (!complete) {
-      return { revisions: [], pending: [], incomplete: true }
-    }
   }
 
   const candidatesByTimestamp = new Map<number, SavedToolCandidate[]>()

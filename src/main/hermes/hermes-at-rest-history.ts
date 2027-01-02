@@ -109,7 +109,7 @@ const isBatchLimitError = (error: unknown): boolean =>
   error instanceof Error &&
   (error.message === 'too-large' || error.message === 'history-import-full')
 
-/** Stages saved-only revisions first, then pending-coupled revisions grouped atomically by pending index. */
+/** Stages saved-only revisions first, then pending rows with each coupled revision atomic beside its pending sibling. */
 async function stageRevisionsAndPending(
   batch: ReturnType<typeof createHistoryCatchUpBatches>,
   providerSessionId: string,
@@ -138,54 +138,37 @@ async function stageRevisionsAndPending(
     }
   }
 
-  let stagedPendingEnd = 0
-  let pendingLimit = pending.length
-  const sortedIndexes = [...buckets.keys()].toSorted((a, b) => a - b)
-  for (const requiredPendingIndex of sortedIndexes) {
-    const bucketRevs = buckets.get(requiredPendingIndex)!
-    const targetEnd = requiredPendingIndex + 1
-    const entries: HistoryCatchUpBatchEntry[] = bucketRevs.map((rev) => ({
-      mutation: hermesMessageMutation(providerSessionId, rev.rowId, rev.message),
-      expected: { canonicalItemId: rev.canonicalItemId, revision: rev.revision }
-    }))
-    for (let index = stagedPendingEnd; index < targetEnd; index++) {
-      check()
-      const message = pending[index]!
-      entries.push({ mutation: hermesMessageMutation(providerSessionId, message.id, message) })
-    }
-    let group: HistoryCatchUpGroup
-    try {
-      group = HistoryCatchUpGroup.prepare(entries)
-    } catch (error) {
-      if (isBatchLimitError(error)) {
-        pendingLimit = requiredPendingIndex
-        break
-      }
-      throw error
-    }
-    try {
-      batch.pushGroup(group)
-    } catch (error) {
-      if (isBatchLimitError(error)) {
-        pendingLimit = stagedPendingEnd
-        break
-      }
-      throw error
-    }
-    await batch.pause()
-    check()
-    stagedRevisions.push(...bucketRevs)
-    stagedPendingEnd = targetEnd
-  }
-
-  for (let index = stagedPendingEnd; index < pendingLimit; index++) {
+  let stagedPendingCount = 0
+  for (let index = 0; index < pending.length; index++) {
     await batch.pause()
     check()
     const message = pending[index]!
-    batch.push(hermesMessageMutation(providerSessionId, message.id, message))
-    stagedPendingEnd = index + 1
+    const bucketRevs = buckets.get(index)
+    if (!bucketRevs) {
+      batch.push(hermesMessageMutation(providerSessionId, message.id, message))
+      stagedPendingCount = index + 1
+      continue
+    }
+    const entries: HistoryCatchUpBatchEntry[] = [
+      ...bucketRevs.map((rev) => ({
+        mutation: hermesMessageMutation(providerSessionId, rev.rowId, rev.message),
+        expected: { canonicalItemId: rev.canonicalItemId, revision: rev.revision }
+      })),
+      { mutation: hermesMessageMutation(providerSessionId, message.id, message) }
+    ]
+    try {
+      batch.pushGroup(HistoryCatchUpGroup.prepare(entries))
+    } catch (error) {
+      if (isBatchLimitError(error)) {
+        break
+      }
+      throw error
+    }
+    stagedRevisions.push(...bucketRevs)
+    stagedPendingCount = index + 1
   }
-  return { stagedRevisions, stagedPending: pending.slice(0, stagedPendingEnd) }
+
+  return { stagedRevisions, stagedPending: pending.slice(0, stagedPendingCount) }
 }
 
 /** Stored messages newer than the newest one the journal holds, oldest first. Reads newest page first. */
@@ -387,7 +370,7 @@ export async function reconcileHermesAtRestHistory(
         },
         viewSignal
       ),
-    prepare: async ({ view, history, signal: catchUpSignal, check, warn }) => {
+    prepare: async ({ view, history, signal: catchUpSignal, check }) => {
       cacheClean = false
       const baseline = await view()
       check()
@@ -395,7 +378,7 @@ export async function reconcileHermesAtRestHistory(
         cacheClean = true
         return null
       }
-      const { revisions, pending, incomplete } = await readMessagesAfterOverlap({
+      const { revisions, pending } = await readMessagesAfterOverlap({
         dbPath,
         sessionId: providerSessionId,
         hasRows: baseline.hasRows,
@@ -403,11 +386,6 @@ export async function reconcileHermesAtRestHistory(
         signal: catchUpSignal,
         check
       })
-      if (incomplete) {
-        warn('folded-tool-straddle-incomplete')
-        cacheClean = true
-        return null
-      }
       if (revisions.length === 0 && pending.length === 0) {
         cacheClean = true
         return null
