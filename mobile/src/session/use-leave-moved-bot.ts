@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router'
-import { useEffect } from 'react'
+import { useFocusEffect, useRouter } from 'expo-router'
+import { useCallback, useEffect } from 'react'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { useHostBotsEntry } from '../bots/core/host-bot-store'
 import { hostRouteWithNotice } from '../host-route-notice'
@@ -10,7 +10,8 @@ import { mobileNativeChatHoldsUnsent } from './native-chat/composer/drafts/mobil
 export function useLeaveMovedBot(
   { hostId, worktreeId }: { hostId: string | undefined; worktreeId: string },
   hostKey: string | null,
-  tabs: readonly { id: string }[]
+  tabs: readonly { id: string }[],
+  itemsInFront: boolean
 ): boolean {
   const router = useRouter()
   const isGone =
@@ -20,10 +21,17 @@ export function useLeaveMovedBot(
     isGone &&
     hostId !== undefined &&
     tabs.some(({ id }) => mobileNativeChatHoldsUnsent({ hostId, worktreeId }, id))
-  useEffect(() => {
+  const leave = useCallback(() => {
     if (isGone && !stays && hostId) {
       router.dismissTo(hostRouteWithNotice(hostId, 'bot-moved'))
     }
   }, [hostId, isGone, router, stays])
+  // Not under another screen, which would close with it. Coming back to it leaves it then.
+  useFocusEffect(leave)
+  useEffect(() => {
+    if (itemsInFront) {
+      leave()
+    }
+  }, [itemsInFront, leave])
   return stays
 }

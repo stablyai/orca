@@ -36624,7 +36624,8 @@
         "programs": "Its tools need programs that aren’t on {{computer}}: {{list}}.",
         "title": "Move {{name}} to {{computer}}?",
         "confirm": "Move",
-        "itsTools": "its tools"
+        "hostTools": "The tools that it uses from {{computer}} stay there.",
+        "unchecked": "Orca couldn’t check everything, so something may be missing on {{computer}}."
       }
     }
   },

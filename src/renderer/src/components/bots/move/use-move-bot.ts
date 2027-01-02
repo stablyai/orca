@@ -14,19 +14,17 @@ import { startBotMove } from './start-bot-move'
 
 function botMoveQuestionText(
   t: Translate,
-  bot: Pick<Bot, 'name' | 'agent'>,
-  computer: string,
-  { apps, tools, programs, agent }: BotMoveNeeds
+  bot: Pick<Bot, 'name' | 'agent' | 'hostMcpServers'>,
+  [source, computer]: [string, string],
+  { apps, tools, programs, agent, unchecked }: BotMoveNeeds
 ): string {
   const { name } = bot
   const agentName = botAgentLabel(bot.agent)
   const names = [
     ...apps,
-    ...(tools === null
-      ? [t('bots.move.ask.itsTools', 'its tools')]
-      : tools.length > 1
-        ? [t('bots.move.ask.tools', '{{count}} tools', { count: tools.length })]
-        : tools.map(botToolTitle))
+    ...(tools.length > 1
+      ? [t('bots.move.ask.tools', '{{count}} tools', { count: tools.length })]
+      : tools.map(botToolTitle))
   ]
   return [
     t('bots.move.ask.comesAlong', '{{name}}’s chats, memory and automations come along.', { name }),
@@ -52,6 +50,16 @@ function botMoveQuestionText(
           computer,
           list: listed(programs)
         }
+      ),
+    bot.hostMcpServers &&
+      t('bots.move.ask.hostTools', 'The tools that it uses from {{computer}} stay there.', {
+        computer: source
+      }),
+    unchecked &&
+      t(
+        'bots.move.ask.unchecked',
+        'Orca couldn’t check everything, so something may be missing on {{computer}}.',
+        { computer }
       )
   ]
     .filter(Boolean)
@@ -83,7 +91,7 @@ async function askAndMove(
       name: bot.name,
       computer: targetLabel
     }),
-    description: botMoveQuestionText(t, bot, targetLabel, needs),
+    description: botMoveQuestionText(t, bot, [sourceLabel, targetLabel], needs),
     confirmLabel: t('bots.move.ask.confirm', 'Move')
   })
   if (confirmed) {
