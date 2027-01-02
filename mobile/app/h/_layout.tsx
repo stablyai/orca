@@ -7,6 +7,7 @@ import { botCleanupWarning } from '../../src/bots/bot-cleanup-warning'
 import { useAppActive } from '../../src/hooks/use-now'
 import { useMobileTranslation } from '../../src/i18n/use-mobile-translation'
 import { TransientToast, useTransientToast } from '../../src/components/feedback/TransientToast'
+import { bottomSearchBarHeight } from '../../src/components/nav-bar/BottomSearchBar'
 import { useMobileSessionKeyboardLift } from '../../src/terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
@@ -36,7 +37,10 @@ import {
   HostSidebarRevealContext,
   HostSidebarShownContext
 } from '../../src/layout/host-sidebar-reveal'
-import { HostAreaServingContext } from '../../src/mobile-web-shell/host-gates/host-area-serving'
+import {
+  HostAreaServingContext,
+  HostListClearContext
+} from '../../src/mobile-web-shell/host-gates/host-area-serving'
 import { usePageOwnsHostArea } from '../../src/mobile-web-shell/routing/page-owns-host-area'
 import { NEW_WORKSPACE_OVERLAY_PATH } from '../../src/new-workspace/new-workspace-overlay-route'
 import { isOverlayPageRoute } from '../../src/new-workspace/overlay-page-route'
@@ -70,18 +74,27 @@ function BotCleanupWarning({ listShown }: { listShown: boolean }) {
   const keyboardLift = useMobileSessionKeyboardLift(bottom)
   const t = useMobileTranslation()
   const { message, showToast } = useTransientToast()
-  const pending = botCleanupWarning.usePending(hostId)
+  const next = botCleanupWarning.useNext(hostId)
   useLayoutEffect(() => {
-    if (ready && hostId && pending && botCleanupWarning.take(hostId)) {
+    // One line at a time; the next waits until this one has gone.
+    if (ready && message === null && hostId && next && botCleanupWarning.take(hostId, next)) {
       showToast(
-        t(
-          'bots.google.cleanupUnconfirmed',
-          'Bot deleted. Some Google setup details may still be saved on the host.'
-        )
+        next.kind === 'chats'
+          ? next.message
+          : t(
+              'bots.google.cleanupUnconfirmed',
+              'Bot deleted. Some Google setup details may still be saved on the host.'
+            )
       )
     }
-  }, [hostId, pending, ready, showToast, t])
-  return <TransientToast message={message} bottomInset={bottom} lift={keyboardLift} />
+  }, [hostId, message, next, ready, showToast, t])
+  return (
+    <TransientToast
+      message={message}
+      bottomInset={bottomSearchBarHeight(bottom)}
+      lift={keyboardLift}
+    />
+  )
 }
 
 // Native, since a phone's host screen runs in the page; an unreachable or blocked host never counts.
@@ -148,6 +161,8 @@ export default function HostGroupLayout() {
   const hideSidebar = useCallback(() => setSidebarOpen(false), [])
   const revealSidebar = useCallback(() => setSidebarOpen(true), [])
   const [hostAreaServing, setHostAreaServing] = useState(false)
+  const [pageListClear, setPageListClear] = useState(false)
+  const [sidebarCovered, setSidebarCovered] = useState(false)
   const pageOwnsHostArea = usePageOwnsHostArea()
   const hostPath = `/h/${hostId}`
   // One owner: the page only with its init fact; natively all but a host route its page is serving.
@@ -181,7 +196,9 @@ export default function HostGroupLayout() {
   const listShown =
     routeShown &&
     !overlayRoute &&
-    (pathname === hostPath || (sidebarVisible && pathname.startsWith(`${hostPath}/`)))
+    (sidebarVisible
+      ? !sidebarCovered && (pathname === hostPath || pathname.startsWith(`${hostPath}/`))
+      : pathname === hostPath && pageListClear)
   const sidebarRef = useRef<HostInstance>(null)
 
   useEffect(() => {
@@ -258,6 +275,7 @@ export default function HostGroupLayout() {
                             embedded
                             hostId={hostId}
                             hidden={!sidebarVisible}
+                            onCovered={setSidebarCovered}
                             onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
                           />
                         </OutsideNavRail>
@@ -273,17 +291,19 @@ export default function HostGroupLayout() {
               {foldGap > 0 ? <View style={{ width: foldGap }} /> : null}
               <View style={styles.detail}>
                 <HostAreaServingContext.Provider value={setHostAreaServing}>
-                  <HostSidebarRevealContext.Provider
-                    value={
-                      showSidebar && !sidebarOpen && foldSidebarWidth === null
-                        ? revealSidebar
-                        : null
-                    }
-                  >
-                    <HostSidebarShownContext value={sidebarVisible || besideHome}>
-                      <HostStack animation={showSidebar ? 'none' : 'default'} />
-                    </HostSidebarShownContext>
-                  </HostSidebarRevealContext.Provider>
+                  <HostListClearContext value={setPageListClear}>
+                    <HostSidebarRevealContext.Provider
+                      value={
+                        showSidebar && !sidebarOpen && foldSidebarWidth === null
+                          ? revealSidebar
+                          : null
+                      }
+                    >
+                      <HostSidebarShownContext value={sidebarVisible || besideHome}>
+                        <HostStack animation={showSidebar ? 'none' : 'default'} />
+                      </HostSidebarShownContext>
+                    </HostSidebarRevealContext.Provider>
+                  </HostListClearContext>
                 </HostAreaServingContext.Provider>
               </View>
             </View>

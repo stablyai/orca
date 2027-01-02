@@ -328,6 +328,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     notifyNavigateBack: notifications.notifyNavigateBack,
     notifyExternalLink: notifications.notifyExternalLink,
     notifyThreadPutAside: notifications.notifyThreadPutAside,
+    notifyBotChatsLeft: notifications.notifyBotChatsLeft,
     callNativeVerb: nativeVerbCaller(sendRequest),
     notifyStorageWrite: (key, value) =>
       shellSession.writeStorage(key, value, notifications.notifyStorageWrite),

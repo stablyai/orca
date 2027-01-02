@@ -1,9 +1,8 @@
 import { memo, useCallback, useEffect, useState, type ComponentProps } from 'react'
-import { View } from 'react-native'
+import { AccessibilityInfo, View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { TransientToast } from '../components/feedback/TransientToast'
-import { useToastAnnouncer } from '../components/feedback/use-toast-announcer'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { hostScreenStylesSheet as stylesSheet } from './host-screen-styles'
@@ -14,9 +13,7 @@ import { HostWorkspaceList } from './workspace-list/host-workspace-list'
 import { useHostScreenController, type HostScreenController } from './use-host-screen-controller'
 import type { OnRowPatched } from './workspace-actions/use-host-worktree-row-writes'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
-import { botCopiesLeft } from '../bots/bot-cleanup-warning'
 import { useMobileBotGroupEditor } from '../bots/use-mobile-bot-group-editor'
-import { useRouteShown } from '../navigation/route-shown'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useSentWorkspaces } from '../new-workspace/sent/sent-workspaces'
 import { SentWorkspaceTray } from '../new-workspace/sent/SentWorkspaceTray'
@@ -32,22 +29,19 @@ function HostNoticeToast({
   controller: HostScreenController
   bottomBarHeight: number
 }) {
-  const { hostId, noticeParam, routeNotice, dismissRouteNotice, state } = controller
-  const announce = useToastAnnouncer()
-  const copiesLeft = botCopiesLeft.usePending(useRouteShown() ? hostId : undefined)
+  const { noticeParam, routeNotice, dismissRouteNotice, state } = controller
   // The update notice takes this spot while it shows.
   const hidden = controller.hidden || controller.actions.hostUpdateFailure !== null
   const { actionError, serverNotice, setActionError, setServerNotice } = state
   const sheetOpen =
     state.showWorkspaceOptions || state.actionTarget !== null || state.showNewWorktree
-  const notice =
-    hidden || sheetOpen ? null : actionError || serverNotice || routeNotice || copiesLeft || null
+  const notice = hidden || sheetOpen ? null : actionError || serverNotice || routeNotice || null
   // Keyed to the notice alone, so other updates to the page don't restart its three seconds.
   useEffect(() => {
     if (!notice) {
       return
     }
-    announce({ message: notice })
+    AccessibilityInfo.announceForAccessibility(notice)
     const timer = setTimeout(() => {
       if (actionError) {
         setActionError('')
@@ -55,14 +49,10 @@ function HostNoticeToast({
         setServerNotice(null)
       } else if (noticeParam) {
         dismissRouteNotice(noticeParam)
-      } else if (hostId) {
-        botCopiesLeft.take(hostId)
       }
     }, NOTICE_TOAST_MS)
     return () => clearTimeout(timer)
   }, [
-    announce,
-    hostId,
     notice,
     actionError,
     serverNotice,

@@ -162,7 +162,7 @@ export class BridgeHostRequests {
           payload.ok &&
           botDeleteReply.safeParse(payload.result).data?.googleSetupCleanupUnconfirmed
         ) {
-          botCleanupWarning.remember(this.deps.hostId, true)
+          botCleanupWarning.remember(this.deps.hostId, { kind: 'google-setup' })
         }
         if (this.settle(id, record)) {
           this.deps.sendReply(id, payload)

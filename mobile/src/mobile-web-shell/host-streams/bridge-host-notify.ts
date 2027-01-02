@@ -21,6 +21,8 @@ import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY } from '../bridge/page-lifecycle/b
 import { BRIDGE_CHAT_DISMISS_ZONE_NOTIFY } from '../bridge/page-geometry/bridge-chat-dismiss-zone'
 import type { ConnectorLinkSource } from '../../../../src/shared/connectors/connector-return-link-url'
 import { announceThreadPutAside } from '../../agents/threads/put-aside-notices'
+import { botCleanupWarning } from '../../bots/bot-cleanup-warning'
+import { BRIDGE_BOT_CHATS_LEFT_NOTIFY } from '../bridge/page-lifecycle/bridge-bot-chats-left'
 import { BRIDGE_THREAD_PUT_ASIDE_NOTIFY } from '../bridge/page-lifecycle/bridge-thread-put-aside'
 import { BRIDGE_PAGE_PAINTED } from '../bridge/page-lifecycle/bridge-page-painted'
 import { BRIDGE_ROUTE_PARAM_CLEAR } from '../bridge/page-lifecycle/bridge-route-update'
@@ -90,6 +92,11 @@ export function createBridgeNotifyForwarder(args: {
       if (host) {
         announceThreadPutAside({ ...message.thread, hostId: host.id })
       }
+      return
+    }
+    if (message.name === BRIDGE_BOT_CHATS_LEFT_NOTIFY) {
+      const { hostId, message: line } = message.left
+      botCleanupWarning.remember(host?.id ?? hostId, { kind: 'chats', message: line })
       return
     }
     if (message.name === 'foreground') {

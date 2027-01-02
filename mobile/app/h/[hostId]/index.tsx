@@ -15,6 +15,7 @@ import { MobileWebShellScreen } from '../../../src/mobile-web-shell/MobileWebShe
 import { shellScreenRoute } from '../../../src/mobile-web-shell/routing/shell-screen-route'
 import { PageRouteUnavailableScreen } from '../../../src/mobile-web-shell/presentation/PageRouteUnavailableScreen'
 import { useBotLinkNotice } from '../../../src/bots/links/use-bot-link-notice'
+import { HostListClear } from '../../../src/mobile-web-shell/host-gates/host-area-serving'
 import { useHostDocumentOpenTarget } from '../../../src/mobile-web-shell/routing/use-host-document-open-target'
 import { useHostOrcaRestartingTo } from '../../../src/host-screen/identity/updates/use-host-orca-update'
 import { withRenewal } from '../../../src/account/screens/with-renewal'
@@ -71,7 +72,12 @@ function HostListScreen() {
         setLocation(href)
         onPageLocation(href)
       }}
-      floating={location === route.pathname ? <HostListSentTray /> : null}
+      floating={
+        <>
+          {location === route.pathname && <HostListSentTray />}
+          {(location === '' || location === route.pathname) && <HostListClear />}
+        </>
+      }
     />
   )
 }

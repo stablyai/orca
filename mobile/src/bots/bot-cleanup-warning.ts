@@ -6,34 +6,41 @@ export const botDeleteReply = z.looseObject({
   googleSetupCleanupUnconfirmed: z.boolean().optional()
 })
 
-/** What a computer's list still has to say, by computer: its screen takes it once it is in view. */
-function createHostNotice<T>() {
-  const pending = new Map<string, T>()
-  const listeners = new Set<() => void>()
-  const changed = () => listeners.forEach((notify) => notify())
-  const subscribe = (listener: () => void): (() => void) => {
-    listeners.add(listener)
-    return () => listeners.delete(listener)
+/** What a deletion left behind: its Google setup, or chats in an agent, already in words. */
+export type BotLeftover = { kind: 'google-setup' } | { kind: 'chats'; message: string }
+
+// A deletion can outlive the session or WebView that sent it, and another may end before its line is shown.
+const waiting = new Map<string, readonly BotLeftover[]>()
+const listeners = new Set<() => void>()
+
+function setWaiting(hostId: string, next: readonly BotLeftover[]): void {
+  if (next.length > 0) {
+    waiting.set(hostId, next)
+  } else {
+    waiting.delete(hostId)
   }
-  return {
-    remember: (hostId: string, notice: T): void => {
-      pending.set(hostId, notice)
-      changed()
-    },
-    usePending: (hostId: string | undefined): T | undefined =>
-      useSyncExternalStore(subscribe, () => (hostId ? pending.get(hostId) : undefined)),
-    take: (hostId: string): boolean => {
-      const found = pending.delete(hostId)
-      if (found) {
-        changed()
-      }
-      return found
-    }
-  }
+  listeners.forEach((notify) => notify())
 }
 
-// A deletion can outlive the session or WebView that sent it. Only an actual reply sets a warning.
-export const botCleanupWarning = createHostNotice<true>()
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
 
-/** That a deleted bot's chats may still be in an agent, in words. */
-export const botCopiesLeft = createHostNotice<string>()
+/** Each computer's lines, oldest first; its list takes one at a time once it is in view. */
+export const botCleanupWarning = {
+  remember: (hostId: string, leftover: BotLeftover): void =>
+    setWaiting(hostId, [...(waiting.get(hostId) ?? []), leftover]),
+  useNext: (hostId: string | undefined): BotLeftover | undefined =>
+    useSyncExternalStore(subscribe, () => (hostId ? waiting.get(hostId)?.[0] : undefined)),
+  /** False when it was already taken. */
+  take: (hostId: string, leftover: BotLeftover): boolean => {
+    const before = waiting.get(hostId) ?? []
+    const after = before.filter((entry) => entry !== leftover)
+    if (after.length === before.length) {
+      return false
+    }
+    setWaiting(hostId, after)
+    return true
+  }
+}

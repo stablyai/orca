@@ -1,3 +1,4 @@
+import type { BotChatsLeft } from '../page-lifecycle/bridge-bot-chats-left'
 import type { ThreadPutAside } from '../page-lifecycle/bridge-thread-put-aside'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcSuccess } from '../../../transport/rpc/rpc-wire-types'
@@ -50,6 +51,8 @@ export type BridgeRpcClient = RpcClient &
     notifyExternalLink: (url: string) => boolean
     // False when the shell can't show it, so the session must say it itself.
     notifyThreadPutAside: (thread: ThreadPutAside) => boolean
+    // Does nothing in an app from before this.
+    notifyBotChatsLeft: (left: BotChatsLeft) => void
     // Use the existing request/id/cap lane but keep native methods inside the bridge’s typed surface; they are device verbs, not catalogued desktop RPCs.
     callNativeVerb: (
       verb: BridgeNativeVerb,

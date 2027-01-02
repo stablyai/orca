@@ -1,3 +1,4 @@
+import { BRIDGE_BOT_CHATS_LEFT_GRANT } from '../page-lifecycle/bridge-bot-chats-left'
 import { BRIDGE_THREAD_PUT_ASIDE_GRANT } from '../page-lifecycle/bridge-thread-put-aside'
 import * as z from 'zod'
 import { BRIDGE_APP_PAGE_GRANT, BRIDGE_APP_VERB } from '../app-page/bridge-app-page-names'
@@ -94,7 +95,8 @@ export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_BACK_OR_HOME_GRANT,
   BRIDGE_HOME_TAB_GRANT,
   BRIDGE_ARTIFACT_SCREEN_GRANT,
-  BRIDGE_THREAD_PUT_ASIDE_GRANT
+  BRIDGE_THREAD_PUT_ASIDE_GRANT,
+  BRIDGE_BOT_CHATS_LEFT_GRANT
 ]
 
 // The dismiss zone is granted only by a shell that consumes it (iOS); the app's own verb only to an app page.

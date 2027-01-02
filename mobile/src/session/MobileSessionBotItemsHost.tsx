@@ -32,7 +32,7 @@ import { openBotItemFile, type OpenBotItemFileOptions } from '../bots/items/bot-
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { useRouteHandoff } from '../navigation/route-handoff'
-import { botCopiesLeft } from '../bots/bot-cleanup-warning'
+import { useTellChatsLeft } from '../bots/settings/tell-chats-left'
 import { hostStackHostRoute } from '../navigation/host-stack-navigation'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
 import { hostBotsKey } from '../bots/core/host-bots-read'
@@ -240,16 +240,17 @@ export function MobileSessionBotItemsHost({
       leaveBotItemsPage(pageKey)
     }
     if (current && hostId) {
-      actionsRef.current.hostRouter.replace(hostStackHostRoute(hostId))
+      actionsRef.current.hostRouter.dismissTo(hostStackHostRoute(hostId))
     }
   }, [hostId, pageKey])
+  const tellOnList = useTellChatsLeft(hostId)
   const home = useMemo(
     () => ({
       folderPath: worktreePath,
       onDeleted: leaveDeletedBot,
-      tellOnList: (message: string) => hostId && botCopiesLeft.remember(hostId, message)
+      tellOnList
     }),
-    [hostId, worktreePath, leaveDeletedBot]
+    [worktreePath, leaveDeletedBot, tellOnList]
   )
   const showNativeChat = nativeChatController.showNativeChat
   const newAutomation = useMemo(

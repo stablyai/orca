@@ -9,6 +9,7 @@ import { BridgeRouteTrailSchema } from './bridge-init-route'
 import { BRIDGE_SWAP_SAFE_NOTIFY } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY_FIELDS } from '../page-lifecycle/bridge-connector-return'
 import { BRIDGE_CHAT_DISMISS_ZONE_NOTIFY_FIELDS } from '../page-geometry/bridge-chat-dismiss-zone'
+import { BRIDGE_BOT_CHATS_LEFT_NOTIFY_FIELDS } from '../page-lifecycle/bridge-bot-chats-left'
 import { BRIDGE_THREAD_PUT_ASIDE_NOTIFY_FIELDS } from '../page-lifecycle/bridge-thread-put-aside'
 import { BRIDGE_PAGE_PAINTED } from '../page-lifecycle/bridge-page-painted'
 import {
@@ -151,5 +152,6 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
   z.object({ v: versionSchema, ...BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY_FIELDS }),
   // Active chat composer bar bounds for native interactive drag-down keyboard dismissal.
   z.object({ v: versionSchema, ...BRIDGE_CHAT_DISMISS_ZONE_NOTIFY_FIELDS }),
-  z.object({ v: versionSchema, ...BRIDGE_THREAD_PUT_ASIDE_NOTIFY_FIELDS })
+  z.object({ v: versionSchema, ...BRIDGE_THREAD_PUT_ASIDE_NOTIFY_FIELDS }),
+  z.object({ v: versionSchema, ...BRIDGE_BOT_CHATS_LEFT_NOTIFY_FIELDS })
 ])

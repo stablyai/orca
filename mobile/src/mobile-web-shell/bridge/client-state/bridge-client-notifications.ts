@@ -1,4 +1,9 @@
 import {
+  BRIDGE_BOT_CHATS_LEFT_GRANT,
+  BRIDGE_BOT_CHATS_LEFT_NOTIFY,
+  type BotChatsLeft
+} from '../page-lifecycle/bridge-bot-chats-left'
+import {
   BRIDGE_THREAD_PUT_ASIDE_GRANT,
   BRIDGE_THREAD_PUT_ASIDE_NOTIFY,
   ThreadPutAsideSchema,
@@ -79,6 +84,7 @@ export type BridgeClientNotifications = {
   notifyConnectorReturnClaim: (sources: readonly ConnectorLinkSource[], reassert?: boolean) => void
   notifyChatDismissZone: (zone: BridgeChatDismissZone | null) => void
   notifyThreadPutAside: (thread: ThreadPutAside) => boolean
+  notifyBotChatsLeft: (left: BotChatsLeft) => void
 }
 
 export function createBridgeClientNotifications(
@@ -234,6 +240,16 @@ export function createBridgeClientNotifications(
         type: 'notify',
         name: BRIDGE_THREAD_PUT_ASIDE_NOTIFY,
         thread
-      })
+      }),
+    notifyBotChatsLeft: (left) => {
+      if (deps.hasGrant(BRIDGE_BOT_CHATS_LEFT_GRANT)) {
+        post({
+          v: BRIDGE_PROTOCOL_VERSION,
+          type: 'notify',
+          name: BRIDGE_BOT_CHATS_LEFT_NOTIFY,
+          left
+        })
+      }
+    }
   }
 }
