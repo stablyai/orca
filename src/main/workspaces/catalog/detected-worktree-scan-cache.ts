@@ -33,7 +33,8 @@ import {
 import {
   adaptiveWorktreeScanTtlMs,
   MAX_ADAPTIVE_DESKTOP_SCAN_TTL_MS,
-  resolveWorktreeScanRuntime
+  resolveWorktreeScanRuntime,
+  watchedOversizedWorktreeScanTtlMs
 } from '../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
 import { createLocalAdminFingerprintVerifier } from '../../runtime/workspaces/catalog/repo-worktree-admin-fingerprint'
 import type { WorktreeCatalogRead } from './repo-worktree-catalog-observation'
@@ -177,10 +178,17 @@ export function readDesktopWorktreeCatalog(
     ? undefined
     : createLocalAdminFingerprintVerifier(repo, known?.current ? known.observation : undefined)
   // Preserve last known observation metrics across invalidations so giant repos keep their adaptive TTL.
-  const maxAgeMs = adaptiveWorktreeScanTtlMs(
+  const adaptiveTtlMs = adaptiveWorktreeScanTtlMs(
     DETECTED_WORKTREE_SCAN_CACHE_TTL_MS,
     known?.observation,
     MAX_ADAPTIVE_DESKTOP_SCAN_TTL_MS
+  )
+  const needsHygieneClaim = claimsHygiene ? needsWorktreeCatalogHygieneClaim(repo) : undefined
+  const maxAgeMs = watchedOversizedWorktreeScanTtlMs(
+    repo,
+    adaptiveTtlMs,
+    known,
+    !verifyNow && verifier !== undefined && needsHygieneClaim?.() !== true
   )
   return readWorktreeCatalog(
     repo,
@@ -190,7 +198,7 @@ export function readDesktopWorktreeCatalog(
       maxAgeMs,
       verifyNow,
       ...(verifier ? { verifier } : {}),
-      ...(claimsHygiene ? { needsHygieneClaim: needsWorktreeCatalogHygieneClaim(repo) } : {})
+      ...(needsHygieneClaim ? { needsHygieneClaim } : {})
     },
     {
       scan: async () => {

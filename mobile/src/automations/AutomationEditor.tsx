@@ -266,13 +266,11 @@ export function AutomationEditor(props: {
         subtitle={section ? current?.name : undefined}
         leading={{
           label: t('automations.mobile.cancel', 'Cancel'),
-          symbol: 'close',
           onPress: () => leave(props.onClose),
           disabled: props.busy
         }}
         trailing={{
           label: row ? t('common.save', 'Save') : t('automations.mobile.add', 'Add'),
-          symbol: 'check',
           onPress: submit,
           disabled: !ready || !props.connected || (row !== undefined && !changed),
           busy: props.busy

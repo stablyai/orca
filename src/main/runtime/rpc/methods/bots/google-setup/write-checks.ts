@@ -178,7 +178,7 @@ async function refuseUnfinishedDone(
   const google = { client: await connect.client(), accounts, ...(clientKey ? { clientKey } : {}) }
   const access = savedBotGoogleAccess(runtime, run.botId)
   const marked = markGoogleSetupFinishedOutside(run, google, access)
-  const refusal = googleSetupDoneRefusal(marked, google)
+  const refusal = googleSetupDoneRefusal(marked, google, access)
   if (refusal) {
     throw new InvalidArgumentError(`${refusal} Run done again once it's sorted.`)
   }

@@ -9,6 +9,7 @@ import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/core/host-bots-read'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
+import { mobileAgentHostKey } from './mobile-agent-host-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { spacing, type } from '../theme/mobile-theme'
@@ -72,7 +73,11 @@ export function MobileAgentSimpleRowContent(props: {
     />
   ) : agent.agentType ? (
     <View style={styles.toned}>
-      <MobileAgentIcon agentId={agent.agentType} size={14} />
+      <MobileAgentIcon
+        agentId={agent.agentType}
+        hostId={mobileAgentHostKey(row.hostId, row.entry.executionHost?.id)}
+        size={14}
+      />
     </View>
   ) : null
   const needYouCount = workers ? row.workers.filter(rowNeedsYou).length : 0
