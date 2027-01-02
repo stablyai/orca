@@ -1,3 +1,4 @@
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
@@ -24,6 +25,7 @@ import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-indicator'
 import { canOpenMarkdownPreview } from '@/components/editor/view-mode/markdown-preview-controls'
+import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBoundary'
 import { LazyEditorFileTabContextMenu } from './editor-file-tab-context-menu-lazy'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
@@ -219,8 +221,19 @@ export default function EditorFileTab({
 
   const middleClickCloses = !isPinned && !isRenaming
   const dragListeners = isRenaming ? undefined : listeners
+  const activate = (by: 'press' | 'key'): void => {
+    onActivate()
+    // A file takes the keyboard as it mounts, and this one is on screen already. After a key press the
+    // tab keeps it: a held Enter would be typed into the file.
+    if (isActive && by === 'press') {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur()
+      }
+      void restoreEditorFocus()
+    }
+  }
   const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
-    onActivate,
+    onActivate: activate,
     disabled: isRenaming
   })
   const handleMenuOpenChange = useTabContextMenuOpening(
@@ -307,7 +320,7 @@ export default function EditorFileTab({
                 void restoreEditorFocus()
               }
             }}
-            onBlur={commitRename}
+            onBlur={(event) => runOnFieldLeave(event.currentTarget, () => void commitRename())}
           />
         ) : (
           <span
@@ -391,8 +404,13 @@ export default function EditorFileTab({
       </ContextMenuTrigger>
 
       {hasOpenedMenu ? (
-        <React.Suspense fallback={null}>
+        <LazyOverlayBoundary
+          boundaryId="tab.editor-context-menu"
+          openKey={menuOpen}
+          onFail={() => setMenuOpen(false)}
+        >
           <LazyEditorFileTabContextMenu
+            fallback={null}
             file={file}
             unifiedTabId={dragData.unifiedTabId}
             groupId={dragData.groupId}
@@ -417,7 +435,7 @@ export default function EditorFileTab({
             onCloseSplitPane={onCloseSplitPane}
             onOpenMarkdownPreview={openMarkdownPreview}
           />
-        </React.Suspense>
+        </LazyOverlayBoundary>
       ) : null}
     </ContextMenu>
   )

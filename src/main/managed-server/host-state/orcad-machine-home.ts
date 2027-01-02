@@ -62,7 +62,7 @@ type OrcadMachineClaimRead =
   | { state: 'present'; machineKey: string }
   | { state: 'unreadable'; reason: string }
 
-export type OrcadMachineHomeProbe = {
+type OrcadMachineHomeProbe = {
   loginHome: string
   identity: OrcadMachineIdentity | null
   claim: OrcadMachineClaimRead
@@ -160,7 +160,7 @@ export function parseOrcadMachineHomeProbe(
 }
 
 /** Prefer stable Linux machine-id or macOS hardware UUID over hostnames; missing identity retains login-home fallback. */
-export function orcadMachineIdentity(
+function orcadMachineIdentity(
   host: RemoteHostPlatform,
   machineRaw: string,
   hostnameRaw: string

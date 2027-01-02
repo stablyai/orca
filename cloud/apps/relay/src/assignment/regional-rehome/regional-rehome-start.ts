@@ -62,16 +62,7 @@ export async function startRegionalRehomeCandidate(
       [input.identity.userId, input.identity.relayHostId]
     )
   )[0]
-  if (
-    !preference ||
-    integer(preference, 'observed_at') < input.preferenceCutoff ||
-    Number(preference.expires_at) <= input.now ||
-    preference.outcome !== 'conclusive' ||
-    Number(preference.policy_version) !== 1 ||
-    Number(preference.assignment_epoch) !== input.assignmentEpoch ||
-    !preference.preferred_region ||
-    Number(preference.cohort_bucket) >= input.cohortPercent
-  ) {
+  if (!preference || isPreferenceOutdated(preference, input)) {
     input.skips.push({ reason: 'candidate_stale' })
     return null
   }
@@ -101,34 +92,14 @@ export async function startRegionalRehomeCandidate(
   const activityLeases = await lockAssignmentActivities(transaction, input.identity)
   assertAssignmentActivityCounts(assignment, activityLeases, 0)
   await lockControlConnectionReservations(transaction, input.identity, 'nowait')
-  // Unlocked snapshot. It picks the target and feeds the fleet-safety
-  // heuristic; the target row is locked and re-checked last, in the caller.
-  const cells = await transaction.query(`SELECT * FROM relay_cells ORDER BY cell_id ASC`)
-  const admission = await cellAdmissionStates(transaction)
-  const regions = new Map(
-    (await transaction.query(`SELECT cell_id, region FROM relay_cell_regions`)).map((row) => [
-      text(row, 'cell_id'),
-      relayRegion(row, 'region')
-    ])
-  )
-  const runtimes = await transaction.query(`SELECT * FROM relay_cell_runtime ORDER BY cell_id`)
-  const capabilities = await transaction.query(
-    `SELECT * FROM relay_cell_capabilities ORDER BY cell_id`
-  )
-  const safetyRows = await transaction.query(
-    `SELECT * FROM relay_cell_rehome_safety ORDER BY cell_id`
-  )
+  const inventory = await readRehomeInventory(transaction)
+  const { cells, admission, regions, runtimes, capabilities, safetyRows } = inventory
   const source = cells.find((row) => text(row, 'cell_id') === input.sourceCellId)
   const sourceRuntime = runtimes.find((row) => text(row, 'cell_id') === input.sourceCellId)
   const sourceCapability = capabilities.find((row) => text(row, 'cell_id') === input.sourceCellId)
   const sourceSafety = safetyRows.find((row) => text(row, 'cell_id') === input.sourceCellId)
   const fleetSafety = regionalRehomeFleetSafetyFromInventory({
-    cells,
-    admission,
-    regions,
-    runtimes,
-    capabilities,
-    safetyRows,
+    ...inventory,
     now: input.now,
     heartbeatTtlMs: context.heartbeatTtlMs
   })
@@ -179,27 +150,11 @@ export async function startRegionalRehomeCandidate(
     input.skips.push(cellUncleanSkip('source_unclean', input.sourceCellId, sourceSafety))
     return null
   }
-  const hostCapability = (
-    await transaction.query(
-      `SELECT capability.* FROM relay_control_capabilities capability
-       JOIN relay_assignment_activity_leases lease
-         ON lease.user_id = capability.user_id AND lease.relay_host_id = capability.relay_host_id
-        AND lease.activity_id = capability.activity_id
-       WHERE capability.user_id = ? AND capability.relay_host_id = ?
-         AND capability.cell_id = ? AND capability.assignment_epoch = ?
-         AND capability.cell_incarnation = ? AND capability.idle_regional_rehome = 1
-         AND lease.expires_at > ? AND lease.activity_kind = 'control'
-       ORDER BY capability.generation DESC LIMIT 1`,
-      [
-        input.identity.userId,
-        input.identity.relayHostId,
-        input.sourceCellId,
-        input.assignmentEpoch,
-        sourceRuntime.cell_incarnation,
-        input.now
-      ]
-    )
-  )[0]
+  const hostCapability = await idleRehomeCapability(
+    transaction,
+    input,
+    sourceRuntime.cell_incarnation
+  )
   if (
     !hostCapability ||
     preference.incumbent_region !== regions.get(input.sourceCellId) ||
@@ -208,15 +163,7 @@ export async function startRegionalRehomeCandidate(
     input.skips.push({ reason: 'candidate_stale' })
     return null
   }
-  const sourceControlActive = activityLeases.some(
-    (lease) =>
-      text(lease, 'cell_id') === input.sourceCellId &&
-      text(lease, 'activity_kind') === 'control' &&
-      !text(lease, 'activity_id').startsWith('control-pending:') &&
-      integer(lease, 'expires_at') > input.now &&
-      integer(lease, 'updated_at') >= integer(sourceRuntime, 'started_at')
-  )
-  if (!sourceControlActive) {
+  if (!hasActiveSourceControl(activityLeases, sourceRuntime, input)) {
     input.skips.push({ reason: 'source_control_inactive', cellId: input.sourceCellId })
     return null
   }
@@ -225,14 +172,7 @@ export async function startRegionalRehomeCandidate(
     transaction,
     input,
     preferredRegion,
-    {
-      cells,
-      admission,
-      regions,
-      runtimes,
-      capabilities,
-      safetyRows
-    }
+    inventory
   )
   if (!targetCandidates) {
     return null
@@ -257,4 +197,82 @@ export async function startRegionalRehomeCandidate(
     targetReservedUnits,
     runtimes
   })
+}
+
+function isPreferenceOutdated(preference: SqlRow, input: RegionalRehomeStartInput): boolean {
+  return (
+    integer(preference, 'observed_at') < input.preferenceCutoff ||
+    Number(preference.expires_at) <= input.now ||
+    preference.outcome !== 'conclusive' ||
+    Number(preference.policy_version) !== 1 ||
+    Number(preference.assignment_epoch) !== input.assignmentEpoch ||
+    !preference.preferred_region ||
+    Number(preference.cohort_bucket) >= input.cohortPercent
+  )
+}
+
+// Unlocked snapshot. It picks the target and feeds the fleet-safety
+// heuristic; the target row is locked and re-checked last, in the caller.
+async function readRehomeInventory(transaction: RelayDatabase) {
+  const cells = await transaction.query(`SELECT * FROM relay_cells ORDER BY cell_id ASC`)
+  const admission = await cellAdmissionStates(transaction)
+  const regions = new Map(
+    (await transaction.query(`SELECT cell_id, region FROM relay_cell_regions`)).map((row) => [
+      text(row, 'cell_id'),
+      relayRegion(row, 'region')
+    ])
+  )
+  const runtimes = await transaction.query(`SELECT * FROM relay_cell_runtime ORDER BY cell_id`)
+  const capabilities = await transaction.query(
+    `SELECT * FROM relay_cell_capabilities ORDER BY cell_id`
+  )
+  const safetyRows = await transaction.query(
+    `SELECT * FROM relay_cell_rehome_safety ORDER BY cell_id`
+  )
+  return { cells, admission, regions, runtimes, capabilities, safetyRows }
+}
+
+/** The host's newest open control on the source cell that can take an idle move. */
+async function idleRehomeCapability(
+  transaction: RelayDatabase,
+  input: RegionalRehomeStartInput,
+  sourceIncarnation: unknown
+): Promise<SqlRow | undefined> {
+  return (
+    await transaction.query(
+      `SELECT capability.* FROM relay_control_capabilities capability
+       JOIN relay_assignment_activity_leases lease
+         ON lease.user_id = capability.user_id AND lease.relay_host_id = capability.relay_host_id
+        AND lease.activity_id = capability.activity_id
+       WHERE capability.user_id = ? AND capability.relay_host_id = ?
+         AND capability.cell_id = ? AND capability.assignment_epoch = ?
+         AND capability.cell_incarnation = ? AND capability.idle_regional_rehome = 1
+         AND lease.expires_at > ? AND lease.activity_kind = 'control'
+       ORDER BY capability.generation DESC LIMIT 1`,
+      [
+        input.identity.userId,
+        input.identity.relayHostId,
+        input.sourceCellId,
+        input.assignmentEpoch,
+        sourceIncarnation,
+        input.now
+      ]
+    )
+  )[0]
+}
+
+/** Only a control renewed since the source cell started counts. */
+function hasActiveSourceControl(
+  activityLeases: readonly SqlRow[],
+  sourceRuntime: SqlRow,
+  input: RegionalRehomeStartInput
+): boolean {
+  return activityLeases.some(
+    (lease) =>
+      text(lease, 'cell_id') === input.sourceCellId &&
+      text(lease, 'activity_kind') === 'control' &&
+      !text(lease, 'activity_id').startsWith('control-pending:') &&
+      integer(lease, 'expires_at') > input.now &&
+      integer(lease, 'updated_at') >= integer(sourceRuntime, 'started_at')
+  )
 }

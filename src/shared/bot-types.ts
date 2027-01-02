@@ -16,7 +16,6 @@ import { overOlderBuildLimits } from './bots/sharing/bot-older-build-support'
 import { normalizeTelegramUsername } from './connector-bot-telegram-contract'
 
 export {
-  BOT_HELD_BACK_AGENTS,
   BOT_AGENTS,
   BOT_NEW_AGENT_PRIORITY,
   BotAgentSchema,

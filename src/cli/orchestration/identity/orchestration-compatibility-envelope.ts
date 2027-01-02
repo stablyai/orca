@@ -75,11 +75,7 @@ const NAMES_CHAT_OR_TERMINAL: ReadonlySet<string> = new Set([
 ])
 
 function namesChatCaller(method: string): boolean {
-  return (
-    SESSION_EVIDENCE_METHODS.has(method) ||
-    method.startsWith('browser.') ||
-    method.startsWith('linear.')
-  )
+  return SESSION_EVIDENCE_METHODS.has(method) || method.startsWith('browser.')
 }
 
 function namesDesktopBridgeCaller(method: string): boolean {
@@ -99,6 +95,8 @@ export class OrchestrationRequestEvidence {
   private readonly chatCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
   private readonly bridgeCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
 
+  private readonly linearCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
+
   constructor(env: NodeJS.ProcessEnv) {
     this.orchestration = createOrchestrationCompatibilityEnvelope(env)
     const { agentSessionId: _session, ...shell } =
@@ -113,6 +111,11 @@ export class OrchestrationRequestEvidence {
     this.bridgeCaller =
       this.chatCaller || terminalHandle
         ? { ...this.chatCaller, ...(terminalHandle ? { terminalHandle } : {}) }
+        : undefined
+    const { paneKey } = shell.host ? {} : shell
+    this.linearCaller =
+      this.bridgeCaller || paneKey
+        ? { ...this.bridgeCaller, ...(paneKey ? { paneKey } : {}) }
         : undefined
   }
 
@@ -141,6 +144,10 @@ export class OrchestrationRequestEvidence {
       return Object.keys(evidence).length > 0
         ? { orchestrationCompatibilityEvidence: evidence }
         : {}
+    }
+    // For whose name it uses: its chat, or its worker's terminal on this computer.
+    if (method.startsWith('linear.') && !request.remote && this.linearCaller) {
+      return { orchestrationCompatibilityEvidence: this.linearCaller }
     }
     // Closing a bot's chats is the owner's; a terminal names itself so the host can tell whose it is.
     if (method === 'bots.chats.close' && !request.remote) {

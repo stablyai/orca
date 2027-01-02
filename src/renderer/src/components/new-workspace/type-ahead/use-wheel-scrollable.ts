@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
-import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
+import { getWheelScrollDeltaY } from '@/lib/dom/wheel-scroll-delta'
 
 /** Manually scroll portaled panes with a nonpassive listener because Radix Dialog blocks their wheel defaults; CommandList carries the same shim. */
 export function useWheelScrollable<T extends HTMLElement>(): {

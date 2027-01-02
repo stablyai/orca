@@ -620,7 +620,32 @@ describe('BOT_LARK_METHODS', () => {
       ...ctx,
       callerScope: { kind: 'bot-share', botId: 'bot-scout', accountId: 'acct-mate' }
     }
-    for (const callerCtx of [localCliCtx, pairedCliCtx, teammateCtx]) {
+    const fullAccessTeammateCtx: RpcContext = {
+      ...ctx,
+      callerScope: {
+        kind: 'bot-share',
+        botId: 'bot-scout',
+        accountId: 'acct-mate',
+        workspaceTier: true
+      }
+    }
+    const memberTeammateCtx: RpcContext = {
+      ...ctx,
+      callerScope: {
+        kind: 'bot-share',
+        botId: 'bot-scout',
+        accountId: 'acct-mate',
+        workspaceTier: true,
+        member: true
+      }
+    }
+    for (const callerCtx of [
+      localCliCtx,
+      pairedCliCtx,
+      teammateCtx,
+      fullAccessTeammateCtx,
+      memberTeammateCtx
+    ]) {
       await expect(
         updateBot(
           {

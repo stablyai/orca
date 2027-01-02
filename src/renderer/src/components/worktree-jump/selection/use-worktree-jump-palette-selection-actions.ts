@@ -19,6 +19,8 @@ import { getSettingsTargetFromSectionId } from '../worktree-jump-palette-setting
 import type { Worktree } from '#shared/worktree/types'
 import { errorMessage } from '#shared/errors/error-message'
 import { useAppStore } from '@/store/index'
+import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
 import {
@@ -177,6 +179,12 @@ export function useWorktreeJumpPaletteSelectionActions({
         return
       }
       dismissForSelection()
+      if (isEditorTabContentType(result.contentType)) {
+        // An editor takes focus only as it mounts, and this one may already be on screen.
+        requestAnimationFrame(() =>
+          focusFrontPane(result.worktreeId, null, { waitForContent: true })
+        )
+      }
     },
     [dismissForSelection]
   )

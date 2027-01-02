@@ -1,8 +1,14 @@
 import { recordReloadBreadcrumb } from '@/app-shell/startup/lazy-chunk-recovery-guards'
-import { lazyWithLocalRetry, lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import {
+  lazyWithLocalRetry,
+  lazyWithPreload,
+  lazyWithRetry as lazy
+} from '@/app-shell/startup/lazy-with-retry'
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 
-export const QuickOpen = lazy(() => import('../../components/file-actions/quick-open/QuickOpen'))
+export const QuickOpen = lazyWithPreload(
+  () => import('../../components/file-actions/quick-open/QuickOpen')
+)
 export const WorkspaceCleanupDialog = lazy(
   () => import('../../components/workspace-cleanup/WorkspaceCleanupDialog')
 )

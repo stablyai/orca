@@ -2,7 +2,10 @@ import { expect, it } from 'vitest'
 import { scanBotText } from '#shared/bots/sharing/bot-text-scan'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { containsSecretLike } from '#shared/crash-reporting/contains-secret-like'
-import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
+import {
+  redactSecretLike,
+  sanitizeCrashReportString
+} from '#shared/crash-reporting/crash-report-redaction'
 import { summarizeMcpServer } from '#shared/mcp/configuration/mcp-server-inspection'
 import { redactProviderTokens, redactString } from '#shared/observability/redactor'
 import { redactCodexCommand } from '../codex/history/rollouts/codex-command-presentation'
@@ -101,6 +104,37 @@ it('takes a Bearer value whole when a key is only part of it', () => {
   const value = `pre-${['AKIA', '0123456789ABCDEF'].join('')}-secretTail99`
   expect(redactCodexCommand(`-H "Authorization: Bearer ${value}"`)).not.toContain('secretTail99')
   expect(redactString(`Bearer ya29.${MIXED}.secretTail99`)).not.toContain('secretTail99')
+})
+
+const BEARER_READERS: ((text: string) => string)[] = [
+  (text) => redactString(text, 'server'),
+  redactProviderTokens,
+  redactPostText,
+  sanitizeCrashReportString,
+  redactCodexCommand
+]
+
+it('hides a Bearer value right after an escape, also behind a path or a label', () => {
+  const text = `Bearer ${['demo42', 'madeUp', 'secretTail99'].join('-')}`
+  for (const before of ['\\n', '\\u0022', '%22', '%252F', '/srv/app/x.txt\\n', 'token=%22']) {
+    for (const shown of BEARER_READERS) {
+      expect(shown(`at ${before}${text}`)).not.toContain('secretTail99')
+    }
+    expect(containsSecretLike(`at ${before}${text}`)).toBe(true)
+  }
+})
+
+it('shows no more of what surrounds a Bearer value after an escape', () => {
+  const value = ['Demo42', 'madeUp', 'Value9x8'].join('-')
+  for (const text of [
+    `\\nBearer ${value}-password= secretTail99`,
+    `\\nBearer ${value}-file:///srv/secretTail99`,
+    `\\nBearer ${value}+/Users/ada SecretTail99/x`,
+    `C:\\Users\\ada%20Bearer ${value} SecretTail99\\x`
+  ]) {
+    expect(redactString(text, 'server')).not.toMatch(/secretTail99/i)
+    expect(sanitizeCrashReportString(text)).not.toMatch(/secretTail99/i)
+  }
 })
 
 it('shows no more of what directly follows a key after an escape', () => {

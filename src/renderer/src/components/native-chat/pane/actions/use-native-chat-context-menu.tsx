@@ -56,6 +56,7 @@ import {
 } from './NativeChatContextMenuItems'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
+import { startNativeChatReply } from '../../composer/reply/native-chat-reply-context'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
 import { useNativeChatStandaloneMenu } from './use-native-chat-standalone-menu'
 import { useNativeChatShownChat } from '../ownership/use-native-chat-shown-chat'
@@ -230,6 +231,9 @@ export function useNativeChatContextMenu({
     setState((prev) => ({ ...prev, open }))
   }, [])
 
+  // The message box refuses focus while this menu is open.
+  const closeBeforeFocus = () => flushSync(() => setState((prev) => ({ ...prev, open: false })))
+
   const standaloneMenu = useNativeChatStandaloneMenu({
     pane: showTerminalPaneActions ? undefined : chatPane,
     source: showTerminalPaneActions ? undefined : chatSession,
@@ -279,8 +283,12 @@ export function useNativeChatContextMenu({
           <NativeChatContextMenuTargetItems
             target={target}
             onQuote={(text) => {
-              flushSync(() => setState((prev) => ({ ...prev, open: false })))
+              closeBeforeFocus()
               composerRef.current?.appendText(formatNativeChatQuote(text))
+            }}
+            onReply={(replyTo) => {
+              closeBeforeFocus()
+              startNativeChatReply(replyTo.from, replyTo.source)
             }}
             rewind={rewind}
           />

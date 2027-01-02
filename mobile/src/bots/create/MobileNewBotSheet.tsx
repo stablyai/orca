@@ -262,7 +262,7 @@ function NewBotForm(props: NewBotSheetProps) {
     />
   ]
   const note =
-    computer?.refusal ??
+    listed?.refusal ??
     newBotComputerNote(t, {
       host: computer?.label ?? t('bots.link.computer', 'your computer'),
       reachable: client !== null,

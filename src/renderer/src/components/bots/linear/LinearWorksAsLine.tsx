@@ -3,7 +3,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { useTranslate } from '@/i18n/use-translate'
 import { startConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
 import { useConnectorConnect } from '@/lib/bots/connectors/connector-connect-store'
-import { useBotHostPagesOpen } from '@/lib/bot-host-page'
+import { useBotHostPagesOpen } from '@/lib/bots/hosts/bot-host-page'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorWorksAs } from '#shared/connectors/connector-works-as'
 import { ConnectorWorksAsLine } from '../connectors/ConnectorWorksAsLine'

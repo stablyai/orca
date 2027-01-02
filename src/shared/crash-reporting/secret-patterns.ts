@@ -1,3 +1,5 @@
+import { bearerAfterEscape, bearerValue } from '../observability/redactor'
+
 export const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi
 // Looser than the shared key list, which runs first.
 export const SECRET_PATTERNS = [
@@ -12,7 +14,12 @@ export const SECRET_PATTERNS = [
 // Run before the assignment rule, which would take only the BEGIN line of `private_key: <key>` and leave the body.
 export const PRIVATE_KEY_PATTERNS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
-  /-----BEGIN PGP PRIVATE KEY BLOCK-----[\s\S]*?(?:-----END PGP PRIVATE KEY BLOCK-----|$)/g
+  /-----BEGIN PGP PRIVATE KEY BLOCK-----[\s\S]*?(?:-----END PGP PRIVATE KEY BLOCK-----|$)/g,
+  // The value alone. Here, because a path or label before it would take its "Bearer" and leave the value.
+  new RegExp(
+    String.raw`(?<=\s)(?=[\w.~+[-])(?<=${bearerAfterEscape(String.raw`\s`)})${bearerValue(20)}`,
+    'gi'
+  )
 ]
 // The lookbehind starts one match per run of name characters; every word in it would rescan the run.
 export const CREDENTIAL_URL_PATTERN =

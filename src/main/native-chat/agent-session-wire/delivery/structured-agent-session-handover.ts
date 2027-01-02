@@ -12,7 +12,11 @@ import {
   type AgentJournalMessageItem,
   type AgentJournalSubmission
 } from '#shared/agent-session/journal/agent-session-journal-types'
-import { liveInputNotDelivered } from '../providers/structured-agent-session-dispatch-input'
+import {
+  liveInputNotDelivered,
+  type HandoverRelease
+} from '../providers/structured-agent-session-dispatch-input'
+import { opensUnwatchedTurn } from './structured-agent-session-unwatched-turn'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
@@ -40,6 +44,7 @@ import {
 } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
 import {
+  markStructuredAgentSessionHandoverPrepared,
   markStructuredAgentSessionInputUnadmitted,
   beginStructuredAgentSessionHandover,
   whileStructuredAgentSessionHandingOver
@@ -54,7 +59,7 @@ export type StructuredAgentSessionPendingHandover = {
  * Pending before dispatch makes crash delivery uncertain, never provably unwritten. */
 export async function beginSubmissionHandover(
   ctx: AgentSessionHandoverContext,
-  submission: AgentJournalSubmission & { liveTurnId?: string },
+  submission: AgentJournalSubmission & HandoverRelease,
   stillCurrent: () => boolean,
   isBound: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
@@ -78,6 +83,7 @@ export async function beginSubmissionHandover(
     )
     return null
   }
+  const unwatched = await opensUnwatchedTurn(ctx.journal, submission, body)
   // Join only current turns; persist stopped-history carry before writing to the provider.
   const turnScope = await readContextStructuredAgentSessionTurnScope(ctx)
   // Quit closes only handovers already registered; nothing may await between this check and that.
@@ -161,6 +167,7 @@ export async function beginSubmissionHandover(
   }
   try {
     await prepare(ctx.fence, turnScope)
+    markStructuredAgentSessionHandoverPrepared(ctx.journal, clientMessageId, released)
   } catch (error) {
     attempt?.end()
     release?.()
@@ -227,7 +234,7 @@ export async function beginSubmissionHandover(
                 : ownsChild()
                   ? await dispatchSafely(
                       ctx,
-                      submission,
+                      { ...submission, ...(unwatched ? { unwatched: true as const } : {}) },
                       outgoing(),
                       body,
                       requestedAt,

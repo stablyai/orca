@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import {
+  abortSignalReason,
   isAbortSignalReason,
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '#shared/concurrency/abort-signal-reason'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   agentSessionFailureFact,
@@ -13,12 +15,15 @@ import {
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
+  commitInputDecision,
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import {
   assertLiveInputTurn,
+  MAX_INPUT_PREPARATION_PASSES,
   refuseLiveInput,
+  refuseUnstableInput,
   type StructuredAgentSessionDispatchInput
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection-types'
@@ -126,6 +131,7 @@ async function prepareZcodeTurn(
   body: StructuredAgentSessionDispatchInput['body']
 ) {
   const { connection, providerSessionId, workspacePath, dispatch, options } = input
+  const context = input.instructions?.signal
   const { content, attachments } = await formatZcodeUserMessage(body)
   const workspace = { workspaceKey: `local:${workspacePath}`, workspacePath }
   const useV4 = options.modes.needsPlanSync
@@ -140,18 +146,20 @@ async function prepareZcodeTurn(
           signal: dispatch.signal
         })
       : []
-  return { content, attachments, workspace, useV4, staged }
+  return { body, context, providerSessionId, content, attachments, workspace, useV4, staged }
 }
 
-function sendZcodeTurn(
+function zcodeTurnWriter(
   input: ZcodeTurn,
   prepared: Awaited<ReturnType<typeof prepareZcodeTurn>>,
   identity: ZcodeInputIdentity,
-  context: AbortSignal | undefined
+  mode: string,
+  planEnabled: boolean,
+  prefix: string
 ) {
   const { connection, providerSessionId, dispatch, options, lane } = input
   const { attachments, workspace, useV4, staged } = prepared
-  const content = (input.instructions?.prefix ?? '') + prepared.content
+  const content = prefix + prepared.content
   const targetModel = dispatch.executionOptions?.model ?? options.activeModel
   const selection = targetModel
     ? options.buildModelSelection(targetModel, dispatch.executionOptions?.effort)
@@ -161,51 +169,55 @@ function sendZcodeTurn(
     timeoutMs: DISPATCH_TIMEOUT_MS,
     signal: dispatch.signal,
     abortBeforeWriteOnly: true as const,
-    invalidateBeforeWrite: context,
+    invalidateBeforeWrite: prepared.context,
     onWrite: () => {
       input.instructions?.markWritten(identity)
       lane.translator.beginSend(identity, content, dispatch.requestedAt ?? Date.now())
     }
   }
-  if (!useV4) {
+  return () => {
+    input.instructions?.beginDelivery(identity)
+    if (!useV4) {
+      return connection.request(
+        'session/send',
+        {
+          sessionId: providerSessionId,
+          content,
+          ...(attachments.length ? { attachments } : {}),
+          ...model
+        },
+        requestOptions
+      )
+    }
+
+    // Only sendText can apply 4.2's separate Plan flag and the message atomically.
     return connection.request(
-      'session/send',
+      'v4/command',
       {
+        workspace,
+        commandId: randomUUID(),
+        clientId: 'orca',
         sessionId: providerSessionId,
-        content,
-        ...(attachments.length ? { attachments } : {}),
-        ...model
+        type: 'sendText',
+        issuedAt: Date.now(),
+        payload: {
+          text: content,
+          ...(staged.length ? { attachments: staged } : {}),
+          mode,
+          planEnabled,
+          ...model
+        }
       },
       requestOptions
     )
   }
-
-  // Only sendText can apply 4.2's separate Plan flag and the message atomically.
-  return connection.request(
-    'v4/command',
-    {
-      workspace,
-      commandId: randomUUID(),
-      clientId: 'orca',
-      sessionId: providerSessionId,
-      type: 'sendText',
-      issuedAt: Date.now(),
-      payload: {
-        text: content,
-        ...(staged.length ? { attachments: staged } : {}),
-        mode: options.modes.baseMode,
-        planEnabled: options.modes.isPlan,
-        ...model
-      }
-    },
-    requestOptions
-  )
 }
 
 async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
   const { connection, lane, dispatch, options, modeWrites } = input
   let body = dispatch.body
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  let previous: Awaited<ReturnType<typeof prepareZcodeTurn>> | undefined
+  for (let attempt = 0; attempt < MAX_INPUT_PREPARATION_PASSES; attempt += 1) {
     // Wait outside host ordering until a matching event or reply confirms the first input.
     const pending = input.instructions?.pendingBefore(identity)
     if (pending) {
@@ -213,45 +225,90 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
     }
     throwIfSignalAborted(dispatch.signal)
     assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
-    const prepared = await beforeSending(dispatch.signal, prepareZcodeTurn(input, body))
+    const prepared =
+      previous?.body === body &&
+      previous.useV4 === options.modes.needsPlanSync &&
+      previous.context === input.instructions?.signal &&
+      previous.providerSessionId === input.providerSessionId
+        ? previous
+        : await beforeSending(dispatch.signal, prepareZcodeTurn(input, body))
+    previous = prepared
+    const { context } = prepared
+    const writing = connection.pendingWrite
+    if (writing) {
+      const { signal } = dispatch
+      await sharedPromiseSettlementWaiters(writing).wait({
+        signal,
+        createAbortError: signal ? () => abortSignalReason(signal) : undefined,
+        timeoutMs: DISPATCH_TIMEOUT_MS,
+        createTimeoutError: () =>
+          new StructuredAgentSessionInputNotAdmitted({
+            state: 'rejected',
+            ...agentSessionFailureWords(
+              agentSessionFailureFact('writeFailed', { neverReachedAgent: true }),
+              {
+                surface: 'rejection'
+              }
+            )
+          })
+      })
+    }
     await modeWrites?.waitForTurn(OPTION_TIMEOUT_MS, dispatch.signal)
     let sentPlan: boolean | undefined
-    let context: AbortSignal | undefined
     const enqueue: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (
       mode,
       _inheritRunning,
       updated
     ) => {
-      throwIfSignalAborted(dispatch.signal)
-      assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
-      if (connection.closed || (dispatch.isCurrent && !dispatch.isCurrent())) {
-        throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
-      }
-      if (updated && !isDeepStrictEqual(updated.blocks, body.blocks)) {
-        body = updated
-        return { kind: 'prepare' }
-      }
-      if (modeWrites?.pending) {
-        return { kind: 'prepare' }
-      }
       const requestedMode = dispatch.executionOptions?.interactionMode
-      if (requestedMode !== undefined && (requestedMode === 'plan') !== options.modes.isPlan) {
-        refuseLiveInput()
+      const { baseMode, isPlan } = options.modes
+      const prefix = input.instructions?.prefix ?? ''
+      const check = (updatedBody?: typeof body) => {
+        throwIfSignalAborted(dispatch.signal)
+        assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
+        if (connection.closed || (dispatch.isCurrent && !dispatch.isCurrent())) {
+          throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+        }
+        if (updatedBody && !isDeepStrictEqual(updatedBody.blocks, body.blocks)) {
+          body = updatedBody
+          return { kind: 'prepare' } as const
+        }
+        if (modeWrites?.pending) {
+          return { kind: 'prepare' } as const
+        }
+        if (
+          (requestedMode !== undefined && (requestedMode === 'plan') !== options.modes.isPlan) ||
+          isPlan !== options.modes.isPlan ||
+          baseMode !== options.modes.baseMode
+        ) {
+          refuseLiveInput()
+        }
+        if (prepared.useV4 !== options.modes.needsPlanSync) {
+          return { kind: 'prepare' } as const
+        }
+        if (modeWrites && !modeWrites.canSend(mode)) {
+          return { kind: 'acquire', reason: 'permission' } as const
+        }
+        if (
+          connection.pendingWrite ||
+          context?.aborted ||
+          input.instructions?.pendingBefore(identity) ||
+          prefix !== (input.instructions?.prefix ?? '')
+        ) {
+          return { kind: 'prepare' } as const
+        }
+        return undefined
       }
-      if (prepared.useV4 !== options.modes.needsPlanSync) {
-        return { kind: 'prepare' }
+      const deferred = check(updated)
+      if (deferred) {
+        return deferred
       }
-      if (modeWrites && !modeWrites.canSend(mode)) {
-        return { kind: 'acquire', reason: 'permission' }
+      sentPlan = prepared.useV4 ? isPlan : undefined
+      return {
+        kind: 'write',
+        canWrite: () => !check(),
+        send: zcodeTurnWriter(input, prepared, identity, baseMode, isPlan, prefix)
       }
-      if (input.instructions?.beginDelivery(identity) === false) {
-        return { kind: 'prepare' }
-      }
-      sentPlan = prepared.useV4 ? options.modes.isPlan : undefined
-      context = input.instructions?.signal
-      const response = sendZcodeTurn(input, prepared, identity, context)
-      void response.catch(() => {})
-      return { kind: 'sent', response }
     }
     const admission = dispatch.admitFreshInput
       ? await dispatch.admitFreshInput(
@@ -259,7 +316,7 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
           dispatch.signal,
           dispatch.liveTurnId !== undefined || lane.openTurnId ? 'steer' : 'fresh'
         )
-      : enqueue('own', false)
+      : commitInputDecision(enqueue('own', false))
     if (admission.kind === 'sent') {
       try {
         const response = asRecord(await admission.response)
@@ -286,7 +343,7 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
       throw new StructuredAgentSessionInputNotAdmitted(undefined, admission.reason ?? 'permission')
     }
   }
-  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+  refuseUnstableInput()
 }
 
 export async function dispatchZcodeTurn(input: ZcodeTurn): Promise<AgentSessionDispatchOutcome> {
