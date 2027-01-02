@@ -7,6 +7,7 @@ import {
   AGENT_PROMPT_SUBMIT
 } from '#shared/agent-launch/startup/agent-prompt-injection'
 import { isClaudePastedTextChipDraft } from '#shared/agent-launch/startup/claude-pasted-text-chip'
+import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '#shared/orchestration/workers/orca-dispatch-status-prompt'
 
 const FIXTURES_DIR = join(__dirname, '../../__fixtures__')
 const readFixture = (name: string): string => readFileSync(join(FIXTURES_DIR, name), 'utf8')
@@ -27,6 +28,9 @@ const CHIP_EMPTY = readFixture('claude-2-1-346-long-paste-empty.txt')
 const CHIP_FRAME = readFixture('claude-2-1-346-long-paste-chip.txt')
 const FIVE_LINES = 'one\ntwo\nthree\nfour\nfive'
 const chipFrame = (lines: number): string => CHIP_FRAME.replace('#1]', `#1 +${lines} lines]`)
+// Claude 2.1.358 at 100x30: the empty composer, then FIVE_LINES pasted after the typed worker lead.
+const WORKER_BRIEF = readFixture('claude-2-1-358-worker-brief.txt')
+const WORKER_BRIEF_FRAME_AT = WORKER_BRIEF.lastIndexOf('\x1b[H')
 
 type ClaudePaneIdentity = 'launchAgent' | 'launchCommandAgent'
 
@@ -61,9 +65,10 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
     runtime,
     feed,
     settleScreen: () => screens.headlessTerminals.get('pty-claude')!.writeChain,
-    send: (prompt: string, observationSignal?: AbortSignal) =>
+    send: (prompt: string, observationSignal?: AbortSignal, leadLine?: string) =>
       runtime.parts.input.sendTerminalAgentPrompt(handle, prompt, {
         inputKind: 'driving',
+        leadLine,
         acceptQueued: true,
         observationTimeoutMs: 0,
         requestId: 'req-claude-hidden-caret',
@@ -80,12 +85,13 @@ async function sendToClaudePane(
   pasteFrames: string[],
   empty = EMPTY,
   prompt = PROMPT,
-  identity: ClaudePaneIdentity = 'launchAgent'
+  identity: ClaudePaneIdentity = 'launchAgent',
+  leadLine?: string
 ) {
   const pane = openClaudePane(pasteFrames, identity)
   pane.feed(empty)
   await pane.settleScreen()
-  const send = pane.send(prompt)
+  const send = pane.send(prompt, undefined, leadLine)
   await vi.advanceTimersByTimeAsync(10_000)
   const result = await send
   const { pastedAt, enteredAt } = pane.readWriteTimes()
@@ -151,6 +157,18 @@ describe('Claude render gate with its simulated caret (#62583)', () => {
     const { pastedAt, enteredAt } = await sendToBootingClaudePane(new AbortController())
     expect(pastedAt).toBeGreaterThanOrEqual(5_000)
     expect(enteredAt).toBeGreaterThan(pastedAt)
+  })
+
+  it('presses Enter once a worker brief shows as a chip after its typed lead', async () => {
+    vi.useFakeTimers()
+    const { submit } = await sendToClaudePane(
+      [WORKER_BRIEF.slice(WORKER_BRIEF_FRAME_AT)],
+      WORKER_BRIEF.slice(0, WORKER_BRIEF_FRAME_AT),
+      FIVE_LINES,
+      'launchAgent',
+      ORCA_DISPATCH_PROMPT_LEAD_LINE
+    )
+    expect(submit).toMatchObject({ renderWait: 'draft' })
   })
 
   it('waits out the cap on a chip whose line count is not the paste', async () => {

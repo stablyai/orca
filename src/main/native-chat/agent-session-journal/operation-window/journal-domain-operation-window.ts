@@ -23,10 +23,10 @@ import {
 } from './journal-operation-window-sends'
 import {
   distantOpeners,
+  hasPositionBefore,
   hasWindowRows,
   keptSends,
   seedSends,
-  reachesBefore,
   recentSends,
   unanswered
 } from './journal-operation-window-held-sends'
@@ -165,7 +165,7 @@ export function readJournalDomainOperationWindow(
   const earliest = anchored.length > 0 ? Math.min(...anchored) : null
   if (newestOnly && indexed && !withoutSends) {
     const newest = Math.min(...anchorAt)
-    const recent = recentSends(scope, sends, operations, earliest, newest, !!anchors.anchorsOnly)
+    const recent = recentSends(scope, sends, earliest, newest, !!anchors.anchorsOnly || separate)
     indexed = recent !== null
     sends = recent ?? wholeSends(scope, anchors)
   }
@@ -177,6 +177,8 @@ export function readJournalDomainOperationWindow(
         : marginBefore(scope, earliest, anchors.indexedOnly)
   const end = earliest !== null && bounded ? windowEnd(scope, reaches) : null
   const limits = bounded ? undefined : newestOnly ? NEWEST_TURN_LIMITS : SINGLE_ANCHOR_LIMITS
+  const maxWidenings = newestOnly ? 2 : 1
+  let widenings = 0
   let previousStart: number | null = null
   let kept: Send[] = []
   let earlierSends: Set<Opener> | undefined
@@ -186,7 +188,7 @@ export function readJournalDomainOperationWindow(
     if (indexed && start !== null) {
       const until = previousStart ?? end ?? Number.MAX_SAFE_INTEGER
       const placed = placedSends(scope, start, until, limits)
-      const older = (send: Send) => newestOnly && reachesBefore([send], null, start ?? Infinity)
+      const older = placed ? olderFamilySend(newestOnly, placed, start) : () => false
       const walked = !limits
         ? withSends(scope, sends, placed ?? [])
         : placed && boundedSends(scope, sends, placed, { cap: limits.family, older })
@@ -208,13 +210,17 @@ export function readJournalDomainOperationWindow(
       break
     }
     if (indexed && !bounded) {
-      // A handover can move a prompt past its submission. Check that gap once for other sends.
-      if (newestOnly || previousStart !== null) {
-        indexed = false
-        sends = wholeSends(scope, anchors)
-      } else if (start !== null && !hasWindowRows(scope, next, start)) {
+      // A handover can move a prompt past its submission. An empty gap holds no more sends;
+      // otherwise inspect a bounded gap before falling back to reading every send.
+      if (start !== null && !hasWindowRows(scope, next, start)) {
         start = next
         break
+      }
+      if (widenings >= maxWidenings) {
+        indexed = false
+        sends = wholeSends(scope, anchors)
+      } else {
+        widenings += 1
       }
     }
     previousStart = start
@@ -245,6 +251,18 @@ export function readJournalDomainOperationWindow(
       end === null &&
       (first === null || first === undefined || (start !== null && start <= Number(first)))
   }
+}
+
+function olderFamilySend(
+  newestOnly: boolean,
+  placed: readonly Send[],
+  start: number
+): (send: Send) => boolean {
+  if (!newestOnly || placed.length === 0) {
+    return () => false
+  }
+  const placedIds = new Set(placed.map((send) => send.messageId))
+  return (send: Send) => !placedIds.has(send.messageId) && hasPositionBefore(send, start)
 }
 
 function separatesEarlierSends(anchors: JournalOperationWindowAnchors): boolean {

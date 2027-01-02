@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatBotUpdateMark } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 
@@ -12,22 +12,43 @@ export type NativeChatBotFoldMark = {
 
 type FoldHead = {
   count: number
+  /** Whether a live update just changed the number; false on mount and once its fade ends. */
+  countChanged: boolean
   newest: NativeChatMessage
   marks: readonly NativeChatBotFoldMark[]
-  previous?: NativeChatMessage
+  /** The line fading out; set only while the new line fades in. */
+  previousLine?: string
   revision: number
 }
 
-const NO_MARKS: readonly NativeChatBotFoldMark[] = []
+/** React has no `onAnimationCancel`, so both endings are heard on the element itself. */
+function whenFadeSettles(element: HTMLElement | null, settle: () => void): () => void {
+  element?.addEventListener('animationend', settle)
+  element?.addEventListener('animationcancel', settle)
+  return () => {
+    element?.removeEventListener('animationend', settle)
+    element?.removeEventListener('animationcancel', settle)
+  }
+}
 
 /** The first head starts the calm interval. Later arrivals replace the value at its next deadline. */
 export function useNativeChatCalmFoldHead(
   count: number,
   newest: NativeChatMessage,
-  marks: readonly NativeChatBotFoldMark[] = NO_MARKS,
-  calmMs = NATIVE_CHAT_BOT_FOLD_CALM_MS
-): FoldHead {
-  const [shown, setShown] = useState<FoldHead>({ count, newest, marks, revision: 0 })
+  marks: readonly NativeChatBotFoldMark[],
+  lineOf: (message: NativeChatMessage) => string
+): {
+  head: FoldHead
+  countRef: React.RefCallback<HTMLElement>
+  lineRef: React.RefCallback<HTMLElement>
+} {
+  const [shown, setShown] = useState<FoldHead>({
+    count,
+    countChanged: false,
+    newest,
+    marks,
+    revision: 0
+  })
   const changedAt = useRef<number | undefined>(undefined)
   const pending =
     shown.count !== count ||
@@ -44,17 +65,41 @@ export function useNativeChatCalmFoldHead(
     const timer = setTimeout(
       () => {
         changedAt.current = Date.now()
-        setShown((current) => ({
-          count,
-          newest,
-          marks,
-          previous: current.newest,
-          revision: current.revision + 1
-        }))
+        const fades = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        setShown((current) => {
+          const line = lineOf(current.newest)
+          return {
+            count,
+            countChanged: fades && current.count !== count,
+            newest,
+            marks,
+            previousLine: fades && line !== lineOf(newest) ? line : undefined,
+            revision: current.revision + 1
+          }
+        })
       },
-      Math.max(0, calmFrom + calmMs - Date.now())
+      Math.max(0, calmFrom + NATIVE_CHAT_BOT_FOLD_CALM_MS - Date.now())
     )
     return () => clearTimeout(timer)
-  }, [pending, count, newest, marks, calmMs])
-  return shown
+  }, [pending, count, newest, marks, lineOf])
+  const showLatestStill = useEffectEvent(() => {
+    if (pending || shown.countChanged || shown.previousLine) {
+      setShown({ ...shown, count, countChanged: false, newest, marks, previousLine: undefined })
+    }
+  })
+  // Runs again, before paint, each time a hidden chat shows: nothing that landed or was cut off fades.
+  useLayoutEffect(() => showLatestStill(), [])
+  const countRef = useCallback(
+    (element: HTMLElement | null) =>
+      whenFadeSettles(element, () => setShown((current) => ({ ...current, countChanged: false }))),
+    []
+  )
+  const lineRef = useCallback(
+    (element: HTMLElement | null) =>
+      whenFadeSettles(element, () =>
+        setShown((current) => ({ ...current, previousLine: undefined }))
+      ),
+    []
+  )
+  return { head: shown, countRef, lineRef }
 }

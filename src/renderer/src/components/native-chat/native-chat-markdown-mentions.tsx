@@ -165,9 +165,15 @@ function MentionSpan({
   node: _node,
   'data-orca-bot-chat': chat,
   ...props
-}: SpanProps & { 'data-orca-bot-chat'?: string }): React.JSX.Element {
+}: SpanProps & {
+  'data-orca-bot-chat'?: string
+  'data-orca-mention'?: string
+}): React.JSX.Element {
   if (chat) {
     return <BotChatMentionChip {...props} chat={chat} />
+  }
+  if (props['data-orca-mention'] === 'command') {
+    return <span {...props} className="font-medium text-chat-invocation" />
   }
   return 'data-orca-mention' in props ? (
     <span {...props} className={MENTION_CHIP} />

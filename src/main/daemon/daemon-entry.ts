@@ -13,6 +13,8 @@ import {
   shutdownSharedRustPtyHostClient,
   warmDetachedRustPtyHost
 } from '../pty/rust-pty-host/pty-backend'
+import { probeRustPtyHostReadiness } from '../pty/rust-pty-host/rust-pty-binary-path'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
 import { createDaemonFileLog, createNoopDaemonFileLog } from './observability/daemon-file-log'
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { detectOwnCgroupScopeUnit, ownFreshDaemonScope } from './process-scopes/daemon-cgroup-scope'
@@ -55,6 +57,9 @@ import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appima
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { setDaemonProcessName } from './daemon-process-name'
 import { startIdleMallocTrim } from '../memory/idle-malloc-trim'
+
+// Far below the launcher's 4 s deadline: a slow host proves nothing and must not fail the start.
+const TERMINAL_HOST_PROBE_MS = 1_000
 
 async function main(): Promise<void> {
   bootstrapHostProcess('daemon-entry')
@@ -103,6 +108,11 @@ async function main(): Promise<void> {
     setSliceHost: setTerminalScopeHost,
     log
   })
+  // Bun has no other way to open a terminal. Without the host this start must fail, so the launcher uses Node.
+  const terminalHost =
+    process.platform === 'linux' && isBunStandaloneRuntime()
+      ? probeRustPtyHostReadiness(undefined, { timeoutMs: TERMINAL_HOST_PROBE_MS })
+      : null
   // The terminal host's socket has to leave a filesystem that refused this daemon's.
   await loadDaemonSocketBindRefusal(runtimeDir)
   configureDetachedRustPtyHost(runtimeDir, {
@@ -142,11 +152,11 @@ async function main(): Promise<void> {
   let daemon: DaemonHandle | null = null
   let deathWatch: MacosLoginSessionDeathWatch | null = null
   let shuttingDown = false
-  let bunRun: BunDaemonRunRecord | null = null
+  let daemonRun: BunDaemonRunRecord | null = null
   const shutdownDeadline = createDaemonShutdownDeadline(daemonLog, () => daemon)
   const beginShutdown = (): void => {
     shuttingDown = true
-    bunRun?.end()
+    daemonRun?.end()
     shutdownDeadline.start()
     // Mark the stop before teardown: losing the AppImage mount to scope shutdown can interrupt it with SIGBUS.
     daemon?.recordStopRequested()
@@ -228,13 +238,16 @@ async function main(): Promise<void> {
             shuttingDown = true
             daemonLog.log('login-session-dead-retire', details)
             daemon?.recordOrderlyExit()
-            bunRun?.end()
+            daemonRun?.end()
             // Skip PTY teardown so replacement daemons cold-restore scrollback from unclean session metadata.
             process.exit(1)
           }
         })
       : null
 
+  if ((await terminalHost) === 'unavailable') {
+    throw new Error('orca-terminal-host is missing or cannot run')
+  }
   daemon = await startDaemon({
     socketPath,
     tokenPath,
@@ -303,30 +316,46 @@ async function main(): Promise<void> {
   shutdownDeadline.exitIfStarted()
   deathWatch?.start()
 
-  if ('bun' in process.versions && launchNonce) {
-    bunRun = startBunDaemonRun(runtimeDir, {
-      ...readyIdentity,
-      bootId,
-      launchNonce,
-      socketPath,
-      tokenPath,
-      ...(appVersion ? { appVersion } : {})
-    })
+  const isBun = 'bun' in process.versions
+  const startRun = (): BunDaemonRunRecord | null => {
+    if (!launchNonce) {
+      return null
+    }
     process.once('exit', (code) => {
       if (code === 0) {
-        bunRun?.end()
+        daemonRun?.end()
       }
     })
-    await bunRun?.saved
+    return startBunDaemonRun(
+      runtimeDir,
+      {
+        ...readyIdentity,
+        bootId,
+        launchNonce,
+        socketPath,
+        tokenPath,
+        ...(appVersion ? { appVersion } : {})
+      },
+      isBun ? 'bun' : 'node'
+    )
+  }
+  if (isBun) {
+    daemonRun = startRun()
   }
   reportDaemonReady(readyIdentity, daemonLog)
+  // Node's only counts crashes, so nobody waits for it. On macOS launchd reports how a daemon ended.
+  if (!isBun && process.platform !== 'darwin') {
+    daemonRun = startRun()
+  }
 
   if (process.platform === 'linux' && daemonScope) {
     // Warm the scoped detached Rust PTY host and bound slice off the first-terminal path.
     void warmDetachedRustPtyHost()
   }
   warmWindowsConptyOnce()
-  bunRun?.addSignIn()
+  if (isBun) {
+    daemonRun?.addSignIn()
+  }
   startIdleMallocTrim()
   void removeLeftoverHandoverBundles(runtimeDir)
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.

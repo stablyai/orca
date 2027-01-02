@@ -5,6 +5,7 @@ import {
   BotShareEmailSchema,
   normalizeShareEmail
 } from '../bots/sharing/bot-team-shares'
+import { BOT_SHARE_LEVELS } from '../bots/sharing/bot-share-role'
 import { requiredString } from './rpc-param-primitives'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
@@ -26,6 +27,14 @@ export const BotTeamSharesRemove = lazyZodSchema(() =>
     shareId: requiredString('Missing share')
   })
 )
+
+/** Makes somebody on the list a Member or an Admin. */
+export const BotTeamSharesSetLevel = lazyZodSchema(() =>
+  BotTeamSharesRemove.extend({ level: z.enum(BOT_SHARE_LEVELS) })
+)
+
+/** The caller, the owner or somebody it is shared with, has seen the card about levels. */
+export const BotTeamSharesLevelsSeen = lazyZodSchema(() => z.object({ botId: BotId }))
 
 /** "Everyone on the team": reads it, or with `on` turns it on or off. */
 export const BotTeamSharesEveryone = lazyZodSchema(() =>

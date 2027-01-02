@@ -128,12 +128,13 @@ export function worktreeCatalogHygienePlan(
     },
     observed: (observation, announceListingChange) => {
       const worktrees = observation.outcome.kind === 'rows' ? observation.outcome.worktrees : []
-      // Changed listings invalidate hygiene conclusions even when native events were lost.
+      const witness = observation.witness
+      // Changed listings rearm hygiene on missed events, not on flights already carrying a due witness.
       const changed = recordLocalWorktreeListingForPruneGate(
         repo.id,
-        worktrees.map((worktree) => worktree.path)
+        worktrees.map((worktree) => worktree.path),
+        { rearmPrune: !witness?.hygieneDue }
       )
-      const witness = observation.witness
       if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
         return
       }

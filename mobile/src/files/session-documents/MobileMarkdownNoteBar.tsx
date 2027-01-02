@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { usePressOnce } from '../../components/bottom-drawer/second-tap-guard'
@@ -35,7 +35,7 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
   const primaryStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   const insets = useSafeAreaInsets()
   const once = usePressOnce(primary?.id)
-  const ink = primary?.secondary ? colors.textPrimary : colors.onAccent
+  const ink = primary?.secondary ? colors.textPrimary : colors.bgBase
   // With no quiet action, the reason takes the leading slot beside the button.
   const inlineReason = reason && !quiet && primary ? reason : null
   return (
@@ -103,6 +103,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     paddingTop: spacing.sm,
     paddingHorizontal: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
     backgroundColor: colors.chatCanvas
   },
   reason: {
@@ -123,7 +125,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   quietLabel: { ...type.button, color: colors.textSecondary },
   // The sheet's primary button, kept wide enough that Save and Refresh read as the bar's one action.
   button: { minWidth: 120 },
-  buttonSecondary: { backgroundColor: colors.translucentFill },
+  buttonSecondary: { backgroundColor: colors.bgRaised },
   pressed: { opacity: feedback.pressedOpacity },
   disabled: { opacity: feedback.disabledOpacity }
 }))

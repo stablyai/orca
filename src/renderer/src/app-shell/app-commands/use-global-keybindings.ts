@@ -18,7 +18,7 @@ import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/ter
 import { selectedExplorerFolderIncludeGlob } from '@/components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getUnavailableKeybindingActionIds,
   maskUnavailableKeybindingOverrides
@@ -58,14 +58,20 @@ import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 
 const MODAL_EXCLUSIVE_ACTION_IDS: ReadonlySet<KeybindingActionId> = new Set<KeybindingActionId>([
   'floatingWorkspace.maximize',
+  'sidebar.left.toggle',
+  'sidebar.right.toggle',
+  'sidebar.sleepingWorkspaces.toggle',
   'sidebar.explorer.toggle',
   'sidebar.search.toggle',
   'sidebar.sourceControl.toggle',
   'sidebar.checks.toggle',
   'sidebar.ports.toggle',
+  'sourceControl.sendReviewNotes',
   'tab.rename',
   'workspace.rename',
   'workspace.openBoard',
+  'worktree.history.back',
+  'worktree.history.forward',
   'view.tasks'
 ])
 
@@ -110,6 +116,28 @@ export function useGlobalKeybindings(args: {
   useLayoutEffect(() => {
     shortcutStateRef.current = shortcutState
   })
+
+  useLayoutEffect(() => {
+    const setHasActiveWorkspace = window.api?.ui?.setHasActiveWorkspace
+    if (!setHasActiveWorkspace) {
+      return
+    }
+    let active = Boolean(useAppStore.getState().activeWorktreeId)
+    setHasActiveWorkspace(active)
+    const unsubscribe = subscribeAppStoreKeys(['activeWorktreeId'], () => {
+      const next = Boolean(useAppStore.getState().activeWorktreeId)
+      if (next !== active) {
+        active = next
+        setHasActiveWorkspace(next)
+      }
+    })
+    return () => {
+      unsubscribe()
+      if (active) {
+        setHasActiveWorkspace(false)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     const doubleTapReader = createKeyboardDoubleTapReader()

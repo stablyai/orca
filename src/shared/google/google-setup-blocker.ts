@@ -1,5 +1,6 @@
 // Where a bot's Google setup is stuck, and the one thing the owner can press to move it on. The setup
 // cards draw it and `orca bot google-setup show` prints it, so the bot names only buttons that exist.
+import { botMayUseGoogleAccount, type BotGoogleAccess } from './google-bot-accounts'
 import type { GoogleClientView } from './google-client-config'
 import type { GoogleAccountView, GoogleStatusView } from './google-connect-types'
 import { GOOGLE_CHOICE_SERVICES, type GoogleServiceChoice } from './google-scopes'
@@ -156,6 +157,16 @@ export function googleSetupReadyAccount<Account extends SetupAccountReading>(
   return ready && (finished(run, 'connect') || throughKey) ? account : null
 }
 
+/** That account while the bot may not use it: the card shows Add (Turn on on the phone), not a sign-in. */
+export function googleSetupAccountAwaitingAccess<Account extends SetupAccountReading>(
+  run: GoogleSetupRun,
+  google: SetupKeyReading & { accounts: readonly Account[] },
+  access: BotGoogleAccess
+): Account | null {
+  const ready = googleSetupReadyAccount(run, google)
+  return ready && !botMayUseGoogleAccount(access, ready.email) ? ready : null
+}
+
 function accountBlocker(run: GoogleSetupRun, google: SetupGoogle): GoogleSetupBlocker | null {
   const account = googleSetupAccount(run, google.accounts)
   if (!account) {
@@ -276,7 +287,8 @@ export function googleSetupBlocker(input: GoogleSetupBlockerInput): GoogleSetupB
 /** Why the bot can't finish the setup yet, or null when every chosen service is ready. */
 export function googleSetupDoneRefusal(
   run: GoogleSetupRun,
-  google: Pick<GoogleStatusView, 'client' | 'accounts' | 'clientKey'>
+  google: SetupGoogle,
+  access: BotGoogleAccess
 ): string | null {
   // Without the bot's turn there is no Paused: the bot asking is plainly running.
   const blocker = googleSetupBlocker({ run, google, botTurnRunning: null, now: run.updatedAt })
@@ -285,7 +297,9 @@ export function googleSetupDoneRefusal(
   }
   const left = currentGoogleSetupStep(run)
   if (left === 'connect') {
-    return "Your owner hasn't signed in with the new app yet. It finishes when they sign in on the Connect Google card."
+    return googleSetupAccountAwaitingAccess(run, google, access)
+      ? "Your owner hasn't let you use their account yet. It finishes when they press Add (Turn on on the phone) on the Connect Google card."
+      : "Your owner hasn't signed in with the new app yet. It finishes when they sign in on the Connect Google card."
   }
   if (left) {
     return `The ${left} step isn't finished yet.`

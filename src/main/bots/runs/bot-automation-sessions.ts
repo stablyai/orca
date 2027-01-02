@@ -9,7 +9,12 @@ import {
   dispatchRejectedByTransientStartFailure,
   wireRefusalIsTransientStartFailure
 } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import { AutomationRetryableStartError } from '../../automations/launch/automation-launch'
+import { automationRunCodedError } from '#shared/automations/history/automation-run-failure-copy'
+import {
+  AutomationRetryableStartError,
+  AutomationRunLaunchError
+} from '../../automations/launch/automation-launch'
+import { refusedSendFailureCode, wireRefusalFailureCode } from '../turns/bot-turn-failure-fields'
 import type {
   BotAutomationSessions,
   BotRunReconcile
@@ -81,17 +86,22 @@ export function chatThatTookIt(sent: {
 }): BotRunSend {
   const { outcome } = sent
   if (outcome.kind === 'refused') {
+    const errorCode = wireRefusalFailureCode(outcome.refusal)
     if (wireRefusalIsTransientStartFailure(outcome.refusal)) {
-      throw new AutomationRetryableStartError(outcome.refusal.message)
+      throw new AutomationRetryableStartError(outcome.refusal.message, errorCode)
     }
-    throw new Error(outcome.refusal.message)
+    throw new AutomationRunLaunchError(automationRunCodedError(errorCode, outcome.refusal.message))
   }
   if (outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected') {
     const message = outcome.submission.reason ?? "The bot's Chat did not take the prompt."
+    const errorCode = refusedSendFailureCode(
+      outcome.submission.rejection,
+      outcome.submission.reason
+    )
     if (dispatchRejectedByTransientStartFailure(outcome.submission)) {
-      throw new AutomationRetryableStartError(message)
+      throw new AutomationRetryableStartError(message, errorCode)
     }
-    throw new Error(message)
+    throw new AutomationRunLaunchError(automationRunCodedError(errorCode, message))
   }
   return {
     sessionId: sent.sessionId,
@@ -160,7 +170,7 @@ export function botAutomationSessions(
       const delivering = (): boolean => {
         const kept = beforeDelivery?.() ?? true
         if (kept) {
-          run?.admitted?.(send)
+          void run?.admitted?.(send)
         }
         return kept
       }
@@ -185,7 +195,9 @@ export function botAutomationSessions(
         )
       }
       if (!chat) {
-        throw new Error(botChatGone(bot.name, chatId))
+        throw new AutomationRunLaunchError(
+          automationRunCodedError('botChatUnavailable', botChatGone(bot.name, chatId))
+        )
       }
       return chatThatTookIt(await deps.chats.sendToSession(bot.id, chat.sessionId, text, run))
     },
@@ -221,7 +233,7 @@ export function runtimeBotAutomationSessions(
     homeOf: (bot, target) => {
       const refusal = automationPersonRefusal(runtime, bot, target)
       if (refusal) {
-        throw new Error(refusal)
+        throw new AutomationRunLaunchError(automationRunCodedError('botAccessLost', refusal))
       }
       return automationHome(runtime, bot, target)
     }

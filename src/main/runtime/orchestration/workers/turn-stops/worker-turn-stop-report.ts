@@ -129,6 +129,11 @@ export type WorkerTurnStopReportDeps = {
   redirectedMailWaits?: Pick<RedirectedMailWaits, 'hold' | 'release'>
   notify: (handle: string, messageType: string, committedEscalationId?: string) => void
   retryGoneReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
+  /** Tries again to report a rest that could not be saved, until the worker does something new. */
+  retryRestReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
+  dropRestReport?: (dispatchId: string) => void
+  /** A retried report of a terminal's approval went out, so its close owes a closing line. */
+  markApprovalReported?: (approvalId: string) => void
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
   isChatMailbox?: (mailbox: string) => boolean
   /** The coordinator open here that a mailbox reaches; unknown reads as none. */
@@ -141,6 +146,8 @@ export type WorkerTurnStopReportDeps = {
   chatTurnEndInferred?: (sessionId: string) => boolean
   /** A chat whose open turn waits on a command it moved to the background. */
   chatRunsInTurnBackgroundCommand?: (sessionId: string) => boolean
+  /** Messages wait in the chat's queue for its current work to end. */
+  chatHasQueuedMessages?: (sessionId: string) => boolean
   /** When the chat's latest planned sleep ends, or ended. */
   chatSleepingUntil?: (sessionId: string) => number | undefined
   /** A person stopped this chat's background work at or after `since`. */

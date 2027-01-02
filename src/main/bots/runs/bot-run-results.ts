@@ -44,8 +44,11 @@ import { resultPlaceValue } from '../../automations/bot-automation-place-refs'
 import { postToLocalResultPlace, resultPlaceApp } from './bot-result-place'
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { botTurnFailureFields } from '../turns/bot-turn-failure-fields'
-import { automationRunProviderDetail } from '../../../shared/automations/history/automation-run-failure-copy'
-import { watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
+import {
+  automationRunProviderDetail,
+  type AutomationRunExtraFailureCode
+} from '../../../shared/automations/history/automation-run-failure-copy'
+import { watchBotTurnEnds, type BotRunUnavailable, type BotTurnEnd } from './bot-run-turn-watch'
 import {
   postToOwner,
   type PostToOwnerInput,
@@ -103,7 +106,7 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
 
 export type BotRunResult = {
   automation: Pick<Automation, 'id' | 'name' | 'dtstart' | 'bot'>
-  run: Pick<AutomationRun, 'id' | 'trigger' | 'createdAt'>
+  run: Pick<AutomationRun, 'id' | 'trigger' | 'createdAt' | 'resultsTo'>
   bot: Bot
   target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo' | 'letBotReact'> & {
     /** A run that answers in its event's thread without taking it: its result is posted there. */
@@ -114,6 +117,17 @@ export type BotRunResult = {
   ended: BotTurnEnd
 }
 
+const BOT_UNAVAILABLE_CODES: Record<
+  Exclude<BotRunUnavailable, 'shared'>,
+  AutomationRunExtraFailureCode
+> = {
+  removed: 'botMessageRemoved',
+  stopped: 'botMessageStopped',
+  edited: 'botMessageEdited',
+  unattributed: 'botResultUnattributed',
+  unread: 'botResultUnread'
+}
+
 /** Delivers a finished run's result and says how the run ended. */
 export async function deliverBotRunResult(
   deps: BotRunDeliveryDependencies,
@@ -121,12 +135,16 @@ export async function deliverBotRunResult(
 ): Promise<BotRunCompletion> {
   const { automation, bot, target, ended } = result
   // result_unavailable: never another turn's answer in its place.
-  if ('unavailable' in ended && ended.unavailable === 'shared') {
-    // Its prompt was handled in that turn; only its own result post is skipped.
-    return { status: 'completed', outputSnapshot: null, error: COPY.unavailable.shared }
-  }
   if ('unavailable' in ended) {
-    return { status: 'dispatch_failed', error: COPY.unavailable[ended.unavailable] }
+    if (ended.unavailable === 'shared') {
+      // Its prompt was handled in that turn; only its own result post is skipped.
+      return { status: 'completed', outputSnapshot: null, error: COPY.unavailable.shared }
+    }
+    return {
+      status: 'dispatch_failed',
+      error: COPY.unavailable[ended.unavailable],
+      errorCode: BOT_UNAVAILABLE_CODES[ended.unavailable]
+    }
   }
   if (ended.outcome !== 'success') {
     notifyBotCouldNotFinish(
@@ -164,6 +182,7 @@ export async function deliverBotRunResult(
   }
   const failNotDelivered = async (
     error: string,
+    errorCode: AutomationRunExtraFailureCode,
     options?: { skipNote?: boolean }
   ): Promise<BotRunCompletion> => {
     notifyBotCouldNotFinish(
@@ -179,17 +198,22 @@ export async function deliverBotRunResult(
     if (!options?.skipNote) {
       await resultNote.leave(deps, result, 'couldNotFinish', error)
     }
-    return { status: 'dispatch_failed', outputSnapshot, error }
+    return { status: 'dispatch_failed', outputSnapshot, error, errorCode }
   }
+  /** `posted` is null when Orca Cloud is not connected. */
+  const failNotPosted = (posted: unknown, errorCode: AutomationRunExtraFailureCode) =>
+    posted
+      ? failNotDelivered(COPY.postFailed, errorCode)
+      : failNotDelivered(COPY.cloudOff, 'botCloudDisconnected')
   if (ended.backgroundTimedOut) {
-    return failNotDelivered(COPY.backgroundTimedOut)
+    return failNotDelivered(COPY.backgroundTimedOut, 'botBackgroundTimedOut')
   }
   if (quiet) {
     return completed
   }
   const { resultsTo } = target
   if (missedItsThread(automation, result.run, resultsTo)) {
-    return failNotDelivered(COPY.notInThread)
+    return failNotDelivered(COPY.notInThread, 'botMissingThread')
   }
   // A run with nowhere to post or already running in the Chat needs no delivery.
   if (resultsTo === 'none' || (resultsTo === 'chat' && target.runsIn === 'chat')) {
@@ -198,7 +222,7 @@ export async function deliverBotRunResult(
   const pages = quietBotResultText(ended.messageWithPages ?? '')
   // Only the Chat can show a page; anywhere else an answer without words has nothing to post.
   if (!message && !(pages && resultsTo === 'chat')) {
-    return failNotDelivered(COPY.emptyResult)
+    return failNotDelivered(COPY.emptyResult, 'botEmptyReply')
   }
   if (resultsTo === 'thread') {
     if (target.threadPost) {
@@ -210,7 +234,7 @@ export async function deliverBotRunResult(
         await deps.turnForOf(result.sessionId)
       )
       if (!posted?.ok) {
-        return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
+        return failNotPosted(posted, 'botThreadPostFailed')
       }
       await resultNote.noteNotices(deps.noteToRun, result, posted.value.notices)
     }
@@ -218,7 +242,9 @@ export async function deliverBotRunResult(
   }
   if (resultNote.takesNote(target, message)) {
     const noted = await resultNote.leave(deps, result, 'finished', message, pages)
-    return noted.error ? failNotDelivered(noted.error, { skipNote: true }) : completed
+    return noted.error
+      ? failNotDelivered(noted.error, 'botNoteDeliveryFailed', { skipNote: true })
+      : completed
   }
   if (resultsTo === 'chat') {
     try {
@@ -232,7 +258,7 @@ export async function deliverBotRunResult(
       return completed
     } catch (error) {
       console.warn('[bots] could not send a run result to the Chat', error)
-      return failNotDelivered(COPY.chatFailed)
+      return failNotDelivered(COPY.chatFailed, 'botChatDeliveryFailed')
     }
   }
   const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
@@ -244,10 +270,12 @@ export async function deliverBotRunResult(
       text,
       sessionId: result.sessionId
     })
-    return posted?.ok ? completed : failNotDelivered(posted?.message || COPY.postFailed)
+    return posted?.ok
+      ? completed
+      : failNotDelivered(posted?.message || COPY.postFailed, 'botOwnerPostFailed')
   }
   if (typeof resultsTo !== 'object') {
-    return failNotDelivered(COPY.postFailed)
+    return failNotDelivered(COPY.postFailed, 'botInvalidDestination')
   }
   const local =
     'channel' in resultsTo
@@ -258,7 +286,7 @@ export async function deliverBotRunResult(
         })
       : null
   if (local) {
-    return local.error ? failNotDelivered(local.error) : completed
+    return local.error ? failNotDelivered(local.error, 'botLocalPostFailed') : completed
   }
   // The ref where the host saved one; the id or key where it saved only that.
   const place = resultPlaceValue(resultsTo)
@@ -274,7 +302,7 @@ export async function deliverBotRunResult(
       .catch((noteError: unknown) =>
         console.warn('[bots] could not note an unposted result in its run', noteError)
       )
-    return failNotDelivered(error)
+    return failNotDelivered(error, 'botCloudSignedOut')
   }
   const turnFor = 'channel' in resultsTo ? await deps.turnForOf(result.sessionId) : undefined
   const posted = await deps.postAsBot(
@@ -286,7 +314,7 @@ export async function deliverBotRunResult(
         : { postId, issue: place, text }
   )
   if (!posted?.ok) {
-    return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
+    return failNotPosted(posted, 'botCloudPostFailed')
   }
   await resultNote.noteNotices(deps.noteToRun, result, posted.value?.notices)
   return completed

@@ -44,6 +44,10 @@ import {
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 type BlockedByTeam = AddedReplyField<RpcResultByMethod['settings.get'], 'botsBlockedByTeam'>
+type UpdatedAgentHookStatuses = AddedReplyField<
+  RpcResultByMethod['settings.update'],
+  'agentHookStatuses'
+>
 type NeverSent = Partial<
   Record<Exclude<PairingLocalUiField, 'hideWorkspacesFromOtherDevices'>, never>
 >
@@ -158,11 +162,19 @@ export const CLIENT_UI_METHODS = [
     handler: async (params, context): Promise<RpcResultByMethod['settings.update']> => {
       const { runtime } = context
       await assertSettingsWriteAllowed(params, context)
+      const updated = await runtime.parts.commands.clientSettings.update(params)
+      const isLocalCaller =
+        (context.callerScope === undefined || context.callerScope.kind === 'owner') &&
+        context.clientKind === undefined &&
+        context.plugin === undefined &&
+        context.pairedDeviceId === undefined
       return {
-        settings: projectSettingsForCaller(
-          await runtime.parts.commands.clientSettings.update(params),
-          context
-        ),
+        settings: projectSettingsForCaller(updated.settings, context),
+        ...(isLocalCaller &&
+        typeof params.agentStatusHooksEnabled === 'boolean' &&
+        updated.agentHookStatuses?.length
+          ? ({ agentHookStatuses: updated.agentHookStatuses } satisfies UpdatedAgentHookStatuses)
+          : {}),
         ...(botsBlockedByTeam() ? ({ botsBlockedByTeam: true } satisfies BlockedByTeam) : {})
       }
     }
@@ -224,6 +236,7 @@ export const CLIENT_UI_METHODS = [
       const { runtime } = context
       const mutation = withoutSendCheckedEffortPicks(params)
       if (mutation.type === 'apply-picks' && mutation.sessionId && mutation.picks.length) {
+        // Picks in a bot's chats arrive here too; only one in the owner's Home Chat is saved on the bot.
         let bot = false
         if (runtime.parts.bots.records.enabled()) {
           const [{ keepSessionPicksOnBot }, { syncBotGroupSeats }] = await Promise.all([

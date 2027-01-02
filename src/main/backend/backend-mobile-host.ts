@@ -1,4 +1,3 @@
-import * as desktopPairing from './backend-desktop-pairing'
 import {
   setBackgroundWindowOpener,
   setMobilePairingUiOpener
@@ -14,7 +13,7 @@ export function installBackendMobileHost({
 }: Pick<
   RegisterBackendIpcRowsOptions,
   'callHost' | 'notifyHost' | 'hostSend' | 'registerCleanup'
->): Pick<BackendCoreHost, 'desktopPairing' | 'installMobileListeners' | 'publishRelayStatus'> {
+>): Pick<BackendCoreHost, 'installMobileListeners' | 'publishRelayStatus'> {
   const openWindow = async (target: 'background' | 'pairing', environmentId?: string) =>
     (await callHost({ op: 'mobile', action: { kind: 'open', target, environmentId } })) === true
   setBackgroundWindowOpener(() => openWindow('background'))
@@ -24,7 +23,6 @@ export function installBackendMobileHost({
     setMobilePairingUiOpener(null)
   })
   return {
-    desktopPairing,
     installMobileListeners(rpc) {
       rpc.setOnPairedDevicesChanged(() => void hostSend(null, 'mobile:devicesChanged', []))
       rpc.setOnDesktopPairingNotification(

@@ -59,7 +59,7 @@ export function useMobileNativeChatSendAgain(
   send: MobileNativeChatSendProps['onSend']
   /** The composer's Send, for the message in the box. */
   sendRef: RefObject<((intent?: MobileNativeChatSendIntent) => void) | null>
-  /** Absent unless the box still holds exactly the message that failed. */
+  /** Absent unless the box still holds exactly the message that failed, and it could go now. */
   sendAgain: MobileNativeChatSendAgain | undefined
 } {
   const sendRef = useRef<(intent?: MobileNativeChatSendIntent) => void>(null)
@@ -83,11 +83,14 @@ export function useMobileNativeChatSendAgain(
       clear?.()
     }
   }, [changed, clear])
-  const again = held && unsent ? sameDelivery(unsent.sentAs, followUp) : null
+  const again =
+    held && unsent && !failed?.sameMessageFails ? sameDelivery(unsent.sentAs, followUp) : null
   return {
     sendRef,
     send: async (text, intent) => {
-      const own = key !== null && (readMobileNativeChatDraft(key)?.text ?? '') === text
+      // A queued send brings its own content, so it is never the box's, even with the same words.
+      const own =
+        key !== null && !intent?.queued && (readMobileNativeChatDraft(key)?.text ?? '') === text
       const box = own ? readBox(key) : null
       const accepted = await send(text, intent)
       // A goal stays with Send, which knows whether the box is still setting one.

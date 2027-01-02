@@ -104,11 +104,11 @@ export function useHomeWorkspaceSections(args: {
     [clients, worktreeInfo, shown]
   )
   const catalogs = useHomeRepoCatalogs(targets, active)
-  const repoOrder = useHomeProjectOrder({
+  const { repoOrder, projectGroups, groupByRepo } = useHomeProjectOrder({
     targets,
     catalogs,
     active,
-    manual: view.groupBy === 'repo' && !groupByComputer && view.projectOrderBy !== 'recent'
+    byProject: view.groupBy === 'repo' && !groupByComputer
   })
   const titles = useMemo(
     () => new Map(hosts.map((host) => [host.id, homeComputerTitle(host)])),
@@ -186,20 +186,28 @@ export function useHomeWorkspaceSections(args: {
     () => new Map(allRepos.map((repo) => [repo.id, getRepoExecutionHostId(repo)])),
     [allRepos]
   )
+  const repoById = useMemo(() => {
+    // A computer can answer project.sections before repo.list, while rows still supply their labels.
+    const repos = buildSectionRepoMap(allRepos, rows, t)
+    for (const [id, projectGroupId] of groupByRepo) {
+      const repo = repos.get(id)
+      if (repo) {
+        repos.set(id, { ...repo, projectGroupId })
+      }
+    }
+    return repos
+  }, [allRepos, rows, t, groupByRepo])
   const projectCatalog = useMemo(
     () => ({
-      ...buildProjectSectionCatalog(null, allRepos, [], null, view.projectOrderBy),
+      ...buildProjectSectionCatalog(null, [...repoById.values()], [], null, view.projectOrderBy),
+      projectGroups,
       repoOrder
     }),
-    [allRepos, view.projectOrderBy, repoOrder]
+    [repoById, view.projectOrderBy, repoOrder, projectGroups]
   )
   const hiddenProjects = useMemo(
-    () => indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID),
-    [projectCatalog.repos]
-  )
-  const repoById = useMemo(
-    () => buildSectionRepoMap(projectCatalog.repos, rows, t),
-    [projectCatalog.repos, rows, t]
+    () => indexHiddenProjects(allRepos, LOCAL_EXECUTION_HOST_ID),
+    [allRepos]
   )
   // Every computer calls its own repos local, so same names are told apart one computer at a time.
   const uniqueRepos = useMemo(() => {
@@ -244,6 +252,7 @@ export function useHomeWorkspaceSections(args: {
         groupMode,
         pinnedIds: NO_PINS,
         projectCatalog,
+        includeEmptyProjects: false,
         workspaceStatuses: view.workspaceStatuses,
         repoHostIdByRepoId,
         lineageScopeOf
@@ -257,7 +266,9 @@ export function useHomeWorkspaceSections(args: {
           }))
         }))
     if (!groupByComputer) {
-      return plan(rows, view.groupBy).filter((section) => section.data.length > 0)
+      return plan(rows, view.groupBy).filter(
+        (section) => section.isProjectGroup || section.data.length > 0
+      )
     }
     return shown.flatMap((host): Section[] => {
       // A computer that hasn't answered has no rows to count, so it gets no header.

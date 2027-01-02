@@ -25,7 +25,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
-import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { useBotAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import { botToolsListRead, type PhoneOwnTool } from './bot-tool-operations'
 import {
@@ -90,13 +90,14 @@ export function MobileBotToolsRow(props: {
       })
     return () => reading.abort()
   }, [client, botId])
+  const botAgentName = useBotAgentLabel(props.bot.agent)
   return (
     <DrillRow
       label={t('bots.tools.title', 'Tools')}
       value={
         tools === 'failed'
           ? t('bots.settings.readFailed', 'Couldn’t load')
-          : (toolsLine(tools, botAgentLabel(props.bot.agent), t, intlLocale) ?? '')
+          : (toolsLine(tools, botAgentName, t, intlLocale) ?? '')
       }
       detail={tools !== 'failed'}
       onPress={props.onOpen}
@@ -131,7 +132,7 @@ export function MobileBotToolsPage(props: {
     props.onBack.onPress()
     return true
   })
-  const agent = botAgentLabel(props.bot.agent)
+  const agent = useBotAgentLabel(props.bot.agent)
   const own = (page.tools?.own ?? []).filter(
     // Composio's own server is drawn as its apps, under Connectors.
     (tool) => !COMPOSIO_SESSION_MCP_URL.test(tool.detail)

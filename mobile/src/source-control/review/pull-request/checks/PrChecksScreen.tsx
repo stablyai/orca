@@ -190,9 +190,9 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
                 </ListGroup>
               </View>
             ))}
-          {failing.length + cancelled.length > 0 && (canFix || tab.actions.error) ? (
+          {(failing.length + cancelled.length > 0 && canFix) || tab.actions.error ? (
             <View style={styles.notes}>
-              {canFix ? (
+              {failing.length + cancelled.length > 0 && canFix ? (
                 <AgentLaunchNotice
                   availability={tab.triage.availability}
                   success={notice.success}

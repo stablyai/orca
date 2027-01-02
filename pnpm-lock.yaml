@@ -208,13 +208,14 @@ patchedDependencies:
   '@radix-ui/react-menu@2.1.24': a21d18697be25b83f91656d94ba7a64aaaf9eead32e404dacc23297c3363083b
   '@vscode/tree-sitter-wasm@0.3.1': 5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd
   '@vscode/windows-process-tree@0.8.0': 67450c573f1c72742e4e9ae27deb1379b63104d45110a75a970cc6ad3a006bf1
-  electron-updater@6.8.12: 10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae
+  builder-util-runtime@9.7.1: 57472cb4b96b58da2875b75c8c793a3c4247f457681a8346c42b6c0d8a0b9631
+  electron-updater@6.8.12: 0b2e54ac89ba87aaf64f3cf286c6c12746f0393e4b4fb80a238e4e9c00ca0e43
   lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
   marked@17.0.6: 67c8066a4e380faead9875a08a7023b97fc4a3942fae5dc515bebc78f0bb9309
   micromark-core-commonmark@2.0.4: 279bc0999aabf7368201a81155cbedbf2b99b4c04bb35b694f27af00896daeb2
   micromark-extension-gfm-autolink-literal@2.1.0: 84426ed726b4445362ae8be1780108f51f1a7a7edc70cbff18190f9ffb6ebce7
   micromark-extension-gfm-footnote@2.1.0: 6d4602b1ff29adff70f7060b32187e28d9a2c91204b5eae00e228931c68ae26a
-  micromark@4.0.2: 7d52a98e76509bd8cad4dd9878d42fa9cc3a4bc382e6bfbf703b7325b1a0b527
+  micromark@4.0.2: abc514066c3e6e83ea897c96157392283338faf52b00398957f2571968fc3c2f
   monaco-editor@0.55.1: 682720a01031206c4326e65c20355b6205ea02f3abd5617dd76c8e4b9c759b65
   node-pty@1.1.0: 86688355f5e058805a3112cc820a3e000a2498c6e3adda4e688e77689e474fe5
   pdfjs-dist@6.3.289: 424fde648e16c965ce45c55bdda49ecb3a4aa992c856900714c841c3f13f8415
@@ -330,8 +331,8 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.47.1)(tsx@4.23.16)(yaml@2.9.1))
       '@tanstack/react-virtual':
-        specifier: ^3.14.34
-        version: 3.14.34(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+        specifier: 3.15.3
+        version: 3.15.3(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@testing-library/jest-dom':
         specifier: ^6.9.1
         version: 6.9.1(vitest@5.1.2(patch_hash=8032e22ce10fe4786c07cc000615829dab912fb2240c5e63f74d9800efc80247)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(happy-dom@21.0.4)(msw@2.14.3(@types/node@24.19.5)(typescript@7.0.2))(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.47.1)(tsx@4.23.16)(yaml@2.9.1)))
@@ -484,7 +485,7 @@ importers:
         version: 26.15.3(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
       electron-updater:
         specifier: ^6.8.12
-        version: 6.8.12(patch_hash=10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 6.8.12(patch_hash=0b2e54ac89ba87aaf64f3cf286c6c12746f0393e4b4fb80a238e4e9c00ca0e43)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0)
       electron-vite:
         specifier: ^6.0.0
         version: 6.0.0(@swc/core@1.16.22)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.47.1)(tsx@4.23.16)(yaml@2.9.1))
@@ -553,7 +554,7 @@ importers:
         version: 2.0.4(patch_hash=279bc0999aabf7368201a81155cbedbf2b99b4c04bb35b694f27af00896daeb2)
       micromark-extension-cjk-friendly-gfm-strikethrough:
         specifier: ^2.0.1
-        version: 2.0.1(micromark-util-types@2.0.3)(micromark@4.0.2(patch_hash=7d52a98e76509bd8cad4dd9878d42fa9cc3a4bc382e6bfbf703b7325b1a0b527)(supports-color@7.2.0))
+        version: 2.0.1(micromark-util-types@2.0.3)(micromark@4.0.2(patch_hash=abc514066c3e6e83ea897c96157392283338faf52b00398957f2571968fc3c2f)(supports-color@7.2.0))
       micromark-extension-gfm:
         specifier: ^3.0.0
         version: 3.0.0
@@ -643,7 +644,7 @@ importers:
         version: 6.0.0
       remark-cjk-friendly:
         specifier: ^2.3.4
-        version: 2.3.4(@types/mdast@4.0.4)(micromark-util-types@2.0.3)(micromark@4.0.2(patch_hash=7d52a98e76509bd8cad4dd9878d42fa9cc3a4bc382e6bfbf703b7325b1a0b527)(supports-color@7.2.0))(unified@11.0.5)
+        version: 2.3.4(@types/mdast@4.0.4)(micromark-util-types@2.0.3)(micromark@4.0.2(patch_hash=abc514066c3e6e83ea897c96157392283338faf52b00398957f2571968fc3c2f)(supports-color@7.2.0))(unified@11.0.5)
       remark-frontmatter:
         specifier: ^5.0.0
         version: 5.0.0(supports-color@7.2.0)
@@ -3893,8 +3894,8 @@ packages:
       '@types/vite':
         optional: true
 
-  '@tanstack/react-virtual@3.14.34':
-    resolution: {integrity: sha512-RxK8QJ84ZEiJvsH0Mcxkd2QvTDKkUpVxzlYj3cLm9pzjnkdKx79467YytZcNzA7hns6mjMuSHKsoMweQ0SNusA==}
+  '@tanstack/react-virtual@3.15.3':
+    resolution: {integrity: sha512-wKsV7pkmzp0dtZ4NImBaTph4zxYNE8HGSIXod424L4crIFlLkcJU0fxIMeh0SFznTrMV3pXMD6BcNtrn9gCMjw==}
     peerDependencies:
       '@types/react': '*'
       '@types/react-dom': '*'
@@ -3906,8 +3907,8 @@ packages:
       '@types/react-dom':
         optional: true
 
-  '@tanstack/virtual-core@3.20.0':
-    resolution: {integrity: sha512-rCoZM0eKlBOwhpZu9Ai/RRyGV4E8z4IrPRYB4wikodOAm70Ty322FEILocX/ZFC8x4AwUBbD7nC4DSDO0gZ93A==}
+  '@tanstack/virtual-core@3.22.1':
+    resolution: {integrity: sha512-2J0eSn/KcSCY9uhKQ9FjCKX3itD2U3rHDbI1cJt6c+0VmQI8Al1urfRsUsRlSS7KuFB4iKNdxg870nazEGUW8A==}
 
   '@testing-library/dom@10.4.1':
     resolution: {integrity: sha512-o4PXJQidqJl82ckFaXUeoAW+XysPLauYI43Abki5hABd853iMhitooc6znOnczgbTYmEP6U6/y1ZyKAIsvMKGg==}
@@ -10686,16 +10687,16 @@ snapshots:
       tailwindcss: 4.3.5
       vite: 8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.47.1)(tsx@4.23.16)(yaml@2.9.1)
 
-  '@tanstack/react-virtual@3.14.34(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+  '@tanstack/react-virtual@3.15.3(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@tanstack/virtual-core': 3.20.0
+      '@tanstack/virtual-core': 3.22.1
       react: 19.3.1
       react-dom: 19.3.1(@types/react@19.3.4)(react@19.3.1)
     optionalDependencies:
       '@types/react': 19.3.4
       '@types/react-dom': 19.3.0(@types/react@19.3.4)
 
-  '@tanstack/virtual-core@3.20.0': {}
+  '@tanstack/virtual-core@3.22.1': {}
 
   '@testing-library/dom@10.4.1':
     dependencies:
@@ -11529,7 +11530,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  builder-util-runtime@9.7.1(supports-color@7.2.0):
+  builder-util-runtime@9.7.1(patch_hash=57472cb4b96b58da2875b75c8c793a3c4247f457681a8346c42b6c0d8a0b9631)(supports-color@7.2.0):
     dependencies:
       debug: 4.4.3(supports-color@7.2.0)
       sax: 1.6.0
@@ -11922,9 +11923,9 @@ snapshots:
 
   electron-to-chromium@1.5.422: {}
 
-  electron-updater@6.8.12(patch_hash=10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0):
+  electron-updater@6.8.12(patch_hash=0b2e54ac89ba87aaf64f3cf286c6c12746f0393e4b4fb80a238e4e9c00ca0e43)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0):
     dependencies:
-      builder-util-runtime: 9.7.1(supports-color@7.2.0)
+      builder-util-runtime: 9.7.1(patch_hash=57472cb4b96b58da2875b75c8c793a3c4247f457681a8346c42b6c0d8a0b9631)(supports-color@7.2.0)
       fs-extra: 10.1.0
       js-yaml: 4.3.3
       lazy-val: 1.0.5
@@ -13104,7 +13105,7 @@ snapshots:
       decode-named-character-reference: 1.3.0
       devlop: 1.1.0
       mdast-util-to-string: 4.0.0
-      micromark: 4.0.2(patch_hash=7d52a98e76509bd8cad4dd9878d42fa9cc3a4bc382e6bfbf703b7325b1a0b527)(supports-color@7.2.0)
+      micromark: 4.0.2(patch_hash=abc514066c3e6e83ea897c96157392283338faf52b00398957f2571968fc3c2f)(supports-color@7.2.0)
       micromark-util-decode-numeric-character-reference: 2.0.2
       micromark-util-decode-string: 2.0.1
       micromark-util-normalize-identifier: 2.0.1
@@ -13318,11 +13319,11 @@ snapshots:
       micromark-util-symbol: 2.0.1
       micromark-util-types: 2.0.3
 
-  micromark-extension-cjk-friendly-gfm-strikethrough@2.0.1(micromark-util-types@2.0.3)(micromark@4.0.2(patch_hash=7d52a98e76509bd8cad4dd9878d42fa9cc3a4bc382e6bfbf703b7325b1a0b527)(supports-color@7.2.0)):
+  micromark-extension-cjk-friendly-gfm-strikethrough@2.0.1(micromark-util-types@2.0.3)(micromark@4.0.2(patch_hash=abc514066c3e6e83ea897c96157392283338faf52b00398957f2571968fc3c2f)(supports-color@7.2.0)):
     dependencies:
       devlop: 1.1.0
       get-east-asian-width: 1.5.0
-      micromark: 4.0.2(patch_hash=7d52a98e76509bd8cad4dd9878d42fa9cc3a4bc382e6bfbf703b7325b1a0b527)(supports-color@7.2.0)
+      micromark: 4.0.2(patch_hash=abc514066c3e6e83ea897c96157392283338faf52b00398957f2571968fc3c2f)(supports-color@7.2.0)
       micromark-extension-cjk-friendly-util: 3.0.1(micromark-util-types@2.0.3)
       micromark-util-character: 2.1.1
       micromark-util-chunked: 2.0.1
@@ -13339,10 +13340,10 @@ snapshots:
     optionalDependencies:
       micromark-util-types: 2.0.3
 
-  micromark-extension-cjk-friendly@2.0.2(micromark-util-types@2.0.3)(micromark@4.0.2(patch_hash=7d52a98e76509bd8cad4dd9878d42fa9cc3a4bc382e6bfbf703b7325b1a0b527)(supports-color@7.2.0)):
+  micromark-extension-cjk-friendly@2.0.2(micromark-util-types@2.0.3)(micromark@4.0.2(patch_hash=abc514066c3e6e83ea897c96157392283338faf52b00398957f2571968fc3c2f)(supports-color@7.2.0)):
     dependencies:
       devlop: 1.1.0
-      micromark: 4.0.2(patch_hash=7d52a98e76509bd8cad4dd9878d42fa9cc3a4bc382e6bfbf703b7325b1a0b527)(supports-color@7.2.0)
+      micromark: 4.0.2(patch_hash=abc514066c3e6e83ea897c96157392283338faf52b00398957f2571968fc3c2f)(supports-color@7.2.0)
       micromark-extension-cjk-friendly-util: 3.0.1(micromark-util-types@2.0.3)
       micromark-util-chunked: 2.0.1
       micromark-util-resolve-all: 2.0.1
@@ -13526,7 +13527,7 @@ snapshots:
 
   micromark-util-types@2.0.3: {}
 
-  micromark@4.0.2(patch_hash=7d52a98e76509bd8cad4dd9878d42fa9cc3a4bc382e6bfbf703b7325b1a0b527)(supports-color@7.2.0):
+  micromark@4.0.2(patch_hash=abc514066c3e6e83ea897c96157392283338faf52b00398957f2571968fc3c2f)(supports-color@7.2.0):
     dependencies:
       '@types/debug': 4.1.13
       debug: 4.4.3(supports-color@7.2.0)
@@ -14376,10 +14377,10 @@ snapshots:
       hast-util-to-string: 3.0.1
       unist-util-visit: 5.1.0
 
-  remark-cjk-friendly@2.3.4(@types/mdast@4.0.4)(micromark-util-types@2.0.3)(micromark@4.0.2(patch_hash=7d52a98e76509bd8cad4dd9878d42fa9cc3a4bc382e6bfbf703b7325b1a0b527)(supports-color@7.2.0))(unified@11.0.5):
+  remark-cjk-friendly@2.3.4(@types/mdast@4.0.4)(micromark-util-types@2.0.3)(micromark@4.0.2(patch_hash=abc514066c3e6e83ea897c96157392283338faf52b00398957f2571968fc3c2f)(supports-color@7.2.0))(unified@11.0.5):
     dependencies:
       mdast-util-to-markdown-cjk-friendly: 1.0.2(@types/mdast@4.0.4)(micromark-util-types@2.0.3)
-      micromark-extension-cjk-friendly: 2.0.2(micromark-util-types@2.0.3)(micromark@4.0.2(patch_hash=7d52a98e76509bd8cad4dd9878d42fa9cc3a4bc382e6bfbf703b7325b1a0b527)(supports-color@7.2.0))
+      micromark-extension-cjk-friendly: 2.0.2(micromark-util-types@2.0.3)(micromark@4.0.2(patch_hash=abc514066c3e6e83ea897c96157392283338faf52b00398957f2571968fc3c2f)(supports-color@7.2.0))
       unified: 11.0.5
     optionalDependencies:
       '@types/mdast': 4.0.4

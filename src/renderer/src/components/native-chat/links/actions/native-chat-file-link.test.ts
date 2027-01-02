@@ -126,4 +126,154 @@ describe('resolveNativeChatFileLink', () => {
       line: null
     })
   })
+
+  it.each([
+    [
+      'text',
+      'file:///demo/page.html#L12—notes',
+      {
+        absolutePath: '/demo/page.html',
+        line: null,
+        column: null,
+        htmlHash: '#L12%E2%80%94notes'
+      }
+    ],
+    [
+      'text',
+      '"file:///demo/page.html#L12—notes"',
+      {
+        absolutePath: '/demo/page.html',
+        line: null,
+        column: null,
+        htmlHash: '#L12%E2%80%94notes'
+      }
+    ],
+    [
+      'inlineCode',
+      'file:///demo/page.htm#L12，請查看',
+      {
+        absolutePath: '/demo/page.htm',
+        line: null,
+        column: null,
+        htmlHash: '#L12%EF%BC%8C%E8%AB%8B%E6%9F%A5%E7%9C%8B'
+      }
+    ],
+    [
+      'text',
+      'file:///demo/page.HTML?v=1#L12C3-L15…x',
+      {
+        absolutePath: '/demo/page.HTML',
+        line: null,
+        column: null,
+        htmlHash: '#L12C3-L15%E2%80%A6x'
+      }
+    ]
+  ])('keeps HTML section hashes in auto-detected %s %s', (nodeType, value, expected) => {
+    type Node = { type: string; url?: string; value?: string; children?: Node[] }
+    const files = ['/demo/page.html', '/demo/page.htm', '/demo/page.HTML']
+    const tree: Node = { type: 'root', children: [{ type: nodeType, value }] }
+    linkNativeChatFilePaths(tree, ({ pathText }) => files.includes(pathText))
+    const url = tree.children?.find(({ type }) => type === 'link')?.url ?? ''
+    expect(
+      resolveNativeChatFileLink(url, {
+        worktreeId: 'w',
+        worktreePath: '/demo',
+        runtimeEnvironmentId: null
+      })
+    ).toEqual(expected)
+  })
+
+  it('keeps HTML section hashes while preserving line positions in a mixed chat message', () => {
+    type Node = { type: string; url?: string; value?: string; children?: Node[] }
+    const files = ['/demo/page.html', '/demo/app.ts']
+    const tree: Node = {
+      type: 'root',
+      children: [
+        {
+          type: 'text',
+          value: [
+            'Check file:///demo/page.html#L12—notes and file:///demo/page.html#L12',
+            'Ending file:///demo/page.html#L12。 file:///demo/page.html#L12。） file:///demo/page.html#L12。؟ file:///demo/page.html#L12。” file:///demo/page.html#L12， file:///demo/page.html#L12—',
+            'Query file:///demo/page.html?v=1:7:31#section and file:///demo/page.html?v=1:7:31，notes#sec',
+            'Also file:///demo/app.ts#L12，請查看'
+          ].join(' ')
+        },
+        { type: 'inlineCode', value: 'file:///demo/page.html#L12。' },
+        { type: 'text', value: '    at file:///demo/page.html#section:7:31' }
+      ]
+    }
+    linkNativeChatFilePaths(tree, ({ pathText }) => files.includes(pathText))
+    const context = { worktreeId: 'w', worktreePath: '/demo', runtimeEnvironmentId: null }
+    const resolved = (tree.children ?? [])
+      .filter(({ type }) => type === 'link')
+      .map(({ url }) => resolveNativeChatFileLink(url, context))
+    expect(resolved).toEqual([
+      {
+        absolutePath: '/demo/page.html',
+        line: null,
+        column: null,
+        htmlHash: '#L12%E2%80%94notes'
+      },
+      {
+        absolutePath: '/demo/page.html',
+        line: 12,
+        column: null
+      },
+      {
+        absolutePath: '/demo/page.html',
+        line: 12,
+        column: null
+      },
+      {
+        absolutePath: '/demo/page.html',
+        line: 12,
+        column: null
+      },
+      {
+        absolutePath: '/demo/page.html',
+        line: 12,
+        column: null
+      },
+      {
+        absolutePath: '/demo/page.html',
+        line: 12,
+        column: null
+      },
+      {
+        absolutePath: '/demo/page.html',
+        line: 12,
+        column: null
+      },
+      {
+        absolutePath: '/demo/page.html',
+        line: 12,
+        column: null
+      },
+      {
+        absolutePath: '/demo/page.html',
+        line: 7,
+        column: 31
+      },
+      {
+        absolutePath: '/demo/page.html',
+        line: 7,
+        column: 31
+      },
+      {
+        absolutePath: '/demo/app.ts',
+        line: 12,
+        column: null
+      },
+      {
+        absolutePath: '/demo/page.html',
+        line: 12,
+        column: null
+      },
+      {
+        absolutePath: '/demo/page.html',
+        line: 7,
+        column: 31
+      }
+    ])
+  })
 })

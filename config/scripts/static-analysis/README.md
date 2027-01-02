@@ -12,6 +12,10 @@ Count lists hold `<count> <file> [# why]`, some with a rule or field name joined
 one item per line. Both ignore `#` lines.
 Shared code is in [`ratchet-baseline.mjs`](ratchet-baseline/ratchet-baseline.mjs).
 
+Going by samples, most rows in the long lists cost users little or nothing: fix one when you change its
+file, or when it runs often (per message, keypress or poll), not as a cleanup of its own. A row without `# why` is
+usually older code nobody has looked at; do not write a reason you have not checked.
+
 ## Run and prune
 
 ```sh
@@ -84,10 +88,10 @@ React Compiler would run differently, outside the hand-kept
 
 These name their few exceptions in the script, each with its reason:
 
-| Check                                                                   | Forbids                                                                                                                                                         | Do this instead                                 |
-| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| [`area-direction`](process-boundaries/check-area-direction-ratchet.mjs) | imports against the allowed directions between `src/shared`, `src/main`, `src/preload`, `src/renderer`, `src/cli`, `src/packages` and `mobile/`, types included | move what both sides need to `src/shared`       |
-| [`path-literal`](ratchets/source-budget/check-path-literal-ratchet.mjs) | `src/...` paths in `config/`, `.github/` and `tests/` (not unit tests), and docs named in `src` comments, that no longer exist                                  | update the path, or drop it if the file is gone |
+| Check                                                                   | Forbids                                                                                                                                                                                                                                                                                                                                                                                                | Do this instead                                                                           |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| [`area-direction`](process-boundaries/check-area-direction-ratchet.mjs) | imports against the allowed directions between `src/shared`, `src/main`, `src/preload`, `src/renderer`, `src/cli`, `src/packages` and `mobile/`, types included; also the store or runtime in the renderer's input, list, focus and clipboard helpers, the runtime or bots in `native-chat/transcript-*`, RPC methods in most folders of `src/main/runtime`, and components in the renderer's `store/` | between areas, move what both sides need to `src/shared`; in those folders, see the error |
+| [`path-literal`](ratchets/source-budget/check-path-literal-ratchet.mjs) | `src/...` paths in `config/`, `.github/` and `tests/` (not unit tests), and docs named in `src` comments, that no longer exist                                                                                                                                                                                                                                                                         | update the path, or drop it if the file is gone                                           |
 
 ## Compared with the base
 
@@ -192,9 +196,8 @@ Also part of the changed-code check, with no list. A change fails when it
 
 The layers are:
 
-- renderer `lib/`, `store/`, `hooks/` and `runtime/`, below `components/` (except `components/ui/`) and
+- renderer `lib/`, `hooks/` and `runtime/`, below `components/` (except `components/ui/`) and
   `app-shell/app-commands`, `ipc-events` and `window-ownership`;
-- renderer `store/`, below `components/ui/` as well: the store draws nothing;
 - `src/main` code outside `ipc/`, below `src/main/ipc`. Start-up files that register the handlers are exempt:
   `startup/`, `backend/*-ipc-registration.ts` and `window/attach-main-window-services.ts`;
 - the finished `src/main` folders the script lists, such as `git/`, `daemon/` and `sqlite/`, below `runtime/`, `startup/`,

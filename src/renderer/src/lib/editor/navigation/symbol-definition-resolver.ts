@@ -4,19 +4,14 @@ import type {
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
 import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import { createCandidateFiles, MAX_CANDIDATE_FILES } from './definition-candidate-files'
 import {
   buildRipgrepExcludePattern,
   createTimedLruCache,
-  declarationSearches,
-  mapWithBoundedConcurrency,
-  selectRankedCrossFileCandidates
+  declarationSearches
 } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
-import {
-  isImportedDirectory,
-  isNamedByVersionFolder,
-  type GoPackageQualifier
-} from './go-package-qualifier'
+import { isNamedByVersionFolder, type GoPackageQualifier } from './go-package-qualifier'
 import { toModuleStartTarget } from './import-candidate-paths'
 import {
   extractImportSpecifierAtColumn,
@@ -32,8 +27,6 @@ import {
 import { resolveModuleMember } from './module-member-resolver'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
 import {
-  canDeclareInGoPackage,
-  directoryOf,
   narrowGoPackageDefinitions,
   resolvePackageSiblingDefinitions
 } from './package-sibling-resolver'
@@ -50,7 +43,7 @@ import {
   scanSameFileDefinitions
 } from './navigation-worker-client'
 import { withLineContent } from './parsed-source-lines'
-import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
+import type { SymbolDefinitionSite } from './tree-sitter-runtime'
 
 export type SymbolDefinitionTarget = SymbolDefinitionSite & {
   filePath: string
@@ -98,8 +91,6 @@ export type ResolveDefinitionRequest = {
 }
 
 const MAX_RIPGREP_RESULTS = 200
-const MAX_CANDIDATE_FILES = 24
-const READ_CONCURRENCY = 6
 const CACHE_MAX_ENTRIES = 64
 const CACHE_TTL_MS = 5_000
 const PARSED_IMPORT_TEXT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
@@ -109,6 +100,9 @@ const PARSED_IMPORT_TEXT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'python',
   'rust'
 ])
+
+// `crate::` in these Cargo targets is not the crate under `src`.
+const RUST_OWN_CRATE_PATH = /(?:^|[\\/])(?:tests|examples|benches|src[\\/]bin)[\\/]/
 
 const resolutionCache = createTimedLruCache<SymbolDefinitionTarget[]>(
   CACHE_MAX_ENTRIES,
@@ -141,6 +135,11 @@ export async function resolveSymbolDefinitions(
     return cached
   }
 
+  const remember = (targets: SymbolDefinitionTarget[]): SymbolDefinitionTarget[] => {
+    resolutionCache.set(cacheKey, targets)
+    return targets
+  }
+
   const allowAliasImports = grammar.family === 'ecmascript'
   const cacheScopeKey = `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}`
   const hasWorktree = Boolean(request.worktreePath)
@@ -167,9 +166,7 @@ export async function resolveSymbolDefinitions(
       return []
     }
     if (resolvedImport) {
-      const results = [toModuleStartTarget(resolvedImport)]
-      resolutionCache.set(cacheKey, results)
-      return results
+      return remember([toModuleStartTarget(resolvedImport)])
     }
   }
 
@@ -219,8 +216,7 @@ export async function resolveSymbolDefinitions(
       return []
     }
     if (privateResult) {
-      resolutionCache.set(cacheKey, privateResult)
-      return privateResult
+      return remember(privateResult)
     }
   }
 
@@ -233,11 +229,9 @@ export async function resolveSymbolDefinitions(
   if (request.signal?.aborted) {
     return []
   }
-  if (sameFile?.localBindingTarget) {
+  if (sameFile?.localBindingTargets.length) {
     // Hover has no declaration line to show for a parameter or loop variable.
-    const localResult = request.passive ? [] : [sameFile.localBindingTarget]
-    resolutionCache.set(cacheKey, localResult)
-    return localResult
+    return remember(request.passive ? [] : sameFile.localBindingTargets)
   }
   const goPackage = await confirmGoPackage(
     sameFile?.goPackageQualifier ?? null,
@@ -245,7 +239,7 @@ export async function resolveSymbolDefinitions(
     host,
     cacheScopeKey
   )
-  const findSites = goPackage ? findGoPackageNames : (host.findDefinitions ?? findDefinitionsInText)
+  const findSites = goPackage ? findModuleNames : (host.findDefinitions ?? findDefinitionsInText)
   const owners = sameFile?.javaStaticOwners
   const findDefs: typeof findSites = async (grammarId, content, symbolName) =>
     withLineContent(
@@ -271,12 +265,14 @@ export async function resolveSymbolDefinitions(
   }
   const sameFileResult = sameFile && !cursorOnImportLine ? pickSameFileResult(sameFile) : null
   if (sameFileResult) {
-    resolutionCache.set(cacheKey, sameFileResult)
-    return sameFileResult
+    return remember(sameFileResult)
   }
 
   // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
   if (hasWorktree && !goPackage && !sameFile?.moduleQualifier) {
+    const rustAliasedUse = RUST_OWN_CRATE_PATH.test(request.relativePath)
+      ? undefined
+      : sameFile?.rustAliasedUse
     const directHits = await resolveDirectImportDefinitions({
       worktreePath: request.worktreePath,
       relativePath: request.relativePath,
@@ -290,15 +286,18 @@ export async function resolveSymbolDefinitions(
       signal: request.signal,
       host,
       preferJavaEnum: Boolean(owners),
-      findDefs
+      // A `use` path cannot name a method, so a re-exporting module's own `fn sum(&self)` is no match.
+      findDefs: rustAliasedUse
+        ? async (...args) => withLineContent(await findModuleNames(...args), args[1])
+        : findDefs,
+      ...rustAliasedUse
     })
     if (request.signal?.aborted) {
       return []
     }
     const keepsOwnField = !cursorOnImportLine && keepsJavaField(sameFile, directHits)
     if (directHits.length > 0 && !keepsOwnField) {
-      resolutionCache.set(cacheKey, directHits)
-      return directHits
+      return remember(directHits)
     }
   }
 
@@ -309,20 +308,17 @@ export async function resolveSymbolDefinitions(
     }
     const importLineResult = pickSameFileResult(sameFile)
     if (importLineResult) {
-      resolutionCache.set(cacheKey, importLineResult)
-      return importLineResult
+      return remember(importLineResult)
     }
   }
 
   // Function-local definitions out of the cursor's scope stay reachable when nothing else binds the name.
   if (sameFile.outOfScopeTargets.length > 0) {
-    resolutionCache.set(cacheKey, sameFile.outOfScopeTargets)
-    return sameFile.outOfScopeTargets
+    return remember(sameFile.outOfScopeTargets)
   }
 
   if (!hasWorktree || request.disableWorkspaceSearch) {
-    resolutionCache.set(cacheKey, [])
-    return []
+    return remember([])
   }
 
   // 4. Cross-file grep-then-parse via ripgrep + tree-sitter.
@@ -336,72 +332,11 @@ export async function resolveSymbolDefinitions(
     maxResults: MAX_RIPGREP_RESULTS,
     searchLane: 'navigation'
   }
-  let hadReadFailure = false
-  const readCandidates = new Set<string>()
-  const isInImportedDirectory = (file: SearchFileResult): boolean =>
-    goPackage !== null &&
-    isImportedDirectory(
-      goPackage,
-      directoryOf(normalizeRelativePath(file.relativePath, request.worktreePath))
-    )
-  const rankCandidates = (files: SearchFileResult[]) =>
-    selectRankedCrossFileCandidates(
-      files,
-      request.filePath,
-      request.relativePath,
-      request.worktreePath,
-      grammar.family,
-      request.symbolName,
-      MAX_CANDIDATE_FILES
-    )
-  const findInFiles = async (
-    files: SearchFileResult[],
-    canDeclare: (fileText: string) => boolean = () => true
-  ): Promise<SymbolDefinitionTarget[]> => {
-    const unread = files.filter((file) => !readCandidates.has(file.filePath))
-    // Files nearer the caller can fill the candidate cap, so the imported directory goes first.
-    const candidates = [
-      ...rankCandidates(unread.filter(isInImportedDirectory)),
-      ...rankCandidates(unread.filter((file) => !isInImportedDirectory(file)))
-    ].slice(0, MAX_CANDIDATE_FILES)
-    const perCandidateResults = await mapWithBoundedConcurrency(
-      candidates,
-      READ_CONCURRENCY,
-      async (candidate): Promise<SymbolDefinitionTarget[]> => {
-        if (request.signal?.aborted) {
-          return []
-        }
-        readCandidates.add(candidate.filePath)
-        const fileData = await host.readFile(candidate.filePath).catch(() => {
-          hadReadFailure = true
-          return null
-        })
-        if (
-          !fileData ||
-          fileData.isBinary ||
-          fileData.content.length > MAX_PARSE_BYTES ||
-          request.signal?.aborted
-        ) {
-          return []
-        }
-        if (
-          !canDeclare(fileData.content) ||
-          !canDeclareInGoPackage(goPackage, request, candidate.relativePath, fileData.content)
-        ) {
-          return []
-        }
-        const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
-        return sites.map((site) => ({
-          filePath: candidate.filePath,
-          relativePath: candidate.relativePath,
-          ...site
-        }))
-      }
-    )
-    const hits = perCandidateResults.flat()
-    const constants = owners && hits.filter((hit) => hit.javaEnumOwner)
-    return constants?.length ? constants : hits
-  }
+  const candidateFiles = createCandidateFiles(request, host, grammar, {
+    goPackage,
+    owners,
+    findDefs
+  })
 
   const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
   if (!mentions || mentions.files.length === 0 || request.signal?.aborted) {
@@ -409,12 +344,7 @@ export async function resolveSymbolDefinitions(
   }
   // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
   const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
-  const searches = declarationSearches(textSearch, grammar.family)
-  const search = (options: SearchOptions) =>
-    host.searchFiles(options, request.signal).catch(() => null)
-  let declarationResult: Promise<SearchResult | null> | undefined
-  const searchDeclarations = (): Promise<SearchResult | null> =>
-    (declarationResult ??= search(searches[0]))
+  const declarations = createDeclarationSearches(request, host, textSearch, grammar.family)
 
   const javaImport = grammar.family === 'java' ? findJavaTypeImport(request) : null
   const importedTypes = javaImport
@@ -423,33 +353,33 @@ export async function resolveSymbolDefinitions(
         javaImport,
         mentions.files,
         reachedCap,
-        searchDeclarations,
-        findInFiles
+        declarations.firstSearch,
+        candidateFiles.findIn
       )
     : []
   if (importedTypes.length > 0) {
-    resolutionCache.set(cacheKey, importedTypes)
-    return importedTypes
+    return remember(importedTypes)
   }
-  readCandidates.clear()
+  candidateFiles.forgetRead()
 
-  let results = await findInFiles(mentions.files)
-  for (const options of searches) {
+  let results = await candidateFiles.findIn(mentions.files)
+  for (const options of declarations.searches) {
     if (results.length || request.signal?.aborted) {
       break
     }
     if (reachedCap) {
-      const declarations =
-        options === searches[0] ? await searchDeclarations() : await search(options)
-      if (!declarations) {
+      const found = await declarations.search(options)
+      if (!found) {
         return []
       }
-      results = await findInFiles(declarations.files)
+      results = await candidateFiles.findIn(found.files)
     } else if (!javaImport && mentions.files.length > MAX_CANDIDATE_FILES) {
       // The file cap can hide declarations already visible in the search snippets.
-      const unread = mentions.files.filter((file) => !readCandidates.has(file.filePath))
+      const unread = mentions.files.filter(candidateFiles.isUnread)
       const declaringPaths = await findDeclaringFilePaths(unread, options.query)
-      results = await findInFiles(unread.filter((file) => declaringPaths.includes(file.filePath)))
+      results = await candidateFiles.findIn(
+        unread.filter((file) => declaringPaths.includes(file.filePath))
+      )
     }
   }
 
@@ -461,10 +391,29 @@ export async function resolveSymbolDefinitions(
   if (request.signal?.aborted) {
     return []
   }
-  if (results.length > 0 || !hadReadFailure) {
+  if (results.length > 0 || !candidateFiles.hadReadFailure()) {
     resolutionCache.set(cacheKey, results)
   }
   return results
+}
+
+/** Searches for the lines that declare the name. The first search runs at most once. */
+function createDeclarationSearches(
+  request: ResolveDefinitionRequest,
+  host: DefinitionSearchHost,
+  textSearch: SearchOptions,
+  family: LanguageFamilyId
+) {
+  const searches = declarationSearches(textSearch, family)
+  const run = (options: SearchOptions) =>
+    host.searchFiles(options, request.signal).catch(() => null)
+  let firstResult: Promise<SearchResult | null> | undefined
+  const firstSearch = (): Promise<SearchResult | null> => (firstResult ??= run(searches[0]))
+  return {
+    searches,
+    firstSearch,
+    search: (options: SearchOptions) => (options === searches[0] ? firstSearch() : run(options))
+  }
 }
 
 /** `import b.B;` names one type, so a same-named type of another package is not a match. */
@@ -521,7 +470,7 @@ async function openModuleMember(
   return targets.length > 0 ? { ...sameFile, targets } : sameFile
 }
 
-const findGoPackageNames: NonNullable<DefinitionSearchHost['findDefinitions']> = async (...args) =>
+const findModuleNames: NonNullable<DefinitionSearchHost['findDefinitions']> = async (...args) =>
   (await scanSameFileDefinitions(...args, 1, 1, { moduleScopeOnly: true })).sites
 
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */
@@ -540,7 +489,7 @@ async function confirmGoPackage(
     symbolName: qualifier.name,
     cacheScopeKey,
     host,
-    findDefs: findGoPackageNames
+    findDefs: findModuleNames
   })
   return siblingDeclarations.length > 0 ? null : qualifier
 }

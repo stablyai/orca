@@ -42,6 +42,27 @@ export function botAutomationChanged(saved: MobileAutomation, draft: BotAutomati
   return Object.keys(botAutomationUpdates(saved, draft, 0)).length > 0
 }
 
+/** The form on a newer record: what was not edited here shows what the computer has now. */
+export function rebasedBotAutomationDraft(
+  draft: BotAutomationDraft,
+  from: MobileAutomation,
+  to: MobileAutomation
+): BotAutomationDraft {
+  const { name, prompt, bot, ...schedule } = botAutomationUpdates(from, draft, 0)
+  // Keep a mid-word trailing space when the saved name itself didn't change.
+  const keepName =
+    name !== undefined || (draft.name !== from.name && to.name.trim() === from.name.trim())
+  return {
+    ...botAutomationDraft(to),
+    ...(keepName ? { name: draft.name } : {}),
+    ...(prompt !== undefined ? { prompt: draft.prompt } : {}),
+    ...(bot ? { target: draft.target } : {}),
+    ...(Object.keys(schedule).length > 0
+      ? { eventsOnly: draft.eventsOnly, rrule: draft.rrule }
+      : {})
+  }
+}
+
 /** What a save sends: only what changed, so a deleted agent's automation can still be renamed. */
 export function botAutomationUpdates(
   saved: MobileAutomation,

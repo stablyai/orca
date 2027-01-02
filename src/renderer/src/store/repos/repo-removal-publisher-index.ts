@@ -12,12 +12,7 @@ export type PurgePublisher = {
   runtimeOwnerEnvironmentId?: string
 }
 
-type Publishers = {
-  rows: PurgePublisher[]
-  firstByHost: Map<ExecutionHostId, PurgePublisher>
-}
-
-const indexes = new WeakMap<readonly PurgePublisher[], Map<string, Publishers>>()
+const indexes = new WeakMap<readonly PurgePublisher[], Map<string, PurgePublisher[]>>()
 
 function publishersIn(rows: readonly PurgePublisher[] | undefined, id: string) {
   if (!rows) {
@@ -27,16 +22,11 @@ function publishersIn(rows: readonly PurgePublisher[] | undefined, id: string) {
   if (!index) {
     index = new Map()
     for (const row of rows) {
-      const id = row.id
-      let entry = index.get(id)
-      if (!entry) {
-        entry = { rows: [], firstByHost: new Map() }
-        index.set(id, entry)
-      }
-      entry.rows.push(row)
-      const hostId = row.hostId
-      if (hostId && !entry.firstByHost.has(hostId)) {
-        entry.firstByHost.set(hostId, row)
+      const sameId = index.get(row.id)
+      if (sameId) {
+        sameId.push(row)
+      } else {
+        index.set(row.id, [row])
       }
     }
     indexes.set(rows, index)
@@ -52,8 +42,9 @@ export function worktreePurgePublishers(state: PublisherState, worktreeId: strin
   const tracked = publishersIn(selectWorktreesByRepo(state)[repoId], worktreeId)
   const detected = publishersIn(selectDetectedWorktreesByRepo(state)[repoId]?.worktrees, worktreeId)
   return {
-    rows: () => [...(tracked?.rows ?? []), ...(detected?.rows ?? [])],
+    rows: () => [...(tracked ?? []), ...(detected ?? [])],
     firstForHost: (hostId: ExecutionHostId) =>
-      tracked?.firstByHost.get(hostId) ?? detected?.firstByHost.get(hostId)
+      tracked?.find((row) => row.hostId === hostId) ??
+      detected?.find((row) => row.hostId === hostId)
   }
 }

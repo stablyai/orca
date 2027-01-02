@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Text, View } from 'react-native'
 import { GitPullRequest, Sparkles } from 'lucide-react-native'
 import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { useMobileRegisteredAgent } from '../../../session/native-chat/agent-session/use-mobile-registered-agent'
 import { commentBodyKeepingBlockIndent } from '#shared/github/comments/comment-body-indent'
 import type { DiffHunkLine } from '#shared/github/comments/pr-comment-diff-hunk'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -131,12 +132,10 @@ export function MobileDiffReviewRangeSheet({
         {...(openedOn ? { subtitle: getRuntimePathBasename(openedOn.filePath) } : {})}
         leading={{
           label: t('common.cancel', 'Cancel'),
-          symbol: 'close',
           onPress: () => controller.closeSheet('range', range)
         }}
         trailing={{
           label: t('components.diffReviewDrawers.send', 'Send'),
-          symbol: 'send',
           onPress: () => send(),
           busy,
           disabled: !canSend
@@ -258,6 +257,9 @@ function useNotesTargets(controller: Props['controller']) {
   const agents = targets?.filter((target) => target.agent !== undefined) ?? []
   const [only] = agents
   const agent = agents.length === 1 && only?.agent ? only.agent : null
-  const agentName = agent ? (tuiAgentDisplayName(agent) ?? only?.title ?? null) : null
+  const builtInName = agent && tuiAgentDisplayName(agent)
+  const isCustom = agent !== null && !builtInName
+  const customName = useMobileRegisteredAgent(controller.client, isCustom, agent)?.displayName
+  const agentName = agent && (builtInName || customName?.trim() || only?.title || null)
   return { agent, agentName, targets }
 }

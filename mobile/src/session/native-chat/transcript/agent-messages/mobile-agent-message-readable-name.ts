@@ -9,11 +9,12 @@ const LAUNCH_NAME = /^(?:worker-)?task_[0-9a-f]{6,}$/i
 export function mobileAgentMessageReadableName(
   name: string | null,
   agentType: AgentMessageSenderView['agentType'],
-  t: Translate
+  t: Translate,
+  hostId?: string | null
 ): string | null {
   if (!name || !agentType || !LAUNCH_NAME.test(name)) {
     return name
   }
-  const agent = mobileTuiAgentLabel(agentType)
+  const agent = mobileTuiAgentLabel(agentType, hostId)
   return t('chat.agentMessage.agentWorker', '{{agent}} worker', { agent })
 }

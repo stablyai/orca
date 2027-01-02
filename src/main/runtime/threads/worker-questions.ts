@@ -13,6 +13,13 @@ import type { ThreadRow } from '../push/notifications/thread-notification-snooze
 type Orchestration = Readonly<Record<string, AgentStatusOrchestrationContext>> | undefined
 type WorkerPrompts = NonNullable<ThreadNotificationIdentity['workerPrompts']>
 
+/** Restored lineage only nests a row: that chat is a thread of its own again. */
+export function isThreadWorker(
+  context: Pick<AgentStatusOrchestrationContext, 'restoredParentPaneKey'> | undefined
+): boolean {
+  return context !== undefined && !isRestoredLineage(context)
+}
+
 function question(row: ThreadRow, context: AgentStatusOrchestrationContext | undefined) {
   return context &&
     (row.state === 'waiting' || row.state === 'blocked') &&

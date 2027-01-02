@@ -112,6 +112,23 @@ export async function underLinearOwnName<T>(
   }
 }
 
+/** A read that names no workspace, in a bot's chat: in the one the bot was woken in, else its only linked
+ *  one, and not in whichever its owner has selected in Orca. Only where the computer is signed in to it. */
+export async function inBotsLinearWorkspace<T extends { workspaceId?: string }>(
+  context: Context,
+  params: T
+): Promise<T> {
+  const features = context.runtime.parts.bots.getConnectorCloud()?.cloudFeatures()
+  const isOn = features?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE) === true
+  const caller = params.workspaceId ? null : callingBot(context, isOn)
+  const links = caller ? botLinearWorkspaces(caller.bot) : []
+  const link =
+    links.find(({ workspaceId }) => workspaceId === caller?.wokenIn) ??
+    (links.length === 1 ? links[0] : undefined)
+  const signIn = link ? await readLinearSignIn(link.workspaceId) : null
+  return signIn && !signIn.stopped ? { ...params, workspaceId: signIn.id } : params
+}
+
 /** The bot a command works for, where the cloud has its own name on; null for anybody else. */
 export async function botOwnNameIsOnFor(context: Context): Promise<Caller | null> {
   const cloud = context.runtime.parts.bots.getConnectorCloud()
@@ -214,7 +231,7 @@ async function workspaceUnderOwnName(
   const id = workspaceId === 'all' ? undefined : workspaceId
   const key = urlKey?.toLowerCase()
   const isNamed = Boolean(id ?? key)
-  if (!onTeam && !id) {
+  if (!onTeam && !id && (key || workspaceId === 'all')) {
     // Its owner's sign-ins, all of them or the one an address names, wherever it was woken.
     const { workspaces = [] } = await getStatus()
     const isMeant = (address?: string) => !key || address?.toLowerCase() === key
@@ -238,18 +255,23 @@ async function workspaceUnderOwnName(
       `${bot.name} isn't connected to ${isNamed ? 'that' : 'a'} Linear workspace. Its owner connects it under Connectors › Linear in Orca.`
     )
   }
-  for (const link of possible) {
-    const as = linearWorksAs(await readLinearSignIn(link.workspaceId), '', onTeam)
-    if (as.kind === 'account') {
-      return null
-    }
-    if (as.kind === 'stopped') {
-      const whose = as.name ? ` of ${as.name}` : ''
-      throw linearError(
-        'linear_auth_expired',
-        `The Linear sign-in${whose} stopped working. ${bot.name} does no Linear work until it is connected again, under Connectors › Linear in Orca.`
-      )
-    }
+  const signIns = await Promise.all(
+    possible.map(async (link) =>
+      // A team's bot never uses it, so one that can't be read stops none of its commands.
+      linearWorksAs(onTeam ? null : await readLinearSignIn(link.workspaceId), '', onTeam)
+    )
+  )
+  // One that works counts before one that stopped, in whichever order they are linked.
+  if (signIns.some((as) => as.kind === 'account')) {
+    return null
+  }
+  const stopped = signIns.find((as) => as.kind === 'stopped')
+  if (stopped) {
+    const whose = stopped.name ? ` of ${stopped.name}` : ''
+    throw linearError(
+      'linear_auth_expired',
+      `The Linear sign-in${whose} stopped working. ${bot.name} does no Linear work until it is connected again, under Connectors › Linear in Orca.`
+    )
   }
   if (possible.length > 1) {
     throw linearError(

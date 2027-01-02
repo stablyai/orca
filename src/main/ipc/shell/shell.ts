@@ -4,6 +4,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { showSingleFlightOpenDialog } from '../dialogs/single-flight-open-dialog'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname, posix, win32 } from 'node:path'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
@@ -137,7 +138,7 @@ export function registerShellHandlers(
       return
     }
 
-    return shell.openExternal(parsed.toString())
+    return shell.openExternal(redactKagiSessionToken(parsed.toString()))
   })
 
   ipc.handle('shell:openMailto', (_event, rawUrl: string) => {

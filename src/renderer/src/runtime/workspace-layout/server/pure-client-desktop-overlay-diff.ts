@@ -131,7 +131,8 @@ export function diffDraftOverlayEntries(
   sentDrafts: Map<string, TrackedDraft>,
   forgetsCleanFile: (tabKey: string) => boolean,
   ended: ReadonlySet<string>,
-  started: Set<string>
+  started: Set<string>,
+  removeMissing = true
 ): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove' | 'draftsEnded'> {
   const draftsSet: Record<string, PureClientDraft> = {}
   const draftsRemove: string[] = []
@@ -146,6 +147,10 @@ export function diffDraftOverlayEntries(
     sentDrafts.set(tabKey, { draft, entry, inTab })
     // The tab left with its text; those still to be recovered here are no newer copy of it.
     const tabLeft = prev?.inTab === true && !inTab && !ended.has(tabKey)
+    // A waiting copy cannot displace the tab text that vanished with a detached workspace.
+    if (tabLeft && !removeMissing) {
+      continue
+    }
     if (tabLeft) {
       draftsRemove.push(tabKey)
     }
@@ -154,7 +159,9 @@ export function diffDraftOverlayEntries(
   for (const tabKey of sentDrafts.keys()) {
     if (!drafts.has(tabKey)) {
       sentDrafts.delete(tabKey)
-      draftsRemove.push(tabKey)
+      if (removeMissing || ended.has(tabKey)) {
+        draftsRemove.push(tabKey)
+      }
     }
   }
   // One that ended before it was sent may still be the text main handed this window, unless it started here.
