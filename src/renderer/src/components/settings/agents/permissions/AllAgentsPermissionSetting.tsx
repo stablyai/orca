@@ -1,7 +1,7 @@
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { useTranslate } from '../../../../i18n/use-translate'
-import type { AgentPermissionChoice } from '../../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
+import type { AgentPermissionChoice } from '#shared/agent-launch/permissions/tui-agent-permission-choice'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import {

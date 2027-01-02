@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WslMoveResult } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import { moved, ready } from './wsl-move-orchestrator.test-support'
 import {
   WAKES,
@@ -14,7 +14,7 @@ import {
 } from './wsl-move-orchestrator-stage2.test-support'
 
 // A fixed percent keeps an install outside the rollout to test with.
-vi.mock('../../../../shared/wsl-move/wsl-move-rollout-stage', async (importOriginal) => ({
+vi.mock('#shared/wsl-move/wsl-move-rollout-stage', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: 50
 }))
@@ -100,7 +100,7 @@ describe('the Stage 2 kill switch', () => {
     // As the wiring's port does: it asks stillWanted just before the driver claims the run.
     vi.mocked(h.ports.start).mockImplementation(
       async (_distro, stillWanted, _fromPreview, initiator): Promise<WslMoveResult> => {
-        if (!stillWanted()) {
+        if (!(await stillWanted())) {
           return { outcome: 'refused', code: 'wsl_move_cancelled' }
         }
         ran.push(initiator)

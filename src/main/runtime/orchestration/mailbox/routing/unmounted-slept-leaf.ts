@@ -1,4 +1,4 @@
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   EMPTY_TAIL_LINE_RING,
   EMPTY_TRANSCRIPT_LINE_RING
@@ -47,6 +47,7 @@ export function unmountedSleptLeaf(
       tailRedrawCursor: null,
       tailTruncated: false,
       tailLinesTotal: 0,
+      tailCutLineNumbers: [],
       tailPreview: '',
       waitBlockedAt: null
     }

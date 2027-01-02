@@ -1,13 +1,21 @@
 import { useAppStore } from '@/store/index'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getConnectionIdForFileFromState,
+  getConnectionIdForWorktreeCopy,
   getConnectionIdFromState
 } from './connection-owner-resolution'
 
 /** Return SSH target, null for resolved local, or undefined while ownership is unknown. */
-export function getConnectionId(worktreeId: string | null): string | null | undefined {
-  return getConnectionIdFromState(useAppStore.getState(), worktreeId)
+export function getConnectionId(
+  worktreeId: string | null,
+  copyHostId?: ExecutionHostId | null
+): string | null | undefined {
+  const state = useAppStore.getState()
+  return worktreeId && copyHostId
+    ? getConnectionIdForWorktreeCopy(state, worktreeId, copyHostId)
+    : getConnectionIdFromState(state, worktreeId)
 }
 
 /** Require resolved ownership before file reads; hydration gaps must not fall back to local access of remote paths (#6648). */

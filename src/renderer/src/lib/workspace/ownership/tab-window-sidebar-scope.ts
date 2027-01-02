@@ -1,31 +1,26 @@
 import type { BotHostDown } from '@/lib/bot-host-views'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import {
   resolveWorkspaceAgent,
   workspaceMayHaveAgent
-} from '../../../../../shared/bots/work/workspace-agent-resolution'
+} from '#shared/bots/work/workspace-agent-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type {
-  BotWindowClaim,
-  WindowWorkspaceRef
-} from '../../../../../shared/window-ownership/window-claims'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { createFolderProjectGroupLookup } from '#shared/folder-workspaces/folder-project-group-lookup'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { BotWindowClaim, WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
+import type { Worktree } from '#shared/worktree/types'
 
 export type RememberedTabWindowSource =
   | { readonly kind: 'bot'; readonly name: string }
@@ -122,7 +117,7 @@ export function resolveTabWindowSidebarScope(
     tabRef,
     physicalKey,
     folder,
-    folderIsListed: projectGroups.some((group) => group.id === folder?.projectGroupId)
+    folderIsListed: folder !== null && !!createFolderProjectGroupLookup(projectGroups)(folder)
   }
 
   if (input.botsEnabled && workspaceMayHaveAgent(tabRef.workspaceKey)) {

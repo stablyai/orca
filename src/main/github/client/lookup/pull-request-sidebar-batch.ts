@@ -1,9 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import {
   githubRepoIdentityKey,
   isDefaultGitHubHost
-} from '../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/github/repositories/repository-identity-key'
 import { codeHostReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
 import { classifyPRRefreshError } from '../../pull-requests/refresh/pr-refresh-error-classification'
 import { withOperationSlot } from '../../execution/github-operation-slots'

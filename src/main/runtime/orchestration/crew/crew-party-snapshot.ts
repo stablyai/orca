@@ -3,23 +3,14 @@ import {
   emptyCrew,
   type OrchestrationCrewSnapshot,
   type OrchestrationCrewRow
-} from '../../../../shared/orchestration/orchestration-crew'
-import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
-import { isPublicOrchestrationAddress } from '../../../../shared/orchestration/mailbox/orchestration-agent-reference'
-import { createLineageRunningSessionResolver } from '../addressing/session-lineage/structured-session-lineage'
-import { crewDisplayName, crewTaskDisplay } from './crew-rules'
+} from '#shared/orchestration/orchestration-crew'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { isPublicOrchestrationAddress } from '#shared/orchestration/mailbox/orchestration-agent-reference'
+import { createCrewRowReader } from './crew-row'
 import type { CrewAssignmentRow } from './crew-query'
-
 import type { Party } from './crew-parties'
 import { crewParentRelations } from './crew-parent-relations'
 import { createCrewHostDerivation } from './crew-host-derivation'
-import { statusForFleetWorker } from '../../../../shared/orchestration/fleet/orchestration-fleet-status-index'
-import {
-  projectLiveness,
-  sessionActivityEvidence
-} from '../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
-import { createSessionWorkerLivenessReader } from '../workers/lifecycle/session-worker-liveness'
-import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 import { federatedMessageNamesOnlyHome } from '../workers/reports/dispatch-report-mailbox'
 import { workerReportRefusal } from '../workers/reports/worker-report-admission'
 import { isEquivalentPaneKey } from '../db/pane-key-match'
@@ -56,9 +47,7 @@ export function buildCrewSnapshot(
   }
   const registry = host.registry.fork(identity)
   const { party, alias, addressOf, getParty, aliasesFor } = registry
-  const records = host.deps.records
-  const runningSession = createLineageRunningSessionResolver(records)
-  const observeSession = createSessionWorkerLivenessReader(db, host.deps.statuses, records)
+  const readRow = createCrewRowReader({ db, deps, host, now, relevance })
   const hydrate = (addresses: string[], panes: string[] = []) => {
     const provenance = host.sourceInputs.provenance(addresses, panes)
     for (const family of [provenance.local, provenance.remote]) {
@@ -67,6 +56,14 @@ export function buildCrewSnapshot(
         if (worker) {
           alias(`dispatch:${row.id}`, worker.address)
         }
+      }
+    }
+  }
+  const addCoordinators = (runAddresses: string[]) => {
+    for (const run of host.sourceInputs.runInputs(runAddresses)) {
+      const coordinator = party(run.session, run.handle, run.pane, `run:${run.id}`)
+      if (coordinator) {
+        alias(`run:${run.id}`, coordinator.address)
       }
     }
   }
@@ -103,12 +100,7 @@ export function buildCrewSnapshot(
         )
       }))
   const ownedRunAddresses = host.sourceInputs.ownedRuns(self)
-  for (const current of host.sourceInputs.runInputs(ownedRunAddresses)) {
-    const coordinator = party(current.session, current.handle, current.pane, `run:${current.id}`)
-    if (coordinator) {
-      alias(`run:${current.id}`, coordinator.address)
-    }
-  }
+  addCoordinators(ownedRunAddresses)
   const selfAliases = () => aliasesFor(self.address)
   relevance?.addSelf(self, selfAliases(), remoteAttachment?.id)
   const traffic = host.sourceInputs.traffic(selfAliases(), now)
@@ -127,98 +119,16 @@ export function buildCrewSnapshot(
       attention.set(targetAddress, { target: getParty(targetAddress)!, question })
     }
   }
-  for (const run of host.sourceInputs.runInputs(traffic.map((message) => message.peer))) {
-    const coordinator = party(run.session, run.handle, run.pane, `run:${run.id}`)
-    if (coordinator) {
-      alias(`run:${run.id}`, coordinator.address)
-    }
-  }
+  addCoordinators(traffic.map((message) => message.peer))
   const rows = new Map<string, OrchestrationCrewRow>()
   const actions = new Map<OrchestrationCrewRow, CrewActionCandidate>()
-  const decorate = (
+  const addRow = (
     target: Party,
     role: OrchestrationCrewRow['role'],
     assignment?: CrewAssignmentRow,
     sendAddress?: string
   ): OrchestrationCrewRow => {
-    const display = crewTaskDisplay(assignment)
-    const title = display.taskTitle || display.displayName
-    const live = target.orcaSessionId ? runningSession(target.orcaSessionId) : null
-    const worker = assignment ? host.workersById.get(assignment.id) : undefined
-    const evidence =
-      worker && !target.orcaSessionId
-        ? statusForFleetWorker(worker, host.statusIndex)
-        : target.paneKey
-          ? host.statusesByPane.get(target.paneKey)
-          : undefined
-    const bound =
-      evidence &&
-      (live?.kind === 'here' ||
-        Boolean(worker) ||
-        (evidence.binding.kind !== 'unresolved' &&
-          evidence.binding.terminalHandle === target.terminalHandle &&
-          evidence.binding.paneKey === target.paneKey &&
-          (evidence.binding.kind !== 'worker' || evidence.binding.dispatchId === assignment?.id)))
-    // Chats keep their own status row: their reach check queries SQLite on every Crew rebuild.
-    const session = isStructuredWorkerHandle(worker?.agentTerminalHandle)
-      ? observeSession(worker!)
-      : undefined
-    if (relevance) {
-      relevance.addParty(target)
-      relevance.addPane(worker?.paneKey)
-      relevance.addPane(target.terminalHandle ? deps.paneForHandle(target.terminalHandle) : null)
-      for (const id of [
-        target.orcaSessionId,
-        live?.kind === 'here' ? live.sessionId : null,
-        worker?.agentTerminalHandle
-      ]) {
-        if (id) {
-          relevance.sessions.add(id)
-        }
-      }
-      relevance.addAssignment(assignment)
-    }
-    const fresh = session
-      ? sessionActivityEvidence(session)
-      : bound && projectLiveness({ resource: null }, evidence, now).verdict === 'live'
-        ? evidence
-        : undefined
-    const row: OrchestrationCrewRow = {
-      partyKey: JSON.stringify([deps.hostKey, target.address]),
-      role,
-      label: crewDisplayName(
-        deps.name(target, assignment && { dispatchId: assignment.id, taskTitle: title }, records),
-        title,
-        'Agent'
-      )!,
-      agentKind:
-        live?.kind === 'here'
-          ? live.record.provider
-          : (fresh?.activity.agentType ?? assignment?.agent ?? 'Agent'),
-      status:
-        fresh?.activity.state ??
-        (assignment
-          ? ['pending', 'dispatched'].includes(assignment.status)
-            ? 'working'
-            : 'done'
-          : 'unknown'),
-      ...(title && assignment ? { task: { title, state: assignment.task_status } } : {}),
-      ...(assignment?.stage && !['accepted', 'ready'].includes(assignment.stage)
-        ? { progress: assignment.stage.replaceAll('_', ' ') }
-        : {}),
-      ...(assignment?.host_label ? { hostLabel: assignment.host_label } : {})
-    }
-    if (live?.kind === 'here') {
-      row.openTarget = {
-        kind: 'chat',
-        sessionId: live.sessionId,
-        worktreeId: live.record.location.workspaceId
-      }
-    } else if (target.terminalHandle) {
-      row.openTarget = { kind: 'terminal', handle: target.terminalHandle }
-    } else if (assignment && !assignment.host_label) {
-      row.openTarget = { kind: 'dispatch', address: `dispatch:${assignment.id}` }
-    }
+    const row = readRow(target, role, assignment)
     actions.set(row, { party: target, preferred: sendAddress })
     rows.set(target.address, row)
     return row
@@ -230,7 +140,7 @@ export function buildCrewSnapshot(
   )
   for (const { assignment, worker, parent } of host.relations.get(self.address) ?? []) {
     if (parent.address === self.address) {
-      const row = decorate(worker, 'worker', assignment, `dispatch:${assignment.id}`)
+      const row = addRow(worker, 'worker', assignment, `dispatch:${assignment.id}`)
       const own = approvals.get(assignment.id)
       if (own) {
         row.approvals = own
@@ -240,7 +150,7 @@ export function buildCrewSnapshot(
   }
   const parents = host.sourceInputs.parentInputs(selfAliases(), self.paneKey ? [self.paneKey] : [])
   for (const relation of crewParentRelations(parents, self, registry, deps)) {
-    const row = decorate(relation.parent, 'manager', relation.assignment, relation.address)
+    const row = addRow(relation.parent, 'manager', relation.assignment, relation.address)
     row.partyKey = relation.key
     snapshot.sections.managedBy.push(row)
   }
@@ -265,7 +175,7 @@ export function buildCrewSnapshot(
           (target.address.startsWith('dispatch:') || target.address.startsWith('run:')
             ? target.address
             : undefined))
-      row = decorate(target, 'peer', undefined, sendAddress)
+      row = addRow(target, 'peer', undefined, sendAddress)
       snapshot.sections.talkingWith.push(row)
     }
     const line = {
@@ -283,7 +193,7 @@ export function buildCrewSnapshot(
   for (const [address, { target, question }] of attention) {
     let row = rows.get(address)
     if (!row) {
-      row = decorate(target, 'peer', undefined, target.address)
+      row = addRow(target, 'peer', undefined, target.address)
       snapshot.sections.talkingWith.push(row)
     }
     row.pendingQuestion = { preview: preview(question.body), at: question.created_at }

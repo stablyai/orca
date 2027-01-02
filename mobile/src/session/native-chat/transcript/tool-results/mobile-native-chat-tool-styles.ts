@@ -20,7 +20,7 @@ export function toolType(fontScale: number) {
 }
 
 /** One tool line's height: a 20 pt line with 6 pt above and below. */
-export const TOOL_ROW_HEIGHT = TURN_LINE_HEIGHT
+const TOOL_ROW_HEIGHT = TURN_LINE_HEIGHT
 
 /** A tool line's glyph, centred in the transcript's glyph slot. */
 export const TOOL_GLYPH_SIZE = 16
@@ -35,7 +35,7 @@ export function diffGutterWidth(gutterChars: number, fontSize: number): number {
   )
 }
 
-export const toolStylesSheet = themedStyleSheet((colors) => ({
+export const toolStylesSheet = themedStyleSheet((colors, scheme) => ({
   run: {},
   viewedImages: {
     flexDirection: 'row',
@@ -115,9 +115,6 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   lineMeta: {
     color: colors.textMuted,
     fontVariant: ['tabular-nums']
-  },
-  caretOpen: {
-    transform: [{ rotate: '90deg' }]
   },
   // Every disclosure chevron sits at its row's end, past the words.
   rowEnd: {
@@ -238,8 +235,9 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   countAdded: {
     color: colors.gitDecorationAdded
   },
+  // Dark's decoration red is under 4.5:1 as text on the chat.
   countRemoved: {
-    color: colors.gitDecorationDeleted
+    color: scheme === 'dark' ? colors.diffDeletedSign : colors.gitDecorationDeleted
   },
   // The list's 8 pt between a row and its card; the coloured lines run to the card's edges on every side.
   diffBody: {

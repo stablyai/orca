@@ -228,6 +228,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
             )
             owned = connection
             unclosed.add(connection)
+            demand.holdTimeout(connection)
             const discovery = runAcpSessionDiscovery(connection, gated, (checkSession) =>
               readAcpSessionCommands({
                 connection,
@@ -239,7 +240,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                   checkSession()
                   check()
                 },
-                disposableStorage: folder !== undefined || discardSessions !== null,
+                disposableStorage: !!(folder || discardSessions || listing.persistsOnPrompt),
                 onSession: gate?.onSession(started),
                 auth: { spec: launchSpec, env: launch.env, antigravityChatAuth: auth },
                 logger: deps.logger

@@ -1,13 +1,13 @@
-import type { WorkspaceAttachmentMetadata } from '../../../../../../shared/workspace-attachments/workspace-attachment-legacy'
-import type { SourceControlAiSettingsInput } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WorkspaceAttachmentMetadata } from '#shared/workspace-attachments/workspace-attachment-legacy'
+import type { SourceControlAiSettingsInput } from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   RuntimeGeneratePullRequestFieldsOverrides,
   RuntimeGitContext
 } from '@/runtime/source-control/git/runtime-git-client-context'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { SourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { HostedReviewCreationEligibility } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { SourceControlAiPrCreationDefaults } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import type {
   PullRequestFieldRevisions,
   PullRequestGenerationFields
@@ -33,7 +33,7 @@ export type UseCreatePullRequestDialogFieldsOptions = {
   workspace?: WorkspaceAttachmentMetadata | null
   eligibility: HostedReviewCreationEligibility | null
   currentBaseRef?: string | null
-  repo?: Pick<Repo, 'sourceControlAi'> | null
+  repo?: Pick<Repo, 'sourceControlAi' | 'connectionId' | 'executionHostId'> | null
   /** Generation preferences; routing comes from `target`. */
   settings: SourceControlAiSettingsInput | null
   /** The worktree owner's transport. */

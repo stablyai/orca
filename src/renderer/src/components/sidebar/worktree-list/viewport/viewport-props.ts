@@ -49,15 +49,15 @@ export type VirtualizedWorktreeViewportProps = {
   toggleGroup: (key: string) => void
   onToggleAllProjects?: () => void
   // Toggle-all lives outside the viewport; it must record through the same pinned-heading anchor.
-  recordSectionToggleScrollAnchorRef?: React.Ref<() => void>
+  recordSectionToggleScrollAnchorRef?: React.Ref<(toggledKeys: readonly string[]) => void>
   collapsedGroups: Set<string>
   handleCreateForRepo: (repo: Repo, options: { pinHost: boolean; hostLocalized?: boolean }) => void
-  handleOpenRepoSettings: (projectId: string, sectionId?: string) => void
+  handleOpenRepoSettings: (repo: Repo, sectionId?: string) => void
   handleOpenWorktreeVisibility: (repo: Repo) => void
-  handleShowImportedWorktrees: (projectId: string) => void
-  handleKeepImportedWorktreesHidden: (projectId: string) => void
+  handleShowImportedWorktrees: (repo: Repo) => void
+  handleKeepImportedWorktreesHidden: (repo: Repo) => void
   importedWorktreeCardActionState: ReadonlyMap<string, ImportedWorktreeCardActionState>
-  handleOpenSuppressExternalWorktreeInbox: (projectId: string) => void
+  handleOpenSuppressExternalWorktreeInbox: (repo: Repo) => void
   newExternalWorktreeInboxActionState: ReadonlyMap<string, NewExternalWorktreesInboxActionState>
   handleRemoveProject: (repo: Repo) => void
   handleCreateGroupFromRepo: (repo: Repo) => void

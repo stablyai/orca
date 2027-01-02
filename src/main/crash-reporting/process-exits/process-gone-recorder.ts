@@ -1,15 +1,15 @@
 import os from 'node:os'
 import { app } from 'electron'
-import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
-import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
-import { sanitizeCrashReportString } from '../../../shared/crash-reporting/crash-report-redaction'
+import { isCrashReportReason } from '#shared/crash-reporting/crash-reporting'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
+import { sanitizeCrashReportString } from '#shared/crash-reporting/crash-report-redaction'
 import {
   decodePosixWaitStatus,
   describePosixWaitStatus
-} from '../../../shared/crash-reporting/posix-wait-status'
-import { describeWindowsExitCode } from '../../../shared/crash-reporting/crash-report-exit-code'
-import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/crash-reporting/posix-wait-status'
+import { describeWindowsExitCode } from '#shared/crash-reporting/crash-report-exit-code'
+import { rendererCrashBreadcrumbOrigin } from '#shared/crash-reporting/crash-breadcrumb-origin'
+import { errorMessage } from '#shared/errors/error-message'
 import type { CrashReportStore } from '../reports/crash-report-store'
 import { getCrashBreadcrumbSnapshot } from '../breadcrumbs/crash-breadcrumb-store'
 import {
@@ -22,7 +22,7 @@ import {
 } from './process-gone-sibling-attribution'
 import {
   childProcessNames,
-  isWindowsRendererKill,
+  isWindowsAbruptExitCandidate,
   MAIN_PROCESS_SURVIVAL_MS,
   shouldRecordProcessGoneCrash,
   type ExpectedTeardownScope,
@@ -238,7 +238,11 @@ export function recordProcessGoneCrash(
   )
   drainActiveSinkAsync()
 
-  if (span.spanId && isWindowsRendererKill(process.platform, event) && !isSystemSessionEnding()) {
+  if (
+    span.spanId &&
+    isWindowsAbruptExitCandidate(process.platform, event) &&
+    !isSystemSessionEnding()
+  ) {
     crashDetails.processGoneSpanId = span.spanId
   }
   const crashedAtMs = Date.now()

@@ -5,8 +5,9 @@ import {
   transformWithPlainSlackMentions
 } from '../connectors/slack-message-markup'
 import { markdownPlainText } from '../markdown/markdown-plain-text'
-import { quietBotResultText } from '../bot-quiet-result'
+import { isExactQuietMarker, quietBotResultText } from '../bot-quiet-result'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
+import { fillPlaceholders } from '../agent-session/failures/agent-failure-say'
 import {
   buildAgentFailureNotificationText,
   type NotificationTranslator
@@ -22,7 +23,8 @@ const NOTIFICATION_MARKDOWN_SCAN_LIMIT = 4_096
 
 export function buildNotificationOptions(
   args: NotificationDispatchRequest,
-  translate: NotificationTranslator = englishNotificationCopy
+  translate: NotificationTranslator = englishNotificationCopy,
+  languageTag: string = 'en'
 ): { title: string; body: string; silent?: boolean } {
   if (args.source === 'terminal-bell') {
     const attention = translate('notifications.bell.attentionRequested', 'Attention requested')
@@ -37,10 +39,9 @@ export function buildNotificationOptions(
     // Carry the pane title in the body unless it already names the workspace in the summary.
     const titleContext = worktreeLabel && title !== worktreeLabel ? title : ''
     return {
-      title: fillNotificationPlaceholders(
-        translate('notifications.bell.title', 'Bell in {{worktree}}'),
-        { worktree: worktreeLabel || title || translateWorkspace(translate) }
-      ),
+      title: fillPlaceholders(translate('notifications.bell.title', 'Bell in {{worktree}}'), {
+        worktree: worktreeLabel || title || translateWorkspace(translate)
+      }),
       body: titleContext
         ? args.repoLabel
           ? `${args.repoLabel} · ${titleContext}`
@@ -58,7 +59,7 @@ export function buildNotificationOptions(
     }
   }
 
-  const richOptions = buildAgentTaskCompleteNotificationOptions(args, translate)
+  const richOptions = buildAgentTaskCompleteNotificationOptions(args, translate, languageTag)
   if (richOptions) {
     return richOptions
   }
@@ -82,20 +83,10 @@ function translateWorkspace(translate: NotificationTranslator): string {
   return translate('notifications.workspaceFallback', 'workspace')
 }
 
-// Fill after translating: headless, pre-init and wrapped translators only map keys to templates.
-function fillNotificationPlaceholders(
-  template: string,
-  values: Record<string, string | undefined>
-): string {
-  return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (placeholder, name: string) => {
-    const value = Object.hasOwn(values, name) ? values[name] : undefined
-    return value !== undefined ? value : placeholder
-  })
-}
-
 function buildAgentTaskCompleteNotificationOptions(
   args: NotificationDispatchRequest,
-  translate: NotificationTranslator
+  translate: NotificationTranslator,
+  languageTag: string
 ): { title: string; body: string } | null {
   if (!hasAgentNotificationSnapshot(args)) {
     return null
@@ -111,8 +102,8 @@ function buildAgentTaskCompleteNotificationOptions(
   return {
     title: `${worktreeContext} - ${agentLabel} ${statusText}`,
     body:
-      buildAgentTaskCompleteRichBody(args, translate) ??
-      fillNotificationPlaceholders(
+      buildAgentTaskCompleteRichBody(args, translate, languageTag) ??
+      fillPlaceholders(
         translate('notifications.agentTaskComplete.fallbackBody', '{{agentLabel}} {{statusText}}.'),
         { agentLabel, statusText }
       )
@@ -181,9 +172,10 @@ function hasAgentNotificationSnapshot(args: NotificationDispatchRequest): boolea
 
 function buildAgentTaskCompleteRichBody(
   args: NotificationDispatchRequest,
-  translate: NotificationTranslator
+  translate: NotificationTranslator,
+  languageTag: string
 ): string | null {
-  const failure = agentFailureSentence(args, translate)
+  const failure = agentFailureSentence(args, translate, languageTag)
   if (failure) {
     return failure
   }
@@ -193,7 +185,11 @@ function buildAgentTaskCompleteRichBody(
   }
   const rawReply = args.agentLastAssistantMessage?.trim()
   if (rawReply) {
-    const reply = args.agentBotSession ? quietBotResultText(rawReply).trim() : rawReply
+    const reply = args.agentBotSession
+      ? quietBotResultText(rawReply).trim()
+      : isExactQuietMarker(rawReply)
+        ? ''
+        : rawReply
     if (!reply) {
       return null
     }
@@ -235,22 +231,20 @@ function buildAgentToolBody(
   const toolName = normalizeNotificationText(rawToolName, 60)
   const toolInput = normalizeNotificationText(rawToolInput, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH)
   if (toolName && toolInput) {
-    return fillNotificationPlaceholders(
+    return fillPlaceholders(
       translate('notifications.agentTool.usingWithInput', 'Using {{tool}}: {{input}}'),
       { tool: toolName, input: toolInput }
     )
   }
   if (toolName) {
-    return fillNotificationPlaceholders(
-      translate('notifications.agentTool.using', 'Using {{tool}}'),
-      { tool: toolName }
-    )
+    return fillPlaceholders(translate('notifications.agentTool.using', 'Using {{tool}}'), {
+      tool: toolName
+    })
   }
   if (toolInput) {
-    return fillNotificationPlaceholders(
-      translate('notifications.agentTool.input', 'Tool input: {{input}}'),
-      { input: toolInput }
-    )
+    return fillPlaceholders(translate('notifications.agentTool.input', 'Tool input: {{input}}'), {
+      input: toolInput
+    })
   }
 
   return null
@@ -258,13 +252,14 @@ function buildAgentToolBody(
 
 function agentFailureSentence(
   args: NotificationDispatchRequest,
-  translate: NotificationTranslator = englishNotificationCopy
+  translate: NotificationTranslator = englishNotificationCopy,
+  languageTag: string = 'en'
 ): string | null {
   const text = buildAgentFailureNotificationText(
     args,
     translate,
     translate === englishNotificationCopy,
-    fillNotificationPlaceholders
+    languageTag
   )
   return text ? normalizeNotificationText(text, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH) || null : null
 }
@@ -274,7 +269,7 @@ function buildAgentTaskCompleteFallbackNotificationOptions(
   translate: NotificationTranslator
 ): { title: string; body: string } {
   return {
-    title: fillNotificationPlaceholders(
+    title: fillPlaceholders(
       translate('notifications.taskComplete.title', 'Task complete in {{worktree}}'),
       { worktree: args.worktreeLabel ?? translateWorkspace(translate) }
     ),

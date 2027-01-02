@@ -1,12 +1,12 @@
-import type { GitHubPRMergeMethod } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { acquire, release } from '../../execution/github-operation-slots'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
-import { classifyGitHubUnavailable } from '../../../../shared/github/api/api-availability'
-import { codeHostFailure } from '../../../../shared/source-control/code-host-failure-copy'
+import { classifyGitHubUnavailable } from '#shared/github/api/api-availability'
+import { codeHostFailure } from '#shared/source-control/code-host-failure-copy'
 
 const POLL_INTERVAL_MS = 1_000
 const POLL_DEADLINE_MS = 180_000
@@ -26,7 +26,7 @@ type AsyncMergeResult =
   | { kind: 'success'; queued: boolean }
   | { kind: 'failure'; message: string }
 
-export type GitHubPRStackMergeAction = 'direct_merge' | 'merge_queue'
+type GitHubPRStackMergeAction = 'direct_merge' | 'merge_queue'
 
 function parseResponse(value: string): AsyncMergeResponse | null {
   try {

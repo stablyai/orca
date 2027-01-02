@@ -6,7 +6,7 @@ import {
   type NotificationClickRoute
 } from '#shared/notifications/notification-click-route'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
-import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
+import { quitTeardownStartGate } from '../../host/quit-teardown-start-gate'
 import { selectWorkspace } from '../../window/ownership/workspace-selection'
 import { botItemUidOfPaneKey } from '../../../shared/bots/chats/bot-notification-pane-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'

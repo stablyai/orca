@@ -1,6 +1,7 @@
 import type {
   ManagedPane,
   ManagedPaneInternal,
+  PaneCloseOptions,
   PaneManagerOptions,
   PaneSplitOptions,
   PaneStyleOptions
@@ -10,7 +11,13 @@ import type { DragReorderCallbacks } from './pane-drag-reorder'
 import { updateMultiPaneState } from './pane-drag-reorder'
 import { promoteSibling, removeDividers, wrapInSplit } from './pane-tree-ops'
 import { captureScrollState } from '../terminal-scroll/pane-scroll-snapshot'
-import { findPaneChildren } from './pane-tree-equalization'
+import {
+  equalizePaneSplitSizes,
+  findPaneChildren,
+  findSameAxisRunRoot,
+  getSplitDirection
+} from './pane-tree-equalization'
+import { preparePaneMotion } from './pane-split-motion'
 import { safeFit } from '../terminal-fit/pane-fit'
 import { applyActivePaneStyles } from './pane-divider'
 import { disposePane, openTerminal } from '../pane-lifecycle'
@@ -27,7 +34,7 @@ import { releaseTerminalScrollIntentKey } from '../terminal-scroll/terminal-scro
 type MovedPaneSplitState = {
   pane: ManagedPaneInternal
   scrollState: ReturnType<typeof captureScrollState>
-  hadWebgl: boolean
+  reattachWebgl: boolean
 }
 
 type SplitManagedPaneArgs = {
@@ -63,19 +70,37 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
   if (!parent) {
     return null
   }
+  if (
+    (args.sourceContainer || args.opts?.equalize !== undefined) &&
+    args.managerOptions.animatePaneChanges?.()
+  ) {
+    preparePaneMotion(args.root, existingContainer, args.direction)
+  }
   const newPane = args.createPaneInternal(args.opts?.leafId)
   const isVertical = args.direction === 'vertical'
   const divider = args.createDivider(isVertical)
 
-  const movedPaneStates = prepareMovedPanesForSplit(existingContainer, existing, args.panes)
+  const atomicMove = existingContainer.isConnected && typeof parent.moveBefore === 'function'
+  const movedPaneStates = prepareMovedPanesForSplit(
+    existingContainer,
+    existing,
+    args.panes,
+    atomicMove
+  )
   const activate = args.opts?.activate !== false
   const focusedBefore = activate ? null : document.activeElement
 
-  const wrapExisting = (): void =>
+  const wrapExisting = (): void => {
     wrapInSplit(existingContainer, newPane.container, isVertical, divider, {
       ratio: args.opts?.ratio,
-      newPaneFirst: args.newPaneFirst
+      newPaneFirst: args.newPaneFirst,
+      atomicMove
     })
+    const split = newPane.container.parentElement
+    if (args.opts?.equalize && split) {
+      equalizePaneSplitSizes(findSameAxisRunRoot(split), args.direction)
+    }
+  }
   // The new split copies the existing pane's flex, which zoom overrides.
   if (args.managerOptions.restructureWhileUnzoomed) {
     args.managerOptions.restructureWhileUnzoomed(wrapExisting)
@@ -95,7 +120,7 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
       movedPaneState.pane.id,
       movedPaneState.scrollState,
       args.isDestroyed,
-      movedPaneState.hadWebgl ? reattachWebglIfNeeded : undefined
+      movedPaneState.reattachWebgl ? reattachWebglIfNeeded : undefined
     )
   }
 
@@ -116,7 +141,8 @@ function restoreFocusDroppedByMove(focusedBefore: Element | null): void {
 function prepareMovedPanesForSplit(
   sourceContainer: HTMLElement,
   fallbackPane: ManagedPaneInternal,
-  panes: Map<number, ManagedPaneInternal>
+  panes: Map<number, ManagedPaneInternal>,
+  atomicMove: boolean
 ): MovedPaneSplitState[] {
   const movedPanes = findManagedPanesInContainer(sourceContainer, panes)
   if (movedPanes.length === 0) {
@@ -130,10 +156,12 @@ function prepareMovedPanesForSplit(
     // The split scroll lock owns async settling; ordinary fits must not restore concurrently.
     pane.pendingSplitScrollState = scrollState
 
-    // Reparenting can silently invalidate WebGL; dispose before moving and reattach after settle.
-    const hadWebgl = !!pane.webglAddon
-    disposeWebgl(pane)
-    return { pane, scrollState, hadWebgl }
+    // Disconnecting a live canvas can invalidate WebGL. Atomic moves leave it connected.
+    const reattachWebgl = !atomicMove && !!pane.webglAddon
+    if (!atomicMove) {
+      disposeWebgl(pane)
+    }
+    return { pane, scrollState, reattachWebgl }
   })
 }
 
@@ -200,10 +228,8 @@ function openSplitPane(
   args.managerOptions.onLayoutChanged?.()
 }
 
-type CloseManagedPaneArgs = {
+type CloseManagedPaneArgs = PaneCloseOptions & {
   paneId: number
-  /** The user's own close can start at a button elsewhere, yet moves the keyboard on. */
-  closedByUser?: boolean
   activePaneId: number | null
   panes: Map<number, ManagedPaneInternal>
   root: HTMLElement
@@ -232,7 +258,20 @@ function teardownManagedPane(
     reason === 'detach'
       ? pane.container.contains(focusedBefore)
       : args.closedByUser === true || isFocusInsideOrUnclaimed(pane.container)
-  const restructure = (): void => removePaneContainer(args, pane)
+  const parent = pane.container.parentElement
+  if (
+    reason === 'close' &&
+    parent?.classList.contains('pane-split') &&
+    args.managerOptions.animatePaneChanges?.()
+  ) {
+    preparePaneMotion(args.root, pane.container, getSplitDirection(parent), 'close')
+  }
+  const restructure = (): void =>
+    removePaneContainer(
+      args,
+      pane,
+      reason === 'close' && (args.equalize ?? args.managerOptions.equalizeOnPaneClose?.())
+    )
   const wrapRestructure = args.managerOptions.restructureWhileUnzoomed
   if (wrapRestructure) {
     wrapRestructure(restructure)
@@ -280,7 +319,11 @@ export function retireManagedPanePreservingPty(args: CloseManagedPaneArgs): bool
   return true
 }
 
-function removePaneContainer(args: CloseManagedPaneArgs, pane: ManagedPaneInternal): void {
+function removePaneContainer(
+  args: CloseManagedPaneArgs,
+  pane: ManagedPaneInternal,
+  equalize = false
+): void {
   const paneContainer = pane.container
   const parent = paneContainer.parentElement
   disposePane(pane, args.panes)
@@ -292,7 +335,11 @@ function removePaneContainer(args: CloseManagedPaneArgs, pane: ManagedPaneIntern
     const sibling = siblings.find((c) => c !== paneContainer) ?? null
     paneContainer.remove()
     removeDividers(parent)
+    const run = equalize ? findSameAxisRunRoot(parent) : null
     promoteSibling(sibling, parent, args.root)
+    if (run) {
+      equalizePaneSplitSizes(run === parent ? sibling : run, getSplitDirection(parent))
+    }
   } else {
     paneContainer.remove()
   }

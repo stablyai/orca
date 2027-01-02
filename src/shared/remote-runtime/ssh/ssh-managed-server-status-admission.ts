@@ -8,17 +8,18 @@ import type {
 } from './ssh-types'
 import {
   SSH_MANAGED_SERVER_PHASES,
+  SSH_HOST_WRITE_BLOCKS,
   SSH_MANAGED_SERVER_RELAY_REASONS,
   SSH_MANAGED_SERVER_UPDATE_STATES
 } from './ssh-types'
 import {
-  isNonNegativeSafeInteger,
   isSshRetainedIdentifier,
   SSH_CONNECTION_ERROR_MAX_UTF8_BYTES,
   SSH_RETAINED_IDENTIFIER_MAX_UTF8_BYTES
 } from './ssh-retained-payload-limits'
 import { clampUtf8TextPrefix } from '../../text/utf8-byte-limits'
 import { isNodeDistMirrorAttempt } from '../../node-runtime/node-dist-mirror'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 
 type StatusOf<K extends SshManagedServerStatus['kind']> = Extract<
   SshManagedServerStatus,
@@ -113,6 +114,10 @@ function admitNodeDownloadBlocked(value: unknown): SshManagedServerNodeDownloadB
 }
 
 function admitServingNote(value: unknown): SshManagedServerServingNote | undefined {
+  const hostWrites = SSH_HOST_WRITE_BLOCKS.find(
+    (block) =>
+      value && typeof value === 'object' && 'hostWrites' in value && value.hostWrites === block
+  )
   return value &&
     typeof value === 'object' &&
     'state' in value &&
@@ -121,7 +126,12 @@ function admitServingNote(value: unknown): SshManagedServerServingNote | undefin
     typeof value.detail === 'string'
     ? {
         state: 'unverifiable',
-        detail: clampUtf8TextPrefix(value.detail, SSH_CONNECTION_ERROR_MAX_UTF8_BYTES)
+        detail: clampUtf8TextPrefix(value.detail, SSH_CONNECTION_ERROR_MAX_UTF8_BYTES),
+        ...('programMissing' in value && value.programMissing === true
+          ? { programMissing: true as const }
+          : {}),
+        ...(hostWrites ? { hostWrites } : {}),
+        ...('notStarted' in value && value.notStarted === true ? { notStarted: true as const } : {})
       }
     : undefined
 }

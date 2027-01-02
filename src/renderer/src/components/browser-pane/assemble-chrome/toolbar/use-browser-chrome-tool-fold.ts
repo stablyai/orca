@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { BROWSER_CHROME_ADDRESS_SLOT_ATTRIBUTE } from '../address-bar/browser-chrome-address-slot'
 
 /** Compaction stages run in priority order (lowest priority folds first) so the address bar keeps room. */
@@ -11,13 +11,13 @@ const SHORTFALL_EPSILON_PX = 0.5
 // Require a tiny extra slack before unfolding so subpixel measurement jitter never oscillates.
 const UNFOLD_HYSTERESIS_PX = 1
 
-export type BrowserChromeRowMeasure = { address: number; overflow: number }
+type BrowserChromeRowMeasure = { address: number; overflow: number }
 
 function shortfallOf(measure: BrowserChromeRowMeasure): number {
   return Math.max(0, BROWSER_CHROME_ADDRESS_MIN_WIDTH_PX - measure.address) + measure.overflow
 }
 
-export function resolveNextBrowserChromeFoldLevel({
+function resolveNextBrowserChromeFoldLevel({
   level,
   stageCount,
   measure,
@@ -107,8 +107,7 @@ export function useBrowserChromeToolFold(
     pending: null
   })
 
-  const checkRef = useRef<() => void>(() => {})
-  checkRef.current = () => {
+  const check = useEffectEvent(() => {
     if (memoryRef.current.stagesKey !== stagesKey) {
       memoryRef.current = { stagesKey, unfoldSlack: [], pending: null }
     }
@@ -125,11 +124,11 @@ export function useBrowserChromeToolFold(
     if (nextLevel !== level) {
       setFoldedCount(nextLevel)
     }
-  }
+  })
 
   // Why layout effect: each fold step re-measures before paint, so a squeeze never flashes clipped.
   useLayoutEffect(() => {
-    checkRef.current()
+    check()
   }, [level, stagesKey])
 
   useLayoutEffect(() => {
@@ -139,7 +138,7 @@ export function useBrowserChromeToolFold(
       return
     }
     // Observe row and slot: tool changes resize the slot, but overflow can continue after it reaches zero.
-    const observer = new ResizeObserver(() => checkRef.current())
+    const observer = new ResizeObserver(() => check())
     observer.observe(row)
     if (slot) {
       observer.observe(slot)

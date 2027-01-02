@@ -15,14 +15,17 @@ import { createWslDistroHolder } from '../discovery/wsl-distro-holder'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { listWslHostDistros } from './wsl-host-distro-list'
 import { resolveWslDistroName } from '../discovery/wsl-distro-registry-id'
-import type { WslHostConnector, WslHostReachability } from './wsl-host-connector-contract'
-import { readWslDistroOrcadPublicKey } from './wsl-host-ssh-orcad-conflict'
-import { WslOrcadConnectionManager } from '../orcad/wsl-orcad-connection'
-import { connectWslHostLiveness } from './wsl-host-liveness-connect'
+import type {
+  WslHostConnector,
+  WslHostReachability
+} from './connecting/wsl-host-connector-contract'
+import { readWslDistroOrcadPublicKey } from './add-and-remove/wsl-host-ssh-orcad-conflict'
+import { WslOrcadConnectionManager } from '../orcad/connection/wsl-orcad-connection'
+import { connectWslHostLiveness } from './connecting/wsl-host-liveness-connect'
 import type {
   WslOrcadConnection,
   WslOrcadConnectionDependencies
-} from '../orcad/wsl-orcad-connection-types'
+} from '../orcad/connection/wsl-orcad-connection-types'
 import { defaultWslOrcadEnvironmentId, deployAndLaunchWslOrcad } from '../orcad/wsl-orcad-deploy'
 import { followWslServerSelection } from '../orcad/wsl-orcad-bun-preparation'
 import { createWslOrcadHostTransport } from '../orcad/wsl-orcad-host-transport'
@@ -32,13 +35,16 @@ import {
   stopWslHostServer,
   wslHostRuntimeStopSteps,
   type WslHostRuntimeAccess
-} from './wsl-host-server-stop'
-import { createWslOrcadLivenessSupervisor } from '../orcad/wsl-orcad-liveness-wiring'
-import type { WslOrcadLivenessSupervisor } from '../orcad/wsl-orcad-liveness-supervisor'
-import { confirmsRunning } from '../orcad/wsl-orcad-liveness-evidence'
-import { requireConfirmedRunning } from '../orcad/wsl-orcad-connection-errors'
+} from './add-and-remove/wsl-host-server-stop'
+import { createWslOrcadLivenessSupervisor } from '../orcad/liveness/wsl-orcad-liveness-wiring'
+import type { WslOrcadLivenessSupervisor } from '../orcad/liveness/wsl-orcad-liveness-supervisor'
+import { confirmsRunning } from '../orcad/liveness/wsl-orcad-liveness-evidence'
+import { requireConfirmedRunning } from '../orcad/connection/wsl-orcad-connection-errors'
+import { whileBackgroundFenced } from '../orcad/connection/wsl-orcad-connect-stop-fence'
+import { gateTransportOnBackgroundStops } from '../orcad/wsl-orcad-background-stop-fences'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
-import { wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
+import { noteWslHostFailure } from './wsl-host-failure-note'
+import { wslHostSwitchedOffRefusal } from './add-and-remove/wsl-host-add-admission'
 import { wslHostServerStopReason } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 
 function targetFor(distro: string): WslOrcadHostTarget {
@@ -196,7 +202,14 @@ export function createWslHostConnector(options: {
     startForAdd: async (distro) => {
       await holder.ensureHeld(distro)
     },
-    readOrcadPublicKey: (distro) => readWslDistroOrcadPublicKey(transportFor(distro)),
+    readOrcadPublicKey: (distro, noBoot) =>
+      noBoot
+        ? whileBackgroundFenced(distro, () =>
+            readWslDistroOrcadPublicKey(
+              gateTransportOnBackgroundStops(transportFor(distro), distro)
+            )
+          )
+        : readWslDistroOrcadPublicKey(transportFor(distro)),
     connect: (distro, { noBoot, ...connectOptions } = {}) => {
       const options = noBoot ? { ...connectOptions, requireRunning } : connectOptions
       // Before the join below, which launches without liveness: every background launch is gated.
@@ -234,7 +247,7 @@ export function createWslHostConnector(options: {
           // the switch-off disconnect stopped this distro's.
           const switchedOff = wslHostSwitchedOffRefusal({ isEnabled })
           if (switchedOff) {
-            throw new Error(switchedOff.message)
+            throw noteWslHostFailure(new Error(switchedOff.message), 'switched_off')
           }
           return connectWslHostLiveness(liveness, distro, options, Boolean(noBoot))
         })
@@ -264,7 +277,7 @@ export function createWslHostConnector(options: {
         ? 'available'
         : coldReachability(distro, environmentId),
     disconnect: (distro) => liveness.stop(distro),
-    stopServer: async (distro, environmentId) => {
+    stopServer: async (distro, environmentId, stopOptions) => {
       const reachability = await coldReachability(distro, environmentId)
       if (reachability === 'unavailable') {
         return {
@@ -282,8 +295,12 @@ export function createWslHostConnector(options: {
       const target = targetFor(distro)
       return stopWslHostServer({
         ...wslHostRuntimeStopSteps(options.runtime, environmentId),
+        refuseFirstFor: stopOptions?.toRestart ? 'restart' : 'remove',
         closeBridge: () => liveness.stop(distro),
-        decommission: decommissionWslHostOrcad(target, createWslOrcadHostTransport({ target }))
+        decommission: decommissionWslHostOrcad(
+          target,
+          createWslOrcadHostTransport({ target, outsideSetUp: true })
+        )
       })
     },
     resolveDistroName: (distro, distroId) => resolveWslDistroName(distro, distroId),

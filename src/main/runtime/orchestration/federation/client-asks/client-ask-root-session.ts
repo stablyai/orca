@@ -1,12 +1,13 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import { resolveOrchestrationParty } from '../../addressing/orchestration-party'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   parseOrcaSessionAddress
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 
 // Coordinator chains are a few levels deep; the bound only stops a corrupt cycle.
 const MAX_CHAIN = 32
@@ -32,13 +33,18 @@ export function clientAskRootSession(db: OrchestrationDb, address: string): stri
  *  or for a worker, the agent owning the coordinator at the top of its chain. Resolves the caller's
  *  host mailbox address (including minted worker handles and terminal handles) before walking. */
 export function clientAskCallerBotId(
-  runtime: Pick<OrcaRuntimeService, 'bots' | 'getExistingOrchestrationDbForReceipts'>,
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'records'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDbForReceipts'>
+    }
+  },
   caller: string | null | undefined
 ): string | null {
   if (!caller) {
     return null
   }
-  const db = runtime.getExistingOrchestrationDbForReceipts()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   const rawAddress = isOrcaSessionId(caller) ? formatOrcaSessionAddress(caller) : caller
   let address = rawAddress
   if (db) {
@@ -50,5 +56,5 @@ export function clientAskCallerBotId(
   }
   const root = db ? clientAskRootSession(db, address) : address
   const sessionId = parseOrcaSessionAddress(root)
-  return (sessionId && botOfSession(runtime.bots, sessionId)?.id) ?? null
+  return (sessionId && botOfSession(runtime.parts.bots.records, sessionId)?.id) ?? null
 }

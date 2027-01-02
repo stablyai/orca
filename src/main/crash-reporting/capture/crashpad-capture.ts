@@ -30,6 +30,7 @@ let captureStarted = false
 let captureStartedAtMs: number | null = null
 const claimedDumpPaths = new Map<string, number>()
 const reservedDumpPaths = new Set<string>()
+let startupDumpPrune: Promise<void>
 let dumpPruneTimer: NodeJS.Timeout | null = null
 
 export type CrashpadCaptureOptions = {
@@ -58,7 +59,7 @@ export function startCrashpadCapture(options: CrashpadCaptureOptions = {}): bool
   }
   crashpadDumpDirectory = options.dumpDirectory ?? resolveDumpDirectory()
   // Prune immediately: repeated main-process crashes can outrun deferred cleanup.
-  void pruneCrashpadDumps().catch((error) => {
+  startupDumpPrune = pruneCrashpadDumps().catch((error) => {
     console.error('[crash-reporting] Crashpad startup dump pruning failed:', error)
   })
   return true
@@ -137,7 +138,8 @@ export function scheduleCrashpadDumpPrune(): void {
     return
   }
   dumpPruneTimer = setTimeout(() => {
-    void pruneCrashpadDumps()
+    void startupDumpPrune
+      .then(() => pruneCrashpadDumps())
       .catch((error) => {
         console.error('[crash-reporting] Crashpad dump pruning failed:', error)
       })

@@ -7,12 +7,18 @@ import {
 
 export const CHILD_PROCESS_WORKER_ENTRY = 'worker-thread-child-process-entry.js'
 
-export function createChildProcessWorker(): Worker {
+export function createChildProcessWorker(mode?: 'runtime-ipc'): Worker {
   const workerPath = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     CHILD_PROCESS_WORKER_ENTRY
   )
   // A missing entry surfaces as the worker's own error before it answers, which makes the host back off.
   // SHARE_ENV shares main's live process.env so worker spawns see runtime PATH hydration without cloning process.env on main.
-  return spawnWorkerThread(workerPath, { name: 'orca-child-process-spawner', env: SHARE_ENV })
+  return spawnWorkerThread(workerPath, {
+    name: 'orca-child-process-spawner',
+    env: SHARE_ENV,
+    workerData: mode,
+    // Keep idle spawner workers from retaining large young-generation slack or 64 MB code ranges.
+    resourceLimits: { codeRangeSizeMb: 16, maxYoungGenerationSizeMb: 2 }
+  })
 }

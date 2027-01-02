@@ -1,4 +1,4 @@
-import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { ORCA_SCRUB_SAFE_PANE_ENV } from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 import { isSafeUnicodeWindowsBatchHookPath, wrapWindowsHookCommand } from './windows-hook-command'
 
@@ -34,14 +34,9 @@ const buildPanePattern = (p: string, q: string, a: string, g: string, o: string,
     'i'
   )
 
-export type WindowsGuardedCmdQuoting =
-  | 'unquoted'
-  | 'quoted'
-  | 'shell-neutral'
-  | 'argv'
-  | 'cmd-inline'
+type WindowsGuardedCmdQuoting = 'unquoted' | 'quoted' | 'shell-neutral' | 'argv' | 'cmd-inline'
 
-export type ParsedWindowsGuardedCmd = {
+type ParsedWindowsGuardedCmd = {
   scriptPath: string
   args: string[]
   quoting: WindowsGuardedCmdQuoting
@@ -187,11 +182,6 @@ export function parseWindowsGuardedCmdHookCommandDetails(
     }
   }
   return null
-}
-
-/** Recovers the guarded script path only when the entire command is Orca's guarded cmd wrapper. */
-export function parseWindowsGuardedCmdHookCommand(command: string): string | null {
-  return parseWindowsGuardedCmdHookCommandDetails(command)?.scriptPath ?? null
 }
 
 /**

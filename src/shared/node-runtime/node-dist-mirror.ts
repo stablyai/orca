@@ -1,12 +1,12 @@
 /** Pinned Node download mirror changes byte source only; SHA-256 pins still decide acceptance. */
 
 /** The variables Node tooling already reads for the same mirror; read on this computer only. */
-export const NODE_DIST_MIRROR_ENV_KEYS = ['NODEJS_ORG_MIRROR', 'NVM_NODEJS_ORG_MIRROR'] as const
+const NODE_DIST_MIRROR_ENV_KEYS = ['NODEJS_ORG_MIRROR', 'NVM_NODEJS_ORG_MIRROR'] as const
 
 export type NodeDistMirrorRefusal = 'too-long' | 'invalid' | 'protocol' | 'credentials' | 'query'
 
 /** `message` is the English text; `reason` lets the renderer word it in the user's language. */
-export type NodeDistMirrorValidationResult =
+type NodeDistMirrorValidationResult =
   | { ok: true; value: string; message?: undefined; reason?: undefined }
   | { ok: false; value: ''; message: string; reason: NodeDistMirrorRefusal }
 

@@ -18,7 +18,7 @@ import {
   prepareLeafTailMirrorMatches,
   readTerminalTailPreview
 } from './tail/terminal-tail-state'
-import { normalizeTerminalChunk } from './terminal-ansi-normalization'
+import { normalizeTerminalChunk, PENDING_CURSOR_JUMP } from './terminal-ansi-normalization'
 
 type OutputChunk = { ptyId: string; data: string; at: number }
 type NormalizedChunk = ReturnType<typeof normalizeTerminalChunk>
@@ -58,17 +58,18 @@ export class TerminalChunkTails {
     }
   }
 
-  /** Bytes are missing: an escape sequence split before the gap must not join what comes after it. */
+  /** Bytes are missing: an escape sequence split before the gap must not join what comes after it,
+   *  and the cursor may have moved. */
   noteGap(ptyId: string): void {
     const pty = this.deps.registry().ensurePtyRecord(ptyId)
     if (pty) {
-      pty.tailPendingAnsi = ''
+      pty.tailPendingAnsi = PENDING_CURSOR_JUMP
       // Before any output, too: a gap ahead of the reattach fence still rules out its vouch.
       pty.commandPaint ??= new TerminalCommandPaint()
       pty.commandPaint.noteGap()
     }
     for (const leaf of this.deps.records.getLeavesForPty(ptyId)) {
-      leaf.tailPendingAnsi = ''
+      leaf.tailPendingAnsi = PENDING_CURSOR_JUMP
     }
   }
 
@@ -122,6 +123,7 @@ export class TerminalChunkTails {
     leaf.tailRedrawCursor = pty.tailRedrawCursor
     leaf.tailTruncated = pty.tailTruncated
     leaf.tailLinesTotal = pty.tailLinesTotal
+    leaf.tailCutLineNumbers = pty.tailCutLineNumbers
     leaf.tailPreview = pty.tailPreview
     leaf.waitBlockedAt = pty.waitBlockedAt
     // The PTY's wait scan is throttled: copying undefined makes the leaf work its own out next chunk.
@@ -168,12 +170,15 @@ function appendToTail(
   record: RuntimePtyWorktreeRecord | RuntimeLeafRecord,
   normalized: NormalizedChunk
 ): void {
+  const previousLinesTotal = record.tailLinesTotal
+  const previousLineCut = record.tailCutLineNumbers.at(-1) === previousLinesTotal
   const tail = appendNormalizedToTailBuffer(
     record.tailBuffer,
     record.tailPartialLine,
     normalized.text,
     record.tailRedrawCursor,
     normalized.hasVerticalControl,
+    previousLineCut,
     record
   )
   const transcript = appendCompletedTerminalTranscript(
@@ -189,6 +194,23 @@ function appendToTail(
   record.tailPartialLine = tail.partialLine
   record.tailRedrawCursor = tail.redrawCursor
   record.tailTruncated = record.tailTruncated || tail.truncated || transcript.truncated
+  let cutLineNumbers = record.tailCutLineNumbers
+  if (previousLineCut || tail.newlyCompletedCutLineOffsets.length > 0) {
+    cutLineNumbers = cutLineNumbers.filter((lineNumber) => lineNumber !== previousLinesTotal)
+  }
+  if (tail.newlyCompletedCutLineOffsets.length > 0) {
+    cutLineNumbers = cutLineNumbers.concat(
+      tail.newlyCompletedCutLineOffsets.map((offset) => previousLinesTotal + offset)
+    )
+  }
   record.tailLinesTotal += tail.newCompleteLines
+  if (tail.partialLineCut && cutLineNumbers.at(-1) !== record.tailLinesTotal) {
+    cutLineNumbers = [...cutLineNumbers, record.tailLinesTotal]
+  }
+  const oldestCursor = Math.max(0, record.tailLinesTotal - record.tailTranscriptBuffer.length)
+  if (cutLineNumbers.length > 0 && cutLineNumbers[0]! < oldestCursor) {
+    cutLineNumbers = cutLineNumbers.filter((lineNumber) => lineNumber >= oldestCursor)
+  }
+  record.tailCutLineNumbers = cutLineNumbers
   record.tailPreview = null
 }

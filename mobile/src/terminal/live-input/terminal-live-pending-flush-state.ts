@@ -4,7 +4,12 @@ export type TerminalLiveMirrorSender = (
   payload: string,
   enqueue?: TerminalInputEnqueueOptions
 ) => Promise<boolean>
-export type TerminalLiveInputFailure = 'input-too-large' | 'delivery-unconfirmed'
+export type TerminalLiveInputFailure =
+  | 'input-too-large'
+  | 'delivery-unconfirmed'
+  // Nothing of it reached the terminal.
+  | 'refused'
+  | 'not-connected'
 
 type TerminalLivePendingRequest = {
   readonly resolve: (sent: boolean) => void
@@ -19,7 +24,7 @@ type TerminalLivePendingBatch = {
   readonly control: boolean
 }
 
-export type TerminalLivePendingFlushState = {
+type TerminalLivePendingFlushState = {
   onFailure: ((handle: string, failure: TerminalLiveInputFailure) => void) | null
   current: Promise<boolean> | null
   cancelCurrent: (() => void) | null
@@ -95,14 +100,14 @@ function drainTerminalLiveMirrorSends(state: TerminalLivePendingFlushState): voi
     state.waiting = false
     drainTerminalLiveMirrorSends(state)
   }
-  const reject = () => {
+  const reject = (failure: TerminalLiveInputFailure = 'delivery-unconfirmed') => {
     if (state.generation !== generation) {
       return
     }
     cancelTerminalLivePendingFlush(state)
     state.onFailure?.(
       batch.handle,
-      batch.byteLength > TERMINAL_LIVE_INPUT_MAX_BYTES ? 'input-too-large' : 'delivery-unconfirmed'
+      batch.byteLength > TERMINAL_LIVE_INPUT_MAX_BYTES ? 'input-too-large' : failure
     )
   }
   let delivery: Promise<boolean>
@@ -113,7 +118,7 @@ function drainTerminalLiveMirrorSends(state: TerminalLivePendingFlushState): voi
         : batch.sender(batch.handle, batch.payload, {
             signal: state.controller.signal,
             control: batch.control,
-            onAdmission: (accepted) => (accepted ? advance() : reject())
+            onAdmission: (accepted) => (accepted ? advance() : reject('refused'))
           })
   } catch {
     delivery = Promise.resolve(false)
@@ -200,5 +205,5 @@ function queueTerminalLiveSend(
   drainTerminalLiveMirrorSends(state)
   return request
 }
-import { getTerminalInputByteLength } from '../../../../src/shared/terminal/input/terminal-input'
+import { getTerminalInputByteLength } from '#shared/terminal/input/terminal-input'
 import { TERMINAL_LIVE_INPUT_MAX_BYTES } from './terminal-live-input'

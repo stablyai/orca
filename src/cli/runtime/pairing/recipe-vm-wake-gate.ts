@@ -20,7 +20,7 @@ const RECIPE_VM_WAKE_TIMEOUT_MS = 5 * 60_000
 
 /** How the desktop answered a request to open a VM's workspace: the VM is up, the desktop
  *  cannot wake it, or it was still waking when the CLI stopped waiting. */
-export type DesktopRecipeVmWake = 'up' | 'unsupported' | 'still-waking'
+type DesktopRecipeVmWake = 'up' | 'unsupported' | 'still-waking'
 
 /**
  * A recipe VM's server is unreachable while the VM is suspended, and only the desktop that owns

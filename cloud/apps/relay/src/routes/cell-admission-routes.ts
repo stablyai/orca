@@ -3,18 +3,17 @@ import {
   relayCellAdmissionBounds
 } from '@orca-cloud/relay-contract/admission-budgets'
 import { RELAY_DEFAULT_REGION, RelayRegionSchema } from '@orca-cloud/relay-contract/relay-regions'
-import type { Hono } from 'hono'
 import { z } from 'zod'
-import { RELAY_MAX_CELL_CAPACITY_REQUESTS, type RelayConfig } from '../config.js'
+import { RELAY_MAX_CELL_CAPACITY_REQUESTS } from '../config.js'
 import { stagingAsiaProofMembership } from '../cell/admission/staging-asia-proof-admission.js'
-import { type RejectAdminOperation, requestTooLarge } from './admin-operation-rejection.js'
 import {
   RelayCellConnectionHardCapSchema,
   CellIdSchema,
   CellAdmissionStateSchema,
   isCanonicalRelayOrigin
 } from './cell-request-schemas.js'
-import type { RelayAppEnv, RelayAppOperations } from './relay-app-operations.js'
+import type { PostDirectorAdmin } from './director-admin-post.js'
+import type { RelayAppOperations } from './relay-app-operations.js'
 
 const AdmissionSelectorAttemptIdSchema = z.string().regex(/^[A-Za-z0-9_-]{8,128}$/)
 
@@ -113,106 +112,46 @@ const AdminCellStateSchema = z.union([
 ])
 
 export function registerCellAdmissionRoutes(
-  app: Hono<RelayAppEnv>,
-  config: RelayConfig,
-  operations: Pick<RelayAppOperations, 'assignments'>,
-  rejectAdminOperation: RejectAdminOperation
+  postDirectorAdmin: PostDirectorAdmin,
+  operations: Pick<RelayAppOperations, 'assignments'>
 ): void {
-  app.post('/v1/admin/admission-selector/apply', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
+  postDirectorAdmin(
+    '/v1/admin/admission-selector/apply',
+    AdminAdmissionSelectorApplySchema,
+    async (body) => {
+      const result = await operations.assignments.applyCellAdmissionSelector(body)
+      return { v: 1, ...result }
     }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminAdmissionSelectorApplySchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
-      const result = await operations.assignments.applyCellAdmissionSelector(body.data)
-      return context.json({ v: 1, ...result })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
-    }
-  })
-  app.post('/v1/admin/admission-selector/apply-staging-asia-proof', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
-    }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminStagingAsiaProofAdmissionApplySchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
+  )
+  postDirectorAdmin(
+    '/v1/admin/admission-selector/apply-staging-asia-proof',
+    AdminStagingAsiaProofAdmissionApplySchema,
+    async (body) => {
       const current = await operations.assignments.inspectCellAdmissionSelector()
       const result = await operations.assignments.applyCellAdmissionSelector({
-        attemptId: body.data.attemptId,
-        expectedGeneration: body.data.expectedGeneration,
-        membership: stagingAsiaProofMembership(current.selector.membership, body.data.state)
+        attemptId: body.attemptId,
+        expectedGeneration: body.expectedGeneration,
+        membership: stagingAsiaProofMembership(current.selector.membership, body.state)
       })
-      return context.json({ v: 1, ...result })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
+      return { v: 1, ...result }
     }
-  })
-  app.post('/v1/admin/admission-selector/status', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
+  )
+  postDirectorAdmin(
+    '/v1/admin/admission-selector/status',
+    AdminAdmissionSelectorStatusSchema,
+    async (body) => {
+      const result = await operations.assignments.inspectCellAdmissionSelector(body.attemptId)
+      return { v: 1, ...result }
     }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminAdmissionSelectorStatusSchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
-      const result = await operations.assignments.inspectCellAdmissionSelector(body.data.attemptId)
-      return context.json({ v: 1, ...result })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
-    }
-  })
-  app.post('/v1/admin/admission-selector/add-migration-cells', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
-    }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminAdmissionSelectorAddMigrationCellsSchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
+  )
+  postDirectorAdmin(
+    '/v1/admin/admission-selector/add-migration-cells',
+    AdminAdmissionSelectorAddMigrationCellsSchema,
+    async (body) => {
       const result = await operations.assignments.addMigrationCells({
-        attemptId: body.data.attemptId,
-        expectedGeneration: body.data.expectedGeneration,
-        cells: body.data.cells.map((cell) => ({
+        attemptId: body.attemptId,
+        expectedGeneration: body.expectedGeneration,
+        cells: body.cells.map((cell) => ({
           id: cell.cellId,
           url: cell.cellUrl,
           capacityRequests: cell.capacityRequests,
@@ -221,73 +160,37 @@ export function registerCellAdmissionRoutes(
           connectionUnobservedBound: cell.connectionUnobservedBound
         }))
       })
-      return context.json({ v: 1, ...result })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
+      return { v: 1, ...result }
     }
-  })
-  app.post('/v1/admin/cell-state', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
-    }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminCellStateSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
-      await operations.assignments.setCellAdmissionState(
-        body.data.cellId,
-        'state' in body.data ? body.data.state : body.data.enabled ? 'general' : 'existing-only'
-      )
-      return context.json({ ok: true })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
-    }
+  )
+  postDirectorAdmin('/v1/admin/cell-state', AdminCellStateSchema, async (body) => {
+    await operations.assignments.setCellAdmissionState(
+      body.cellId,
+      'state' in body ? body.state : body.enabled ? 'general' : 'existing-only'
+    )
+    return { ok: true }
   })
   // Read without admitMode; writes feed every sweep and refuse reserve during open drain/migration/rehome flows.
-  app.post('/v1/admin/cell-admit-mode', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
+  postDirectorAdmin('/v1/admin/cell-admit-mode', AdminCellAdmitModeSchema, async (body) => {
+    if (body.admitMode) {
+      const before = await operations.assignments.cellAdmitMode(body.cellId)
+      await operations.assignments.setCellAdmitMode(body.cellId, body.admitMode)
+      // The sweeps' switch: every write is on the record, the break-glass flip included.
+      console.warn(
+        JSON.stringify({
+          event: 'orca_relay_cell_admit_mode_recorded',
+          cellId: body.cellId,
+          from: before.admitMode,
+          to: body.admitMode
+        })
+      )
     }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminCellAdmitModeSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
-      if (body.data.admitMode) {
-        const before = await operations.assignments.cellAdmitMode(body.data.cellId)
-        await operations.assignments.setCellAdmitMode(body.data.cellId, body.data.admitMode)
-        // The sweeps' switch: every write is on the record, the break-glass flip included.
-        console.warn(
-          JSON.stringify({
-            event: 'orca_relay_cell_admit_mode_recorded',
-            cellId: body.data.cellId,
-            from: before.admitMode,
-            to: body.data.admitMode
-          })
-        )
-      }
-      return context.json({
-        v: 1,
-        cellId: body.data.cellId,
-        ...(await operations.assignments.cellAdmitMode(body.data.cellId)),
-        // The break-glass flip refuses a cell that is still heartbeating.
-        heartbeatFresh: await operations.assignments.cellHeartbeatFresh(body.data.cellId)
-      })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
+    return {
+      v: 1,
+      cellId: body.cellId,
+      ...(await operations.assignments.cellAdmitMode(body.cellId)),
+      // The break-glass flip refuses a cell that is still heartbeating.
+      heartbeatFresh: await operations.assignments.cellHeartbeatFresh(body.cellId)
     }
   })
 }

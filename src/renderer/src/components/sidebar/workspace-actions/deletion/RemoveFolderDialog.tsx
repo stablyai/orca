@@ -17,27 +17,31 @@ import {
   isRuntimeOwnedSshTargetId,
   normalizeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { countOpenRepoChatTabs, countOpenTerminalTabs } from '@/store/repos/repo-worktree-ids'
+import { countOpenChatTabs, countOpenTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
+import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
 import { projectRemovalTargets } from './removal-unsaved-files'
-import { useRemovalLostTextLines } from './use-removal-lost-texts'
+import { useRemovalLostTextLines, useRemovedTwinEntityIds } from './use-removal-lost-texts'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { removeWslMoveLeftOutFolder } from '@/components/wsl-move/wsl-move-left-out-project'
+import { useRemovedWslDistro } from '@/components/wsl-move/distro-offline/use-removed-wsl-distro'
+import { removeWslMoveLeftOutFolder } from '@/components/wsl-move/move-dialog/wsl-move-left-out-project'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { appStoreActions } from '@/store/actions'
+import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
 import {
   wslMoveOpenChatsClose,
   wslMoveRemoveLeavesHistory
-} from '@/components/wsl-move/wsl-move-left-out-copy'
+} from '@/components/wsl-move/move-dialog/wsl-move-left-out-copy'
 
 // NUL cannot occur in project names, so translated name-token splitting is unambiguous.
 const NAME_TOKEN = '\u0000'
+const NO_TARGETS: readonly WorktreePurgeTarget[] = []
 
 const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const t = useTranslate()
@@ -45,6 +49,7 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const activeModal = useAppStoreKey('activeModal')
   const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
+  const { markCancelled, focusProps } = useCancelledDialogFocus()
   const removeProject = appStoreActions.removeProject
 
   const isOpen = activeModal === 'confirm-remove-folder'
@@ -58,6 +63,8 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
 
   /** Set by the WSL move dialog when the distro's host has a project at the same folder. */
   const alsoOnWslHost = typeof modalData.alsoOnWslHost === 'string' ? modalData.alsoOnWslHost : null
+
+  const filesGone = useRemovedWslDistro(repoId, folderWorkspaceId, hostId)
 
   // Remote files remain on the named host’s disk; ghost-host labels explain where recovery is possible.
   const sshConnectionId = useAppStoreKey(
@@ -99,7 +106,13 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           ),
     [detectedWorktreesByRepo, folderWorkspaceId, hostId, repoId, worktreesByRepo]
   )
-  const lostTextLines = useRemovalLostTextLines(unsavedTargets, repoId ? { repoId, hostId } : null)
+  const projectTargets = folderWorkspaceId ? NO_TARGETS : unsavedTargets
+  const removedTwinIds = useRemovedTwinEntityIds(projectTargets)
+  const lostTextLines = useRemovalLostTextLines(
+    unsavedTargets,
+    repoId ? [{ repoId, hostId }] : undefined,
+    removedTwinIds
+  )
 
   // The main checkout is the project itself; every other row on this host leaves Orca with it (#17645).
   const linkedWorkspaceCount = useMemo(
@@ -127,7 +140,8 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
     hostId
       ? countOpenTerminalTabs(
           s,
-          unsavedTargets.map(({ id }) => id)
+          unsavedTargets.map(({ id }) => id),
+          removedTwinIds
         )
       : 0
   )
@@ -143,35 +157,46 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           }
         )
 
-  const openChatCount = useAppStoreFields(
-    ['worktreesByRepo', 'detectedWorktreesByRepo', 'unifiedTabsByWorktree'],
-    (s) => (alsoOnWslHost && repoId && hostId ? countOpenRepoChatTabs(s, repoId, hostId) : 0)
+  const openChatCount = useAppStoreFields(['unifiedTabsByWorktree'], (s) =>
+    hostId
+      ? countOpenChatTabs(
+          s,
+          unsavedTargets.map(({ id }) => id),
+          removedTwinIds
+        )
+      : 0
   )
 
   // Translate the whole sentence for reorderable locales, then restore emphasis at the name sentinel.
-  const description = folderWorkspaceId
+  const description = filesGone
     ? t(
-        'wslMove.leftOut.removeFolderConfirm',
-        'This only removes {{name}} from Orca on this computer. Its files stay where they are, and its group’s Archive script doesn’t run.',
-        { name: NAME_TOKEN }
+        'wslMove.offline.removeNotInstalled',
+        'This only removes {{name}} from Orca. Its files were in {{distro}}, which WSL no longer lists as installed.',
+        { name: NAME_TOKEN, distro: filesGone }
       )
-    : onRecipeVmServer || isRuntimeOwnedSshTargetId(sshConnectionId)
+    : folderWorkspaceId
       ? t(
-          'auto.components.sidebar.RemoveFolderDialog.removeDescriptionVmRecipe',
-          'This removes {{name}} from Orca. Its VM recipe determines whether the environment and its files are permanently deleted.',
+          'wslMove.leftOut.removeFolderConfirm',
+          'This only removes {{name}} from Orca on this computer. Its files stay where they are, and its group’s Archive script doesn’t run.',
           { name: NAME_TOKEN }
         )
-      : sshHostLabel
+      : onRecipeVmServer || isRuntimeOwnedSshTargetId(sshConnectionId)
         ? t(
-            'auto.components.sidebar.RemoveFolderDialog.removeDescriptionSsh',
-            'This only removes {{name}} from Orca. Its files stay on {{host}} — re-add that SSH host to recover it.',
-            { name: NAME_TOKEN, host: sshHostLabel }
-          )
-        : t(
-            'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
-            'This only removes {{name}} from Orca. It is still on your disk.',
+            'auto.components.sidebar.RemoveFolderDialog.removeDescriptionVmRecipe',
+            'This removes {{name}} from Orca. Its VM recipe determines whether the environment and its files are permanently deleted.',
             { name: NAME_TOKEN }
           )
+        : sshHostLabel
+          ? t(
+              'auto.components.sidebar.RemoveFolderDialog.removeDescriptionSsh',
+              'This only removes {{name}} from Orca. Its files stay on {{host}} — re-add that SSH host to recover it.',
+              { name: NAME_TOKEN, host: sshHostLabel }
+            )
+          : t(
+              'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
+              'This only removes {{name}} from Orca. It is still on your disk.',
+              { name: NAME_TOKEN }
+            )
   const [descriptionBeforeName, descriptionAfterName] = description.split(NAME_TOKEN)
 
   const handleConfirm = useCallback(() => {
@@ -195,18 +220,26 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const handleOpenChange = useCallback(
     (open: boolean) => {
       if (!open) {
+        markCancelled()
         closeModal()
       }
     },
-    [closeModal]
+    [closeModal, markCancelled]
   )
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogContent surface="security" className="max-w-sm sm:max-w-sm" showCloseButton={false}>
+      <DialogContent
+        surface="security"
+        className="max-w-sm sm:max-w-sm"
+        showCloseButton={false}
+        {...focusProps}
+      >
         <DialogHeader>
           <DialogTitle className="text-sm">
-            {t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')}
+            {folderWorkspaceId
+              ? t('auto.components.sidebar.WorktreeContextMenu.250de158fd', 'Remove Workspace')
+              : t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')}
           </DialogTitle>
           <DialogDescription className="text-xs">
             {descriptionBeforeName}

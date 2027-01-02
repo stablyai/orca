@@ -1,25 +1,42 @@
-import type { AgentProcessVerdict } from '../../../../shared/agent-status/process/agent-process-presence'
-import type { Worktree } from '../../../../shared/worktree/types'
+import { wslHookRelayConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import type { AgentProcessVerdict } from '#shared/agent-status/process/agent-process-presence'
+import type { Worktree } from '#shared/worktree/types'
 import {
   CLEARED_HOSTED_REVIEW_LINK_UPDATES,
   HOSTED_REVIEW_LINK_KEYS
-} from '../../../../shared/worktree/hosted-review/hosted-review-links'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+} from '#shared/worktree/hosted-review/hosted-review-links'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { isWslMoveWorktreeBlocked } from '../../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { worktreeRowTarget } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { findAgentSwitchBlocker, type AgentSwitchRow } from './branch-switch-agent-blocker'
-import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import type { RuntimeGitCommandHost } from './runtime-git-command-target'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 
-type ConnectedPty = { ptyId: string; worktreeId: string; connected: boolean }
+type ConnectedPty = {
+  ptyId: string
+  worktreeId: string
+  connected: boolean
+  incarnationId: string | null
+  connectionId: string | null
+  worktreeInferredFromCwd?: true
+  isWsl: boolean | null
+  wslDistro: string | null
+}
 
-export type BranchSwitchHostSources<P extends ConnectedPty> = {
+type ObservedPane =
+  | { kind: 'observed'; terminalHandle: string; processIncarnation: string }
+  | { kind: 'unobserved' }
+
+type BranchSwitchHostSources<P extends ConnectedPty> = {
   getStore: () => RuntimeStore | null
   readAgentRows: () => readonly AgentSwitchRow[]
   readAgentPaneRows: (paneKey: string) => readonly AgentSwitchRow[]
+  currentAgent: (paneKey: string) => AgentSwitchRow | undefined
+  pinnedChatFolder: (paneKey: string) => string | undefined
+  observedPane: (paneKey: string) => ObservedPane
   ptys: () => Iterable<P>
   paneOf: (pty: P) => { tabId: string | null; paneKey: string | null }
   terminalHandlesOf: (ptyId: string) => readonly string[]
@@ -41,14 +58,14 @@ export function storeBackedBranchSwitchSources(
   return {
     savedTabIds: (workspaceIds) => {
       const store = getStore()
-      return (store?.getWorkspaceSessionHostIds?.() ?? []).flatMap((hostId) => {
-        const tabsByWorktree = store?.getWorkspaceSession?.(hostId)?.tabsByWorktree ?? {}
+      return (store?.getWorkspaceSessionHostIds() ?? []).flatMap((hostId) => {
+        const tabsByWorktree = store?.getWorkspaceSession(hostId).tabsByWorktree ?? {}
         return [...workspaceIds].flatMap((id) => (tabsByWorktree[id] ?? []).map((tab) => tab.id))
       })
     },
     folderWorkspacePaths: () =>
       new Map(
-        (getStore()?.getFolderWorkspaces?.() ?? []).map((folder) => [folder.id, folder.folderPath])
+        (getStore()?.getFolderWorkspaces() ?? []).map((folder) => [folder.id, folder.folderPath])
       )
   }
 }
@@ -69,6 +86,16 @@ function createWorkspacePathOf(
   }
 }
 
+function* connectedTerminals<P extends ConnectedPty>(
+  sources: BranchSwitchHostSources<P>
+): Iterable<P> {
+  for (const pty of sources.ptys()) {
+    if (pty.connected) {
+      yield pty
+    }
+  }
+}
+
 /**
  * The sidebar roster's admission, built once per switch from this checkout only: a tab saved in
  * the candidates' workspace sessions or synced here, or a connected terminal of this checkout
@@ -83,8 +110,8 @@ function buildTerminalLiveness<P extends ConnectedPty>(
   const paneKeys = new Set<string>()
   const tabIds = new Set<string>()
   const handles = new Set<string>()
-  for (const pty of sources.ptys()) {
-    const path = pty.connected ? workspacePathOf(physicalWorkspaceOf(pty.worktreeId)) : undefined
+  for (const pty of connectedTerminals(sources)) {
+    const path = workspacePathOf(physicalWorkspaceOf(pty.worktreeId))
     if (path === undefined || !isPathInsideOrEqual(checkoutPath, path)) {
       continue
     }
@@ -111,6 +138,53 @@ function buildTerminalLiveness<P extends ConnectedPty>(
     (row.terminalHandle !== undefined && handles.has(row.terminalHandle))
 }
 
+function checkoutPlacements<P extends ConnectedPty>(
+  sources: BranchSwitchHostSources<P>,
+  checkoutPath: string,
+  workspacePathOf: WorkspacePathOf,
+  paneKeys: ReadonlySet<string>
+): (row: AgentSwitchRow) => string | undefined {
+  const panes = new Map<string, { pty: P; tabId: string | null } | null>()
+  for (const pty of connectedTerminals(sources)) {
+    const { paneKey, tabId } = sources.paneOf(pty)
+    if (paneKey && paneKeys.has(paneKey)) {
+      // Even two occupants in the same checkout make the probe ambiguous.
+      panes.set(paneKey, panes.has(paneKey) ? null : { pty, tabId })
+    }
+  }
+  return (row) => {
+    const pane = panes.get(row.paneKey)
+    if (!pane || (row.tabId !== undefined && row.tabId !== pane.tabId)) {
+      return
+    }
+    const { pty } = pane
+    if (!pty.incarnationId || pty.worktreeInferredFromCwd || pty.connectionId !== null) {
+      return
+    }
+    if (row.connectionId !== null) {
+      const distro = pty.isWsl && pty.wslDistro
+      if (!distro || row.connectionId !== wslHookRelayConnectionId(distro)) {
+        return
+      }
+    }
+    const path = workspacePathOf(physicalWorkspaceOf(pty.worktreeId))
+    if (!path || !isPathInsideOrEqual(checkoutPath, path)) {
+      return
+    }
+    const occupant = `${pty.ptyId}:${pty.incarnationId}`
+    const observed = sources.observedPane(row.paneKey)
+    const handle = observed.kind === 'observed' ? observed.terminalHandle : row.terminalHandle
+    if (
+      (observed.kind === 'observed' && observed.processIncarnation !== occupant) ||
+      (row.terminalHandle && row.terminalHandle !== handle) ||
+      (handle && !sources.terminalHandlesOf(pty.ptyId).includes(handle))
+    ) {
+      return
+    }
+    return occupant
+  }
+}
+
 /** Host side of an in-app branch switch: the agent refusal and what a landed switch records. */
 export function createBranchSwitchHost<P extends ConnectedPty>(
   sources: BranchSwitchHostSources<P>
@@ -123,8 +197,11 @@ export function createBranchSwitchHost<P extends ConnectedPty>(
         readRows: sources.readAgentRows,
         readPaneRows: sources.readAgentPaneRows,
         pathOfWorktree: workspacePathOf,
+        pinnedChatFolder: sources.pinnedChatFolder,
         buildTerminalLiveness: (candidates) =>
           buildTerminalLiveness(sources, checkoutPath, candidates, workspacePathOf),
+        placements: (keys) => checkoutPlacements(sources, checkoutPath, workspacePathOf, keys),
+        currentAgent: sources.currentAgent,
         probeProcess: sources.probeProcess
       })
     },
@@ -142,8 +219,7 @@ export function createBranchSwitchHost<P extends ConnectedPty>(
         }
         // Read the row this write targets; the unqualified getter may return a same-id twin's.
         const meta =
-          store.getWorktreeMetaForHost?.(target.id, target.hostId) ??
-          store.getWorktreeMeta(target.id)
+          store.getWorktreeMetaForHost(target.id, target.hostId) ?? store.getWorktreeMeta(target.id)
         const hasBranchScopedLinks =
           meta !== undefined &&
           (HOSTED_REVIEW_LINK_KEYS.some((key) => meta[key] != null) ||

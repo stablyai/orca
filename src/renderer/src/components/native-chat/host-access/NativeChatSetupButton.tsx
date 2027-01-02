@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button'
 import { NativeChatActionButton } from '../composer/controls/NativeChatActionButton'
 import {
   isNativeChatFailureRowResolved,
@@ -9,29 +10,41 @@ import { useTranslate } from '../../../i18n/use-translate'
 
 export function NativeChatSetupButton({
   failureKind,
-  rowId
+  rowId,
+  compact = false
 }: {
   failureKind: string | undefined
   /** The transcript row that reports the failure; a later successful turn resolved it. */
   rowId: string | undefined
+  /** Sized to sit beside a notice's words. */
+  compact?: boolean
 }): React.JSX.Element | null {
   return isNativeChatSetupFailureKind(failureKind) ? (
-    <EligibleNativeChatSetupButton failureKind={failureKind} rowId={rowId} />
+    <EligibleNativeChatSetupButton failureKind={failureKind} rowId={rowId} compact={compact} />
   ) : null
 }
 
 function EligibleNativeChatSetupButton({
   failureKind,
-  rowId
+  rowId,
+  compact
 }: {
   failureKind: string | undefined
   rowId: string | undefined
+  compact: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const setup = useNativeChatHostSetupView()
   const action = isNativeChatFailureRowResolved(setup, rowId)
     ? undefined
     : nativeChatSetupAction(failureKind, setup, t)
+  if (action && compact) {
+    return (
+      <Button type="button" size="toolbar" disabled={action.disabled} onClick={action.onClick}>
+        {action.label}
+      </Button>
+    )
+  }
   return action ? (
     <NativeChatActionButton primary disabled={action.disabled} onClick={action.onClick}>
       {action.label}

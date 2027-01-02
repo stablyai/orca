@@ -1,5 +1,5 @@
 import { ipcMain, type BrowserWindow } from 'electron'
-import type { AgentListVerdictUpdate } from '../../shared/agent-status/presentation/agent-list-status'
+import type { AgentListVerdictUpdate } from '#shared/agent-status/presentation/agent-list-status'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { addFanoutListener } from '../runtime/events/event-listener-fanout'
 import { registerSleepingMailAvailability } from './renderer-relays/sleeping-mail-window-relay'
@@ -7,7 +7,10 @@ import {
   clearProcessRuntimeNotifier,
   ensureProcessRuntimeNotifier
 } from './runtime-notifier/process-runtime-notifier'
-import { getRuntimeTrackedWindowSet } from './runtime-tracked-windows'
+import {
+  createElectronRuntimeNotifierWindows,
+  getRuntimeTrackedWindowSet
+} from './runtime-tracked-windows'
 import { registerRendererDocumentNavigation } from './security/renderer-document-navigation'
 
 let runtimeNotifierTokenCounter = 0
@@ -32,7 +35,7 @@ export function resumeRuntimeWindowTracking(runtime: OrcaRuntimeService): void {
   }
   const trackedWindows = getRuntimeTrackedWindowSet(runtime)
   trackedWindows.bindWithoutMainWindow(claimRuntimeNotifier(runtime))
-  ensureProcessRuntimeNotifier(runtime, trackedWindows)
+  ensureProcessRuntimeNotifier(runtime, createElectronRuntimeNotifierWindows(trackedWindows))
 }
 
 export function registerRuntimeWindowLifecycle(
@@ -41,8 +44,9 @@ export function registerRuntimeWindowLifecycle(
 ): void {
   const trackedWindows = getRuntimeTrackedWindowSet(runtime)
   const main = trackedWindows.bindMainWindow(mainWindow, claimRuntimeNotifier(runtime))
-  ensureProcessRuntimeNotifier(runtime, trackedWindows)
+  ensureProcessRuntimeNotifier(runtime, createElectronRuntimeNotifierWindows(trackedWindows))
 
+  const { graphLifecycle } = runtime.parts.graph
   const mainWebContents = mainWindow.webContents
   const rendererNotifications = main.notifications
   // Only this window's live document speaks for the Agents list; a gone one leaves no verdicts behind.
@@ -51,38 +55,42 @@ export function registerRuntimeWindowLifecycle(
     'agentStatus:listVerdicts',
     (event: Electron.IpcMainEvent, update: AgentListVerdictUpdate | null) => {
       if (event.sender === mainWebContents && event.senderFrame === mainWebContents.mainFrame) {
-        runtime.agentList.apply(update)
+        runtime.parts.events.agentList.apply(update)
       }
     }
   )
-  const releaseSleepingMailAvailability = registerSleepingMailAvailability(mainWindow, runtime)
+  const releaseSleepingMailAvailability = registerSleepingMailAvailability(
+    mainWindow,
+    runtime.parts.resume,
+    ipcMain
+  )
   registerRendererDocumentNavigation(mainWebContents, () => {
     rendererNotifications.onMainFrameReloadStarted()
-    runtime.agentList.withhold()
-    const fence = runtime.graphLifecycle.markRendererReloading(mainWindow.id)
+    runtime.parts.events.agentList.withhold()
+    const fence = graphLifecycle.markRendererReloading(mainWindow.id)
     return () => {
-      if (fence && runtime.graphLifecycle.markRendererReloadCancelled(mainWindow.id, fence)) {
+      if (fence && graphLifecycle.markRendererReloadCancelled(mainWindow.id, fence)) {
         rendererNotifications.onMainFrameReloadCancelled()
       }
       // The surviving document only re-sends on change.
-      runtime.agentList.restore()
+      runtime.parts.events.agentList.restore()
     }
   })
   mainWebContents.on('did-finish-load', () => {
     rendererNotifications.onMainFrameLoadFinished()
     // Sleeping-mail changes sent while the page loaded were dropped.
-    runtime.resendSleepingMailWorktrees()
+    runtime.parts.resume.resendSleepingMailWorktrees()
   })
   mainWebContents.on('render-process-gone', () => {
     rendererNotifications.onRendererProcessGone()
-    runtime.agentList.set(null)
+    runtime.parts.events.agentList.set(null)
   })
   mainWindow.on('closed', () => {
     releaseAgentListVerdicts()
     releaseSleepingMailAvailability()
-    runtime.agentList.set(null)
+    runtime.parts.events.agentList.set(null)
     rendererNotifications.close()
-    runtime.graphLifecycle.markGraphUnavailable(mainWindow.id)
+    graphLifecycle.markGraphUnavailable(mainWindow.id)
     trackedWindows.removeMainWindow(mainWindow.id)
   })
 }

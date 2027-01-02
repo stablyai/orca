@@ -3,8 +3,10 @@ import {
   TerminalStreamOpcode,
   decodeTerminalStreamFrame,
   decodeTerminalStreamText
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
-import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import * as split from '../../layout/split/deferred-split-pane-handoff'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { createRemoteRuntimeTransportMocks } from '../../pty-transport/remote/remote-runtime-pty-transport-test-harness'
 import { SSH_SESSION_EXPIRED_ERROR } from '../../pty-transport/host-ownership/ssh-session-gone-verdict'
 import type { MultiplexSubscriptionCallbacks } from '../../pty-transport/remote/remote-runtime-pty-transport-stream-fixtures'
@@ -54,8 +56,8 @@ function sentText(): string {
     .join('')
 }
 
-/** A server pane with the real transport, its real options and the real key path. */
-async function openPane() {
+async function openPane(direct = false, input: Partial<ConnectPanePtySession['deps']> = {}) {
+  const { createIpcPtyTransport } = await import('../../pty-transport/ipc/pty-transport')
   const { createRemoteRuntimePtyTransport } =
     await import('../../pty-transport/remote-runtime/remote-runtime-pty-transport')
   const { buildPaneTransportOptions } = await import('../pane-transport-options')
@@ -65,6 +67,7 @@ async function openPane() {
   const session = {
     cacheKey: 'web-terminal-host-tab-1:pane:1',
     deps: {
+      ...input,
       tabId: 'web-terminal-host-tab-1',
       worktreeId: 'wt-1',
       replayingPanesRef: { current: new Map() },
@@ -82,7 +85,7 @@ async function openPane() {
     pendingTerminalInputIntentFor: () => null,
     inferIntentFromExactTerminalInput: () => null,
     noteTerminalInputForPty: noop,
-    claimViewportForUserActivity: noop,
+    viewportClaim: { claimForUserActivity: noop },
     markAcceptedTerminalInputSent: noop,
     observeAcceptedShellCommandInput: noop,
     observeAcceptedTerminalInput: noop,
@@ -90,7 +93,9 @@ async function openPane() {
     requestRecoveryForUndeliverableInput: noop,
     gridDriftProbe: { schedule: noop }
   } as unknown as ConnectPanePtySession
-  const transport = createRemoteRuntimePtyTransport('env-1', buildPaneTransportOptions(session))
+  const transport = direct
+    ? createIpcPtyTransport(buildPaneTransportOptions(session))
+    : createRemoteRuntimePtyTransport('env-1', buildPaneTransportOptions(session))
   onTestFinished(() => transport.destroy?.())
   session.transport = transport
   installPtyInputForward(session)
@@ -102,12 +107,12 @@ async function openPane() {
   const insert = (text: string): void => session.forwardPtyInput(text, true)
   const attach = (): void =>
     transport.attach({
-      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      existingPtyId: direct ? 'local-1' : toRemoteRuntimePtyId('terminal-1', 'env-1'),
       cols: 80,
       rows: 24,
       callbacks: {}
     })
-  return { transport, attach, typeKeys, insert }
+  return { transport, attach, typeKeys, insert, tabId: session.deps.tabId }
 }
 
 async function completeSubscribe(count: number): Promise<void> {
@@ -210,4 +215,59 @@ it('drops the rest of a line when the host replaces a terminal whose SSH session
   pane.typeKeys('ho two\recho next\r')
   await vi.waitFor(() => expect(sentText()).toContain('echo next\r'))
   expect(sentText()).toBe('echo one; ececho next\r')
+})
+
+describe('direct backend pane', () => {
+  let availability: (open: boolean) => void
+  let received: string
+
+  beforeEach(() => {
+    received = ''
+    const subscribe = () => () => {}
+    const pty = {
+      onInputAvailability(listener: (open: boolean) => void) {
+        availability = listener
+        listener(true)
+      },
+      refuseUnboundInput: () => true,
+      onData: subscribe,
+      onExit: subscribe,
+      onReplay: subscribe,
+      resize() {},
+      kill() {},
+      write(_id: string, data: string) {
+        received += data
+      }
+    }
+    vi.stubGlobal('window', { api: { pty } })
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+  })
+
+  it('keeps the new line typed after a core restart while still awaiting attach', async () => {
+    const key = makePaneKey('web-terminal-host-tab-1', '11111111-1111-4111-8111-111111111111')
+    const owner = split.beginDeferredSplitPaneHandoff(key, Promise.resolve('/'))
+    onTestFinished(() => split.discardDeferredSplitPaneHandoffForKey(key))
+    const pane = await openPane(true, split.deferredSplitPaneConnectionInput(owner))
+    pane.typeKeys('old\r')
+    availability(false)
+    availability(true)
+    pane.typeKeys('fresh\r')
+    const held = split.claimDeferredSplitPaneHandoff(key)?.preconnectInput
+    expect(held?.map((x) => x.data).join('')).toBe('fresh\r')
+    pane.attach()
+    await vi.waitFor(() => expect(received).toBe('fresh\r'))
+  })
+
+  it('blocks the suffix and Enter after a slow endpoint replacement', async () => {
+    fakeClock()
+    const { armTerminalInputQuarantine } = await import('../../input/terminal-input-quarantine')
+    const pane = await openPane(true)
+    armTerminalInputQuarantine(pane.tabId)
+    vi.advanceTimersByTime(1000)
+    pane.attach()
+    pane.typeKeys('suffix\rnext\r')
+    await vi.waitFor(() => expect(received).toBe('next\r'))
+  })
 })

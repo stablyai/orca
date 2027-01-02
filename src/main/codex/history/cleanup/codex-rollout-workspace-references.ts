@@ -1,7 +1,7 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { AiVaultAgent } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
 import { codexRolloutThreadId } from './codex-rollout-names'
 import { readRolloutHeader, type RolloutHistoryMode } from './codex-rollout-history-base-header'
@@ -56,7 +56,7 @@ export function createCodexRolloutDeleteKeptCounts(): CodexRolloutDeleteKeptCoun
  * Workspace-local fork index: reads only the target workspace's rollouts and same-thread archived
  * revert siblings by filename, never walking unrelated sessions.
  */
-export async function buildWorkspaceLocalReferences(
+async function buildWorkspaceLocalReferences(
   targets: readonly RolloutTarget[],
   homes: readonly string[],
   historyModes: Map<string, RolloutHistoryMode>,
@@ -177,7 +177,7 @@ export async function buildWorkspaceLocalReferences(
  * Checks whether all targets are explicitly `history_mode: 'legacy'` (which cannot be fork
  * ancestors); stops at the first paginated/unspecified target to avoid redundant reads.
  */
-export async function allTargetsAreExplicitlyLegacy(
+async function allTargetsAreExplicitlyLegacy(
   targets: readonly RolloutTarget[],
   historyModes: Map<string, RolloutHistoryMode>,
   signal?: AbortSignal
@@ -207,6 +207,7 @@ export async function resolveCodexSweepReferences(args: {
   referenceScope: 'workspace' | 'backfill'
   targets: readonly RolloutTarget[]
   homes: readonly string[]
+  imported: readonly string[]
   historyModes: Map<string, RolloutHistoryMode>
   sweepReferences?: CodexRolloutHistoryReferences
   isOpen: (homeList: readonly string[], filePath: string) => Promise<boolean>
@@ -239,7 +240,7 @@ export async function resolveCodexSweepReferences(args: {
   if (args.homes.length > 0 && references) {
     for (const target of args.targets) {
       if (!(await args.isOpen(args.homes, target.filePath))) {
-        await references.scan(args.homes)
+        await references.scan(args.homes, args.imported)
         break
       }
     }

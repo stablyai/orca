@@ -2,10 +2,10 @@ import { memoryJournalMap } from '../in-memory/journal-memory-collections'
 import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalInputOrder } from '../input-order/journal-input-order'
 import type { JournalReducerState } from './journal-reducer'
-import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
 import { journalInputPresentationMember } from '../input-order/journal-input-obligations'
 import { projectJournalStopNote } from '../context-epochs/journal-stop-note-projection'
 
@@ -42,7 +42,7 @@ export function renderJournalStatusItem(
     : null
 }
 
-export function renderJournalItems(state: JournalReducerState): AgentJournalSnapshot['items'] {
+function renderJournalItems(state: JournalReducerState): AgentJournalSnapshot['items'] {
   // Map insertion order changes on recreation; journal position alone orders the timeline.
   return [...memoryJournalMap(state.items).values()]
     .filter((item) => journalInputPresentationMember(state, item.itemId))

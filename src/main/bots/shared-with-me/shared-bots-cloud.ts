@@ -8,8 +8,8 @@ import {
   sharePath,
   type ConnectorShareAcceptRequest,
   type ConnectorShareHoldRequest
-} from '../../../shared/connector-share-contract'
-import { CONNECTOR_PATHS } from '../../../shared/connectors/connector-cloud-paths'
+} from '#shared/connectors/connector-share-contract'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-paths'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 
 /** One accepted share's device, whose offer from the host the next share-list read waits for. */
@@ -95,7 +95,7 @@ export class CloudSharesSupport {
 
 /** A shares answer says the cloud takes shares; a 404 (an older cloud), a sign-out or no cloud says it
  *  doesn't; anything else (no answer, a 5xx) leaves what was known. */
-export function sharesSupported(
+function sharesSupported(
   answer: Awaited<ReturnType<SharedBotsCloud['mine']>> | null,
   known: boolean | null
 ): boolean | null {

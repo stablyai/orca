@@ -1,4 +1,5 @@
 /** Only positive death proof earns exited; lazy respawn leaves a gap until the next terminal. */
+import type { TerminalDaemonLivenessReport } from '#shared/rpc-contract/terminal/terminal-daemon-rpc-results'
 import { parseLinuxStartTicks } from '../../agent-hooks/installation/locking/managed-hook-owner-identity'
 import { checkDaemonHealthWithCoverage, type DaemonHealthCheck } from './daemon-health'
 import {
@@ -13,17 +14,11 @@ import {
 import {
   confirmPtyProcessCeiling,
   type PtyProcessCeilingState
-} from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+} from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
 
-export type TerminalDaemonLivenessReport = {
-  verdict: 'live' | 'unverifiable' | 'exited'
-  pid: number | null
-  detail: string
-  /** Only for a live daemon: a dead one's record says nothing about the next one. */
-  processCeiling: PtyProcessCeilingState | null
-}
+export type { TerminalDaemonLivenessReport }
 
-export type DaemonLivenessDependencies = {
+type DaemonLivenessDependencies = {
   endpoint: () => { socketPath: string; tokenPath: string } | null
   checkHealth: (socketPath: string, tokenPath: string) => Promise<DaemonHealthCheck>
   readRecord: () => ParsedDaemonPid | null
@@ -86,7 +81,7 @@ export async function readTerminalDaemonLiveness(
 }
 
 /** A reused pid is a different process: on Linux the recorded start time tells them apart. */
-export async function inspectDaemonRecordProcess(
+async function inspectDaemonRecordProcess(
   record: ParsedDaemonPid,
   platform: NodeJS.Platform = process.platform,
   readStat: typeof readLinuxStat = readLinuxStat

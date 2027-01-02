@@ -21,7 +21,7 @@ import {
 import { notificationDeliveryId } from '#shared/notifications/notification-delivery-id'
 import { notificationWasAcknowledged } from '#shared/notifications/notification-attention-acknowledgement'
 import { buildNotificationOptions } from '#shared/notifications/notification-options'
-import { translate } from '@/i18n/i18n'
+import { i18n, translate } from '@/i18n/i18n'
 import {
   isBrowserNotificationSupported,
   wasBrowserNotificationPermissionRequested
@@ -130,7 +130,7 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
       return { delivered: false, reason: 'cooldown' }
     }
 
-    const { title, body } = buildNotificationOptions(args, translate)
+    const { title, body } = buildNotificationOptions(args, translate, i18n.language)
     const producerId = args.notificationId
     const tag = producerId ? notificationDeliveryId(producerId, args.executionHost) : undefined
     let notification: Notification

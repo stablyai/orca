@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
 
-export type AntigravityHostAcpInvocation = {
+type AntigravityHostAcpInvocation = {
   command?: string
   prefixArgs?: readonly string[]
   defaultEnv?: Readonly<Record<string, string>>
   settings?: { agentDefaultEnv?: { antigravity?: Readonly<Record<string, string>> } }
 }
 
-export type AntigravityHostAcpVersionCheck = {
+type AntigravityHostAcpVersionCheck = {
   version?: string
 }
 
@@ -15,7 +15,7 @@ const MAX_LATEST_CHECKS = 32
 const latestChecks = new Map<string, AntigravityHostAcpVersionCheck>()
 let activeInvocationKey: string | null = null
 
-export function hashAntigravityDefaultEnv(env?: Readonly<Record<string, string>>): string {
+function hashAntigravityDefaultEnv(env?: Readonly<Record<string, string>>): string {
   const entries = Object.entries(env ?? {}).sort(([a], [b]) => a.localeCompare(b))
   if (entries.length === 0) {
     return ''

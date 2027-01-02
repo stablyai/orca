@@ -7,6 +7,7 @@ import type { AgentWorkers } from '../../orchestration/workers/agent-workers-con
 import type { Late } from '../../parts/late'
 import type { ExpiredSshPaneLeases } from '../../session-lifecycle/projection/expired-ssh-pane-leases'
 import type { SessionPtyOwnership } from '../../session-lifecycle/projection/session-pty-ownership'
+import type { ClosingPtyFence } from '../../session-tabs/terminal-retirement/closing-pty-fence'
 import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
 import type { SidebarInputs } from '../../sidebar-inputs/sidebar-inputs-contract'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
@@ -42,6 +43,7 @@ export type PtyHost = {
   readonly ptyController: RuntimePtyController | null
   readonly ptyLiveness: PtyLiveness
   readonly ptyRegistrationClaims: PtyRegistrationClaims
+  readonly closingPtys: ClosingPtyFence
   readonly mainDaemonAttachments: MainDaemonAttachments
   readonly expiredSshPaneLeases: ExpiredSshPaneLeases
   readonly ptyExitListeners: PtyExitListeners
@@ -58,7 +60,7 @@ export type PtyHost = {
   refreshEveryWorkspaceInventory(): ReturnType<LiveTerminalPlacementPorts['refreshInventory']>
   hasOwnedPtyCandidate: SessionPtyOwnership['worktreeHasCandidate']
   recentlyExpiredSshTabIds(): ReturnType<ExpiredSshPaneLeases['collectTabIdsByWorktree']>
-  markPtyLivenessUnverifiable(ptyId: string, reason: string): void
+  markPtyLivenessUnverifiable(...args: Parameters<PtyLiveness['markUnverifiable']>): void
   markPtyLivenessLive(ptyId: string, observedNoLaterThan?: number): void
   getPtyLivenessVerdict(ptyId: string): PtyLivenessVerdict | null
   isPtyKnownExited(ptyId: string): boolean
@@ -98,7 +100,10 @@ export type PtyHostDeps = {
     'headlessReplacement' | 'headlessRetention' | 'headlessTerminals' | 'prefersProviderSnapshot'
   >
   agents: Late<PaneAgents, 'ptyForegroundAgent' | 'readLaunchedAgentForeground'>
-  tabs: Late<SessionTabLists, 'getMobileTerminalPaneKey' | 'mobileSessionTabsByWorktree'>
+  tabs: Late<
+    SessionTabLists,
+    'getMobileTerminalPaneKey' | 'mobileSessionTabsByWorktree' | 'touchMobileSessionSnapshotsForPty'
+  >
   queries: Late<TerminalQueries, 'restoredTerminals'>
   startupPrompts: Late<StartupPrompts, 'watchLaunchComposer'>
   workers: Late<AgentWorkers, 'recheckHookAgentPresenceForPty' | 'workerExitProof'>
@@ -109,23 +114,3 @@ export type PtyHostDeps = {
     'recordPtyWorktree' | 'refreshFloatingWorkspacePtyLiveness' | 'refreshRecordsWithInventory'
   >
 }
-
-/** What the runtime service offers its callers from here. */
-export const PTY_HOST_API = [
-  'acquireWorktreeTerminalSpawn',
-  'clearPtyStopRequest',
-  'getPtyLivenessVerdict',
-  'getTerminalSize',
-  'hasLocalAgentPty',
-  'inspectTerminalProcessIncarnationLiveness',
-  'isPtyStopRequested',
-  'markPtyLivenessLive',
-  'markPtyLivenessUnverifiable',
-  'markPtyStopRequested',
-  'recordInProcessPtyExit',
-  'setLocalPtyProviderStartupAwaiter',
-  'setPtyController',
-  'subscribeToPtyExit',
-  'terminalUpdateAdmission',
-  'waitForPtyExitRecord'
-] as const

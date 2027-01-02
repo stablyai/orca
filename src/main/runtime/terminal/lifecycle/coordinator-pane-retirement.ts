@@ -1,12 +1,12 @@
-import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import type { TerminalSurfaceCloseTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
-import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
+import type { TerminalSurfaceCloseTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
-import { namesCliConversation } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { namesCliConversation } from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { canonicalOrcaSessionId } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import { retireCoordinatorPaneRuns } from '../../orchestration/db/runs/retired-coordinator-runs'
@@ -24,7 +24,7 @@ type PaneReplacement = {
   deadline?: ReturnType<typeof setTimeout>
 }
 
-export type CoordinatorPaneRetirementHost = {
+type CoordinatorPaneRetirementHost = {
   getExistingDb(): OrchestrationDb | null
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null | undefined
   getLeaves(): Iterable<RuntimeLeafRecord>

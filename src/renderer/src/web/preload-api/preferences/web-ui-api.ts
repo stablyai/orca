@@ -1,3 +1,4 @@
+import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-results'
 import { webClipboardWriteRevision } from '@/lib/clipboard/clipboard-copy-order'
 import { subscribeWebWorkspaceSleep } from '../workspaces/web-workspace-sleep-notices'
 import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-text-upload'
@@ -15,7 +16,6 @@ import {
 import { normalizeFeatureInteractions } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { omitPairingLocalUiFields } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
-import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import {
   clipboardHasImage,
   performWebSelectionAction,
@@ -63,7 +63,7 @@ export function createWebUiApi(): WebUiApi {
   const sendHostUiSet = (hostKey: string | undefined, hostUpdates: UIUpdates) =>
     sendNewHostUiKeysApart(hostUpdates, (updates) =>
       statusBarCompat.send(hostKey, updates, {
-        sendRpc: (payload) => callRuntimeResult<{ ui?: PairedUiState }>('ui.set', payload, 15_000),
+        sendRpc: (payload) => callRuntimeResult('ui.set', payload, 15_000),
         isStillActive: () => activeHostKey() === hostKey
       })
     )
@@ -84,7 +84,7 @@ export function createWebUiApi(): WebUiApi {
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
   }
-  const persistHostState = (hostUI: PairedUiState) => {
+  const persistHostState = (hostUI: HostUiReply['ui']) => {
     const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
     const local = readLocalWebUIState()
     const next = {
@@ -110,7 +110,7 @@ export function createWebUiApi(): WebUiApi {
       try {
         const environmentId = requireActiveEnvironmentOrNull()?.id
         const hostKey = activeHostKey()
-        const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
+        const result = await callRuntimeResult('ui.get', undefined, 15_000)
         if (hostKey !== activeHostKey()) {
           return readLocalWebUIState()
         }
@@ -170,11 +170,7 @@ export function createWebUiApi(): WebUiApi {
       })
       writeJson(UI_STORAGE_KEY, optimistic)
       try {
-        const result = await callRuntimeResult<{ ui: PairedUiState }>(
-          'ui.recordFeatureInteraction',
-          id,
-          15_000
-        )
+        const result = await callRuntimeResult('ui.recordFeatureInteraction', id, 15_000)
         return persistHostState(result.ui)
       } catch {
         return optimistic

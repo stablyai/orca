@@ -8,18 +8,18 @@ import type {
 } from './ssh-types'
 import { admitSshManagedServerStatus } from './ssh-managed-server-status-admission'
 import {
-  isNonNegativeSafeInteger,
   isSshRetainedIdentifier,
   SSH_CONNECTION_ERROR_MAX_UTF8_BYTES
 } from './ssh-retained-payload-limits'
 import { clampUtf8TextPrefix, measureUtf8ByteLength } from '../../text/utf8-byte-limits'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 
-export const SSH_PROVIDER_EPOCH_MAX_UTF8_BYTES = 128
+const SSH_PROVIDER_EPOCH_MAX_UTF8_BYTES = 128
 const SSH_PLAIN_SSH_REASON_MAX_UTF8_BYTES = 64
-export const SSH_DETECTED_PORTS_MAX_ENTRIES = 50
-export const SSH_DETECTED_PORT_HOST_MAX_UTF8_BYTES = 1024
-export const SSH_DETECTED_PORT_PROCESS_NAME_MAX_UTF8_BYTES = 4 * 1024
-export const SSH_DETECTED_PORT_ADVERTISED_URL_MAX_UTF8_BYTES = 2048
+const SSH_DETECTED_PORTS_MAX_ENTRIES = 50
+const SSH_DETECTED_PORT_HOST_MAX_UTF8_BYTES = 1024
+const SSH_DETECTED_PORT_PROCESS_NAME_MAX_UTF8_BYTES = 4 * 1024
+const SSH_DETECTED_PORT_ADVERTISED_URL_MAX_UTF8_BYTES = 2048
 
 const CONNECTION_STATUSES = new Set<SshConnectionStatus>([
   'disconnected',
@@ -157,7 +157,7 @@ function isSshProviderEpoch(value: unknown): value is SshProviderEpoch {
   )
 }
 
-export function clampSshConnectionError(error: string | null): string | null {
+function clampSshConnectionError(error: string | null): string | null {
   return typeof error === 'string'
     ? clampUtf8TextPrefix(error, SSH_CONNECTION_ERROR_MAX_UTF8_BYTES)
     : null

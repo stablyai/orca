@@ -18,7 +18,7 @@ import type {
   SshTarget,
   SshConnectionState,
   SshConnectionStatus
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import { SshSignIn, type SshCachedCredentials } from '../authentication/ssh-sign-in'
 import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
 import type { SshExecOptions } from './ssh-exec-options'
@@ -96,6 +96,7 @@ export class SshConnection {
       target,
       connectionKey: this,
       usesSystemSshTransport: () => this.systemSsh.isInUse,
+      requestsSsh2Compression: () => this.ssh2.resolvedConfig?.compression === true,
       getConnectGeneration: () => attempts.generation,
       systemOperationSignal: () => this.systemSsh.operationSignal,
       systemSshBuildArgsOptions: () => this.systemSsh.buildArgsOptions(),
@@ -248,6 +249,7 @@ export class SshConnection {
     return connectSshWithRetries({
       attempts: this.attempts,
       dial: (connectGeneration) => this.dial(connectGeneration),
+      isLastQuestionDeclined: () => this.signIn.isLastQuestionDeclined,
       onConnected: () => this.reconnector.markInitialConnect(),
       setState: (status, error) => this.setState(status, error)
     })

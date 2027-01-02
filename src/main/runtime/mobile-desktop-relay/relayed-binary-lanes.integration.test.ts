@@ -7,12 +7,12 @@ import {
   BinaryChannelOpcode,
   decodeBinaryChannelFrame,
   encodeBinaryChannelFrame
-} from '../../../shared/remote-runtime/protocol/runtime-binary-channel'
+} from '#shared/remote-runtime/protocol/runtime-binary-channel'
 import {
   decodeTerminalStreamFrame,
   encodeTerminalStreamFrame,
   TerminalStreamOpcode
-} from '../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { defineMethod, defineStreamingMethod } from '../rpc/core'
 import { connectPhone, TARGET } from './mobile-desktop-relay-phone.test-fixture'
 import { startRelayTopology } from './relayed-lanes-topology.test-fixture'

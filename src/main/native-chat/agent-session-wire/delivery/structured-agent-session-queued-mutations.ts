@@ -10,7 +10,6 @@ import type {
   AgentSessionQueuedSendReceipt,
   AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
   QUEUE_BATCH_BLOCK_COPY,
@@ -27,11 +26,14 @@ import {
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
 import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
-import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
+import {
+  handOverQueuedCard,
+  handOverSteersAheadOfSend
+} from './structured-agent-session-queued-steer-ahead'
 import {
   mutateStructuredAgentSession,
   type StructuredAgentSessionMutationContext
@@ -86,16 +88,6 @@ export function mutateQueued<TValue>(
   )
 }
 
-/** A usage limit blocks only what would go to the limited provider, so a pick for another passes. */
-function queuedCardLeavesProvider(
-  { deps }: Pick<StructuredAgentSessionMutationContext, 'deps'>,
-  record: AgentSessionRecord | null,
-  card: QueuedMessageRow
-): boolean {
-  const released = deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-  return queuedPick.queuedCardPicksOtherAgent(record, card, released && !card.body.command)
-}
-
 type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string }
 
 /** Override FIFO/hold/working policy only, never send/prompt safety gates; link via queuedMessageId. */
@@ -148,14 +140,27 @@ export async function sendQueuedStructuredAgentMessage(
       if (expectedBodyFingerprint !== undefined && row.fingerprint !== expectedBodyFingerprint) {
         return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
       }
-      // A returned card's Retry follows the staged switch, as its dispatch below does.
-      const staged = row.state === 'returned' && record?.stagedTargetSelection
-      const sent = staged ? { ...row, targetSelection: staged } : row
-      const limited = queuedCardLeavesProvider(context, record, sent)
+      const picksApply =
+        !row.body.command &&
+        (context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+      const staged = picksApply ? record?.stagedTargetSelection : undefined
+      const switched = staged ? { ...row, targetSelection: staged } : row
+      // A returned card's Retry follows the staged switch.
+      let sent = row.state === 'returned' ? switched : row
+      // A usage limit blocks only what would go to the limited provider.
+      const limited = queuedPick.queuedCardPicksOtherAgent(record, sent, picksApply)
         ? null
         : await usageLimitRefusal(context, ctx, record)
       if (limited) {
-        return limited
+        // Idle only, so following the staged switch never ends a running turn.
+        const followsSwitch =
+          hold === null &&
+          queuedPick.isUnpickedAgentMail(row) &&
+          queuedPick.queuedCardPicksOtherAgent(record, switched, picksApply)
+        if (!followsSwitch) {
+          return limited
+        }
+        sent = switched
       }
       // Commands cannot steer; enforce idle-only Send even for older clients.
       if (row.body.command && work.working()) {
@@ -166,7 +171,8 @@ export async function sendQueuedStructuredAgentMessage(
         caller,
         sessionId: ctx.sessionId,
         record,
-        row,
+        row: sent,
+        picksApply,
         work,
         journal: ctx.journal,
         submissionId: operationId
@@ -183,21 +189,19 @@ export async function sendQueuedStructuredAgentMessage(
       }
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
-        await ctx.journal.appendSubmission(
-          {
-            clientMessageId: operationId,
-            origin: 'client',
-            payloadFingerprint: row.fingerprint,
-            body: row.body,
-            ...(prepared.options ? { options: prepared.options } : {}),
-            ...(prepared.targetSelection ? { targetSelection: prepared.targetSelection } : {}),
-            fence: ctx.fence,
-            handoverRecorded: true
-          },
-          { messageId, expect: row.state, ...(owed && { owed }) },
-          ctx.operationReceipt,
-          () => assertUpdateAllowsSend(context, ctx.sessionId, prepared.switchesAgent)
-        )
+        // A card about to be refused below sends nothing ahead of it.
+        if (!owed || owed() === 'owed') {
+          await handOverSteersAheadOfSend(context, ctx, record, work, row)
+        }
+        await handOverQueuedCard(context, ctx, row, {
+          clientMessageId: operationId,
+          options: prepared.options,
+          targetSelection: prepared.targetSelection,
+          expect: row.state,
+          owed,
+          switchesAgent: prepared.switchesAgent,
+          receipt: ctx.operationReceipt
+        })
       } catch (error) {
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
@@ -266,12 +270,12 @@ export async function sendQueuedStructuredAgentMessage(
 export function deleteQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: QueuedAction
+  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string }
 ): Promise<AgentSessionMutationResult<AgentSessionQueuedMessageDeleteResult>> {
-  const { messageId } = params
+  const { messageId, expectedBodyFingerprint } = fields
   const plan: MutationPlan<AgentSessionQueuedMessageDeleteResult> = {
     method: 'agentSession.queuedMessageDelete',
-    fields: { messageId },
+    fields,
     conversationWrite: true,
     commandReceipt: {
       result: () => ({ kind: 'queued-draft', messageId }),
@@ -286,24 +290,31 @@ export function deleteQueuedStructuredAgentMessage(
     },
     run: async (ctx): Promise<TurnOutcome<AgentSessionQueuedMessageDeleteResult>> => {
       const row = await Promise.resolve(ctx.journal.queuedMessages.get(messageId))
-      if (!row) {
-        return { ok: true, value: { deleted: false, messageId, disposition: 'missing' } }
-      }
-      if (row.state === 'dispatched') {
-        return { ok: true, value: { deleted: false, messageId, disposition: 'dispatched' } }
-      }
-      if (row.state === 'withdrawn') {
-        return { ok: true, value: { deleted: false, messageId, disposition: 'withdrawn' } }
+      const skipped = queuedDeleteSkipDisposition(row, expectedBodyFingerprint)
+      if (skipped) {
+        return { ok: true, value: { deleted: false, messageId, disposition: skipped } }
       }
       // Withdrawal commits wake delivery; removing a returned head can unblock later cards.
       const withdrawn = await ctx.journal.queuedMessages.withdraw(
         [messageId],
         ctx.operationReceipt,
-        isSystemMailWithdrawalCaller(caller.callerKey, params.envelope.sessionId)
+        isSystemMailWithdrawalCaller(caller.callerKey, envelope.sessionId),
+        expectedBodyFingerprint
       )
-      return withdrawn.length > 0
-        ? { ok: true, value: { deleted: true, messageId } }
-        : { ok: true, value: { deleted: false, messageId, disposition: 'withdrawn' } }
+      if (withdrawn.length > 0) {
+        return { ok: true, value: { deleted: true, messageId } }
+      }
+      const latest = await Promise.resolve(ctx.journal.queuedMessages.get(messageId))
+      return {
+        ok: true,
+        value: {
+          deleted: false,
+          messageId,
+          disposition:
+            queuedDeleteSkipDisposition(latest, expectedBodyFingerprint) ??
+            (expectedBodyFingerprint !== undefined ? 'changed' : 'withdrawn')
+        }
+      }
     },
     // Receipt survives tombstone pruning.
     replay: (_ctx, _outcome, receipt) => {
@@ -313,5 +324,24 @@ export function deleteQueuedStructuredAgentMessage(
       return receipt?.kind === 'queued-draft' ? { deleted: true, messageId } : null
     }
   }
-  return mutateQueued(context, caller, params.envelope, plan)
+  return mutateQueued(context, caller, envelope, plan)
+}
+
+function queuedDeleteSkipDisposition(
+  row: QueuedMessageRow | null,
+  expectedBodyFingerprint?: string
+): Extract<AgentSessionQueuedMessageDeleteResult, { deleted: false }>['disposition'] | null {
+  if (!row) {
+    return 'missing'
+  }
+  if (row.state === 'dispatched') {
+    return 'dispatched'
+  }
+  if (row.state === 'withdrawn') {
+    return 'withdrawn'
+  }
+  if (expectedBodyFingerprint !== undefined && row.fingerprint !== expectedBodyFingerprint) {
+    return 'changed'
+  }
+  return null
 }

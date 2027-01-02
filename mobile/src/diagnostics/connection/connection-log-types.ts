@@ -1,4 +1,4 @@
-import type { RelayOriginKind } from '../../../../src/shared/remote-runtime/relay/client/relay-origin-kind'
+import type { RelayOriginKind } from '#shared/remote-runtime/relay/client/relay-origin-kind'
 export type ConnectionLogLevel = 'info' | 'success' | 'warn' | 'error'
 
 export type MobileConnectionDiagnosticPath = 'lan' | 'tailscale' | 'relay'
@@ -39,6 +39,7 @@ export type ConnectionLogEntry = {
   message: string
   detail?: string
   code?: ConnectionDiagnosticCode
+  verificationProbe?: boolean
   path?: MobileConnectionDiagnosticPath
   // Carry the relay close code separately so diagnostics need not parse detail.
   relayCloseCode?: number

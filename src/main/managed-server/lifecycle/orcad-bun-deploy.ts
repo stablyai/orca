@@ -1,11 +1,11 @@
 /** Deploys a Bun server over SSH only with its Node partner installed first, and settles on Node if Bun cannot serve. */
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   mayMoveOrcadToBun,
   orcadRuntimePairOf
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import { errorMessage } from '#shared/errors/error-message'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import type { OrcadHostTarget } from '../install/orcad-host-transport'
 import type { OrcadRemoteContext } from '../install/orcad-remote-context'
@@ -16,17 +16,18 @@ import {
   readOrcadRuntimeFallbackState,
   recordOrcadRuntimePair
 } from '../activation/orcad-runtime-fallback-store'
-import { orcadNodeRuntimeInstallOptions } from '../install/orcad-node-runtime-install-options'
+import { orcadNodeRuntimeInstallOptions } from '../install/node-runtime/orcad-node-runtime-install-options'
 import {
   deployOrcad,
   type OrcadDeployOptions,
   type OrcadDeployResult
 } from '../install/orcad-remote-deploy'
 import { installOrcadBundle } from '../install/orcad-remote-install'
-import { preflightInstalledOrcad } from '../install/orcad-remote-preflight'
+import type { InstallOrcadBundleOptions } from '../install/upload/orcad-remote-stage-reuse'
+import { preflightInstalledOrcad } from '../install/launch/orcad-remote-preflight'
 import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
-import type { PackedSlotSource } from '../install/orcad-packed-slot-upload'
+import type { PackedSlotSource } from '../install/upload/orcad-packed-slot-upload'
 import { isBunSlotInstalled, readOrcadBunOffer, slotVersion } from './orcad-bun-offer'
 import { withReclaimableOrcadFence } from './orcad-managed-wake'
 
@@ -37,7 +38,8 @@ type OrcadSlotInstallInput = Pick<
   DeployInput,
   'conn' | 'host' | 'remoteHome' | 'target' | 'localOrcadDir'
 > &
-  Partial<DeployInput>
+  Partial<DeployInput> &
+  Pick<InstallOrcadBundleOptions, 'replaceInstalled' | 'keepPresentNode'>
 
 /** The result, with the bundle the host was left on or offered last. */
 type RuntimeDeploy = { result: OrcadDeployResult; localOrcadDir: string }
@@ -54,7 +56,7 @@ export async function deployOrcadForHost(input: DeployInput): Promise<RuntimeDep
   const node = (): Promise<RuntimeDeploy> => deploy(input.localOrcadDir)
   const offer =
     input.host.os === 'linux' ? await readOrcadBunOffer(input.target, input.signal) : null
-  if (!offer || (offer.packed && !(await isBunSlotInstalled(input, offer.version)))) {
+  if (!offer || (offer.packed && !(await isBunSlotInstalled(input, input.target, offer.version)))) {
     return node()
   }
   const { version: bun, bunVersion } = offer
@@ -62,6 +64,8 @@ export async function deployOrcadForHost(input: DeployInput): Promise<RuntimeDep
   if (!state || !mayMoveOrcadToBun(state, { bun, bunRuntime: bunVersion })) {
     return node()
   }
+  // Pairing below uploads and takes the fence, so later deploys check the host again.
+  input = { ...input, preRead: undefined }
   const nodeVersion = await slotVersion(input.localOrcadDir)
   const { active } = await readOrcadActivationRecord(input)
   if (active !== bun || !orcadRuntimePairOf(state, bun)) {
