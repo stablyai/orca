@@ -1,5 +1,5 @@
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
-import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTimelineRightSlot } from '../../messages/events/native-chat-timeline-row'
 import { FilePlus2, FileMinus2, FilePen } from 'lucide-react'
@@ -14,12 +14,8 @@ import {
   nativeChatEditFileBaseName,
   type NativeChatEditFile
 } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
-import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
-import {
-  NativeChatDiffCardBody,
-  warmNativeChatDiffCard
-} from './native-chat-diff-card-body-preload'
-import { NativeChatDiffView } from './NativeChatDiffView'
+import { warmNativeChatDiffCard } from './native-chat-diff-card-body-preload'
+import { NativeChatDiffPatch } from './NativeChatDiffPatch'
 
 function VerbIcon({ kind }: { kind: NativeChatEditFile['changeKind'] }): React.JSX.Element {
   const className = 'size-3.5 shrink-0 text-chat-foreground-faint'
@@ -125,26 +121,7 @@ export function NativeChatDiffCard({
       </div>
       {hasBody ? (
         <NativeChatExpandable open={expanded}>
-          <RecoverableRenderErrorBoundary
-            boundaryId="native-chat.diff-card-body"
-            surface="terminal-workbench"
-            resetKey={file.path}
-            fallback={() => (
-              <div className="ml-6 mt-1 max-h-72 overflow-auto scrollbar-sleek">
-                <NativeChatDiffView
-                  lines={file.lines.map((line) =>
-                    line.kind === 'gap'
-                      ? { kind: 'meta', text: '⋯' }
-                      : { kind: line.kind, text: line.text }
-                  )}
-                />
-              </div>
-            )}
-          >
-            <Suspense fallback={null}>
-              <NativeChatDiffCardBody file={file} />
-            </Suspense>
-          </RecoverableRenderErrorBoundary>
+          <NativeChatDiffPatch file={file} />
         </NativeChatExpandable>
       ) : null}
     </div>

@@ -70,6 +70,22 @@ export const opened = defineFixture({
     frame.querySelector<HTMLButtonElement>('button')?.click()
   }
 })
+/** A file's change under its row; focus on Copy shows it, as hover does. */
+const openFile = (frame: HTMLElement): void => {
+  frame.querySelectorAll<HTMLButtonElement>('button[aria-label^="Show diff"]')[0]?.click()
+  frame.ownerDocument.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+  frame.querySelector<HTMLButtonElement>('button[aria-label="Copy diff"]')?.focus()
+}
+export const fileOpen = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnDiffRollup diff={diff} />,
+  interact: openFile
+})
+export const fileOpenNarrow = defineFixture({
+  width: 340,
+  render: () => <NativeChatTurnDiffRollup diff={diff} />,
+  interact: openFile
+})
 export const hideShown = defineFixture({
   width: 560,
   render: () => <NativeChatTurnDiffRollup diff={diff} />,

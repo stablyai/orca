@@ -1,10 +1,13 @@
+import { Fragment } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-turn-diff-setting-target'
 import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
-import { NativeChatDiffCard } from './NativeChatDiffCard'
+import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
+import { nativeChatEditFilePatchText } from '#shared/native-chat/tools/native-chat-edit-cards'
+import { NativeChatDiffPatch } from './NativeChatDiffPatch'
 import { warmNativeChatDiffCard } from './native-chat-diff-card-body-preload'
 import { NativeChatFileCard } from '../../files/NativeChatFileCard'
 import { useNativeChatChangedFileOpen } from '../../files/use-native-chat-changed-file-open'
@@ -16,30 +19,59 @@ import {
   NATIVE_CHAT_HIDEABLE_CARD_CLASS
 } from '../../messages/disclosure/NativeChatCardHideButton'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
-import { nativeChatTimelineChevronStateClass } from '../../messages/events/native-chat-timeline-row'
-import { nativeChatEditFileBaseName } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
+import {
+  nativeChatTimelineChevronStateClass,
+  nativeChatTimelineRevealClass
+} from '../../messages/events/native-chat-timeline-row'
+import {
+  nativeChatEditFileBaseName,
+  type NativeChatEditFile
+} from '#shared/native-chat/tools/native-chat-edit-model'
 import { NATIVE_CHAT_TURN_DIFF_SHOWN_FILES } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import {
-  nativeChatTurnDiffEditFile,
+  nativeChatTurnDiffPatches,
   type NativeChatTurnDiff,
   type NativeChatTurnDiffFile
 } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { visibleWithOverflow } from '../../../../../../shared/list-overflow'
 
+/** What the lines below cannot say: the file's old name, and that the diff was cut. */
+function TurnDiffPatchNote({ patch }: { patch: NativeChatEditFile }): React.JSX.Element | null {
+  const t = useTranslate()
+  const { oldPath, truncated } = patch
+  if (!oldPath && !truncated) {
+    return null
+  }
+  return (
+    // Starts under the row's file name.
+    <div className="flex min-w-0 items-baseline gap-1.5 pr-1.5 pl-7">
+      {oldPath ? (
+        <span className="min-w-0 truncate" title={oldPath}>
+          {t('editorConflicts.renamedFrom', 'Renamed from {{path}}', {
+            path: nativeChatEditFileBaseName(oldPath)
+          })}
+        </span>
+      ) : null}
+      {oldPath && truncated ? <span aria-hidden>·</span> : null}
+      {truncated ? (
+        <span className="shrink-0">
+          {t('components.native-chat.tool.diffTruncated', 'Diff truncated')}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+/** Mounted only while its row is open, so a closed file builds no lines. */
 function TurnDiffFilePatches({ file }: { file: NativeChatTurnDiffFile }): React.JSX.Element {
   return (
-    <div className="pl-1.5">
-      {file.edits.map((edit) => {
-        const patch = nativeChatTurnDiffEditFile(edit)
-        return patch ? (
-          <NativeChatDiffCard
-            key={`${edit.target.messageId}:${edit.target.editKey}:${edit.fileIndex}`}
-            file={patch}
-            initialOpen
-            disclosureKey={`turn-diff-card:${edit.target.messageId}:${edit.target.editKey}:${edit.fileIndex}`}
-          />
-        ) : null
-      })}
+    <div className="space-y-1 pb-1.5">
+      {nativeChatTurnDiffPatches(file).map(({ patch, key }) => (
+        <Fragment key={key}>
+          <TurnDiffPatchNote patch={patch} />
+          {patch.lines.length > 0 ? <NativeChatDiffPatch file={patch} flush /> : null}
+        </Fragment>
+      ))}
     </div>
   )
 }
@@ -79,6 +111,17 @@ function TurnDiffFileRow({
           action={openAction}
         />
         {hideButton}
+        <NativeChatCopyButton
+          text={() =>
+            nativeChatTurnDiffPatches(file)
+              .map(({ patch }) => nativeChatEditFilePatchText(patch.lines))
+              .filter(Boolean)
+              .join('\n')
+          }
+          label={t('components.native-chat.tool.copyDiff', 'Copy diff')}
+          // Its place stays, so nothing moves when it shows.
+          className={cn('shrink-0', nativeChatTimelineRevealClass(false, true))}
+        />
         <Button
           variant="ghost"
           size="icon-xs"
