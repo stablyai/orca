@@ -146,6 +146,15 @@ export function inTelegramLinkTurn<T>(telegramBotId: string, run: () => Promise<
   return turn
 }
 
+/** The turns of several, always taken in the same order, so that no two wait for each other. */
+export const inTelegramLinkTurns = <T>(
+  telegramBotIds: readonly string[],
+  run: () => Promise<T>
+): Promise<T> =>
+  [...new Set(telegramBotIds)]
+    .sort()
+    .reduceRight<() => Promise<T>>((next, id) => () => inTelegramLinkTurn(id, next), run)()
+
 export const commitTelegramLink = (
   ...args: Parameters<typeof commitInTurn>
 ): ReturnType<typeof commitInTurn> =>

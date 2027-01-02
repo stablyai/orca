@@ -11,7 +11,15 @@ import type { StorePartsPick } from '../../persistence/loading-store/store-parts
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 
 export type BotMarkStore = Pick<RuntimeStore, 'getBots'> &
-  StorePartsPick<{ bots: 'getBotOfferRow' | 'saveBotOfferRow' | 'getBotMarks' | 'hasBotId' }>
+  StorePartsPick<{
+    bots:
+      | 'getBotOfferRow'
+      | 'saveBotOfferRow'
+      | 'getBotMarks'
+      | 'getBotOldOwners'
+      | 'getOurBots'
+      | 'hasBotId'
+  }>
 
 /** Marks by bot. `deleted`: of those a person deleted here, each with the mark it had then, or '' if this
  *  computer knew none. The cloud's answer has the newer `marks` of the bots listed or deleted, and the
@@ -27,7 +35,8 @@ const isHere = (store: BotMarkStore, botId: string) =>
 /** What a whole list says beside its bots. Another account's cloud gave none of these marks. */
 export function botMarksSaid(store: BotMarkStore, account: string): BotMarkNotes {
   const rows = store.parts.bots.getBotMarks().filter(([, row]) => row.account === account)
-  const marks = rows.flatMap(([id, row]) => (isHere(store, id) ? [[id, row.mark]] : []))
+  const ours = new Set(store.parts.bots.getOurBots().map(({ id }) => id))
+  const marks = rows.flatMap(([id, row]) => (ours.has(id) ? [[id, row.mark]] : []))
   // One that this version can't read is still here.
   const deleted = rows.flatMap(([id, row]) =>
     row.deleted && !store.parts.bots.hasBotId(id) ? [[id, row.mark]] : []

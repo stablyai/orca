@@ -22,6 +22,7 @@ import { BotLookAroundStore, lookAroundFileIo } from '../look-around/bot-look-ar
 import { botMemoryHistoryFiles, createBotMemoryHistory } from '../soul-memory/bot-memory-history'
 import { BotSalvageStore, salvageFileIo } from '../soul-memory/bot-memory-salvage-store'
 import { BotShareRoles } from '../team-share/bot-share-roles'
+import { filesHere } from './bot-moved-files'
 import type { Bot } from '#shared/bot-types'
 import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
 import { webhookRuleId } from '#shared/connector-webhook-contract'
@@ -410,8 +411,8 @@ it.each([
   ['at UTC', 'America/New_York', 6, 0, [10, 7, 6], [10, 7, 5], [10, 7, 11]],
   // One that the night over there left out, so it ran an hour later.
   ['four hours behind', 'UTC', 2, 4 * 60, [2, 14, 7], [2, 14, 1], [2, 14, 2]],
-  // This computer's own, whose clock was 9:30 behind before it came here: nobody kept that.
-  ['not known', 'America/New_York', 3.25, null, [2, 14, 12, 45], [2, 14, 6], [2, 14, 7, 15]]
+  // Here that day begins at 1 AM: the run stays on it.
+  ['at UTC', 'America/Havana', 0.5, 0, [2, 14, 0, 30], [2, 13, 22], [2, 14, 5, 30]]
 ] as const)(
   'runs a daily automation that day where the old computer was %s and this one is in %s, at hour %d',
   (_where, zone, hour, minutes, saved, at, due) => {
@@ -430,7 +431,7 @@ it.each([
       dtstart: Date.UTC(2026, 0, 1)
     })
     const nextRunAt = Date.UTC(2027, ...saved)
-    const clocks = minutes === null ? {} : { [daily.id]: minutes }
+    const clocks = { [daily.id]: minutes }
     const { automations } = reseedOffZoneNextRuns(
       [{ ...daily, nextRunAt }],
       'desktop',
@@ -441,8 +442,12 @@ it.each([
   }
 )
 
-// The run of 9 AM was over there; here it would come again.
-it('keeps the second run of a day that has two', () => {
+// Five hours behind, the first run was over there; here it would come again. The last one is not over yet.
+it.each([
+  ['0 9,15 * * 1', 20, 14.5, 15],
+  ['0 1,22 * * 1', 27, 14.5, 22],
+  ['0 9,15 * * 1', 14, 8.5, 9]
+])('keeps the same run of a day that has two: %s, saved for hour %d', (rrule, saved, at, due) => {
   vi.stubEnv('TZ', 'UTC')
   onTestFinished(() => void vi.unstubAllEnvs())
   const { store } = twoComputers().old.stores
@@ -454,19 +459,19 @@ it('keeps the second run of a day that has two', () => {
     projectId: '',
     workspaceMode: 'existing',
     timezone: 'UTC',
-    rrule: '0 9,15 * * 1',
+    rrule,
     dtstart: Date.UTC(2026, 0, 1)
   })
-  const mondays = { ...made, nextRunAt: Date.UTC(2027, 0, 4, 20) }
+  const mondays = { ...made, nextRunAt: Date.UTC(2027, 0, 4, saved) }
   const { automations } = reseedOffZoneNextRuns(
     [mondays],
     'desktop',
-    Date.UTC(2027, 0, 4, 14, 30),
+    Date.UTC(2027, 0, 4, 0, at * 60),
     {
       [mondays.id]: 5 * 60
     }
   )
-  expect(automations[0]!.nextRunAt).toBe(Date.UTC(2027, 0, 4, 15))
+  expect(automations[0]!.nextRunAt).toBe(Date.UTC(2027, 0, 4, due))
 })
 
 // Else what it found comes again, an Undo is gone, its team loses it, or an accepted call never runs.
@@ -561,6 +566,10 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
   expect(await salvaged.get('scout')).toEqual(sent.files.salvage)
   expect(Object.keys(sent.files.salvage.sources)).toHaveLength(1)
   expect(here.stores.shareRoles.teamOf('scout')).toEqual(team)
+  // It comes back without a team, and this file still has the one of its last stay.
+  const alone = { ...sent.files, team: undefined, webhooks: undefined }
+  await filesHere(here.stores, 'scout', alone, root, 'later')
+  expect(here.stores.shareRoles.teamOf('scout')).toBeUndefined()
   const taken = ledgerOf(here)
   expect(taken.hooks()).toMatchObject([{ hookId, botId: 'scout' }])
   expect(taken.call(callId)?.file).toBe(join(root, 'webhook-calls', `${callId}.untrusted.json`))

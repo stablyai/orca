@@ -110,10 +110,9 @@ export async function filesHere(
   await stores.lookAround.flushed()
   await stores.memory.historyMoved(botId, files.memory)
   await stores.salvage.putMoved(botId, files.salvage)
-  if (files.team) {
-    // Before the bot: a share through a team this computer doesn't know gives nothing.
-    await stores.shareRoles.saveTeams(new Map([[botId, files.team]]), botId)
-  }
+  // Before the bot: a share through a team this computer doesn't know gives nothing. Without one too: a team
+  // that an earlier stay left here would be offered the bot again.
+  await stores.shareRoles.saveTeams(new Map([[botId, files.team ?? null]]), botId)
   if (files.webhooks) {
     stores.webhooks?.putMoved(files.webhooks, home, moveId)
   }

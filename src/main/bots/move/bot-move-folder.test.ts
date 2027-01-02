@@ -447,6 +447,22 @@ describe('a second copy of the folder', () => {
     expect((await changedSinceCopy(home, {}, next.packed)).files).toEqual([])
   })
 
+  // Every comparison would find it changed, and the bot would be copied for ever.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'is refused with the name of a file that cannot be read',
+    async () => {
+      const secret = write('files/secret', 'one')
+      const { packed } = await packBotFolder(home, packedAt(), {})
+      chmodSync(secret, 0)
+      expect((await changedSinceCopy(home, {}, packed)).files).toEqual(['files/secret'])
+      rmSync(packedAt())
+      await expect(packBotFolder(home, packedAt(), {})).rejects.toMatchObject({
+        reason: 'unreadable',
+        path: 'files/secret'
+      })
+    }
+  )
+
   it.skipIf(process.platform === 'win32')('names a file that may only now be run', async () => {
     const script = write('run.sh', 'one')
     chmodSync(script, 0o644)

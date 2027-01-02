@@ -28,6 +28,7 @@ import {
 } from '../../backend-desktop/backend-supervisor-state'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { canSendAgain, isPersonsAct, mayHaveBeenDone } from './backend-repeatable-reads'
+import { isRegisteredAppWindowSender } from '../renderer-requests/main-renderer-sender-trust'
 import { handleDesktopHostAction, routeBackendHostSend } from './backend-desktop-host-actions'
 import { DesktopRuntimeSenderLifecycle } from '../../window/desktop-runtime-sender-lifecycle'
 
@@ -136,6 +137,9 @@ export function createBackendRuntimeForwarder(
           if (event.sender.isDestroyed()) {
             return backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
           }
+          if (!isRegisteredAppWindowSender(event.sender)) {
+            throw new Error('Runtime RPC call requires a registered Orca window')
+          }
           const lifetime = abortWhenRendererGone(event.sender)
           const dispatch: BackendRpcDispatch = {}
           try {
@@ -180,6 +184,9 @@ export function createBackendRuntimeForwarder(
         ): { subscribed: boolean } => {
           if (event.senderFrame !== event.sender.mainFrame) {
             throw new Error('Runtime subscription must originate from the current main frame')
+          }
+          if (!isRegisteredAppWindowSender(event.sender)) {
+            throw new Error('Runtime subscription requires a registered Orca window')
           }
           const sender = event.sender
           const { subscriptionId } = args

@@ -207,7 +207,14 @@ export function botDepartures(
 
   return {
     /** The bots that are being moved and are not decided. */
-    leaving: (): ReadonlySet<string> => deps().getStore()?.parts.bots.getLeavingBots() ?? new Set(),
+    moving: (): ReadonlySet<string> => deps().getStore()?.parts.bots.getLeavingBots() ?? new Set(),
+    /** Those, and the ones that are still another owner's (bot-old-owner.ts): nothing starts in them. */
+    leaving: (): ReadonlySet<string> => {
+      const bots = deps().getStore()?.parts.bots
+      const others = bots?.getBotOldOwners() ?? []
+      const moving = bots?.getLeavingBots() ?? new Set<string>()
+      return others.length > 0 ? new Set([...moving, ...others.map(([id]) => id)]) : moving
+    },
     /** What the computer is called that each of them goes to. */
     labels: (): [string, string][] =>
       (deps().getStore()?.parts.bots.getBotDepartures() ?? []).flatMap(([id, { state, label }]) =>
@@ -221,12 +228,13 @@ export function botDepartures(
     /** Whether a message that comes in for this bot isn't taken now, as the bot is being moved or went. The
      *  caller confirms nothing, so it comes again. It ends the move, which waits until the bot has answered. */
     turnsAway: (botId: string): boolean => {
-      const row = deps().getStore()?.parts.bots.getBotOfferRow('botDeparture', botId)
+      const bots = deps().getStore()?.parts.bots
+      const row = bots?.getBotOfferRow('botDeparture', botId)
       if (row && row.state !== 'gone') {
         turnedAwayAt.set(botId, Date.now())
         void callOff(row.move)
       }
-      return row !== undefined
+      return (row ?? bots?.getBotOfferRow('botOldOwner', botId)) !== undefined
     },
     lock: (move: BotMoveIdentity, label: string) =>
       inLane(move.botId, async () => {
@@ -235,7 +243,7 @@ export function botDepartures(
           // Asked again, as the answer got lost.
           return
         }
-        if (row) {
+        if (row || store().parts.bots.getBotOfferRow('botOldOwner', move.botId)) {
           throw new Error('bot_move_changed')
         }
         begun.add(move.moveId)
