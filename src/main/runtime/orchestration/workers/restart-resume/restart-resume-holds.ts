@@ -99,7 +99,7 @@ export abstract class RestartResumeHolds {
   private readonly reopening = new Set<string>()
   /** Dispatches this start resumed: the restart's own stop report leaves them to their new terminal. */
   protected readonly resumed = new Set<string>()
-  /** Dispatches whose terminal was lost while this Orca run kept going. */
+  /** Lost their terminal while this Orca run kept going; an offer keeps its entry until it is answered. */
   protected readonly lostThisRun = new Set<string>()
 
   holdsPane(paneKey: string): boolean {
@@ -182,6 +182,7 @@ export abstract class RestartResumeHolds {
   /** A person dismissed this worker: no resume of it settles later. */
   forget(dispatchId: string): void {
     const worker = this.removeHeld(dispatchId)
+    this.lostThisRun.delete(dispatchId)
     worker?.inPlace?.timer.cancel()
     worker?.settled?.(false)
   }
@@ -292,6 +293,7 @@ export abstract class RestartResumeHolds {
     // A Dispatch its coordinator settled meanwhile keeps that outcome.
     if (rebind && !rebindRestartedWorkerTerminal(db, { dispatchId, handle, ...authority })) {
       this.removeHeld(dispatchId)
+      this.lostThisRun.delete(dispatchId)
       worker.settled?.(false)
       if (!worker.inPlace) {
         await this.deps.closeTerminal(handle).catch(() => undefined)
@@ -303,6 +305,7 @@ export abstract class RestartResumeHolds {
     if (worker.offered) {
       return true
     }
+    const orcaRestarted = !this.lostThisRun.delete(dispatchId)
     if (!worker.replaced) {
       this.resumed.add(dispatchId)
     }
@@ -323,7 +326,7 @@ export abstract class RestartResumeHolds {
       paneKey: authority.paneKey,
       agent: worker.claim.session.agent,
       agentReady,
-      orcaRestarted: !this.lostThisRun.has(dispatchId)
+      orcaRestarted
     })
     return true
   }
@@ -333,6 +336,7 @@ export abstract class RestartResumeHolds {
     if (!worker) {
       return
     }
+    this.lostThisRun.delete(dispatchId)
     worker.inPlace?.timer.cancel()
     worker.settled?.(false)
     console.warn('[orchestration] a terminal worker was not resumed after a restart', {

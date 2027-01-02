@@ -57,15 +57,16 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     if (this.held.get(dispatchId)?.inPlace) {
       return true
     }
+    // Offered already, maybe before the setting was turned on: only the person's Resume takes it.
+    const offered = !this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)
+    if (!(offered ? this.offer(dispatchId) : this.hold(dispatchId, fail))) {
+      return false
+    }
     if (options.lostThisRun) {
       this.lostThisRun.add(dispatchId)
     }
-    // Offered already, maybe before the setting was turned on: only the person's Resume takes it.
-    if (!this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)) {
-      return this.offer(dispatchId)
-    }
-    if (!this.hold(dispatchId, fail)) {
-      return false
+    if (offered) {
+      return true
     }
     if (this.startupSettled) {
       void this.reopen(dispatchId)
@@ -166,10 +167,15 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
         : null
     }
     const restart = { stopped: new Set([lostIncarnation]), startPending: true, owner }
+    const lostBefore = this.lostThisRun.has(dispatchId)
     return this.holdInPlace(dispatchId, paneKey, lostIncarnation, fail, { replaced: true, restart })
       ? () => {
           if (this.held.get(dispatchId)?.restart === restart) {
             this.forget(dispatchId)
+            // An offer made before this restart still waits on its Resume.
+            if (lostBefore) {
+              this.lostThisRun.add(dispatchId)
+            }
           }
         }
       : null
