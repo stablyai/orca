@@ -21,7 +21,6 @@ import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { acpConfiguredSelection } from '../options/acp-new-session-model'
 import type {
   InitializeResponse,
-  SessionConfigOption,
   SetSessionConfigOptionResponse
 } from '../generated/acp-protocol.generated'
 import type { AgentModelCatalogReady } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
@@ -34,7 +33,6 @@ import { AcpAgentError } from '../transport/acp-errors'
 import { rethrowClassifiedAcpAuthError } from '../launch/acp-auth-error-classifier'
 import type { AcpAgentConnection } from '../process/acp-agent-connection'
 import { watchOpenCodeListing } from './opencode-listing-updates'
-import type { OpenCodeListingExpectation } from '../../opencode/model-launch/opencode-config-model-efforts'
 
 /** Session-free capability boundary: no session methods are exposed. */
 export type AcpModelCatalogConnection = {
@@ -85,7 +83,6 @@ type AcpSessionModelsRequest = {
   onSessionStarted?: (sessionId: string) => void
   authContext?: AcpListingAuthContext
   configEfforts?: ReadonlyMap<string, readonly AgentSessionOptionChoice[]>
-  openCodeListingExpectation?: OpenCodeListingExpectation
   confirmListing?: (sessionFolder: string) => Promise<boolean>
 }
 
@@ -104,26 +101,9 @@ export async function readSessionModels(
   }
   const start = performance.now()
   let updates: ReturnType<typeof watchOpenCodeListing>
-  let pendingMenu: SessionConfigOption[] | undefined
-  let appliedMenu: SessionConfigOption[] | undefined
-  let applyMenu: ((menu: SessionConfigOption[]) => void) | undefined
   // Subscribe at receipt: an update can share the same read as the session/new reply.
   const started = await startListingSession(request, initialized, (session) => {
-    updates?.finish()
-    updates = watchOpenCodeListing(
-      spec.agent,
-      connection,
-      session,
-      performance.now() - start,
-      request.openCodeListingExpectation,
-      (menu) => {
-        if (applyMenu) {
-          applyMenu(menu)
-        } else {
-          pendingMenu = menu
-        }
-      }
-    )
+    updates = watchOpenCodeListing(spec.agent, connection, session, performance.now() - start)
   })
   request.onSessionStarted?.(started.sessionId)
   let stopped = false
@@ -138,11 +118,6 @@ export async function readSessionModels(
   }
   const options = new AcpStructuredOptions(spec.dialect)
   options.adoptSession(started.response, 'new')
-  if (pendingMenu) {
-    options.adoptConfigOptions(pendingMenu)
-    appliedMenu = pendingMenu
-    pendingMenu = undefined
-  }
   // Read before probing moves the session: a chat its settings do not move starts here.
   const openedOn =
     (spec.configuredModel || listing.listingNamesConfiguredModel) && launchedModel === undefined
@@ -153,13 +128,6 @@ export async function readSessionModels(
       applyConfigModelEfforts(options.read().models, request.configEfforts, 'unknown-only')
     )
   let list = readList()
-  applyMenu = (menu) => {
-    if (!stopped && menu !== appliedMenu) {
-      options.adoptConfigOptions(menu)
-      appliedMenu = menu
-      list = readList()
-    }
-  }
   const publish = () => request.publish?.(list.snapshot())
   let cleanupRegistered = false
   try {
@@ -177,12 +145,13 @@ export async function readSessionModels(
       cleanupRegistered = true
     }
     if (updates) {
-      const menu = await updates.wait()
+      const menu = await updates.menu
       if (stopped) {
         return list.snapshot()
       }
       if (menu) {
-        applyMenu(menu)
+        options.adoptConfigOptions(menu)
+        list = readList()
       }
     }
     if (launchedModel !== undefined) {

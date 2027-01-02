@@ -70,23 +70,3 @@ export function openCodeModelConfigFiles(input: ModelConfigFilesInput): string[]
   ]
   return [...new Set(files.toReversed())].toReversed()
 }
-
-const OPENCODE_PLUGIN_DIR_NAMES = ['plugin', 'plugins'] as const
-
-/** Plugin directories OpenCode scans in `directory`, ordered lowest to highest precedence. */
-export function openCodePluginDirectories(input: ModelConfigFilesInput): string[] {
-  const { env, homePath, directory } = input
-  const configDirectory = readEnvironmentVariable(env, 'OPENCODE_CONFIG_DIR')?.trim()
-  const globalDirectory = resolveOpenCodeConfigDirectory(env, homePath, OPENCODE_LAYOUT.app)
-  const ancestors = ancestry(directory).toReversed()
-  const roots = [
-    globalDirectory,
-    ...OPENCODE_LAYOUT.homeFolders.map((folder) => join(homePath, folder)),
-    ...ancestors.flatMap((dir) => OPENCODE_LAYOUT.homeFolders.map((folder) => join(dir, folder))),
-    ...(configDirectory ? [resolve(directory, configDirectory)] : [])
-  ]
-  const directories = roots.flatMap((root) =>
-    OPENCODE_PLUGIN_DIR_NAMES.map((name) => join(root, name))
-  )
-  return [...new Set(directories)]
-}

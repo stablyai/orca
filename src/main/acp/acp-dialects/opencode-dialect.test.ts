@@ -1,12 +1,8 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { KILO_LAUNCH_SPEC } from '../../kilo/kilo-acp-launch-spec'
 import { MIMO_LAUNCH_SPEC } from '../../mimo/mimo-acp-launch-spec'
-import { readOpenCodeListingExpectation } from '../../opencode/model-launch/opencode-config-model-efforts'
 import { structuredAgentSessionCurrentOptions } from '../../native-chat/agent-session-wire/options/structured-agent-session-current-options'
 import {
   IN_PROCESS_OPTIONS_READER,
@@ -135,7 +131,7 @@ it.each([0, 100])(
   }
 )
 
-function modelMenu(ids: readonly string[]) {
+function openCodeModelMenu(ids: readonly string[]) {
   return [
     {
       id: 'model',
@@ -147,342 +143,142 @@ function modelMenu(ids: readonly string[]) {
   ]
 }
 
-it('waits across chained provider and model updates before finalizing a slow OpenCode listing', async () => {
+function fakeOpenCodeListingConnection(
+  onStart: (
+    received:
+      | ((session: {
+          kind: 'new'
+          sessionId: string
+          response: { sessionId: string; configOptions: ReturnType<typeof openCodeModelMenu> }
+        }) => void)
+      | undefined,
+    report: (ids: readonly string[]) => void
+  ) => ReturnType<typeof openCodeModelMenu>
+) {
   let notify: ((event: AcpSessionEvent) => void) | undefined
   const report = (ids: readonly string[]) =>
     notify?.({
       kind: 'known',
       notification: {
         sessionId: 'probe',
-        update: { sessionUpdate: 'config_option_update', configOptions: modelMenu(ids) }
+        update: { sessionUpdate: 'config_option_update', configOptions: openCodeModelMenu(ids) }
       }
     })
+  return {
+    initialize: async () => ({
+      protocolVersion: 1,
+      agentCapabilities: { sessionCapabilities: { delete: {} } }
+    }),
+    subscribe: (listener: (event: AcpSessionEvent) => void) => {
+      notify = listener
+      return () => {
+        notify = undefined
+      }
+    },
+    start: async (_: unknown, received?: Parameters<typeof onStart>[0]) => {
+      const configOptions = onStart(received, report)
+      return {
+        kind: 'new' as const,
+        sessionId: 'probe',
+        response: { sessionId: 'probe', configOptions }
+      }
+    },
+    deleteSession: async () => ({}),
+    setConfigOption: async () => ({ configOptions: [] }),
+    close: async () => true
+  }
+}
+
+it('settles chained updates, fast same-read updates, and shrink-only removals without delaying complete fast listings', async () => {
+  const spec = acpLaunchSpecFor('opencode')!
+  const listing = { kind: 'session' as const, listingNamesConfiguredModel: false }
   vi.useFakeTimers()
   try {
-    const result = readSessionModels({
-      spec: acpLaunchSpecFor('opencode')!,
-      listing: { kind: 'session', listingNamesConfiguredModel: false },
+    const fastComplete = await readSessionModels({
+      spec,
+      listing,
       workspace: '/work',
-      connection: {
-        initialize: async () => ({
-          protocolVersion: 1,
-          agentCapabilities: { sessionCapabilities: { delete: {} } }
-        }),
-        subscribe: (listener) => {
-          notify = listener
-          return () => {
-            notify = undefined
-          }
-        },
-        start: async (_, received) => {
-          vi.advanceTimersByTime(5_140)
-          const started = {
-            kind: 'new' as const,
-            sessionId: 'probe',
-            response: { sessionId: 'probe', configOptions: modelMenu(['builtin/a']) }
-          }
-          received?.(started)
-          setTimeout(() => report(['builtin/a', 'nexus-fireworks/b']), 100)
-          setTimeout(
-            () => report(['builtin/a', 'nexus-fireworks/b', 'magpie/auto/deepseek-v4.1-flash']),
-            300
-          )
-          return started
-        },
-        deleteSession: async () => ({}),
-        setConfigOption: async () => ({ configOptions: [] }),
-        close: async () => true
-      }
+      connection: fakeOpenCodeListingConnection((received) => {
+        vi.advanceTimersByTime(400)
+        const configOptions = openCodeModelMenu(['builtin/a'])
+        received?.({
+          kind: 'new',
+          sessionId: 'probe',
+          response: { sessionId: 'probe', configOptions }
+        })
+        return configOptions
+      })
+    })
+    expect(fastComplete.models.map((model) => model.id)).toEqual(['builtin/a'])
+
+    const chainedSlow = readSessionModels({
+      spec,
+      listing,
+      workspace: '/work',
+      connection: fakeOpenCodeListingConnection((received, report) => {
+        vi.advanceTimersByTime(5_140)
+        const configOptions = openCodeModelMenu(['builtin/a'])
+        received?.({
+          kind: 'new',
+          sessionId: 'probe',
+          response: { sessionId: 'probe', configOptions }
+        })
+        setTimeout(() => report(['builtin/a', 'nexus-fireworks/b']), 100)
+        setTimeout(() => report(['builtin/a', 'nexus-fireworks/b', 'magpie/deepseek']), 300)
+        return configOptions
+      })
     })
     await vi.runAllTimersAsync()
-    expect((await result).models.map((model) => model.id)).toEqual([
+    expect((await chainedSlow).models.map((model) => model.id)).toEqual([
       'builtin/a',
       'nexus-fireworks/b',
-      'magpie/auto/deepseek-v4.1-flash'
+      'magpie/deepseek'
     ])
+
+    const fastSameRead = readSessionModels({
+      spec,
+      listing,
+      workspace: '/work',
+      connection: fakeOpenCodeListingConnection((received, report) => {
+        vi.advanceTimersByTime(400)
+        const configOptions = openCodeModelMenu(['builtin/a'])
+        received?.({
+          kind: 'new',
+          sessionId: 'probe',
+          response: { sessionId: 'probe', configOptions }
+        })
+        report(['builtin/a', 'nexus-fireworks/b'])
+        setTimeout(() => report(['builtin/a', 'nexus-fireworks/b', 'magpie/deepseek']), 100)
+        return configOptions
+      })
+    })
+    await vi.runAllTimersAsync()
+    expect((await fastSameRead).models.map((model) => model.id)).toEqual([
+      'builtin/a',
+      'nexus-fireworks/b',
+      'magpie/deepseek'
+    ])
+
+    const shrinkOnly = readSessionModels({
+      spec,
+      listing,
+      workspace: '/work',
+      connection: fakeOpenCodeListingConnection((received, report) => {
+        vi.advanceTimersByTime(5_140)
+        const configOptions = openCodeModelMenu(['opencode/free', 'anthropic/claude'])
+        received?.({
+          kind: 'new',
+          sessionId: 'probe',
+          response: { sessionId: 'probe', configOptions }
+        })
+        setTimeout(() => report(['anthropic/claude']), 100)
+        return configOptions
+      })
+    })
+    await vi.runAllTimersAsync()
+    expect((await shrinkOnly).models.map((model) => model.id)).toEqual(['anthropic/claude'])
   } finally {
     vi.useRealTimers()
-  }
-})
-
-it('waits past sub-5s session/new when opencode.json providers or disabled_providers are not yet applied', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-opencode-expect-'))
-  try {
-    const home = join(dir, 'home')
-    const configDir = join(home, '.config', 'opencode')
-    const workspace = join(dir, 'bot-workspace')
-    await mkdir(join(configDir, 'plugins'), { recursive: true })
-    await mkdir(workspace, { recursive: true })
-    await writeFile(
-      join(configDir, 'opencode.json'),
-      JSON.stringify({
-        model: 'magpie/auto/deepseek-v4.1-flash',
-        provider: {
-          magpie: { options: { baseURL: 'http://127.0.0.1:3425/v1' } },
-          'nexus-fireworks': { npm: '@ai-sdk/openai-compatible', models: { b: { name: 'B' } } }
-        },
-        disabled_providers: ['opencode']
-      })
-    )
-    const expectation = await readOpenCodeListingExpectation({
-      env: { XDG_CONFIG_HOME: join(home, '.config') },
-      homePath: home,
-      directory: workspace
-    })
-    expect([...expectation.expectedProviders].sort()).toEqual(['magpie', 'nexus-fireworks'])
-    expect([...expectation.disabledProviders]).toEqual(['opencode'])
-    expect(expectation.configuredModel).toBe('magpie/auto/deepseek-v4.1-flash')
-    expect(expectation.hasUserPlugins).toBe(false)
-
-    let notify: ((event: AcpSessionEvent) => void) | undefined
-    const report = (ids: readonly string[]) =>
-      notify?.({
-        kind: 'known',
-        notification: {
-          sessionId: 'probe',
-          update: { sessionUpdate: 'config_option_update', configOptions: modelMenu(ids) }
-        }
-      })
-    vi.useFakeTimers()
-    try {
-      const result = readSessionModels({
-        spec: acpLaunchSpecFor('opencode')!,
-        listing: { kind: 'session', listingNamesConfiguredModel: false },
-        workspace,
-        openCodeListingExpectation: expectation,
-        connection: {
-          initialize: async () => ({
-            protocolVersion: 1,
-            agentCapabilities: { sessionCapabilities: { delete: {} } }
-          }),
-          subscribe: (listener) => {
-            notify = listener
-            return () => {
-              notify = undefined
-            }
-          },
-          start: async (_, received) => {
-            vi.advanceTimersByTime(4_500)
-            const started = {
-              kind: 'new' as const,
-              sessionId: 'probe',
-              response: {
-                sessionId: 'probe',
-                configOptions: modelMenu(['opencode/free', 'builtin/a'])
-              }
-            }
-            received?.(started)
-            setTimeout(() => report(['builtin/a', 'nexus-fireworks/b']), 200)
-            setTimeout(
-              () => report(['builtin/a', 'nexus-fireworks/b', 'magpie/auto/deepseek-v4.1-flash']),
-              1_200
-            )
-            return started
-          },
-          deleteSession: async () => ({}),
-          setConfigOption: async () => ({ configOptions: [] }),
-          close: async () => true
-        }
-      })
-      await vi.runAllTimersAsync()
-      expect((await result).models.map((model) => model.id)).toEqual([
-        'builtin/a',
-        'nexus-fireworks/b',
-        'magpie/auto/deepseek-v4.1-flash'
-      ])
-    } finally {
-      vi.useRealTimers()
-    }
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
-})
-
-it('accepts disabled_providers shrink updates and ignores Orca status plugins while watching user plugins', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-opencode-plugins-'))
-  try {
-    const home = join(dir, 'home')
-    const pluginsDir = join(home, '.config', 'opencode', 'plugins')
-    const workspace = join(dir, 'workspace')
-    await mkdir(pluginsDir, { recursive: true })
-    await mkdir(join(pluginsDir, 'orca-opencode2-status-tui'), { recursive: true })
-    await mkdir(workspace, { recursive: true })
-    await writeFile(join(pluginsDir, 'orca-opencode-status.js'), '// managed')
-    await writeFile(join(pluginsDir, 'orca-opencode2-status.js'), '// managed')
-    const env = { XDG_CONFIG_HOME: join(home, '.config') }
-    const managedOnly = await readOpenCodeListingExpectation({
-      env,
-      homePath: home,
-      directory: workspace
-    })
-    expect(managedOnly.hasUserPlugins).toBe(false)
-
-    const singularPluginDir = join(workspace, '.opencode', 'plugin')
-    await mkdir(singularPluginDir, { recursive: true })
-    await writeFile(join(singularPluginDir, 'local-models.js'), '// user plugin')
-    const withSingularPlugin = await readOpenCodeListingExpectation({
-      env,
-      homePath: home,
-      directory: workspace
-    })
-    expect(withSingularPlugin.hasUserPlugins).toBe(true)
-    await rm(singularPluginDir, { recursive: true, force: true })
-
-    await writeFile(join(pluginsDir, 'magpie-models.js'), '// user plugin')
-    const withUserPlugin = await readOpenCodeListingExpectation({
-      env,
-      homePath: home,
-      directory: workspace
-    })
-    expect(withUserPlugin.hasUserPlugins).toBe(true)
-
-    let notify: ((event: AcpSessionEvent) => void) | undefined
-    vi.useFakeTimers()
-    try {
-      const fastSettled = await readSessionModels({
-        spec: acpLaunchSpecFor('opencode')!,
-        listing: { kind: 'session', listingNamesConfiguredModel: false },
-        workspace,
-        openCodeListingExpectation: managedOnly,
-        connection: {
-          initialize: async () => ({
-            protocolVersion: 1,
-            agentCapabilities: { sessionCapabilities: { delete: {} } }
-          }),
-          subscribe: (listener) => {
-            notify = listener
-            return () => {
-              notify = undefined
-            }
-          },
-          start: async (_, received) => {
-            vi.advanceTimersByTime(500)
-            const started = {
-              kind: 'new' as const,
-              sessionId: 'fast',
-              response: { sessionId: 'fast', configOptions: modelMenu(['builtin/a']) }
-            }
-            received?.(started)
-            return started
-          },
-          deleteSession: async () => ({}),
-          setConfigOption: async () => ({ configOptions: [] }),
-          close: async () => true
-        }
-      })
-      expect(fastSettled.models.map((model) => model.id)).toEqual(['builtin/a'])
-
-      const shrunk = readSessionModels({
-        spec: acpLaunchSpecFor('opencode')!,
-        listing: { kind: 'session', listingNamesConfiguredModel: false },
-        workspace,
-        openCodeListingExpectation: {
-          expectedProviders: new Set(),
-          disabledProviders: new Set(['opencode']),
-          enabledProviders: new Set(),
-          hasUserPlugins: false
-        },
-        connection: {
-          initialize: async () => ({
-            protocolVersion: 1,
-            agentCapabilities: { sessionCapabilities: { delete: {} } }
-          }),
-          subscribe: (listener) => {
-            notify = listener
-            return () => {
-              notify = undefined
-            }
-          },
-          start: async (_, received) => {
-            vi.advanceTimersByTime(1_000)
-            const started = {
-              kind: 'new' as const,
-              sessionId: 'shrink',
-              response: {
-                sessionId: 'shrink',
-                configOptions: modelMenu(['opencode/free', 'anthropic/claude'])
-              }
-            }
-            received?.(started)
-            setTimeout(
-              () =>
-                notify?.({
-                  kind: 'known',
-                  notification: {
-                    sessionId: 'shrink',
-                    update: {
-                      sessionUpdate: 'config_option_update',
-                      configOptions: modelMenu(['anthropic/claude'])
-                    }
-                  }
-                }),
-              200
-            )
-            return started
-          },
-          deleteSession: async () => ({}),
-          setConfigOption: async () => ({ configOptions: [] }),
-          close: async () => true
-        }
-      })
-      await vi.runAllTimersAsync()
-      expect((await shrunk).models.map((model) => model.id)).toEqual(['anthropic/claude'])
-
-      const pluginUpdated = readSessionModels({
-        spec: acpLaunchSpecFor('opencode')!,
-        listing: { kind: 'session', listingNamesConfiguredModel: false },
-        workspace,
-        openCodeListingExpectation: withUserPlugin,
-        connection: {
-          initialize: async () => ({
-            protocolVersion: 1,
-            agentCapabilities: { sessionCapabilities: { delete: {} } }
-          }),
-          subscribe: (listener) => {
-            notify = listener
-            return () => {
-              notify = undefined
-            }
-          },
-          start: async (_, received) => {
-            vi.advanceTimersByTime(1_000)
-            const started = {
-              kind: 'new' as const,
-              sessionId: 'plugin-fast',
-              response: { sessionId: 'plugin-fast', configOptions: modelMenu(['builtin/a']) }
-            }
-            received?.(started)
-            setTimeout(
-              () =>
-                notify?.({
-                  kind: 'known',
-                  notification: {
-                    sessionId: 'plugin-fast',
-                    update: {
-                      sessionUpdate: 'config_option_update',
-                      configOptions: modelMenu(['builtin/a', 'magpie/auto/deepseek-v4.1-flash'])
-                    }
-                  }
-                }),
-              400
-            )
-            return started
-          },
-          deleteSession: async () => ({}),
-          setConfigOption: async () => ({ configOptions: [] }),
-          close: async () => true
-        }
-      })
-      await vi.runAllTimersAsync()
-      expect((await pluginUpdated).models.map((model) => model.id)).toEqual([
-        'builtin/a',
-        'magpie/auto/deepseek-v4.1-flash'
-      ])
-    } finally {
-      vi.useRealTimers()
-    }
-  } finally {
-    await rm(dir, { recursive: true, force: true })
   }
 })
 

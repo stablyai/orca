@@ -53,7 +53,6 @@ import { acpListingFailure, signedOutAsUnavailable } from './acp-listing-signed-
 import { cleanupAcpListingSession } from './acp-listing-session-discard'
 import { sealSharedToolProcessChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import { isOpenCodeAgent } from '#shared/program-status/opencode-program-status'
 
 type AcpListingConnect<C> = (
   launch: ProviderProcessLaunch,
@@ -191,16 +190,10 @@ export function createAcpModelCatalogProbe(
               configInput
             )
           } else if (listing.kind === 'session') {
-            const [configEfforts, openCodeListingExpectation] = await Promise.all([
-              discoveryPolicy.readAcpModelConfigEfforts(spec.modelConfigEfforts, configInput),
-              isOpenCodeAgent(spec.agent)
-                ? import('../../opencode/model-launch/opencode-config-model-efforts')
-                    .then(({ readOpenCodeListingExpectation }) =>
-                      readOpenCodeListingExpectation(configInput)
-                    )
-                    .catch(() => undefined)
-                : Promise.resolve(undefined)
-            ])
+            const configEfforts = await discoveryPolicy.readAcpModelConfigEfforts(
+              spec.modelConfigEfforts,
+              configInput
+            )
             current()
             // Remove disposable session storage after the process closes.
             const folderArgs = listing.argsInSessionFolder
@@ -262,7 +255,6 @@ export function createAcpModelCatalogProbe(
                         launchedAtMs
                       },
                       configEfforts,
-                      openCodeListingExpectation,
                       confirmListing: project?.confirm
                     })
                   },

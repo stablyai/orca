@@ -1,4 +1,3 @@
-import { readdir } from 'node:fs/promises'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import {
   openLocalRegularFile,
@@ -9,7 +8,7 @@ import { assertJsonTextStructureWithinLimits } from '#shared/json-stream/json-te
 import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { OPENCODE_DEFAULT_VARIANT, openCodeVariantLabel } from './opencode-model-catalog-listing'
-import { openCodeModelConfigFiles, openCodePluginDirectories } from './opencode-model-config-files'
+import { openCodeModelConfigFiles } from './opencode-model-config-files'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { isNonBlankString } from '#shared/validation/non-empty-string'
 
@@ -133,196 +132,30 @@ async function readConfigText(path: string): Promise<string | null> {
   }
 }
 
-type OpenCodeConfigReadInput = {
+/** Reads per-model effort menus declared in OpenCode 1.x/2.x config files and inline config. */
+export async function readOpenCodeConfigModelEfforts(input: {
   env: Readonly<Record<string, string>>
   homePath: string
   directory: string
   configFiles?: ReadonlyMap<string, Buffer>
-}
-
-export type OpenCodeListingExpectation = {
-  expectedProviders: ReadonlySet<string>
-  disabledProviders: ReadonlySet<string>
-  enabledProviders: ReadonlySet<string>
-  configuredModel?: string
-  hasUserPlugins: boolean
-}
-
-const ORCA_MANAGED_PLUGIN_PREFIXES = [
-  'orca-opencode-status',
-  'orca-opencode2-status',
-  'orca-opencode-startup-prompt'
-]
-
-async function readParsedOpenCodeConfigs(
-  input: OpenCodeConfigReadInput
-): Promise<Record<string, unknown>[]> {
+}): Promise<ReadonlyMap<string, AgentSessionOptionChoice[]>> {
   const inline = readEnvironmentVariable(input.env, 'OPENCODE_CONFIG_CONTENT')?.trim()
   if (input.configFiles && input.configFiles.size === 0 && !inline) {
-    return []
+    return new Map()
   }
   const texts = input.configFiles
     ? openCodeModelConfigFiles(input).map(
         (file) => input.configFiles?.get(file)?.toString('utf8') ?? null
       )
     : await Promise.all(openCodeModelConfigFiles(input).map(readConfigText))
-  const parsed: Record<string, unknown>[] = []
+  const states = new Map<string, ModelEffortState>()
+  const custom = new Set<string>()
   for (const text of inline ? [...texts, inline] : texts) {
     const config = text ? parseJsoncObject(text) : null
     if (config) {
-      parsed.push(config)
+      collectProviderEfforts(config.provider, states, custom)
+      collectProviderEfforts(config.providers, states, custom)
     }
-  }
-  return parsed
-}
-
-function isCustomOrModelProvider(provider: Record<string, unknown>): boolean {
-  if (
-    isNonBlankString(provider.npm) ||
-    isNonBlankString(provider.package) ||
-    isNonBlankString(provider.api)
-  ) {
-    return true
-  }
-  if (
-    isPlainRecord(provider.options) &&
-    (isNonBlankString(provider.options.baseURL) ||
-      isNonBlankString(provider.options.baseUrl) ||
-      isNonBlankString(provider.options.apiKey))
-  ) {
-    return true
-  }
-  return (
-    isPlainRecord(provider.models) &&
-    Object.values(provider.models).some((model) => isPlainRecord(model) && model.disabled !== true)
-  )
-}
-
-function collectExpectedProviders(providers: unknown, target: Set<string>): void {
-  if (!isPlainRecord(providers)) {
-    return
-  }
-  for (const [providerId, raw] of Object.entries(providers)) {
-    if (!providerId || !isPlainRecord(raw)) {
-      continue
-    }
-    if (raw.disabled === true) {
-      target.delete(providerId)
-    } else if (isCustomOrModelProvider(raw)) {
-      target.add(providerId)
-    }
-  }
-}
-
-function readStringList(value: unknown): string[] | null {
-  if (!Array.isArray(value)) {
-    return null
-  }
-  return value.filter(isNonBlankString).map((entry) => entry.trim())
-}
-
-function hasConfiguredPlugins(value: unknown): boolean {
-  if (Array.isArray(value)) {
-    return value.length > 0
-  }
-  return isPlainRecord(value) && Object.keys(value).length > 0
-}
-
-function parseConfiguredModelId(value: unknown): string | undefined {
-  if (!isNonBlankString(value)) {
-    return undefined
-  }
-  const trimmed = value.trim()
-  const hash = trimmed.indexOf('#')
-  const base = hash > 0 ? trimmed.slice(0, hash) : trimmed
-  const slash = base.indexOf('/')
-  return slash > 0 && slash < base.length - 1 ? base : undefined
-}
-
-async function hasUserOpenCodePluginFiles(input: OpenCodeConfigReadInput): Promise<boolean> {
-  const dirs = openCodePluginDirectories(input)
-  const listings = await Promise.all(dirs.map((dir) => readdir(dir).catch((): string[] => [])))
-  return listings.some((entries) =>
-    entries.some(
-      (name) =>
-        !name.startsWith('.') &&
-        !ORCA_MANAGED_PLUGIN_PREFIXES.some((prefix) => name.startsWith(prefix))
-    )
-  )
-}
-
-/** Reads providers, model and plugin presence from OpenCode config so ACP listing waits when they are missing. */
-export async function readOpenCodeListingExpectation(
-  input: OpenCodeConfigReadInput
-): Promise<OpenCodeListingExpectation> {
-  const [configs, hasPluginFiles] = await Promise.all([
-    readParsedOpenCodeConfigs(input),
-    hasUserOpenCodePluginFiles(input)
-  ])
-  const expectedProviders = new Set<string>()
-  let disabledProviders = new Set<string>()
-  let enabledProviders = new Set<string>()
-  let configuredModel: string | undefined
-  let configuredPlugins = false
-  for (const config of configs) {
-    collectExpectedProviders(config.provider, expectedProviders)
-    collectExpectedProviders(config.providers, expectedProviders)
-    const disabled = readStringList(config.disabled_providers)
-    if (disabled) {
-      disabledProviders = new Set(disabled)
-    }
-    const enabled = readStringList(config.enabled_providers)
-    if (enabled) {
-      enabledProviders = new Set(enabled)
-    }
-    const model = parseConfiguredModelId(config.model)
-    if (model) {
-      configuredModel = model
-    }
-    if (hasConfiguredPlugins(config.plugin) || hasConfiguredPlugins(config.plugins)) {
-      configuredPlugins = true
-    }
-  }
-  for (const provider of disabledProviders) {
-    expectedProviders.delete(provider)
-  }
-  if (enabledProviders.size > 0) {
-    for (const provider of expectedProviders) {
-      if (!enabledProviders.has(provider)) {
-        expectedProviders.delete(provider)
-      }
-    }
-  }
-  if (configuredModel) {
-    const provider = configuredModel.slice(0, configuredModel.indexOf('/'))
-    if (
-      disabledProviders.has(provider) ||
-      (enabledProviders.size > 0 && !enabledProviders.has(provider))
-    ) {
-      configuredModel = undefined
-    } else {
-      expectedProviders.add(provider)
-    }
-  }
-  return {
-    expectedProviders,
-    disabledProviders,
-    enabledProviders,
-    ...(configuredModel ? { configuredModel } : {}),
-    hasUserPlugins: configuredPlugins || hasPluginFiles
-  }
-}
-
-/** Reads per-model effort menus declared in OpenCode 1.x/2.x config files and inline config. */
-export async function readOpenCodeConfigModelEfforts(
-  input: OpenCodeConfigReadInput
-): Promise<ReadonlyMap<string, AgentSessionOptionChoice[]>> {
-  const configs = await readParsedOpenCodeConfigs(input)
-  const states = new Map<string, ModelEffortState>()
-  const custom = new Set<string>()
-  for (const config of configs) {
-    collectProviderEfforts(config.provider, states, custom)
-    collectProviderEfforts(config.providers, states, custom)
   }
   const efforts = new Map<string, AgentSessionOptionChoice[]>()
   for (const [id, state] of states) {
