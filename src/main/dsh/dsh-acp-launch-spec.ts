@@ -124,6 +124,103 @@ async function dshSessionFolderArgs(
   return [...args, '--patch', patchPath]
 }
 
+// DSH's ACP server forwards prompt text to the model without slash-command dispatch, so the same
+// per-launch patch carries a plugin that runs DSH's own `/compact` command while the agent is idle.
+const DSH_COMPACTION_PLUGIN = `// Route ACP /compact prompts to DSH's own command-compact service.
+const COMPACT_COMMAND = '/compact'
+const SEPARATORS = ' \\t\\r\\n'
+const pending = new Map()
+const discarded = new Set()
+
+function messageText(message) {
+  if (!message || !Array.isArray(message.content)) return ''
+  let text = ''
+  for (const block of message.content) {
+    if (block && block.type === 'text' && typeof block.text === 'string') text += block.text
+  }
+  return text
+}
+
+function compactCommandLine(agent, message) {
+  if (!agent || !message || typeof message.id !== 'string') return null
+  if (agent.session?.header?.origin === 'subagent') return null
+  if (message.source?.kind !== 'user') return null
+  const line = messageText(message).trim()
+  const lower = line.toLowerCase()
+  if (!lower.startsWith(COMPACT_COMMAND)) return null
+  const next = lower[COMPACT_COMMAND.length]
+  if (next !== undefined && !SEPARATORS.includes(next)) return null
+  return COMPACT_COMMAND + line.slice(COMPACT_COMMAND.length)
+}
+
+export function apply(ctx) {
+  ctx.on('agent/inbox/inserted', ({ agent, message } = {}) => {
+    if (message && discarded.has(message.id)) {
+      discarded.delete(message.id)
+      if (typeof agent?.inbox?.remove === 'function') {
+        try { agent.inbox.remove(message.id) } catch {}
+      }
+      return
+    }
+    if (!agent || !message || pending.has(message.id)) return
+    const line = compactCommandLine(agent, message)
+    if (line === null) return
+    const commands = ctx.get?.('commands')
+    if (!commands || typeof commands.execute !== 'function') return
+    if (typeof commands.find === 'function' && !commands.find(agent, 'compact')) return
+    let outcome
+    try {
+      outcome = Promise.resolve(commands.execute(agent, line, [], new AbortController().signal)).then(
+        (execution) => ({ execution }),
+        (error) => ({ error })
+      )
+    } catch (error) {
+      outcome = Promise.resolve({ error })
+    }
+    pending.set(message.id, outcome)
+  })
+
+  ctx.on('agent/inbox/discarded', ({ message } = {}) => {
+    if (message && typeof message.id === 'string') pending.delete(message.id)
+  })
+
+  ctx.on('agent/pre-step', (payload, next) => {
+    const { messages } = payload || {}
+    if (!Array.isArray(messages)) return next()
+    const intercepted = messages.filter((message) => pending.has(message.id))
+    if (intercepted.length === 0) return next()
+    const ids = new Set(intercepted.map((message) => message.id))
+    return Promise.all(intercepted.map((message) => pending.get(message.id))).then((outcomes) => {
+      for (const id of ids) pending.delete(id)
+      for (const outcome of outcomes) {
+        let error
+        if (outcome.error) {
+          error = outcome.error
+        } else if (!outcome.execution) {
+          error = new Error('DSH did not accept /compact')
+        } else if (!outcome.execution.result) {
+          error = new Error('DeepSeek Harness does not support /compact')
+        } else if (outcome.execution.result.kind === 'error') {
+          error = new Error(outcome.execution.result.text || 'Compaction failed')
+        }
+        if (error) {
+          // DSH returns a claimed message to the inbox when its turn fails; drop
+          // this command so the next wake cannot replay it or compact twice.
+          for (const id of ids) discarded.add(id)
+          throw error
+        }
+      }
+      if (ids.size === messages.length) return { kind: 'enter', messages: [] }
+      return next().then((decision) => {
+        if (decision.kind !== 'enter') return decision
+        const remaining = decision.messages.filter((message) => !ids.has(message.id))
+        return { ...decision, messages: remaining }
+      })
+    })
+  })
+}
+`
+
 // DSH mounts standing instructions via a per-launch Cordis `--patch` plugin without modifying
 // workspace files; `interpolate: false` keeps `{{...}}` text literal (checked live on 0.2.2-rc.5).
 const deliverDshInstructions: AcpInstructionsDelivery = {
@@ -134,6 +231,7 @@ const deliverDshInstructions: AcpInstructionsDelivery = {
     const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
     try {
       const pluginPath = join(dir, 'orca-instructions.mjs')
+      const compactionPluginPath = join(dir, 'orca-compaction.mjs')
       const patchPath = join(dir, 'orca-instructions.patch.json')
       const sandboxKeptPath = join(dir, 'sandbox-kept')
       // Presets persist across downgrade. Keep grants process-local and revoke old elevated overrides.
@@ -200,10 +298,16 @@ export function apply(ctx) {
 `
       const patch = JSON.stringify([
         { id: 'permission', disabled: true },
-        { insert: [{ id: 'orca-instructions', name: pluginPath }] },
+        {
+          insert: [
+            { id: 'orca-instructions', name: pluginPath },
+            { id: 'orca-compaction', name: compactionPluginPath }
+          ]
+        },
         { id: 'acp', inject: ['acpAppStartup', 'orcaPermissions'] }
       ])
       await writeFile(pluginPath, plugin, { mode: 0o600 })
+      await writeFile(compactionPluginPath, DSH_COMPACTION_PLUGIN, { mode: 0o600 })
       await writeFile(patchPath, patch, { mode: 0o600 })
       return {
         args: [...(await dshDesktopProviderArgs(dir, env)), '--patch', patchPath],
@@ -295,6 +399,9 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     ]
   },
   instructions: deliverDshInstructions,
+  // DSH ships /compact, but its ACP server does not dispatch slash commands; the per-launch plugin
+  // above routes /compact to DSH's command-compact service.
+  compaction: true,
   absoluteMcpCommands: true,
   transcriptImport: DSH_TRANSCRIPT_IMPORT,
   sessionHistory: DSH_SESSION_HISTORY,

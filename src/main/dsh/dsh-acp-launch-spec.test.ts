@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { YOLO_TUI_AGENT_ENV } from '#shared/agent-launch/permissions/tui-agent-permissions'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -247,6 +247,160 @@ describe('DSH entries that wait for permissionPresets (#78767)', () => {
     }
   )
 })
+
+describe('DSH manual compaction (#63983)', () => {
+  it('advertises /compact capability', () => {
+    expect(acpStructuredAgentDefinition(DSH_LAUNCH_SPEC).capabilities.compact).toBe(true)
+  })
+
+  it('runs DSH command-compact and finishes the prompt without a model step', async () => {
+    const plugin = await applyCompactionPlugin(() =>
+      Promise.resolve({
+        result: { kind: 'success', text: 'Compacted 2 history items (~10 tokens).' }
+      })
+    )
+    const agent = compactionAgent()
+    const message = compactionMessage('m-ok')
+    plugin.emit('agent/inbox/inserted', { agent, message })
+
+    expect(plugin.execute).toHaveBeenCalledWith(agent, '/compact', [], expect.any(AbortSignal))
+    await expect(
+      plugin.preStep({ messages: [message] }, () =>
+        Promise.reject(new Error('the model step must not run'))
+      )
+    ).resolves.toEqual({ kind: 'enter', messages: [] })
+  })
+
+  it('fails the prompt with DSH command error and drops the returned inbox message', async () => {
+    const plugin = await applyCompactionPlugin(() =>
+      Promise.resolve({ result: { kind: 'error', text: 'Usage: /compact (no arguments)' } })
+    )
+    const agent = compactionAgent()
+    const message = compactionMessage('m-error')
+    plugin.emit('agent/inbox/inserted', { agent, message })
+
+    const next = () => Promise.resolve({ kind: 'enter' as const, messages: [message] })
+    await expect(plugin.preStep({ messages: [message] }, next)).rejects.toThrow(
+      'Usage: /compact (no arguments)'
+    )
+    plugin.emit('agent/inbox/inserted', { agent, message })
+    expect(agent.inbox.remove).toHaveBeenCalledWith('m-error')
+    expect(plugin.execute).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves ordinary messages and other commands to the model', async () => {
+    const plugin = await applyCompactionPlugin(() =>
+      Promise.resolve({ result: { kind: 'success', text: 'unused' } })
+    )
+    const agent = compactionAgent()
+    const message = compactionMessage('m-normal', 'hello /compact')
+    plugin.emit('agent/inbox/inserted', { agent, message })
+
+    expect(plugin.execute).not.toHaveBeenCalled()
+    const decision = { kind: 'enter' as const, messages: [message] }
+    await expect(
+      plugin.preStep({ messages: [message] }, () => Promise.resolve(decision))
+    ).resolves.toBe(decision)
+  })
+})
+
+type CompactionMessage = {
+  id: string
+  source: { kind: string }
+  content: { type: 'text'; text: string }[]
+}
+
+type CompactionDecision =
+  | { kind: 'enter'; messages: readonly CompactionMessage[] }
+  | { kind: 'reject' }
+
+type CompactionAgent = {
+  session: { header: { origin?: string } }
+  inbox: { remove: (id: string) => boolean }
+}
+
+type CompactionPreStep = (
+  payload: { messages: CompactionMessage[] },
+  next: () => Promise<CompactionDecision>
+) => Promise<CompactionDecision>
+
+function compactionAgent(): CompactionAgent {
+  return {
+    session: { header: { origin: 'root' } },
+    inbox: { remove: vi.fn((_id: string) => true) }
+  }
+}
+
+function compactionMessage(id: string, text = '/compact'): CompactionMessage {
+  return { id, source: { kind: 'user' }, content: [{ type: 'text', text }] }
+}
+
+async function applyCompactionPlugin(
+  execution: () => Promise<{ result?: { kind: 'success' | 'error'; text?: string } }>
+) {
+  const dir = tempDir('dsh-compaction-plugin-')
+  const unused = async (): Promise<string> => {
+    throw new Error('DSH writes only to its own folder')
+  }
+  await DSH_LAUNCH_SPEC.instructions?.launch({
+    text: '',
+    fullAccess: false,
+    file: unused,
+    folder: unused,
+    emptyFolder: async () => dir,
+    env: {},
+    cwd: dir,
+    version: null
+  })
+  const plugin = (await import(pathToFileURL(join(dir, 'orca-compaction.mjs')).href)) as {
+    apply(ctx: { get(name: string): unknown; on(event: string, listener: unknown): void }): void
+  }
+  const inserted: ((payload: { agent: CompactionAgent; message: CompactionMessage }) => void)[] = []
+  const discarded: ((payload: { message: CompactionMessage }) => void)[] = []
+  const preStep: CompactionPreStep[] = []
+  const execute = vi.fn(
+    async (
+      _agent: CompactionAgent,
+      _line: string,
+      _attachments: readonly unknown[],
+      _signal: AbortSignal
+    ) => execution()
+  )
+  plugin.apply({
+    get(name: string) {
+      return name === 'commands' ? { find: () => ({ name: 'compact' }), execute } : undefined
+    },
+    on(event: string, listener: unknown) {
+      if (event === 'agent/inbox/inserted') {
+        inserted.push(listener as (typeof inserted)[number])
+      } else if (event === 'agent/inbox/discarded') {
+        discarded.push(listener as (typeof discarded)[number])
+      } else if (event === 'agent/pre-step') {
+        preStep.push(listener as CompactionPreStep)
+      }
+    }
+  })
+  return {
+    execute,
+    emit(event: string, payload: unknown) {
+      if (event === 'agent/inbox/inserted') {
+        for (const listener of inserted) {
+          listener(payload as { agent: CompactionAgent; message: CompactionMessage })
+        }
+      } else if (event === 'agent/inbox/discarded') {
+        for (const listener of discarded) {
+          listener(payload as { message: CompactionMessage })
+        }
+      }
+    },
+    preStep(
+      payload: { messages: CompactionMessage[] },
+      next: () => Promise<CompactionDecision>
+    ): Promise<CompactionDecision> {
+      return preStep[0]!(payload, next)
+    }
+  }
+}
 
 type ProvidedDshPresets = {
   current: (session: object) => string
