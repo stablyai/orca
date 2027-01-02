@@ -69,7 +69,7 @@ function matchBlockHtml(content: string, start: number): string | null {
 // comments, padded or uppercase tags, and a nested toggle that a list above it could take in.
 const REWRITTEN_TOGGLE_HTML =
   /<\/?p\b|<br\b|<!--|<(?:\/?summary|\/details)\s+>|\n[ \t]+<details\b|\S[ \t]*\n<details\b/i
-const UPPERCASE_TAG = /<\/?[a-z]*[A-Z]/
+const TOGGLE_TAG = /<\/?(?:details|summary)\b/gi
 const BARE_LIST_MARKER = /^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]*)+(?:\[[ xX]\][ \t]*)?$/
 
 /** A toggle in a list item: its source end, and its HTML without the item's indent if it is editable. */
@@ -90,7 +90,8 @@ function matchListItemToggle(
     return null
   }
   const end = start + raw.length
-  const lines = raw.split('\n')
+  // The envelope hides its text from marked, which would otherwise drop a CRLF's CR.
+  const lines = raw.split(/\r?\n/)
   // A shallower line can end the list item, so the toggle is not all in it.
   if (
     source.slice(end, findLineEnd(source, end)).trim() !== '' ||
@@ -105,7 +106,7 @@ function matchListItemToggle(
     toggle?.raw === html &&
     isEditableDetailsHtmlBlock(toggle) &&
     !REWRITTEN_TOGGLE_HTML.test(masked) &&
-    !UPPERCASE_TAG.test(masked)
+    !masked.match(TOGGLE_TAG)?.some((tag) => tag !== tag.toLowerCase())
   return { end, html: isEditable ? html : null }
 }
 
@@ -390,8 +391,8 @@ function encodeMarkdownSource(
       if (listToggle?.html) {
         // A table or a line of text directly above could take in the envelope. Under a bare
         // marker nothing can, and a blank line there would end the item.
-        const lineAbove = source.slice(source.lastIndexOf('\n', index - 2) + 1, index - 1)
-        const gap = lineAbove.trim() === '' || BARE_LIST_MARKER.test(lineAbove) ? '' : '\n'
+        const lineAbove = source.slice(source.lastIndexOf('\n', index - 2) + 1, index).trimEnd()
+        const gap = lineAbove === '' || BARE_LIST_MARKER.test(lineAbove) ? '' : '\n'
         // Every list tokenizer keeps a one-line envelope whole; raw toggle lines would be split.
         result +=
           gap + ' '.repeat(listContentColumn) + transport.create('block-html', listToggle.html)
