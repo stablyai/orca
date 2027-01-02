@@ -291,7 +291,15 @@ function WorkerRow({
       title={liveRailWorkerName(worker)}
       detail={liveRailWorkerDetail(t, worker)}
       detailTone={worker.question ? 'amber' : failed ? 'red' : null}
-      time={failed ? null : workerTime(worker)}
+      time={
+        failed ? null : (
+          <WorkerTime
+            state={worker.state}
+            startedAt={worker.startedAt}
+            changedAt={worker.changedAt}
+          />
+        )
+      }
       onPress={onOpenWorker && !worker.question ? () => onOpenWorker(dispatchId, name) : undefined}
       button={null}
     />
@@ -299,7 +307,11 @@ function WorkerRow({
 }
 
 /** Only a running worker's clock runs. A failed one shows no time: the host doesn't say when it stopped. */
-function workerTime({ state, startedAt, changedAt }: LiveRailWorker): ReactNode {
+function WorkerTime({
+  state,
+  startedAt,
+  changedAt
+}: Pick<LiveRailWorker, 'state' | 'startedAt' | 'changedAt'>): ReactNode {
   if (state === 'running') {
     return startedAt ? <ElapsedTime startedAt={startedAt} /> : null
   }
