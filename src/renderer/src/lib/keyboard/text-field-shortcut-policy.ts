@@ -1,5 +1,5 @@
-import { keybindingRunsInTextField } from '#shared/keybindings/matching'
-import type { KeybindingActionId } from '#shared/keybindings/types'
+import { keybindingMatchesAction, keybindingRunsInTextField } from '#shared/keybindings/matching'
+import type { KeybindingActionId, KeybindingOverrides } from '#shared/keybindings/types'
 import {
   isEditableTarget,
   isFileSearchInputTarget,
@@ -72,7 +72,8 @@ export function fileSearchClaimsTextKey(event: TextKeyEvent): boolean {
 
 export function textFieldClaimsActionKey(
   event: TextKeyEvent,
-  actionId?: KeybindingActionId
+  actionId?: KeybindingActionId,
+  overrides?: KeybindingOverrides
 ): boolean {
   if (isNativeChatPromptTarget(event.target)) {
     return nativeChatPromptClaimsShortcut(
@@ -101,8 +102,10 @@ export function textFieldClaimsActionKey(
   if (actionId) {
     return !keybindingRunsInTextField(actionId, event, platform)
   }
-  // Why: a plain input owns only typing and editing keys; richer editors also own save and formatting chords.
+  // Why: a plain input owns typing, editing and save keys (PDF form fields save); richer editors also own formatting chords.
   return (
-    !(event.target instanceof HTMLInputElement) || nativeChatPromptClaimsShortcut(event, platform)
+    !(event.target instanceof HTMLInputElement) ||
+    nativeChatPromptClaimsShortcut(event, platform) ||
+    keybindingMatchesAction('editor.save', event, platform, overrides)
   )
 }

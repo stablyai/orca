@@ -98,12 +98,13 @@ function replaysRightSidebar({ input, action, page, keybindings, pageChord }: Gu
   )
 }
 
-/** A chord only a plugin binds replays too, unless the page may be typing or picking an element with it. */
+/** A chord only a plugin binds replays too, unless the page may be typing, saving or picking an element with it. */
 function replaysPluginChord({ input, action, keybindings }: GuestKeyPress): boolean {
   return (
     action === null &&
     !mayBeAltGraph(input) &&
     pluginBindsNonEditingChord(input, keybindings) &&
+    !keybindingMatchesAction('editor.save', input, process.platform, keybindings) &&
     !keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings)
   )
 }

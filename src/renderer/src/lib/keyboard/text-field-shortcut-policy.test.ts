@@ -21,11 +21,14 @@ describe('plugin chords in text fields', () => {
     expect(textFieldClaimsActionKey({ target, ...editingKey })).toBe(true)
   })
 
-  it('leaves the save chord with a multi-line editor', () => {
+  it('leaves the save chord with a multi-line editor or an input', () => {
     vi.spyOn(shortcutPlatform, 'getShortcutPlatform').mockReturnValue('darwin')
     const save = { key: 's', code: 'KeyS', metaKey: true }
 
     expect(textFieldClaimsActionKey({ target: document.createElement('textarea'), ...save })).toBe(
+      true
+    )
+    expect(textFieldClaimsActionKey({ target: document.createElement('input'), ...save })).toBe(
       true
     )
   })
