@@ -9,6 +9,11 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { getHostHealthBadgeLabel } from './worktree-host-health'
 
+/** Refused pairings (`access-revoked` or `server-replaced`) must withdraw prior host facts. */
+export function isRelayedHostPairingRefused(host: Pick<MobileRelayHost, 'blockedReason'>): boolean {
+  return host.blockedReason === 'access-revoked' || host.blockedReason === 'server-replaced'
+}
+
 export function serverHostHealth(host: MobileRelayHost): ExecutionHostHealth {
   return host.relay === 'update-needed' ? 'blocked' : host.health
 }
@@ -35,7 +40,7 @@ export function serverHostHealthLabel(host: MobileRelayHost, t: Translate): stri
     return getHostHealthBadgeLabel(getExecutionHostVmStateHealth(host.vmState), t, host.vmState)
   }
   // Why: an update fixes neither a refused pairing nor a different server.
-  if (host.blockedReason === 'access-revoked' || host.blockedReason === 'server-replaced') {
+  if (isRelayedHostPairingRefused(host)) {
     return getHostHealthBadgeLabel('error', t)
   }
   return undefined
