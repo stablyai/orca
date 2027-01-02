@@ -32,6 +32,8 @@ export function createHangWatchdogDetectionLoop(
   const stallMs =
     config.stallMs !== undefined && config.stallMs < config.timeoutMs ? config.stallMs : null
   let lastHeartbeatAt = config.now()
+  // Unlike lastHeartbeatAt, short gaps never move it: main answers after every wake, so silence across several is no sleep.
+  let silentSince: number | null = lastHeartbeatAt
   let lastTickAt = config.now()
   let lastTickMonotonic = config.monotonicNow?.() ?? null
   let detected: 'stall' | 'hang' | null = null
@@ -59,6 +61,9 @@ export function createHangWatchdogDetectionLoop(
           monoBefore !== null && monoNow !== null ? Math.max(0, monoNow - monoBefore) : null
         const blockedMs = monoMs !== null ? Math.min(wallMs, monoMs) : wallMs
         lastHeartbeatAt += blockedMs
+        if (silentSince !== null) {
+          silentSince += blockedMs
+        }
         lastTickAt += blockedMs
         if (lastTickMonotonic !== null) {
           lastTickMonotonic += blockedMs
@@ -74,6 +79,7 @@ export function createHangWatchdogDetectionLoop(
       const tickGap = now - previousTickAt
       const sleepGap = isSleepGap(tickGap, monoNow)
       lastHeartbeatAt = now
+      silentSince = now
       if (detected === 'stall' && sleepGap) {
         // Woke before the overdue tick: report and consume its gap first, in the tick's order, so it attaches to this stall.
         lastTickAt = now
@@ -113,7 +119,12 @@ export function createHangWatchdogDetectionLoop(
         }
         wokeHeartbeat = false
         if (tickGap > config.timeoutMs) {
+          silentSince = null
           config.onWatchdogGap?.(tickGap, now - tickGap)
+        } else if (!detected && silentSince !== null && now - silentSince > config.timeoutMs) {
+          const startedAt = silentSince
+          silentSince = null
+          config.onWatchdogGap?.(now - startedAt, startedAt)
         }
         if (endedStall) {
           config.onStallEndedBySleep?.(tickGap)

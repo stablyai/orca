@@ -182,6 +182,34 @@ describe('hang watchdog sleep vs starvation across linux, darwin, and win32', ()
     expect(hangs).toEqual([])
   })
 
+  it('darwin: records one gap when a starved watchdog outlasts the timeout in short gaps, none when main answers each wake', () => {
+    const gapsWhen = (mainAnswers: boolean): [number, number][] => {
+      let wall = 1_000
+      const gaps: [number, number][] = []
+      const loop = createHangWatchdogDetectionLoop({
+        timeoutMs: 45_000,
+        checkIntervalMs: 5_000,
+        stallMs: 8_000,
+        now: () => wall,
+        onStallDetected: () => true,
+        onHangDetected: () => {},
+        onHangResolved: () => {},
+        onWatchdogGap: (ms, startedAt) => gaps.push([ms, startedAt])
+      })
+      for (let check = 0; check < 27; check += 1) {
+        wall += 20_000
+        loop.tick()
+        if (mainAnswers) {
+          loop.recordHeartbeat()
+        }
+      }
+      return gaps
+    }
+
+    expect(gapsWhen(false)).toEqual([[60_000, 1_000]])
+    expect(gapsWhen(true)).toEqual([])
+  })
+
   it('darwin: does not record a freeze on a second 15-minute sleep gap without a new suspend notice (tick-first and heartbeat-first)', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     vi.useFakeTimers({
