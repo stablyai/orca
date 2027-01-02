@@ -84,7 +84,9 @@ export function readAccountList(
         ...(result.listingInProgress ? { listingInProgress: true as const } : {}),
         ...(result.unavailable?.reason === 'agentCommandNotRunnable'
           ? { unavailable: result.unavailable }
-          : {})
+          : result.unavailable || result.probeFailed
+            ? { probeFailed: true as const }
+            : {})
       }
     : result
 }

@@ -122,6 +122,12 @@ export async function readBotMoveNeeds(
     ...botPluginAccounts(bot).map(({ appName }) => appName),
     own.composio && 'Composio'
   ].filter((name): name is string => Boolean(name))
+  // No answer, one that is not final, or a list kept from before the last check failed.
+  const isAgentUnknown =
+    !listing ||
+    (!noAgent &&
+      (listing.origin === 'unknown' ||
+        Boolean(listing.listingInProgress || listing.waitExpired || listing.probeFailed)))
   // Without it here, it doesn't matter there.
   const isUnknown = (here: boolean | null, there: boolean | null) =>
     here === null || (here && there === null)
@@ -132,7 +138,7 @@ export async function readBotMoveNeeds(
     agent: noAgent === 'notSignedIn' ? 'signed-out' : noAgent ? 'missing' : null,
     unchecked:
       own.unchecked ||
-      listing === null ||
+      isAgentUnknown ||
       imessage === null ||
       isUnknown(gh, ghThere) ||
       isUnknown(linear, linearThere)
