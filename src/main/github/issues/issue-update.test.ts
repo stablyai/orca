@@ -55,6 +55,14 @@ it.each([
     'gh: could not edit acme/network-sdk#7: state locked',
     'Failed to update issue: gh: could not edit acme/network-sdk#7: state locked'
   ],
+  [
+    'gh: Unable to create comment because issue is locked. (HTTP 403)',
+    'Invalid update — Unable to create comment because issue is locked.'
+  ],
+  [
+    'gh: Resource not accessible by personal access token (HTTP 403)',
+    "You don't have permission to edit this issue. Check your GitHub token scopes."
+  ],
   ['gh: FileNotFoundError in title', 'Failed to update issue: gh: FileNotFoundError in title']
 ])('reads the gh failure "%s"', async (stderr, error) => {
   vi.mocked(ghExecFileAsync).mockReset().mockRejectedValue(new Error(stderr))

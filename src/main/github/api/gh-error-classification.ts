@@ -2,6 +2,16 @@ import type { ClassifiedError } from '#shared/errors/classified-error'
 import { classifyGitHubUnavailable } from '#shared/github/api/api-availability'
 import { classifiedCodeHostError as classified } from '#shared/source-control/code-host-failure-copy'
 
+// No line end: a review appends the reasons from the JSON body to this line.
+const REFUSAL_PATTERN = /^gh: (.+) \(HTTP 403\)/m
+const READ_ONLY_TARGET_PATTERN = /\b(?:issue|conversation) is locked\b|\brepository was archived\b/i
+
+/** GitHub's reason when a 403 is about a locked conversation or archived repository, not access. */
+export function readOnlyTargetRefusal(stderr: string): string | undefined {
+  const refusal = REFUSAL_PATTERN.exec(stderr)?.[1]
+  return refusal && READ_ONLY_TARGET_PATTERN.test(refusal) ? refusal : undefined
+}
+
 export function classifyGhError(stderr: string): ClassifiedError {
   const s = stderr.toLowerCase()
   const trimmed = stderr.trim()
@@ -11,6 +21,10 @@ export function classifyGhError(stderr: string): ClassifiedError {
     return classified('rate_limited', 'github.rateLimited')
   }
   if (s.includes('http 403') || s.includes('resource not accessible')) {
+    const refusal = readOnlyTargetRefusal(stderr)
+    if (refusal) {
+      return classified('permission_denied', 'invalidUpdate', refusal)
+    }
     return classified('permission_denied', 'github.issuePermissionDenied')
   }
   if (s.includes('http 404') || s.includes('could not resolve to a repository')) {
@@ -68,7 +82,9 @@ export function classifyPullRequestUpdateError(
   const trimmed = stderr.trim()
   switch (c.type) {
     case 'permission_denied':
-      return classified(c.type, 'github.pullRequestPermissionDenied')
+      return c.code === 'invalidUpdate'
+        ? c
+        : classified(c.type, 'github.pullRequestPermissionDenied')
     case 'not_found':
       return classified(c.type, 'github.pullRequestNotFound')
     case 'validation_error':
@@ -89,7 +105,6 @@ export function classifyListPrsError(stderr: string): ClassifiedError {
 }
 
 // GitHub also answers 403 for a single run it won't restart: still going, over a month old.
-const REFUSED_RUN_PATTERN = /^gh: (.+) \(HTTP 403\)$/m
 const NO_ACCESS_PATTERN = /admin rights|permission|access|scope/i
 
 // Preserve classification while naming the rerun operation.
@@ -98,7 +113,7 @@ export function classifyRerunChecksError(stderr: string): ClassifiedError {
   const trimmed = stderr.trim()
   switch (c.type) {
     case 'permission_denied': {
-      const refusal = REFUSED_RUN_PATTERN.exec(stderr)?.[1]
+      const refusal = REFUSAL_PATTERN.exec(stderr)?.[1]
       return refusal && !NO_ACCESS_PATTERN.test(stderr)
         ? classified('validation_error', 'github.rerunRejected', refusal)
         : classified(c.type, 'github.rerunPermissionDenied')

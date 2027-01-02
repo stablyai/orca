@@ -2,7 +2,7 @@ import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
 import { githubBodyMediaHeaders } from '../../attachments/body-image-urls'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
-import { classifyGhError } from '../../api/gh-error-classification'
+import { classifyGhError, readOnlyTargetRefusal } from '../../api/gh-error-classification'
 import { classifyGitHubUnavailable } from '#shared/github/api/api-availability'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
@@ -62,6 +62,7 @@ function reviewFailure(text: string): CodeHostFailure {
   }
   if (
     classifyGitHubUnavailable(text) !== 'rate_limited' &&
+    !readOnlyTargetRefusal(text) &&
     (s.includes('http 403') || s.includes('not accessible'))
   ) {
     return codeHostFailure('github.pullRequestPermissionDenied')
