@@ -25356,6 +25356,8 @@
         "thinkingFor": "Pensando há {{duration}}",
         "workingFor": "Trabalhando há {{value0}}",
         "workedFor": "Trabalhou por {{value0}}",
+        "sessionTokens": "Tokens na sessão: {{session}}",
+        "turnTokens": "Tokens neste turno: {{turn}} · Sessão: {{session}}",
         "toggleDetails": "Alternar detalhes do turno",
         "stopping": "Parando…",
         "waitingFor": "Aguardando {{agent}}…",

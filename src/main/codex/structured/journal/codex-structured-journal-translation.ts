@@ -236,8 +236,13 @@ function createCodexTranslation(
           return failure
         }
         compactions.turnEnded(event.threadId, event.params)
+        const activePrimary =
+          event.threadId === primaryThreadId && turnId && activeTurns.has(event.threadId, turnId)
         const admission = turnBoundaries.complete(event)
         if (admission.accepted && turnId) {
+          if (activePrimary) {
+            contextUsage.settlePrimarySpend(turnId)
+          }
           genericFrames.forgetTurnFailure(event.threadId, turnId)
           items.openText.forgetTurn(event.threadId, turnId)
         }
