@@ -37,11 +37,11 @@ const no = (status: number | null, error: string | null) =>
 /** This computer, started on what the last run left on disk. */
 function start() {
   const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
-  const cloud = {
-    account: 'maya' as string | null,
-    answer: no(409, 'not_yet') as ConnectorResult<unknown>,
-    asked: [] as [string, unknown][]
-  }
+  const cloud: {
+    account: string | null
+    answer: ConnectorResult<unknown>
+    asked: [string, unknown][]
+  } = { account: 'maya', answer: no(409, 'not_yet'), asked: [] }
   const call = async (path: string, body: unknown) => {
     cloud.asked.push([path, body])
     return cloud.answer
@@ -153,17 +153,20 @@ describe('a bot that gets a new owner on the same computer', () => {
   })
 
   it('takes no answer for another account than the one that asked', async () => {
-    const { cloud, owners, holder, rests } = await office()
-    Object.assign(cloud, { account: 'lea' })
+    const { cloud, owners, again, holder, rests } = await office()
+    cloud.account = 'lea'
     Object.defineProperty(cloud, 'answer', {
       get: () => {
+        const isFirst = cloud.account === 'lea'
         cloud.account = 'cleo'
-        return YES
+        return isFirst ? YES : no(409, 'not_yet')
       }
     })
     owners.settle()
     await vi.waitFor(() => expect(cloud.account).toBe('cleo'))
-    await new Promise((done) => setTimeout(done, 20))
+    // The next question comes once the first answer is done with.
+    owners.settle()
+    await vi.waitFor(() => expect(again).toHaveLength(1))
     expect([holder(), rests()]).toEqual(['maya', true])
   })
 

@@ -36,7 +36,7 @@ function ShareTick(props: { on: boolean }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={[styles.tick, props.on && styles.tickOn]}>
-      {props.on ? <Check size={13} color={colors.onAccent} strokeWidth={3} /> : null}
+      {props.on ? <Check size={13} color={colors.bgBase} strokeWidth={3} /> : null}
     </View>
   )
 }
@@ -391,7 +391,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  tickOn: { backgroundColor: colors.accentBlue, borderColor: colors.textPrimary },
+  tickOn: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
   pressed: { opacity: 0.6 },
   note: { paddingTop: spacing.sm }
 }))
