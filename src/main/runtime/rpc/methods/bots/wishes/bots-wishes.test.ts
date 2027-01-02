@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { UNSET_BOT_SESSION_HOOKS } from '../../../../../bots/chats/bot-session-hooks-unset'
 import { teamShareIdPrefix } from '#shared/bots/sharing/bot-share-role'
 import type { BotWishPage } from '#shared/bots/wishes/bot-wish'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
@@ -86,6 +87,7 @@ const runtime = (): RpcContext['runtime'] => {
   const parts = {
     bots: {
       botWishes: wishes,
+      botSessions: UNSET_BOT_SESSION_HOOKS,
       getConnectorCloud: () => null,
       records: { assertEnabled: () => {}, list: () => [BOT], shareRoles }
     },

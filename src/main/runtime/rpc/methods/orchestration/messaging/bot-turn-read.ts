@@ -91,12 +91,15 @@ function botTurnPeople(
   runtime: OrcaRuntimeService,
   sessionId: string
 ): Required<Pick<BotActingTurnLookups, 'bot' | 'onTeam' | 'personName'>> {
-  const { records } = runtime.parts.bots
+  const { botSessions, records } = runtime.parts.bots
   const bot = botOfSession(records, sessionId)
   return {
     bot,
     // Not known counts as one: whoever asked is looked for past Orca's own messages.
-    onTeam: bot !== null && records.shareRoles.mayHaveMembers(bot.id),
+    onTeam:
+      bot !== null &&
+      (records.shareRoles.mayHaveMembers(bot.id) ||
+        botSessions.writerLines.membersAtStart(sessionId).size > 0),
     personName: (accountId) => (bot && botShareAskerOf(bot, accountId).name) ?? null
   }
 }
