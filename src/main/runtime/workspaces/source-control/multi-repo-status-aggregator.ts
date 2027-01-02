@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { capGitStatusEntries } from '#shared/git/status/git-status-limit'
+import { GIT_DISABLE_FSMONITOR_CONFIG_ARGS } from '#shared/git/compatibility/git-background-fsmonitor-args'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { gitOptionalLocksDisabledEnv } from '../../../git/command-runner/git-environment/git-process-env'
 import { readHeadAndIndexStampForGitDir } from '../../../git/source-control/input-stamps/worktree-diff-stamp'
@@ -24,33 +25,32 @@ import {
   type NestedGitDiscoveryOptions
 } from './nested-git-root-discovery'
 import { isCanonicalPathContained } from '../task-folder/task-folder-symlink'
+import { assertStatusMemberCheckout } from './status-member-checkout'
 
 export type CollectMultiRepoStatusOptions = MultiRepoStatusSelection & {
   workspaceRoot: string
   explicitMembers?: readonly TaskFolderMemberCheckout[]
   discoveryOptions?: NestedGitDiscoveryOptions
+  /** Read-only overviews need no per-file signatures for a later commit or push. */
+  includeStatusTokens?: boolean
   /** Set false when explicitMembers alone should be inspected without filesystem scanning. */
   discoverNested?: boolean
   /** Members the caller found in a blocked WSL distro, by memberId: reported, never touched. */
   refusedMembers?: ReadonlyMap<string, Error>
 }
 
-type StatusCandidate = DiscoveredGitRepoRoot & { refusal?: Error }
+type StatusCandidate = DiscoveredGitRepoRoot & {
+  refusal?: Error
+  member?: TaskFolderMemberCheckout
+}
 
 const MAX_STATUS_CONCURRENCY = 4
 
-function parsePorcelainV2Status(stdout: string): {
-  branch: string | null
-  headOid?: string
-  upstream: string | null
-  ahead: number
-  behind: number
-  changes: MultiRepoFileChange[]
-} {
+function parsePorcelainV2Status(stdout: string) {
   let branch: string | null = null
   let headOid: string | undefined
   let upstream: string | null = null
-  let ahead = 0
+  let ahead: number | undefined
   let behind = 0
   const changes: MultiRepoFileChange[] = []
 
@@ -122,7 +122,8 @@ function parsePorcelainV2Status(stdout: string): {
     }
   }
 
-  return { branch, headOid, upstream, ahead, behind, changes }
+  const comparison = upstream ? { upstreamCompared: ahead !== undefined } : {}
+  return { branch, headOid, upstream, ...comparison, ahead: ahead ?? 0, behind, changes }
 }
 
 async function statusToken(
@@ -196,22 +197,19 @@ function failedRepoStatus(root: DiscoveredGitRepoRoot, error: unknown): MultiRep
 
 /** Null when the repository is still in the state `unlessGitState` names. */
 async function queryRepoStatus(
-  root: DiscoveredGitRepoRoot,
+  root: StatusCandidate,
   ceilingDir: string,
-  statusLimit: number,
+  { includeStatusTokens = true, discoveryOptions, statusLimit = 0 }: CollectMultiRepoStatusOptions,
   unlessGitState: string | undefined
 ): Promise<MultiRepoRepositoryStatus | null> {
   try {
     // A status poll is no user act: a member in a stopped WSL distro reports it, untouched.
     await assertWslUncPathRunning(root.rootPath)
-    if (root.memberId) {
-      const [dir, marker] = await Promise.all([
-        fs.lstat(root.rootPath),
-        fs.lstat(path.join(root.rootPath, '.git'))
-      ])
-      if (!dir.isDirectory() || (!marker.isFile() && !marker.isDirectory())) {
-        throw new Error('The member checkout is unavailable.')
-      }
+    if (root.member) {
+      await assertStatusMemberCheckout(
+        root.member,
+        includeStatusTokens ? undefined : (discoveryOptions?.authorizedRoots ?? [])
+      )
     }
     // Read before the status, so a commit during it shows as a change next time.
     const gitState = (await readHeadAndIndexStampForGitDir(await resolveGitDir(root.rootPath)))
@@ -223,6 +221,7 @@ async function queryRepoStatus(
       program: 'git',
       args: [
         ...windowsLongPathGitArgs(root.rootPath),
+        ...(includeStatusTokens ? [] : GIT_DISABLE_FSMONITOR_CONFIG_ARGS),
         'status',
         '--porcelain=v2',
         '--branch',
@@ -261,7 +260,15 @@ async function queryRepoStatus(
       displayName: root.displayName,
       ...(root.memberId ? { memberId: root.memberId } : {}),
       // A capped list is no proof for a review, so it skips the cost per changed file and nested checkout.
-      statusToken: await statusToken(root.rootPath, result.stdout, statusLimit > 0 ? [] : changes),
+      ...(includeStatusTokens
+        ? {
+            statusToken: await statusToken(
+              root.rootPath,
+              result.stdout,
+              statusLimit > 0 ? [] : changes
+            )
+          }
+        : {}),
       gitState,
       ...parsed,
       changes,
@@ -311,6 +318,7 @@ export async function collectMultiRepoWorkspaceStatus(
       continue
     }
     candidates.push({
+      member,
       rootPath: member.checkoutPath,
       relativePath: member.relativePath,
       displayName: member.displayName,
@@ -353,7 +361,7 @@ export async function collectMultiRepoWorkspaceStatus(
     const ceilingDir = candidate.memberId
       ? path.dirname(await safeRealpath(candidate.rootPath))
       : discoveredCeilingDir
-    return queryRepoStatus(candidate, ceilingDir, options.statusLimit ?? 0, unlessGitState)
+    return queryRepoStatus(candidate, ceilingDir, options, unlessGitState)
   }
 
   const repositories: MultiRepoRepositoryStatus[] = []

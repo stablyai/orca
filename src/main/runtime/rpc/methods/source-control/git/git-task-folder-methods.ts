@@ -47,6 +47,7 @@ export const GIT_TASK_FOLDER_METHODS = [
       return collectAuthorizedMultiRepoStatus(runtime.parts.host.requireStore(), {
         worktreeId,
         memberRootPath: params.memberRootPath,
+        includeStatusTokens: params.includeStatusTokens,
         workspaceRoot: '',
         discoverNested: false,
         wakeWslDistro: params.wakeWslDistro
