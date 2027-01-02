@@ -1,3 +1,4 @@
+import type { BrowserNetworkEntry } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printBrowserResult } from './browser-result-output'
 import { getOptionalPositiveIntegerFlag, getPresentNonBlankStringFlag } from '../arguments/flags'
@@ -72,6 +73,10 @@ export const BROWSER_CAPTURE_HANDLERS: Record<string, CommandHandler> = {
     if (limit !== undefined) {
       params.limit = limit
     }
+    const headers = flags.has('request-headers')
+    if (headers) {
+      params.requestHeaders = true
+    }
     Object.assign(params, await getBrowserCommandTarget(flags, cwd, client))
     const result = await client.call('browser.network', params)
     printBrowserResult(result, json, (v) => {
@@ -81,9 +86,21 @@ export const BROWSER_CAPTURE_HANDLERS: Record<string, CommandHandler> = {
       }
       return entries
         .map(
-          (e) => `${e.status ?? '-'} ${e.method} ${e.url}${e.mimeType ? ` (${e.mimeType})` : ''}`
+          (e) =>
+            `${e.status ?? '-'} ${e.method} ${e.url}${e.mimeType ? ` (${e.mimeType})` : ''}${headers ? formatRequestHeaders(e) : ''}`
         )
         .join('\n')
     })
   }
+}
+
+function formatRequestHeaders(entry: BrowserNetworkEntry): string {
+  if (!entry.requestHeaders) {
+    return '\n    (request headers not captured)'
+  }
+  const lines = Object.entries(entry.requestHeaders).map(([name, value]) => `${name}: ${value}`)
+  if (!entry.requestHeadersComplete) {
+    lines.push('(incomplete list: a header missing here may still have been sent)')
+  }
+  return lines.map((line) => `\n    ${line}`).join('')
 }

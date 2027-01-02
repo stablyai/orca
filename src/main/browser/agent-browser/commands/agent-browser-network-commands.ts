@@ -14,6 +14,7 @@ import {
   type AgentBrowserErrorsOutput,
   type AgentBrowserNetworkOutput
 } from '#shared/browser/automation/agent-browser-output'
+import { toBrowserNetworkLogWithRequestHeaders } from '../observation/network-log-request-headers'
 import { toInterceptList } from '../protocol/agent-browser-intercept'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 
@@ -107,14 +108,19 @@ export class AgentBrowserNetworkCommands {
   async networkLog(
     limit?: number,
     worktreeId?: string,
-    browserPageId?: string
+    browserPageId?: string,
+    requestHeaders = false
   ): Promise<BrowserNetworkLogResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
       const output = await this.executor.execAgentBrowser<AgentBrowserNetworkOutput>(sessionName, [
         'network',
         'requests'
       ])
-      return toBrowserNetworkLogResult(output, limit)
+      if (!requestHeaders) {
+        return toBrowserNetworkLogResult(output, limit)
+      }
+      const capture = this.executor.sessions.get(sessionName)?.proxy.debuggerChannel.requestHeaders
+      return toBrowserNetworkLogWithRequestHeaders(output, limit, capture)
     })
   }
 }

@@ -106,8 +106,14 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     path: ['browser', 'network'],
     retiredPaths: [['network']],
     summary: 'Show captured network requests',
-    usage: 'orca browser network [--limit <n>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'worktree']
+    usage:
+      'orca browser network [--limit <n>] [--request-headers] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'request-headers', 'worktree'],
+    booleanFlags: ['request-headers'],
+    notes: [
+      "--request-headers adds each request's headers. Values are masked, apart from a few non-secret headers such as Content-Type and Origin; the name is always shown. Desktop pages only: a server that drives its own Chrome returns its rows unchanged, unmasked.",
+      'A missing header name was not sent, unless the row says its headers were not captured or its list is incomplete. A request with no response status (pending, failed or blocked) is always incomplete.'
+    ]
   },
   {
     path: ['browser', 'dblclick'],
