@@ -2,6 +2,8 @@ import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 
 const SITE_FLAGS = [...GLOBAL_FLAGS, 'site']
+const ISSUE_LIMIT_NOTE =
+  'Shows 30 issues unless --limit asks for more, up to 100. Text output says when more may match; --json does not.'
 
 export const JIRA_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -25,6 +27,7 @@ export const JIRA_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca jira list [--filter assigned|reported|all|done] [--limit <n>] [--site <id>] [--json]',
     allowedFlags: [...SITE_FLAGS, 'filter', 'limit'],
+    notes: [ISSUE_LIMIT_NOTE],
     examples: ['orca jira list --filter assigned --limit 10 --json']
   },
   {
@@ -33,6 +36,7 @@ export const JIRA_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca jira search <jql> [--limit <n>] [--site <id>] [--json]',
     allowedFlags: [...SITE_FLAGS, 'limit', 'jql'],
     positionalArgs: ['jql'],
+    notes: [ISSUE_LIMIT_NOTE],
     examples: [
       'orca jira search "project = ENG AND status = \'In Progress\'"',
       'orca jira search "assignee = currentUser() AND updated >= -1d" --json'
@@ -120,6 +124,7 @@ export const JIRA_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca jira assignee list <key> [--query <text>] [--site <id>] [--json]',
     allowedFlags: [...SITE_FLAGS, 'key', 'query'],
     positionalArgs: ['key'],
+    notes: ['Shows at most 50 users; use --query to find others.'],
     examples: ['orca jira assignee list ENG-123 --query alex --json']
   },
   {

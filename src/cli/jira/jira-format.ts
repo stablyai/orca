@@ -38,16 +38,29 @@ export function formatJiraIssue(issue: JiraIssue): string {
   return lines.join('\n')
 }
 
-export function formatJiraIssueList(issues: JiraIssue[]): string {
+// The host's own caps: its answer is a bare list, so a full one is the only sign that it was cut.
+const DEFAULT_ISSUE_LIMIT = 30
+const MAX_ISSUE_LIMIT = 100
+const MAX_ASSIGNABLE_USERS = 50
+
+export function formatJiraIssueList(issues: JiraIssue[], limit = DEFAULT_ISSUE_LIMIT): string {
   if (issues.length === 0) {
     return 'No issues.'
   }
-  return issues
-    .map(
-      (issue) =>
-        `${issue.key}\t${issue.status.name}\t${issue.assignee?.displayName ?? 'unassigned'}\t${issue.title}`
+  const lines = issues.map(
+    (issue) =>
+      `${issue.key}\t${issue.status.name}\t${issue.assignee?.displayName ?? 'unassigned'}\t${issue.title}`
+  )
+  if (issues.length >= MAX_ISSUE_LIMIT) {
+    lines.push(
+      `showing ${issues.length}, the most per call; more may match. Narrow it with orca jira search <jql>.`
     )
-    .join('\n')
+  } else if (issues.length >= limit) {
+    lines.push(
+      `showing ${issues.length}; more may match. Pass --limit <n> (max ${MAX_ISSUE_LIMIT}).`
+    )
+  }
+  return lines.join('\n')
 }
 
 export function formatJiraProjectList(projects: JiraProject[]): string {
@@ -86,7 +99,13 @@ export function formatJiraUserList(users: JiraUser[]): string {
   if (users.length === 0) {
     return 'No assignable users.'
   }
-  return users.map((user) => `${user.accountId}\t${user.displayName}`).join('\n')
+  const lines = users.map((user) => `${user.accountId}\t${user.displayName}`)
+  if (users.length >= MAX_ASSIGNABLE_USERS) {
+    lines.push(
+      `showing ${users.length}, the most per call; more may match. Narrow it with --query <text>.`
+    )
+  }
+  return lines.join('\n')
 }
 
 export function formatJiraCommentList(comments: JiraComment[]): string {
