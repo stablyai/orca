@@ -1,6 +1,6 @@
 // Whether this computer is signed in to the tools a bot works as its owner with: gh, git, and a Linear key.
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
 import { runProcess } from '@orca/process-host'
@@ -128,5 +128,15 @@ async function hasSshLogin(): Promise<boolean> {
   const keys = [...settings.matchAll(/^identityfile (.+)$/gm)].map(([, file]) =>
     file.trim().replace(/^(?:~|%d)(?=\/)/, homedir())
   )
-  return keys.some((file) => isAbsolute(file) && existsSync(file))
+  const isThere = await Promise.all(
+    keys
+      .filter((file) => isAbsolute(file))
+      .map((file) =>
+        access(file).then(
+          () => true,
+          () => false
+        )
+      )
+  )
+  return isThere.includes(true)
 }
