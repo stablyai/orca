@@ -23,7 +23,10 @@ import {
   codexJournalPromptIdPart,
   encodeCodexJournalQuestionOptionId
 } from './codex-prompt-registry-bounds'
-import { codexMcpToolApprovalDecisions } from './codex-mcp-tool-approval'
+import {
+  codexMcpToolApprovalDecisions,
+  type CodexMcpToolApprovalDecision
+} from './codex-mcp-tool-approval'
 import { codexFileChangeApprovalDetail } from './codex-file-change-approval-detail'
 
 const APPROVAL_DECISION_LABELS: Record<CodexApprovalDecision, string> = {
@@ -52,6 +55,21 @@ function codexApprovalOption(
     ...(intent ? { intent } : {}),
     ...(explicitlyOffered && decision === 'acceptForSession' ? { sessionOnly: true as const } : {})
   }
+}
+
+const MCP_APPROVAL_OPTIONS: Record<
+  CodexMcpToolApprovalDecision,
+  Omit<AgentJournalPromptOption, 'id'>
+> = {
+  accept: { label: 'Allow', intent: 'allow_once' },
+  acceptForSession: {
+    label: 'Allow for this session',
+    intent: 'allow_always',
+    sessionOnly: true
+  },
+  acceptAlways: { label: 'Always allow', intent: 'allow_always' },
+  // MCP cancel refuses only this call and the turn continues, so it reads as Deny, not Stop.
+  cancel: { label: 'Deny', intent: 'reject_once' }
 }
 
 /** Codex names no tool, so this is what tells that the detail is a command. */
@@ -149,11 +167,7 @@ function codexMcpToolApprovalItem(params: Record<string, unknown>): AgentJournal
     detail: toolParams === undefined ? null : boundJournalPromptText(JSON.stringify(toolParams)),
     options: codexMcpToolApprovalDecisions(params).map((decision) => ({
       id: decision,
-      // MCP cancel skips only this call and the turn continues, so it reads as Deny, not Stop.
-      label: APPROVAL_DECISION_LABELS[decision === 'cancel' ? 'decline' : decision],
-      // MCP cancel refuses this one call; the turn continues.
-      intent: decision === 'cancel' ? 'reject_once' : APPROVAL_DECISION_INTENTS[decision],
-      ...(decision === 'acceptForSession' ? { sessionOnly: true as const } : {})
+      ...MCP_APPROVAL_OPTIONS[decision]
     })),
     resolution: { ...PENDING }
   }

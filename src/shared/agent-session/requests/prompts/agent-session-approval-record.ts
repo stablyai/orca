@@ -10,6 +10,7 @@ import {
 import { approvalRecordTool } from './agent-session-approval-tool'
 import {
   approvalJournalOptionLabel,
+  approvalJournalOwnOption,
   approvalJournalTitle,
   type NativeChatApprovalJournalSay
 } from '../../../native-chat/input/approvals/native-chat-approval-journal-copy'
@@ -65,7 +66,14 @@ export function ownApprovalRecord(
     case 'allow_once':
       return { tone: 'allowed', sentence: 'youAllowed', tool }
     case 'allow_always':
-      return { tone: 'allowed', sentence: 'youAllowedForSession', tool }
+      return {
+        tone: 'allowed',
+        sentence:
+          approvalJournalOwnOption(option) === 'alwaysAllow'
+            ? 'youAllowed'
+            : 'youAllowedForSession',
+        tool
+      }
     case 'reject_once':
     case 'reject_always':
       return { tone: 'denied', sentence: 'youDenied', tool }

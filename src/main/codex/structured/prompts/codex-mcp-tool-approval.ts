@@ -26,13 +26,18 @@ export function isCodexMcpToolApproval(params: unknown): boolean {
   )
 }
 
-export type CodexMcpToolApprovalDecision = 'accept' | 'acceptForSession' | 'cancel'
+export type CodexMcpToolApprovalDecision = 'accept' | 'acceptForSession' | 'acceptAlways' | 'cancel'
 
-/** Codex's TUI offers Allow and Cancel, plus Allow for this session only when the request allows it. */
+/** Codex's TUI offers Allow and Cancel, plus Allow for this session and Always allow only when the
+ *  request allows each. */
 export function codexMcpToolApprovalDecisions(params: unknown): CodexMcpToolApprovalDecision[] {
   const persist = readRecord(readRecord(params)._meta).persist
-  const persistsSession = Array.isArray(persist)
-    ? persist.includes('session')
-    : persist === 'session'
-  return persistsSession ? ['accept', 'acceptForSession', 'cancel'] : ['accept', 'cancel']
+  const persists = (mode: 'session' | 'always') =>
+    Array.isArray(persist) ? persist.includes(mode) : persist === mode
+  return [
+    'accept',
+    ...(persists('session') ? (['acceptForSession'] as const) : []),
+    ...(persists('always') ? (['acceptAlways'] as const) : []),
+    'cancel'
+  ]
 }

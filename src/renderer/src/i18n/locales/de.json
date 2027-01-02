@@ -24546,6 +24546,7 @@
           "deniedUnnamed": "<tool>{{tool}}</tool> abgelehnt"
         },
         "allowForSession": "Für diese Sitzung zulassen",
+        "alwaysAllow": "Immer zulassen",
         "stop": "Stoppen",
         "yes": "Ja",
         "no": "Nein",

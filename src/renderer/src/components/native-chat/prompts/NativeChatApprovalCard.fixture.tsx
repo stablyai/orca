@@ -236,6 +236,34 @@ export const replyNarrow = defineFixture({ ...replyField, width: 360 })
 
 export const replyNarrowTyped = defineFixture({ ...replyTyped, width: 360 })
 
+/** A Codex Computer Use approval that offers both a session grant and a standing one. */
+export const computerUseReply = defineFixture({
+  width: 720,
+  render: () => (
+    <NativeChatApprovalCard
+      approval={{
+        title: 'Allow Computer Use to use "Notes"?',
+        detail: '{"app":"com.apple.Notes"}',
+        options: [
+          { label: 'Allow', send: 'accept' },
+          { label: 'Allow for this session', send: 'acceptForSession' },
+          { label: 'Always allow', send: 'acceptAlways' },
+          { label: 'Deny', send: 'cancel', declines: true }
+        ]
+      }}
+      onChoose={() => {}}
+      onCancel={() => {}}
+      declineWords={{
+        ...replyWords(''),
+        optionId: 'cancel',
+        placeholder: 'Or tell Codex what to do instead…'
+      }}
+    />
+  )
+})
+
+export const computerUseReplyNarrow = defineFixture({ ...computerUseReply, width: 360 })
+
 export const planReply = defineFixture({
   width: 720,
   render: () => (

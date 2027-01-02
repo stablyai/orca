@@ -12,6 +12,7 @@ const PIECES: Record<keyof typeof COPY, (values?: { value0: string }) => string>
   deny: () => translate('components.native-chat.approval.deny', COPY.deny),
   allowForSession: () =>
     translate('components.native-chat.approval.allowForSession', COPY.allowForSession),
+  alwaysAllow: () => translate('components.native-chat.approval.alwaysAllow', COPY.alwaysAllow),
   stop: () => translate('components.native-chat.approval.stop', COPY.stop),
   yes: () => translate('components.native-chat.approval.yes', COPY.yes),
   no: () => translate('components.native-chat.approval.no', COPY.no),

@@ -8,17 +8,14 @@ import {
   type CodexPromptClaim,
   type CodexPromptRegistry
 } from './codex-prompt-registry'
+import type { CodexMcpToolApprovalDecision } from './codex-mcp-tool-approval'
 import { decodeQuestionOptionId } from '../../../../shared/agent-session/requests/prompts/question-option-id'
 
 export const CODEX_APPROVAL_DECISIONS = ['accept', 'acceptForSession', 'decline', 'cancel'] as const
 export type CodexApprovalDecision = (typeof CODEX_APPROVAL_DECISIONS)[number]
 
-function isCodexApprovalDecision(optionId: string): optionId is CodexApprovalDecision {
-  return CODEX_APPROVAL_DECISIONS.some((decision) => decision === optionId)
-}
-
 export type CodexPreparedAnswer =
-  | { kind: 'decision'; decision: CodexApprovalDecision }
+  | { kind: 'decision'; decision: CodexApprovalDecision | CodexMcpToolApprovalDecision }
   | { kind: 'answer'; questionId: string; answer: string }
   | { kind: 'reply'; reply: Record<string, unknown> }
 
@@ -34,13 +31,15 @@ export function prepareCodexPromptAnswer(
     }
   }
   if (prompt.method !== CODEX_USER_INPUT_METHOD) {
-    if (response.kind !== 'option' || !isCodexApprovalDecision(response.optionId)) {
+    if (response.kind !== 'option') {
       throw new Error(`Codex item ${prompt.codexItemId} takes an approval decision`)
     }
-    if (prompt.offeredDecisions && !prompt.offeredDecisions.some((d) => d === response.optionId)) {
+    const offered = prompt.offeredDecisions ?? CODEX_APPROVAL_DECISIONS
+    const decision = offered.find((entry) => entry === response.optionId)
+    if (!decision) {
       throw new Error(`Codex item ${prompt.codexItemId} did not offer ${response.optionId}`)
     }
-    return { kind: 'decision', decision: response.optionId }
+    return { kind: 'decision', decision }
   }
   const entry =
     response.kind === 'answers' && response.answers.length === 1 ? response.answers[0] : null
@@ -67,16 +66,25 @@ export function prepareCodexPromptAnswer(
 }
 
 /** Mirrors the reply Codex's own TUI sends for an MCP tool-call approval. */
-function codexMcpElicitationReply(decision: CodexApprovalDecision): Record<string, unknown> {
-  if (decision === 'accept' || decision === 'acceptForSession') {
-    return {
-      action: 'accept',
-      content: null,
-      _meta: decision === 'acceptForSession' ? { persist: 'session' } : null
-    }
+function codexMcpElicitationReply(
+  decision: Extract<CodexPreparedAnswer, { kind: 'decision' }>['decision']
+): Record<string, unknown> {
+  switch (decision) {
+    case 'accept':
+      return { action: 'accept', content: null, _meta: null }
+    case 'acceptForSession':
+      return { action: 'accept', content: null, _meta: { persist: 'session' } }
+    case 'acceptAlways':
+      return { action: 'accept', content: null, _meta: { persist: 'always' } }
+    case 'cancel':
+    case 'decline':
+      // MCP approvals offer no decline; the reason separates a user cancel from an interruption.
+      return {
+        action: 'cancel',
+        content: null,
+        _meta: { codex_approval_cancellation_reason: 'user' }
+      }
   }
-  // Only accept and cancel are offered; the reason separates a user cancel from an interruption.
-  return { action: 'cancel', content: null, _meta: { codex_approval_cancellation_reason: 'user' } }
 }
 
 /** Accumulate answers until Codex's single reply can include every question. */
