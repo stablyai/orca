@@ -13,7 +13,6 @@
   --ring: var(--chat-focus-ring);
   /* Icons, gaps and row heights follow the UI size: 4px at the 13px default (UI size 14px). */
   --spacing: calc(var(--chat-ui-size) / 3.5);
-  --chat-canvas-fill: var(--chat-canvas);
   font-family: var(--chat-font-family, var(--font-sans));
   letter-spacing: 0;
 }
@@ -110,12 +109,7 @@
     var(--chat-source-foreground) var(--chat-composer-mix),
     var(--chat-canvas)
   );
-  --chat-canvas-fill: color-mix(
-    in srgb,
-    var(--chat-canvas) var(--chat-canvas-opacity),
-    transparent
-  );
-  background-color: var(--chat-canvas-fill);
+  background-color: color-mix(in srgb, var(--chat-canvas) var(--chat-canvas-opacity), transparent);
 }
 
 /* Continue the canvas up to the tab strip, over the card's transparent top border. Terminal roots keep their box,
@@ -218,7 +212,7 @@
     background: linear-gradient(
       to bottom,
       transparent,
-      var(--chat-canvas-fill, var(--chat-canvas)) calc(var(--spacing) * 4)
+      var(--chat-canvas) calc(var(--spacing) * 4)
     );
     pointer-events: none;
   }
