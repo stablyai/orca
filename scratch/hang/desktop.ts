@@ -4,6 +4,7 @@
 import { Client } from 'ssh2'
 import { execFileSync } from 'node:child_process'
 import { setAppEnvironment } from '../../src/shared/app-lifecycle/app-environment'
+import type { Readable } from 'node:stream'
 import { createInterface } from 'node:readline'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { SshConnectionManager } from '../../src/main/ssh/connection/ssh-connection-manager'
@@ -79,22 +80,29 @@ Client.prototype.exec = function (this: Client, ...args: unknown[]) {
   say('exec', { what, head: what === 'other' ? plain(label).slice(0, 110) : undefined })
   const done = args.at(-1)
   if (what !== 'other' && typeof done === 'function') {
-    args[args.length - 1] = (error: unknown, channel: NodeJS.ReadableStream) => {
-      done(error, channel)
+    // Only looks on as the bytes arrive: a 'data' listener here would start the stream before the product listens.
+    args[args.length - 1] = (error: unknown, channel?: Readable) => {
       let text = ''
-      channel?.on('data', (chunk: Buffer) => void (text += chunk))
-      channel?.on('close', () =>
-        say('exec-done', {
-          what,
-          began: at,
-          said:
-            what === 'check'
-              ? (/HUNG \d+ \d+|OTHER/u.exec(text)?.[0] ?? plain(text))
-              : what === 'start'
-                ? text.length
-                : plain(text)
-        })
-      )
+      if (channel) {
+        const push = channel.push
+        channel.push = function (this: Readable, chunk: unknown, ...more: []) {
+          text += chunk ? String(chunk) : ''
+          return push.call(this, chunk, ...more)
+        }
+        channel.on('close', () =>
+          say('exec-done', {
+            what,
+            began: at,
+            said:
+              what === 'check'
+                ? (/HUNG \d+ \d+|OTHER/u.exec(text)?.[0] ?? plain(text))
+                : what === 'start'
+                  ? text.length
+                  : plain(text)
+          })
+        )
+      }
+      done(error, channel)
     }
   }
   return exec.apply(this, args)

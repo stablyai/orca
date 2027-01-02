@@ -187,7 +187,7 @@ hang: FAILED on arm64 (3 of 152 single checks missed; x64 152/152). Code kept, b
 
 # The desktop's own retry
 
-Written during pilot runs, which are not counted, and before the counted run. Judged by `judge_retry.py` from the raw files.
+Written during pilots 53272777875, 53274726000, 53277524920 and 53280341553, which are not counted, and before the counted run. Judged by `judge_retry.py` from the raw files.
 
 ## Subject
 
@@ -219,7 +219,7 @@ Counted from the start of the server that hangs until the desktop is verified an
 | `two_<hang>`                                            | Two desktops, both connected before                                                        | 2 each                                             |
 | `stopped_hand`, `stopped_button`, `stopped_hung-killed` | Server ended by signal, by the product's own stop, or killed during the check              | 3 each                                             |
 | `lost`                                                  | Healthy server whose port refuses this desktop for 8 minutes                               | 5                                                  |
-| `slow_lease`, `slow_starved`                            | A start that works but takes over 7 minutes                                                | 3 each                                             |
+| `slow_lease`, `slow_starved`                            | A start that works but is held up for at least 305 s: the minimum age and one whole check  | 3 each                                             |
 
 ## Pass
 
@@ -235,3 +235,14 @@ One FAIL fails the change. INVALID is neither; a row with fewer valid cases than
 - A server that ended itself leaves no process, so a desktop that had been connected does not start it again by itself.
 - If SSH drops or the app quits between the stop and the Node start, or both Node starts fail, the server stays stopped until somebody connects.
 - A host reached only through the system's `ssh` program is not covered.
+
+## What the pilots changed
+
+- **Product fault, fixed.** A server that hangs in its event loop keeps its lock fresh. The host then refused the Node start, and the new path did not wait and try again, so the server stayed stopped (4 of 4 `loop-mid` cases in 53277524920). It now waits out the lock there too. This run tests the fixed code.
+- **Script fault, fixed.** In one arm64 case of 53280341553 the check said HUNG and the desktop did nothing; it recovered on the next try after 578 s, over the limit. The script's own listener on the SSH channel can swallow the start of an answer. Tried apart with a busy event loop: lost 436 of 2000 answers with that listener, 0 of 2000 without it, 0 of 2000 with the new one. That this happened in that case is inferred, its raw answer was not kept. If a check says HUNG again and nothing follows, it is a FAIL.
+- The Connect step first ran only one of its two parts, so no server started. Script fault, fixed.
+- `slow_starved` ended after 325 to 347 s by itself, so the slow rows ask for 305 s instead of 7 minutes.
+
+## The counted run
+
+The run of the commit that adds this line, all 8 parts, 81 cases per chip. Nothing is left out or repeated by choice.
