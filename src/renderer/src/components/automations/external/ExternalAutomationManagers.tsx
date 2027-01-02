@@ -224,10 +224,11 @@ export function ExternalAutomationManagers({
                       ) : null}
                     </div>
                     <div className="hidden min-w-0 text-xs text-muted-foreground md:block">
+                      {/* A full-width colon already leaves a gap. */}
                       {t(
                         'auto.components.automations.ExternalAutomationManagers.5820648765',
                         'Last'
-                      )}
+                      ).replace(/[^：]$/, '$& ')}
                       {formatExternalDate(job.lastRunAt, now, t, intlLocale)}
                       {job.lastStatus ? ` · ${job.lastStatus}` : null}
                     </div>
