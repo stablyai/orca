@@ -1,3 +1,4 @@
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -25,6 +26,7 @@ import { errorMessage } from '#shared/errors/error-message'
 
 export type UnhandledProviderFrameJournalItem = {
   body: AgentJournalPlainStatusItem
+  identity?: AgentJournalItemIdentity
   turnScope?: AgentJournalTurnScope
   refusedPrompt?: true
   /** Failures/warnings/hook refusals bypass timeline row caps. */
@@ -104,6 +106,38 @@ function codexHookOutcomeRow(payload: unknown): AgentJournalPlainStatusItem | nu
   return status === 'blocked' || status === 'stopped' ? hookOutcomeRowBody(status, details) : null
 }
 
+/** A PostCompact hook's message to the person; other successful hooks stay silent. */
+function codexCompactHookWarningRow(
+  payload: unknown
+): Pick<UnhandledProviderFrameJournalItem, 'body' | 'identity'> | null {
+  if (!isPlainRecord(payload) || !isPlainRecord(payload.run)) {
+    return null
+  }
+  const { threadId, turnId, run } = payload
+  if (run.eventName !== 'postCompact' || run.status !== 'completed') {
+    return null
+  }
+  const entries: unknown[] = Array.isArray(run.entries) ? run.entries : []
+  const warnings = entries.flatMap((entry) => {
+    const text = isPlainRecord(entry) && entry.kind === 'warning' ? hookText(entry.text) : null
+    return text ? [text] : []
+  })
+  return warnings.length > 0
+    ? {
+        body: {
+          kind: 'status',
+          tone: 'warning',
+          presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+          text: warnings.join('\n')
+        },
+        identity: {
+          provider: 'orca',
+          clientMessageId: `compact-hook:codex:${JSON.stringify([threadId, turnId, run.id, run.startedAt])}`
+        }
+      }
+    : null
+}
+
 /** A Stop hook's message Codex passed to the agent, which goes on working because of it. */
 function codexHookPromptRow(payload: unknown): AgentJournalPlainStatusItem | null {
   const fragments: unknown[] =
@@ -136,6 +170,14 @@ export function unhandledProviderFrameJournalItem(
       // Refused Codex prompts are never echoed, so no message can anchor this row.
       turnScope: AGENT_JOURNAL_THREAD_SCOPE
     }
+  }
+  const compactWarning =
+    provider === 'codex' && kind === 'notification:hook/completed'
+      ? codexCompactHookWarningRow(payload)
+      : null
+  if (compactWarning) {
+    // A reconnect replays the notification, so the hook's run names the row.
+    return { ...compactWarning, classification: 'error-surface' }
   }
   const hookPrompt =
     provider === 'codex' && kind === 'item:hookPrompt' ? codexHookPromptRow(payload) : null
