@@ -29,9 +29,9 @@ export function MonacoMarkdownAnnotationOverlay({
     <>
       {commentPopover && shouldShowMarkdownAnnotations && (
         <DiffCommentPopover
-          key={`${commentPopover.startLine ?? commentPopover.lineNumber}:${commentPopover.lineNumber}`}
-          lineNumber={(commentPopover.moved ?? commentPopover).lineNumber}
-          startLine={(commentPopover.moved ?? commentPopover).startLine}
+          key={commentPopover.box ?? 0}
+          lineNumber={commentPopover.lineNumber}
+          startLine={commentPopover.startLine}
           top={commentPopover.top}
           left={commentPopover.left}
           initialBody={commentPopover.body}
