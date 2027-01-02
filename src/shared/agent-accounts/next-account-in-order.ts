@@ -1,5 +1,6 @@
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
 import * as rlW from '../agent-usage/rate-limits/rate-limit-spent-windows'
+import { usageLoginRefusedAt } from '../agent-usage/rate-limits/usage-sign-out'
 import { withoutResetWindows } from '../agent-usage/rate-limits/without-reset-windows'
 import type { AutomaticAccountSwitchProvider as P } from '../settings/host-owned-settings'
 import * as cc from './account-cooldown-codec'
@@ -156,19 +157,35 @@ const sOf = demandReadingSpentUntil
 export const demandReadingShowsRoom = (r: Reading, d: Demand | undefined, now: number) => {
   const cur = r && withoutResetWindows(r, now)
   return Boolean(
-    cur?.status === 'ok' && d?.scope !== 'unknown' && sOf(cur, d) === undefined && hasRoom(cur, d)
+    cur?.status === 'ok' &&
+    !cur.usageMetadata?.hydrated &&
+    d?.scope !== 'unknown' &&
+    sOf(cur, d) === undefined &&
+    hasRoom(cur, d)
   )
+}
+function demandReadingForEvaluation(p: P, r: Reading, now: number) {
+  if (r?.status === 'ok' && (p !== 'antigravity' || r.error === null)) {
+    const ok = withoutResetWindows(r, now)
+    return { ok, obs: ok }
+  }
+  if (
+    p === 'claude' &&
+    r?.status === 'error' &&
+    r.usageMetadata?.readingAccount !== undefined &&
+    usageLoginRefusedAt(r, now) === undefined
+  ) {
+    return { ok: null, obs: withoutResetWindows(r, now) }
+  }
+  return { ok: null, obs: null }
 }
 export function evaluatePayerDemand(d: Demand, r: Reading, now: number, o: Opts): Verdict {
   const p = d.provider
   const cdU = o.payers ? payerCooldownUntil(p, o.payers, d, o.cd, now) : undefined
-  const ok =
-    r?.status === 'ok' && (p !== 'antigravity' || r.error === null)
-      ? withoutResetWindows(r, now)
-      : null
-  const fresh = ok && now - ok.updatedAt <= o.staleMs ? ok : null
-  const sameGen = !o.auth || !ok || ok.updatedAt >= o.auth.lastAuthenticatedAt
-  const act = fresh ?? (o.retainStale !== false && ok && sameGen ? ok : null)
+  const { ok, obs } = demandReadingForEvaluation(p, r, now)
+  const fresh = ok && !ok.usageMetadata?.hydrated && now - ok.updatedAt <= o.staleMs ? ok : null
+  const sameGen = !o.auth || !obs || obs.updatedAt >= o.auth.lastAuthenticatedAt
+  const act = fresh ?? (o.retainStale !== false && obs && sameGen ? obs : null)
   const ov = o.allowOverage && act && rlW.overageCarriesTurns(act.extraUsage)
   const over = Boolean(ov || (p === 'antigravity' && act?.extraUsage?.enabled))
   let [unk, rK] = [false, 0]

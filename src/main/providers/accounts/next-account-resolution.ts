@@ -346,7 +346,11 @@ export async function resolveNextHostAccount(input: {
     input.assertCurrent?.()
     const picked = await admit(account, login, latest)
     if (picked && 'candidate' in picked) {
-      if (latest?.status === 'ok' && now - latest.updatedAt <= STALE_THRESHOLD_MS) {
+      if (
+        latest?.status === 'ok' &&
+        !latest.usageMetadata?.hydrated &&
+        now - latest.updatedAt <= STALE_THRESHOLD_MS
+      ) {
         return picked
       }
       unknown.slice(index).forEach(({ key }) => unread.add(key))

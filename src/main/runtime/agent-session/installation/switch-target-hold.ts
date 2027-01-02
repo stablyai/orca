@@ -172,7 +172,11 @@ export async function selectedAccountRoom(
       revision = service.cachedUsageRevision()
       reading = read()
     }
-    return reading?.status === 'ok' && Date.now() - reading.updatedAt <= STALE_THRESHOLD_MS
+    return (
+      reading?.status === 'ok' &&
+      !reading.usageMetadata?.hydrated &&
+      Date.now() - reading.updatedAt <= STALE_THRESHOLD_MS
+    )
   }
   const ready = () => {
     if (!fresh() || !reading) {
