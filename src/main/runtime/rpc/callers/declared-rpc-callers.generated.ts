@@ -514,6 +514,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.teamShares.everyone': CALLERS_0,
   'bots.teamShares.remove': CALLERS_0,
   'bots.teamShares.resend': CALLERS_0,
+  'bots.teamShares.setLevel': CALLERS_0,
   'bots.teams.cancel': CALLERS_17,
   'bots.teams.disconnect': CALLERS_11,
   'bots.teams.file': CALLERS_11,
