@@ -12,7 +12,8 @@ export function setSharedBotAnswerTranslator(translate: typeof TranslateMain): v
   translator = translate
 }
 export const translateMain: typeof TranslateMain = (key, english, values) =>
-  translator?.(key, english, values) ?? english
+  translator?.(key, english, values) ??
+  english.replace(/\{\{(\w+)\}\}/g, (said, name: string) => String(values?.[name] ?? said))
 
 export const sharedBotFailure = (
   id: string,
@@ -44,7 +45,7 @@ export function sharedBotOffline(
   )
 }
 
-/** A call to a host whose share the owner ended: never offline, and never an unknown host. */
+/** A call to a host whose share ended: never offline, and never an unknown host. */
 export function sharedBotUnshared(method: string): RuntimeRpcResponse<unknown> {
   return sharedBotFailure(
     method,

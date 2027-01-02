@@ -82,6 +82,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   rewindTarget(itemId: string): Promise<JournalRewindTarget>
   rewindCut(target: JournalRewindSelection): Promise<JournalRewindCut | null>
   namingPrompt(hostStartedAt?: number): Promise<string>
+  turnContinuation(turnItemIds: readonly string[]): Promise<AgentJournalSubmission | null>
   automationRun(messageId: string, inputIds: readonly string[]): Promise<AgentJournalSnapshot>
   /** Where a bot chat's person messages after `after` came from (all when null), never the rows. */
   botMemorySources(after: BotMemoryAfter): Promise<BotMemorySources>

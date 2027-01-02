@@ -1,6 +1,6 @@
 // Settings › Tools: the bot's own tools, the ones it gets from its owner's agent, and Add a tool,
 // like the desktop's BotToolsSection, with each tool on a page of its own.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { Plus, Wrench } from 'lucide-react-native'
 import { botToolsLine, botToolSubtitle, botToolTitle } from '#shared/bots/tools/bot-tool-labels'
 import { botToolSignInFace } from '#shared/bots/tools/bot-tool-sign-in-face'
@@ -25,7 +25,8 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
-import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { useBotAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import { botToolsListRead, type PhoneOwnTool } from './bot-tool-operations'
 import {
   botToolAppName,
@@ -89,13 +90,14 @@ export function MobileBotToolsRow(props: {
       })
     return () => reading.abort()
   }, [client, botId])
+  const botAgentName = useBotAgentLabel(props.bot.agent)
   return (
     <DrillRow
       label={t('bots.tools.title', 'Tools')}
       value={
         tools === 'failed'
           ? t('bots.settings.readFailed', 'Couldn’t load')
-          : (toolsLine(tools, botAgentLabel(props.bot.agent), t, intlLocale) ?? '')
+          : (toolsLine(tools, botAgentName, t, intlLocale) ?? '')
       }
       detail={tools !== 'failed'}
       onPress={props.onOpen}
@@ -118,11 +120,10 @@ export function MobileBotToolsPage(props: {
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
+  const connected = useContext(BotHostConnectedContext)
   const mcpServersRelayed = useRouteRelaysCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
   const banner = (
-    <RouteOfflineBanner
-      host={{ name: props.hostName, client: props.client, online: props.online }}
-    />
+    <RouteOfflineBanner host={{ name: props.hostName, client: props.client, online: connected }} />
   )
   const page = useBotToolsPage(props.client, props.bot.id, 'all', props.reads)
   const [opened, setOpened] = useState<Opened | null>(null)
@@ -131,7 +132,7 @@ export function MobileBotToolsPage(props: {
     props.onBack.onPress()
     return true
   })
-  const agent = botAgentLabel(props.bot.agent)
+  const agent = useBotAgentLabel(props.bot.agent)
   const own = (page.tools?.own ?? []).filter(
     // Composio's own server is drawn as its apps, under Connectors.
     (tool) => !COMPOSIO_SESSION_MCP_URL.test(tool.detail)
@@ -233,9 +234,7 @@ export function MobileBotToolsPage(props: {
             first={!showHostMcp}
             separatorInset={LIST_LEADING_INSET}
             footer={
-              page.error && props.online ? (
-                <SettingsNote error>{page.error}</SettingsNote>
-              ) : undefined
+              page.error && connected ? <SettingsNote error>{page.error}</SettingsNote> : undefined
             }
           >
             {own.map((entry) => (

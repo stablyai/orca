@@ -25,38 +25,58 @@ import {
   showMainWindowFromTray,
   showMessageBoxOnMainWindow
 } from './main-window/main-window-actions'
+import { quitTeardownStartGate } from '../host/quit-teardown-start-gate'
 import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
 import { installedBundleRestart, isQuittingOrUpdating } from './quit/installed-bundle-restart'
 
+function reconcileManagedWslCli(canonicalUserDataPath: string): Promise<void> {
+  return import('../cli/wsl/wsl-cli-registration-reconciliation')
+    .then(async ({ logWslCliReconciliationResults, reconcileManagedWslCliRegistrations }) => {
+      const results = await reconcileManagedWslCliRegistrations({
+        isPackaged: app.isPackaged,
+        userDataPath: canonicalUserDataPath,
+        appVersion: app.getVersion()
+      })
+      logWslCliReconciliationResults(results)
+      state.managedWslCliReconciliationStatus = 'settled'
+    })
+    .catch((error) => {
+      state.managedWslCliReconciliationStatus = 'failed'
+      console.warn(
+        '[wsl-cli] Managed registration reconciliation discovery failed:',
+        errorMessage(error)
+      )
+    })
+}
+
 export async function initializeDesktopProfile(
-  canonicalUserDataPath: string
+  canonicalUserDataPath: string,
+  reconcileWslCliAfter?: Promise<void>
 ): Promise<ActiveOrcaProfileState> {
   // Managed WSL launchers live outside the bundle; reconcile launcher/bridge compatibility after app updates.
   if (process.platform === 'win32' && app.isPackaged) {
     state.managedWslCliReconciliationStatus = 'pending'
-    state.managedWslCliReconciliationReady =
-      import('../cli/wsl/wsl-cli-registration-reconciliation')
-        .then(async ({ logWslCliReconciliationResults, reconcileManagedWslCliRegistrations }) => {
-          const results = await reconcileManagedWslCliRegistrations({
-            isPackaged: app.isPackaged,
-            userDataPath: canonicalUserDataPath,
-            appVersion: app.getVersion()
-          })
-          logWslCliReconciliationResults(results)
-          state.managedWslCliReconciliationStatus = 'settled'
-        })
-        .catch((error) => {
-          state.managedWslCliReconciliationStatus = 'failed'
-          console.warn(
-            '[wsl-cli] Managed registration reconciliation discovery failed:',
-            errorMessage(error)
-          )
-        })
+    if (!reconcileWslCliAfter) {
+      state.managedWslCliReconciliationReady = reconcileManagedWslCli(canonicalUserDataPath)
+    }
     const { createWslCliReconciliationStartupBarrier } =
       await import('./wsl-startup/wsl-cli-reconciliation-startup-barrier')
-    state.managedWslCliStartupBarrierReady = createWslCliReconciliationStartupBarrier(
-      state.managedWslCliReconciliationReady
-    )
+    if (reconcileWslCliAfter) {
+      const reconciled = reconcileWslCliAfter.then(() =>
+        quitTeardownStartGate.hasStarted()
+          ? undefined
+          : reconcileManagedWslCli(canonicalUserDataPath)
+      )
+      state.managedWslCliReconciliationReady = reconciled
+      // Git waits from now on; the budget starts with the repair.
+      state.managedWslCliStartupBarrierReady = reconcileWslCliAfter.then(() =>
+        createWslCliReconciliationStartupBarrier(reconciled)
+      )
+    } else {
+      state.managedWslCliStartupBarrierReady = createWslCliReconciliationStartupBarrier(
+        state.managedWslCliReconciliationReady
+      )
+    }
   } else {
     state.managedWslCliReconciliationStatus = 'settled'
     state.managedWslCliReconciliationReady = Promise.resolve()
@@ -168,9 +188,10 @@ export async function prepareDesktopAppImageCopy(): Promise<void> {
 }
 
 export async function startBackendDesktop(
-  canonicalUserDataPath: string
+  canonicalUserDataPath: string,
+  firstWindowOpenSettled: Promise<void>
 ): Promise<ActiveOrcaProfileState> {
-  const profile = await initializeDesktopProfile(canonicalUserDataPath)
+  const profile = await initializeDesktopProfile(canonicalUserDataPath, firstWindowOpenSettled)
   scheduleDesktopSecretReport(profile.dataFile)
   startDesktopCrashObservers()
   startInstalledBundleReplacedWatch()

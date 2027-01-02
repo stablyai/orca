@@ -3,7 +3,8 @@ import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-name'
 import { Fragment, memo, useCallback, useState, type ReactNode } from 'react'
 import { Alert, Platform, Pressable, Text, View } from 'react-native'
-import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { mobileAgentHostKey } from './mobile-agent-host-context'
+import { useMobileAgentTypeLabel } from './use-mobile-tui-agent-label'
 import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
 import { AgentSpinner } from './presentation/AgentSpinner'
 import { agentRowSwipeActions, type AgentListRowHandlers } from './agent-row-swipe-actions'
@@ -15,14 +16,17 @@ import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/core/host-bots-read'
 import { RowBoundary } from '../components/feedback/RowBoundary'
+import { LitRow } from '../components/list/LitRow'
 import { PressWash } from '../components/list/PressWash'
 import { SwipeFullActions } from '../components/list/SwipeFullActions'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
+import { useIsBeside } from '../navigation/open-beside'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useTitleLine } from '../theme/use-title-line'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
@@ -152,6 +156,7 @@ function AgentListRowContent(props: AgentListRowProps) {
   const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const styles = useThemedStyles(stylesSheet)
+  const titleLine = useTitleLine()
   const { row } = props
   const { agent } = row.entry
   const desktop = useHostDisplay(props.host).title
@@ -176,6 +181,8 @@ function AgentListRowContent(props: AgentListRowProps) {
         : (slotWord?.text ?? stateWord)
   // Where a Threads row runs: its project, then its host, and that host's computer when several are listed.
   const { executionHost, repo } = row.entry
+  const agentHost = mobileAgentHostKey(row.hostId, executionHost?.id)
+  const agentTypeLabel = useMobileAgentTypeLabel(agent.agentType, agentHost)
   const origins =
     slot && row.depth === 0 && !row.entry.bot
       ? [
@@ -188,7 +195,7 @@ function AgentListRowContent(props: AgentListRowProps) {
   const origin = origins && (origins.join(' · ') || row.entry.workspaceName)
   const spokenTitle = (origins && markdownPreviewLine(title)) || title
   const place = [
-    props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
+    props.footer === 'agent' ? agentTypeLabel : row.entry.workspaceName,
     ...(origins ?? [executionHost?.label, props.nameDesktop ? desktop : null])
   ]
     // A workspace can go by its project's name.
@@ -225,6 +232,7 @@ function AgentListRowContent(props: AgentListRowProps) {
   }
   const actionsLabel = t('agents.list.actions', 'Actions for {{title}}', { title: spokenTitle })
   const unread = row.unread === true
+  const beside = useIsBeside(props.host?.id, row.entry.worktreeId, agent.paneKey)
   const computer = props.nameDesktop ? desktop : null
   // A Simple row with nothing under its name centres it; the state dot follows.
   const lines = props.simple
@@ -240,6 +248,7 @@ function AgentListRowContent(props: AgentListRowProps) {
             <View
               style={[
                 homeListStyles.status,
+                titleLine,
                 row.stale && homeListStyles.rowDisabled,
                 lone && styles.statusLone
               ]}
@@ -316,7 +325,7 @@ function AgentListRowContent(props: AgentListRowProps) {
                       size={13}
                     />
                   ) : agent.agentType ? (
-                    <MobileAgentIcon agentId={agent.agentType} size={13} />
+                    <MobileAgentIcon agentId={agent.agentType} hostId={agentHost} size={13} />
                   ) : null}
                   <Text style={styles.place} numberOfLines={1}>
                     {place}
@@ -378,6 +387,7 @@ function AgentListRowContent(props: AgentListRowProps) {
             accessibilityState={
               props.workersOpen === undefined ? undefined : { expanded: props.workersOpen }
             }
+            aria-current={beside || undefined}
             accessibilityActions={[
               { name: 'longpress', label: actionsLabel },
               ...(workersAction ? [workersAction] : [])
@@ -400,6 +410,7 @@ function AgentListRowContent(props: AgentListRowProps) {
           >
             {({ pressed }) => (
               <>
+                {beside ? <LitRow onGroup={!props.simple} /> : null}
                 {pressed && !dragged ? <PressWash /> : null}
                 {rowContent}
               </>

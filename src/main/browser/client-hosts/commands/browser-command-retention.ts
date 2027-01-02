@@ -5,6 +5,10 @@ import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 type Command = BrowserClientHostCommandEvent['command']
 
 export function browserCommandUrlDigest(command: Command): string | undefined {
+  if (command.type === 'automation') {
+    const urls = JSON.stringify([command.params.url, command.params.expectUrl])
+    return createHash('sha256').update(urls, 'utf16le').digest('hex')
+  }
   const url =
     command.type === 'createPage'
       ? command.initialUrl

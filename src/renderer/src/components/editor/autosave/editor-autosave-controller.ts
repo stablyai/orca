@@ -10,7 +10,14 @@ import {
 import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { editorFileHoldKey, pathMutationHoldKeys, recordGitDiscard } from './editor-autosave-holds'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { flushPendingEditorBuffer } from '@/store/slices/editor/buffers/editor-pending-flush'
+import {
+  flushEditorViewsForSave,
+  flushPendingEditorBuffer,
+  subscribeToPendingEditorAutosaveChanges
+} from '@/store/slices/editor/buffers/editor-pending-flush'
+import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buffer-close-rule'
+import { editorCloseTarget } from '@/store/slices/editor/tabs/editor-tab-close-target'
+import { editorContentIsReferenced } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { dropEditsOnClose } from '../save/flush/discard-editor-file-changes'
 import {
   autosaveSubscriberInputsEqual,
@@ -53,6 +60,22 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
 
   const handleExternalFileChange = createEditorExternalChangeTabReset(store)
 
+  /** Whether closing now would drop text typed while the save was being written. */
+  const wasEditedDuringSave = async (fileId: string, tabId?: string): Promise<boolean> => {
+    const flushed = await flushEditorViewsForSave(store.getState, fileId).catch(() => false)
+    const state = store.getState()
+    if (!tabId) {
+      return !flushed || needsSavePromptOnClose(state, fileId)
+    }
+    const { tab } = editorCloseTarget(state, tabId)
+    // Another tab still shows the file, so closing this one drops nothing.
+    return (
+      tab !== undefined &&
+      !editorContentIsReferenced(state, tab.entityId, tab.id) &&
+      (!flushed || needsSavePromptOnClose(state, tab.entityId))
+    )
+  }
+
   const handleSaveAndClose = async (event: Event): Promise<void> => {
     if (!(event instanceof CustomEvent)) {
       return
@@ -67,7 +90,8 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     flushPendingEditorBuffer(store.getState(), file.id)
     const draft = store.getState().editorDrafts[fileId]
     // Bytes custom editors keep their edits outside editorDrafts; the queue writes those.
-    if (draft !== undefined || hasEditorBytesDraft(fileId)) {
+    const hasEditsToSave = draft !== undefined || hasEditorBytesDraft(fileId)
+    if (hasEditsToSave) {
       try {
         // Close only after a written result so refusals retain the tab and edits.
         const result = await queueSave(file, draft ?? '')
@@ -85,6 +109,10 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     }
     if (onSavedOpen) {
       onSavedOpen()
+      return
+    }
+    if (hasEditsToSave && (await wasEditedDuringSave(fileId, tabId))) {
+      onNotClosed?.('edited')
       return
     }
     if (tabId) {
@@ -197,6 +225,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
   })
   syncAutoSave()
   const unsubscribeRole = subscribeToBotChanges(syncAutoSave)
+  const unsubscribePendingAutosave = subscribeToPendingEditorAutosaveChanges(syncAutoSave)
 
   window.addEventListener(ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT, handleSaveDirtyFiles as EventListener)
   window.addEventListener(ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT, handlePrepareHotExit as EventListener)
@@ -214,6 +243,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
   return () => {
     unsubscribe()
     unsubscribeRole()
+    unsubscribePendingAutosave()
     window.removeEventListener(
       ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT,
       handleSaveDirtyFiles as EventListener

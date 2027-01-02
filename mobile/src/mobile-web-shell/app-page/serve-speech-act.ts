@@ -1,3 +1,4 @@
+import { onDeviceSpeechLocale } from '../../platform/speech/on-device-speech-locale'
 import {
   downloadPhoneSpeech,
   loadSpeechPreference,
@@ -26,14 +27,17 @@ let downloaded: number | null = null
 export async function serveSpeechAct(act: SpeechAction): Promise<BridgeAppActResult> {
   switch (act.action) {
     case 'phone-speech':
-      return { done: true, value: { status: await readPhoneSpeech(act.locale), downloaded } }
+      return {
+        done: true,
+        value: { status: await readPhoneSpeech(onDeviceSpeechLocale()), downloaded }
+      }
     case 'phone-speech-download':
       if (downloaded !== null) {
         return { done: false }
       }
       downloaded = 0
       try {
-        const installed = await downloadPhoneSpeech(act.locale, (fraction) => {
+        const installed = await downloadPhoneSpeech(onDeviceSpeechLocale(), (fraction) => {
           downloaded = fraction
         })
         return { done: installed }

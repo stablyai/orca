@@ -1,11 +1,19 @@
 // Local bot Slack app record writes, guarded against concurrent account switches and replacements.
+import { outsideActiveRpcCall } from '../../../callers/active-call'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
   slackTeamState,
   type BotSlackResult,
   type ConnectorBotSlackStateResponse
 } from '#shared/connector-bot-slack-contract'
-import { botSlackApps, type Bot, type BotSlackApp, type BotSlackLink } from '#shared/bot-types'
+import {
+  BOT_MAX_CONNECTOR_WORKSPACES,
+  botSlackApps,
+  type Bot,
+  type BotSlackApp,
+  type BotSlackLink
+} from '#shared/bot-types'
+import { slackRows } from '#shared/bots/connectors/bot-slack-setup-teams'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 
@@ -14,6 +22,27 @@ function nextSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>, set: BotSlackApp):
   return apps.some((app) => app.teamId === set.teamId)
     ? apps.map((app) => (app.teamId === set.teamId ? { ...app, ...set } : app))
     : [...apps, set]
+}
+
+/** A workspace the bot is in again, or set up again, is no longer a removed one. */
+function withoutRemoved(bot: Bot, teamIds: readonly string[]): Pick<Bot, 'slackRemoved'> {
+  return bot.slackRemoved?.some((id) => teamIds.includes(id))
+    ? { slackRemoved: bot.slackRemoved.filter((id) => !teamIds.includes(id)) }
+    : {}
+}
+
+/** Whether `teamId` is new to the bot and past what the cloud is told of; one waiting for approval counts. */
+export function pastSlackLimit(
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
+  botId: string,
+  teamId: string
+): boolean {
+  const bot = runtime.parts.bots.records.list().find((saved) => saved.id === botId)
+  if (!bot || botSlackApps(bot).some((app) => app.teamId === teamId)) {
+    return false
+  }
+  const others = slackRows(bot).teamIds.filter((id) => id !== teamId)
+  return others.length >= BOT_MAX_CONNECTOR_WORKSPACES
 }
 
 type SlackRecordChange =
@@ -60,16 +89,25 @@ export async function recordSlack(
         const done =
           bot.slackPending !== undefined &&
           (change.remove === undefined || change.remove === bot.slackPending)
-        return next.length === apps.length && !done
-          ? null
-          : { slackApps: next, ...(done ? { slackPending: undefined } : {}) }
+        if (next.length === apps.length && !done) {
+          return null
+        }
+        const removed = apps.filter((app) => !next.includes(app)).map((app) => app.teamId)
+        if (done && bot.slackPending) {
+          removed.push(bot.slackPending)
+        }
+        return {
+          slackApps: next,
+          slackRemoved: [...new Set([...(bot.slackRemoved ?? []), ...removed])],
+          ...(done ? { slackPending: undefined } : {})
+        }
       }
       if ('pending' in change) {
         // Its app can be in the record already while Orca still adds the bot.
         const made = botSlackApps(bot).some((app) => app.teamId === change.pending)
         return made || bot.slackPending === change.pending || change.accountChanged()
           ? null
-          : { slackPending: change.pending }
+          : { slackPending: change.pending, ...withoutRemoved(bot, [change.pending]) }
       }
       if ('added' in change) {
         const { added, before } = change
@@ -77,14 +115,26 @@ export async function recordSlack(
         if (bot.slackPending !== before.slackPending || change.accountChanged()) {
           return null
         }
-        const has = new Set(botSlackApps(bot).map((app) => app.teamId))
-        const slackApps = [...botSlackApps(bot), ...added.filter((app) => !has.has(app.teamId))]
+        const removedMeanwhile = (bot.slackRemoved ?? []).filter(
+          (id) => !before.slackRemoved?.includes(id)
+        )
+        const skip = new Set([...botSlackApps(bot).map((app) => app.teamId), ...removedMeanwhile])
+        const fresh = added.filter((app) => !skip.has(app.teamId))
+        const slackApps = [...botSlackApps(bot), ...fresh]
         const done = slackApps.some((app) => app.teamId === bot.slackPending)
-        return { slackApps, ...(done ? { slackPending: undefined } : {}) }
+        return {
+          slackApps,
+          ...withoutRemoved(
+            bot,
+            fresh.map((app) => app.teamId)
+          ),
+          ...(done ? { slackPending: undefined } : {})
+        }
       }
       const { set } = change
       return {
         slackApps: nextSlackApps(bot, set),
+        ...withoutRemoved(bot, [set.teamId]),
         ...(bot.slackPending === set.teamId ? { slackPending: undefined } : {})
       }
     })
@@ -116,11 +166,16 @@ export async function recordAddedSlack(
     .filter((teamId) => !has.has(teamId))
     .map((teamId) => slackTeamState(value, teamId))
     .flatMap((team) =>
-      team.state === 'created' || team.state === 'installed'
+      // The cloud goes on listing a removed app as created; installed means the bot is in Slack.
+      team.state === 'installed' ||
+      (team.state === 'created' && !before.slackRemoved?.includes(team.teamId))
         ? { appId: team.appId, teamId: team.teamId }
         : []
     )
   if (added.length > 0) {
-    await recordSlack(runtime, before.id, { added, before, accountChanged })
+    // Whoever reads this now is not who connected it.
+    await outsideActiveRpcCall(() =>
+      recordSlack(runtime, before.id, { added, before, accountChanged })
+    )
   }
 }

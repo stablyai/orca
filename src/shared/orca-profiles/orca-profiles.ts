@@ -5,6 +5,7 @@ import type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
 import type { OrcaManagedAuthGateState } from './orca-managed-policy'
 
 export const ORCA_PROFILE_INDEX_SCHEMA_VERSION = 1
+export const MAX_MEMORY_CLOUD_SESSIONS = 64
 export const DEFAULT_LOCAL_ORCA_PROFILE_ID = 'local-default'
 export const DEFAULT_LOCAL_ORCA_PROFILE_NAME = 'Personal'
 export {

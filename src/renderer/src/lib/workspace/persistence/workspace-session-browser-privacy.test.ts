@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { buildBrowserSessionData } from './workspace-session-browser-tabs'
 import { planBrowserPageConversion } from '../../../store/slices/browser/pages/browser-page-conversion'
-import { takeKagiPrivateInitialNavigation } from '../../kagi-private-initial-navigation'
+import { takeKagiPrivateInitialNavigation } from '../../browser/kagi-private-initial-navigation'
 import {
   browserPageSchema,
   browserWorkspaceSchema,

@@ -150,7 +150,10 @@ function automationsPageFocusTarget(
         key: `automationRuns:${rowKey ?? location.automationId}`,
         page,
         parents: ['detail', 'list'],
-        returnSelector: '[data-automation-all-runs]'
+        // The root crumb skips the detail page, where the list row is the way back.
+        returnSelector: rowKey
+          ? `[data-automation-all-runs], ${attributeSelector('data-automation-row-id', rowKey)}`
+          : '[data-automation-all-runs]'
       }
     case 'run':
       return {

@@ -2,12 +2,13 @@
 // key, once for every bot on the host, then the app's sign-in at Composio in the phone's browser while the
 // host waits). Composio's pages are ordinary https pages.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Image, Text, View } from 'react-native'
+import { ActivityIndicator, Text, View } from 'react-native'
 import { ArrowUpRight, ExternalLink } from 'lucide-react-native'
-import { COMPOSIO_PAGES, composioLogoUrl } from '../../../../src/shared/composio/composio-apps'
+import { COMPOSIO_PAGES } from '../../../../src/shared/composio/composio-apps'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileStateButton, MobileStateView } from '../../components/feedback/MobileStateView'
+import { AppLogo } from '../../components/icons/AppLogo'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
@@ -43,10 +44,6 @@ export type ComposioScope = {
 }
 
 const LOGO = 28
-
-export function AppLogo({ slug, size = LOGO }: { slug: string; size?: number }) {
-  return <Image source={{ uri: composioLogoUrl(slug) }} style={{ width: size, height: size }} />
-}
 
 /** Adds one Composio app to the bot: the key first if the host has none, then its sign-in. */
 export function MobileBotComposioConnect(
@@ -138,7 +135,7 @@ export function MobileBotComposioConnect(
   const header = (
     <SheetHeader
       title={app.name}
-      leading={{ label: t('bots.apps.close', 'Close'), symbol: 'close', onPress: props.onClose }}
+      leading={{ label: t('bots.apps.close', 'Close'), onPress: props.onClose }}
     />
   )
   if (own) {
@@ -147,7 +144,7 @@ export function MobileBotComposioConnect(
         {header}
         {props.banner}
         <MobileStateView
-          iconElement={<AppLogo slug={app.slug} />}
+          iconElement={<AppLogo slug={app.slug} size={LOGO} />}
           title={t(
             'chat.botCards.composio.setUpTitle',
             '{{app}} needs a one-time setup in Composio',
@@ -192,7 +189,7 @@ export function MobileBotComposioConnect(
       {header}
       {props.banner}
       <MobileStateView
-        iconElement={<AppLogo slug={app.slug} />}
+        iconElement={<AppLogo slug={app.slug} size={LOGO} />}
         title={
           failure
             ? t('bots.apps.couldNotSignIn', 'Couldn’t sign in to {{app}}', { app: app.name })
@@ -288,6 +285,19 @@ function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
       setBusy(false)
     }
   }
+  const change = (text: string) => {
+    setKey(text)
+    setError(null)
+  }
+  // Empty also covers a refused iOS paste.
+  const paste = async () => {
+    const text = (await clipboard.readText().catch(() => '')).trim()
+    if (text) {
+      change(text)
+    } else {
+      setError(t('session.useTerminalPaste.clipboardReadFailed', "Couldn't read the clipboard"))
+    }
+  }
   const trimmed = key.trim()
   const save = () => {
     if (trimmed && props.online && !busy) {
@@ -303,15 +313,9 @@ function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
             : t('bots.apps.composio.connectTitle', 'Connect Composio')
         }
         subtitle={t('bots.apps.composio.once', 'Once, for all your bots')}
-        leading={{
-          label: t('common.cancel', 'Cancel'),
-          symbol: 'close',
-          onPress: props.onClose,
-          disabled: busy
-        }}
+        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onClose, disabled: busy }}
         trailing={{
           label: t('common.save', 'Save'),
-          symbol: 'check',
           onPress: save,
           disabled: !trimmed || !props.online,
           busy
@@ -340,7 +344,7 @@ function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
         label={t('bots.composio.key.label', 'Composio API key')}
         placeholder={t('bots.composio.key.placeholder', 'Paste your key')}
         value={key}
-        onChangeText={setKey}
+        onChangeText={change}
         secureTextEntry
         autoCapitalize="none"
         autoCorrect={false}
@@ -351,12 +355,7 @@ function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
         trailing={
           <MobileBotTextButton
             label={t('bots.slack.token.paste', 'Paste')}
-            onPress={() =>
-              void clipboard
-                .readText()
-                .then((text) => setKey(text.trim()))
-                .catch(() => {})
-            }
+            onPress={() => void paste()}
           />
         }
       />

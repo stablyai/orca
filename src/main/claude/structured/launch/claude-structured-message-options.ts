@@ -1,3 +1,4 @@
+import type { ClaudeWorkMove } from '../../child-work/claude-running-step'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import { claudeBuildPermissionMode } from '../permissions/claude-plan-approval-mode'
@@ -18,6 +19,7 @@ import {
 import { grantClaudeAttachmentFolders } from '../permissions/claude-attachment-folder-grant'
 import { claudeStartedUnechoedSend } from '../turns/claude-command-lifecycle'
 import { backgroundClaudeWorkForSteer } from '../turns/claude-steer-background-work'
+import { claudeModelCommand, readClaudeModelCommand } from '../turns/claude-model-command'
 import { claudeExecutionObservations } from '../turns/claude-structured-execution-observations'
 import { dispatchClaudeTurn } from '../dispatch/claude-structured-dispatch'
 import {
@@ -64,10 +66,13 @@ export async function applyClaudeMessageOptions(
   const model = options.model
   // Claude owns the model after a refusal fallback until a pick, which is sent even if unchanged.
   const fallback = session.modelFallback
+  const commanded = session.commandedModel
   if (
     model &&
     (fallback?.picked ||
-      (session.appliedInputOptions.get('model') !== model && model !== fallback?.replaced))
+      (session.appliedInputOptions.get('model') !== model &&
+        model !== fallback?.replaced &&
+        (model === commanded?.model || !commanded?.replaced.includes(model))))
   ) {
     await waitForPromiseWithSignal(
       setClaudeStructuredOption(session, { key: 'model', value: model }, timeoutMs),
@@ -254,20 +259,23 @@ export async function dispatchClaudeMessage(
   input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
   timeoutOrDeps?: number | ClaudeDispatchDeps,
   loggerArg?: StructuredAgentSessionLogger
-): ReturnType<StructuredAgentSessionAdapter['dispatch']> {
+): ReturnType<typeof dispatchClaudeTurn> {
   const deps = typeof timeoutOrDeps === 'object' ? timeoutOrDeps : undefined
   const timeoutMs = typeof timeoutOrDeps === 'number' ? timeoutOrDeps : deps?.requestTimeoutMs
   const logger = loggerArg ?? deps?.logger ?? defaultLogger
   let ranOptions: Record<string, string> = {}
+  const command = readClaudeModelCommand(input.body)
   const outcome = await dispatchClaudeTurn(session, input, async () => {
     try {
       input.signal?.throwIfAborted()
       input.onInputPreparation?.()
+      const picks = session.modelPicks
       let steers =
         session.translator?.openTurnHasInputWork === true &&
         input.body.from?.orchestration?.message !== 'mail-notice'
+      let moveWork: ClaudeWorkMove | undefined
       if (steers) {
-        await waitForPromiseWithSignal(
+        moveWork = await waitForPromiseWithSignal(
           backgroundClaudeWorkForSteer(session, input, logger),
           input.signal
         )
@@ -305,6 +313,13 @@ export async function dispatchClaudeMessage(
         }),
         input.signal
       )
+      const modelCommand =
+        command === null
+          ? undefined
+          : await waitForPromiseWithSignal(
+              claudeModelCommand(session, input, command, picks, timeoutMs),
+              input.signal
+            )
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
       input.onExecutionSnapshot?.()
@@ -312,7 +327,7 @@ export async function dispatchClaudeMessage(
       if (messageOptions?.model && ranOptions.model !== messageOptions.model) {
         delete ranOptions.model
       }
-      return { steers }
+      return { moveWork: steers ? moveWork : undefined, ...(modelCommand ? { modelCommand } : {}) }
     } catch (error) {
       neverThrowingStructuredAgentSessionLogger(logger).warn(
         'applying Claude message choices failed',

@@ -26,6 +26,7 @@ import {
   type TelegramConversationTarget
 } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
+import { telegramChoicesKeyboard } from './telegram-reply-choices'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { deliverTelegramAnswer, telegramReplyAccount } from './telegram-bridge-delivery'
 export type TelegramFinishedSlot = { startedAt: number; meta: { replyToMessageId: number } }
@@ -113,6 +114,8 @@ export type DrainTelegramOutboxParams = {
   ) => Promise<TelegramFinishedSlot | undefined>
   clearAckReactions?: (deliveryIds: readonly string[]) => Promise<void>
   progress: TelegramAnswerProgress
+  /** Skips what a file is to carry, and what has to wait for that file. */
+  isHeld?: (externalId: string, saidAt: number) => boolean
   onRetryAfter?: (delayMs: number) => void
   now: () => number
 }
@@ -186,12 +189,15 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
     }
     const groups = new Map<string, JournalConnectorReplyRow[]>()
     for (const row of page) {
-      if (row.fill && parseTelegramConversationExternalId(row.conversation.externalId)) {
+      const isHeld = row.fill && p.isHeld?.(row.conversation.externalId, row.fill.filledAt)
+      if (row.fill && !isHeld && parseTelegramConversationExternalId(row.conversation.externalId)) {
         const key = `${row.conversation.externalId}\0${row.fill.answerDeliveryId}`
         groups.set(key, [...(groups.get(key) ?? []), row])
       }
     }
-    for (const [key, group] of groups) {
+    // Within a turn, delivery ids are in no order.
+    const saidAt = ([, [first]]: [string, JournalConnectorReplyRow[]]) => first?.fill?.filledAt ?? 0
+    for (const [key, group] of [...groups].sort((a, b) => saidAt(a) - saidAt(b))) {
       const outcome = await drainAnswer(p, key, p.progress.get(key), group, botId)
       if (outcome === 'stop') {
         return false
@@ -273,6 +279,7 @@ async function drainAnswer(
         replyToMessageId,
         durationSec,
         fromChunk: progress.chunksSent,
+        replyMarkup: telegramChoicesKeyboard(p.stateStore, p.telegramBotId, first.deliveryId),
         onChunkSent: async () => {
           progress.chunksSent += 1
           await p.stateStore

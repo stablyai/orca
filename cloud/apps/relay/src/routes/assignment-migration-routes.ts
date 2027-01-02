@@ -1,8 +1,6 @@
-import type { Hono } from 'hono'
 import { z } from 'zod'
-import type { RelayConfig } from '../config.js'
-import { type RejectAdminOperation, requestTooLarge } from './admin-operation-rejection.js'
-import type { RelayAppEnv, RelayAppOperations } from './relay-app-operations.js'
+import type { PostDirectorAdmin } from './director-admin-post.js'
+import type { RelayAppOperations } from './relay-app-operations.js'
 
 const AdminAssignmentMoveSchema = z
   .object({
@@ -39,53 +37,24 @@ const AdminRegisteredCellMigrationSupersedeSchema = z
   )
 
 export function registerAssignmentMigrationRoutes(
-  app: Hono<RelayAppEnv>,
-  config: RelayConfig,
-  operations: Pick<RelayAppOperations, 'assignments'>,
-  rejectAdminOperation: RejectAdminOperation
+  postDirectorAdmin: PostDirectorAdmin,
+  operations: Pick<RelayAppOperations, 'assignments'>
 ): void {
-  const postAdminOperation = <Body>(
-    path: string,
-    schema: z.ZodType<Body>,
-    run: (body: Body) => Promise<object>
-  ): void => {
-    app.post(path, async (context) => {
-      if (config.role !== 'director') {
-        return context.json({ error: 'director_only' }, 404)
-      }
-      if (!context.get('adminIdentity')) {
-        return context.json({ error: 'invalid_token' }, 401)
-      }
-      if (requestTooLarge(context.req.header('content-length'))) {
-        return context.json({ error: 'request_too_large' }, 413)
-      }
-      const body = schema.safeParse(await context.req.json().catch(() => null))
-      if (!body.success) {
-        return context.json({ error: 'invalid_request' }, 400)
-      }
-      try {
-        return context.json(await run(body.data))
-      } catch (error) {
-        return rejectAdminOperation(context, error, 409)
-      }
-    })
-  }
-
-  postAdminOperation('/v1/admin/evacuate', AdminAssignmentMoveSchema, async (body) => {
+  postDirectorAdmin('/v1/admin/evacuate', AdminAssignmentMoveSchema, async (body) => {
     const migration = await operations.assignments.startEvacuation(
       { userId: body.userId, relayHostId: body.relayHostId },
       body.targetCellId
     )
     return { v: 1, migration }
   })
-  postAdminOperation('/v1/admin/migration-complete', AdminMigrationCompleteSchema, async (body) => {
+  postDirectorAdmin('/v1/admin/migration-complete', AdminMigrationCompleteSchema, async (body) => {
     await operations.assignments.completeEvacuation(
       { userId: body.userId, relayHostId: body.relayHostId },
       body.assignmentEpoch
     )
     return { ok: true }
   })
-  postAdminOperation(
+  postDirectorAdmin(
     '/v1/admin/migration-supersede-cell',
     AdminRegisteredCellMigrationSupersedeSchema,
     async (body) => {
@@ -98,7 +67,7 @@ export function registerAssignmentMigrationRoutes(
       return { v: 1, superseded }
     }
   )
-  postAdminOperation('/v1/admin/rebalance-dormant', AdminAssignmentMoveSchema, async (body) => {
+  postDirectorAdmin('/v1/admin/rebalance-dormant', AdminAssignmentMoveSchema, async (body) => {
     const assignment = await operations.assignments.rebalanceDormant(
       { userId: body.userId, relayHostId: body.relayHostId },
       body.targetCellId

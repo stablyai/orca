@@ -92,6 +92,11 @@ export const WORKSPACE_CLEANUP_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, (run) =>
       rulesOff ? NO_WORKSPACE_CLEANUP_RULE_ON : formatWorkspaceCleanupRun(run)
     )
+    // Why: the RPC succeeds even when the run fails, so `cleanup run && next` must see the failure.
+    const run = response.result
+    if (run.error || run.counts.failed > 0 || (run.chatHistory?.failed ?? 0) > 0) {
+      process.exitCode = 1
+    }
   },
   'workspace cleanup report': async ({ client, json }) => {
     printResult(

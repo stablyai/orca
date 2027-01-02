@@ -4,12 +4,15 @@ import { app, type BrowserWindow, type WebContents } from 'electron'
 import type { BackendChannelLimits } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_CONNECTION_CHANGED,
+  type BackendBootstrap,
   type BackendConnectionState,
   type BackendSupervisorRole
 } from '#shared/backend/backend-service-contract'
 import { backendDocumentRole } from './backend-desktop-capabilities'
 
 export type BackendSupervisorOptions = {
+  readPluginShortcuts?: () => BackendBootstrap['pluginShortcuts']
+  readTerminalViewAttributes?: () => BackendBootstrap['terminalViewAttributes']
   readWindowRestore?: () => BackendWindowRestore | undefined
   role?: BackendSupervisorRole
   deferRestart?: () => boolean
@@ -40,6 +43,22 @@ export function isBackendUnavailable(error: unknown): error is Error {
     unavailableTimeout,
     'Orca disconnected. Try again after it reconnects.'
   ].includes(error.message)
+}
+
+/** A click may start a stopped WSL distro; its repeat may come after the person has left. */
+export function withoutWslWake(params: unknown): unknown {
+  if (!params || typeof params !== 'object' || !('args' in params) || !Array.isArray(params.args)) {
+    return params
+  }
+  const args = params.args.map((arg: unknown) =>
+    arg &&
+    typeof arg === 'object' &&
+    !Array.isArray(arg) &&
+    ('wakeWslDistro' in arg || 'repoPath' in arg)
+      ? { ...arg, wakeWslDistro: false }
+      : arg
+  )
+  return { ...params, args }
 }
 
 export function createResettableTimer(delayMs: number, onTimeout: () => void, unref = false) {

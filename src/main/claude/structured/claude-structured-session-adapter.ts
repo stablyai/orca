@@ -1,3 +1,4 @@
+import { withInputOffer } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { dispatchClaudeCommand } from './turns/claude-structured-command-dispatch'
 import { isKillDeliveredExitReceipt } from './lifecycle/claude-kill-delivered-exit-receipt'
 import * as mcpSkills from './mcp-skills/claude-mcp-skill-session'
@@ -100,6 +101,8 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
             payload
           ),
         emit: (session, _events, event) => this.emit(session, event),
+        recordExitEnding: (sessionId, attempt, error) =>
+          claudeExit.recordClaudeExitEnding(this.exitLifecycle, sessionId, attempt, error),
         handleExit: (sessionId, attempt, error) =>
           claudeExit.observeClaudeSessionExit(this.exitLifecycle, sessionId, attempt, error),
         finishClose: (sessionId, attempt) =>
@@ -161,8 +164,9 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   bindPromptItemId = (sessionId: string, journalItemId: string, promptKey: string): void =>
     this.sessions.get(sessionId)?.prompts.bindJournalItemId(journalItemId, promptKey)
 
-  dispatch: StructuredAgentSessionAdapter['dispatch'] = (input) =>
+  dispatch: StructuredAgentSessionAdapter['dispatch'] = withInputOffer((input) =>
     dispatchClaudeMessage(this.session(input.sessionId), input, this.deps)
+  )
 
   forkForRewind = claudeForkForRewind
   copyConversation: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = async (
@@ -219,6 +223,20 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   holdsDispatch = (sessionId: string): boolean => claudeHoldsDispatch(this.sessions.get(sessionId))
   requiresModelTransitionRestart = claudeOptions.claudeModelTransitionRestart(this.sessions)
   permissionModeRequiresAcquisition = keptPermission.requiresAcquisition(this.sessions)
+  newerCliInstalled = async (sessionId: string): Promise<boolean> => {
+    const session = this.sessions.get(sessionId)
+    return (
+      !session ||
+      !this.deps.newerCli ||
+      this.deps.newerCli.check({
+        sessionId,
+        generation: session.acquisitionGeneration,
+        version: session.translator?.cliVersion ?? null,
+        cwd: session.initialization.cwd
+      })
+    )
+  }
+  noteCliUpdated = (): void => this.deps.newerCli?.noteUpdated()
   keptLaunchOutgrown = keptPermission.launchOutgrown(this.sessions)
   applyPermissionMode = keptPermission.applyLive(this.sessions, () => this.deps.requestTimeoutMs)
   permissionPickedWhileStarting = keptPermission.pickedWhileStarting(this.sessions)
@@ -317,6 +335,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   }
 
   closeAll = (): Promise<void> => {
+    this.deps.newerCli?.dispose()
     this.endings.clear()
     this.childWork.closeAll()
     this.atRestHistory.clear()

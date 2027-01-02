@@ -23,6 +23,7 @@ import {
   getGeneralUpdatesCardSearchEntries
 } from './general-search'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
+import { useUpdatesGroupSearchOptions } from '../updates/use-updates-group-search-options'
 import { getOrcaCloudTeamCapabilities } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { getDefaultWorktreeHostSearchEntry } from './default-worktree-host-search'
 import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-search'
@@ -40,6 +41,7 @@ import {
 } from './DefaultWorktreeHostSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { GeneralConfirmationsSection } from './GeneralConfirmationsSection'
+import { GeneralSystemTraySection } from './GeneralSystemTraySection'
 import { GeneralSearchResults } from './GeneralSearchResults'
 import { isSettingsFileActive } from '#shared/settings/settings-file/settings-file-types'
 import { getSettingsFileSearchEntry } from './settings-file-search'
@@ -100,9 +102,8 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
       getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy
     )
   )
-  const includeRemoteServerUpdates = useAppStoreKey(
-    'remoteServerUpdates',
-    (remoteServerUpdates) => remoteServerUpdates.size > 0
+  const updatesGroup = useUpdatesGroupSearchOptions(
+    (props.hostScope ?? LOCAL_SETTINGS_HOST_SCOPE).target
   )
   const refreshRemoteUpdates = appStoreActions.refreshRemoteServerUpdates
   const remoteUpdatesRequested = useRef(false)
@@ -110,7 +111,7 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
     query,
     getGeneralUpdatesCardSearchEntries({
       includeUpdateDelay,
-      includeRemoteServerUpdates
+      ...updatesGroup
     })
   )
   const showAbout = !props.subPage && aboutMatches
@@ -336,6 +337,7 @@ function GeneralRootSettings({
           ) : null}
         </SettingsGroup>
       ) : null}
+      <GeneralSystemTraySection settings={settings} updateSettings={updateSettings} />
       <GeneralConfirmationsSection settings={settings} updateSettings={updateSettings} />
       {matchesSettingsSearch(query, getGeneralCliSearchEntries()) ? (
         <CliSection

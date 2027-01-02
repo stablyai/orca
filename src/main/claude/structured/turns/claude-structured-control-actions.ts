@@ -34,11 +34,13 @@ async function interruptMarkingOpenCards<T>(
   interrupt: () => Promise<T>
 ): Promise<T> {
   const unmark = session.translator?.journalPrompts.markTurnStopped()
+  const resumeMoves = session.childWork.step.stop()
   try {
     return await interrupt()
   } catch (error) {
     if (error instanceof ClaudeControlRequestError) {
       unmark?.()
+      resumeMoves()
     }
     throw error
   }
@@ -248,6 +250,12 @@ export function claudeAwaitsScheduleOf(sessions: ReadonlyMap<string, ClaudeSessi
 export function claudeRelayOpenWorkOf(sessions: ReadonlyMap<string, ClaudeSession>) {
   return (sessionId: string, rootTurnRunning: boolean): Record<string, string[][]> | null => {
     const session = sessions.get(sessionId)
-    return session ? claudeRelayOpenWork(session, rootTurnRunning) : null
+    return session
+      ? claudeRelayOpenWork(
+          session,
+          rootTurnRunning ||
+            session.dispatchWaiters.some((waiter) => waiter.commandLifecycle === 'started')
+        )
+      : null
   }
 }

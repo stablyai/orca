@@ -21,6 +21,7 @@ import { resolveSourceControlLaunchAgentScope } from '#shared/source-control/ai/
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
 import { renderSourceControlActionCommandTemplate } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { savedSurfaceForPick } from '@/lib/source-control/ai/source-control-agent-picker'
 import type { SourceControlAgentActionDialogProps } from './SourceControlAgentActionDialog'
@@ -268,7 +269,7 @@ export function useSourceControlAgentActionDialog({
       selection: choice.pickerSelection,
       contextKey: choice.observation.contextKey,
       surface: choice.liveSurface,
-      onPick: onAgentPick
+      onPick: (agent, surface) => isTuiAgent(agent) && onAgentPick(agent, surface)
     },
     statusCopy,
     agentArgs,

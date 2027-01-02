@@ -1,3 +1,4 @@
+import type { ClaudeUpdateTarget } from './continuation/journal-sql-claude-update'
 import type { AgentSessionContinuationContext } from '#shared/agent-session/agent-session-wire'
 import type {
   CodexRepliesRead,
@@ -9,7 +10,7 @@ import type { CodexHistoryJournalView } from '../../codex/history/journal-views/
 import type { CodexHistoryRead } from './provider-history/journal-domain-codex-history'
 import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
 import type { readJournalDomainPiHistory } from './provider-history/journal-domain-pi-history'
-import type { JournalOutlineCache } from './outline/journal-domain-outline'
+import type { JournalOutlineCache } from './outline/journal-outline-checkpoint'
 import type { JournalBotAsk } from '../../../shared/bots/needs-you/bot-ask-row'
 import type {
   JournalMailAttempt,
@@ -59,6 +60,8 @@ import type {
 } from './store/journal-sql-queued-messages'
 import type { JournalSqlItemRead, JournalSqlItemReadResult } from './history/journal-sql-item-reads'
 import type {
+  JournalFindContextRead,
+  JournalFindContextResult,
   JournalFindRowsRead,
   JournalFindRowsResult,
   JournalFindTextsRead,
@@ -77,6 +80,7 @@ import type { JournalAcpBackgroundTasksRead } from './provider-history/journal-d
 export type JournalSqlPointRead = {
   sessionId: string
   operation:
+    | JournalFindContextRead
     | JournalFindRowsRead
     | JournalFindTextsRead
     | { kind: 'mail-observation'; attempt: JournalMailAttempt }
@@ -140,10 +144,12 @@ export type JournalSqlPointRead = {
     | JournalSqlItemRead
     | JournalPublicationRead
     | JournalConsumerRead
+    | { kind: 'claude-update' }
     | JournalRequestFailureRead
 }
 
 export type JournalSqlPointReadResult =
+  | JournalFindContextResult
   | JournalFindRowsResult
   | JournalFindTextsResult
   | { kind: 'mail-observation'; observation: JournalMailObservation }
@@ -156,6 +162,7 @@ export type JournalSqlPointReadResult =
       outline: AgentSessionConversationOutline
       cache?: JournalOutlineCache
     }
+  | { kind: 'claude-update'; target: ClaudeUpdateTarget | null }
   | JournalRequestFailureResult
   | { kind: 'rewind-target'; target: JournalRewindTarget }
   | { kind: 'history-source-items'; items: AgentJournalRenderItem[] }

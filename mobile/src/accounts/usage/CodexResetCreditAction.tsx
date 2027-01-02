@@ -79,7 +79,7 @@ export function CodexResetCreditAction({
 const stylesSheet = themedStyleSheet((colors) => ({
   button: {
     minHeight: 44,
-    width: 104,
+    minWidth: 104,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -87,7 +87,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
-    borderRadius: radii.button,
+    borderRadius: radii.control,
     // bgRaised is sheetGroup in dark, so the button would vanish into its group.
     backgroundColor: colors.translucentFill
   },

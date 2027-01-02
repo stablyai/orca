@@ -2,7 +2,7 @@
 // items grouped as the desktop groups them (Needs you, In progress and
 // Closed open; Planned, Snoozed and Stale folded; a group with no rows not shown), five rows then Show N more. Long-press opens a row's actions;
 // Select there starts multi-select, where taps check rows and a floating bar moves them all at once.
-import { useMemo, useState, type ReactNode } from 'react'
+import { useContext, useMemo, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { MobileBotItemsEmpty } from './MobileBotItemsEmpty'
 import {
@@ -12,7 +12,6 @@ import {
   BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT,
   filterBotItems,
   groupBotItems,
-  isBotItemUnseen,
   type BotItemFilter,
   type BotItemGroupId
 } from '#shared/bots/bot-item-groups'
@@ -39,6 +38,7 @@ import { stylesSheet } from './MobileBotItemsTab.styles'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import type { PhoneBot } from '../core/host-bots-operations'
+import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
 import { MobileBotItemRow } from './MobileBotItemRow'
 import { MobileBotNeedsYouGroup } from './MobileBotNeedsYouGroup'
@@ -65,6 +65,7 @@ export function MobileBotItemsTab({
   onClearFilter,
   staleDays,
   seenEventId,
+  isUnseen,
   now,
   online,
   hostName,
@@ -88,6 +89,7 @@ export function MobileBotItemsTab({
   staleDays: number | null
   /** The seen mark as the panel opened: rows changed since keep their dot while it stays open. */
   seenEventId: string
+  isUnseen: (item: BotItem) => boolean
   now: number
   online: boolean
   hostName: string
@@ -106,7 +108,7 @@ export function MobileBotItemsTab({
   client: RpcClient | null
   showToast: (toast: string | ToastContent) => void
   /** False while another route covers the panel or another tab shows: what is held goes, as its toast
-   *  can't be seen, and nothing opens late. */
+   *  can’t be seen. */
   panelShown: boolean
   /** False while covered by a detail page or hidden route: releases row thumbnails. */
   listVisible?: boolean
@@ -115,6 +117,7 @@ export function MobileBotItemsTab({
   const t = useMobileTranslation()
   const { read } = items
   useNeedsYouAnswersOwner(panelShown, showToast)
+  const connected = useContext(BotHostConnectedContext)
   const botName = bot.name
   const failed = items.error !== null
   const all = useMemo(() => mergeBotItemsByUid(read?.items ?? [], items.items), [read, items.items])
@@ -129,7 +132,7 @@ export function MobileBotItemsTab({
   const filtered = filter.needsYou
   const below = filtered ? null : after
   const workerApprovals = useMemo(() => createWorkerApprovalScope(client), [client])
-  const heldStreams = <HeldWorkerApprovalStreams scope={workerApprovals} disabled={!online} />
+  const heldStreams = <HeldWorkerApprovalStreams scope={workerApprovals} disabled={!connected} />
   const needsYouGroup = (
     disabled: boolean,
     renderItem: Parameters<typeof MobileBotNeedsYouGroup>[0]['renderItem']
@@ -160,7 +163,7 @@ export function MobileBotItemsTab({
         </TouchedList>
         {!online ? (
           <MobileOfflineState hostName={hostName} />
-        ) : failed ? (
+        ) : failed && connected ? (
           <MobileLoadErrorState
             error={items.error}
             title={t('bots.items.readFailedTitle', 'Couldn’t load items')}
@@ -210,7 +213,7 @@ export function MobileBotItemsTab({
       item={item}
       stale={id === 'stale'}
       snoozed={id === 'snoozed'}
-      unseen={isBotItemUnseen(item, seenEventId)}
+      unseen={isUnseen(item)}
       checked={selecting ? selected.has(item.uid) : null}
       now={now}
       disabled={disabled}
@@ -241,7 +244,7 @@ export function MobileBotItemsTab({
         total={totalOf(id)}
         online={online}
         onMoreClosed={id === 'closed' && !filter.needsYou ? items.loadMoreClosed : null}
-        isUnseen={(item) => isBotItemUnseen(item, seenEventId)}
+        isUnseen={isUnseen}
         renderItem={(item) => row(item, id)}
         onCancelAll={
           id === 'stale' && !failed && online
@@ -255,8 +258,8 @@ export function MobileBotItemsTab({
     <>
       {heldStreams}
       {/* A kept list while the host is out: its rows are off, and this says why. */}
-      <RouteOfflineBanner host={{ name: hostName, client, online }} />
-      {online && failed ? <ReadFailed onRetry={items.retry} /> : null}
+      <RouteOfflineBanner host={{ name: hostName, client, online: connected }} />
+      {connected && failed ? <ReadFailed onRetry={items.retry} /> : null}
       {/* Rows that are off dim themselves; dimming the list too made them unreadable. */}
       <TouchedList
         style={

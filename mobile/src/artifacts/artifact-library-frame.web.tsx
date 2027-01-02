@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { Modal, View } from 'react-native'
 import type { HostProfile } from '../host-catalog/host-profile'
+import { OutsideNavRail } from '../layout/nav-rail-scope'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
+import { useBackClaim } from '../navigation/use-back-claim'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { ArtifactLibrary } from './ArtifactLibrary'
@@ -16,6 +18,14 @@ export function useArtifactLibraryFrame(): {
   const insets = useWindowSafeAreaInsets()
   const reduceMotion = useReduceMotion()
   const close = () => open(null)
+  useBackClaim(
+    host
+      ? () => {
+          close()
+          return true
+        }
+      : null
+  )
   return {
     open,
     frame: host ? (
@@ -30,7 +40,10 @@ export function useArtifactLibraryFrame(): {
             paddingRight: insets.right
           }}
         >
-          <ArtifactLibrary host={host} onClose={close} />
+          {/* Its own layer over the strip, so its buttons stay in its bar. */}
+          <OutsideNavRail>
+            <ArtifactLibrary host={host} onClose={close} />
+          </OutsideNavRail>
         </View>
       </Modal>
     ) : null

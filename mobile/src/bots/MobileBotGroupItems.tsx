@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { itemChatTarget } from './items/item-chat-target'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, type ScrollViewInstance, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '#shared/bots/bot-item-groups'
 import type { BotItem } from '#shared/bots/items/bot-items'
@@ -23,11 +23,13 @@ import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
-import { MobileNativeChatInputLockStatus } from '../session/native-chat/composer/field/MobileNativeChatInputLockStatus'
+import { MobileNativeChatStateProvider } from '../session/native-chat/status/MobileNativeChatStateProvider'
+import { MobileNativeChatComposerNotices } from '../session/native-chat/status/MobileNativeChatComposerNotices'
 import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useCalmOnline } from '../transport/connection/calm-connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { hostBotsKey } from './core/host-bots-read'
 import type { PhoneBot } from './core/host-bots-operations'
@@ -122,6 +124,7 @@ export function MobileBotGroupItems({
   dictation?: GroupItemsDictation
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const list = useRef<ScrollViewInstance>(null)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const pager = useOptionPager<Page>()
@@ -224,7 +227,8 @@ export function MobileBotGroupItems({
   )
 
   const state = groupItemsState(read, needsYou.length, online, waitingForHost)
-  const disabled = !online || failed
+  const steady = useCalmOnline(online, client)
+  const disabled = !steady || failed
   let body: ReactNode
   if (state === 'offline') {
     body = <MobileOfflineState hostName={hostName} />
@@ -355,7 +359,10 @@ export function MobileBotGroupItems({
 
   const summary = [
     needsYouShown > 0
-      ? t('bots.groups.items.needsYouCount', '{{count}} needs you', { count: needsYouShown })
+      ? t('bots.groups.items.needsYouCount', '{{count}} need you', {
+          count: needsYouShown,
+          defaultValue_one: '{{count}} needs you'
+        })
       : null,
     working > 0
       ? t('bots.groups.items.workingCount', '{{count}} working', { count: working })
@@ -385,13 +392,12 @@ export function MobileBotGroupItems({
       />
       {scope === 'all' ? <MobileBotGroupScopeChip onRemove={() => read.setScope('group')} /> : null}
       {state === 'rows' ? (
-        <MobileNativeChatInputLockStatus
-          lockReason="disconnected"
-          waitingText=""
-          hostOutage={outage}
-        />
+        <MobileNativeChatStateProvider lockReason="disconnected" hostOutage={outage}>
+          <MobileNativeChatComposerNotices />
+        </MobileNativeChatStateProvider>
       ) : null}
       <ScrollView
+        ref={list}
         style={styles.root}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -416,7 +422,7 @@ export function MobileBotGroupItems({
         bot={itemBot}
         showToast={showToast}
         reads={memberItemReads(read.reads, itemBot.id)}
-        online={online}
+        online={steady}
         hostName={hostName}
         onBack={pager.close}
         setSheet={setSheet}
@@ -428,6 +434,7 @@ export function MobileBotGroupItems({
           BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id]).find((item) => item.uid === uid) ?? null
         }
         isNew={isUnseen}
+        onRead={read.noteRead}
       />
     ) : null
 
@@ -456,7 +463,7 @@ export function MobileBotGroupItems({
         <MobileBotItemSheets
           sheet={sheet}
           setSheet={setSheet}
-          online={online}
+          online={steady}
           hostName={hostName}
           onSelect={null}
           onOpenChat={openChat}

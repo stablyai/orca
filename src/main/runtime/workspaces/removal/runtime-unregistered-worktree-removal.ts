@@ -25,6 +25,7 @@ import {
   type ProvenOrphanCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
+import { shouldDeleteWorkspaceBranch } from '../../../workspaces/removal/should-delete-workspace-branch'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
@@ -111,17 +112,15 @@ export async function removeRuntimeUnregisteredWorktree(args: {
       throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
     }
     // The other repositories are still on disk even though this checkout is gone.
-    if (args.keepCompanionChanges) {
-      await assertStoredWorktreeCompanionsClean(
-        args.store,
-        target.id,
-        target.path,
-        args.force,
-        route.hostId,
-        args.allowUnverifiedPtyStop,
-        true
-      )
-    }
+    await assertStoredWorktreeCompanionsClean(
+      args.store,
+      target.id,
+      target.path,
+      args.force,
+      route.hostId,
+      args.allowUnverifiedPtyStop,
+      { checkForcedChanges: args.keepCompanionChanges }
+    )
     const gate = await args.acquireWatcherRemoval(target.path)
     let finalized = false
     try {
@@ -143,7 +142,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
           discardSubmoduleWork: args.allowUnverifiedPtyStop,
           keepCompanionChanges: args.keepCompanionChanges,
           force: args.force,
-          deleteBranch: removedMeta.preserveBranchOnDelete !== true,
+          deleteBranch: shouldDeleteWorkspaceBranch(removedMeta),
           isRetry: true,
           onRemainingMembers: (remaining) => {
             args.store.setWorktreeMeta(

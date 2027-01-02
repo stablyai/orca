@@ -24,7 +24,7 @@ import {
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 
-export type OnboardingFolderAgentLaunch = {
+type OnboardingFolderAgentLaunch = {
   agent: TuiAgent | null
   /** Null when no default agent applies. */
   plan: AgentSessionLaunchPlan | null

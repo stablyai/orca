@@ -1,3 +1,4 @@
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
 import {
   withPendingChatInput,
@@ -34,7 +35,9 @@ export function projectPendingStructuredWorktreeRequest(
   const targetOptions = pick.options ? { ...pick.options } : {}
   const hasTargetOptions = Object.keys(targetOptions).length > 0
   const targetLegacyInputs = hasTargetOptions ? { sessionOptions: targetOptions } : undefined
-  const originalLegacy = request.creationStartup?.legacy
+  // A custom agent has no terminal startup, so the first agent's must not be rebuilt for it.
+  const originalStartup = isTuiAgent(pick.agent) ? request.creationStartup : undefined
+  const originalLegacy = originalStartup?.legacy
   const targetLegacy:
     | NonNullable<WorktreeCreationRequest['creationStartup']>['legacy']
     | undefined = originalLegacy
@@ -47,9 +50,9 @@ export function projectPendingStructuredWorktreeRequest(
     : undefined
   const wasEager = request.startupPlan !== null || request.startup !== undefined
   const rebuilt = wasEager && targetLegacy ? targetLegacy() : null
-  const creationStartup = request.creationStartup
+  const creationStartup = originalStartup
     ? (() => {
-        const { sessionOptions: _stale, ...rest } = request.creationStartup
+        const { sessionOptions: _stale, ...rest } = originalStartup
         return {
           ...rest,
           ...(hasTargetOptions ? { sessionOptions: targetOptions } : {}),

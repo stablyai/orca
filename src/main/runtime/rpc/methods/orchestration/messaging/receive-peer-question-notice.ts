@@ -1,6 +1,10 @@
 import type { RpcContext } from '../../../core'
 import { generateId } from '../../../../orchestration/db/generated-id'
 import { peerQuestionNoticeIdPrefix } from '../../../../orchestration/db/questions/question-threads'
+import {
+  deliverQuestionAnswer,
+  questionAnswerWaitHandle
+} from '../../../../orchestration/mailbox/questions/question-answer-delivery'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { exposeMessage } from './mailbox-message-receipt'
 import { resolveRunBoundDispatchRecipient } from './recipient-routing'
@@ -40,17 +44,31 @@ export function receivePeerQuestionNotice(
     const question = db.questions.getQuestionRaw(questionId)
     const original = db.inbox.getQuestionAskedBy(questionId, notice.dispatchId)
     const dispatch = db.dispatches.getDispatchContextById(notice.dispatchId)
+    const activeDispatch = dispatch?.status === 'pending' || dispatch?.status === 'dispatched'
+    const askWaiting =
+      question !== undefined &&
+      runtime.parts.mail.hasMessageWaiterFor(questionAnswerWaitHandle(question), 'status')
+    // A pending question on a settled Dispatch was asked after reporting; deliver only while its ask waits.
     if (
       original?.run_id !== caller.peerRun.run_id ||
       dispatch?.run_id !== caller.peerRun.run_id ||
-      (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
-      (question && question.status !== 'pending')
+      (question
+        ? question.status !== 'pending' ||
+          question.told !== null ||
+          (!activeDispatch && !askWaiting)
+        : !activeDispatch)
     ) {
       const expired = { expired: true as const }
       recordMutationReceipt?.(expired)
       return { receipt: expired, nudge: undefined }
     }
-    const runBound = resolveRunBoundDispatchRecipient(runtime, db, dispatch.id)
+    if (question) {
+      db.questions.markQuestionTold(questionId, 'unanswered')
+    }
+    // Keep the notice on dispatch:<id> while an ask waits, since waitForQuestionAnswer reads only that mailbox.
+    const runBound = askWaiting
+      ? undefined
+      : resolveRunBoundDispatchRecipient(runtime, db, dispatch.id)
     const message = db.messages.insertMessage({
       id: generateId(peerQuestionNoticeIdPrefix(dispatch.id)),
       from: caller.address,
@@ -66,12 +84,17 @@ export function receivePeerQuestionNotice(
       recordMutationReceipt,
       { message: exposeMessage(message) },
       () => {
-        const takenByWaiter = runtime.parts.mail.hasMessageWaiterFor(
-          message.to_handle,
-          message.type
-        )
-        runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
-        if (!takenByWaiter) {
+        const takenByWaiter = question
+          ? deliverQuestionAnswer(runtime, question, message.to_handle) !== null
+          : (() => {
+              const waiting = runtime.parts.mail.hasMessageWaiterFor(
+                message.to_handle,
+                message.type
+              )
+              runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
+              return waiting
+            })()
+        if (!takenByWaiter && activeDispatch) {
           armStrandedDispatchMailCheck(runtime, message.to_handle, message.id)
         }
       }

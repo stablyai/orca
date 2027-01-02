@@ -1,10 +1,11 @@
-// Unmounted host editor tabs (markdown, media, deleted files) must retire from saved layout on
+// Host tabs their window does not hold: editor tabs (markdown, media, deleted files) must retire from saved layout on
 // session_tab_not_found / renderer_unavailable (#72360) while preserving unsaved drafts (#71253),
 // live host-window refusals, and atomic last-view protection under concurrent split-view closes.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
+import { browserPageNote } from '#shared/browser/annotations/browser-page-note.test-fixture'
 import {
   SESSION_TAB_CLOSE_CANCELED_ERROR,
   SESSION_TAB_CLOSE_PINNED_ERROR,
@@ -16,6 +17,10 @@ import {
 } from '../../../persistence/terminal-topology/testing/terminal-topology-profile-fixture'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import { quietRuntimeNotifier } from '../../client/events/runtime-notifier.test-fixture'
+import {
+  getRuntimeDesktopSurface,
+  setRuntimeDesktopSurface
+} from '../../construction/runtime-desktop-surface'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { RpcDispatcher } from '../../rpc/dispatcher'
 import { SESSION_TAB_CLOSE_METHODS } from '../../rpc/methods/session-tabs/session-tab-close-methods'
@@ -215,5 +220,69 @@ describe('closing unmounted host editor tabs (#72360)', () => {
       .toEqual([])
     expect(store.getWorkspaceSession().unifiedTabs?.[wt] ?? []).toEqual([])
     expect(store.getWorkspaceSession().openFilesByWorktree?.[wt] ?? []).toEqual([])
+  })
+
+  it('closes a browser tab its window does not hold, keeping pinned tabs and unsent notes', async () => {
+    const { store, wt, runtime } = await createHostRuntime(async () => {
+      throw new Error(SESSION_TAB_NOT_FOUND_ERROR)
+    })
+    const surface = getRuntimeDesktopSurface()
+    setRuntimeDesktopSurface({ ...surface, hasWindow: (id) => id === HOST_WINDOW_ID })
+    onTestFinished(() => setRuntimeDesktopSurface(null))
+    for (const name of ['plain', 'pinned', 'notes']) {
+      await runtime.parts.layout.applyLayoutCommand({
+        type: 'openBrowserTab',
+        workspace: wt,
+        tabId: `tab-${name}`,
+        browserTabId: `browser-${name}`
+      })
+    }
+    const session = store.getWorkspaceSession()
+    await runtime.parts.layout.applyLayoutCommand({
+      type: 'moveTab',
+      workspace: wt,
+      tabId: 'tab-pinned',
+      toGroupId: session.tabGroups![wt]![0]!.id,
+      index: 0,
+      isPinned: true
+    })
+    store.parts.sessionSnapshots.setWorkspaceSession({
+      ...store.getWorkspaceSession(),
+      browserPagesByWorkspace: {
+        'browser-notes': [
+          {
+            id: 'page-notes',
+            workspaceId: 'browser-notes',
+            worktreeId: wt,
+            url: 'https://example.com',
+            title: 'Notes',
+            loading: false,
+            faviconUrl: null,
+            canGoBack: false,
+            canGoForward: false,
+            loadError: null,
+            createdAt: 1,
+            annotations: [browserPageNote('page-notes', 'unsent')]
+          }
+        ]
+      }
+    })
+    const close = (tabId: string, consent?: { force?: true; pinConfirmed?: true }) =>
+      runtime.parts.tabClose.closeMobileSessionTab(`id:${wt}`, tabId, {
+        reason: 'user',
+        person: 'owner',
+        ...consent
+      })
+    const saved = () => (store.getWorkspaceSession().unifiedTabs?.[wt] ?? []).map((tab) => tab.id)
+
+    await expect(close('tab-plain')).resolves.toMatchObject({ closed: true })
+    await expect(close('tab-pinned')).rejects.toThrow('tab_pinned')
+    await expect(close('tab-notes', { force: true })).rejects.toThrow(SESSION_TAB_NOT_FOUND_ERROR)
+    expect(saved()).toEqual(['tab-pinned', 'tab-notes'])
+    await expect(close('tab-pinned', { pinConfirmed: true })).resolves.toMatchObject({
+      closed: true
+    })
+    const rows = runtime.parts.tabs.mobileSessionTabsByWorktree.get(wt)
+    expect(rows?.tabs.map((tab) => tab.id)).toEqual(['tab-notes'])
   })
 })

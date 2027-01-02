@@ -45,6 +45,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: InboxParams,
+    // `id` is no target: a paired server's question is stored here too, and is read here.
     access: { kind: 'reads', targets: { terminal: 'party', run: 'run' }, collection: true },
     handler: async (params, { runtime, signal }) => {
       const db = runtime.parts.orchestration.getOrchestrationDb()
@@ -66,6 +67,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           db,
           'inboxReply',
           {
+            messageId: params.id,
             mailbox,
             runId: params.run,
             pendingQuestions: params.pendingQuestions,
@@ -82,7 +84,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       }
       // Why: mail to a Run or Dispatch mailbox reads as an empty personal inbox; name where it is.
       let otherMailboxes: string[] = []
-      if (party && messages.length === 0 && !params.pendingQuestions) {
+      if (party && messages.length === 0 && !params.id && !params.pendingQuestions) {
         const paneKey =
           (party.terminalHandle
             ? runtime.parts.records.getTerminalPaneKey(party.terminalHandle)
@@ -172,11 +174,12 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         runId: run.id
       })
       const tasks = joined.map((row) => {
-        const { assignee_handle, dispatch_id, ...base } = row
-        if (base.status === 'dispatched') {
-          return { ...base, assignee_handle, dispatch_id }
+        const { assignee_handle, dispatch_id, failed_attempt_status, last_failure, ...base } = row
+        return {
+          ...base,
+          ...(base.status === 'dispatched' ? { assignee_handle, dispatch_id } : {}),
+          ...(failed_attempt_status ? { failed_attempt_status, last_failure } : {})
         }
-        return base
       })
       return {
         runId: run.id,

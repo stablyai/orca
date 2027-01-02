@@ -19,6 +19,7 @@ import {
 } from './journal-sql-reader-requests'
 
 import type {
+  JournalSqlReaderClose,
   JournalSqlReaderOperation,
   JournalSqlReaderReply,
   JournalSqlReaderRequest,
@@ -37,6 +38,9 @@ import type {
 import { reportSlowReaderReply } from './journal-read-snapshot-span'
 import type { ReaderSlotRequestOptions } from './journal-sql-reader-coalescing'
 
+/** A reader closes in milliseconds; one that doesn't answer is terminated after this. */
+const READER_CLOSE_TIMEOUT_MS = 2_000
+
 export class ReaderSlot {
   private readonly worker: JournalSqlReaderWorker
   private nextId = 0
@@ -48,6 +52,7 @@ export class ReaderSlot {
   conversions = 0
   private readonly ready = Promise.withResolvers<void>()
   private readonly exited = Promise.withResolvers<void>()
+  private workerExited = false
   private closing?: Promise<void>
   private readonly credit: JournalReaderReplyCreditClaim | undefined
 
@@ -58,6 +63,15 @@ export class ReaderSlot {
 
   get pendingCount(): number {
     return this.pending.size + this.conversions
+  }
+
+  get outdated(): boolean {
+    return this.worker.outdated === true
+  }
+
+  /** False for one that moved into main, whose memory the reader process exists to spare. */
+  get hosted(): boolean {
+    return journalReaderThreadId(this.worker) === null
   }
 
   get exportingTranscript(): boolean {
@@ -141,6 +155,7 @@ export class ReaderSlot {
     })
     this.worker.on('error', (error) => this.fail(error))
     this.worker.once('exit', (code) => {
+      this.workerExited = true
       if (!this.closing) {
         this.fail(new Error(`journal SQL reader exited (${code})`))
       }
@@ -294,12 +309,38 @@ export class ReaderSlot {
     releaseJournalReaderRecord(this)
     this.running.release()
     return (this.closing ??= Promise.resolve().then(async () => {
+      const shouldRequestClose = !this.failed && !this.workerExited
       const error = new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
       this.ready.reject(error)
       this.rejectPending(error)
-      await this.worker.terminate()
+      const closedGracefully = shouldRequestClose ? await this.closeWorker() : false
+      if (!closedGracefully && !this.workerExited) {
+        await this.worker.terminate()
+      }
       await this.exited.promise
     }))
+  }
+
+  /** Bun checkpoints a database still open at exit, even a readonly one, holding the write lock. */
+  private async closeWorker(): Promise<boolean> {
+    this.credit?.close()
+    let timedOut = false
+    const deadline = Promise.withResolvers<void>()
+    const timeout = setTimeout(() => {
+      timedOut = true
+      deadline.resolve()
+    }, READER_CLOSE_TIMEOUT_MS)
+    this.worker.ref()
+    try {
+      this.worker.postMessage({ type: 'close' } satisfies JournalSqlReaderClose)
+      await Promise.race([this.exited.promise, deadline.promise])
+      return !timedOut || this.workerExited
+    } catch {
+      // The caller terminates it either way.
+      return false
+    } finally {
+      clearTimeout(timeout)
+    }
   }
 
   private fail(error: Error): void {

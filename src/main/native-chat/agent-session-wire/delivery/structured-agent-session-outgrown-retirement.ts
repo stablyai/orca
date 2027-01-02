@@ -25,7 +25,10 @@ import {
   structuredAgentSessionLaunchPermission,
   structuredAgentSessionInputCompilerPermission
 } from '../options/structured-agent-session-launch-permission'
-import { structuredAgentSessionPermissionRequiresAcquisition } from './structured-agent-session-delivery-loop-deps'
+import {
+  refusedCliRefresh,
+  structuredAgentSessionPermissionRequiresAcquisition
+} from './structured-agent-session-delivery-loop-deps'
 
 type RetirementDeps = Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2]
 
@@ -45,7 +48,7 @@ export function retainedStructuredAgentSessionWork(
       deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.(provider) === true
     )
   }
-  const scheduled = () => deps.adapter.usageLimitWork?.(id) === 'schedule-or-workflow'
+  const scheduled = () => deps.adapter.usageLimitWork?.(id)?.schedule === true
   return {
     currentWork: () =>
       readHostStructuredAgentSessionWork({ store: deps.store, sessions }, id, {
@@ -53,7 +56,10 @@ export function retainedStructuredAgentSessionWork(
       }),
     childWork: () => source.readChildWork(id),
     childWorkOpen: () => source.childWorkOpen(id),
-    holdsAccountSwitch: () => switchingOn() && scheduled(),
+    holdsAccountSwitch: () => {
+      const work = deps.adapter.usageLimitWork?.(id)
+      return work?.command === true || work?.schedule === true
+    },
     nonAgentChildWorkOpen: (atLimit) =>
       (atLimit && scheduled()) ||
       source.childWorkOpen(id, atLimit && switchingOn() ? 'blocks-limit-switch' : 'non-agent'),
@@ -125,7 +131,7 @@ function childAccountReads(deps: AccountReadsDeps, sessionId: string) {
     },
     launchAccountKey: () => deps.adapter.launchAccountKey?.(sessionId) ?? null,
     launchAuthRetired: () => deps.adapter.launchAuthRetired?.(sessionId) === true,
-    launchAuthSwitched: () => deps.adapter.launchAuthSwitched?.(sessionId) === true
+    launchAuthSwitched: () => deps.adapter.launchAuthSwitched?.(sessionId) ?? false
   }
 }
 
@@ -220,6 +226,15 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
       runLaunchFence: session?.child
         ? agentSessionRunLaunchFence(deps.store.getRecord(sessionId), session.child.fence)
         : undefined,
+      refusedCliRefresh: async () =>
+        next
+          ? refusedCliRefresh(
+              { adapter: deps.adapter, sessions },
+              sessionId,
+              effectiveHandoverExecutionOptions(deps.store.getRecord(sessionId), next),
+              () => structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
+            )
+          : 'not-due',
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,

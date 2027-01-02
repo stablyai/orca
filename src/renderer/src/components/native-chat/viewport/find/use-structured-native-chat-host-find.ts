@@ -17,7 +17,7 @@ import {
   AGENT_SESSION_FIND_TURKISH_I_RUNTIME_CAPABILITY
 } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { NativeChatFind } from './use-native-chat-find'
-import type { NativeChatHostFind } from './native-chat-host-find'
+import { nativeChatFindIsSettled, type NativeChatHostFind } from './native-chat-host-find'
 
 /** A local call through the subscription channel, whose unsubscribe aborts the host's work. */
 async function findLocally(
@@ -48,8 +48,11 @@ export function useStructuredNativeChatHostFind(
   chat: {
     journalItems: readonly AgentJournalRenderItem[]
     liveJournalItems: readonly AgentJournalRenderItem[]
+    liveRead: NativeChatHostFind['liveRead']
     historyWindow: {
-      open: (sequence: number, signal?: AbortSignal) => Promise<boolean>
+      open: NativeChatHostFind['openAt']
+      shown: boolean
+      endIsFixed: boolean
       returnToLive: () => void
     }
   },
@@ -109,8 +112,8 @@ export function useStructuredNativeChatHostFind(
     response?.search === search && (response.forQuery === undefined || response.forQuery === query)
   const localFallback = !isFindOpen || (answered ? !response.available : unknown)
   const drawnMode = localFallback ? 'turkish-i' : (foldSearchVariants ?? false)
-  const { journalItems: items, liveJournalItems: liveItems } = chat
-  const { open: openAt, returnToLive } = chat.historyWindow
+  const { journalItems: items, liveJournalItems: liveItems, liveRead } = chat
+  const { open: openAt, returnToLive, shown, endIsFixed } = chat.historyWindow
   return useMemo(
     () => ({
       search,
@@ -119,9 +122,24 @@ export function useStructuredNativeChatHostFind(
       foldSearchVariants: drawnMode,
       items,
       liveItems,
+      liveRead,
+      windowEnd: shown ? items.findLast(nativeChatFindIsSettled)?.itemId : undefined,
+      windowEndIsFixed: endIsFixed,
       openAt,
       returnToLive
     }),
-    [drawnMode, items, liveItems, localFallback, openAt, returnToLive, search, setHostAvailable]
+    [
+      drawnMode,
+      endIsFixed,
+      items,
+      liveItems,
+      liveRead,
+      localFallback,
+      openAt,
+      returnToLive,
+      search,
+      setHostAvailable,
+      shown
+    ]
   )
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   getActiveWorkspaceEmojiShortcode,
   replaceCompletedWorkspaceEmojiShortcode,
@@ -30,8 +30,13 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
   const resultsListRef = useRef<HTMLDivElement>(null)
   const showResultsLoadingRef = useRef<() => void>(null)
   const resultsRetryRef = useRef<HTMLButtonElement>(null)
+  // Choosing another tab ends the question; the next Create asks anew.
+  const [endedNumberChoice, setEndedNumberChoice] = useState(props.githubNumberChoice)
+  const githubNumberChoice =
+    props.githubNumberChoice === endedNumberChoice ? null : props.githubNumberChoice
   const search = useWorkItemSourceSearch({
     ...props,
+    githubNumberChoice,
     defaultLinearWorkspaceId: 'all',
     typedTextEnabled: !props.findsSources,
     sourceSelected: props.selectedSource !== null,
@@ -42,6 +47,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     props: {
       selectedSource: props.selectedSource,
       inputRef: props.inputRef,
+      githubNumberChoice,
       disabled: search.disabled,
       focusAfterPick: props.startPage && props.onPlainEnter
     },
@@ -97,6 +103,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     if (selectedSource !== null) {
       onClearSelectedSource()
     }
+    setEndedNumberChoice(props.githubNumberChoice)
     search.setMode(mode)
     if (!search.disabled && mode !== 'text') {
       focus.openSourcePopover(mode)
@@ -115,6 +122,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
   )
   const foundation = {
     ...props,
+    githubNumberChoice,
     ...search,
     ...focus,
     completeCurrentValue,
