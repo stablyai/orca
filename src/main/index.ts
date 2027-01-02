@@ -40,7 +40,10 @@ import {
   type SecondInstanceLaunchKind
 } from './startup/profile-startup/single-instance-lock'
 import type { DeepLink } from './startup/deep-link-state'
-import { resolveOsOpenedDocuments } from './startup/open-routing/os-opened-documents'
+import {
+  canCaptureOsOpenedDocument,
+  publishOsOpenedDocumentsForState
+} from './startup/open-routing/os-opened-plugin-editors'
 import {
   formatProfileStateStartupFailure,
   isDivergedProfileStateFailure,
@@ -122,6 +125,12 @@ function publishDeepLink(link: DeepLink): void {
   }
 }
 
+const isCapturableOsDoc = (filePath: string) =>
+  canCaptureOsOpenedDocument(state, filePath, { sidecarHandoff: isOrcadSidecarLaunch() })
+
+const captureOsDocs = (argv: readonly string[], publish?: () => void) =>
+  state.osOpenedDocuments.capture(argv, publish, isCapturableOsDoc)
+
 function requestDesktopActivation(
   argv: readonly string[] = [],
   origin?: MacOpenOrigin,
@@ -131,10 +140,10 @@ function requestDesktopActivation(
     return
   }
   state.deepLinks.capture(argv, publishDeepLink)
-  state.pluginInstallLinks.capture(argv, (link) => {
+  state.pluginInstallLinks.capture(argv, (link) =>
     sendToMainWindow('ui:openPluginInstallLink', link)
-  })
-  state.osOpenedDocuments.capture(argv, publishOsOpenedDocuments)
+  )
+  captureOsDocs(argv.slice(1), publishOsOpenedDocuments)
   // Only an explicit `orca open` may show a tray-closed window from an automated launch.
   if (launchKind === 'background' && !argvRequestsBackgroundOpen(argv)) {
     return
@@ -160,29 +169,7 @@ function requestDesktopActivation(
 
 /** Buffer documents until listener readiness; webContents.send silently drops unhandled messages. */
 function publishOsOpenedDocuments(): void {
-  const targetWindow = mainWindow()
-  if (!state.osDocumentOpenListenerReady || !targetWindow) {
-    return
-  }
-  // Consume before awaiting to prevent duplicate renderer pulls; restore if delivery fails.
-  const filePaths = state.osOpenedDocuments.consume()
-  if (filePaths.length === 0) {
-    return
-  }
-  void resolveOsOpenedDocuments(filePaths)
-    .then((documents) => {
-      if (targetWindow.isDestroyed() || targetWindow.webContents.isDestroyed()) {
-        state.osOpenedDocuments.restore(filePaths)
-        return
-      }
-      if (documents.length > 0) {
-        targetWindow.webContents.send('ui:openMarkdownFiles', documents)
-      }
-    })
-    .catch((error) => {
-      state.osOpenedDocuments.restore(filePaths)
-      console.warn('[os-open] Failed to resolve OS-opened documents:', error)
-    })
+  publishOsOpenedDocumentsForState(state, mainWindow)
 }
 
 const handleMacAppActivation = createMacAppActivationHandler({
@@ -247,7 +234,13 @@ if (preflightReady) {
     if (isWindowlessBundleRestarting()) {
       return
     }
-    if (!state.osOpenedDocuments.captureFilePaths([filePath], publishOsOpenedDocuments)) {
+    if (
+      !state.osOpenedDocuments.captureFilePaths(
+        [filePath],
+        publishOsOpenedDocuments,
+        isCapturableOsDoc
+      )
+    ) {
       return
     }
     event.preventDefault()
@@ -263,7 +256,7 @@ if (preflightReady) {
   state.deepLinks.capture(process.argv)
   state.pluginInstallLinks.capture(process.argv)
   // The first renderer pulls on mount; nothing listens this early.
-  state.osOpenedDocuments.capture(process.argv)
+  captureOsDocs(process.argv.slice(1))
   registerMainProcessIpcHandlers()
   installMainProcessQuitHandlers()
   void app.whenReady().then(async () => {

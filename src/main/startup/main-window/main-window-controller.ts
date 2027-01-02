@@ -45,6 +45,7 @@ import {
   recordProcessGoneCrash
 } from './main-window-lifecycle-flags'
 import { watchGpuFallbackRecoveredLaunchPrompt } from '../gpu-recovery/gpu-fallback-recovered-launch-gate'
+import { watchOsDocumentOpenReadiness } from '../open-routing/os-opened-plugin-editors'
 import { presentGpuFallbackRecoveredLaunchPrompt } from '../gpu-recovery/gpu-lifecycle'
 import { stopSyntheticTitleSpinnerTimer } from './synthetic-title-runtime'
 import { requireMainWindowServices } from './main-window-service-readiness'
@@ -247,6 +248,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   const trayCreateFallback = setTimeout(createTray, TRAY_CREATE_FALLBACK_MS)
   trayCreateFallback.unref?.()
   const rendererWebContentsId = window.webContents.id
+  watchOsDocumentOpenReadiness(window, state, mainWindow)
   if (backendOwned) {
     window.webContents.on('did-navigate', clearBrowserTabMutes)
   }
@@ -254,8 +256,6 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     clearExpectedRendererReload(rendererWebContentsId)
     recordCrashBreadcrumb('main_window_loaded')
     logStartupMilestone('did-finish-load')
-    // Reload removes the listener; hold pushes until the fresh renderer pulls to prove readiness.
-    state.osDocumentOpenListenerReady = false
     const currentStore = state.store
     if (currentStore && resolveConsent(currentStore.getSettings()).effective === 'enabled') {
       trackAppOpenedOnce()
