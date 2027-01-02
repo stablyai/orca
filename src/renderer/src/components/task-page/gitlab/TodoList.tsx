@@ -2,7 +2,8 @@ import type { TaskPageGroups } from '../task-page-groups'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
+import { GitLabUpdatedTime } from './GitLabUpdatedTime'
 import { ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function TaskPageGitLabTodoList({
@@ -11,7 +12,6 @@ export function TaskPageGitLabTodoList({
   groups: Pick<TaskPageGroups, 'repoScope' | 'gitlabTodoList'>
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const { primaryRepo } = groups.repoScope
   const { gitlabTodos, gitlabTodosLoading, gitlabTodosError } = groups.gitlabTodoList
   return (
@@ -105,9 +105,7 @@ export function TaskPageGitLabTodoList({
               <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
                 {todo.projectPath}
               </span>
-              <span className="text-xs text-muted-foreground">
-                {todo.updatedAt ? new Date(todo.updatedAt).toLocaleDateString(intlLocale) : ''}
-              </span>
+              <GitLabUpdatedTime at={todo.updatedAt} />
               <span className="flex justify-end">
                 <ExternalLink className="size-3.5 text-muted-foreground" />
               </span>
