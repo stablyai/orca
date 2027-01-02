@@ -1,5 +1,6 @@
 import { launchSessionForkInWindow } from '@/components/terminal-pane/session-fork/terminal-agent-session-fork-launch'
 import { translate } from '@/i18n/i18n'
+import { explainCommitWithDefaultAgent } from '@/components/right-sidebar/source-control/sync/explain-commit-with-agent'
 import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
 import { openRunChat } from '@/components/automations/runs/automation-run-workspace-action'
 import { resumeAiVaultSessionInNewChat } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
@@ -61,7 +62,9 @@ async function executeOwnerWindowAgentLaunch(
           })
         }
       }
-      if (payload.action === 'resume') {
+      if (payload.action === 'explain-commit') {
+        void explainCommitWithDefaultAgent(worktreeId, payload.item)
+      } else if (payload.action === 'resume') {
         void resumeAiVaultSessionInNewChat(
           { executionHostId: hostId, sessionId: payload.sessionId, prepared: true },
           payload.agent,

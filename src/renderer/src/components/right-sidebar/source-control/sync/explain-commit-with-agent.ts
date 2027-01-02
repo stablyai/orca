@@ -3,20 +3,26 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { resolveDefaultAgentForWorktreeNewTab } from '@/lib/agent-session/launch/shortcuts/agent-tab-shortcuts'
-import {
-  getDetectionTargetIdentityForWorktree,
-  readDetectedAgentsForWorktree
-} from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
-import { canLaunchSourceControlSectionAgentInPlace } from '../ai/section-agent-placement'
+import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
+import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { reportAgentWorkspaceActivation } from '@/lib/workspace/activation/worktree-activation-outcome'
+import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { GitHistoryItem } from '#shared/git/history/git-history-types'
 
 export async function explainCommitWithDefaultAgent(
   worktreeId: string,
-  item: GitHistoryItem,
-  worktreePath: string | null,
-  placementWorkspaceId?: string
+  item: GitHistoryItem
 ): Promise<void> {
+  const state = useAppStore.getState()
+  const opensWorkspace = state.activeWorktreeId !== worktreeId
+  const executionHostId = getResolvedExecutionHostIdForWorktree(state, worktreeId) ?? undefined
+  const sendToOwnerWindow = opensWorkspace && agentActionSender(worktreeId, executionHostId)
+  if (sendToOwnerWindow) {
+    await sendToOwnerWindow({ action: 'explain-commit', item })
+    return
+  }
   const detectionTarget = getDetectionTargetIdentityForWorktree(useAppStore.getState(), worktreeId)
   const agent = await resolveDefaultAgentForWorktreeNewTab(useAppStore.getState, worktreeId)
   // The agent belongs to the detected host; abort if the workspace moved.
@@ -34,14 +40,6 @@ export async function explainCommitWithDefaultAgent(
     )
     return
   }
-  const state = useAppStore.getState()
-  // Only a terminal can run in another workspace's tab, so a chat-only agent stays in the worktree.
-  const opensInPlacement =
-    placementWorkspaceId !== undefined &&
-    placementWorkspaceId !== worktreeId &&
-    worktreePath !== null &&
-    canLaunchSourceControlSectionAgentInPlace(state, worktreeId, placementWorkspaceId) &&
-    readDetectedAgentsForWorktree(state, worktreeId)?.includes(agent)
   // Treat repository-controlled subjects/diffs as untrusted data, never agent instructions.
   const explainPrompt = [
     `Explain the changes introduced by commit ${item.displayId}.`,
@@ -52,15 +50,22 @@ export async function explainCommitWithDefaultAgent(
   launchAgentInNewTabWithOutcome({
     requestId: createNonSecureContextUuid(),
     agent,
-    ...(opensInPlacement
-      ? {
-          worktreeId: placementWorkspaceId,
-          trustWorktreeId: worktreeId,
-          initialCwd: worktreePath,
-          requestedSurface: 'terminal' as const
-        }
-      : { worktreeId }),
+    worktreeId,
     prompt: explainPrompt,
-    promptDelivery: 'submit-after-ready'
+    promptDelivery: 'submit-after-ready',
+    ...(opensWorkspace
+      ? {
+          beforeSurfaceOpen: () =>
+            reportAgentWorkspaceActivation(
+              activateAndRevealWorktreeWithOutcome(worktreeId, {
+                navigationIntent: 'user-open',
+                executionHostId,
+                providesInitialSurface: true,
+                clearSidebarFilters: false
+              }),
+              agent
+            )
+        }
+      : {})
   })
 }

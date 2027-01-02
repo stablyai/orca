@@ -286,7 +286,7 @@ export function useGitHistoryCommitActions({
       if (!activeWorktreeId) {
         return
       }
-      void explainCommitWithDefaultAgent(activeWorktreeId, item, worktreePath, placementWorkspaceId)
+      void explainCommitWithDefaultAgent(activeWorktreeId, item)
     },
     [
       activeRepoTarget,
