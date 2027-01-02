@@ -22,7 +22,7 @@ type Problem = { detail?: string; providerDetail?: string; notice?: NativeChatTe
 /** `detail`: the latest status line (a retry, a failure), as the agent reported it.
  *  `providerDetail`: the agent's own words behind a failure, such as why its CLI exited.
  *  `notice`: the line both came from. */
-export type BotSetupStatus = Problem & { state: 'starting' | 'importing' | 'failed' }
+type BotSetupStatus = Problem & { state: 'starting' | 'importing' | 'failed' }
 
 const PROBLEM_TONES: ReadonlySet<string> = new Set(['warning', 'error', 'failed', 'failure'])
 
