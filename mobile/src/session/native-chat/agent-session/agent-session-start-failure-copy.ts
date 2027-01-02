@@ -274,7 +274,7 @@ export function startFailureCopy(t: Translate) {
     conversationOpenElsewhere: (values) =>
       t(
         'session.failure.conversationOpenElsewhere',
-        'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
+        'This chat is open in another app, terminal or chat. Close it there and try again.',
         values
       ),
     conversationHeldByOrcaServer: () =>

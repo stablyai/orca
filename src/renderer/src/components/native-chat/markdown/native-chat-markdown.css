@@ -77,8 +77,10 @@
   line-height: 1; /* Keeps lines with code as tall as the rest. */
 }
 
-/* Sent desktop user-bubble bot mentions only; replies, item comments, @everyone and Slack mentions keep baseline styling. */
-[data-native-chat-message-author='user'] [data-native-chat-user-bubble] [data-orca-mention='bot'] {
+/* Sent desktop user-bubble bot mentions, commands and skills only; replies, item comments, @everyone and Slack mentions keep baseline styling. */
+[data-native-chat-message-author='user']
+  [data-native-chat-user-bubble]
+  :is([data-orca-mention='bot'], [data-orca-mention='command']) {
   outline: 1px solid transparent; /* Forced colors hide the fill and restore the outline. */
   border-radius: 4px;
   background: var(--chat-mention-surface);
