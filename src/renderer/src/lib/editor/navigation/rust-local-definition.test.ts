@@ -5,7 +5,7 @@ import {
 } from './symbol-definition-resolver'
 
 // Rust reuses names all the time (`let x = x.trim()`), and a scope mistake gives no error: F12 just opens the wrong line.
-it('opens the Rust parameter or local variable a name means, not a same-named one elsewhere', async () => {
+it('opens the Rust declaration in scope, not a same-named one elsewhere', async () => {
   const other = 'pub fn opts() {}\npub struct Opts;\n'
   // `|` marks the click and `^` the expected target; without `^` the other file is right. `¦` is the `|` of a closure.
   const cases = [
@@ -42,7 +42,9 @@ it('opens the Rust parameter or local variable a name means, not a same-named on
     'type ^opts = i32;\nfn run() {\n    check!(¦x: |opts¦ x > 0);\n}',
     'fn run(^opts: u8) {\n    check!(¦x: Vec<Vec<u8>>, y: Map<u8, opts>¦ |opts + x);\n}',
     'fn run(opts: u8) {\n    check!(¦x: Map<u8, Vec<u8>>, ^opts: u8¦ |opts + x);\n}',
-    'async fn run(^opts: u8) {\n    check!(value.await ¦ opts ¦ |opts);\n}'
+    'async fn run(^opts: u8) {\n    check!(value.await ¦ opts ¦ |opts);\n}',
+    'trait Other { type Item; }\ntrait Store {\n    type ^Item: Clone;\n    fn get(&self) -> Self::|Item;\n}',
+    'trait Store { type Opts; fn get<T: Other>(&self) -> T::|Opts; }'
   ]
   const positionOf = (text: string, mark: string) => {
     const lines = text.slice(0, text.indexOf(mark)).split('\n')

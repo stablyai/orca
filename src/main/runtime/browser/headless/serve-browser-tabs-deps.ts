@@ -16,6 +16,7 @@ export type ServeBrowserTabsDeps = {
   session: (worktreeId: string) => WorkspaceSessionState | null
   hostId: (worktreeId: string) => WorkspaceSessionPartitionId
   save: (worktreeId: string, session: WorkspaceSessionState) => void
+  equalizeGroupSplits: () => boolean
   /** `layout.apply` on one partition. */
   applyLayout?: LayoutApply
   /** Resolves once layout writes already queued in the store have committed. */

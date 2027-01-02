@@ -6584,7 +6584,8 @@
       "connectLinear": "连接 Linear",
       "source": "创建于",
       "linearTeamsFailed": "无法加载 Linear 团队。",
-      "linearTeamsEmpty": "未找到 Linear 团队。请在电脑上检查 Linear 连接。"
+      "linearTeamsEmpty": "未找到 Linear 团队。请在电脑上检查 Linear 连接。",
+      "draftLoadFailed": "无法加载草稿"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "空白终端"
@@ -10403,6 +10404,18 @@
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
       "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
       "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
+    },
+    "people": {
+      "title": "人员",
+      "admin": "管理员",
+      "member": "成员",
+      "declined": "已拒绝",
+      "emailNotSent": "邀请邮件未发送",
+      "invited": "已邀请"
+    },
+    "member": {
+      "askAdmin": "只有管理员可以执行此操作。请联系{{names}}。",
+      "adminOnly": "只有管理员可以执行此操作。"
     }
   },
   "hostMutation": {
