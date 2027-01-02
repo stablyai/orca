@@ -381,6 +381,7 @@ it('keeps native turns of a chat imported before image-only prompts were read', 
     )
   }
   await seedTurn(live, sessionId, 2, 'Apply the patch', 'Patch applied.', 'edit_file')
+  await seedTurn(live, sessionId, 3, 'Verify the patch', 'Patch looks good.', 'read_file')
   const cursorBefore = live.cursor()
   await live.close()
 
@@ -390,17 +391,44 @@ it('keeps native turns of a chat imported before image-only prompts were read', 
     imageOnlyUserLine(2, join(harness.root, 'shot.jpg')),
     replyLine(3, 'Reviewed screenshot.'),
     userLine(4, 'Apply the patch'),
-    replyLine(5, 'Patch applied.')
+    replyLine(5, 'Patch applied.'),
+    userLine(6, 'Verify the patch'),
+    replyLine(7, 'Patch looks good.')
   ]
   await harness.writeTranscript(transcript)
   const reopened = await harness.openAtRest()
   expect(reopened.journal.cursor()).toEqual(cursorBefore)
 
-  await harness.writeTranscript([...transcript, userLine(6, 'Made outside')], 20)
+  const nativeToolCalls = async () =>
+    (await harness.readItems(reopened.journal)).flatMap((item) =>
+      item.body.kind === 'tool-call' ? [item.body.name] : []
+    )
+  const importedId = (step: number) =>
+    `legacy:antigravity:${TEST_PROVIDER_SESSION_ID}:step%3A${step}`
+  const outside = [...transcript, userLine(8, 'Made outside'), replyLine(9, 'First step.')]
+  await harness.writeTranscript(outside, 20)
+  await harness.refreshAtRest(reopened)
+  // The saved outside turn now differs from the transcript, which must not rewind the turns before it.
+  await harness.writeTranscript([...outside, replyLine(10, 'Second step.')], 30)
   await harness.refreshAtRest(reopened)
   expect(userItemIds(await harness.readItems(reopened.journal))).toEqual([
-    `legacy:antigravity:${TEST_PROVIDER_SESSION_ID}:step%3A0`,
+    importedId(0),
     'orca:op-2',
-    `legacy:antigravity:${TEST_PROVIDER_SESSION_ID}:step%3A6`
+    'orca:op-3',
+    importedId(8)
   ])
+  expect(await nativeToolCalls()).toEqual(['edit_file', 'read_file'])
+
+  // A real outside rewind removes only the turns it changed.
+  await harness.writeTranscript(
+    [...transcript.slice(0, 6), userLine(6, 'Revert the patch'), replyLine(7, 'Reverted.')],
+    40
+  )
+  await harness.refreshAtRest(reopened)
+  expect(userItemIds(await harness.readItems(reopened.journal))).toEqual([
+    importedId(0),
+    'orca:op-2',
+    importedId(6)
+  ])
+  expect(await nativeToolCalls()).toEqual(['edit_file'])
 })

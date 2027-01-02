@@ -216,7 +216,9 @@ async function runReconcile(
           // A chat saved without its image-only prompts must not look rewound.
           const foldedTurns = foldImageOnlyTranscriptTurns(read.turns)
           const folded = matchAntigravityTranscript(baseline.journalTurns, foldedTurns)
-          if (folded.matchedPrefix === folded.journalTurns.length) {
+          const unmatched = (match: typeof matched) =>
+            match.journalTurns.length - match.matchedPrefix
+          if (unmatched(folded) < unmatched(matched)) {
             transcriptTurns = foldedTurns
             matched = folded
           }
