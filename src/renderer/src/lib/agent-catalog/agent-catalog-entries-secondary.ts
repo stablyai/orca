@@ -155,6 +155,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://github.com/1jehuang/jcode'
     },
     {
+      id: 'areal',
+      label: translate('auto.lib.agent.catalog.areal_label', 'AReaL Harness'),
+      cmd: 'areal-harness',
+      searchAliases: ['areal-harness', 'areal-cli'],
+      homepageUrl: 'https://github.com/areal-project/AReaL-Harness'
+    },
+    {
       id: 'reasonix',
       label: translate('auto.lib.agent.catalog.reasonix_label', 'Reasonix'),
       cmd: 'reasonix',
