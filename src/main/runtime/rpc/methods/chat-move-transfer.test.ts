@@ -182,13 +182,29 @@ describe('files of a move on this computer', () => {
       taken.push(input, copy)
       return unpack(join(root, 'arrived'), join(root, 'records'))
     }
-    const list = () => [{ id: botId, folder: 'scout' }]
-    const host = { getRuntimeId: () => '', requireStore: () => ({}) }
+    const list = () => [{ id: botId, folder: 'scout', folderWorkspaceId: 'home' }]
+    const none = () => []
+    const store = {
+      getFolderWorkspaces: none,
+      listAutomations: none,
+      getAutomationRunsSnapshot: none
+    }
+    const host = { getRuntimeId: () => '', requireStore: () => store }
+    const botConversationActsFor = { listBotConversationActsFor: () => new Map() }
+    const orchestration = { getOrchestrationDb: () => ({ botConversationActsFor }) }
     const botItems = {
       existingStore: async () => null,
       chatRootOf: (id: string) => `root of ${id}`
     }
-    const both = { host, bots: { records: { list, arrivals: { keepHome } }, botItems } }
+    const changes = { history: async () => [] }
+    const shareRoles = { teamOf: () => undefined, readable: () => true }
+    const records = { list, arrivals: { keepHome }, memory: changes, shareRoles }
+    const lookAround = {
+      get: () => ({ runs: [], suggestions: [], dismissals: [] }),
+      assertRead: () => {}
+    }
+    const commands = { automations: { getWebhooks: () => null } }
+    const both = { host, orchestration, commands, bots: { records, botItems, lookAround } }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these steps only read the bots, the store and the runtime id
     const withBots = { runtime: { parts: both } } as unknown as RpcContext
     installFakeAppEnvironment({ getPath: () => root })
@@ -213,8 +229,8 @@ describe('files of a move on this computer', () => {
     expect(await send(3)).toEqual({ leftOut: [] })
     expect(taken).toEqual([move, 3])
     expect(await readFile(join(root, 'arrived', 'MEMORY.md'), 'utf8')).toBe(memory)
-    const records = JSON.parse(await readFile(join(root, 'records'), 'utf8'))
-    expect(records).toMatchObject({ items: null, chats: { chat: 'root of chat' } })
+    const sent = JSON.parse(await readFile(join(root, 'records'), 'utf8'))
+    expect(sent).toMatchObject({ items: null, chats: { chat: 'root of chat' } })
     expect(await send(3)).toEqual({ reason: 'changed' })
     await rm(join(bots, 'scout', 'SOUL.md'))
     expect(await send(4)).toEqual({ reason: 'changed', path: 'SOUL.md' })

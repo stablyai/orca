@@ -5,7 +5,7 @@ import { compareDisplayName } from '#shared/worktree/display-name-order'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 
 export type SkillInstallWorkspaceChoice = {
@@ -81,11 +81,10 @@ export function searchSkillInstallWorkspaceChoices(
   choices: readonly SkillInstallWorkspaceChoice[],
   query: string
 ): readonly SkillInstallWorkspaceChoice[] {
-  const trimmed = query.trim()
-  if (!trimmed) {
+  const terms = toSearchWords(query)
+  if (terms.length === 0) {
     return choices
   }
-  const terms = foldSearchText(trimmed).split(/\s+/).map(toComposedSearchQuery)
   return choices.filter((choice) => {
     const kindLabel = choice.kind === 'worktree' ? 'git worktree' : 'folder'
     const searchTarget = foldSearchText(`${choice.label} ${choice.path ?? ''} ${kindLabel}`)
