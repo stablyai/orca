@@ -1,0 +1,296 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { activeCooldownKeys } from '#shared/settings/account-fallback-cooldowns'
+import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
+import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
+import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import { createPauseSweepRig } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-account-switch-pause.test-fixture'
+import type { AutomaticSwitchStop } from '../../../providers/accounts/automatic-switch-adapter'
+import {
+  captureHostShellEnvironment,
+  hostShellEnvironment,
+  hostShellEnvironmentRevision
+} from '../environment/structured-agent-shell-environment'
+import {
+  createHostAutomaticSwitchAdapters,
+  type HostAutomaticSwitchAdapterDeps
+} from './automatic-switch-host-adapters'
+
+type HostAccountSelectionService = NonNullable<
+  ReturnType<HostAutomaticSwitchAdapterDeps['hostAccountSelection']>
+>
+
+function emptyTerminalRuntime(): HostAutomaticSwitchAdapterDeps['terminalRuntime'] {
+  return {
+    ptysById: new Map(),
+    ptyController: () => null,
+    restartedClaudePanes: new Map(),
+    getClaudeSelectionEpoch: () => 0,
+    agyTerminalNotes: new Map(),
+    agyPanePlans: async () => {},
+    handleByPtyId: new Map(),
+    claudeAgentTeams: { holdsHandle: () => false },
+    accounts: { getClaudeAccountsSnapshot: () => ({ accounts: [], activeAccountId: null }) },
+    store: () => undefined,
+    isReattachedPty: () => false,
+    paneOfPty: () => ({ paneKey: null }),
+    listClaudePanes: () => [],
+    snapshotAgyHostPtys: () => [],
+    claudePaneOf: () => null,
+    getAgentStatusRowsForPane: () => [],
+    agyTerminalOf: () => null,
+    agyInFront: async () => false,
+    forgetAgyInvocation: () => {},
+    codexPaneAccount: () => null,
+    persistedPaneAccounts: {
+      match: () => ({ matched: false, hasRecord: false }),
+      note: () => {},
+      forget: () => {}
+    }
+  }
+}
+
+function seedClaudeAccounts(
+  root: string,
+  getSettings: () => ReturnType<ReturnType<typeof createPauseSweepRig>['settings']>
+) {
+  const router = new ClaudeProfileRouter({
+    getSettings,
+    dataRoot: root,
+    userHome: root,
+    env: {}
+  })
+  installClaudeProfileRouter(router)
+  return router
+}
+
+function seedClaudeAccountDirs(
+  router: ClaudeProfileRouter,
+  root: string,
+  settings: ReturnType<ReturnType<typeof createPauseSweepRig>['settings']>
+) {
+  for (const { id, email } of settings.claudeManagedAccounts ?? []) {
+    const folder = router.accountHome(id)
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(
+      claudeStateFile(folder, root),
+      JSON.stringify({ oauthAccount: { emailAddress: email ?? `${id}@example.test` } })
+    )
+    writeFileSync(
+      join(folder, '.credentials.json'),
+      JSON.stringify({ claudeAiOauth: { accessToken: 'fixture' } })
+    )
+  }
+}
+
+function writeCountingShell(root: string, extraEnv = ''): { shell: string; count: () => number } {
+  const counterFile = join(root, 'shell-count')
+  const shell = join(root, 'fake-login-shell')
+  writeFileSync(
+    shell,
+    `#!/bin/sh
+n=0
+if [ -f "${counterFile}" ]; then n=$(cat "${counterFile}"); fi
+n=$((n + 1))
+printf '%s' "$n" > "${counterFile}"
+printf '\\0__ORCA_LOGIN_SHELL_ENV_START__\\0HOME=${root}\\0PATH=/usr/bin:/bin\\0SHELL_TICK=%s\\0${extraEnv}__ORCA_LOGIN_SHELL_ENV_END__\\0' "$n"
+`,
+    { mode: 0o755 }
+  )
+  return {
+    shell,
+    count: () =>
+      readFileSync(counterFile, 'utf8').trim() ? Number(readFileSync(counterFile, 'utf8')) : 0
+  }
+}
+
+it.runIf(process.platform !== 'win32')(
+  'keeps the 60s Claude failure pause when the login shell exports a changing value, while a real recapture still ends it',
+  async () => {
+    const t0 = 1_800_000_000_000
+    vi.useFakeTimers({ toFake: ['Date'], now: t0 })
+    const root = mkdtempSync(join(tmpdir(), 'orca-switch-shell-pause-'))
+    const { shell, count } = writeCountingShell(root)
+    vi.stubEnv('SHELL', shell)
+    for (const name of CLAUDE_NON_SUBSCRIPTION_ENV) {
+      vi.stubEnv(name, undefined)
+    }
+    onTestFinished(() => {
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
+      installClaudeProfileRouter(undefined)
+      rmSync(root, { recursive: true, force: true })
+    })
+
+    // Warm the first login-shell capture, then move past the 10s TTL.
+    await hostShellEnvironment()
+    expect(count()).toBe(1)
+    const startAt = t0 + 15_000
+    vi.setSystemTime(startAt)
+
+    let rig!: ReturnType<typeof createPauseSweepRig>
+    const router = seedClaudeAccounts(root, () => rig.settings())
+    const home = { variable: 'CLAUDE_CONFIG_DIR' as const, path: router.accountHome('a') }
+    rig = createPauseSweepRig('claude', (request) => hostAdapter.switch(request), {
+      root,
+      now: startAt,
+      home,
+      shellEnvironmentRevision: hostShellEnvironmentRevision
+    })
+    seedClaudeAccountDirs(router, root, rig.settings())
+    const hostSelection = {
+      accountMutationIdle: () => true,
+      markAccountSignedOut: async () => {},
+      selectHostAccountIfIdle: async () => {
+        throw new Error('select failed')
+      }
+    } satisfies Pick<
+      HostAccountSelectionService,
+      'accountMutationIdle' | 'markAccountSignedOut' | 'selectHostAccountIfIdle'
+    >
+    const hostAdapter = createHostAutomaticSwitchAdapters({
+      settings: rig.settings,
+      isAgyHost: () => false,
+      stateKey: (provider, extra) => rig.stateKey(provider, extra),
+      cooldownKeys: (provider, at) => activeCooldownKeys(rig.settings(), provider, null, at),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: HostAutomaticSwitchAdapterDeps requires a class with private members; this test only exercises the three methods checked by satisfies above.
+      hostAccountSelection: () => hostSelection as unknown as HostAccountSelectionService,
+      usageRateLimits: () => null,
+      structuredAgentLaunchEnv: () => ({}),
+      launchHome: async () => home,
+      hostLaunchHome: async () => home,
+      resolveWorkspacePath: async () => root,
+      requireStore: () => ({
+        getSettings: rig.settings,
+        updateSettings: rig.applySettings,
+        flushPendingOrThrowAsync: async () => {}
+      }),
+      onAntigravityAccountSwitched: async () => ({}),
+      terminalRuntime: emptyTerminalRuntime()
+    }).get('claude')!
+
+    for (let i = 0; i < 30; i += 1) {
+      if (i > 0) {
+        rig.advance(10_000)
+        vi.setSystemTime(rig.now())
+      }
+      const beforeTries = rig.tries()
+      await rig.sweep()
+      if (rig.tries() > beforeTries) {
+        // Give any spurious background login-shell probe time to finish before the next sweep.
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+    }
+    expect(rig.tries()).toBe(5)
+    expect(count()).toBe(1)
+
+    // A real recapture (e.g. from settings change or Refresh Agents) updates the revision and ends the pause.
+    const revBefore = hostShellEnvironmentRevision()
+    await captureHostShellEnvironment()
+    expect(count()).toBe(2)
+    expect(hostShellEnvironmentRevision()).toBeGreaterThan(revBefore)
+    rig.advance(10_000)
+    vi.setSystemTime(rig.now())
+    await rig.sweep()
+    expect(rig.tries()).toBe(6)
+  },
+  15_000
+)
+
+it.runIf(process.platform !== 'win32')(
+  'waits for the first login-shell capture when none has finished yet so a shell-only API key stops as external',
+  async () => {
+    const t0 = 1_800_000_000_000
+    vi.useFakeTimers({ toFake: ['Date'], now: t0 })
+    const root = mkdtempSync(join(tmpdir(), 'orca-switch-shell-cold-'))
+    const { shell, count } = writeCountingShell(root, 'ANTHROPIC_API_KEY=sk-shell-only\\0')
+    vi.stubEnv('SHELL', shell)
+    for (const name of CLAUDE_NON_SUBSCRIPTION_ENV) {
+      vi.stubEnv(name, undefined)
+    }
+    onTestFinished(() => {
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
+      installClaudeProfileRouter(undefined)
+      rmSync(root, { recursive: true, force: true })
+    })
+
+    let rig!: ReturnType<typeof createPauseSweepRig>
+    const router = seedClaudeAccounts(root, () => rig.settings())
+    const home = { variable: 'CLAUDE_CONFIG_DIR' as const, path: router.accountHome('a') }
+    rig = createPauseSweepRig('claude', () => Promise.resolve(undefined), {
+      root,
+      now: t0,
+      home
+    })
+    seedClaudeAccountDirs(router, root, rig.settings())
+    let selected = 'a'
+    const hostSelection = {
+      accountMutationIdle: () => true,
+      markAccountSignedOut: async () => {},
+      selectHostAccountIfIdle: async (id: string, beforeCommit: (ok: () => boolean) => void) => {
+        beforeCommit(() => true)
+        selected = id
+        rig.applySettings({
+          activeClaudeManagedAccountId: id,
+          activeClaudeManagedAccountIdsByRuntime: { host: id, wsl: {} }
+        })
+        return {
+          accounts: [],
+          activeAccountId: id,
+          activeAccountIdsByRuntime: { host: id, wsl: {} }
+        }
+      }
+    } satisfies Pick<
+      HostAccountSelectionService,
+      'accountMutationIdle' | 'markAccountSignedOut' | 'selectHostAccountIfIdle'
+    >
+    const hostAdapter = createHostAutomaticSwitchAdapters({
+      settings: rig.settings,
+      isAgyHost: () => false,
+      stateKey: (provider, extra) => rig.stateKey(provider, extra),
+      cooldownKeys: (provider, at) => activeCooldownKeys(rig.settings(), provider, null, at),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: HostAutomaticSwitchAdapterDeps requires a class with private members; this test only exercises the three methods checked by satisfies above.
+      hostAccountSelection: () => hostSelection as unknown as HostAccountSelectionService,
+      usageRateLimits: () => null,
+      structuredAgentLaunchEnv: () => ({}),
+      launchHome: async () => home,
+      hostLaunchHome: async () => home,
+      resolveWorkspacePath: async () => root,
+      requireStore: () => ({
+        getSettings: rig.settings,
+        updateSettings: rig.applySettings,
+        flushPendingOrThrowAsync: async () => {}
+      }),
+      onAntigravityAccountSwitched: async () => ({}),
+      terminalRuntime: emptyTerminalRuntime()
+    }).get('claude')!
+
+    let stopped: AutomaticSwitchStop | undefined
+    await hostAdapter.switch({
+      provider: 'claude',
+      hostId: 'local',
+      cuts: [
+        {
+          id: 'chat',
+          home,
+          launchedAccountId: 'a',
+          sourceProof: { kind: 'managed', accountId: 'a' },
+          cut: { turnItemId: 't', turnEndedAt: t0 - 1, resetsAt: t0 + 3_600_000, chain: 0 }
+        }
+      ],
+      isCurrent: () => true,
+      commitAtCut: (_cut, run) => run(),
+      stop: (reason) => {
+        stopped ??= reason
+        return undefined
+      }
+    })
+    expect(stopped).toEqual({ external: new Set(['chat']) })
+    expect(selected).toBe('a')
+    expect(count()).toBe(1)
+  }
+)

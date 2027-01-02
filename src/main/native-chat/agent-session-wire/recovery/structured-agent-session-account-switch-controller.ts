@@ -335,7 +335,7 @@ export function createAccountSwitchController(
                   afterNow + (failurePause ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS),
                   ...candidates.map(
                     ({ record }) =>
-                      (record && auto?.earliestSwitchResetAt?.(record, afterNow)) ?? Infinity
+                      (record && auto?.earliestSwitchResetAt?.(record, now)) ?? Infinity
                   )
                 )
               })

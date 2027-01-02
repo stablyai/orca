@@ -216,7 +216,7 @@ export function createHostAutomaticSwitchAdapters(
                 ...deps.structuredAgentLaunchEnv(provider, deps.settings())
               }),
               usesNonSubscriptionAuth: async (home) => {
-                const env = await claudeEnvironment.resolveAgentEnvironment('claude')
+                const env = await claudeEnvironment.resolveAgentEnvironment('claude', 'no-refresh')
                 return claudeUsesNonSubscriptionAuth(
                   home,
                   withClaudeConfigDirEnv(withoutInheritedClaudeConfigDir(env), home)

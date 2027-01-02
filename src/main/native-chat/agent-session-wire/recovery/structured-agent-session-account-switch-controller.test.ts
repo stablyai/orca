@@ -698,3 +698,84 @@ it('holds the 60s failure pause while still retrying at an earlier candidate res
   expect(rig.settings().activeCodexManagedAccountId).toBe('b')
   expect(rig.continued).toEqual(['s1'])
 })
+
+it.each([
+  ['no-room', 300_000],
+  ['failed', 60_000]
+] as const)(
+  'retries at the next check when a candidate reset passes during a %s try, then holds the full wait without looping',
+  async (kind, waitMs) => {
+    const t0 = 1_800_000_000_000
+    const resetAt = t0 + 5_000
+    const backupReading: ProviderRateLimits = {
+      provider: 'codex',
+      status: 'ok',
+      error: null,
+      updatedAt: t0,
+      session: null,
+      weekly: {
+        usedPercent: 100,
+        resetsAt: resetAt,
+        resetDescription: null,
+        windowMinutes: 10_080
+      },
+      usageMetadata: { readingAccount: { accountId: 'b', runtime: 'host', wslDistro: null } }
+    }
+    const observations = indexAccountUsageObservations(null, [
+      { accountId: 'b', rateLimits: backupReading }
+    ])
+    const rateLimits = {
+      cachedUsageRevision: () => 1,
+      cachedAntigravityAccounts: () => [],
+      cachedAccountUsage: () => observations
+    }
+    let attempt = 0
+    const rig = createPauseSweepRig(
+      'codex',
+      async (request) => {
+        attempt += 1
+        // First try spans the 5s reset (8s long); later tries take 2s so afterNow stays distinct from now.
+        rig.advance(attempt === 1 ? 8_000 : 2_000)
+        if (kind === 'failed') {
+          rig.applySettings({
+            accountCooldowns: { codex: { 'v1:m:a:all': rig.now() + 3_600_000 } }
+          })
+          throw new Error('select failed')
+        }
+        return { reasons: [{ cut: request.cuts[0], reason: 'all-cooling-down' }] }
+      },
+      {
+        now: t0,
+        earliestSwitchResetAt: (record, now, at) =>
+          switchDeps.earliestSwitchResetAt(record, now, at)
+      }
+    )
+    if (kind === 'no-room') {
+      rig.applySettings({
+        accountCooldowns: { codex: { 'v1:m:a:all': t0 + 3_600_000 } }
+      })
+    }
+    const switchDeps = usageLimitAutoContinueSwitchDeps(rig.settings, () => rateLimits)
+
+    await rig.sweep()
+    expect(rig.tries()).toBe(1)
+
+    // Next 10s check runs at t0 + 10s (2s after afterNow = t0 + 8s) and retries once for the passed reset.
+    rig.advance(2_000)
+    await rig.sweep()
+    expect(rig.tries()).toBe(2)
+
+    // After the retry ends at t0 + 12s with the reset already past, the full waitMs holds from afterNow (never loops).
+    const pauseSweeps = waitMs / 10_000
+    for (let i = 0; i < pauseSweeps; i += 1) {
+      rig.advance(i === 0 ? 8_000 : 10_000)
+      await rig.sweep()
+    }
+    expect(rig.tries()).toBe(2)
+
+    // Once afterNow + waitMs (t0 + 12s + waitMs) passes, the next 10s check runs.
+    rig.advance(10_000)
+    await rig.sweep()
+    expect(rig.tries()).toBe(3)
+  }
+)

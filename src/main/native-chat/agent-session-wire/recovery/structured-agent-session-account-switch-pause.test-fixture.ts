@@ -63,6 +63,7 @@ export type PauseSweepRigOptions = {
   skipDefaultAgyNote?: boolean
   idle?: () => boolean
   noteLimitReached?: boolean
+  shellEnvironmentRevision?: () => number
   earliestSwitchResetAt?: ReturnType<
     typeof usageLimitAutoContinueSwitchDeps
   >['earliestSwitchResetAt']
@@ -147,7 +148,7 @@ export function createPauseSweepRig(
       rateLimits: () => null,
       settings: () => state.settings,
       shellEnvironment: async () => ({}),
-      shellEnvironmentRevision: () => 1,
+      shellEnvironmentRevision: options.shellEnvironmentRevision ?? (() => 1),
       claudeLaunchEnv: () => ({}),
       processEnvironment: {}
     }),
@@ -169,10 +170,12 @@ export function createPauseSweepRig(
       return acc ? { variable: 'CODEX_HOME', path: acc.managedHomePath } : home
     }
     return provider === 'claude'
-      ? {
-          variable: 'CLAUDE_CONFIG_DIR',
-          path: join(root, `claude-${state.settings.activeClaudeManagedAccountId ?? 'a'}`)
-        }
+      ? state.settings.activeClaudeManagedAccountId === (options.accountId ?? 'a')
+        ? home
+        : {
+            variable: 'CLAUDE_CONFIG_DIR',
+            path: join(root, `claude-${state.settings.activeClaudeManagedAccountId ?? 'a'}`)
+          }
       : home
   }
   const cut = {
