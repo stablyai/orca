@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { ArrowUp, Folder, FolderGit2, FolderOpen } from 'lucide-react-native'
-import { SheetTopFade } from '../components/bottom-drawer/sheet-top-fade'
 import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
@@ -241,7 +240,6 @@ export function HostFolderBrowserPage(props: {
           />
           {/* Fills the sheet so the button stays at its foot however few folders there are. */}
           <View style={styles.list}>
-            {folders.length === 0 ? null : <SheetTopFade list={list} />}
             {folders.length === 0 ? (
               <MobileStateView icon={FolderOpen} title={t('hostFolders.noFolders', 'No folders')} />
             ) : (
@@ -306,14 +304,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexGrow: 0,
     flexShrink: 1,
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     overflow: 'hidden'
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.separator,
-    marginLeft: LIST_LEADING_INSET,
-    marginRight: spacing.lg
+    backgroundColor: colors.borderSubtle,
+    marginLeft: LIST_LEADING_INSET
   },
   pressed: { opacity: feedback.pressedOpacity },
   error: {
