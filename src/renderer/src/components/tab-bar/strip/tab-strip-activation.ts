@@ -12,7 +12,7 @@ export function useTabStripActivation({
   onActivate,
   disabled = false
 }: {
-  onActivate: () => void
+  onActivate: (by: 'press' | 'key') => void
   disabled?: boolean
 }): {
   retirePendingActivation: () => void
@@ -64,7 +64,7 @@ export function useTabStripActivation({
         cleanup()
         // Use final release coordinates because packaged Chromium can deliver a stale first move after focus.
         if (!wasDrag) {
-          onActivateRef.current()
+          onActivateRef.current('press')
         }
       }
       const onPointerCancel = (): void => {
@@ -106,7 +106,7 @@ export function useTabStripActivation({
         return
       }
       event.preventDefault()
-      onActivateRef.current()
+      onActivateRef.current('key')
     },
     [disabled]
   )

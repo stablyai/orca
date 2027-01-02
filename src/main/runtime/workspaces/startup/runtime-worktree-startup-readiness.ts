@@ -1,4 +1,5 @@
 import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import { setAwakeTimeout } from '../../../power/awake-deadline'
 import { assertAgentPromptRequestActive } from '../../terminal/input/agent-prompt-signals'
 import type { TerminalReadinessCreation } from '../../terminal/wait/launched-agent-composer-readiness'
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
@@ -184,7 +185,7 @@ export function waitForWorktreeStartupDraft(
     // After submit grace expires, each subsequent matching read is a signal and must pass settle checks.
     let graceTimer: NodeJS.Timeout | null = null
     let graceElapsed = false
-    let hardTimer: NodeJS.Timeout | null = null
+    let cancelDeadline = (): void => {}
     let deadlineCheckTimer: NodeJS.Timeout | null = null
     let unsubscribe: (() => void) | null = null
     const setupGate = options.afterSetup ? createSetupWaitGate() : null
@@ -211,7 +212,7 @@ export function waitForWorktreeStartupDraft(
       }
       settled = true
       quietTimer = clear(quietTimer)
-      hardTimer = clear(hardTimer)
+      cancelDeadline()
       deadlineCheckTimer = clear(deadlineCheckTimer)
       clearGrace()
       unsubscribe?.()
@@ -317,7 +318,7 @@ export function waitForWorktreeStartupDraft(
     const armDeadline = (
       ms = options.timeoutMs ?? resolveDraftPasteReadyTimeoutMs(agent ?? undefined)
     ): void => {
-      hardTimer = setTimeout(onDeadline, ms)
+      cancelDeadline = setAwakeTimeout(onDeadline, ms)
     }
     /** Output before Setup ended was the wrapper's, so its scan and timers start over. */
     function restartForSetupPhase(phase: SetupWaitPhase): void {
@@ -329,7 +330,7 @@ export function waitForWorktreeStartupDraft(
       scanner = createDraftPasteReadyScanner(signal)
       quietTimer = clear(quietTimer)
       clearGrace()
-      hardTimer = clear(hardTimer)
+      cancelDeadline()
       armDeadline(phase === 'waiting' ? SETUP_WAIT_GATE_MAX_MS : undefined)
     }
     armDeadline()

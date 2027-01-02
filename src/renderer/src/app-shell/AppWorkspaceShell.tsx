@@ -1,3 +1,4 @@
+import { usePromptHistoryOptOut } from '@/components/native-chat/prompt-history/use-prompt-history-opt-out'
 import { useSavedStartPages } from '@/components/start-page/saved-start-pages'
 import { StartPage } from '@/app-shell/workspace-creation/start-page-preload'
 import { startsNewWorkspaceByDefault } from '#shared/settings/unified-sidebar-view'
@@ -178,6 +179,7 @@ function ActivePage({
     }
   }, [showLandingStartPage])
   useSavedStartPages(unifiedSidebar)
+  usePromptHistoryOptOut()
   return (
     <>
       {activeView === 'settings' ? <Settings /> : null}

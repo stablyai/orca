@@ -22,6 +22,13 @@ export type AgentJournalTypedBy =
     }
   | { by: 'agent'; deviceId?: string; own?: boolean; share?: true }
 
+/** Whether somebody a team's bot is shared with typed it, whose account says who. */
+export function isTeammatesMessage(
+  typedBy: AgentJournalTypedBy | undefined
+): typedBy is Extract<AgentJournalTypedBy, { by: 'device' }> & { accountId: string } {
+  return typedBy?.by === 'device' && typedBy.share === true && typedBy.accountId !== undefined
+}
+
 /** A person's message typed on a paired computer, as its sender line draws it: `accountId` is whose,
  *  `own` the host's comparison of it with the host's account (see `AgentJournalTypedBy`). */
 export type PersonTypist = {

@@ -198,4 +198,21 @@ describe('RuntimeGitSyncCommands default pushTarget (real Git)', () => {
     await expect(s.sync.pushRuntimeGit(s.sel)).rejects.toThrow()
     expect(s.git(s.fork, 'rev-parse', 'refs/heads/fix-typo').trim()).toBe(s.prHeadSha)
   })
+
+  it('refuses an explicit pushTarget saved for a branch that is no longer checked out', async () => {
+    const s = setupForkPrWorktree()
+    const saved = { ...FORK_PUSH_TARGET, localBranchName: 'fix-typo' }
+    s.git(s.wt, 'checkout', '-q', '-b', 'followup')
+    s.commit(s.wt, 'follow-up work')
+    const followup = s.git(s.wt, 'rev-parse', 'HEAD').trim()
+    await expect(s.sync.pullRuntimeGit(s.sel, saved)).rejects.toThrow()
+    await expect(s.sync.fastForwardRuntimeGit(s.sel, saved)).rejects.toThrow()
+    await expect(s.sync.pushRuntimeGit(s.sel, false, saved)).rejects.toThrow()
+    expect(s.git(s.fork, 'rev-parse', 'refs/heads/fix-typo').trim()).toBe(s.prHeadSha)
+
+    s.git(s.wt, 'checkout', '-q', 'fix-typo')
+    s.git(s.wt, 'merge', '-q', '--ff-only', 'followup')
+    await s.sync.pushRuntimeGit(s.sel, false, saved)
+    expect(s.git(s.fork, 'rev-parse', 'refs/heads/fix-typo').trim()).toBe(followup)
+  })
 })

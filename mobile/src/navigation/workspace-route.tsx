@@ -8,6 +8,7 @@ import {
 } from './route-param-reader'
 import { WorkspacePeerContext } from './workspace-peer-route'
 import { WorkspaceExecutionHostContext } from './workspace-execution-host'
+import { MobileAgentHostContext, mobileAgentHostKey } from '../agents/mobile-agent-host-context'
 import {
   HostStatusGatesContext,
   useOptionalHostProtocolGates
@@ -83,10 +84,13 @@ export function WorkspaceExecutionScope({
   ) {
     return <PageRouteUnavailableScreen hostId={hostId} reason="unreachable-server" />
   }
+  const agentHost = mobileAgentHostKey(hostId, executionHost)
   const screens = (
-    <WorkspaceExecutionHostContext.Provider value={executionHost}>
-      <WorkspacePeerContext.Provider value={peer}>{children}</WorkspacePeerContext.Provider>
-    </WorkspaceExecutionHostContext.Provider>
+    <MobileAgentHostContext.Provider value={agentHost}>
+      <WorkspaceExecutionHostContext.Provider value={executionHost}>
+        <WorkspacePeerContext.Provider value={peer}>{children}</WorkspacePeerContext.Provider>
+      </WorkspaceExecutionHostContext.Provider>
+    </MobileAgentHostContext.Provider>
   )
   if (server) {
     return (

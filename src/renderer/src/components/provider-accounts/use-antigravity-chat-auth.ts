@@ -15,10 +15,11 @@ import {
 } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 
 export type AntigravityChatAuthMethod = AntigravityChatAuthConfig['method']
+export type AntigravityOtherChatAuthMethod = Exclude<AntigravityChatAuthMethod, 'oauth-personal'>
 
 export type AntigravityChatAuth = {
   /** The methods besides a Google account this host's chats can sign in with; empty on older hosts. */
-  otherMethods: readonly AntigravityChatAuthMethod[]
+  otherMethods: readonly AntigravityOtherChatAuthMethod[]
   gateway: boolean
   /** The host's saved method; null until read, or when the read failed. */
   config: AntigravityChatAuthConfig | null
@@ -30,8 +31,8 @@ export type AntigravityChatAuth = {
   /** False when the host or open form changed before the answer, so the caller stops there. */
   save: (value: unknown) => Promise<boolean>
   /** The method whose form is open; it closes when another host is shown. */
-  editing: Exclude<AntigravityChatAuthMethod, 'oauth-personal'> | null
-  edit: (method: Exclude<AntigravityChatAuthMethod, 'oauth-personal'> | null) => void
+  editing: AntigravityOtherChatAuthMethod | null
+  edit: (method: AntigravityOtherChatAuthMethod | null) => void
 }
 
 /** Chats on these methods skip agy's Google login; Gemini Enterprise still signs in with it. */
@@ -74,7 +75,7 @@ export function useAntigravityChatAuth(
   const [saving, setSaving] = useState<string | null>(null)
   const [editing, setEditing] = useState<{
     key: string
-    method: Exclude<AntigravityChatAuthMethod, 'oauth-personal'>
+    method: AntigravityOtherChatAuthMethod
   } | null>(null)
   const reads = useRef(0)
   // The host and form a save started under; a later one makes its answer stale.

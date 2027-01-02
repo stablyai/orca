@@ -1,3 +1,4 @@
+import { getSystemAwakeClock } from '../../power/awake-clock'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
@@ -17,12 +18,18 @@ type AcpAgentTurnLane = {
   sessionLost?(error: Error): void
 }
 
+type AwakeClockMark = {
+  awakeAt: number
+  sleepGeneration: number
+}
+
 /** Unprompted agent work rarely reports its end (`usageEndsAgentTurn`); else quiet, Stop or the
  *  next send ends it. */
 export class AcpAgentTurnQuiet {
   private timer: ReturnType<typeof setTimeout> | null = null
   private asking = false
   private disposed = false
+  private turnStart: AwakeClockMark | null = null
 
   constructor(
     private readonly lane: AcpAgentTurnLane,
@@ -30,40 +37,64 @@ export class AcpAgentTurnQuiet {
   ) {}
 
   /** Lane activity restarts the quiet period; an open request waits for its person. */
-  restart(calls = this.lane.translator.agentTurnCalls()): void {
+  restart(
+    calls = this.lane.translator.agentTurnCalls(),
+    at = this.now(),
+    activityAwake?: number
+  ): void {
     this.stop()
-    if (calls === null || this.asking || this.disposed) {
+    if (calls === null) {
+      this.turnStart = null
       return
     }
-    const at = this.now()
-    this.timer = setTimeout(
-      () => {
-        this.timer = null
-        const events = this.lane.translator
-          .endAgentTurn(at)
-          .map((event) =>
-            event.type === 'turn.end' && event.outcome === 'success'
-              ? { ...event, endInferred: true as const }
-              : event
-          )
-        this.lane.apply(events)
-        if (events.length > 0) {
-          this.lane.agentTurnEnded?.()
-          this.retireLostSession()
-        }
-      },
+    if (this.asking || this.disposed) {
+      return
+    }
+    const armed = this.markClock()
+    const lastActivityAwake = activityAwake ?? armed.awakeAt
+    this.turnStart ??= armed
+    const quietMs =
       calls.running || this.lane.translator.dialect.sendsWholeMessages
         ? SILENT_WORK_QUIET_MS
         : QUIET_MS
-    )
+    this.timer = setTimeout(() => {
+      this.timer = null
+      // The computer slept, and the agent with it, so its silence says nothing.
+      if (this.sleptSince(armed.sleepGeneration)) {
+        this.restart(undefined, at, lastActivityAwake)
+        return
+      }
+      const durationMs = this.awakeDurationMs(lastActivityAwake)
+      const events = this.lane.translator
+        .endAgentTurn(at, undefined, undefined, durationMs)
+        .map((event) =>
+          event.type === 'turn.end' && event.outcome === 'success'
+            ? { ...event, endInferred: true as const }
+            : event
+        )
+      if (events.length > 0) {
+        this.turnStart = null
+      }
+      this.lane.apply(events)
+      if (events.length > 0) {
+        this.lane.agentTurnEnded?.()
+        this.retireLostSession()
+      }
+    }, quietMs)
   }
 
   /** Only substantive updates refresh an open agent turn; metadata and usage frames do not. */
   observe(events: readonly ProviderTimelineEvent[]): void {
     const calls = this.lane.translator.agentTurnCalls()
     if (calls === null) {
+      this.turnStart = null
       this.stop()
-    } else if (events.some((event) => !PASSIVE_TURN_EVENTS.has(event.type))) {
+      return
+    }
+    if (this.turnStart === null || events.some((event) => event.type === 'turn.open')) {
+      this.turnStart = this.markClock()
+    }
+    if (events.some((event) => !PASSIVE_TURN_EVENTS.has(event.type))) {
       this.restart(calls)
     }
   }
@@ -76,8 +107,11 @@ export class AcpAgentTurnQuiet {
 
   /** Returns whether an agent turn ended. */
   end(stopReason?: string, cancel?: AcpPromptCancel): boolean {
-    const events = this.lane.translator.endAgentTurn(this.now(), stopReason, cancel)
+    const durationMs = this.awakeDurationMs()
+    const events = this.lane.translator.endAgentTurn(this.now(), stopReason, cancel, durationMs)
     if (events.length > 0) {
+      this.turnStart = null
+      this.stop()
       this.lane.apply(events)
       this.lane.agentTurnEnded?.()
     }
@@ -109,6 +143,7 @@ export class AcpAgentTurnQuiet {
 
   dispose(): void {
     this.disposed = true
+    this.turnStart = null
     this.stop()
   }
 
@@ -117,5 +152,29 @@ export class AcpAgentTurnQuiet {
       clearTimeout(this.timer)
       this.timer = null
     }
+  }
+
+  private markClock(): AwakeClockMark {
+    const clock = getSystemAwakeClock()
+    const awakeAt = clock.now()
+    return { awakeAt, sleepGeneration: clock.sleepGeneration() }
+  }
+
+  private sleptSince(generation: number): boolean {
+    const clock = getSystemAwakeClock()
+    return clock.sleepGeneration() !== generation || !clock.settled(0)
+  }
+
+  private awakeDurationMs(endAwake?: number): number | undefined {
+    const start = this.turnStart
+    if (!start) {
+      return undefined
+    }
+    const clock = getSystemAwakeClock()
+    const nowAwake = clock.now()
+    if (clock.sleepGeneration() === start.sleepGeneration && clock.settled(0)) {
+      return undefined
+    }
+    return Math.max(0, Math.round((endAwake ?? nowAwake) - start.awakeAt))
   }
 }

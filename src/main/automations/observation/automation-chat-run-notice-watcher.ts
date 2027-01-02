@@ -14,6 +14,7 @@ import {
   type AutomationRunOwnerNoticeDeps
 } from './automation-run-owner-notice'
 import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { awakeNow } from '../../power/awake-clock'
 
 type ChatRunNoticeHost = {
   currentWork(sessionId: string): Promise<{
@@ -88,12 +89,19 @@ export function createAutomationChatRunNoticeWatcher(input: {
       return
     }
     if (resetArmedAt) {
-      quietArmedAt = Date.now()
+      quietArmedAt = awakeNow()
     }
     const armedGeneration = quietGeneration
     quietTimer = setTimeout(() => {
       quietTimer = undefined
-      if (armedGeneration === quietGeneration) {
+      if (armedGeneration !== quietGeneration) {
+        return
+      }
+      // A timer that comes due during a computer sleep fires at the wake, so wait out the rest.
+      const left = quietMs - (awakeNow() - quietArmedAt)
+      if (left > 0) {
+        armQuiet(left, false)
+      } else {
         schedule(true)
       }
     }, delayMs)
@@ -170,7 +178,7 @@ export function createAutomationChatRunNoticeWatcher(input: {
             input.run,
             automationName,
             runTurnId,
-            Math.max(quietMs, Date.now() - quietArmedAt)
+            Math.max(quietMs, awakeNow() - quietArmedAt)
           )
           if (result === 'failed' && quietRetries < QUIET_RETRY_DELAYS_MS.length) {
             const delayMs = QUIET_RETRY_DELAYS_MS[quietRetries]

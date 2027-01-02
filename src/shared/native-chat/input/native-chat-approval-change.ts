@@ -10,7 +10,7 @@ type NativeChatApprovalChangeLine = {
 export type NativeChatApprovalChange = {
   /** Null when the approval's title already names the file. */
   path: string | null
-  /** The first changed lines. */
+  /** Every changed line. */
   lines: NativeChatApprovalChangeLine[]
   /** The change's green and red lines. */
   added: number
@@ -33,7 +33,6 @@ const WHOLE_FILE = /^@@ (?:-0,0 |-\S+ \+0,0 @@)/
 const EDIT_LABEL = /^(?:update|edit) (.+)$/
 /** Agents that name no kind write the path alone; these words mean it is no plain edit. */
 const OTHER_LABEL = /^(?:add|create|write|delete|remove|move|rename) | -> /
-const PREVIEW_LINES = 12
 
 /** The people deciding read this, so anything but one plain edit of one existing file gives null and
  *  the card shows the detail itself. */
@@ -65,9 +64,7 @@ export function readNativeChatApprovalChange(detail: string): NativeChatApproval
     if (line.startsWith('+') || line.startsWith('-')) {
       const kind = line.startsWith('+') ? 'add' : 'del'
       change[kind === 'add' ? 'added' : 'removed'] += 1
-      if (change.lines.length < PREVIEW_LINES) {
-        change.lines.push({ kind, text: line.slice(1), startsRegion, row })
-      }
+      change.lines.push({ kind, text: line.slice(1), startsRegion, row })
       startsRegion = false
     } else if (WHOLE_FILE.test(line) && edited === undefined) {
       return null

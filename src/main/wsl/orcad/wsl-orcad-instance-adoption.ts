@@ -24,7 +24,7 @@ import { ORCAD_PID_FILENAME } from '../../managed-server/install/orcad-remote-ho
 import {
   parseOrcadReadinessWaitOutput,
   readOrcadReadinessNowCommand
-} from '../../managed-server/install/orcad-remote-readiness-wait'
+} from '../../managed-server/install/launch/orcad-remote-readiness-wait'
 import { readBoundedOrcadRemoteRecord } from '../../managed-server/install/orcad-remote-record-file'
 import {
   execOrcadRemote,

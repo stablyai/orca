@@ -18,6 +18,8 @@ import type { PaneResumeHint } from '../../../../shared/agent-session/lifecycle/
 import { parseTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { errorMessage } from '#shared/errors/error-message'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { paneStartFailure } from '../surface/pane-start-statuses'
 
 export type StartedPty = Pick<CreatedTerminal, 'startupCwdFallback'> & { id: string }
 export type RestoredPane = { worktreeId: string; tabId: string; leafId: string; passive?: true }
@@ -108,7 +110,21 @@ export function paneStartKey({
   return `${worktreeIdentityKey(worktreeId)}\0${leafId}`
 }
 
-type PaneStart = { result: Promise<StartedPty | null>; replaces?: string; automatic?: boolean }
+type PaneStart = {
+  result: Promise<StartedPty | null>
+  replaces?: string
+  automatic?: boolean
+  reboot?: boolean
+}
+
+/** A failed reboot resume says nothing about the pane's next start; main still acts on a hold, a deferral or an offline bridge. */
+function leavesPaneStartable(error: unknown, { reboot, automatic }: RestoredPaneTrigger): boolean {
+  return (
+    !!reboot &&
+    paneStartFailure(error, automatic).status === 'failed' &&
+    !wslBridgeOfflineRefusal(error)
+  )
+}
 
 /** Every start of a main-owned pane, from any trigger: one in flight per pane; a window tab's start is not re-run once spent. */
 export class PaneStarter {
@@ -140,11 +156,12 @@ export class PaneStarter {
             ? this.ensureStarted(pane, trigger)
             : pty,
         (error: unknown) => {
-          // The host put off only the automatic start, not this caller's.
+          // The host put off only the automatic start, and a reboot resume has no fallback: neither rules on this caller's.
           if (
-            running.automatic &&
-            !trigger.automatic &&
-            parseTerminalSpawnDeferral(errorMessage(error))
+            (running.reboot && !trigger.reboot) ||
+            (running.automatic &&
+              !trigger.automatic &&
+              parseTerminalSpawnDeferral(errorMessage(error)))
           ) {
             return this.ensureStarted(pane, trigger)
           }
@@ -198,13 +215,19 @@ export class PaneStarter {
         }
         if (winner === null) {
           this.ports.startEnded?.(pane)
+        } else if (leavesPaneStartable(error, trigger)) {
+          this.ports.clearStatus?.(pane)
         } else {
           this.ports.failed?.(pane, error, trigger)
         }
         throw error
       })
       .finally(() => this.finishStart(ownerKey, pane, start))
-    this.inFlight.set(ownerKey, { result: start, automatic: trigger.automatic })
+    this.inFlight.set(ownerKey, {
+      result: start,
+      automatic: trigger.automatic,
+      reboot: !!trigger.reboot
+    })
     return start
   }
 

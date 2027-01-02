@@ -247,8 +247,8 @@ export function serveLiveChats(): void {
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
 }
 
-/** WORKER dispatched on a Run that Ranger's thread coordinates. */
-export function dispatchWorker(db: OrchestrationDb) {
+/** WORKER dispatched on a Run that Ranger's thread coordinates, `by` the thread itself or Orca. */
+export function dispatchWorker(db: OrchestrationDb, by: 'thread' | 'system' = 'system') {
   const run = db.runs.createRun({
     objective: 'Ranger run',
     coordinatorHandle: null,
@@ -259,7 +259,10 @@ export function dispatchWorker(db: OrchestrationDb) {
   return db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: `orca_session_id:${WORKER}`,
-    creator: { kind: 'system' },
+    creator:
+      by === 'system'
+        ? { kind: 'system' }
+        : { kind: 'session', orcaSessionId: testOrcaSessionId(RANGER_THREAD) },
     maxDepth: Number.MAX_SAFE_INTEGER
   })
 }

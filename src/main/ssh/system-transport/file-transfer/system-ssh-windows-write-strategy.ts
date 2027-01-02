@@ -1,3 +1,4 @@
+import { lstat } from 'node:fs/promises'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { errorMessage } from '#shared/errors/error-message'
 import { getSystemSshBuildArgsFromOperationOptions } from '../system-ssh-args'
@@ -18,7 +19,9 @@ import { quoteSftpBatchArgument, toSftpRemotePath } from './system-ssh-sftp-path
 import { getWindowsRemoteWriteCapabilities } from './system-ssh-windows-write-capabilities'
 import {
   makeWindowsDiscardStagedFileCommand,
+  makeWindowsDiscardStagedTreeCommand,
   makeWindowsPublishStagedFileCommand,
+  makeWindowsPublishStagedTreeCommand,
   makeWindowsStagingPath,
   makeWindowsWriteFileCommand,
   windowsRemoteAncestorDirectories,
@@ -94,7 +97,18 @@ async function writeViaSftp(
   options: WindowsWriteOptions
 ): Promise<void> {
   try {
-    await attemptSftpWrite(target, remotePath, source, options)
+    const mkdirs = makeSftpDirectoryCommands(windowsRemoteAncestorDirectories(remotePath))
+    await stageThenPublish(
+      target,
+      remotePath,
+      options,
+      (stagingPath) =>
+        source.withLocalFile((localPath) =>
+          // One round trip: the parent chain and the payload travel in the same batch.
+          runSftpBatch(target, [...mkdirs, makeSftpPutCommand(localPath, stagingPath)], options)
+        ),
+      isSftpRefusalBeforeStaging
+    )
   } catch (error) {
     if (!isSftpPathUnsupportedError(error)) {
       throw error
@@ -103,33 +117,64 @@ async function writeViaSftp(
   }
 }
 
-function attemptSftpWrite(
-  target: SshTarget,
-  remotePath: string,
-  source: WindowsWriteSource,
-  options: WindowsWriteOptions
-): Promise<void> {
-  const mkdirs = windowsRemoteAncestorDirectories(remotePath).map(
+/** Prefix mkdir with - so an already-existing directory does not abort the idempotent batch. */
+function makeSftpDirectoryCommands(directories: readonly string[]): string[] {
+  return directories.map(
     (directory) => `-mkdir ${quoteSftpBatchArgument(toSftpRemotePath(directory))}`
   )
-  return stageThenPublish(
-    target,
-    remotePath,
-    options,
-    (stagingPath) =>
-      source.withLocalFile((localPath) =>
-        // One round trip: the parent chain and the payload travel in the same batch.
-        runSftpBatch(
-          target,
-          [
-            ...mkdirs,
-            `put ${quoteSftpBatchArgument(localPath)} ${quoteSftpBatchArgument(toSftpRemotePath(stagingPath))}`
-          ],
-          options
-        )
-      ),
-    isSftpRefusalBeforeStaging
-  )
+}
+
+function makeSftpPutCommand(localPath: string, remotePath: string): string {
+  return `put ${quoteSftpBatchArgument(localPath)} ${quoteSftpBatchArgument(toSftpRemotePath(remotePath))}`
+}
+
+type WindowsUploadPlan = {
+  directories: readonly string[]
+  files: readonly { localPath: string; remotePath: string }[]
+}
+
+/** Upload a folder on one sftp session; a session per file repeats the SSH handshake (#103093). */
+export async function writeWindowsRemoteTreeViaSftp(
+  target: SshTarget,
+  remoteDir: string,
+  { directories, files }: WindowsUploadPlan,
+  options: WindowsWriteOptions
+): Promise<void> {
+  const suffix = makeWindowsStagingPath('')
+  const commands = [
+    ...makeSftpDirectoryCommands([...windowsRemoteAncestorDirectories(remoteDir), ...directories]),
+    ...files.map((file) => makeSftpPutCommand(file.localPath, `${file.remotePath}${suffix}`))
+  ]
+  const sources = await describeUploadSources(files)
+  try {
+    await runSftpBatch(target, commands, options)
+    if ((await describeUploadSources(files)) !== sources) {
+      throw new Error(`Files changed during upload to ${remoteDir}`)
+    }
+    const publish = makeWindowsPublishStagedTreeCommand(remoteDir, suffix, files.length)
+    await runWindowsCommandWithoutStdin(target, publish, `publish ${remoteDir}`, options)
+  } catch (error) {
+    if (!isSftpRefusalBeforeStaging(error)) {
+      const discard = makeWindowsDiscardStagedTreeCommand(remoteDir, suffix)
+      await runWindowsCommandWithoutStdin(target, discard, `discard ${remoteDir}`, {
+        ...options,
+        signal: undefined
+      }).catch(() => {})
+    }
+    throw error
+  }
+}
+
+async function describeUploadSources(files: WindowsUploadPlan['files']): Promise<string> {
+  const sources: string[] = []
+  for (const { localPath } of files) {
+    const source = await lstat(localPath)
+    if (!source.isFile()) {
+      throw new Error(`Unsupported upload source: ${localPath}`)
+    }
+    sources.push(`${source.dev}:${source.ino}:${source.size}:${source.mtimeMs}`)
+  }
+  return sources.join()
 }
 
 function writeViaRemoteStdin(

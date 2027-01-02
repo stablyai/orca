@@ -15,7 +15,7 @@ type NativeChatRailMatch = { start: number; end: number }
 
 export type NativeChatRailResult = {
   item: NativeChatRailItem
-  match: NativeChatRailMatch | null
+  matches: readonly NativeChatRailMatch[]
 }
 
 // Items keep identity across stream frames, so each prompt is indexed once.
@@ -37,32 +37,32 @@ export function filterNativeChatRailItems(
   items: readonly NativeChatRailItem[],
   query: string
 ): readonly NativeChatRailResult[] {
-  const needle = buildLocaleLowercaseIndex(query.trim()).text
-  if (needle.length === 0) {
-    return items.map((item) => ({ item, match: null }))
-  }
+  const phrase = buildLocaleLowercaseIndex(query).text
+  const words = [...new Set(phrase.split(/\s+/))]
   const results: NativeChatRailResult[] = []
   for (const item of items) {
     const index = searchIndexOf(item)
-    const at = index.text.indexOf(needle)
-    if (at === -1) {
+    // A typed phrase marks itself, not earlier copies of its words.
+    const terms = index.text.includes(phrase) ? [phrase] : words
+    if (!terms.every((term) => index.text.includes(term))) {
       continue
     }
-    const last = at + needle.length - 1
-    results.push({
-      item,
-      match: {
+    const matches = terms.map((term) => {
+      const at = index.text.indexOf(term)
+      const last = at + term.length - 1
+      return {
         start: index.originalStartByNormalizedOffset?.[at] ?? at,
         end: index.originalEndByNormalizedOffset?.[last] ?? last + 1
       }
     })
+    results.push({ item, matches })
   }
   return results
 }
 
 type NativeChatRailRowDisplay = {
   text: string
-  mark: NativeChatRailMatch | null
+  marks: readonly NativeChatRailMatch[]
 }
 
 const LEADING_ELLIPSIS = '…'
@@ -89,18 +89,25 @@ function graphemeRange(text: string, { start, end }: NativeChatRailMatch): Nativ
   }
 }
 
-/** Keep the opening words when the match fits before the trailing ellipsis. */
+/** Keep the opening words when the first match fits before the trailing ellipsis. */
 export function nativeChatRailRowDisplay(
   label: string,
-  match: NativeChatRailMatch | null,
+  matches: readonly NativeChatRailMatch[],
   maxPrefix = 0
 ): NativeChatRailRowDisplay {
-  if (match === null) {
-    return { text: label, mark: null }
+  const marks: NativeChatRailMatch[] = []
+  const ranges = matches.map((match) => graphemeRange(label, match))
+  for (const range of ranges.sort((a, b) => a.start - b.start)) {
+    const last = marks.at(-1)
+    if (last && range.start <= last.end) {
+      last.end = Math.max(last.end, range.end)
+    } else {
+      marks.push(range)
+    }
   }
-  const mark = graphemeRange(label, match)
-  if (mark.start <= maxPrefix) {
-    return { text: label, mark }
+  const mark = marks[0]
+  if (!mark || mark.start <= maxPrefix) {
+    return { text: label, marks }
   }
   const space = label.indexOf(' ', mark.start - maxPrefix)
   const cut =
@@ -110,6 +117,6 @@ export function nativeChatRailRowDisplay(
   const shift = LEADING_ELLIPSIS.length - cut
   return {
     text: LEADING_ELLIPSIS + label.slice(cut),
-    mark: { start: mark.start + shift, end: mark.end + shift }
+    marks: marks.map(({ start, end }) => ({ start: start + shift, end: end + shift }))
   }
 }
