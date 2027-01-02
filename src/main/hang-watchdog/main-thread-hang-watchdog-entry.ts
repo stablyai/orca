@@ -228,6 +228,7 @@ export function runWatchdog(
         reportRecovered(id, durationMs, endedAt)
       }
     },
+    onUnansweredLateChecks: (silentMs, startedAt) => observe('watchdog-gap', silentMs, startedAt),
     onWatchdogGap: (durationMs, startedAt) => {
       const overlapping = store.findLast(
         (item) =>

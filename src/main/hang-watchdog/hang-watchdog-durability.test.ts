@@ -196,7 +196,8 @@ describe('hang watchdog sleep vs starvation across linux, darwin, and win32', ()
         onStallDetected: () => true,
         onHangDetected: () => {},
         onHangResolved: () => {},
-        onWatchdogGap: (ms, startedAt) => gaps.push([ms / 1_000, startedAt / 1_000])
+        onWatchdogGap: (ms, startedAt) => gaps.push([ms / 1_000, startedAt / 1_000]),
+        onUnansweredLateChecks: (ms, startedAt) => gaps.push([ms / 1_000, startedAt / 1_000])
       })
       for (const [step, second] of steps) {
         wall = second * 1_000
@@ -226,7 +227,9 @@ describe('hang watchdog sleep vs starvation across linux, darwin, and win32', ()
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
     })
-    const recordsWhen = async (sleeping: boolean): Promise<string[]> => {
+    const recordsWhen = async (
+      situation: 'starved' | 'sleeping' | 'clock set back'
+    ): Promise<string[]> => {
       vi.setSystemTime(4_200_000)
       const markerPath = tempMarkerPath()
       const { port, send } = createFakePort()
@@ -244,8 +247,13 @@ describe('hang watchdog sleep vs starvation across linux, darwin, and win32', ()
       await vi.advanceTimersByTimeAsync(12_000)
       send({ type: 'heartbeat' })
       await vi.advanceTimersByTimeAsync(3_000)
+      if (situation === 'clock set back') {
+        vi.setSystemTime(4_100_000)
+        send({ type: 'heartbeat' })
+        await vi.advanceTimersByTimeAsync(5_000)
+      }
       for (let check = 0; check < 5; check += 1) {
-        if (sleeping) {
+        if (situation === 'sleeping') {
           send({ type: 'power-event', event: 'suspend', observedAt: Date.now() })
         }
         vi.setSystemTime(Date.now() + 15_000)
@@ -260,8 +268,10 @@ describe('hang watchdog sleep vs starvation across linux, darwin, and win32', ()
     }
 
     const recovered = 'heartbeat-stall:10000:no gap'
-    expect(await recordsWhen(false)).toEqual([recovered, 'watchdog-gap:60000:no gap'])
-    expect(await recordsWhen(true)).toEqual([recovered])
+    const silence = 'watchdog-gap:60000:no gap'
+    expect(await recordsWhen('starved')).toEqual([recovered, silence])
+    expect(await recordsWhen('clock set back')).toEqual([recovered, silence])
+    expect(await recordsWhen('sleeping')).toEqual([recovered])
   })
 
   it('darwin: does not record a freeze on a second 15-minute sleep gap without a new suspend notice (tick-first and heartbeat-first)', async () => {

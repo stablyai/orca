@@ -17,6 +17,7 @@ type HangWatchdogDetectionLoopConfig = {
   /** A sleep interrupted a detected stall; its silence after this point belongs to the machine. */
   onStallEndedBySleep?: (gapMs: number) => void
   onWatchdogGap?: (gapMs: number, startedAt: number) => void
+  onUnansweredLateChecks?: (silentMs: number, startedAt: number) => void
 }
 
 type HangWatchdogDetectionLoop = {
@@ -127,7 +128,7 @@ export function createHangWatchdogDetectionLoop(
         } else if (!detected && !answered && monoNow === null) {
           lateSince ??= now
           if (now - lateSince > config.timeoutMs) {
-            config.onWatchdogGap?.(now - lateSince, lateSince)
+            config.onUnansweredLateChecks?.(now - lateSince, lateSince)
             lateSince = Infinity
           }
         }
