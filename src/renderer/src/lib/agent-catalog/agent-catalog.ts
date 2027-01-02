@@ -1,5 +1,7 @@
 import { customAcpAgentIcon, type CustomAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
+import type { CustomCliAgentRowInput } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { isRegisteredCustomAgentId } from '#shared/agent-status/presentation/custom-agent-label-registry'
 import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
@@ -35,6 +37,10 @@ export const getAgentCatalog = createLocalizedCatalog(buildAgentCatalogEntries)
 
 // Why: tests and a few legacy call sites still import a catalog snapshot.
 export const AGENT_CATALOG: AgentCatalogEntry[] = getAgentCatalog()
+
+export function customCliAgentIdentity(config: CustomCliAgentConfig): CustomCliAgentRowInput {
+  return { agent: config.id, displayName: config.name, icon: customAcpAgentIcon(config) }
+}
 
 export function getAgentLabel(
   agent: string,

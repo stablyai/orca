@@ -3,6 +3,7 @@ import {
   COMPARABLE_AUTOMATION_DRAFT_FIELDS,
   UNDEFINED_DRAFT_FIELD_HASH,
   automationDraftEdits,
+  newAutomationDraft,
   normalizedDraftField,
   normalizedDraftFieldHash,
   type AutomationDraft,
@@ -10,7 +11,8 @@ import {
 } from './automation-draft'
 import {
   loadAutomationEditorDraftEdits,
-  readAutomationEditorDraft
+  readAutomationEditorDraft,
+  readSentAutomation
 } from './automation-editor-draft-row'
 import type { MobileAutomationRow } from './automation-reply-schema'
 import type { TextStarts } from './automation-text-starts'
@@ -391,4 +393,70 @@ export function reconcileSentChanges(
     priors,
     trimmedForms
   })
+}
+
+type PendingCreateCandidate = {
+  params: { creationKey?: string }
+  draft: AutomationDraft
+  priorDrafts: AutomationDraft[]
+  historyTrimmed?: boolean
+  trimmedForms?: TrimmedSentForm[]
+  digestsLost?: boolean
+  replyId?: string
+}
+
+export type PendingCreate<T extends PendingCreateCandidate> = {
+  submitted: T | null
+  creationKey: string
+  saved: MobileAutomationRow
+  baseline: AutomationDraft
+  changes: Partial<AutomationDraft>
+  textStarts: TextStarts
+  changed: boolean
+}
+
+export function resolvePendingCreate<T extends PendingCreateCandidate>(
+  rows: readonly MobileAutomationRow[],
+  creating: boolean,
+  isCurrentSnapshot: () => boolean,
+  formKey: string,
+  submitted: T | null,
+  latestDraft: AutomationDraft | null
+): PendingCreate<T> | null {
+  const sent = submitted ? undefined : readSentAutomation(formKey)
+  if ((!submitted && !sent) || (submitted && !creating) || !isCurrentSnapshot()) {
+    return null
+  }
+  const creationKey = (submitted?.params ?? sent)?.creationKey
+  const saved = rows.find((entry) =>
+    creationKey
+      ? entry.automation.creationKey === creationKey
+      : entry.automation.id === submitted?.replyId
+  )
+  if (!saved) {
+    return null
+  }
+  const baseline = newAutomationDraft(saved.automation)
+  const edits = readAutomationEditorDraft(formKey)
+  // The saved edits, not the form on screen, which may not show them yet.
+  const current = sent ? { ...sent.untouched, ...edits } : (latestDraft ?? submitted!.draft)
+  const { changes, textStarts } = reconcileSentChanges(current, baseline, {
+    sentDraft: submitted?.draft ?? sent?.form,
+    priors: submitted
+      ? submitted.priorDrafts
+      : [...(sent?.firstForm ? [sent.firstForm] : []), ...(sent?.priorForms ?? [])],
+    trimmedForms: submitted?.trimmedForms ?? sent?.trimmedForms,
+    edits,
+    trimmed: Boolean(submitted?.historyTrimmed || sent?.trimmed),
+    digestsLost: Boolean(submitted?.digestsLost || sent?.digestsLost)
+  })
+  return {
+    submitted,
+    creationKey: creationKey ?? saved.automation.id,
+    saved,
+    baseline,
+    changes,
+    textStarts,
+    changed: Object.keys(changes).length > 0
+  }
 }

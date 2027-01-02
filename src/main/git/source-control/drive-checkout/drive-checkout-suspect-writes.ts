@@ -3,6 +3,7 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitExecStaging } from '../mutations/git-exec-staging'
 import { driveCheckoutSuspectsWithin } from './drive-checkout-suspect-status'
 import { bulkPathspecCommands } from '../git-pathspec'
 
@@ -54,6 +55,6 @@ export async function redoWriteForDriveCheckoutSuspects(
     options
   )
   for (const args of commands) {
-    await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+    await gitExecStaging(args, gitOptionsForWorktree(worktreePath, options))
   }
 }
