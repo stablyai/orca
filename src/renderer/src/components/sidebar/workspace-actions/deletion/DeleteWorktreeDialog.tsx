@@ -16,7 +16,7 @@ import { DeleteWorktreeDialogHeading } from './DeleteWorktreeDialogDescription'
 import { DeleteWorktreeTargetPreview } from './DeleteWorktreeTargetPreview'
 import { DeleteWorktreeChangesSummary } from './DeleteWorktreeChangesSummary'
 import { DeleteWorktreeWarnings } from './DeleteWorktreeWarnings'
-import { useLostCloudVms } from './use-lost-cloud-vms'
+import { useLostCloudVms } from './cloud-vm-loss'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 import { persistDeleteWorktreeConfirmSkipPreference } from './delete-worktree-preference-toast'
 import {

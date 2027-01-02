@@ -14,8 +14,10 @@ import {
   getWorkspaceCleanupCandidateHostId,
   getWorkspaceCleanupCandidateIdentity
 } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
-import { useLostCloudVms } from '../../sidebar/workspace-actions/deletion/use-lost-cloud-vms'
-import { toCloudVmDeleteTarget } from '../../sidebar/workspace-actions/deletion/cloud-vm-loss'
+import {
+  toCloudVmDeleteTarget,
+  useLostCloudVms
+} from '../../sidebar/workspace-actions/deletion/cloud-vm-loss'
 import { WorkspaceCleanupDialogHeader } from '../dialog/workspace-cleanup-dialog-header'
 import { WorkspaceCleanupRunRowLabel } from './run/workspace-cleanup-run-row-label'
 import { formatWorkspaceCleanupRelativeTime } from '../candidate-list/workspace-cleanup-relative-time'

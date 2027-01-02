@@ -19,9 +19,11 @@ import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/worksp
 import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { getWorkspaceCleanupCandidateAccessibleName } from '../candidate-list/workspace-cleanup-host-label'
 import { findWorkspaceCleanupFocusFallback } from '../dialog/workspace-cleanup-confirm-opener-focus'
-import { useLostCloudVms } from '../../sidebar/workspace-actions/deletion/use-lost-cloud-vms'
 import { CloudVmSentences } from '../../sidebar/workspace-actions/deletion/DeleteWorktreeDialogDescription'
-import { toCloudVmDeleteTarget } from '../../sidebar/workspace-actions/deletion/cloud-vm-loss'
+import {
+  toCloudVmDeleteTarget,
+  useLostCloudVms
+} from '../../sidebar/workspace-actions/deletion/cloud-vm-loss'
 import { isWorkspaceCleanupRemovalBusy } from './workspace-cleanup-removal-candidates'
 
 export function WorkspaceCleanupRetryButton({

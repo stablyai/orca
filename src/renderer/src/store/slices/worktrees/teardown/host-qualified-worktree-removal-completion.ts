@@ -25,6 +25,7 @@ import {
   wasVmDestroyed,
   type PairedWorkspaceVmCleanup
 } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
+import { showNestedWorktreePreservedBranchesToast } from './nested-worktree-preserved-branches-toast'
 import { purgeOrphanedRuntimeSshProjects } from './purge/orphaned-runtime-ssh-project-purge'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
 import {
@@ -231,8 +232,12 @@ export async function completeRemovalBranch(args: {
   canDelete: () => boolean
 }): Promise<RendererRemoveWorktreeResult['preservedBranch']> {
   const { get, worktreeId, hostId, removalRoute, target, worktreeBeforeRemoval } = args
+  if (wasVmDestroyed(hostId)) {
+    return undefined
+  }
+  showNestedWorktreePreservedBranchesToast(args.removalResult?.nestedPreservedBranches)
   const saved = args.removalResult?.preservedBranch
-  if (!saved || wasVmDestroyed(hostId)) {
+  if (!saved) {
     return undefined
   }
   const cleanup = rememberPreservedBranchCleanup(

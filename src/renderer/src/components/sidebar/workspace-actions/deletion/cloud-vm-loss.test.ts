@@ -7,10 +7,10 @@ import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { useLostCloudVms } from './cloud-vm-loss'
 import { DeleteNestedWorktreesDialog } from './DeleteNestedWorktreesDialog'
 import DeleteWorktreeDialog from './DeleteWorktreeDialog'
 import { runWorktreeDelete } from './delete-worktree-flow'
-import { useLostCloudVms } from './use-lost-cloud-vms'
 
 const vm = vi.hoisted(() => ({ list: vi.fn<() => Promise<unknown>>() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({

@@ -24,7 +24,7 @@ import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktre
 import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
 import { cloudVmsTooSentence } from './delete-worktree-dialog-copy'
-import { useLostCloudVms } from './use-lost-cloud-vms'
+import { useLostCloudVms } from './cloud-vm-loss'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { useAppStore } from '@/store'
 import { previewNestedWorktreeRemoval } from '@/store/slices/worktrees/teardown/preview-nested-worktree-removal'
