@@ -95,6 +95,46 @@ export function scopeCodexAuthFailure(
   return limits
 }
 
+function getQuotaWindowSignature(
+  window: ProviderRateLimits['session'] | ProviderRateLimits['weekly']
+): string | null {
+  if (!window || window.resetsAt === null || window.resetsAt === undefined) {
+    return null
+  }
+  return `${window.windowMinutes ?? ''}:${window.usedPercent}:${window.resetsAt}`
+}
+
+/**
+ * Fingerprint a Codex rate-limit reading's concrete quota windows so an inactive
+ * System default row sharing an account with a managed login can omit its
+ * duplicate gauge. Returns null when no window carries a reset timestamp so
+ * unrelated idle accounts are never treated as duplicates.
+ */
+export function getCodexQuotaSignature(
+  limits: ProviderRateLimits | null | undefined
+): string | null {
+  if (!limits || limits.status !== 'ok') {
+    return null
+  }
+  const session = getQuotaWindowSignature(limits.session)
+  const weekly = getQuotaWindowSignature(limits.weekly)
+  if (session === null && weekly === null) {
+    return null
+  }
+  return `${session ?? ''}|${weekly ?? ''}`
+}
+
+export function shouldHideDuplicateSystemDefaultQuota(
+  systemDefaultLimits: ProviderRateLimits | null | undefined,
+  managedLimits: readonly (ProviderRateLimits | null | undefined)[]
+): boolean {
+  const systemSignature = getCodexQuotaSignature(systemDefaultLimits)
+  if (systemSignature === null) {
+    return false
+  }
+  return managedLimits.some((limits) => getCodexQuotaSignature(limits) === systemSignature)
+}
+
 function getCodexStatusAccountsForTarget(
   state: CodexRateLimitAccountsState,
   target: CodexStatusRuntimeTarget

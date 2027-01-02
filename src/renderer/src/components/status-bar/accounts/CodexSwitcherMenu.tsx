@@ -28,7 +28,10 @@ import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { isCodexUsageSignInRequired } from '#shared/agent-accounts/codex/codex-auth-errors'
 import { hostSystemDefaultUsageId } from '#shared/agent-accounts/host-system-default-usage'
 import { findLiveUsage, getCodexStatusRuntimeKey } from './status-bar-runtime-targets'
-import { scopeCodexAuthFailure } from './status-bar-codex-accounts'
+import {
+  scopeCodexAuthFailure,
+  shouldHideDuplicateSystemDefaultQuota
+} from './status-bar-codex-accounts'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { getAccountOwnerKey } from './owner-account-rows'
 
@@ -167,6 +170,11 @@ function CodexSwitcherForOwner({
       ? t('accounts.codex.usageSignInMessage', 'Sign in to see usage.')
       : t('accounts.codex.usageSignInSettingsMessage', 'Open Settings → Accounts to sign in.')
     : undefined
+  const managedRowLimits = rows.filter((row) => row.target.id !== null).map((row) => row.limits)
+  const systemDefaultRow = rows.find((row) => row.target.id === null && !row.target.active)
+  const hideSystemDefaultQuota = systemDefaultRow
+    ? shouldHideDuplicateSystemDefaultQuota(systemDefaultRow.limits, managedRowLimits)
+    : false
   // The active row stays in place; only inactive rows move under "Usage unavailable".
   const isUnavailableUsageRow = (row: (typeof rows)[number]): boolean =>
     row.showSignInAction && !row.target.active
@@ -217,7 +225,7 @@ function CodexSwitcherForOwner({
         target.active ? (
           <AccountSignedOutNote />
         ) : null
-      ) : (
+      ) : target.id === null && !target.active && hideSystemDefaultQuota ? null : (
         renderUsage(target, inactiveUsage, usageId)
       )}
     </AccountSwitchRowItem>
