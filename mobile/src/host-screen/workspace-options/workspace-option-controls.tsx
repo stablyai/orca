@@ -7,11 +7,8 @@ import type {
   WorkspaceViewOptionKey
 } from '../../../../src/shared/workspace-view/workspace-view-options'
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
-import { foldSearchText } from '../../../../src/shared/locale-lowercase-index'
-import {
-  includesComposedSearchText,
-  toSearchWords
-} from '../../../../src/shared/quick-open/quick-open-path-search'
+import { toSearchWords } from '#shared/quick-open/quick-open-path-search'
+import { matchesSearchWords } from '../../worktree/workspace-list/workspace-list-search'
 import { hostScreenStylesSheet } from '../host-screen-styles'
 import { withoutPhoneHiddenProperties } from './phone-card-property-choices'
 import type { WorkspaceOptionsModel } from './workspace-options-model'
@@ -133,13 +130,9 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
   const [query, setQuery] = useState('')
   const searchWords = toSearchWords(query)
   const selected = model.view.filters.filterRepoIds
-  const repos =
-    searchWords.length === 0
-      ? model.uniqueRepos
-      : model.uniqueRepos.filter((repo) => {
-          const folded = foldSearchText([repo.name, ...repo.names].join(' '))
-          return searchWords.every((word) => includesComposedSearchText(folded, word))
-        })
+  const repos = model.uniqueRepos.filter((repo) =>
+    matchesSearchWords([repo.name, ...repo.names].join('\n'), searchWords)
+  )
   return (
     <>
       <View style={styles.optionSearch}>
