@@ -167,6 +167,7 @@ export function useDashboardSnapshot(): DashboardSnapshot {
         const live = shown.get(card.paneKey)
         if (
           !live?.ptyId ||
+          live.startedAt === 0 ||
           live.ptyId !== card.ptyId ||
           live.worktreeId !== card.worktreeId ||
           live.executionHostId !== card.executionHostId ||
@@ -188,6 +189,7 @@ export function useDashboardSnapshot(): DashboardSnapshot {
           lastAgentMessage: live.lastAgentMessage,
           askSummary: live.askSummary,
           subagents: live.subagents,
+          startedAt: card.startedAt || live.startedAt,
           finishedAt: live.finishedAt,
           stateChangedAt: live.stateChangedAt,
           statusUpdatedAt: live.statusUpdatedAt,
