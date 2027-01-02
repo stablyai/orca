@@ -28,6 +28,7 @@ type SerializedEmulatorCheckpoint = {
 }
 
 export type OutputPlaneHandoverState = {
+  recoverAlternateScreen?: true
   checkpoint: SerializedEmulatorCheckpoint
   outputSequence: number
   streamOpened: boolean
@@ -76,6 +77,7 @@ export type HandoverSessionRecord = {
 }
 
 export type OutputPlaneHandoverHydration = {
+  recoverAlternateScreen?: true
   checkpoint: SuspendedEmulatorCheckpoint
   outputSequence: number
   streamOpened: boolean
@@ -167,6 +169,7 @@ export function hydrateOutputPlaneHandoverState(
 ): OutputPlaneHandoverHydration {
   return {
     checkpoint: deserializeSuspendedCheckpoint(serialized.checkpoint),
+    recoverAlternateScreen: serialized.recoverAlternateScreen,
     outputSequence: serialized.outputSequence,
     streamOpened: serialized.streamOpened,
     pendingOutputRecords: serialized.pendingOutputRecords,
@@ -266,12 +269,24 @@ export function buildHandoverSessionRecord(params: {
   launchNote: DaemonLaunchNote | null
   wslDistro: string | null
   ownerBackend?: PtyOwnerBackend
+  recoverAlternateScreen: boolean
   appliedSize: { cols: number; rows: number } | null
   output: OutputPlaneHandoverState
   meta: RustPtySubprocessMeta
 }): HandoverSessionRecord {
   const { meta, output } = params
   const fgPgid = meta.getForegroundProcessGroup()
+  // Only a different foreground group can demonstrate a return to this shell.
+  if (
+    params.recoverAlternateScreen &&
+    fgPgid &&
+    fgPgid > 0 &&
+    fgPgid !== meta.pid &&
+    output.checkpoint.visibleProjection.modes.alternateScreen &&
+    !output.checkpoint.partialEscapeTailAnsi
+  ) {
+    output.recoverAlternateScreen = true
+  }
   const cell = meta.getCellSize?.()
   const carry = meta.getUtf8Carry()
   return {

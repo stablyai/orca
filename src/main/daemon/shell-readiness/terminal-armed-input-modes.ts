@@ -25,6 +25,15 @@ export class TerminalArmedInputModes {
     return this.owners.get(HOST_ARMABLE_MODE) === 'host'
   }
 
+  get hasNonCommandModes(): boolean {
+    for (const owner of this.owners.values()) {
+      if (owner !== 'command') {
+        return true
+      }
+    }
+    return false
+  }
+
   /** Identifies the current ?1004 arming, so a re-arming program counts as unreported; null when off. */
   get focusReportingArming(): number | null {
     return this.owners.has(HOST_ARMABLE_MODE) ? this.focusReportingArmings : null
