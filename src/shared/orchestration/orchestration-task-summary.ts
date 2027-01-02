@@ -1,3 +1,5 @@
+import { sliceAtGraphemeCodeUnitLimit } from '../text/surrogate-safe-text-slice'
+
 const TASK_SPEC_BRIEF_LENGTH = 160
 
 export function abbreviateOrchestrationTasks<T extends { spec: string }>(
@@ -14,12 +16,8 @@ export function abbreviateOrchestrationTasks<T extends { spec: string }>(
 /** One line of at most 160 characters, ending in … when cut. */
 export function abbreviateOrchestrationText(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim()
-  return flat.length > TASK_SPEC_BRIEF_LENGTH ? `${truncateAtCodePoint(flat).trimEnd()}…` : flat
-}
-
-function truncateAtCodePoint(spec: string): string {
-  const sliced = spec.slice(0, TASK_SPEC_BRIEF_LENGTH - 1)
-  // Drop a split high surrogate rather than send malformed UTF-16 to strict JSON consumers.
-  const lastUnit = sliced.charCodeAt(sliced.length - 1)
-  return lastUnit >= 0xd800 && lastUnit <= 0xdbff ? sliced.slice(0, -1) : sliced
+  // Cut at 159 code units without splitting a grapheme cluster or surrogate pair.
+  return flat.length > TASK_SPEC_BRIEF_LENGTH
+    ? `${sliceAtGraphemeCodeUnitLimit(flat, TASK_SPEC_BRIEF_LENGTH - 1).trimEnd()}…`
+    : flat
 }

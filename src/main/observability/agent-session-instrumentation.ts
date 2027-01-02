@@ -1,6 +1,6 @@
 import { startSpan, withSpan, type ActiveSpan } from './tracer'
 
-export type AgentSessionCreatePhase =
+type AgentSessionCreatePhase =
   | 'reconcile_leases'
   | 'resolve_recovery'
   | 'probe_owner'
@@ -11,7 +11,7 @@ export type AgentSessionCreatePhase =
   | 'restore_options'
   | 'publish'
 
-export type AgentSessionCreatePhaseTiming = {
+type AgentSessionCreatePhaseTiming = {
   readonly phase: AgentSessionCreatePhase
   readonly startedAtMs: number
   readonly durationMs: number

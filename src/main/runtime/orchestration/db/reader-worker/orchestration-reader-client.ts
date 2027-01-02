@@ -81,6 +81,12 @@ const IN_PLACE: {
       compactTasks: true
     }),
   workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
+  followUpLineageIds: () => {
+    throw new Error('followUpLineageIds needs an orchestration database file')
+  },
+  unsettledDispatchChains: () => {
+    throw new Error('unsettledDispatchChains needs an orchestration database file')
+  },
   serverOwnedWorkerRows: (connection, args) =>
     readServerOwnedWorkerRows(connection, args.dispatchIds),
   workerAttentionInputs: (connection, args) =>
@@ -90,8 +96,20 @@ const IN_PLACE: {
     reports: batchDispatchReports(connection, args.reportDispatchIds),
     reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
   }),
+  botItemCommentMail: () => {
+    throw new Error('botItemCommentMail needs an orchestration database file')
+  },
+  unreadReportDispatches: () => {
+    throw new Error('unreadReportDispatches needs an orchestration database file')
+  },
   inboxReply: readInboxReply,
   // Why: importing this query here would load it on main; only the thread runs it.
+  workerHandoffs: () => {
+    throw new Error('workerHandoffs needs an orchestration database file')
+  },
+  remoteWorkPending: () => {
+    throw new Error('remoteWorkPending needs an orchestration database file')
+  },
   mailboxesHoldingMail: () => {
     throw new Error('mailboxesHoldingMail needs an orchestration database file')
   },
@@ -155,6 +173,7 @@ export class OrchestrationReaderClient {
       this.files.set(connection, path)
     }
     if (!path) {
+      signal?.throwIfAborted()
       return IN_PLACE[read](connection, args)
     }
     return this.readFile(path, read, args, signal)

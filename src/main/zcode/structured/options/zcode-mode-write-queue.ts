@@ -42,7 +42,7 @@ export function resolveZcodeStartupPermissionMode(
   return !overridden && launchPermission === 'own' ? 'own' : (runningPermission ?? 'unconfirmed')
 }
 
-export type ZcodeModeWriteQueueDeps = {
+type ZcodeModeWriteQueueDeps = {
   isOpen: () => boolean
   runningPermissionMode: () => AgentChatPermissionChoice | undefined
   writeOption: (
@@ -56,7 +56,7 @@ export type ZcodeModeWriteQueueDeps = {
 export class ZcodeModeWriteQueue {
   private chain: Promise<void> = Promise.resolve()
   private permissionSeq = 0
-  private pendingPermissionOps = 0
+  private pendingModeOps = 0
   private desiredPermissionMode: AgentChatPermissionChoice | null = null
   private permissionApplyError: Error | null = null
 
@@ -64,10 +64,15 @@ export class ZcodeModeWriteQueue {
 
   enqueue<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     throwIfSignalAborted(signal)
-    const op = this.chain.then(() => {
-      throwIfSignalAborted(signal)
-      return run()
-    })
+    this.pendingModeOps += 1
+    const op = this.chain
+      .then(() => {
+        throwIfSignalAborted(signal)
+        return run()
+      })
+      .finally(() => {
+        this.pendingModeOps -= 1
+      })
     this.chain = op.then(
       () => undefined,
       () => undefined
@@ -121,7 +126,6 @@ export class ZcodeModeWriteQueue {
     }
     const seq = ++this.permissionSeq
     this.desiredPermissionMode = value
-    this.pendingPermissionOps += 1
     const op = this.enqueue(async () => {
       try {
         if (seq !== this.permissionSeq) {
@@ -139,8 +143,6 @@ export class ZcodeModeWriteQueue {
             error instanceof Error ? error : new Error(errorMessage(error))
         }
         throw error
-      } finally {
-        this.pendingPermissionOps -= 1
       }
     })
     if (!signal) {
@@ -150,11 +152,24 @@ export class ZcodeModeWriteQueue {
     return waitForPromiseWithSignal(op, signal)
   }
 
+  get pending(): boolean {
+    return this.pendingModeOps > 0
+  }
+
+  canSend(mode: AgentChatPermissionChoice): boolean {
+    const running = this.deps.runningPermissionMode()
+    return (
+      this.deps.isOpen() &&
+      !runningExceedsDesired(running, mode) &&
+      !(this.permissionApplyError && runningExceedsDesired(running, this.desiredPermissionMode))
+    )
+  }
+
   async waitForTurn(timeoutMs: number, signal?: AbortSignal): Promise<void> {
     let retried = false
-    let waitedForInFlight = this.pendingPermissionOps > 0
+    let waitedForInFlight = this.pending
     for (;;) {
-      while (this.pendingPermissionOps > 0) {
+      while (this.pending) {
         waitedForInFlight = true
         await waitForPromiseWithSignal(this.chain, signal)
       }

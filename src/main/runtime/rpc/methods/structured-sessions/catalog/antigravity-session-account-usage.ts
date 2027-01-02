@@ -79,7 +79,7 @@ export const readAntigravityAccountUsage: SessionAccountUsageReader = async ({
   let method
   try {
     method = resolveAntigravityChatAuthConfig(
-      runtime.requireStore().getSettings().antigravityChatAuth
+      runtime.parts.host.requireStore().getSettings().antigravityChatAuth
     ).method
   } catch (error) {
     if (error instanceof AntigravityChatAuthConfigError) {
@@ -113,6 +113,9 @@ export const readAntigravityAccountUsage: SessionAccountUsageReader = async ({
   }
   const current = vault?.currentAccount
   if (!vault || guest) {
+    if (method === 'oauth-business') {
+      return unavailable({ kind: 'billing', method, email: current?.email ?? undefined })
+    }
     return unavailable(
       current?.email
         ? { kind: 'shared', email: current.email }
@@ -145,8 +148,8 @@ export const readAntigravityAccountUsage: SessionAccountUsageReader = async ({
   if (!saved && current?.unread) {
     return unavailable({ kind: 'unknown', reason: 'keychainLocked' })
   }
-  const state = await runtime
-    .getUsageRateLimits()
+  const state = await runtime.parts.host.accounts
+    .usageRateLimits()
     ?.getState()
     .catch(() => undefined)
   if (signal.aborted) {

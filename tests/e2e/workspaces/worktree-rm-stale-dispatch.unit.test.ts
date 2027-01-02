@@ -1,21 +1,21 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, realpath } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { dispatch } from '../../../src/cli/dispatch/dispatch'
 import { RuntimeClient } from '../../../src/cli/runtime/client'
-import { RuntimeClientError } from '../../../src/cli/runtime/connection/types'
-import { removeTree } from '../../../src/shared/file-write/windows-transient-lock-removal'
-import { hostWorktreeTarget } from '../../../src/shared/worktree/host-qualified-identity'
-import { composeWorktreeId } from '../../../src/shared/worktree/id'
-import { UNSTOPPED_PTY_REMOVAL_PREFIX } from '../../../src/shared/worktree/removal/removal'
+import { RuntimeRpcFailureError } from '../../../src/cli/runtime/connection/types'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { UNSTOPPED_PTY_REMOVAL_PREFIX } from '#shared/worktree/removal/removal'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../src/shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import type { IpcHandleRegistrar } from '../../../src/main/ipc/lazy-ipc-handle-group'
 import { registerWorktreeRemovalHandlers } from '../../../src/main/ipc/worktrees/removal/register-worktree-removal-handlers'
 import { createWorktreeRemovalRegistry } from '../../../src/main/workspaces/removal/execution/worktree-removal-coordinator'
@@ -33,6 +33,7 @@ import { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
 import { registerBoundPty } from '../../../src/main/runtime/terminal/layout/bind-first-pane.test-fixture'
 import { OrchestrationDb } from '../../../src/main/runtime/orchestration/db/orchestration-db'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
+import { GIT_METHODS } from '../../../src/main/runtime/rpc/methods/source-control/git/git'
 import { WORKTREE_METHODS } from '../../../src/main/runtime/rpc/methods/workspaces/worktree'
 import { installRealWorkerThreadChildProcesses } from '../../../src/main/worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { loadWorktreeRemovalRecordsForStore } from '../../../src/main/workspaces/removal/worktree-removal-records-load'
@@ -71,19 +72,22 @@ async function setupFixture() {
   const runtime = new OrcaRuntimeService(store, undefined, { getLocalProvider: () => provider })
   runtime.parts.crew.setOrchestrationDb(db)
 
-  const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+  const rpc = new RpcDispatcher({
+    runtime,
+    methods: [...WORKTREE_METHODS, ...GIT_METHODS]
+  })
   const client = new RuntimeClient(testState.dir, undefined, null, 'test-host', 'orca')
   vi.spyOn(client, 'call').mockImplementation(async (method, params, options) => {
-    const status = runtime.getStatus()
+    const status = runtime.parts.host.getStatus()
     if (method === 'status.get') {
-      return { id: method, ok: true, result: status, _meta: { runtimeId: runtime.getRuntimeId() } }
+      return { id: method, ok: true, result: status, _meta: { runtimeId: status.runtimeId } }
     }
     const selection = options?.requestSelection
     const request = selection?.paramsForStatus(status) ?? params
     selection?.onDispatch?.()
     const reply = await rpc.dispatch({ id: method, authToken: 'test', method, params: request })
     if (!reply.ok) {
-      throw new RuntimeClientError(reply.error.code, reply.error.message, reply.error.data)
+      throw new RuntimeRpcFailureError(reply)
     }
     return reply
   })
@@ -111,7 +115,7 @@ async function setupFixture() {
     return JSON.parse(String(log.mock.calls.at(-1)?.[0]))
   }
 
-  return { repoPath, store, db, runtime, addWorktree, runRm }
+  return { repoPath, store, db, runtime, git, addWorktree, runRm }
 }
 
 function linkChild(
@@ -169,6 +173,57 @@ it('removes a worktree without --force when a stale context-only dispatch record
     const output = await runRm(`id:${target.id}`)
     expect(output.result.removed).toBe(true)
     expect(existsSync(target.path)).toBe(false)
+  } finally {
+    db.close()
+  }
+})
+
+it('keeps a workspace holding an edit git status hides until the edit is gone', async () => {
+  const { repoPath, db, git, addWorktree, runRm } = await setupFixture()
+  try {
+    const target = addWorktree('hidden-edit')
+    const config = join(target.path, 'config.json')
+    const large = join(target.path, 'large.bin')
+    await writeFile(config, '{}')
+    await writeFile(large, '')
+    git('-C', target.path, 'add', '.')
+    git(
+      '-C',
+      target.path,
+      '-c',
+      'user.name=T',
+      '-c',
+      'user.email=t@e.invalid',
+      'commit',
+      '-qm',
+      'c'
+    )
+    git('-C', target.path, 'update-index', '--skip-worktree', 'config.json', 'large.bin')
+    await writeFile(config, '{"mine":true}')
+    await writeFile(join(repoPath, '.git', 'info', 'exclude'), '.env\n')
+    await writeFile(join(target.path, '.env'), 'TOKEN=only-here')
+
+    const refusal = 'Worktree has uncommitted or untracked changes.'
+    await expect(runRm(`id:${target.id}`)).rejects.toThrow(refusal)
+    // Over the scan's 32 MB hash limit, so the scan is incomplete but still names config.json.
+    await truncate(large, 33 * 1024 * 1024)
+    await expect(runRm(`id:${target.id}`)).rejects.toThrow(refusal)
+    expect(existsSync(config)).toBe(true)
+
+    // Ignored files alone never block.
+    git('-C', target.path, 'update-index', '--no-skip-worktree', 'config.json', 'large.bin')
+    git('-C', target.path, 'checkout', '-q', '--', '.')
+    expect((await runRm(`id:${target.id}`)).result.removed).toBe(true)
+    expect(existsSync(target.path)).toBe(false)
+
+    // A checkout deleted by hand, or left without its .git, fails the same scan and must stay
+    // removable. Inside the project, Git answers for the enclosing repository instead.
+    const gone = addWorktree('gone')
+    await removeTree(gone.path)
+    expect((await runRm(`id:${gone.id}`)).result.removed).toBe(true)
+    const nested = addWorktree('nested', join(repoPath, '.worktrees'))
+    await removeTree(join(nested.path, '.git'))
+    expect((await runRm(`id:${nested.id}`)).result.removed).toBe(true)
   } finally {
     db.close()
   }
@@ -266,16 +321,16 @@ it('refuses parent removal across id/path/branch/name selectors and --force whil
       leafId: 'pty:pty-live-child',
       incarnationId: 'inc-live-1'
     })
-    const handle = (await runtime.parts.queries.listTerminals(`id:${child.id}`, 10)).terminals[0]!
-      .handle
-    expect(runtime.getTerminalProcessIncarnation(handle)).toBe('pty-live-child:inc-live-1')
+    const { records, queries } = runtime.parts
+    const { handle } = (await queries.listTerminals(`id:${child.id}`, 10)).terminals[0]!
+    expect(records.getTerminalProcessIncarnation(handle)).toBe('pty-live-child:inc-live-1')
     insertWorker(db, {
       dispatchId: 'live-ctx',
       taskId: 'task-live-1',
       state: 'ready',
       worktreeId: child.id,
       handle,
-      processIncarnation: runtime.getTerminalProcessIncarnation(handle) ?? undefined
+      processIncarnation: records.getTerminalProcessIncarnation(handle) ?? undefined
     })
 
     const expected =

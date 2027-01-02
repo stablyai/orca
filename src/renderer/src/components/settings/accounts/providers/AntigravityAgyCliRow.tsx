@@ -5,12 +5,12 @@ import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-lin
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useAgentCliUpdate } from '@/components/agent-cli-update/use-agent-cli-update'
 import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpdateButton'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { sentenceSeparatorAfter } from '../../../../../../shared/text/sentence-joining'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { sentenceSeparatorAfter } from '#shared/text/sentence-joining'
 import { Button } from '../../../ui/button'
 import { appStoreActions } from '@/store/actions'
 
-export const AGY_INSTALL_DOCS_URL = 'https://antigravity.google/docs/getting-started?tab=cli'
+const AGY_INSTALL_DOCS_URL = 'https://antigravity.google/docs/getting-started?tab=cli'
 
 /** agy on this host: Google's installer when it's missing, its Update when a newer agy is out.
  *  Renders nothing while agy is found and current. */

@@ -89,7 +89,7 @@ export class ProviderRelayWindowsJobs {
   /**
    * Holds a spawned agent's job until the root exits. A root the job couldn't take stays the
    * chat's one agent (ending it first could leave a survivor beside the app's own launch), but this
-   * daemon relays no more Windows launches, which then start as today.
+   * daemon relays no more Windows launches.
    */
   adopt(
     relayId: string,

@@ -8,7 +8,9 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { ignoreHeldKey, ignoreRepeatedClick } from '@/components/ui/held-key-guard'
 import { useTranslate } from '@/i18n/use-translate'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
 import type { TerminalController } from './use-terminal-controller'
 
@@ -30,6 +32,9 @@ export function TerminalWorkspaceDialogs({
     windowCloseDialogKind,
     windowCloseDialogOpen
   } = controller
+  const saveBlockedReason = useWorkspaceMemberReason(
+    saveDialogFile?.runtimeEnvironmentId === null ? null : (saveDialogFile?.worktreeId ?? null)
+  )
   // No Radix trigger, so dismissing would leave focus on the body; Save and Don't Save close the file instead.
   const { captureReturnFocus, skipReturnFocus, rearmReturnFocus } = useModalReturnFocus(
     saveDialogFileId !== null,
@@ -50,10 +55,16 @@ export function TerminalWorkspaceDialogs({
           }
         }}
       >
+        {/* Why: close/quit prompts can open while a menu or status-bar popover (z-[60]..z-[70]) stays open. */}
         <DialogContent
           size="confirm"
           showCloseButton
           scrollable
+          className="z-[80]"
+          overlayClassName="z-[80]"
+          // The next file's question opens in the same place.
+          onMouseDownCapture={ignoreRepeatedClick}
+          onClickCapture={ignoreRepeatedClick}
           onOpenAutoFocus={captureReturnFocus}
         >
           <DialogHeader>
@@ -66,6 +77,7 @@ export function TerminalWorkspaceDialogs({
                     { value0: basename(saveDialogFile.relativePath) }
                   )
                 : t('auto.components.Terminal.46e08bc5c8', 'This file has unsaved changes.')}
+              {saveBlockedReason ? <span className="block pt-1">{saveBlockedReason}</span> : null}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -76,6 +88,7 @@ export function TerminalWorkspaceDialogs({
               type="button"
               variant="outline"
               size="sm"
+              onKeyDown={ignoreHeldKey(undefined)}
               onClick={() => {
                 skipReturnFocus()
                 void handleSaveDialogDiscard()
@@ -86,6 +99,8 @@ export function TerminalWorkspaceDialogs({
             <Button
               type="button"
               size="sm"
+              disabled={saveBlockedReason !== null}
+              onKeyDown={ignoreHeldKey(undefined)}
               onClick={() => {
                 skipReturnFocus()
                 void handleSaveDialogSave()
@@ -105,7 +120,16 @@ export function TerminalWorkspaceDialogs({
           }
         }}
       >
-        <DialogContent size="confirm" scrollable>
+        {/* Why: native window close or quit can fire while a menu or status-bar popover (z-[60]..z-[70]) stays open. */}
+        <DialogContent
+          size="confirm"
+          scrollable
+          className="z-[80]"
+          overlayClassName="z-[80]"
+          // Opens where the last "Unsaved Changes" question was.
+          onMouseDownCapture={ignoreRepeatedClick}
+          onClickCapture={ignoreRepeatedClick}
+        >
           <DialogHeader>
             <DialogTitle>{t('auto.components.Terminal.2fa9c69ff3', 'Close Window?')}</DialogTitle>
             <DialogDescription>

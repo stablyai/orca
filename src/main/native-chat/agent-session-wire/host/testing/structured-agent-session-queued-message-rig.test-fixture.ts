@@ -3,20 +3,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { expect } from 'vitest'
-import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionQueuePause } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionQueuePause } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   openTestAgentSessionRecordStore,
   openTestAgentSessionDatabase
 } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { AgentSessionRecoveryCapsule } from '../../../../runtime/agent-session/records/agent-session-recovery-capsule'
+import { AgentSessionRecoveryCapsule } from '../../../../runtime/agent-session/records/recovery/agent-session-recovery-capsule'
 import { StructuredAgentSessionHost } from '../structured-agent-session-host'
 
 import type { StructuredAgentSessionHostDeps } from '../structured-agent-session-host-types'
@@ -138,6 +138,7 @@ export async function createQueuedMessageTestRig(
       ...(delivery ? { delivery } : {}),
       ...(options?.carried ? { options: options.carried } : {}),
       ...(options?.optionsAgent ? { optionsAgent: options.optionsAgent } : {}),
+      ...(options?.writtenBehindTurn ? { writtenBehindTurn: true as const } : {}),
       ...(options?.targetSelection ? { targetSelection: options.targetSelection } : {})
     }
     const sent = envelope(fields, 'agentSession.send', clientOperationId, options?.sessionId)

@@ -116,6 +116,11 @@ export class ProviderRelayCloseState {
         this.treeUnproven = true
       }
       return result
+    } catch (error) {
+      if (wasLive || this.treeUnproven || this.liveClosingCount > 0) {
+        this.treeUnproven = true
+      }
+      throw error
     } finally {
       this.closingCount -= 1
       if (wasLive) {
@@ -132,7 +137,7 @@ export class ProviderRelayCloseState {
   }
 }
 
-export type RelayCloseRemovalOutcome = {
+type RelayCloseRemovalOutcome = {
   closed: boolean
   result: ProviderProcessCloseResult | null
 }
@@ -156,6 +161,28 @@ export async function closeRelayForRemoval(
   return { closed, result }
 }
 
+function logProviderRelayClose(entry: {
+  relay: ProviderRelay
+  info: { pid: number | null; agent: string | null }
+  startedAt: number
+  finishedOnly: boolean
+  closed: boolean
+  result: ProviderProcessCloseResult | null
+  log: (event: string, details?: Record<string, unknown>) => void
+}): void {
+  const { relay, info, startedAt, finishedOnly, closed, result, log } = entry
+  log(closed ? 'relay-closed' : 'relay-close-unproven', {
+    relayId: relay.relayId,
+    pid: info.pid,
+    agent: info.agent,
+    finishedOnly,
+    elapsedMs: Math.max(0, Date.now() - startedAt),
+    root: result?.root ?? null,
+    tree: result?.tree ?? null,
+    ...(closed ? {} : { treeCloseUnproven: relay.closeState.treeCloseUnproven })
+  })
+}
+
 export async function closeAndLogProviderRelay(
   relay: ProviderRelay,
   grace: unknown,
@@ -163,21 +190,24 @@ export async function closeAndLogProviderRelay(
   log: (event: string, details?: Record<string, unknown>) => void
 ): Promise<boolean> {
   const startedAt = Date.now()
-  const { pid, agent } = relay.info()
+  const info = relay.info()
   const { closed, result } = await closeRelayForRemoval(relay, grace, finishedOnly)
   if (finishedOnly && result === null) {
     return false
   }
-  const elapsedMs = Math.max(0, Date.now() - startedAt)
-  log(closed ? 'relay-closed' : 'relay-close-unproven', {
-    relayId: relay.relayId,
-    pid,
-    agent,
-    finishedOnly,
-    elapsedMs,
-    root: result?.root ?? null,
-    tree: result?.tree ?? null,
-    ...(closed ? {} : { treeCloseUnproven: relay.closeState.treeCloseUnproven })
-  })
+  logProviderRelayClose({ relay, info, startedAt, finishedOnly, closed, result, log })
+  return closed
+}
+
+/** Post-expiry close proof: skips exit drain and spool overrun since retention already ended. */
+export async function closeExpiredProviderRelay(
+  relay: ProviderRelay,
+  log: (event: string, details?: Record<string, unknown>) => void
+): Promise<boolean> {
+  const startedAt = Date.now()
+  const info = relay.info()
+  const result = await relay.close('brief')
+  const closed = !relay.live && relay.closeState.settled
+  logProviderRelayClose({ relay, info, startedAt, finishedOnly: false, closed, result, log })
   return closed
 }

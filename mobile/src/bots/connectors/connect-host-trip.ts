@@ -74,7 +74,7 @@ export async function beginConnect(
     trip: {
       url: authorizeUrl,
       own: false,
-      cancel: () => void connectCancel.request(client, { source }).catch(() => {}),
+      cancel: () => void connectCancel.request(client, { source, tripId }).catch(() => {}),
       wait: async () => {
         const waited = await connectWait
           .request(client, { tripId }, { timeoutMs: WAIT_TIMEOUT_MS })

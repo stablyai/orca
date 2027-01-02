@@ -1,4 +1,8 @@
-import type { BrowserSnapshotOptions } from '../../shared/rpc-contract/browser/browser-observation-params'
+import { isBlankBrowserUrl } from '#shared/browser/browser-blank-page'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { BrowserSnapshotOptions } from '#shared/rpc-contract/browser/browser-observation-params'
+import type { BrowserRpcResults } from '#shared/rpc-contract/browser/browser-rpc-results'
+import { TOOL_OUTPUT_MAX_CHARS } from '#shared/tool-output-limits'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   formatScreenshot,
@@ -15,7 +19,33 @@ import {
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getBrowserCommandTarget } from './browser-command-target'
-import { browserWaitRequestTimeoutMs } from '../../shared/browser/automation/browser-wait-timeout'
+import { browserWaitRequestTimeoutMs } from '#shared/browser/automation/browser-wait-timeout'
+
+function historyBoundary(message: string, url: string | undefined): string {
+  return url && !isBlankBrowserUrl(url) ? `${message}. Still on ${url}` : message
+}
+
+function serializeTypedEval(response: RuntimeRpcSuccess<BrowserRpcResults['browser.eval']>) {
+  const reply = response.result
+  const text = reply?.result
+  const encoding = reply?.resultEncoding
+  // Older desktops cannot distinguish the string "false" from the boolean false.
+  if (
+    typeof text !== 'string' ||
+    text.length > TOOL_OUTPUT_MAX_CHARS ||
+    (encoding !== 'string' && encoding !== 'json')
+  ) {
+    return null
+  }
+  try {
+    const value: unknown = encoding === 'string' ? text : JSON.parse(text)
+    // Indenting a deeply nested result can turn 20 KB into megabytes.
+    return JSON.stringify({ ...response, result: { ...reply, value } })
+  } catch {
+    // Keep the original text if the value is malformed or too deep to serialize.
+    return null
+  }
+}
 
 export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
   snapshot: async ({ flags, client, cwd, json }) => {
@@ -56,7 +86,11 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
   back: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.back', target)
-    printBrowserResult(result, json, (v) => `Back to ${v.url} — ${v.title}`)
+    printBrowserResult(result, json, (v) =>
+      v.moved === false
+        ? historyBoundary('No earlier page', v.url)
+        : `Back to ${v.url} — ${v.title}`
+    )
   },
   reload: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
@@ -69,6 +103,9 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.forward', target)
     printBrowserResult(result, json, (v) => {
+      if (v?.moved === false) {
+        return historyBoundary('No later page', v.url)
+      }
       // Older hosts pass on their browser helper's answer unchecked, so it may have no url.
       const url = v?.url
       return url ? `Navigated forward to ${url}` : 'Navigated forward'
@@ -78,8 +115,13 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     const expression = getRequiredStringFlag(flags, 'expression')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     // Why: server-hosted Chromium returns native JSON values; only Electron pre-serializes them.
-    const result = await client.call('browser.eval', { expression, ...target })
-    printBrowserResult(result, json, (v) =>
+    const response = await client.call('browser.eval', { expression, ...target })
+    const typed = json && serializeTypedEval(response)
+    if (typed) {
+      console.log(typed)
+      return
+    }
+    printBrowserResult(response, json, (v) =>
       typeof v.result === 'object' && v.result !== null
         ? JSON.stringify(v.result)
         : String(v.result)

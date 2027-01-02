@@ -42,7 +42,7 @@ export function newHost(sub = `acct-${randomBytes(6).toString('hex')}`): Host {
   return { sub, mid, hostId: `${sub}:${mid}` }
 }
 
-export type MintOptions = {
+type MintOptions = {
   issuer?: string
   audience?: string
   purpose?: string

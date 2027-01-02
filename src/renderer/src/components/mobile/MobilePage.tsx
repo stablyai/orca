@@ -8,7 +8,7 @@ import {
 } from '@/components/app-rail/app-rail-destinations'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Platform, StepIndex } from './MobileHero'
-import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
+import type { PairingNetworkInterface } from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { translate } from '@/i18n/i18n'
 import { useMobilePageEscape } from './use-mobile-page-escape'
 import { MobilePageContent } from './MobilePageContent'
@@ -16,7 +16,7 @@ import { useMobileInstallQr } from './use-mobile-install-qr'
 import {
   canMintMobilePairingOffer,
   type MobilePairingConnectionMode
-} from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+} from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import { useMobilePairingConnectionMode } from './use-mobile-pairing-connection-mode'
 import { useMobilePairingRelayLocalPath } from './use-mobile-pairing-relay-local-path'
 import { useMobilePairingGeneration } from './use-mobile-pairing-generation'
@@ -25,7 +25,7 @@ import { useMobileInstallActions } from './use-mobile-install-actions'
 import { useMobilePagePairedDevices } from './use-mobile-page-paired-devices'
 import { usePairingOfferExpiry } from './use-pairing-offer-expiry'
 import { useMobileRelayMintRecovery } from './use-mobile-relay-status'
-import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
 import {
   type MobilePairingAddressChange,
   useMobilePairingAddressPreference
@@ -294,7 +294,7 @@ export default function MobilePage(): React.JSX.Element {
   usePairingOfferExpiry(pairingCodeShown ? pairExpiresAt : null, () => void generatePairing(false))
 
   // Clear prior QR state on entry so expired codes cannot flash during the fresh visit.
-  const beginPairingVisit = (): void => {
+  const beginPairingVisit = useCallback((): void => {
     pairingRequestIdRef.current += 1
     setPairLoading(false)
     setPairingFlowVisit((visit) => visit + 1)
@@ -304,7 +304,10 @@ export default function MobilePage(): React.JSX.Element {
     setPairingUrl(null)
     setPairingQrError(false)
     setRelayMintFailure(null)
-  }
+  }, [])
+
+  // A restarted core no longer honors the old code, so mint again like a fresh visit.
+  useEffect(() => window.api.agentStatus?.onBackendReady?.(beginPairingVisit), [beginPairingVisit])
 
   const enterFlow = (): void => {
     beginPairingVisit()

@@ -61,7 +61,12 @@ export class TerminalLaunchesPart implements TerminalLaunches {
     const { host, records, catalog, ptyHost, agents, startupPrompts } = deps
     this.paneRestartCommands = new PaneRestartCommands({
       getStore: () => host.store,
-      getSavedRecord: (pty) => this.savedRecordOf(records.paneOfPty(pty).paneKey),
+      // The PTY's own workspace: finding it by pane walks every saved tab.
+      getSavedRecord: (pty) => this.savedRecordIn(pty.worktreeId, records.paneOfPty(pty).paneKey),
+      getStatusRows: (pty) => {
+        const { paneKey } = records.paneOfPty(pty)
+        return paneKey ? agents.getAgentStatusRowsForPane(paneKey) : []
+      },
       resolveLaunchScope: (...scope) => catalog.resolveTerminalWorkspaceLaunchScope(...scope),
       resolveResumeCommand: (...resume) => this.resolveMobileSessionResumeCommand(...resume),
       resolveFreshCommand: (workspace, agent) =>
@@ -126,20 +131,47 @@ export class TerminalLaunchesPart implements TerminalLaunches {
     return created
   }
 
-  async splitTerminal(...args: Parameters<TerminalSplits['split']>): Promise<RuntimeTerminalSplit> {
+  private equalizeSplits(requested: boolean | undefined): boolean {
+    return requested ?? this.deps.host.store?.getSettings().terminalEqualizeSplits !== false
+  }
+
+  async splitTerminal(
+    ...[handle, options, createdWorktree]: Parameters<TerminalSplits['split']>
+  ): Promise<RuntimeTerminalSplit> {
     const pinBridge = captureDesktopBrowserBridgeRequesterPin(this.deps.host.service)
-    const split = await this.terminalStarts.terminalSplits.split(...args)
+    const equalize = this.equalizeSplits(options?.equalize)
+    const split = await this.terminalStarts.terminalSplits.split(
+      handle,
+      { ...options, equalize },
+      createdWorktree
+    )
+    // A CLI split can arrive as a layout frame without a split request in the window.
+    const settings =
+      options?.notifyEqualizedSplit && equalize ? this.deps.host.store?.getSettings() : undefined
+    // Chat UI never spends the notice, so without the mode check every split would message the window.
+    if (
+      settings?.terminalEqualizeSplitsNoticePending &&
+      settings.agentDefaultSurface === 'terminal'
+    ) {
+      const worktreeId = this.deps.records.handles.get(split.handle)?.worktreeId
+      if (worktreeId) {
+        this.deps.window.notifier?.terminalSplitEqualized(worktreeId, split.tabId)
+      }
+    }
     this.deps.agents.terminalActivity.noteSplit(split)
-    pinBridge({ kind: 'terminal', id: split.handle }, args[0])
+    pinBridge({ kind: 'terminal', id: split.handle }, handle)
     return split
   }
 
   /** `terminal.split` from a view that names its pane. */
   async splitTerminalPane(
-    ...args: Parameters<MainPaneSplits['splitNamed']>
+    ...[source, options]: Parameters<MainPaneSplits['splitNamed']>
   ): Promise<RuntimeTerminalSplit> {
     const pinBridge = captureDesktopBrowserBridgeRequesterPin(this.deps.host.service)
-    const split = await this.terminalStarts.mainPaneSplits.splitNamed(...args)
+    const split = await this.terminalStarts.mainPaneSplits.splitNamed(source, {
+      ...options,
+      equalize: this.equalizeSplits(options.equalize)
+    })
     this.deps.agents.terminalActivity.noteSplit(split)
     pinBridge({ kind: 'terminal', id: split.handle })
     return split
@@ -258,10 +290,15 @@ export class TerminalLaunchesPart implements TerminalLaunches {
 
   private savedRecordOf(paneKey: string | null): SleepingAgentSessionRecord | undefined {
     const worktreeId = paneKey && this.deps.records.getTerminalWorktreeIdForPaneKey(paneKey)
-    return worktreeId
-      ? this.deps.sessions.getWorkspaceSessionForWorktree(worktreeId)
-          ?.sleepingAgentSessionsByPaneKey?.[paneKey]
-      : undefined
+    return worktreeId ? this.savedRecordIn(worktreeId, paneKey) : undefined
+  }
+
+  private savedRecordIn(
+    worktreeId: string,
+    paneKey: string | null
+  ): SleepingAgentSessionRecord | undefined {
+    const session = paneKey && this.deps.sessions.getWorkspaceSessionForWorktree(worktreeId)
+    return session ? session.sleepingAgentSessionsByPaneKey?.[paneKey] : undefined
   }
 
   /** The launch statement for a pane whose PTY the caller already resolved. */

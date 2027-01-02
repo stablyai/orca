@@ -1,4 +1,4 @@
-export function resolveDiagnosticBuildTokenEndpoint(): string | null {
+function resolveDiagnosticBuildTokenEndpoint(): string | null {
   const endpoint =
     typeof ORCA_DIAGNOSTICS_TOKEN_URL !== 'undefined'
       ? ORCA_DIAGNOSTICS_TOKEN_URL
@@ -7,7 +7,7 @@ export function resolveDiagnosticBuildTokenEndpoint(): string | null {
   return typeof endpoint === 'string' && endpoint.length > 0 ? endpoint : null
 }
 
-export function resolveDiagnosticBuildIdentity(): 'stable' | 'rc' | null {
+function resolveDiagnosticBuildIdentity(): 'stable' | 'rc' | null {
   const ident =
     typeof ORCA_BUILD_IDENTITY !== 'undefined'
       ? ORCA_BUILD_IDENTITY

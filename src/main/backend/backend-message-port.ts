@@ -14,7 +14,8 @@ export function backendMessagePort(port: BackendNativePort): BackendPort {
   return {
     postMessage: (message) => port.postMessage(message),
     onMessage(listener) {
-      const receive = (event: { data: unknown }): void => listener(event.data)
+      const receive = (event: { data: unknown; ports?: Electron.MessagePortMain[] }): void =>
+        listener(event.data, event.ports?.length ? [...event.ports] : undefined)
       port.on('message', receive)
       port.start()
       return () => {

@@ -4,8 +4,7 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { ChatAgentMemory } from '../../../../../../shared/diagnostics/process-stats-types'
+import type { ChatAgentMemory } from '#shared/diagnostics/process-stats-types'
 import { resourceChatName } from './resource-chat-name'
 import { MetricPair, RESOURCE_ROW_CLS, ResourceRowLead } from './resource-usage-metrics'
 import { isResourceSessionActivationKey } from '../session-actions/resource-session-navigation'
@@ -54,7 +53,6 @@ const ChatRow = React.memo(function ChatRow({
   onOpen?: (agentSessionId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const agent = isTuiAgent(chat.agent) ? chat.agent : null
   const open = onOpen ? (): void => onOpen(chat.agentSessionId) : undefined
   const name = resourceChatName(chat)
   return (
@@ -76,7 +74,7 @@ const ChatRow = React.memo(function ChatRow({
               : undefined
           }
         >
-          <ResourceRowLead level={level} icon={<AgentIcon agent={agent} size={12} />}>
+          <ResourceRowLead level={level} icon={<AgentIcon agent={chat.agent} size={12} />}>
             <span className="min-w-0 flex-1 truncate">{name}</span>
           </ResourceRowLead>
           <MetricPair cpu={chat.cpu} memory={chat.memory} secondary />

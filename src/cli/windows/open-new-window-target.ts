@@ -13,9 +13,11 @@ import {
 } from '../../shared/workspace/identity/workspace-scope'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { resolveHostFlagTarget } from '../hosts/execution-host-flag'
+import { foldTypedName } from '../projects/project-selector'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { normalizeWorktreeSelectorForCaller } from '../workspace-selection/workspace-selector'
+import { normalizeWorktreeSelector } from '../workspace-selection/workspace-selector'
+import { resolveCallerDistroPathSelector } from '../workspace-selection/wsl-caller-path-selector'
 import {
   matchRepos,
   matchWorktrees,
@@ -33,6 +35,16 @@ function labelOfWorktree(wt: ShownWorktree): string {
   return wt.displayName || stripBranchPrefix(wt.branch) || wt.id
 }
 
+// The default limit of 200 would hide a match, or a second one that makes the name ambiguous.
+async function listWorktrees(
+  client: RuntimeClient
+): Promise<RpcResultByMethod['worktree.list']['worktrees']> {
+  const { result } = await client.call<RpcResultByMethod['worktree.list']>('worktree.list', {
+    limit: 10_000
+  })
+  return result.worktrees
+}
+
 async function tryResolveWorktreeShow(
   client: RuntimeClient,
   selector: string,
@@ -40,10 +52,21 @@ async function tryResolveWorktreeShow(
   hostFilter: ExecutionHostId | null
 ): Promise<ShownWorktree | null> {
   try {
-    const normalized = await normalizeWorktreeSelectorForCaller(selector, cwd, client)
-    const shown = await client.call('worktree.show', {
-      worktree: normalized,
-      matchFolderWorkspaces: true
+    const worktree = await resolveCallerDistroPathSelector(
+      normalizeWorktreeSelector(selector, cwd),
+      cwd,
+      client
+    )
+    const params = { worktree, matchFolderWorkspaces: true as const }
+    const shown = await client.call('worktree.show', params).catch((error: unknown) => {
+      if (
+        hostFilter &&
+        error instanceof RuntimeClientError &&
+        error.code === 'selector_ambiguous'
+      ) {
+        return client.call('worktree.show', { ...params, hostId: hostFilter })
+      }
+      throw error
     })
     const wt = shown.result.worktree
     if (wt.isArchived) {
@@ -73,7 +96,12 @@ function matchBots(bots: readonly Bot[], selector: string): Bot[] {
     }
   }
   const normalized = normalizeTypedName(stripped)
-  return bots.filter((bot) => normalizeTypedName(bot.name) === normalized)
+  const exact = bots.filter((bot) => normalizeTypedName(bot.name) === normalized)
+  if (exact.length > 0) {
+    return exact
+  }
+  const folded = foldTypedName(stripped)
+  return bots.filter((bot) => foldTypedName(bot.name) === folded)
 }
 
 export async function resolveOpenNewWindowClaim(params: {
@@ -170,8 +198,7 @@ export async function resolveOpenNewWindowClaim(params: {
     if (shown) {
       return { claim: toWorkspaceClaim(shown), label: labelOfWorktree(shown) }
     }
-    const { worktrees } = (await client.call<RpcResultByMethod['worktree.list']>('worktree.list'))
-      .result
+    const worktrees = await listWorktrees(client)
     const matched = matchWorktrees(worktrees, explicitWorktree, cwd, hostFilter)
     if (matched.length === 0) {
       throw new RuntimeClientError('selector_not_found', `Workspace not found: ${explicitWorktree}`)
@@ -200,8 +227,7 @@ export async function resolveOpenNewWindowClaim(params: {
     if (shown) {
       return { claim: toWorkspaceClaim(shown), label: labelOfWorktree(shown) }
     }
-    const { worktrees } = (await client.call<RpcResultByMethod['worktree.list']>('worktree.list'))
-      .result
+    const worktrees = await listWorktrees(client)
     const matched = matchWorktrees(worktrees, positionalTarget, cwd, hostFilter)
     if (matched.length === 1) {
       return { claim: toWorkspaceClaim(matched[0]), label: labelOfWorktree(matched[0]) }
@@ -212,12 +238,12 @@ export async function resolveOpenNewWindowClaim(params: {
     throw new RuntimeClientError('selector_not_found', `Workspace not found: ${positionalTarget}`)
   }
 
-  const [{ result: repoList }, { result: worktreeList }] = await Promise.all([
+  const [{ result: repoList }, worktrees] = await Promise.all([
     client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list'),
-    client.call<RpcResultByMethod['worktree.list']>('worktree.list')
+    listWorktrees(client)
   ])
   const matchedRepos = matchRepos(repoList.repos, positionalTarget, cwd, hostFilter)
-  const matchedWorktrees = matchWorktrees(worktreeList.worktrees, positionalTarget, cwd, hostFilter)
+  const matchedWorktrees = matchWorktrees(worktrees, positionalTarget, cwd, hostFilter)
   const nonMainWorktrees = matchedWorktrees.filter((wt) => !wt.isMainWorktree)
 
   if (nonMainWorktrees.length === 1 && matchedRepos.length === 0) {

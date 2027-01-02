@@ -10,7 +10,7 @@ import {
 } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 
 /** SDK runtime tags are not in its public Error declaration. */
-export function claudeStartupErrorClass(error: Error): string | undefined {
+function claudeStartupErrorClass(error: Error): string | undefined {
   return 'errorClass' in error && typeof error.errorClass === 'string'
     ? error.errorClass
     : undefined

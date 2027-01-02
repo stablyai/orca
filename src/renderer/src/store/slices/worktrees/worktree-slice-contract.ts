@@ -5,46 +5,41 @@ import type {
 } from './listing/worktree-fetch-options'
 import type {
   WorktreeMetaUpdateOptions,
-  WorktreeMetaBatchUpdate
+  WorktreeMetaBatchUpdate,
+  WorktreeMetaBatchUpdateResult
 } from './metadata/worktree-meta-update-options'
 import type {
   WorktreeRenameRequest,
   ActiveWorktreeStateTransition
 } from './session/worktree-selection-contract'
 
-import type { WorkspaceAttachmentMutation } from '../../../../../shared/workspace-attachments/workspace-attachment-mutation'
+import type { WorkspaceAttachmentMutation } from '#shared/workspace-attachments/workspace-attachment-mutation'
 import type { WorkspaceReferenceObservationContext } from '@/lib/workspace/attachments/workspace-attachment-observed-origin'
 import type { CreateWorktreeCall, CreatedWorktreeResult } from './create/worktree-create-payload'
-import type { WorktreeCatalogVersion } from '../../../../../shared/worktree/catalog/catalog-version'
-import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { WorktreeCatalogVersion } from '#shared/worktree/catalog/catalog-version'
+import type { PersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type {
   WorktreeBaseStatusEvent,
   WorktreeRemoteBranchConflictEvent
-} from '../../../../../shared/worktree/base-refs/base-ref-drift-types'
-import type { ForceDeleteWorktreeBranchResult } from '../../../../../shared/worktree/create-types'
-import type {
-  WorkspaceLineage,
-  WorktreeLineage
-} from '../../../../../shared/worktree/lineage-types'
-import type { WorktreeMeta } from '../../../../../shared/worktree/meta-types'
-import type {
-  DetectedWorktree,
-  DetectedWorktreeListResult,
-  Worktree
-} from '../../../../../shared/worktree/types'
-import type { WorktreeRemovalTarget } from '../../../../../shared/worktree/removal/removal'
-import type { TerminalGitHubPRLink } from '../../../../../shared/terminal/links/terminal-github-pr-link-detector'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PreservedBranchCleanup } from '../../../../../shared/git/branches/preserved-branch-cleanup'
-import type { PreservedBranchForceDeleteFailure } from '../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
-import type { TerminalPaneRecoveryOutcome } from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/worktree/base-refs/base-ref-drift-types'
+import type { ForceDeleteWorktreeBranchResult } from '#shared/worktree/create-types'
+import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { DetectedWorktree, DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
+import type { TerminalGitHubPRLink } from '#shared/terminal/links/terminal-github-pr-link-detector'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
+import type { PreservedBranchForceDeleteFailure } from '#shared/git/branches/preserved-branch-force-delete-refusal'
+import type { TerminalPaneRecoveryOutcome } from '#shared/workspace-layout/terminal-tab-types'
 import type {
   TerminalRecoveryRemountRequest,
-  TerminalRecoveryRemountResult
-} from '../../terminals/pty/terminal-tab-recovery-ledger'
+  TerminalRecoveryRemountResult,
+  TerminalRecoverySettlement
+} from '@/store/terminals/pty/terminal-tab-recovery-ledger'
 import type { RemoveWorktreeOptions } from './teardown/worktree-removal-options'
-import type { HostQualifiedDetectedWorktreeResult } from '../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+import type { HostQualifiedDetectedWorktreeResult } from '#shared/worktree/catalog/detected-worktree-provider-contract'
 
 import type {
   PendingWorktreeCreation,
@@ -55,7 +50,7 @@ import type { WorktreeRefreshAllOptions } from './listing/worktree-refresh-optio
 import type { WorktreeRefreshResult } from './listing/worktree-refresh-result'
 import type { WorktreeCatalogAuthority } from './listing/worktree-slice-types'
 
-import type { WorktreePurgeTargets } from './teardown/worktree-purge-target'
+import type { WorktreePurgeTargets } from './teardown/purge/worktree-purge-target'
 
 import type {
   WorktreeDeleteState,
@@ -164,7 +159,11 @@ export type WorktreeSlice = {
   ) => Promise<void>
   createWorktree: (call: CreateWorktreeCall) => Promise<CreatedWorktreeResult>
   /** Register an in-flight background creation and make it the active surface. */
-  beginPendingWorktreeCreation: (entry: PendingWorktreeCreation) => void
+  beginPendingWorktreeCreation: (
+    entry: PendingWorktreeCreation,
+    /** `select: false` leaves what the user is looking at. */
+    options?: { select?: boolean }
+  ) => void
   /** Merge a status patch into an existing pending entry. */
   updatePendingWorktreeCreation: (
     creationId: string,
@@ -174,6 +173,7 @@ export type WorktreeSlice = {
       startedAt?: number
       error?: string
       errorHelp?: string
+      outcomeUnknown?: true
       loaderVisible?: boolean
       request?: PendingWorktreeCreation['request']
       chatSessionOptions?: Readonly<Record<string, string>>
@@ -186,6 +186,7 @@ export type WorktreeSlice = {
       heldChatAttachments?: PendingWorktreeCreation['heldChatAttachments']
       heldChatSkills?: PendingWorktreeCreation['heldChatSkills']
       queuedChatMessages?: PendingWorktreeCreation['queuedChatMessages']
+      workspaceCreated?: boolean
       chatInputHandedOff?: boolean
       chatHandedOffAt?: number
     }
@@ -226,7 +227,10 @@ export type WorktreeSlice = {
     options?: WorktreeMetaUpdateOptions
   ) => Promise<{ ok: true } | { ok: false; error: string }>
   ensureHostedReviewPushTarget: (worktreeId: string) => Promise<void>
-  updateWorktreesMeta: (updatesByWorktreeId: readonly WorktreeMetaBatchUpdate[]) => Promise<void>
+  /** Resolves with the entries whose metadata save succeeded; stripped or failed entries are omitted. */
+  updateWorktreesMeta: (
+    updatesByWorktreeId: readonly WorktreeMetaBatchUpdate[]
+  ) => Promise<WorktreeMetaBatchUpdateResult>
   /** Pin/unpin then reveal the first changed target so the shortcut remains visible alongside normal sidebar groups. */
   /** Each target names its copy; a host-less id two hosts publish is skipped, not guessed. */
   setWorktreesPinnedAndReveal: (
@@ -260,6 +264,8 @@ export type WorktreeSlice = {
       fromOwnerRouting?: boolean
       /** Restoring the previous workspace on exit from a teammate view must not respawn tabs. */
       skipActivationSpawn?: boolean
+      /** Deselecting an emptied workspace must not dismiss the creation covering it. */
+      keepPendingCreation?: boolean
     }
   ) => boolean
   /** Recovery remount detaches live PTY then reattaches/replays in fresh xterm. Update generation and row-owned admission ledger atomically; omitted request means external lifecycle remount without admission/ledger. */
@@ -267,12 +273,12 @@ export type WorktreeSlice = {
     tabId: string,
     request?: TerminalRecoveryRemountRequest
   ) => TerminalRecoveryRemountResult
-  /** Record what a mounted pane observed for its recovery attempt. Ignored
-   *  unless `generation` is the row's current, still-pending ledger epoch. */
+  /** Settle the current attempt. Only a confirmed retry by the failed pane can revise a failure. */
   settleTerminalTabRecovery: (
     tabId: string,
     generation: number,
-    outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>
+    outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>,
+    settlement?: TerminalRecoverySettlement
   ) => void
   setActiveFolderWorkspace: (
     folderWorkspaceId: string,

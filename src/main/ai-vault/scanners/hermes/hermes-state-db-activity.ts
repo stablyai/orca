@@ -5,7 +5,7 @@ import type { HermesSchema } from './hermes-state-db-schema'
 // Hermes' coerce_epoch window; cells outside it are damaged pages, not times.
 const EPOCH_MAX_SECONDS = 4_200_000_000
 
-export type SegmentActivity = { live: number; maxId: number; lastMessage: number | null }
+type SegmentActivity = { live: number; maxId: number; lastMessage: number | null }
 
 type ActivityRow = {
   session_id: string
@@ -67,7 +67,7 @@ export function hermesConversationRecency(conversation: HermesConversation): num
   )
 }
 
-export type HermesConversationActivity = {
+type HermesConversationActivity = {
   /** Epoch ms of the newest activity across the segments. */
   updatedMs: number
   createdMs: number

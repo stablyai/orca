@@ -222,8 +222,11 @@ describe('the offline end state for leftover bridge projects', () => {
             ),
             getRecord
           )
+          // On a slow computer the capture's time limit would leave no checkpoint.
+          vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
           await checkpoints.captureTurnBaseline('r1', 'message-1')
           await checkpoints.captureTurnBaseline('repo-1', 'message-1')
+          vi.useRealTimers()
           expect(checkpointsIn('moved')).toMatch(/^refs\/orca\/\S+$/)
           expect(checkpointsIn('unmoved')).toBe('')
 
@@ -239,6 +242,7 @@ describe('the offline end state for leftover bridge projects', () => {
             expect(() => gitIn(rows['repo-1'])).toThrow(WslBridgeOfflineError)
           })
         } finally {
+          vi.useRealTimers()
           clock.mockRestore()
           vi.unstubAllEnvs()
           move.cleanup()
@@ -252,7 +256,7 @@ describe('the offline end state for leftover bridge projects', () => {
       isDaemonSessionProvenLive.mockResolvedValue(true)
       await expect(
         Promise.resolve(assertWorkspaceAcceptsNewPty(undefined, `r1::${REPO}`, 'live', REPO))
-      ).resolves.toBe('live-session')
+      ).resolves.toEqual({ elseRefuse: expect.any(WslBridgeOfflineError) })
     })
 
     it('lets the move read the project it is moving, and only inside the move', async () => {

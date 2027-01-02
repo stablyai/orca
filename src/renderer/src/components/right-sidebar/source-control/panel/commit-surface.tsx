@@ -3,6 +3,7 @@ import { githubCreationImageUploadAddress } from '@/components/github/github-cre
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import { CommitArea } from '../commit/commit-area'
 import { localizedDivergedTwinsNextStep } from '@/lib/source-control/actions/source-control-primary-action'
+import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import type { SourceControlPanelReadyProps } from './panel-props'
 
 type SourceControlCommitSurfaceProps = Pick<
@@ -30,12 +31,16 @@ export function SourceControlCommitSurface({
     remoteActionError
   } = model
   const commitMessage = useStore(model.operationView, (s) => s.draft)
+  const commitMayBeDone = useStore(model.operationView, (s) => s.commitMayBeDone)
   const divergedTwinsNotice = divergedTwinsNextStep
     ? localizedDivergedTwinsNextStep(
         divergedTwinsNextStep,
         model.remoteStatusForActions?.upstreamName
       )
     : null
+  const hasListedStageableChange = model.displaySections.some((section) =>
+    section.items.some(isStageableStatusEntry)
+  )
   // Sync's review stop is the only Sync error shown verbatim (others are rewritten), and the
   // warning line already names its next step; matching on text would break on a language switch.
   const hideTwinsSyncStop =
@@ -96,7 +101,7 @@ export function SourceControlCommitSurface({
         cancel: model.commitMessageGeneration.handleCancelGenerate
       }}
       primaryAction={
-        model.isExecutingBulk && primaryAction.kind === 'stage'
+        primaryAction.kind === 'stage' && (model.isExecutingBulk || !hasListedStageableChange)
           ? { ...primaryAction, disabled: true }
           : primaryAction
       }
@@ -106,6 +111,7 @@ export function SourceControlCommitSurface({
       divergedTwinsNotice={divergedTwinsNotice}
       notices={{
         commitError: model.commitError,
+        commitMayBeDone,
         commitFailureFix: model.commitFailureFix,
         pushRecovery,
         pushFailureFix: model.pushFailureFix,

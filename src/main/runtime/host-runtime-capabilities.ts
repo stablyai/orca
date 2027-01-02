@@ -1,9 +1,12 @@
 import type { Store } from '../persistence/loading-store/store'
-import { getDesktopCoreOwner } from '../../shared/backend/desktop-core-owner-switch'
+import { getDesktopCoreOwner } from '#shared/backend/desktop-core-owner-switch'
 
 export const AGENT_CLI_AUTO_UPDATE_CAPABILITY = 'agent-cli-auto-update.v1'
 export function supportsAgentCliAutoUpdate(platform = process.platform): boolean {
-  return (platform === 'darwin' || platform === 'linux') && getDesktopCoreOwner() === 'main'
+  return (
+    (platform === 'darwin' || platform === 'linux') &&
+    (getDesktopCoreOwner() === 'main' || desktopOwner !== undefined)
+  )
 }
 
 export function cliCapabilityMask(consent: boolean, auto: boolean) {
@@ -14,14 +17,23 @@ export const AGENT_CLI_CONSENT_CAPABILITY = 'agent-cli-consent.v1'
 export type AgentCliConsentOwner = { store: Store; active: boolean }
 const consentOwners = new WeakMap<object, AgentCliConsentOwner>()
 
-export function registerAgentCliConsent(runtime: object, store: Store): void {
+let desktopOwner: AgentCliConsentOwner | undefined
+
+export function registerAgentCliConsent(runtime: object, store: Store, desktopCore = false): void {
   unregisterAgentCliConsent(runtime)
-  consentOwners.set(runtime, { store, active: true })
+  const owner = { store, active: true }
+  consentOwners.set(runtime, owner)
+  if (desktopCore) {
+    desktopOwner = owner
+  }
 }
 
 export function unregisterAgentCliConsent(runtime: object): void {
   const owner = consentOwners.get(runtime)
   if (owner) {
+    if (desktopOwner === owner) {
+      desktopOwner = undefined
+    }
     owner.active = false
     consentOwners.delete(runtime)
   }

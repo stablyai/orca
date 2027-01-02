@@ -13,7 +13,7 @@ import { resetSessionParseCacheForTests } from '../parse-cache/session-parse-cac
 import { setResumePointMinBytesForTests } from '../parse-cache/session-resume-points'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export const RESUME_SESSION_ID = '019f0000-1111-7222-8333-444444444444'
+const RESUME_SESSION_ID = '019f0000-1111-7222-8333-444444444444'
 const BIG_OUTPUT = 'tool output '.repeat(20_000)
 
 /** One user turn, a ~240 KB tool output and a token count: three lines per index. */

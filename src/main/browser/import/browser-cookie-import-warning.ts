@@ -1,4 +1,4 @@
-import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import { translateMain } from '../../i18n/main-i18n'
 
 export function formatCookieWarning(

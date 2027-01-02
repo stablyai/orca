@@ -194,16 +194,20 @@ export function protectDraftsOnOrchestrationRelease(
     ) &&
     failedTurnLimitFacts(db, target, turnItemId, commandTurn, releasedMailTurn).released
   ) {
-    // Earlier readers require an explicit personal flag to keep legacy drafts held after mail.
-    db.prepare(`UPDATE journal_queue_cards INDEXED BY journal_queue_order
+    markJournalDomainDraftsPersonal(db, target)
+    writeJournalDomainQueueReopenMark(db, target, sequence, sequence, 'mail')
+  }
+}
+
+/** Earlier readers require an explicit personal flag to keep legacy drafts held after mail. */
+export function markJournalDomainDraftsPersonal(db: Database.Database, target: Target): void {
+  db.prepare(`UPDATE journal_queue_cards INDEXED BY journal_queue_order
       SET payload_json=json_set(payload_json,'$.unattended',json('false'))
       WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
         AND json_type(payload_json,'$.unattended') IS NULL AND json_type(payload_json,'$.body.from') IS NULL`).run(
-      target.sessionId,
-      target.epoch
-    )
-    writeJournalDomainQueueReopenMark(db, target, sequence, sequence, 'mail')
-  }
+    target.sessionId,
+    target.epoch
+  )
 }
 
 export function extendDraftMailHold(

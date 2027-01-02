@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { isTerminalPromptMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalPromptMutation } from '#shared/orchestration/orchestration-rpc-contract'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationEntryCaller } from '../../../orchestration/addressing/orchestration-caller-identity'
 
@@ -50,7 +50,7 @@ export function replayStableCallerParams(
     const paneKey =
       property === 'from' && typeof source.senderPaneKey === 'string'
         ? source.senderPaneKey
-        : runtime.getTerminalPaneKey(handle)
+        : runtime.parts.records.getTerminalPaneKey(handle)
     if (paneKey) {
       const leafId = parsePaneKey(paneKey)?.leafId
       result[property] = leafId ? { paneLeafId: leafId } : { paneKey }
@@ -122,12 +122,9 @@ export function shouldObserveCompletedMutation(
   return Array.isArray(stages) && !stages.includes('turn_started')
 }
 
-export function attachMutationReplayNudge(
-  receipt: unknown,
-  replayNudge: MutationReplayNudge
-): unknown {
+export function attachMutationReplayNudge<T>(receipt: T, replayNudge: MutationReplayNudge): T {
   return receipt && typeof receipt === 'object' && !Array.isArray(receipt)
-    ? { ...(receipt as Record<string, unknown>), [REPLAY_NUDGE_KEY]: replayNudge }
+    ? { ...receipt, [REPLAY_NUDGE_KEY]: replayNudge }
     : receipt
 }
 

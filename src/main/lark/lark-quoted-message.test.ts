@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
@@ -248,13 +248,14 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     srv.addResource('om_bot_img', 'img_bot_1', png(PNG_B))
     srv.addResource('om_own_dm_img', 'img_own_1', png(PNG_B))
 
-    // Someone who may not ask gets nothing, even by quoting a person who may.
+    // Someone who may not ask gets nothing, even by quoting a person who may, and is told so alone.
     await pushQuote(srv, 'om_outsider_ask', 'om_kai_img', GROUP, 'ou_outsider_paz')
-    await vi.waitFor(() =>
-      expect(
-        srv.ops.some((op) => op.content?.includes('owner and people they added can ask'))
-      ).toBe(true)
-    )
+    await vi.waitFor(() => expect(srv.ops).toHaveLength(1))
+    expect(srv.ops[0]).toMatchObject({
+      kind: 'private',
+      targetId: `${GROUP.chat_id}:ou_outsider_paz`,
+      content: expect.stringContaining('owner and people they added can ask')
+    })
     expect(deliveries).toEqual([])
     expect(srv.getMessageRequests).toEqual([])
     expect(srv.resourceRequests).toEqual([])

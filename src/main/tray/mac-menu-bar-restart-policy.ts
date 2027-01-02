@@ -4,7 +4,7 @@ const MAX_RETRY_DELAY = 60_000
 // A strike over an hour after the previous one starts a fresh count: rare stalls over days shouldn't turn the icon off.
 const STRIKE_WINDOW = 60 * 60_000
 
-export type MenuBarRestart = number | 'fallback' | 'off'
+type MenuBarRestart = number | 'fallback' | 'off'
 
 /** Back-off for replacing a helper, and when to stop trying. */
 export class MenuBarRestartPolicy {
