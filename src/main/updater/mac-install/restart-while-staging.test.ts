@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { app, autoUpdater, powerMonitor } from 'electron'
 import type * as ElectronUpdaterLoader from '../electron-updater-loader'
 import { UpdaterSetup } from '../lifecycle/updater-setup'
+import { MAC_INTERACTIVE_STAGING_TIMEOUT_MS } from '../lifecycle/updater-state'
 import { beginMacUpdateDownload } from './updater-mac-install'
 
 vi.mock('electron', async () => {
@@ -106,7 +107,7 @@ it('keeps waiting for the restart when it is asked for again after a quit', asyn
 })
 
 it('keeps a waiting quit when staging is reported as stuck meanwhile', async () => {
-  await vi.advanceTimersByTimeAsync(110_000)
+  await vi.advanceTimersByTimeAsync(MAC_INTERACTIVE_STAGING_TIMEOUT_MS - 10_000)
   app.emit('before-quit', { preventDefault: vi.fn() })
 
   await vi.advanceTimersByTimeAsync(15_000)
@@ -120,8 +121,21 @@ it('ends the waiting restart when Squirrel fails, so it cannot block the next on
   expect(updater.getInstallReadiness()).not.toMatchObject({ reason: 'busy' })
 })
 
+it('keeps staging alive past two minutes and finishes a held restart when Squirrel completes', async () => {
+  await vi.advanceTimersByTimeAsync(5 * 60 * 1000)
+  expect(updater.getUpdateStatus()).toMatchObject({
+    state: 'downloading',
+    percent: 100,
+    version: '1.1.0'
+  })
+
+  squirrelIsReady()
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(jsUpdater.quitAndInstall).toHaveBeenCalledTimes(1)
+})
+
 it('never restarts by surprise once staging was reported as stuck', async () => {
-  await vi.advanceTimersByTimeAsync(120_000)
+  await vi.advanceTimersByTimeAsync(MAC_INTERACTIVE_STAGING_TIMEOUT_MS)
   updater.dismissAvailableUpdate()
   expect(updater.getUpdateStatus()).toMatchObject({ state: 'error', retryable: false })
 
@@ -130,6 +144,35 @@ it('never restarts by surprise once staging was reported as stuck', async () => 
   expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloaded', version: '1.1.0' })
   expect(jsUpdater.quitAndInstall).not.toHaveBeenCalled()
   expect(app.quit).not.toHaveBeenCalled()
+})
+
+it('settles a late Squirrel failure after the staging timeout so Retry and Check work again', async () => {
+  await vi.advanceTimersByTimeAsync(MAC_INTERACTIVE_STAGING_TIMEOUT_MS)
+  expect(updater.getUpdateStatus()).toMatchObject({
+    state: 'error',
+    messageCode: 'macStagingTimeout',
+    retryable: false
+  })
+
+  autoUpdater.emit('error', new Error('Code signature validation failed'))
+  const settled = updater.getUpdateStatus()
+  expect(settled).toMatchObject({
+    state: 'error',
+    failurePhase: 'download',
+    message: 'Code signature validation failed'
+  })
+  expect('messageCode' in settled ? settled.messageCode : undefined).toBeUndefined()
+  expect('retryable' in settled ? settled.retryable : undefined).toBeUndefined()
+
+  updater.downloadUpdate()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloading', version: '1.1.0' })
+
+  jsUpdater.emit('update-downloaded', { version: '1.1.0' })
+  autoUpdater.emit('error', new Error('stopped'))
+  updater.checkForUpdatesFromMenu()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.1.0' })
 })
 
 it.each([

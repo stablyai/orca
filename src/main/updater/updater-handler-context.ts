@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { UpdateStatus } from '#shared/updater/update-status-types'
 import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { ElectronAutoUpdater } from './electron-updater-loader'
@@ -114,8 +115,19 @@ export function createUpdaterHandlerContext(
     commitStagedMacInstall: () => installer.commitStagedMacInstall(),
     finishMacStaging: () => macStaging.finish(),
     failMacStaging: (error) => {
-      macStaging.finish()
+      const stagingVersion = macStaging.finish()
       abandonDeferredMacInstall()
+      if (stagingVersion !== null && !downloads.handleDownloadErrorEvent(error)) {
+        const { current } = status
+        if (
+          (current.state === 'downloading' && current.version === stagingVersion) ||
+          (current.state === 'error' &&
+            current.messageCode === 'macStagingTimeout' &&
+            current.version === stagingVersion)
+        ) {
+          status.sendError(errorMessage(error), undefined, error)
+        }
+      }
       installer.failMacStaging(error)
     },
     isAwaitingMacStaging: () => installer.isAwaitingMacStaging(),

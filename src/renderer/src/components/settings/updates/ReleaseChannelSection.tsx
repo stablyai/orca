@@ -68,6 +68,9 @@ export function ReleaseChannelSection(): React.JSX.Element {
     ? requestedChannel
     : 'stable'
   const busy = updateStatus.state === 'checking' || updateStatus.state === 'downloading'
+  // Main drops build switches while macOS still owns the staged update.
+  const stagingStuck =
+    updateStatus.state === 'error' && updateStatus.messageCode === 'macStagingTimeout'
 
   // Without the running version there is no channel to compare against; a failure shows where the
   // build list would have been, and the list's Refresh retries it.
@@ -312,7 +315,12 @@ export function ReleaseChannelSection(): React.JSX.Element {
               className="h-7"
               type="button"
               disabled={
-                runningChannel === null || !selectedBuild || busy || isRunningBuild || refreshing
+                runningChannel === null ||
+                !selectedBuild ||
+                busy ||
+                stagingStuck ||
+                isRunningBuild ||
+                refreshing
               }
               onClick={() => {
                 if (!selectedBuild) {
@@ -344,7 +352,7 @@ export function ReleaseChannelSection(): React.JSX.Element {
         <ReleaseBuildNotice
           errorText={errorText}
           manualInstallChannel={needsManualInstall && selectedBuild ? activeChannel : null}
-          switchable={selectedBuild !== null && !isRunningBuild && !busy}
+          switchable={selectedBuild !== null && !isRunningBuild && !busy && !stagingStuck}
         />
       </div>
     </>

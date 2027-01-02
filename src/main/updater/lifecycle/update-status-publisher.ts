@@ -128,7 +128,8 @@ export class UpdateStatusPublisher {
     }
     // A failed check clears its offer first, so a download still on offer failed to install.
     const failurePhase =
-      this.status.state === 'downloading'
+      this.status.state === 'downloading' ||
+      (this.status.state === 'error' && this.status.messageCode === 'macStagingTimeout')
         ? 'download'
         : this.status.state === 'downloaded' && this.updater.available.version !== null
           ? 'install'

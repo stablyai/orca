@@ -20,6 +20,8 @@ export const UPDATE_CHECK_SILENT_SETTLE_DELAY_MS = 1_000
 export const UPDATE_CHECK_STALL_TIMEOUT_MS = 45_000
 // Squirrel re-reads/verifies the bundle through localhost; report prolonged silence instead of leaving staging invisible.
 export const MAC_DEFERRED_STAGING_TIMEOUT_MS = 120_000
+// Interactive staging verifies a full bundle on a busy Mac; allow 15 minutes before reporting it stuck.
+export const MAC_INTERACTIVE_STAGING_TIMEOUT_MS = 15 * 60 * 1000
 
 export type CheckFailureSource = 'event' | 'promise' | 'fallback-promise'
 type ReleaseFeedPreflightFailure = 'manifest-unavailable' | 'release-not-ready'
