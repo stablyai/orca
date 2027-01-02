@@ -8950,6 +8950,7 @@
           "remoteShareNotice": "These skills live on {{host}}. Open Skills on that machine to share them.",
           "viewSwitch": "Show",
           "searchLinks": "Search links",
+          "clearSearch": "Clear search",
           "deleteSkills": "Delete skills…"
         },
         "SkillFreshnessNudge": {
