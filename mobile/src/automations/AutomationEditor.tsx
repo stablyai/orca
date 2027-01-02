@@ -37,6 +37,7 @@ import {
 } from './automation-draft'
 import {
   SECTION_FIELDS,
+  TARGET_FIELDS,
   untouchedAutomationForm,
   useAutomationEditorDraft,
   type AutomationEditorSection
@@ -211,8 +212,7 @@ export function AutomationEditor(props: {
     clearError()
   }
   function changeTarget(patch: Partial<AutomationDraft>) {
-    // The project and workspace are one choice.
-    form.choose(['setupId', 'workspaceMode', 'workspaceId'])
+    form.choose(TARGET_FIELDS)
     setDraft((current) => selectTargetDraft(current, patch))
     clearError()
   }

@@ -112,6 +112,8 @@ export function BotAutomationEditor(props: {
   const [draft, setDraft] = useState<BotAutomationDraft | null>(null)
   const [starts, setStarts] = useTextStarts(draft, stored)
   const [error, setError] = useState<string | null>(null)
+  // Apart from a failed save's, which a later read must not clear.
+  const [readError, setReadError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [agents, setAgents] = useState<BotAgent[] | null>(null)
   const [reload, setReload] = useState(0)
@@ -156,12 +158,12 @@ export function BotAutomationEditor(props: {
           const kept = keptBotAutomationText(textKey, automation)
           setDraft((current) => current ?? { ...botAutomationDraft(automation), ...kept.typed })
           setStarts((current) => ({ ...kept.starts, ...current }))
-          setError(null)
+          setReadError(null)
         }
       })
       .catch((failure: unknown) => {
         if (!reading.signal.aborted) {
-          setError(automationErrorMessage(failure, translate))
+          setReadError(automationErrorMessage(failure, translate))
         }
       })
     void readBotAgentChoices(client, reading.signal).then(
@@ -175,7 +177,8 @@ export function BotAutomationEditor(props: {
     return () => reading.abort()
   }, [client, automationId, expectedOwner, textKey, reload, changedAt])
 
-  const listed = error ? undefined : props.sheet?.listed
+  const shownError = error ?? readError
+  const listed = readError ? undefined : props.sheet?.listed
   const record = saved ?? listed
   const form = draft ?? (listed && botAutomationDraft(listed))
   const target = form?.target ?? null
@@ -212,6 +215,10 @@ export function BotAutomationEditor(props: {
       : null
   )
 
+  const clearErrors = () => {
+    setError(null)
+    setReadError(null)
+  }
   const change = (patch: Partial<BotAutomationDraft>) => {
     setDraft((current) => (current ? { ...current, ...patch } : current))
     if (saved && stored && draft) {
@@ -222,7 +229,7 @@ export function BotAutomationEditor(props: {
         textStarts({ ...draft, ...patch }, stored, starts)
       )
     }
-    setError(null)
+    clearErrors()
   }
 
   const changedElsewhere = (field: AutomationTextField) =>
@@ -234,7 +241,7 @@ export function BotAutomationEditor(props: {
           setSaved((current) => current && { ...current, ...text })
           setDraft((current) => current && { ...current, ...text })
           keepBotAutomationText(textKey, stored, text, {})
-          setError(null)
+          clearErrors()
         }}
       />
     ) : null
@@ -320,10 +327,10 @@ export function BotAutomationEditor(props: {
       <View>
         {header}
         <View style={styles.content}>
-          {error ? (
+          {shownError ? (
             <>
               <Text accessibilityRole="alert" style={automationStyles.error}>
-                {error}
+                {shownError}
               </Text>
               <ListGroup>
                 <ListRow
@@ -387,9 +394,9 @@ export function BotAutomationEditor(props: {
       <View>
         {header}
         <View style={styles.content}>
-          {error ? (
+          {shownError ? (
             <Text accessibilityRole="alert" style={automationStyles.error}>
-              {error}
+              {shownError}
             </Text>
           ) : null}
           <SectionHeader title={t('automations.mobile.name', 'Name')} first />
