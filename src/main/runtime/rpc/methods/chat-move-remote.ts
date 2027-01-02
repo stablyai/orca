@@ -1,5 +1,5 @@
-import { CHAT_MOVE_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/agent-session-moved-to'
 import type { ZodType } from 'zod'
+import { CHAT_MOVE_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import {
   getPreferredPairedRuntimeConnection,

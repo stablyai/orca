@@ -35,11 +35,15 @@ function NoHome({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   return (
     <p className="px-1 text-xs leading-5 text-muted-foreground">
-      {t(
-        'bots.settingsView.noHome',
-        'Can’t open {{name}}’s soul and memory here. They stay in its folder at {{path}}.',
-        { name: bot.name, path: botFolderDisplay(bot.folder) }
-      )}
+      {bot.shareViewer
+        ? t('bots.settingsView.noHomeShared', 'Can’t open {{name}}’s soul and memory here.', {
+            name: bot.name
+          })
+        : t(
+            'bots.settingsView.noHome',
+            'Can’t open {{name}}’s soul and memory here. They stay in its folder at {{path}}.',
+            { name: bot.name, path: botFolderDisplay(bot.folder) }
+          )}
     </p>
   )
 }

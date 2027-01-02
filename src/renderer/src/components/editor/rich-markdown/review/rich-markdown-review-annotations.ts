@@ -35,6 +35,8 @@ export type RichMarkdownAnnotationTarget = RichMarkdownComposerState & {
   buttonTop: number
   /** Text a box that comes back after its view left starts with. */
   body?: string
+  /** That text was being typed when the view left, so the box takes the keyboard back. */
+  inUse?: boolean
 }
 
 export function clampRichMarkdownAnnotationTarget(

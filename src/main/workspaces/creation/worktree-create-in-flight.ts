@@ -104,19 +104,26 @@ export async function resolveCreatePathAlias(worktreePath: string): Promise<stri
   }
 }
 
+export async function resolveWorktreeCreateTargetPaths(
+  worktreePath: string,
+  options: { wslDistro?: string } = {}
+): Promise<string[]> {
+  const hostPath =
+    process.platform === 'win32' && options.wslDistro && worktreePath.startsWith('/')
+      ? toWindowsWslPath(worktreePath, options.wslDistro)
+      : worktreePath
+  return [worktreePath, hostPath, await resolveCreatePathAlias(hostPath)]
+}
+
 /** Hide untagged checkouts until metadata makes sidebar filters reliable. */
 export async function holdInFlightWorktreeCreate(
   repoId: string,
   worktreePath: string,
   options: { wslDistro?: string } = {}
 ): Promise<() => void> {
-  const hostPath =
-    process.platform === 'win32' && options.wslDistro && worktreePath.startsWith('/')
-      ? toWindowsWslPath(worktreePath, options.wslDistro)
-      : worktreePath
   const entry: InFlightWorktreeCreate = {
     repoId,
-    paths: [worktreePath, hostPath, await resolveCreatePathAlias(hostPath)]
+    paths: await resolveWorktreeCreateTargetPaths(worktreePath, options)
   }
   inFlightCreates.add(entry)
   return () => {

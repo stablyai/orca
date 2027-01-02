@@ -26,6 +26,9 @@ import * as macFork from '../executable-host/macos/macos-daemon-fork-reason'
 import type { MacDaemonStartTrace } from '../executable-host/macos/macos-daemon-launch-job'
 import * as macLaunch from '../executable-host/macos/macos-stable-daemon-launch'
 import { trackMacDaemonStart } from '../observability/mac-daemon-start-telemetry-event'
+import { noteMacDaemonEnd } from '../observability/mac-daemon-end'
+import { helperForDaemon } from '../observability/daemon-runtime-health'
+import type { ReleasedMacDaemonJob } from '../executable-host/macos/macos-daemon-job-state'
 import { DAEMON_RECOVERY_BUDGET_MS } from './daemon-recovery-budget'
 import { getDaemonPidPath, type DaemonLauncher, type DaemonProcessHandle } from './daemon-spawner'
 import { type DaemonLaunchPolicy, prepareDaemonReplacement } from './daemon-replacement-preflight'
@@ -95,7 +98,8 @@ export function createOutOfProcessLauncher(
           ? await watchBunDaemonCrashes(
               runtimeDir,
               Boolean(replaceReason || restartOwner),
-              onIncumbentReplaced
+              onIncumbentReplaced,
+              adoptionIdentity?.launchNonce
             )
           : null
         const environment = getAppEnvironment()
@@ -135,6 +139,7 @@ export function createOutOfProcessLauncher(
             gen: typeof extractedGeneration
             pruneStaging?: boolean
             checkLiveGuard?: boolean
+            onPreviousJob?: (job: ReleasedMacDaemonJob) => void
           }
         ) => {
           signal?.throwIfAborted()
@@ -330,6 +335,7 @@ export function createOutOfProcessLauncher(
         const launchGeneration = await refreshAppImageGeneration()
         generationLaunch.warnAppImageGenerationFallback(generation, appImage !== null)
         let launched: launchedChild.LaunchedDaemonChild
+        let previousJob: ReleasedMacDaemonJob | undefined
         try {
           const spawned = await spawnDaemonProcess({
             ...(await hang.nodeHost()),
@@ -339,7 +345,10 @@ export function createOutOfProcessLauncher(
             macDeadlineMs: launchStartedAtMs + macLaunch.MAC_STABLE_LAUNCH_HANDOFF_MS,
             gen: launchGeneration,
             pruneStaging: true,
-            checkLiveGuard: true
+            checkLiveGuard: true,
+            onPreviousJob: (job) => {
+              previousJob ??= job
+            }
           })
           if (spawned.kind === 'mac') {
             return spawned.handle
@@ -356,6 +365,11 @@ export function createOutOfProcessLauncher(
             '[daemon] Endpoint was taken by another daemon during startup — adopting it instead'
           )
           return await preserveDaemon()
+        } finally {
+          if (crashes && !movedAside) {
+            const how = crashes.howEnded(initialOwner)
+            noteMacDaemonEnd(initialOwner, previousJob, how, (nonce) => !!helperForDaemon(nonce))
+          }
         }
         return await preflightGuard.leaseOrCleanupLaunchedChild({
           launched,

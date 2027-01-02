@@ -52,6 +52,8 @@ const COPY: Record<CodeHostFailureCode, (detail: string | null) => string | null
     translate('codeHost.errors.github.noFailedChecks', EN['github.noFailedChecks']),
   'github.noRerunnableChecks': () =>
     translate('codeHost.errors.github.noRerunnableChecks', EN['github.noRerunnableChecks']),
+  'github.checksHeadChanged': () =>
+    translate('codeHost.errors.github.checksHeadChanged', EN['github.checksHeadChanged']),
   'github.stackMergeInvalidResponse': () =>
     translate(
       'codeHost.errors.github.stackMergeInvalidResponse',

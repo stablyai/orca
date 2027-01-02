@@ -62,7 +62,7 @@ export function mapAzureDevOpsPullRequestState(
   return 'open'
 }
 
-export function mapAzureDevOpsMergeable(mergeStatus: string | null | undefined): PRMergeableState {
+function mapAzureDevOpsMergeable(mergeStatus: string | null | undefined): PRMergeableState {
   switch (mergeStatus?.trim().toLowerCase()) {
     case 'succeeded':
       return 'MERGEABLE'

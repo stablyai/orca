@@ -25,6 +25,7 @@ import { formatHostedReviewLabel } from '../../resources/hosted-review-label'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { getWorktreeGitHubIssueRepository } from '#shared/worktree/github-issue-repository'
+import { isActiveSidebarWorkspace } from '#shared/sidebar-list/selection/active-workspace'
 
 export type WorkspaceSpaceGitStatus = Pick<
   GitStatusResult,
@@ -298,10 +299,17 @@ export function getWorkspaceDecisionDetails(
     : null
 
   return {
-    isActive:
-      inputs.activeWorktreeId === worktree.worktreeId &&
-      (inputs.activeWorkspaceExecutionHostId === null ||
-        inputs.activeWorkspaceExecutionHostId === worktree.executionHostId),
+    isActive: isActiveSidebarWorkspace(
+      {
+        id: worktree.worktreeId,
+        hostId,
+        runtimeOwnerEnvironmentId: workspaceRecord?.runtimeOwnerEnvironmentId
+      },
+      {
+        worktreeId: inputs.activeWorktreeId,
+        hostId: inputs.activeWorkspaceExecutionHostId
+      }
+    ),
     canOpenWorkspace: workspaceRecord !== undefined,
     terminalTabCount: tabs.length,
     liveTerminalCount: countLiveTerminals(tabs, inputs.ptyIdsByTabId),

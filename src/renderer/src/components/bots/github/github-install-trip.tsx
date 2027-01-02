@@ -1,7 +1,7 @@
 import React, { useId, useRef } from 'react'
 import { BookMarked, Check, Loader2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { awaitGitHubChange, useGitHubAwait } from '@/lib/bot-github-state'
+import { awaitGitHubChange, useGitHubAwait } from '@/lib/bots/connectors/bot-github-state'
 import type { BotRef } from '@/lib/bot-hosts'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import {

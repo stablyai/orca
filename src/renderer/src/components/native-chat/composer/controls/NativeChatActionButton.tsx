@@ -41,7 +41,7 @@ export function NativeChatActionButton({
       className={cn(
         (primary || wraps) && 'h-auto max-w-full whitespace-normal',
         primary && 'min-h-10',
-        wraps && 'min-h-6 text-start'
+        wraps && 'min-h-6 text-start [overflow-wrap:anywhere]'
       )}
       asChild={Boolean(href)}
       disabled={disabled}

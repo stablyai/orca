@@ -11,11 +11,11 @@ import {
 /** Reuse diffs only with matching input stamps; decline unknown, recent, failed or mutation-overlapped reads. */
 
 // Bound retained characters as well as entries: each diff can contain two entire files.
-export const MAX_SETTLED_DIFF_CACHE_ENTRIES = 32
-export const MAX_SETTLED_DIFF_CACHE_RESULT_CHARACTERS = 1_000_000
-export const MAX_SETTLED_DIFF_CACHE_TOTAL_CHARACTERS = 8_000_000
+const MAX_SETTLED_DIFF_CACHE_ENTRIES = 32
+const MAX_SETTLED_DIFF_CACHE_RESULT_CHARACTERS = 1_000_000
+const MAX_SETTLED_DIFF_CACHE_TOTAL_CHARACTERS = 8_000_000
 
-export type SettledDiffCacheStats = {
+type SettledDiffCacheStats = {
   hits: number
   /** Stamp was taken but no entry matched it. */
   misses: number

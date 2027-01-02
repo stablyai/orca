@@ -229,12 +229,23 @@ export class TerminalOutputPart implements TerminalOutput {
   saveReattachedPaintLedger(): Promise<void> {
     const entries = new Map(
       [...this.deps.records.ptysById].flatMap(([ptyId, pty]) => {
-        const entry = reattachedPaintEntry(pty, this.outputSequences.inProviderNumbering(ptyId))
+        const entry = reattachedPaintEntry(
+          pty,
+          this.outputSequences.inProviderNumbering(ptyId),
+          this.deps.records.terminalRunFacts.isPersonTyping(ptyId)
+        )
         return entry ? [[ptyId, entry] as const] : []
       })
     )
     // A terminal this run never attached keeps the entry its last quit saved.
     return reattachedPaintLedger().save(entries, new Set(this.outputSequences.reconciled()))
+  }
+
+  /** At start: text a person left unsent before the last quit is still theirs. */
+  async restorePersonTyping(): Promise<void> {
+    for (const [ptyId, { incarnationId }] of await reattachedPaintLedger().readPersonTyped()) {
+      this.deps.records.terminalRunFacts.restorePersonTyping(ptyId, incarnationId)
+    }
   }
 
   async isRetainedFrameProven(ptyId: string, agent: string): Promise<boolean> {

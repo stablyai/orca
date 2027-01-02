@@ -6,9 +6,9 @@ import {
 import { findActiveJsonNode } from '../../mcp-servers/agent-configs/json-property-removal'
 import { ANTIGRAVITY_HOOK_BUNDLE_NAME } from './hook-events'
 
-export type ActiveCaseInsensitiveField = { key: string; value: unknown }
+type ActiveCaseInsensitiveField = { key: string; value: unknown }
 
-export type RawNestedHookActiveFields = {
+type RawNestedHookActiveFields = {
   command?: ActiveCaseInsensitiveField
   timeout?: ActiveCaseInsensitiveField
   args?: ActiveCaseInsensitiveField
