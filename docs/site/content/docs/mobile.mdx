@@ -32,10 +32,10 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 - Open a browser session in **Web** or **Mobile** view when you need to check a responsive page from your phone. A browser tab you open on the phone keeps loading while the desktop is minimized or in its screen saver.
 - Open Source Control for a worktree or folder workspace to review changed files, stage or unstage, and commit from your phone.
 - Switch your active agent account and see usage / rate-limit state on the go. When Codex has earned reset credits, spend one from the accounts screen.
-- Create a workspace from mobile with the same Smart source modes as desktop: Smart, GitHub, Linear, GitLab, Branch, and Name. With **multiple connected desktops**, **New workspace** asks which host should create it first (one connected host skips the picker).
+- Create a workspace from mobile with the same Smart source modes as desktop: Smart, GitHub, Linear, Jira, GitLab, Branch, and Name. With **multiple connected desktops**, **New workspace** asks which host should create it first (one connected host skips the picker).
 - Long-press a workspace and choose **Hand over** to give it to a managed agent, optionally with a goal. Orca opens a new chat with that agent.
 - Start an agent on a workspace from the phone; its tab appears on the desktop right away, and starting it does not move the desktop window to that workspace.
-- Open a host card's **⋯** menu for **Edit**, **Connect**, **Remove**, and related actions (long-press still works as a shortcut).
+- Long-press a host card for **Connect**, **Edit computer**, **Remove**, and related actions.
 - Edit a saved host's display name or connection address without re-pairing (for example when the desktop moves between home LAN and Tailscale).
 - Move between the hosts list and an open session with a slide transition; **Back** slides the page's host stack back to where you were.
 - On iPad, hosts stay reachable from a single sidebar and chat drafts are kept when you move between the host list and a session.
@@ -119,7 +119,7 @@ If the paired desktop is too old, the launcher is disabled until you update desk
 
 Tap the tab count in the session header to open the sidebar. It groups tabs by whether they need you, are working, or are idle; tap a tab to open it. The sidebar also provides **Source Control**, **Files**, **Checks**, and **New tab**.
 
-Tap the current tab title or long-press a sidebar tab for its actions, including **Close tab** and **Close other tabs**. Bulk close skips dirty markdown tabs (mobile has no save prompt on close) and pinned tabs. For chat-capable agent tabs, the same sheet can switch between Chat UI and terminal; for a Pi terminal, choose **Resume in new chat** to carry the conversation into a chat, or **Open a copy in terminal** from a Pi chat. See [Chat UI](/docs/agents/native-chat) for more on moving conversations between views.
+Tap the current tab title or long-press a sidebar tab for its actions, including **Close tab** and **Close other tabs**. Bulk close skips dirty markdown tabs and pinned tabs. For chat-capable agent tabs, the same sheet can switch between Chat UI and terminal; for a Pi terminal, choose **Resume in new chat** to carry the conversation into a chat, or **Open a copy in terminal** from a Pi chat. See [Chat UI](/docs/agents/native-chat) for more on moving conversations between views.
 
 ## Account switcher
 
@@ -131,13 +131,13 @@ When the active Codex account has earned **rate-limit reset** credits, the accou
 
 ## Create a workspace
 
-From the mobile home screen, open **Create workspace** / **New workspace** and choose a source mode. **Smart** searches across supported task providers and branches; the provider-specific modes narrow creation to GitHub, Linear, GitLab, a branch, or a plain workspace name. After selecting a source, use **Advanced** for naming and branch controls before creating the workspace on the paired desktop. If more than one desktop is connected, pick the host first (the picker shows each endpoint so similar names stay distinguishable). With no connected desktops, the action stays disabled.
+From the mobile home screen, open **Create workspace** / **New workspace** and choose a source mode. **Smart** searches across supported task providers and branches; the provider-specific modes narrow creation to GitHub, Linear, Jira, GitLab, a branch, or a plain workspace name. After selecting a source, use **Advanced** for naming and branch controls before creating the workspace on the paired desktop. If more than one desktop is connected, pick the host first (the picker shows each endpoint so similar names stay distinguishable). With no connected desktops, the action stays disabled.
 
 To create a folder workspace over a folder-backed project group, choose the group in the project picker and enter a workspace name. In Tasks' GitHub Projects view, if an item's repository is not in Orca, choose **Clone to** the computer or **Choose its folder…** to add it and continue creating the workspace. These options require a supported host.
 
 ## Edit a paired host
 
-On the hosts list, tap the host card's **⋯** button (or long-press the card) and choose **Edit computer**.
+On the hosts list, long-press the host card and choose **Edit computer**.
 
 - **Name** — display name on this phone only. This overrides the desktop's machine name; clear it to use the desktop name again.
 - **Address** — IP, `host:port`, or `ws://` / `wss://`. Missing port keeps the current port (or defaults to `6768`). Address edits only change where this phone connects; they do **not** re-pair. Use this when the same desktop is reachable at a different path (for example home LAN vs Tailscale).
