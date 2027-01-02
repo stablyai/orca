@@ -191,14 +191,12 @@ export class OrcaAccountService {
     }
     const over = async (result: ConnectCurrentOrcaProfileResult) => {
       const isSignedIn = result.status === 'connected'
-      try {
-        if (isSignedIn && orgId && this.getAuthStatus().cloud?.activeOrgId !== orgId) {
-          await this.selectOrg(orgId)
-        }
-        await end?.(isSignedIn)
-      } catch (error) {
+      const failed = (error: unknown) =>
         console.warn('[orca-account] A hand-over of bots is not ready yet:', error)
+      if (isSignedIn && orgId && this.getAuthStatus().cloud?.activeOrgId !== orgId) {
+        await this.selectOrg(orgId).catch(failed)
       }
+      await end?.(isSignedIn).catch(failed)
       return orgId ? { ...result, auth: this.getAuthStatus() } : result
     }
     return { guards: { mayCommit: this.mayCommit, beforeCommit }, over }
