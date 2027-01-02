@@ -83,6 +83,7 @@ export function hydrateWorkspaceFilters(
     agentsReadFilter: normalizeThreadReadFilter(ui.agentsReadFilter),
     agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy),
     agentsCollapsedGroups: new Set(ui.agentsCollapsedGroups ?? []),
-    activityInboxStatusFilter: normalizeActivityInboxStatusFilter(ui.activityInboxStatusFilter)
+    activityInboxStatusFilter: normalizeActivityInboxStatusFilter(ui.activityInboxStatusFilter),
+    activityInboxShowAllChats: ui.activityInboxShowAllChats === true
   }
 }

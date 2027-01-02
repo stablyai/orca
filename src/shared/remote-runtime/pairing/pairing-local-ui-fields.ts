@@ -47,6 +47,7 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'agentsGroupBy',
   'agentsCollapsedGroups',
   'activityInboxStatusFilter',
+  'activityInboxShowAllChats',
   'activityClearedAtByPaneKey',
   'threadNotificationSnoozes',
   'threadRecords',

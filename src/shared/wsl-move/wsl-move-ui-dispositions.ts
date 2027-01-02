@@ -139,6 +139,7 @@ const UI_STATE_GLOBAL_FIELDS = [
   'agentsGroupBy',
   'agentsCollapsedGroups',
   'activityInboxStatusFilter',
+  'activityInboxShowAllChats',
   'uiZoomLevel',
   'editorFontZoomLevel',
   'nativeChatFontSize',

@@ -171,6 +171,7 @@ export function getDefaultUIState(): PersistedUIState {
     agentsGroupBy: DEFAULT_AGENTS_GROUP_BY,
     agentsCollapsedGroups: [],
     activityInboxStatusFilter: DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
+    activityInboxShowAllChats: false,
     collapsedGroups: [],
     uiZoomLevel: 0,
     editorFontZoomLevel: 0,

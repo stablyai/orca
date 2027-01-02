@@ -46,6 +46,7 @@ import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
+import { sameActivityInboxEntry } from './activity-inbox-entry-same'
 
 export type ActivityInboxEntry =
   | {
@@ -60,6 +61,10 @@ export type ActivityInboxEntry =
       read: boolean
       /** Blocked on you: it stays until answered, opened or not. */
       todo?: true
+      /** A live turn, listed only by Show all chats: drawn read and not cleared. */
+      running?: true
+      /** A stale turn with no finished one behind it, listed only by Show all chats: nothing to read or mark. */
+      liveOnly?: true
       /** The bot whose workspace the agent runs in: its row is the bot's. */
       bot: Bot | null
       gone?: true
@@ -114,32 +119,6 @@ type EntryRowProps = {
   onOpenThread: (thread: AgentPaneThread) => void
 }
 
-function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
-  if (a === b) {
-    return true
-  }
-  if (a.kind !== b.kind || a.key !== b.key || a.at !== b.at || a.gone !== b.gone) {
-    return false
-  }
-  if (a.kind !== 'access' && b.kind !== 'access' && a.read !== b.read) {
-    return false
-  }
-  switch (a.kind) {
-    case 'agent':
-      return (
-        b.kind === 'agent' &&
-        a.thread === b.thread &&
-        a.ask === b.ask &&
-        a.todo === b.todo &&
-        a.bot === b.bot
-      )
-    case 'item':
-      return b.kind === 'item' && a.bot === b.bot && a.item === b.item && a.todo === b.todo
-    case 'access':
-      return b.kind === 'access' && a.request === b.request && a.bot === b.bot
-  }
-}
-
 function sameEntryRowProps(prev: EntryRowProps, next: EntryRowProps): boolean {
   return (
     prev.isFirst === next.isFirst &&
@@ -150,7 +129,7 @@ function sameEntryRowProps(prev: EntryRowProps, next: EntryRowProps): boolean {
     prev.onClosePopover === next.onClosePopover &&
     prev.onOpened === next.onOpened &&
     prev.onOpenThread === next.onOpenThread &&
-    sameEntry(prev.entry, next.entry)
+    sameActivityInboxEntry(prev.entry, next.entry)
   )
 }
 
