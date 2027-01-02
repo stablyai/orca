@@ -120,7 +120,7 @@ export function UnifiedThreadRow({
   const busy = !archived && (running || pane === 'waiting' || !!thread.waitingWorkers)
   const snoozable = isThread && !closing && !thread.plainTerminal && !unbound
   const quiet = !selected && !menuOpen && !thread.unread
-  const receded = quiet && (isSettled(facts.mark) || thread.saved || archived || snoozed)
+  const receded = quiet && (isSettled(facts.mark) || archived || snoozed)
   const recedingBusy =
     quiet && !archived && (facts.mark === 'working' || facts.mark === 'monitoring')
   const namesProject = archived || snoozed || view.threadGroupBy !== 'repo'
