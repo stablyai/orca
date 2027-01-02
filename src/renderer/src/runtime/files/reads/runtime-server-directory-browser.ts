@@ -28,8 +28,11 @@ export async function withoutStrayTrailingSpaceOnHost(
   }
   try {
     // Hosts trim the path they list; the final separator keeps the space inside it.
-    await browseRuntimeServerDirectory(environmentId, `${path}/`, { wake: true })
-    return path
+    const { resolvedPath } = await browseRuntimeServerDirectory(environmentId, `${path}/`, {
+      wake: true
+    })
+    // Compare only: the host collapses `link/..` by text, so its path can name another folder.
+    return resolvedPath.endsWith(path.slice(path.lastIndexOf('/'))) ? path : trimmed
   } catch {
     return trimmed
   }

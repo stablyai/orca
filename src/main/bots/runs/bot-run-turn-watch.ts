@@ -2,6 +2,8 @@
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { randomUUID } from 'node:crypto'
 import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
+import { claudeUsageTurn } from '../../automations/observation/claude-automation-usage-turn'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type {
   AgentJournalSubmission,
@@ -22,7 +24,7 @@ import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
-import { withLimit, type BackgroundRunPower } from '../automations/bot-background-run'
+import type { BackgroundRunPower } from '../automations/bot-background-run'
 import {
   createBackgroundWait,
   pagesBeside,
@@ -36,6 +38,8 @@ import {
   type LimitContinuationHost,
   type LimitFollowKind
 } from '../../automations/observation/limit-continuation'
+import { awakeNow } from '../../power/awake-clock'
+import { setAwakeTimeout } from '../../power/awake-deadline'
 import { followCarriedSend } from './bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
 
@@ -54,7 +58,11 @@ export type BotRunUnavailable =
   /** Its turn's end could not be read. */
   | 'unread'
 
-export type BotTurnEnd = { followedLimit?: LimitFollowKind; gaveUpWait?: true } & (
+export type BotTurnEnd = {
+  followedLimit?: LimitFollowKind
+  gaveUpWait?: true
+  claudeChatTurn?: AutomationClaudeChatTurn
+} & (
   | {
       outcome: AgentJournalTurnOutcome
       turnItemId?: string
@@ -85,9 +93,15 @@ export type BotRunSend = {
   fingerprint: string
 }
 
+type BotTurnFollowOptions = {
+  /** On the awake clock: when a turn whose end stays unprovable ends the run. Absent, at once. */
+  unprovenUntil?: number
+  includeClaudeUsage?: boolean
+}
+
 export type BotTurnWatch = {
   /** Follows the prompt to its turn's end, updating send in place if the queue moves to a new Home. */
-  next(send: BotRunSend, unprovenUntil?: number): Promise<BotTurnEnd>
+  next(send: BotRunSend, options?: BotTurnFollowOptions): Promise<BotTurnEnd>
   dispose(): void
 }
 
@@ -136,6 +150,7 @@ async function readRunTurn(
   waitForBackground: boolean,
   capExpired: boolean,
   undecidedIn: string | undefined,
+  includeClaudeUsage: boolean,
   throughAnchoredTurns = false
 ): Promise<BotTurnEnd | (BackgroundWaitScope & { undecidedIn?: string }) | 'unverifiable' | null> {
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
@@ -155,7 +170,15 @@ async function readRunTurn(
   }
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
   if (throughAnchoredTurns && !isUnprovenPlacement(placed)) {
-    return readRunTurn(host, send, signal, waitForBackground, capExpired, undecidedIn)
+    return readRunTurn(
+      host,
+      send,
+      signal,
+      waitForBackground,
+      capExpired,
+      undecidedIn,
+      includeClaudeUsage
+    )
   }
   const turn = 'turn' in placed && placed.turn
   if (!turn && (await sendTakenBack(host, observed.journal, send.clientMessageId))) {
@@ -214,14 +237,33 @@ async function readRunTurn(
       ? { outcome: 'failure', message: '', interrupted: true }
       : unavailable('unread')
   }
+  const readUsageTurn = () => {
+    if (!includeClaudeUsage || shared || cut || outcome !== 'success') {
+      return undefined
+    }
+    const { submissions } = observed.journal
+    const submission =
+      submissions.findLast((entry) => entry.queuedMessageId === send.clientMessageId) ??
+      submissions.find((entry) => entry.clientMessageId === send.clientMessageId)
+    return claudeUsageTurn(sent.turn, submission, sent.itemId, items)
+  }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
     const live = [liveBefore, liveWork()]
     const closedItsChat = chatClosedOnItsOwnTurn(send)
-    return resolveRunBackgroundWork(observed.journal, sent, live, capExpired, closedItsChat)
+    return resolveRunBackgroundWork(
+      observed.journal,
+      sent,
+      live,
+      capExpired,
+      closedItsChat,
+      readUsageTurn
+    )
   }
   const message = shared ? '' : runTurnMessage(items, sent.itemId, outcome)
+  const claudeChatTurn = readUsageTurn()
   return {
     outcome,
+    ...(claudeChatTurn ? { claudeChatTurn } : {}),
     ...(outcome === 'failure' ? { turnItemId: sent.itemId, shared } : {}),
     message,
     ...(outcome === 'success'
@@ -330,7 +372,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   }
   return {
     dispose,
-    next: async (send, unprovenUntil) => {
+    next: async (send, { unprovenUntil, includeClaudeUsage = false } = {}) => {
       if (ended) {
         throw stopped()
       }
@@ -349,11 +391,11 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         onClear: (waiting) => !ended && ((changes += 1), waiting && wake()),
         onExpire: () => !ended && ((changes += 1), wake())
       })
-      let unprovenWait: PromiseWithResolvers<void> | undefined
+      let clearUnprovenTimer: (() => void) | undefined
       let unprovenExpired = false
       const clearUnprovenWait = () => {
-        unprovenWait?.resolve()
-        unprovenWait = undefined
+        clearUnprovenTimer?.()
+        clearUnprovenTimer = undefined
         unprovenExpired = false
       }
       disposeJournal = () => (journalChanged.dispose(), bgWait.stop())
@@ -412,7 +454,8 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             waitForBackground,
             bgWait.expired(),
             undecidedIn,
-            unprovenWait !== undefined
+            includeClaudeUsage,
+            clearUnprovenTimer !== undefined
           ).catch(() => unavailable('unread'))
           if (end === 'unverifiable' && unprovenUntil === undefined) {
             end = unavailable('unread')
@@ -422,17 +465,14 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
               return { outcome: 'failure', message: '', interrupted: true }
             }
             end = null
-            if (!ended && unprovenUntil !== undefined && !unprovenWait) {
-              unprovenWait = Promise.withResolvers<void>()
+            if (!ended && unprovenUntil !== undefined && !clearUnprovenTimer) {
               // A minute at least, for the proof a restart or a closing chat is about to save.
-              const left = Math.max(60_000, unprovenUntil - Date.now())
-              void withLimit(unprovenWait.promise, left).then((result) => {
-                if (result === 'timed_out') {
-                  unprovenExpired = true
-                  changes += 1
-                  wake()
-                }
-              })
+              const left = Math.max(60_000, unprovenUntil - awakeNow())
+              clearUnprovenTimer = setAwakeTimeout(() => {
+                unprovenExpired = true
+                changes += 1
+                wake()
+              }, left)
             }
           } else {
             clearUnprovenWait()

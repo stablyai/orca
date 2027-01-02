@@ -209,7 +209,6 @@ export function MobileSourceControlPanel({
     reviewsSupported: isHostedRepo && prBranch !== null,
     rereadPr: prController.rereadPRSlices,
     prBranch,
-    headSha: prHeadSha,
     showWorkflowErrors: activeTab !== 'changes',
     onMerge: openMergeSheet
   })

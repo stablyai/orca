@@ -4,6 +4,7 @@ import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-s
 import { claudeTurnLifecycleIdentity } from '../../claude/structured/turns/claude-turn-lifecycle-item'
 import { CLAUDE_SESSION, openRunJournal } from './bot-run-background-work.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { awakeNow } from '../../power/awake-clock'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 
 // #101328: Later turns made each read of the unproven turn return the growing chat history.
@@ -11,7 +12,7 @@ it.each([
   [10, 30],
   [100, 300]
 ])('bounds rows read from an unproven turn across %i later turns', async (laterTurns, maxRows) => {
-  vi.useFakeTimers({ now: 0, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ now: 0, toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] })
   const sessionId = 'chat-x'
   const journal = openRunJournal(sessionId, 'claude', Date.now)
   type Host = Parameters<typeof watchBotTurnEnds>[0]
@@ -41,7 +42,9 @@ it.each([
       userItemId: agentJournalSubmissionKey(send.clientMessageId),
       state: 'unverifiable'
     })
-    const result = watch.next(send, Date.now() + 6 * 60 * 60 * 1000).catch(() => {})
+    const result = watch
+      .next(send, { unprovenUntil: awakeNow() + 6 * 60 * 60 * 1000 })
+      .catch(() => {})
     await vi.advanceTimersByTimeAsync(0)
     rows = 0
     for (let i = 0; i < laterTurns; i++) {

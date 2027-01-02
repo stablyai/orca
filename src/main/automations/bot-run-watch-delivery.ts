@@ -6,6 +6,7 @@ import type { BotRunCompletion } from '../bots/runs/bot-run-results'
 import type { BotRunSend, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import type { BotAutomationSessions, BotRunResults } from './bot-automation-launch'
+import { awakeNow } from '../power/awake-clock'
 import { AutomationLaunchWithdrawnError } from './launch/automation-launch-gate'
 
 export type WatchBotRunDelivery = {
@@ -48,8 +49,11 @@ export async function watchAndDeliverBotRun({
       turns.dispose()
       signal.throwIfAborted()
     }
-    const unprovenUntil = (run.dispatchedAt ?? run.createdAt) + 6 * 60 * 60 * 1000
-    const ended = await turns.next(send, unprovenUntil)
+    const ranFor = Date.now() - (run.dispatchedAt ?? run.createdAt)
+    const { claudeChatTurn, ...ended } = await turns.next(send, {
+      unprovenUntil: awakeNow() + 6 * 60 * 60 * 1000 - ranFor,
+      includeClaudeUsage: runsIn === 'chat'
+    })
     signal?.throwIfAborted()
     // A run that timed out before its prompt landed has already failed; nothing posts for it.
     if (isOpen && !isOpen()) {
@@ -65,7 +69,10 @@ export async function watchAndDeliverBotRun({
       target: {
         runsIn,
         resultsTo,
-        letBotReact: automation.bot?.letBotReact === true,
+        // The choice the run was made with: an edit since then is for later runs.
+        letBotReact:
+          (run.resultsTo ?? automation.bot?.resultsTo) !== 'thread' &&
+          automation.bot?.letBotReact === true,
         ...(threadPost ? { threadPost } : {})
       },
       sessionId: send.sessionId,
@@ -82,6 +89,9 @@ export async function watchAndDeliverBotRun({
       )
     }
     completionSucceeded = 'outcome' in ended ? delivered.status === 'completed' : undefined
+    if (completionSucceeded && !ended.followedLimit && claudeChatTurn) {
+      return { ...delivered, claudeChatTurn }
+    }
     return delivered
   } finally {
     signal?.removeEventListener('abort', onAbort)

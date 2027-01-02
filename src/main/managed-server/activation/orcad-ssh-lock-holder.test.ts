@@ -27,13 +27,16 @@ import {
   execOrcadRemote,
   launchOrcadAndAwaitReadiness
 } from '../install/orcad-remote-runtime-control'
-import { prepareOrcadLaunchSshAuth } from '../install/orcad-ssh-auth-sock'
-import { acquireInstallLock, RemoteInstallLockBusyError } from '../install/remote-install-lock'
+import { prepareOrcadLaunchSshAuth } from '../install/launch/orcad-ssh-auth-sock'
+import {
+  acquireInstallLock,
+  RemoteInstallLockBusyError
+} from '../install/install-lock/remote-install-lock'
 import {
   startInstallLockHolder,
   startSshInstallLockHolder
-} from '../install/remote-install-lock-holder'
-import { INSTALL_LOCK_HOLDER_FILENAME } from '../install/remote-install-lock-holder-commands'
+} from '../install/install-lock/remote-install-lock-holder'
+import { INSTALL_LOCK_HOLDER_FILENAME } from '../install/install-lock/remote-install-lock-holder-commands'
 import type { RemoteCommandChannel } from '../install/remote-install-transport'
 import { ORCAD_FENCE_OWNER_FILENAME, OrcadFenceLostError } from './orcad-activation-fence-scope'
 import {
@@ -505,7 +508,7 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
       false
     )
 
-    // System SSH hides shared-session refusal behind a second login and prints the error on stderr.
+    // System SSH with sharedLoginOnly fails closed with exit 255 instead of opening a second login.
     for (const limit of [1, 2]) {
       const base = createShSshTransport()
       const conn: OrcadHostTransport & { canRunConcurrentExecCommands(): boolean } = {
@@ -514,7 +517,7 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
         exec: async (command, opts) =>
           base.conn.exec(
             base.openChannels.size >= limit
-              ? `printf 'mux_client_request_session: session request failed: Session open refused by peer\\n' >&2; ${command}`
+              ? `printf 'mux_client_request_session: session request failed: Session open refused by peer\\n' >&2; ${opts?.sharedLoginOnly ? 'exit 255' : command}`
               : command,
             opts
           )

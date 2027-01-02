@@ -8,7 +8,7 @@ import {
   type GitHubInstallRecord
 } from '@/lib/bots/connectors/bot-github-install-record'
 import { useRunPendingGitHubAccess } from '@/lib/bots/connectors/bot-github-pending-access'
-import { useBotGitHubRead } from '@/lib/bot-github-state'
+import { useBotGitHubRead } from '@/lib/bots/connectors/bot-github-state'
 import {
   hasConnectorResume,
   useConnectorConnect

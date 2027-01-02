@@ -18,6 +18,7 @@ import {
 import { isTelemetryEnabled, track } from '../telemetry/client'
 import { initCohortClassifier } from '../telemetry/cohort-classifier'
 import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-classifier'
+import { linuxPackageTypeProps } from '../telemetry/linux-platform-props'
 import { trackRustNativeDaemonLaunch } from '../telemetry/rust-native-daemon-telemetry'
 
 export type ProfileStateAuthorityTelemetry = Omit<
@@ -61,7 +62,7 @@ export function installTelemetryReporters(
   initOnboardingCohortClassifier(store)
   setBunAotRuntimeHealthSink({
     isEnabled: isTelemetryEnabled,
-    track: (payload) => track('bun_aot_runtime_health', payload)
+    track: (payload) => track('bun_aot_runtime_health', { ...payload, ...linuxPackageTypeProps() })
   })
   // Inject tracking because plain-Node daemon/CLI imports of pty-backend cannot load Electron telemetry.
   const reportRustPtyHostLaunch = (status: RustPtyHostLaunchStatus): void => {

@@ -50,43 +50,7 @@ export function normalizePiCompatibleEvent(
 
   // Use this event's tool_name so a cached question cannot reopen its wait.
   const toolName = readString(hookPayload, 'tool_name')
-  const isPiCompatibleAsk =
-    ((agentType === 'pi' && isAskUserQuestionTool(toolName)) ||
-      (agentType === 'omp' && toolName === 'ask')) &&
-    (eventName === 'tool_call' || eventName === 'tool_execution_start')
-  // OMP emits approvals only after policy chooses a human prompt; ambient approval_mode (even yolo) cannot override that verdict.
-  const isOmpApprovalRequest = agentType === 'omp' && eventName === 'tool_approval_requested'
-  const isOmpApprovalResolution = agentType === 'omp' && eventName === 'tool_approval_resolved'
-  const isOmpPlanReview = agentType === 'omp' && eventName === 'plan_review_requested'
-  const isOmpPlanReviewEnd = agentType === 'omp' && eventName === 'plan_review_resolved'
-  const isPiUiPrompt =
-    agentType === 'pi' && (eventName === 'ui_prompt_start' || hookPayload.ui_prompt_active === true)
-  const isPiUiPromptEnd = agentType === 'pi' && eventName === 'ui_prompt_end'
-  // Why: Pi posts these only between a finished reply and its settle (compaction, or earlier subagents still running).
-  const isPiFinishedReplyUnsettled =
-    agentType === 'pi' && (eventName === 'compaction_start' || eventName === 'held_turn_end')
-
-  let stateName =
-    isPiCompatibleAsk || isOmpApprovalRequest || isOmpPlanReview
-      ? 'blocked'
-      : isPiFinishedReplyUnsettled ||
-          eventName === 'before_agent_start' ||
-          eventName === 'agent_start' ||
-          eventName === 'tool_call' ||
-          eventName === 'tool_execution_start' ||
-          eventName === 'tool_execution_end' ||
-          eventName === 'message_end'
-        ? 'working'
-        : eventName === 'agent_end'
-          ? 'done'
-          : null
-
-  if (isPiUiPrompt) {
-    stateName = 'waiting'
-  } else if (isPiUiPromptEnd || isOmpPlanReviewEnd || isOmpApprovalResolution) {
-    stateName = hookPayload.is_idle === true ? 'done' : 'working'
-  }
-
+  const stateName = piCompatibleState(agentType, eventName, toolName, hookPayload)
   if (
     !stateName ||
     (stateName === 'working' && holdsOmpApproval(state, agentType, eventName, paneKey)) ||
@@ -133,6 +97,50 @@ export function normalizePiCompatibleEvent(
     // Why: the extension ends a run whose session was replaced; that is not a completed turn.
     ...(isSessionBoundary ? { sessionBoundary: true } : {})
   })
+}
+
+/** What an event says the run is doing; null for one that says nothing about it. */
+function piCompatibleState(
+  agentType: 'pi' | 'omp' | 'prime-agent',
+  eventName: unknown,
+  toolName: string | undefined,
+  hookPayload: Record<string, unknown>
+): 'blocked' | 'waiting' | 'working' | 'done' | null {
+  const isPiCompatibleAsk =
+    ((agentType === 'pi' && isAskUserQuestionTool(toolName)) ||
+      (agentType === 'omp' && toolName === 'ask')) &&
+    (eventName === 'tool_call' || eventName === 'tool_execution_start')
+  // OMP emits approvals only after policy chooses a human prompt; ambient approval_mode (even yolo) cannot override that verdict.
+  const isOmpApprovalRequest = agentType === 'omp' && eventName === 'tool_approval_requested'
+  const isOmpApprovalResolution = agentType === 'omp' && eventName === 'tool_approval_resolved'
+  const isOmpPlanReview = agentType === 'omp' && eventName === 'plan_review_requested'
+  const isOmpPlanReviewEnd = agentType === 'omp' && eventName === 'plan_review_resolved'
+  const isPiUiPrompt =
+    agentType === 'pi' && (eventName === 'ui_prompt_start' || hookPayload.ui_prompt_active === true)
+  const isPiUiPromptEnd = agentType === 'pi' && eventName === 'ui_prompt_end'
+  // Why: Pi posts these only between a finished reply and its settle (compaction, or earlier subagents still running).
+  const isPiFinishedReplyUnsettled =
+    agentType === 'pi' && (eventName === 'compaction_start' || eventName === 'held_turn_end')
+
+  if (isPiUiPrompt) {
+    return 'waiting'
+  }
+  if (isPiUiPromptEnd || isOmpPlanReviewEnd || isOmpApprovalResolution) {
+    return hookPayload.is_idle === true ? 'done' : 'working'
+  }
+  return isPiCompatibleAsk || isOmpApprovalRequest || isOmpPlanReview
+    ? 'blocked'
+    : isPiFinishedReplyUnsettled ||
+        eventName === 'before_agent_start' ||
+        eventName === 'agent_start' ||
+        eventName === 'tool_call' ||
+        eventName === 'tool_execution_start' ||
+        eventName === 'tool_execution_end' ||
+        eventName === 'message_end'
+      ? 'working'
+      : eventName === 'agent_end'
+        ? 'done'
+        : null
 }
 
 /** OMP posts session_start only before its first run: an idle row whose model picker can already switch (#26191). */

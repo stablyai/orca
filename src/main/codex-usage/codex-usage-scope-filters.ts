@@ -8,7 +8,7 @@ import {
   filterUsageSessions
 } from '../usage/reporting/range-query/usage-scope-filters'
 
-export type ScopedCodexUsageModelRow = {
+type ScopedCodexUsageModelRow = {
   modelKey: string
   modelLabel: string
   hasInferredPricing: boolean

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import spanish from '../../../mobile/src/i18n/locales/es.json'
 import { createOrcaI18n, type OrcaI18n } from '#shared/i18n/orca-i18n-instance'
 import { AutomationService } from './automation-service'
+import { AWAKE_CLOCK_HEARTBEAT_MS, AWAKE_CLOCK_IDLE_MS } from '../power/awake-clock'
 import { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
@@ -83,7 +84,7 @@ const { automationRunErrorText } = await vi.importActual<{
 
 /** A reused chat whose host admits the prompt once `journal` frees, in the host's order: the queued
  *  mutation's check, the journal's own work, the check inside the admission write, its commit. */
-function reusedChatHost(journal: Promise<unknown>, afterCommit: Promise<unknown>) {
+function reusedChatHost(journal: () => Promise<unknown>, afterCommit: Promise<unknown>) {
   const committed: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse calls only send and revealSession on the host
   const host = {
@@ -92,7 +93,7 @@ function reusedChatHost(journal: Promise<unknown>, afterCommit: Promise<unknown>
       params: { beforeRun?: () => void; admitting?: () => void; admitted?: () => void }
     ) => {
       params.beforeRun?.()
-      await journal
+      await journal()
       params.admitting?.()
       committed.push('prompt')
       params.admitted?.()
@@ -408,6 +409,8 @@ describe('a launch counts as taken once its agent has the prompt', () => {
   afterEach(async () => {
     setStructuredAgentSessionHost(null)
     await closeTestStores()
+    // The process-wide awake clock must stop beating before its timers are reset.
+    await vi.advanceTimersByTimeAsync(AWAKE_CLOCK_IDLE_MS + AWAKE_CLOCK_HEARTBEAT_MS)
     vi.useRealTimers()
     vi.restoreAllMocks()
     rmSync(testState.dir, { recursive: true, force: true })
@@ -636,6 +639,25 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     }
   })
 
+  it('does not count 8 hours asleep toward the limit of an unproven bot turn', async () => {
+    const fixture = await quittingBotRuns()
+    try {
+      const saved = await fixture.startRun()
+      await vi.advanceTimersByTimeAsync(1_000)
+      vi.setSystemTime(Date.now() + 8 * 60 * 60 * 1000)
+      fixture.turn('unverifiable')
+      await vi.advanceTimersByTimeAsync(5 * 60 * 60 * 1000)
+      expect(saved().status).toBe('dispatched')
+      expect(fixture.alerts).toEqual([])
+
+      await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
+      expect(saved().errorCode).toBe('agentInterruptedOpenChat')
+      expect(fixture.alerts).toHaveLength(1)
+    } finally {
+      fixture.cleanup()
+    }
+  })
+
   it('gives an unproven bot continuation a minute after a usage reset past six hours', async () => {
     const fixture = await quittingBotRuns('chat', true)
     try {
@@ -717,7 +739,7 @@ describe('a launch counts as taken once its agent has the prompt', () => {
   )
 
   it('keeps a move refusal translatable when the phone reads the failed run', async () => {
-    const committed = reusedChatHost(Promise.resolve(), Promise.resolve())
+    const committed = reusedChatHost(() => Promise.resolve(), Promise.resolve())
     const { store, automation, service } = await reusedChatService(true)
     try {
       const run = await service.runNow(automation.id)
@@ -781,7 +803,7 @@ describe('a launch counts as taken once its agent has the prompt', () => {
 
   it("never admits a reused chat's prompt once its limit ran out while the journal was busy", async () => {
     const journal = hold(undefined)
-    const committed = reusedChatHost(journal.held, Promise.resolve())
+    const committed = reusedChatHost(journal.wait, Promise.resolve())
     const { store, automation, service } = await reusedChatService()
 
     const failed = await failThenWake(
@@ -789,7 +811,7 @@ describe('a launch counts as taken once its agent has the prompt', () => {
       store,
       automation.id,
       STRUCTURED_AGENT_SESSION_START_WAIT_MS,
-      journal.release
+      journal
     )
 
     expect(failed).toMatchObject({ status: 'dispatch_failed', errorCode: 'chatDidNotTakeRun' })

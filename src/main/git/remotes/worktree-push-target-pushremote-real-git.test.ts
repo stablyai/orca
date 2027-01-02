@@ -1,9 +1,10 @@
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { getRemoteFetchRefspecs } from '../refs/fork-remotes/fork-remote-refspec'
 import { composeWorktreeId } from '#shared/worktree/id'
 import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
@@ -13,6 +14,7 @@ import {
   hasBranchConfigUsingRemote,
   type GitRemoteExec
 } from './worktree-push-target-cleanup'
+import { materializeWorktreePushTargetRemote } from './worktree-push-target-materialization'
 import { reconcileOrphanedPrRemotesWithExec } from './worktree-push-target-reconciliation'
 import { migrateForkRemoteRefspecsWithExec } from './worktree-push-target-refspec-migration'
 import {
@@ -24,6 +26,7 @@ const execFileAsync = promisify(execFile)
 const tempPaths: string[] = []
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   for (const path of tempPaths.splice(0)) {
     rmSync(path, { recursive: true, force: true })
   }
@@ -239,3 +242,45 @@ it('keeps tracking refs when a new workspace claims the path before branch clean
   const refs = await execGit(['for-each-ref', '--format=%(refname)', 'refs/remotes'], repoPath)
   expect(refs.stdout.trim()).toBe('refs/remotes/pr-alice/next')
 })
+
+it.skipIf(process.platform === 'win32')(
+  'keeps a shared fork remote for sibling worktrees while the fetch that added it hangs and fails',
+  async () => {
+    const { repoPath, git, execGit } = createRealGitRepo('orca-fork-siblings-')
+    const [started, gate] = [join(repoPath, 'started'), join(repoPath, 'gate')]
+    const branches = ['feature-a', 'feature-b']
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init')
+    for (const branch of ['stuck', 'stuck-twin', ...branches]) {
+      git('worktree', 'add', '--quiet', '-b', branch, join(repoPath, branch))
+    }
+    execFileSync('mkfifo', [started, gate])
+    const ssh = join(repoPath, 'ssh.sh')
+    writeFileSync(ssh, `#!/bin/sh\n: > '${started}'\ncat '${gate}'\nexit 1\n`, { mode: 0o755 })
+    vi.stubEnv('GIT_SSH_COMMAND', `'${ssh}'`)
+    git('config', 'ssh.variant', 'simple')
+    git('remote', 'add', 'origin', 'git@github.com:stablyai/orca.git')
+    const setUp = (branchName: string, folder = branchName) =>
+      materializeWorktreePushTargetRemote(join(repoPath, folder), {
+        remoteName: 'pr-alice-orca',
+        branchName,
+        remoteUrl: 'git@github.com:alice/orca.git'
+      })
+
+    const stuck = expect(setUp('stuck')).rejects.toThrow()
+    await readFile(started)
+    for (const branch of ['stuck', ...branches]) {
+      git('update-ref', `refs/remotes/pr-alice-orca/${branch}`, 'HEAD')
+    }
+    const twin = expect(setUp('stuck', 'stuck-twin')).rejects.toThrow()
+    await Promise.all(branches.map((branch) => setUp(branch)))
+    await writeFile(gate, '')
+    await Promise.all([stuck, twin])
+
+    expect((await execGit(['remote'], repoPath)).stdout).toBe('origin\npr-alice-orca\n')
+    for (const branchName of branches) {
+      const upstream = ['rev-parse', '--abbrev-ref', `${branchName}@{upstream}`]
+      expect((await execGit(upstream, repoPath)).stdout).toBe(`pr-alice-orca/${branchName}\n`)
+    }
+    await expect(execGit(['config', 'branch.stuck-twin.remote'], repoPath)).rejects.toThrow()
+  }
+)

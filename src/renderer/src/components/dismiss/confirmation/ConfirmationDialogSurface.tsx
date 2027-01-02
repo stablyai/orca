@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { ignoreRepeatedClick } from '@/components/ui/held-key-guard'
+import { returnFocusAfterCancel } from '@/components/dismiss/use-cancelled-dialog-focus'
 import type { ConfirmationDialogOptions } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -20,13 +21,14 @@ import { cn } from '@/lib/class-names'
 export type ConfirmationDialogRequest = {
   id: number
   opener?: Element | null
+  fromFloatingWorkspace?: boolean
   options: ConfirmationDialogOptions
   resolve: (confirmed: boolean) => void
 }
 
 /** The aria-labelledby fallback covers DropdownMenu only, excluding ContextMenu and submenus. */
 function restoreTarget(opener: Element | null | undefined): HTMLElement | null {
-  if (!(opener instanceof HTMLElement)) {
+  if (!(opener instanceof HTMLElement) || opener === document.body) {
     return null
   }
   if (opener.isConnected) {
@@ -183,12 +185,13 @@ export function ConfirmationDialogSurface({
             confirmButtonRef.current?.focus()
           }
         }}
+        // Why: Radix returns focus only to a DialogTrigger; a confirm has none, so focus falls to body.
         onCloseAutoFocus={() => {
-          // Why: Radix returns focus only to a DialogTrigger; a confirm has none, so focus falls to body.
-          const active = document.activeElement
-          if (!active || active === document.body) {
-            restoreTarget(displayedRequest?.opener)?.focus({ preventScroll: true })
+          const opener = restoreTarget(displayedRequest?.opener)
+          if (!opener && document.activeElement === document.body) {
+            options?.returnFocus?.()
           }
+          returnFocusAfterCancel(opener, displayedRequest?.fromFloatingWorkspace)
         }}
       >
         {options?.media ? (

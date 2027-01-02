@@ -181,136 +181,112 @@ export function isContainerMemberDeclarator(decl: Node): boolean {
   )
 }
 
-export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
-  const parentType = declNode.type
-  if (isEnumMember(declNode)) {
-    return 'constant'
+/** A name bound to a value takes the kind of that value: `const load = () => {}` is a function. */
+function kindOfAssignedValue(declNode: Node): DocumentSymbolKindName {
+  let value = declNode.childForFieldName(
+    declNode.type === 'assignment_expression' ? 'right' : 'value'
+  )
+  while (value?.type === 'assignment_expression') {
+    value = value.childForFieldName('right')
   }
-  if (
-    parentType === 'variable_declarator' ||
-    parentType === 'assignment_expression' ||
-    parentType === 'pair'
-  ) {
-    let value = declNode.childForFieldName(
-      parentType === 'assignment_expression' ? 'right' : 'value'
-    )
-    while (value?.type === 'assignment_expression') {
-      value = value.childForFieldName('right')
-    }
-    const valueType = value?.type ?? ''
-    if (/function|arrow/.test(valueType)) {
-      return 'function'
-    }
-    if (/class/.test(valueType)) {
-      return 'class'
-    }
-    const container = declNode.parent
-    if (container?.type === 'lexical_declaration' && container.firstChild?.text === 'const') {
-      return 'constant'
-    }
-    return 'variable'
+  const valueType = value?.type ?? ''
+  if (/function|arrow/.test(valueType)) {
+    return 'function'
   }
-  if (parentType === 'variable_assignment') {
-    // Bash `readonly NAME=...` / `declare -r NAME=...` cannot be reassigned.
-    const command = declNode.parent
-    const isReadonly =
-      command?.type === 'declaration_command' &&
-      (command.firstChild?.text === 'readonly' ||
-        command.namedChildren.some((child) => child?.type === 'word' && /^-\w*r/.test(child.text)))
-    return isReadonly ? 'constant' : 'variable'
+  if (/class/.test(valueType)) {
+    return 'class'
   }
-  if (parentType === 'function_definition') {
-    const memberContainer =
+  const container = declNode.parent
+  return container?.type === 'lexical_declaration' && container.firstChild?.text === 'const'
+    ? 'constant'
+    : 'variable'
+}
+
+/** Bash `readonly NAME=...` / `declare -r NAME=...` cannot be reassigned. */
+function isReadonlyShellVariable(declNode: Node): boolean {
+  const command = declNode.parent
+  return (
+    command?.type === 'declaration_command' &&
+    (command.firstChild?.text === 'readonly' ||
+      command.namedChildren.some((child) => child?.type === 'word' && /^-\w*r/.test(child.text)))
+  )
+}
+
+/** Python, C++ and Rust methods, whose node type is that of a free function. */
+function isFunctionInClassBody(declNode: Node): boolean {
+  if (declNode.type === 'function_definition') {
+    const body =
       declNode.parent?.type === 'decorated_definition' ? declNode.parent.parent : declNode.parent
-    if (memberContainer?.type === 'block' && memberContainer.parent?.type === 'class_definition') {
-      return 'method'
-    }
+    return body?.type === 'block' && body.parent?.type === 'class_definition'
   }
-  if (parentType === 'function_declarator') {
-    // C++ member functions; friend, parameter and body scopes stop the walk and stay `function`.
+  if (declNode.type === 'function_declarator') {
+    // Friend, parameter and body scopes stop the walk and stay `function`.
     let container = declNode.parent
     while (container && CPP_MEMBER_WRAPPER_TYPES.has(container.type)) {
       container = container.parent
     }
-    if (
+    return (
       container?.type === 'field_declaration_list' &&
       CPP_MEMBER_OWNER_TYPES.has(container.parent?.type ?? '')
-    ) {
-      return 'method'
-    }
+    )
   }
-  if (parentType === 'function_item' || parentType === 'function_signature_item') {
-    const memberContainer = declNode.parent?.parent
-    if (memberContainer?.type === 'impl_item' || memberContainer?.type === 'trait_item') {
-      return 'method'
-    }
+  if (declNode.type === 'function_item' || declNode.type === 'function_signature_item') {
+    const ownerType = declNode.parent?.parent?.type
+    return ownerType === 'impl_item' || ownerType === 'trait_item'
   }
-  if (parentType === 'type_spec') {
-    let typeChild = declNode.childForFieldName('type')
-    while (typeChild?.type === 'parenthesized_type') {
-      typeChild = typeChild.namedChildren.find((child) => child?.type !== 'comment') ?? null
-    }
-    const specType = typeChild?.type
-    if (specType === 'struct_type') {
-      return 'struct'
-    }
-    if (specType === 'interface_type') {
-      return 'interface'
-    }
+  return false
+}
+
+function kindOfGoType(typeSpec: Node): DocumentSymbolKindName {
+  let specified = typeSpec.childForFieldName('type')
+  while (specified?.type === 'parenthesized_type') {
+    specified = specified.namedChildren.find((child) => child?.type !== 'comment') ?? null
   }
-  if (parentType === 'annotation_type_declaration' || /interface|trait/.test(parentType)) {
-    return 'interface'
-  }
-  if (parentType === 'indexer_declaration') {
-    return 'property'
-  }
-  if (parentType === 'operator_declaration' || parentType === 'conversion_operator_declaration') {
-    return 'method'
-  }
-  if (/class/.test(parentType)) {
-    return 'class'
-  }
-  if (parentType === 'record_declaration') {
-    // C# `record struct` is a value type; Java records and C# `record` / `record class` are classes.
-    return declNode.children.some((child) => child?.type === 'struct') ? 'struct' : 'class'
-  }
-  if (/(?:^|_)(?:struct|union)/.test(parentType)) {
+  if (specified?.type === 'struct_type') {
     return 'struct'
   }
-  if (/enum/.test(parentType)) {
-    return 'enum'
+  return specified?.type === 'interface_type' ? 'interface' : 'type'
+}
+
+/** The first match wins: `preproc_function_def` is a function and `annotation_type_element_declaration` a method, though each also matches a later row. */
+const KINDS_BY_NODE_TYPE: readonly (readonly [RegExp, DocumentSymbolKindName])[] = [
+  [/^annotation_type_declaration$|interface|trait/, 'interface'],
+  [/^indexer_declaration$/, 'property'],
+  [/^(?:conversion_)?operator_declaration$/, 'method'],
+  [/class/, 'class'],
+  [/(?:^|_)(?:struct|union)/, 'struct'],
+  [/enum/, 'enum'],
+  [/^annotation_type_element_declaration$|method|constructor|destructor/, 'method'],
+  [/function|macro/, 'function'],
+  [/^namespace_alias_definition$/, 'module'],
+  [/^(?:delegate_declaration|associated_type|concept_definition)$|type_|alias/, 'type'],
+  [/module|namespace|mod_/, 'module'],
+  [/const|preproc/, 'constant'],
+  [/field|property|event/, 'property']
+]
+
+export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
+  if (isEnumMember(declNode)) {
+    return 'constant'
   }
-  if (
-    parentType === 'annotation_type_element_declaration' ||
-    /method|constructor|destructor/.test(parentType)
-  ) {
+  if (isFunctionInClassBody(declNode)) {
     return 'method'
   }
-  if (/function|macro/.test(parentType)) {
-    return 'function'
+  switch (declNode.type) {
+    case 'variable_declarator':
+    case 'assignment_expression':
+    case 'pair':
+      return kindOfAssignedValue(declNode)
+    case 'variable_assignment':
+      return isReadonlyShellVariable(declNode) ? 'constant' : 'variable'
+    case 'type_spec':
+      return kindOfGoType(declNode)
+    case 'record_declaration':
+      // C# `record struct` is a value type; Java records and C# `record` / `record class` are classes.
+      return declNode.children.some((child) => child?.type === 'struct') ? 'struct' : 'class'
+    case 'assignment':
+      return declNode.childForFieldName('left')?.type === 'constant' ? 'constant' : 'variable'
+    default:
+      return KINDS_BY_NODE_TYPE.find(([type]) => type.test(declNode.type))?.[1] ?? 'variable'
   }
-  if (parentType === 'namespace_alias_definition') {
-    return 'module'
-  }
-  if (
-    parentType === 'delegate_declaration' ||
-    parentType === 'associated_type' ||
-    parentType === 'concept_definition' ||
-    /type_|alias/.test(parentType)
-  ) {
-    return 'type'
-  }
-  if (/module|namespace|mod_/.test(parentType)) {
-    return 'module'
-  }
-  if (/const|preproc/.test(parentType)) {
-    return 'constant'
-  }
-  if (/field|property|event/.test(parentType)) {
-    return 'property'
-  }
-  if (parentType === 'assignment' && declNode.childForFieldName('left')?.type === 'constant') {
-    return 'constant'
-  }
-  return 'variable'
 }

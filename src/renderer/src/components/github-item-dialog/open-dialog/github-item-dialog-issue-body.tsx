@@ -13,7 +13,7 @@ import {
   patchCachedPRChecks,
   patchCachedPRReviewRequests,
   patchCachedWorkItemBody
-} from '../load-item-details/work-item-details-cache'
+} from '@/lib/work-items/github/work-item-details-cache'
 
 export function GitHubItemDialogIssueBody({
   workItem,

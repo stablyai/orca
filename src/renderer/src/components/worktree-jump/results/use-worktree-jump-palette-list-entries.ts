@@ -11,7 +11,7 @@ import {
   type PaletteListEntry
 } from '../worktree-jump-palette-model'
 import { buildPaletteListEntryRenderKeys } from '@/components/cmd-j/palette-list-entry-render-keys'
-import { BROWSER_NAVIGATION_ACTION_ID } from '@/components/cmd-j/browser-navigation-action'
+import { isTypedAddressActionId } from '@/components/cmd-j/browser-navigation-action'
 import {
   buildPaletteExtraSectionEntries,
   type PaletteExtraSlot
@@ -70,14 +70,13 @@ export function useWorktreeJumpPaletteListEntries({
       visibleExtraSections
     } = paletteSections
     // Exact entity matches keep priority; issue/PR URLs keep their jump and create rows first.
-    const browserNavigationItem =
+    const typedAddressItems =
       taskSourceUrl || !paletteSections.hasExactEntityDestination
-        ? middleItems.find(
-            (item) =>
-              item.type === 'quick-action' && item.result.id === BROWSER_NAVIGATION_ACTION_ID
+        ? middleItems.filter(
+            (item) => item.type === 'quick-action' && isTypedAddressActionId(item.result.id)
           )
-        : undefined
-    const visibleMiddleItems = middleItems.filter((item) => item !== browserNavigationItem)
+        : []
+    const visibleMiddleItems = middleItems.filter((item) => !typedAddressItems.includes(item))
     const extraSections = [...visibleExtraSections, chatPlacement.slot, chatPlacement.end]
     // Where the next past chat would go, whether or not one is listed yet.
     let chatSlotEnd = 0
@@ -129,9 +128,11 @@ export function useWorktreeJumpPaletteListEntries({
     const pushExtras = (slot: PaletteExtraSlot): void => {
       const start = entries.length
       entries.push(...buildPaletteExtraSectionEntries(extraSections, slot, t, handleExpandSection))
-      if (slot === (chatPlacement.slot.leads ? 'leading' : 'after-previews')) {
+      if (slot === (chatPlacement.slot.leads ? 'leading' : 'after-tabs')) {
         chatSlotRows = entries.length - start
-        chatSlotEnd = entries.length
+        // New rows go above the slot's own "See more", so a selected one is not above them.
+        const endsInHint = chatSlotRows > 0 && entries.at(-1)?.type === 'hint'
+        chatSlotEnd = entries.length - Number(endsInHint)
       }
     }
     const showWorktreeHeader = visibleWorktreeItems.length > 0
@@ -227,9 +228,7 @@ export function useWorktreeJumpPaletteListEntries({
         pushWorktreeSection()
       }
       pushCreate()
-      if (browserNavigationItem) {
-        entries.push(browserNavigationItem)
-      }
+      entries.push(...typedAddressItems)
       return { listEntries: entries, defaultSelectionStart: 0 }
     }
     if (!hasQuery) {
@@ -241,9 +240,7 @@ export function useWorktreeJumpPaletteListEntries({
       pushExtras({ emptyQuery: 'last' })
       return { listEntries: entries, defaultSelectionStart }
     }
-    if (browserNavigationItem) {
-      entries.push(browserNavigationItem)
-    }
+    entries.push(...typedAddressItems)
     if (multiPrimaryLayout) {
       const middleFirst = middleLeadsSections && !multiPrimaryFirstScreen
       if (middleFirst) {
@@ -274,10 +271,13 @@ export function useWorktreeJumpPaletteListEntries({
     const liveStart = entries.length
     if (openTabsLeadSections) {
       pushOpenTabSection()
+      pushExtras('after-tabs')
     }
     pushExtras('before-workspaces')
     pushWorktreeSection()
-    pushExtras('after-previews')
+    if (!openTabsLeadSections) {
+      pushExtras('after-tabs')
+    }
     // Chats that arrive late make room in a single long list after its first rows.
     chatSlotEnd = Math.min(chatSlotEnd, liveStart + 1 + TYPED_QUERY_LEADING_PREVIEW)
     pushExtras('after-workspaces')

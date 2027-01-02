@@ -1,5 +1,6 @@
 import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import {
+  commitInputDecision,
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -32,36 +33,47 @@ export async function steerCodexTurn(
   try {
     checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
     const enqueue = (mode: Parameters<Parameters<StructuredAgentSessionAdmitFreshInput>[0]>[0]) => {
-      const state = host.permissions
-      if (state && mode !== (state.appliedMode ?? state.acquiredMode)) {
+      const canWrite = () => {
+        const state = host.permissions
+        if (state && mode !== (state.appliedMode ?? state.acquiredMode)) {
+          return false
+        }
+        checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+        if (
+          input.liveTurnId !== undefined &&
+          (!host.activeTurnIds?.has(expectedTurnId) || host.abortedTurnIds?.has(expectedTurnId))
+        ) {
+          refuseLiveInput()
+        }
+        return true
+      }
+      if (!canWrite()) {
         return { kind: 'acquire' as const, reason: 'permission' as const }
       }
-      checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-      if (
-        input.liveTurnId !== undefined &&
-        (!host.activeTurnIds?.has(expectedTurnId) || host.abortedTurnIds?.has(expectedTurnId))
-      ) {
-        refuseLiveInput()
-      }
-      host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
       return {
-        kind: 'sent' as const,
-        response: requestCodexTurn(
-          host,
-          'turn/steer',
-          input,
-          {
-            threadId: host.threadId,
-            expectedTurnId,
-            clientUserMessageId: input.clientMessageId
-          },
-          { timeoutMs: input.timeoutMs, onReply: input.onReply }
-        )
+        kind: 'write' as const,
+        canWrite,
+        send: () => {
+          host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
+          return requestCodexTurn(
+            host,
+            'turn/steer',
+            input,
+            {
+              threadId: host.threadId,
+              expectedTurnId,
+              clientUserMessageId: input.clientMessageId
+            },
+            { timeoutMs: input.timeoutMs, onReply: input.onReply }
+          )
+        }
       }
     }
     const admission = input.admitFreshInput
       ? await input.admitFreshInput(enqueue, input.signal, 'steer')
-      : enqueue(host.permissions?.appliedMode ?? host.permissions?.acquiredMode ?? 'ask')
+      : commitInputDecision(
+          enqueue(host.permissions?.appliedMode ?? host.permissions?.acquiredMode ?? 'ask')
+        )
     if (admission.kind !== 'sent') {
       host.dispatchEchoes.disarm(input.clientMessageId)
       throw new StructuredAgentSessionInputNotAdmitted(
