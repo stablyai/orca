@@ -212,6 +212,12 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown('- ```\n  code\n  ```\n  text')).toContain('text')
   })
 
+  it('keeps indented code in a list toggle whose opening tag is indented further', () => {
+    const markdown =
+      '- item\n    <details>\n  <summary>Title</summary>\n\n      code\n\n  </details>'
+    expect(roundTripMarkdown(markdown)).toContain('```\n  code\n')
+  })
+
   it('reads a toggle in a list the same from a CRLF file', () => {
     const markdown =
       '- \n  <details>\n  <summary>Title</summary>\n\n  - [ ] one\n  - [x] two\n\n  </details>'
