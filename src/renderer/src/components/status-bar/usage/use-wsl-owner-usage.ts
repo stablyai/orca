@@ -300,6 +300,8 @@ export function useWslOwnerUsage(
   const refreshGlm = local.zcodePlanApiKeyConfigured === true && isProviderConfigured(local.zcode)
   const refreshDeepSeek =
     local.deepseekApiKeyConfigured === true && isProviderConfigured(local.deepseek)
+  const refreshRadius =
+    local.radiusAuthConfigured === true && isProviderConfigured(local.radius)
   const { triggerRefresh: refreshAntigravity } = antigravity
   const refresh = useCallback(
     async (
@@ -341,6 +343,9 @@ export function useWslOwnerUsage(
           : null,
         (all || refreshProvider === 'deepseek') && refreshDeepSeek
           ? window.api.rateLimits.refreshDeepSeek()
+          : null,
+        (all || refreshProvider === 'radius') && refreshRadius
+          ? window.api.rateLimits.refreshRadius()
           : null
       ])
     },
@@ -358,7 +363,8 @@ export function useWslOwnerUsage(
       codexTarget,
       refreshAntigravity,
       refreshGlm,
-      refreshDeepSeek
+      refreshDeepSeek,
+      refreshRadius
     ]
   )
 

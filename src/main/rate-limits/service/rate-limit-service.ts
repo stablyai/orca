@@ -138,6 +138,8 @@ export class RateLimitService {
     this.refreshAndRead(this.parts.queue.fetchForced('zcode'))
   refreshDeepSeek = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.parts.queue.fetchForced('deepSeek'))
+  refreshRadius = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.parts.queue.fetchForced('radius'))
   refreshCursor = (options?: { desktopPrompt: boolean }): Promise<RateLimitState> =>
     this.parts.cursorSignIn.refresh(options)
   refreshAntigravity = (options?: { allowDisabled?: boolean }): Promise<RateLimitState> =>

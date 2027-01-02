@@ -48,6 +48,7 @@ export function buildFullCycleStartState(options: {
   zcodeSkipped: boolean
   zcodeMissingCredential: boolean
   zcodeConfigChanged: boolean
+  radiusDisabled: boolean
   withFetchingStatus: (
     limits: ProviderRateLimits | null,
     provider: ActiveRateLimitProvider
@@ -91,6 +92,7 @@ export function buildFullCycleStartState(options: {
       'zcode',
       options.zcodeMissingCredential ? providerDisabledUsageSnapshot('zcode') : previousState.zcode,
       options.zcodeConfigChanged
-    )
+    ),
+    radius: startSlot(options.radiusDisabled, 'radius', previousState.radius)
   }
 }

@@ -202,10 +202,11 @@ export class FullUsageCycle {
             reading: readings.current.codex
           }
         : null
-    const [geminiSettled, cursorSettled, zcodeSettled] = await Promise.all([
+    const [geminiSettled, cursorSettled, zcodeSettled, radiusSettled] = await Promise.all([
       prepared.geminiResultPromise,
       prepared.cursorResultPromise,
-      prepared.zcodeResultPromise
+      prepared.zcodeResultPromise,
+      prepared.radiusResultPromise
     ])
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
@@ -217,8 +218,10 @@ export class FullUsageCycle {
       !prepared.zcodeSkipped &&
       isCurrent('zcode') &&
       prepared.zcodeGeneration === siblings.zcode.generation.current
+    const shouldApplyRadius = !prepared.radiusDisabled && isCurrent('radius')
     const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
+    const radius = settleSiblingProviderResult('radius', radiusSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
     const zcode =
       shouldApplyZcode && !isZcodeUsageCredentialCurrent(settledZcode)
@@ -232,6 +235,9 @@ export class FullUsageCycle {
     }
     if (shouldApplyZcode) {
       backoff.track('zcode', zcode)
+    }
+    if (shouldApplyRadius) {
+      backoff.track('radius', radius)
     }
     readings.update({
       ...readings.current,
@@ -248,7 +254,10 @@ export class FullUsageCycle {
         : prepared.zcodeConfigChanged ||
             (zcode.status === 'error' && !isSameZcodeAccount(previousState.zcode, zcode))
           ? zcode
-          : applyStalePolicy(zcode, previousState.zcode)
+          : applyStalePolicy(zcode, previousState.zcode),
+      radius: shouldApplyRadius
+        ? applyStalePolicy(radius, previousState.radius)
+        : readings.current.radius
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.

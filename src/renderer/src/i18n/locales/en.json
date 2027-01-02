@@ -1756,7 +1756,8 @@
         "antigravityToggleDescription": "Subscription usage for the active workspace.",
         "deepseekToggleDescription": "Prepaid API balance.",
         "copilotToggleDescription": "AI credits remaining on your Copilot CLI account.",
-        "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI."
+        "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI.",
+        "radiusToggleDescription": "Prepaid credit balance and month-to-date spend."
       },
       "menuBarIcon": {
         "description": "Access Orca and check activity from the macOS menu bar.",
@@ -8124,7 +8125,8 @@
             "resetMinuteSuffix": "m",
             "resetHourSuffix": "h",
             "resetDaySuffix": "d",
-            "mistralVibeUsageMenu": "Mistral Vibe Usage"
+            "mistralVibeUsageMenu": "Mistral Vibe Usage",
+            "radiusUsageMenu": "Radius Balance"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -8377,6 +8379,12 @@
               "refresh": {
                 "label": "Run Vibe to refresh",
                 "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
+              }
+            },
+            "radius": {
+              "signIn": {
+                "label": "Sign in to Radius in Pi",
+                "message": "Sign in to Radius in Pi with pi /login radius, then refresh usage. Orca reads Pi’s saved login and never refreshes it."
               }
             }
           },
@@ -13199,7 +13207,18 @@
                 "credits": "ai credits"
               }
             },
-            "claudePolling": "polling"
+            "claudePolling": "polling",
+            "radius": {
+              "title": "Radius",
+              "description": "See the credit balance and month-to-date spend of Pi’s Radius sign-in in the status bar.",
+              "kw": {
+                "radius": "radius",
+                "pi": "pi",
+                "balance": "balance",
+                "credits": "credits",
+                "spend": "spend"
+              }
+            }
           }
         },
         "advanced": {
@@ -13499,7 +13518,12 @@
             "mistralVibeUsage": "Mistral Vibe usage",
             "mistralVibeUsageDescription": "Show the Mistral Vibe monthly budget in the status bar.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "radiusTitle": "Radius balance",
+            "radiusDescription": "Show your Radius credit balance from Pi’s sign-in in the status bar.",
+            "radius": "radius",
+            "pi": "pi",
+            "credits": "credits"
           }
         },
         "auto": {
@@ -17455,6 +17479,25 @@
           "noArgs": "No args",
           "repoCustomArgs": "Repository custom args",
           "globalCustomArgs": "Global custom args"
+        },
+        "RadiusAccountsSection": {
+          "title": "Radius",
+          "subtitle": "See the credit balance and month-to-date spend of the Radius account Pi is signed in to.",
+          "dashboardLink": "Open Radius",
+          "signIn": "Sign in to Radius in Pi",
+          "signInHelp": "Run pi /login radius on the computer running Orca, then refresh. Orca reads Pi’s saved login and never refreshes it.",
+          "expired": "Sign-in expired",
+          "expiredHelp": "Run Pi once so it refreshes the Radius login, then refresh the balance. Orca does not rotate Pi’s tokens.",
+          "error": "Balance unavailable",
+          "usingPi": "Using Pi’s Radius sign-in",
+          "usingPiHelp": "Read from ~/.pi/agent/auth.json and sent only to the Radius gateway. Pi owns the login and its refresh.",
+          "usingPiOnHostHelp": "Read on the remote server from Pi’s auth.json and sent from there only to the Radius gateway.",
+          "noReading": "No Radius reading yet",
+          "noReadingHelp": "Orca reads Pi’s Radius sign-in the next time usage refreshes.",
+          "balanceTitle": "Account balance",
+          "balanceDescription": "Live credit balance for the Radius account Pi is signed in to.",
+          "refreshBalance": "Refresh balance",
+          "spentThisMonth": "Spent this month {{amount}}"
         }
       },
       "right": {

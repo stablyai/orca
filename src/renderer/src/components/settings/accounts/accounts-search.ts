@@ -17,6 +17,10 @@ import {
   ACCOUNTS_MINIMAX_SECTION_ID,
   getAccountsMiniMaxSearchEntries
 } from './accounts-minimax-search'
+import {
+  ACCOUNTS_RADIUS_SECTION_ID,
+  getAccountsRadiusSearchEntries
+} from './accounts-radius-search'
 import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
 import {
   ACCOUNTS_ZCODE_SECTION_ID,
@@ -26,6 +30,7 @@ import {
 export {
   getAccountsDeepSeekSearchEntries,
   getAccountsMiniMaxSearchEntries,
+  getAccountsRadiusSearchEntries,
   getAccountsZcodePlanSearchEntries
 }
 
@@ -37,7 +42,8 @@ export const ACCOUNTS_SECTION_IDS = {
   antigravity: 'accounts-antigravity',
   cursor: 'accounts-cursor',
   copilot: ACCOUNTS_COPILOT_SECTION_ID,
-  deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID
+  deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID,
+  radius: ACCOUNTS_RADIUS_SECTION_ID
 } as const
 
 export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [

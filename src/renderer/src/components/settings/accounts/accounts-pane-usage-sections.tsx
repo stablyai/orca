@@ -6,10 +6,12 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsSearchScope } from '../section-layout/settings-section-search-context'
 import { getAccountsCopilotSearchEntries } from './accounts-copilot-search'
 import { getAccountsDeepSeekBalanceRowSearchEntry } from './accounts-deepseek-search'
+import { getAccountsRadiusBalanceRowSearchEntry } from './accounts-radius-search'
 import {
   getAccountsCursorSearchEntries,
   getAccountsDeepSeekSearchEntries,
   getAccountsMiniMaxSearchEntries,
+  getAccountsRadiusSearchEntries,
   getAccountsZcodePlanSearchEntries
 } from './accounts-search'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
@@ -19,12 +21,16 @@ import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-ac
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
+import { RadiusAccountsSection } from './usage/RadiusAccountsSection'
 import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
 import type { UsageCredentialHost } from './usage/usage-credential-host'
 import type { UsageHostSettingsModel } from './usage/use-usage-host-settings'
 
 const getAccountsDeepSeekBalanceChildEntries = createLocalizedCatalog(() => [
   getAccountsDeepSeekBalanceRowSearchEntry()
+])
+const getAccountsRadiusBalanceChildEntries = createLocalizedCatalog(() => [
+  getAccountsRadiusBalanceRowSearchEntry()
 ])
 
 export function renderAccountsUsageSections(options: {
@@ -48,6 +54,7 @@ export function renderAccountsUsageSections(options: {
   usageHostSettings: UsageHostSettingsModel
   miniMaxRateLimits: RateLimitState['minimax']
   deepSeekRateLimits: RateLimitState['deepseek']
+  radiusRateLimits: RateLimitState['radius']
   recordFeatureInteraction: (feature: FeatureInteractionId) => void
 }): (React.JSX.Element | null)[] {
   const {
@@ -61,6 +68,7 @@ export function renderAccountsUsageSections(options: {
     usageHostSettings,
     miniMaxRateLimits,
     deepSeekRateLimits,
+    radiusRateLimits,
     recordFeatureInteraction
   } = options
 
@@ -149,6 +157,21 @@ export function renderAccountsUsageSections(options: {
           host={usageCredentialHost}
           hostNamed={usageCredentialHostNamed}
           deepseekRateLimits={deepSeekRateLimits}
+        />
+      </SettingsSearchScope>
+    ) : null,
+    matchesSettingsSearch(searchQuery, [
+      ...getAccountsRadiusSearchEntries(),
+      getAccountsRadiusBalanceRowSearchEntry()
+    ]) ? (
+      <SettingsSearchScope
+        key={`radius:${accountOwnerKey}`}
+        entries={getAccountsRadiusSearchEntries()}
+        childEntries={getAccountsRadiusBalanceChildEntries()}
+      >
+        <RadiusAccountsSection
+          host={usageCredentialHost}
+          radiusRateLimits={radiusRateLimits}
         />
       </SettingsSearchScope>
     ) : null
