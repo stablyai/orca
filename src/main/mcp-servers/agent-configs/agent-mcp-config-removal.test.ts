@@ -115,6 +115,34 @@ describe('agent MCP config discovery and move', () => {
     expect(rows.find((row) => row.name === 'drd')?.agents).toEqual(['droid'])
   })
 
+  it('keeps enabled sources when a merged row also has a disabled Antigravity source', async () => {
+    write(
+      '.gemini/config/mcp_config.json',
+      JSON.stringify({
+        mcpServers: {
+          github: { type: 'http', url: GITHUB, disabled: true },
+          'antigravity-only': {
+            type: 'http',
+            url: 'https://antigravity-only.example/mcp',
+            disabled: true
+          }
+        }
+      })
+    )
+    const host: AgentMcpImportHost = {
+      context: context(),
+      userDataPath: join(home, 'orca-data'),
+      workspaceFor: async () => () => null,
+      isOrcaProject: () => false,
+      listReaches: async () => () => true
+    }
+
+    const rows = await listAgentMcpServers(host)
+
+    expect(rows.find((row) => row.name === 'github')?.agents).toEqual(['claude', 'codex'])
+    expect(rows.some((row) => row.name === 'antigravity-only')).toBe(false)
+  })
+
   it('never exposes a project OpenCode file as a movable user source via a relative Windows override', async () => {
     write('project/opencode.json', '{"mcp":{"local":{"type":"local","command":["echo"]}}}')
     const servers = await readAgentMcpServers(
