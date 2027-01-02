@@ -5,6 +5,8 @@ import { MAX_PARSE_BYTES } from '@/lib/editor/navigation/tree-sitter-runtime'
 // The HTML engine parses on the renderer thread, so it gets a lower cap than the TS worker.
 const MAX_HTML_PARSE_LENGTH = 128 * 1024
 
+type HtmlNode = { tag?: string; endTagStart?: number; parent?: HtmlNode }
+
 type TagClosingWorker = {
   getJsxClosingTagAtPosition(
     fileName: string,
@@ -18,11 +20,28 @@ async function closeHtmlTag(text: string, offset: number): Promise<string | null
     await import('monaco-editor/esm/external/vscode-html-languageservice/lib/esm/htmlLanguageService.js')
   const service = getLanguageService()
   const document = { languageId: 'html', getText: () => text, offsetAt: () => offset }
-  const snippet = service.doTagComplete(document, null, service.parseHTMLDocument(document))
-  // The engine completes `</` even when that closer already follows the cursor.
-  return snippet && text[offset - 1] === '/' && text.startsWith(`</${snippet}`, offset)
+  const htmlDocument = service.parseHTMLDocument(document)
+  const snippet = service.doTagComplete(document, null, htmlDocument)
+  // The engine also completes tags that already have their closer.
+  if (!snippet || (text[offset - 1] === '/' && text.startsWith(`</${snippet}`, offset))) {
+    return null
+  }
+  return text[offset - 1] === '>' && hasOwnCloser(htmlDocument.findNodeBefore(offset))
     ? null
     : snippet
+}
+
+// A closer matched to this element may belong to an unclosed same-named ancestor.
+function hasOwnCloser(node: HtmlNode): boolean {
+  if (node.endTagStart === undefined) {
+    return false
+  }
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (parent.tag === node.tag && parent.endTagStart === undefined) {
+      return false
+    }
+  }
+  return true
 }
 
 async function closeJsxTag(model: editor.ITextModel, offset: number): Promise<string | null> {

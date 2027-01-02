@@ -15,6 +15,17 @@ declare module 'monaco-editor/esm/vs/language/typescript/tsWorker.js' {
         fileName: string,
         position: number
       ): { newText: string } | undefined
+      getProgram():
+        | {
+            getSourceFile(fileName: string):
+              | {
+                  pos: number
+                  end: number
+                  forEachChild(visit: (child: never) => true | undefined): true | undefined
+                }
+              | undefined
+          }
+        | undefined
     }
     getScriptKind(fileName: string): number
     getQuickInfoAtPosition(

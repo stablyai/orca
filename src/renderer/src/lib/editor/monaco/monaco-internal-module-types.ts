@@ -206,8 +206,10 @@ declare module 'monaco-editor/esm/external/vscode-html-languageservice/lib/esm/h
     getText(): string
     offsetAt(position: unknown): number
   }
+  type HtmlNode = { tag?: string; endTagStart?: number; parent?: HtmlNode }
+  type HtmlDocument = { findNodeBefore(offset: number): HtmlNode }
   export function getLanguageService(): {
-    parseHTMLDocument(document: HtmlText): object
-    doTagComplete(document: HtmlText, position: unknown, htmlDocument: object): string | null
+    parseHTMLDocument(document: HtmlText): HtmlDocument
+    doTagComplete(document: HtmlText, position: unknown, htmlDocument: HtmlDocument): string | null
   }
 }
