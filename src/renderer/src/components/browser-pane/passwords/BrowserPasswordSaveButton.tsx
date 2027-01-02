@@ -65,7 +65,10 @@ function BrowserPasswordSavePopover({
   }
   const host = hostOf(savePrompt.origin)
   const canEditUsername = savePrompt.mode === 'save' || Boolean(savePrompt.usernameEditable)
-  const resolvedUsername = username === savePrompt.username ? savePrompt.username : username.trim()
+  const resolvedUsername =
+    username === savePrompt.username || savePrompt.savedUsernames?.includes(username)
+      ? username
+      : username.trim()
   const isUpdate =
     !canEditUsername || (savePrompt.savedUsernames?.includes(resolvedUsername) ?? false)
 

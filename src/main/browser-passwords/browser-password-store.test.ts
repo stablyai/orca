@@ -271,6 +271,24 @@ describe('browser password save prompts with inferred usernames', () => {
     expect(carol).toBeDefined()
     expect(store.getPassword(carol!.id)).toEqual({ ok: true, value: 'pw-carol' })
 
+    // Editing to a saved username with surrounding spaces updates that exact entry, not 'bob'.
+    const spacedBob = store.add({
+      origin: 'https://example.com',
+      username: ' bob ',
+      password: 'pw-spaced'
+    })
+    const spacedBobId = spacedBob.ok ? spacedBob.value.entry.id : ''
+    const switchToSpacedBob = offerChange({ currentPassword: 'pw-x', newPassword: 'pw-spaced-2' })
+    expect(
+      respondToBrowserPasswordSavePrompt({
+        promptId: switchToSpacedBob,
+        action: 'save',
+        username: ' bob '
+      })
+    ).toBe(true)
+    expect(store.getPassword(spacedBobId)).toEqual({ ok: true, value: 'pw-spaced-2' })
+    expect(store.getPassword(bobId)).toEqual({ ok: true, value: 'pw-z' })
+
     // Keeping the inferred username updates that entry by id even if renamed while the prompt is open.
     const keepInferred = offerChange({ currentPassword: 'pw-x', newPassword: 'pw-alice-2' })
     expect(store.updateUsername(aliceId, 'alice-renamed').ok).toBe(true)
@@ -284,6 +302,7 @@ describe('browser password save prompts with inferred usernames', () => {
     expect(store.getPassword(aliceId)).toEqual({ ok: true, value: 'pw-alice-2' })
     const afterRename = store.list()
     expect(afterRename.ok ? afterRename.value.map((entry) => entry.username).sort() : []).toEqual([
+      ' bob ',
       'alice-renamed',
       'bob',
       'carol'

@@ -141,11 +141,14 @@ export function respondToBrowserPasswordSavePrompt(
   if (response.action === 'never') {
     return vault.addNever(pending.prompt.origin).ok
   }
-  // Preserve an unchanged inferred username verbatim (e.g. imported whitespace), trim edits.
+  // Preserve unchanged or exact saved usernames verbatim (e.g. imported whitespace), trim other edits.
   const submittedUsername =
-    response.username === undefined || response.username === pending.prompt.username
+    response.username === undefined
       ? pending.prompt.username
-      : response.username.trim()
+      : response.username === pending.prompt.username ||
+          pending.prompt.savedUsernames?.includes(response.username)
+        ? response.username
+        : response.username.trim()
   if (
     pending.existingEntryId &&
     (!pending.prompt.usernameEditable || submittedUsername === pending.prompt.username)
