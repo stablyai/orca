@@ -14,6 +14,7 @@ type TrackedDocument = {
 }
 const documents = new WeakMap<Element, TrackedDocument>()
 const boxesLeftInUse = new WeakSet<HTMLTextAreaElement>()
+const editKeysByBox = new WeakMap<Element, string>()
 
 const NOTES = '.orca-diff-comment-inline, .orca-diff-comment-card'
 
@@ -42,7 +43,17 @@ export function trackLastUsedNoteBox(documentNode: HTMLElement): void {
 
 /** Call when the document leaves, before its boxes do. Returns whether a box with text was in use. */
 export function leaveLastUsedNoteBox(documentNode: HTMLElement): boolean {
-  const box = documents.get(documentNode)?.lastBox
+  const tracked = documents.get(documentNode)
+  const box = tracked?.lastBox
+  if (tracked?.touched) {
+    // A box that stayed out of view still waits with an older caret; the document was used after it.
+    for (const waiting of documentNode.querySelectorAll('textarea')) {
+      const editKey = editKeysByBox.get(waiting)
+      if (waiting !== box && editKey !== undefined) {
+        interruptedCarets.delete(editKey)
+      }
+    }
+  }
   if (!box?.isConnected || !box.value.trim()) {
     return false
   }
@@ -56,6 +67,7 @@ export function wasNoteBoxLeftInUse(textarea: HTMLTextAreaElement): boolean {
 
 /** Returns the cleanup, which remembers the caret of a box that goes away while it is in use. */
 export function trackNoteEditFocus(textarea: HTMLTextAreaElement, editKey: string): () => void {
+  editKeysByBox.set(textarea, editKey)
   let focused = document.activeElement === textarea
   const onFocus = (): void => {
     focused = true
