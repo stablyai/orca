@@ -56,17 +56,21 @@ class UnreadablePlugins {
   observe(discovered: readonly DiscoveredPlugin[]): void {
     const consents = this.options.getPluginConsents()
     for (const plugin of discovered) {
-      if (plugin.pluginKey) {
+      if (!plugin.pluginKey) {
+        continue
+      }
+      const matchedConsent =
+        !isInvalidDiscoveredPlugin(plugin) &&
+        consents[plugin.pluginKey] === plugin.consentFingerprint
+      // Damaged or unapproved installed copies may share a key with an unnamed broken dev folder.
+      if (plugin.isDev || matchedConsent) {
         this.seenKeys.add(plugin.pluginKey)
-        if (plugin.isDev) {
-          this.keyByFolder.set(plugin.rootDir, plugin.pluginKey)
-        }
-        if (
-          !isInvalidDiscoveredPlugin(plugin) &&
-          consents[plugin.pluginKey] === plugin.consentFingerprint
-        ) {
-          this.devKeys[plugin.isDev ? 'add' : 'delete'](plugin.pluginKey)
-        }
+      }
+      if (plugin.isDev) {
+        this.keyByFolder.set(plugin.rootDir, plugin.pluginKey)
+      }
+      if (matchedConsent) {
+        this.devKeys[plugin.isDev ? 'add' : 'delete'](plugin.pluginKey)
       }
     }
     const folders = new Set(discovered.flatMap((plugin) => (plugin.isDev ? [plugin.rootDir] : [])))
@@ -75,7 +79,10 @@ class UnreadablePlugins {
   }
 
   /** The unreadable plugins that are still approved, turned on and, for a folder, loaded. */
-  approvedKeys(discovered: readonly DiscoveredPlugin[]): string[] {
+  approvedKeys(discovered: readonly DiscoveredPlugin[]): {
+    installed: Set<string>
+    dev: Set<string>
+  } {
     const consents = this.options.getPluginConsents()
     const loaded = new Set(this.options.getDevPluginPaths())
     const unreadable = discovered.filter(isInvalidDiscoveredPlugin)
@@ -90,13 +97,25 @@ class UnreadablePlugins {
     const installedKeys = unreadable.flatMap(({ isDev, pluginKey }) =>
       isDev || !pluginKey || this.devKeys.has(pluginKey) ? [] : pluginKey
     )
-    const keys = [...installedKeys, ...devKeys.filter((key) => !teamDevelopmentPluginError(key))]
-    const readable = new Set(
-      discovered.flatMap((plugin) => (isInvalidDiscoveredPlugin(plugin) ? [] : plugin.pluginKey))
-    )
-    return keys.filter(
-      (key) => key in consents && !readable.has(key) && !isPluginTurnedOff(this.options, key)
-    )
+    const readable = new Set<string>()
+    const readableDevOrMatched = new Set<string>()
+    for (const plugin of discovered) {
+      if (isInvalidDiscoveredPlugin(plugin)) {
+        continue
+      }
+      readable.add(plugin.pluginKey)
+      if (plugin.isDev || consents[plugin.pluginKey] === plugin.consentFingerprint) {
+        readableDevOrMatched.add(plugin.pluginKey)
+      }
+    }
+    const keep = (key: string, blocked: ReadonlySet<string>) =>
+      key in consents && !blocked.has(key) && !isPluginTurnedOff(this.options, key)
+    return {
+      installed: new Set(installedKeys.filter((key) => keep(key, readable))),
+      dev: new Set(
+        devKeys.filter((key) => !teamDevelopmentPluginError(key) && keep(key, readableDevOrMatched))
+      )
+    }
   }
 }
 
@@ -107,25 +126,34 @@ class UnreadablePlugins {
  * unloaded, revoked or unverified one adds nothing.
  */
 function pluginMcpServers(service: PluginSource, unreadable: UnreadablePlugins): PluginMcpServers {
-  const held = new Set(unreadable.approvedKeys(service.getDiscovered()))
+  const discovered = service.getDiscovered()
+  const { installed: held, dev: heldDev } = unreadable.approvedKeys(discovered)
   const consents = service.options.getPluginConsents()
-  const declared = service.getDiscovered().flatMap((plugin) => {
+  const loaded = new Set(service.options.getDevPluginPaths())
+  const declared = discovered.flatMap((plugin) => {
     if (isInvalidDiscoveredPlugin(plugin)) {
       return []
     }
     if (!service.isApprovedPlugin(plugin)) {
-      if (service.activationState(plugin) === 'pending' && plugin.pluginKey in consents) {
-        held.add(plugin.pluginKey)
+      if (
+        service.activationState(plugin) === 'pending' &&
+        plugin.pluginKey in consents &&
+        (!plugin.isDev || loaded.has(plugin.rootDir))
+      ) {
+        ;(plugin.isDev ? heldDev : held).add(plugin.pluginKey)
       }
       return []
     }
+    held.delete(plugin.pluginKey)
+    heldDev.delete(plugin.pluginKey)
     return plugin.manifest.contributes.mcpServers.map((contribution) => ({
       pluginKey: plugin.pluginKey,
       pluginName: plugin.manifest.name,
-      server: pluginMcpServerTool(contribution)
+      server: pluginMcpServerTool(contribution),
+      ...(plugin.isDev ? { dev: true } : {})
     }))
   })
-  return { declared, held }
+  return { declared, held, heldDev }
 }
 
 async function hostListDirectoryMissing(): Promise<boolean> {
@@ -178,6 +206,7 @@ export function installPluginMcpServerSync(
         if (
           plugins.declared.length === 0 &&
           plugins.held.size === 0 &&
+          (plugins.heldDev?.size ?? 0) === 0 &&
           (await hostListDirectoryMissing())
         ) {
           settled = null
