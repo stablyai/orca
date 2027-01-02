@@ -27536,6 +27536,16 @@
     "editor": {
       "formatOnSave": {
         "failed": "無法格式化 {{file}}。將不經格式化直接儲存：{{reason}}"
+      },
+      "unsavedCopy": {
+        "keptInBrowser": "文字已保存在此瀏覽器中，下次開啟該檔案時會詢問是否還原。",
+        "keptOnPage": "此瀏覽器無法保存這些文字，只會保留到你關閉此頁面為止。",
+        "found": "此瀏覽器保留了該檔案在 {{time}} 未儲存的文字。",
+        "restore": "還原",
+        "discard": "捨棄",
+        "changedSince": "此後磁碟上的檔案已被修改。",
+        "download": "下載文字",
+        "notRestored": "文字沒有復原。請先完成或還原正在進行的編輯，再重試。"
       }
     },
     "tabGroup": {

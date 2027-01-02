@@ -27,6 +27,7 @@ import {
   pendingCsvCellEdit,
   useCsvPendingCell
 } from './useCsvPendingCell'
+import { notePendingEditorInput } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useCsvEditHistory, type CsvColumnWidthChange } from './useCsvEditHistory'
 import { useCsvTableSave } from './useCsvTableSave'
 import type { CsvColumnWidths } from '@/lib/editor/csv/csv-column-width-preferences'
@@ -147,6 +148,7 @@ export function useCsvTableEditor({
       clearAppSwitchRef.current()
     }
     setEditing(next)
+    notePendingEditorInput()
   }
   const [error, setError] = useState<unknown>(null)
   const mounted = useRef(true)

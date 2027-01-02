@@ -27512,6 +27512,16 @@
     "editor": {
       "formatOnSave": {
         "failed": "{{file}} biçimlendirilemedi. Biçimlendirilmeden kaydediliyor: {{reason}}"
+      },
+      "unsavedCopy": {
+        "keptInBrowser": "Metin bu tarayıcıda saklanır ve dosyayı yeniden açtığınızda sunulur.",
+        "keptOnPage": "Bu tarayıcı metni saklayamadı. Yalnızca bu sayfayı kapatana kadar tutulur.",
+        "found": "Bu tarayıcı, bu dosyanın {{time}} tarihli kaydedilmemiş metnini sakladı.",
+        "restore": "Geri yükle",
+        "discard": "At",
+        "changedSince": "Dosya o zamandan beri diskte değişti.",
+        "download": "Metni indir",
+        "notRestored": "Metin geri yüklenmedi. Devam eden düzenlemeyi tamamlayın veya geri alın, ardından yeniden deneyin."
       }
     },
     "tabGroup": {

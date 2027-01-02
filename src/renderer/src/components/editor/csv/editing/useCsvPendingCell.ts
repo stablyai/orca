@@ -198,6 +198,8 @@ export function useCsvPendingCell({
     notifyPendingEditorAutosaveChange()
     return clearAppSwitch
   }, [clearAppSwitch])
+  // Another pane or a reload can leave no readable document under the open cell.
+  const lastDocument = useRef<CsvTextDocument | null>(null)
   const latest = useRef({
     commit,
     document,
@@ -237,7 +239,9 @@ export function useCsvPendingCell({
       retryAutosaveRef.current = false
       notifyPendingEditorAutosaveChange()
     }
+    lastDocument.current = document ?? lastDocument.current
   })
+  const pendingText = useRef<PendingCellText | null>(null)
   useEffect(() => {
     if (!fileId) {
       return
@@ -283,6 +287,25 @@ export function useCsvPendingCell({
         hasChange: () =>
           appSwitchedRef.current &&
           pendingCsvCellEdit(latest.current.document, editingRef.current) !== null
+      },
+      () => {
+        const draft = editingRef.current
+        const current = latest.current.document
+        const shape = current ?? lastDocument.current
+        if (!draft || !shape) {
+          pendingText.current = null
+          return undefined
+        }
+        if (pendingText.current?.draft !== draft || pendingText.current.document !== current) {
+          pendingText.current = {
+            draft,
+            document: current,
+            text: textWithPendingCell(draft, current, shape)
+          }
+        }
+        const { text } = pendingText.current
+        const isBehind = !isCsvSessionAlignedToDocument(draft, current?.source)
+        return text === undefined ? undefined : { text, isBehind }
       }
     )
     const saved = (event: Event): void => {
@@ -318,6 +341,26 @@ export function useCsvPendingCell({
     [editingRef]
   )
   return { setRootRef, onAppSwitch, clearAppSwitch }
+}
+
+type PendingCellText = {
+  draft: CsvCellEditSession
+  document: CsvTextDocument | null
+  text: string | undefined
+}
+
+/** The open cell's text put into what it was typed on, which is not always the document shown. */
+function textWithPendingCell(
+  draft: CsvCellEditSession,
+  current: CsvTextDocument | null,
+  shape: CsvTextDocument
+): string | undefined {
+  const base =
+    current?.source === draft.source
+      ? current
+      : parseCsvTextDocument(draft.source, shape.delimiter, shape.filePath)
+  const edit = pendingCsvCellEdit(base, draft)
+  return edit ? editCsvTextCells(base, [edit], true) : undefined
 }
 
 /** Preserve active cell text as a draft even when normal commit refuses preview limits. */

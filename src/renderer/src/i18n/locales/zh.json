@@ -26194,6 +26194,16 @@
     "editor": {
       "formatOnSave": {
         "failed": "无法格式化 {{file}}。将不经格式化直接保存：{{reason}}"
+      },
+      "unsavedCopy": {
+        "keptInBrowser": "文字已保存在此浏览器中，下次打开该文件时会询问是否恢复。",
+        "keptOnPage": "此浏览器无法保存这些文字，只会保留到你关闭此页面为止。",
+        "found": "此浏览器保留了该文件在 {{time}} 未保存的文字。",
+        "restore": "恢复",
+        "discard": "丢弃",
+        "changedSince": "此后磁盘上的文件已被修改。",
+        "download": "下载文字",
+        "notRestored": "文字没有恢复。请先完成或撤销正在进行的编辑，再重试。"
       }
     },
     "tabGroup": {

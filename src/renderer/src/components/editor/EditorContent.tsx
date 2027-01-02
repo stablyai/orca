@@ -9,6 +9,7 @@ import { CombinedDiffViewer, MarkdownPreview } from './editor-lazy-views'
 import { EditorConflictReviewSurface } from './conflict-review/EditorConflictReviewSurface'
 import { getDiffViewerModelKey } from './diff/monaco-view/diff-monaco-model-disposal'
 import { EditorDiffFileSurface } from './panel/EditorDiffFileSurface'
+import { UnsavedCopyOffer } from './unsaved-copies/UnsavedCopyOffer'
 import { EditorEditFileSurface } from './panel/EditorEditFileSurface'
 import { EditorFileLoadErrorView } from './loading/EditorFileLoadErrorView'
 import { MarkdownPreviewSizeGate } from './markdown-preview/render-tree/MarkdownPreviewSizeGate'
@@ -282,42 +283,44 @@ export function EditorContent({
 
   if (activeFile.mode === 'edit') {
     return (
-      <EditorEditFileSurface
-        activeFile={activeFile}
-        viewStateScopeId={viewStateScopeId}
-        isVisible={isVisible}
-        editorViewStateKey={editorViewStateKey}
-        diffViewStateKey={diffViewStateKey}
-        pdfViewStateKey={pdfViewStateKey}
-        pdfPreferenceKey={pdfPreferenceKey}
-        fileContent={fileContents[activeFile.id]}
-        diffContent={diffContents[activeFile.id]}
-        editBuffer={editBuffers[activeFile.id]}
-        activeConflictEntry={activeConflictEntry}
-        monacoLanguage={monacoLanguage}
-        isMarkdown={isMarkdown}
-        isMermaid={isMermaid}
-        isSvg={isSvg}
-        isCsv={isCsv}
-        isNotebook={isNotebook}
-        customEditor={customEditor}
-        mdViewMode={mdViewMode}
-        inlineMarkdownRenderState={inlineMarkdownRenderState}
-        isChangesMode={isChangesMode}
-        sideBySide={sideBySide}
-        showMarkdownTableOfContents={showMarkdownTableOfContents}
-        showMarkdownFrontmatter={showMarkdownFrontmatter}
-        onCloseMarkdownTableOfContents={onCloseMarkdownTableOfContents}
-        markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-        pendingEditorReveal={pendingEditorReveal}
-        markdownDocuments={markdownDocuments}
-        getConflictNavigation={getConflictNavigation}
-        getMarkdownSourceLineOffset={getMarkdownSourceLineOffset}
-        handleContentChange={handleContentChange}
-        handleDirtyStateHint={handleDirtyStateHint}
-        handleSave={handleSave}
-        reloadContent={reloadContent}
-      />
+      <UnsavedCopyOffer file={activeFile} fileContent={fileContents[activeFile.id]}>
+        <EditorEditFileSurface
+          activeFile={activeFile}
+          viewStateScopeId={viewStateScopeId}
+          isVisible={isVisible}
+          editorViewStateKey={editorViewStateKey}
+          diffViewStateKey={diffViewStateKey}
+          pdfViewStateKey={pdfViewStateKey}
+          pdfPreferenceKey={pdfPreferenceKey}
+          fileContent={fileContents[activeFile.id]}
+          diffContent={diffContents[activeFile.id]}
+          editBuffer={editBuffers[activeFile.id]}
+          activeConflictEntry={activeConflictEntry}
+          monacoLanguage={monacoLanguage}
+          isMarkdown={isMarkdown}
+          isMermaid={isMermaid}
+          isSvg={isSvg}
+          isCsv={isCsv}
+          isNotebook={isNotebook}
+          customEditor={customEditor}
+          mdViewMode={mdViewMode}
+          inlineMarkdownRenderState={inlineMarkdownRenderState}
+          isChangesMode={isChangesMode}
+          sideBySide={sideBySide}
+          showMarkdownTableOfContents={showMarkdownTableOfContents}
+          showMarkdownFrontmatter={showMarkdownFrontmatter}
+          onCloseMarkdownTableOfContents={onCloseMarkdownTableOfContents}
+          markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+          pendingEditorReveal={pendingEditorReveal}
+          markdownDocuments={markdownDocuments}
+          getConflictNavigation={getConflictNavigation}
+          getMarkdownSourceLineOffset={getMarkdownSourceLineOffset}
+          handleContentChange={handleContentChange}
+          handleDirtyStateHint={handleDirtyStateHint}
+          handleSave={handleSave}
+          reloadContent={reloadContent}
+        />
+      </UnsavedCopyOffer>
     )
   }
 

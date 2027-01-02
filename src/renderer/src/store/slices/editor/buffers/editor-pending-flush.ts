@@ -9,8 +9,13 @@ type PendingEditor = {
   hasChange?: () => boolean
   preserve?: () => void
   autosave?: PendingEditorAutosave
+  text?: () => PendingEditorText | undefined
 }
+
+/** A file's text with a view's pending input in it. `isBehind`: built on an older text than the draft. */
+type PendingEditorText = { text: string; isBehind: boolean }
 const pendingEditorFlushes = new Map<string, Set<PendingEditor>>()
+const pendingInputListeners = new Set<() => void>()
 const pendingAutosaveListeners = new Set<() => void>()
 const inFlightSaveContentByRecord = new Map<string, { token: symbol; content: string }>()
 
@@ -59,9 +64,11 @@ export function registerPendingEditorFlush(
   /** Keeps pending input as draft text when the view closes and `flush` can't commit it. */
   preserve?: () => void,
   /** Non-closing flush for autosave (for example, an open CSV cell after switching apps). */
-  autosave?: PendingEditorAutosave
+  autosave?: PendingEditorAutosave,
+  /** The file's text with the pending input in it, leaving that input as it is. */
+  text?: () => PendingEditorText | undefined
 ): () => void {
-  const entry = { flush, hasChange, preserve, autosave }
+  const entry = { flush, hasChange, preserve, autosave, text }
   const entries = pendingEditorFlushes.get(fileId) ?? new Set<PendingEditor>()
   entries.add(entry)
   pendingEditorFlushes.set(fileId, entries)
@@ -74,6 +81,28 @@ export function registerPendingEditorFlush(
       notifyPendingEditorAutosaveChange()
     }
   }
+}
+
+/** For input that can stay in its view for long, such as an open CSV cell: call when it changes. */
+export const notePendingEditorInput = (): void =>
+  pendingInputListeners.forEach((listener) => listener())
+
+export function subscribePendingEditorInput(listener: () => void): () => void {
+  pendingInputListeners.add(listener)
+  return () => void pendingInputListeners.delete(listener)
+}
+
+/** What each pane of the view would hand over now; empty while none holds anything back. */
+export function pendingEditorTexts(viewId: string): PendingEditorText[] {
+  return [...(pendingEditorFlushes.get(viewId) ?? [])].flatMap((entry) => {
+    try {
+      const pending = entry.text?.()
+      return pending ? [pending] : []
+    } catch (error) {
+      console.error('[editor] reading pending edits failed', error)
+      return []
+    }
+  })
 }
 
 /** The mounted views that can hold typed text the drafts do not have yet. */

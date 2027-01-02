@@ -27557,6 +27557,16 @@
     "editor": {
       "formatOnSave": {
         "failed": "Could not format {{file}}. Saving without formatting: {{reason}}"
+      },
+      "unsavedCopy": {
+        "keptInBrowser": "The text is kept in this browser and offered when you open the file again.",
+        "keptOnPage": "This browser could not store the text. It is kept only until you close this page.",
+        "found": "This browser kept unsaved text of this file from {{time}}.",
+        "restore": "Restore",
+        "discard": "Discard",
+        "changedSince": "The file has changed on disk since then.",
+        "download": "Download text",
+        "notRestored": "The text was not restored. Finish or undo the edit in progress, then try again."
       }
     },
     "contextualTours": {
