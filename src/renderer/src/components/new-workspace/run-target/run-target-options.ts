@@ -64,21 +64,40 @@ export function getRecipeDetail(recipe: EphemeralVmRecipeOption, t?: Translate):
   return `${getRecipeCommandDisplay(recipe.create)} · ${getRecipeDestroyLabel(recipe, t)}`
 }
 
-function matches(haystack: string, query: ComposedSearchQuery): boolean {
-  return includesComposedSearchText(foldSearchText(haystack), query)
+const SEARCH_WORD_SEPARATOR = /\s+/
+
+function toSearchWords(query: string): ComposedSearchQuery[] {
+  if (query === '') {
+    return []
+  }
+  return [...new Set(query.split(SEARCH_WORD_SEPARATOR))].map((word) => toComposedSearchQuery(word))
+}
+
+function matchesAllWords(
+  words: readonly ComposedSearchQuery[],
+  fields: readonly string[]
+): boolean {
+  if (words.length === 0) {
+    return true
+  }
+  const foldedFields = fields.filter((field) => field !== '').map((field) => foldSearchText(field))
+  return words.every((word) =>
+    foldedFields.some((field) => includesComposedSearchText(field, word))
+  )
 }
 
 /** Show ready hosts first; bound and rank unready hosts, which may include every configured SSH host. */
 function buildHostRows(
   hostOptions: readonly RunTargetHostOption[],
-  query: string
+  query: string,
+  words: readonly ComposedSearchQuery[]
 ): { rows: RunTargetRowModel[]; hiddenHostCount: number } {
-  const searchQuery = toComposedSearchQuery(query)
   const hostMatches = (option: RunTargetHostOption): boolean =>
-    query === '' ||
-    matches(option.label, searchQuery) ||
-    matches(option.detail, searchQuery) ||
-    matches(option.searchText ?? option.description ?? '', searchQuery)
+    matchesAllWords(words, [
+      option.label,
+      option.detail,
+      option.searchText ?? option.description ?? ''
+    ])
 
   const isReadyGroup = (option: RunTargetHostOption): boolean =>
     option.group ? option.group === 'ready' : option.available
@@ -103,16 +122,15 @@ function buildHostRows(
 
 function matchRecipes(
   recipes: readonly EphemeralVmRecipeOption[],
-  query: string,
+  words: readonly ComposedSearchQuery[],
   t?: Translate
 ): EphemeralVmRecipeOption[] {
-  const searchQuery = toComposedSearchQuery(query)
-  return recipes.filter(
-    (recipe) =>
-      query === '' ||
-      matches(recipe.name, searchQuery) ||
-      matches(getEphemeralVmLabel(t), searchQuery) ||
-      matches(recipe.description ?? '', searchQuery)
+  if (words.length === 0) {
+    return [...recipes]
+  }
+  const ephemeralVmLabel = getEphemeralVmLabel(t)
+  return recipes.filter((recipe) =>
+    matchesAllWords(words, [recipe.name, ephemeralVmLabel, recipe.description ?? ''])
   )
 }
 
@@ -157,11 +175,12 @@ export function buildRunTargetRows(
   hiddenHostCount: number
 } {
   const trimmed = foldSearchText(query.trim())
-  const matchedRecipes = matchRecipes(recipes, trimmed, t)
-  const hostRows = buildHostRows(hostOptions, trimmed)
+  const words = toSearchWords(trimmed)
+  const matchedRecipes = matchRecipes(recipes, words, t)
+  const hostRows = buildHostRows(hostOptions, trimmed, words)
   const rows: RunTargetRowModel[] = [
     ...hostRows.rows,
     ...buildSubmenuRows(matchedRecipes.length > 0, hasAddHost, hasManageHosts)
   ]
-  return { rows, matchedRecipes, hiddenHostCount: hostRows.hiddenHostCount }
+  return { rows, matchedRecipes, hiddenHostCount: hostRows.hiddenCount }
 }
