@@ -32,14 +32,13 @@ import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   Command,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
   CommandList
 } from '@/components/ui/command'
 import { LandingAgentResults, LandingDefaultAgentItem } from './split-pane-landing-agents'
-import { LandingFileResults } from './split-pane-landing-files'
+import { useLandingFileResults } from './split-pane-landing-files'
 import { LandingItemShortcut, landingQueryMatches } from './split-pane-landing-item'
 import { PaneCard } from '../panel/PaneCard'
 import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
@@ -222,6 +221,14 @@ export function SplitPaneLanding({
     }
   }
 
+  const fileResults = useLandingFileResults({
+    groupId,
+    worktreeId,
+    worktreePath,
+    query,
+    onResultsChange: highlightFirstRow
+  })
+
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'ArrowRight' && query === '' && selected === 'default-agent') {
       event.preventDefault()
@@ -291,14 +298,13 @@ export function SplitPaneLanding({
                 }}
                 onPointerMove={recordHighlightMove}
               >
-                <CommandEmpty>
-                  {t('components.tabGroup.splitPaneLanding.noMatches', 'No matches')}
-                </CommandEmpty>
                 {searching ? (
                   <LandingAgentResults
                     worktreeId={worktreeId}
                     groupId={groupId}
                     query={query}
+                    filesLoading={fileResults.loading}
+                    hasFileRows={fileResults.content !== null}
                     onResultsChange={highlightFirstRow}
                   />
                 ) : null}
@@ -331,15 +337,7 @@ export function SplitPaneLanding({
                     ))}
                   </CommandGroup>
                 ) : null}
-                {worktreePath ? (
-                  <LandingFileResults
-                    groupId={groupId}
-                    worktreeId={worktreeId}
-                    worktreePath={worktreePath}
-                    query={query}
-                    onResultsChange={highlightFirstRow}
-                  />
-                ) : null}
+                {fileResults.content}
               </CommandList>
             </Command>
           </div>

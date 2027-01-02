@@ -1,17 +1,20 @@
-import { Suspense } from 'react'
+import { Suspense, useState } from 'react'
 import { Bot, ChevronDown } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { getRuntimeAgentInventoryKey } from '@/store/slices/agent-inventory/runtime-agent-inventory-key'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
+import { canConnectSshStatus } from '@/ssh/ssh-connection-recoverability'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
-import { CommandGroup, CommandItem } from '@/components/ui/command'
+import { CommandEmpty, CommandGroup, CommandItem } from '@/components/ui/command'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -144,16 +147,52 @@ export function LandingAgentResults({
   worktreeId,
   groupId,
   query,
+  filesLoading,
+  hasFileRows,
   onResultsChange
 }: {
   worktreeId: string
   groupId: string
   query: string
+  filesLoading: boolean
+  hasFileRows: boolean
   onResultsChange: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const detectionTarget = useAgentDetectionTargetForWorktree(worktreeId)
   const model = useNewTabAgentMenuRows(worktreeId, true, detectionTarget)
+  // An offline host is not asked again, so the menu rows would stay loading.
+  // A detecting flag is false only after a check ended; an SSH disconnect removes it.
+  const inventoryFailed = useAppStoreFields(
+    [
+      'remoteDetectedAgentIds',
+      'isDetectingRemoteAgents',
+      'sshConnectionStates',
+      'runtimeDetectedAgentIds',
+      'isDetectingRuntimeAgents',
+      'isRefreshingRuntimeAgents'
+    ],
+    (state) => {
+      if (detectionTarget?.kind === 'ssh') {
+        const id = detectionTarget.connectionId
+        return (
+          !state.remoteDetectedAgentIds[id] &&
+          (state.isDetectingRemoteAgents[id] === false ||
+            canConnectSshStatus(state.sshConnectionStates.get(id)?.status))
+        )
+      }
+      if (detectionTarget?.kind === 'runtime') {
+        const { environmentId, worktreeId: hostWorktreeId } = detectionTarget
+        const key = getRuntimeAgentInventoryKey(environmentId, hostWorktreeId)
+        return (
+          !state.runtimeDetectedAgentIds[key] &&
+          state.isDetectingRuntimeAgents[key] === false &&
+          !state.isRefreshingRuntimeAgents[key]
+        )
+      }
+      return false
+    }
+  )
   const runLaunch = useTabAgentMenuLaunch({
     worktreeId,
     groupId,
@@ -173,8 +212,19 @@ export function LandingAgentResults({
         })
       : []
   useLandingResultsChange(matches.map(rowId), onResultsChange)
+  const loading = filesLoading || (model.state === 'loading' && !inventoryFailed)
+  const empty = matches.length === 0 && !hasFileRows
+  // Why: a remote listing loads again on every key; keep the last answer or "No matches" would blink.
+  const [lastEmpty, setLastEmpty] = useState(false)
+  if (!loading && lastEmpty !== empty) {
+    setLastEmpty(empty)
+  }
   if (matches.length === 0) {
-    return null
+    return loading && !lastEmpty ? null : (
+      <CommandEmpty>
+        {t('components.tabGroup.splitPaneLanding.noMatches', 'No matches')}
+      </CommandEmpty>
+    )
   }
   return (
     <CommandGroup heading={t('components.tabGroup.splitPaneLanding.agents', 'Agents')}>

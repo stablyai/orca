@@ -62,6 +62,7 @@ type RuntimeFileListing = {
 }
 
 const NO_LISTING: RuntimeFileListing = { requestKey: '', files: [], truncated: false }
+const NO_REQUEST = { requestKey: '', loading: false }
 
 function resolveCappedHostSearch(
   active: boolean,
@@ -108,7 +109,7 @@ export function useRuntimeFileListForWorktree({
   const worktreePath = workspaceFileRoot(worktree)
   const repoWorktrees = useWorktreesForRepo(worktree?.repoId ?? null)
   const [listing, setListing] = useState(NO_LISTING)
-  const [loadingRequest, setLoadingRequest] = useState({ requestKey: '', loading: false })
+  const [loadingRequest, setLoadingRequest] = useState(NO_REQUEST)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [cappedListing, setCappedListing] = useState<CappedLocalListing | null>(null)
   const [listedOperationOwner, setListedOperationOwner] = useState<FileExplorerOperationOwner>({
@@ -203,7 +204,8 @@ export function useRuntimeFileListForWorktree({
     startedReloadsRef.current = reloads
     if (!enabled) {
       setCappedListing(null)
-      setLoadingRequest({ requestKey, loading: false })
+      // Keying this would answer "not loading" for the first render after enabling.
+      setLoadingRequest(NO_REQUEST)
       setListedOperationOwner({ kind: 'unresolved' })
       return
     }

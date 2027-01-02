@@ -16,7 +16,7 @@ import { useLandingResultsChange } from './split-pane-landing-item'
 const MAX_FILE_RESULTS = 8
 
 /** Go to File's search, shown only once the user types; recent files stay in Go to File. */
-export function LandingFileResults({
+export function useLandingFileResults({
   groupId,
   worktreeId,
   worktreePath,
@@ -25,24 +25,29 @@ export function LandingFileResults({
 }: {
   groupId: string
   worktreeId: string
-  worktreePath: string
+  worktreePath: string | null
   query: string
   onResultsChange: () => void
-}): React.JSX.Element | null {
+}): { loading: boolean; content: React.JSX.Element | null } {
   const t = useTranslate()
-  const deferredQuery = useDeferredValue(query.trim())
+  const trimmedQuery = query.trim()
+  const deferredQuery = useDeferredValue(trimmedQuery)
   const parsedTarget = useMemo(() => parseQuickOpenQueryTarget(deferredQuery), [deferredQuery])
-  const history = useQuickOpenHistory(worktreeId, worktreePath)
-  const { files, hostSearch } = useRuntimeFileListForWorktree({
-    enabled: deferredQuery !== '',
-    worktreeId,
+  const history = useQuickOpenHistory(worktreePath ? worktreeId : null, worktreePath)
+  const {
+    files,
+    loading: listing,
+    hostSearch
+  } = useRuntimeFileListForWorktree({
+    enabled: worktreePath !== null && deferredQuery !== '',
+    worktreeId: worktreePath ? worktreeId : null,
     query: parsedTarget.pathQuery,
     recentPaths: history,
     whenCapped: 'search-local-host'
   })
   const matches = useMemo(
     () =>
-      deferredQuery === ''
+      !worktreePath || deferredQuery === ''
         ? []
         : findQuickOpenMatches(
             deferredQuery,
@@ -58,10 +63,15 @@ export function LandingFileResults({
     matches.map(({ path }) => path),
     onResultsChange
   )
-  if (matches.length === 0) {
-    return null
+  // Why: a deferred query that lags a non-empty one keeps its last answer, or "No matches" would blink on every key.
+  const loading =
+    worktreePath !== null &&
+    trimmedQuery !== '' &&
+    (deferredQuery === '' || listing || hostSearch?.pending === true)
+  if (!worktreePath || matches.length === 0) {
+    return { loading, content: null }
   }
-  return (
+  const content = (
     <CommandGroup heading={t('components.tabGroup.splitPaneLanding.files', 'Files')}>
       {matches.map(({ path, target }) => {
         const { directory, filename } = splitTrailingSegment(path)
@@ -100,4 +110,5 @@ export function LandingFileResults({
       })}
     </CommandGroup>
   )
+  return { loading, content }
 }
