@@ -107,6 +107,20 @@ export type BotShareViewerRole = Pick<
   'role' | 'ownerConnects' | 'admins' | 'agentPermission'
 >
 
+/** The share list as an Admin reads it: who is on it and how they stand, not their chats or who added them. */
+const sharesForAdmin = (bot: Pick<Bot, 'shares'>): BotShare[] =>
+  (bot.shares ?? []).map((share) => {
+    const { addedBy: _addedBy, ...listed } = share
+    return listed.kind === 'account'
+      ? {
+          ...listed,
+          homeSessionId: undefined,
+          homeStartedAt: undefined,
+          homeAgent: undefined
+        }
+      : listed
+  })
+
 function usableShareOf(
   bots: readonly Pick<Bot, 'id' | 'shares'>[],
   { botId, accountId }: { botId: string; accountId: string }
@@ -175,7 +189,8 @@ export function botShareListedBots(
         ...(bot.chatSessionId
           ? { ownerHomeSessionId: bot.chatSessionId, ownerHomeStartedAt: bot.chatStartedAt }
           : {}),
-        teammates: joinedTeammates(withNamesFor(bot, scope))
+        teammates: joinedTeammates(withNamesFor(bot, scope)),
+        ...(teammateMayChangeBot(scope) ? { people: sharesForAdmin(bot) } : {})
       }
     }))
 }
@@ -312,6 +327,8 @@ export async function removeBotShare(
     }
     /** As in `teammateOf`: the team has or had the bot. */
     onTeam: boolean
+    /** Throws for one this caller may not take off, as the list stands when it is saved. */
+    check?: (share: BotShare) => void
   },
   botId: string,
   shareId: string
@@ -319,6 +336,9 @@ export async function removeBotShare(
   let removed: BotShare | undefined
   const bot = await deps.update(botId, (saved) => {
     removed = saved.shares?.find((share) => share.shareId === shareId)
+    if (removed) {
+      deps.check?.(removed)
+    }
     return { shares: (saved.shares ?? []).filter((share) => share !== removed) }
   })
   if (removed?.kind === 'account') {

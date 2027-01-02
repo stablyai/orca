@@ -18,6 +18,7 @@ import {
   team,
   type Rig
 } from './team-member-rig.test-support'
+import { botShareOwnLevel } from '#shared/bots/sharing/bot-share-role'
 import { botShareTools } from './bot-share-connector-views'
 import { botShareScopedView } from './bot-share-scoped-view'
 import { rig as rigByHand, TEAMMATE } from './teammate-tabs.test-support'
@@ -382,5 +383,48 @@ describe("a shared bot's settings", () => {
     save.mockRestore()
     await setLevel(r, 'admin')
     expect(roles.accessOf(TEAMMATE)).toBe('full')
+  })
+})
+
+describe('who has the bot', () => {
+  it('lets an Admin add and take off Members alone', async () => {
+    const r = await rigByHand()
+    const { botId } = TEAMMATE
+    const shares = () =>
+      r.runtime.parts.bots.records.list().find((bot) => bot.id === botId)?.shares ?? []
+    const idOf = (email: string) => shares().find((share) => share.email === email)?.shareId
+    const mate = await matesComputer(r)
+    const add = (email: string) => mate.call('bots.teamShares.add', { botId, emails: [email] })
+    const take = (shareId?: string) => mate.call('bots.teamShares.remove', { botId, shareId })
+    levels.released = false
+    expect(await add('no@example.com')).toMatchObject({ ok: false })
+    levels.released = true
+
+    expect(await add('kim@example.com')).toMatchObject({
+      ok: true,
+      result: { bot: { shareViewer: { people: expect.any(Array) } } }
+    })
+    const kim = shares().find((share) => share.email === 'kim@example.com')
+    expect(kim).toMatchObject({ level: 'member', addedBy: expect.any(String) })
+    // What an Admin reads leaves out who added whom, and everybody's chats.
+    const read = JSON.stringify(await mate.call('bots.list'))
+    expect(read).toContain('kim@example.com')
+    expect(read).not.toContain('addedBy')
+
+    const other = shares().find(
+      (share) => share.kind === 'account' && share.accountId !== TEAMMATE.accountId
+    )
+    expect(other && botShareOwnLevel(other)).toBe('admin')
+    const before = shares().length
+    expect(await take(other?.shareId)).toMatchObject({ ok: false })
+    expect(shares()).toHaveLength(before)
+    const own = { botId, shareId: idOf('kim@example.com'), level: 'admin' }
+    expect(await mate.call('bots.teamShares.setLevel', own)).toMatchObject({ ok: false })
+    expect(await take(kim?.shareId)).toMatchObject({ ok: true })
+    expect(shares()).toHaveLength(before - 1)
+
+    await setLevel(r, 'member')
+    expect(await add('no@example.com')).toMatchObject(refusedAsMember)
+    expect(JSON.stringify(await mate.call('bots.list'))).not.toContain('"people"')
   })
 })

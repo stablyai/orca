@@ -33,6 +33,9 @@ export const BotShareEmailSchema = lazyZodSchema(() =>
 /** Read through `botShareOwnLevel`. A row with one this Orca doesn't know is not read: it gives nothing. */
 const BotShareLevelField = lazyZodSchema(() => z.enum(BOT_SHARE_LEVELS).optional())
 
+/** The Admin who added them, by name then; absent for one the owner added. */
+const AddedByField = lazyZodSchema(() => z.string().min(1).optional().catch(undefined))
+
 // shareId is minted on Add and kept when the invite resolves, so the cloud's row and a teammate's
 // accept name the same share throughout.
 const BotShareRowSchema = lazyZodSchema(() =>
@@ -45,6 +48,7 @@ const BotShareRowSchema = lazyZodSchema(() =>
       email: BotShareEmailSchema,
       level: BotShareLevelField,
       addedAt: z.number(),
+      addedBy: AddedByField,
       /** It became an account's before its invite email went out, so Resend may still send it; an
        *  older host's entry never says. */
       unemailed: z.literal(true).optional().catch(undefined),
@@ -68,6 +72,7 @@ const BotShareRowSchema = lazyZodSchema(() =>
       email: BotShareEmailSchema,
       level: BotShareLevelField,
       addedAt: z.number(),
+      addedBy: AddedByField,
       /** When its invite email last went out; absent while none has (its hourly limit, signed out). */
       emailedAt: z.number().optional()
     })
@@ -142,6 +147,8 @@ export const BotSharePeopleFields = {
           })
           .optional()
           .catch(undefined),
+        /** With full access: everybody it is shared with, whose Members they add and remove. */
+        people: lazyZodSchema(() => BotSharesSchema.optional().catch(undefined)),
         ownerName: z
           .string()
           .nullable()
@@ -186,7 +193,7 @@ export const BOT_SHARES_FULL = `An agent can be shared with up to ${BOT_MAX_SHAR
 export function withBotShareInvites(
   shares: readonly BotShare[],
   emails: readonly string[],
-  mint: () => { shareId: string; addedAt: number; level?: BotShareLevel }
+  mint: () => Pick<BotShare, 'shareId' | 'addedAt' | 'level' | 'addedBy'>
 ): BotShare[] {
   const next = [...shares]
   for (const email of emails.map(normalizeShareEmail)) {
@@ -287,6 +294,7 @@ export function withBotShareResolved(
     email: share.email,
     ...(share.level ? { level: share.level } : {}),
     addedAt: share.addedAt,
+    ...(share.addedBy ? { addedBy: share.addedBy } : {}),
     ...(botShareUnemailed(share) ? { unemailed: true } : {}),
     ...(theirs?.homeSessionId
       ? {

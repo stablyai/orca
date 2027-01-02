@@ -13,8 +13,10 @@ import {
 
 /** What a row's menu does. */
 export type TeamSharePersonActions = {
-  /** Absent while the agent's computer knows no levels. */
+  /** The owner's alone, and absent while the agent's computer knows no levels. */
   onSetLevel?: (person: TeamSharePerson, level: BotShareLevel) => void
+  /** The agent's computer knows levels, so each row says its own; only the owner also sets them. */
+  showsLevels: boolean
   /** Share ids whose level is being saved. */
   savingLevels: ReadonlySet<string>
   onRemove: (person: TeamSharePerson) => void
@@ -29,6 +31,8 @@ export type TeamShareSuggestion = { kind: 'invite'; key: string; email: string }
 export type TeamShareOwner = {
   name: string
   email: string
+  /** An Admin looks at the list, not the owner. */
+  notYou?: true
 }
 
 /** An invite, or an account not in yet whose invite email never went out. */

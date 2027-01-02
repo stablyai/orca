@@ -1,6 +1,7 @@
 import type { Bot } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botShareOwnLevel, isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
 import { removeBotShare } from './bot-share-access'
 import { withNewOffer } from './team-offers'
 
@@ -8,7 +9,8 @@ import { withNewOffer } from './team-offers'
 export async function endBotShare(
   runtime: OrcaRuntimeService,
   botId: string,
-  shareId: string
+  shareId: string,
+  check?: (share: BotShare) => void
 ): Promise<Bot> {
   const { records } = runtime.parts.bots
   const { shareRoles } = records
@@ -16,6 +18,9 @@ export async function endBotShare(
     .list()
     .find((bot) => bot.id === botId)
     ?.shares?.find((share) => share.shareId === shareId)
+  if (ending) {
+    check?.(ending)
+  }
   const onTeam = isTeamShareId(shareId) || shareRoles.hasMembers(botId)
   // By hand until now: the team offers them the bot afresh, whatever they answered before.
   if (ending?.kind === 'account' && botShareOwnLevel(ending) && shareRoles.teamOf(botId)) {
@@ -29,6 +34,7 @@ export async function endBotShare(
       update: (id, edit) => runtime.parts.bots.records.update(id, edit),
       devices: runtime.parts.host.botShareDevices,
       onTeam,
+      check,
       automations: {
         list: () => runtime.parts.commands.automations.listForScope().automations,
         pause: async (ids) => {
