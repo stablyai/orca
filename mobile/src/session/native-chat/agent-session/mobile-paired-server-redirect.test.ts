@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { rememberRegisteredAgentMarks } from '../../../agents/registered-agent-marks'
 import { openBotItemWorker } from '../../../bots/items/bot-item-worker-open'
 import { createFakeRpcClient } from '../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { MobileSessionRouteParams } from '../../mobile-session-route'
@@ -59,4 +60,47 @@ it('opens a worker terminal only on its recorded peer and drops a reply after th
     paneKey: 'tab:leaf'
   })
   expect(await open(true)).toBeNull()
+})
+
+it('scopes worker open failure messages to the active host instead of leaking another host mark', async () => {
+  const caps = {
+    rewind: false,
+    compact: false,
+    threadGoal: false,
+    contextUsage: false,
+    imagePrompts: false,
+    steering: 'queue' as const,
+    approvalEnforcement: 'orca' as const
+  }
+  rememberRegisteredAgentMarks(
+    [{ agent: 'my-acp-worker', displayName: 'Work', custom: true, capabilities: caps }],
+    'worker-host-a'
+  )
+  rememberRegisteredAgentMarks(
+    [{ agent: 'my-acp-worker', displayName: 'Personal', custom: true, capabilities: caps }],
+    'worker-host-b'
+  )
+  const clientA = createFakeRpcClient()
+  clientA.getHostScope = () => 'worker-host-a\nlocal'
+  clientA.sendRequest = async () => ({
+    id: 'gone',
+    ok: true,
+    result: { location: { kind: 'gone' } }
+  })
+  const toast = await new Promise<string>((resolve) => {
+    openBotItemWorker(
+      { key: 'w1', title: 'my-acp-worker', state: 'running', startedAt: 0, dispatchId: 'd1' },
+      {
+        client: clientA,
+        hostId: 'worker-host-a',
+        current: () => true,
+        loaded: [],
+        open: () => resolve('opened'),
+        room: () => resolve('room'),
+        showToast: resolve
+      }
+    )
+  })
+  expect(toast).toContain('Work')
+  expect(toast).not.toContain('Personal')
 })

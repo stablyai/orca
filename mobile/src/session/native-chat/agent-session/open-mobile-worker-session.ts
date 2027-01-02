@@ -4,6 +4,7 @@ import {
   type StructuredSessionOpenFailure,
   type StructuredSessionOpenSource
 } from '#shared/agent-session/view/open-structured-agent-session'
+import { mobileAgentHostKey } from '../../../agents/mobile-agent-host-context'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileSessionRouteParams } from '../../mobile-session-route'
 import { openMobileAgentMessageTerminal } from '../../tabs/mobile-agent-message-terminal'
@@ -14,7 +15,7 @@ import { openMobileStructuredSession } from './open-mobile-structured-session'
 type Destination =
   | { session: MobileSessionRouteParams & { paneKey: string }; redirected: boolean }
   | { room: MobileGroupRoomTarget; directHostId?: string }
-  | { failure: StructuredSessionOpenFailure; redirected?: boolean }
+  | { failure: StructuredSessionOpenFailure; redirected?: boolean; hostScope?: string }
 
 export async function openMobileWorkerSession(
   origin: WorkerOrigin & { client: RpcClient; current: () => boolean },
@@ -27,10 +28,13 @@ export async function openMobileWorkerSession(
   )
   const missing = { failure: { reason: 'unknown', beforeEffects: true } } as const
   const interrupted = { failure: { reason: 'unreachable', beforeEffects: false } } as const
+  let redirected = false
+  let hostScope =
+    origin.client.getHostScope?.() ?? mobileAgentHostKey(origin.hostId, origin.executionHost)
   try {
     const first = await openMobileStructuredSession({ client: origin.client, source, current })
     if (!current()) {
-      return interrupted
+      return { ...interrupted, redirected, hostScope }
     }
     const fingerprint =
       first.kind === 'failed' && first.failure.reason === 'unknown' && first.failure.pairedServer
@@ -42,13 +46,14 @@ export async function openMobileWorkerSession(
       fingerprint && source.party.address.startsWith('dispatch:')
         ? await findWorkerPeer(origin, fingerprint, current, deadline)
         : null
-    const live = peer?.current ?? current
-    if (!live()) {
-      return interrupted
-    }
     const client = peer?.client ?? origin.client
     const route = peer?.route ?? { hostId: origin.hostId, executionHost: origin.executionHost }
-    const redirected = !!peer
+    redirected = !!peer
+    hostScope = client.getHostScope?.() ?? mobileAgentHostKey(route.hostId, route.executionHost)
+    const live = peer?.current ?? current
+    if (!live()) {
+      return { ...interrupted, redirected, hostScope }
+    }
     // Only the dispatch address travels. Mail ids, handles and tab fallbacks belong to the first host.
     const result =
       peer && first.kind === 'failed'
@@ -64,15 +69,15 @@ export async function openMobileWorkerSession(
           })
         : first
     if (!live() || result.kind === 'superseded') {
-      return interrupted
+      return { ...interrupted, redirected, hostScope }
     }
     if (result.kind === 'failed') {
-      return { failure: result.failure, redirected }
+      return { failure: result.failure, redirected, hostScope }
     }
     if (result.kind === 'room') {
       // Group routes cannot carry a verified relay peer.
       return peer?.route.executionHost
-        ? missing
+        ? { ...missing, redirected, hostScope }
         : { room: result, directHostId: peer?.route.hostId }
     }
     if (result.kind === 'opened') {
@@ -80,16 +85,16 @@ export async function openMobileWorkerSession(
       return { session: { ...route, worktreeId, paneKey: chatPaneKey(sessionId) }, redirected }
     }
     if ((result.environmentId || result.peerFingerprint) && (!peer || result !== first)) {
-      return missing
+      return { ...missing, redirected, hostScope }
     }
     const terminal = await openMobileAgentMessageTerminal(client, result.handle, live, deadline)
     if (!live()) {
-      return interrupted
+      return { ...interrupted, redirected, hostScope }
     }
     return 'failure' in terminal
-      ? { ...terminal, redirected }
+      ? { ...terminal, redirected, hostScope }
       : { session: { ...route, ...terminal }, redirected }
   } catch (error) {
-    return { failure: structuredSessionOpenFailure(error) }
+    return { failure: structuredSessionOpenFailure(error), redirected, hostScope }
   }
 }
