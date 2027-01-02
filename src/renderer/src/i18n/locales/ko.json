@@ -38312,5 +38312,12 @@
     "notLinked": "이 {{review}}은 이 워크스페이스에 연결되어 있지 않습니다.",
     "openedAt": "{{date}}에 열림",
     "refreshing": "새로고침 중…"
+  },
+  "announcements": {
+    "dismiss": "닫기",
+    "open": "새로운 기능 보기",
+    "back": "뒤로",
+    "next": "다음",
+    "gotIt": "확인"
   }
 }

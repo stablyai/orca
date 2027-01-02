@@ -39051,5 +39051,12 @@
     "notLinked": "Este {{review}} não está vinculado a este espaço de trabalho.",
     "openedAt": "Aberto em {{date}}",
     "refreshing": "Atualizando…"
+  },
+  "announcements": {
+    "dismiss": "Dispensar",
+    "open": "Ver novidades",
+    "back": "Voltar",
+    "next": "Próximo",
+    "gotIt": "Entendi"
   }
 }

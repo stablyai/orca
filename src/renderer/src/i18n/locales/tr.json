@@ -38335,5 +38335,12 @@
     "notLinked": "Bu {{review}} bu çalışma alanına bağlı değil.",
     "openedAt": "Açıldı: {{date}}",
     "refreshing": "Yenileniyor…"
+  },
+  "announcements": {
+    "dismiss": "Kapat",
+    "open": "Yeniliklere bak",
+    "back": "Geri",
+    "next": "İleri",
+    "gotIt": "Anladım"
   }
 }

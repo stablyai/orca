@@ -38320,5 +38320,12 @@
     "notLinked": "這個 {{review}} 未連結至這個工作區。",
     "openedAt": "建立於 {{date}}",
     "refreshing": "重新整理中…"
+  },
+  "announcements": {
+    "dismiss": "關閉",
+    "open": "查看新功能",
+    "back": "返回",
+    "next": "下一步",
+    "gotIt": "知道了"
   }
 }

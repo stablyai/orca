@@ -38292,5 +38292,12 @@
     "notLinked": "この {{review}} はこのワークスペースにリンクされていません。",
     "openedAt": "{{date}} にオープン",
     "refreshing": "更新中…"
+  },
+  "announcements": {
+    "dismiss": "閉じる",
+    "open": "更新内容を見る",
+    "back": "戻る",
+    "next": "次へ",
+    "gotIt": "了解"
   }
 }
