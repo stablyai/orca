@@ -71,7 +71,10 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Show one worktree',
     rootHelp: { section: 'Worktrees' },
     usage: 'orca worktree show --worktree <selector> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
+    notes: [
+      'The active and current selectors use the calling shell. To find the workspace selected in an Orca window on this computer, run `orca window list --json`.'
+    ]
   },
   {
     path: ['worktree', 'activate'],
