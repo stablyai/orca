@@ -189,9 +189,9 @@ export function LanguageBrowser({
         name: names.native,
         nameLang: pack.locale,
         hint: names.english === names.native ? undefined : names.english,
-        // Why: the publisher only earns space when it is what tells two packs apart.
+        // Why: shown only when it, not the Official heading, is what tells two packs apart.
         publisher:
-          !officialIds.has(pack.id) && sharedNames.has(names.native)
+          (pinned || !officialIds.has(pack.id)) && sharedNames.has(names.native)
             ? packPublisher(pack)
             : undefined,
         coverage:
