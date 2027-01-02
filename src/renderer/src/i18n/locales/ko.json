@@ -22464,7 +22464,10 @@
         "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다.",
         "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다.",
         "conversationHeldByOrcaServer": "Orca의 자체 Codex 서버가 아직 이 대화를 점유하고 있습니다. 다른 Codex 채팅을 닫고 약 2분 정도 기다린 후 다시 시도하세요.",
-        "hostDiskFull": "이 채팅을 실행하는 컴퓨터의 디스크가 가득 차서 {{agent}}이(가) 중지되었습니다."
+        "hostDiskFull": "이 채팅을 실행하는 컴퓨터의 디스크가 가득 차서 {{agent}}이(가) 중지되었습니다.",
+        "promptAnswerInvalidDate": "\"{{field}}\"에는 유효한 날짜(YYYY-MM-DD)가 필요합니다.",
+        "promptAnswerInvalidDateTime": "\"{{field}}\"에는 시간대 오프셋이 포함된 유효한 날짜와 시간(YYYY-MM-DDTHH:MM:SSZ)이 필요합니다.",
+        "promptAnswerInvalidValue": "\"{{field}}\"은(는) 유효한 답변이 아닙니다."
       },
       "writeNotice": {
         "notDoneReadHistory": "이 채팅의 기록을 불러오지 못했습니다.",
@@ -22552,7 +22555,8 @@
         "pendingWork": "이 명령을 사용하기 전에 보류 중인 작업과 메시지가 완료될 때까지 기다리세요.",
         "notDoneGoalChangeIncomplete": "목표 변경을 완료하지 못했습니다. 채팅을 확인하세요.",
         "pickDropsApprovals": "해당 에이전트는 작업 전에 승인을 요청할 수 없으며 이 채팅은 승인을 요청하므로 현재 에이전트를 계속 사용합니다.",
-        "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요."
+        "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요.",
+        "promptAnswerInvalid": "이 답변은 유효하지 않습니다."
       },
       "composer": {
         "planMode": "계획",
@@ -36790,8 +36794,7 @@
       "notItsOwn": "다른 곳에서 사용 중일 수 있어 폴더는 남습니다.",
       "changed": "변경된 내용이 있어 {{name}} 봇은 아직 삭제되지 않았습니다.",
       "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
-      "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다.",
-      "copiesLeft": "일부 채팅이 아직 {{agents}}에 남아 있을 수 있습니다."
+      "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다."
     },
     "wish": {
       "you": "나",

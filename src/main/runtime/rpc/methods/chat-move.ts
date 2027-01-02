@@ -33,7 +33,7 @@ import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-
 import { defineStreamingMethod, type RpcContext } from '../core'
 import { isPersonCaller } from './orchestration/access/worker-approval-access'
 
-async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
+export async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
   if (ctx.plugin || !isPersonCaller(ctx)) {
     throw new Error('chat_move_refused')
   }
@@ -168,7 +168,7 @@ async function create(ctx: RpcContext, host: Host, params: ChatMoveCreateParams)
   return final
 }
 
-function streamMove(
+export function streamMove(
   ctx: RpcContext,
   emit: (result: unknown) => void,
   run: (signal: AbortSignal) => Promise<unknown>
@@ -193,7 +193,7 @@ function streamMove(
   })
 }
 
-async function runStep(
+export async function runStep(
   ctx: RpcContext,
   step: ChatMoveStep,
   signal: AbortSignal
@@ -334,19 +334,20 @@ async function runStep(
   return reply
 }
 
-/** The bot stays here: its chats go on. Every one is tried, and a failure is told at the end. */
-export async function unlockBotChats(ctx: RpcContext, botMove: string): Promise<void> {
+/** The bot stays here, and its chats go on, or it went, and they stay as copies that name their new place.
+ *  Every one is tried, and a failure is told at the end. */
+export async function endBotChats(
+  ctx: RpcContext,
+  botMove: string,
+  answer: 'arrived' | 'cancelled'
+): Promise<void> {
   const { store } = (await requireInstalledStructuredHost(ctx)).deps
   const { signal } = new AbortController()
   const ended = await Promise.allSettled(
     store
       .chatsLockedForBot(botMove)
       .map((chat) =>
-        runStep(
-          ctx,
-          { ...ChatMoveIdentity.strip().parse(chat), action: 'finish', answer: 'cancelled' },
-          signal
-        )
+        runStep(ctx, { ...ChatMoveIdentity.strip().parse(chat), action: 'finish', answer }, signal)
       )
   )
   const failed = ended.find((each) => each.status === 'rejected')

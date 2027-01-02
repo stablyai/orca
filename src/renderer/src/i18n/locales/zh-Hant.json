@@ -2190,7 +2190,7 @@
       },
       "codexAppVisibility": {
         "title": "在 ChatGPT 應用程式中隱藏 Codex 聊天",
-        "description": "新的 Codex 聊天不會出現在 Codex 和 ChatGPT 應用程式的聊天清單中，機器人和 worker 聊天已是如此。需要 Codex 0.169 或更新版本"
+        "description": "新的 Codex 聊天不會出現在 Codex 和 ChatGPT 應用程式的聊天清單中，bot 聊天和工作者聊天已是如此。需要 Codex 0.169 或更新版本"
       },
       "codexHistorySharing": {
         "title": "在帳戶之間共用 Codex 歷史記錄",
@@ -23797,7 +23797,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} 無法在執行前請求核准，因此此聊天在需要核准時會維持使用 {{agent}}。",
         "agentSwitchFailed": "無法切換代理程式，此聊天會維持使用 {{agent}}。",
         "permissionCheckUnavailable": "{{agent}} 無法檢查工具權限。部分操作未執行。你可以繼續在此聊天中對話。",
-        "antigravityAuthUnreachable": "Antigravity 無法連線至 Google 以驗證你的登入狀態。"
+        "antigravityAuthUnreachable": "Antigravity 無法連線至 Google 以驗證你的登入狀態。",
+        "promptAnswerInvalidDate": "「{{field}}」需要有效日期（YYYY-MM-DD）。",
+        "promptAnswerInvalidDateTime": "「{{field}}」需要含時區偏移的有效日期與時間（YYYY-MM-DDTHH:MM:SSZ）。",
+        "promptAnswerInvalidValue": "「{{field}}」不是有效的回答。"
       },
       "writeNotice": {
         "notDoneReadHistory": "無法載入此聊天的歷史記錄。",
@@ -23885,7 +23888,8 @@
         "pickDropsApprovals": "該代理程式無法在執行前詢問，而此聊天會請求核准，因此聊天會維持使用原本的代理程式。",
         "pickUnavailable": "執行此聊天的電腦無法使用所選的代理程式，因此會維持使用目前的代理程式。請在該電腦安裝該代理程式或選擇其他代理程式。",
         "workerTaskOpen": "此對話仍有未完成的工作者任務。",
-        "waitForWorkerTask": "請在該任務結束後再試一次。"
+        "waitForWorkerTask": "請在該任務結束後再試一次。",
+        "promptAnswerInvalid": "此回答無效。"
       },
       "taskList": {
         "title": "任務",
@@ -36643,8 +36647,7 @@
       "notItsOwn": "它的資料夾會保留，因為它可能還有其他用途。",
       "changed": "情況有變，因此 {{name}} 尚未刪除。",
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
-      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
-      "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
+      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。"
     },
     "wish": {
       "you": "你",
