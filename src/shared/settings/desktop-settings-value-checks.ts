@@ -246,6 +246,8 @@ export const VOICE_FIELD_CHECKS: { readonly [K in keyof VoiceSettings]-?: ValueC
   removeFillerWords: isBool,
   terminalConfirmBeforeInsert: isBool,
   openAiApiKeyConfigured: isBool,
+  deepgramSmartFormat: isOpt(isBool),
+  deepgramProfanityFilter: isOpt(isBool),
   microphoneDeviceId: isNullOrStr,
   microphoneDeviceLabel: isNullOrStr,
   unloadModelAfterMinutes: isNullOr(isNonNegNum),

@@ -2528,7 +2528,8 @@
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
       "recommended": "Recomendado",
-      "needsKey": "Requer uma chave da OpenAI. Adicione-a no Orca do seu computador."
+      "needsKey": "Requer uma chave da OpenAI. Adicione-a no Orca do seu computador.",
+      "needsDeepgramKey": "Requer uma chave da Deepgram. Adicione-a no Orca do seu computador."
     },
     "workspaceDetailPlaceholder": {
       "description": "Selecione um espaço de trabalho na barra lateral para abrir seu terminal aqui.",
@@ -3133,7 +3134,8 @@
       "modelNotDownloadable": "Este modelo de voz não pode ser baixado.",
       "modelUnknown": "Este modelo de voz não está mais disponível.",
       "modelNotDeletable": "Este modelo de voz não pode ser excluído.",
-      "dictationUnavailable": "O ditado por voz não está disponível no momento."
+      "dictationUnavailable": "O ditado por voz não está disponível no momento.",
+      "cloudModelNeedsDeepgramKey": "Requer uma chave da Deepgram"
     },
     "controls": {
       "start": "Ditar",
@@ -5781,7 +5783,16 @@
       "runsOn": "Executado em {{name}}",
       "dictationOffFooter": "Fale em vez de digitar nos chats e terminais.",
       "swipeToDelete": "Deslize um modelo baixado para a esquerda para excluí-lo.",
-      "hostUpdateFeature": "As configurações de voz requerem uma versão mais recente."
+      "hostUpdateFeature": "As configurações de voz requerem uma versão mais recente.",
+      "language": "Idioma",
+      "languageAuto": "Detectar automaticamente",
+      "deepgramSection": "Deepgram",
+      "deepgramSmartFormat": "Formatação inteligente",
+      "deepgramSmartFormatDescription": "Escreve números e datas em algarismos.",
+      "deepgramProfanityFilter": "Filtrar palavrões",
+      "deepgramProfanityFilterDescription": "Substitui palavrões por asteriscos.",
+      "removeFillerWords": "Remover vícios de linguagem",
+      "removeFillerWordsDescription": "Desativado, mantém “um” e “uh” com um idioma inglês."
     },
     "voiceTranscribeOn": {
       "heading": "Transcrever em",

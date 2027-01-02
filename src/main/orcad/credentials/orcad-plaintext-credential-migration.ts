@@ -27,6 +27,7 @@ import { deepSeekApiKeyEnvelopeFile } from '../../deepseek/deepseek-api-key-stor
 import { openCodeGoApiKeyEnvelopeFile } from '../../opencode/accounts/opencode-go-api-key-store'
 import { composioKeyEnvelopeFile } from '../../composio/composio-key-store'
 import { openAiCompatibleSpeechProviderEnvelopeFile } from '../../speech/openai-compatible-speech-provider-store'
+import { deepgramSpeechApiKeyEnvelopeFile } from '../../speech/deepgram-api-key-store'
 import { orcaUserDir } from '../../credentials/orca-user-directory'
 
 type PlaintextCredentialTarget = {
@@ -66,7 +67,8 @@ function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
     deepSeekApiKeyEnvelopeFile(),
     openCodeGoApiKeyEnvelopeFile(),
     composioKeyEnvelopeFile(),
-    openAiCompatibleSpeechProviderEnvelopeFile()
+    openAiCompatibleSpeechProviderEnvelopeFile(),
+    deepgramSpeechApiKeyEnvelopeFile()
   ]
 }
 

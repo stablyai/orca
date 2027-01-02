@@ -24,6 +24,12 @@ import {
   hasOpenAiSpeechApiKey
 } from '../speech/openai-api-key-store'
 import {
+  clearDeepgramSpeechApiKey,
+  getDeepgramSpeechApiKeyProtection,
+  hasDeepgramSpeechApiKey
+} from '../speech/deepgram-api-key-store'
+import { saveVerifiedDeepgramSpeechApiKey } from '../speech/deepgram-transcription-client'
+import {
   saveVerifiedOpenAiCompatibleSpeechProvider,
   saveVerifiedOpenAiSpeechApiKey
 } from '../speech/openai-api-key-verification'
@@ -105,6 +111,18 @@ export function registerSpeechHandlers(
   })
   ipc.handle('speech:clearOpenAiApiKey', async () => {
     await clearOpenAiSpeechApiKey()
+    return { configured: false, protection: null }
+  })
+  ipc.handle('speech:getDeepgramApiKeyStatus', async () => ({
+    configured: await hasDeepgramSpeechApiKey(),
+    protection: await getDeepgramSpeechApiKeyProtection()
+  }))
+  ipc.handle('speech:saveDeepgramApiKey', async (_event, apiKey: string) => {
+    await saveVerifiedDeepgramSpeechApiKey(apiKey)
+    return { configured: true, protection: await getDeepgramSpeechApiKeyProtection() }
+  })
+  ipc.handle('speech:clearDeepgramApiKey', async () => {
+    await clearDeepgramSpeechApiKey()
     return { configured: false, protection: null }
   })
   ipc.handle('speech:getOpenAiCompatibleProvider', async () => {

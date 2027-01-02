@@ -8,6 +8,7 @@ import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { cloudModelServiceLabel, isDeepgramModel } from '../dictation-cloud-model'
 import {
   dictationModelLabel,
   dictationModelRowAction,
@@ -39,7 +40,7 @@ function formatSize(bytes: number | null | undefined, t: Translate, intlLocale: 
 
 function modelMeta(model: MobileSpeechModel, t: Translate, intlLocale: string): string {
   if (model.provider === 'openai') {
-    return 'OpenAI API'
+    return cloudModelServiceLabel(model.id)
   }
   const inFlight = isModelInFlight(model)
   if (inFlight && model.progress != null) {
@@ -66,10 +67,15 @@ function modelSubtitle(
   const parts = [
     model.recommended ? t('components.voiceModelList.recommended', 'Recommended') : '',
     needsKey
-      ? t(
-          'components.voiceModelList.needsKey',
-          'Needs an OpenAI key. Add it in Orca on your computer.'
-        )
+      ? isDeepgramModel(model.id)
+        ? t(
+            'components.voiceModelList.needsDeepgramKey',
+            'Needs a Deepgram key. Add it in Orca on your computer.'
+          )
+        : t(
+            'components.voiceModelList.needsKey',
+            'Needs an OpenAI key. Add it in Orca on your computer.'
+          )
       : modelMeta(model, t, intlLocale)
   ]
   return parts.filter(Boolean).join(' · ')

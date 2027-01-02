@@ -32,6 +32,12 @@ import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen
 import { VoiceComputersUnreachable, VoiceSettingsReadFailure } from './voice-settings-unavailable'
 import { VoiceTranscribeOnSection } from './voice-transcribe-on-section'
 import { dictationModes, isDictationShortcutMode } from './voice-dictation-modes'
+import { withDictationChange } from './voice-dictation-change'
+import {
+  VoiceDeepgramSection,
+  VoiceLanguagePicker,
+  VoiceLanguageRow
+} from './voice-dictation-options'
 import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
 const POLL_INTERVAL_MS = 1500
@@ -84,6 +90,11 @@ export default function VoiceSettingsScreen({
   const rereadWhenSettled = useRef(false)
   const [modelDrawerOpen, setModelDrawerOpen] = useState(false)
   const [modePickerOpen, setModePickerOpen] = useState(false)
+  const [languagePickerOpen, setLanguagePickerOpen] = useState(false)
+  // A choice made while disconnected would be dropped without a word.
+  if (!operations && languagePickerOpen) {
+    setLanguagePickerOpen(false)
+  }
   const adoptSetup = useCallback((next: MobileSpeechSetup) => {
     confirmedSetup.current = next
     setSetup(next)
@@ -169,19 +180,7 @@ export default function VoiceSettingsScreen({
         return
       }
       setError(null)
-      const { enabled, dictationMode, dictationHoldToRecord } = params
-      setSetup((prev) =>
-        prev
-          ? {
-              ...prev,
-              ...(enabled === undefined ? {} : { enabled }),
-              ...(dictationMode === undefined ? {} : { dictationMode }),
-              ...(dictationHoldToRecord === undefined || prev.dictationHoldToRecord === undefined
-                ? {}
-                : { dictationHoldToRecord })
-            }
-          : prev
-      )
+      setSetup((prev) => (prev ? withDictationChange(prev, params) : prev))
       const result = await sendChange(() => operations.configure(params))
       if (!result.latest) {
         // If the newer change still on its way fails, this is what it goes back to.
@@ -324,6 +323,13 @@ export default function VoiceSettingsScreen({
             }}
             onClose={() => setModePickerOpen(false)}
           />
+          <VoiceLanguagePicker
+            visible={languagePickerOpen}
+            setup={setup}
+            hostName={hostName}
+            onSelect={(dictationLanguage) => void configure({ dictationLanguage })}
+            onClose={() => setLanguagePickerOpen(false)}
+          />
           <VoiceModelsSheet
             visible={modelDrawerOpen}
             hostName={hostName}
@@ -403,10 +409,16 @@ export default function VoiceSettingsScreen({
                   testID="voice-model-picker"
                   onPress={editable ? () => setModelDrawerOpen(true) : undefined}
                 />
+                {setup ? (
+                  <VoiceLanguageRow setup={setup} onPress={() => setLanguagePickerOpen(true)} />
+                ) : null}
               </SettingsSection>
             ) : null}
           </Presence>
           <Presence>{shownError ? <SettingsNote error>{shownError}</SettingsNote> : null}</Presence>
+          {editable && enabled ? (
+            <VoiceDeepgramSection setup={setup} onChange={(change) => void configure(change)} />
+          ) : null}
         </>
       )}
       <VoiceTranscribeOnSection />

@@ -2389,7 +2389,8 @@
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
       "recommended": "推荐",
-      "needsKey": "需要 OpenAI 密钥。请在电脑上的 Orca 中添加。"
+      "needsKey": "需要 OpenAI 密钥。请在电脑上的 Orca 中添加。",
+      "needsDeepgramKey": "需要 Deepgram 密钥。请在电脑上的 Orca 中添加。"
     },
     "workspaceDetailPlaceholder": {
       "description": "从侧边栏选择一个工作区，即可在此处打开其终端",
@@ -2982,7 +2983,8 @@
       "modelNotDownloadable": "无法下载此语音模型。",
       "modelUnknown": "此语音模型已不可用。",
       "modelNotDeletable": "无法删除此语音模型。",
-      "dictationUnavailable": "语音听写当前不可用。"
+      "dictationUnavailable": "语音听写当前不可用。",
+      "cloudModelNeedsDeepgramKey": "需要 Deepgram 密钥"
     },
     "controls": {
       "start": "听写",
@@ -5569,6 +5571,15 @@
       "dictationOffFooter": "在聊天和终端中用说话代替打字",
       "swipeToDelete": "将已下载的模型向左滑动即可删除",
       "hostUpdateFeature": "语音设置需要更高版本。",
+      "language": "语言",
+      "languageAuto": "自动检测",
+      "deepgramSection": "Deepgram",
+      "deepgramSmartFormat": "智能格式化",
+      "deepgramSmartFormatDescription": "将数字和日期写成阿拉伯数字。",
+      "deepgramProfanityFilter": "过滤脏话",
+      "deepgramProfanityFilterDescription": "用星号替换脏话。",
+      "removeFillerWords": "移除语气词",
+      "removeFillerWordsDescription": "关闭后，使用英语时保留“um”和“uh”。",
       "title": "语音",
       "toggleMode": "切换",
       "updateFailed": "无法更新"

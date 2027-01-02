@@ -26763,6 +26763,7 @@
         },
         "models": {
           "teamLocalOnly": "Ekibiniz bulut tabanlı konuşma tanıma modellerini ve yapay zekâ ile düzeltmeyi kapattı.",
+          "sendsToDeepgram": "Sesinizi Deepgram’a gönderir.",
           "retired": "Artık sunulmuyor. Yer açmak için silin.",
           "sendsToOpenAi": "Sesinizi OpenAI'ye gönderir.",
           "openAiCompatibleLabel": "OpenAI uyumlu",
@@ -26899,6 +26900,25 @@
           "correctionWordOff": "Yok"
         },
         "localOnlyNotice": "Bu bilgisayardaki herhangi bir bölmede dikte edin. {{host}} kendi ayarlarını korur.",
+        "deepgram": {
+          "saved": "Deepgram API anahtarı kaydedildi",
+          "saveFailed": "Deepgram API anahtarı kaydedilemedi",
+          "cleared": "Deepgram API anahtarı temizlendi",
+          "clearFailed": "Deepgram API anahtarı temizlenemedi",
+          "keyName": "Deepgram transkripsiyon anahtarınız",
+          "smartFormat": "Akıllı biçimlendirme",
+          "smartFormatDescription": "Sayıları ve tarihleri rakamla yazar.",
+          "profanityFilter": "Küfürleri filtrele",
+          "profanityFilterDescription": "Küfürleri yıldız işaretiyle değiştirir.",
+          "title": "Deepgram transkripsiyonu",
+          "dialogDescription": "Ses, yalnızca Deepgram konuşma modeli seçiliyken Deepgram’a gönderilir.",
+          "rowConfigured": "Deepgram konuşma tanıma için API anahtarı yapılandırıldı.",
+          "rowMissing": "Deepgram modelini seçmeden önce bir Deepgram API anahtarı ekleyin.",
+          "disconnect": "Deepgram API anahtarının bağlantısını kes"
+        },
+        "search": {
+          "deepgram": "deepgram"
+        },
         "keepLoaded": {
           "label": "Modeli yüklü tut",
           "description": "Yüklü olduğu sürece dikte hemen başlar.",

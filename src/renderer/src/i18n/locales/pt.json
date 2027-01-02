@@ -28138,6 +28138,7 @@
         },
         "models": {
           "teamLocalOnly": "Sua equipe desativou os modelos de reconhecimento de voz na nuvem e a revisão por IA.",
+          "sendsToDeepgram": "Envia seu áudio para a Deepgram.",
           "retired": "Não é mais oferecido. Exclua para liberar espaço.",
           "sendsToOpenAi": "Envia seu áudio para a OpenAI.",
           "openAiCompatibleLabel": "Compatível com OpenAI",
@@ -28297,7 +28298,26 @@
           "removeLabel": "Remover provedor compatível com OpenAI",
           "setUp": "Configurar"
         },
-        "localOnlyNotice": "Dite em qualquer painel neste computador. {{host}} mantém suas próprias configurações."
+        "localOnlyNotice": "Dite em qualquer painel neste computador. {{host}} mantém suas próprias configurações.",
+        "deepgram": {
+          "saved": "Chave de API da Deepgram salva",
+          "saveFailed": "Falha ao salvar a chave de API da Deepgram",
+          "cleared": "Chave de API da Deepgram removida",
+          "clearFailed": "Falha ao remover a chave de API da Deepgram",
+          "keyName": "Sua chave de transcrição da Deepgram",
+          "smartFormat": "Formatação inteligente",
+          "smartFormatDescription": "Escreve números e datas em algarismos.",
+          "profanityFilter": "Filtrar palavrões",
+          "profanityFilterDescription": "Substitui palavrões por asteriscos.",
+          "title": "Transcrição Deepgram",
+          "dialogDescription": "O áudio só é enviado à Deepgram quando o modelo de voz da Deepgram está selecionado.",
+          "rowConfigured": "Chave de API configurada para a transcrição de voz da Deepgram.",
+          "rowMissing": "Adicione uma chave de API da Deepgram antes de selecionar o modelo da Deepgram.",
+          "disconnect": "Desconectar chave de API da Deepgram"
+        },
+        "search": {
+          "deepgram": "deepgram"
+        }
       },
       "advanced": {
         "localOnlyNotice": "Configurações de compatibilidade valem apenas para este computador. {{host}} mantém suas próprias configurações."

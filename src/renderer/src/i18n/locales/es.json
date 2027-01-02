@@ -25705,6 +25705,7 @@
         },
         "models": {
           "teamLocalOnly": "Tu equipo desactivó los modelos de reconocimiento de voz en la nube y la corrección con IA.",
+          "sendsToDeepgram": "Envía tu audio a Deepgram.",
           "retired": "Ya no se ofrece. Elimínalo para liberar espacio.",
           "sendsToOpenAi": "Envía tu audio a OpenAI.",
           "openAiCompatibleLabel": "Compatible con OpenAI",
@@ -25864,7 +25865,26 @@
           "removeLabel": "Quitar el proveedor compatible con OpenAI",
           "setUp": "Configurar"
         },
-        "localOnlyNotice": "Dicta en cualquier panel de este equipo. {{host}} conserva sus propios ajustes."
+        "localOnlyNotice": "Dicta en cualquier panel de este equipo. {{host}} conserva sus propios ajustes.",
+        "deepgram": {
+          "saved": "Clave API de Deepgram guardada",
+          "saveFailed": "No se pudo guardar la clave API de Deepgram",
+          "cleared": "Clave API de Deepgram eliminada",
+          "clearFailed": "No se pudo eliminar la clave API de Deepgram",
+          "keyName": "Tu clave de transcripción de Deepgram",
+          "smartFormat": "Formato inteligente",
+          "smartFormatDescription": "Escribe los números y las fechas con cifras.",
+          "profanityFilter": "Filtrar palabrotas",
+          "profanityFilterDescription": "Sustituye las palabrotas por asteriscos.",
+          "title": "Transcripción Deepgram",
+          "dialogDescription": "El audio solo se envía a Deepgram cuando el modelo de voz de Deepgram está seleccionado.",
+          "rowConfigured": "Clave API configurada para la voz a texto de Deepgram.",
+          "rowMissing": "Añade una clave API de Deepgram antes de seleccionar el modelo de Deepgram.",
+          "disconnect": "Desconectar la clave API de Deepgram"
+        },
+        "search": {
+          "deepgram": "deepgram"
+        }
       },
       "advanced": {
         "localOnlyNotice": "Los ajustes de compatibilidad solo se aplican a este equipo. {{host}} conserva sus propios ajustes."

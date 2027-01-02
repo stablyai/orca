@@ -2459,7 +2459,8 @@
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
       "recommended": "推奨",
-      "needsKey": "OpenAI キーが必要です。コンピュータの Orca で追加してください。"
+      "needsKey": "OpenAI キーが必要です。コンピュータの Orca で追加してください。",
+      "needsDeepgramKey": "Deepgram キーが必要です。コンピュータの Orca で追加してください。"
     },
     "workspaceDetailPlaceholder": {
       "description": "サイドバーからワークスペースを選択すると、そのターミナルがここに開きます。",
@@ -3051,7 +3052,8 @@
       "modelNotDownloadable": "この音声モデルはダウンロードできません。",
       "modelUnknown": "この音声モデルは利用できなくなりました。",
       "modelNotDeletable": "この音声モデルは削除できません。",
-      "dictationUnavailable": "現在、音声入力を利用できません。"
+      "dictationUnavailable": "現在、音声入力を利用できません。",
+      "cloudModelNeedsDeepgramKey": "Deepgram キーが必要"
     },
     "controls": {
       "start": "音声入力",
@@ -5638,6 +5640,15 @@
       "dictationOffFooter": "チャットやターミナルで、文字を入力する代わりに話せます。",
       "swipeToDelete": "ダウンロード済みのモデルは、左にスワイプすると削除できます。",
       "hostUpdateFeature": "音声設定を使用するには新しいバージョンが必要です。",
+      "language": "言語",
+      "languageAuto": "自動検出",
+      "deepgramSection": "Deepgram",
+      "deepgramSmartFormat": "スマートフォーマット",
+      "deepgramSmartFormatDescription": "数字と日付を算用数字で書き出します。",
+      "deepgramProfanityFilter": "不適切な言葉を伏せる",
+      "deepgramProfanityFilterDescription": "不適切な言葉をアスタリスクに置き換えます。",
+      "removeFillerWords": "つなぎ言葉を削除",
+      "removeFillerWordsDescription": "オフにすると、英語の場合は「um」「uh」を残します。",
       "title": "音声",
       "toggleMode": "トグル",
       "updateFailed": "更新できませんでした"

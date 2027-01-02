@@ -154,6 +154,18 @@ export const speechApi = {
     coreIpc.invoke('speech:saveOpenAiApiKey', apiKey),
   clearOpenAiApiKey: (): Promise<{ configured: boolean }> =>
     coreIpc.invoke('speech:clearOpenAiApiKey'),
+  getDeepgramApiKeyStatus: (): Promise<{
+    configured: boolean
+    protection: SecretAtRestProtection | null
+  }> => coreIpc.invoke('speech:getDeepgramApiKeyStatus'),
+  saveDeepgramApiKey: (
+    apiKey: string
+  ): Promise<{ configured: boolean; protection: SecretAtRestProtection | null }> =>
+    coreIpc.invoke('speech:saveDeepgramApiKey', apiKey),
+  clearDeepgramApiKey: (): Promise<{
+    configured: boolean
+    protection: SecretAtRestProtection | null
+  }> => coreIpc.invoke('speech:clearDeepgramApiKey'),
   getOpenAiCompatibleProvider: (): Promise<OpenAiCompatibleSpeechProviderSummary | null> =>
     coreIpc.invoke('speech:getOpenAiCompatibleProvider'),
   saveOpenAiCompatibleProvider: (provider: OpenAiCompatibleSpeechProvider): Promise<void> =>

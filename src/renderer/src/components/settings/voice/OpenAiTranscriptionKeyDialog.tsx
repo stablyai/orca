@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 type OpenAiTranscriptionKeyDialogProps = {
+  provider?: 'openai' | 'deepgram'
   open: boolean
   configured: boolean
   apiKeyDraft: string
@@ -26,6 +27,7 @@ type OpenAiTranscriptionKeyDialogProps = {
 }
 
 export function OpenAiTranscriptionKeyDialog({
+  provider = 'openai',
   open,
   configured,
   apiKeyDraft,
@@ -45,6 +47,8 @@ export function OpenAiTranscriptionKeyDialog({
       onSave()
     }
   }
+  const deepgram = provider === 'deepgram'
+  const inputId = `${provider}-speech-api-key`
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -53,24 +57,31 @@ export function OpenAiTranscriptionKeyDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {t(
-              'auto.components.settings.OpenAiTranscriptionKeyDialog.bf1ff9c891',
-              'OpenAI transcription'
-            )}
+            {deepgram
+              ? t('components.settings.voice.deepgram.title', 'Deepgram transcription')
+              : t(
+                  'auto.components.settings.OpenAiTranscriptionKeyDialog.bf1ff9c891',
+                  'OpenAI transcription'
+                )}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'auto.components.settings.OpenAiTranscriptionKeyDialog.07ed3e512e',
-              'Audio is sent to OpenAI only when an OpenAI speech model is selected.'
-            )}
+            {deepgram
+              ? t(
+                  'components.settings.voice.deepgram.dialogDescription',
+                  'Audio is sent to Deepgram only when the Deepgram speech model is selected.'
+                )
+              : t(
+                  'auto.components.settings.OpenAiTranscriptionKeyDialog.07ed3e512e',
+                  'Audio is sent to OpenAI only when an OpenAI speech model is selected.'
+                )}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
-          <Label htmlFor="openai-speech-api-key">
+          <Label htmlFor={inputId}>
             {t('auto.components.settings.OpenAiTranscriptionKeyDialog.c3dfb3840e', 'API key')}
           </Label>
           <Input
-            id="openai-speech-api-key"
+            id={inputId}
             type="password"
             {...keyError.props}
             value={apiKeyDraft}
@@ -80,7 +91,9 @@ export function OpenAiTranscriptionKeyDialog({
                     'auto.components.settings.OpenAiTranscriptionKeyDialog.2f797018f0',
                     'API key configured'
                   )
-                : t('auto.components.settings.OpenAiTranscriptionKeyDialog.c3380e4ca5', 'sk-...')
+                : deepgram
+                  ? undefined
+                  : t('auto.components.settings.OpenAiTranscriptionKeyDialog.c3380e4ca5', 'sk-...')
             }
             disabled={pending}
             onChange={(event) => onApiKeyDraftChange(event.target.value)}

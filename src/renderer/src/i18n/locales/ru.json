@@ -27763,6 +27763,7 @@
         },
         "models": {
           "teamLocalOnly": "Ваша команда отключила облачные модели распознавания речи и правку с ИИ.",
+          "sendsToDeepgram": "Отправляет ваше аудио в Deepgram.",
           "retired": "Больше не предлагается. Удалите, чтобы освободить место.",
           "sendsToOpenAi": "Отправляет звук в OpenAI.",
           "openAiCompatibleLabel": "Совместимо с OpenAI",
@@ -27899,6 +27900,25 @@
           "correctionWordOff": "Нет"
         },
         "localOnlyNotice": "Диктуйте в любой панели на этом компьютере. {{host}} хранит собственные настройки.",
+        "deepgram": {
+          "saved": "API-ключ Deepgram сохранён",
+          "saveFailed": "Не удалось сохранить API-ключ Deepgram",
+          "cleared": "API-ключ Deepgram удалён",
+          "clearFailed": "Не удалось удалить API-ключ Deepgram",
+          "keyName": "Ваш ключ транскрибации Deepgram",
+          "smartFormat": "Умное форматирование",
+          "smartFormatDescription": "Записывает числа и даты цифрами.",
+          "profanityFilter": "Фильтр нецензурной лексики",
+          "profanityFilterDescription": "Заменяет ругательства звёздочками.",
+          "title": "Транскрибация Deepgram",
+          "dialogDescription": "Аудио отправляется в Deepgram, только когда выбрана речевая модель Deepgram.",
+          "rowConfigured": "API-ключ для распознавания речи Deepgram настроен.",
+          "rowMissing": "Добавьте API-ключ Deepgram, прежде чем выбирать модель Deepgram.",
+          "disconnect": "Отключить API-ключ Deepgram"
+        },
+        "search": {
+          "deepgram": "deepgram"
+        },
         "keepLoaded": {
           "label": "Держать модель загруженной",
           "description": "Пока модель загружена, диктовка начинается сразу.",

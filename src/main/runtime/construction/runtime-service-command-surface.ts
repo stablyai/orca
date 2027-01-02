@@ -65,8 +65,10 @@ export function installRuntimeServiceCommandSurface(
       speechOwners.loadMobileSpeech().then((speech) => speech.list(params)),
     downloadMobileSpeechModel: (modelId) =>
       speechOwners.loadMobileSpeech().then((speech) => speech.download(modelId)),
-    deleteMobileSpeechModel: (modelId, locale) =>
-      speechOwners.loadMobileSpeech().then((speech) => speech.delete(modelId, locale)),
+    deleteMobileSpeechModel: (modelId, locale, namesDeepgramKey) =>
+      speechOwners
+        .loadMobileSpeech()
+        .then((speech) => speech.delete(modelId, locale, namesDeepgramKey)),
     configureMobileDictation: (params) =>
       speechOwners.loadMobileSpeech().then((speech) => speech.configure(params)),
     getOpenAiSpeechKeyStatus: () =>
