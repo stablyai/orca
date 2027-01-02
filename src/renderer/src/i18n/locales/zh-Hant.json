@@ -36688,7 +36688,8 @@
         "title": "要將 {{name}} 移動到 {{computer}} 嗎？",
         "confirm": "移動",
         "hostTools": "{{computer}} 上這個 bot 使用的工具會留在那裡。",
-        "unchecked": "Orca 無法檢查所有項目，因此 {{computer}} 上可能缺少某些項目。"
+        "unchecked": "Orca 無法檢查所有項目，因此 {{computer}} 上可能缺少某些項目。",
+        "comesAlongGoogle": "{{name}} 的聊天、記憶、自動化，以及其 Google 登入資訊的副本會一併轉移。"
       }
     },
     "wish": {

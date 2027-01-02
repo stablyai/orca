@@ -36694,7 +36694,8 @@
         "title": "{{name}} nach {{computer}} verschieben?",
         "confirm": "Verschieben",
         "hostTools": "Die Werkzeuge, die der Bot von {{computer}} nutzt, bleiben dort.",
-        "unchecked": "Orca konnte nicht alles prüfen, daher fehlt auf {{computer}} möglicherweise etwas."
+        "unchecked": "Orca konnte nicht alles prüfen, daher fehlt auf {{computer}} möglicherweise etwas.",
+        "comesAlongGoogle": "Die Chats, das Gedächtnis und die Automatisierungen von {{name}} sowie eine Kopie seiner Google-Anmeldung ziehen mit um."
       }
     },
     "wish": {

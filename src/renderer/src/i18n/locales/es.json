@@ -37513,7 +37513,8 @@
         "title": "¿Mover {{name}} a {{computer}}?",
         "confirm": "Mover",
         "hostTools": "Las herramientas de {{computer}} que usa el bot se quedan allí.",
-        "unchecked": "Orca no pudo comprobarlo todo, así que puede que falte algo en {{computer}}."
+        "unchecked": "Orca no pudo comprobarlo todo, así que puede que falte algo en {{computer}}.",
+        "comesAlongGoogle": "Los chats, la memoria y las automatizaciones de {{name}}, junto con una copia de su inicio de sesión de Google, también se trasladan."
       }
     },
     "wish": {

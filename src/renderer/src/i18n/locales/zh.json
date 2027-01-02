@@ -36734,7 +36734,8 @@
         "title": "要将 {{name}} 移动到 {{computer}} 吗？",
         "confirm": "移动",
         "hostTools": "{{computer}} 上该 bot 使用的工具会留在那里。",
-        "unchecked": "Orca 无法检查所有内容，因此 {{computer}} 上可能缺少某些内容。"
+        "unchecked": "Orca 无法检查所有内容，因此 {{computer}} 上可能缺少某些内容。",
+        "comesAlongGoogle": "{{name}} 的聊天、记忆、自动化以及其 Google 登录信息的副本会一并转移。"
       }
     },
     "wish": {
