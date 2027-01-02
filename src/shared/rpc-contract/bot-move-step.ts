@@ -65,7 +65,13 @@ export const BotMoveStep = lazyZodSchema(() =>
       move: BotMoveIdentity,
       key: z.string().max(64)
     }),
-    z.strictObject({ action: z.literal('keep'), move: BotMoveIdentity, sealed: z.string() }),
+    z.strictObject({
+      action: z.literal('keep'),
+      move: BotMoveIdentity,
+      sealed: z.string(),
+      part: z.number().int().nonnegative(),
+      of: z.number().int().positive().max(32)
+    }),
     z.strictObject({
       action: z.literal('forget'),
       move: BotMoveIdentity,
