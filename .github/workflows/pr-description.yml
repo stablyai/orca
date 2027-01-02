@@ -16,6 +16,9 @@ jobs:
     name: Required sections
     runs-on: ubuntu-slim
     timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v6
         with:
@@ -30,3 +33,11 @@ jobs:
           PR_EVENT_ACTION: ${{ github.event.action }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node .github/scripts/check-pr-sections.mjs
+      - name: Re-run PR checks passed after a description edit
+        if: ${{ !cancelled() && github.event.action == 'edited' && github.event.changes.body }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/check-pr-sections.mjs --refresh-required-check
