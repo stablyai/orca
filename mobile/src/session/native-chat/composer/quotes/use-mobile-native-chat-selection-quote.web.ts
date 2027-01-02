@@ -52,6 +52,13 @@ export function clearMobileNativeChatSelection(): void {
   document.getSelection()?.removeAllRanges()
 }
 
+/** A chat that leaves the page takes its selected passage along without a selectionchange. */
+export function dropMobileNativeChatSelectionQuote(): void {
+  if (quote !== null) {
+    clearMobileNativeChatSelection()
+  }
+}
+
 /** Whether anything inside `body` is selected: only that, since a dragged handle fires this constantly. */
 export function useMobileNativeChatHasSelectionIn(body: RefObject<unknown>): boolean {
   return useSyncExternalStore(subscribeToSelection, () => selectedRangeIn(body.current) !== null)
