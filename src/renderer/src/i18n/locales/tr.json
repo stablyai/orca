@@ -28859,7 +28859,10 @@
       "copyUploadedPaths": "Yolları kopyala",
       "copyUploadedPathsFailed": "Yüklenen dosyaların yolları kopyalanamadı.",
       "skippedControlPaths": "Bu Windows terminali denetim karakterleri içeren yolları atladı.",
-      "uploadedWithoutPaste": "Yükleme tamamlandı ancak yollar terminale yapıştırılamadı."
+      "uploadedWithoutPaste": "Yükleme tamamlandı ancak yollar terminale yapıştırılamadı.",
+      "skippedSymlinkOnlyFolders_one": "{{count}} klasör atlandı.",
+      "skippedSymlinkOnlyFolders_other": "{{count}} klasör atlandı.",
+      "skippedSymlinkOnlyFoldersDescription": "İçinde yalnızca sembolik bağlantılar bulundu."
     },
     "manualRecoveryBanner": {
       "title": "Bu terminal yanıt vermeyi durdurdu",

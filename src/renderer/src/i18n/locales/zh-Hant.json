@@ -28864,7 +28864,10 @@
       "copyUploadedPaths": "複製路徑",
       "copyUploadedPathsFailed": "無法複製已上傳檔案的路徑。",
       "skippedControlPaths": "此 Windows 終端機已略過包含控制字元的路徑。",
-      "uploadedWithoutPaste": "上傳完成，但無法將路徑貼上到終端機。"
+      "uploadedWithoutPaste": "上傳完成，但無法將路徑貼上到終端機。",
+      "skippedSymlinkOnlyFolders_one": "已略過 {{count}} 個資料夾。",
+      "skippedSymlinkOnlyFolders_other": "已略過 {{count}} 個資料夾。",
+      "skippedSymlinkOnlyFoldersDescription": "其中僅包含符號連結。"
     },
     "manualRecoveryBanner": {
       "title": "此終端機已停止回應",

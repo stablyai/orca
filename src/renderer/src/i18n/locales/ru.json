@@ -29901,7 +29901,12 @@
       "copyUploadedPaths": "Копировать пути",
       "copyUploadedPathsFailed": "Не удалось скопировать пути загруженных файлов.",
       "skippedControlPaths": "Этот терминал Windows пропустил пути с управляющими символами.",
-      "uploadedWithoutPaste": "Загрузка завершена, но не удалось вставить пути в терминал."
+      "uploadedWithoutPaste": "Загрузка завершена, но не удалось вставить пути в терминал.",
+      "skippedSymlinkOnlyFolders_one": "Пропущена {{count}} папка.",
+      "skippedSymlinkOnlyFolders_few": "Пропущено {{count}} папки.",
+      "skippedSymlinkOnlyFolders_many": "Пропущено {{count}} папок.",
+      "skippedSymlinkOnlyFolders_other": "Пропущено {{count}} папки.",
+      "skippedSymlinkOnlyFoldersDescription": "Внутри найдены только символические ссылки."
     },
     "newerDaemonBanner": {
       "failedTitle": "Не удалось заново открыть этот терминал",
