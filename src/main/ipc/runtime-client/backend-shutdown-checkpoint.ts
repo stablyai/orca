@@ -37,7 +37,10 @@ function isShutdownCheckpointResult(value: unknown): value is ShutdownCheckpoint
 /** Answers beforeunload sync staging immediately and forwards durability to the backend control lane. */
 export function createBackendShutdownCheckpointService(
   backend: BackendRuntimeControlClient,
-  deadlineMs = SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS
+  deadlineMs = SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS,
+  options?: {
+    canSkipNeverReadyCheckpoint?: () => boolean
+  }
 ): BackendShutdownCheckpointClient {
   const inFlight = new Set<Promise<ShutdownCheckpointResult>>()
   const latestByWindow = new Map<string, WindowCheckpointEntry>()
@@ -48,6 +51,15 @@ export function createBackendShutdownCheckpointService(
       senderWindowKey?: string,
       writer?: WindowWriteAttribution
     ) {
+      if (
+        options?.canSkipNeverReadyCheckpoint?.() &&
+        capture.sessions.length === 0 &&
+        inFlight.size === 0 &&
+        latestByWindow.size === 0 &&
+        !closedWindowFailed
+      ) {
+        return { staged: { ok: true }, durable: Promise.resolve({ ok: true }) }
+      }
       if (isOutdatedMovePage(writer?.webContentsId)) {
         return { staged: { ok: true }, durable: Promise.resolve({ ok: true }) }
       }
