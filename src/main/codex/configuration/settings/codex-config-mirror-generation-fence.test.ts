@@ -2,9 +2,12 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node
 import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { getCodexSettingsBaselinePath } from './config-settings-baseline'
-import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
+import {
+  syncSystemConfigIntoLegacySharedCodexHome,
+  syncSystemConfigIntoManagedCodexHome
+} from './codex-config-mirror'
 import { snapshotCodexRuntimeSettingsBaseline } from './config-settings-promotion'
 
 const hooks = vi.hoisted(
@@ -122,4 +125,97 @@ it('retries promotion when a newer runtime edit lands before canonical publish',
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+const server = '[mcp_servers.notes]\ncommand = "notes"\n'
+const approval = (tool: string): string =>
+  `\n[mcp_servers.notes.tools.${tool}]\napproval_mode = "approve"\n`
+
+function createAccountWithOwnApproval(): {
+  homes: { runtimeHomePath: string; systemHomePath: string }
+  writeSystem: (content: string) => void
+  readAccount: () => string
+} {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-tool-approval-record-')))
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+  const homes = { runtimeHomePath: join(root, 'managed'), systemHomePath: join(root, 'system') }
+  const account = join(homes.runtimeHomePath, 'config.toml')
+  const writeSystem = (content: string): void =>
+    realFs.writeFileSync(join(homes.systemHomePath, 'config.toml'), content)
+  const readAccount = (): string => readFileSync(account, 'utf-8')
+  mkdirSync(homes.runtimeHomePath)
+  mkdirSync(homes.systemHomePath)
+  writeSystem(`model = "a"\n\n${server}`)
+  expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+  realFs.writeFileSync(account, readAccount() + approval('own'))
+  return { homes, writeSystem, readAccount }
+}
+
+it.each([
+  ['managed', syncSystemConfigIntoManagedCodexHome],
+  ['legacy shared', syncSystemConfigIntoLegacySharedCodexHome]
+])('drops a withdrawn tool approval after an interrupted %s sync added it', (_home, sync) => {
+  const { homes, writeSystem, readAccount } = createAccountWithOwnApproval()
+  const baselinePath = getCodexSettingsBaselinePath(homes.runtimeHomePath)
+  const accountPath = join(homes.runtimeHomePath, 'config.toml')
+  let configWritten = false
+  hooks.onWrite = (path) => {
+    configWritten ||= path.startsWith(accountPath)
+    if (configWritten && path.startsWith(baselinePath)) {
+      throw new Error('interrupted')
+    }
+  }
+  writeSystem(`model = "b"\n\n${server}${approval('shared')}`)
+  try {
+    sync(homes)
+  } catch {
+    // The legacy refresh reports the interruption by throwing.
+  }
+  expect(readAccount()).toContain(approval('shared'))
+
+  hooks.onWrite = undefined
+  writeSystem(`model = "b"\n\n${server}`)
+  sync(homes)
+  expect(readAccount()).not.toContain('shared')
+  expect(readAccount()).toContain(approval('own'))
+})
+
+it('adds no tool approval it cannot record, and keeps syncing everything else', () => {
+  const { homes, writeSystem, readAccount } = createAccountWithOwnApproval()
+  const baselinePath = getCodexSettingsBaselinePath(homes.runtimeHomePath)
+  hooks.onWrite = (path) => {
+    if (path.startsWith(baselinePath)) {
+      throw new Error('disk full')
+    }
+  }
+  writeSystem(`model = "b"\n\n${server}${approval('shared')}`)
+  expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(false)
+  expect(readAccount()).toContain('model = "b"')
+  expect(readAccount()).toContain(approval('own'))
+  expect(readAccount()).not.toContain('shared')
+
+  hooks.onWrite = undefined
+  expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+  expect(readAccount()).toContain(approval('shared'))
+  expect(readAccount()).toContain(approval('own'))
+})
+
+it('keeps the tool approvals a concurrent sync recorded', () => {
+  const { homes, writeSystem, readAccount } = createAccountWithOwnApproval()
+  const baselinePath = getCodexSettingsBaselinePath(homes.runtimeHomePath)
+  hooks.onWrite = (path) => {
+    if (path.startsWith(baselinePath)) {
+      hooks.onWrite = undefined
+      writeSystem(`model = "b"\n\n${server}${approval('shared')}`)
+      expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    }
+  }
+  writeSystem(`model = "b"\n\n${server}`)
+  expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+  expect(readAccount()).toContain(approval('shared'))
+
+  writeSystem(`model = "b"\n\n${server}`)
+  expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+  expect(readAccount()).not.toContain('shared')
+  expect(readAccount()).toContain(approval('own'))
 })

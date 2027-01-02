@@ -219,10 +219,12 @@ function isRebuildableBaselineError(error: unknown): boolean {
   )
 }
 
+/** False when another writer saved the baseline meanwhile. */
 export function writeCodexSettingsBaseline(
   runtimeHomePath: string,
-  baseline: CodexSettingsBaseline
-): void {
+  baseline: CodexSettingsBaseline,
+  previousToolApprovals?: ReadonlySet<string> | null
+): boolean {
   const file: StoredSettingsBaseline = {
     version: 3,
     settings: Object.fromEntries(baseline.settings),
@@ -248,59 +250,114 @@ export function writeCodexSettingsBaseline(
   if (baseline.nativeSource) {
     file.nativeSource = true
   }
-  const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
-  const serialized = `${JSON.stringify(file, null, 2)}\n`
-  let existing: string | null = null
-  try {
-    existing = readAgentStateFileSync(baselinePath)
-  } catch (error) {
-    // Preserve state that could not be read; only absent or invalid state can be replaced.
-    if (!isDefinitiveAbsence(error) && !isRebuildableBaselineError(error)) {
-      throw error
+  const approvals = baseline.mirroredToolApprovals
+  return editStoredCodexBaseline(runtimeHomePath, (stored) => {
+    if (approvals) {
+      file.mirroredToolApprovals = withApprovalsRecordedSince(
+        stored,
+        previousToolApprovals,
+        approvals
+      )
     }
-  }
-  // Avoid disk metadata churn during repeated launch preparation.
-  if (existing === serialized) {
-    return
-  }
-  // Atomic: a cut-off write must leave the previous file whole.
-  writeFileAtomically(baselinePath, serialized, { mode: 0o600 })
+    return file
+  })
 }
 
-/** Returns null to leave the file alone. */
-type StoredBaselineEdit = (stored: StoredSettingsBaseline) => StoredSettingsBaseline | null
+/** Another pass records its approvals before its config.toml, so this pass must not drop them. */
+function withApprovalsRecordedSince(
+  stored: StoredSettingsBaseline | null,
+  previous: ReadonlySet<string> | null | undefined,
+  next: ReadonlySet<string>
+): string[] {
+  const recorded = readStoredNames(stored?.mirroredToolApprovals)
+  return [...next.union(recorded.difference(previous ?? new Set()))]
+}
+
+/** Gets null for an absent or invalid baseline; returns null to leave the file alone. */
+type StoredBaselineEdit = (stored: StoredSettingsBaseline | null) => StoredSettingsBaseline | null
 
 /**
  * Drop the native-source mark a clean pass trusted once a later check finds otherwise. Skipped
  * unless the baseline still carries that mark, so a newer pass's record always wins.
  */
-export const retireCodexNativeSourceMark: StoredBaselineEdit = ({ nativeSource, ...next }) =>
-  nativeSource === true ? next : null
+export const retireCodexNativeSourceMark: StoredBaselineEdit = (stored) =>
+  stored?.nativeSource === true ? { ...stored, nativeSource: undefined } : null
 
 /** Record the permissions a one-way refresh copied; the rest of the baseline must not advance. */
 export function recordMirroredCodexPermissions(
   mirroredRefusals: ReadonlySet<string>,
-  mirroredToolApprovals: ReadonlySet<string> | null
+  mirroredToolApprovals: ReadonlySet<string> | null,
+  previousToolApprovals: ReadonlySet<string> | null | undefined
 ): StoredBaselineEdit {
-  return (stored) => ({
-    ...stored,
-    mirroredRefusals: [...mirroredRefusals],
-    mirroredToolApprovals: mirroredToolApprovals ? [...mirroredToolApprovals] : undefined
-  })
+  return (stored) =>
+    stored && {
+      ...stored,
+      mirroredRefusals: [...mirroredRefusals],
+      mirroredToolApprovals: mirroredToolApprovals
+        ? withApprovalsRecordedSince(stored, previousToolApprovals, mirroredToolApprovals)
+        : undefined
+    }
 }
 
-export function editStoredCodexBaseline(runtimeHomePath: string, edit: StoredBaselineEdit): void {
+/**
+ * Record approvals before config.toml gains them: a pass cut off in between can then only ask once
+ * more, never keep an approval ~/.codex withdrew.
+ */
+export function recordToolApprovalsAhead(
+  previous: ReadonlySet<string> | null | undefined,
+  next: ReadonlySet<string> | null
+): StoredBaselineEdit {
+  return (stored) => {
+    if (!stored && previous) {
+      throw new Error('The Codex settings baseline disappeared during a sync')
+    }
+    // No record means the next pass keeps no approval, so nothing is owed.
+    if (!stored || !Array.isArray(stored.mirroredToolApprovals)) {
+      return null
+    }
+    const recorded = readStoredNames(stored.mirroredToolApprovals)
+    return { ...stored, mirroredToolApprovals: next ? [...next.union(recorded)] : undefined }
+  }
+}
+
+/** False when another writer saved the baseline meanwhile. */
+export function editStoredCodexBaseline(
+  runtimeHomePath: string,
+  edit: StoredBaselineEdit
+): boolean {
   const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
-  const existing = readAgentStateFileSync(baselinePath)
-  const parsed: unknown = JSON.parse(existing)
-  const next = isStoredSettingsBaseline(parsed) ? edit(parsed) : null
-  if (!next) {
-    return
+  let existing: string | null = null
+  let oversized = false
+  try {
+    existing = readAgentStateFileSync(baselinePath)
+  } catch (error) {
+    // Preserve state that could not be read; only absent or invalid state can be replaced.
+    oversized = isRebuildableBaselineError(error)
+    if (!oversized && !isDefinitiveAbsence(error)) {
+      throw error
+    }
+  }
+  const next = edit(existing === null ? null : parseStoredSettingsBaseline(existing))
+  const serialized = next && `${JSON.stringify(next, null, 2)}\n`
+  // Avoid disk metadata churn during repeated launch preparation.
+  if (serialized === null || serialized === existing) {
+    return true
+  }
+  if (oversized) {
+    writeFileAtomically(baselinePath, serialized, { mode: 0o600 })
+    return true
   }
   // Its content comes from this read, so a baseline another thread saved since must win.
-  writeFileAtomicallyIfUnchanged(baselinePath, existing, `${JSON.stringify(next, null, 2)}\n`, {
-    mode: 0o600
-  })
+  return writeFileAtomicallyIfUnchanged(baselinePath, existing, serialized, { mode: 0o600 })
+}
+
+function parseStoredSettingsBaseline(text: string): StoredSettingsBaseline | null {
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return isStoredSettingsBaseline(parsed) ? parsed : null
+  } catch {
+    return null
+  }
 }
 
 export function getCodexSettingsBaselinePath(runtimeHomePath: string): string {

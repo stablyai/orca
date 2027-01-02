@@ -43,6 +43,8 @@ export type CodexSettingsBaselineSnapshotOptions = {
   mirroredMcpServerRoot?: boolean
   mirroredRefusals?: ReadonlySet<string>
   mirroredToolApprovals?: ReadonlySet<string> | null
+  /** The record this pass started from. */
+  previousToolApprovals?: ReadonlySet<string> | null
   nativeSource?: boolean
   /** Source config whose native-source mark this pass trusted without resolving it. */
   confirmNativeSource?: string
@@ -54,24 +56,45 @@ export function snapshotCodexRuntimeSettingsBaseline(
   options: CodexSettingsBaselineSnapshotOptions = {}
 ): boolean {
   try {
-    const runtimeTomlPath = join(runtimeHomePath, 'config.toml')
-    // An empty baseline lets the first Codex write be detected and promoted.
-    const observation = observeAgentStateFile(runtimeTomlPath)
-    if (observation.kind === 'indeterminate') {
-      throw observation.error
-    }
-    const runtimeConfig = observation.kind === 'present' ? observation.value : ''
-    const conflicts = options.conflicts ?? new Map<string, CodexSettingsConflict>()
-    const runtimeValues = readPromotedSettingValuesFromContent(runtimeConfig)
-    const settings = new Map<string, string | null>()
-    for (const key of PROMOTED_STRUCTURED_KEYS) {
-      const value = runtimeValues.get(key)
-      if (!conflicts.has(key) && !value?.multiline) {
-        // Null distinguishes known absence from keys added by a later schema.
-        settings.set(key, value?.raw ?? null)
+    for (let attempt = 0; !writeBaselineSnapshot(runtimeHomePath, options); attempt++) {
+      if (attempt + 1 === PUBLISH_ATTEMPTS) {
+        throw new ConcurrentFileEditError(getCodexSettingsBaselinePath(runtimeHomePath))
       }
     }
-    writeCodexSettingsBaseline(runtimeHomePath, {
+    if (options.confirmNativeSource) {
+      startCodexNativeSourceCheck(runtimeHomePath, options.confirmNativeSource)
+    }
+    return true
+  } catch (error) {
+    console.warn('[codex-settings-promotion] failed to snapshot settings baseline', error)
+    return false
+  }
+}
+
+function writeBaselineSnapshot(
+  runtimeHomePath: string,
+  options: CodexSettingsBaselineSnapshotOptions
+): boolean {
+  const runtimeTomlPath = join(runtimeHomePath, 'config.toml')
+  // An empty baseline lets the first Codex write be detected and promoted.
+  const observation = observeAgentStateFile(runtimeTomlPath)
+  if (observation.kind === 'indeterminate') {
+    throw observation.error
+  }
+  const runtimeConfig = observation.kind === 'present' ? observation.value : ''
+  const conflicts = options.conflicts ?? new Map<string, CodexSettingsConflict>()
+  const runtimeValues = readPromotedSettingValuesFromContent(runtimeConfig)
+  const settings = new Map<string, string | null>()
+  for (const key of PROMOTED_STRUCTURED_KEYS) {
+    const value = runtimeValues.get(key)
+    if (!conflicts.has(key) && !value?.multiline) {
+      // Null distinguishes known absence from keys added by a later schema.
+      settings.set(key, value?.raw ?? null)
+    }
+  }
+  return writeCodexSettingsBaseline(
+    runtimeHomePath,
+    {
       settings,
       conflicts,
       registrations: options.mirroredRegistrations
@@ -82,15 +105,9 @@ export function snapshotCodexRuntimeSettingsBaseline(
       mirroredRefusals: options.mirroredRefusals ?? new Set(),
       mirroredToolApprovals: options.mirroredToolApprovals,
       nativeSource: options.nativeSource
-    })
-    if (options.confirmNativeSource) {
-      startCodexNativeSourceCheck(runtimeHomePath, options.confirmNativeSource)
-    }
-    return true
-  } catch (error) {
-    console.warn('[codex-settings-promotion] failed to snapshot settings baseline', error)
-    return false
-  }
+    },
+    options.previousToolApprovals
+  )
 }
 
 export type CodexSettingsPromotionHomes = {
@@ -187,7 +204,14 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     throw new CodexConfigLinkedIntoWslError(systemTomlPath)
   }
   if (runtimeTomlObservation.kind === 'absent') {
-    const absentPlan = { ...emptyPromotionPlan(), observedRuntimeConfig: null }
+    const absentPlan = {
+      ...emptyPromotionPlan(),
+      mirroredToolApprovals:
+        baselineObservation.kind === 'present'
+          ? baselineObservation.baseline.mirroredToolApprovals
+          : null,
+      observedRuntimeConfig: null
+    }
     return hostSource
       ? { ...absentPlan, nativeSource: 'path' in hostSource.writeTarget }
       : { ...absentPlan, nativeSource: true, confirmNativeSource: systemTomlPath }

@@ -96,10 +96,13 @@ export function carryToolApprovals(
 /**
  * For seeding an empty `~/.codex` from a managed home: its approvals must not reach other homes.
  * Other settings stay as written, except that an inline table around an approval becomes a table.
+ * `dropped` limits this to the listed approvals.
  */
-export function withoutToolApprovals(config: string): string {
+export function withoutToolApprovals(config: string, dropped?: ReadonlySet<string>): string {
   const parsed = mayHoldToolApproval(config) ? parseConfig(config) : null
-  const approvals = parsed ? listToolApprovals(parsed) : []
+  const approvals = (parsed ? listToolApprovals(parsed) : []).filter(
+    ({ header }) => !dropped || dropped.has(header)
+  )
   if (approvals.length === 0) {
     return config
   }
