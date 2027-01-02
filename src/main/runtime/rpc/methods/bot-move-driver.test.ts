@@ -4,6 +4,7 @@ import type { BotMoveProgress, BotMoveRun } from '#shared/rpc-contract/bot-move-
 import type { BotMoveStep, BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
 import type { RpcContext } from '../core'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
+import { endHandOver, handOverSignIns } from './bot-move-hand-over'
 import { hideBotMove, watchBotMoves } from './bot-move-runs'
 
 const mocks = vi.hoisted(() => ({
@@ -132,7 +133,7 @@ let accounts: { here: string | null; there: string | null }
 beforeEach(() => {
   cloud = 'open'
   left.clear()
-  keep = () => ({ kept: ['tool:notes'] })
+  keep = () => ({ kept: ['tool:notes'], isWhole: true })
   asked = []
   sent = []
   lost = false
@@ -211,7 +212,7 @@ const here = async (_ctx: RpcContext, step: BotMoveStep): Promise<BotMoveStepRep
     case 'hand-over':
       return cloud === 'gone' ? { sealed: '…', isWhole: true } : { state: cloud }
     case 'forget':
-      return { kept: [] }
+      return { kept: [], isWhole: true }
     case 'sign-in-key':
     case 'keep':
     case 'programs':
@@ -619,9 +620,28 @@ it('hands nothing over of a bot that stays', async () => {
 // Forgotten too early they would be on neither computer.
 it('forgets the sign-ins only once they are kept, and tries again until they are', async () => {
   let fails = 2
-  keep = () => (fails-- > 0 ? { reason: 'offline' } : { kept: ['tool:notes'] })
+  keep = () => (fails-- > 0 ? { reason: 'offline' } : { kept: ['tool:notes'], isWhole: true })
   expect(await move()).toEqual({ result: 'moved', leftOut: [] })
   await vi.waitFor(() => expect(left.size).toBe(0))
   const one = ['sign-in-key', 'hand-over', 'keep']
   expect(signIns()).toEqual([...one, ...one, ...one, 'forget'])
+})
+
+// Each try makes a new key, so what the other one had sealed could not be opened any more.
+it('runs one try at a time when a start and the end of a move both go on with it', async () => {
+  const MOVE = {
+    moveId: '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01',
+    botId: 'c1b0a7de-6f0e-4d0c-9a53-0d9f5f0f4a11',
+    installationId: 'a3726ef1-0613-47a4-831c-ce0764261a9e',
+    targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1',
+    account: 'ada'
+  }
+  left.set(MOVE.moveId, { move: MOVE, from: null, to: 'env', at: Date.now() })
+  cloud = 'gone'
+  await Promise.all([
+    handOverSignIns(ctx, here),
+    endHandOver(ctx, MOVE.moveId, true, here),
+    endHandOver(ctx, MOVE.moveId, true, here)
+  ])
+  expect(signIns()).toEqual(['sign-in-key', 'hand-over', 'keep', 'forget'])
 })

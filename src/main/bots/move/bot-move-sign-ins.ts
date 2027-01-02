@@ -65,7 +65,7 @@ export async function keepSignIns(
     kept.push(...Object.keys(signIns.tools).map((id) => TOOL + id))
   }
   keys.delete(moveId)
-  return { kept }
+  return { kept, isWhole: true }
 }
 
 export async function forgetSignIns(bot: Bot, kept: readonly string[]): Promise<void> {

@@ -75,7 +75,10 @@ it('brings what Orca signed in to, readable only for the new computer', async ()
   const sent = await sealed()
   const text = sent + Buffer.from(sent, 'base64url').toString('latin1')
   expect(text).not.toMatch(/from-old|OWNER_SECRET/)
-  expect(await keepSignIns(move, sent, next)).toEqual({ kept: ['tool:notes', 'tool:tasks'] })
+  expect(await keepSignIns(move, sent, next)).toEqual({
+    kept: ['tool:notes', 'tool:tasks'],
+    isWhole: true
+  })
   expect(tokenIn('new')).toBe('from-old')
   expect(readBotToolCredential(join(root, 'new'), 'notes')?.headers).toEqual({
     authorization: SECRET

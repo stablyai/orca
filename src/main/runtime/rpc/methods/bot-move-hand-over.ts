@@ -2,6 +2,7 @@
 // before the bot may go, so a stop or a lost connection in between only makes it later.
 import { setTimeout as delay } from 'node:timers/promises'
 import type { BotHandOver } from '#shared/bots/move/bot-move'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { BotMoveStepReply, type BotMoveStep } from '#shared/rpc-contract/bot-move-step'
 import { getRuntimeEnvironmentRegistryRoot } from '../../environments/catalog/runtime-environment-registry-root'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
@@ -23,6 +24,11 @@ const LONGEST_MS = 300_000
 const GIVEN_UP_MS = 30 * 24 * 60 * 60_000
 
 const handOversOf = (ctx: RpcContext) => ctx.runtime.parts.bots.records.handOvers
+
+const rowOf = (ctx: RpcContext, moveId: string) =>
+  handOversOf(ctx)
+    .all()
+    .find(({ move }) => move.moveId === moveId)
 
 /** Whether nothing is left to do. */
 async function handOver(
@@ -52,41 +58,52 @@ async function handOver(
       return false
     }
     const forgot = await call(from, { action: 'forget', move, kept: there.kept })
-    return 'kept' in forgot && its.isWhole
+    return 'kept' in forgot && its.isWhole && there.isWhole
   })
   return done === true
 }
 
-async function tryOnce(
-  ctx: RpcContext,
-  row: BotHandOver,
-  step: LocalStep,
-  ms: number
-): Promise<boolean> {
-  const isDone = await handOver(ctx, row, step, AbortSignal.timeout(ms)).catch((error: unknown) => {
-    console.warn('[bots] could not hand over the sign-ins of a bot that moved', error)
-    return false
+const lanes = new Map<string, Promise<void>>()
+
+/** One at a time for each move: two would take each other's key. True once nothing is left to do. */
+const tryOnce = (ctx: RpcContext, moveId: string, step: LocalStep, ms: number): Promise<boolean> =>
+  runKeyedSerializedOperation(lanes, moveId, async () => {
+    const row = rowOf(ctx, moveId)
+    if (!row) {
+      return true
+    }
+    const isDone = await handOver(ctx, row, step, AbortSignal.timeout(ms)).catch(
+      (error: unknown) => {
+        console.warn('[bots] could not hand over the sign-ins of a bot that moved', error)
+        return false
+      }
+    )
+    await (isDone && handOversOf(ctx).save(moveId))
+    return isDone
   })
-  if (isDone) {
-    await handOversOf(ctx).save(row.move.moveId)
-  }
-  return isDone
-}
 
 let running: Promise<void> | null = null
+let hurry = new AbortController()
 
-/** Goes on, less and less often, until nothing is left. */
+/** Goes on, less and less often, until nothing is left. Another move starts it anew. */
 export function handOverSignIns(ctx: RpcContext, step: LocalStep): Promise<void> {
+  hurry.abort()
   running ??= (async () => {
     for (let wait = AGAIN_MS; ; wait = Math.min(wait * 2, LONGEST_MS)) {
-      for (const row of handOversOf(ctx).all()) {
-        const isGivenUp = Date.now() - row.at > GIVEN_UP_MS
-        await (isGivenUp ? handOversOf(ctx).save(row.move.moveId) : tryOnce(ctx, row, step, ONE_MS))
+      if (hurry.signal.aborted) {
+        hurry = new AbortController()
+        wait = AGAIN_MS
+      }
+      for (const { move, at } of handOversOf(ctx).all()) {
+        const isGivenUp = Date.now() - at > GIVEN_UP_MS
+        await (isGivenUp
+          ? handOversOf(ctx).save(move.moveId)
+          : tryOnce(ctx, move.moveId, step, ONE_MS))
       }
       if (handOversOf(ctx).all().length === 0) {
         return
       }
-      await delay(wait, undefined, { ref: false })
+      await delay(wait, undefined, { ref: false, signal: hurry.signal }).catch(() => {})
     }
   })()
     .catch((error: unknown) => console.warn('[bots] could not read what is left of a move', error))
@@ -105,16 +122,12 @@ export async function endHandOver(
   isGone: boolean,
   step: LocalStep
 ): Promise<void> {
-  const row = handOversOf(ctx)
-    .all()
-    .find(({ move }) => move.moveId === moveId)
-  if (!row) {
-    return
-  }
   if (!isGone) {
-    return handOversOf(ctx).save(moveId)
+    return runKeyedSerializedOperation(lanes, moveId, async () => {
+      await (rowOf(ctx, moveId) && handOversOf(ctx).save(moveId))
+    })
   }
-  if (!(await tryOnce(ctx, row, step, FIRST_MS))) {
+  if (!(await tryOnce(ctx, moveId, step, FIRST_MS))) {
     void handOverSignIns(ctx, step)
   }
 }

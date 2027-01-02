@@ -147,31 +147,35 @@ async function runBotStep(
     }
     case 'give-up':
       return { answer: await arrivals.cancel(step.move) }
-    case 'sign-in-key':
-      return signInKey(step.move)
+    case 'sign-in-key': {
+      const isSettled = await arrivals.settled(step.move.moveId)
+      if (records.movedWith(step.move)) {
+        return signInKey(step.move)
+      }
+      // Deleted there, or gone on to a third computer.
+      const isNoMore = isSettled && !records.list().some(({ id }) => id === botId)
+      return isNoMore ? { key: null } : { reason: 'busy' }
+    }
     case 'hand-over': {
       const state = await departures.hear(step.move)
-      const bot = departures.wentWith(step.move)
+      const bot = records.movedWith(step.move)
       return bot
         ? sealSignIns(bot, step.key)
-        : typeof state === 'string'
+        : typeof state === 'string' && state !== 'gone'
           ? { state }
-          : (state ?? { refused: 'bot_move_unreachable' })
-    }
-    case 'keep': {
-      const isSettled = await arrivals.settled(step.move.moveId)
-      const bot = records.list().find(({ id, deleting }) => id === botId && !deleting)
-      // Deleted there, or gone on to a third computer.
-      return bot
-        ? keepSignIns(step.move, step.sealed, bot)
-        : isSettled
-          ? { kept: [] }
           : { reason: 'busy' }
     }
+    case 'keep': {
+      const bot = records.movedWith(step.move)
+      return bot ? keepSignIns(step.move, step.sealed, bot) : { reason: 'busy' }
+    }
     case 'forget': {
-      const bot = departures.wentWith(step.move)
-      await (bot && forgetSignIns(bot, step.kept))
-      return { kept: [] }
+      const bot = records.movedWith(step.move)
+      if (!bot) {
+        return { reason: 'busy' }
+      }
+      await forgetSignIns(bot, step.kept)
+      return { kept: [], isWhole: true }
     }
   }
 }
