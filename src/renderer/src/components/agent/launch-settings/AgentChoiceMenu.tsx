@@ -17,6 +17,8 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { modelPickerSections } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
+import { favoritesFirst } from '#shared/agent-session/options/model-catalog/model-favorites'
+import { useFavoriteModels } from '../use-favorite-models'
 import { useLegacyModelsExpanded } from '../use-legacy-models-expanded'
 
 const LEGACY_TOGGLE = '__legacy__'
@@ -56,6 +58,9 @@ export function AgentChoiceMenu({
     current: value,
     expanded: legacyExpanded
   })
+  // Starred models lead the menu, matching the chat picker's pinned group.
+  const favoriteModels = useFavoriteModels()
+  const orderedChoices = favoritesFirst(mainChoices, favoriteModels.ids)
   const shownLegacy = legacy?.rows ?? []
   const legacyCount = legacy?.count ?? 0
   const toggleBody = (
@@ -111,7 +116,7 @@ export function AgentChoiceMenu({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" collisionPadding={8} className="w-80">
             <DropdownMenuRadioGroup value={value}>
-              {mainChoices.map(radioItem)}
+              {orderedChoices.map(radioItem)}
               {shownLegacy.map(radioItem)}
               {legacyCount > 0 ? (
                 <DropdownMenuItem
@@ -165,7 +170,7 @@ export function AgentChoiceMenu({
       >
         <SourceControlActionOptionTrigger label={current} disabled={disabled} />
         <SelectContent>
-          {mainChoices.map(selectItem)}
+          {orderedChoices.map(selectItem)}
           {shownLegacy.map(selectItem)}
           {legacyCount > 0 ? (
             <SelectItem value={LEGACY_TOGGLE} aria-expanded={legacyExpanded}>

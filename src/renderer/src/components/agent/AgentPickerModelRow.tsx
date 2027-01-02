@@ -1,6 +1,7 @@
-import { Check } from 'lucide-react'
+import { Check, Star } from 'lucide-react'
 import { CommandItem } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 
 /**
  * One model row in the agent picker, for every agent: the live chat's own list and every other
@@ -13,7 +14,10 @@ export function AgentPickerModelRow({
   legacy,
   current,
   disabled,
-  onSelect
+  onSelect,
+  favorite = false,
+  onToggleFavorite,
+  dragProps
 }: {
   value: string
   label: string
@@ -24,12 +28,27 @@ export function AgentPickerModelRow({
   current: boolean
   disabled?: boolean
   onSelect: () => void
+  /** The row's model is starred; its star stays visible. */
+  favorite?: boolean
+  /** Omitted where stars cannot be written; the star then does not render. */
+  onToggleFavorite?: () => void
+  /** Drag handlers for a pinned Favorites row; bare rows get none. */
+  dragProps?: {
+    draggable?: boolean
+    onDragStart?: (event: React.DragEvent<HTMLDivElement>) => void
+    onDragOver?: (event: React.DragEvent<HTMLDivElement>) => void
+    onDragLeave?: (event: React.DragEvent<HTMLDivElement>) => void
+    onDragEnd?: (event: React.DragEvent<HTMLDivElement>) => void
+    onDrop?: (event: React.DragEvent<HTMLDivElement>) => void
+  }
 }) {
   const t = useTranslate()
   return (
     <CommandItem
+      {...dragProps}
       value={value}
       keywords={detail ? [label, detail] : [label]}
+      className="group/model-row"
       selection="palette"
       disabled={disabled}
       data-current={current}
@@ -57,6 +76,34 @@ export function AgentPickerModelRow({
         >
           {t('agentPicker.legacyTag', 'Legacy')}
         </span>
+      ) : null}
+      {onToggleFavorite ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          data-favorite-star={favorite ? 'on' : 'off'}
+          aria-label={t(
+            favorite ? 'agentPicker.unfavoriteModel' : 'agentPicker.favoriteModel',
+            favorite ? 'Remove from favorites' : 'Add to favorites'
+          )}
+          aria-pressed={favorite}
+          className={cn(
+            'flex size-4 shrink-0 items-center justify-center rounded-[3px] text-muted-foreground transition-opacity hover:text-foreground',
+            // Quiet until hovered, so each row keeps one visible action: picking it.
+            favorite
+              ? 'opacity-100'
+              : 'opacity-0 group-hover/model-row:opacity-100 focus-visible:opacity-100'
+          )}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            // The row itself selects on click; the star must only toggle.
+            event.preventDefault()
+            event.stopPropagation()
+            onToggleFavorite()
+          }}
+        >
+          <Star className="size-3.5" fill={favorite ? 'currentColor' : 'none'} />
+        </button>
       ) : null}
       {/* Reserve the check slot so selecting a model cannot rewrap its label. */}
       <span className="flex size-3.5 shrink-0 items-center justify-center">

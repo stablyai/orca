@@ -21,6 +21,7 @@ export function getDefaultNativeChatSettings() {
     nativeChatInheritShellEnvironment: true,
     nativeChatShellEnvironmentVariables: [],
     nativeChatSessionOptions: {},
+    nativeChatFavoriteModels: [],
     // New chats of agents on their own settings; others start in their agent permission.
     nativeChatPermissionMode: 'full-access'
   } satisfies Partial<GlobalSettings>

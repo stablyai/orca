@@ -18,6 +18,10 @@ import {
   nativeChatModelSearchMatcher,
   nativeChatModelSearchText
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-search'
+import {
+  favoriteRows,
+  favoritesFirst
+} from '#shared/agent-session/options/model-catalog/model-favorites'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { modelPickerSections } from '../../../../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
@@ -25,8 +29,24 @@ import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
 import { useSetupModelHighlight } from '../../../../agent/use-setup-model-highlight'
+import { useFavoriteModels } from '../../../../agent/use-favorite-models'
 import { NativeChatModelCliUpdatePrompt } from './NativeChatModelCliUpdatePrompt'
 import { resolveModelCliUpdatePrompt } from '#shared/native-chat/input/session-options/native-chat-model-cli-update'
+
+/** A drag inside the pinned Favorites group carries the dragged model id. */
+const FAVORITE_DRAG_TYPE = 'application/x-orca-model-favorite'
+
+function startFavoriteDrag(event: React.DragEvent<HTMLDivElement>, modelId: string): void {
+  event.dataTransfer.setData(FAVORITE_DRAG_TYPE, modelId)
+  event.dataTransfer.effectAllowed = 'move'
+}
+
+function allowFavoriteDrop(event: React.DragEvent<HTMLDivElement>): void {
+  if (event.dataTransfer.types.includes(FAVORITE_DRAG_TYPE)) {
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+  }
+}
 
 type NativeChatModelComboboxProps = {
   choices: readonly SessionOptionSelectChoice[]
@@ -55,6 +75,7 @@ export function NativeChatModelCombobox({
   placeholder
 }: NativeChatModelComboboxProps): React.JSX.Element {
   const t = useTranslate()
+  const favorites = useFavoriteModels()
   const searchLabel =
     placeholder ?? t('components.native-chat.composer.searchModels', 'Search models…')
   const search = useRef<HTMLInputElement>(null)
@@ -85,6 +106,12 @@ export function NativeChatModelCombobox({
     query: searching ? query : '',
     expanded: legacyExpanded
   })
+  // Starred rows leave the catalog order for the pinned group, and top the results while searching.
+  const pinnedRows = searching ? [] : favoriteRows(choices, favorites.ids)
+  const pinnedIds = useMemo(() => new Set(pinnedRows.map((choice) => choice.value)), [pinnedRows])
+  const mainRows = searching
+    ? favoritesFirst(sections.rows, favorites.ids)
+    : sections.rows.filter((choice) => !pinnedIds.has(choice.value))
   const listedModelIds = useMemo(() => new Set(choices.map((choice) => choice.value)), [choices])
   // A model the CLI already lists is pickable, whatever the list says it needs.
   const promptMatch = useMemo(
@@ -92,10 +119,10 @@ export function NativeChatModelCombobox({
     [cliUpdate, listedModelIds, query]
   )
   const duplicateDetails = nativeChatModelDuplicateNameDetails(
-    [...sections.rows, ...(sections.legacy?.rows ?? [])],
+    [...sections.rows, ...(sections.legacy?.rows ?? []), ...pinnedRows],
     (choice) => nativeChatSessionChoiceLabel(choice, say)
   )
-  const renderChoice = (choice: SessionOptionSelectChoice) => {
+  const renderChoice = (choice: SessionOptionSelectChoice, pinnedIndex?: number) => {
     const label = nativeChatSessionChoiceLabel(choice, say)
     const current = choice.value === currentValue
     return (
@@ -104,9 +131,26 @@ export function NativeChatModelCombobox({
         value={choice.value}
         label={label}
         detail={duplicateDetails.get(choice.value)}
-        legacy={Boolean(searching && choice.legacy)}
+        legacy={Boolean(choice.legacy && (searching || pinnedIndex !== undefined))}
         current={current}
         disabled={readOnly}
+        favorite={favorites.isFavorite(choice.value)}
+        onToggleFavorite={readOnly ? undefined : () => favorites.toggle(choice.value)}
+        dragProps={
+          pinnedIndex === undefined
+            ? undefined
+            : {
+                draggable: true,
+                onDragStart: (event) => startFavoriteDrag(event, choice.value),
+                onDragOver: allowFavoriteDrop,
+                onDrop: (event) => {
+                  const dragged = event.dataTransfer.getData(FAVORITE_DRAG_TYPE)
+                  if (dragged && dragged !== choice.value) {
+                    favorites.move(dragged, pinnedIndex)
+                  }
+                }
+              }
+        }
         onSelect={() => onSelect(choice.value)}
       />
     )
@@ -114,7 +158,8 @@ export function NativeChatModelCombobox({
   const start =
     currentValue !== undefined &&
     (sections.rows.some((choice) => choice.value === currentValue) ||
-      sections.legacy?.rows.some((choice) => choice.value === currentValue))
+      sections.legacy?.rows.some((choice) => choice.value === currentValue) ||
+      pinnedIds.has(currentValue))
       ? currentValue
       : undefined
   const highlight = useSetupModelHighlight(list, start, searching ? query : '', choices.length)
@@ -160,10 +205,18 @@ export function NativeChatModelCombobox({
             <NativeChatModelCliUpdatePrompt match={promptMatch} cliUpdate={cliUpdate} />
           ) : null}
           <NativeChatSessionOptionWriteGroup busy={busy}>
+            {/* Pinned shortcut group: starred models in their starred order, drag to reorder. */}
+            {pinnedRows.length > 0 ? (
+              <CommandGroup
+                heading={t('components.native-chat.composer.favoriteModels', 'Favorites')}
+              >
+                {pinnedRows.map((choice, index) => renderChoice(choice, index))}
+              </CommandGroup>
+            ) : null}
             <CommandGroup>
               {/* One keyed array, so a row moving between sections keeps its highlight. */}
               {[
-                ...sections.rows.map(renderChoice),
+                ...mainRows.map((choice) => renderChoice(choice)),
                 <AgentPickerLegacyModelsToggle
                   key="legacy-toggle"
                   total={sections.legacy?.count ?? 0}
@@ -171,7 +224,7 @@ export function NativeChatModelCombobox({
                   selection="palette"
                   onToggle={toggleLegacy}
                 />,
-                ...(sections.legacy?.rows ?? []).map(renderChoice)
+                ...(sections.legacy?.rows ?? []).map((choice) => renderChoice(choice))
               ]}
             </CommandGroup>
           </NativeChatSessionOptionWriteGroup>
