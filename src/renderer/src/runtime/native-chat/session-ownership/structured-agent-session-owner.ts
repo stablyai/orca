@@ -73,7 +73,7 @@ export function structuredAgentSessionOwnerForTab(
 
 /** A workspace can mirror the same session id from different hosts. */
 export function findChatTabOnHost(
-  state: AppState,
+  state: WorktreeRuntimeOwnerState & Pick<AppState, 'unifiedTabsByWorktree'>,
   worktreeId: string,
   sessionId: string,
   host: ExecutionHostId

@@ -3,7 +3,7 @@ import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { blocksFolderWorkspaceActivation } from '#shared/folder-workspaces/folder-workspace-path-status'
-import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   findLastVisitedLiveWorkspaceId,
@@ -19,6 +19,8 @@ import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership
 import { createClosedTabPicker } from '@/store/slices/tabs/recently-closed-tabs'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { showClientCreationActionError } from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
 import { pendingWorkspaceAsks } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import type { ClosedChatTabSnapshot } from '@/store/slices/tabs/recently-closed-chat-tabs'
 
@@ -41,11 +43,30 @@ type ReopenRequest = {
   didNavigate: () => void
 }
 
+export function requestReopenClosedTab(activeWorktreeId: string | null): void {
+  try {
+    reopenClosedWorkspaceTab(activeWorktreeId)
+  } catch (error) {
+    showClientCreationActionError(error)
+  }
+}
+
+/** The Threads list has no current workspace, so it reopens the newest close of any. */
+export function reopensAcrossWorkspaces(
+  settings: AppState['settings'],
+  activeWorktreeId: string | null
+): boolean {
+  return (
+    !isFloatingWorkspaceId(activeWorktreeId) &&
+    !isSecondaryAppWindow() &&
+    showsThreadListOnly(settings)
+  )
+}
+
 export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void {
   const state = useAppStore.getState()
   const inPanel = isFloatingWorkspaceId(activeWorktreeId)
-  const acrossWorkspaces =
-    !inPanel && !isSecondaryAppWindow() && showsThreadListOnly(state.settings)
+  const acrossWorkspaces = reopensAcrossWorkspaces(state.settings, activeWorktreeId)
   const fallback = activeWorktreeId ?? lastWorkspaceInHistory(state)
   if (!fallback && !acrossWorkspaces) {
     return
@@ -130,12 +151,16 @@ function movedOn(before: AppState, after: AppState, waitingForClose = false): bo
   )
 }
 
-function listedWorkspace(state: AppState, id: string): boolean {
+type WorkspaceCatalog = Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>
+
+export function listedWorkspace(state: WorkspaceCatalog, id: string): boolean {
   return !isFloatingWorkspaceId(id) && isLiveEntry(id, state)
 }
 
 /** Closing the last tab lands on welcome or the start page, and keeps the workspace's navigation entry. */
-function lastWorkspaceInHistory(state: AppState): string | null {
+export function lastWorkspaceInHistory(
+  state: WorkspaceCatalog & Pick<AppState, 'worktreeNavHistory' | 'worktreeNavHistoryIndex'>
+): string | null {
   const { worktreeNavHistory: history, worktreeNavHistoryIndex: index } = state
   const current = history[index]
   if (typeof current === 'object' && current.kind === 'start-page') {
@@ -163,6 +188,26 @@ function revealReopenedWorkspace(request: ReopenRequest, worktreeId: string): vo
     activateAndRevealWorkspace(worktreeId, { navigationIntent: 'user-open' })
     request.didNavigate()
   }
+}
+
+/** The paired server that reopens a workspace's tab, null for this window, or undefined when the
+ *  workspace is not proven to be on the host the tab was closed on. */
+export function closedTabServer(
+  state: WorktreeRuntimeOwnerState,
+  worktreeId: string,
+  closedOnHostId: ExecutionHostId | undefined
+): string | null | undefined {
+  const owner = runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: worktreeId })
+  const source = parseExecutionHostId(closedOnHostId)
+  if (
+    owner.kind === 'ambiguous' ||
+    (source?.kind === 'runtime'
+      ? source.environmentId !== owner.environmentId
+      : source && source.id !== getKnownExecutionHostIdForWorktree(state, worktreeId))
+  ) {
+    return undefined
+  }
+  return owner.environmentId?.trim() || null
 }
 
 function reopenNewest(request: ReopenRequest): Promise<void> | void {
@@ -195,14 +240,8 @@ function reopenNewest(request: ReopenRequest): Promise<void> | void {
     }
     // Chats name their own host. Other tabs need a proven workspace owner before we pop anything.
     if (entry?.kind !== 'chat') {
-      const owner = runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: worktreeId })
-      const source = parseExecutionHostId(entry?.hostId)
-      if (
-        owner.kind === 'ambiguous' ||
-        (source?.kind === 'runtime'
-          ? source.environmentId !== owner.environmentId
-          : source && source.id !== getKnownExecutionHostIdForWorktree(state, worktreeId))
-      ) {
+      const environmentId = closedTabServer(state, worktreeId, entry?.hostId)
+      if (environmentId === undefined) {
         if (entry) {
           request.skippedOrders.add(entry.order)
         } else {
@@ -210,14 +249,13 @@ function reopenNewest(request: ReopenRequest): Promise<void> | void {
         }
         continue
       }
-      const environmentId = owner.environmentId?.trim()
       const scope = parseWorkspaceKey(worktreeId)
       if (
         scope?.type === 'folder' &&
         blocksFolderWorkspaceActivation(
           state.getFreshFolderWorkspacePathStatus(
             { scope: 'folder-workspace', folderWorkspaceId: scope.folderWorkspaceId },
-            { runtimeEnvironmentId: environmentId ?? null }
+            { runtimeEnvironmentId: environmentId }
           )
         )
       ) {

@@ -10,8 +10,7 @@ import type { AppState } from '@/store/types'
 import { handleStartPageTabKeyDown } from '@/components/start-page/start-page-tab-shortcuts'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
-import { reopenClosedWorkspaceTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
-import { showClientCreationActionError } from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
+import { requestReopenClosedTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
 import { isFloatingWorkspaceKeyTarget } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 
 const TAB_AND_EDITOR_ACTION_IDS = KEYBINDING_DEFINITIONS.filter(
@@ -23,13 +22,7 @@ function isWorkspaceViewShown(state: AppState): boolean {
   return state.activeView === 'terminal' && !selectWorktreeCreationSurfaceShown(state)
 }
 
-function reopenLastClosedTab(): void {
-  try {
-    reopenClosedWorkspaceTab(null)
-  } catch (error) {
-    showClientCreationActionError(error)
-  }
-}
+const reopenLastClosedTab = (): void => requestReopenClosedTab(null)
 
 export function useTerminalKeyboardShortcuts(controller: TerminalActivationController): void {
   const {
