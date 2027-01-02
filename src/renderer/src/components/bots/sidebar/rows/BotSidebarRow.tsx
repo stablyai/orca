@@ -51,6 +51,7 @@ type BotSidebarRowProps = {
   stopTip?: UsageLimitStopBadgeTip | null
   isUnread: boolean
   isActive: boolean
+  hasActiveDescendant?: boolean
   dimmed?: boolean
   /** Its host is disconnected: Rename and Mark Read/Unread are off, as the caller's items are. */
   actionsDisabled?: boolean
@@ -119,6 +120,25 @@ export function BotSidebarRowPicture({
   )
 }
 
+function getBotSidebarRowTitleStyle(
+  isWindowMarker: boolean,
+  isActive: boolean,
+  hasActiveDescendant: boolean,
+  isUnread: boolean
+): {
+  isDescendantActive: boolean
+  dimReadTitle: boolean
+  titleClassName: string
+} {
+  const isDescendantActive = !isWindowMarker && !isActive && hasActiveDescendant
+  const isHighlighted = !isWindowMarker && (isActive || isDescendantActive)
+  return {
+    isDescendantActive,
+    dimReadTitle: !isWindowMarker && !isHighlighted,
+    titleClassName: cn('text-[13px] leading-5', isHighlighted && !isUnread && 'font-medium')
+  }
+}
+
 export function BotSidebarRow({
   avatar,
   name,
@@ -132,6 +152,7 @@ export function BotSidebarRow({
   stopTip = null,
   isUnread,
   isActive,
+  hasActiveDescendant = false,
   dimmed = false,
   actionsDisabled = false,
   dragHandle = false,
@@ -165,6 +186,12 @@ export function BotSidebarRow({
   >(null)
   const isMultiSelected = selection?.isMultiSelected === true
   const isWindowMarker = Boolean(windowMarkerKey)
+  const { isDescendantActive, dimReadTitle, titleClassName } = getBotSidebarRowTitleStyle(
+    isWindowMarker,
+    isActive,
+    hasActiveDescendant,
+    isUnread
+  )
   const badgeStatus =
     status !== null && botStatusNeedsAttention(status) ? status : (foldedStatus ?? status)
   const statusId = useId()
@@ -185,6 +212,7 @@ export function BotSidebarRow({
         <div
           data-worktree-card-surface="true"
           data-worktree-card-active={isActive ? 'primary' : undefined}
+          data-bot-row-active-descendant={isDescendantActive ? 'true' : undefined}
           data-worktree-card-v2-active-paint={v2ActivePaint ? '' : undefined}
           data-worktree-card-selected={(isMultiSelected && !isActive) || undefined}
           data-bot-window-marker={windowMarkerKey ?? undefined}
@@ -278,8 +306,8 @@ export function BotSidebarRow({
                   <WorktreeTitleInlineRename
                     displayName={name}
                     showUnreadEmphasis={isUnread}
-                    dimReadTitle={!isWindowMarker}
-                    className="text-[13px] leading-5"
+                    dimReadTitle={dimReadTitle}
+                    className={titleClassName}
                     editingClassName="flex-1"
                     editingPresentation="field"
                     inputClassName="h-5 focus-visible:ring-inset"

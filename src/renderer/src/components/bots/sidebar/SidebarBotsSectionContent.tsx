@@ -361,6 +361,8 @@ export function SidebarBotsSectionContent({
                           rowRef,
                           isActive: isActiveHome(entry.bot, entry.home.id),
                           isPreviewed: keyboardPreview?.botEntryKey === entry.id,
+                          suppressDescendantHighlight:
+                            Boolean(keyboardPreview) || activeRoomId !== null,
                           onOpen: onOpenBot,
                           dragIndex,
                           alwaysExpanded: tabScoped,
