@@ -8,6 +8,7 @@ import { isSubmittableCommentBody } from './pr-comment-actions'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
 import { composerInputStylesSheet } from '../../../../components/composer-input/composer-input-styles'
 import { useDurableDraftField } from '../../../../drafts/durable-draft-fields'
+import { usePrEditDraft } from '../use-pr-edit-draft'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
 
@@ -16,10 +17,10 @@ type Props = {
   placeholder: string
   submitLabel: string
   submitting: boolean
-  // Seeds the field for the edit case; the reply/add cases leave it empty.
+  // The text being edited; the reply/add cases leave it out.
   initialBody?: string
-  // Where a new comment or reply waits until it is posted, through closing and the app being killed.
-  draftKey?: string | null
+  // Where the text waits until it is posted or saved, through closing and the app being killed.
+  draftKey: string | null
   // Resolves to true on success; the composer clears + collapses (caller-driven via key remount or onSubmitted).
   onSubmit: (body: string) => Promise<boolean>
   onCancel?: () => void
@@ -32,7 +33,7 @@ export function PRCommentComposer({
   submitLabel,
   submitting,
   initialBody,
-  draftKey = null,
+  draftKey,
   onSubmit,
   onCancel,
   autoFocus,
@@ -41,11 +42,11 @@ export function PRCommentComposer({
   const colors = useMobileColors()
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const t = useMobileTranslation()
-  const [edited, setEdited] = useState(initialBody ?? '')
-  const [kept, setKept] = useDurableDraftField(draftKey, 'body')
-  const [body, setBody] = draftKey === null ? [edited, setEdited] : [kept, setKept]
   // A new comment leaves the box as it is sent. Until it is posted the draft keeps it, with what is typed since below.
   const clearsOnSend = initialBody === undefined
+  const edit = usePrEditDraft(clearsOnSend ? null : draftKey, initialBody ?? '')
+  const [kept, setKept] = useDurableDraftField(clearsOnSend ? draftKey : null, 'body')
+  const [body, setBody] = clearsOnSend ? [kept, setKept] : [edit.draft, edit.setDraft]
   const [leftBox, setLeftBox] = useState(false)
   const [typedSince, setTypedSince] = useState('')
   const draftRef = useRef({ sent: '', since: '', whole: '' })
@@ -74,7 +75,8 @@ export function PRCommentComposer({
       if (await onSubmit(commentBodyKeepingBlockIndent(body))) {
         const { since, whole } = draftRef.current
         // A reopened composer shares the draft; text typed there since stays.
-        setBody((current) => (current === whole ? since : current))
+        setKept((current) => (current === whole ? since : current))
+        edit.clearSaved(whole)
       }
     } finally {
       setLeftBox(false)

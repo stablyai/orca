@@ -1,7 +1,14 @@
 // The desktop bot panels' English wording, for the phone's bot header and sheet.
+import { useMemo, useSyncExternalStore } from 'react'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
-import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { recomputeOn } from '../../hooks/recompute-on'
+import { mobileAgentHostKey, useMobileAgentHostScope } from '../../agents/mobile-agent-host-context'
+import { formatMobileAgentTypeLabel } from '../../agents/mobile-tui-agents'
+import {
+  registeredAgentMarksVersion,
+  subscribeRegisteredAgentMarks
+} from '../../agents/registered-agent-marks'
 import { formatAutomationSchedule } from '#shared/automations/scheduling/automation-schedules'
 import { botAutomationWhenParts } from '#shared/bots/automations/bot-automation-when'
 import { foldBotStatus, type BotRowStatus } from '#shared/bots/sidebar/bot-row-status'
@@ -16,8 +23,26 @@ import { formatList } from '../../i18n/list-format'
 import type { AgentDotState } from '../../worktree/agent-lineage/agent-row-display'
 import type { BotAutomationView } from '#shared/bots/work/bot-activity-schema'
 
-export function botAgentLabel(agent: AgentType): string {
-  return agent === 'claude' ? 'Claude Code' : formatAgentTypeLabel(agent)
+export function botAgentLabel(agent: AgentType, hostId?: string | null): string {
+  return agent === 'claude' ? 'Claude Code' : formatMobileAgentTypeLabel(agent, hostId)
+}
+
+export function useBotAgentLabel(agent: AgentType, hostId?: string | null): string {
+  const contextHost = useMobileAgentHostScope()
+  const scope = mobileAgentHostKey(hostId ?? contextHost)
+  return useSyncExternalStore(subscribeRegisteredAgentMarks, () => botAgentLabel(agent, scope))
+}
+
+export function useBotAgentLabels(hostId?: string | null): (agent: AgentType) => string {
+  const contextHost = useMobileAgentHostScope()
+  const scope = mobileAgentHostKey(hostId ?? contextHost)
+  const version = useSyncExternalStore(subscribeRegisteredAgentMarks, () =>
+    registeredAgentMarksVersion(scope)
+  )
+  return useMemo(
+    () => recomputeOn([version], () => (agent: AgentType) => botAgentLabel(agent, scope)),
+    [scope, version]
+  )
 }
 
 // The desktop's event words; an event a newer host sends falls back to its service's line.
@@ -75,10 +100,15 @@ const SOURCE_EVENT_FALLBACKS: Partial<Record<string, (t: Translate) => string>> 
   webhook: (t) => t('bots.events.webhookFallback', 'When its webhook is called')
 }
 
-export function botSkillsListedNote(agent: AgentType, botName: string, t: Translate): string {
+export function botSkillsListedNote(
+  agent: AgentType,
+  botName: string,
+  t: Translate,
+  hostId?: string | null
+): string {
   return joinSentences([
     t('bots.skills.listedTitle', '{{agent}} can’t load these skills directly.', {
-      agent: botAgentLabel(agent)
+      agent: botAgentLabel(agent, hostId)
     }),
     t(
       'bots.skills.listedBody',
