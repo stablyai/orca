@@ -83,7 +83,8 @@ export function buildRuntimeSessionPlaceholders({
           ...(saved?.projectGroupId !== undefined ? { projectGroupId: saved.projectGroupId } : {}),
           ...(saved?.projectGroupOrder !== undefined
             ? { projectGroupOrder: saved.projectGroupOrder }
-            : {})
+            : {}),
+          ...(typeof saved?.hiddenAt === 'number' ? { hiddenAt: saved.hiddenAt } : {})
         }
       ]
     }

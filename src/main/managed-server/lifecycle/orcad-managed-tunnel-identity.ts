@@ -201,10 +201,13 @@ export function verifyManagedOrcadTunnelIdentity(
   })
 }
 
-/** `environment` under the id of the server answering now, for a move to hold to: the saved id may be a stopped one's. */
+/** A saved environment under the id of the server answering now; a move holds to it up to the commit. */
+export type AnsweringOrcadServer = KnownRuntimeEnvironment & { runtimeId: string }
+
+/** For a move: the saved id may be a stopped server's. */
 export async function answeringManagedOrcadServer(
   environment: KnownRuntimeEnvironment
-): Promise<KnownRuntimeEnvironment> {
+): Promise<AnsweringOrcadServer> {
   const { verifiedRuntimeId } = await verifyRuntimePairingIdentity(
     getPreferredPairedRuntimeConnection(environment),
     { runtimeId: null }

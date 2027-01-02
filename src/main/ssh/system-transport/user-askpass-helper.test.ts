@@ -22,6 +22,7 @@ import {
 } from '../authentication/ssh-credential-decline'
 import { explainedSshConnectError } from '../connection/explained-ssh-connect-error'
 import type { SshConnection } from '../connection/ssh-connection'
+import { describeRejectedSshConnect } from '../connection/ssh-connect-failure-next-step'
 import { SshConnectionManager } from '../connection/ssh-connection-manager'
 import { createSystemSshAskpassBridge, type SystemSshAskpassBridge } from './system-ssh-askpass'
 import { runUserAskpass, type UserAskpassRequest } from './user-askpass-helper'
@@ -259,12 +260,21 @@ exit 255
       'message',
       `${target.label} needs you to sign in. Reconnect to sign in.`
     )
+    expect
+      .soft(describeRejectedSshConnect(refusal))
+      .toBe(`${target.label} needs you to sign in. Reconnect to sign in.`)
     expect(prompts()).toBe(refusedPrompts)
 
     // What an explicit Connect does first.
     clearSshCredentialDeclined(target.id)
     storeInHelper('changed')
-    await manager.connect(target)
+    target.label = 'host (passphrase)'
+    const connecting = manager.connect(target)
+    const inProgress = await manager.connect(target).catch((error: unknown) => error)
+    await connecting
+    expect
+      .soft(explainedSshConnectError(inProgress))
+      .toHaveProperty('message', 'Connection to host (passphrase) is already in progress')
     expect(prompts()).toBe(`${refusedPrompts}password:\n`)
     expect(dialogs).toBe(0)
     expect(isSshCredentialDeclined(target.id)).toBe(false)

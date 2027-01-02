@@ -64,13 +64,28 @@ function createWindowDirectory(
 
   const live = (e: WindowEntry | undefined): WindowEntry | null => (e && !e.destroyed ? e : null)
   const liveEntries = () => [...byKey.values()].filter((e) => !e.destroyed && !e.row.crashed)
-  const markReload = (id: number): void => {
-    byId.get(id)?.notifications.onMainFrameReloadStarted()
-  }
-  const markLoaded = (id: number, cancelled: boolean): void => {
-    byId
-      .get(id)
-      ?.notifications[cancelled ? 'onMainFrameReloadCancelled' : 'onMainFrameLoadFinished']()
+  const loaded = Promise.withResolvers<void>()
+  const markNavigation = (id: number, loading: boolean, cancelled = false): void => {
+    const entry = byId.get(id)
+    if (!entry) {
+      return
+    }
+    const { rendererId } = entry.row
+    entry.row = { ...entry.row, loading }
+    if (loading) {
+      const details = { isMainFrame: true, isSameDocument: false }
+      coreIpcHost.windowSenders.emit(rendererId, 'did-start-navigation', details, '', false, true)
+      entry.notifications.onMainFrameReloadStarted()
+      return
+    }
+    if (!cancelled) {
+      entry.row.firstLoad = false
+      coreIpcHost.windowSenders.emit(entry.row.rendererId, 'did-finish-load')
+      if (entry.row.kind === 'main') {
+        loaded.resolve()
+      }
+    }
+    entry.notifications[cancelled ? 'onMainFrameReloadCancelled' : 'onMainFrameLoadFinished']()
   }
   const markCrashed = (e: WindowEntry): void => {
     e.row = e.row.crashed ? e.row : { ...e.row, crashed: true }
@@ -89,6 +104,9 @@ function createWindowDirectory(
     }
   }
   const upsertRow = (row: BackendWindowTableRow): void => {
+    if (row.kind === 'main' && !row.crashed && !row.loading && !row.firstLoad) {
+      loaded.resolve()
+    }
     const existing = byKey.get(row.windowKey)
     if (row.focused && !existing?.row.focused) {
       onSpeechWindowFocus()
@@ -119,10 +137,10 @@ function createWindowDirectory(
       }
       if (!previous.crashed && row.crashed) {
         markCrashed(existing)
-      } else if (row.loading && !row.crashed) {
-        markReload(row.windowId)
-      } else if (!row.crashed) {
-        markLoaded(row.windowId, false)
+      } else if (row.loading && !previous.loading && !row.crashed) {
+        markNavigation(row.windowId, true)
+      } else if (!row.crashed && !row.loading && (previous.loading || previous.crashed)) {
+        markNavigation(row.windowId, false)
       }
       return
     }
@@ -135,11 +153,15 @@ function createWindowDirectory(
     }
     const emitter = new EventEmitter().setMaxListeners(0)
     const state = { row, destroyed: false }
+    const lifecycle = {
+      isCrashed: () => state.row.crashed,
+      isLoadingMainFrame: () => state.row.loading || !!state.row.firstLoad
+    }
     const win: RuntimeNotifierWindow = {
       get webContents() {
         return state.destroyed || state.row.crashed
-          ? coreIpcHost.windowSenders.getExistingOrEphemeral(state.row.rendererId)
-          : coreIpcHost.windowSenders.get(state.row.rendererId)
+          ? coreIpcHost.windowSenders.getExistingOrEphemeral(state.row.rendererId, lifecycle)
+          : coreIpcHost.windowSenders.get(state.row.rendererId, lifecycle)
       },
       isDestroyed: () => state.destroyed,
       isFocused: () => !state.destroyed && state.row.focused,
@@ -170,11 +192,12 @@ function createWindowDirectory(
     if (row.crashed) {
       markCrashed(created)
     } else if (row.loading) {
-      markReload(row.windowId)
+      markNavigation(row.windowId, true)
     }
   }
 
   return {
+    loaded: loaded.promise,
     byKey,
     byId,
     entryOf,
@@ -203,9 +226,9 @@ function createWindowDirectory(
     },
     onLifecycle(ev: BackendWindowGraphLifecycleEvent): void {
       if (ev.op === 'reloadStarted') {
-        markReload(ev.windowId)
+        markNavigation(ev.windowId, true)
       } else if (ev.op === 'reloadCancelled' || ev.op === 'loadFinished') {
-        markLoaded(ev.windowId, ev.op === 'reloadCancelled')
+        markNavigation(ev.windowId, false, ev.op === 'reloadCancelled')
         if (ev.op === 'loadFinished' && ev.isMain && !disposed) {
           runtime.parts.resume.resendSleepingMailWorktrees()
         }
@@ -418,6 +441,7 @@ export function installBackendWindowRelays(deps: {
   registrar.on('window:visibility', onVisibility)
 
   return {
+    moveWindows: { loaded: dir.loaded, all: dir.liveEntries, byKey: windowsPort.windowByKey },
     starNagWindows: reminder.windows,
     afterFirstWindow: reminder.afterFirstWindow,
     ensureRow: dir.ensureRow,

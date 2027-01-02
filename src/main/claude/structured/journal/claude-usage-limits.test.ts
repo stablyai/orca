@@ -195,3 +195,23 @@ it('resolves the next exact wall-clock reset across calendar and clock changes',
       .toBe(expected ? Date.parse(expected) : undefined)
   }
 })
+
+it('reads a gateway 5-hour quota error with its absolute reset, but not the same words in an answer', () => {
+  const now = Date.parse('2027-01-02T09:00:00.000Z')
+  const resetsAt = Date.parse('2027-01-15T10:37:34.000Z')
+  const text =
+    'API Error: Request rejected (429) · You have exceeded the 5-hour usage quota. It will reset at 2027-01-15 18:37:34 +0800 CST. We recommend upgrading your plan.'
+  const answer = { ...limitAssistant(text), error: undefined }
+  const limits = new ClaudeUsageLimits()
+  for (const row of [
+    limits.assistant(limitAssistant(text), now),
+    limits.result({ ...pooledResult, result: text }, now, true, null)
+  ]) {
+    expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
+      kind: 'usageLimitReached',
+      usageLimit: { resetsAt, blockers: [{ provider: 'claude', scope: '5h', resetsAt }] }
+    })
+  }
+  expect(limits.assistant(answer, now)).toBeNull()
+  expect(limits.result({ ...pooledResult, result: text }, now, false, null)).toBeNull()
+})

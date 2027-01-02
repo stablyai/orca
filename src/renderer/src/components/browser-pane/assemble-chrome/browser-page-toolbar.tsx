@@ -9,6 +9,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { BrowserReloadTrigger } from '../navigate/browser-reload-action'
 import BrowserAddressBar from './address-bar/BrowserAddressBar'
+import { PinTabMenuItem } from './toolbar/PinTabMenuItem'
 import { WebsiteChromeContext } from './website-chrome-context'
 import { BrowserChromeToolbar } from './toolbar/browser-chrome-toolbar'
 import { BrowserPasswordSaveButton } from '../passwords/BrowserPasswordSaveButton'
@@ -280,6 +281,14 @@ export function BrowserPageToolbar({
           isBlankTab={isBlankTab}
           pageActions={{
             websiteItems: website?.menuItems,
+            pinItem: website ? null : (
+              <PinTabMenuItem
+                browserPageId={browserPageId}
+                worktreeId={worktreeId}
+                profileId={sessionProfileId}
+                url={currentBrowserUrl}
+              />
+            ),
             onFind: onOpenFind,
             onHardReload: () => runReloadTrigger('hard-reload'),
             onOpenDevTools: () => void window.api.browser.openDevTools({ browserPageId }),

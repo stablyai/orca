@@ -3765,6 +3765,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Arşiv betiğine güvenilemedi.",
+      "archiveTimeoutKept": "Arşiv betiği zaman aşımına uğradı ve Orca betiğin durduğunu doğrulayamadı. Bu nedenle çalışma alanı korundu. Çalışan işlemleri kontrol edip tekrar deneyin.",
       "archiveUnreadable": "Arşiv betiği çalışmadı: orca.yaml okunamıyor. Çalışma alanı korundu. Dosyayı düzeltin veya betik olmadan silmek için yeniden silin.",
       "keptUnconfirmed": "Git ile kontrol edilemedi, bu yüzden Orca çalışma alanını korudu.",
       "keptListed": "Git bu yolda bir checkout listelediği için Orca çalışma alanını korudu.",
@@ -8349,7 +8350,6 @@
       "nameTaken": "Bu ad başka bir bot tarafından kullanılıyor.",
       "deleteFailed": "Bir sorun oluştu. Tekrar deneyin.",
       "deleteTitle": "{{name}} silinsin mi?",
-      "deleteDetail": "Klasörü ruhu ve belleğiyle birlikte {{path}} konumunda kalır.",
       "deleteConfirm": "Botu sil",
       "useWorkers": "Worker ajanları kullan",
       "trackTasks": "Görevleri ve soruları takip et",
@@ -8391,7 +8391,6 @@
       "computerFoot": "Bağlayıcıları, araçları ve dosyaları {{host}} üzerinde.",
       "computerDetail": "Bu botun sohbetlerini, araçlarını ve otomasyonlarını çalıştırır",
       "copyFailed": "Kopyalanamadı",
-      "deleteDetailNoPath": "Klasörü, ruhu ve belleğiyle birlikte {{host}} üzerinde kalır.",
       "backToAgent": "Ajan ve model bölümüne dön",
       "useChatDefaults": "Sohbet varsayılanlarını kullan",
       "declineName": "{{name}} isteğini reddet",
@@ -10416,7 +10415,8 @@
       "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
-      "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
+      "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir.",
+      "botOnly": "{{name}} kalıcı olarak silinir. Sohbetleri ve dosyaları kalır."
     },
     "people": {
       "title": "Kişiler",
@@ -10427,6 +10427,10 @@
       "invited": "Davet edildi"
     },
     "member": {
+      "sharedBotsNotice": "Paylaşılan botların artık izinleri var. Artık yalnızca kendi sohbetlerinizi görüyorsunuz. Botun sahibi size daha fazla erişim verebilir.",
+      "otherChat": "Bu sohbeti açamazsınız",
+      "otherChatAsk": "Üye olarak yalnızca {{bot}} ile kendi sohbetlerinizi görürsünüz. Bu sohbetten bir şeye ihtiyacınız varsa şu kişiye sorun: {{owner}}.",
+      "itsOwner": "sahibi",
       "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
       "adminOnly": "Bunu yalnızca bir yönetici yapabilir."
     }

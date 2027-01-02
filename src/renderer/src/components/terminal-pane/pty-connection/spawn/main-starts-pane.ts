@@ -2,18 +2,16 @@ import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import type { PtyConnectionDeps } from '../pty-connection-deps'
 import type { PtyPaneStartup } from '../startup/pty-pane-startup'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import { paneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
 import { tabStartRunsInMain } from '@/store/terminals/tabs/creation/window-tab-start-in-main'
 
+type PaneStartFacts = Pick<ConnectPanePtySession, 'deps'> &
+  Partial<Pick<ConnectPanePtySession, 'cacheKey' | 'runtimeEnvironmentId'>>
+
 /** True when this pane belongs to a paired server advertising layout.remoteClient.v1 (server main owns starts/sleep). */
-export function isPureClientPairedPane(session: {
-  deps: PtyConnectionDeps
-  cacheKey?: string
-  runtimeEnvironmentId?: string | null
-}): boolean {
+export function isPureClientPairedPane(session: PaneStartFacts): boolean {
   if (session.cacheKey !== undefined && paneStartOwner(session.cacheKey) === 'window') {
     return false
   }
@@ -24,11 +22,7 @@ export function isPureClientPairedPane(session: {
 }
 
 /** Whether main (local or layout.remoteClient.v1 server) starts this pane's terminal. */
-export function mainStartsPane(session: {
-  deps: PtyConnectionDeps
-  cacheKey?: string
-  runtimeEnvironmentId?: string | null
-}): boolean {
+export function mainStartsPane(session: PaneStartFacts): boolean {
   // Main handed a twin's start back: the window starts it itself from then on.
   if (session.cacheKey !== undefined && paneStartOwner(session.cacheKey) === 'window') {
     return false

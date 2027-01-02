@@ -32,6 +32,11 @@ import {
   getMarkdownReviewHighlightedText,
   type MarkdownReviewNote
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
+import type { DiffCommentLineTarget } from '../../../diff-comments/diff-comment-line-range'
+import {
+  mapDiffCommentDraftThroughEdit,
+  remapDiffCommentDraft
+} from '../../../diff-comments/diff-comment-draft-remap'
 import { useDiffCommentDecorator } from '../../../diff-comments/useDiffCommentDecorator'
 import {
   getDiffCommentPopoverLeft,
@@ -50,6 +55,8 @@ export type MarkdownCommentPopoverState = Omit<
   'selectedText'
 > & {
   selectedText?: string
+  /** Changes when another box replaces an open one; the lines can't tell, as edits move them. */
+  box?: number
   body?: string
   /** That text was being typed when the view left, so the box takes the keyboard back. */
   inUse?: boolean
@@ -73,10 +80,10 @@ function useMarkdownCommentTarget(
   const savingRef = useRef(0)
   const inUseRef = useNoteBoxInUseRef(editorContainerRef)
   const initialBody = useEffectEvent(() => popover?.body ?? '')
-  const startLine = popover?.startLine ?? popover?.lineNumber
+  const box = popover && (popover.box ?? 0)
   useEffect(() => {
     bodyRef.current = initialBody()
-  }, [popover?.lineNumber, startLine])
+  }, [box])
   const keepNote = useEffectEvent(() => {
     const captured = ownerRef.current
     if (popover && captured && !savingRef.current && bodyRef.current.trim()) {
@@ -211,7 +218,10 @@ export function useMonacoMarkdownAnnotations(params: {
     pendingCommentTarget: commentPopover,
     onAddCommentClick: ({ lineNumber, startLine, top }) => {
       setSelectionAnnotationTarget(null)
+      const isSameLines =
+        commentPopover?.lineNumber === lineNumber && commentPopover.startLine === startLine
       setCommentPopover({
+        box: (commentPopover?.box ?? 0) + (isSameLines ? 0 : 1),
         lineNumber,
         startLine,
         top,
@@ -237,28 +247,49 @@ export function useMonacoMarkdownAnnotations(params: {
     onPendingScrollConsumed: () => setScrollToDiffCommentId(null)
   })
 
-  // Why the line number alone: match DiffViewer, so popover top updates don't resubscribe.
-  const popoverLineNumber = commentPopover?.lineNumber
+  const openPopover = useEffectEvent(() => commentPopover)
+  // Why the box alone: position updates don't resubscribe.
+  const box = commentPopover && (commentPopover.box ?? 0)
   useEffect(() => {
-    if (!mountedEditor || popoverLineNumber === undefined) {
+    const model = mountedEditor?.getModel()
+    const opened = openPopover()
+    if (!mountedEditor || !model || !opened) {
       return
     }
+    let noted: DiffCommentLineTarget = opened
+    let base = { noted, lines: model.getLinesContent() }
     const update = (): void => {
-      const top = getDiffCommentPopoverTop(mountedEditor, popoverLineNumber, undefined)
+      const { lineNumber, startLine } = noted
+      const top = getDiffCommentPopoverTop(mountedEditor, lineNumber, undefined)
       const left = getDiffCommentPopoverLeft(mountedEditor, editorContainerRef.current)
       setCommentPopover((prev) =>
-        prev ? { ...prev, top: top ?? prev.top, left: left == null ? prev.left : left } : prev
+        prev
+          ? { ...prev, lineNumber, startLine, top: top ?? prev.top, left: left ?? prev.left }
+          : prev
       )
     }
+    const textSub = mountedEditor.onDidChangeModelContent(() => {
+      const lines = model.getLinesContent()
+      noted = remapDiffCommentDraft(base.noted, base.lines, lines)
+      const isDeleted =
+        lines.length < base.lines.length &&
+        mapDiffCommentDraftThroughEdit(base.noted, base.lines, lines) === null
+      // Comparing with the text before a deletion lets Undo bring the note back to its lines.
+      if (!isDeleted) {
+        base = { noted, lines }
+      }
+      update()
+    })
     const scrollSub = mountedEditor.onDidScrollChange(update)
     const contentSub = mountedEditor.onDidContentSizeChange(update)
     const layoutSub = mountedEditor.onDidLayoutChange(update)
     return () => {
+      textSub.dispose()
       scrollSub.dispose()
       contentSub.dispose()
       layoutSub.dispose()
     }
-  }, [mountedEditor, popoverLineNumber, editorContainerRef, setCommentPopover])
+  }, [mountedEditor, box, editorContainerRef, setCommentPopover])
 
   useEffect(() => {
     if (!mountedEditor || !shouldShowMarkdownAnnotations || commentPopover) {

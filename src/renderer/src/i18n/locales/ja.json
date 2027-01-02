@@ -2508,7 +2508,19 @@
         "targetHost": "ホスト上のバインディング",
         "checkShort": "確認",
         "emptyState": "シークレットはまだありません",
-        "hostUnsupported": "{{host}} でシークレットを管理するには、そのホストの Orca を更新してください。"
+        "hostUnsupported": "{{host}} でシークレットを管理するには、そのホストの Orca を更新してください。",
+        "saveAgain": "応答がありませんでした。念のため、シークレットをもう一度保存してください。",
+        "clearAgain": "応答がありませんでした。念のため、値をもう一度クリアしてください。",
+        "reconnectToRetry": "コンピューターを再接続してから、もう一度お試しください。",
+        "saveFailedHere": "このデバイスに {{name}} を保存できませんでした。",
+        "saveFailedOnHost": "{{host}} に {{name}} を保存できませんでした。",
+        "clearFailedHere": "このデバイスの {{name}} をクリアできませんでした。",
+        "clearFailedOnHost": "{{host}} の {{name}} をクリアできませんでした。",
+        "saveUnsureHere": "{{name}} はこのデバイスに保存されていない可能性があります。",
+        "saveUnsureOnHost": "{{name}} は {{host}} に保存されていない可能性があります。",
+        "clearUnsureHere": "{{name}} はこのデバイスにまだ保存されている可能性があります。",
+        "clearUnsureOnHost": "{{name}} は {{host}} にまだ保存されている可能性があります。",
+        "updateToRetry": "そのコンピューターの Orca を更新してから、もう一度お試しください。"
       },
       "hub": {
         "general": "一般",
@@ -29585,6 +29597,7 @@
       "deletedApproveBody": "ワークスペースはスクリプトを実行せずに削除されました。承認すると、今後ワークスペースを削除する際にこのスクリプトを実行できるようになります。<repo/> を信頼できる場合にのみ承認してください。",
       "inspectionFailed": "承認に必要な orca.yaml を読み込めませんでした。",
       "inspectionFailedDescription": "リポジトリのホストに接続できることと、orca.yaml が有効であることを確認してから再試行してください。",
+      "timeoutKept": "アーカイブスクリプトがタイムアウトし、Orca が停止を確認できなかったため、ワークスペースを保持しました。実行中のプロセスを確認してから、もう一度お試しください。",
       "unreadableKept": "アーカイブスクリプトは実行されませんでした。orca.yaml を読み取れません。ワークスペースは保持されています。ファイルを修正するか、もう一度削除するとスクリプトなしで削除されます。",
       "saveFailed": "orca.yaml の承認を保存できませんでした。",
       "saveFailedDescription": "リポジトリのホストに接続できることを確認してから再試行してください。"
@@ -33739,7 +33752,6 @@
     },
     "row": {
       "deleteTitle": "{{name}} を削除しますか？",
-      "deleteDescription": "フォルダーはソウルとメモリーとともに {{path}} に残ります。",
       "deleteConfirm": "ボットを削除",
       "rename": "名前を変更",
       "resume": "ボットを再開",
@@ -33764,8 +33776,7 @@
       "waitingForUntil": "{{label}} を待機中 · {{time}} まで",
       "connecting": "接続中…",
       "share": "共有…",
-      "permissionNeeded": "承認が必要",
-      "deleteDescriptionNoPath": "ソウルとメモリーを含むフォルダーは {{host}} に残ります。"
+      "permissionNeeded": "承認が必要"
     },
     "items": {
       "view": {
@@ -35991,11 +36002,11 @@
       },
       "member": "メンバー",
       "level": {
-        "memberLine": "{{agent}} との自分のチャット。",
-        "adminLine": "{{agent}} を変更でき、すべてのチャットを見られます。",
+        "memberLine": "{{agent}} を使えます。見られるのは自分のチャットだけです。",
+        "adminLine": "すべてのチャットを見られ、{{agent}} を変更できます。",
         "none": "アクセスなし",
         "admin": "管理者",
-        "memberLineShared": "{{agent}} との自分のチャットと、共有されたチャット。"
+        "memberLineShared": "{{agent}} を使えます。自分のチャットと、共有されたチャットを見られます。"
       },
       "accessWarningLevels": "{{name}} は常にあなたのプラン、ファイル、アカウントを使います。",
       "addedBy": "{{name}} が追加",
@@ -36794,6 +36805,10 @@
       }
     },
     "member": {
+      "otherChat": "このチャットは開けません",
+      "otherChatAsk": "メンバーには、{{bot}} との自分のチャットだけが表示されます。このチャットの内容が必要な場合は、{{owner}} に聞いてください。",
+      "itsOwner": "所有者",
+      "ownChatsOnly": "表示されるのは自分のチャットだけです。すべてのチャットを見たり {{bot}} を変更したりするには、管理者にしてもらうよう {{owner}} に依頼してください。",
       "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
       "adminOnly": "この操作は管理者のみが行えます。",
       "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。",
@@ -36809,7 +36824,8 @@
       "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
       "changed": "変更があったため、{{name}} はまだ削除されていません。",
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
-      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。"
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
+      "botOnly": "{{name}} が完全に削除されます。チャットとファイルは残ります。"
     },
     "move": {
       "cancel": "移動をキャンセル",
@@ -36842,6 +36858,7 @@
         "account": "{{name}} を移動できませんでした: {{from}} と {{to}} は異なる Orca アカウントにサインインしています。",
         "signedOut": "{{name}} を移動できませんでした: {{computer}} は Orca にサインインしていません。そのコンピュータでサインインしてから、もう一度お試しください。",
         "absent": "{{name}} を移動できませんでした: {{file}} が見つかりません。",
+        "unreadable": "{{name}} を移動できませんでした。Orca がファイル {{file}} を読み取れません。",
         "size": "{{name}} を移動できませんでした: フォルダーが 200 MB を超えています。",
         "update": "{{name}} を移動できませんでした: 先に {{computer}} の Orca を更新してください。",
         "offline": "{{name}} を移動できませんでした: {{computer}} から応答がありませんでした。",
@@ -36870,7 +36887,8 @@
         "title": "{{name}} を {{computer}} に移動しますか？",
         "confirm": "移動",
         "hostTools": "ボットが使っている {{computer}} のツールは、そのコンピュータに残ります。",
-        "unchecked": "Orca はすべてを確認できなかったため、{{computer}} に不足しているものがある可能性があります。"
+        "unchecked": "Orca はすべてを確認できなかったため、{{computer}} に不足しているものがある可能性があります。",
+        "comesAlongGoogle": "{{name}} のチャット、メモリー、オートメーション、Google サインイン情報のコピーも一緒に移動します。"
       }
     },
     "wish": {
@@ -36917,6 +36935,13 @@
       "share": "チャットを共有",
       "failed": "このチャットの共有相手を変更できませんでした",
       "ended": "「{{title}}」はあなたと共有されなくなりました。"
+    },
+    "sharedBotsCard": {
+      "memberLine": "表示されるのは自分のチャットだけになりました。ボットの所有者は、あなたのアクセス権を増やせます。",
+      "dismiss": "閉じる",
+      "title": "共有ボットに権限を設定できるようになりました",
+      "line": "すべてのチャットを見てボットを変更できる人を選べます。",
+      "choose": "選ぶ"
     }
   },
   "speechModelUpdate": {
@@ -37652,9 +37677,6 @@
   "sidebarPill": {
     "avail": "Orca の更新",
     "details": "詳細",
-    "dl": "ダウンロード中 {{p}}%",
-    "orcaFail": "Orca の更新に失敗",
-    "prep": "準備中…",
     "ready": "Orca の準備完了",
     "readyTitle": "Orca v{{v}} の準備完了"
   },
@@ -38297,9 +38319,11 @@
     "checksPassed": "{{count}} 件成功",
     "couldNotLoadChanges": "変更されたファイルを読み込めませんでした",
     "couldNotLoadChecks": "チェックを読み込めませんでした",
+    "couldNotLoadDescription": "説明を読み込めませんでした",
     "hiddenLines_other": "非表示の行 {{lines}} 行",
     "loadingChangedFiles": "変更されたファイルを読み込み中",
     "loadingChecks": "チェックを読み込み中",
+    "loadingDescription": "説明を読み込み中",
     "noChangedFiles": "変更されたファイルはありません",
     "noChecksYet": "チェックはまだありません",
     "noTextChanges": "テキストの変更なし",
@@ -38335,5 +38359,73 @@
     "back": "戻る",
     "next": "次へ",
     "gotIt": "了解"
+  },
+  "websites": {
+    "edit": "Web サイトを編集…",
+    "address": {
+      "invalid": "linear.app のような Web サイトのアドレスを入力してください。",
+      "blockedScheme": "ピン留めできるのは Web アドレスだけです。このアドレスは「{{scheme}}:」で始まっています。",
+      "credentials": "このアドレスからユーザー名とパスワードを削除してください。",
+      "insecure": "このアドレスは安全ではありません。",
+      "useHttps": "代わりに https を使用",
+      "duplicate": "{{name}} はすでにピン留めされています。",
+      "openIt": "開く",
+      "label": "アドレス",
+      "placeholder": "リンクを貼り付けるか、アドレスを入力"
+    },
+    "fromHistory": "アクセスしたサイト",
+    "icon": "アイコン",
+    "iconFromSite": "サイト独自のアイコン",
+    "iconLetter": "{{color}} の背景に文字",
+    "note": {
+      "local": "このコンピュータで開きます。アイコンは初回アクセス後に表示されます。",
+      "unreached": "Orca はこのサイトの情報を取得できませんでした。それでもピン留めできます。ログインや VPN が必要なサイトかもしれません。",
+      "signIn": "次に、ページでサインインするか、別のブラウザからログイン情報をインポートしてください。"
+    },
+    "editTitle": "Web サイトを編集",
+    "name": "名前",
+    "defaultLogins": "ブラウザのタブ",
+    "openLinksIn": "新しいタブで開くリンクの開き先",
+    "linksInOrca": "Orca のブラウザタブ",
+    "linksInSystem": "デフォルトのブラウザ",
+    "backToPinned": "ピン留めしたページに戻る",
+    "linkCopied": "リンクをコピーしました",
+    "copyLink": "リンクをコピー",
+    "limit": "ピン留めできる Web サイトは {{count}} 件までです。先に 1 件のピン留めを解除してください。",
+    "iconUpload": "画像をアップロード…",
+    "iconCustom": "自分の画像",
+    "iconFailed": "その画像は使用できませんでした。10 MB 以下の PNG、JPEG、WebP、SVG、ICO ファイルをお試しください。",
+    "unpinFromRail": "アプリレールからピン留めを外す",
+    "pinToRail": "アプリレールにピン留め",
+    "pinHost": "{{host}} をアプリレールにピン留め",
+    "pinHostDescription": "どのワークスペースからでも開けます",
+    "searchDescription": "ピン留めした Web サイト · {{address}}",
+    "addWebsite": "Web サイト…",
+    "groupTitle": "Web サイト",
+    "pinned": "{{name}} をピン留めしました",
+    "open": "開く",
+    "editShort": "編集",
+    "unpin": "Web サイトのピン留めを解除",
+    "pinAction": "Web サイトをピン留め…",
+    "saveFailed": "ピン留めした Web サイトを保存できませんでした。もう一度お試しください。",
+    "pinTitle": "Web サイトをピン留め",
+    "pinDescription": "どのワークスペースからでも、好きなサイトをワンクリックで開けます。",
+    "options": "オプション",
+    "signedInAs": "使用するログイン情報の取得元",
+    "save": "保存",
+    "pin": "ピン留め",
+    "signIn": {
+      "label": "サインインのヘルプ",
+      "title": "{{name}} へのサインイン状態を維持できます。",
+      "onPage": "下のページで一度サインインしてください。",
+      "either": "下のページで一度サインインするか、別のブラウザからログイン情報をインポートしてください。",
+      "import": "ログイン情報をインポート…",
+      "dismiss": "サインインのヘルプを非表示にする"
+    },
+    "pinThisInstead": "代わりにこのページをピン留め",
+    "unpinned": "{{name}} のピン留めを解除しました",
+    "undo": "元に戻す",
+    "openedInTab": "{{host}} をブラウザタブで開きました",
+    "rename": "名前を変更"
   }
 }

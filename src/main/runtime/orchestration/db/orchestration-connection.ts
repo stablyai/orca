@@ -1,4 +1,5 @@
 import Database from '../../../sqlite/sync-database'
+import { REFRESH_PLANNER_STATISTICS_SQL } from '../../../sqlite/planner-statistics'
 import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
 import { createRemoteWorkerStatusNotices } from './remote-worker-status-notices'
@@ -80,8 +81,7 @@ export abstract class OrchestrationConnection {
       PRAGMA journal_size_limit = 8388608;
       PRAGMA temp_store = MEMORY;
       PRAGMA cache_size = -32768;
-      PRAGMA analysis_limit = 400;
-      PRAGMA optimize = 0x10002;
+      ${REFRESH_PLANNER_STATISTICS_SQL}
     `)
   }
 
