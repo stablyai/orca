@@ -2,6 +2,7 @@ import os from 'node:os'
 import { app } from 'electron'
 import type { CrashReportDiagnosticBundle } from '#shared/crash-reporting/crash-reporting-diagnostic-bundle'
 import {
+  type CrashReportRecord,
   type CrashReportSubmitArgs,
   type CrashReportSubmitResult,
   formatCrashReportText,
@@ -20,6 +21,8 @@ import {
   submittedReportIds
 } from './crash-reporting-sendable-reports'
 import { translateMain } from '../../i18n/main-i18n'
+import type { FeedbackSubmitResult } from '#shared/feedback/feedback-submit-contract'
+import type { submitFeedback as SendFeedback } from '../feedback/feedback'
 
 export function buildUncapturedCrashReportText(
   args?: Pick<CrashReportSubmitArgs, 'reportId' | 'notes'>,
@@ -41,6 +44,47 @@ export function buildUncapturedCrashReportText(
   )
 }
 
+type CrashDiagnosticUpload = Awaited<ReturnType<typeof prepareCrashDiagnosticBundle>>
+
+/** The report with its logs, and a text without them for when the logs cannot be sent. */
+function crashFeedback(
+  args: CrashReportSubmitArgs,
+  upload: CrashDiagnosticUpload,
+  describe: (diagnosticBundle?: CrashReportDiagnosticBundle) => string
+): Parameters<typeof SendFeedback>[0] {
+  const reportOnlyDiagnosticBundle = diagnosticBundleForReportOnlyRetry(upload)
+  return {
+    feedback: describe(upload.diagnosticBundle),
+    submissionType: 'crash',
+    submitAnonymously: args.submitAnonymously,
+    githubLogin: args.githubLogin,
+    githubEmail: args.githubEmail,
+    ...(upload.feedbackDiagnosticBundle
+      ? {
+          diagnosticBundle: upload.feedbackDiagnosticBundle,
+          feedbackWithoutDiagnosticBundle: describe(reportOnlyDiagnosticBundle)
+        }
+      : {})
+  }
+}
+
+function crashSubmitResult(
+  result: FeedbackSubmitResult,
+  report: CrashReportRecord | null,
+  diagnosticBundle: CrashReportDiagnosticBundle
+): CrashReportSubmitResult {
+  return result.ok
+    ? { ok: true, report, diagnosticBundle }
+    : {
+        // Only sanitized bundle reasons may cross IPC; raw failures can include endpoint details.
+        ok: false,
+        status: result.status,
+        error: result.error,
+        report,
+        diagnosticBundle
+      }
+}
+
 export async function submitCrashReport(
   store: CrashReportStore,
   args: CrashReportSubmitArgs
@@ -49,38 +93,12 @@ export async function submitCrashReport(
   const { submitFeedback } = await import('../feedback/feedback')
   const report = await getRequestedCrashReport(store, args)
   if (!report) {
-    const diagnosticUpload = await prepareCrashDiagnosticBundle(
-      args.includeDiagnosticLogs !== false
+    const upload = await prepareCrashDiagnosticBundle(args.includeDiagnosticLogs !== false)
+    const result = await submitFeedback(
+      crashFeedback(args, upload, (bundle) => buildUncapturedCrashReportText(args, bundle))
     )
-    const diagnosticBundle = diagnosticUpload.diagnosticBundle
-    const reportOnlyDiagnosticBundle = diagnosticBundleForReportOnlyRetry(diagnosticUpload)
-    const result = await submitFeedback({
-      feedback: buildUncapturedCrashReportText(args, diagnosticBundle),
-      submissionType: 'crash',
-      submitAnonymously: args.submitAnonymously,
-      githubLogin: args.githubLogin,
-      githubEmail: args.githubEmail,
-      ...(diagnosticUpload.feedbackDiagnosticBundle
-        ? {
-            diagnosticBundle: diagnosticUpload.feedbackDiagnosticBundle,
-            feedbackWithoutDiagnosticBundle: buildUncapturedCrashReportText(
-              args,
-              reportOnlyDiagnosticBundle
-            )
-          }
-        : {})
-    })
-    const submittedDiagnosticBundle = resolveSubmittedDiagnosticBundle(diagnosticUpload, result)
-    return result.ok
-      ? { ok: true, report: null, diagnosticBundle: submittedDiagnosticBundle }
-      : {
-          // Only sanitized bundle reasons may cross IPC; raw failures can include endpoint details.
-          ok: false,
-          status: result.status,
-          error: result.error,
-          report: null,
-          diagnosticBundle: submittedDiagnosticBundle
-        }
+    const diagnosticBundle = resolveSubmittedDiagnosticBundle(upload, result)
+    return crashSubmitResult(result, null, diagnosticBundle)
   }
   const canSubmitDismissedReport = Boolean(args.reportId && report.status === 'dismissed')
   if (
@@ -106,77 +124,33 @@ export async function submitCrashReport(
 
   inFlightSubmissions.add(report.id)
   try {
-    const diagnosticUpload = await prepareCrashDiagnosticBundle(
+    const upload = await prepareCrashDiagnosticBundle(
       args.includeDiagnosticLogs !== false,
       report.reason === 'main-thread-hang' && typeof report.details.captureId === 'string'
         ? report.details.captureId
         : undefined
     )
-    const diagnosticBundle = diagnosticUpload.diagnosticBundle
-    const reportOnlyDiagnosticBundle = diagnosticBundleForReportOnlyRetry(diagnosticUpload)
-    const result = await submitFeedback({
-      feedback: formatCrashReportText(report, args.notes, diagnosticBundle),
-      submissionType: 'crash',
-      submitAnonymously: args.submitAnonymously,
-      githubLogin: args.githubLogin,
-      githubEmail: args.githubEmail,
-      ...(diagnosticUpload.feedbackDiagnosticBundle
-        ? {
-            diagnosticBundle: diagnosticUpload.feedbackDiagnosticBundle,
-            feedbackWithoutDiagnosticBundle: formatCrashReportText(
-              report,
-              args.notes,
-              reportOnlyDiagnosticBundle
-            )
-          }
-        : {})
-    })
-    const submittedDiagnosticBundle = resolveSubmittedDiagnosticBundle(diagnosticUpload, result)
+    const result = await submitFeedback(
+      crashFeedback(args, upload, (bundle) => formatCrashReportText(report, args.notes, bundle))
+    )
+    const diagnosticBundle = resolveSubmittedDiagnosticBundle(upload, result)
     if (!result.ok) {
-      return {
-        // Preserve the allow-listed renderer contract without internal transport diagnostics.
-        ok: false,
-        status: result.status,
-        error: result.error,
-        report,
-        diagnosticBundle: submittedDiagnosticBundle
-      }
+      return crashSubmitResult(result, report, diagnosticBundle)
     }
     rememberSubmittedReportId(report.id)
-    if (report.status === 'dismissed') {
-      try {
-        // Startup prompts dismiss before sending; successful uploads must update dismissed storage.
-        const sent = await store.markDismissedSent(report.id)
-        return {
-          ok: true,
-          report: sent ?? { ...report, status: 'sent' },
-          diagnosticBundle: submittedDiagnosticBundle
-        }
-      } catch (error) {
-        console.error('[crash-reporting] Failed to mark dismissed crash report sent:', error)
-        return {
-          ok: true,
-          report: { ...report, status: 'sent' },
-          diagnosticBundle: submittedDiagnosticBundle
-        }
-      }
-    }
+    // Startup prompts dismiss before sending; successful uploads must update dismissed storage.
+    const wasDismissed = report.status === 'dismissed'
+    let sent: CrashReportRecord | null = null
     try {
-      const sent = await store.markSent(report.id)
-      return {
-        ok: true,
-        report: sent ?? { ...report, status: 'sent' },
-        diagnosticBundle: submittedDiagnosticBundle
-      }
+      sent = await (wasDismissed ? store.markDismissedSent(report.id) : store.markSent(report.id))
     } catch (error) {
       // Upload already succeeded; local persistence failure must not invite duplicate sends.
-      console.error('[crash-reporting] Failed to mark crash report sent:', error)
-      return {
-        ok: true,
-        report: { ...report, status: 'sent' },
-        diagnosticBundle: submittedDiagnosticBundle
-      }
+      console.error(
+        `[crash-reporting] Failed to mark ${wasDismissed ? 'dismissed ' : ''}crash report sent:`,
+        error
+      )
     }
+    return crashSubmitResult(result, sent ?? { ...report, status: 'sent' }, diagnosticBundle)
   } finally {
     inFlightSubmissions.delete(report.id)
   }
