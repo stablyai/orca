@@ -193,21 +193,12 @@ export function buildWorktreeVisibilityListItems({
   query: string
   frozenOrder: readonly string[] | null
 }): WorktreeVisibilityListItem[] {
-  const words = toSearchWords(query)
-  const isSearching = words.length > 0
+  const searchWords = toSearchWords(query)
   const bySource = new Map<string, DetectedWorktree[]>()
   for (const worktree of hidden) {
-    if (isSearching) {
-      const displayName = foldSearchText(worktree.displayName)
-      const path = foldSearchText(worktree.path)
-      if (
-        !words.every(
-          (word) =>
-            includesComposedSearchText(displayName, word) || includesComposedSearchText(path, word)
-        )
-      ) {
-        continue
-      }
+    const text = foldSearchText(`${worktree.displayName}\n${worktree.path}`)
+    if (!searchWords.every((word) => includesComposedSearchText(text, word))) {
+      continue
     }
     const key = model.sourceKeyOf(worktree)
     const group = bySource.get(key)
@@ -221,7 +212,7 @@ export function buildWorktreeVisibilityListItems({
   for (const source of orderSources(model.sources, frozenOrder)) {
     const group = bySource.get(source.key) ?? []
     // While searching, a source without matches is noise.
-    if (isSearching && group.length === 0) {
+    if (searchWords.length > 0 && group.length === 0) {
       continue
     }
     items.push({ kind: 'source', key: `source:${source.key}`, source })
