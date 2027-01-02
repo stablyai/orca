@@ -1,4 +1,8 @@
-import { buildLocaleLowercaseIndex, type FindFoldMode } from '../locale-lowercase-index'
+import {
+  buildContextualLocaleLowercaseIndex,
+  buildLocaleLowercaseIndex,
+  type FindFoldMode
+} from '../locale-lowercase-index'
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
 
 const TEXT_SEARCH_QUERY_MAX_BYTES = 2 * 1024
@@ -64,7 +68,15 @@ function findCaseInsensitiveMatchRanges(
   query: string,
   { foldSearchVariants, foldFinalSigma }: TextMatchOptions
 ): { start: number; end: number }[] {
-  const normalizedText = buildLocaleLowercaseIndex(text, true, foldSearchVariants)
+  // Preview searches many short nodes where the existing ASCII check is cheaper.
+  // Folding final sigma makes whole-string casing equivalent. A lone surrogate can match half a pair.
+  const normalizedText =
+    foldFinalSigma &&
+    text.length >= 1024 &&
+    foldSearchVariants === undefined &&
+    !/\p{Surrogate}/u.test(query)
+      ? buildContextualLocaleLowercaseIndex(text)
+      : buildLocaleLowercaseIndex(text, true, foldSearchVariants)
   const foldSigma = (value: string): string =>
     foldFinalSigma ? value.replaceAll('\u03c2', '\u03c3') : value
   const haystack = foldSigma(normalizedText.text)
