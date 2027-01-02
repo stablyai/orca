@@ -87,7 +87,7 @@ function UpdateAllSheet(props: {
     <BottomDrawer visible={props.visible} onClose={props.onClose}>
       <SheetHeader
         title={t('host.updates.updateOrca', 'Update Orca')}
-        leading={{ label: t('host.updates.hide', 'Hide'), symbol: 'close', onPress: props.onClose }}
+        leading={{ label: t('host.updates.hide', 'Hide'), onPress: props.onClose }}
       />
       <ListGroup>
         {props.computers.map((computer) => (

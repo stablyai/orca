@@ -31,9 +31,11 @@ import { closeEmptyGroup, createEmptyGroup } from './commands/workspace-layout-e
 import { renameEditorFiles } from './editor-tabs/workspace-layout-editor-rekey'
 import { clearEditorFileUntitled } from './editor-tabs/workspace-layout-editor-untitled'
 import { openSimulatorTab } from './commands/workspace-layout-simulator-tab'
+import { balanceChangedGroupRuns } from './tab-groups/tab-group-balance'
 import { updateLegacyPersistence } from './persistence/workspace-layout-legacy-persistence'
 import { runDroppedLeafStep } from './commands/workspace-layout-dropped-leaves'
 import type { WorkspaceLayoutModel } from './workspace-layout-model'
+import { withWorkspace } from './commands/workspace-layout-removal'
 import {
   closePane,
   equalizePanes,
@@ -103,13 +105,32 @@ export function applyLayoutCommand(
   if (!result.ok || result.model === model) {
     return result
   }
-  const next = updateLegacyPersistence(model, result.model)
+  const balanced =
+    context.equalizeGroupSplits === false ? result.model : withBalancedGroups(model, result.model)
+  const next = updateLegacyPersistence(model, balanced)
   return {
     ...result,
     model: context.droppedLeafReason
       ? runDroppedLeafStep(model, next, context.droppedLeafReason, context.now())
       : next
   }
+}
+
+function withBalancedGroups(
+  before: WorkspaceLayoutModel,
+  after: WorkspaceLayoutModel
+): WorkspaceLayoutModel {
+  let next = after
+  for (const [key, workspace] of Object.entries(after.workspaces)) {
+    const groupLayout = balanceChangedGroupRuns(
+      before.workspaces[key]?.groupLayout,
+      workspace.groupLayout
+    )
+    if (groupLayout !== workspace.groupLayout) {
+      next = withWorkspace(next, key, { ...workspace, groupLayout })
+    }
+  }
+  return next
 }
 
 function applyCommand(
