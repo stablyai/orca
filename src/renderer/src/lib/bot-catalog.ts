@@ -26,7 +26,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from './bots-enabled'
 import {
-  confirmBotFields,
+  beginBotEdit,
   confirmNewBot,
   publishBots as publish,
   readBots,
@@ -49,7 +49,6 @@ import {
   readBotRoster,
   readPausedBots,
   readHostBots,
-  showConfirmedBotFields,
   stampBotHost,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
@@ -59,7 +58,6 @@ import { withKeptBotHomes } from './bots/hosts/bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
   beginBotHostUpdate,
-  botHostUpdating,
   followBotHostNotices,
   refreshBotHost,
   refreshBots
@@ -369,7 +367,7 @@ export async function updateBot(
     undefined,
     hostId
   )
-  const fields = before && after ? changedFields(before, after) : []
+  const edit = beginBotEdit(target, before && after ? changedFields(before, after) : [])
   markBotWorkSaves(target, updates, true)
   const endUpdate = beginBotHostUpdate(hostId)
   let failed = true
@@ -380,15 +378,13 @@ export async function updateBot(
       updates
     })
     failed = false
-    confirmBotFields(target, bot, fields)
+    edit.saved(bot)
     markBotWorkSaves(target, updates, false)
     return stampBotHost(hostId, bot)
   } finally {
     // Reads the list first: a change that timed out may be saved.
     await endUpdate()
-    if (failed || !botHostUpdating(hostId)) {
-      showConfirmedBotFields(target, fields)
-    }
+    edit.end()
     if (failed) {
       markBotWorkSaves(target, updates, false)
     }

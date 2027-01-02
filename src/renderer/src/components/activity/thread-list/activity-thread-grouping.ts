@@ -9,7 +9,7 @@ import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import {
@@ -113,7 +113,6 @@ function threadSearchText(thread: AgentPaneThread): string {
 }
 
 const ACTIVITY_SEARCH_QUERY_MAX_BYTES = 2 * 1024
-const SEARCH_WORD_SEPARATOR = /\s+/
 
 export function isActivitySearchQueryTooLarge(
   query: string,
@@ -128,13 +127,7 @@ export function createActivityThreadSearchMatcher(
   if (isActivitySearchQueryTooLarge(searchQuery)) {
     return () => false
   }
-  const trimmedQuery = searchQuery.trim()
-  if (!trimmedQuery) {
-    return () => true
-  }
-  const words = [...new Set(foldSearchText(trimmedQuery).split(SEARCH_WORD_SEPARATOR))]
-    .filter(Boolean)
-    .map(toComposedSearchQuery)
+  const words = toSearchWords(searchQuery)
   if (words.length === 0) {
     return () => true
   }
