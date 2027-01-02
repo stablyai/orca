@@ -213,6 +213,40 @@ it.each(['before headers', 'mid-body'])(
   }
 )
 
+it('ends a cancelled range before a late redirect can hold the download', async () => {
+  let redirectedRequests = 0
+  const ready = new Promise<FakeRequest>((resolve) => {
+    rangeHandler = (req) => {
+      if (req.options.path?.includes('redirected=1')) {
+        redirectedRequests += 1
+        return
+      }
+      resolve(req)
+    }
+  })
+  const token = new CancellationToken()
+  const download = updater.downloadUpdate(token)
+  const outcome = download.then(
+    () => null,
+    (error: unknown) => error
+  )
+  const request = await ready
+  vi.advanceTimersByTime(5 * minute)
+  expect(request.aborted).toBe(false)
+  token.cancel()
+  token.dispose()
+  const abortedOnCancel = request.aborted
+  request.emit('redirect', 302, 'GET', 'https://example.invalid/Orca-1.2.0.zip?redirected=1')
+  await Promise.resolve()
+  expect(redirectedRequests).toBe(0)
+  expect(abortedOnCancel).toBe(true)
+  expect(await outcome).toBeInstanceOf(CancellationError)
+
+  rangeHandler = (req) => respond(req, NEW_BYTES.subarray(16), 206)
+  await updater.downloadUpdate(new CancellationToken())
+  expectDownloadedBytes()
+})
+
 it('keeps a range alive through four-minute pauses between chunks', async () => {
   rangeHandler = (req) => {
     const res = makeResponse(206, { 'content-length': '16' })

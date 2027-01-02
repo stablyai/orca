@@ -223,6 +223,32 @@ diff --git a/out/differentialDownloader/DifferentialDownloader.js b/out/differen
      }
      async readRemoteBytes(start, endInclusive) {
          const buffer = Buffer.allocUnsafe(endInclusive + 1 - start);
+diff --git a/out/differentialDownloader/multipleRangeDownloader.js b/out/differentialDownloader/multipleRangeDownloader.js
+--- a/out/differentialDownloader/multipleRangeDownloader.js
++++ b/out/differentialDownloader/multipleRangeDownloader.js
+@@ -127,9 +127,21 @@
+  * redirect target. `onResponse` gets the request that was answered.
+  */
+ function requestRange(differentialDownloader, target, range, onResponse, reject) {
+-    const { httpExecutor } = differentialDownloader;
++    const { httpExecutor, options: { cancellationToken } } = differentialDownloader;
+     const send = (requestOptions, redirectCount) => {
++        if (cancellationToken.cancelled) {
++            reject(new builder_util_runtime_1.CancellationError());
++            return;
++        }
+         const request = httpExecutor.createRequest(requestOptions, (response) => onResponse(response, request));
++        const cancel = () => {
++            request.abort();
++            reject(new builder_util_runtime_1.CancellationError());
++        };
++        const forget = () => cancellationToken.removeListener("cancel", cancel);
++        cancellationToken.once("cancel", cancel);
++        request.once("abort", forget);
++        request.on("response", response => response.once("end", forget));
+         // an event listener: whatever goes wrong is passed to reject, a throw would escape as an uncaught exception
+         request.on("redirect", (_statusCode, _method, redirectUrl) => {
+             var _a;
 diff --git a/out/electronHttpExecutor.js b/out/electronHttpExecutor.js
 --- a/out/electronHttpExecutor.js
 +++ b/out/electronHttpExecutor.js
