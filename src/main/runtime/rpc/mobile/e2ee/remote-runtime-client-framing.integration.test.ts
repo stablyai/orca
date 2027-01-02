@@ -1,3 +1,4 @@
+import { getEventListeners } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -44,6 +45,8 @@ type TestHost = {
   capabilities: unknown[]
   requests: string[]
   rejectedCiphersHellos: () => number
+  clientCount: () => number
+  closeClients: (code: number, reason: string) => void
   close: () => Promise<void>
 }
 
@@ -127,6 +130,12 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
     capabilities,
     requests,
     rejectedCiphersHellos: () => rejectedCiphersHellos,
+    clientCount: () => server.clients.size,
+    closeClients: (code, reason) => {
+      for (const client of server.clients) {
+        client.close(code, reason)
+      }
+    },
     close: () =>
       new Promise((resolve) => {
         for (const client of server.clients) {
@@ -232,5 +241,76 @@ describe('remote runtime client E2EE framing', () => {
 
     expect(rolledBack.rejectedCiphersHellos()).toBe(1)
     expect(rolledBack.authFramings).toEqual(['v2'])
+  })
+
+  it('finishes stream cleanup and notifies close once when a consumer throws in onError', async () => {
+    const host = await startHost('current')
+    const controller = new AbortController()
+    const closed = Promise.withResolvers<void>()
+    let closeCalls = 0
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      let handle: Awaited<ReturnType<typeof subscribeRemoteRuntimeTransport>> | undefined
+      handle = await subscribeRemoteRuntimeTransport(
+        host.connection,
+        'test.subscribe',
+        undefined,
+        5_000,
+        {
+          onResponse: () => {
+            throw new Error('consumer frame failure')
+          },
+          onError: () => {
+            throw new Error('consumer onError failure')
+          },
+          onClose: () => {
+            closeCalls += 1
+            handle?.close()
+            closed.resolve()
+          }
+        },
+        { signal: controller.signal }
+      )
+      await closed.promise
+      await vi.waitFor(() => expect(host.clientCount()).toBe(0))
+      expect(closeCalls).toBe(1)
+      expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0)
+      expect(warn).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('contains a throwing consumer onClose when the host closes the stream', async () => {
+    const host = await startHost('current')
+    const controller = new AbortController()
+    const replied = Promise.withResolvers<void>()
+    const closeCalled = Promise.withResolvers<void>()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await subscribeRemoteRuntimeTransport(
+        host.connection,
+        'test.subscribe',
+        undefined,
+        5_000,
+        {
+          onResponse: () => replied.resolve(),
+          onError: () => {},
+          onClose: () => {
+            closeCalled.resolve()
+            throw new Error('consumer onClose failure')
+          }
+        },
+        { signal: controller.signal }
+      )
+      await replied.promise
+      host.closeClients(1012, 'restarting')
+      await closeCalled.promise
+      await vi.waitFor(() => expect(host.clientCount()).toBe(0))
+      expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0)
+      expect(warn).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

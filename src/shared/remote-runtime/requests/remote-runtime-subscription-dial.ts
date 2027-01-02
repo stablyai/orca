@@ -44,6 +44,28 @@ type DialRemoteRuntimeSubscriptionParams<TResult> = {
   options?: RemoteRuntimeSubscriptionOptions
 }
 
+// A throwing consumer callback must not escape the socket event or skip stream cleanup.
+function callStreamCallback(kind: 'error' | 'close', emit: () => void): void {
+  try {
+    emit()
+  } catch (error) {
+    console.warn(`[remote-runtime] a stream ${kind} handler failed`, error)
+  }
+}
+
+function createSingleCloseNotifier(
+  onClose?: (code?: number, reason?: string) => void
+): (code?: number, reason?: string) => void {
+  let notified = false
+  return (code?: number, reason?: string): void => {
+    if (notified) {
+      return
+    }
+    notified = true
+    callStreamCallback('close', () => (code !== undefined ? onClose?.(code, reason) : onClose?.()))
+  }
+}
+
 export function dialRemoteRuntimeSubscription<TResult>({
   connection,
   handshake,
@@ -59,6 +81,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
     let closing = false
     let terminalFailure = false
     let ws: WebSocket | null = null
+    const notifyClose = createSingleCloseNotifier(callbacks.onClose)
     let network: Socket | undefined
     let liveness: RemoteRuntimeSocketLivenessMonitor | null = null
     const outbound = new RemoteRuntimeSubscriptionOutbound({
@@ -70,7 +93,13 @@ export function dialRemoteRuntimeSubscription<TResult>({
       connection,
       channel: handshake.channel,
       resolveWritableSocket: () =>
-        frameRouter.state === 'ready' && ws && ws.readyState === WebSocket.OPEN ? ws : null,
+        !terminalFailure &&
+        !closing &&
+        frameRouter.state === 'ready' &&
+        ws &&
+        ws.readyState === WebSocket.OPEN
+          ? ws
+          : null,
       enqueue: (socket, frame) => outbound.enqueueRequest(socket, frame),
       fail: (error) => fail(error)
     })
@@ -80,7 +109,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
         handshake.sealAuth(connection.credential, {
           clientCapabilities: remoteRuntimeClientCapabilities(options?.clientCapabilities)
         }),
-      isSettled: () => terminalFailure || closing,
+      isSettled: () => settled || terminalFailure || closing,
       serializedRequest,
       requestId,
       send: (frame) => ws?.send(frame),
@@ -100,6 +129,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
         outbound.releaseOrRetainSocketMemory(null)
         return null
       }
+      socket.off('upgrade', onUpgrade)
       socket.off('open', onOpen)
       socket.off('error', onError)
       socket.off('close', onClose)
@@ -146,6 +176,8 @@ export function dialRemoteRuntimeSubscription<TResult>({
 
     const sendBinary = (bytes: Uint8Array<ArrayBufferLike>): boolean => {
       if (
+        terminalFailure ||
+        closing ||
         !isRemoteRuntimeBinaryFrameWithinLimit(bytes) ||
         frameRouter.state !== 'ready' ||
         !ws ||
@@ -188,9 +220,12 @@ export function dialRemoteRuntimeSubscription<TResult>({
         reject(error)
         return
       }
-      callbacks.onError(error)
-      closeSocketAfterCleanup()
-      callbacks.onClose?.()
+      try {
+        callStreamCallback('error', () => callbacks.onError(error))
+      } finally {
+        closeSocketAfterCleanup()
+      }
+      notifyClose()
     }
 
     const onAbort = (): void => {
@@ -253,11 +288,11 @@ export function dialRemoteRuntimeSubscription<TResult>({
         reject(closeError)
         return
       }
-      callbacks.onClose?.(code, reason.toString())
+      notifyClose(code, reason.toString())
     }
 
     function onMessage(data: WebSocket.RawData, isBinary: boolean): void {
-      if (closing) {
+      if (closing || terminalFailure) {
         return
       }
       liveness?.noteActivity()
@@ -268,7 +303,11 @@ export function dialRemoteRuntimeSubscription<TResult>({
       liveness?.noteActivity()
     }
 
-    ws.once('upgrade', (response) => (network = response.socket))
+    function onUpgrade(response: { socket: Socket }): void {
+      network = response.socket
+    }
+
+    ws.once('upgrade', onUpgrade)
     ws.once('open', onOpen)
     ws.once('error', onError)
     ws.on('close', onClose)
