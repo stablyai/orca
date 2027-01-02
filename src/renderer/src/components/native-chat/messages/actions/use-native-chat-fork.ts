@@ -46,6 +46,7 @@ export type NativeChatForkRowAction = {
   support: Exclude<NativeChatForkSupport, { kind: 'none' }>
   /** The row whose fork is opening; every fork action in the chat waits for it. */
   pendingItemId: string | null
+  pendingSideChat?: boolean
   /** Undefined when nothing started: a fork is already opening, or the chat has no workspace. */
   request: (
     throughItemId: string,
@@ -107,10 +108,10 @@ export function useNativeChatFork(input: {
   // Reserved at the click, before any await, so a second click never starts a second fork.
   const inFlight = useRef(false)
   // Kept with the chat tab and its conversation: a view released mid-fork returns still waiting on it.
-  const [pendingItemId, setPendingItemId, readPending] = useNativeChatViewGuard<string | null>(
-    'fork-pending',
-    null
-  )
+  const [pending, setPending, readPending] = useNativeChatViewGuard<{
+    itemId: string
+    side: boolean
+  } | null>('fork-pending', null)
   const request = useCallback(
     (
       throughItemId: string,
@@ -121,7 +122,7 @@ export function useNativeChatFork(input: {
         return Promise.resolve(undefined)
       }
       inFlight.current = true
-      setPendingItemId(throughItemId)
+      setPending({ itemId: throughItemId, side: side !== undefined })
       const placement = side ? beginNativeChatSideChatPlacement(worktreeId, tabId) : undefined
       let outcome: NativeChatForkOutcome = {}
       return launchNativeChatFork({
@@ -149,10 +150,10 @@ export function useNativeChatFork(input: {
           // A question that never went out leaves its fork in the background.
           placement?.settle(outcome.question === 'failed' ? undefined : outcome.chat)
           inFlight.current = false
-          setPendingItemId(null)
+          setPending(null)
         })
     },
-    [readPending, setPendingItemId]
+    [readPending, setPending]
   )
   // The floor and inventory read no reply text, so they hold while a reply streams.
   const structure = rowsBesideStreamedText(input.items)
@@ -203,10 +204,11 @@ export function useNativeChatFork(input: {
   const rowAction = useMemo<NativeChatForkRowAction>(
     () => ({
       support: fork ? { kind: 'known', fork, inheritedOriginal } : { kind: 'unknown' },
-      pendingItemId,
+      pendingItemId: pending?.itemId ?? null,
+      pendingSideChat: pending?.side,
       request
     }),
-    [fork, inheritedOriginal, pendingItemId, request]
+    [fork, inheritedOriginal, pending, request]
   )
   return useMemo(
     () =>
