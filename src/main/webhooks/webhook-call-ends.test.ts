@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ConnectorAck } from '#shared/connectors/connector-cloud-contract'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import { ConnectorDeliveryAcks } from '../connector-cloud/connector-delivery-acks'
 import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
-import { DeliverAgainError } from '../connector-cloud/connector-deliver-again'
 import { WebhookCallEnds } from './webhook-call-ends'
 import { webhookCloudCalls, type WebhookCloudCalls } from './webhook-cloud-routes'
 import { WebhookHostLedger, type LedgerCallState } from './webhook-host-ledger'
@@ -176,7 +176,7 @@ it('drops calls past retention for an account that signs in after the start', as
   service.stop()
 })
 
-it.skipIf(process.platform === 'win32')(
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   'keeps calls while the ledger cannot be read, and catches up once it can',
   async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: 1000 })
