@@ -2,8 +2,7 @@ import type {
   DiffComment,
   DiffReviewScope
 } from '../../../../../src/shared/file-review/diff-comment-types'
-import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/file-review/diff-comment-mutation'
-import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
+import { DiffCommentSchema, parseReviewedCommit } from '#shared/file-review/diff-comment-schema'
 import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { isRecord } from '../../../../../src/shared/validation/record'
 import type { LineRange } from '../diff-state/mobile-diff-line-changes'
@@ -65,11 +64,18 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
     if (!id || !filePath || !body) {
       return []
     }
+    const reviewedCommit =
+      candidate.reviewedCommit === undefined
+        ? undefined
+        : parseReviewedCommit(candidate.reviewedCommit)
     return hostAcceptedNote({
       id,
       worktreeId: typeof candidate.worktreeId === 'string' ? candidate.worktreeId : worktreeId,
       filePath,
-      source: candidate.source === 'markdown' ? 'markdown' : 'diff',
+      source:
+        candidate.source === 'markdown' || candidate.source === 'diff'
+          ? candidate.source
+          : undefined,
       selectedText: typeof candidate.selectedText === 'string' ? candidate.selectedText : undefined,
       startLine: typeof candidate.startLine === 'number' ? candidate.startLine : undefined,
       lineNumber,
@@ -81,6 +87,7 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
       scope: normalizeScope(candidate.scope),
       oldPath: typeof candidate.oldPath === 'string' ? candidate.oldPath : undefined,
       diffIdentity: typeof candidate.diffIdentity === 'string' ? candidate.diffIdentity : undefined,
+      ...(reviewedCommit ? { reviewedCommit } : {}),
       unstagedDiffContentId:
         typeof candidate.unstagedDiffContentId === 'string'
           ? candidate.unstagedDiffContentId
@@ -225,14 +232,6 @@ export function removeMobileDiffComments(
     return [...comments]
   }
   return comments.filter((comment) => !ids.has(comment.id))
-}
-
-export function removeDeliveredMobileDiffComments(
-  comments: readonly DiffComment[],
-  delivered: readonly DiffComment[]
-): DiffComment[] {
-  const wasDelivered = createDeliveredDiffCommentMatcher(delivered)
-  return comments.filter((comment) => !wasDelivered(comment))
 }
 
 function withoutCodeExcerpt(comment: DiffComment): DiffComment {
