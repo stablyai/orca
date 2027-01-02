@@ -2,7 +2,7 @@
 import { readBots, readBotsEnabled, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useShallow } from '@/store/shallow'
 import { groupedBy } from '../../../../../shared/collections/grouped-by'
-import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import {
   hostlessChatsAreLocal,
   workspaceIsProvenLocal
@@ -101,9 +101,15 @@ const folderOf = (workspaceId: string | null): string | null => {
   return scope?.type === 'folder' ? scope.folderWorkspaceId : null
 }
 
-/** The agent whose home this is, also while bots are off: another owner's stays closed then too. */
+/** The agent whose home this is on the shown workspace's computer, also while bots are off: another owner's
+ *  stays closed then too. */
 export function useAgentOfHome(workspaceId: string | null): Bot | null {
-  return findBotByWorkspace(useBotsForHome(folderOf(workspaceId)), workspaceId)
+  const hostId = useAppStoreFields(
+    ['activeWorktreeId', 'activeWorkspaceExecutionHostId'],
+    (state) =>
+      state.activeWorktreeId === workspaceId ? state.activeWorkspaceExecutionHostId : null
+  )
+  return findBotByWorkspace(useBotsForHome(folderOf(workspaceId)), workspaceId, hostId ?? undefined)
 }
 
 /** Full resolved agent context for `workspaceId` (including whether it is the viewer's own workspace). */
