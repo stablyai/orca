@@ -150,7 +150,12 @@ export function useAiReview(worktreeId: string | null, hostId?: ExecutionHostId)
           )
           if (next?.state === 'running') {
             seenRunning.current.add(next.runId)
-          } else if (next?.state === 'done' && seenRunning.current.has(next.runId)) {
+          } else if (
+            next?.state === 'done' &&
+            seenRunning.current.has(next.runId) &&
+            // A stopped run also ends `done`; as on the host, it gets no finished notice.
+            !next.reviewers.some((reviewer) => reviewer.state === 'canceled')
+          ) {
             announceFinished(next)
           }
         },
