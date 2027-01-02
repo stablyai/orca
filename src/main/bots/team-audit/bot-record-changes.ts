@@ -132,6 +132,14 @@ function appChanges(before: Bot, after: Bot, by: TeamBotCaller): TeamBotChange[]
   ]
 }
 
+/** The workspaces of an app that the bot has before and after; none of one that is not told apart by them. */
+function keptWorkspaces(app: string, before: Bot, after: Bot): string[] {
+  const key = keysOf(APPS).find((one) => one === app)
+  const ids = key ? APPS[key] : () => []
+  const has = ids(after)
+  return ids(before).flatMap((id) => (has.includes(id) ? [id.split(' ')[0] ?? id] : []))
+}
+
 /** Whether the same people may ask: one saved before workspaces is the same once it has one. */
 function samePeople(a: readonly BotMember[], b: readonly BotMember[]): boolean {
   const isIn = (member: BotMember, list: readonly BotMember[]) =>
@@ -176,9 +184,15 @@ export function botRecordChanges(before: Bot, after: Bot, by: TeamBotCaller): Te
       continue
     }
     if (setting === 'who_can_ask') {
-      // An app's people come and go with it.
+      // An app's people come and go with it, those of a workspace it keeps do not.
       const beside = ({ members }: Bot) =>
-        members.filter((member) => !apps.some(({ app }) => app === botMemberSource(member)))
+        members.filter((member) => {
+          const source = botMemberSource(member)
+          return (
+            !apps.some(({ app }) => app === source) ||
+            keptWorkspaces(source, before, after).includes(member.workspaceId ?? '')
+          )
+        })
       if (!samePeople(beside(before), beside(after))) {
         settings.add(setting)
       }

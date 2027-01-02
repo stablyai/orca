@@ -269,6 +269,11 @@ export class TeamBotReports {
       this.loading = null
       throw error
     }
+    if (!this.deps.on()) {
+      // Turned off meanwhile, when nothing is written: read again once it is on.
+      this.loading = null
+      return
+    }
     this.loaded = true
     const added = this.lines
     // So that it is written back as it was read: a line made for an unreadable one keeps its id.
