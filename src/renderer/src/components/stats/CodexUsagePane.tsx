@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
 import { Activity, Brain, Coins, DatabaseZap, FolderKanban, Sparkles } from 'lucide-react'
@@ -5,9 +6,14 @@ import type {
   CodexUsageRange,
   CodexUsageScope
 } from '../../../../shared/agent-usage/analytics/codex-usage-types'
+import {
+  normalizeCustomModelPricingEntries,
+  resolveCodexUsageCosts
+} from '#shared/agent-usage/pricing/custom-model-pricing'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
 import { CodexUsageDetails } from './CodexUsageDetails'
+import type { ModelPricingDraftRequest } from './ModelPricingDialog'
 import { ShareUsageButton } from './ShareUsageButton'
 import { StatCard } from './StatCard'
 import { UsageFilterRadioGroup, UsageTrackingPaneShell } from './UsageTrackingPaneShell'
@@ -47,15 +53,32 @@ const RANGE_LABELS: Record<CodexUsageRange, string> = {
   }
 }
 
-export function CodexUsagePane(): React.JSX.Element {
+export function CodexUsagePane({
+  onConfigureModelPricing
+}: {
+  onConfigureModelPricing?: (draft: ModelPricingDraftRequest) => void
+} = {}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const scanState = useAppStoreKey('codexUsageScanState')
   const failure = useAppStoreKey('codexUsageFailure')
   const failureMessage = usageFailureMessage(failure, t)
-  const summary = useAppStoreKey('codexUsageSummary')
+  const rawSummary = useAppStoreKey('codexUsageSummary')
   const daily = useAppStoreKey('codexUsageDaily')
-  const modelBreakdown = useAppStoreKey('codexUsageModelBreakdown')
+  const rawModelBreakdown = useAppStoreKey('codexUsageModelBreakdown')
+  const rawCustomModelPricing = useAppStoreKey(
+    'settings',
+    (settings) => settings?.customModelPricing
+  )
+  const { summary, modelBreakdown } = useMemo(
+    () =>
+      resolveCodexUsageCosts(
+        rawSummary,
+        rawModelBreakdown,
+        normalizeCustomModelPricingEntries(rawCustomModelPricing)
+      ),
+    [rawCustomModelPricing, rawModelBreakdown, rawSummary]
+  )
   const projectBreakdown = useAppStoreKey('codexUsageProjectBreakdown')
   const recentSessions = useAppStoreKey('codexUsageRecentSessions')
   const scope = useAppStoreKey('codexUsageScope')
@@ -222,6 +245,7 @@ export function CodexUsagePane(): React.JSX.Element {
           projectBreakdown={projectBreakdown}
           recentSessions={recentSessions}
           summary={summary}
+          onConfigureModelPricing={onConfigureModelPricing}
         />
       </>
     </UsageTrackingPaneShell>

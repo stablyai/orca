@@ -5,6 +5,7 @@ import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native
 import { getDefaultVoiceSettings } from '../../../../shared/orca-profiles/constants'
 import { DEFAULT_UNLOAD_MODEL_AFTER_MINUTES } from '#shared/speech/models/voice-model-unload'
 import { normalizePRBotAuthorOverrides } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
+import { normalizeCustomModelPricingEntries } from '#shared/agent-usage/pricing/custom-model-pricing'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../../shared/source-control/gitea-settings'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { loadTerminalQuickCommands } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
@@ -144,6 +145,7 @@ export function normalizeLoadedGlobalSettings(
     worktreeVisibilityDefaults: migratedExternalVisibility.defaults,
     workspaceCleanupPolicy: normalizeWorkspaceCleanupRules(parsed.settings?.workspaceCleanupPolicy),
     prBotAuthorOverrides: normalizePRBotAuthorOverrides(parsed.settings?.prBotAuthorOverrides),
+    customModelPricing: normalizeCustomModelPricingEntries(parsed.settings?.customModelPricing),
     // Only fresh profiles take the on default; a stored profile saved before the key existed was off.
     artifactSharingEnabled: parsed.settings?.artifactSharingEnabled === true,
     // Carry the retired sidekick flag into pet settings.

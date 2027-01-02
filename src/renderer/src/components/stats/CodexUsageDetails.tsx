@@ -4,17 +4,20 @@ import type {
   CodexUsageSessionRow,
   CodexUsageSummary
 } from '../../../../shared/agent-usage/analytics/codex-usage-types'
+import type { ResolvedCodexUsageRow } from '#shared/agent-usage/pricing/custom-model-pricing'
 import { CodexUsageDailyChart } from './CodexUsageDailyChart'
+import type { ModelPricingDraftRequest } from './ModelPricingDialog'
 import { UsageBreakdownSection } from './UsageBreakdownSection'
 import { UsageRecentSessionsTable } from './UsageRecentSessionsTable'
 import { useTranslate } from '@/i18n/use-translate'
 
 type CodexUsageDetailsProps = {
   daily: CodexUsageDailyPoint[]
-  modelBreakdown: CodexUsageBreakdownRow[]
+  modelBreakdown: ResolvedCodexUsageRow[]
   projectBreakdown: CodexUsageBreakdownRow[]
   recentSessions: CodexUsageSessionRow[]
   summary: CodexUsageSummary | null | undefined
+  onConfigureModelPricing?: (draft: ModelPricingDraftRequest) => void
 }
 
 export function CodexUsageDetails({
@@ -22,7 +25,8 @@ export function CodexUsageDetails({
   modelBreakdown,
   projectBreakdown,
   recentSessions,
-  summary
+  summary,
+  onConfigureModelPricing
 }: CodexUsageDetailsProps): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -40,9 +44,18 @@ export function CodexUsageDetails({
             tokens: row.totalTokens,
             sessions: row.sessions,
             eventsOrTurns: row.events,
-            hasInferredPricing: row.hasInferredPricing
+            hasInferredPricing: row.hasInferredPricing && row.pricingSource !== 'custom',
+            estimatedCostUsd: row.estimatedCostUsd,
+            pricingSource: row.pricingSource,
+            isExplicitZeroRate: row.isExplicitZeroRate,
+            canConfigurePricing: row.key !== 'unknown'
           }))}
           eventsOrTurns="events"
+          onConfigureModelPricing={
+            onConfigureModelPricing
+              ? (row) => onConfigureModelPricing({ modelId: row.key, provider: 'codex' })
+              : undefined
+          }
         />
         <UsageBreakdownSection
           title={t('auto.components.stats.CodexUsagePane.b98718aaab', 'By project')}

@@ -4,20 +4,23 @@ import type {
   MuseUsageSessionRow,
   MuseUsageSummary
 } from '../../../../shared/agent-usage/analytics/muse-usage-types'
+import type { ResolvedMuseUsageRow } from '#shared/agent-usage/pricing/custom-model-pricing'
 import { CodexUsageDailyChart } from './CodexUsageDailyChart'
+import type { ModelPricingDraftRequest } from './ModelPricingDialog'
 import { UsageBreakdownSection, type UsageBreakdownRow } from './UsageBreakdownSection'
 import { UsageRecentSessionsTable } from './UsageRecentSessionsTable'
 import { useTranslate } from '@/i18n/use-translate'
 
 type MuseUsageDetailsProps = {
   daily: MuseUsageDailyPoint[]
-  modelBreakdown: MuseUsageBreakdownRow[]
+  modelBreakdown: ResolvedMuseUsageRow[]
   projectBreakdown: MuseUsageBreakdownRow[]
   recentSessions: MuseUsageSessionRow[]
   summary: MuseUsageSummary | null | undefined
+  onConfigureModelPricing?: (draft: ModelPricingDraftRequest) => void
 }
 
-function toBreakdownRows(rows: MuseUsageBreakdownRow[]): UsageBreakdownRow[] {
+function toProjectBreakdownRows(rows: MuseUsageBreakdownRow[]): UsageBreakdownRow[] {
   return rows.map((row) => ({
     key: row.key,
     label: row.label,
@@ -32,7 +35,8 @@ export function MuseUsageDetails({
   modelBreakdown,
   projectBreakdown,
   recentSessions,
-  summary
+  summary,
+  onConfigureModelPricing
 }: MuseUsageDetailsProps): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -44,14 +48,29 @@ export function MuseUsageDetails({
           title={t('auto.components.stats.OpenCodeUsagePane.040c044d39', 'By model')}
           topLabel={t('auto.components.stats.OpenCodeUsagePane.a15206a63a', 'Top model:')}
           topValue={summary?.topModel}
-          rows={toBreakdownRows(modelBreakdown)}
+          rows={modelBreakdown.map((row) => ({
+            key: row.key,
+            label: row.label,
+            tokens: row.totalTokens,
+            sessions: row.sessions,
+            eventsOrTurns: row.events,
+            estimatedCostUsd: row.estimatedCostUsd,
+            pricingSource: row.pricingSource,
+            isExplicitZeroRate: row.isExplicitZeroRate,
+            canConfigurePricing: row.key !== 'unknown'
+          }))}
           eventsOrTurns="events"
+          onConfigureModelPricing={
+            onConfigureModelPricing
+              ? (row) => onConfigureModelPricing({ modelId: row.key, provider: 'muse' })
+              : undefined
+          }
         />
         <UsageBreakdownSection
           title={t('auto.components.stats.OpenCodeUsagePane.0f0a1684bb', 'By project')}
           topLabel={t('auto.components.stats.OpenCodeUsagePane.048ffe4d65', 'Top project:')}
           topValue={summary?.topProject}
-          rows={toBreakdownRows(projectBreakdown)}
+          rows={toProjectBreakdownRows(projectBreakdown)}
           eventsOrTurns="events"
         />
       </div>

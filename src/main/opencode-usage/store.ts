@@ -105,12 +105,15 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
     const day = formatLocalDay(new Date())
     let tokens = 0
     let estimatedCostUsd: number | null = null
+    let hasUnpricedModels = false
     for (const row of dailyRowsOn(this.state.dailyAggregates, day)) {
       tokens += row.totalTokens
       estimatedCostUsd = addCost(estimatedCostUsd, row.estimatedCostUsd)
+      if (row.hasUnpricedEvents || (row.estimatedCostUsd === null && row.totalTokens > 0)) {
+        hasUnpricedModels = true
+      }
     }
-    // OpenCode records each message's cost itself, so no row is unpriced by Orca.
-    return { day, tokens, estimatedCostUsd, hasUnpricedModels: false }
+    return { day, tokens, estimatedCostUsd, hasUnpricedModels }
   }
 
   async getDaily(

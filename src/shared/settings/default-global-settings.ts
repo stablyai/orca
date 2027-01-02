@@ -200,6 +200,7 @@ export function buildDefaultSettings(args: {
     diffFileEncoding: 'utf8',
     ...DECLARED_DEFAULTS,
     prBotAuthorOverrides: [],
+    customModelPricing: [],
     promptCacheTimerEnabled: false,
     promptCacheTtlMs: 300_000,
     codexManagedAccounts: [],

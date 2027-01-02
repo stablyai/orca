@@ -27,7 +27,7 @@ export function formatCost(value: number | null, intlLocale: string): string {
   if (value === null) {
     return 'n/a'
   }
-  return formatUsd(value, value < 0.01 ? 4 : 2, intlLocale)
+  return formatUsd(value, value !== 0 && value < 0.01 ? 4 : 2, intlLocale)
 }
 
 export function formatUpdatedAt(

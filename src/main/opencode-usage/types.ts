@@ -20,12 +20,14 @@ export type OpenCodeUsageLocationBreakdown = {
   reasoningOutputTokens: number
   totalTokens: number
   estimatedCostUsd: number | null
+  hasUnpricedEvents?: boolean
 }
 
 export type OpenCodeUsageModelBreakdown = {
   modelKey: string
   modelLabel: string
   estimatedCostUsd: number | null
+  hasUnpricedEvents?: boolean
   eventCount: number
   inputTokens: number
   cachedInputTokens: number
@@ -49,6 +51,7 @@ export type OpenCodeUsageLocationModelBreakdown = {
   reasoningOutputTokens: number
   totalTokens: number
   estimatedCostUsd: number | null
+  hasUnpricedEvents?: boolean
 }
 
 export type OpenCodeUsageSession = {
@@ -69,6 +72,7 @@ export type OpenCodeUsageSession = {
   totalReasoningOutputTokens: number
   totalTokens: number
   estimatedCostUsd: number | null
+  hasUnpricedEvents?: boolean
   locationBreakdown: OpenCodeUsageLocationBreakdown[]
   modelBreakdown: OpenCodeUsageModelBreakdown[]
   locationModelBreakdown: OpenCodeUsageLocationModelBreakdown[]
@@ -89,6 +93,7 @@ export type OpenCodeUsageDailyAggregate = {
   reasoningOutputTokens: number
   totalTokens: number
   estimatedCostUsd: number | null
+  hasUnpricedEvents?: boolean
 }
 
 export type OpenCodeUsagePersistedDatabase = OpenCodeUsageProcessedDatabase & {

@@ -30,6 +30,7 @@ export function buildOpenCodeUsageSummary(
   let totalTokens = 0
   let events = 0
   let estimatedCostUsd: number | null = null
+  let hasUnpricedModels = false
   const byModel = new Map<string, number>()
   const byProject = new Map<string, number>()
 
@@ -41,6 +42,9 @@ export function buildOpenCodeUsageSummary(
     totalTokens += row.totalTokens
     events += row.eventCount
     estimatedCostUsd = addCost(estimatedCostUsd, row.estimatedCostUsd)
+    if (row.hasUnpricedEvents || (row.estimatedCostUsd === null && row.totalTokens > 0)) {
+      hasUnpricedModels = true
+    }
     byModel.set(
       row.model ?? 'Unknown model',
       (byModel.get(row.model ?? 'Unknown model') ?? 0) + row.totalTokens
@@ -62,6 +66,7 @@ export function buildOpenCodeUsageSummary(
     reasoningOutputTokens,
     totalTokens,
     estimatedCostUsd,
+    hasUnpricedModels,
     topModel,
     topProject,
     hasAnyOpenCodeData: filteredSessions.length > 0 || filteredDaily.length > 0
@@ -109,18 +114,25 @@ export function buildOpenCodeUsageBreakdownRows(
       events: 0,
       inputTokens: 0,
       cachedInputTokens: 0,
+      cacheWriteInputTokens: 0,
       outputTokens: 0,
       reasoningOutputTokens: 0,
       totalTokens: 0,
-      estimatedCostUsd: null
+      estimatedCostUsd: null,
+      hasUnpricedModels: false
     }
     existing.events += daily.eventCount
     existing.inputTokens += daily.inputTokens
     existing.cachedInputTokens += daily.cachedInputTokens
+    existing.cacheWriteInputTokens =
+      (existing.cacheWriteInputTokens ?? 0) + (daily.cacheWriteInputTokens ?? 0)
     existing.outputTokens += daily.outputTokens
     existing.reasoningOutputTokens += daily.reasoningOutputTokens
     existing.totalTokens += daily.totalTokens
     existing.estimatedCostUsd = addCost(existing.estimatedCostUsd, daily.estimatedCostUsd)
+    if (daily.hasUnpricedEvents || (daily.estimatedCostUsd === null && daily.totalTokens > 0)) {
+      existing.hasUnpricedModels = true
+    }
     rows.set(key, existing)
   }
 
