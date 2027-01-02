@@ -7,7 +7,6 @@ import {
   execCommand,
   isUnconfirmedSshCommandTermination
 } from '../../../ssh/remote-exec/remote-exec-command'
-import { isSshSessionLimitError } from '../../../ssh/connection/ssh-session-limit-error'
 import {
   INSTALL_LOCK_HOLDER_HELD,
   INSTALL_LOCK_HOLDER_MARK,
@@ -19,7 +18,7 @@ import {
 const HOLDER_ANSWER_TIMEOUT_MS = 15_000
 const HOLDER_PROBE_READY = 'HOLDER_PROBE_READY'
 const UNMARK_ATTEMPTS = 2
-// Long enough for any line isSshSessionLimitError matches; bounds work when input has no newlines.
+// Longer than any answer line; bounds work when input has no newlines.
 const MAX_KEPT_TAIL_CHARS = 1_024
 
 function createLineScanner(
@@ -78,7 +77,10 @@ export async function startInstallLockHolder(
   signal?.throwIfAborted()
   let channel: Awaited<ReturnType<RemoteInstallTransport['exec']>>
   try {
-    channel = await conn.exec(installLockHolderCommand(lockDir, owner), { signal })
+    channel = await conn.exec(installLockHolderCommand(lockDir, owner), {
+      signal,
+      sharedLoginOnly: ssh
+    })
   } catch (error) {
     signal?.throwIfAborted()
     console.warn('[ssh] Install lock holder did not start; keeping an unbacked lock', error)
@@ -143,28 +145,18 @@ export async function startInstallLockHolder(
     const timeout = AbortSignal.timeout(HOLDER_ANSWER_TIMEOUT_MS)
     const probeSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
     const probeCmd = `echo; echo ${HOLDER_PROBE_READY}; IFS= read -r _`
-    const spare = await conn.exec(probeCmd, { signal: probeSignal }).catch(() => null)
+    const spare = await conn
+      .exec(probeCmd, { signal: probeSignal, sharedLoginOnly: true })
+      .catch(() => null)
     let ok = false
     if (spare) {
       let spareClosed = false
       let answered = false
-      let refused = false
       const scanProbe = createLineScanner((line, complete) => {
         if (complete && line === HOLDER_PROBE_READY) {
           answered = true
         }
       })
-      const watchLimit = (onHit?: () => void) => {
-        const scan = createLineScanner((line) => {
-          if (!refused && isSshSessionLimitError(new Error(line))) {
-            refused = true
-          }
-        })
-        return (c: Buffer | string): void => {
-          scan(c)
-          onHit?.()
-        }
-      }
       try {
         const ready = await new Promise<boolean>((resolve) => {
           let settled = false
@@ -172,7 +164,7 @@ export async function startInstallLockHolder(
             if (settled) {
               return
             }
-            const stop = refused || spareClosed || closed || probeSignal.aborted
+            const stop = spareClosed || closed || probeSignal.aborted
             const found = !stop && answered
             if (stop || found) {
               settled = true
@@ -190,18 +182,18 @@ export async function startInstallLockHolder(
             scanProbe(c)
             check()
           })
-          spare.stderr.on('data', watchLimit(check))
+          spare.stderr.resume()
           notify = check
           probeSignal.addEventListener('abort', check, { once: true })
           check()
         })
         if (ready) {
-          const opts = { wrapCommand: true, signal: probeSignal, onStderr: watchLimit() }
+          const opts = { wrapCommand: true, signal: probeSignal, sharedLoginOnly: true }
           const ran = await execCommand(conn, ':', opts).then(
             () => true,
             () => false
           )
-          ok = ran && !closed && !spareClosed && !refused
+          ok = ran && !closed && !spareClosed
         }
       } finally {
         await closeChannel(spare, spareClosed)
@@ -224,6 +216,8 @@ export async function startInstallLockHolder(
       try {
         await execCommand(conn, installLockHolderUnmarkCommand(lockDir, owner), {
           wrapCommand: true,
+          // Once the shared login is gone the install signs in again anyway, so the last try may too.
+          sharedLoginOnly: ssh && attempt === 0,
           signal
         })
         return { holder: null, fenceable: true }
@@ -287,8 +281,9 @@ export async function startSshInstallLockHolder(
   const { holder } = await startInstallLockHolder(conn, lockDir, owner, signal, true)
   const unmark = installLockHolderUnmarkCommand(lockDir, owner)
   void holder?.lost.then(() =>
-    execCommand(conn, unmark, { wrapCommand: true, signal }).catch((error: unknown) =>
-      console.warn('[ssh] Could not clear mark after install lock holder exited', error)
+    execCommand(conn, unmark, { wrapCommand: true, sharedLoginOnly: true, signal }).catch(
+      (error: unknown) =>
+        console.warn('[ssh] Could not clear mark after install lock holder exited', error)
     )
   )
   return holder

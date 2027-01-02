@@ -10413,11 +10413,6 @@
           "prAutoRefreshUnsupportedHost": "이 설정을 바꾸려면 {{host}}의 Orca를 업데이트하세요",
           "prAutoRefreshUnknownHost": "선택한 서버"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "이 컴퓨터에서 굵게 표시 결함 캡처 제스처를 활성화합니다. {{samplingShortcut}}하면 샘플링 버스트가 시작되고, {{captureShortcut}}하면 창 증거를 디스크에 캡처합니다.",
-          "b09f24a51d": "터미널 렌더링 진단",
-          "f2c81d904a": "숨겨진 실험 설정"
-        },
         "InputPane": {
           "db15068196": "Linux에서는 선택 클립보드를, 다른 환경에서는 전용 버퍼를 사용합니다. Linux와 macOS에서는 기본적으로 켜져 있습니다.",
           "dc26974909": "가운데 클릭으로 선택 항목 붙여넣기"
@@ -33763,7 +33758,15 @@
       },
       "activity": {
         "canceled": "· 이 항목을 취소함",
-        "changed": "· {{field}} 변경함",
+        "edited": "· 이 항목을 수정함",
+        "titleChanged": "· 제목 변경함",
+        "renamed": "· 제목 변경함: {{value}}",
+        "descriptionSet": "· 설명 설정함: {{value}}",
+        "descriptionChanged": "· 설명 변경함",
+        "descriptionRemoved": "· 설명 삭제함",
+        "doneMeansSet": "· 완료 기준 설정함: {{value}}",
+        "doneMeansChanged": "· 완료 기준 변경함",
+        "doneMeansRemoved": "· 완료 기준 삭제함",
         "closed": "· 이 항목을 완료로 표시함",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "답장 대상: {{question}}. 질문으로 이동",
@@ -33875,9 +33878,7 @@
       },
       "field": {
         "chat": "채팅",
-        "description": "설명",
         "doneMeans": "완료 기준",
-        "title": "제목",
         "assignee": "담당자"
       },
       "filter": {

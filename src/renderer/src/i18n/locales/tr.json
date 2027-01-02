@@ -11815,11 +11815,6 @@
           "prAutoRefreshUnsupportedHost": "Bu ayarı değiştirmek için {{host}} üzerindeki Orca’yı güncelleyin",
           "prAutoRefreshUnknownHost": "seçili sunucu"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Bu makinede bold-glitch yakalama hareketlerini etkinleştirir: {{samplingShortcut}} bir örnekleme patlaması başlatır; {{captureShortcut}} bölme kanıtını diske kaydeder.",
-          "b09f24a51d": "Terminal render tanılaması",
-          "f2c81d904a": "Gizli deneysel ayarlar"
-        },
         "InputPane": {
           "db15068196": "Linux'ta seçim panosunu, diğer sistemlerde özel bir arabelleği kullanır. Linux ve macOS'ta varsayılan olarak açıktır.",
           "dc26974909": "Orta Tıkla Seçimden Yapıştır"
@@ -32967,7 +32962,15 @@
         "linked": "bağlantı ekledi: {{links}}",
         "you": "Siz",
         "canceled": "bunu iptal etti",
-        "changed": "{{field}} alanını değiştirdi",
+        "edited": "· Öğe düzenlendi",
+        "titleChanged": "· Başlık değişti",
+        "renamed": "· Yeni başlık: {{value}}",
+        "descriptionSet": "· Yeni açıklama: {{value}}",
+        "descriptionChanged": "· Açıklama değişti",
+        "descriptionRemoved": "· Açıklama kaldırıldı",
+        "doneMeansSet": "· Yeni tamamlanma ölçütü: {{value}}",
+        "doneMeansChanged": "· Tamamlanma ölçütü değişti",
+        "doneMeansRemoved": "· Tamamlanma ölçütü kaldırıldı",
         "closed": "bunu tamamlandı olarak işaretledi",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Yanıtlanan soru: {{question}}. Soruya git",
@@ -33169,9 +33172,7 @@
       },
       "field": {
         "chat": "Sohbet",
-        "description": "açıklama",
         "doneMeans": "Tamamlanma ölçütü",
-        "title": "başlık",
         "assignee": "Atanan kişi"
       },
       "filter": {
