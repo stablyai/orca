@@ -70,9 +70,9 @@ const ESCAPED_SEPARATOR =
   /%(?:25)*(?:u0*)?(?:2f|5c)|\\(?:u\{?0*(?:2f|5c)|x(?:2f|5c)|0?57|134)|&#(?:0*(?:47|92)|x0*(?:2f|5c));?/i
 const PATH_WITHOUT_ASSIGNMENT = /^(?:[a-z]:)?[^:=]*$/i
 const TOKEN_LENGTH_RUN = /[\w+~-]{15}/
-// Group 1 captures ASCII extensions; non-ASCII extensions still advance earliest safely with /u.
+// Group 1 captures letter-bearing ASCII extensions; digit/non-ASCII ones only advance earliest.
 const EXTENSION_TOKEN =
-  /\.((?:\d*[a-z][a-z0-9_-]*|(?<![0-9.]\.)\d{2,4}(?=$|[\u3001\u3002\uff01\uff0c\uff1b\uff1f\uff61\uff64\u3009\u300b\u3011\u3015\uff09])))|\.(?:[^\p{ASCII}\u3001\u3002\uff01\uff0c\uff1b\uff1f\uff61\uff64\u2018\u2019\u201c\u201d\u3008-\u3011\u3014\u3015\uff08\uff09\uff1a\uff1d\s]+)/giu
+  /\.(\d*[a-z][a-z0-9_-]*)|\.(?:(?<![0-9.]\.)\d{2,4}(?=$|[\u3001\u3002\uff01\uff0c\uff1b\uff1f\uff61\uff64\u3009\u300b\u3011\u3015\uff09])|[^\p{ASCII}\u3001\u3002\uff01\uff0c\uff1b\uff1f\uff61\uff64\u2018\u2019\u201c\u201d\u3008-\u3011\u3014\u3015\uff08\uff09\uff1a\uff1d\s]+)/giu
 const MULTILINE_CARRY_LINE =
   /^[ \t]*(?:(?:basic|bearer|token)[ \t]*|(?:\\?["'])?[\w-]+(?:\\?["'])?[ \t]*[:=][ \t]*(?:(?:basic|bearer|token)[ \t]*)?)?$/i
 const MULTILINE_SECRET_TAIL =
@@ -272,7 +272,7 @@ function hasSecretBeforePath(notes: string): boolean {
       if (pendingQuote === null && MULTILINE_CARRY_LINE.test(nfkc)) {
         continue
       }
-      pendingQuote = updateOpenQuote(line, pendingQuote)
+      pendingQuote = updateOpenQuote(nfkc, pendingQuote)
       if (pendingQuote !== null) {
         continue
       }
@@ -329,7 +329,7 @@ function hasSecretBeforePath(notes: string): boolean {
     if (!lineHasSecret) {
       continue
     }
-    const nextQuote = updateOpenQuote(line, null)
+    const nextQuote = updateOpenQuote(nfkc, null)
     if (
       MULTILINE_SECRET_TAIL.test(nfkc) ||
       !SENTENCE_TERMINATOR_END.test(line) ||

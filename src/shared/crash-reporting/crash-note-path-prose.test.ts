@@ -27,6 +27,7 @@ it('keeps CJK prose after paths in notes while hiding extensionless filenames', 
     ['打开 /Users/ada/auth/login.ts，点击保存。', '打开 [redacted-path]，点击保存。'],
     ['打开 /Users/ada/合同，终稿 x', '打开 [redacted-path] x'],
     ['打开 /Users/ada/1.合同，终稿 x', '打开 [redacted-path] x'],
+    ['打开 /Users/ada/发票.2024，张伟 x', '打开 [redacted-path] x'],
     ['打开 /Users/ada/v1.x合同，终稿 x', '打开 [redacted-path] x'],
     ['打开 /Users/ada/1）客户名单 x', '打开 [redacted-path] x'],
     ['（说明 /Users/ada/1）client_list x', '（说明 [redacted-path] x'],
@@ -88,6 +89,10 @@ it('blocks secret lines, glued secrets, apostrophe brackets, profiles, and escap
     [
       'password is "hello.\nworld.\n/Users/ada/app，密123"',
       'password is "hello.\nworld.\n[redacted-path]"'
+    ],
+    [
+      'password is ＂hello.\nworld.\n/Users/ada/app，密123＂',
+      'password is ＂hello.\nworld.\n[redacted-path]'
     ],
     [
       '打开 /tmp/a/password\\"：foo= /Users/ada/app，密123 x',
