@@ -115,6 +115,7 @@ beforeEach(async () => {
       },
       reads: { sessionAgent: () => 'claude' },
       historyItem: async () => null,
+      subscribeStatus: () => () => {},
       send: async (_caller: unknown, params: (typeof sends)[number]) => {
         sends.push(params)
         return {

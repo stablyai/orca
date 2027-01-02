@@ -9,13 +9,15 @@ const receipt = (sessionId: string, replaced: string | null) => ({
   stage: 4
 })
 
+const sentWith = (replaced: string | null): Partial<Bot> => ({
+  chatSessionId: 'new-home',
+  homeHandoffs: { someone: receipt('new-home', replaced) }
+})
+
 describe('moving a bot translates its Home handoff receipts', () => {
   it('remaps the chats that moved and keeps the boundary operation id as it is', () => {
     const moved = settingsHere(
-      {
-        chatSessionId: 'new-home',
-        homeHandoffs: { someone: receipt('new-home', 'old-home') }
-      } as Partial<Bot>,
+      sentWith('old-home'),
       { 'old-home': 'here-old', 'new-home': 'here-new' },
       0
     )
@@ -28,14 +30,7 @@ describe('moving a bot translates its Home handoff receipts', () => {
   })
 
   it('keeps a receipt whose replaced chat stayed behind, with null instead of an unmapped id', () => {
-    const moved = settingsHere(
-      {
-        chatSessionId: 'new-home',
-        homeHandoffs: { someone: receipt('new-home', 'cleared-chat') }
-      } as Partial<Bot>,
-      { 'new-home': 'here-new' },
-      0
-    )
+    const moved = settingsHere(sentWith('cleared-chat'), { 'new-home': 'here-new' }, 0)
     expect(moved.homeHandoffs!.someone).toEqual({
       sessionId: 'here-new',
       replaced: null,
