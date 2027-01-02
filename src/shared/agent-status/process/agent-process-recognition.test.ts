@@ -43,6 +43,9 @@ it.each([
 })
 
 it.each([
+  ['qodercli --list-models', null],
+  ['qoderclicn status --output json', null],
+  ['qodercli status page is broken', 'qoder'],
   ['qodercn .', null],
   ['qodercn --resume s1', 'qoder-cn'],
   ['/bin/bash /Users/me/.qoder-cn/entry/qodercn .', null],

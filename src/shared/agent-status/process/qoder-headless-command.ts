@@ -9,7 +9,13 @@ function isPromptBoundary(token: string): boolean {
 export function isQoderHeadlessCommand(tokens: readonly string[]): boolean {
   const boundary = tokens.findIndex((token, index) => index > 0 && isPromptBoundary(token))
   const optionTokens = boundary === -1 ? tokens : tokens.slice(0, boundary)
-  if (isPrintModeHeadlessOneShotCommand(optionTokens)) {
+  // Queries print and exit; "status" followed by another word is a prompt.
+  const query = tokens[2] === undefined || tokens[2].startsWith('-') ? tokens[1] : undefined
+  if (
+    query === 'status' ||
+    query === '--list-models' ||
+    isPrintModeHeadlessOneShotCommand(optionTokens)
+  ) {
     return true
   }
   for (let index = 1; index < optionTokens.length; index += 1) {
