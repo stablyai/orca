@@ -4,9 +4,14 @@ import { parseAuthStatus } from '../../github/accounts/auth-diagnose'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import type { GitExecOptions } from '../command-runner/git-exec-options'
 import { WslGitSkippedError } from '../command-runner/host-routing/local-git-runtime-route'
-import { parseHostedRemote } from '../remotes/hosted-remote-url'
 import type { OptionalStorePartsPick } from '../../persistence/loading-store/store-parts'
 import type { Repo } from '../../../shared/repository/repo-types'
+import {
+  getDefaultBranchName,
+  getRemoteNameFromRef,
+  isGitHubHostedRemote,
+  type HostedRemoteContext
+} from './git-username-remotes'
 import { getBranchPrefixIssue } from '../../../shared/git/branches/branch-prefix'
 import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import { resolveDefaultBaseRefViaExec } from '../../../shared/git/refs/git-default-base-ref'
@@ -182,18 +187,6 @@ async function readGitStdout(runGit: GitUsernameRunner, args: string[]): Promise
   }
 }
 
-function getRemoteNameFromRef(shortRef: string, remotes: readonly string[]): string {
-  const sortedRemotes = [...remotes].sort((a, b) => b.length - a.length)
-  return sortedRemotes.find((remote) => shortRef.startsWith(`${remote}/`)) ?? ''
-}
-
-function getDefaultBranchName(shortRef: string, remoteName: string): string {
-  if (!shortRef.includes('/')) {
-    return shortRef
-  }
-  return remoteName ? shortRef.slice(remoteName.length + 1) : shortRef.split('/').slice(1).join('/')
-}
-
 async function getConfiguredBranchRemote(
   runGit: GitUsernameRunner,
   branch: string | null
@@ -206,7 +199,10 @@ async function getConfiguredBranchRemote(
 }
 
 /** Only the effective remote may authorize a GitHub prefix; a secondary GitHub mirror must not. */
-async function localRepoHasEffectiveGitHubRemote(runGit: GitUsernameRunner): Promise<boolean> {
+async function localRepoHasEffectiveGitHubRemote(
+  runGit: GitUsernameRunner,
+  context: HostedRemoteContext
+): Promise<boolean> {
   const remoteList = await runGit(['remote', '-v']).catch(() => null)
   const remoteStdout = remoteList?.stdout ?? ''
   const remoteUrls = parseGitRemoteFetchUrls(remoteStdout)
@@ -246,7 +242,7 @@ async function localRepoHasEffectiveGitHubRemote(runGit: GitUsernameRunner): Pro
     seen.add(remote)
     const remoteUrl =
       remoteUrls.get(remote) ?? (await readGitStdout(runGit, ['remote', 'get-url', '--', remote]))
-    if (remoteUrl && parseHostedRemote(remoteUrl)?.provider === 'github') {
+    if (remoteUrl && (await isGitHubHostedRemote(remoteUrl, context))) {
       return true
     }
   }
@@ -269,12 +265,16 @@ export async function resolveLocalGitUsernameDetailed(
       throw error
     })
   )
-  const resolved = await resolveGitUsernameWith(runGit)
+  const context = { repoPath, wslDistro: gitOptions.wslDistro }
+  const resolved = await resolveGitUsernameWith(runGit, context)
   // Its reads swallow errors, so a refused call would otherwise pass as an authoritative empty.
   return wslSkipped ? { username: '', authoritative: false, wslSkipped: true } : resolved
 }
 
-async function resolveGitUsernameWith(runGit: GitUsernameRunner): Promise<ResolvedGitUsername> {
+async function resolveGitUsernameWith(
+  runGit: GitUsernameRunner,
+  context: HostedRemoteContext
+): Promise<ResolvedGitUsername> {
   for (const key of EXPLICIT_USERNAME_CONFIG_KEYS) {
     try {
       const { stdout } = await runGit(['config', '--get', key])
@@ -284,7 +284,7 @@ async function resolveGitUsernameWith(runGit: GitUsernameRunner): Promise<Resolv
       }
     } catch {}
   }
-  if (await localRepoHasEffectiveGitHubRemote(runGit)) {
+  if (await localRepoHasEffectiveGitHubRemote(runGit, context)) {
     const outcome = await getGhLoginOutcome()
     if (outcome.login || outcome.timedOut) {
       return { username: outcome.login, authoritative: !outcome.timedOut }
