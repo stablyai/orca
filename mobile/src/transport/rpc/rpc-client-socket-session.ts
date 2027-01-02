@@ -19,8 +19,12 @@ import {
 } from '../../diagnostics/connection/socket-event-debug'
 import {
   getLastBackgroundResumeAt,
-  isAppOutsideForeground
+  isAppOutsideForeground,
+  startForegroundRoundTrip,
+  timeSinceBackgroundResumeMs
 } from '../connection/socket-deadline-clock'
+import { MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD } from '../connection/mobile-runtime-client-capabilities'
+import { LIVENESS_REQUEST_ID_PREFIX } from './rpc-session-liveness-watchdog'
 import { RpcSocketDeadlineTimers } from './rpc-socket-deadline-timers'
 import { receiveBinaryAsBase64 } from '../encryption/websocket-payload-bytes'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
@@ -58,9 +62,13 @@ type SocketSessionOptions = {
 export class RpcClientSocketSession {
   readonly socket: WebSocket
   readonly constructedAt = Date.now()
+  private readonly resumeAtDial = getLastBackgroundResumeAt()
   /** Set only when the dial failed: a reason sent after opening is the server's text. */
   dialFailure: string | null = null
-  private handshakeRttMs = 0
+  private cleanRttMs: number | null = null
+  private foregroundRttMs = 0
+  private pendingSample: { id: string; read: ReturnType<typeof startForegroundRoundTrip> } | null =
+    null
   private opened = false
   private framing: DirectSocketFraming | null = null
   // Why: chosen when the socket opens, so a latch recorded while it was dialing applies.
@@ -87,9 +95,35 @@ export class RpcClientSocketSession {
     this.deadlines.arm('connect', CONNECT_TIMEOUT_MS)
   }
 
+  spansBackground(): boolean {
+    return isAppOutsideForeground() || this.resumeAtDial !== getLastBackgroundResumeAt()
+  }
+
+  resumeDial(minimumMs: number): boolean {
+    if (this.socket.readyState > WebSocket.OPEN) {
+      return false
+    }
+    if (this.readyAccepted && !this.authenticated && this.cleanRttMs !== null) {
+      const budget = this.getResumeProbeTimeoutMs(minimumMs)
+      const sinceResume = timeSinceBackgroundResumeMs()
+      // A duplicate nudge cannot restart the budget, and the cap must fit a full exchange.
+      if (sinceResume !== null && budget > this.cleanRttMs) {
+        return this.deadlines.resume(budget - sinceResume)
+      }
+    }
+    return this.deadlines.resume()
+  }
+
   sendEncrypted(request: RpcRequest): boolean {
     if (this.socket.readyState === WebSocket.OPEN && this.framing) {
       try {
+        if (
+          this.cleanRttMs === null &&
+          (request.method === MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD ||
+            request.id.startsWith(LIVENESS_REQUEST_ID_PREFIX))
+        ) {
+          this.pendingSample = { id: request.id, read: startForegroundRoundTrip() }
+        }
         if (this.framing.sendText(JSON.stringify(request))) {
           return true
         }
@@ -123,7 +157,7 @@ export class RpcClientSocketSession {
 
   getResumeProbeTimeoutMs(minimumMs: number): number {
     // Allow for radio wake and jitter, but cap two silent attempts at 15 seconds.
-    return Math.max(minimumMs, Math.min(7_500, 3 * this.handshakeRttMs))
+    return Math.max(minimumMs, Math.min(7_500, 3 * (this.cleanRttMs ?? this.foregroundRttMs)))
   }
 
   getTranscriptHashB64(): string | null {
@@ -155,6 +189,11 @@ export class RpcClientSocketSession {
     this.socket.onopen = () => {
       this.opened = true
       if (this.isStale('open')) {
+        return
+      }
+      // A queued open or ready can beat both the resume nudge and an overdue native timer.
+      if (this.spansBackground() && this.deadlines.expired()) {
+        this.options.onForcedClose(this)
         return
       }
       console.log('[net] ws.onopen', { attempt: this.options.getReconnectAttempt() })
@@ -226,8 +265,7 @@ export class RpcClientSocketSession {
       return
     }
     this.authenticatedDeviceKeyId = keyAuth?.deviceKeyId ?? null
-    // Authentication is one round trip before any RPC or stream backlog can queue ahead of it.
-    let authStart: { at: number; lastResume: number | null } | null = null
+    let exchange = startForegroundRoundTrip()
     this.framing = createDirectSocketFraming({
       framing: this.framingKind,
       mayUseLegacy: policy.mayUseLegacy,
@@ -240,25 +278,28 @@ export class RpcClientSocketSession {
         onReadyAccepted: () => {
           // A repeated legacy ready must not keep extending the wait.
           if (!this.readyAccepted) {
+            if (this.spansBackground() && this.deadlines.expired()) {
+              this.options.onForcedClose(this)
+              return
+            }
             this.readyAccepted = true
             this.deadlines.clearHandshake()
             this.deadlines.arm(
               'handshake',
               DIRECT_E2EE_HANDSHAKE_DEADLINE_MS - PAIRED_E2EE_HANDSHAKE_DEADLINE_MS
             )
-            if (!isAppOutsideForeground()) {
-              authStart = { at: performance.now(), lastResume: getLastBackgroundResumeAt() }
-            }
+            const hello = exchange()
+            this.cleanRttMs = hello.clean ? hello.ms : null
+            this.foregroundRttMs = hello.ms
+            exchange = startForegroundRoundTrip()
           }
         },
         onAuthenticated: () => {
-          if (
-            authStart !== null &&
-            !isAppOutsideForeground() &&
-            getLastBackgroundResumeAt() === authStart.lastResume
-          ) {
-            this.handshakeRttMs = performance.now() - authStart.at
+          const auth = exchange()
+          if (auth.clean) {
+            this.cleanRttMs = auth.ms
           }
+          this.foregroundRttMs = Math.max(this.foregroundRttMs, auth.ms)
           this.deadlines.clearHandshake()
           this.authenticated = true
           // Why: latch only once the host proved its key; an unauthenticated ready is forgeable.
@@ -322,6 +363,13 @@ export class RpcClientSocketSession {
       return
     }
     if (isRpcResponse(response)) {
+      if (this.pendingSample?.id === response.id) {
+        const sample = this.pendingSample.read()
+        this.pendingSample = null
+        if (sample.clean) {
+          this.cleanRttMs = sample.ms
+        }
+      }
       this.options.onRpcResponse(this, response)
     }
   }

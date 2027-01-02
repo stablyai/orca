@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { redialClient } from '../connection/connection-retry-action'
 import { recordSocketDeadlineAppState } from '../connection/socket-deadline-clock'
+import { createStableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import { connect } from './direct-rpc-connect'
 import { isRpcDeliveryUnknown } from './rpc-delivery-ambiguity'
 
@@ -111,6 +113,80 @@ describe('mobile rpc-client socket recovery', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  it('accepts the pending authentication reply across repeated background returns', () => {
+    const client = connect('ws://desktop.invalid', 'token', 'server-key')
+    const socket = mockSockets[0]!
+    try {
+      socket.open()
+      vi.advanceTimersByTime(4_800)
+      socket.receive('{"type":"e2ee_ready"}')
+      for (let i = 0; i < 2; i++) {
+        recordSocketDeadlineAppState('background')
+        vi.advanceTimersByTime(2_400)
+        recordSocketDeadlineAppState('active')
+        client.notifyForeground('app-resume')
+      }
+      socket.receive('encrypted:{"type":"e2ee_authenticated"}')
+      expect(client.getState()).toBe('connected')
+    } finally {
+      client.close()
+      recordSocketDeadlineAppState('active')
+    }
+  })
+
+  it('keeps a slow connection when both sign-in replies crossed background returns', () => {
+    const client = connect('ws://desktop.invalid', 'token', 'server-key')
+    const socket = mockSockets[0]!
+    const resume = () => {
+      recordSocketDeadlineAppState('background')
+      vi.advanceTimersByTime(2_000)
+      recordSocketDeadlineAppState('active')
+      client.notifyForeground('app-resume')
+    }
+    try {
+      socket.open()
+      vi.advanceTimersByTime(1_000)
+      resume()
+      vi.advanceTimersByTime(1_800)
+      socket.receive('{"type":"e2ee_ready"}')
+      vi.advanceTimersByTime(3_000)
+      resume()
+      socket.receive('encrypted:{"type":"e2ee_authenticated"}')
+      resume()
+      const probe = readRequest(socket.sent.at(-1)!)!
+      vi.advanceTimersByTime(4_800)
+      socket.receive(`encrypted:${JSON.stringify({ id: probe.id, ok: true, result: {} })}`)
+      expect(client.getState()).toBe('connected')
+    } finally {
+      client.close()
+      recordSocketDeadlineAppState('active')
+    }
+  })
+
+  it('keeps a duplicate resume but lets Retry replace the retained sign-in', () => {
+    const client = createStableLogicalRpcClient(
+      connect('ws://desktop.invalid', 'token', 'server-key'),
+      'lan'
+    )
+    try {
+      mockSockets[0]!.open()
+      recordSocketDeadlineAppState('background')
+      vi.advanceTimersByTime(2_400)
+      recordSocketDeadlineAppState('active')
+      client.notifyForeground('app-resume')
+      client.notifyForeground('app-resume')
+      expect(client.getState()).toBe('handshaking')
+
+      redialClient(client)
+      expect(client.getState()).toBe('connecting')
+      authenticate(mockSockets[1]!)
+      expect(client.getState()).toBe('connected')
+    } finally {
+      client.close()
+      recordSocketDeadlineAppState('active')
+    }
   })
 
   it('restores dormant Tailnet retries when a resume dial fails in the background', () => {

@@ -95,6 +95,9 @@ export function createBridgeNotifyForwarder(args: {
     if (message.name === 'foreground') {
       if (message.reason === undefined) {
         client.notifyForeground()
+      } else if (message.reason === 'app-resume') {
+        // The shell owns automatic resumes. Pages send this for Retry or pull-to-refresh.
+        client.notifyForeground('app-resume', 'manual-retry')
       } else {
         client.notifyForeground(message.reason)
       }

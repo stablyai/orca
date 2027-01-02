@@ -2,7 +2,7 @@ import type { RpcClient } from '../rpc/rpc-client-contract'
 
 /** A person's Reconnect. Resume restarts a stale dial and the relay's backoff; focus dials a dormant host, which resume may skip. */
 export function redialClient(client: RpcClient): void {
-  client.notifyForeground('app-resume')
+  client.notifyForeground('app-resume', 'manual-retry')
   if (client.getState() !== 'connected') {
     client.notifyForeground('focus')
   }

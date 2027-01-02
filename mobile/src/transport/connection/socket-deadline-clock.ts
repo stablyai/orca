@@ -7,6 +7,9 @@ let inBackground = false
 let wasBackgrounded = false
 let lastBackgroundResumeAt: number | null = null
 let completedSleepGapMs = 0
+let outsideForegroundMs = 0
+let foregroundGeneration = 0
+let resumedAtMonotonicMs: number | null = null
 const backgroundListeners = createListenerSet()
 
 function readSocketDeadlineClock(): SocketDeadlineClockReading {
@@ -38,12 +41,16 @@ export function recordSocketDeadlineAppState(state: string | null | undefined): 
     outsideForegroundSince ??= readSocketDeadlineClock()
   } else if (state === 'active') {
     if (outsideForegroundSince) {
-      completedSleepGapMs += sleepGapMs(outsideForegroundSince, readSocketDeadlineClock())
+      const now = readSocketDeadlineClock()
+      completedSleepGapMs += sleepGapMs(outsideForegroundSince, now)
+      foregroundGeneration++
+      outsideForegroundMs += now.monotonicMs - outsideForegroundSince.monotonicMs
       outsideForegroundSince = null
     }
     if (wasBackgrounded) {
       wasBackgrounded = false
       lastBackgroundResumeAt = Date.now()
+      resumedAtMonotonicMs = performance.now()
       backgroundListeners.notify()
       return
     }
@@ -76,4 +83,22 @@ export function startSocketDeadlineClock(): () => number {
     // Only background segments can supplement native clocks that pause during device sleep.
     return monotonicElapsedMs + Math.max(0, totalSleepGapMs(now) - armedSleepGapMs)
   }
+}
+
+export function timeSinceBackgroundResumeMs(): number | null {
+  return resumedAtMonotonicMs === null ? null : performance.now() - resumedAtMonotonicMs
+}
+
+function foregroundNow(): number {
+  return (outsideForegroundSince?.monotonicMs ?? performance.now()) - outsideForegroundMs
+}
+
+// An interrupted exchange gives only a lower bound. Never count time asleep as network delay.
+export function startForegroundRoundTrip(): () => { ms: number; clean: boolean } {
+  const start = foregroundNow()
+  const generation = isAppOutsideForeground() ? null : foregroundGeneration
+  return () => ({
+    ms: foregroundNow() - start,
+    clean: generation === foregroundGeneration && !isAppOutsideForeground()
+  })
 }

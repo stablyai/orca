@@ -171,7 +171,11 @@ export class DirectRpcClient implements RpcClient {
   readonly probeLivenessNow = (): void =>
     void (this.getState() === 'connected' && this.liveness.probeCurrentDecisively())
 
-  notifyForeground(reason: ForegroundNudgeReason = 'focus'): void {
+  private get resumeMinimumMs(): number {
+    return this.tailnetEndpoint ? DECISIVE_PROBE_TIMEOUT_MS : LAN_RESUME_PROBE_TIMEOUT_MS
+  }
+
+  notifyForeground(reason: ForegroundNudgeReason = 'focus', source?: 'manual-retry'): void {
     if (this.intentionallyClosed) {
       return
     }
@@ -179,9 +183,7 @@ export class DirectRpcClient implements RpcClient {
     if (state === 'connected') {
       if (this.livenessSession && reason === 'app-resume') {
         this.reconnect.noteConnectedAppResume()
-        const minimumMs = this.tailnetEndpoint
-          ? DECISIVE_PROBE_TIMEOUT_MS
-          : LAN_RESUME_PROBE_TIMEOUT_MS
+        const minimumMs = this.resumeMinimumMs
         const timeoutMs = this.livenessSession.getResumeProbeTimeoutMs(minimumMs)
         this.liveness.probeAfterBackground(
           this.livenessSession,
@@ -204,11 +206,15 @@ export class DirectRpcClient implements RpcClient {
         state === 'reconnecting'
       )
     } else {
-      this.retryConnection(reason)
+      this.retryConnection(reason, false, source)
     }
   }
 
-  private retryConnection(reason: ForegroundNudgeReason, followUp = false): void {
+  private retryConnection(
+    reason: ForegroundNudgeReason,
+    followUp: boolean,
+    source?: 'manual-retry'
+  ): void {
     if (this.intentionallyClosed) {
       return
     }
@@ -221,7 +227,12 @@ export class DirectRpcClient implements RpcClient {
       }
       return
     }
-    if (reason !== 'focus' && dialing && isStaleForegroundDial(state, dialAgeMs, followUp)) {
+    if (
+      dialing &&
+      (reason === 'app-resume' && source !== 'manual-retry' && dialing.spansBackground()
+        ? !dialing.resumeDial(this.resumeMinimumMs)
+        : reason !== 'focus' && isStaleForegroundDial(state, dialAgeMs, followUp))
+    ) {
       this.socketClose.forceClose(dialing, { scheduleReconnect: false })
     }
     const currentState = this.getState()
