@@ -12,6 +12,7 @@ export const HIDEABLE_PANE_HEADER_BUTTONS = [
 export type HideablePaneHeaderButton = (typeof HIDEABLE_PANE_HEADER_BUTTONS)[number]
 
 export type PaneHeaderSettings = {
+  paneHeaderOverflowMigrated?: boolean
   paneHeaderPinnedButtons?: HideablePaneHeaderButton[]
   /** Legacy visibility for hand-off, resume and split. */
   paneHeaderHiddenButtons?: HideablePaneHeaderButton[]
@@ -25,11 +26,25 @@ export function pinnedPaneHeaderButtons(
   if (Array.isArray(settings?.paneHeaderPinnedButtons)) {
     return settings.paneHeaderPinnedButtons
   }
-  const hidden = settings?.paneHeaderHiddenButtons
+  return DEFAULT_PINNED
+}
+
+/** The first overflow build copied visible legacy actions to the front, then appended user pins. */
+export function upgradedPaneHeaderPins(
+  settings: PaneHeaderSettings
+): HideablePaneHeaderButton[] | undefined {
+  const { paneHeaderHiddenButtons: hidden, paneHeaderPinnedButtons: pins } = settings
   if (!Array.isArray(hidden)) {
-    return DEFAULT_PINNED
+    return pins
   }
-  return (['hand_off', 'resume_in_chat', 'split'] as const).filter(
-    (button) => !hidden.includes(button)
-  )
+  if (!Array.isArray(pins)) {
+    return hidden.includes('split') ? [] : undefined
+  }
+  let inherited = 0
+  for (const id of ['hand_off', 'resume_in_chat'] as const) {
+    if (!hidden.includes(id) && pins[inherited] === id) {
+      inherited++
+    }
+  }
+  return pins.slice(inherited)
 }

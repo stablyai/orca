@@ -26527,8 +26527,8 @@
         "boldBrightDescription": "Use brighter versions of the eight base ANSI colors for bold text."
       },
       "TerminalInteraction": {
-        "animateSplits": "Animate terminal splits",
-        "animateSplitsDescription": "Smoothly resize panes when you split or close a terminal.",
+        "animateSplits": "Animate pane changes",
+        "animateSplitsDescription": "Smoothly resize panes when you split, expand or restore them, or close a terminal.",
         "equalizeSplits": "Equalize terminal splits",
         "equalizeSplitsDescription": "Share space evenly in a row or column when you split or close a pane.",
         "balance": "balance",
@@ -31876,6 +31876,7 @@
         "autoMergeAlreadyMergeable": "This pull request can already be merged. Use Merge instead of auto-merge.",
         "noFailedChecks": "No failed GitHub Actions checks to rerun.",
         "noRerunnableChecks": "No rerunnable checks found.",
+        "checksHeadChanged": "The pull request updated to a newer commit. Review the latest checks before rerunning.",
         "stackMergeInvalidResponse": "GitHub returned an invalid stack merge response.",
         "stackMergePending": "GitHub is still merging this stack. Refresh to check its status.",
         "rateLimited": "GitHub rate limit hit. Try again in a few minutes.",
@@ -35901,7 +35902,8 @@
         "stillTeam": "{{firstName}} can get {{agent}} again through the team.",
         "title": "Remove {{name}}’s access?",
         "body": "{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.",
-        "confirm": "Remove access"
+        "confirm": "Remove access",
+        "bodyOf": "{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on {{owner}}’s computer closes, including its terminals, and automations made for them are paused. Their chats stay."
       },
       "addPlaceholderOrca": "Email or Orca account",
       "namesAnd": " and ",
@@ -35923,7 +35925,12 @@
         "memberAccounts": "Get answers made with your accounts, like GitHub and Google",
         "memberChats": "See only their own chats",
         "memberWarning": "They’ll use {{name}} as a Member. Share only with people you trust with this computer.",
-        "memberChatsShared": "See their own chats, and chats shared with them"
+        "memberChatsShared": "See their own chats, and chats shared with them",
+        "titleOneOf": "Give {{person}} access to {{name}}?",
+        "titleManyOf": "Give {{count}} people access to {{name}}?",
+        "memberFilesOf": "Ask {{name}}, which can run commands and change {{owner}}’s files",
+        "memberAccountsOf": "Get answers made with {{owner}}’s accounts, like GitHub and Google",
+        "memberWarningOf": "They’ll use {{name}} as a Member. Share only with people you trust with {{owner}}’s computer."
       },
       "teammate": "Teammate",
       "everyone": {
@@ -35950,7 +35957,10 @@
         "admin": "Admin",
         "memberLineShared": "Own chats with {{agent}}, and chats shared with them."
       },
-      "accessWarningLevels": "{{name}} always uses your plan, files and accounts."
+      "accessWarningLevels": "{{name}} always uses your plan, files and accounts.",
+      "addedBy": "Added by {{name}}",
+      "theOwner": "the owner",
+      "accessWarningOf": "{{name}} always uses {{owner}}’s plan, files and accounts."
     },
     "sharingPage": {
       "teammates": "Teammates",
