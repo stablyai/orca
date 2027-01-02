@@ -57,6 +57,7 @@ export function ModelPill({
   leadingElement,
   accessibleName,
   disabled,
+  compact,
   onPress
 }: {
   primary: string
@@ -68,6 +69,7 @@ export function ModelPill({
   leadingElement?: ReactNode
   accessibleName: string
   disabled: boolean
+  compact?: boolean
   onPress: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
@@ -100,7 +102,7 @@ export function ModelPill({
       ) : null}
       {!Icon ? (
         <Text
-          style={[styles.pillText, disabled && styles.pillTextDisabled]}
+          style={[styles.pillText, compact && styles.compact, disabled && styles.pillTextDisabled]}
           numberOfLines={1}
           ellipsizeMode="tail"
         >
@@ -378,6 +380,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontSize: typography.bodySize,
     fontWeight: '500'
   },
+  compact: { fontSize: typography.metaSize },
   pillTextDisabled: {
     color: colors.textMuted
   },

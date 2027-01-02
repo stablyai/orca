@@ -55,16 +55,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: COMPOSER_CONTROL_SIZE,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.sm,
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
     borderRadius: radii.pill,
     backgroundColor: colors.translucentFill,
     flexShrink: 0
   },
   label: {
     color: colors.textPrimary,
-    fontSize: typography.bodySize,
+    fontSize: typography.metaSize,
     fontWeight: '500'
   }
 }))

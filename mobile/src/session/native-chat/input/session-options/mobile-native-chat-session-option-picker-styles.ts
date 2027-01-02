@@ -2,8 +2,11 @@ import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
 export const sessionOptionPickerStylesSheet = themedStyleSheet(() => ({
-  // The action row's only shrinkable item: a long label truncates before it pushes Send off.
+  // Wraps by this minimum, not its label, so a long name truncates before a mode chip drops a line.
   pillSlot: {
+    flexGrow: 1,
+    flexBasis: 72,
+    maxWidth: 'max-content',
     flexShrink: 1,
     minWidth: 0
   },
