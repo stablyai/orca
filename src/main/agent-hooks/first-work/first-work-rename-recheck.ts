@@ -155,7 +155,7 @@ export async function renameCheckedOutBranch(
     })
   } catch (error) {
     // Git exits 128 after moving the branch when another process holds the config lock.
-    if ((await getGitCurrentBranchName(exec)) === (await storedBranchName(exec, newBranch))) {
+    if ((await getGitCurrentBranchName(exec)) === newBranch) {
       await gitConfigWrite(
         ['config', '--rename-section', `branch.${currentBranch}`, `branch.${newBranch}`],
         checkoutPath,
