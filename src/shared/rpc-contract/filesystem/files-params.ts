@@ -103,7 +103,8 @@ export const FileOpenDiff = lazyZodSchema(() =>
     staged: z.boolean().optional(),
     oldPath: z.string().optional(),
     // For a typed path, which may follow the disk's letter case instead of Git's.
-    matchTrackedLetterCase: z.boolean().optional()
+    matchTrackedLetterCase: z.boolean().optional(),
+    preview: z.boolean().optional()
   })
 )
 

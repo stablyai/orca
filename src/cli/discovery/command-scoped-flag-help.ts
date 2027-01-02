@@ -186,6 +186,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     focus: FILE_OPEN_FOCUS_HELP
   },
   'file diff': {
+    preview: '--preview              Open in the preview tab, replacing the file shown there',
     focus: FILE_OPEN_FOCUS_HELP
   },
   'file open-changed': {

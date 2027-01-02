@@ -309,6 +309,7 @@ export type UiCommandEventApi = {
       relativePath: string
       staged: boolean
       oldPath?: string
+      preview?: boolean
       runtimeEnvironmentId?: string | null
       navigation?: RuntimeNavigationTarget
     }) => void

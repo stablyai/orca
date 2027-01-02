@@ -176,7 +176,8 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
       staged,
       navigation: getFileOpenNavigation(ctx.flags),
       oldPath,
-      matchTrackedLetterCase: true
+      matchTrackedLetterCase: true,
+      ...(ctx.flags.get('preview') === true ? { preview: true } : {})
     })
     requireOpened(result.result, `diff for ${relativePath}`)
     printResult(result, ctx.json, formatFileDiff)

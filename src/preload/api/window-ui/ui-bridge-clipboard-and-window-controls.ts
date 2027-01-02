@@ -41,6 +41,7 @@ export const uiClipboardAndWindowControlsApi = {
       relativePath: string
       staged: boolean
       oldPath?: string
+      preview?: boolean
       runtimeEnvironmentId?: string | null
       navigation?: RuntimeNavigationTarget
     }) => void
@@ -53,6 +54,7 @@ export const uiClipboardAndWindowControlsApi = {
         relativePath: string
         staged: boolean
         oldPath?: string
+        preview?: boolean
         runtimeEnvironmentId?: string | null
         navigation?: RuntimeNavigationTarget
       }

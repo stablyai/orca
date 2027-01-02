@@ -14,7 +14,8 @@ import { resolveEditorPreviewIntent } from '../tabs/editor-preview-tab-setting'
 import {
   getReplaceablePreviewFileId,
   openWorkspaceEditorItem,
-  removeEditorStateForReplacedPreview
+  removeEditorStateForReplacedPreview,
+  replacesShownPreview
 } from '../tabs/workspace-editor-item'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -30,7 +31,7 @@ export function createOpenUnstagedDiff(
         args: [worktreeId, filePath, relativePath, language, staged, options]
       })
       const isPreview = resolveEditorPreviewIntent(get(), options?.preview)
-      const selection = options?.selection
+      let selection = options?.selection
       let editorItemTargetGroupId = options?.targetGroupId
       let editorItemFileId = ''
       set((s) => {
@@ -63,6 +64,14 @@ export function createOpenUnstagedDiff(
         const targetGroupId =
           resolveEditorOpenTargetGroupId(s, placementId, options?.targetGroupId) ?? undefined
         editorItemTargetGroupId = targetGroupId
+        // An unselected open would leave the group on a neighbor once its shown preview is gone.
+        if (
+          selection === 'none' &&
+          isPreview &&
+          replacesShownPreview(s, placementId, id, 'diff', targetGroupId)
+        ) {
+          selection = 'background'
+        }
         const activeResult = selection === 'none' ? {} : buildEditorActiveResult(s, placementId, id)
         const existing = s.openFiles.find((f) => f.id === id)
         if (existing) {

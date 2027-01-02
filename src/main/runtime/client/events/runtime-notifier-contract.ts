@@ -9,6 +9,7 @@ import type { BotChangeScope } from '../../../../shared/bots/core/bot-change-sco
 import type { WorkspaceMetadataSet } from '../../../../shared/worktree/metadata/workspace-metadata-set'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type {
+  RuntimeDiffOpenOptions,
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
 } from '../../../../shared/file-access/runtime-editor-file-open'
@@ -207,7 +208,7 @@ export type RuntimeNotifier = {
     staged: boolean,
     runtimeEnvironmentId?: string | null,
     navigation?: RuntimeNavigationTarget,
-    oldPath?: string
+    options?: RuntimeDiffOpenOptions
   ): void
   /** Closes the whole tab. */
   closeTerminal(tabId: string, worktreeId: string): void

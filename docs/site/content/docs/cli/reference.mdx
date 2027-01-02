@@ -367,10 +367,13 @@ Renames a chat tab, the same as renaming it by hand. `--session` takes the `sess
 orca file open src/App.tsx --worktree active --json
 orca file open src/App.tsx --line 42 --column 7 --worktree active --focus --json
 orca file diff src/App.tsx --staged --worktree active --json
+orca file diff src/App.tsx --preview --worktree active --json
 orca file open-changed --mode both --worktree active --json
 ```
 
 Paths are relative to the selected worktree; a leading `./` resolves from the current directory locally. `--line` and `--column` are 1-based; a column requires a line. Positions are applied when you select the file, or immediately with `--focus`. Markdown switches to source view for positioning. Older hosts open the file without positioning. `open-changed` reads git status and opens changed files in edit, diff, or both modes. Tabs open without changing what you are looking at; pass `--focus` to be brought to them.
+
+`orca file diff --preview` opens the diff in the preview tab, replacing the file shown there, so stepping through changes does not add a tab for each file. A diff already open in a permanent tab stays permanent. It opens a permanent tab when **Preview tabs** is off in Settings, on a server with no app window, and on older hosts.
 
 `orca file open` checks where symlinks and Windows junctions lead. Even if the link is in your worktree, the host refuses a target outside its allowed directories. If you trust that file, select it yourself in the desktop app on that host.
 

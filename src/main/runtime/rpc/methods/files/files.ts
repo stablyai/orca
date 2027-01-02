@@ -112,7 +112,7 @@ export const FILE_METHODS = [
         params.relativePath,
         params.staged === true,
         params.navigation ?? 'caller',
-        params.oldPath || undefined,
+        { oldPath: params.oldPath || undefined, preview: params.preview },
         params.allowTaskFolderMembers,
         params.matchTrackedLetterCase
       )

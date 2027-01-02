@@ -27,7 +27,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  orca worktree ps [--since <age>] [--limit <n>] [--agent-wait] [--json]',
   '  orca ports [--worktree <selector>] [--all] [--json]',
   '  orca file open <path> [--line <n> [--column <n>]] [--worktree <selector>] [--focus] [--json]',
-  '  orca file diff <path> [--staged] [--worktree <selector>] [--focus] [--json]',
+  '  orca file diff <path> [--staged] [--preview] [--worktree <selector>] [--focus] [--json]',
   '  orca file open-changed [--mode edit|diff|both] [--worktree <selector>] [--focus] [--json]',
   '  orca terminal list [--worktree <selector>] [--limit <n>] [--include-visual-layouts] [--json]',
   '  orca terminal show [--terminal <handle>] [--json]',

@@ -38,16 +38,20 @@ export const FILE_COMMAND_SPECS: CommandSpec[] = [
       section: 'Files',
       summary: 'Open a file diff as a tab, view stays put (--focus brings you to it)'
     },
-    usage: 'orca file diff <path> [--staged] [--worktree <selector>] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'path', 'staged', 'worktree', 'focus'],
+    usage:
+      'orca file diff <path> [--staged] [--preview] [--worktree <selector>] [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'path', 'staged', 'preview', 'worktree', 'focus'],
+    booleanFlags: ['preview'],
     positionalArgs: ['path'],
     notes: [
       'The file opens as a tab in that worktree without changing what you are looking at, even in the worktree on screen. --focus brings you to it; agents should pass --focus only when the user asked to see the file.',
       'Diffs default to unstaged changes. Pass --staged to open the staged source-control diff.',
+      '--preview opens the diff in the preview tab, replacing the file shown there. A diff already open in a permanent tab stays permanent. It opens a permanent tab when Preview tabs is off in Settings, on a server with no app window, and on older hosts.',
       'The path may be relative to the selected worktree or an absolute path inside that worktree. A leading ./ or ../ resolves from the current directory locally.'
     ],
     examples: [
       'orca file diff src/App.tsx',
+      'orca file diff src/App.tsx --preview --focus',
       'orca file diff --path package.json --staged --worktree branch:feature'
     ]
   },

@@ -1,6 +1,7 @@
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type {
+  RuntimeDiffOpenOptions,
   RuntimeFileOpenPosition,
   RuntimeFileOpenResult
 } from '#shared/file-access/runtime-editor-file-open'
@@ -121,7 +122,7 @@ export class RuntimeFileAccess {
     requestedPath: string,
     staged: boolean,
     navigation?: RuntimeNavigationTarget,
-    oldPath?: string,
+    options: RuntimeDiffOpenOptions = {},
     allowTaskFolderMembers = false,
     matchTrackedLetterCase = false
   ): Promise<RuntimeFileOpenResult> {
@@ -130,7 +131,7 @@ export class RuntimeFileAccess {
     if (!isSafeMobileRelativePath(requestedPath)) {
       throw new Error('invalid_relative_path')
     }
-    if (oldPath !== undefined && !isSafeMobileRelativePath(oldPath)) {
+    if (options.oldPath !== undefined && !isSafeMobileRelativePath(options.oldPath)) {
       throw new Error('invalid_relative_path')
     }
     // A staged read finds the tracked spelling itself, and only when both sides are missing.
@@ -157,7 +158,7 @@ export class RuntimeFileAccess {
       staged,
       runtimeOwnerForTarget(target),
       navigation,
-      ...(oldPath ? ([oldPath] as const) : [])
+      options
     )
     return { worktree: worktree.id, relativePath, kind, opened: true }
   }

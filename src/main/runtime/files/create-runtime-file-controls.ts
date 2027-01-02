@@ -111,7 +111,7 @@ function createTabListFileOpen(
       resolveWorkspace: (selector) => catalog.resolveWorkspaceSelector(selector),
       openInWindow: (selector, { relativePath, mode, oldPath }) =>
         mode === 'diff'
-          ? files.access.openMobileDiff(selector, relativePath, false, 'caller', oldPath)
+          ? files.access.openMobileDiff(selector, relativePath, false, 'caller', { oldPath })
           : files.access.openMobileFile(selector, relativePath, 'caller'),
       openInLayout: (opening) =>
         openEditorFileThroughLayoutOwner(
