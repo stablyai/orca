@@ -26215,6 +26215,9 @@
       "structuredSessionHostDeclinedDescription": "Este espaço de trabalho não pode executar um chat do {{value0}}.",
       "structuredSessionHostUnreachable": "Não foi possível acessar {{value0}}",
       "structuredSessionHostUnreachableDescription": "O Orca não abriu um chat do {{value0}}. Confira a conexão com o servidor e tente novamente.",
+      "fileLink": {
+        "copyParentPath": "Copiar caminho da pasta pai"
+      },
       "hostOutage": {
         "offline": "{{hostName}} está offline",
         "reconnecting": "{{hostName}} está reconectando…",

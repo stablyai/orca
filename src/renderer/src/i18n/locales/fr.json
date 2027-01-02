@@ -24621,6 +24621,9 @@
       "visualShareImagesLeftOut": "Certaines images ne peuvent pas figurer dans la copie partagée et s’afficheront comme espaces réservés : {{names}}",
       "visualLoading": "Chargement de la visualisation",
       "visualOpenInNewTab": "Ouvrir dans un nouvel onglet",
+      "fileLink": {
+        "copyParentPath": "Copier le chemin du dossier parent"
+      },
       "promptSuggestion": {
         "accept": "Accepter la suggestion"
       },

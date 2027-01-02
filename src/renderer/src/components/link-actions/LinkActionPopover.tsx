@@ -21,10 +21,12 @@ type LinkActionPopoverProps<TRequest extends LinkActionRequest> = {
 
 function ActionRow({
   action,
+  icon,
   shortcut,
   onRun
 }: {
   action: LinkAction
+  icon?: React.ReactNode
   shortcut: 'primary' | 'alternate' | null
   onRun: () => void
 }): React.JSX.Element {
@@ -42,6 +44,7 @@ function ActionRow({
       variant="ghost"
       onClick={onRun}
     >
+      {icon}
       {action.external === true ? <ExternalLink className="size-3.5" /> : null}
       {action.external === false ? <Globe className="size-3.5" /> : null}
       <span className="min-w-0 flex-1 truncate text-left" title={action.label}>
@@ -243,6 +246,15 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
             <ActionRow
               key={action.label}
               action={action}
+              shortcut={null}
+              onRun={() => runAction(action)}
+            />
+          ))}
+          {request.copyActions?.map((action) => (
+            <ActionRow
+              key={action.label}
+              action={action}
+              icon={<Copy className="size-3.5" />}
               shortcut={null}
               onRun={() => runAction(action)}
             />

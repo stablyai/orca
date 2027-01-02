@@ -24912,6 +24912,9 @@
       "claudeSignIn": {
         "signingIn": "Oturum açılıyor…"
       },
+      "fileLink": {
+        "copyParentPath": "Üst klasör yolunu kopyala"
+      },
       "resumeCommand": {
         "description": "Ajan Oturum Geçmişini aç",
         "argumentHint": "[arama]",

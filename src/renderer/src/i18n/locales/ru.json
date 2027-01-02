@@ -25756,6 +25756,9 @@
       "structuredSessionHostDeclined": "{{value0}} открыт в терминале",
       "structuredSessionTerminalNotVisible": "Orca открыла {{value0}} в терминале, но не смогла показать его здесь после запуска. Черновик чата сохранён.",
       "structuredSessionHostDeclinedDescription": "В этом рабочем пространстве нельзя запустить чат {{value0}}.",
+      "fileLink": {
+        "copyParentPath": "Копировать путь к родительской папке"
+      },
       "structuredSessionHostUnreachable": "Не удалось подключиться к {{value0}}",
       "structuredSessionHostUnreachableDescription": "Orca не открыла чат {{value0}}. Проверьте соединение с сервером и повторите попытку.",
       "hostOutage": {

@@ -23574,6 +23574,9 @@
       "signIn": {
         "title": "チャットを始めるには {{agent}} にサインインしてください"
       },
+      "fileLink": {
+        "copyParentPath": "親フォルダーのパスをコピー"
+      },
       "claudeSignIn": {
         "signingIn": "サインイン中…"
       },

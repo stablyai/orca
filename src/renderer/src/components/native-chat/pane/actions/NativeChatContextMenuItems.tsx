@@ -88,6 +88,12 @@ export function NativeChatContextMenuTargetItems({
             : t('auto.components.activity.ActivityThreadContextMenu.copyPath', 'Copy Path')}
         </DropdownMenuItem>
       ) : null}
+      {link?.copyActions?.map((action) => (
+        <DropdownMenuItem key={action.label} onSelect={() => void action.run()}>
+          <Copy />
+          {action.label}
+        </DropdownMenuItem>
+      ))}
       {codeText ? (
         <DropdownMenuItem
           onSelect={() => copyText(toCodeClipboardText(withoutRenderedCodeNewline(codeText)))}

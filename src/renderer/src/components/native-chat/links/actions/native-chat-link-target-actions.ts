@@ -20,6 +20,7 @@ import { openNativeChatWebLink } from './native-chat-web-link-actions'
 import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
 import { wakeWslMovedChatHost } from './wsl-moved-chat-host-access'
 import type { Translate } from '@/i18n/use-translate'
+import { nativeChatFileCopyActions } from './native-chat-file-copy-actions'
 
 export function resolveNativeChatHttpLinkRouting(
   state: AppState,
@@ -64,7 +65,7 @@ export function nativeChatFileLinkActions(
   context: NativeChatFileLinkContext,
   t?: Translate
 ): FileLinkActions {
-  return buildFileLinkActions(
+  const actions = buildFileLinkActions(
     target.absolutePath,
     target.line,
     target.column,
@@ -73,6 +74,10 @@ export function nativeChatFileLinkActions(
     t,
     target.isDirectoryHint ? { directoryHint: true } : undefined
   )
+  return {
+    ...actions,
+    copyActions: nativeChatFileCopyActions(actions.destination, context.worktreePath, t)
+  }
 }
 
 export function nativeChatLinkActions(

@@ -23477,6 +23477,9 @@
       "explicitChatWorkspaceAccess": "Orca 没有打开此工作区文件夹的权限，请检查该文件夹的权限后重试",
       "explicitChatUnavailable": "此工作区无法运行聊天，请检查智能体安装情况，或在终端中打开它",
       "structuredSessionTerminalNotVisible": "Orca 已在终端中打开 {{value0}}，但启动完成后无法在此处显示，你的聊天草稿已保留",
+      "fileLink": {
+        "copyParentPath": "复制父文件夹路径"
+      },
       "goalControl": {
         "settingsRejected": "Codex 无法应用所选模型和推理强度。此目标更改尚未发送。请检查选择后重试",
         "settingsUnconfirmed": "Codex 未确认所选模型和推理强度。此目标更改尚未发送。请检查聊天后重试",

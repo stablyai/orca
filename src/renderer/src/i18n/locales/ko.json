@@ -23563,6 +23563,9 @@
       "claudeSignIn": {
         "signingIn": "로그인 중…"
       },
+      "fileLink": {
+        "copyParentPath": "상위 폴더 경로 복사"
+      },
       "imagePreview": {
         "fileActions": "파일 작업",
         "linkActions": "링크 작업"

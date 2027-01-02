@@ -24891,6 +24891,9 @@
       "explicitChatWorkspaceAccess": "Orca hat keine Berechtigung, diesen Arbeitsbereichsordner zu öffnen. Die Berechtigungen des Ordners prüfen und es erneut versuchen.",
       "explicitChatUnavailable": "In diesem Arbeitsbereich kann der Chat nicht ausgeführt werden. Die Agenten-Installation prüfen oder den Agenten in einem Terminal öffnen.",
       "structuredSessionHostDeclined": "{{value0}} in einem Terminal geöffnet",
+      "fileLink": {
+        "copyParentPath": "Pfad des übergeordneten Ordners kopieren"
+      },
       "structuredSessionTerminalNotVisible": "Orca hat {{value0}} in einem Terminal geöffnet, konnte es hier nach dem Start aber nicht anzeigen. Der Chat-Entwurf wurde beibehalten.",
       "structuredSessionHostDeclinedDescription": "In diesem Arbeitsbereich kann kein {{value0}}-Chat ausgeführt werden.",
       "structuredSessionHostUnreachable": "{{value0}} konnte nicht erreicht werden",

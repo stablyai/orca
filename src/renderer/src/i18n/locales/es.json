@@ -23837,6 +23837,9 @@
       "visualShareImagesLeftOut": "Algunas imágenes no se pueden incluir en la copia compartida y se mostrarán como marcadores: {{names}}",
       "visualLoading": "Cargando visualización",
       "visualOpenInNewTab": "Abrir en una pestaña nueva",
+      "fileLink": {
+        "copyParentPath": "Copiar ruta de la carpeta padre"
+      },
       "promptSuggestion": {
         "accept": "Aceptar sugerencia"
       },
