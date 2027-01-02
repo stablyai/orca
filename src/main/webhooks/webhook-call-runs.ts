@@ -14,6 +14,7 @@ import type { WebhookEnvelope } from '#shared/connector-webhook-routes'
 import type { WebhookCallView } from '../../../cloud/packages/connector-contract/src/webhook-matcher'
 import type { EventStartGate } from '../automations/automation-trigger-runs'
 import { webhookCallQuote, webhookCallView, writeWebhookCallFile } from './webhook-call-file'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import type { ConnectorFailure } from '../connector-cloud/connector-cloud-request'
 import type { WebhookCloudCalls } from './webhook-cloud-routes'
 import type { LedgerCall, WebhookHostLedger } from './webhook-host-ledger'
@@ -32,6 +33,8 @@ type WebhookCallRoute =
 
 // A call the cloud can't place under the caps right now is offered again after this.
 const START_RETRY_MS = 60_000
+// One whose bot is being moved, however often: a growing wait would make it late.
+const MOVING_RETRY_MS = 30_000
 
 export const isUnoffered = (call: LedgerCall) =>
   call.state === 'received' || call.state === 'waiting_capacity'
@@ -79,12 +82,16 @@ export class WebhookCallRuns {
   /**
    * Takes a call delivered for a hook's rule. Ours once it's in the ledger, so the delivery is
    * acknowledged then and a resend is a no-op. False refuses a call from an older hook generation.
+   * While the ledger can't be read, the cloud is asked to deliver it again.
    */
   receive(delivery: TriggerDelivery, event: AutomationRunEvent): boolean {
     const fields = delivery.event.webhook
     const hookId = hookIdOfRule(delivery.triggerId)
     if (!fields || !hookId) {
       return false
+    }
+    if (this.deps.ledger.isUnread()) {
+      throw new DeliverAgainError('webhooks_unreadable')
     }
     if (this.deps.ledger.call(fields.callId)) {
       return true
@@ -115,10 +122,11 @@ export class WebhookCallRuns {
     return taken
   }
 
-  /** Offers every call not yet run again, as after a restart. */
+  /** Offers every call that waits with no try of its own ahead, as after a restart. */
   resume(): void {
     for (const call of this.deps.ledger.calls()) {
-      if (isUnoffered(call)) {
+      const isTried = this.timers.has(call.callId) || this.processing.has(call.callId)
+      if (isUnoffered(call) && !isTried) {
         this.later(call.callId, Math.max(0, (call.retryAt ?? 0) - this.now()))
       }
     }
@@ -163,6 +171,10 @@ export class WebhookCallRuns {
         await this.offer(call)
       }
     } catch (error) {
+      if (error instanceof DeliverAgainError) {
+        this.later(callId, MOVING_RETRY_MS)
+        return
+      }
       console.warn('[webhooks] a call could not be offered to its automation', error)
       this.retry(callId)
     } finally {

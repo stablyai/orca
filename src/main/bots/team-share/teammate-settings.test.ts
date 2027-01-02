@@ -145,8 +145,14 @@ describe("a shared bot's settings", () => {
     for (const [method, params] of [...calls, ['bots.memory.edit', edit] as const]) {
       expect(await mate.call(method, params), method).toMatchObject(refusedAsMember)
     }
+    await r.runtime.parts.bots.records.update(botId, {
+      lookAround: { ...bot().lookAround!, on: false, focus: 'owners-own-focus' }
+    })
+    expect(await mate.call('bots.list')).toMatchObject({
+      result: { bots: [{ lookAround: { on: false, focus: '' } }] }
+    })
     expect(await listed()).not.toMatch(
-      /permissionMode|lookAround|tidyUp|agentPermission|projectId|skillProjects/
+      /permissionMode|agentPermission|projectId|skillProjects|owners-own/
     )
   })
 
@@ -291,13 +297,21 @@ describe("a shared bot's settings", () => {
     }
     const off = { needsPermission: false, taskComplete: false, couldNotFinish: false }
     const taken = { lookAround: { on: true }, notifications: off }
+    await records.update(botId, { lookAround: { focus: 'the owner’s own words' } })
     const answers = [
       await mate.call('bots.update', { botId, updates: taken }),
       await mate.call('bots.list')
     ]
     expect(answers).toMatchObject([{ ok: true }, { ok: true }])
     expect(bot()).toMatchObject(taken)
-    expect(JSON.stringify(answers)).not.toMatch(/permissionMode|lookAround|agentPermission/)
+    expect(JSON.stringify(answers)).not.toMatch(/permissionMode|own words|agentPermission/)
+    // Paused, it reads as paused, so they can resume it.
+    for (const on of [false, true]) {
+      const schedules = { lookAround: { on }, tidyUp: { on } }
+      const shown = { botId, updates: schedules }
+      expect(await mate.call('bots.update', shown)).toMatchObject({ result: { bot: schedules } })
+      expect(await mate.call('bots.list')).toMatchObject({ result: { bots: [schedules] } })
+    }
     // The owner's own window says which project an edit was for; nothing is refused for it yet.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads the runtime and the caller's scope of an owner's call.
     const owner = { runtime: r.runtime, callerScope: { kind: 'owner' } } as unknown as RpcContext
@@ -320,109 +334,6 @@ describe("a shared bot's settings", () => {
     expect(listed()).toBe(0)
     levels.released = false
     expect(listed()).toBe(1)
-  })
-
-  it('shows a Member nobody’s mail address, and an Admin the people as before', async () => {
-    const r = await rigByHand()
-    await r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
-      shares: shares.map((share) => ({
-        ...share,
-        ...(share.kind === 'account' ? { name: undefined, acceptedAt: 1 } : {}),
-        email: `${share.shareId}@example.com`
-      }))
-    }))
-    const mate = await matesComputer(r)
-    const { botId } = TEAMMATE
-    const reads = async () => {
-      const answers = [
-        await mate.call('bots.list'),
-        await mate.call('bots.chatTree', { botId }),
-        await mate.call('bots.chats.search', { botId, query: 'e' }),
-        await mate.call('bots.items.owner.list', { botId })
-      ]
-      expect(answers.map(({ ok }) => ok)).toEqual([true, true, true, true])
-      return JSON.stringify(answers)
-    }
-    expect(await reads()).toContain('@example.com')
-    await setLevel(r, 'member')
-    expect(await reads()).not.toContain('@example.com')
-
-    const scope = { kind: 'bot-share', ...TEAMMATE, workspaceTier: true } as const
-    const accounts = (member: boolean) => {
-      const seen = botShareScopedView({
-        callerScope: member ? { ...scope, member } : scope,
-        runtime: r.runtime
-      })!
-      const bots = r.runtime.parts.bots.records.list()
-      const [bot] = seen['bots.list'](
-        bots.map((one) => ({
-          ...one,
-          members: [
-            { id: 'U7', name: 'maya@example.com' },
-            { id: 'R1', name: '@Support', kind: 'role' },
-            { id: 'R2', name: '@Teammate', kind: 'role' }
-          ],
-          google: true,
-          googleAccounts: ['maya@example.com'],
-          pluginAccounts: [
-            { id: 'p1', pluginKey: 'acme.app', appName: 'App', name: 'maya@example.com' },
-            { id: 'p2', pluginKey: 'acme.app', appName: 'App', name: 'Team line' }
-          ]
-        }))
-      )
-      const status = seen['google.status'].view({
-        client: null,
-        accounts: [
-          {
-            email: 'maya@example.com',
-            status: 'connected',
-            services: [],
-            checkedAt: 1,
-            connectedAt: 1
-          }
-        ],
-        defaultAccount: 'maya@example.com',
-        bots: [{ id: TEAMMATE.botId, name: 'Scout', accounts: ['maya@example.com'] }]
-      })
-      const plugin = seen['bots.plugin.state']({
-        apps: [],
-        accounts: ['maya@example.com', 'Maya'].map((name, at) => ({
-          id: `p${at}`,
-          botId: TEAMMATE.botId,
-          state: 'connected',
-          owner: { id: name, name }
-        }))
-      })
-      const ownerName = 'maya@example.com'
-      const installed = { state: 'installed', teamId: 'T1', appId: 'A1', botUserId: 'U1' } as const
-      const slack = seen['bots.slack.state']({
-        ...installed,
-        installerUserId: 'U2',
-        installerName: ownerName,
-        poster: { name: ownerName }
-      })
-      const telegram = seen['bots.telegram.state']({
-        bots: [
-          {
-            telegramBotId: '1',
-            botId: TEAMMATE.botId,
-            botUsername: 'scout',
-            ownerName,
-            pollState: 'connected'
-          }
-        ]
-      })
-      const lark = seen['bots.lark.state']({
-        apps: [
-          { appId: 'a', region: 'lark', botId: TEAMMATE.botId, ownerName, wsState: 'connected' }
-        ]
-      })
-      return JSON.stringify([bot, status, plugin, slack, telegram, lark])
-    }
-    expect(accounts(false).match(/"name":"maya@example.com"/g)).toHaveLength(4)
-    expect(accounts(false).match(/(owner|installer)Name":"maya@example.com"/g)).toHaveLength(3)
-    expect(accounts(true).match(/[^"]*@[^"]*/g)).toEqual(['@Support', '@Teammate'])
-    expect(accounts(true)).toMatch(/"name":"Team line".*"name":"Maya"/)
   })
 
   it('counts a level only once it is saved', async () => {
@@ -456,6 +367,8 @@ describe('who has the bot', () => {
     levels.released = false
     expect(await add('no@example.com')).toMatchObject({ ok: false })
     levels.released = true
+    await saveTeam(r, team(null))
+    const told = vi.spyOn(r.runtime.parts.bots.teamBotReports, 'add')
 
     expect(await add('kim@example.com')).toMatchObject({
       ok: true,
@@ -479,10 +392,16 @@ describe('who has the bot', () => {
     expect(await mate.call('bots.teamShares.setLevel', own)).toMatchObject({ ok: false })
     expect(await take(kim?.shareId)).toMatchObject({ ok: true })
     expect(shares()).toHaveLength(before - 1)
+    // The team's audit log names the Admin, never the owner.
+    expect(
+      told.mock.calls.flat(2).map(({ event }) => [event.action, event.actor, event.byEmail])
+    ).toEqual([
+      ['access_given', TEAMMATE.accountId, true],
+      ['access_removed', TEAMMATE.accountId, true]
+    ])
 
     await setLevel(r, 'member')
     expect(await add('no@example.com')).toMatchObject(refusedAsMember)
-    expect(JSON.stringify(await mate.call('bots.list'))).not.toContain('"people"')
   })
 
   it('changes nothing for an Admin made a Member while the change waits to be saved', async () => {

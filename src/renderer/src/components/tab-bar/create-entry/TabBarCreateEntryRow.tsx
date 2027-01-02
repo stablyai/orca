@@ -343,7 +343,7 @@ function getActionPresentation(
     return {
       // The bot's name stands in for the list's "<bot> · Side chats" heading, which a search hides.
       detail: option.option.reason ?? bot.name,
-      icon: <AgentIcon agent={agent} size={14} />,
+      icon: <AgentIcon agent={agent} executionHostId={bot.hostId} size={14} />,
       label: option.option.label,
       showDetail: true
     }

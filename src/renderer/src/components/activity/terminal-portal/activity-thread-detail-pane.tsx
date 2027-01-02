@@ -1,6 +1,7 @@
 import React from 'react'
 import { MessageSquareText, TerminalSquare } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { ProjectChip } from '@/components/repo/project-chip'
@@ -49,7 +50,14 @@ export function ActivityThreadDetailPane({
                 <span className="inline-flex shrink-0 items-start gap-1">
                   <ThreadAgentStateIndicator thread={selectedThread} />
                   <span className="inline-flex shrink-0 pt-[3px]">
-                    <AgentTypeIcon agentType={selectedThread.agentType} size={16} />
+                    <AgentTypeIcon
+                      agentType={selectedThread.agentType}
+                      executionHostId={getWorktreeExecutionHostId(
+                        selectedThread.worktree,
+                        selectedThread.repo ?? undefined
+                      )}
+                      size={16}
+                    />
                   </span>
                 </span>
                 <h2 className="line-clamp-3 break-words text-sm font-semibold leading-snug">

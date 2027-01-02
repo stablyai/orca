@@ -51,8 +51,13 @@ import {
 } from './worktree-removal-gitdir-identity'
 import { hasLinkedWorktreeSubmoduleStore } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { assertGitCanRemoveMarker } from './symlinked-git-marker'
-import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
+import {
+  removeWorktreeLinkedPaths,
+  restoreWorktreeLinkedPaths,
+  type RemovedWorktreeLink
+} from '../linked-paths/worktree-symlinks'
 import { ensureCheckoutDeletable } from '../../filesystem/undeletable-folder'
+import { worktreeRemovalLifetime } from './worktree-removal-lifetime'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
 import {
   assertNoNestedRegisteredWorktree,
@@ -114,6 +119,7 @@ export async function runRegisteredArchiveHook(args: {
   const markerOptions = { ...localOptions, recognizeAnnexLink: true }
   const accepted = args.checkoutGuard ?? (await captureAcceptedCheckoutGuard(path, markerOptions))
   const result = await runHook('archive', path, repo, undefined, localOptions, {
+    requireStoppedOnTimeout: args.allowFailure,
     identity: { worktreeId: args.worktreeId },
     hooks: args.hooks,
     projectStore: args.projectStore,
@@ -173,6 +179,8 @@ export function removalPreflightError(
   return options.beforeArchiveHook ? new WorktreePreflightRefusal(message) : new Error(message)
 }
 
+type RemovalGate = { finish: (removed: boolean) => Promise<void> }
+
 /** Null when the checkout and its Git row are already gone, e.g. the archive hook removed them. */
 export async function prepareRegisteredLocalWorktreeRemoval(args: {
   repo: Repo
@@ -197,6 +205,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   markerMissing: boolean
   verifyUnlocked: () => Promise<void>
   removeLinkedPaths: () => Promise<void>
+  /** Puts unlinked paths back before the gate reopens a kept checkout. A delete stopped by a quit resumes, so its links stay out. */
+  restoreLinksOnRefusal: (gate: RemovalGate) => RemovalGate
 } | null> {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
   const discardSubmoduleWork = force && args.discardSubmoduleWork === true
@@ -272,6 +282,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       beforeArchiveHook: args.canSkipLocked
     })
   }
+  let removedLinks: RemovedWorktreeLink[] = []
   return {
     refreshed,
     guard,
@@ -352,8 +363,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
         }
       }
     },
-    removeLinkedPaths: () =>
-      removeVerifiedWorktreeLinkedPaths(
+    removeLinkedPaths: async () => {
+      removedLinks = await removeVerifiedWorktreeLinkedPaths(
         canonicalWorktreePath,
         force ? linkedPaths : ignoredLinkedPaths,
         guard,
@@ -361,6 +372,24 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
         localOptions,
         force ? undefined : repo
       )
+    },
+    restoreLinksOnRefusal: (gate) => ({
+      finish: async (removed) => {
+        if (
+          !removed &&
+          removedLinks.length > 0 &&
+          !worktreeRemovalLifetime.signal.aborted &&
+          (await isAcceptedMarkerStillPresent(
+            canonicalWorktreePath,
+            guard.gitdir,
+            localOptions
+          ).catch(() => false))
+        ) {
+          await restoreWorktreeLinkedPaths(removedLinks)
+        }
+        await gate.finish(removed)
+      }
+    })
   }
 }
 
@@ -372,7 +401,7 @@ async function removeVerifiedWorktreeLinkedPaths(
   markerMissing: boolean,
   localOptions: LocalProjectWorktreeGitOptions,
   removalRepo?: Repo
-): Promise<void> {
+): Promise<RemovedWorktreeLink[]> {
   if (
     !markerMissing &&
     !guard.markerOptions.forbidAnyMarker &&
@@ -391,7 +420,8 @@ async function removeVerifiedWorktreeLinkedPaths(
         ...localOptions,
         removalRepo
       })
-      await removeWorktreeLinkedPaths(canonicalWorktreePath, current)
+      return removeWorktreeLinkedPaths(canonicalWorktreePath, current)
     }
   }
+  return []
 }

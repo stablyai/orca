@@ -1,4 +1,5 @@
 import { encodePowerShellCommand } from '../../shell/launch/powershell-command-encoding'
+import { selfQuotePowerShellNativeArgExpression } from '../../shell/launch/powershell-native-argument'
 import {
   buildShellCommandFromArgv,
   isPosixStartupShell,
@@ -143,13 +144,21 @@ function normalizeHermesArgv(
 
 function buildQueryCommand(argv: string[], shell: AgentStartupShell): string {
   if (!isPosixStartupShell(shell)) {
+    const exeLiteral = quoteStartupArg(argv[0], 'powershell')
     const invocation = buildShellCommandFromArgv(argv, 'powershell').replace(
       quoteStartupArg(QUERY_ARG_PLACEHOLDER, 'powershell'),
-      `"--query=$${POWERSHELL_NATIVE_QUERY_VARIABLE}"`
+      `$${POWERSHELL_NATIVE_QUERY_VARIABLE}`
     )
     // Remove startup prompts from child-tool env; the long-lived parent retains transport env for compatibility.
-    // PowerShell 5 requires native-Windows quote escaping before constructing argv.
-    const script = `$${POWERSHELL_QUERY_VARIABLE} = $env:${ORCA_HERMES_STARTUP_QUERY_ENV}; $${POWERSHELL_NATIVE_QUERY_VARIABLE} = $${POWERSHELL_QUERY_VARIABLE} -replace '(\\\\*)"', '$1$1\\"'; Remove-Item Env:${ORCA_HERMES_STARTUP_QUERY_ENV} -ErrorAction SilentlyContinue; ${invocation}`
+    // PowerShell 5.1 needs C-runtime \" escaping for .exe targets, while .bat/.cmd shims go through cmd.exe
+    // and need cmd-safe "" quoting with ^% outside quotes and normalized newlines.
+    const script = [
+      `$${POWERSHELL_QUERY_VARIABLE} = $env:${ORCA_HERMES_STARTUP_QUERY_ENV}`,
+      `Remove-Item Env:${ORCA_HERMES_STARTUP_QUERY_ENV} -ErrorAction SilentlyContinue`,
+      `$__orcaCmd = & { Set-StrictMode -Off; $c = Get-Command ${exeLiteral} -ErrorAction SilentlyContinue | Select-Object -First 1; $s = if ($c.ResolvedCommand) { $c.ResolvedCommand.Source } else { $c.Source }; (${exeLiteral} -match '\\.(bat|cmd)$') -or ($s -match '\\.(bat|cmd)$') }`,
+      `$${POWERSHELL_NATIVE_QUERY_VARIABLE} = if ($__orcaCmd) { $s = ('--query=' + $${POWERSHELL_QUERY_VARIABLE}) -replace '[\\r\\n]+', ' '; (@($s -split '%') | ForEach-Object { if ($_ -eq '') { '' } else { ${selfQuotePowerShellNativeArgExpression('$_')} } }) -join '^%' } else { '--query=' + ($${POWERSHELL_QUERY_VARIABLE} -replace '(\\\\*)"', '$1$1\\"') }`,
+      invocation
+    ].join('; ')
     return `powershell.exe -NoProfile -EncodedCommand ${encodePowerShellCommand(script)}`
   }
   const invocation = buildShellCommandFromArgv(argv, 'posix').replace(

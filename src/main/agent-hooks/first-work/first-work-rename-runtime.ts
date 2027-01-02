@@ -23,6 +23,7 @@ import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/work
 import type { TerminalRecords } from '../../runtime/terminal/records/terminal-records-contract'
 import type { SessionTabEdits } from '../../runtime/session-tabs/session-tab-edits-contract'
 import { resolveWorktreeMetaOwner } from '../../persistence/host-qualified-worktree-meta'
+import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
 import { workspaceMetadataSetRow } from '#shared/worktree/metadata/workspace-metadata-set'
 import {
   composeWorktreeHostIdentity,
@@ -213,6 +214,18 @@ export function firstWorkRenameDeps(
         hostWorktreeTarget({ id: worktreeId, hostId: LOCAL_EXECUTION_HOST_ID }),
         { taskFolderMembers }
       )
+    },
+    moveReviewLinkBranch: (worktreeId, from, to) => {
+      const saved = localMeta(worktreeId)?.reviewLinkBranch
+      if (
+        saved &&
+        canonicalHostedReviewBranchIdentity(saved) === canonicalHostedReviewBranchIdentity(from)
+      ) {
+        store.setWorktreeMeta(
+          hostWorktreeTarget({ id: worktreeId, hostId: LOCAL_EXECUTION_HOST_ID }),
+          { reviewLinkBranch: to }
+        )
+      }
     },
     renameWorktreeFolder: ENABLE_FIRST_WORK_FOLDER_RENAME
       ? (worktreeId, newLeaf) =>

@@ -22,7 +22,10 @@ import {
 import { BotGroupReplyStore, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
 
 export type { PendingGroupTurn } from './bot-group-messages-db'
-export type { UnreadBotGroupRoomMailRow } from './bot-group-peer-mail-db'
+export type {
+  BotGroupRemoteHandOffIntent,
+  UnreadBotGroupRoomMailRow
+} from './bot-group-peer-mail-db'
 export type BotGroupLatestOrder =
   | { post: number }
   | { after: number; reply: number; tie?: number }
@@ -103,7 +106,12 @@ function ensureBotGroupTables(db: Database.Database): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_sidebar (group_id TEXT PRIMARY KEY, sidebar_order INTEGER, latest TEXT);
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks (request_id TEXT PRIMARY KEY, message_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_remote_asks_message ON bot_group_remote_asks(message_id);
-    CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
+    CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS bot_group_remote_handoffs (
+      mail_id TEXT PRIMARY KEY, group_id TEXT NOT NULL, message_id TEXT NOT NULL, request_id TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS bot_group_remote_handoffs_group ON bot_group_remote_handoffs(group_id);
+    CREATE TRIGGER IF NOT EXISTS bot_groups_drop_remote_handoffs AFTER DELETE ON bot_groups
+      BEGIN DELETE FROM bot_group_remote_handoffs WHERE group_id = OLD.id; END;`)
   ensureBotGroupReplyTables(db)
   ensureBotGroupReplyIntents(db)
   for (const [table, field] of KEPT_FIELDS) {

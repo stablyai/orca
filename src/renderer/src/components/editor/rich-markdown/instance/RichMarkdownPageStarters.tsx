@@ -8,29 +8,23 @@ import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
-import { basename } from '@/lib/path'
 import * as docTemplates from '@/lib/editor/markdown/documents/markdown-document-templates'
-import { requestMarkdownTemplateSelection } from '@/lib/editor/markdown/documents/markdown-template-picker-request'
-import { extractFrontMatter } from '#shared/markdown/markdown-front-matter'
-import { getCachedMarkdownRichModeEligibility } from '../../markdown/render-mode/markdown-rich-mode-eligibility-cache'
 import { getUntitledFileRoot } from '../../panel/untitled-rename/untitled-file-rename-path'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { isEmptyPageBodyForStarters } from '../schema/rich-markdown-placeholder'
 import * as tpl from './rich-markdown-page-templates'
+import {
+  insertPickedWorkspaceTemplate,
+  workspaceTemplateReadContext,
+  type RichMarkdownPageOwner
+} from './rich-markdown-workspace-template'
 
 type StarterId = tpl.RichMarkdownPageStarterId
-type Owner = Parameters<typeof getEditorFileReadContext>[1] & {
-  fileId: string
-  filePath: string
-  relativePath?: string
-  worktreeRoot: string | null
-}
 type Props = {
   editor: Editor | null
   codec: RichMarkdownEditorCodec
   visible: boolean
-  owner: Owner
+  owner: RichMarkdownPageOwner
   flushPendingSerialization: () => boolean
   onApplyRawMarkdownDocument?: (content: string) => void
 }
@@ -51,15 +45,13 @@ const isReady = (ed: Editor | null): ed is Editor =>
   )
 const canApply = (ed: Editor | null): ed is Editor => isReady(ed) && !ed.view?.composing
 export { canApply as canApplyRichMarkdownPageStarter }
-const readCtx = (o: Owner, root: string | null) =>
-  getEditorFileReadContext(useAppStore.getState(), o, root)
 
 export const useRichMarkdownPageStartersVisible = (editor: Editor | null, enabled: boolean) =>
   useEditorState({ editor: enabled ? editor : null, selector: ({ editor: e }) => isReady(e) }) ===
   true
 
 export function resolveRichMarkdownPageTemplateRoot(
-  o: Pick<Owner, 'filePath' | 'relativePath' | 'worktreeRoot'>
+  o: Pick<RichMarkdownPageOwner, 'filePath' | 'relativePath' | 'worktreeRoot'>
 ): string | null {
   const { filePath, relativePath = '', worktreeRoot } = o
   const root = worktreeRoot?.trim()
@@ -95,7 +87,10 @@ export function RichMarkdownPageStarters(props: Props): React.JSX.Element | null
         r.mounted && r.key === key && setLoaded([key, list])
       void Promise.resolve()
         .then(() =>
-          docTemplates.listMarkdownDocumentTemplates(readCtx(r.owner, templateRoot), templateRoot)
+          docTemplates.listMarkdownDocumentTemplates(
+            workspaceTemplateReadContext(r.owner, templateRoot),
+            templateRoot
+          )
         )
         .then(done, () => done([]))
     }
@@ -133,29 +128,15 @@ export function RichMarkdownPageStarters(props: Props): React.JSX.Element | null
     r.picking = true
     clear()
     const readErr = t('editor.richMarkdown.page.templateReadError', "Couldn't read template.")
-    void (async () => {
-      const sel = await requestMarkdownTemplateSelection(templates, { mode: 'insert' })
-      if (sel.type !== 'template' || !ok()) {
-        return
-      }
-      const ctx = readCtx(r.owner, r.templateRoot)
-      const raw = await docTemplates.readMarkdownDocumentTemplateContent(ctx, sel.template)
-      const typed = editor!.state.doc.firstChild?.textContent.trim() ?? ''
-      const filename = basename(r.owner.filePath)
-      const title = typed || docTemplates.getMarkdownTemplateTitleForFileName(filename)
-      const md = docTemplates.applyMarkdownTemplatePlaceholders(raw, { title, filename })
-      if (!ok() || !md.trim()) {
-        return
-      }
-      const el = getCachedMarkdownRichModeEligibility({ content: md, sizeOverridden: false })
-      if (applyRaw && (extractFrontMatter(md) || el.exceedsSizeLimit || el.unsupportedMessage)) {
-        props.flushPendingSerialization()
-        const h1 = typed ? editor!.getMarkdown().trim() : ''
-        applyRaw(tpl.buildWorkspaceTemplateDocumentSource(h1, md))
-      } else {
-        tpl.insertStarterMarkdownIntoEditor(editor!, codec, md, true)
-      }
-    })()
+    insertPickedWorkspaceTemplate({
+      templates,
+      page: r,
+      editor: editor!,
+      codec,
+      stillApplies: ok,
+      flushPendingSerialization: () => props.flushPendingSerialization(),
+      applyRaw
+    })
       .catch((e) => r.mounted && toast.error(extractIpcErrorMessage(e, readErr)))
       .finally(() => void (r.picking = false))
   }

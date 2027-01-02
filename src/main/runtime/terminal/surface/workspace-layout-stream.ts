@@ -81,6 +81,7 @@ export class WorkspaceLayoutStream {
       homeHostId: deps.homeHostId,
       remoteTerminalHandle: deps.remoteTerminalHandle,
       remoteGroupIds: deps.remoteGroupIds,
+      equalizeSplits: deps.equalizeSplits,
       logFailure: this.logFailure
     })
     this.windowPool = pools.windowPool
