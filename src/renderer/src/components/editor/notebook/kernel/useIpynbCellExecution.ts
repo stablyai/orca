@@ -176,6 +176,7 @@ export function useIpynbCellExecution({
     if (confirmed) {
       trustNotebook(filePath)
     }
+    useAppStore.getState().makePreviewFilePermanent(fileId)
     void runCells(filePath, queued, rootPath)
   }
 
