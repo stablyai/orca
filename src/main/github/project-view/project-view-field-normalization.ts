@@ -115,6 +115,7 @@ export type RawFieldValue = {
   date?: string
   labels?: { nodes?: RawLabel[] }
   users?: { nodes?: RawUser[] }
+  milestone?: { title?: string } | null
   issueFieldValue?: RawFieldValue | null
   pullRequests?: {
     totalCount?: number
@@ -196,6 +197,9 @@ export function normalizeFieldValue(
         .filter((u): u is GitHubProjectUser => u !== null)
       return { kind: 'users', fieldId, users }
     }
+    // Reuse the text kind so paired clients on older versions can show it.
+    case 'ProjectV2ItemFieldMilestoneValue':
+      return raw.milestone?.title ? { kind: 'text', fieldId, text: raw.milestone.title } : null
     case undefined:
     default:
       // Ignore future field types rather than treating compatible schema additions as drift.
