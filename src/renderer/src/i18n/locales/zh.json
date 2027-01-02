@@ -5310,7 +5310,6 @@
         "48565a32bc": "重试下载",
         "933c6fdf5b": "启用并重新启动",
         "1339b82cee": "HTTP/2 下载被阻止",
-        "7274ef6e59": "关闭提示",
         "a726967bd3": "关闭",
         "e944c2de43": "更新验证被阻止",
         "5b309b19f3": "更新未安装",
@@ -15110,7 +15109,7 @@
           "notServing": "Orca 无法确认其在 {{host}} 上的服务器是否正在响应",
           "programMissing": "Orca 服务器未在 {{host}} 上运行，因为其文件缺失或无法读取。连接即可重新安装。",
           "hostDiskFull": "Orca 服务器未在 {{host}} 上运行，因为该主机的磁盘已满。请释放空间，然后重新连接。",
-          "hostNoWrite": "Orca 服务器未在 {{host}} 上运行，因为 Orca 无法写入该主机上的 Orca 文件夹。请授予您的账户写入权限。如果服务器没有自动启动，请重新连接。",
+          "hostNoWrite": "Orca 服务器未在 {{host}} 上运行，因为 Orca 无法写入该主机上的 Orca 文件夹。请授予你的账户写入权限。如果服务器没有自动启动，请重新连接。",
           "hostNewer": "运行的 Orca 服务器比此应用新，它会保留该版本",
           "failureDetails": "详情",
           "cause": {
@@ -27779,8 +27778,7 @@
         "backTitle": "随时可以切换回来",
         "settingPath": "设置 › 实验性 › 统一侧边栏",
         "close": "关闭",
-        "failed": "无法保存新侧边栏设置。请重试",
-        "laterTitle": "随时可以试用对话视图"
+        "failed": "无法保存新侧边栏设置。请重试"
       }
     },
     "agentElsewhere": "在 {{workspace}} 中"
@@ -27958,6 +27956,7 @@
       "cta": "启用会话搜索"
     },
     "eyebrowNew": "新功能",
+    "showMe": "看看",
     "eyebrowTip": "提示",
     "orcaCli": {
       "title": "让智能体通过 Orca CLI 操控 Orca",
@@ -28470,6 +28469,10 @@
     "stalledDetail": "Orca 在崩溃后重新加载了窗口，但始终未能完成加载",
     "crashLoopDetail": "Orca 连续尝试恢复 {{recoveryCount}} 次，但均未成功",
     "driverFallback": "如果仍无效，通常是显卡驱动导致的",
+    "childrenEndedDetail": "安全软件或打开 Orca 的应用可能正在终止 Orca 的进程。",
+    "childrenEndedRestart": "请重启 Orca。如果仍未解决，请退出 Orca，再从“开始”菜单打开。重启会关闭所有 Orca 窗口。",
+    "childrenEndedRestartFailed": "Orca 无法重启。请退出 Orca，再从“开始”菜单打开。",
+    "childrenEndedReopen": "请退出 Orca，再从“开始”菜单打开。",
     "genericDetail": "这通常是显卡驱动或安装问题，请重新加载再试，或退出并重新启动 Orca",
     "title": "Orca 持续加载失败",
     "stalledMessage": "应用窗口在崩溃后的重新加载过程中停止响应",
@@ -31140,7 +31143,7 @@
       "exportIncompletePreview": "这些项目中的部分已保存状态暂时无法移动：",
       "tooLarge": "这些项目的已保存状态过多，无法一次移动。请每次少移动一些项目",
       "pauseFailed": "Orca 无法暂停这些项目中的终端，因此未移动任何内容。已暂停的终端会在你打开时重新启动。请重试",
-      "terminalsStillOpen": "未移动任何内容，因为这些终端仍在项目文件夹中打开：{{names}}。请关闭它们，然后重试。",
+      "terminalsStillOpen": "未移动任何内容，因为以下打开的终端属于这些项目，或曾位于项目文件夹中：{{names}}。请先完成或保存其中的工作，关闭这些终端，然后重试。",
       "unknownTerminalsNamed": "未移动任何内容，因为 Orca 无法确定这些终端位于哪个文件夹：{{names}}。请关闭它们，然后重试。",
       "unknownTerminals": "未移动任何内容，因为 Orca 无法确定某些已打开的终端位于哪个文件夹。请关闭所有浮动终端、设置终端和登录终端，然后重试。",
       "outsideTerminalsNamed": "未移动任何内容，因为 Orca 无法确定这些终端位于哪个文件夹：{{names}}。请关闭它们，或重启 Orca 以关闭它们，然后重试。",
@@ -31274,7 +31277,7 @@
         "hostUpdate": "需要先更新主机",
         "attemptsExhausted": "多次尝试后仍未完成"
       },
-      "openAtLastTry": "上次尝试时，以下终端在项目文件夹中处于打开状态：{{names}}。请关闭仍然打开的终端，然后重试。",
+      "openAtLastTry": "上次尝试时，以下打开的终端属于这些项目，或曾位于项目文件夹中：{{names}}。如果仍有终端打开，请先完成或保存其中的工作，将其关闭，然后重试。",
       "finishPending": "之前一次到 {{distro}} 主机的移动已在主机上完成。Orca 会在重启时在此处完成它，也可以点击“重新检查”立即完成",
       "pathConflict": "将项目移到 {{distro}} 主机的操作已暂停：{{path}} 已作为另一个项目存在于该主机上。请移除其中一个，然后点击“重新检查”。",
       "pathConflictUnnamed": "将项目移到 {{distro}} 主机的操作已暂停：有一个项目已作为另一个项目存在于该主机上。请移除其中一个，然后点击“重新检查”。",
@@ -33782,7 +33785,7 @@
       "homeTitle": "主聊天"
     },
     "google": {
-      "cleanupUnconfirmed": "已删除机器人。主机上可能仍保留部分 Google 设置数据。",
+      "cleanupUnconfirmed": "已删除 bot。主机上可能仍保留部分 Google 设置数据。",
       "turnOn": {
         "title": "要为 {{name}} 开启 Google 吗？",
         "confirm": "开启"
@@ -34493,6 +34496,8 @@
       "openFileFailed": "无法打开 {{name}} 的文件夹",
       "accountChecking": "检查中…",
       "noHome": "无法在此打开 {{name}} 的灵魂与记忆。它们保存在其文件夹 {{path}} 中",
+      "noHomeShared": "无法在此打开 {{name}} 的灵魂与记忆。",
+      "notYours": "你无法更改 {{name}} 的设置。",
       "unreadOffline": "{{host}} 恢复连接后即可打开 {{file}}",
       "itemsStale": {
         "days": "{{days}} 天",
@@ -36154,12 +36159,12 @@
         "updateStorageNote": "保存在 {{host}} 上，绝不会发送到 Orca Cloud。",
         "saveAndReconnect": "保存并重新连接",
         "updateSecretTail": "→ <strong>凭证与基础信息</strong>，然后将新的 <strong>App Secret</strong> 粘贴到下方。如需改用其他应用，请移除此连接器后重新设置。",
-        "serverLabel": "{{service}}地址（可选）",
-        "serverHint": "用于私有化部署的{{service}}：填写其开发者后台地址。使用 {{site}} 请留空。",
-        "serverUnreachable": "{{address}} 上没有{{service}}服务器响应。请检查地址和网络。",
+        "serverLabel": "{{service}} 地址（可选）",
+        "serverHint": "用于私有化部署的 {{service}}：填写其开发者后台地址。使用 {{site}} 请留空。",
+        "serverUnreachable": "{{address}} 上没有 {{service}} 服务器响应。请检查地址和网络。",
         "serverCertificate": "{{host}} 不信任 {{address}} 的证书。请在该电脑上安装公司的证书，然后重试。",
-        "serverNeedsUpdate": "私有化部署的{{service}}需要较新的 Orca。请在 {{host}} 上更新 Orca。",
-        "serverOf": "{{service}}地址：{{address}}"
+        "serverNeedsUpdate": "私有化部署的 {{service}} 需要较新的 Orca。请在 {{host}} 上更新 Orca。",
+        "serverOf": "{{service}} 地址：{{address}}"
       },
       "manualFinish": {
         "title": "在 {{service}} 中完成设置",
@@ -36250,7 +36255,7 @@
         "copyPermissions": "复制权限",
         "permissions": "在<strong>权限管理</strong>的<strong>批量导入/导出权限</strong>中粘贴。",
         "keysTitle": "粘贴密钥",
-        "keys": "在<strong>凭证与基础信息</strong>中复制。仅保存在{{host}}上。",
+        "keys": "在<strong>凭证与基础信息</strong>中复制。仅保存在 {{host}} 上。",
         "eventsTitle": "接收消息",
         "copyEvent": "复制事件",
         "events": "在<strong>事件与回调</strong>中选择<strong>使用长连接接收事件</strong>，然后<strong>验证</strong>并<strong>保存</strong>。在<strong>添加事件</strong>中搜索 <strong>{{event}}</strong>。",
@@ -36260,7 +36265,7 @@
         "publishTitle": "发布应用",
         "publish": "在<strong>版本管理与发布</strong>中创建版本并发布。",
         "testTitle": "给 {{name}} 发一条消息",
-        "pairTitle": "在{{service}}中把这条消息发给 {{name}}",
+        "pairTitle": "在 {{service}} 中把这条消息发给 {{name}}",
         "copyMessage": "复制消息"
       }
     },
@@ -36689,7 +36694,8 @@
       "everyone": "所有拥有 {{name}} 的人",
       "note": "他们可以阅读全部内容并在其中发言。",
       "share": "共享聊天",
-      "failed": "无法更改此聊天的共享对象"
+      "failed": "无法更改此聊天的共享对象",
+      "ended": "“{{title}}”已不再与你共享。"
     }
   },
   "speechModelUpdate": {

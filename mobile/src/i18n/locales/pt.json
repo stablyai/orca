@@ -2022,6 +2022,12 @@
       "download": "Download único de {{size}} MB. Ele é compartilhado pelos chats do {{agent}} no computador que executa este chat.",
       "downloadNoSize": "Download único. Ele é compartilhado pelos chats do {{agent}} no computador que executa este chat.",
       "downloadShort": "Download de {{size}} MB"
+    },
+    "stateCard": {
+      "paused": "{{bot}} não recebe mensagens até você retomá-lo.",
+      "unpaired": "{{host}} não aceita mais este telefone.",
+      "savedAt": "Chat atualizado: {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -4862,7 +4868,9 @@
       "itemsNeedYou": "Itens, {{count}} precisam de você",
       "quickCommands": "Comandos rápidos",
       "items": "Itens",
-      "tabsAndFiles": "Abas e arquivos"
+      "tabsAndFiles": "Abas e arquivos",
+      "notPaired": "Não pareado",
+      "limitReached": "Limite atingido"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Histórico de Agentes",
@@ -6707,7 +6715,8 @@
       "connectLinear": "Conectar Linear",
       "source": "Criar em",
       "linearTeamsEmpty": "Nenhuma equipe do Linear encontrada. Verifique a conexão com o Linear no computador.",
-      "linearTeamsFailed": "Não foi possível carregar as equipes do Linear."
+      "linearTeamsFailed": "Não foi possível carregar as equipes do Linear.",
+      "draftLoadFailed": "Não foi possível carregar seu rascunho"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal em Branco"

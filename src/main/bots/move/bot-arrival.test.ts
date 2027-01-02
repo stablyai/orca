@@ -1,0 +1,309 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { Store } from '../../persistence/loading-store/store'
+import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import { BotController } from '../core/bot-controller'
+import { localBotHomeFilesystem } from '../workspaces/bot-home'
+
+const BOT_ID = 'c1b0a7de-6f0e-4d0c-9a53-0d9f5f0f4a11'
+const move = {
+  moveId: '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01',
+  botId: BOT_ID,
+  installationId: 'a3726ef1-0613-47a4-831c-ce0764261a9e',
+  targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
+}
+const otherMove = { ...move, moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' }
+// Windows makes links only for some users.
+const canLink = process.platform !== 'win32'
+const input = { name: 'Scout', agent: 'codex' } as const
+
+let root: string
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'orca-bot-arrival-'))
+  installFakeAppEnvironment({ getPath: () => root })
+})
+afterEach(async () => {
+  await closeTestStores()
+  rmSync(root, { recursive: true, force: true })
+})
+
+const homes = () => (existsSync(join(root, 'bots')) ? readdirSync(join(root, 'bots')) : [])
+const waiting = () => readdirSync(join(root, 'arriving-bots'))
+const textOf = (...path: string[]) => readFileSync(join(root, ...path), 'utf8')
+
+/** This computer, started on what the last run left on disk. */
+function start() {
+  const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
+  const deps = {
+    getStore: () => store,
+    notifyBotsWritten: () => {},
+    createFolderWorkspace: async (home: Parameters<Store['createFolderWorkspace']>[0]) =>
+      store.createFolderWorkspace(home),
+    deleteFolderWorkspace: async (id: string) => store.removeFolderWorkspace(id),
+    deleteBotAutomations: async () => {},
+    botsRoot: () => join(root, 'bots'),
+    slackIconsRoot: () => join(root, 'icons'),
+    shareRolesFile: () => join(root, 'roles.json'),
+    filesystem: { ...localBotHomeFilesystem }
+  }
+  const bots = new BotController(deps)
+  return {
+    store,
+    deps,
+    bots,
+    arrivals: bots.arrivals,
+    stop: () => store.freezeWritesAsync(),
+    live: () => bots.list().map(({ id, name }) => [id, name])
+  }
+}
+const arrive = async (to: ReturnType<typeof start>, each = move, settings = input) => {
+  const made = await to.arrivals.arrive(each, settings)
+  if (!('folder' in made)) {
+    throw new Error(made.answer)
+  }
+  writeFileSync(join(made.folder, 'SOUL.md'), 'I am Scout')
+  return made.folder
+}
+
+/** The first write that holds `state` fails, once `meanwhile` has run. */
+function failSaveOf(store: Store, state: string, meanwhile = () => {}) {
+  const flush = store.flushPendingOrThrowAsync
+  let failed = false
+  vi.spyOn(store, 'flushPendingOrThrowAsync').mockImplementation(async (...args) => {
+    if (!failed && store.parts.bots.getBotOfferRow('botArrival', move.moveId)?.state === state) {
+      failed = true
+      meanwhile()
+      await new Promise((resolve) => setImmediate(resolve))
+      throw new Error('disk full')
+    }
+    return flush(...args)
+  })
+}
+
+// Two computers acting as one bot, or none: what this one decided must outlive a stop and a late ask.
+describe('a bot that moves here', () => {
+  it('is no bot and no workspace until it goes live under its own id, and a late cancel cannot undo it', async () => {
+    const first = start()
+    const folder = await arrive(first)
+    expect([first.store.getBotsIncludingPending(), homes()]).toEqual([[], []])
+    expect(first.store.getFolderWorkspaces()).toEqual([])
+    expect(await first.arrivals.decision(move)).toBe('absent')
+    await first.stop()
+
+    const second = start()
+    await second.arrivals.resume()
+    expect(await second.arrivals.arrive(move, input)).toEqual({ folder })
+    expect(await second.arrivals.open(move)).toBe('arrived')
+    expect([second.live(), homes(), waiting()]).toEqual([[[BOT_ID, 'Scout']], ['scout'], []])
+    expect(textOf('bots', 'scout', 'SOUL.md')).toBe('I am Scout')
+    expect(JSON.parse(textOf('bots', 'scout', 'bot.json')).id).toBe(BOT_ID)
+    await second.stop()
+
+    const third = start()
+    expect(await third.arrivals.cancel(move)).toBe('arrived')
+    expect(await third.arrivals.arrive(move, input)).toEqual({ answer: 'arrived' })
+    expect([third.live(), homes()]).toEqual([[[BOT_ID, 'Scout']], ['scout']])
+    await third.bots.delete({ botId: BOT_ID, deleteFolder: true })
+    await third.stop()
+
+    const fourth = start()
+    await fourth.arrivals.resume()
+    expect([fourth.live(), homes()]).toEqual([[], []])
+  })
+
+  it('never arrives once cancelled, also when the cancel came first', async () => {
+    const first = start()
+    await arrive(first)
+    expect(await first.arrivals.cancel(move)).toBe('cancelled')
+    expect(await first.arrivals.cancel(otherMove)).toBe('cancelled')
+    expect(waiting()).toEqual([])
+    await first.stop()
+
+    const second = start()
+    for (const cancelled of [move, otherMove]) {
+      expect(await second.arrivals.arrive(cancelled, input)).toEqual({ answer: 'cancelled' })
+      expect(await second.arrivals.open(cancelled)).toBe('cancelled')
+    }
+    expect([second.live(), homes(), waiting()]).toEqual([[], [], []])
+  })
+
+  it.each(['its files', 'its workspace', 'its record'])(
+    'goes live once at the next start when a stop cut it before %s',
+    async (cut) => {
+      const first = start()
+      await arrive(first)
+      const stopped = () => {
+        throw new Error('stopped')
+      }
+      if (cut === 'its files') {
+        first.deps.filesystem.writeText = async () => stopped()
+      } else if (cut === 'its workspace') {
+        first.deps.createFolderWorkspace = async () => stopped()
+      } else {
+        vi.spyOn(first.store, 'saveBot').mockImplementation(stopped)
+      }
+      expect(await first.arrivals.open(move)).toBe('arrived')
+      expect(first.live()).toEqual([])
+      await first.store.flushPendingOrThrowAsync()
+      await first.stop()
+
+      const second = start()
+      await second.bots.create({ name: 'Scout', agent: 'codex' })
+      await second.arrivals.resume()
+      await second.arrivals.resume()
+      expect(second.live()).toHaveLength(2)
+      expect(second.live()).toContainEqual([BOT_ID, 'Scout 2'])
+      expect([second.store.getFolderWorkspaces().length, homes().length]).toEqual([2, 2])
+      const bot = second.bots.list().find(({ id }) => id === BOT_ID)
+      const home = second.store
+        .getFolderWorkspaces()
+        .find(({ id }) => id === bot!.folderWorkspaceId)
+      expect(home?.name).toBe('Scout 2')
+      expect(textOf('bots', bot!.folder, 'SOUL.md')).toBe('I am Scout')
+      expect(waiting()).toEqual([])
+    }
+  )
+
+  it('leaves the folder alone that another bot has made in its place after a stop', async () => {
+    const first = start()
+    await arrive(first)
+    first.deps.filesystem.writeText = async () => {
+      throw new Error('stopped')
+    }
+    await first.arrivals.open(move)
+    await first.stop()
+    rmSync(join(root, 'bots', 'scout'), { recursive: true })
+
+    const second = start()
+    const other = await second.bots.create({ name: 'Scout', agent: 'codex' })
+    await second.arrivals.resume()
+    expect(JSON.parse(textOf('bots', 'scout', 'bot.json')).id).toBe(other.id)
+    expect(second.live()).toEqual([[other.id, 'Scout']])
+  })
+
+  it('does not go live on a decision that did not reach the disk', async () => {
+    const first = start()
+    const { store, arrivals } = first
+    await arrive(first)
+    let asked: Promise<unknown> | undefined
+    failSaveOf(store, 'arrived', () => (asked = arrivals.decision(move)))
+    await expect(arrivals.open(move)).rejects.toThrow('disk full')
+    expect(await asked).toBe('absent')
+    expect(first.live()).toEqual([])
+    expect(await arrivals.cancel(move)).toBe('cancelled')
+  })
+
+  it('keeps nothing when its first save fails', async () => {
+    const { store, arrivals } = start()
+    failSaveOf(store, 'arriving')
+    await expect(arrivals.arrive(move, input)).rejects.toThrow('disk full')
+    expect(store.parts.bots.getBotOfferRow('botArrival', move.moveId)).toBeUndefined()
+    expect(existsSync(join(root, 'arriving-bots'))).toBe(false)
+  })
+
+  it.skipIf(!canLink).each(['open', 'cancel'] as const)(
+    'writes and deletes nothing through a link or in a folder that was there on %s',
+    async (act) => {
+      const outside = join(root, 'outside')
+      const kept = join(root, 'bots', 'scout')
+      for (const path of [outside, kept]) {
+        mkdirSync(path, { recursive: true })
+        writeFileSync(join(path, 'AGENTS.md'), 'mine')
+        writeFileSync(join(path, 'bot.json'), JSON.stringify({ id: BOT_ID }))
+      }
+      const first = start()
+      const folder = await arrive(first)
+      symlinkSync(join(outside, 'AGENTS.md'), join(folder, 'AGENTS.md'))
+      symlinkSync(join(outside, 'bot.json'), join(folder, 'bot.json'))
+      symlinkSync(outside, join(folder, 'skills'))
+      await first.arrivals[act](move)
+      for (const path of [outside, kept]) {
+        expect(readdirSync(path).sort()).toEqual(['AGENTS.md', 'bot.json'])
+        expect(readFileSync(join(path, 'AGENTS.md'), 'utf8')).toBe('mine')
+      }
+      expect(JSON.parse(readFileSync(join(outside, 'bot.json'), 'utf8'))).toEqual({ id: BOT_ID })
+      expect(homes()).toEqual(act === 'open' ? ['scout', 'scout-2'] : ['scout'])
+      expect(waiting()).toEqual([])
+    }
+  )
+
+  it('gives one bot and one move id to one arrival when several ask at once', async () => {
+    const first = start()
+    const { arrivals } = first
+    const sameMove = { ...move, botId: 'd2c1b8ef-7a1f-4e1d-8b64-1ea06a105b22' }
+    const asked = await Promise.allSettled(
+      [move, sameMove, otherMove].map((each, index) =>
+        arrivals.arrive(each, { ...input, name: `Scout ${index}` })
+      )
+    )
+    expect(asked.map(({ status }) => status)).toEqual(['fulfilled', 'rejected', 'rejected'])
+    await expect(arrivals.cancel(sameMove)).rejects.toThrow('bot_move_conflict')
+    for (const bad of [{ botId: '/../../outside' }, { botId: 'a'.repeat(300) }, { moveId: '' }]) {
+      await expect(arrivals.arrive({ ...otherMove, ...bad }, input)).rejects.toThrow()
+    }
+    expect([readdirSync(root).includes('outside'), waiting().length]).toEqual([false, 1])
+    expect(await arrivals.open(move)).toBe('arrived')
+    await expect(arrivals.arrive(otherMove, input)).rejects.toThrow('bot_move_bot_exists')
+    expect(first.live()).toEqual([[BOT_ID, 'Scout 0']])
+  })
+
+  it('refuses a name or an id taken here before anything is decided', async () => {
+    const first = start()
+    const { store, bots, arrivals } = first
+    await arrive(first)
+    const made = await bots.create({ name: 'Scout', agent: 'codex' })
+    await expect(arrivals.open(move)).rejects.toThrow('bot_name_taken')
+    await bots.update(made.id, { name: 'Other' })
+    store.saveBotOfferDraft({ ...made, id: BOT_ID, name: 'Offered' })
+    await expect(arrivals.open(move)).rejects.toThrow('bot_move_bot_exists')
+    expect(await arrivals.decision(move)).toBe('absent')
+    expect(await arrivals.cancel(move)).toBe('cancelled')
+    expect(store.getBotsIncludingPending().map(({ name }) => name)).toEqual(['Other', 'Offered'])
+  })
+
+  it.each(canLink ? ['a link', 'a file'] : ['a file'])(
+    'refuses a memory that is %s while the move can still be called off',
+    async (kind) => {
+      const first = start()
+      const memory = join(await arrive(first), 'memory')
+      if (kind === 'a link') {
+        symlinkSync(join(root, 'nowhere'), memory)
+      } else {
+        writeFileSync(memory, 'no folder')
+      }
+      await expect(first.arrivals.open(move)).rejects.toThrow('bot_move_folder_unusable')
+      expect(await first.arrivals.cancel(move)).toBe('cancelled')
+      expect([first.live(), homes(), waiting()]).toEqual([[], [], []])
+    }
+  )
+
+  it('refuses a name that would make the saved bot unreadable', async () => {
+    const { store, arrivals } = start()
+    for (const name of ['   ', 'two\nlines', 'a'.repeat(65)]) {
+      await expect(arrivals.arrive(move, { ...input, name })).rejects.toThrow()
+    }
+    expect(store.parts.bots.getBotArrivals()).toEqual([])
+  })
+
+  it.skipIf(!canLink)('goes live when the bots folder is a link to another place', async () => {
+    mkdirSync(join(root, 'elsewhere', 'real'), { recursive: true })
+    symlinkSync(join(root, 'elsewhere', 'real'), join(root, 'bots'))
+    const first = start()
+    await arrive(first)
+    expect(readdirSync(join(root, 'elsewhere')).sort()).toEqual(['arriving-bots', 'real'])
+    expect(await first.arrivals.open(move)).toBe('arrived')
+    expect(textOf('elsewhere', 'real', 'scout', 'SOUL.md')).toBe('I am Scout')
+  })
+})

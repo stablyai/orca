@@ -3,34 +3,31 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PaneTitleOverlayRect } from './pane-title-overlay-rects'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type { CSSProperties, RefObject } from 'react'
-import { PaneActionButton, PaneSplitButton } from '@/components/pane-header/PaneActionButton'
+import { paneControl, paneSplitAction } from '@/components/pane-header/PaneActionButton'
 import {
   PaneHeaderEndButtons,
   type PaneEndActions
 } from '@/components/pane-header/PaneExpandAndClose'
-import { Eraser, SquareTerminal } from 'lucide-react'
-import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
+import { Eraser, SquareTerminal, MessagesSquare } from 'lucide-react'
+import {
+  focusPaneIfFocusUnclaimed,
+  focusPanePreservingOverlays
+} from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { TerminalPaneHeaderDropSurface } from '../input/file-drop/TerminalPaneHeaderDropSurface'
 import { TerminalPaneResumeInChatButton } from '../chat/TerminalPaneResumeInChatButton'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { NativeChatSettingsButton } from '../../native-chat/appearance/NativeChatSettingsButton'
-import { PaneHandOffButton } from '../../pane-header/PaneHandOffButton'
+import { chatSettingsAction } from '../../native-chat/appearance/NativeChatSettingsButton'
+import { paneHandOffAction } from '../../pane-header/PaneHandOffButton'
 import {
   PaneHeaderButtons,
   isPaneHeaderButtonsTarget,
-  type PaneHeaderSurface
+  type PaneHeaderAction
 } from '../../pane-header/PaneHeaderButtons'
-import {
-  hiddenPaneHeaderButtons,
-  type HideablePaneHeaderButton
-} from '#shared/workspace-layout/pane-header-buttons'
 import { PaneHeaderTitle } from './PaneHeaderTitle'
 import { usePaneHeaderTabSources } from '@/components/tab-bar/terminal-tabs/use-pane-header-title'
 import {
@@ -47,27 +44,6 @@ function restoredNotice(reasons: SessionRestoredBannerPaneReasons, paneId: numbe
   return reason === 'resume-unavailable'
     ? SESSION_RESUME_UNAVAILABLE_BANNER_TEXT
     : SESSION_RESTORED_BANNER_TEXT
-}
-
-/** The hideable buttons this pane can offer, and which UI it is showing. */
-function terminalPaneHeaderButtons(pane: {
-  isActivePane: boolean
-  canShowTerminal?: boolean
-  canHandOff?: boolean
-  canResumeInChat?: boolean
-  showSplitButton: boolean
-}): { surface: PaneHeaderSurface; available: HideablePaneHeaderButton[] } {
-  const available: HideablePaneHeaderButton[] = []
-  if (pane.isActivePane && pane.canHandOff) {
-    available.push('hand_off')
-  }
-  if (pane.isActivePane && pane.canResumeInChat && !pane.canShowTerminal) {
-    available.push('resume_in_chat')
-  }
-  if (pane.showSplitButton) {
-    available.push('split')
-  }
-  return { surface: pane.isActivePane && pane.canShowTerminal ? 'chat' : 'terminal', available }
 }
 
 type TerminalPaneHeaderOverlayProps = {
@@ -162,7 +138,7 @@ export default function TerminalPaneHeaderOverlay({
   const t = useTranslate()
   const recentImagesEnabled =
     useAppStoreKey('settings', (s) => s?.terminalDroppedImagesPreview) !== false
-  const hiddenButtons = useAppStoreKey('settings', hiddenPaneHeaderButtons)
+
   const tabSources = usePaneHeaderTabSources(tabId, worktreeId)
 
   const renderPaneHeader = (
@@ -180,14 +156,75 @@ export default function TerminalPaneHeaderOverlay({
     if (!showHeader || !overlayRect) {
       return null
     }
-    const { surface, available } = terminalPaneHeaderButtons({
-      isActivePane,
-      canShowTerminal,
-      canHandOff: canContinueAgentSessionInNewSession,
-      canResumeInChat: canResumeInNewNativeChat,
-      showSplitButton
-    })
-    const shownButtons = available.filter((button) => !hiddenButtons.includes(button))
+    const surface = isActivePane && canShowTerminal ? 'chat' : 'terminal'
+    const focusAfterMenu = () => {
+      if (managerRef.current?.getActivePane()?.container === pane.container) {
+        focusPanePreservingOverlays(pane)
+      }
+    }
+    const buttons: PaneHeaderAction[] = []
+    if (isActivePane && canContinueAgentSessionInNewSession) {
+      buttons.push(paneHandOffAction(t, surface, () => onContinueAgentSessionInNewSession?.(pane)))
+    }
+    if (surface === 'chat') {
+      buttons.push(
+        paneControl('show_terminal', {
+          focusAfterMenu,
+          icon: <SquareTerminal />,
+          label: t('components.native-chat.toggle.showTerminal', 'Show terminal'),
+          run: () => onShowTerminal?.()
+        })
+      )
+    } else if (isActivePane && canResumeInNewNativeChat) {
+      buttons.push({
+        id: 'resume_in_chat',
+        icon: <MessagesSquare />,
+        label: t(
+          'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewNativeChat',
+          'Resume in New Chat'
+        ),
+        render: (menu) => (
+          <TerminalPaneResumeInChatButton
+            menu={menu}
+            tabId={tabId}
+            worktreeId={worktreeId}
+            paneKey={makePaneKey(tabId, pane.leafId)}
+          />
+        )
+      })
+    }
+    if (title) {
+      buttons.push(
+        paneControl('remove_title', {
+          focusAfterMenu,
+          icon: <Eraser />,
+          label: t(
+            'auto.components.terminal.pane.TerminalPane.f984ab2a30',
+            'Remove pane title: {{value0}}',
+            { value0: title }
+          ),
+          run: () => {
+            onRemoveTitle(pane.id)
+            focusPanePreservingOverlays(pane)
+          }
+        })
+      )
+    }
+    if (surface === 'chat') {
+      buttons.push(chatSettingsAction(t))
+    }
+    if (showSplitButton) {
+      buttons.push(
+        paneSplitAction(
+          t,
+          overlayRect.splitSide,
+          () => onSplitPane(pane, 'vertical'),
+          () => onSplitPane(pane, 'horizontal'),
+          isActivePane ? 'terminal-pane-split-target' : undefined,
+          () => focusPaneIfFocusUnclaimed(managerRef.current?.getActivePane() ?? null)
+        )
+      )
+    }
     const canDrag = paneCount > 1 || (hasPaneHeader && !isTabPinned)
     return (
       <TerminalPaneHeaderDropSurface
@@ -293,70 +330,7 @@ export default function TerminalPaneHeaderOverlay({
               {showAlwaysOnHeaders && !(isActivePane && canShowTerminal) && chips}
             </div>
             {showAlwaysOnHeaders || hasPaneHeader ? (
-              <PaneHeaderButtons
-                surface={surface}
-                available={available}
-                splitSide={overlayRect.splitSide}
-              >
-                {shownButtons.includes('hand_off') ? (
-                  <PaneHandOffButton
-                    surface={surface}
-                    onHandOff={() => onContinueAgentSessionInNewSession?.(pane)}
-                  />
-                ) : null}
-                {canShowTerminal && isActivePane ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="pane-title"
-                        size="icon-xs"
-                        aria-label={t(
-                          'components.native-chat.toggle.showTerminal',
-                          'Show terminal'
-                        )}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          onShowTerminal?.()
-                        }}
-                      >
-                        <SquareTerminal className="size-3" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" sideOffset={4}>
-                      {t('components.native-chat.toggle.showTerminal', 'Show terminal')}
-                    </TooltipContent>
-                  </Tooltip>
-                ) : shownButtons.includes('resume_in_chat') ? (
-                  <TerminalPaneResumeInChatButton
-                    tabId={tabId}
-                    worktreeId={worktreeId}
-                    paneKey={makePaneKey(tabId, pane.leafId)}
-                  />
-                ) : null}
-                {title ? (
-                  <PaneActionButton
-                    icon={<Eraser />}
-                    label={t(
-                      'auto.components.terminal.pane.TerminalPane.f984ab2a30',
-                      'Remove pane title: {{value0}}',
-                      { value0: title }
-                    )}
-                    run={() => {
-                      onRemoveTitle(pane.id)
-                      focusPanePreservingOverlays(pane)
-                    }}
-                  />
-                ) : null}
-                {canShowTerminal && isActivePane ? <NativeChatSettingsButton /> : null}
-                {shownButtons.includes('split') ? (
-                  <PaneSplitButton
-                    tourTarget={isActivePane ? 'terminal-pane-split-target' : undefined}
-                    side={overlayRect.splitSide}
-                    onSplitRight={() => onSplitPane(pane, 'vertical')}
-                    onSplitDown={() => onSplitPane(pane, 'horizontal')}
-                  />
-                ) : null}
+              <PaneHeaderButtons surface={surface} actions={buttons}>
                 <PaneHeaderEndButtons {...paneEndActions(pane.id)} />
               </PaneHeaderButtons>
             ) : null}
