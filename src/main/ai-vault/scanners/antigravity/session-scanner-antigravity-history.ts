@@ -18,7 +18,10 @@ import {
 } from '#shared/file-content/node-bounded-file-reader'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
-import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
+import {
+  WslTranscriptFsError,
+  isDeterministicTranscriptReadMiss
+} from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import {
   estimateAntigravityWorkspaceIndexBytes,
@@ -31,15 +34,6 @@ import {
   antigravityAcpSessionMetadataPath,
   isAntigravitySessionSlotTranscriptPath
 } from './session-scanner-antigravity-paths'
-
-function isDeterministicMetadataReadMiss(error: unknown): boolean {
-  if (error instanceof NodeFileReadTooLargeError || error instanceof NodeFileNotRegularError) {
-    return true
-  }
-  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
-  // Permission errors persist until file mode changes (which invalidates statFingerprint).
-  return code === 'ENOENT' || code === 'ENOTDIR' || code === 'EACCES' || code === 'EPERM'
-}
 
 /** Propagate cancellation and WSL gate errors so scans report failures and rejected reads remain retryable. */
 export async function readLocalAntigravityHistory(
@@ -79,7 +73,11 @@ export async function readLocalAntigravityHistory(
     ) {
       throw error
     }
-    if (!isDeterministicMetadataReadMiss(error)) {
+    if (!(
+      error instanceof NodeFileReadTooLargeError ||
+      error instanceof NodeFileNotRegularError ||
+      isDeterministicTranscriptReadMiss(error)
+    )) {
       onTransientError?.()
     }
     return null

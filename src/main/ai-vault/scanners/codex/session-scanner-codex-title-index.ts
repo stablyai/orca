@@ -16,20 +16,22 @@ const CODEX_SESSION_INDEX_FILE = 'session_index.jsonl'
 const CODEX_SESSION_INDEX_TITLE_CACHE_MAX = 64
 
 type CodexSessionIndexTitleCacheEntry = {
+  failed?: boolean
   signature: string
   titles: Map<string, string>
   read?: CodexIndexRead
 }
 
-const titleLookupScope = new AsyncLocalStorage<Map<string, Promise<Map<string, string>>>>()
+const titleLookupScope = new AsyncLocalStorage<
+  Map<string, Promise<CodexSessionIndexTitleCacheEntry>>
+>()
 
 export function withCodexSessionIndexTitles<T>(read: () => Promise<T>): Promise<T> {
   return titleLookupScope.run(new Map(), read)
 }
 
 const codexSessionIndexTitleCache = new Map<string, Promise<CodexSessionIndexTitleCacheEntry>>()
-const failedTitleMaps = new WeakSet<Map<string, string>>()
-const inFlightTitleReads = new InFlightPromiseDedupe<Map<string, string>>(
+const inFlightTitleReads = new InFlightPromiseDedupe<CodexSessionIndexTitleCacheEntry>(
   0,
   CODEX_SESSION_INDEX_TITLE_CACHE_MAX
 )
@@ -65,14 +67,16 @@ export async function readCodexSessionIndexTitles(
   const scope = titleLookupScope.getStore()
   const pending = scope?.get(codexHome) ?? readCodexSessionIndexTitlesForHome(codexHome)
   scope?.set(codexHome, pending)
-  const titles = await pending
-  if (failedTitleMaps.has(titles)) {
+  const { titles, failed } = await pending
+  if (failed) {
     onFailedRead?.()
   }
   return titles
 }
 
-async function readCodexSessionIndexTitlesForHome(codexHome: string): Promise<Map<string, string>> {
+async function readCodexSessionIndexTitlesForHome(
+  codexHome: string
+): Promise<CodexSessionIndexTitleCacheEntry> {
   const indexPath = join(codexHome, CODEX_SESSION_INDEX_FILE)
   let signature: string
   let indexStat: Stats
@@ -80,11 +84,7 @@ async function readCodexSessionIndexTitlesForHome(codexHome: string): Promise<Ma
     indexStat = await wslGatedStat(indexPath, 'scan')
     signature = `${indexStat.dev}:${indexStat.ino}:${indexStat.size}:${indexStat.mtimeMs}:${indexStat.ctimeMs}`
   } catch (error) {
-    const empty = new Map<string, string>()
-    if (!isDeterministicTranscriptReadMiss(error)) {
-      failedTitleMaps.add(empty)
-    }
-    return empty
+    return { signature: '', titles: new Map(), failed: !isDeterministicTranscriptReadMiss(error) }
   }
 
   const cachedTitles = await readCachedCodexSessionIndexTitles(codexHome, signature)
@@ -103,7 +103,7 @@ async function loadCodexSessionIndexTitles(
   indexPath: string,
   signature: string,
   indexStat: Stats
-): Promise<Map<string, string>> {
+): Promise<CodexSessionIndexTitleCacheEntry> {
   const cachedTitles = await readCachedCodexSessionIndexTitles(codexHome, signature)
   if (cachedTitles) {
     return cachedTitles
@@ -117,19 +117,17 @@ async function loadCodexSessionIndexTitles(
       if (codexSessionIndexTitleCache.get(codexHome) === pending) {
         codexSessionIndexTitleCache.delete(codexHome)
       }
-      const empty = new Map<string, string>()
-      failedTitleMaps.add(empty)
-      return { signature, titles: empty }
+      return { signature, titles: new Map(), failed: true }
     }
   )
   storeCodexSessionIndexTitleCacheEntry(codexHome, pending)
-  return (await pending).titles
+  return pending
 }
 
 async function readCachedCodexSessionIndexTitles(
   codexHome: string,
   signature: string
-): Promise<Map<string, string> | undefined> {
+): Promise<CodexSessionIndexTitleCacheEntry | undefined> {
   const cached = codexSessionIndexTitleCache.get(codexHome)
   if (!cached) {
     return undefined
@@ -143,7 +141,7 @@ async function readCachedCodexSessionIndexTitles(
     codexSessionIndexTitleCache.delete(codexHome)
     codexSessionIndexTitleCache.set(codexHome, cached)
   }
-  return entry.titles
+  return entry
 }
 
 function storeCodexSessionIndexTitleCacheEntry(

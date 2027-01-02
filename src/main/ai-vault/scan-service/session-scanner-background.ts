@@ -173,6 +173,6 @@ export function invalidateAiVaultBackgroundCache(paths: string[]): Promise<void>
 
 export function resetAiVaultScannerBackgroundForTests(): void {
   cachedWslTitleHomes = null
-  clearAiVaultSessionTitleAnswers(true)
+  clearAiVaultSessionTitleAnswers()
   resetAiVaultScannerServiceForTests()
 }

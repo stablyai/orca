@@ -111,13 +111,13 @@ async function readOneTitle(
         return named(title)
       }
     }
-    const dbPath =
+    const antigravitySummariesDbPath =
       request.agent === 'antigravity' && summaryTitles
         ? antigravitySummariesDbPathFromTranscriptPath(transcriptPath)
         : null
-    if (dbPath && summaryTitles) {
+    if (antigravitySummariesDbPath && summaryTitles) {
       // `agy /resume` F2 renames update only `conversation_summaries.db`, so it outranks `conversation_metadata.json`.
-      const title = await summaryTitles(dbPath, request.sessionId)
+      const title = await summaryTitles(antigravitySummariesDbPath, request.sessionId)
       if (signal?.aborted) {
         return null
       }
@@ -125,14 +125,14 @@ async function readOneTitle(
         return named(title)
       }
     }
-    const metadataPath =
+    const antigravityMetadataPath =
       request.agent === 'antigravity'
         ? antigravityMetadataCachePathFromTranscriptPath(transcriptPath)
         : null
-    if (metadataPath) {
-      const title = (await readAntigravityMetadataTitles(metadataPath, signal, onUnsettled)).get(
-        request.sessionId
-      )
+    if (antigravityMetadataPath) {
+      const title = (
+        await readAntigravityMetadataTitles(antigravityMetadataPath, signal, onUnsettled)
+      ).get(request.sessionId)
       if (signal?.aborted) {
         return null
       }
