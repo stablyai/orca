@@ -1,5 +1,10 @@
-import { chmod, stat } from 'node:fs/promises'
-import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
+import { chmod, readFile, rm, stat } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import {
+  credentialFileIsAbsent,
+  inCredentialFileOrder,
+  stageCredentialFile
+} from './credential-file-io'
 import {
   isElectronSyncEncryptionAvailable,
   sealElectronSyncSecret,
@@ -50,6 +55,52 @@ export function writeCredentialFileAtomic(
       requirePrivateWindowsFile
     })
     return published
+  })
+}
+
+/** Saves a credential and its entry in the account list, or neither. `saveCredential` takes the
+ *  `.mutation` turn of `path` itself; the caller holds the list's registry turn. */
+export async function saveCredentialWithListEntry<List>(
+  path: string,
+  steps: {
+    readList: () => Promise<List>
+    saveCredential: () => Promise<void>
+    saveEntry: (list: List) => Promise<void>
+  }
+): Promise<void> {
+  const list = await steps.readList()
+  // Queued together, so a login unlinked in between can't be what gets put back.
+  const [previous] = await Promise.all([
+    inCredentialFileOrder(`${path}.mutation`, () => readPreviousCredential(path)),
+    steps.saveCredential()
+  ])
+  try {
+    await steps.saveEntry(list)
+  } catch (error) {
+    await putBackCredential(path, previous).catch((failure: NodeJS.ErrnoException) =>
+      // Only the code, so nothing of the account reaches the log.
+      console.warn('[credentials] putting back the previous credential failed:', failure.code)
+    )
+    throw error
+  }
+}
+
+/** The sealed bytes, null when there are none, or undefined when they can't be read. */
+async function readPreviousCredential(path: string): Promise<Buffer | null | undefined> {
+  try {
+    return await readFile(path)
+  } catch (error) {
+    return isDefinitiveAbsence(error) ? null : undefined
+  }
+}
+
+async function putBackCredential(path: string, previous: Buffer | null | undefined): Promise<void> {
+  await inCredentialFileOrder(`${path}.mutation`, async () => {
+    // Unreadable before: the new one is the repair. Gone now: it was unlinked meanwhile.
+    if (previous === undefined || (await credentialFileIsAbsent(path))) {
+      return
+    }
+    await (previous ? writeCredentialFileAtomic(path, previous) : rm(path, { force: true }))
   })
 }
 

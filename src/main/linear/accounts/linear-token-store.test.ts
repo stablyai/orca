@@ -454,6 +454,45 @@ describe('a saved Linear API key', () => {
     expect((await getStatus()).workspaces).toMatchObject([{ id: WORKSPACE }, { id: 'org-2' }])
   })
 
+  const reconnects = {
+    key: async () => (await connect('key-2')).ok,
+    login: () =>
+      keepConnectedLinearLogin(
+        { ...EXPIRED, accessToken: 'new' },
+        {
+          identity: { userId: 'u2', name: 'Grace', handle: 'grace' },
+          workspace: { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
+        }
+      ).then(
+        () => true,
+        () => false
+      )
+  }
+  it.each([
+    ['key', 'read'],
+    ['key', 'written'],
+    ['login', 'read'],
+    ['login', 'written']
+  ] as const)(
+    'or login stays with its name when a reconnect by %s finds the list cannot be %s',
+    async (by, failure) => {
+      expect(await connect('other-key')).toMatchObject({ ok: true })
+      await signIn()
+      const list = await getWorkspaceFile()
+      resetWorkspaceFileCacheToEmpty()
+      listReads.failures = failure === 'read' ? 1 : 0
+      listWrites.fail = failure === 'written'
+      expect(await reconnects[by]()).toBe(false)
+      expect(await loadToken({ force: true, workspaceId: WORKSPACE })).toBe('key-1')
+      expect(await readWorkspaceLogin(WORKSPACE)).toMatchObject({
+        accessToken: 'new',
+        clientId: 'c'
+      })
+      expect(await getWorkspaceFile()).toEqual(list)
+      expect(list.workspaces.map(({ id }) => id)).toEqual([WORKSPACE, 'org-2'])
+    }
+  )
+
   it('is left out of the status only for a paired client that cannot show a refusal', async () => {
     expect(await connect('other-key')).toMatchObject({ ok: true })
     accepted.delete('key-1')

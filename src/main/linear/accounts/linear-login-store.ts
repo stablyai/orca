@@ -4,6 +4,7 @@ import { inCredentialFileOrder } from '../../credentials/credential-file-io'
 import { readFile, unlink } from 'node:fs/promises'
 import {
   readStoredCredentialToken,
+  saveCredentialWithListEntry,
   writeEncryptedCredential
 } from '../../credentials/integration-credential-file'
 import {
@@ -123,20 +124,23 @@ export async function keepConnectedLinearLogin(
   if (!workspace) {
     return
   }
-  await inWorkspaceRegistryOrder(async (upsert) => {
-    await saveWorkspaceLogin(workspace.id, login)
-    const saved = (await getWorkspaceFile()).workspaces.find((entry) => entry.id === workspace.id)
-    // An entry already there still gets a new revision, so open Linear lists read again.
-    await upsert(
-      saved ?? {
-        id: workspace.id,
-        organizationId: workspace.id,
-        organizationName: workspace.name,
-        ...(workspace.urlKey ? { organizationUrlKey: workspace.urlKey } : {}),
-        displayName: identity.handle,
-        email: identity.email ?? null
-      },
-      { keepActive: true, loginName: identity.name }
-    )
-  })
+  await inWorkspaceRegistryOrder((upsert) =>
+    saveCredentialWithListEntry(getWorkspaceLoginPath(workspace.id), {
+      readList: getWorkspaceFile,
+      saveCredential: () => saveWorkspaceLogin(workspace.id, login),
+      // An entry already there still gets a new revision, so open Linear lists read again.
+      saveEntry: (file) =>
+        upsert(
+          file.workspaces.find((entry) => entry.id === workspace.id) ?? {
+            id: workspace.id,
+            organizationId: workspace.id,
+            organizationName: workspace.name,
+            ...(workspace.urlKey ? { organizationUrlKey: workspace.urlKey } : {}),
+            displayName: identity.handle,
+            email: identity.email ?? null
+          },
+          { keepActive: true, loginName: identity.name, file }
+        )
+    })
+  )
 }

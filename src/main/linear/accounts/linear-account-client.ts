@@ -19,7 +19,7 @@ import {
   loadCredential,
   type LinearCredential,
   saveTestedConnection,
-  saveWorkspaceToken,
+  saveWorkspaceKey,
   getWorkspaceTokenProtection
 } from './linear-token-store'
 import { CredentialDecryptionError } from '../../credentials/integration-credential-file'
@@ -111,8 +111,7 @@ export async function connect(
     const workspace = workspaceFromLinearData(me, org)
 
     await inWorkspaceRegistryOrder(async (upsert) => {
-      await saveWorkspaceToken(workspace.id, apiKey)
-      await upsert(workspace, { select: true, keyAccepted: true })
+      await saveWorkspaceKey(upsert, workspace, apiKey)
       const legacyWorkspace = await getLegacyWorkspace()
       if (
         legacyWorkspace &&

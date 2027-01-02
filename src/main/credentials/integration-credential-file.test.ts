@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import type * as os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,8 +22,9 @@ import {
   writeEncryptedCredential
 } from './integration-credential-file'
 import { createIntegrationTokenFileCache } from './integration-token-file-cache'
+import { orcaUserDir } from './orca-user-directory'
 import { setJiraFetchTransport } from '../jira/authenticated-request'
-import { connect, getStatus } from '../jira/client'
+import { connect, getStatus, testConnection } from '../jira/client'
 import { jiraStatusOptions } from '../runtime/rpc/methods/integrations/jira/jira-refused-sites'
 import { addIssueComment } from '../jira/jira-issue-mutations'
 
@@ -214,6 +215,31 @@ describe('integration-credential-file async secret sealing', () => {
       await expect(addIssueComment('APP-1', 'hello')).resolves.toMatchObject({ ok: true })
       expect(hosts).toEqual(['main.example.com'])
       expect(await refused()).toEqual([])
+    })
+
+    it('keeps its token and address when a reconnect cannot read the saved sites', async () => {
+      // A scoped token works only through the gateway, the old one only at the site's own address.
+      setJiraFetchTransport(async (url, init) => {
+        if (url.endsWith('/_edge/tenant_info')) {
+          return Response.json({ cloudId: '11111111-2222-4333-8444-555555555555' })
+        }
+        const sent = new Headers(init?.headers).get('authorization')
+        const scoped = sent === `Basic ${btoa('ada@example.com:scoped-token')}`
+        return scoped === (new URL(url).host === 'api.atlassian.com') ? ok() : unauthorized()
+      })
+      expect(await signIn('cloud.atlassian.net', 'old-token')).toMatchObject({ ok: true })
+      const before = await getStatus()
+
+      const list = join(orcaUserDir(), 'jira-sites.json')
+      renameSync(list, `${list}.aside`)
+      mkdirSync(list)
+      expect(await signIn('cloud.atlassian.net', 'scoped-token')).toMatchObject({ ok: false })
+      rmdirSync(list)
+      renameSync(`${list}.aside`, list)
+
+      expect(await testConnection()).toMatchObject({ ok: true })
+      expect(await getStatus()).toEqual(before)
+      expect(await signIn('cloud.atlassian.net', 'scoped-token')).toMatchObject({ ok: true })
     })
 
     it('ignores a late answer for a token that was replaced meanwhile', async () => {

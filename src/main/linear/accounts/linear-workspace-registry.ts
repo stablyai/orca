@@ -246,13 +246,17 @@ type UpsertOptions = {
   keyAccepted?: boolean
   /** The person signed in with a login, by name. */
   loginName?: string
+  /** The list as the caller already read it. */
+  file?: LinearWorkspaceFile
 }
+
+export type UpsertWorkspace = typeof upsertWorkspaceInOrder
 
 async function upsertWorkspaceInOrder(
   workspace: LinearWorkspace,
   options: UpsertOptions = {}
 ): Promise<void> {
-  const file = await getWorkspaceFile()
+  const file = options.file ?? (await getWorkspaceFile())
   const current = file.workspaces.find((entry) => entry.id === workspace.id)
   const credentialRevision = (current?.credentialRevision ?? 0) + 1
   // An older Orca kept a key's owner as displayName alone, which the login's next read replaces.
@@ -306,7 +310,7 @@ export async function resolveWorkspaceId(workspaceId?: string | null): Promise<s
 }
 
 export function inWorkspaceRegistryOrder<T>(
-  run: (upsert: typeof upsertWorkspaceInOrder) => Promise<T>
+  run: (upsert: UpsertWorkspace) => Promise<T>
 ): Promise<T> {
   return inCredentialFileOrder(registryOrderKey(), () => run(upsertWorkspaceInOrder))
 }
