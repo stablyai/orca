@@ -15,7 +15,7 @@ export type PluginEditorTypographySource = {
 /** Windows that keep their own editor zoom, by WebContents id; any other uses the main window's. */
 export type PluginEditorWindowZooms = {
   read(): ReadonlyMap<number | undefined, number>
-  onChanged(listener: () => void): () => void
+  onChanged(listener: (zoom: number, webContentsId: number) => void): () => void
 }
 
 type EditorTypographyStore = {
@@ -85,15 +85,14 @@ export function watchPluginEditorTypography(input: {
       })
     }
   }
-  const checkWindows = (): void => windows?.read().forEach(check)
   // Why read live, not from the listener: silent settings writes must not leave the payload stale.
   const checkAll = (): void => {
     check(store.getUI().editorFontZoomLevel)
-    checkWindows()
+    windows?.read().forEach(check)
   }
   checkAll()
   const stopSettings = store.onSettingsChanged(checkAll)
-  const stopWindows = windows?.onChanged(checkWindows)
+  const stopWindows = windows?.onChanged(check)
   // Why compare the zoom first: UI writes (sidebar widths, focus) are frequent and rarely zoom.
   const stopUI = store.onUIChanged((ui) => {
     if (Object.is(ui.editorFontZoomLevel, zoom)) {

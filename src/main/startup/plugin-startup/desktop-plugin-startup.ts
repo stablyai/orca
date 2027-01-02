@@ -12,7 +12,7 @@ import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-b
 import { createDesktopPluginWslHosts } from '../../plugins/runtime/plugin-desktop-wsl-hosts'
 import { setPluginWslHosts } from '../../plugins/workers/host-api/plugin-wsl-hosts'
 import { setPluginViewForRpc } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
-import { fullAppWindows, mainWindow } from '../../window/app-window-registry'
+import { appWindowByKey, fullAppWindows, mainWindow } from '../../window/app-window-registry'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
 import { mainProcessState } from '../main-process-state'
 import { bindDesktopPluginNotices } from './desktop-plugin-notices'
@@ -46,7 +46,14 @@ export const pluginStartupHost: PluginStartupHost = {
           return zoom === undefined ? [] : [[webContentsId, zoom]]
         })
       ),
-    onChanged: (listener) => appWindowList.ui.onChanged(listener)
+    onChanged: (listener) =>
+      appWindowList.ui.onChanged((windowKey) => {
+        const zoom = appWindowList.ui.get(windowKey)?.editorFontZoomLevel
+        const entry = appWindowByKey(windowKey)
+        if (entry && zoom !== undefined) {
+          listener(zoom, entry.webContentsId)
+        }
+      })
   },
   bindShortcutClaims: (plugins) => setPluginChordSource(pluginServiceChordSource(plugins)),
   registerImageHandler: registerPluginImageProtocol,
