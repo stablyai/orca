@@ -36,7 +36,7 @@ export type RemoteKeyboardInput =
       command: RemoteBrowserClipboardCommand
       chord: RemoteBrowserClipboardChord | null
       fallbackKey: string
-      onGrabEligible?: () => void
+      onCopyFallback?: () => void | Promise<string | null>
     }
   | { method: 'execCommand'; command: 'undo' | 'redo' | 'selectAll' }
 

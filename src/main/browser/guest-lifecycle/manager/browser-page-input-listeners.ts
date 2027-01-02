@@ -115,6 +115,7 @@ export class BrowserPageInputListeners {
     this.grabShortcutCleanupByTabId.set(
       browserTabId,
       setupGrabShortcutForwarding({
+        browserPage: true,
         browserTabId,
         guest,
         resolveRenderer: (tabId) => resolveRendererWebContents(this.host.rendererIdByPageId, tabId),

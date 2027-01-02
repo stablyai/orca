@@ -78,6 +78,11 @@ export const uiTabAndBrowserCommandsApi = {
       callback(target)
     return subscribeToIpc('ui:focusBrowserAddressBar', listener)
   },
+  onCopyBrowserPageUrl: (callback: (target: BrowserPageCommandTarget) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, target: BrowserPageCommandTarget) =>
+      callback(target)
+    return subscribeToIpc('ui:copyBrowserPageUrl', listener)
+  },
   onShowBrowserHistory: (callback: (target: BrowserPageCommandTarget) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, target: BrowserPageCommandTarget) =>
       callback(target)

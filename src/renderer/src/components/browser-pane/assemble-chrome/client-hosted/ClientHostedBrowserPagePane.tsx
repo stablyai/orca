@@ -109,12 +109,14 @@ export function ClientHostedBrowserPagePane(props: Props) {
     isActiveRef.current = isActive
   }, [isActive, onUpdatePageState])
 
-  const guestFocus = useWebviewGuestFocus(webviewRef)
+  const zoom = useBrowserPageZoomFeedback()
   const shortcutOwner = { browserTabId: browserTab.id, workspaceId, isActive, chromeShortcutScope }
   const { startAddressBarFocusGrab } = useBrowserPageChromeFocus({
     ...shortcutOwner,
+    browserTab,
+    flashFeedback: (label) => zoom.feedbackBadgeRef.current?.flash(label),
     addressBarInputRef,
-    guestFocus
+    guestFocus: useWebviewGuestFocus(webviewRef)
   })
   const { addressBarValue, setAddressBarValue, addressBarEditSession } =
     useBrowserAddressBarEditSession({
@@ -122,7 +124,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
       addressBarInputRef,
       startAddressBarFocusGrab
     })
-  const zoom = useBrowserPageZoomFeedback()
   const reload = useBrowserPageReloadActions({
     browserTab: initialization.reloadPage,
     onInitializationAction: initialization.initializationAction,

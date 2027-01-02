@@ -4,6 +4,8 @@ import type {
   KeybindingActionId,
   KeybindingOverrides
 } from '../../../../../shared/keybindings/types'
+import { keybindingMatchesInput } from '#shared/keybindings/matching-input'
+import { shortcutProducesText } from '#shared/keybindings/text-input-shortcut-policy'
 import type { WindowShortcutInput } from '../../../../../shared/keybindings/window-shortcut-policy'
 
 export type BrowserPageChord = {
@@ -27,6 +29,10 @@ const BROWSER_PAGE_CHORDS: readonly BrowserPageChord[] = [
       }
       renderer.send('ui:focusBrowserAddressBar', { browserPageId })
     }
+  },
+  {
+    id: 'browser.copyPageUrl',
+    send: (renderer, browserPageId) => renderer.send('ui:copyBrowserPageUrl', { browserPageId })
   },
   {
     id: 'browser.showHistory',
@@ -66,6 +72,14 @@ const BROWSER_PAGE_CHORDS: readonly BrowserPageChord[] = [
       renderer.send('ui:browserHistoryNavigate', { browserPageId, direction: 'forward' })
   }
 ]
+
+// Only the guest preload can tell whether a field or selection needs the key.
+export function copyPageUrlNeedsGuestCheck(input: WindowShortcutInput): boolean {
+  return (
+    shortcutProducesText(input, process.platform) ||
+    keybindingMatchesInput('Mod+C', input, process.platform)
+  )
+}
 
 export function matchBrowserPageChord(
   input: WindowShortcutInput,

@@ -78,6 +78,7 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
     busy,
     pickerAvailable,
     onGrabToggle,
+    onCopyPageUrl,
     pagePointerOwned,
     hostContextMenus,
     inputQueue,
@@ -104,6 +105,7 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
   const keyboard = useRemoteBrowserPageKeyboard({
     pickerAvailable,
     onGrabToggle,
+    onCopyPageUrl,
     runtimeTarget,
     lifecycle,
     runtimeWorktree,

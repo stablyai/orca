@@ -7,7 +7,7 @@ export type GrabChordPolicy = {
   revision: number
   enabled: boolean
   grabBindings: string[]
-  worktreeBindings: string[]
+  outsideFieldBindings: string[]
   platform: NodeJS.Platform
 }
 

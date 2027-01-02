@@ -13,7 +13,11 @@ import {
   pluginBindsNonEditingChord
 } from '../../../../plugins/commands/plugin-chord-claims'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
-import { matchBrowserPageChord, type BrowserPageChord } from './browser-guest-page-chords'
+import {
+  copyPageUrlNeedsGuestCheck,
+  matchBrowserPageChord,
+  type BrowserPageChord
+} from './browser-guest-page-chords'
 import {
   matchesGuestTabShortcut,
   matchesGuestReboundWorktreeChord,
@@ -332,6 +336,12 @@ export function forwardGuestShortcutInput(
   const isFloatingGuest = ctx.resolveWorktreeId?.(browserTabId) === FLOATING_TERMINAL_WORKTREE_ID
   const chord = pageChord()
   if (chord) {
+    if (
+      chord.id === 'browser.copyPageUrl' &&
+      (textInputOwnsComposition(input) || copyPageUrlNeedsGuestCheck(input))
+    ) {
+      return false
+    }
     chord.send(renderer, browserTabId, workspaceId)
   } else if (!sendOrcaAction(press, renderer, isFloatingGuest, dictates)) {
     if (action?.type === 'dictationKeyDown' || !replaysInRenderer()) {

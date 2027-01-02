@@ -98,6 +98,7 @@ export type KeybindingActionId =
   | 'browser.reload'
   | 'browser.hardReload'
   | 'browser.focusAddressBar'
+  | 'browser.copyPageUrl'
   | 'browser.showHistory'
   | 'browser.grabElement'
   | 'browser.annotateElement'
