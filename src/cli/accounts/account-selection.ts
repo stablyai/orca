@@ -9,6 +9,8 @@ import { getWslAccountTarget } from './account-wsl-location'
 import { getManagedAccountLookupNames } from '../../shared/agent-accounts/managed-account-display-names'
 import { formatAccountsBlock, formatDataAccounts } from './account-list-format'
 import { antigravityAccounts } from './antigravity-account-commands'
+import { normalizeTypedName } from '#shared/text/typed-name-normalization'
+import { foldTypedName } from '../projects/project-selector'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'
 
 const ACCOUNT_AGENTS = ['claude', 'codex', 'opencode', 'devin', 'muse', 'antigravity'] as const
@@ -194,10 +196,17 @@ function resolveSavedAccountId(
   if (byId) {
     return byId.id
   }
-  const needle = query.toLowerCase()
-  const byName = accounts.filter((account) =>
-    account.names.some((name) => name?.toLowerCase() === needle)
+  const normalized = normalizeTypedName(query)
+  const exact = accounts.filter((account) =>
+    account.names.some((name) => name != null && normalizeTypedName(name) === normalized)
   )
+  const folded = foldTypedName(query)
+  const byName =
+    exact.length > 0
+      ? exact
+      : accounts.filter((account) =>
+          account.names.some((name) => name != null && foldTypedName(name) === folded)
+        )
   if (byName.length === 1) {
     return byName[0].id
   }
