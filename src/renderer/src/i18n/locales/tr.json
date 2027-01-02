@@ -477,6 +477,11 @@
         "settingPath": "Ayarlar › Deneysel › Birleşik kenar çubuğu",
         "close": "Kapat",
         "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin."
+      },
+      "statusTip": {
+        "title": "İleti dizilerini duruma göre grupla",
+        "body": "Sizi bekleyenleri ve tamamlananları bir bakışta görün. İleti dizisi seçeneklerinde istediğiniz zaman değiştirin.",
+        "accept": "Duruma göre grupla"
       }
     },
     "agentElsewhere": "{{workspace}} içinde"

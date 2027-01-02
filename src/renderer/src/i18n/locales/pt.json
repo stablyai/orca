@@ -1088,6 +1088,11 @@
         "settingPath": "Configurações › Experimental › Barra lateral unificada",
         "close": "Fechar",
         "failed": "Não foi possível salvar a nova barra lateral. Tente novamente."
+      },
+      "statusTip": {
+        "title": "Agrupar threads por status",
+        "body": "Veja num relance o que precisa de você e o que está concluído. Altere isso quando quiser em Opções de threads.",
+        "accept": "Agrupar por status"
       }
     },
     "agentElsewhere": "em {{workspace}}"

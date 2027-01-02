@@ -474,6 +474,11 @@
         "settingPath": "設定 › 實驗性 › 統一側邊欄",
         "close": "關閉",
         "failed": "無法儲存新的側邊欄設定。請再試一次。"
+      },
+      "statusTip": {
+        "title": "依狀態將討論串分組",
+        "body": "一眼就能看出哪些需要你、哪些已完成。可隨時在討論串選項中變更。",
+        "accept": "依狀態分組"
       }
     },
     "agentElsewhere": "在 {{workspace}} 中"

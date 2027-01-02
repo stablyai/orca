@@ -477,6 +477,11 @@
         "settingPath": "Einstellungen › Experimentell › Einheitliche Seitenleiste",
         "close": "Schließen",
         "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut."
+      },
+      "statusTip": {
+        "title": "Threads nach Status gruppieren",
+        "body": "Sieh auf einen Blick, was dich braucht und was erledigt ist. Ändere das jederzeit unter Thread-Optionen.",
+        "accept": "Nach Status gruppieren"
       }
     },
     "agentElsewhere": "in {{workspace}}"
