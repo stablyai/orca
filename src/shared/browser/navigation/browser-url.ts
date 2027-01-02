@@ -379,7 +379,9 @@ export function resolveBrowserNavigationTarget(
     ) {
       return openTarget(parsed.toString())
     }
-    return isSearchableUnknownSchemeInput(trimmed, parsed) ? searchOrReject() : null
+    return searchEnabled && isSearchableUnknownSchemeInput(trimmed, parsed)
+      ? searchOrReject()
+      : null
   }
   const withHttps = parseUrlOrNull(`https://${trimmed}`)
   if (withHttps && (!searchEnabled || isTypedSchemeLessAddress(trimmed, withHttps))) {
