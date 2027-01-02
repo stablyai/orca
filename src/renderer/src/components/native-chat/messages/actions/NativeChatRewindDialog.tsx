@@ -144,7 +144,7 @@ function NativeChatRewindDialog({
           'components.native-chat.rewind.restoreFilesDescription',
           'Undoes both agent and manual file edits made since this turn.'
         )
-      : sayNativeChatRewindCheckpointUnavailable(availability.reason)
+      : sayNativeChatRewindCheckpointUnavailable(availability.reason, availability)
 
   return (
     <Dialog

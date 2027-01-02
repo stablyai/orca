@@ -15,6 +15,7 @@ import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentS
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
 import { NativeChatSendShortcutSetting } from './NativeChatSendShortcutSetting'
 import { NativeChatEscapeStopSetting } from './NativeChatEscapeStopSetting'
+import { NativeChatRewindCheckpointsSetting } from './NativeChatRewindCheckpointsSetting'
 import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -77,6 +78,7 @@ export function ChatBehaviorSetting({
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
     entries.idleCompaction,
     entries.backgroundCompaction,
+    entries.rewindCheckpoints,
     entries.claudeArtifactTool,
     entries.sendShortcut,
     entries.escapeToStop,
@@ -214,6 +216,12 @@ export function ChatBehaviorSetting({
           )}
         />
       </SearchableSetting>
+      <NativeChatRewindCheckpointsSetting
+        settings={settings}
+        hostScope={hostScope}
+        entry={entries.rewindCheckpoints}
+        forceVisible={forceVisible}
+      />
       <SearchableSetting
         {...entries.claudeArtifactTool}
         id={entries.claudeArtifactTool.targetSectionId}

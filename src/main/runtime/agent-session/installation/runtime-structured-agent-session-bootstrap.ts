@@ -50,6 +50,10 @@ import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/des
 import { workspaceRecordGone } from '../../workspaces/catalog/workspace-record-gone'
 import { reportKeptWorkerExit } from '../../orchestration/workers/turn-stops/restart-worker-stop-report'
 import type { StructuredAgentSessionLaunchContinuation } from '../lifecycle/structured-agent-session-launch-continuation'
+import {
+  resolveSessionRewindCheckpointsEnabled,
+  subscribeRewindCheckpointsChanged
+} from '../../../native-chat/checkpoints/rewind-checkpoint-settings'
 
 type StructuredHostDeps = Exclude<
   Parameters<typeof installStructuredAgentSessionHost>[0],
@@ -179,6 +183,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       idleCompaction: {
         enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false
       },
+      isRewindCheckpointsEnabled: (location) =>
+        resolveSessionRewindCheckpointsEnabled(location, context.requireStore()).enabled,
+      subscribeRewindCheckpointsChanged: (listener) =>
+        subscribeRewindCheckpointsChanged(context.requireStore(), listener),
       nativeChatVisuals: {
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false
       },

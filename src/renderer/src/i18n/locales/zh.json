@@ -23436,7 +23436,8 @@
         "filesRestoreFailedAfterRewind": "聊天已回溯，但无法还原工作区文件。磁盘上的文件更改已保留。",
         "filesKeptAfterRewind": "部分文件已保留，因为 Orca 无法判断它们在这条消息之前是否已存在。",
         "filesPartlyRestored": "聊天已回溯，但 {{folder}} 中的文件可能只还原了一部分。原文件的备份已保留在 {{backupDir}} 中",
-        "filesRestorePartialAfterRewind": "聊天已回溯，但工作区文件还原及随后的回滚未能全部完成。原文件的备份已保留在磁盘上。"
+        "filesRestorePartialAfterRewind": "聊天已回溯，但工作区文件还原及随后的回滚未能全部完成。原文件的备份已保留在磁盘上。",
+        "unavailableCheckpointsDisabled": "每轮对话前的 Git 回溯检查点当前已关闭。此消息没有可用的文件快照。"
       },
       "visualUnavailable": "可视化不可用",
       "visualImageNotFound": "找不到图片",
@@ -25360,7 +25361,14 @@
         "bareGitHubReferencesCopy": "打开项目的议题和 PR。owner/repo#123 和完整 URL 始终会保留链接",
         "bareGitHubReferencesSearchNumber": "议题编号",
         "bareGitHubReferencesSearchAutolink": "自动链接",
-        "bareGitHubReferencesSearchPreview": "预览"
+        "bareGitHubReferencesSearchPreview": "预览",
+        "rewindCheckpointsTitle": "每轮对话前的 Git 回溯检查点",
+        "rewindCheckpointsCopy": "每轮对话前保存一次 Git 快照，以便回溯时同时恢复工作区文件。对于包含大量未跟踪文件的仓库，可在全局或按项目关闭。",
+        "rewindCheckpointsToggleLabel": "切换每轮对话前的 Git 回溯检查点",
+        "rewindCheckpointsSearchRewind": "回溯",
+        "rewindCheckpointsSearchCheckpoint": "检查点",
+        "rewindCheckpointsSearchSnapshot": "快照",
+        "rewindCheckpointsSearchGit": "git"
       },
       "voice": {
         "setupFailed": "无法设置听写",
@@ -26489,6 +26497,19 @@
     "paneHeader": {
       "split": "拆分",
       "buttons": "窗格标题栏按钮"
+    },
+    "RepositoryRewindCheckpointsSection": {
+      "title": "每轮对话前的 Git 回溯检查点",
+      "description": "覆盖 Orca 在此项目中是否于每轮对话前保存 Git 快照。关闭后仍可回溯对话内容。",
+      "keywordRewind": "回溯",
+      "keywordCheckpoint": "检查点",
+      "keywordSnapshot": "快照",
+      "keywordGit": "git",
+      "optionDefault": "默认",
+      "optionDefaultOn": "默认（开启）",
+      "optionDefaultOff": "默认（关闭）",
+      "optionOn": "开启",
+      "optionOff": "关闭"
     }
   },
   "dashboardPopout": {

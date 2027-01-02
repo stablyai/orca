@@ -222,6 +222,8 @@ export async function installOnJournal(
     resolveLaunchEnv: (provider) => context.environment.resolveAgentEnvironment(provider),
     resolveWorkspacePath: deps.resolveWorkspacePath,
     checkpointFolder: wslMovedChatCheckpointFolder,
+    isRewindCheckpointsEnabled: deps.isRewindCheckpointsEnabled,
+    subscribeRewindCheckpointsChanged: deps.subscribeRewindCheckpointsChanged,
     ...(deps.createWorkspacePathResolver
       ? { createWorkspacePathResolver: deps.createWorkspacePathResolver }
       : {}),

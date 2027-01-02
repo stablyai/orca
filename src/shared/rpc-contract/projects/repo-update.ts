@@ -29,10 +29,18 @@ import {
 import { normalizeRepoBadgeColor } from '../../repository/appearance/repo-badge-color'
 import { sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
 import { sanitizeRepoUpstream } from '../../repository/repo-row-normalization'
+import {
+  normalizeRewindCheckpointsRepoOverride,
+  type RewindCheckpointsProjectOverride
+} from '../../native-chat/settings/native-chat-rewind-checkpoints'
 
 type RepoUpdateField = keyof z.infer<typeof RepoUpdateParams>['updates']
 
-type RepoUpdateValues = Repo & ExternalWorktreeImportBase & HookSettingsChange
+type RepoUpdateValues = Omit<Repo, 'rewindCheckpoints'> &
+  ExternalWorktreeImportBase &
+  HookSettingsChange & {
+    rewindCheckpoints?: RewindCheckpointsProjectOverride
+  }
 
 type ClearedByNull =
   | 'projectGroupOrder'
@@ -44,6 +52,7 @@ type ClearedByNull =
   | 'hiddenAt'
   | 'ghAccount'
   | 'browserProfileId'
+  | 'rewindCheckpoints'
 
 /** The fields of the `repo.update` contract; a new one there must be typed and checked here. */
 export type RepoUpdate = {
@@ -124,6 +133,9 @@ export const REPO_UPDATE_CHECKS = {
   projectGroupId: null,
   browserProfileId: clearable(
     orNull((value) => (typeof value === 'string' && value.trim() ? value : undefined))
+  ),
+  rewindCheckpoints: clearable((value) =>
+    value === null || value === 'inherit' ? null : normalizeRewindCheckpointsRepoOverride(value)
   ),
   projectGroupOrder: null,
   sourceControlAi: clearable(orNull(normalizeRepoSourceControlAiOverrides)),

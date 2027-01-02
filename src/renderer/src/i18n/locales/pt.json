@@ -25986,7 +25986,8 @@
         "filesRestoreFailedAfterRewind": "O chat foi revertido, mas não foi possível restaurar os arquivos do espaço de trabalho. As alterações nos arquivos em disco foram mantidas.",
         "filesKeptAfterRewind": "Alguns arquivos foram mantidos porque o Orca não conseguiu determinar se eles já existiam antes desta mensagem.",
         "filesPartlyRestored": "O chat foi revertido, mas os arquivos em {{folder}} podem ter sido restaurados apenas em parte. Uma cópia de backup dos seus arquivos anteriores foi mantida em {{backupDir}}.",
-        "filesRestorePartialAfterRewind": "O chat foi revertido, mas a restauração e o rollback dos arquivos do espaço de trabalho não foram concluídos corretamente. Um backup dos seus arquivos anteriores foi mantido em disco."
+        "filesRestorePartialAfterRewind": "O chat foi revertido, mas a restauração e o rollback dos arquivos do espaço de trabalho não foram concluídos corretamente. Um backup dos seus arquivos anteriores foi mantido em disco.",
+        "unavailableCheckpointsDisabled": "Os checkpoints Git antes de cada turno estão desativados no momento. Nenhum snapshot de arquivos está disponível para esta mensagem."
       },
       "wrapLines": "Quebrar linhas",
       "disableLineWrap": "Desativar quebra de linha",
@@ -28063,7 +28064,14 @@
         "bareGitHubReferencesCopy": "Abre as issues e pull requests do projeto. owner/repo#123 e URLs completas continuam sempre vinculados.",
         "bareGitHubReferencesSearchNumber": "número da issue",
         "bareGitHubReferencesSearchAutolink": "link automático",
-        "bareGitHubReferencesSearchPreview": "pré-visualização"
+        "bareGitHubReferencesSearchPreview": "pré-visualização",
+        "rewindCheckpointsTitle": "Checkpoints Git antes de cada turno",
+        "rewindCheckpointsCopy": "Salva um snapshot Git antes de cada turno para que Voltar também possa restaurar os arquivos do workspace. Desative globalmente ou por projeto em repositórios com muitos arquivos não rastreados.",
+        "rewindCheckpointsToggleLabel": "Alternar checkpoints Git antes de cada turno",
+        "rewindCheckpointsSearchRewind": "voltar",
+        "rewindCheckpointsSearchCheckpoint": "checkpoint",
+        "rewindCheckpointsSearchSnapshot": "snapshot",
+        "rewindCheckpointsSearchGit": "git"
       },
       "voice": {
         "setupFailed": "Não foi possível configurar o ditado.",
@@ -29213,6 +29221,19 @@
     "paneHeader": {
       "split": "Dividir",
       "buttons": "Botões do cabeçalho"
+    },
+    "RepositoryRewindCheckpointsSection": {
+      "title": "Checkpoints Git antes de cada turno",
+      "description": "Substitui se o Orca salva um snapshot Git antes de cada turno do chat neste projeto. Voltar na conversa continua funcionando quando desativado.",
+      "keywordRewind": "voltar",
+      "keywordCheckpoint": "checkpoint",
+      "keywordSnapshot": "snapshot",
+      "keywordGit": "git",
+      "optionDefault": "Padrão",
+      "optionDefaultOn": "Padrão (Ativado)",
+      "optionDefaultOff": "Padrão (Desativado)",
+      "optionOn": "Ativado",
+      "optionOff": "Desativado"
     }
   },
   "csv": {

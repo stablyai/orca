@@ -39,7 +39,12 @@ export type AgentSessionRewindCheckpointUnavailableReason =
 
 export type AgentSessionRewindCheckpointAvailability =
   | { canRestoreFiles: true }
-  | { canRestoreFiles: false; reason: AgentSessionRewindCheckpointUnavailableReason }
+  | {
+      canRestoreFiles: false
+      reason: AgentSessionRewindCheckpointUnavailableReason
+      /** Set when no snapshot was saved and pre-turn checkpoints are disabled for this chat's project or host. */
+      checkpointsDisabled?: true
+    }
 
 export type AgentSessionRewindParams = {
   envelope: AgentSessionMutationEnvelope

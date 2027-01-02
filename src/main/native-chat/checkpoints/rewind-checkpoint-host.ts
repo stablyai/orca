@@ -6,8 +6,14 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../agent-session-wire/host/structured-agent-session-host-types'
-import { hostStructuredAgentSessionCurrentWork } from '../agent-session-wire/observations/structured-agent-session-host-current-work'
-import { rewindCheckpointStorage } from './rewind-checkpoint-storage'
+import {
+  hostStructuredAgentSessionCurrentWork,
+  type StructuredAgentSessionCurrentWorkHost
+} from '../agent-session-wire/observations/structured-agent-session-host-current-work'
+import {
+  rewindCheckpointStorage,
+  type RewindCheckpointJournalDatabase
+} from './rewind-checkpoint-storage'
 import { RewindCheckpointService, type RewindFileRestoreOutcome } from './rewind-checkpoint-service'
 import {
   ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
@@ -51,9 +57,61 @@ export type StructuredAgentSessionRewindCheckpoints = {
   dispose: () => void
 }
 
+type RewindCheckpointHostDeps = Pick<
+  StructuredAgentSessionHostDeps,
+  | 'logger'
+  | 'checkpointFolder'
+  | 'resolveWorkspacePath'
+  | 'isRewindCheckpointsEnabled'
+  | 'subscribeRewindCheckpointsChanged'
+> & {
+  store: Pick<StructuredAgentSessionHostDeps['store'], 'getRecord'> &
+    StructuredAgentSessionCurrentWorkHost['store']
+  agents: {
+    registration: (
+      provider: Parameters<StructuredAgentSessionHostDeps['agents']['registration']>[0]
+    ) => { definition: { capabilities: { rewind?: boolean } } } | null | undefined
+  }
+  journalDatabase: RewindCheckpointJournalDatabase
+}
+
+function createRewindCheckpointServiceSlot(
+  createService: () => RewindCheckpointService,
+  readSubscribeChanged: () => RewindCheckpointHostDeps['subscribeRewindCheckpointsChanged']
+): {
+  get: () => RewindCheckpointService
+  current: () => RewindCheckpointService | null
+  dispose: () => void
+} {
+  let service: RewindCheckpointService | null = null
+  let stopWatch: (() => void) | null = null
+  let disposed = false
+  return {
+    get: () => {
+      if (!service) {
+        service = createService()
+        if (disposed) {
+          service.dispose()
+        } else {
+          const active = service
+          stopWatch = readSubscribeChanged()?.(() => active.cancelDisabledIndexPasses()) ?? null
+        }
+      }
+      return service
+    },
+    current: () => service,
+    dispose: () => {
+      disposed = true
+      stopWatch?.()
+      stopWatch = null
+      service?.dispose()
+    }
+  }
+}
+
 export function createStructuredAgentSessionRewindCheckpoints(
   readHost: () => {
-    deps: StructuredAgentSessionHostDeps
+    deps: RewindCheckpointHostDeps
     sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
     conversationDelivery?: { loop: { isRunning: (id: string) => boolean } }
     runtimeState: {
@@ -64,18 +122,26 @@ export function createStructuredAgentSessionRewindCheckpoints(
     now: () => number
   }
 ): StructuredAgentSessionRewindCheckpoints {
-  let service: RewindCheckpointService | null = null
-  const getService = (): RewindCheckpointService => {
-    if (!service) {
+  const isCheckpointsEnabledForSession = (sessionId: string): boolean => {
+    const { deps } = readHost()
+    const record = deps.store.getRecord(sessionId)
+    return !record || deps.isRewindCheckpointsEnabled?.(record.location) !== false
+  }
+
+  const serviceSlot = createRewindCheckpointServiceSlot(
+    () => {
       const { deps, now } = readHost()
-      service = new RewindCheckpointService(
+      return new RewindCheckpointService(
         rewindCheckpointStorage(deps.journalDatabase),
         deps.logger,
-        now
+        now,
+        undefined,
+        isCheckpointsEnabledForSession
       )
-    }
-    return service
-  }
+    },
+    () => readHost().deps.subscribeRewindCheckpointsChanged
+  )
+  const getService = serviceSlot.get
 
   const resolveSessionDirectory = async (
     sessionId: string,
@@ -109,7 +175,11 @@ export function createStructuredAgentSessionRewindCheckpoints(
       const cwd = await (waitSignal ? waitForPromiseWithSignal(resolved, waitSignal) : resolved)
       return cwd ? inFolder(cwd) : null
     } catch {
-      if (deadline?.timedOut() && !signal?.aborted && service?.hasActiveRestore(sessionId)) {
+      if (
+        deadline?.timedOut() &&
+        !signal?.aborted &&
+        serviceSlot.current()?.hasActiveRestore(sessionId)
+      ) {
         throw new WorkspaceRestoreWaitTimeoutError()
       }
       return null
@@ -206,17 +276,24 @@ export function createStructuredAgentSessionRewindCheckpoints(
     captureTurnBaseline: async (sessionId, clientMessageId, signal, skipSnapshot) => {
       const { deps } = readHost()
       const record = deps.store.getRecord(sessionId)
+      const checkpointsEnabled =
+        !record || deps.isRewindCheckpointsEnabled?.(record.location) !== false
       const shouldCapture =
         skipSnapshot !== true &&
+        checkpointsEnabled &&
         Boolean(record && deps.agents.registration(record.provider)?.definition.capabilities.rewind)
       const workspaceId = record?.location.workspaceId
+      const currentService = serviceSlot.current()
       if (!shouldCapture) {
-        if (service?.hasActiveRestore(sessionId)) {
+        if (!checkpointsEnabled) {
+          void currentService?.stopIndexPasses([sessionId])
+        }
+        if (currentService?.hasActiveRestore(sessionId)) {
           const dir = await resolveSessionDirectory(sessionId, signal, true)
           if (signal?.aborted) {
             return
           }
-          await service.waitForWorkspaceRestore(
+          await currentService.waitForWorkspaceRestore(
             dir?.cwd ?? null,
             dir?.wslDistro ?? null,
             signal,
@@ -229,14 +306,14 @@ export function createStructuredAgentSessionRewindCheckpoints(
       const dir = await resolveSessionDirectory(
         sessionId,
         signal,
-        Boolean(service?.hasActiveRestore(sessionId))
+        Boolean(currentService?.hasActiveRestore(sessionId))
       )
       if (signal?.aborted) {
         return
       }
       if (!dir) {
-        if (service?.hasActiveRestore(sessionId) && workspaceId !== undefined) {
-          await service.waitForWorkspaceRestore(null, null, signal, sessionId, workspaceId)
+        if (currentService?.hasActiveRestore(sessionId) && workspaceId !== undefined) {
+          await currentService.waitForWorkspaceRestore(null, null, signal, sessionId, workspaceId)
         }
         return
       }
@@ -249,14 +326,23 @@ export function createStructuredAgentSessionRewindCheckpoints(
         signal
       })
     },
-    checkRewindCheckpoint: (sessionId, itemId, signal) =>
-      getService().checkRewindCheckpoint({
+    checkRewindCheckpoint: async (sessionId, itemId, signal) => {
+      const availability = await getService().checkRewindCheckpoint({
         sessionId,
         itemId,
         isWorkspaceBusy,
         checkpointFolderHolds,
         signal
-      }),
+      })
+      if (
+        !availability.canRestoreFiles &&
+        availability.reason === 'no-checkpoint' &&
+        !isCheckpointsEnabledForSession(sessionId)
+      ) {
+        return { ...availability, checkpointsDisabled: true }
+      }
+      return availability
+    },
     preflightRestoreForRewind: (sessionId, itemId) =>
       getService().preflightRestoreForRewind({
         sessionId,
@@ -295,7 +381,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
       }
     },
     deleteSessionCheckpoints: (sessionId) => getService().deleteSessionCheckpoints(sessionId),
-    stopIndexPasses: async (sessionIds) => service?.stopIndexPasses(sessionIds),
-    dispose: () => service?.dispose()
+    stopIndexPasses: async (sessionIds) => serviceSlot.current()?.stopIndexPasses(sessionIds),
+    dispose: () => serviceSlot.dispose()
   }
 }

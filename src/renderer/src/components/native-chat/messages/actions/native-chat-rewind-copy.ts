@@ -130,7 +130,8 @@ export function sayNativeChatRewind(
 }
 
 export function sayNativeChatRewindCheckpointUnavailable(
-  reason: AgentSessionRewindCheckpointUnavailableReason
+  reason: AgentSessionRewindCheckpointUnavailableReason,
+  options?: { checkpointsDisabled?: boolean }
 ): string {
   switch (reason) {
     case 'non-git':
@@ -159,10 +160,15 @@ export function sayNativeChatRewindCheckpointUnavailable(
         'The file snapshot for this message could not be saved.'
       )
     case 'no-checkpoint':
-      return translate(
-        'components.native-chat.rewind.unavailableNoCheckpoint',
-        'No file snapshot was saved for this message.'
-      )
+      return options?.checkpointsDisabled
+        ? translate(
+            'components.native-chat.rewind.unavailableCheckpointsDisabled',
+            'Pre-turn Git rewind checkpoints are currently turned off. No file snapshot is available for this message.'
+          )
+        : translate(
+            'components.native-chat.rewind.unavailableNoCheckpoint',
+            'No file snapshot was saved for this message.'
+          )
     case 'checkpoint-unavailable':
     case 'unsupported':
       return translate(

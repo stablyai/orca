@@ -10,8 +10,17 @@ import type {
 
 export type { RewindCheckpointRow, RewindCheckpointStorage }
 
+export type RewindCheckpointJournalDatabase = Pick<
+  JournalSqlDatabase,
+  'readOnly' | 'isClosed' | 'effects'
+> & {
+  readers: Pick<JournalSqlDatabase['readers'], 'database'>
+}
+
 /** Async main-thread client for rewind checkpoints; all SQLite work runs on the journal worker threads. */
-export function rewindCheckpointStorage(database: JournalSqlDatabase): RewindCheckpointStorage {
+export function rewindCheckpointStorage(
+  database: RewindCheckpointJournalDatabase
+): RewindCheckpointStorage {
   return {
     get readOnly() {
       return database.readOnly

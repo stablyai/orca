@@ -24606,7 +24606,8 @@
         "filesRestoreFailedAfterRewind": "Le chat a été ramené en arrière, mais les fichiers de l’espace de travail n’ont pas pu être restaurés. Les modifications sur le disque ont été conservées.",
         "filesKeptAfterRewind": "Certains fichiers ont été conservés, car Orca n’a pas pu déterminer s’ils existaient avant ce message.",
         "filesPartlyRestored": "Le chat a été ramené en arrière, mais les fichiers de {{folder}} n’ont peut-être été restaurés que partiellement. Une sauvegarde de vos fichiers précédents a été conservée dans {{backupDir}}.",
-        "filesRestorePartialAfterRewind": "Le chat a été ramené en arrière, mais la restauration et l’annulation des fichiers de l’espace de travail ne se sont pas terminées proprement. Une sauvegarde de vos fichiers précédents a été conservée sur le disque."
+        "filesRestorePartialAfterRewind": "Le chat a été ramené en arrière, mais la restauration et l’annulation des fichiers de l’espace de travail ne se sont pas terminées proprement. Une sauvegarde de vos fichiers précédents a été conservée sur le disque.",
+        "unavailableCheckpointsDisabled": "Les points de contrôle Git avant chaque tour sont actuellement désactivés. Aucun instantané de fichiers n’est disponible pour ce message."
       },
       "visualUnavailable": "Visualisation indisponible",
       "visualImageNotFound": "Image introuvable",
@@ -26567,7 +26568,14 @@
         "bareGitHubReferencesCopy": "Ouvrez les issues et pull requests du projet. owner/repo#123 et les URL complètes restent toujours liés.",
         "bareGitHubReferencesSearchNumber": "numéro d'issue",
         "bareGitHubReferencesSearchAutolink": "lien automatique",
-        "bareGitHubReferencesSearchPreview": "aperçu"
+        "bareGitHubReferencesSearchPreview": "aperçu",
+        "rewindCheckpointsTitle": "Points de contrôle Git avant chaque tour",
+        "rewindCheckpointsCopy": "Enregistre un instantané Git avant chaque tour afin que Revenir puisse aussi restaurer les fichiers de l’espace de travail. Désactivez globalement ou par projet pour les dépôts contenant de nombreux fichiers non suivis.",
+        "rewindCheckpointsToggleLabel": "Activer ou désactiver les points de contrôle Git avant chaque tour",
+        "rewindCheckpointsSearchRewind": "revenir",
+        "rewindCheckpointsSearchCheckpoint": "point de contrôle",
+        "rewindCheckpointsSearchSnapshot": "instantané",
+        "rewindCheckpointsSearchGit": "git"
       },
       "voice": {
         "setupFailed": "Impossible de configurer la dictée.",
@@ -27717,6 +27725,19 @@
     "paneHeader": {
       "split": "Scinder",
       "buttons": "Boutons de l’en-tête"
+    },
+    "RepositoryRewindCheckpointsSection": {
+      "title": "Points de contrôle Git avant chaque tour",
+      "description": "Remplace le comportement global pour savoir si Orca enregistre un instantané Git avant chaque tour de discussion dans ce projet. Le retour en arrière de la conversation continue de fonctionner.",
+      "keywordRewind": "revenir",
+      "keywordCheckpoint": "point de contrôle",
+      "keywordSnapshot": "instantané",
+      "keywordGit": "git",
+      "optionDefault": "Par défaut",
+      "optionDefaultOn": "Par défaut (Activé)",
+      "optionDefaultOff": "Par défaut (Désactivé)",
+      "optionOn": "Activé",
+      "optionOff": "Désactivé"
     }
   },
   "dashboardPopout": {

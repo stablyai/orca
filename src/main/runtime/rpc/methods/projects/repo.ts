@@ -1,6 +1,7 @@
 import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
 import { REPO_CREATE_METHODS } from './repo-create-methods'
-import { notShared, defineMethod } from '../../core'
+import { notShared, defineMethod, InvalidArgumentError } from '../../core'
+import { isPairedDesktopPerson } from '../client-state/settings-write-access'
 import { refuseAgentProjectInStoppedDistro } from './agent-project-stopped-distro'
 import { projectRemovalRpcCaller } from '../../callers/rpc-caller-identity'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -180,15 +181,25 @@ export const REPO_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoUpdate,
-    handler: async (params, context) => ({
-      repo: projectRepoVisibilityForClient(
-        await context.runtime.updateRepo(
-          params.repo,
-          params.updates as Parameters<typeof context.runtime.updateRepo>[1]
-        ),
-        context
-      )
-    })
+    handler: async (params, context) => {
+      if (
+        params.updates.rewindCheckpoints !== undefined &&
+        (context.plugin || (context.caller?.kind !== 'desktop' && !isPairedDesktopPerson(context)))
+      ) {
+        throw new InvalidArgumentError(
+          'Change rewind checkpoint settings from the Orca desktop app.'
+        )
+      }
+      return {
+        repo: projectRepoVisibilityForClient(
+          await context.runtime.updateRepo(
+            params.repo,
+            params.updates as Parameters<typeof context.runtime.updateRepo>[1]
+          ),
+          context
+        )
+      }
+    }
   }),
   defineMethod({
     name: 'repo.setHidden',

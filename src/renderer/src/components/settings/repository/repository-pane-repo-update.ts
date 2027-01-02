@@ -1,4 +1,5 @@
 import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
+import type { RewindCheckpointsProjectOverride } from '#shared/native-chat/settings/native-chat-rewind-checkpoints'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { HookSettingsChange } from '#shared/workspace-setup/orca-yaml-hook-types'
 
@@ -10,6 +11,7 @@ export type RepositoryPaneRepoUpdate = Omit<
   | 'ghAccount'
   | 'workspaceCleanupPolicy'
   | 'browserProfileId'
+  | 'rewindCheckpoints'
 > &
   HookSettingsChange & {
     sourceControlAi?: Repo['sourceControlAi'] | null
@@ -17,4 +19,5 @@ export type RepositoryPaneRepoUpdate = Omit<
     ghAccount?: GhAccountBinding | null
     workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
     browserProfileId?: string | null
+    rewindCheckpoints?: RewindCheckpointsProjectOverride | null
   }

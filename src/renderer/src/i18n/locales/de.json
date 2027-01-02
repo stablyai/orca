@@ -24660,7 +24660,8 @@
         "filesRestoreFailedAfterRewind": "Der Chat wurde zurückgesetzt, aber die Arbeitsbereichsdateien konnten nicht wiederhergestellt werden. Dateiänderungen auf dem Datenträger wurden behalten.",
         "filesKeptAfterRewind": "Einige Dateien wurden behalten, weil Orca nicht feststellen konnte, ob sie schon vor dieser Nachricht vorhanden waren.",
         "filesPartlyRestored": "Der Chat wurde zurückgesetzt, aber die Dateien in {{folder}} wurden möglicherweise nur teilweise wiederhergestellt. Eine Sicherung deiner vorherigen Dateien blieb in {{backupDir}} erhalten.",
-        "filesRestorePartialAfterRewind": "Der Chat wurde zurückgesetzt, aber Wiederherstellung und Rollback der Arbeitsbereichsdateien wurden nicht sauber abgeschlossen. Eine Sicherung deiner vorherigen Dateien blieb auf dem Datenträger erhalten."
+        "filesRestorePartialAfterRewind": "Der Chat wurde zurückgesetzt, aber Wiederherstellung und Rollback der Arbeitsbereichsdateien wurden nicht sauber abgeschlossen. Eine Sicherung deiner vorherigen Dateien blieb auf dem Datenträger erhalten.",
+        "unavailableCheckpointsDisabled": "Git-Checkpoints vor jedem Schritt sind derzeit deaktiviert. Für diese Nachricht ist kein Datei-Snapshot verfügbar."
       },
       "drop": {
         "messageTitle": "Ablegen, um Dateien an diese Nachricht anzuhängen",
@@ -26691,7 +26692,14 @@
         "bareGitHubReferencesCopy": "Issues und Pull Requests des Projekts öffnen. owner/repo#123 und vollständige URLs bleiben immer verlinkt.",
         "bareGitHubReferencesSearchNumber": "Issue-Nummer",
         "bareGitHubReferencesSearchAutolink": "Autolink",
-        "bareGitHubReferencesSearchPreview": "Vorschau"
+        "bareGitHubReferencesSearchPreview": "Vorschau",
+        "rewindCheckpointsTitle": "Git-Checkpoints vor jedem Schritt",
+        "rewindCheckpointsCopy": "Speichert vor jedem Schritt einen Git-Snapshot, damit beim Zurücksetzen auch Arbeitsbereichsdateien wiederhergestellt werden können. Global oder pro Projekt deaktivierbar für Repositories mit vielen unversionierten Dateien.",
+        "rewindCheckpointsToggleLabel": "Git-Checkpoints vor jedem Schritt umschalten",
+        "rewindCheckpointsSearchRewind": "zurücksetzen",
+        "rewindCheckpointsSearchCheckpoint": "checkpoint",
+        "rewindCheckpointsSearchSnapshot": "snapshot",
+        "rewindCheckpointsSearchGit": "git"
       },
       "voice": {
         "setupFailed": "Das Diktat konnte nicht eingerichtet werden.",
@@ -27815,6 +27823,19 @@
     "paneHeader": {
       "split": "Bereich teilen",
       "buttons": "Kopfzeilen-Schaltflächen"
+    },
+    "RepositoryRewindCheckpointsSection": {
+      "title": "Git-Checkpoints vor jedem Schritt",
+      "description": "Überschreibt, ob Orca vor jedem Chat-Schritt in diesem Projekt einen Git-Snapshot speichert. Das Zurücksetzen der Unterhaltung funktioniert weiterhin.",
+      "keywordRewind": "zurücksetzen",
+      "keywordCheckpoint": "checkpoint",
+      "keywordSnapshot": "snapshot",
+      "keywordGit": "git",
+      "optionDefault": "Standard",
+      "optionDefaultOn": "Standard (Ein)",
+      "optionDefaultOff": "Standard (Aus)",
+      "optionOn": "Ein",
+      "optionOff": "Aus"
     }
   },
   "dashboardPopout": {

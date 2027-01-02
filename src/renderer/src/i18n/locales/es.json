@@ -23822,7 +23822,8 @@
         "filesRestoreFailedAfterRewind": "El chat se rebobinó, pero no se pudieron restaurar los archivos del espacio de trabajo. Se conservaron los cambios en el disco.",
         "filesKeptAfterRewind": "Se conservaron algunos archivos porque Orca no pudo determinar si ya existían antes de este mensaje.",
         "filesPartlyRestored": "El chat se rebobinó, pero es posible que los archivos de {{folder}} solo se hayan restaurado en parte. Se conservó una copia de seguridad de tus archivos anteriores en {{backupDir}}.",
-        "filesRestorePartialAfterRewind": "El chat se rebobinó, pero la restauración y reversión de los archivos del espacio de trabajo no terminaron limpiamente. Se conservó una copia de seguridad de tus archivos anteriores en el disco."
+        "filesRestorePartialAfterRewind": "El chat se rebobinó, pero la restauración y reversión de los archivos del espacio de trabajo no terminaron limpiamente. Se conservó una copia de seguridad de tus archivos anteriores en el disco.",
+        "unavailableCheckpointsDisabled": "Los puntos de control de Git previos a cada turno están desactivados actualmente. No hay ninguna instantánea de archivos disponible para este mensaje."
       },
       "visualUnavailable": "Visualización no disponible",
       "visualImageNotFound": "Imagen no encontrada",
@@ -25579,7 +25580,14 @@
         "bareGitHubReferencesCopy": "Abre los issues y pull requests del proyecto. owner/repo#123 y las URL completas siempre siguen enlazados.",
         "bareGitHubReferencesSearchNumber": "número de issue",
         "bareGitHubReferencesSearchAutolink": "enlace automático",
-        "bareGitHubReferencesSearchPreview": "vista previa"
+        "bareGitHubReferencesSearchPreview": "vista previa",
+        "rewindCheckpointsTitle": "Puntos de control de Git antes de cada turno",
+        "rewindCheckpointsCopy": "Guarda una instantánea de Git antes de cada turno para que Rebobinar también pueda restaurar los archivos del espacio de trabajo. Desactívalo globalmente o por proyecto en repositorios con muchos archivos sin seguimiento.",
+        "rewindCheckpointsToggleLabel": "Activar o desactivar los puntos de control de Git antes de cada turno",
+        "rewindCheckpointsSearchRewind": "rebobinar",
+        "rewindCheckpointsSearchCheckpoint": "punto de control",
+        "rewindCheckpointsSearchSnapshot": "instantánea",
+        "rewindCheckpointsSearchGit": "git"
       },
       "TerminalInteraction": {
         "animateSplits": "Animar las divisiones de terminal",
@@ -26933,6 +26941,19 @@
     "paneHeader": {
       "split": "Dividir",
       "buttons": "Botones del encabezado"
+    },
+    "RepositoryRewindCheckpointsSection": {
+      "title": "Puntos de control de Git antes de cada turno",
+      "description": "Anula si Orca guarda una instantánea de Git antes de cada turno de chat en este proyecto. Rebobinar la conversación sigue funcionando cuando está desactivado.",
+      "keywordRewind": "rebobinar",
+      "keywordCheckpoint": "punto de control",
+      "keywordSnapshot": "instantánea",
+      "keywordGit": "git",
+      "optionDefault": "Predeterminado",
+      "optionDefaultOn": "Predeterminado (Activado)",
+      "optionDefaultOff": "Predeterminado (Desactivado)",
+      "optionOn": "Activado",
+      "optionOff": "Desactivado"
     }
   },
   "dashboardPopout": {

@@ -24657,7 +24657,8 @@
         "filesRestoreFailedAfterRewind": "聊天已回溯，但無法還原工作區檔案。磁碟上的檔案變更已保留。",
         "filesKeptAfterRewind": "部分檔案已保留，因為 Orca 無法判斷它們在這則訊息之前是否已存在。",
         "filesPartlyRestored": "聊天已回溯，但 {{folder}} 中的檔案可能只還原了一部分。回溯前的檔案已備份在 {{backupDir}}。",
-        "filesRestorePartialAfterRewind": "聊天已回溯，但工作區檔案未能完整還原，也未能完全回到回溯前的狀態。磁碟上已保留回溯前的檔案備份。"
+        "filesRestorePartialAfterRewind": "聊天已回溯，但工作區檔案未能完整還原，也未能完全回到回溯前的狀態。磁碟上已保留回溯前的檔案備份。",
+        "unavailableCheckpointsDisabled": "每輪對話前的 Git 回溯檢查點目前已關閉。此訊息沒有可用的檔案快照。"
       },
       "drop": {
         "messageTitle": "拖放以附加到此訊息",
@@ -26688,7 +26689,14 @@
         "claudeArtifactToolSearchTokens": "權杖",
         "claudeArtifactToolTitle": "Claude Artifacts",
         "continueInTerminalButtonTitle": "顯示「在終端機中開啟副本」按鈕",
-        "continueInTerminalButtonSearchCli": "CLI"
+        "continueInTerminalButtonSearchCli": "CLI",
+        "rewindCheckpointsTitle": "每輪對話前的 Git 回溯檢查點",
+        "rewindCheckpointsCopy": "每輪對話前儲存一次 Git 快照，讓回溯時也能還原工作區檔案。對於包含大量未追蹤檔案的儲存庫，可在全域或按專案關閉。",
+        "rewindCheckpointsToggleLabel": "切換每輪對話前的 Git 回溯檢查點",
+        "rewindCheckpointsSearchRewind": "回溯",
+        "rewindCheckpointsSearchCheckpoint": "檢查點",
+        "rewindCheckpointsSearchSnapshot": "快照",
+        "rewindCheckpointsSearchGit": "git"
       },
       "voice": {
         "setupFailed": "無法設定聽寫。",
@@ -27812,6 +27820,19 @@
     "paneHeader": {
       "split": "分割窗格",
       "buttons": "窗格標題列按鈕"
+    },
+    "RepositoryRewindCheckpointsSection": {
+      "title": "每輪對話前的 Git 回溯檢查點",
+      "description": "覆寫 Orca 在此專案中是否於每輪對話前儲存 Git 快照。關閉後仍可回溯對話內容。",
+      "keywordRewind": "回溯",
+      "keywordCheckpoint": "檢查點",
+      "keywordSnapshot": "快照",
+      "keywordGit": "git",
+      "optionDefault": "預設",
+      "optionDefaultOn": "預設（開啟）",
+      "optionDefaultOff": "預設（關閉）",
+      "optionOn": "開啟",
+      "optionOff": "關閉"
     }
   },
   "dashboardPopout": {

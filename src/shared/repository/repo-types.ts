@@ -11,6 +11,7 @@ import type { OrcadRetainedMarker } from '../remote-runtime/orcad-lifecycle/orca
 import type { EditorFormatter } from '../editor/formatting/editor-formatter'
 import type { AgentWorkspaceTrustDecision } from '../agent-launch/permissions/agent-workspace-trust-decision'
 import type { RepoWorkspaceCleanupPolicy } from '../workspace-cleanup/workspace-cleanup-policy'
+import type { RewindCheckpointsRepoOverride } from '../native-chat/settings/native-chat-rewind-checkpoints'
 
 export type RepoKind = 'git' | 'folder'
 
@@ -126,6 +127,8 @@ export type Repo = {
   dictationTerms?: DictationTerm[]
   /** Browser profile new tabs in this repo use, on the repo's own host. Absent follows the Browser setting. */
   browserProfileId?: string
+  /** Per-project override for pre-turn Git rewind checkpoints; absent inherits the host's global setting. */
+  rewindCheckpoints?: RewindCheckpointsRepoOverride
 }
 
 /** Shared IPC shape for repos:getBaseRefDefault across main/preload/renderer; remoteCount avoids a second hint lookup. */

@@ -24673,7 +24673,8 @@
         "filesRestoreFailedAfterRewind": "Chat was rewound, but workspace files could not be restored. File changes on disk were kept.",
         "filesKeptAfterRewind": "Some files were kept because Orca couldn't tell whether they were there before this message.",
         "filesPartlyRestored": "Chat was rewound, but the files in {{folder}} may be only partly restored. A backup of your previous files was kept in {{backupDir}}.",
-        "filesRestorePartialAfterRewind": "Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk."
+        "filesRestorePartialAfterRewind": "Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk.",
+        "unavailableCheckpointsDisabled": "Pre-turn Git rewind checkpoints are currently turned off. No file snapshot is available for this message."
       },
       "drop": {
         "messageTitle": "Drop to attach to this message",
@@ -26709,7 +26710,14 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "rewindCheckpointsTitle": "Pre-turn Git rewind checkpoints",
+        "rewindCheckpointsCopy": "Save a Git snapshot before each turn so Rewind can also restore workspace files. Turn off globally or per project for repositories with many untracked files.",
+        "rewindCheckpointsToggleLabel": "Toggle pre-turn Git rewind checkpoints",
+        "rewindCheckpointsSearchRewind": "rewind",
+        "rewindCheckpointsSearchCheckpoint": "checkpoint",
+        "rewindCheckpointsSearchSnapshot": "snapshot",
+        "rewindCheckpointsSearchGit": "git"
       },
       "voice": {
         "setupFailed": "Could not set up dictation.",
@@ -27829,6 +27837,19 @@
     "paneHeader": {
       "split": "Split",
       "buttons": "Header buttons"
+    },
+    "RepositoryRewindCheckpointsSection": {
+      "title": "Pre-turn Git rewind checkpoints",
+      "description": "Override whether Orca saves a Git snapshot before each chat turn in this project. Conversation rewind still works when off.",
+      "keywordRewind": "rewind",
+      "keywordCheckpoint": "checkpoint",
+      "keywordSnapshot": "snapshot",
+      "keywordGit": "git",
+      "optionDefault": "Default",
+      "optionDefaultOn": "Default (On)",
+      "optionDefaultOff": "Default (Off)",
+      "optionOn": "On",
+      "optionOff": "Off"
     }
   },
   "dashboardPopout": {

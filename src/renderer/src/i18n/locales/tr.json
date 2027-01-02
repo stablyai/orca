@@ -24658,7 +24658,8 @@
         "filesRestoreFailedAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyaları geri yüklenemedi. Diskteki dosya değişiklikleri korundu.",
         "filesKeptAfterRewind": "Orca, bu mesajdan önce var olup olmadıklarını belirleyemediği için bazı dosyalar korundu.",
         "filesPartlyRestored": "Sohbet geri alındı, ancak {{folder}} içindeki dosyalar yalnızca kısmen geri yüklenmiş olabilir. Önceki dosyalarınızın bir yedeği {{backupDir}} konumunda tutuldu.",
-        "filesRestorePartialAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyalarının geri yüklenmesi ve geri alma işlemi düzgün tamamlanmadı. Önceki dosyalarınızın yedeği diskte korundu."
+        "filesRestorePartialAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyalarının geri yüklenmesi ve geri alma işlemi düzgün tamamlanmadı. Önceki dosyalarınızın yedeği diskte korundu.",
+        "unavailableCheckpointsDisabled": "Tur öncesi Git geri dönüş kontrol noktaları şu anda kapalı. Bu mesaj için kullanılabilir bir dosya anlık görüntüsü yok."
       },
       "drop": {
         "messageTitle": "Bu mesaja eklemek için bırakın",
@@ -26691,7 +26692,14 @@
         "bareGitHubReferencesCopy": "Projenin sorunlarını ve pull request'lerini açar. owner/repo#123 ve tam URL'ler her zaman bağlantılı kalır.",
         "bareGitHubReferencesSearchNumber": "sorun numarası",
         "bareGitHubReferencesSearchAutolink": "otomatik bağlantı",
-        "bareGitHubReferencesSearchPreview": "önizleme"
+        "bareGitHubReferencesSearchPreview": "önizleme",
+        "rewindCheckpointsTitle": "Tur öncesi Git geri dönüş kontrol noktaları",
+        "rewindCheckpointsCopy": "Geri dön işleminin çalışma alanı dosyalarını da geri yükleyebilmesi için her turdan önce bir Git anlık görüntüsü kaydedin. Çok sayıda izlenmeyen dosya içeren depolarda genel olarak veya proje bazında kapatın.",
+        "rewindCheckpointsToggleLabel": "Tur öncesi Git geri dönüş kontrol noktalarını aç veya kapat",
+        "rewindCheckpointsSearchRewind": "geri dön",
+        "rewindCheckpointsSearchCheckpoint": "kontrol noktası",
+        "rewindCheckpointsSearchSnapshot": "anlık görüntü",
+        "rewindCheckpointsSearchGit": "git"
       },
       "voice": {
         "setupFailed": "Dikte ayarlanamadı.",
@@ -27815,6 +27823,19 @@
     "paneHeader": {
       "split": "Böl",
       "buttons": "Başlık düğmeleri"
+    },
+    "RepositoryRewindCheckpointsSection": {
+      "title": "Tur öncesi Git geri dönüş kontrol noktaları",
+      "description": "Orca’nın bu projede her sohbet turundan önce Git anlık görüntüsü kaydedip kaydetmeyeceğini geçersiz kılın. Kapalıyken sohbeti geri alma çalışmaya devam eder.",
+      "keywordRewind": "geri dön",
+      "keywordCheckpoint": "kontrol noktası",
+      "keywordSnapshot": "anlık görüntü",
+      "keywordGit": "git",
+      "optionDefault": "Varsayılan",
+      "optionDefaultOn": "Varsayılan (Açık)",
+      "optionDefaultOff": "Varsayılan (Kapalı)",
+      "optionOn": "Açık",
+      "optionOff": "Kapalı"
     }
   },
   "dashboardPopout": {

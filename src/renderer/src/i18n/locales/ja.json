@@ -23545,7 +23545,8 @@
         "filesRestoreFailedAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルを復元できませんでした。ディスク上のファイル変更は保持されています。",
         "filesKeptAfterRewind": "このメッセージより前から存在していたかを Orca が判断できなかったため、一部のファイルは残されています。",
         "filesPartlyRestored": "チャットは巻き戻されましたが、{{folder}} のファイルは一部しか復元されていない可能性があります。以前のファイルのバックアップは {{backupDir}} に保持されています。",
-        "filesRestorePartialAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルの復元とロールバックが正常に完了しませんでした。以前のファイルのバックアップがディスク上に保持されています。"
+        "filesRestorePartialAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルの復元とロールバックが正常に完了しませんでした。以前のファイルのバックアップがディスク上に保持されています。",
+        "unavailableCheckpointsDisabled": "ターン前の Git 巻き戻しチェックポイントは現在オフになっています。このメッセージのファイルスナップショットは利用できません。"
       },
       "visualUnavailable": "ビジュアライゼーションを利用できません",
       "visualImageNotFound": "画像が見つかりません",
@@ -25352,7 +25353,14 @@
         "mcpAppsSearchMcp": "MCP Apps",
         "mcpAppsTitle": "ツールのアプリ",
         "showMcpApp": "表示",
-        "showMcpAppLabel": "{{server}} のアプリを表示"
+        "showMcpAppLabel": "{{server}} のアプリを表示",
+        "rewindCheckpointsTitle": "ターン前の Git 巻き戻しチェックポイント",
+        "rewindCheckpointsCopy": "各ターンの前に Git スナップショットを保存し、巻き戻し時にワークスペースファイルも復元できるようにします。未追跡ファイルが多いリポジトリでは、全体またはプロジェクトごとにオフにできます。",
+        "rewindCheckpointsToggleLabel": "ターン前の Git 巻き戻しチェックポイントを切り替え",
+        "rewindCheckpointsSearchRewind": "巻き戻す",
+        "rewindCheckpointsSearchCheckpoint": "チェックポイント",
+        "rewindCheckpointsSearchSnapshot": "スナップショット",
+        "rewindCheckpointsSearchGit": "git"
       },
       "voice": {
         "setupFailed": "音声入力を設定できませんでした。",
@@ -26481,6 +26489,19 @@
     "paneHeader": {
       "split": "分割",
       "buttons": "ヘッダーのボタン"
+    },
+    "RepositoryRewindCheckpointsSection": {
+      "title": "ターン前の Git 巻き戻しチェックポイント",
+      "description": "このプロジェクトで各チャットターンの前に Orca が Git スナップショットを保存するかどうかを上書きします。オフでも会話の巻き戻しは引き続き利用できます。",
+      "keywordRewind": "巻き戻す",
+      "keywordCheckpoint": "チェックポイント",
+      "keywordSnapshot": "スナップショット",
+      "keywordGit": "git",
+      "optionDefault": "デフォルト",
+      "optionDefaultOn": "デフォルト（オン）",
+      "optionDefaultOff": "デフォルト（オフ）",
+      "optionOn": "オン",
+      "optionOff": "オフ"
     }
   },
   "dashboardPopout": {

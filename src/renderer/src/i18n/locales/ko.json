@@ -23534,7 +23534,8 @@
         "filesRestoreFailedAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일을 복원하지 못했습니다. 디스크의 파일 변경 사항은 유지되었습니다.",
         "filesKeptAfterRewind": "이 메시지 이전부터 있던 파일인지 Orca가 확인할 수 없어 일부 파일을 그대로 두었습니다.",
         "filesPartlyRestored": "채팅은 되돌렸지만 {{folder}}의 파일은 일부만 복원되었을 수 있습니다. 이전 파일의 백업이 {{backupDir}}에 보관되었습니다.",
-        "filesRestorePartialAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일 복원 및 롤백이 완전히 끝나지 않았습니다. 이전 파일의 백업이 디스크에 보관되었습니다."
+        "filesRestorePartialAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일 복원 및 롤백이 완전히 끝나지 않았습니다. 이전 파일의 백업이 디스크에 보관되었습니다.",
+        "unavailableCheckpointsDisabled": "턴 시작 전 Git 되감기 체크포인트가 현재 꺼져 있습니다. 이 메시지에 사용할 수 있는 파일 스냅샷이 없습니다."
       },
       "visualUnavailable": "시각화를 사용할 수 없습니다",
       "visualImageNotFound": "이미지를 찾을 수 없습니다",
@@ -25354,7 +25355,14 @@
         "mcpAppsSearchMcp": "MCP Apps",
         "mcpAppsTitle": "도구 앱",
         "showMcpApp": "표시",
-        "showMcpAppLabel": "{{server}} 앱 표시"
+        "showMcpAppLabel": "{{server}} 앱 표시",
+        "rewindCheckpointsTitle": "턴 시작 전 Git 되감기 체크포인트",
+        "rewindCheckpointsCopy": "각 턴 전에 Git 스냅샷을 저장해 되감기 시 워크스페이스 파일도 복원할 수 있도록 합니다. 추적되지 않은 파일이 많은 저장소에서는 전역 또는 프로젝트별로 끌 수 있습니다.",
+        "rewindCheckpointsToggleLabel": "턴 시작 전 Git 되감기 체크포인트 전환",
+        "rewindCheckpointsSearchRewind": "되감기",
+        "rewindCheckpointsSearchCheckpoint": "체크포인트",
+        "rewindCheckpointsSearchSnapshot": "스냅샷",
+        "rewindCheckpointsSearchGit": "git"
       },
       "voice": {
         "setupFailed": "받아쓰기를 설정하지 못했습니다.",
@@ -26483,6 +26491,19 @@
     "paneHeader": {
       "split": "분할",
       "buttons": "헤더 버튼"
+    },
+    "RepositoryRewindCheckpointsSection": {
+      "title": "턴 시작 전 Git 되감기 체크포인트",
+      "description": "이 프로젝트에서 각 채팅 턴 전에 Orca가 Git 스냅샷을 저장할지 재정의합니다. 꺼져 있어도 대화 되감기는 계속 동작합니다.",
+      "keywordRewind": "되감기",
+      "keywordCheckpoint": "체크포인트",
+      "keywordSnapshot": "스냅샷",
+      "keywordGit": "git",
+      "optionDefault": "기본값",
+      "optionDefaultOn": "기본값(켜짐)",
+      "optionDefaultOff": "기본값(꺼짐)",
+      "optionOn": "켜짐",
+      "optionOff": "꺼짐"
     }
   },
   "dashboardPopout": {

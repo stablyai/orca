@@ -46,10 +46,16 @@ export class RewindCheckpointService {
     private readonly logger: StructuredAgentSessionLogger,
     private readonly now: () => number = () => Date.now(),
     private readonly startCaptureBudget = (signal?: AbortSignal) =>
-      combineCheckpointSignals(signal, BASELINE_CAPTURE_BUDGET_MS)
+      combineCheckpointSignals(signal, BASELINE_CAPTURE_BUDGET_MS),
+    shouldWarmIndex?: (sessionId: string) => boolean
   ) {
     this.cleaner = new RewindCheckpointCleaner(storage, this.workspaceLocks, logger, now)
-    this.indexWarmer = new RewindCheckpointIndexWarmer(this.timeouts, logger)
+    this.indexWarmer = new RewindCheckpointIndexWarmer(
+      this.timeouts,
+      logger,
+      undefined,
+      shouldWarmIndex
+    )
   }
 
   private saveRow(row: RewindCheckpointRow, signal?: AbortSignal): Promise<boolean> {
@@ -328,6 +334,8 @@ export class RewindCheckpointService {
     )
 
   stopIndexPasses = (sessionIds: readonly string[]) => this.indexWarmer.stopSessions(sessionIds)
+
+  cancelDisabledIndexPasses = () => this.indexWarmer.cancelDisabledPass()
 
   dispose = () => this.indexWarmer.dispose()
 

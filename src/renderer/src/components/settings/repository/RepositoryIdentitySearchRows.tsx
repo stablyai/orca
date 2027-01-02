@@ -15,6 +15,7 @@ import { RepositoryIconPicker } from './identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
 import { RepositoryAgentTrustSection } from './RepositoryAgentTrustSection'
+import { RepositoryRewindCheckpointsSection } from './RepositoryRewindCheckpointsSection'
 import { RepositoryBrowserProfileSection } from './RepositoryBrowserProfileSection'
 import { RepositoryWindowsRuntimeSection } from './runtime/RepositoryWindowsRuntimeSection'
 import { RepositoryForkSyncSection } from './source-control/RepositoryForkSyncSection'
@@ -116,6 +117,11 @@ export function RepositoryIdentitySearchRows(
         forceVisible={forceVisible}
       />
       <RepositoryAgentTrustSection
+        repo={repo}
+        updateRepo={updateSelectedRepo}
+        forceVisible={forceVisible}
+      />
+      <RepositoryRewindCheckpointsSection
         repo={repo}
         updateRepo={updateSelectedRepo}
         forceVisible={forceVisible}
