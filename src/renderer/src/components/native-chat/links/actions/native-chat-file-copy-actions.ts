@@ -3,7 +3,11 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { dirname, getRelativePathInsideRoot } from '@/lib/path'
-import { parseWslUncPath, toWindowsWslPath } from '#shared/file-access/wsl-paths'
+import {
+  parseWslUncPath,
+  toWindowsWslPath,
+  windowsDrivePathToLinux
+} from '#shared/file-access/wsl-paths'
 
 // A drive root, or a UNC share root such as a WSL distro, has no parent folder to copy.
 const FILESYSTEM_ROOT = /^(?:[\\/]+|[A-Za-z]:[\\/]*|[\\/]{2}[^\\/]+(?:[\\/]+[^\\/]+)?[\\/]*)$/
@@ -21,6 +25,17 @@ function parentFolderPath(path: string): string | null {
 function windowsPathForm(path: string): string {
   const wsl = parseWslUncPath(path)
   return wsl ? toWindowsWslPath(wsl.linuxPath, wsl.distro) : path
+}
+
+function relativePathInWorktree(path: string, worktreePath: string): string | null {
+  const relative = getRelativePathInsideRoot(windowsPathForm(path), windowsPathForm(worktreePath))
+  if (relative !== null) {
+    return relative
+  }
+  // A WSL root above the drive mounts, such as `/mnt`, has no drive form to compare.
+  const wslRoot = parseWslUncPath(worktreePath)?.linuxPath
+  const linuxPath = wslRoot ? windowsDrivePathToLinux(path) : null
+  return wslRoot && linuxPath ? getRelativePathInsideRoot(linuxPath, wslRoot) : null
 }
 
 /** Copy rows for a chat file link, beside the full path the menus already copy. */
@@ -43,7 +58,7 @@ export function nativeChatFileCopyActions(
     }
   })
   const parent = parentFolderPath(path)
-  const relative = getRelativePathInsideRoot(windowsPathForm(path), windowsPathForm(worktreePath))
+  const relative = relativePathInWorktree(path, worktreePath)
   return [
     ...(parent
       ? [
