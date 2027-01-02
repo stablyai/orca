@@ -62,6 +62,7 @@ export type MobileSessionTab =
           | 'unread'
           | 'unreadAt'
           | 'isPinned'
+          | 'viewMode'
         >
       > & {
         parentLayout?: Pick<TerminalLayoutSnapshot, 'activeLeafId'>

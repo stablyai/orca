@@ -8,6 +8,10 @@ import { windowOwns } from '../person/person-workspace-target'
 import type { SessionTabEditsDeps } from '../session-tab-edits-contract'
 import { resolveMobileSessionHostTabId } from './mobile-session-tab-order'
 import { sessionWithTabProps } from './session-with-tab-props'
+import {
+  forwardTabViewModeToWindow,
+  refuseTabPropsTheWindowCannotTake
+} from './tab-view-mode-forwarding'
 
 /** A client's color, pin, view mode and name of a tab: saved and published, or the next snapshot reverts them. */
 export class SessionTabPropertyEdits {
@@ -45,7 +49,7 @@ export class SessionTabPropertyEdits {
     // Attached renderers own and republish props; headless writes would be overwritten.
     const windowHoldsLayout = windowOwns(worktreeId) && window.hasAuthoritativeWindow()
     if (windowHoldsLayout) {
-      refusePropsOfWindow(requested)
+      refuseTabPropsTheWindowCannotTake(window.notifier, requested)
     }
     const props = await renameStructuredSessionTab(snapshot, hostTabId, requested, () =>
       chatHost().ensureStructuredAgentSessionHost()
@@ -53,6 +57,8 @@ export class SessionTabPropertyEdits {
     // Sleeping/starting panes lack handles, so title edits must address the tab (#29975).
     const name = props.customTitle === undefined ? undefined : props.customTitle?.trim() || null
     if (windowHoldsLayout) {
+      // A view switch comes alone (refused above with a rename); the window republishes it to every client.
+      forwardTabViewModeToWindow(window.notifier, { ...props, worktreeId, tabId: hostTabId })
       if (name !== undefined) {
         window.notifier?.renameTerminal(hostTabId, name, worktreeId)
       }
@@ -116,16 +122,4 @@ export class SessionTabPropertyEdits {
       return handle ? [handle] : []
     })
   }
-}
-
-function refusePropsOfWindow({ color, isPinned, viewMode }: SessionTabProps): void {
-  if (color === undefined && isPinned === undefined && viewMode === undefined) {
-    return
-  }
-  throw Object.assign(
-    new Error(
-      'Tab color, pin, and view mode edits are unavailable while a desktop window owns the layout'
-    ),
-    { code: 'capability_unsupported' }
-  )
 }
