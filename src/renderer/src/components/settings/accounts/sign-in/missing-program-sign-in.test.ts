@@ -609,3 +609,130 @@ it('does not spend the 60 s timeout while a hidden box has no started terminal y
     vi.useRealTimers()
   }
 })
+
+// Replacing the terminal twice before our command starts must retire each prior binding cleanly.
+it('retires prior observers and timers when the installer terminal is replaced twice', async () => {
+  vi.useFakeTimers()
+  const activeIntervals = new Set<unknown>()
+  const origSetInterval = globalThis.setInterval
+  const origClearInterval = globalThis.clearInterval
+  const setIntervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((...args) => {
+    const id = origSetInterval(...args)
+    activeIntervals.add(id)
+    return id
+  })
+  const clearIntervalSpy = vi.spyOn(globalThis, 'clearInterval').mockImplementation((id) => {
+    if (id !== undefined) {
+      activeIntervals.delete(id)
+    }
+    return origClearInterval(id)
+  })
+  const pty: {
+    data?: (payload: { id: string; data: string }) => void
+    exit?: (payload: { id: string; code: number }) => void
+  } = {}
+  const activeSideEffects = new Set<(batch: TerminalSideEffectBatch) => void>()
+  const activeDeliveryInterests = new Set<string>()
+  const previousApi = Reflect.get(window, 'api')
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: {
+      pty: {
+        onData: (cb: (payload: { id: string; data: string }) => void) => {
+          pty.data = cb
+          return () => {
+            delete pty.data
+          }
+        },
+        onReplay: () => () => {},
+        onExit: (cb: (payload: { id: string; code: number }) => void) => {
+          pty.exit = cb
+          return () => {
+            delete pty.exit
+          }
+        },
+        onSideEffect: (cb: (batch: TerminalSideEffectBatch) => void) => {
+          activeSideEffects.add(cb)
+          return () => {
+            activeSideEffects.delete(cb)
+          }
+        },
+        setPtyDeliveryInterest: (id: string, interested: boolean) => {
+          if (interested) {
+            activeDeliveryInterests.add(id)
+          } else {
+            activeDeliveryInterests.delete(id)
+          }
+        }
+      }
+    }
+  })
+  reattachPtyDispatcherPushListeners()
+  try {
+    installer.useReal = true
+    let installed = false
+    inspectProcess.mockResolvedValue({
+      foregroundProcess: 'bash',
+      hasChildProcesses: false,
+      childProcessEvidence: 'no-children'
+    })
+    const controller = new AbortController()
+    const shown: (MissingProgramRun | null)[] = []
+    const signIn = vi.fn(async (found: () => void) => {
+      if (!installed) {
+        throw missing
+      }
+      found()
+      return 'account'
+    })
+    const result = signInGettingProgram({
+      agent: 'claude',
+      opensAsChat: false,
+      way: 'copy_link',
+      isMissing: (error) => error === missing,
+      signIn,
+      show: (run) => shown.push(run),
+      signal: controller.signal
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    shown.at(-1)?.proceed()
+    await vi.advanceTimersByTimeAsync(10)
+
+    const intervalsBefore = activeIntervals.size
+    bindInstallerPty(shown.at(-1), 'pty-rep-1')
+    expect(activeDeliveryInterests).toEqual(new Set(['pty-rep-1']))
+    expect(activeSideEffects.size).toBe(1)
+    expect(activeIntervals.size).toBe(intervalsBefore + 1)
+
+    bindInstallerPty(shown.at(-1), 'pty-rep-2')
+    expect(activeDeliveryInterests).toEqual(new Set(['pty-rep-2']))
+    expect(activeSideEffects.size).toBe(1)
+    expect(activeIntervals.size).toBe(intervalsBefore + 1)
+    // A late exit of the replaced terminal must not finish the replacement.
+    pty.exit?.({ id: 'pty-rep-1', code: 0 })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(signIn).toHaveBeenCalledTimes(1)
+
+    bindInstallerPty(shown.at(-1), 'pty-rep-3')
+    expect(activeDeliveryInterests).toEqual(new Set(['pty-rep-3']))
+    expect(activeSideEffects.size).toBe(1)
+    expect(activeIntervals.size).toBe(intervalsBefore + 1)
+
+    // One 3 s tick polls only the single active binding once.
+    await vi.advanceTimersByTimeAsync(3_100)
+    expect(inspectProcess).toHaveBeenCalledTimes(1)
+
+    installed = true
+    pty.data?.({ id: 'pty-rep-3', data: '\x1b]133;C\x07\x1b]133;D;0\x07' })
+    await vi.advanceTimersByTimeAsync(0)
+    await expect(result).resolves.toBe('account')
+    expect(activeDeliveryInterests.size).toBe(0)
+    expect(activeSideEffects.size).toBe(0)
+    expect(activeIntervals.size).toBe(intervalsBefore)
+  } finally {
+    setIntervalSpy.mockRestore()
+    clearIntervalSpy.mockRestore()
+    Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+    vi.useRealTimers()
+  }
+})

@@ -61,26 +61,27 @@ export function startInstaller(agent: HostAccountSignInProvider): InstallerRun {
     let ptyId: string | null = null
     let startedAt = 0
     let stopLooking: (() => void) | null = null
-    const cleanups: ((() => void) | undefined)[] = []
+    let bindingStops: ((() => void) | undefined)[] = []
     const stopFallback = () => (stopLooking?.(), (stopLooking = null))
-    const finish = () => !finished && ((finished = true), stopFallback(), ended())
-    const look = async (): Promise<void> => {
+    const stopBinding = () => (stopFallback(), bindingStops.splice(0).forEach((s) => s?.()))
+    const finish = () => !finished && ((finished = true), stopBinding(), ended())
+    const look = async (bound: string): Promise<void> => {
       const elapsed = Date.now() - startedAt
-      if (finished || osc133 || !ptyId || elapsed < LOOK_AGAIN_MS) {
+      if (finished || osc133 || ptyId !== bound || elapsed < LOOK_AGAIN_MS) {
         return
       }
       if (useAppStore.getState().pendingStartupByTabId[tabId] !== undefined) {
         return void (elapsed >= NO_START_TIMEOUT_MS && finish())
       }
       const seen = await withTimeout(
-        inspectRuntimeTerminalProcess(ptyId, {
+        inspectRuntimeTerminalProcess(bound, {
           scanChildProcesses: true,
           includeForegroundCommandLines: true
         }).catch(() => null),
         PROBE_TIMEOUT_MS,
         null
       )
-      if (finished || osc133) {
+      if (finished || osc133 || ptyId !== bound) {
         return
       }
       const progress = agentInstallerProgress(seen, agent)
@@ -99,34 +100,38 @@ export function startInstaller(agent: HostAccountSignInProvider): InstallerRun {
       if (finished || !tab || !next || next === ptyId) {
         return void (!finished && !tab && ptyId && finish())
       }
+      stopBinding()
       ptyId = next
+      osc133 = seenRunning = false
       startedAt = Date.now()
       const pty = window.api?.pty
       const scanner = createOsc133CommandFinishedScanner(
-        () => osc133 && finish(),
-        () => ((osc133 = true), stopFallback())
+        () => osc133 && ptyId === next && finish(),
+        () => ptyId === next && ((osc133 = true), stopFallback())
       )
       // Main still emits OSC 133;D while the box is hidden and daemon thins raw bytes.
       const onFact = (b: { replay?: boolean; ptyId: string; facts: { kind: string }[] }) =>
         !b.replay &&
-        b.ptyId === ptyId &&
+        ptyId === next &&
+        b.ptyId === next &&
         b.facts.some((f) => f.kind === 'command-finished') &&
         finish()
-      cleanups.push(pty?.onSideEffect?.(onFact), () => scanner.reset())
+      bindingStops = [pty?.onSideEffect?.(onFact), () => scanner.reset()]
       if (typeof pty?.onData === 'function') {
-        cleanups.push(
+        bindingStops.push(
           observePtyOutput(next, scanner.scan, () => {}),
-          subscribeToPtyExit(next, finish)
+          subscribeToPtyExit(next, () => ptyId === next && finish())
         )
       }
+      const tick = () => void look(next)
       stopLooking =
         finished || osc133
           ? null
-          : installWindowVisibilityInterval({ run: () => void look(), intervalMs: LOOK_AGAIN_MS })
+          : installWindowVisibilityInterval({ run: tick, intervalMs: LOOK_AGAIN_MS })
     }
-    cleanups.push(subscribeAppStoreKeys(['tabsByWorktree', 'ptyIdsByTabId'], syncPty))
+    const stopStore = subscribeAppStoreKeys(['tabsByWorktree', 'ptyIdsByTabId'], syncPty)
     syncPty()
-    return () => ((finished = true), stopFallback(), cleanups.splice(0).forEach((s) => s?.()))
+    return () => ((finished = true), stopBinding(), stopStore())
   }
   const close = () =>
     useAppStore.getState().tabsByWorktree[worktreeId] &&
