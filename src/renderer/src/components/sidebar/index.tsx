@@ -46,6 +46,7 @@ import { useSidebarSectionLayout } from './use-sidebar-section-layout'
 import { useWorktreeRefreshOnRepoCountChange } from './use-worktree-refresh-on-repo-count-change'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
+import { useBotSidebarNavigationBridge } from '@/components/bots/use-bot-sidebar-navigation-bridge'
 import {
   selectRailPageHidesWorkspaceList,
   selectWorkspaceListOpen,
@@ -120,6 +121,7 @@ function Sidebar({
     solidifyWorkspaceBoardFromDrag,
     cancelWorkspaceBoardDragPreview
   } = useWorkspaceBoardPanel()
+  useBotSidebarNavigationBridge(closeWorkspaceBoard)
 
   useWorktreeRefreshOnRepoCountChange()
 
