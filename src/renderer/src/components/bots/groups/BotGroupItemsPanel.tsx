@@ -31,7 +31,7 @@ import { BotItemsFilterButton } from '../items/list/BotItemsFilter'
 import { renderBotGroupItemsAllClear } from '../items/list/BotItemsAllClear'
 import { BotItemsList } from '../items/list/BotItemsList'
 import { BotGroupFacePicturesContext, useBotGroupFacePictures } from './bot-group-face-pictures'
-import { BotItemsLoading } from '../items/list/BotItemsLoading'
+import { BotItemsLoading, BotItemsLoadingStatus } from '../items/list/BotItemsLoading'
 import { BotItemsReadFailed } from '../items/list/BotItemsReadFailed'
 import { BotItemPane } from '../items/BotItemPane'
 import { BotItemRoomContext } from '../items/links/bot-item-link-context'
@@ -271,6 +271,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     !offline &&
     !hasUnresolvedRemotes &&
     merged.list.groups.needs_you.length + merged.list.groups.working.length === 0
+  const loading = members.length > 0 && !merged.ready && !merged.failedRetry && !rows
   const note = (): React.ReactNode => {
     if (members.length === 0) {
       return null
@@ -278,8 +279,8 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     if (merged.failedRetry && !merged.ready) {
       return <BotItemsReadFailed onRetry={merged.failedRetry} />
     }
-    if (!merged.ready) {
-      return rows ? null : <BotItemsLoading />
+    if (loading) {
+      return <BotItemsLoading />
     }
     if (rows) {
       return null
@@ -415,6 +416,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               focusFallback={scroll}
               scroller={scroll}
             />
+            <BotItemsLoadingStatus loading={loading} />
             {note()}
           </fieldset>
         </div>

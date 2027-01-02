@@ -3,6 +3,10 @@ import {
   resolveCustomAcpAgentSelector
 } from '#shared/acp/custom-acp-agents'
 import {
+  customCliFocusWarning,
+  mergeLaunchWarnings
+} from '#shared/agent-launch/custom-agent-focus-warning'
+import {
   buildCustomCliStartupPlan,
   normalizeCustomCliAgents,
   resolveCustomCliAgentSelector,
@@ -23,10 +27,12 @@ import {
 } from '#shared/shell/launch/windows-terminal-shell'
 import { resolveLocalWindowsTerminalRuntimeOptions } from '#shared/shell/launch/local-windows-terminal-runtime'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CustomCliAgentLaunchParams } from '#shared/rpc-contract/agent-launch/custom-cli-agent-launch-params'
 import { homedir } from 'node:os'
 import { InvalidArgumentError } from '../../rpc/core'
+import { selectCreatedLaunchTabForCaller } from '../../rpc/methods/agent-launch/agent-launch-caller-selection'
 import { getSshConnectionManager } from '../../../ssh/targets/ssh-target-registry'
 import { detectRemoteHostPlatform } from '../../../ssh/remote-host/ssh-remote-platform-detection'
 import {
@@ -152,7 +158,12 @@ async function readSshHostHome(
 export async function launchCustomCliAgentOnHost(
   runtime: OrcaRuntimeService,
   params: CustomCliAgentLaunchParams,
-  options: { byAgent?: boolean; movesHostWindow?: boolean; signal?: AbortSignal } = {}
+  options: {
+    byAgent?: boolean
+    movesHostWindow?: boolean
+    callerNavigationId?: string | null
+    signal?: AbortSignal
+  } = {}
 ): Promise<RpcResultByMethod['customCliAgent.launch']> {
   const startedAtMs = Date.now()
   const wslUserAct = !options.byAgent
@@ -212,6 +223,24 @@ export async function launchCustomCliAgentOnHost(
     ...(options.signal ? { signal: options.signal } : {})
   })
 
+  let focusWarning: string | undefined
+  if (params.presentation === 'focused' && options.movesHostWindow === false) {
+    const pane = terminal.paneKey ? parsePaneKey(terminal.paneKey) : null
+    const selected =
+      options.callerNavigationId && pane
+        ? await selectCreatedLaunchTabForCaller(
+            runtime.parts.tabEdits,
+            terminal.worktreeId,
+            pane,
+            options.callerNavigationId,
+            { follow: true }
+          )
+        : false
+    if (!selected) {
+      focusWarning = customCliFocusWarning(terminal.handle)
+    }
+  }
+
   const hasPrompt = Boolean(params.prompt?.trim())
   let promptDelivered: boolean | undefined = hasPrompt ? true : undefined
   let warning: string | undefined
@@ -252,11 +281,12 @@ export async function launchCustomCliAgentOnHost(
     }
   }
 
+  const combinedWarning = mergeLaunchWarnings(focusWarning, warning)
   return {
     terminal: toPublicCustomCliTerminal(terminal),
     customAgentId: entry.id,
     customAgentName: entry.name,
     ...(promptDelivered !== undefined ? { promptDelivered } : {}),
-    ...(warning ? { warning } : {})
+    ...(combinedWarning ? { warning: combinedWarning } : {})
   }
 }
