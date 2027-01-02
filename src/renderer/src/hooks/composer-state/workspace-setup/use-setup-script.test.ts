@@ -29,6 +29,7 @@ it('keeps the Run or Skip chosen for this script until the script or its run pol
         executionHostId: 'local',
         runtimeEnvironmentId: null,
         support: 'supported',
+        clientSettingsSupport: 'supported',
         enabled: true,
         initialChoice: null,
         isRestoredTarget: false,
@@ -78,6 +79,7 @@ it('keeps the Skip picked for this project when a check for another one answers 
         executionHostId: 'local',
         runtimeEnvironmentId: null,
         support: 'supported',
+        clientSettingsSupport: 'supported',
         enabled: true,
         initialChoice: null,
         isRestoredTarget: false,
@@ -85,7 +87,7 @@ it('keeps the Skip picked for this project when a check for another one answers 
       }),
     { initialProps: { ...repo({ setupRunPolicy: 'ask' }, ''), id: 'other' } }
   )
-  const create = result.current.recheck(() => false)
+  const create = result.current.recheck(() => false, true)
   rerender(repo({}, ''))
   await vi.waitFor(() => expect(result.current.setupConfig?.command).toBe('make r'))
   act(() => result.current.setDecision('skip'))
@@ -113,6 +115,7 @@ it('keeps the Skip picked during the first check unless that check finds another
         executionHostId: 'local',
         runtimeEnvironmentId: null,
         support: 'supported',
+        clientSettingsSupport: 'supported',
         enabled: true,
         initialChoice: null,
         isRestoredTarget: false,
@@ -127,4 +130,53 @@ it('keeps the Skip picked during the first check unless that check finds another
   }
   await skipThenAnswer(0, null, 'skip')
   await skipThenAnswer(1, 'make shared', 'run')
+})
+
+it("asks Run or Skip for this machine's script exactly when the host will run it", async () => {
+  const runtimeRow: Repo = {
+    ...repo({ setupRunPolicy: 'ask' }, ''),
+    executionHostId: 'runtime:env'
+  }
+  useAppStore.setState({ repos: [repo({}, 'make local'), runtimeRow] })
+  const { result, rerender } = renderHook(
+    (clientSettingsSupport: 'supported' | 'unsupported' | 'pending') =>
+      useSetupScript({
+        repoId: 'r',
+        selectedRepo: runtimeRow,
+        executionHostId: 'runtime:env',
+        runtimeEnvironmentId: 'env',
+        support: 'supported',
+        clientSettingsSupport,
+        enabled: true,
+        initialChoice: null,
+        isRestoredTarget: false,
+        keepsChoice: false
+      }),
+    { initialProps: 'pending' }
+  )
+  expect(result.current.shouldWaitForSetupCheck).toBe(true)
+  // Create settles a pending answer itself.
+  expect(result.current.needsRecheck(true)).toBe(true)
+  expect(await act(() => result.current.recheck(() => false, true))).toEqual({
+    resolvedSetupDecision: null,
+    needsChoice: true
+  })
+  expect(await act(() => result.current.recheck(() => false, false))).toEqual({
+    resolvedSetupDecision: null,
+    needsChoice: false
+  })
+
+  rerender('supported')
+  expect(result.current).toMatchObject({
+    setupConfig: { source: 'local', command: 'make local' },
+    needsChoice: true
+  })
+  act(() => result.current.setDecision('run'))
+  expect(result.current).toMatchObject({ needsChoice: false, resolvedSetupDecision: 'run' })
+  const pressed = result.current
+  act(() => useAppStore.setState({ repos: [repo({}, 'make other'), runtimeRow] }))
+  expect(pressed.isSetupChanged()).toBe(true)
+
+  rerender('unsupported')
+  expect(result.current).toMatchObject({ setupConfig: null, needsChoice: false })
 })

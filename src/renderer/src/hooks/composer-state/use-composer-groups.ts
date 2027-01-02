@@ -1,6 +1,9 @@
 import { useEffect } from 'react'
 import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
-import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
+import {
+  useClientHookSettingsSupport,
+  useFolderSetupSupport
+} from '@/lib/workspace/creation/setup/folder-setup-support'
 import { preloadWorktreeCreationExecute } from '@/lib/workspace/creation/worktree-creation-flow'
 import { useComposerAsyncState } from './async-composer-state'
 import { resolveComposerAgentRows } from './card-projection/composer-agent-rows-target'
@@ -108,6 +111,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     preparingWorkspace
   )
   const setupSupport = useFolderSetupSupport(runtimeTargetSelection.selectedRepo)
+  const clientSettingsSupport = useClientHookSettingsSupport(runtimeTargetSelection.selectedRepo)
   const derivedComposerState = useDerivedComposerState({
     composerTargetStore,
     runtimeTargetSelection,
@@ -142,6 +146,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     executionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
     runtimeEnvironmentId: runtimeTargetSelection.selectedRepoRuntimeEnvironmentId,
     support: setupSupport,
+    clientSettingsSupport,
     enabled: preparingWorkspace,
     // A project group keeps its own answer.
     initialChoice:

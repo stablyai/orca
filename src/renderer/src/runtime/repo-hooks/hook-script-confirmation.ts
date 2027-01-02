@@ -85,6 +85,8 @@ export type HookTrustApproval = {
   hasSharedScript?: boolean
   /** `orca.yaml` is there but broken, so an approved run finds no shared script. */
   unreadable?: true
+  /** The run holds only on a host that takes this window's setup script; orca.yaml was not reviewed. */
+  needsClientScript?: true
 }
 
 export const SKIP: HookTrustApproval = { decision: 'skip' }

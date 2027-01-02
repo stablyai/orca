@@ -21,11 +21,14 @@ export function pickApprovedSetupHashes(source: ApprovedSetupHashes): ApprovedSe
 export type CheckedSetupApproval = ApprovedSetupHashes & {
   /** Setup is skipped only because it could not be checked, or `orca.yaml` is broken. Never sent to the host. */
   setupNotChecked?: true | 'unreadable'
+  /** orca.yaml went unreviewed because this window's own script replaces it. Never sent to the host. */
+  setupNeedsClientScript?: true
 }
 
 export function pickCheckedSetupApproval(source: CheckedSetupApproval): CheckedSetupApproval {
   return {
     ...pickApprovedSetupHashes(source),
-    ...(source.setupNotChecked ? { setupNotChecked: source.setupNotChecked } : {})
+    ...(source.setupNotChecked ? { setupNotChecked: source.setupNotChecked } : {}),
+    ...(source.setupNeedsClientScript ? { setupNeedsClientScript: true } : {})
   }
 }

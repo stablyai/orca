@@ -27,6 +27,9 @@ vi.mock('sonner', () => ({
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (...args: unknown[]) => callRuntimeRpcMock(...args)
 }))
+vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
+  runtimeEnvironmentSupportsCapability: vi.fn(async () => true)
+}))
 
 function readAlwaysTrustRepoId(params: unknown): string | null {
   if (
@@ -135,6 +138,92 @@ describe('paired host orca.yaml hook trust isolation and persistence (#72334)', 
       expect(confirmed.approvedSetupHashes).toBeUndefined()
     }
   })
+
+  it("reviews the host's orca.yaml for automations, which never carry this desktop's script", async () => {
+    const shared = 'pnpm install'
+    callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) =>
+      method === 'ui.get'
+        ? { ui: { trustedOrcaHooks: {} } }
+        : { status: 'ok', hasHooks: true, hooks: { scripts: { setup: shared } } }
+    )
+    const reviewed: unknown[] = []
+    const store = createTestStore()
+    seedStore(store, {
+      repos: [
+        {
+          ...TEST_REPO,
+          hookSettings: { mode: 'auto', scripts: { setup: 'make desktop', archive: '' } }
+        },
+        { ...TEST_REPO, executionHostId: 'runtime:srv-1' }
+      ],
+      openModal: (_modal, data) => {
+        reviewed.push(data?.scriptContent)
+        resolveModal(data, 'run')
+      },
+      closeModal: vi.fn()
+    })
+    const approve = (approvalContext: 'workspace' | 'automation') =>
+      ensureHooksApproved(
+        store.getState,
+        TEST_REPO.id,
+        'setup',
+        'runtime:srv-1',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        approvalContext
+      )
+
+    // An interactive create sends the desktop script, which replaces orca.yaml.
+    expect(await approve('workspace')).toMatchObject({ decision: 'run', needsClientScript: true })
+    expect(reviewed).toEqual([])
+
+    const approval = await approve('automation')
+    expect(reviewed).toEqual([shared])
+    expect(approval).toEqual({
+      decision: 'run',
+      approvedContentHash: await hashOrcaHookScript(shared)
+    })
+  })
+
+  it.each(['run-both', 'shared-only'] as const)(
+    "reviews the host's orca.yaml when this desktop ships its script as %s",
+    async (commandSourcePolicy) => {
+      const shared = 'pnpm install'
+      callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) =>
+        method === 'ui.get'
+          ? { ui: { trustedOrcaHooks: {} } }
+          : { status: 'ok', hasHooks: true, hooks: { scripts: { setup: shared } } }
+      )
+      const reviewed: unknown[] = []
+      const store = createTestStore()
+      seedStore(store, {
+        repos: [
+          {
+            ...TEST_REPO,
+            hookSettings: {
+              mode: 'auto',
+              commandSourcePolicy,
+              scripts: { setup: 'make desktop', archive: '' }
+            }
+          },
+          { ...TEST_REPO, executionHostId: 'runtime:srv-1' }
+        ],
+        openModal: (_modal, data) => {
+          reviewed.push(data?.scriptContent)
+          resolveModal(data, 'run')
+        },
+        closeModal: vi.fn()
+      })
+
+      // No needsClientScript: an older host would run only this reviewed orca.yaml.
+      expect(
+        await ensureHooksApproved(store.getState, TEST_REPO.id, 'setup', 'runtime:srv-1')
+      ).toEqual({ decision: 'run', approvedContentHash: await hashOrcaHookScript(shared) })
+      expect(reviewed).toEqual([shared])
+    }
+  )
 
   it('requires repo-wide Always trust in Settings even if an archive-only hash exists on the paired server', async () => {
     const pairedHost = 'runtime:srv-archive-only' as const

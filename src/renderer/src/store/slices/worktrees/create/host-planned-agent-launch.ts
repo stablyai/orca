@@ -1,15 +1,21 @@
-import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import {
+  runtimeEnvironmentCapabilityProof,
+  runtimeEnvironmentSupportsCapability
+} from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { ShippedRepoHookSettings } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { SETUP_APPROVAL_UNVERIFIABLE } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { ClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import {
   buildRuntimeWorktreeCreateParams,
@@ -23,24 +29,55 @@ export async function createWorktreeOnRuntimeHost(
   environmentId: string,
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt,
-  clientCreateSettings: ClientWorktreeCreateSettings
+  clientCreateSettings: ClientWorktreeCreateSettings,
+  clientHookSettings?: ShippedRepoHookSettings,
+  onHookSettingsAccepted?: () => void
 ): Promise<CreatedWorktreeResult> {
   // A host that owns these settings is edited from Settings; sending ours would override what the user set there.
   let hostOwnsCreateSettings = await hostSupportsCapability(
     environmentId,
     WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
   )
-  const call = async (): Promise<CreatedWorktreeResult> => ({
-    ...(await callRuntimeRpc<RpcResultByMethod['worktree.create']>(
+  // Older hosts strip hookSettings and simply warn when an explicit setup run finds no script there.
+  const shipsHookSettings = clientHookSettings !== undefined || onHookSettingsAccepted !== undefined
+  const needsClientScript =
+    request.setupDecision !== 'skip' && request.options?.setupNeedsClientScript === true
+  const asksHookSettings = shipsHookSettings || needsClientScript
+  const hookSettingsProof = asksHookSettings
+    ? await hostCapabilityProof(
+        environmentId,
+        WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
+      )
+    : undefined
+  let hostSupportsHookSettings = asksHookSettings ? (hookSettingsProof?.supported ?? null) : false
+  const call = async (): Promise<CreatedWorktreeResult> => {
+    const created = await callRuntimeRpc<RpcResultByMethod['worktree.create']>(
       { kind: 'environment', environmentId },
       'worktree.create',
       unanswered ? undefined : params(),
       // Creating a workspace is the user's act: it may wake an idle-stopped WSL host (#46567).
-      { timeoutMs: 10 * 60_000, wake: true, ...(unanswered ? byOwnCheck : {}) }
-    )),
-    ...(hostOwnsCreateSettings ? { hostOwnsCreateSettings: true as const } : {}),
-    ...(hostPlansLaunch && !creationLaunch && !agentRefused ? { hostPlannedStartup: true } : {})
-  })
+      {
+        timeoutMs: 10 * 60_000,
+        wake: true,
+        ...(unanswered ? byOwnCheck : {}),
+        ...(shipsHookSettings && hookSettingsProof?.supported
+          ? {
+              expectedEnvironmentRuntimeId: hookSettingsProof.runtimeId,
+              expectedEnvironmentPairingRevision: hookSettingsProof.pairingRevision
+            }
+          : {})
+      }
+    )
+    // Why: only a host that took the settings and created the workspace can have left a script behind.
+    if (shipsHookSettings && hostSupportsHookSettings) {
+      onHookSettingsAccepted?.()
+    }
+    return {
+      ...created,
+      ...(hostOwnsCreateSettings ? { hostOwnsCreateSettings: true as const } : {}),
+      ...(hostPlansLaunch && !creationLaunch && !agentRefused ? { hostPlannedStartup: true } : {})
+    }
+  }
   const creationLaunch = request.options?.creationAgentLaunch
   const launch = request.options?.hostAgentLaunch
   const launchCapability = creationLaunch
@@ -53,26 +90,48 @@ export async function createWorktreeOnRuntimeHost(
   let agentRefused = false
   let legacyRequest: WorktreeCreateRequest | undefined
   const withLegacy = (): WorktreeCreateRequest => (legacyRequest ??= withLegacyStartup(request))
-  const params = (): Record<string, unknown> => ({
-    ...(hostPlansLaunch && !agentRefused
-      ? creationLaunch
-        ? buildRuntimeWorktreeCreateParams(request, attempt, undefined, creationLaunch)
-        : buildRuntimeWorktreeCreateParams(withLegacy(), attempt, launch)
-      : buildRuntimeWorktreeCreateParams(withLegacy(), attempt)),
-    // Why: an older host's own store defaults would otherwise override the user's choices.
-    ...(hostOwnsCreateSettings ? {} : clientCreateSettings)
-  })
+  const params = (): Record<string, unknown> => {
+    // Without this window's script the host would run the orca.yaml setup nobody reviewed.
+    if (needsClientScript && !hostSupportsHookSettings) {
+      throw new Error(SETUP_APPROVAL_UNVERIFIABLE)
+    }
+    const hookSettings = hostSupportsHookSettings ? clientHookSettings : undefined
+    const planned = hostPlansLaunch && !agentRefused
+    return {
+      ...(planned && creationLaunch
+        ? buildRuntimeWorktreeCreateParams(
+            request,
+            attempt,
+            undefined,
+            creationLaunch,
+            hookSettings
+          )
+        : buildRuntimeWorktreeCreateParams(
+            withLegacy(),
+            attempt,
+            planned ? launch : undefined,
+            undefined,
+            hookSettings
+          )),
+      // Why: an older host's own store defaults would otherwise override the user's choices.
+      ...(hostOwnsCreateSettings ? {} : clientCreateSettings)
+    }
+  }
   const unanswered =
-    hostOwnsCreateSettings === null || (launchCapability !== null && hostPlansLaunch === null)
+    hostOwnsCreateSettings === null ||
+    hostSupportsHookSettings === null ||
+    (launchCapability !== null && hostPlansLaunch === null)
   // Without an answer the create's own check decides its form, under one pairing; lost once more, nothing is sent.
   const byOwnCheck = {
     expectedEnvironmentPairingRevision: captureRuntimeEnvironmentRequestRevision(environmentId),
-    pinCompatibilityRuntimeId: false,
+    // Shipped scripts go only to the runtime that said it takes them.
+    pinCompatibilityRuntimeId: shipsHookSettings,
     paramsForStatus: (status: RuntimeStatus | null) => {
       const answered = (capability: string): boolean =>
         status?.capabilities?.includes(capability) === true
       hostOwnsCreateSettings = answered(WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY)
       hostPlansLaunch = launchCapability !== null && answered(launchCapability)
+      hostSupportsHookSettings = answered(WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY)
       return params()
     }
   }
@@ -100,6 +159,17 @@ async function hostSupportsCapability(
       throw error
     }
     return null
+  }
+}
+
+async function hostCapabilityProof(environmentId: string, capability: string) {
+  try {
+    return await runtimeEnvironmentCapabilityProof(environmentId, capability)
+  } catch (error) {
+    if (isRuntimeCompatBlockError(error)) {
+      throw error
+    }
+    return undefined
   }
 }
 

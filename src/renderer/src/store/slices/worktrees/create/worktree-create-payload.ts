@@ -10,7 +10,10 @@ import type {
 } from '../../../../../../shared/worktree/create-types'
 import type { Project, ProjectHostSetup } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { PersistedTrustedOrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type {
+  PersistedTrustedOrcaHooks,
+  ShippedRepoHookSettings
+} from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { approvedOrcaHookContentHashes } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import {
   getRepoExecutionHostId,
@@ -57,6 +60,7 @@ export type CreateWorktreeCallOptions = {
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
   setupNotChecked?: true | 'unreadable'
+  setupNeedsClientScript?: true
   /** True only when `name` came from the creature-name generator; gates host-side retirement. */
   nameWasGenerated?: boolean
   displayNameKind?: CreateWorktreeArgs['displayNameKind']
@@ -260,7 +264,8 @@ export function buildRuntimeWorktreeCreateParams(
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt,
   hostAgentLaunch?: HostAgentLaunch,
-  creationAgentLaunch?: CreateWorktreeCallOptions['creationAgentLaunch']
+  creationAgentLaunch?: CreateWorktreeCallOptions['creationAgentLaunch'],
+  clientHookSettings?: ShippedRepoHookSettings
 ): Record<string, unknown> {
   const { startup, options } = request
   return {
@@ -276,6 +281,8 @@ export function buildRuntimeWorktreeCreateParams(
     ...(ORCA_SIDEBAR_INPUTS_IS_MAIN && request.creationId
       ? { creationId: request.creationId }
       : {}),
+    // Local Settings scripts live in this machine's store; a capable host merges them for this create.
+    ...(clientHookSettings ? { hookSettings: clientHookSettings } : {}),
     ...(options?.startupDraft ? { startupDraft: options.startupDraft } : {}),
     ...(options?.agentStartedLater ? { agentStartedLater: options.agentStartedLater } : {}),
     ...(creationAgentLaunch

@@ -4,6 +4,7 @@ import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-c
 import { repoHostId } from '../listing/worktree-host-ownership'
 import {
   isUnresolvedOwnerHostId,
+  LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { adoptFromEndpoint } from '../../../host-catalog/endpoint-catalog-adoption'
@@ -33,6 +34,8 @@ import {
   type CreateWorktreeCall,
   type WorktreeCreateRequest
 } from './worktree-create-payload'
+import { pickClientHookSettings } from './client-hook-settings'
+import { repoMatchesHostIdentity } from '../../../repos/repo-host-identity'
 import { holdCreatedSidebarWorkspace } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
 import { runCreateAttempt } from './worktree-create-attempt'
@@ -78,6 +81,44 @@ export function createCreateWorktree(
         requestedHostId: options?.executionHostId,
         resolveOwnHostId: () => repoHostId(callState, repoId)
       })
+      const createSettings = get().settings
+      // Runtime creates run on the host, whose store never saw this machine's local Settings scripts.
+      // Why: Settings edits land on the desktop-owned row, not the destination runtime's catalog copy.
+      const pickCurrentHookSettings = () =>
+        target.kind === 'environment'
+          ? pickClientHookSettings(
+              (
+                get().repos.find((repo) =>
+                  repoMatchesHostIdentity(repo, repoId, LOCAL_EXECUTION_HOST_ID)
+                ) ??
+                get().repos.find((repo) => repoMatchesHostIdentity(repo, repoId, creationHostId))
+              )?.hookSettings
+            )
+          : { warnings: [] }
+      const pickedHookSettings = pickCurrentHookSettings()
+      const clientHookSettings = pickedHookSettings.hookSettings
+      let hookWarningsShown = false
+      let hookWarnings = pickedHookSettings.warnings
+      const onHookSettingsAccepted = (): void => {
+        if (hookWarningsShown) {
+          return
+        }
+        hookWarningsShown = true
+        for (const warning of hookWarnings) {
+          showWorktreeCreateWarningToast({ warning })
+        }
+      }
+      const refreshHookSettings =
+        target.kind === 'environment'
+          ? () => {
+              const picked = pickCurrentHookSettings()
+              hookWarnings = picked.warnings
+              return {
+                hookSettings: picked.hookSettings,
+                ...(picked.warnings.length > 0 ? { onAccepted: onHookSettingsAccepted } : {})
+              }
+            }
+          : undefined
       if (creationHostId === 'local' && setupDecision !== 'skip') {
         request.companionSetupApprovals = localCompanionSetupApprovals(get(), repoId)
       }
@@ -162,7 +203,10 @@ export function createCreateWorktree(
               manualOrder
             },
             target,
-            pickClientWorktreeCreateSettings(get().settings)
+            pickClientWorktreeCreateSettings(createSettings),
+            clientHookSettings,
+            onHookSettingsAccepted,
+            refreshHookSettings
           )
           if (lostRequestedParent(outcome, parent, target)) {
             warnParentDroppedOnce()

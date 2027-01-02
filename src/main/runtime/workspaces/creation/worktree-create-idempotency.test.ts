@@ -174,6 +174,23 @@ describe('WorktreeCreateIdempotencyLedger', () => {
     ledger.dispose()
   })
 
+  it('answers a retry with edited client hook settings from the first create', async () => {
+    const ledger = new WorktreeCreateIdempotencyLedger(60_000, 16)
+    let count = 0
+    const create = async () => ({ worktree: { id: `created-${++count}` } })
+    const withSetup = (setup?: string) =>
+      worktreeCreateDedupeOptions({
+        ...baseParams,
+        ...(setup ? { hookSettings: { scripts: { setup } } } : {})
+      })
+
+    const first = await ledger.run(withSetup('make'), create)
+    expect(await ledger.run(withSetup('make all'), create)).toEqual(first)
+    expect(await ledger.run(withSetup(), create)).toEqual(first)
+    expect(count).toBe(1)
+    ledger.dispose()
+  })
+
   it('isolates mutation keys across paired devices and local callers', async () => {
     const ledger = new WorktreeCreateIdempotencyLedger(60_000, 16)
     const localResult = await ledger.run(

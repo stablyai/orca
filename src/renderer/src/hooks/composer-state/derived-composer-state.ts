@@ -1,9 +1,9 @@
-import { useShallow } from '@/store/shallow'
 import type { ComposerGroups } from './composer-groups'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { createWorktreePathsSelector } from '@/store/workspaces/catalog/worktree-list-projections'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useMemo, useState } from 'react'
+import { useShallow } from '@/store/shallow'
 import {
   parseGitHubIssueOrPRNumber,
   parseGitHubIssueOrPRLink

@@ -41,6 +41,10 @@ type WorktreeCreationProgressMode = 'stepped' | 'indeterminate'
 /** What every host answers a create whose project asks and that carries no choice; it has no code. */
 export const SETUP_DECISION_REQUIRED = 'Setup decision required for this repository'
 
+/** This window's refusal when the host can't take the setup script that was approved. */
+export const SETUP_APPROVAL_UNVERIFIABLE =
+  'This workspace host cannot verify setup approval. Update Orca on the host or skip setup and retry.'
+
 /** Session-only creation intent, including script checks and compatibility planning retained for Retry. */
 export type WorktreeCreationRequest = {
   repoId: string
@@ -84,6 +88,7 @@ export type WorktreeCreationRequest = {
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
   setupNotChecked?: true | 'unreadable'
+  setupNeedsClientScript?: true
   /** Inspect and confirm scripts on the captured host after the composer closes. */
   hookPreparation?: {
     executionHostId?: ExecutionHostId
@@ -408,11 +413,11 @@ export function getCreationProgressLabel(
     : t('auto.lib.pendingWorktreeCreation.fetchingBaseBranch', 'Fetching base branch…')
 }
 
-/** The host refused for a missing Run/Skip. */
+/** The create was refused over setup, before anything was made, and Skip would clear it. */
 export function needsSetupDecision(entry: PendingWorktreeCreation): boolean {
   return (
     entry.status === 'error' &&
-    entry.error === SETUP_DECISION_REQUIRED &&
+    (entry.error === SETUP_DECISION_REQUIRED || entry.error === SETUP_APPROVAL_UNVERIFIABLE) &&
     !entry.request.ephemeralVmRecipe
   )
 }

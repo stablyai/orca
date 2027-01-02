@@ -16,7 +16,12 @@ import {
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
+import {
+  findClientHookRepo,
+  withClientSetupSettings
+} from '@/store/slices/worktrees/create/client-hook-settings'
 import { isSameRepoOnHost, type RepoOnHost } from '../workspace-target/use-is-restored-target'
 
 type CheckPhase = 'background' | 'submit'
@@ -29,6 +34,7 @@ export function useSetupScript({
   executionHostId,
   runtimeEnvironmentId,
   support,
+  clientSettingsSupport,
   enabled,
   initialChoice,
   isRestoredTarget,
@@ -39,6 +45,8 @@ export function useSetupScript({
   executionHostId: ExecutionHostId | null
   runtimeEnvironmentId: string | null
   support: FolderSetupSupport
+  /** Whether the host runs this machine's own script, so its Run/Skip is asked here. */
+  clientSettingsSupport: FolderSetupSupport
   /** False while the start page would open a chat instead: then nothing asks the host. */
   enabled: boolean
   /** What a saved draft had chosen, for its own repo. */
@@ -67,9 +75,21 @@ export function useSetupScript({
   const hooks = isChecked ? answer.hooks : null
   const isCheckPending = repoKey !== null && !isChecked
 
+  const showsClientSettings = clientSettingsSupport === 'supported'
+  const clientRepo = useAppStoreKeyWhen(
+    showsClientSettings,
+    'repos',
+    (repos) => (selectedRepo ? findClientHookRepo(repos, selectedRepo) : undefined),
+    undefined
+  )
+  // The settings the host decides with, so what is asked here is what it would refuse to guess.
+  const setupRepo = useMemo(
+    () => (clientRepo ? withClientSetupSettings(selectedRepo, [clientRepo]) : selectedRepo),
+    [clientRepo, selectedRepo]
+  )
   const setupConfig = useMemo(
-    () => (selectedRepo && support === 'supported' ? getSetupConfig(selectedRepo, hooks) : null),
-    [hooks, selectedRepo, support]
+    () => (setupRepo && support === 'supported' ? getSetupConfig(setupRepo, hooks) : null),
+    [hooks, setupRepo, support]
   )
   // By value: any save to the project replaces its row, and with it the config.
   const setupKeyOf = useCallback(
@@ -81,18 +101,18 @@ export function useSetupScript({
       ]),
     [hooks, support]
   )
-  const setupKey = selectedRepo ? setupKeyOf(selectedRepo) : null
+  const setupKey = setupRepo ? setupKeyOf(setupRepo) : null
   const {
     setupPolicy,
     requiresExplicitSetupChoice,
     resolvedSetupDecision,
     shouldWaitForSetupCheck
   } = deriveWorkspaceSetupState(
-    selectedRepo,
+    setupRepo,
     setupConfig,
     choice,
     support !== 'unsupported',
-    support === 'pending' || isCheckPending
+    support === 'pending' || clientSettingsSupport === 'pending' || isCheckPending
   )
   const defaultDecision = shouldWaitForSetupCheck
     ? null
@@ -172,12 +192,18 @@ export function useSetupScript({
 
   const needsChoice = requiresExplicitSetupChoice && !decision
   // Create re-asks the host so a pending or stale answer can't drop an ask-policy prompt.
-  const needsRecheck =
-    repoKey !== null && (support !== 'supported' || (setupPolicy === 'ask' && !isChecked))
+  const needsRecheck = useCallback(
+    (clientSettingsSupported: boolean): boolean =>
+      repoKey !== null &&
+      (support !== 'supported' ||
+        clientSettingsSupported !== showsClientSettings ||
+        (setupPolicy === 'ask' && !isChecked)),
+    [isChecked, repoKey, setupPolicy, showsClientSettings, support]
+  )
 
   /** Asks the host again and returns what Create sends; null when cancelled. */
   const recheck = useCallback(
-    async (isCancelled: () => boolean) => {
+    async (isCancelled: () => boolean, clientSettingsSupported: boolean) => {
       if (!repoKey) {
         return null
       }
@@ -190,9 +216,12 @@ export function useSetupScript({
       if (readSelectedKey() === repoKey) {
         setAnswer({ repoKey, hooks: commit.hooks })
       }
+      const checkedRepo = clientSettingsSupported
+        ? withClientSetupSettings(selectedRepo, useAppStore.getState().repos)
+        : selectedRepo
       const setup = deriveWorkspaceSetupState(
-        selectedRepo,
-        getSetupConfig(selectedRepo, commit.hooks),
+        checkedRepo,
+        getSetupConfig(checkedRepo, commit.hooks),
         decision
       )
       return {
@@ -206,9 +235,11 @@ export function useSetupScript({
   /** Whether the project's saved script or run policy is no longer the one this render shows. */
   const isSetupChanged = useCallback((): boolean => {
     const rowKey = selectedRepo && getRepoRowIdentity(selectedRepo)
-    const saved = useAppStore.getState().repos.find((repo) => getRepoRowIdentity(repo) === rowKey)
+    const { repos } = useAppStore.getState()
+    const row = repos.find((repo) => getRepoRowIdentity(repo) === rowKey)
+    const saved = showsClientSettings ? withClientSetupSettings(row, repos) : row
     return saved !== undefined && setupKeyOf(saved) !== setupKey
-  }, [selectedRepo, setupKey, setupKeyOf])
+  }, [selectedRepo, setupKey, setupKeyOf, showsClientSettings])
 
   return {
     setupConfig,
@@ -223,6 +254,7 @@ export function useSetupScript({
     requiresExplicitSetupChoice,
     needsChoice,
     shouldWaitForSetupCheck,
+    showsClientSettings,
     needsRecheck,
     recheck
   }

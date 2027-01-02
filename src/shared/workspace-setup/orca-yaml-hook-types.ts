@@ -99,6 +99,18 @@ export type HookSettingsChange = Partial<
   Pick<RepoHookSettings, 'setupRunPolicy' | 'setupAgentStartupPolicy' | 'commandSourcePolicy'>
 > & { setupScript?: string; archiveScript?: string; importedSetup?: ImportedSetup }
 
+/** The slice of a client's local hook settings shipped with one create; scripts and policies only, never paths or ids. */
+export type ShippedRepoHookSettings = {
+  scripts?: {
+    setup?: string
+    /** The steps `setup` was joined from, so an early exit in one doesn't skip the rest. */
+    devcontainerCommands?: string[]
+    archive?: string
+  }
+  setupRunPolicy?: SetupRunPolicy
+  commandSourcePolicy?: HookCommandSourcePolicy
+}
+
 export type PersistedTrustedOrcaHookEntry = {
   contentHash: string
   approvedAt: number

@@ -225,7 +225,7 @@ export function continueBackgroundWorktreeCreation(
   return true
 }
 
-/** Answer Skip on a create the host refused for a missing Run/Skip. Run needs the form's trust prompt. */
+/** Answer Skip on a create refused over setup. Run needs the form's trust prompt. */
 export function retryWithoutSetup(creationId: string): void {
   const entry = useAppStore.getState().pendingWorktreeCreations[creationId]
   if (!entry || !needsSetupDecision(entry)) {
@@ -235,6 +235,7 @@ export function retryWithoutSetup(creationId: string): void {
     approvedSetupHash: _hash,
     approvedSetupHashes: _hashes,
     setupNotChecked: _mark,
+    setupNeedsClientScript: _needsScript,
     ...request
   } = entry.request
   appStoreActions.updatePendingWorktreeCreation(creationId, {

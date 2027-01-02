@@ -1,4 +1,7 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getSetupTrustContent } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
@@ -10,16 +13,32 @@ import {
   readRuntimeIssueCommand
 } from '@/runtime/repo-hooks/runtime-hooks-client'
 import type { AppState } from '@/store/types'
-import { findHookRepo } from './hook-owner-resolution'
-import { RUN_ANY, skipHookApproval, type HookTrustApproval } from './hook-script-confirmation'
+import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { findHookPolicyRepo, findHookRepo } from './hook-owner-resolution'
+import {
+  RUN_ANY,
+  skipHookApproval,
+  type HookTrustApproval,
+  type HookTrustContext
+} from './hook-script-confirmation'
 import { getIssueCommandTrustContent, isUserOwnedIssueCommand } from './issue-command-trust-content'
 import { getVmRecipeTrustContent } from './vm-recipe-trust-content'
+
+function runsOnlyItsOwnSetup(repo: ReturnType<typeof findHookRepo>): boolean {
+  const settings = repo?.hookSettings
+  const policy = resolveHookCommandSourcePolicy(settings?.commandSourcePolicy, {
+    hasLocalScript: Boolean(settings?.scripts?.setup?.trim())
+  })
+  return policy === 'local-only'
+}
 
 export async function readHookScriptContentForApproval(args: {
   state: AppState
   repoId: string
   scriptKind: OrcaHookTrustKind
   inspectedHostId: ExecutionHostId
+  context: HookTrustContext
   groupId?: string
   createSource?: SetupHooksCreateSource
   preinspectedHooks?: OrcaHooks | null
@@ -44,15 +63,39 @@ export async function readHookScriptContentForApproval(args: {
       }
       return { ok: true, scriptContent: getIssueCommandTrustContent(result) }
     }
-    const repo = findHookRepo(args.state, args.repoId, args.inspectedHostId)
-    const localScripts: Partial<Record<OrcaHookTrustKind, string>> | undefined =
-      repo?.hookSettings?.scripts
-    const localScript = localScripts?.[args.scriptKind]?.trim()
+    const host = parseExecutionHostId(args.inspectedHostId)
+    // Only interactive creates send this window's script; automation runs and VM creates never do.
+    const includeClientSetupSettings =
+      args.context === 'workspace' &&
+      args.scriptKind === 'setup' &&
+      host?.kind === 'runtime' &&
+      (await runtimeEnvironmentSupportsCapability(
+        host.environmentId,
+        WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
+      ))
+    const repo = findHookPolicyRepo(
+      args.state,
+      args.repoId,
+      args.scriptKind,
+      args.inspectedHostId,
+      includeClientSetupSettings
+    )
+    const localScript =
+      args.scriptKind === 'setup' || args.scriptKind === 'archive'
+        ? repo?.hookSettings?.scripts?.[args.scriptKind]?.trim()
+        : undefined
     const sourcePolicy = resolveHookCommandSourcePolicy(repo?.hookSettings?.commandSourcePolicy, {
       hasLocalScript: Boolean(localScript)
     })
     if (args.scriptKind !== 'vmRecipe' && sourcePolicy === 'local-only') {
-      return { ok: false, approval: RUN_ANY }
+      const hostRepo = findHookRepo(args.state, args.repoId, args.inspectedHostId)
+      return {
+        ok: false,
+        approval:
+          includeClientSetupSettings && !runsOnlyItsOwnSetup(hostRepo)
+            ? { ...RUN_ANY, needsClientScript: true }
+            : RUN_ANY
+      }
     }
     let yamlHooks: OrcaHooks | null
     let unreadable = false

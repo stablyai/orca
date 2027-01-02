@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { areDevcontainerSetupSteps } from '../../workspace-setup/devcontainer-setup-commands'
 import { WorkspaceAttachmentsSchema } from '../../workspace-attachments/workspace-attachment-schema'
 import { WorkspaceLinkedItemSchema } from '../../workspace-attachments/workspace-linked-item-schema'
 import { TaskSourceContextSchema } from '../../work-items/task-source-context-schema'
@@ -151,6 +152,28 @@ export const WorktreeCreate = lazyZodSchema(() =>
             .filter((hash): hash is string => typeof hash === 'string' && hash.length <= 128)
             .slice(0, 64)
         )
+        .optional(),
+      // Client's local Settings hooks for this create; sent only to hosts advertising
+      // worktree.create.client-hook-settings.v1, and stripped by older hosts.
+      hookSettings: z
+        .object({
+          scripts: z
+            .object({
+              setup: z.string().max(100_000).optional(),
+              // Joined they must equal `setup`, so it bounds them; N characters hold at most N/2 steps.
+              devcontainerCommands: z.array(z.string().max(100_000)).max(50_000).optional(),
+              archive: z.string().max(100_000).optional()
+            })
+            .refine(
+              ({ setup, devcontainerCommands }) =>
+                devcontainerCommands === undefined ||
+                areDevcontainerSetupSteps(devcontainerCommands, setup),
+              { message: 'devcontainerCommands must match the setup script' }
+            )
+            .optional(),
+          setupRunPolicy: z.enum(['ask', 'run-by-default', 'skip-by-default']).optional(),
+          commandSourcePolicy: z.enum(['shared-only', 'local-only', 'run-both']).optional()
+        })
         .optional(),
       // Desktop can prequote startup commands; clients unable to quote for the host send startupAgent.
       startupCommand: OptionalString,

@@ -12,8 +12,6 @@ import { assertTaskFolderGitMembersShareRootFilesystem } from '../task-folder/ta
 import { taskFolderAnchorBases } from '../task-folder/task-folder-remote-base'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
 import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
-import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
-import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -55,8 +53,7 @@ import {
   openWorktreeCreatePathClaim,
   type WorktreeCreatePathClaim
 } from '../../../workspaces/creation/worktree-create-in-flight'
-import { resolveRuntimeSetupDecision } from './runtime-local-worktree-setup'
-import { WorktreeCreateSetupChoiceRefusedError } from './worktree-create-setup-choice-refusal'
+import { assertRuntimeSetupAdmitted } from './runtime-local-worktree-setup'
 import type { PreparationRearmHolder } from '../../../workspaces/creation/preparation/worktree-create-preparation'
 import {
   localWorktreeCreateExecutionHost,
@@ -136,19 +133,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     await resolveCreateWorkspaceRoot(repo, pathSettings)
   }
   // Resolve ask setup before Git work; checking after add formerly orphaned refused worktrees.
-  if ((await getEffectiveHooksAsync(repo))?.scripts.setup) {
-    try {
-      shouldRunSetupForCreate(repo, resolveRuntimeSetupDecision(request))
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message === 'Setup decision required for this repository'
-      ) {
-        throw new WorktreeCreateSetupChoiceRefusedError(error.message, { cause: error })
-      }
-      throw error
-    }
-  }
+  await assertRuntimeSetupAdmitted(repo, request)
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
   // Refused before the fetch and any Git work; only multi-member creates resolve the root this early.
   const taskFolderWorkspaceRoot = anchorMemberPlan?.companions.length
