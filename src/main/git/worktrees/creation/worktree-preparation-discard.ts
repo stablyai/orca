@@ -17,7 +17,6 @@ import {
 import { findLinkedWorktreeGitDirectory } from '#shared/git/worktrees/git-worktree-admin'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
 import {
   getErrorCode,
   gitExecOptions,
@@ -288,44 +287,6 @@ export async function performDiscardPreparedWorktree(
   } finally {
     invalidateWslLinkedWorktreeGitRouting(worktreePath)
   }
-}
-
-export async function removeFailedFinalization(
-  repoPath: string,
-  cleanupPath: string,
-  branch: string,
-  moved: boolean,
-  options: GitWorktreeExecOptions,
-  expectedLockReason?: string,
-  originalLockPath?: string
-): Promise<boolean> {
-  let branchAttached = false
-  if (moved) {
-    branchAttached =
-      (await getGitCurrentBranchName((args) =>
-        gitExecFileAsync(args, gitCleanupOptions(cleanupPath, options))
-      )) === branch
-  }
-  const removed = await performDiscardPreparedWorktree(
-    repoPath,
-    cleanupPath,
-    options,
-    expectedLockReason,
-    originalLockPath
-  ).then(
-    (outcome) => outcome === 'removed',
-    () => false
-  )
-  if (!removed) {
-    return false
-  }
-  if (branchAttached) {
-    await gitExecFileAsync(
-      ['branch', '-D', '--', branch],
-      gitCleanupOptions(repoPath, options)
-    ).catch(() => {})
-  }
-  return true
 }
 
 // One prepared removal at a time leaves a delete slot free for the user's own deletes.
