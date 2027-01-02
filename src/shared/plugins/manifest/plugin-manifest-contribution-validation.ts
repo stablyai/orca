@@ -35,6 +35,7 @@ type ContributionValidationManifest = {
     settings: { key: string }[]
     statusBarItems: { id: string; command?: string }[]
     mcpServers: { name: string }[]
+    linkRoutes: { hostname: string }[]
     chatApps?: IdentifiedContribution[]
   }
   capabilities: { kind: string }[]
@@ -128,6 +129,14 @@ export function validatePluginManifestContributions(
     (entry) => (entry as { locale: string }).locale.toLowerCase(),
     'languagePacks',
     'language pack locale',
+    ctx
+  )
+  // Hostnames are already canonical ascii here, so a plain compare catches case and IDN duplicates.
+  rejectDuplicateValues(
+    manifest.contributes.linkRoutes.map((route) => route.hostname),
+    String,
+    'linkRoutes',
+    'link route hostname',
     ctx
   )
   rejectDuplicateValues(

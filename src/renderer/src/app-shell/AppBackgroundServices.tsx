@@ -11,6 +11,7 @@ import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devic
 import { useBotsEnabled, useHasListedBot, useHasSyncedConnectorBot } from '../lib/bot-catalog'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
 import { RightSidebarBotBadgeSource } from '../components/right-sidebar/activity-bar/right-sidebar-bot-badge-source-lazy'
+import { ensurePluginLinkRoutesLoaded } from '../store/plugins/links/plugin-link-routes'
 
 const DashboardPopoutBridge = lazy(
   () => import('../components/dashboard/popout-bridge/DashboardPopoutBridge')
@@ -86,6 +87,10 @@ export function AppBackgroundServices(): React.JSX.Element {
     'settings',
     (settings) => settings?.experimentalAgentHibernation === true
   )
+
+  // Named call, not a hook: the route table is read synchronously at click time, so if the only
+  // initializer were buried in a hook a refactor could silently kill routing with no error.
+  useEffect(() => ensurePluginLinkRoutesLoaded(), [])
 
   return (
     <>

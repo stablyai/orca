@@ -17,6 +17,7 @@ export class PluginInstallationState {
     private readonly options: {
       pluginsDir: () => string
       deactivate: (pluginKey: string) => Promise<void>
+      onRemoved: (pluginKey: string) => void
       notifyChanged: () => void
     }
   ) {}
@@ -54,6 +55,7 @@ export class PluginInstallationState {
       this.logs.clear(pluginKey)
       this.discovered = this.discovered.filter((entry) => entry !== plugin)
       notifyPluginRemoved(pluginKey)
+      this.options.onRemoved(pluginKey)
     } finally {
       this.removing = null
       // Also when it failed: whoever asked meanwhile saw the plugin as gone.

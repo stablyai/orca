@@ -57,6 +57,8 @@ export type PluginTrust = {
   recipesOnly: boolean
   /** Its only declarative contributions are MCP servers for your agents. */
   serversOnly: boolean
+  /** Its only declarative contributions are link routes, which run nothing. */
+  linksOnly: boolean
   /** Connects a chat app with the account the person signs in with. */
   chatApp: boolean
 }
@@ -125,6 +127,7 @@ export function pluginTrust({
     sidebarPanel: points?.has('panels') === true,
     recipesOnly: only('vmRecipes'),
     serversOnly: only('mcpServers'),
+    linksOnly: only('linkRoutes'),
     chatApp: hasChatApps || points?.has('chatApps') === true
   }
 }
@@ -137,6 +140,7 @@ const NOTHING_RUNS: PluginTrust = {
   sidebarPanel: false,
   recipesOnly: false,
   serversOnly: false,
+  linksOnly: false,
   chatApp: false
 }
 

@@ -14,5 +14,6 @@ export type PluginListProjectionContext = Pick<
   contentPacks: {
     commands: Pick<PluginService['contentPacks']['commands'], 'preview'>
     vmRecipes: Pick<PluginService['contentPacks']['vmRecipes'], 'preview'>
+    linkRoutes: Pick<PluginService['contentPacks']['linkRoutes'], 'declared'>
   }
 }

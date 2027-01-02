@@ -176,6 +176,7 @@ export function usePluginPageAction({
           shortcuts={model.shortcuts}
           replacements={model.replacements}
           editorFileTypes={model.editorFileTypes}
+          linkRoutes={model.linkRoutes}
           installed={plugin}
           official={plugin.official}
           publisher={plugin.publisher}
@@ -280,6 +281,7 @@ export function usePluginPageAction({
         shortcuts={model.shortcuts}
         replacements={model.replacements}
         editorFileTypes={model.editorFileTypes}
+        linkRoutes={model.linkRoutes}
         reading={preview === null && !model.stale}
         stale={model.stale}
         failed={model.previewFailed}

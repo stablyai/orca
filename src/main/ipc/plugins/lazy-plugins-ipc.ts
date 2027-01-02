@@ -24,6 +24,7 @@ function fastPathResultWhenPluginRuntimeUnloaded(
     case 'plugins:listTerminalThemes':
     case 'plugins:listIconThemes':
     case 'plugins:listSyntaxes':
+    case 'plugins:listLinkRoutes':
     case 'plugins:takeUpdateReviewNotices':
       return { hit: true, value: [] }
     case 'plugins:takeRequiredPluginFailures':

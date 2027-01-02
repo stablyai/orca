@@ -8,6 +8,7 @@ function renderChatApp(): React.JSX.Element {
       trust={pluginTrust({ execution: 'trusted-worker', points: new Set(['chatApps']) })}
       capabilities={[{ kind: 'storage:own', description: 'storage:own' }]}
       shortcuts={[]}
+      linkRoutes={[]}
       installed={null}
       official={false}
       publisher="acme"
