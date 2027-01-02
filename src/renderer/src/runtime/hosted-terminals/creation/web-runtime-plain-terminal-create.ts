@@ -1,5 +1,4 @@
 import { errorMessage } from '#shared/errors/error-message'
-import { UNREACHED_RUNTIME_HOST_CODES } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionCreateTerminalResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -10,7 +9,20 @@ import type {
 } from './terminal-create-contracts'
 import { buildPlainCreateTerminalParams } from './web-runtime-plain-terminal-create-params'
 
-/** The create was sent and no answer came back, so the terminal may exist on the host. */
+/**
+ * Refusals a host gives before it opens anything. Any other error may follow the create: a host that
+ * stops waiting for its own window answers `runtime_error` while that window still opens the tab.
+ */
+const REFUSED_BEFORE_CREATE_CODES: ReadonlySet<string> = new Set([
+  'forbidden',
+  'invalid_argument',
+  'method_not_found',
+  'repo_not_found',
+  'selector_ambiguous',
+  'selector_not_found'
+])
+
+/** The create was sent and nothing proves that it was refused, so the terminal may exist. */
 class TerminalCreateUnconfirmedError extends Error {
   override readonly name = 'TerminalCreateUnconfirmedError'
 }
@@ -31,9 +43,9 @@ export async function createPlainHostTerminal(
       response as RuntimeRpcResponse<RuntimeMobileSessionCreateTerminalResult>
     ).tab
   } catch (error) {
-    const answered =
-      error instanceof RuntimeRpcCallError && !UNREACHED_RUNTIME_HOST_CODES.has(error.code)
-    throw answered
+    const refused =
+      error instanceof RuntimeRpcCallError && REFUSED_BEFORE_CREATE_CODES.has(error.code)
+    throw refused
       ? error
       : new TerminalCreateUnconfirmedError(errorMessage(error), { cause: error })
   }

@@ -25,21 +25,22 @@ import {
   type AgentStartupShell
 } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
-import { resolveHostAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 
 type LaunchArgs = { worktreeId: string; groupId?: string; request: ClaudeCloudRequest }
 
-/** `unconfirmed`: the host never answered, so a cloud session may already be running. */
-export type ClaudeCloudLaunchOutcome = 'launched' | 'failed' | 'unconfirmed'
+type LaunchTarget = {
+  platform: NodeJS.Platform
+  shell: AgentStartupShell | undefined
+  isRemote: boolean
+}
+
+/** `unconfirmed`: a cloud session may already be running, because the host gave this error or none of
+ *  its own. */
+export type ClaudeCloudLaunchOutcome = 'launched' | 'failed' | { unconfirmed: string }
 
 function planClaudeCloudCommand(
   request: ClaudeCloudRequest,
-  host: {
-    settings: AgentStartupSettings
-    platform: NodeJS.Platform
-    shell: AgentStartupShell | undefined
-    isRemote: boolean
-  }
+  host: LaunchTarget & { settings: AgentStartupSettings }
 ): { command: string; env?: Record<string, string> } | null {
   const inputs = resolveAgentStartupPlanInputs({
     agent: 'claude',
@@ -70,20 +71,24 @@ export async function launchClaudeCloudSession(
   args: LaunchArgs
 ): Promise<ClaudeCloudLaunchOutcome> {
   const store = useAppStore.getState()
-  const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(store, args.worktreeId)
-  if (environmentId && isWebRuntimeSessionActive(environmentId)) {
-    return launchOnRuntimeHost(args, environmentId)
-  }
   const context = resolveAgentLaunchExecutionContext(store, { worktreeId: args.worktreeId })
   if ('unavailable' in context) {
     notifyAgentLaunchFailure('claude', withheldHostRecoveryMessage(context.unavailable))
     return 'failed'
   }
-  const startup = planClaudeCloudCommand(args.request, {
-    settings: store.settings ?? {},
+  // The workspace's own platform and shell: a paired Windows host may run it in WSL or over SSH.
+  const target = {
     platform: context.resolvedLaunchPlatform,
     shell: context.queuedShell,
     isRemote: context.isRemote
+  }
+  const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(store, args.worktreeId)
+  if (environmentId && isWebRuntimeSessionActive(environmentId)) {
+    return launchOnRuntimeHost(args, environmentId, target)
+  }
+  const startup = planClaudeCloudCommand(args.request, {
+    settings: store.settings ?? {},
+    ...target
   })
   if (!startup) {
     notifyAgentLaunchFailure('claude')
@@ -100,7 +105,8 @@ export async function launchClaudeCloudSession(
 
 async function launchOnRuntimeHost(
   args: LaunchArgs,
-  environmentId: string
+  environmentId: string,
+  target: LaunchTarget
 ): Promise<ClaudeCloudLaunchOutcome> {
   const pairingRevision = getRuntimeEnvironmentRevision(environmentId)
   const status = lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))
@@ -110,20 +116,7 @@ async function launchOnRuntimeHost(
     pairingRevision,
     ...(status?.runtimeId ? { runtimeId: status.runtimeId } : {})
   }).catch(() => null)
-  const platform = status?.hostPlatform ?? 'linux'
-  const startup =
-    settings &&
-    planClaudeCloudCommand(args.request, {
-      settings,
-      platform,
-      shell: resolveHostAgentStartupShell({
-        platform,
-        isRemote: true,
-        hostTerminalWindowsShell: status?.terminalWindowsShell,
-        gitBashAvailable: status?.gitBashAvailable
-      }),
-      isRemote: true
-    })
+  const startup = settings && planClaudeCloudCommand(args.request, { settings, ...target })
   if (!startup) {
     notifyAgentLaunchFailure('claude')
     return 'failed'
@@ -143,7 +136,7 @@ async function launchOnRuntimeHost(
   if (outcome.status === 'failed') {
     // Only a start can leave a second cloud session behind.
     if (outcome.unconfirmed && args.request.kind === 'start') {
-      return 'unconfirmed'
+      return { unconfirmed: outcome.message }
     }
     notifyAgentLaunchFailure('claude', outcome.message)
     return 'failed'

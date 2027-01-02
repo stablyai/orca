@@ -41,16 +41,18 @@ export default function ClaudeCloudSessionDialog(): React.JSX.Element | null {
   const upstream = useAppStoreEntry('remoteStatusesByWorktree', worktreeId)
   const [goal, setGoal] = useState('')
   const [launching, setLaunching] = useState(false)
-  const [unconfirmed, setUnconfirmed] = useState(false)
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null)
   const launchingRef = useRef(false)
   const mountedRef = useMountedRef()
   const goalId = useId()
   const noticeId = useId()
 
-  const unconfirmedMessage = t(
-    'claudeCloud.dialog.unconfirmed',
-    "The host didn't answer, so this session may already be running. Check your Claude sessions before you start it again."
-  )
+  const unconfirmedMessage = (error: string): string =>
+    t(
+      'claudeCloud.dialog.unconfirmed',
+      "Orca couldn't confirm the start, so this session may already be running. Check your Claude sessions before you start it again. Error: {{error}}",
+      { error }
+    )
 
   const launch = async (request: ClaudeCloudRequest): Promise<void> => {
     if (launchingRef.current || !worktreeId) {
@@ -58,7 +60,7 @@ export default function ClaudeCloudSessionDialog(): React.JSX.Element | null {
     }
     launchingRef.current = true
     setLaunching(true)
-    setUnconfirmed(false)
+    setUnconfirmed(null)
     const outcome = await launchClaudeCloudSession({
       worktreeId,
       ...(groupId ? { groupId } : {}),
@@ -67,15 +69,16 @@ export default function ClaudeCloudSessionDialog(): React.JSX.Element | null {
       notifyAgentLaunchFailure('claude')
       return 'failed' as const
     })
+    const mayRun = typeof outcome === 'object' ? outcome.unconfirmed : null
     launchingRef.current = false
     if (mountedRef.current) {
       setLaunching(false)
-      setUnconfirmed(outcome === 'unconfirmed')
+      setUnconfirmed(mayRun)
       if (outcome === 'launched') {
         appStoreActions.closeModal()
       }
-    } else if (outcome === 'unconfirmed') {
-      notifyAgentLaunchFailure('claude', unconfirmedMessage)
+    } else if (mayRun !== null) {
+      notifyAgentLaunchFailure('claude', unconfirmedMessage(mayRun))
     }
   }
 
@@ -141,7 +144,9 @@ export default function ClaudeCloudSessionDialog(): React.JSX.Element | null {
               </p>
             ) : null}
           </div>
-          {unconfirmed ? <DialogError>{unconfirmedMessage}</DialogError> : null}
+          {unconfirmed === null ? null : (
+            <DialogError>{unconfirmedMessage(unconfirmed)}</DialogError>
+          )}
           <DialogFooter
             start={
               <Button

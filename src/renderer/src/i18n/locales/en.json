@@ -38002,7 +38002,7 @@
       "goalPlaceholder": "Fix the flaky checkout test and open a pull request",
       "resume": "Resume a Session Here",
       "start": "Start",
-      "unconfirmed": "The host didn't answer, so this session may already be running. Check your Claude sessions before you start it again."
+      "unconfirmed": "Orca couldn't confirm the start, so this session may already be running. Check your Claude sessions before you start it again. Error: {{error}}"
     },
     "menu": {
       "newSession": "New Claude Cloud Session…",
