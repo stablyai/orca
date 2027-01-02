@@ -33,7 +33,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'id'],
     positionalArgs: ['id'],
     notes: [
-      '<id> is the `orca_session_id:` ID from `orca agent list` or Copy Orca Session ID.',
+      '<id> is the `orca_session_id:` ID from `orca agent list` or Copy ID > Orca Session ID in its right-click menu.',
       TURN_OUTCOME_NOTE,
       'An agent resumed in two panes shows both; one that is closed shows none. A listed sleeping terminal agent shows its last state and where it wakes when its workspace is reopened.'
     ],

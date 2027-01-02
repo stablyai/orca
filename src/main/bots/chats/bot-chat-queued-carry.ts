@@ -102,6 +102,7 @@ export async function carryQueuedMessages(
             [messageId],
             undefined,
             false,
+            undefined,
             AGENT_CONVERSATION_REFUSAL_CODES.conversationChanged
           )
           return

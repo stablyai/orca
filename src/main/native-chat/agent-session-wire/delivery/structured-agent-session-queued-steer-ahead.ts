@@ -128,6 +128,7 @@ export async function handOverSteersAheadOfSend(
           [card.messageId],
           undefined,
           false,
+          undefined,
           AGENT_CONVERSATION_REFUSAL_CODES.conversationChanged
         )
         continue

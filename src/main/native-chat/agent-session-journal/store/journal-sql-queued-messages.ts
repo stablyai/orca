@@ -72,6 +72,7 @@ export type JournalSqlQueueWrite =
       kind: 'queue-withdraw'
       messageIds: readonly string[]
       systemMail?: true
+      expectedBodyFingerprint?: string
       returnedReason?: string
     }
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }
@@ -265,6 +266,7 @@ export class SqlJournalQueuedMessages {
     messageIds: readonly string[],
     receipt?: JournalOperationReceipt,
     systemMail = false,
+    expectedBodyFingerprint?: string,
     returnedReason?: string
   ): Promise<QueuedMessageRow[]> {
     if (messageIds.length === 0) {
@@ -276,6 +278,7 @@ export class SqlJournalQueuedMessages {
         kind: 'queue-withdraw',
         messageIds,
         ...(systemMail ? { systemMail: true } : {}),
+        ...(expectedBodyFingerprint !== undefined ? { expectedBodyFingerprint } : {}),
         ...(returnedReason !== undefined ? { returnedReason } : {})
       },
       receipt

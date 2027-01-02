@@ -75,6 +75,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.translucentFill,
     borderRadius: radii.mark
   },
+  invocation: { fontWeight: '500', color: colors.skillToken },
   // The code face of a link without its fill: the underline marks it.
   inlineCodeLink: {
     backgroundColor: 'transparent',

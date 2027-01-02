@@ -83,7 +83,12 @@ export const ConnectorGitHubState = lazyZodSchema(() =>
         /** The user or organization the app is installed on. */
         accountLogin: GitHubLogin,
         /** Null when the app may use every repository of that account. */
-        repositories: z.array(z.object({ fullName: z.string().min(1) })).nullable()
+        repositories: z.array(z.object({ fullName: z.string().min(1) })).nullable(),
+        /** How far the app may go with code there; absent when its owner hasn't approved it, or an
+         *  older cloud doesn't say. */
+        codeAccess: z.enum(['read', 'write']).optional().catch(undefined),
+        /** GitHub's page where the account's owner approves what the app asks for. */
+        settingsUrl: z.string().url().optional().catch(undefined)
       })
     ),
     /** For the name on the commits of a bot that works as the app; absent from an older cloud and while

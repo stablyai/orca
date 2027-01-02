@@ -10,6 +10,7 @@ import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity
 import {
   CHAT_RETURN_VERIFY_MS,
   type LateChatConfirmation,
+  dropLaunchedSelection,
   keepReturnedFile,
   pendingSelectionTabId
 } from './pending-session-selection'
@@ -189,9 +190,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
   const showSessionTab = useCallback(
     (tab: MobileSessionTab, options?: SwitchSessionTabOptions) => {
       // Any pick, the current tab included, keeps a new tab still opening behind it.
-      if (pendingSelectionRef.current?.kind === 'launched') {
-        pendingSelectionRef.current = null
-      }
+      dropLaunchedSelection(pendingSelectionRef)
       if (isCachedActiveDocumentRetap(tab, activeSessionTabId, { markdownDocs, fileDocs })) {
         tabSwitchSeqRef.current += 1
         pendingBrowserFocusPageIdRef.current = null

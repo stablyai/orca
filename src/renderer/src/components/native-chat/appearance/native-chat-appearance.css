@@ -151,8 +151,7 @@
 
 /* Text starts at the composer's edge: the lane gutter minus the scroller's own gutter (outer - 100%). */
 .native-chat-transcript-inset {
-  --native-chat-end-room: calc(var(--spacing) * 8 + var(--native-chat-worker-chip-room, 0px));
-  padding-bottom: var(--native-chat-end-room);
+  padding-bottom: calc(var(--spacing) * 8 + var(--native-chat-worker-chip-room, 0px));
   --chat-lane-half: calc((100% - var(--chat-content-max-width)) / 2);
   --chat-lane-start: max(
     0px,
@@ -163,9 +162,27 @@
   padding-right: var(--chat-lane-start);
 }
 
-/* Keep room even when the question scrolls into view so the viewport edge stays stable. */
-[data-transcript-controls]:has([data-native-chat-needs-you-island]) .native-chat-transcript-inset {
-  --native-chat-end-room: calc(var(--spacing) * 13 + var(--native-chat-worker-chip-room, 0px));
+[data-native-chat-following-growth]
+  .native-chat-transcript-inset
+  > [data-native-chat-transcript-column]
+  > [data-native-chat-activity-line][data-state='closed']:last-child {
+  --line-inset: calc(var(--spacing) * 8 + var(--native-chat-worker-chip-room, 0px));
+}
+
+/* Only a shown pill needs room. An inherited property on the inset would restyle every message. */
+[data-transcript-controls]:has(
+  > [data-native-chat-jump-latest] > [data-native-chat-needs-you-island][data-shown='true']
+) {
+  .native-chat-transcript-inset {
+    padding-bottom: calc(var(--spacing) * 13 + var(--native-chat-worker-chip-room, 0px));
+  }
+
+  [data-native-chat-following-growth]
+    .native-chat-transcript-inset
+    > [data-native-chat-transcript-column]
+    > [data-native-chat-activity-line][data-state='closed']:last-child {
+    --line-inset: calc(var(--spacing) * 13 + var(--native-chat-worker-chip-room, 0px));
+  }
 }
 
 /* The message rail overlays the physical right edge, so only that side keeps its clearance. */

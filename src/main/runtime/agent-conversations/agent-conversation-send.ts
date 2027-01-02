@@ -201,6 +201,13 @@ async function admitTarget(
     )
   }
   const host = await requireInstalledStructuredHost(ctx, sessionId)
+  if (host.deps.store.isSessionExplicitlyClosed(sessionId)) {
+    // As for mail: a closed chat must not work unseen.
+    throw new AgentConversationRefusal(
+      CODES.unavailable,
+      `Agent ${orcaSessionId}'s chat was closed. Open it again in Orca, or start an agent with \`orca agent launch\`. Nothing was sent.`
+    )
+  }
   const writable = host.deps.store.requireWritableRecord(sessionId)
   if (isBareStructuredAgentSessionClearCommand(request.text, writable.provider)) {
     const command = request.text.trimEnd().toLowerCase()

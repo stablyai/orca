@@ -465,17 +465,13 @@ it('stores a file attached in a viewed chat through its window only', async () =
 it('still knows, on a bot with a team, who typed a message once they lost the bot', () => {
   const typedOn = (team: boolean) => {
     const claim = { id: TEAMMATE.accountId, name: 'Lea' }
-    const teamOf = () =>
-      team
-        ? { key: 't1', orgId: 'acme', teamName: 'Acme', ownerId: 'maya', readAt: 1, people: [] }
-        : undefined
     const typedBy = typedByOf({
       caller: { kind: 'paired-device', deviceId: 'd1' },
       callerScope: { kind: 'bot-share', ...TEAMMATE },
       runtime: {
         parts: {
           host: { pairedDeviceAccount: () => claim },
-          bots: { records: { shareRoles: { teamOf } } }
+          bots: { records: { shareRoles: { marksAuthors: () => team } } }
         }
       }
     })

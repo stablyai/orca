@@ -12,7 +12,6 @@ import {
   nativeChatForkInventory,
   nativeChatLatestForkItemId
 } from '#shared/native-chat/transcript/turns/native-chat-fork-offer'
-import { joinSentences } from '#shared/text/sentence-joining'
 import { useTranslate } from '@/i18n/use-translate'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
@@ -98,13 +97,10 @@ export function useNativeChatStartFailureNotice(input: {
       key: 'start-failure',
       kind: 'error',
       text: action
-        ? joinSentences([
-            text,
-            t(
-              'components.native-chat.fork.lockedHint',
-              'Or fork from the last reply and send your message in the new chat.'
-            )
-          ])
+        ? t(
+            'components.native-chat.fork.lockedHint',
+            'This chat is open in another app, terminal or chat. Close it there, or fork it.'
+          )
         : text,
       action,
       details: nativeChatProviderDetails(block, detail, t)?.body,
