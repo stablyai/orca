@@ -1,13 +1,17 @@
 // What each of the two computers does when a bot moves between them. The order of the steps is the desktop's
 // that drives them; every step is safe to repeat, and none relies on the one before having been heard.
+import { randomUUID } from 'node:crypto'
+import { BotMoveCancel, BotMoveStart } from '#shared/rpc-contract/bot-move-start'
+import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
 import type { Bot } from '#shared/bot-types'
 import { ArrivingBot, BotMoveStep, type BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-session'
 import { readBotChats } from '../../../native-chat/chat-deletion/orca-chat-delete'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
-import { defineStreamingMethod, type RpcContext } from '../core'
-import { streamMove } from './chat-move'
+import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
+import { forPerson, runStep, streamMove } from './chat-move'
+import { cancelBotMove, startBotMove } from './bot-move-driver'
 import { chatWork } from './chat-move-check'
 import { changedInMovingBot } from './bot-move-copy'
 
@@ -42,17 +46,16 @@ async function look(ctx: RpcContext, bot: Bot, signal: AbortSignal) {
   }
 }
 
-async function runStep(
+async function runBotStep(
   ctx: RpcContext,
   step: BotMoveStep,
   signal: AbortSignal
 ): Promise<BotMoveStepReply> {
   const { records } = ctx.runtime.parts.bots
   const { arrivals, departures } = records
-  const botId = step.action === 'look' ? step.botId : step.move.botId
   const isTarget = step.action === 'arrive' || step.action === 'take' || step.action === 'give-up'
   const asked =
-    step.action === 'look'
+    'installationId' in step
       ? step.installationId
       : isTarget
         ? step.move.targetInstallationId
@@ -60,6 +63,10 @@ async function runStep(
   if (asked !== (await loadOrCreateHostInstallationId(getAppEnvironment().getPath('userData')))) {
     return { reason: 'wrong-host' }
   }
+  if (step.action === 'account') {
+    return { account: ctx.runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null }
+  }
+  const botId = step.action === 'look' ? step.botId : step.move.botId
   const findBot = () => {
     const bot = records.list().find(({ id }) => id === botId)
     if (!bot || bot.deleting) {
@@ -100,7 +107,7 @@ async function runStep(
     case 'call-off':
       return { state: await departures.callOff(step.move), left: departures.leftBehind(botId) }
     case 'arrive':
-      return { answer: await arrivals.arrive(step.move, step.bot) }
+      return arrivals.arrive(step.move, step.bot)
     case 'take': {
       const answer = await arrivals.take(step.move)
       return typeof answer === 'string' ? { answer } : answer
@@ -110,6 +117,9 @@ async function runStep(
   }
 }
 
+const answer = (ctx: RpcContext, step: BotMoveStep, signal: AbortSignal) =>
+  runBotStep(ctx, step, signal).catch(refusedWith)
+
 export const BOT_MOVE_METHODS = [
   defineStreamingMethod({
     name: 'botMove.step',
@@ -118,6 +128,41 @@ export const BOT_MOVE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotMoveStep,
     handler: (params, ctx, emit) =>
-      streamMove(ctx, emit, (signal) => runStep(ctx, params, signal).catch(refusedWith))
+      streamMove(ctx, emit, async (signal) => {
+        const reply = await answer(ctx, params, signal)
+        if (params.action === 'lock' && 'state' in reply) {
+          // The desktop that drives the move keeps this open: without it, nobody would end the lock.
+          bindStructuredAgentSessionStream(ctx, `botMove.lock:${randomUUID()}`, () => {
+            void ctx.runtime.parts.bots.records.departures.callOff(params.move)
+          })
+        }
+        return reply
+      })
+  }),
+  defineStreamingMethod({
+    name: 'botMove.start',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotMoveStart,
+    handler: (params, ctx, emit) =>
+      streamMove(ctx, emit, (signal) =>
+        startBotMove(ctx, params, (progress) => !signal.aborted && emit(progress), {
+          step: answer,
+          chat: runStep
+        })
+      )
+  }),
+  defineMethod({
+    name: 'botMove.cancel',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotMoveCancel,
+    handler: ({ botId }, ctx) =>
+      forPerson(ctx, async () => {
+        cancelBotMove(ctx, botId)
+        return {}
+      })
   })
-]
+] as const

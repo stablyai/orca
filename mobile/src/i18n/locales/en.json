@@ -96,8 +96,12 @@
     },
     "nativeChatText": {
       "heading": "Text",
-      "footer": "Pinch to resize text in chat.",
+      "footer": "Text size is also in each chat’s menu.",
       "size": "Text size",
+      "smaller": "Smaller text",
+      "larger": "Larger text",
+      "sizeReset": "Reset",
+      "sizeEverywhere": "Applies to all your chats.",
       "sizeDefault": "Default",
       "sizePoints": "{{size}} pt",
       "sizeSpoken": "{{size}} points",

@@ -5470,8 +5470,12 @@
     },
     "nativeChatText": {
       "heading": "文字",
-      "footer": "在聊天中用雙指縮放文字。",
+      "footer": "每個聊天的選單中也有「文字大小」。",
       "size": "文字大小",
+      "smaller": "縮小文字",
+      "larger": "放大文字",
+      "sizeReset": "重設",
+      "sizeEverywhere": "套用至所有聊天。",
       "sizeDefault": "預設",
       "sizePoints": "{{size}} pt",
       "sizeSpoken": "{{size}} 點",
