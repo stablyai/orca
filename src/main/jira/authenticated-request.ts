@@ -3,7 +3,8 @@ import { getMainHttpClient } from '../network/http-client'
 import { withSpan } from '../observability/tracer'
 import type { JiraAuthType, JiraSite } from '#shared/jira/jira-types'
 import { isJiraGatewayBaseUrl } from './gateway-base-url'
-import { JiraApiError, toJiraApiError } from './jira-api-error'
+import { isAuthError, JiraApiError, toJiraApiError } from './jira-api-error'
+import { recordAccessVerdict } from './site-credential-store'
 
 export { JiraApiError } from './jira-api-error'
 import {
@@ -147,6 +148,16 @@ export async function requestWithCredentials(
   return response.json()
 }
 
+// One refused request does not prove the token is dead, so a refusal is only noted, never deletes it.
+async function noteAccessVerdict(client: JiraClientForSite, accepted: boolean): Promise<void> {
+  const { id, email, authType } = client.site
+  await recordAccessVerdict(
+    id,
+    (token) => authHeader(email, token, authType) === client.authorization,
+    accepted
+  )
+}
+
 export async function jiraRequest<T>(
   client: JiraClientForSite,
   path: string,
@@ -165,15 +176,21 @@ export async function jiraRequest<T>(
     ...(isJiraGatewayBaseUrl(apiBaseUrl(client.site)) ? { redirect: 'error' as const } : {})
   })
   if (!response.ok) {
-    throw await toJiraApiError(response, url, maxResponseBytes)
+    const error = await toJiraApiError(response, url, maxResponseBytes)
+    // An aborted read may have lost the body that tells a scope mismatch apart.
+    if (isAuthError(error) && !init?.signal?.aborted) {
+      await noteAccessVerdict(client, false)
+    }
+    throw error
   }
-  if (response.status === 204) {
-    return null as T
-  }
-  if (maxResponseBytes !== undefined) {
-    return readFetchResponseJsonWithinLimit<T>(response, maxResponseBytes)
-  }
-  return (await response.json()) as T
+  const body =
+    response.status === 204
+      ? (null as T)
+      : maxResponseBytes !== undefined
+        ? await readFetchResponseJsonWithinLimit<T>(response, maxResponseBytes)
+        : ((await response.json()) as T)
+  await noteAccessVerdict(client, true)
+  return body
 }
 
 function resolveBinaryRequestUrl(site: JiraSite, pathOrUrl: string): URL {

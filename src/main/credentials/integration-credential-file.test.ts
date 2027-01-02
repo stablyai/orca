@@ -1,7 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import type * as os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   _resetSecretStoreForTests,
   setSecretStore,
@@ -21,6 +22,15 @@ import {
   writeEncryptedCredential
 } from './integration-credential-file'
 import { createIntegrationTokenFileCache } from './integration-token-file-cache'
+import { setJiraFetchTransport } from '../jira/authenticated-request'
+import { connect, getStatus } from '../jira/client'
+import { addIssueComment } from '../jira/jira-issue-mutations'
+
+const home = vi.hoisted(() => ({ dir: '' }))
+vi.mock('node:os', async (actual) => ({
+  ...(await actual<typeof os>()),
+  homedir: () => home.dir
+}))
 
 describe('integration-credential-file async secret sealing', () => {
   let dir: string
@@ -28,6 +38,7 @@ describe('integration-credential-file async secret sealing', () => {
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-integration-cred-'))
+    home.dir = dir
     const orcadStore = createOrcadSecretStore()
     await orcadStore.prepare({
       keyDir: dir,
@@ -41,6 +52,7 @@ describe('integration-credential-file async secret sealing', () => {
 
   afterEach(() => {
     _resetSecretStoreForTests()
+    setJiraFetchTransport(null)
     rmSync(dir, { recursive: true, force: true })
   })
 
@@ -152,5 +164,77 @@ describe('integration-credential-file async secret sealing', () => {
     await expect(readStoredCredentialToken('Jira', sealed)).rejects.toBeInstanceOf(
       CredentialDecryptionError
     )
+  })
+
+  describe('a saved Jira login', () => {
+    const signIn = (host: string, apiToken: string) =>
+      connect({ siteUrl: `https://${host}`, email: 'ada@example.com', apiToken })
+    const refused = async () =>
+      (await getStatus()).sites?.flatMap((site) => (site.accessRefused ? [site.siteUrl] : []))
+    const ok = () => Response.json({ id: '1', accountId: 'ada', displayName: 'Ada' })
+    const unauthorized = () => new Response('<html>Sign in</html>', { status: 401 })
+
+    beforeEach(async () => {
+      setSecretStore(syncStore)
+      setJiraFetchTransport(async () => ok())
+      await signIn('side.example.com', 'side-token')
+      await signIn('main.example.com', 'main-token')
+    })
+
+    it('survives a refused request, keeps its site selected and works again by itself', async () => {
+      const before = await getStatus()
+      setJiraFetchTransport(async () => unauthorized())
+      await expect(addIssueComment('APP-1', 'hello')).rejects.toMatchObject({ status: 401 })
+
+      const after = await getStatus()
+      expect(after.sites?.map((site) => site.siteUrl)).toEqual([
+        'https://main.example.com',
+        'https://side.example.com'
+      ])
+      expect(after.selectedSiteId).toBe(before.selectedSiteId)
+      expect(after.credentialError).toBeUndefined()
+      expect(await refused()).toEqual(['https://main.example.com'])
+
+      const hosts: string[] = []
+      setJiraFetchTransport(async (url) => {
+        hosts.push(new URL(url).host)
+        return ok()
+      })
+      await expect(addIssueComment('APP-1', 'hello')).resolves.toMatchObject({ ok: true })
+      expect(hosts).toEqual(['main.example.com'])
+      expect(await refused()).toEqual([])
+    })
+
+    it('ignores a late answer for a token that was replaced meanwhile', async () => {
+      const late = async (answer: () => Response) => {
+        const held = Promise.withResolvers<Response>()
+        const sent = Promise.withResolvers<void>()
+        setJiraFetchTransport(() => {
+          sent.resolve()
+          return held.promise
+        })
+        const comment = addIssueComment('APP-1', 'hello').catch(() => undefined)
+        await sent.promise
+        return async () => {
+          held.resolve(answer())
+          await comment
+        }
+      }
+
+      const refuseOld = await late(unauthorized)
+      setJiraFetchTransport(async () => ok())
+      await signIn('main.example.com', 'second-token')
+      await addIssueComment('APP-1', 'loads the second token')
+      await refuseOld()
+      expect(await refused()).toEqual([])
+
+      const acceptSecond = await late(ok)
+      setJiraFetchTransport(async () => ok())
+      await signIn('main.example.com', 'third-token')
+      setJiraFetchTransport(async () => unauthorized())
+      await addIssueComment('APP-1', 'hello').catch(() => undefined)
+      await acceptSecond()
+      expect(await refused()).toEqual(['https://main.example.com'])
+    })
   })
 })
