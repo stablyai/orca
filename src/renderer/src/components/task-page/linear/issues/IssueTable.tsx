@@ -7,6 +7,7 @@ import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/line
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
+import { LinearLabelChip } from './linear-label-chip'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
 import { LinearIssueDueDate } from './linear-issue-due-date'
 import { LinearStateCell } from './task-page-linear-state-cell'
@@ -246,12 +247,12 @@ const LinearIssueRow = memo(function LinearIssueRow({
       {effectiveLinearDisplayProperties.has('labels') ? (
         <div className="flex min-w-0 items-center gap-1 max-lg:!hidden">
           {labels.map((label) => (
-            <span
+            <LinearLabelChip
               key={label}
-              className="max-w-[150px] truncate rounded-full border border-border/50 bg-muted/35 px-1.5 py-0.5 text-[11px] text-muted-foreground"
-            >
-              {label}
-            </span>
+              name={label}
+              colors={issue.labelColors}
+              className="max-w-[150px] text-[11px]"
+            />
           ))}
           {issue.labels.length > labels.length ? (
             <span className="text-[11px] text-muted-foreground">

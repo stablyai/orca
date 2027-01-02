@@ -96,7 +96,7 @@ export type LinearIssueNode = {
     key?: string | null
   } | null
   assignee?: LinearUserNode | null
-  labels?: LinearConnection<{ id: string; name: string }> | null
+  labels?: LinearConnection<{ id: string; name: string; color?: string | null }> | null
 }
 
 export type LinearCustomViewNode = {

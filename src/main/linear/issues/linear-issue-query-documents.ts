@@ -49,7 +49,7 @@ export type LinearIssueNode = {
     avatarUrl?: string | null
   } | null
   labels?: {
-    nodes?: { id: string; name: string }[]
+    nodes?: { id: string; name: string; color?: string | null }[]
   } | null
 }
 
@@ -120,6 +120,7 @@ const LINEAR_ISSUE_EXTRA_FIELDS = `
     nodes {
       id
       name
+      color
     }
   }
 `

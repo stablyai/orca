@@ -26,6 +26,8 @@ export type LinearIssue = {
   subIssues?: LinearIssueChildSummary[]
   labels: string[]
   labelIds: string[]
+  /** Label name to color. Older hosts omit it. */
+  labelColors?: Record<string, string>
   assignee?: {
     id: string
     displayName: string

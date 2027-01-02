@@ -140,6 +140,7 @@ export const ORCA_ISSUE_FIELDS = `
     nodes {
       id
       name
+      color
     }
   }
 `

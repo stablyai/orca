@@ -5,6 +5,7 @@ import type { LinearIssue } from '#shared/linear/issue-types'
 import { cn } from '@/lib/class-names'
 import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
+import { LinearLabelChip } from './linear-label-chip'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
@@ -284,12 +285,12 @@ const LinearIssueCardContent = memo(function LinearIssueCardContent({
       {effectiveLinearDisplayProperties.has('labels') && issue.labels.length > 0 ? (
         <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1">
           {labels.map((label) => (
-            <span
+            <LinearLabelChip
               key={label}
-              className="max-w-[140px] truncate rounded-full border border-border/50 bg-muted/35 px-1.5 py-0.5 text-[10px] text-muted-foreground"
-            >
-              {label}
-            </span>
+              name={label}
+              colors={issue.labelColors}
+              className="max-w-[140px] text-[10px]"
+            />
           ))}
           {issue.labels.length > labels.length ? (
             <span className="text-[10px] text-muted-foreground">

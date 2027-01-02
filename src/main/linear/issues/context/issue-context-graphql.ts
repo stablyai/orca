@@ -130,7 +130,7 @@ const ISSUE_CORE_FIELDS = `
   team { id name key }
   project { id name color }
   assignee { id displayName avatarUrl }
-  labels(first: 50) { nodes { id name } }
+  labels(first: 50) { nodes { id name color } }
 `
 
 const ISSUE_AGENT_FIELDS = `
@@ -138,7 +138,7 @@ const ISSUE_AGENT_FIELDS = `
   state { id }
   team { color }
   cycle { id name }
-  labels(first: 50) { nodes { color } pageInfo { hasNextPage } }
+  labels(first: 50) { pageInfo { hasNextPage } }
 `
 
 export const ISSUE_FIELDS = `

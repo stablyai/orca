@@ -45,7 +45,7 @@ const fields: Field[] = [
 
 function fieldValue(issue: Delta, field: Field): Delta {
   return field === 'labels'
-    ? { labels: issue.labels, labelIds: issue.labelIds }
+    ? { labels: issue.labels, labelIds: issue.labelIds, labelColors: issue.labelColors }
     : { [field]: issue[field] }
 }
 function value(group: FieldGroup): Delta {

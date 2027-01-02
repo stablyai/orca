@@ -1,6 +1,7 @@
 import { sortByUpdatedAtDescending } from '../../../shared/collections/updated-at-order'
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
+import { linearLabelColors } from '#shared/linear/label-colors'
 import { buildLinearListIssueFilter } from './issue-list-filter'
 import {
   ALL_ISSUES_QUERY,
@@ -64,6 +65,7 @@ export function mapRawIssueForWorkspace(
     labels: labelNodes.map((label) => label.name),
     // Full-replace writes need all label IDs, even when display nodes are paginated.
     labelIds: issue.labelIds ?? labelNodes.map((label) => label.id),
+    labelColors: linearLabelColors(labelNodes),
     assignee: issue.assignee
       ? {
           id: issue.assignee.id,

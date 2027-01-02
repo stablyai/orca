@@ -22,6 +22,7 @@ import { translate } from '@/i18n/i18n'
 import { formatLinearEstimateInput } from '@/components/task-page/linear/item-drawer/linear-item-drawer-edit-controls'
 import type { LinearIssueEditSectionProps } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { linearLabelColors } from '#shared/linear/label-colors'
 
 export function useLinearIssueEditController({
   issue,
@@ -54,6 +55,14 @@ export function useLinearIssueEditController({
     (ids: string[]) =>
       ids.map((id) => labels.data.find((l) => l.id === id)?.name).filter((n): n is string => !!n),
     [labels.data]
+  )
+  const labelFields = useCallback(
+    (ids: string[]) => ({
+      labelIds: ids,
+      labels: labelNames(ids),
+      labelColors: linearLabelColors(labels.data.filter((label) => ids.includes(label.id)))
+    }),
+    [labelNames, labels.data]
   )
   const localLabelIds = pickedLabelIds ?? editState.labelIds
   const localLabels = pickedLabelIds ? labelNames(pickedLabelIds) : editState.labels
@@ -199,11 +208,9 @@ export function useLinearIssueEditController({
             {
               ...issue,
               ...editState,
-              ...(savedLabelIds === editState.labelIds
-                ? {}
-                : { labelIds: savedLabelIds, labels: labelNames(savedLabelIds) })
+              ...(savedLabelIds === editState.labelIds ? {} : labelFields(savedLabelIds))
             },
-            { labelIds, labels: labelNames(labelIds) },
+            labelFields(labelIds),
             providerSettings,
             () =>
               linearUpdateIssue(
@@ -227,7 +234,7 @@ export function useLinearIssueEditController({
         onError: (err) => toast.error(taskProviderErrorText(err))
       })
     },
-    [issue, editState, localLabelIds, providerSettings, labelNames, pickLabel]
+    [issue, editState, localLabelIds, providerSettings, labelFields, pickLabel]
   )
 
   const currentStateId = states.data.find(
