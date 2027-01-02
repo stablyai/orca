@@ -109,10 +109,15 @@ export class BotShareRoles {
     return this.standingOf(person).role
   }
 
-  /** Whether a bot may have Members, so that who writes to it matters: it has a team, or somebody has it
-   *  as a Member. On any other bot nobody is held to anything. */
+  /** Whether who writes to a bot matters: it has a team, or somebody has it as a Member, or, once the
+   *  levels are released, at all: who Orca doesn't know is held like a Member beside Admins alone too.
+   *  On any other bot nobody is held to anything. */
   hasMembers(botId: string): boolean {
-    return this.teamOf(botId) !== undefined || this.someMember(botId)
+    return (
+      this.teamOf(botId) !== undefined ||
+      this.someMember(botId) ||
+      (isBotLevelsReleased() && this.sharesOf(botId).some(shareStands))
+    )
   }
 
   /** Whether anybody is a Member of it now, or is invited as one. */
@@ -120,7 +125,9 @@ export class BotShareRoles {
     const { people = [] } = this.teamOf(botId) ?? {}
     return (
       people.some(({ role }) => role === 'member' || isBotLevelsReleased()) ||
-      this.sharesOf(botId).some((share) => share.level === 'member' && shareStands(share))
+      this.sharesOf(botId).some(
+        (share) => botShareOwnLevel(share) === 'member' && shareStands(share)
+      )
     )
   }
 
@@ -539,7 +546,8 @@ export class BotShareRoles {
     return { access: role === 'member' ? 'member' : 'full', role }
   }
 
-  private shareOf({ botId, accountId }: Person): BotAccountShare | undefined {
+  /** What they have the bot by now. */
+  shareOf({ botId, accountId }: Person): BotAccountShare | undefined {
     return this.sharesOf(botId).find(
       (share): share is BotAccountShare =>
         share.kind === 'account' && share.accountId === accountId && botShareUsable(share)

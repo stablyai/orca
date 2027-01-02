@@ -1,16 +1,10 @@
-import { foldSearchText } from '#shared/locale-lowercase-index'
-import {
-  type ComposedSearchQuery,
-  includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../src/shared/quick-open/quick-open-path-search'
+import { type ComposedSearchQuery, toSearchWords } from '#shared/quick-open/quick-open-path-search'
 import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { matchesSearchWords } from '../../worktree/workspace-list/workspace-list-search'
 import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
 
-const matchesRow = (row: Worktree, query: ComposedSearchQuery): boolean =>
-  includesComposedSearchText(foldSearchText(row.displayName.toLowerCase()), query) ||
-  includesComposedSearchText(foldSearchText(shortBranchName(row.branch).toLowerCase()), query) ||
-  includesComposedSearchText(foldSearchText(row.repo.toLowerCase()), query)
+const matchesRow = (row: Worktree, words: readonly ComposedSearchQuery[]): boolean =>
+  matchesSearchWords(`${row.displayName}\n${shortBranchName(row.branch)}\n${row.repo}`, words)
 
 const rowIdentity = (row: Worktree): string => `${row.hostId ?? ''}\0${row.worktreeId}`
 
@@ -21,7 +15,7 @@ export function narrowFeedSections(
   hostHeaderKeys: ReadonlySet<string>,
   extraRowMatch?: (worktree: Worktree) => boolean
 ): Section[] {
-  const searchQuery = toComposedSearchQuery(foldSearchText(query.trim()))
+  const searchWords = toSearchWords(query)
   const result: Section[] = []
   let host: {
     section: Section
@@ -70,7 +64,7 @@ export function narrowFeedSections(
         matchedGroupDepth = depth
         return true
       }
-      return matchesRow(item.row, searchQuery)
+      return matchesRow(item.row, searchWords)
     })
   }
   const narrowed = (
@@ -84,10 +78,7 @@ export function narrowFeedSections(
   for (const section of sections) {
     if (hostHeaderKeys.has(section.key)) {
       groups.length = 0
-      const matchedByTitle = includesComposedSearchText(
-        foldSearchText(section.title.toLowerCase()),
-        searchQuery
-      )
+      const matchedByTitle = matchesSearchWords(section.title, searchWords)
       const data = filterData(section, matchedByTitle)
       const matchedIds = new Set(data.map((item) => rowIdentity(item.row)))
       host = {
@@ -109,9 +100,7 @@ export function narrowFeedSections(
     const canonicalKey = section.collapseKey ?? section.key
     const isAllLane = canonicalKey === 'all' || canonicalKey.startsWith('all:host:')
     const matchedByTitle =
-      inMatchedAncestor() ||
-      (!isAllLane &&
-        includesComposedSearchText(foldSearchText(section.title.toLowerCase()), searchQuery))
+      inMatchedAncestor() || (!isAllLane && matchesSearchWords(section.title, searchWords))
     if (section.isProjectGroup) {
       const data = filterData(section, matchedByTitle)
       const folderCount = data.filter(

@@ -1,7 +1,16 @@
-import type {
-  DiffLineCounts,
-  LargeDiffRenderLimit
+import type { GitDiffTextResult } from '#shared/git/diff/git-diff-compare-types'
+import {
+  getLargeDiffRenderLimit,
+  type DiffLineCounts,
+  type LargeDiffRenderLimit
 } from '#shared/source-control/diff/large-diff-render-limit'
+import {
+  getStoredTextDiffContent,
+  getStoredTextDiffResult,
+  isPrunedTextDiffResult
+} from '../../diff/large-files/large-diff-section-content'
+import type { SavedFileText } from '@/lib/editor/autosave/editor-autosave'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 
 // Null diff results already imply clean state: dirty can only come from a mounted, loaded editor.
@@ -20,6 +29,66 @@ export function hasUnsavedEdit(section: DiffSection | undefined): boolean {
 /** A loaded diff or typed text, which goes away with its row. A failed read only holds an empty diff. */
 export function holdsDiffReview(section: DiffSection | undefined): boolean {
   return Boolean(section?.diffResult && !section.error) || hasUnsavedEdit(section)
+}
+
+export function withWrittenDiffText(section: DiffSection, written: GitDiffTextResult): DiffSection {
+  const largeDiffRenderLimit = getLargeDiffRenderLimit(written)
+  return {
+    ...section,
+    ...getStoredTextDiffContent(written, largeDiffRenderLimit),
+    diffResult: getStoredTextDiffResult(written, largeDiffRenderLimit),
+    largeDiffRenderLimit
+  }
+}
+
+/** The section after its file was saved in another view, or null when it has to be read again.
+ *  A read would empty the review of a file committed since. */
+export function withTextSavedElsewhere(
+  section: DiffSection,
+  saved: SavedFileText,
+  isReading = false
+): DiffSection | null {
+  if (section.area !== 'unstaged' && section.area !== 'untracked') {
+    return section
+  }
+  const { diffResult } = section
+  const readFrom = section.operation?.context
+  if (
+    readFrom?.expectedExecutionHostId &&
+    (readFrom.expectedExecutionHostId !== saved.context.expectedExecutionHostId ||
+      runtimeTargetEnvironmentId(readFrom.target) !==
+        runtimeTargetEnvironmentId(saved.context.target))
+  ) {
+    return section
+  }
+  if (
+    // A read under way may predate the save.
+    isReading ||
+    !readFrom?.expectedExecutionHostId ||
+    hasUnsavedEdit(section) ||
+    section.error ||
+    diffResult?.kind !== 'text' ||
+    // A link's diff text is its target path, not the saved file.
+    diffResult.modifiedIsSymlink ||
+    isPrunedTextDiffResult(diffResult)
+  ) {
+    return null
+  }
+  if (
+    diffResult.modifiedContent === saved.content &&
+    diffResult.modifiedUtf8DiskSignature === undefined
+  ) {
+    return section
+  }
+  return {
+    ...withWrittenDiffText(section, {
+      ...diffResult,
+      modifiedContent: saved.content,
+      modifiedUtf8DiskSignature: undefined
+    }),
+    bom: undefined,
+    contentGeneration: (section.contentGeneration ?? 0) + 1
+  }
 }
 
 type ReloadedDiffSectionContent = Pick<
