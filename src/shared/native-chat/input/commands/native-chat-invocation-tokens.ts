@@ -22,6 +22,18 @@ const COMMAND_NAME = /^\/\p{L}/u
 // Lowercase, so a message opening with `$PATH` stays plain.
 const DOLLAR_SKILL_NAME = /^\$\p{Ll}/u
 const SKIPPED = new Set(['link', 'linkReference'])
+const TEXT_BLOCKS = new Set(['paragraph', 'heading', 'tableCell'])
+// Desktop wraps a text run in this once it links a file path inside.
+const FILE_TEXT = 'nativeChatFileText'
+
+function leadingText(tree: MarkdownNode): MarkdownNode | undefined {
+  const first = tree.children?.[0]
+  let leading = first?.type === 'paragraph' ? first.children?.[0] : undefined
+  while (leading?.type === FILE_TEXT) {
+    leading = leading.children?.[0]
+  }
+  return leading
+}
 
 function isInvocation(token: string, leads: boolean, known: NativeChatInvocations): boolean {
   return (
@@ -33,7 +45,7 @@ function isInvocation(token: string, leads: boolean, known: NativeChatInvocation
 
 function invocationNodes(
   value: string,
-  leads: boolean,
+  { leads, joined }: { leads: boolean; joined: boolean },
   known: NativeChatInvocations,
   chip: (text: string) => MarkdownNode
 ): MarkdownNode[] | null {
@@ -43,7 +55,7 @@ function invocationNodes(
     const start = match.index + match[1]!.length
     // A sentence's own full stop or colon is not part of the name.
     const token = match[2]!.replace(/[.:]+$/, '')
-    if (!isInvocation(token, leads && start === 0, known)) {
+    if ((joined && start === 0) || !isInvocation(token, leads && start === 0, known)) {
       continue
     }
     if (start > last) {
@@ -68,15 +80,23 @@ export function showNativeChatInvocations(
   known: NativeChatInvocations,
   chip: (text: string) => MarkdownNode
 ): void {
-  const first = tree.children?.[0]
-  const leading = first?.type === 'paragraph' ? first.children?.[0] : undefined
+  const leading = leadingText(tree)
+  // Whether the inline content so far ends mid-word, as in `**src**/name`.
+  let joined = false
   const visit = (node: MarkdownNode): void => {
+    if (TEXT_BLOCKS.has(node.type)) {
+      joined = false
+    }
     node.children = node.children?.flatMap((child) => {
       if (child.type === 'text' && child.value !== undefined && !child.data) {
-        return invocationNodes(child.value, child === leading, known, chip) ?? [child]
+        const at = { leads: child === leading, joined }
+        joined = /\S$/.test(child.value)
+        return invocationNodes(child.value, at, known, chip) ?? [child]
       }
       if (child.children && !SKIPPED.has(child.type)) {
         visit(child)
+      } else {
+        joined = child.type !== 'break'
       }
       return [child]
     })
