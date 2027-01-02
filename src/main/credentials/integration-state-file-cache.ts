@@ -9,7 +9,7 @@ export type IntegrationStateFileCache<T> = {
 }
 
 /** Null for a missing file, undefined when the check itself failed. */
-export type StateFileStats = BigIntStats | null | undefined
+type StateFileStats = BigIntStats | null | undefined
 
 async function readStats(path: string): Promise<StateFileStats> {
   try {

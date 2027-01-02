@@ -19,8 +19,8 @@ vi.mock('node:os', async (actual) => ({
 }))
 
 const listReads = vi.hoisted(() => ({ failures: 0, failSuffix: '' }))
-const statFaults = vi.hoisted(() => ({
-  errorFor: null as ((path: string) => string | false) | null
+const statFaults = vi.hoisted((): { errorFor: ((path: string) => string | false) | null } => ({
+  errorFor: null
 }))
 vi.mock('node:fs/promises', async (actual) => {
   const real = await actual<typeof fsPromises>()

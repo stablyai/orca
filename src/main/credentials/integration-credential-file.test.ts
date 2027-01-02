@@ -36,11 +36,17 @@ vi.mock('node:os', async (actual) => ({
   homedir: () => home.dir
 }))
 
-const fsFaults = vi.hoisted(() => ({
-  statSuffix: '',
-  onStat: null as ((path: string) => boolean) | null,
-  onRead: null as ((path: string) => boolean) | null
-}))
+const fsFaults = vi.hoisted(
+  (): {
+    statSuffix: string
+    onStat: ((path: string) => boolean) | null
+    onRead: ((path: string) => boolean) | null
+  } => ({
+    statSuffix: '',
+    onStat: null,
+    onRead: null
+  })
+)
 vi.mock('node:fs/promises', async (actual) => {
   const real = await actual<typeof fsPromises>()
   return {
