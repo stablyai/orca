@@ -3344,7 +3344,19 @@
         "targetHost": "Liaisons sur l’hôte",
         "checkShort": "Vérifier",
         "emptyState": "Aucun secret pour le moment",
-        "hostUnsupported": "Mettez à jour Orca sur {{host}} pour y gérer les secrets."
+        "hostUnsupported": "Mettez à jour Orca sur {{host}} pour y gérer les secrets.",
+        "saveAgain": "Orca n’a reçu aucune réponse. Enregistrez à nouveau le secret par précaution.",
+        "clearAgain": "Orca n’a reçu aucune réponse. Effacez à nouveau la valeur par précaution.",
+        "reconnectToRetry": "Reconnectez l’ordinateur, puis réessayez.",
+        "saveFailedHere": "Impossible d’enregistrer {{name}} sur cet appareil.",
+        "saveFailedOnHost": "Impossible d’enregistrer {{name}} sur {{host}}.",
+        "clearFailedHere": "Impossible d’effacer {{name}} sur cet appareil.",
+        "clearFailedOnHost": "Impossible d’effacer {{name}} sur {{host}}.",
+        "saveUnsureHere": "{{name}} n’est peut-être pas enregistré sur cet appareil.",
+        "saveUnsureOnHost": "{{name}} n’est peut-être pas enregistré sur {{host}}.",
+        "clearUnsureHere": "{{name}} est peut-être encore enregistré sur cet appareil.",
+        "clearUnsureOnHost": "{{name}} est peut-être encore enregistré sur {{host}}.",
+        "updateToRetry": "Mettez à jour Orca sur cet ordinateur, puis réessayez."
       },
       "hub": {
         "general": "Général",

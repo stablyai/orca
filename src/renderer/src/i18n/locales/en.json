@@ -3827,7 +3827,19 @@
         "targetHost": "Bindings on host",
         "checkShort": "Check",
         "emptyState": "No secrets yet",
-        "hostUnsupported": "Update Orca on {{host}} to manage secrets there."
+        "hostUnsupported": "Update Orca on {{host}} to manage secrets there.",
+        "saveAgain": "Orca got no answer. Save the secret again to be sure.",
+        "clearAgain": "Orca got no answer. Clear the value again to be sure.",
+        "reconnectToRetry": "Reconnect the computer, then try again.",
+        "saveFailedHere": "Couldn't save {{name}} on this device.",
+        "saveFailedOnHost": "Couldn't save {{name}} on {{host}}.",
+        "clearFailedHere": "Couldn't clear {{name}} on this device.",
+        "clearFailedOnHost": "Couldn't clear {{name}} on {{host}}.",
+        "saveUnsureHere": "{{name}} may not be saved on this device.",
+        "saveUnsureOnHost": "{{name}} may not be saved on {{host}}.",
+        "clearUnsureHere": "{{name}} may still be saved on this device.",
+        "clearUnsureOnHost": "{{name}} may still be saved on {{host}}.",
+        "updateToRetry": "Update Orca there, then try again."
       },
       "hub": {
         "general": "General",

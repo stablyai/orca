@@ -2508,7 +2508,19 @@
         "targetHost": "主机上的绑定",
         "checkShort": "检查",
         "emptyState": "暂无密钥",
-        "hostUnsupported": "请更新 {{host}} 上的 Orca 以在那里管理密钥。"
+        "hostUnsupported": "请更新 {{host}} 上的 Orca 以在那里管理密钥。",
+        "saveAgain": "Orca 未收到回复。请重新保存密钥以确保无误。",
+        "clearAgain": "Orca 未收到回复。请重新清除该值以确保无误。",
+        "reconnectToRetry": "请重新连接该计算机，然后重试。",
+        "saveFailedHere": "无法在此设备上保存 {{name}}。",
+        "saveFailedOnHost": "无法在 {{host}} 上保存 {{name}}。",
+        "clearFailedHere": "无法在此设备上清除 {{name}}。",
+        "clearFailedOnHost": "无法在 {{host}} 上清除 {{name}}。",
+        "saveUnsureHere": "{{name}} 可能未保存在此设备上。",
+        "saveUnsureOnHost": "{{name}} 可能未保存在 {{host}} 上。",
+        "clearUnsureHere": "{{name}} 可能仍保存在此设备上。",
+        "clearUnsureOnHost": "{{name}} 可能仍保存在 {{host}} 上。",
+        "updateToRetry": "请更新那里的 Orca，然后重试。"
       },
       "hub": {
         "general": "通用",
