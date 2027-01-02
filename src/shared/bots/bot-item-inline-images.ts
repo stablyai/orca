@@ -6,6 +6,10 @@ import {
   mayContainMarkdownImage
 } from './bot-item-inline-image-scan'
 import {
+  parseBotItemImageMarkerDestination,
+  prepareBotItemCommentText
+} from './bot-item-inline-image-markers'
+import {
   isBotItemInlineEligibleImage,
   matchBotItemCommentImage
 } from './bot-item-inline-image-match'
@@ -15,6 +19,10 @@ export {
   isBotItemInlineEligibleImage,
   matchBotItemCommentImage
 } from './bot-item-inline-image-match'
+export {
+  parseBotItemImageMarkerDestination,
+  prepareBotItemCommentText
+} from './bot-item-inline-image-markers'
 
 export type BotItemInlineImageMatchResult = {
   /** Committed/staged attachment paths referenced inline in non-code Markdown image syntax. */
@@ -47,7 +55,10 @@ export function collectBotItemInlineImageMatches(
   images: readonly BotItemCommentImage[],
   stagedPaths?: ReadonlySet<string>
 ): BotItemInlineImageMatchResult {
-  if (!mayContainMarkdownImage(markdown)) {
+  // Valid `[Image #N]` markers become indexed image destinations first so they share the Markdown
+  // scan's document order, code protection and renderer checks.
+  const prepared = prepareBotItemCommentText(markdown, images)
+  if (!mayContainMarkdownImage(prepared.text)) {
     return emptyMatchResult(images)
   }
   const eligible = images.filter((image) => isBotItemInlineEligibleImage(image, stagedPaths))
@@ -56,7 +67,20 @@ export function collectBotItemInlineImageMatches(
   const referencedImages: BotItemCommentImage[] = []
   let hasRemoteImages = false
 
-  forEachMarkdownImageDestination(markdown, (destination) => {
+  forEachMarkdownImageDestination(prepared.text, (destination) => {
+    const markerNumber = parseBotItemImageMarkerDestination(destination)
+    if (markerNumber !== null) {
+      const markerImage = images[markerNumber - 1]
+      if (
+        markerImage &&
+        isBotItemInlineEligibleImage(markerImage, stagedPaths) &&
+        !referencedPaths.has(markerImage.path)
+      ) {
+        referencedPaths.add(markerImage.path)
+        referencedImages.push(markerImage)
+      }
+      return
+    }
     if (classifyRemoteChatImageUrl(destination)) {
       hasRemoteImages = true
     }

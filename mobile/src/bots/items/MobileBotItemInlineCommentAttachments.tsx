@@ -12,6 +12,7 @@ import {
 } from 'react-native'
 import { botItemCommentImages } from '#shared/bots/items/bot-items'
 import { matchBotItemCommentImage } from '#shared/bots/bot-item-inline-image-match'
+import { parseBotItemImageMarkerDestination } from '#shared/bots/bot-item-inline-image-markers'
 import { botItemCommentFiles } from '#shared/bots/items/bot-item-comment-files'
 import { classifyRemoteChatImageUrl } from '#shared/native-chat/media/remote-chat-image-url'
 import type { MarkdownImageRender } from '../../components/markdown/blocks/mobile-markdown-blocks'
@@ -227,7 +228,9 @@ export function MobileBotItemInlineCommentAttachments({
           />
         )
       }
-      const matched = matchBotItemCommentImage(rawHref, images)
+      const markerNumber = parseBotItemImageMarkerDestination(rawHref)
+      const markerImage = markerNumber !== null ? images[markerNumber - 1] : undefined
+      const matched = markerImage ?? matchBotItemCommentImage(rawHref, images)
       if (matched) {
         const index = indexByPath.get(matched.path)
         const image = index !== undefined ? galleryImages[index] : undefined

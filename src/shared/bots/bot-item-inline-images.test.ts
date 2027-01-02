@@ -3,7 +3,8 @@ import type { BotItemCommentImage } from './items/bot-items'
 import {
   collectBotItemInlineImageMatches,
   isBotItemInlineEligibleImage,
-  matchBotItemCommentImage
+  matchBotItemCommentImage,
+  prepareBotItemCommentText
 } from './bot-item-inline-images'
 
 const COMMITTED_A: BotItemCommentImage = {
@@ -557,5 +558,103 @@ describe('collectBotItemInlineImageMatches', () => {
     )
     expect(linkAndFileUri.referencedImages).toEqual([])
     expect(linkAndFileUri.unreferencedImages).toEqual([COMMITTED_A])
+  })
+})
+
+describe('[Image #N] prompt markers', () => {
+  it('rewrites in-range markers to indexed destinations and leaves dangling markers literal', () => {
+    const prepared = prepareBotItemCommentText('See [Image #1] and [Image #2], then [Image #9].', [
+      COMMITTED_A,
+      COMMITTED_SPACE
+    ])
+    expect(prepared.text).toContain('![Image #1](orca-bot-item-image-marker/1)')
+    expect(prepared.text).toContain('![Image #2](orca-bot-item-image-marker/2)')
+    expect(prepared.text).toContain('[Image #9]')
+    expect(prepared.markers.map((marker) => marker.number)).toEqual([1, 2])
+    expect(prepared.markers.map((marker) => marker.image)).toEqual([COMMITTED_A, COMMITTED_SPACE])
+  })
+
+  it('maps markers by 1-based index in reading order interleaved with Markdown images', () => {
+    const result = collectBotItemInlineImageMatches(
+      '[Image #2] before ![A](option-a.png) after [Image #1]',
+      [COMMITTED_A, COMMITTED_SPACE, COMMITTED_EXTRA]
+    )
+    expect(result.referencedImages).toEqual([COMMITTED_SPACE, COMMITTED_A])
+    expect(result.unreferencedImages).toEqual([COMMITTED_EXTRA])
+    expect(result.galleryImages).toEqual([COMMITTED_SPACE, COMMITTED_A, COMMITTED_EXTRA])
+  })
+
+  it('renders a repeated marker at each occurrence but lists the image once', () => {
+    const prepared = prepareBotItemCommentText('[Image #1] and [Image #1]', [COMMITTED_A])
+    expect(prepared.text.match(/orca-bot-item-image-marker\/1/g)).toHaveLength(2)
+
+    const result = collectBotItemInlineImageMatches('[Image #1] and [Image #1]', [
+      COMMITTED_A,
+      COMMITTED_EXTRA
+    ])
+    expect(result.referencedImages).toEqual([COMMITTED_A])
+    expect(result.unreferencedImages).toEqual([COMMITTED_EXTRA])
+    expect(result.galleryImages).toEqual([COMMITTED_A, COMMITTED_EXTRA])
+  })
+
+  it('keeps out-of-range markers visible and leaves every image in the bottom strip', () => {
+    const text = 'Look [Image #3] here'
+    const prepared = prepareBotItemCommentText(text, [COMMITTED_A, COMMITTED_EXTRA])
+    expect(prepared.text).toBe(text)
+
+    const result = collectBotItemInlineImageMatches(text, [COMMITTED_A, COMMITTED_EXTRA])
+    expect(result.hasInlineImages).toBe(false)
+    expect(result.referencedImages).toEqual([])
+    expect(result.unreferencedImages).toEqual([COMMITTED_A, COMMITTED_EXTRA])
+  })
+
+  it('does not rewrite markers inside inline code or fenced blocks', () => {
+    const markdown = [
+      '`[Image #1]`',
+      '',
+      '```',
+      '[Image #2]',
+      '```',
+      '',
+      '~~~',
+      '[Image #3]',
+      '~~~'
+    ].join('\n')
+    const images = [COMMITTED_A, COMMITTED_SPACE, COMMITTED_PARENS]
+
+    expect(prepareBotItemCommentText(markdown, images).text).toBe(markdown)
+    const result = collectBotItemInlineImageMatches(markdown, images)
+    expect(result.referencedImages).toEqual([])
+    expect(result.unreferencedImages).toEqual(images)
+  })
+
+  it('maps a marker index exactly when two attachments share a filename', () => {
+    const duplicate: BotItemCommentImage = {
+      path: '/host/agent-session-attachments/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/option-a.png',
+      name: 'option-a.png',
+      bytes: 150
+    }
+    const result = collectBotItemInlineImageMatches('[Image #2]', [COMMITTED_A, duplicate])
+    expect(result.referencedImages).toEqual([duplicate])
+    expect(result.unreferencedImages).toEqual([COMMITTED_A])
+  })
+
+  it('does not inline a marker image outside committed paths or the staged scope', () => {
+    const result = collectBotItemInlineImageMatches('[Image #1]', [UNCOMMITTED_DISK])
+    expect(result.referencedImages).toEqual([])
+    expect(result.unreferencedImages).toEqual([UNCOMMITTED_DISK])
+
+    const staged = new Set([UNCOMMITTED_DISK.path])
+    const stagedResult = collectBotItemInlineImageMatches('[Image #1]', [UNCOMMITTED_DISK], staged)
+    expect(stagedResult.referencedImages).toEqual([UNCOMMITTED_DISK])
+  })
+
+  it('keeps the Markdown filename path working alongside markers in the same comment', () => {
+    const result = collectBotItemInlineImageMatches('![Markdown](option-a.png) then [Image #2]', [
+      COMMITTED_A,
+      COMMITTED_SPACE
+    ])
+    expect(result.referencedImages).toEqual([COMMITTED_A, COMMITTED_SPACE])
+    expect(result.unreferencedImages).toEqual([])
   })
 })

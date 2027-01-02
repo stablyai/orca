@@ -156,8 +156,14 @@ export function MobileCommentImageViewer({
   )
 }
 
+/** A comment's words without its files' `@path`s; `[Image #N]` markers stay for inline placement. */
+export function mobileBotItemCommentBodyWords(data: Record<string, unknown>): string {
+  const text = typeof data.text === 'string' ? data.text : ''
+  return botItemCommentFiles(text).words
+}
+
 /** A comment's words without the [Image #N] its send wrote for its images, nor its files' `@path`s, as
- *  desktop and chat show them. */
+ *  chat shows them in transcript rows. */
 export function mobileBotItemCommentWords(data: Record<string, unknown>): string {
   const text = typeof data.text === 'string' ? data.text : ''
   return botItemCommentFiles(stripSentImagePromptMarkers(text, botItemCommentImages(data).length))

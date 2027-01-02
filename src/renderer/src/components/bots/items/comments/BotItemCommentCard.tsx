@@ -21,7 +21,10 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { botItemCommentImages, type BotItem } from '../../../../../../shared/bots/items/bot-items'
-import { collectBotItemInlineImageMatches } from '#shared/bots/bot-item-inline-images'
+import {
+  collectBotItemInlineImageMatches,
+  prepareBotItemCommentText
+} from '#shared/bots/bot-item-inline-images'
 import { botItemCommentFiles } from '../../../../../../shared/bots/items/bot-item-comment-files'
 import {
   createBotItemSendingCueHook,
@@ -37,7 +40,6 @@ import {
   useBotItemCommentImageGallery
 } from './BotItemCommentImages'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
-import { stripSentImagePromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { BotItemActivityCard, BotItemActorAvatar } from '../activity/BotItemActivityCard'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from '../BotItemMarkdown'
@@ -154,11 +156,11 @@ export function BotItemCommentCard({
   }, [folded])
   // The open ask with reply rows: its context reads muted over them.
   const rows = waiting && quickReplies !== undefined && !done && (total === 1 || steps !== null)
-  // Its images show after the words, so the [Image #N] its send wrote go, as in chat's sent messages.
-  // Its files show as links after them, so their `@path`s go from the words.
-  const { words } = botItemCommentFiles(
-    stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
-  )
+  // Its images show at the [Image #N] positions its send wrote, so the markers survive into the
+  // Markdown renderer; dangling markers stay visible text. Its files show as links after them, so
+  // their `@path`s go from the words.
+  const { words: filelessWords } = botItemCommentFiles(entry.beside ?? shape.body)
+  const words = prepareBotItemCommentText(filelessWords, images).text
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
   const stagedScope = notice ? botItemCommentDraftScope(bot, item.uid) : undefined
   const stagedPaths = useNativeChatStagedScopePaths(stagedScope)

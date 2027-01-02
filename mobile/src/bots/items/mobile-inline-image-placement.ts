@@ -11,6 +11,10 @@ import {
   parseMarkdownImageCarousel
 } from '#shared/markdown/markdown-carousel'
 import { matchBotItemCommentImage } from '#shared/bots/bot-item-inline-image-match'
+import {
+  parseBotItemImageMarkerDestination,
+  prepareBotItemCommentText
+} from '#shared/bots/bot-item-inline-image-markers'
 import { codeFenceClosed } from '../../components/markdown/blocks/mobile-markdown-code-nodes'
 import {
   mobileMarkdownNestedBlocks,
@@ -49,13 +53,12 @@ export function mobileRenderedInlineImagePaths(
   text: string,
   images: readonly BotItemCommentImage[]
 ): Set<string> {
-  if (!text.includes('![')) {
-    return new Set()
-  }
+  // `[Image #N]` markers become indexed image destinations before the Markdown parse.
+  const prepared = prepareBotItemCommentText(text, images)
   // The renderer quotes Claude insights before trimming, so mirror that order: an indented line
   // after an insight heading becomes a code block, while leading indentation at the document start
   // is trimmed away and does draw inline.
-  const renderedText = quoteClaudeInsights(text, false).trim()
+  const renderedText = quoteClaudeInsights(prepared.text, false).trim()
   if (!renderedText.includes('![')) {
     return new Set()
   }
@@ -64,6 +67,14 @@ export function mobileRenderedInlineImagePaths(
   collectMobileRenderedImageSources(root.children, 0, sources)
   const paths = new Set<string>()
   for (const href of sources) {
+    const markerNumber = parseBotItemImageMarkerDestination(href)
+    if (markerNumber !== null) {
+      const markerImage = images[markerNumber - 1]
+      if (markerImage) {
+        paths.add(markerImage.path)
+      }
+      continue
+    }
     const matched = matchBotItemCommentImage(href, images)
     if (matched) {
       paths.add(matched.path)

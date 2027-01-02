@@ -151,3 +151,58 @@ describe('mobileInlineImageGalleryImages', () => {
     expect(ordered.map((image) => image.path)).toEqual([B_PATH, A_PATH, QUOTE_PATH, LIST_PATH])
   })
 })
+
+describe('[Image #N] prompt markers', () => {
+  it('maps markers by 1-based index in source order, interleaved with Markdown images', () => {
+    const rendered = mobileRenderedInlineImagePaths(
+      '[Image #2] then ![Quote](quote.png) then [Image #1]',
+      images
+    )
+    expect([...rendered]).toEqual([B_PATH, QUOTE_PATH, A_PATH])
+  })
+
+  it('deduplicates a repeated marker while keeping the path set in first-occurrence order', () => {
+    const rendered = mobileRenderedInlineImagePaths('[Image #1] and [Image #1]', images)
+    expect([...rendered]).toEqual([A_PATH])
+  })
+
+  it('leaves out-of-range markers out of the rendered set so their images stay in the strip', () => {
+    expect(mobileRenderedInlineImagePaths('Look [Image #9] here', images)).toEqual(new Set())
+  })
+
+  it('does not count markers inside inline code or fenced blocks', () => {
+    const markdown = [
+      '`[Image #1]`',
+      '',
+      '```',
+      '[Image #2]',
+      '```',
+      '',
+      '~~~',
+      '[Image #3]',
+      '~~~'
+    ].join('\n')
+    expect(mobileRenderedInlineImagePaths(markdown, images)).toEqual(new Set())
+  })
+
+  it('maps a marker index exactly when two attachments share a filename', () => {
+    const duplicate: BotItemCommentImage = {
+      path: '/host/agent-session-attachments/11111111-2222-3333-4444-555555555560/option-a.png',
+      name: 'option-a.png',
+      bytes: 150
+    }
+    const rendered = mobileRenderedInlineImagePaths('[Image #2]', [images[0]!, duplicate])
+    expect([...rendered]).toEqual([duplicate.path])
+  })
+
+  it('orders marker images ahead of the remaining bottom attachments in the gallery', () => {
+    const rendered = mobileRenderedInlineImagePaths('[Image #2]', images)
+    const ordered = mobileInlineImageGalleryImages(images, rendered)
+    expect(ordered.map((image) => image.path)).toEqual([B_PATH, A_PATH, QUOTE_PATH, LIST_PATH])
+  })
+
+  it('keeps the Markdown image path working alongside markers in the same comment', () => {
+    const rendered = mobileRenderedInlineImagePaths('![A](option-a.png) then [Image #2]', images)
+    expect([...rendered]).toEqual([A_PATH, B_PATH])
+  })
+})

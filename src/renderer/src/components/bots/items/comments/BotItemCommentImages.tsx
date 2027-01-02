@@ -7,7 +7,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { BotItemCommentImage } from '../../../../../../shared/bots/items/bot-items'
-import { matchBotItemCommentImage } from '#shared/bots/bot-item-inline-images'
+import {
+  isBotItemInlineEligibleImage,
+  matchBotItemCommentImage,
+  parseBotItemImageMarkerDestination
+} from '#shared/bots/bot-item-inline-images'
 import { isNativeChatPastedImagePath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
 import { isNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
 import { classifyRemoteChatImageUrl } from '#shared/native-chat/media/remote-chat-image-url'
@@ -281,7 +285,13 @@ export function renderBotItemCommentMarkdownImage({
     }
     return undefined
   }
-  const matched = matchBotItemCommentImage(rawSrc, images, stagedPaths)
+  const markerNumber = parseBotItemImageMarkerDestination(rawSrc)
+  const markerImage = markerNumber !== null ? images[markerNumber - 1] : undefined
+  const matched = markerImage
+    ? isBotItemInlineEligibleImage(markerImage, stagedPaths)
+      ? markerImage
+      : null
+    : matchBotItemCommentImage(rawSrc, images, stagedPaths)
   if (matched) {
     if (collapsed) {
       return (
