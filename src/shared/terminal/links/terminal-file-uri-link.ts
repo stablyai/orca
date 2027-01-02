@@ -147,6 +147,16 @@ function readingBeforeMark(
     : null
 }
 
+export function isTrailingProseFileUriGuess(displayText: string): boolean {
+  const lastIndex = displayText.length - 1
+  return (
+    lastIndex >= 0 &&
+    /^file:\//i.test(displayText) &&
+    !/\s/.test(displayText) &&
+    isProseUrlTerminator(displayText[lastIndex])
+  )
+}
+
 export function detectTerminalFileUriLinks(
   lineText: string,
   guesses?: ParsedTerminalFileLink[]
