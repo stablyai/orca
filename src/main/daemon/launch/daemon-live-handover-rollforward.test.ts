@@ -607,6 +607,8 @@ describe.skipIf(process.platform === 'win32')(
             }
             expect(getActiveRustPtyHostClient()?.isClosed).toBe(false)
             closed?.kill()
+            // An older size than the one asked for below.
+            source.host.resize('counter', 90, 20)
           }
           await vi.waitFor(() => expect(said).toContain('stopped'), { timeout: 10_000 })
           if (stopAt !== 'claimed') {
