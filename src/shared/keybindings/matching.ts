@@ -1,5 +1,6 @@
 import type {
   KeybindingActionId,
+  KeybindingDefinition,
   KeybindingInput,
   KeybindingOverrides,
   KeybindingMatchOptions
@@ -26,6 +27,19 @@ import { keybindingMatchesInput } from './matching-input'
 
 const ACCENTED_LATIN_LETTER = /^(?!\p{ASCII})\p{Script=Latin}$/u
 
+// Shared with the Settings label, so the label cannot drift from what runs.
+export function chordYieldsToTerminal(
+  definition: KeybindingDefinition,
+  chord: KeybindingInput,
+  isDoubleTap: boolean
+): boolean {
+  return (
+    definition.bareKeysYieldToTerminal === true &&
+    !isDoubleTap &&
+    !(['control', 'meta', 'alt'] as const).some((modifier) => hasModifier(chord, modifier))
+  )
+}
+
 export function keybindingMatchesAction(
   actionId: KeybindingActionId,
   input: KeybindingInput,
@@ -35,6 +49,12 @@ export function keybindingMatchesAction(
 ): boolean {
   const definition = DEFINITIONS_BY_ID.get(actionId)
   if (!definition) {
+    return false
+  }
+  if (
+    options.context === 'terminal' &&
+    chordYieldsToTerminal(definition, input, Boolean(input.doubleTapModifier))
+  ) {
     return false
   }
   const bindings = getActiveKeybindingsInContext(definition, platform, overrides, options)
