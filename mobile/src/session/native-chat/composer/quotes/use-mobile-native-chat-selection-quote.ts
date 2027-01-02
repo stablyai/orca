@@ -13,8 +13,6 @@ export function useMobileNativeChatSelectionQuote(): MobileNativeChatSelectionQu
 
 export function clearMobileNativeChatSelection(): void {}
 
-export function dropMobileNativeChatSelectionQuote(): void {}
-
 export function useMobileNativeChatHasSelectionIn(_body: RefObject<unknown>): boolean {
   return false
 }

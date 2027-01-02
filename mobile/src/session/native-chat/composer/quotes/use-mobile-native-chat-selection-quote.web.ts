@@ -47,15 +47,11 @@ export function useMobileNativeChatSelectionQuote(): MobileNativeChatSelectionQu
   return useSyncExternalStore(subscribe, () => quote)
 }
 
-/** Once a passage is acted on, its handles and the selection bar go. */
+/** Once a passage is acted on or its chat is left, its handles and the selection bar go. */
 export function clearMobileNativeChatSelection(): void {
-  document.getSelection()?.removeAllRanges()
-}
-
-/** A chat that leaves the page takes its selected passage along without a selectionchange. */
-export function dropMobileNativeChatSelectionQuote(): void {
+  // Any other selection stays, such as the caret in the message box.
   if (quote !== null) {
-    clearMobileNativeChatSelection()
+    document.getSelection()?.removeAllRanges()
   }
 }
 
