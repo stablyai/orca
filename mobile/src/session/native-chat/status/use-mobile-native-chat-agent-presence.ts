@@ -73,6 +73,8 @@ export function useMobileNativeChatAgentPresence(args: {
     let appliedRead = 0
     const read = async (): Promise<void> => {
       const sequence = ++issuedReads
+      // A late answer belongs to the session it was asked about, not to one that started since.
+      const requestedSessionId = sessionIdRef.current
       let running: boolean
       let chatAgent: MobileChatAgentWatchdog | null
       try {
@@ -119,7 +121,7 @@ export function useMobileNativeChatAgentPresence(args: {
           agentGone,
           agentRunning: running && !hostSawExit,
           ...(chatAgent?.exit ? { exitCode: chatAgent.exit.exitCode } : {}),
-          sessionId: exitedSession?.sessionId ?? sessionIdRef.current,
+          sessionId: exitedSession?.sessionId ?? requestedSessionId,
           ...(exitedSession?.transcriptPath
             ? { transcriptPath: exitedSession.transcriptPath }
             : {}),
