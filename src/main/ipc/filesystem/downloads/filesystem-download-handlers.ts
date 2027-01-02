@@ -200,7 +200,8 @@ export function registerFilesystemDownloadHandlers(
     'fs:cancelDownloadedFile',
     async (_event, args: { transferId?: string }): Promise<{ ok: true }> => {
       const transferId = validateRequiredString(args?.transferId, 'transferId')
-      await closeDownloadSession(transferId, true)
+      // The person who cancelled must hear about a file left behind.
+      await closeDownloadSession(transferId, true, true)
       return { ok: true }
     }
   )

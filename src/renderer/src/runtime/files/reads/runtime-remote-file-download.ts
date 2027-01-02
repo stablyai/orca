@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { RuntimeFileReadChunkResult } from '#shared/file-content/runtime-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import type { RuntimeFileDownloadResult } from '../runtime-file-client-types'
@@ -5,6 +6,7 @@ import type { getRemoteFileArgs } from '../runtime-file-routing'
 import type { TerminalArtifactGrantTarget } from '../grants/runtime-terminal-artifact-grant'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { showDownloadProgressToast } from './download-progress-toast'
 
 const REMOTE_DOWNLOAD_CHUNK_BYTES = 384 * 1024
 
@@ -82,38 +84,50 @@ export function downloadGrantedRuntimeFile(
     grant.target.environmentId,
     grant.expectedEnvironmentPairingRevision
   )
-  return streamDownloadedFile(suggestedName, (offset) =>
-    callRuntimeRpc(
-      grant.target,
-      'files.readTerminalArtifactChunk',
-      {
-        worktree: toRuntimeWorktreeSelector(grant.worktreeId),
-        grantId: grant.grantId,
-        absolutePath: grant.absolutePath,
-        offset,
-        length: REMOTE_DOWNLOAD_CHUNK_BYTES
-      },
-      { timeoutMs: 60_000, expectedEnvironmentPairingRevision }
+  const file = {
+    worktree: toRuntimeWorktreeSelector(grant.worktreeId),
+    grantId: grant.grantId,
+    absolutePath: grant.absolutePath
+  }
+  return streamDownloadedFile(
+    suggestedName,
+    (offset) =>
+      callRuntimeRpc(
+        grant.target,
+        'files.readTerminalArtifactChunk',
+        { ...file, offset, length: REMOTE_DOWNLOAD_CHUNK_BYTES },
+        { timeoutMs: 60_000, expectedEnvironmentPairingRevision }
+      ),
+    // Why: granted chunks carry no size; a failed stat only hides the total.
+    callRuntimeRpc(grant.target, 'files.statTerminalArtifact', file, {
+      timeoutMs: 15_000,
+      expectedEnvironmentPairingRevision
+    }).then(
+      (stat) => stat.size,
+      () => null
     )
   )
 }
 
-/** Appends pages to a user-chosen local file until EOF, discarding it on any failure. */
+/** Appends pages to a user-chosen local file until EOF, discarding it on any failure or cancel. */
 export async function streamDownloadedFile(
   suggestedName: string,
-  readChunk: (offset: number) => Promise<RuntimeFileReadChunkResult>
+  readChunk: (offset: number) => Promise<RuntimeFileReadChunkResult>,
+  totalBytes?: Promise<number | null>
 ): Promise<RuntimeFileDownloadResult> {
   const download = await window.api.fs.startDownloadedFile({ suggestedName })
   if (download.canceled) {
     return download
   }
 
+  const progress = showDownloadProgressToast(suggestedName, totalBytes)
   let finished = false
   try {
     let offset = 0
     let previous: RemoteFileVersion | undefined
     for (;;) {
-      const chunk = await readChunk(offset)
+      // Why: a signal on the RPC itself would open a new socket for every chunk.
+      const chunk = await waitForPromiseWithSignal(readChunk(offset), progress.signal)
       // Each page can reopen the path. Keep only the metadata, never the previous page's payload.
       const { size, mtime, ctime, fileIdentity } = chunk
       const current = { size, mtime, ctime, fileIdentity }
@@ -131,7 +145,10 @@ export async function streamDownloadedFile(
           contentBase64: chunk.contentBase64
         })
       }
+      // Why: checked after every write, so a cancel during the last one never saves the file.
+      progress.signal.throwIfAborted()
       offset = end
+      progress.update(offset, size)
       if (chunk.eof) {
         break
       }
@@ -139,12 +156,27 @@ export async function streamDownloadedFile(
         throw new Error('Remote download stalled before reaching EOF')
       }
     }
+    // Why: once the file is saved, Cancel can no longer discard it.
+    progress.close()
     const result = await window.api.fs.finishDownloadedFile({ transferId: download.transferId })
     finished = true
     return result
+  } catch (error) {
+    if (progress.signal.aborted) {
+      return { canceled: true }
+    }
+    throw error
   } finally {
+    progress.close()
     if (!finished) {
-      await window.api.fs.cancelDownloadedFile({ transferId: download.transferId }).catch(() => {})
+      await window.api.fs
+        .cancelDownloadedFile({ transferId: download.transferId })
+        .catch((error: unknown) => {
+          // Cancel promises the partial file is gone; any other failure is already being reported.
+          if (progress.signal.aborted) {
+            throw error
+          }
+        })
     }
   }
 }

@@ -11,7 +11,9 @@ import {
 } from '@/components/editor/document-images/local-image-src-cache'
 import { streamDownloadedFile } from './runtime-remote-file-download'
 import {
+  fsAppendDownloadedFileChunk,
   fsCancelDownloadedFile,
+  fsFinishDownloadedFile,
   fsStartDownloadedFile,
   installRuntimeFileClientEnvironment,
   runtimeEnvironmentCall,
@@ -36,6 +38,15 @@ import { setRelayedWslHostStatusStore } from '../../hosts/relayed-wsl-hosts/rela
 import { setRelayedWslHosts } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { replaceRuntimeEnvironmentRevisions } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { advanceRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
+
+const shownCancels = vi.hoisted(() => new Map<string, () => void>())
+vi.mock('sonner', () => ({
+  toast: {
+    loading: (_title: string, { id, action }: { id: string; action: { onClick: () => void } }) =>
+      shownCancels.set(id, action.onClick),
+    dismiss: (id: string) => shownCancels.delete(id)
+  }
+}))
 
 installRuntimeFileClientEnvironment()
 
@@ -169,6 +180,50 @@ describe('remote reads larger than one RPC reply', () => {
     }))
 
     await expect(download).rejects.toThrow(/^$/)
+  })
+
+  describe('canceling a download', () => {
+    const clickCancel = () => shownCancels.forEach((onClick) => onClick())
+    const download = (onRead?: (offset: number) => void) => {
+      fsStartDownloadedFile.mockResolvedValue({ canceled: false, transferId: 'save' })
+      fsCancelDownloadedFile.mockResolvedValue({ ok: true })
+      return streamDownloadedFile('big.bin', async (offset) => {
+        onRead?.(offset)
+        return sliceChunk({ offset, length: 3 }, Buffer.from('aaabbb'))
+      })
+    }
+
+    it('discards the partial file when canceled between chunks', async () => {
+      const result = await download((offset) => offset > 0 && clickCancel())
+
+      expect(result).toEqual({ canceled: true })
+      expect(fsAppendDownloadedFileChunk).toHaveBeenCalledTimes(1)
+      expect(fsCancelDownloadedFile).toHaveBeenCalledWith({ transferId: 'save' })
+    })
+
+    it('does not save the file when canceled during the last write', async () => {
+      fsAppendDownloadedFileChunk
+        .mockResolvedValueOnce(undefined)
+        .mockImplementationOnce(async () => clickCancel())
+
+      expect(await download()).toEqual({ canceled: true })
+      expect(fsFinishDownloadedFile).not.toHaveBeenCalled()
+      expect(fsCancelDownloadedFile).toHaveBeenCalledWith({ transferId: 'save' })
+    })
+
+    it('withdraws Cancel before the commit, so a late click cannot hide a failed save', async () => {
+      let lateClick = () => {}
+      fsAppendDownloadedFileChunk.mockImplementation(async () => {
+        lateClick = [...shownCancels.values()][0]
+      })
+      fsFinishDownloadedFile.mockImplementationOnce(async () => {
+        expect(shownCancels.size).toBe(0)
+        lateClick()
+        throw new Error('disk full')
+      })
+
+      await expect(download()).rejects.toThrow('disk full')
+    })
   })
 
   it('opens a paged HTML file as complete editable text', async () => {

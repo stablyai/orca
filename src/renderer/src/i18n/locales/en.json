@@ -37483,6 +37483,11 @@
       "openInOrcaBrowserToSide": "Open in Orca Browser to the Side",
       "openMarkdownPreviewToSide": "Open Markdown Preview to the Side"
     },
+    "download": {
+      "progress": {
+        "title": "Downloading {{name}}…"
+      }
+    },
     "fileMutationOwnership": {
       "sshOwnerChanged": "Couldn't verify the SSH connection. Reconnect the host and try again."
     }
