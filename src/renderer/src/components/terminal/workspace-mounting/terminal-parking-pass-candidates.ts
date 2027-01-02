@@ -115,9 +115,8 @@ export function collectTerminalParkingPassCandidates(
       (portal) => portal.worktreeId === worktreeId
     )
     const terminalTabs = tabsByWorktree[worktreeId] ?? []
-    const hasUndeliveredInput = terminalTabs.some((tab) =>
-      hasUndeliveredTerminalInput(tab.id, worktreeId)
-    )
+    const hasUndeliveredInput =
+      !isVisible && terminalTabs.some((tab) => hasUndeliveredTerminalInput(tab.id, worktreeId))
     if (shouldMeasureHiddenWorktree) {
       measuringTerminalWorktreeIdsRef.current.add(worktreeId)
     } else {
