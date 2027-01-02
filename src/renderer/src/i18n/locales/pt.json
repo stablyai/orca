@@ -27541,7 +27541,11 @@
         "website": "Abre o site do {{agent}}.",
         "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
         "checkCommand": "Verifique seu Comando em Configurações › Agentes"
-      }
+      },
+      "noEarlierAdded": "Nenhuma mensagem anterior foi adicionada.",
+      "historyPagesChecked_one": "{{count}} página verificada",
+      "historyPagesChecked_other": "{{count}} páginas verificadas",
+      "historyPagesChecked_many": "{{count}} páginas verificadas"
     },
     "tab": {
       "bar": {

@@ -26208,7 +26208,10 @@
         "website": "Opens {{agent}}'s website.",
         "orCheckCommand": "Or check its Command in Settings › Agents",
         "checkCommand": "Check its Command in Settings › Agents"
-      }
+      },
+      "noEarlierAdded": "No earlier messages added.",
+      "historyPagesChecked_one": "{{count}} page checked",
+      "historyPagesChecked_other": "{{count}} pages checked"
     },
     "tab": {
       "bar": {

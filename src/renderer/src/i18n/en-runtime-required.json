@@ -2903,6 +2903,8 @@
         "stopUnconfirmed": "Codex could not confirm Stop. Check the chat before continuing.",
         "workloadUnconfirmed": "Codex accepted Stop. Orca could not verify that all background work ended. Check for running commands before continuing."
       },
+      "historyPagesChecked_one": "{{count}} page checked",
+      "historyPagesChecked_other": "{{count}} pages checked",
       "lookAround": {
         "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
         "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."

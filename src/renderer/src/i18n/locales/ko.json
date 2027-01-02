@@ -24847,7 +24847,9 @@
         "website": "{{agent}} 웹사이트를 엽니다.",
         "orCheckCommand": "또는 설정 › 에이전트에서 명령을 확인하세요",
         "checkCommand": "설정 › 에이전트에서 명령을 확인하세요"
-      }
+      },
+      "noEarlierAdded": "추가된 이전 메시지가 없습니다.",
+      "historyPagesChecked_other": "{{count}}페이지 확인됨"
     },
     "tab": {
       "bar": {
