@@ -188,7 +188,7 @@ export function PersonRow({
                   </Button>
                 </DropdownMenuTrigger>
               </span>
-              <DropdownMenuContent align="end" className={level ? 'w-72' : 'w-52'}>
+              <DropdownMenuContent align="end" className={level ? 'max-w-md min-w-72' : 'w-52'}>
                 {level ? <LevelChoices level={level} /> : null}
                 {actions.map((action, index) => (
                   <Fragment key={action.key}>
@@ -219,7 +219,7 @@ export function PersonRow({
   return (
     <ContextMenu onOpenChange={setContextOpen}>
       <ContextMenuTrigger asChild>{titled}</ContextMenuTrigger>
-      <ContextMenuContent className={level ? 'w-72' : 'w-52'}>
+      <ContextMenuContent className={level ? 'max-w-md min-w-72' : 'w-52'}>
         {level ? <LevelChoices level={level} menu="context" /> : null}
         {actions.map((action, index) => (
           <Fragment key={action.key}>

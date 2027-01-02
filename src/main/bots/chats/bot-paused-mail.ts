@@ -56,17 +56,24 @@ export function pausedBotOfChat(
     : null
 }
 
-/** With bots off a home is a plain folder with no Resume, so its own chats run. Mail and group seats
- *  stay held: a room turn can't run then, so a waiting post would fail.
+/** With bots off a home is a plain folder with no Resume, so its own chats run, but not another owner's.
+ *  Mail and group seats stay held: a room turn can't run then, so a waiting post would fail.
  *  A room store that can't be read now is asked again by the queue, as its own room check is. */
-export function chatPaused(...args: Parameters<typeof pausedBotOfChat>): boolean | 'leaving' {
+export function chatPaused(
+  ...args: Parameters<typeof pausedBotOfChat>
+): boolean | 'leaving' | 'unavailable' {
   const [runtime, sessionId] = args
   try {
-    const bot =
-      runtime.parts.bots.records.enabled() || isBotGroupMemberSession(sessionId)
-        ? pausedBotOfChat(...args)
-        : null
-    return bot !== null && (bot.paused || 'leaving')
+    const { records } = runtime.parts.bots
+    const leaving = records.departures.leaving()
+    const isOn = records.enabled() || isBotGroupMemberSession(sessionId)
+    const bot = isOn || leaving.size > 0 ? pausedBotOfChat(...args) : null
+    if (!bot) {
+      return false
+    }
+    const isMoving = () => records.departures.moving().has(bot.id)
+    const isOthers = () => leaving.has(bot.id) && !isMoving()
+    return (isOn || isOthers()) && (bot.paused || (isMoving() ? 'leaving' : 'unavailable'))
   } catch (error) {
     throw new QueuedMessageAdmissionUnavailableError(error)
   }

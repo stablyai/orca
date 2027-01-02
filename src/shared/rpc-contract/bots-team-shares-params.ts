@@ -33,6 +33,9 @@ export const BotTeamSharesSetLevel = lazyZodSchema(() =>
   BotTeamSharesRemove.extend({ level: z.enum(BOT_SHARE_LEVELS) })
 )
 
+/** The caller, the owner or somebody it is shared with, has seen the card about levels. */
+export const BotTeamSharesLevelsSeen = lazyZodSchema(() => z.object({ botId: BotId }))
+
 /** "Everyone on the team": reads it, or with `on` turns it on or off. */
 export const BotTeamSharesEveryone = lazyZodSchema(() =>
   z.object({
