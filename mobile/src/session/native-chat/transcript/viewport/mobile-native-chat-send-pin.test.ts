@@ -13,7 +13,8 @@ function userMessage(id: string): NativeChatMessage {
     id,
     role: 'user',
     blocks: [{ type: 'text', text: id }],
-    createdAt: 0
+    timestamp: 0,
+    source: 'transcript'
   }
 }
 
@@ -77,8 +78,11 @@ function pinFixture(options: {
     write: (s, top) => {
       s.scrollTop = Math.min(0, Math.max(s.clientHeight - s.scrollHeight, top))
     },
+    resting: () => false,
+    turnLive: () => true,
     onPinned: () => {},
     onSettled: () => {},
+    onGone: () => {},
     anchorWindow: () => {}
   })
 
