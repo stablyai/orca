@@ -63,7 +63,7 @@ const SUMMARY_END =
   '\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---'
 const PRIOR_START = '[PRIOR CONTEXT — for reference only; not a new message]\n'
 const PRIOR_END = '\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n[CONTEXT '
-const REPLAY =
+export const REPLAY =
   '[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]\n'
 const CONTINUE =
   'Continue from the compressed conversation context above. This marker exists because no human user turn was available.'
@@ -79,7 +79,7 @@ function summaryText(source: string): string {
     ELSE ${source} END`
 }
 
-const SUMMARY_TEXT = summaryText('m.content')
+export const SUMMARY_TEXT = summaryText('m.content')
 
 function visibleSummaryClause(schema: HermesSchema): string {
   if (!schema.messages.has('_compressed_summary')) {

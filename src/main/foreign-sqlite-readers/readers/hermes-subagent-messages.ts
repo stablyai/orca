@@ -1,4 +1,5 @@
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { REPLAY, SUMMARY_TEXT } from '../../ai-vault/scanners/hermes/hermes-state-db-messages'
 import type { HermesSchema } from '../../ai-vault/scanners/hermes/hermes-state-db-schema'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
@@ -42,6 +43,7 @@ type ChildMessageRow = {
   role: string
   message_uid: string | null
   content: string | null
+  handoff: number | null
   tool_calls: string | null
   tool_call_id: string | null
   tool_error: number
@@ -191,6 +193,11 @@ function messageSelectSql(schema: HermesSchema): string {
     reasoningCols.length > 1
       ? `COALESCE(${reasoningCols.join(', ')})`
       : (reasoningCols[0] ?? 'NULL')
+  // A child handoff can share a row with real text or a tool call. Strip
+  // its summary before clipping, and still advance the cursor for the row.
+  const handoff = has('_compressed_summary')
+    ? "m.role = 'assistant' AND m._compressed_summary = 1"
+    : '0'
   const toolCallsCol = has('tool_calls')
     ? `CASE WHEN length(CAST(m.tool_calls AS BLOB)) <= ${TOOL_CALLS_SQL_LIMIT} THEN m.tool_calls WHEN json_valid(m.tool_calls) AND json_type(m.tool_calls) = 'array' THEN ${SQL_BOUNDED_TOOL_CALLS} ELSE NULL END AS tool_calls`
     : 'NULL AS tool_calls'
@@ -203,7 +210,8 @@ function messageSelectSql(schema: HermesSchema): string {
           AND length(CAST(m.message_uid AS BLOB)) <= ${MAX_OVERSIZED_TOOL_ID_LENGTH}
         THEN m.message_uid END AS message_uid`
       : 'NULL AS message_uid',
-    `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_STRIPPED} ELSE substr(m.content, 1, ${MESSAGE_TEXT_LIMIT}) END AS content`,
+    `(${handoff}) AS handoff`,
+    `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_STRIPPED} ELSE substr(CASE WHEN ${handoff} THEN ${SUMMARY_TEXT} ELSE m.content END, 1, ${MESSAGE_TEXT_LIMIT}) END AS content`,
     toolCallsCol,
     has('tool_call_id') ? 'm.tool_call_id' : 'NULL AS tool_call_id',
     `${SQL_TOOL_ERROR} AS tool_error`,
@@ -331,7 +339,7 @@ export function readHermesChildMessages(
         id: row.id,
         segmentId,
         role,
-        ...(text.trim() ? { text } : {}),
+        ...(text.trim() && !(row.handoff && text.startsWith(REPLAY)) ? { text } : {}),
         ...(reasoning ? { reasoning } : {}),
         ...(toolCalls.length > 0 && row.message_uid ? { messageUid: row.message_uid } : {}),
         ...(toolCalls.length > 0 ? { toolCalls } : {})
