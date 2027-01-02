@@ -32453,6 +32453,7 @@
         "autoMergeAlreadyMergeable": "Cette pull request peut déjà être mergée. Utilisez Merge au lieu de l'auto-merge.",
         "noFailedChecks": "Aucune vérification GitHub Actions en échec à relancer.",
         "noRerunnableChecks": "Aucune vérification relançable trouvée.",
+        "checksHeadChanged": "La pull request a été mise à jour vers un commit plus récent. Examinez les dernières vérifications avant de relancer.",
         "stackMergeInvalidResponse": "GitHub a renvoyé une réponse invalide pour le merge de la stack.",
         "stackMergePending": "GitHub est encore en train de merger cette stack. Actualisez pour vérifier son état.",
         "rateLimited": "Limite de débit GitHub atteinte. Réessayez dans quelques minutes.",
