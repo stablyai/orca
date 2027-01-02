@@ -35,9 +35,11 @@ import { sendBotInviteEmail } from '../../../../../bots/team-share/bot-invite-em
 
 const OWNER_ONLY = 'Only your owner shares you with people, in Orca.'
 
+type Admin = { accountId: string; name: string }
+
 /** Who changes the list: null for the owner, else the Admin by name. An Admin adds and removes Members;
  *  never an agent's CLI, nor a Member (admission refuses them too). */
-function sharerOf(context: RpcContext): { name: string } | null {
+function sharerOf(context: RpcContext): Admin | null {
   const { callerScope } = context
   if (callerScope?.kind !== 'bot-share') {
     sharerOnly(context)
@@ -50,7 +52,7 @@ function sharerOf(context: RpcContext): { name: string } | null {
   if (!share) {
     throw new InvalidArgumentError(OWNER_ONLY)
   }
-  return { name: botAccountDisplayName(share) ?? share.email }
+  return { accountId: share.accountId, name: botAccountDisplayName(share) ?? share.email }
 }
 
 const botSharePerson = (
@@ -94,7 +96,8 @@ const sending = new Map<string, Promise<boolean>>()
 async function emailInvites(
   context: RpcContext,
   bot: Bot,
-  invites: readonly BotShare[]
+  invites: readonly BotShare[],
+  admin: Admin | null
 ): Promise<{ bot: Bot; emailed: string[] }> {
   const { records } = context.runtime.parts.bots
   const cloud = context.runtime.parts.bots.getConnectorCloud()
@@ -132,6 +135,7 @@ async function emailInvites(
       to: invite.email,
       agentName: bot.name,
       ...(mascot ? { mascot } : {}),
+      ...(admin ? { sharedBy: admin.accountId } : {}),
       requestId: `${invite.shareId}-${pressedAt}`
     }
     let send = sending.get(invite.shareId)
@@ -176,7 +180,7 @@ export const BOT_TEAM_SHARES_METHODS = [
         })
       }))
       const made = (saved.shares ?? []).filter((share) => minted.has(share.shareId))
-      const { bot, emailed } = await emailInvites(context, saved, made)
+      const { bot, emailed } = await emailInvites(context, saved, made, admin)
       console.info('[bots] people added to the share list', {
         botId,
         count: made.length,
@@ -229,7 +233,7 @@ export const BOT_TEAM_SHARES_METHODS = [
       if (!saved || !invite || settled) {
         throw new InvalidArgumentError('That invite is no longer on the share list.')
       }
-      const { bot, emailed } = await emailInvites(context, saved, [invite])
+      const { bot, emailed } = await emailInvites(context, saved, [invite], admin)
       return { bot: shownTo(context, admin, bot), emailed: emailed.length > 0 }
     }
   }),

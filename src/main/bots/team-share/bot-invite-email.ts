@@ -16,6 +16,8 @@ type BotInviteEmail = {
   agentName: string
   mascot?: BotMascotId
   requestId: string
+  /** The account of the Admin who shared it, whom the email then names; absent for the owner. */
+  sharedBy?: string
 }
 
 /** A call as the host's signed-in account, with its access token and the sign-in service's address. */
@@ -38,7 +40,8 @@ async function postBotInvite(
       to: invite.to,
       agentName: invite.agentName,
       ...(invite.mascot ? { mascot: invite.mascot } : {}),
-      requestId: invite.requestId
+      requestId: invite.requestId,
+      ...(invite.sharedBy ? { sharedBy: invite.sharedBy } : {})
     }),
     redirect: 'error',
     signal
