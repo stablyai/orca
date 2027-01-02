@@ -32,14 +32,17 @@ const NON_429_HTTP_STATUS = /\bHTTP(?:\/\d(?:\.\d)?)?\s+(?!429\b)\d{3}\b/i
 const GATEWAY_TRAILER = / \(HTTP (\d{3})(?:, [^()]+)?\)\.?$/
 const GATEWAY_TELEMETRY = /\r?\n[\w.-]+: \(reset after [^()\r\n]+\)\.?$/i
 const ALLOWANCE_NOTE = / \(out of its allowance: [^()\r\n]+\)\.?$/i
-type ClaudeScope = Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>['scope']
-export const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
-  ['five_hour', '5h'],
-  ['seven_day', '7d'],
-  ['seven_day_opus', 'ordinaryWeekly'],
-  ['seven_day_sonnet', 'ordinaryWeekly'],
-  ['seven_day_overage_included', 'fableWeekly'],
-  ['overage', 'credits']
+type ClaudeMeterLimit = Pick<
+  Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>,
+  'scope' | 'model'
+>
+export const CLAUDE_METER_LIMITS = new Map<string, ClaudeMeterLimit>([
+  ['five_hour', { scope: '5h' }],
+  ['seven_day', { scope: '7d' }],
+  ['seven_day_opus', { scope: 'ordinaryWeekly', model: 'opus' }],
+  ['seven_day_sonnet', { scope: 'ordinaryWeekly', model: 'sonnet' }],
+  ['seven_day_overage_included', { scope: 'fableWeekly' }],
+  ['overage', { scope: 'credits' }]
 ])
 const RESET =
   /\bresets (?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,| at) )?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i
@@ -60,10 +63,10 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
   if (meter === null) {
     return null
   }
-  const scope = meter && CLAUDE_LIMIT_SCOPES.get(meter)
+  const limit = meter ? CLAUDE_METER_LIMITS.get(meter) : undefined
   const resetsAt = usageLimitResetsAt(claudeResetAt(line, now), now)
   return (
-    usageLimitFromBlockers([{ provider: 'claude', scope, resetsAt }]) ??
+    usageLimitFromBlockers([{ provider: 'claude', ...limit, resetsAt }]) ??
     (resetsAt ? { resetsAt } : {})
   )
 }

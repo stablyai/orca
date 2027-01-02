@@ -21,7 +21,7 @@ import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import {
-  CLAUDE_LIMIT_SCOPES,
+  CLAUDE_METER_LIMITS,
   claudeLimitLine,
   claudeLimitLineMeter,
   claudePooledUsageLimit,
@@ -240,7 +240,7 @@ export class ClaudeUsageLimits {
       return
     }
     const raw = info.rateLimitType
-    const scope = typeof raw === 'string' ? CLAUDE_LIMIT_SCOPES.get(raw) : undefined
+    const known = typeof raw === 'string' && CLAUDE_METER_LIMITS.has(raw)
     const key = typeof raw === 'string' && raw.length <= 128 ? raw : UNTRACKED_REJECTION
     const overage =
       info.overageStatus === 'allowed' ||
@@ -253,7 +253,7 @@ export class ClaudeUsageLimits {
         typeof seconds === 'number' ? usageLimitResetsAt(seconds * 1000, at) : undefined
       if (
         key === UNTRACKED_REJECTION ||
-        (!scope && !rejections.has(key) && rejections.size >= MAX_TRACKED_REJECTIONS)
+        (!known && !rejections.has(key) && rejections.size >= MAX_TRACKED_REJECTIONS)
       ) {
         rejections.set(UNTRACKED_REJECTION, undefined)
       } else {
@@ -286,7 +286,7 @@ export class ClaudeUsageLimits {
     }
     const buckets = [...rejections].map(([key, resetsAt]) => ({
       provider: 'claude',
-      scope: typeof key === 'string' ? CLAUDE_LIMIT_SCOPES.get(key) : undefined,
+      ...(typeof key === 'string' ? CLAUDE_METER_LIMITS.get(key) : undefined),
       resetsAt
     }))
     if (buckets.some(({ scope }) => scope === undefined)) {

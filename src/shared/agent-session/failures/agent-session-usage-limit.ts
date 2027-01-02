@@ -12,9 +12,15 @@ export type AgentSessionUsageLimitWindow = (typeof AGENT_SESSION_USAGE_LIMIT_WIN
 
 const CLAUDE_BLOCKER_SCOPES = ['5h', '7d', 'fableWeekly', 'ordinaryWeekly', 'credits'] as const
 type ClaudeBlockerScope = (typeof CLAUDE_BLOCKER_SCOPES)[number]
+const ORDINARY_WEEKLY_MODELS = ['opus', 'sonnet'] as const
 
 export type AgentSessionUsageLimitBlocker = { resetsAt?: number } & (
-  | { provider: 'claude'; scope: ClaudeBlockerScope }
+  | {
+      provider: 'claude'
+      scope: ClaudeBlockerScope
+      /** Which model an `ordinaryWeekly` limit is for, when the provider said so. Words only. */
+      model?: (typeof ORDINARY_WEEKLY_MODELS)[number]
+    }
   | { provider: 'codex'; scope: 'window'; minutes: number }
   | { provider: 'codex'; scope: 'credits' }
 )
@@ -39,16 +45,24 @@ export function usageLimitResetsAt(value: unknown, now: number): number | undefi
     : undefined
 }
 
-/** The model family a per-model limit counts against, only when the limit itself says so: Opus and
- *  Sonnet share a scope, and the chat's own model may have changed since. */
+function blockerModelFamily(blocker: AgentSessionUsageLimitBlocker): string | undefined {
+  if (blocker.provider !== 'claude') {
+    return undefined
+  }
+  if (blocker.scope === 'fableWeekly') {
+    return 'Fable'
+  }
+  return blocker.model && (blocker.model === 'opus' ? 'Opus' : 'Sonnet')
+}
+
+/** The model family a per-model limit counts against, only when the limit itself says so: the
+ *  chat's own model may have changed since. */
 export function usageLimitModelFamily(
   limit: Pick<AgentSessionUsageLimit, 'window' | 'blockers'> | undefined
 ): string | undefined {
-  return limit?.window === 'weeklyModel' &&
-    limit.blockers?.length &&
-    limit.blockers.every((blocker) => blocker.scope === 'fableWeekly')
-    ? 'Fable'
-    : undefined
+  const families =
+    limit?.window === 'weeklyModel' ? new Set(limit.blockers?.map(blockerModelFamily)) : undefined
+  return families?.size === 1 ? [...families][0] : undefined
 }
 
 function blockerReset(value: unknown): number | undefined {
@@ -59,11 +73,17 @@ function readBlocker(value: unknown): AgentSessionUsageLimitBlocker | undefined 
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return undefined
   }
-  const { provider, scope, minutes, resetsAt } = value as Record<string, unknown>
+  const { provider, scope, model, minutes, resetsAt } = value as Record<string, unknown>
   const time = { resetsAt: blockerReset(resetsAt) }
   if (provider === 'claude') {
     const known = CLAUDE_BLOCKER_SCOPES.find((entry) => entry === scope)
-    return known ? { provider, scope: known, ...time } : undefined
+    const named =
+      known === 'ordinaryWeekly'
+        ? ORDINARY_WEEKLY_MODELS.find((entry) => entry === model)
+        : undefined
+    return known
+      ? { provider, scope: known, ...(named ? { model: named } : {}), ...time }
+      : undefined
   }
   if (provider === 'codex' && scope === 'credits') {
     return { provider, scope, ...time }
@@ -101,6 +121,10 @@ export function usageLimitFromBlockers(
     if (previous) {
       blocker.resetsAt =
         Math.max(previous.resetsAt ?? Number.NaN, blocker.resetsAt ?? Number.NaN) || undefined
+      // Opus and Sonnet out together are one blocker, which then names neither.
+      if ('model' in blocker && !('model' in previous && previous.model === blocker.model)) {
+        delete blocker.model
+      }
     }
     if (blocker.resetsAt === undefined) {
       delete blocker.resetsAt
