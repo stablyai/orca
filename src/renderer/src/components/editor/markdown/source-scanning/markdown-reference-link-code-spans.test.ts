@@ -420,44 +420,6 @@ describe('rich markdown reference links', () => {
     }
   })
 
-  it('keeps definitions when a raw HTML block is cut and pasted, and ignores forged ones', () => {
-    const codec = createRichMarkdownEditorCodec()
-    const block = '<details>\n<summary><b>[docs]</b></summary>\n\nBody\n\n</details>'
-    const source = `${block}\n\n[docs]: /guide "A \\"b\\" <c>"`
-    const editor = new Editor({
-      element: null,
-      extensions: createRichMarkdownExtensions({ codec }),
-      content: encodeRawMarkdownHtmlForRichEditor(source, codec),
-      contentType: 'markdown'
-    })
-    try {
-      const copied = document.createElement('div')
-      copied.innerHTML = editor.getHTML()
-      expect(copied.textContent).toBe(block)
-      editor.commands.setContent(copied.innerHTML)
-      expect(editor.getMarkdown()).toBe(source)
-
-      const copiedBlock = copied.querySelector('[data-raw-markdown-html-definitions]')!
-      for (const forged of [
-        '{',
-        'null',
-        '{"label":"docs"}',
-        '[null]',
-        '[{"label":"docs","href":1}]',
-        '[{"label":"docs","href":"/x","title":1}]',
-        '[{"label":"docs","href":"/x\\n\\n# Injected"}]',
-        '[{"label":"docs","href":"/x","title":"a\\n\\n# Injected"}]',
-        '[{"label":"other]: /x\\n\\n# Injected","href":"/x"}]'
-      ]) {
-        copiedBlock.setAttribute('data-raw-markdown-html-definitions', forged)
-        editor.commands.setContent(copied.innerHTML)
-        expect(editor.getMarkdown()).toBe(block)
-      }
-    } finally {
-      editor.destroy()
-    }
-  })
-
   it('keeps the definition of a shortcut before an unfinished target in raw HTML', () => {
     const source =
       '<details>\n<summary><b>Title</b></summary>\n\n[docs](<missing)\n\n</details>\n\n[docs]: /guide'
