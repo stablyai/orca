@@ -10,7 +10,8 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { getDefaultBrowserProfileForHost } from '@/store/slices/browser/hosts/browser-host-state'
+import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { WebsiteDraft, WebsiteForm } from './use-website-form'
 import { IconChoices } from './WebsiteDialogParts'
@@ -32,6 +33,10 @@ export function WebsiteOptions({
       void appStoreActions.fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
     }
   }, [profiles?.length])
+  const tabsUseDefault = useAppStoreFields(
+    ['settings'],
+    (state) => getDefaultBrowserProfileForHost(state, LOCAL_EXECUTION_HOST_ID) === null
+  )
   const ownProfiles =
     profiles?.filter((profile) => !profile.owner && profile.id !== 'default') ?? []
   return (
@@ -58,7 +63,9 @@ export function WebsiteOptions({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="default">
-                {t('websites.defaultLogins', 'Your browser tabs')}
+                {tabsUseDefault
+                  ? t('websites.defaultLogins', 'Your browser tabs')
+                  : translateBrowserSessionProfileLabel('Default', 'default', t)}
               </SelectItem>
               {ownProfiles.map((profile) => (
                 <SelectItem key={profile.id} value={profile.id}>

@@ -77,10 +77,6 @@ function emptySiteFile(): JiraSiteFile {
   }
 }
 
-export async function hasStoredToken(siteId: string): Promise<boolean> {
-  return tokenFileCache.has(siteId)
-}
-
 function normalizeSite(input: unknown): JiraSite | null {
   if (!input || typeof input !== 'object') {
     return null
@@ -156,7 +152,7 @@ export async function getSiteFile(): Promise<JiraSiteFile> {
 }
 
 async function selectableSiteFile(file: JiraSiteFile): Promise<JiraSiteFile> {
-  const presence = await Promise.all(file.sites.map((site) => hasStoredToken(site.id)))
+  const presence = await Promise.all(file.sites.map((site) => tokenFileCache.mayExist(site.id)))
   return withListedSites(
     file,
     file.sites.filter((_, index) => presence[index])
