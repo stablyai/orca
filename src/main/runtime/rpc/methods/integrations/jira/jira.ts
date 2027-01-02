@@ -136,7 +136,14 @@ export const JIRA_METHODS = [
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: SearchIssues,
     handler: async (params, { runtime, signal }) =>
-      runtime.jiraSearchIssues(params.jql, params.limit, params.siteId, signal, params.strict)
+      runtime.jiraSearchIssues(
+        params.jql,
+        params.limit,
+        params.siteId,
+        signal,
+        params.strict,
+        params.reportUnreadableSites
+      )
   }),
   defineMethod({
     name: 'jira.listIssues',
@@ -149,7 +156,8 @@ export const JIRA_METHODS = [
         params?.limit,
         params?.siteId,
         params?.strict,
-        params?.filters
+        params?.filters,
+        params?.reportUnreadableSites
       )
   }),
   defineMethod({
@@ -158,7 +166,13 @@ export const JIRA_METHODS = [
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: IssueKey,
     handler: async (params, { runtime }) =>
-      runtime.jiraGetIssue(params.key.trim(), params.siteId, params.strict, params.mediaFormat)
+      runtime.jiraGetIssue(
+        params.key.trim(),
+        params.siteId,
+        params.strict,
+        params.mediaFormat,
+        params.reportUnreadableSites
+      )
   }),
   defineMethod({
     name: 'jira.lookupIssueSummary',
@@ -183,7 +197,8 @@ export const JIRA_METHODS = [
           params.key.trim(),
           params.siteId,
           params.strict,
-          params.mediaFormat
+          params.mediaFormat,
+          params.reportUnreadableSites
         ),
         emit
       )

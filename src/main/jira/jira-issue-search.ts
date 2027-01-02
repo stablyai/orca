@@ -1,9 +1,12 @@
 import { sortByUpdatedAtDescending } from '#shared/collections/updated-at-order'
+import { errorMessage } from '#shared/errors/error-message'
 import type {
+  JiraCollectionResult,
   JiraIssue,
   JiraIssueFilter,
   JiraIssueListFilters,
   JiraProject,
+  JiraSiteError,
   JiraSiteSelection
 } from '#shared/jira/jira-types'
 import { buildJiraPresetJql, searchJiraPreset } from '#shared/jira/jira-preset-jql'
@@ -20,6 +23,7 @@ import {
   requireStrictJiraSite,
   shouldSurfaceSiteFailure,
   toIssueSearchFailureError,
+  toJiraSiteError,
   withJiraDeadline,
   type JiraIssueSearchFailure
 } from './jira-read-failure'
@@ -232,14 +236,22 @@ async function searchIssuesForClient(
   }
 }
 
+export function jiraCollectionReply(
+  items: JiraIssue[],
+  errors?: JiraSiteError[]
+): JiraIssue[] | JiraCollectionResult<JiraIssue> {
+  return errors ? (errors.length > 0 ? { items, errors } : { items }) : items
+}
+
 export async function listIssues(
   filter: JiraIssueFilter = 'assigned',
   limit = 30,
   siteId?: JiraSiteSelection | null,
   strict = false,
-  filters?: JiraIssueListFilters
+  filters?: JiraIssueListFilters,
+  siteErrors?: JiraSiteError[]
 ): Promise<JiraIssue[]> {
-  return runIssueSearch({ filter, filters }, limit, siteId, undefined, strict)
+  return runIssueSearch({ filter, filters }, limit, siteId, undefined, strict, siteErrors)
 }
 
 export async function searchIssues(
@@ -247,9 +259,10 @@ export async function searchIssues(
   limit = 30,
   siteId?: JiraSiteSelection | null,
   signal?: AbortSignal,
-  strict = false
+  strict = false,
+  siteErrors?: JiraSiteError[]
 ): Promise<JiraIssue[]> {
-  return runIssueSearch({ jql: jql.trim() }, limit, siteId, signal, strict)
+  return runIssueSearch({ jql: jql.trim() }, limit, siteId, signal, strict, siteErrors)
 }
 
 async function runIssueSearch(
@@ -257,16 +270,30 @@ async function runIssueSearch(
   limit: number,
   siteId?: JiraSiteSelection | null,
   signal?: AbortSignal,
-  strict = false
+  strict = false,
+  siteErrors?: JiraSiteError[]
 ): Promise<JiraIssue[]> {
-  const entries = await getClients(siteId)
+  const skipped: JiraIssueSearchFailure[] | undefined = siteErrors ? [] : undefined
+  const entries = await getClients(siteId, skipped)
   requireStrictJiraSite(entries, siteId, strict)
-  if (entries.length === 0 || ('jql' in query && !query.jql)) {
+  if ('jql' in query && !query.jql) {
+    return []
+  }
+  if (entries.length === 0) {
+    if (skipped?.length) {
+      throw (skipped.find((failure) => !failure.auth) ?? skipped[0]).error
+    }
+    if (siteErrors) {
+      throw new Error('Not connected to Jira.')
+    }
     return []
   }
   const safeLimit = clampLimit(limit)
   const failures: (JiraIssueSearchFailure | undefined)[] = Array.from({ length: entries.length })
-  const surfaceSiteFailure = shouldSurfaceSiteFailure(siteId, entries.length)
+  const surfaceSiteFailure = shouldSurfaceSiteFailure(
+    siteId,
+    entries.length + (skipped?.length ?? 0)
+  )
   const results = await withJiraDeadline(signal, ISSUE_SEARCH_TIMEOUT_MS, (requestSignal) =>
     withJiraDeadline(requestSignal, LATER_PAGES_BUDGET_MS, (laterPagesSignal) =>
       Promise.all(
@@ -295,7 +322,11 @@ async function runIssueSearch(
               throw toIssueSearchFailureError(error)
             }
             console.warn('[jira] searchIssues failed:', error)
-            failures[index] = { error: toIssueSearchFailureError(error), auth: authFailure }
+            failures[index] = {
+              site: entry.site,
+              error: toIssueSearchFailureError(error),
+              auth: authFailure
+            }
             return [] as JiraIssue[]
           } finally {
             release()
@@ -309,8 +340,16 @@ async function runIssueSearch(
     (failure): failure is JiraIssueSearchFailure => failure !== undefined
   )
   if (recordedFailures.length === entries.length) {
-    throw (recordedFailures.find((failure) => !failure.auth) ?? recordedFailures[0]).error
+    const allFailures = siteErrors ? [...(skipped ?? []), ...recordedFailures] : recordedFailures
+    throw (
+      (siteErrors
+        ? allFailures.find((failure) => errorMessage(failure.error).startsWith('Error 400:'))
+        : undefined) ??
+      allFailures.find((failure) => !failure.auth) ??
+      allFailures[0]
+    ).error
   }
+  siteErrors?.push(...[...(skipped ?? []), ...recordedFailures].map(toJiraSiteError))
   return entries.length === 1
     ? results.flat().slice(0, safeLimit)
     : sortAndLimitIssues(results.flat(), safeLimit)

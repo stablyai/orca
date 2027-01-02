@@ -106,7 +106,7 @@ export async function listProjects(
         if (strict) {
           throw error
         }
-        failures.push({ error, auth })
+        failures.push({ site: entry.site, error, auth })
         return []
       }
     })

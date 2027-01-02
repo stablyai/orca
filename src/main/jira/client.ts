@@ -35,18 +35,24 @@ import {
   toViewer
 } from './site-identity'
 import { verifyJiraCredentials } from './credential-verification'
+import {
+  JIRA_CREDENTIAL_UNREADABLE_MESSAGE,
+  type JiraIssueSearchFailure
+} from './jira-read-failure'
 
 export { isAuthError } from './jira-api-error'
 
 export async function getClients(
-  selection?: JiraSiteSelection | null
+  selection?: JiraSiteSelection | null,
+  skippedFailures?: JiraIssueSearchFailure[]
 ): Promise<JiraClientForSite[]> {
   // Reconnect saves the token before the site record; the registry queue keeps each client's pair from one generation.
-  return inSiteRegistryOrder(() => readClients(selection))
+  return inSiteRegistryOrder(() => readClients(selection, skippedFailures))
 }
 
 async function readClients(
-  selection: JiraSiteSelection | null | undefined
+  selection: JiraSiteSelection | null | undefined,
+  skippedFailures?: JiraIssueSearchFailure[]
 ): Promise<JiraClientForSite[]> {
   const file = await getSiteFile()
   const selected = selection ?? file.selectedSiteId ?? file.activeSiteId
@@ -63,11 +69,20 @@ async function readClients(
       } catch (error) {
         // For all-sites reads, skip unreadable credentials; explicit site reads still throw and status retains the error.
         if (isAllSelection && error instanceof CredentialDecryptionError) {
+          skippedFailures?.push({ site, error, auth: true })
           return []
         }
         throw error
       }
-      return token ? [{ site, authorization: authHeader(site.email, token, site.authType) }] : []
+      if (!token) {
+        skippedFailures?.push({
+          site,
+          error: new Error(JIRA_CREDENTIAL_UNREADABLE_MESSAGE),
+          auth: false
+        })
+        return []
+      }
+      return [{ site, authorization: authHeader(site.email, token, site.authType) }]
     })
   )
   return clients.flat()

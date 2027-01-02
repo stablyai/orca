@@ -6,6 +6,7 @@ import type {
   JiraIssueSummaryGenerationResult
 } from '#shared/jira/jira-issue-summary-generation'
 import type {
+  JiraCollectionResult,
   JiraComment,
   JiraConnectionStatus,
   JiraCreateField,
@@ -43,18 +44,21 @@ export type JiraApi = {
     limit?: number
     siteId?: JiraSiteSelection
     requestId?: string
-  }) => Promise<JiraIssue[]>
+    reportUnreadableSites?: boolean
+  }) => Promise<JiraIssue[] | JiraCollectionResult<JiraIssue>>
   cancelSearchIssues: (args: { requestId: string }) => Promise<void>
   listIssues: (args?: {
     filter?: JiraIssueFilter
     limit?: number
     siteId?: JiraSiteSelection
     filters?: JiraIssueListFilters
-  }) => Promise<JiraIssue[]>
+    reportUnreadableSites?: boolean
+  }) => Promise<JiraIssue[] | JiraCollectionResult<JiraIssue>>
   getIssue: (args: {
     key: string
     siteId?: string
     mediaFormat?: JiraMediaFormat
+    reportUnreadableSites?: boolean
   }) => Promise<JiraIssue | null>
   lookupIssueSummary: (args: {
     key: string

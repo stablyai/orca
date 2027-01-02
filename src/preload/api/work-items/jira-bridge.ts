@@ -4,7 +4,7 @@ import type {
   JiraIssueSummaryGenerationCancellation
 } from '../../../shared/jira/jira-issue-summary-generation'
 import { ipcRenderer } from 'electron'
-import type { JiraIssueListFilters, JiraProjectStatusOrder } from '../../../shared/jira/jira-types'
+import type { JiraProjectStatusOrder } from '../../../shared/jira/jira-types'
 import type { PreloadApi } from '../../api-types'
 
 export const jiraApi = {
@@ -26,19 +26,15 @@ export const jiraApi = {
 
   testConnection: (args?: { siteId?: string }) => ipcRenderer.invoke('jira:testConnection', args),
 
-  searchIssues: (args: { jql: string; limit?: number; siteId?: string; requestId?: string }) =>
+  searchIssues: (args: Parameters<PreloadApi['jira']['searchIssues']>[0]) =>
     ipcRenderer.invoke('jira:searchIssues', args),
   cancelSearchIssues: (args: { requestId: string }): Promise<void> =>
     ipcRenderer.invoke('jira:cancelSearchIssues', args),
 
-  listIssues: (args?: {
-    filter?: 'assigned' | 'reported' | 'all' | 'done'
-    filters?: JiraIssueListFilters
-    limit?: number
-    siteId?: string
-  }) => ipcRenderer.invoke('jira:listIssues', args),
+  listIssues: (args?: Parameters<PreloadApi['jira']['listIssues']>[0]) =>
+    ipcRenderer.invoke('jira:listIssues', args),
 
-  getIssue: (args: { key: string; siteId?: string; mediaFormat?: JiraMediaFormat }) =>
+  getIssue: (args: Parameters<PreloadApi['jira']['getIssue']>[0]) =>
     ipcRenderer.invoke('jira:getIssue', args),
 
   lookupIssueSummary: (args: { key: string; siteId: string; requestId?: string }) =>

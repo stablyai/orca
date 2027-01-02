@@ -1,9 +1,22 @@
+import { errorMessage } from '#shared/errors/error-message'
+import type { JiraSite, JiraSiteError, JiraSiteSelection } from '#shared/jira/jira-types'
 import type { JiraClientForSite } from './authenticated-request'
-import type { JiraSiteSelection } from '#shared/jira/jira-types'
+
+export const JIRA_CREDENTIAL_UNREADABLE_MESSAGE =
+  'Could not read the saved Jira credential. Try again, or reconnect Jira if this continues.'
 
 export type JiraIssueSearchFailure = {
   error: unknown
   auth: boolean
+  site: Pick<JiraSite, 'id' | 'siteUrl'>
+}
+
+export function toJiraSiteError(failure: JiraIssueSearchFailure): JiraSiteError {
+  return {
+    siteId: failure.site.id,
+    siteHost: new URL(failure.site.siteUrl).host,
+    message: errorMessage(failure.error)
+  }
 }
 
 /** Bound a fully consumed read by caller cancellation and a deadline, then retire its signal. */
