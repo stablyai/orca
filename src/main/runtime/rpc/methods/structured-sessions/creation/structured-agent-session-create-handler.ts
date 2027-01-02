@@ -44,6 +44,7 @@ import {
   structuredAgentSessionClosedBeforeCreate,
   structuredAgentSessionClosedBeforeCreateRefusal
 } from './structured-agent-session-close-before-create'
+import { requirePersonInteractionCaller } from '../../../callers/require-person-caller'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** Attach-shaped requests bypass workspace create-support; ask the execution host directly so client-supplied locations cannot forge support. */
@@ -91,6 +92,12 @@ export async function handleStructuredAgentSessionCreate(
   ctx: RpcContext,
   capture?: (surface: StructuredSessionSurface) => void
 ): Promise<RpcResultByMethod['agentSession.create']> {
+  if (
+    'worktree' in params &&
+    params.options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] !== undefined
+  ) {
+    requirePersonInteractionCaller(ctx, 'change agent session permission mode')
+  }
   requireStructuredAgentAudience(ctx, params.agent)
   if (params.envelope.expectedRuntimeFence !== null) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {

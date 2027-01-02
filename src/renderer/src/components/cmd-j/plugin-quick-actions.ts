@@ -1,5 +1,11 @@
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
-import { Blocks, FilePlus } from 'lucide-react'
+import { Blocks, FilePlus, Globe } from 'lucide-react'
+import {
+  pinnedWebsiteDisplayUrl,
+  pinnedWebsiteHost,
+  websitePageKey,
+  type PinnedWebsite
+} from '#shared/browser/pinned-websites'
 import { isWorkspaceScopedPluginContext } from '#shared/plugins/contributions/plugin-command-contribution'
 import type {
   ActivePluginCommand,
@@ -40,6 +46,28 @@ export function buildPluginNewFileQuickActions(
       runWorkspaceAction(ctx, (groupId) =>
         useAppStore.getState().openNewPluginFileInActiveWorkspace(newFile, groupId)
       )
+  }))
+}
+
+/** Every pinned website, hidden ones too, so Search always finds it. */
+export function buildWebsiteQuickActions(
+  sites: readonly PinnedWebsite[],
+  t: Translate = translate
+): CmdJQuickAction[] {
+  return sites.map((site) => ({
+    id: `website:${site.id}`,
+    kind: 'action',
+    title: site.name,
+    description: t('websites.searchDescription', 'Pinned website · {{address}}', {
+      address: pinnedWebsiteDisplayUrl(site.url)
+    }),
+    icon: Globe,
+    verbKeywords: [site.name, pinnedWebsiteHost(site.url)],
+    isAvailable: () => ({ available: true }),
+    run: async () => {
+      void openPluginPage(websitePageKey(site.id))
+      return { status: 'ok' }
+    }
   }))
 }
 

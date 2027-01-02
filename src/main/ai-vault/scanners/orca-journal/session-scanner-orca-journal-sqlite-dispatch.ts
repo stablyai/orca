@@ -23,43 +23,74 @@ import {
   type OrcaJournalSqliteRequest,
   type OrcaJournalSqliteResponse
 } from './orca-journal-sqlite-protocol'
+import {
+  discoverOrcaJournalCached,
+  FORGOTTEN_CHAT_PREFIX,
+  hasJournalDiscoveryTables,
+  normalizeJournalTimestamp,
+  type CachedJournalStateEntry
+} from './session-scanner-orca-journal-discovery-cache'
 import { captureOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-capture'
 import { parseOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-read'
 
-const FORGOTTEN_CHAT_PREFIX = 'journal.forgotten-chat:'
 export const ORCA_JOURNAL_DISCOVERY_PAGE_SIZE = 64
 
-export function readOrcaJournalDiscoveryRows(args: {
+type DiscoveryBatch = {
+  db: Database
+  sessionIds: readonly string[]
+  entries: Map<string, CachedJournalStateEntry>
+}
+
+function withDiscoveryDatabase<T>(args: {
+  db?: Database
+  dbPath: string
+  read: (db: Database) => T
+}): T {
+  return args.db
+    ? args.read(args.db)
+    : readOpenCodeDatabase({ dbPath: args.dbPath, read: args.read })
+}
+
+type DiscoveryReadArgs = {
   dbPath: string
   folderWorkspacePathsById?: Readonly<Record<string, string>>
   taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   pageSize?: number
   onSnapshot?: (durationMs: number) => void
   isCancelled?: () => boolean
-}): OrcaJournalDiscoverValue {
-  if (args.isCancelled?.() || !existsSync(args.dbPath)) {
-    return { rows: [], issues: [] }
+}
+
+type DiscoveryInternalResult = { value: OrcaJournalDiscoverValue; cancelled: boolean }
+
+function readOrcaJournalDiscoveryInternal(
+  args: DiscoveryReadArgs & { batch?: DiscoveryBatch }
+): DiscoveryInternalResult {
+  const { batch } = args
+  if (args.isCancelled?.()) {
+    return { value: { rows: [], issues: [] }, cancelled: true }
+  }
+  if (!batch && !existsSync(args.dbPath)) {
+    return { value: { rows: [], issues: [] }, cancelled: false }
   }
   const pageSize = Math.max(1, Math.floor(args.pageSize ?? ORCA_JOURNAL_DISCOVERY_PAGE_SIZE))
   const issues: AiVaultScanIssue[] = []
+  let cancelled = false
   try {
-    const rows = readOpenCodeDatabase({
+    const rows = withDiscoveryDatabase({
+      db: batch?.db,
       dbPath: args.dbPath,
       read: (db) => {
-        if (
-          !tableExists(db, 'agent_session_records') ||
-          !tableExists(db, 'journal_chat_state') ||
-          !tableExists(db, 'journal_items')
-        ) {
+        if (!batch && !hasJournalDiscoveryTables(db)) {
           return []
         }
-        const hasMeta = tableExists(db, 'agent_session_store_meta')
+        const hasMeta = !batch && tableExists(db, 'agent_session_store_meta')
         const forgottenFilter = hasMeta
           ? `AND NOT EXISTS (SELECT 1 FROM agent_session_store_meta m WHERE m.key = '${FORGOTTEN_CHAT_PREFIX}' || r.session_id)`
           : ''
         // Page by session_id keyset so each statement releases its WAL read snapshot between pages.
         // kind = 'message' already implies the kind NOT IN filter, but SQLite needs it to use journal_items_send_place.
-        const statement = db.prepare(`
+        const prepareQuery = (keyFilter: string, tailSql: string) =>
+          db.prepare(`
           SELECT
             r.session_id AS session_id,
             r.adopted_native_id AS native_id,
@@ -70,14 +101,14 @@ export function readOrcaJournalDiscoveryRows(args: {
             json_extract(r.record_json, '$.launchDirectory') AS launch_directory,
             json_extract(r.record_json, '$.updatedAt') AS record_updated_at,
             json_extract(r.record_json, '$.createdAt') AS record_created_at,
+            c.epoch AS epoch,
             c.last_sequence AS last_sequence,
             c.last_activity_at AS last_activity_at
           FROM agent_session_records AS r
           JOIN journal_chat_state AS c ON c.session_id = r.session_id
-          WHERE c.session_id > ?
+          WHERE ${keyFilter}
             AND c.epoch IS NOT NULL
             AND c.last_sequence > 0
-            AND json_valid(r.record_json)
             AND (CASE WHEN json_valid(r.record_json) THEN json_extract(r.record_json, '$.location.executionHostId') END) = ?
             ${forgottenFilter}
             AND EXISTS (
@@ -100,34 +131,54 @@ export function readOrcaJournalDiscoveryRows(args: {
                   -1
                 )
             )
-          ORDER BY c.session_id
-          LIMIT ?
+          ${tailSql}
         `)
         const found: OrcaJournalDiscoveryRow[] = []
+        let keysetStmt: ReturnType<Database['prepare']> | null = null
+        let fullBatchStmt: ReturnType<Database['prepare']> | null = null
         let afterSessionId = ''
+        let batchOffset = 0
         for (;;) {
           if (args.isCancelled?.()) {
+            cancelled = true
+            break
+          }
+          const chunk = batch ? batch.sessionIds.slice(batchOffset, batchOffset + pageSize) : null
+          if (chunk && chunk.length === 0) {
             break
           }
           const startedAt = performance.now()
           let page: unknown[]
           try {
-            page = statement.all(afterSessionId, LOCAL_EXECUTION_HOST_ID, pageSize)
+            if (chunk) {
+              const makeStmt = () =>
+                prepareQuery(`r.session_id IN (${chunk.map(() => '?').join(', ')})`, '')
+              const stmt = chunk.length === pageSize ? (fullBatchStmt ??= makeStmt()) : makeStmt()
+              page = stmt.all(...chunk, LOCAL_EXECUTION_HOST_ID)
+            } else {
+              keysetStmt ??= prepareQuery('c.session_id > ?', 'ORDER BY c.session_id LIMIT ?')
+              page = keysetStmt.all(afterSessionId, LOCAL_EXECUTION_HOST_ID, pageSize)
+            }
           } finally {
             args.onSnapshot?.(performance.now() - startedAt)
           }
           if (args.isCancelled?.()) {
+            cancelled = true
             break
           }
           for (const raw of page) {
             const row = asRecord(raw)
-            const sessionId = row ? extractString(row.session_id) : null
-            const provider = row ? extractString(row.provider) : null
-            const hostId = row ? extractString(row.execution_host_id) : null
+            if (!row) {
+              continue
+            }
+            const sessionId = extractString(row.session_id)
+            const provider = extractString(row.provider)
+            const hostId = extractString(row.execution_host_id)
+            const epoch = typeof row.epoch === 'string' ? row.epoch : null
             if (
-              !row ||
               !sessionId ||
               !provider ||
+              epoch === null ||
               hostId !== LOCAL_EXECUTION_HOST_ID ||
               !isAiVaultAgent(provider)
             ) {
@@ -140,22 +191,31 @@ export function readOrcaJournalDiscoveryRows(args: {
               args.folderWorkspacePathsById,
               args.taskFolderRootsByWorkspaceId
             )
-            const lastActivity = Number(row.last_activity_at ?? 0)
-            const recordUpdated = Number(row.record_updated_at ?? 0)
-            const recordCreated = Number(row.record_created_at ?? 0)
+            const lastActivityAt = normalizeJournalTimestamp(row.last_activity_at)
             const mtimeMs = Math.max(
-              Number.isFinite(lastActivity) ? lastActivity : 0,
-              Number.isFinite(recordUpdated) ? recordUpdated : 0,
-              Number.isFinite(recordCreated) ? recordCreated : 0
+              lastActivityAt,
+              normalizeJournalTimestamp(row.record_updated_at),
+              normalizeJournalTimestamp(row.record_created_at)
             )
-            found.push({
+            const entryRow: OrcaJournalDiscoveryRow = {
               sessionId,
               nativeId: extractString(row.native_id),
               agent: provider,
               cwd,
               mtimeMs,
-              lastSequence: Math.max(0, Number(row.last_sequence ?? 0))
+              lastSequence: Math.max(0, normalizeJournalTimestamp(row.last_sequence))
+            }
+            found.push(entryRow)
+            batch?.entries.set(sessionId, {
+              epoch,
+              lastSequence: entryRow.lastSequence,
+              lastActivityAt,
+              row: entryRow
             })
+          }
+          if (chunk) {
+            batchOffset += chunk.length
+            continue
           }
           if (page.length < pageSize) {
             break
@@ -173,11 +233,18 @@ export function readOrcaJournalDiscoveryRows(args: {
         return found
       }
     })
-    return { rows, issues }
+    return { value: { rows, issues }, cancelled }
   } catch (error) {
+    if (batch) {
+      throw error
+    }
     issues.push(openCodeDatabaseScanIssue(args.dbPath, error, 'devin'))
-    return { rows: [], issues }
+    return { value: { rows: [], issues }, cancelled: false }
   }
+}
+
+export function readOrcaJournalDiscoveryRows(args: DiscoveryReadArgs): OrcaJournalDiscoverValue {
+  return readOrcaJournalDiscoveryInternal(args).value
 }
 
 function slowSnapshotField(maxSnapshotMs: number): { maxSnapshotMs?: number } {
@@ -200,12 +267,19 @@ export function handleOrcaJournalSqliteRequest(
   try {
     switch (request.kind) {
       case 'orcaJournalDiscover': {
-        const value = readOrcaJournalDiscoveryRows({
-          dbPath: request.dbPath,
-          folderWorkspacePathsById: request.folderWorkspacePathsById,
-          taskFolderRootsByWorkspaceId: request.taskFolderRootsByWorkspaceId,
+        const value = discoverOrcaJournalCached({
+          request,
           onSnapshot,
-          isCancelled
+          isCancelled,
+          readDirtyRows: (db, sessionIds, entries) =>
+            readOrcaJournalDiscoveryInternal({
+              dbPath: request.dbPath,
+              folderWorkspacePathsById: request.folderWorkspacePathsById,
+              taskFolderRootsByWorkspaceId: request.taskFolderRootsByWorkspaceId,
+              onSnapshot,
+              isCancelled,
+              batch: { db, sessionIds, entries }
+            }).cancelled
         })
         return {
           id: request.id,

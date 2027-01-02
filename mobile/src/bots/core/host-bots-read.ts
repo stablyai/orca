@@ -40,7 +40,8 @@ import type { BotListWaits } from '#shared/bots/automations/bot-list-waits'
 import { translate } from '../../i18n/mobile-i18n'
 
 /** What a link or count needs of a bot; every reader gets the full `PhoneBot`. */
-export type HostBot = Pick<PhoneBot, 'id' | 'name' | 'folderWorkspaceId'>
+export type HostBot = Pick<PhoneBot, 'id' | 'name' | 'folderWorkspaceId'> &
+  Partial<Pick<PhoneBot, 'shareViewer'>>
 
 export type HostBotsRead =
   | {

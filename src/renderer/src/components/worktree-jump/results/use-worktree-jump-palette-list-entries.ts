@@ -11,7 +11,7 @@ import {
   type PaletteListEntry
 } from '../worktree-jump-palette-model'
 import { buildPaletteListEntryRenderKeys } from '@/components/cmd-j/palette-list-entry-render-keys'
-import { BROWSER_NAVIGATION_ACTION_ID } from '@/components/cmd-j/browser-navigation-action'
+import { isTypedAddressActionId } from '@/components/cmd-j/browser-navigation-action'
 import {
   buildPaletteExtraSectionEntries,
   type PaletteExtraSlot
@@ -70,14 +70,13 @@ export function useWorktreeJumpPaletteListEntries({
       visibleExtraSections
     } = paletteSections
     // Exact entity matches keep priority; issue/PR URLs keep their jump and create rows first.
-    const browserNavigationItem =
+    const typedAddressItems =
       taskSourceUrl || !paletteSections.hasExactEntityDestination
-        ? middleItems.find(
-            (item) =>
-              item.type === 'quick-action' && item.result.id === BROWSER_NAVIGATION_ACTION_ID
+        ? middleItems.filter(
+            (item) => item.type === 'quick-action' && isTypedAddressActionId(item.result.id)
           )
-        : undefined
-    const visibleMiddleItems = middleItems.filter((item) => item !== browserNavigationItem)
+        : []
+    const visibleMiddleItems = middleItems.filter((item) => !typedAddressItems.includes(item))
     const extraSections = [...visibleExtraSections, chatPlacement.slot, chatPlacement.end]
     // Where the next past chat would go, whether or not one is listed yet.
     let chatSlotEnd = 0
@@ -229,9 +228,7 @@ export function useWorktreeJumpPaletteListEntries({
         pushWorktreeSection()
       }
       pushCreate()
-      if (browserNavigationItem) {
-        entries.push(browserNavigationItem)
-      }
+      entries.push(...typedAddressItems)
       return { listEntries: entries, defaultSelectionStart: 0 }
     }
     if (!hasQuery) {
@@ -243,9 +240,7 @@ export function useWorktreeJumpPaletteListEntries({
       pushExtras({ emptyQuery: 'last' })
       return { listEntries: entries, defaultSelectionStart }
     }
-    if (browserNavigationItem) {
-      entries.push(browserNavigationItem)
-    }
+    entries.push(...typedAddressItems)
     if (multiPrimaryLayout) {
       const middleFirst = middleLeadsSections && !multiPrimaryFirstScreen
       if (middleFirst) {

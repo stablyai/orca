@@ -89,12 +89,12 @@ export function StartPageProjectChip({
           }}
           style={{ transform: translate }}
           className={cn(
-            'group/chip relative flex min-w-0 touch-pan-y rounded-md bg-background select-none',
+            'group/chip relative flex min-w-0 touch-pan-y rounded-md select-none',
             stacked ? 'shrink' : 'max-w-48 shrink',
             preview &&
               !dragged &&
               'transition-transform duration-200 motion-reduce:transition-none',
-            dragged && 'z-20 cursor-grabbing shadow-floating'
+            dragged && 'z-20 cursor-grabbing bg-chat-canvas shadow-floating'
           )}
         >
           <Tooltip

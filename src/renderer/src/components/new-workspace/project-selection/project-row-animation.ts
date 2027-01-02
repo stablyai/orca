@@ -7,6 +7,8 @@ const MOVE = { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
 const LEAVE = { duration: 280, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' }
 const NUDGE_PX = 10
 const PIN_CONFIRM_MS = 900
+/** The page's own color, so a chip hides the ones it passes over. */
+const COVER = 'var(--chat-canvas)'
 
 type Point = { x: number; y: number }
 export type ProjectRowSnapshot = {
@@ -65,7 +67,7 @@ export function playProjectRowMotion(
     const was = snapshot.items.get(id)
     const now = position(node)
     const acted = id === snapshot.acted
-    const zIndex = acted ? 20 : 0
+    const layer = acted ? { zIndex: 20, backgroundColor: COVER } : { zIndex: 0 }
     const from = was ?? (acted && moreWas ? moreWas : { x: now.x + NUDGE_PX, y: now.y })
     const moved = Math.abs(from.x - now.x) >= 1 || Math.abs(from.y - now.y) >= 1
     if (moved) {
@@ -74,9 +76,9 @@ export function playProjectRowMotion(
       running.push(
         node.animate(
           [
-            { transform: start, opacity, zIndex },
-            { opacity: 1, offset: 0.4, zIndex },
-            { transform: 'none', opacity: 1, zIndex }
+            { transform: start, opacity, ...layer },
+            { opacity: 1, offset: 0.4, ...layer },
+            { transform: 'none', opacity: 1, ...layer }
           ],
           MOVE
         )
@@ -102,6 +104,7 @@ export function playProjectRowMotion(
     copy.querySelector('[role="status"]')?.remove()
     copy.style.transform = ''
     copy.style.position = 'absolute'
+    copy.style.backgroundColor = acted ? COVER : ''
     copy.style.left = `${x - origin.x}px`
     copy.style.top = `${y - origin.y}px`
     leaving.append(copy)

@@ -196,7 +196,10 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     retiredPaths: [['pdf']],
     summary: 'Save the active browser tab as a PDF and print its path',
     usage: 'orca browser pdf [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
+    notes: [
+      "In Orca's desktop browser, cross-site embedded frames are left out of the PDF so printing can finish; when any visible ones are omitted, text output prints a warning and --json adds result.omittedFrames. Use `orca browser full-screenshot` or open the frame directly to capture them."
+    ]
   },
   {
     path: ['browser', 'full-screenshot'],

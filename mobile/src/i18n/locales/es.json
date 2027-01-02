@@ -3925,6 +3925,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Error al confiar en el script de archivado.",
+      "archiveTimeoutKept": "Se agotó el tiempo de espera del script de archivado y Orca no pudo confirmar que se hubiera detenido, por lo que se conservó el espacio de trabajo. Revisa los procesos en ejecución y vuelve a intentarlo.",
       "archiveUnreadable": "El script de archivado no se ejecutó: no se puede leer orca.yaml. El espacio de trabajo se conservó. Corrige el archivo o elimínalo de nuevo para eliminarlo sin el script.",
       "keptUnconfirmed": "No se pudo verificar con Git, así que Orca conservó el espacio de trabajo.",
       "keptListed": "Git registra un checkout en esta ruta, así que Orca conservó el espacio de trabajo.",
@@ -10841,6 +10842,10 @@
       "invited": "Invitado"
     },
     "member": {
+      "sharedBotsNotice": "Los bots compartidos ahora tienen permisos. Ahora solo ves tus propios chats. El propietario del bot puede darte más acceso.",
+      "otherChat": "No puedes abrir este chat",
+      "otherChatAsk": "Como miembro, solo ves tus propios chats con {{bot}}. Si necesitas algo de este, pregunta a {{owner}}.",
+      "itsOwner": "su propietario",
       "askAdmin": "Solo un administrador puede hacer esto. Pídeselo a {{names}}.",
       "adminOnly": "Solo un administrador puede hacer esto."
     }

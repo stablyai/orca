@@ -4,16 +4,19 @@ import { tmpdir } from 'node:os'
 
 import { join } from 'node:path'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
 import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
 import { resolveConfiguredGitPushTarget } from '#shared/git/remotes/git-push-target-resolution'
 import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { useMacGitNames } from '../../../git/mac-git-names.test-fixture'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { resolveLocalWorktreeCreateBase } from '../../../workspaces/creation/local-worktree-create-base'
 import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
 import type { CompanionRepo } from '../../../workspaces/creation/worktree-create-candidates'
+import { addLocalWorktreeCheckout } from '../../../workspaces/creation/worktree-create-checkout'
+import { buildCreatedWorktreeMeta } from '../../../workspaces/creation/worktree-create-meta'
 import { openWorktreeCreatePathClaim } from '../../../workspaces/creation/worktree-create-in-flight'
 import {
   exactNameLateCollision,
@@ -31,6 +34,7 @@ import { resolveRuntimeLocalWorktreeCreateCandidate } from './runtime-local-work
 
 const roots: string[] = []
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await removeTempDirs(roots.splice(0))
 })
 
@@ -558,5 +562,96 @@ describe('multi-repo branch name with real Git', () => {
 
     expect(await pickBranch()).toBe('login-3')
     expect(await pickBranch('origin/login')).toBe('login')
+  })
+})
+
+describe('push target owner with real Git', () => {
+  const checkoutForReview = async (
+    f: Awaited<ReturnType<typeof fixture>>,
+    worktreePath: string,
+    branchName: string
+  ) => {
+    const repo = { id: 'repo', path: f.repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 }
+    const settings = {
+      workspaceDir: f.workspaceRoot,
+      nestWorkspaces: false,
+      refreshLocalBaseRefOnWorktreeCreate: false
+    }
+    const { configuredPushTarget, created } = await addLocalWorktreeCheckout({
+      repo,
+      store: { addRetiredWorktreeName: () => {} },
+      settings,
+      workspaceRoot: f.workspaceRoot,
+      worktreePath,
+      branchName,
+      branchIntent: undefined,
+      checkoutExistingBranch: false,
+      baseBranch: f.initialTip,
+      remoteTrackingBase: null,
+      verifiedBase: undefined,
+      sparseDirectories: [],
+      pushTarget: { remoteName: 'origin', branchName },
+      review: { linkedPR: 7 },
+      generatedNameToRetire: undefined,
+      gitOptions: {},
+      onCheckoutProgress: undefined,
+      allowPreparedCheckout: false,
+      pathExists: runtimePathExists,
+      rearm: { fire: () => {} },
+      timing: createWorktreeCreateTimingRecorder()
+    })
+    return buildCreatedWorktreeMeta({
+      request: { linkedPR: 7 },
+      source: 'runtime',
+      repo,
+      projectHostSetups: [],
+      settings,
+      createdAt: 1,
+      taskFolder: null,
+      baseRef: f.initialTip,
+      branchName,
+      createdBranch: created.branch,
+      checkoutExistingBranch: false,
+      pushTarget: configuredPushTarget,
+      sparseDirectories: [],
+      sparsePresetId: undefined,
+      displayName: {
+        requested: undefined,
+        kind: 'generated',
+        fallback: { requestedName: branchName, sanitizedName: branchName }
+      },
+      createdWithAgent: undefined
+    })
+  }
+
+  it.skipIf(process.platform === 'win32')(
+    'saves the branch name macOS Git stored instead of the one requested',
+    async () => {
+      const f = await fixture()
+      await useMacGitNames(f.root)
+      const worktreePath = join(f.root, 'review')
+      const requested = 'cafe\u0301'
+      const meta = await checkoutForReview(f, worktreePath, requested)
+      expect(meta.pushTarget?.localBranchName).toBe('caf\u00e9')
+      expect(meta.reviewLinkBranch).toBe('caf\u00e9')
+      expect(await git(worktreePath, 'symbolic-ref', '--short', 'HEAD')).toBe('caf\u00e9')
+    }
+  )
+
+  it('keeps the requested branch as owner when a hook checks out another one', async () => {
+    const f = await fixture()
+    const hooks = join(f.root, 'hooks')
+    await mkdir(hooks)
+    await writeFile(
+      join(hooks, 'post-checkout'),
+      '#!/bin/sh\ngit -c core.hooksPath=/dev/null checkout --quiet -b hooked\n',
+      { mode: 0o755 }
+    )
+    await git(f.repoPath, 'config', 'core.hooksPath', hooks)
+    const worktreePath = join(f.root, 'review')
+    const meta = await checkoutForReview(f, worktreePath, 'fix')
+    expect(await git(worktreePath, 'symbolic-ref', '--short', 'HEAD')).toBe('hooked')
+    expect(meta.pushTarget?.localBranchName).toBe('fix')
+    expect(meta.reviewLinkBranch).toBe('fix')
   })
 })
