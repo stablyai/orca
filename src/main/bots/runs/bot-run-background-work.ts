@@ -79,19 +79,39 @@ export function createBackgroundWait(
   }
 }
 
-/** What a turn's end says; with `rootAssistantProseWithPages`, its pages' directives too. */
-export function runTurnMessage(
+type RunReply = { message: string; markedBotReply?: string }
+
+export function runTurnReply(
   items: readonly AgentJournalRenderItem[],
   turnItemId: string,
-  outcome: AgentJournalTurnOutcome,
+  outcome: AgentJournalTurnOutcome | null,
   proseOf?: typeof rootAssistantProseWithPages
-): string {
+): RunReply {
   const reply = structuredAgentSessionTurnReply(items, turnItemId, proseOf)
-  return (outcome === 'success' ? reply.botProse : undefined) || reply.prose || ''
+  if (outcome && outcome !== 'success') {
+    return { message: reply.prose }
+  }
+  return {
+    message: reply.botProse || reply.prose,
+    ...(outcome === 'success' && reply.markedBotReply
+      ? { markedBotReply: reply.markedBotReply }
+      : {})
+  }
+}
+
+export function runReplyWithPages(words: RunReply, drawn?: RunReply) {
+  return {
+    message: words.message,
+    ...(drawn ? pagesBeside(words.message, drawn.message) : {}),
+    // A separate page can be invisible to the text reader. Both readings must be marked.
+    ...(words.markedBotReply && drawn?.markedBotReply
+      ? { markedBotReply: drawn.markedBotReply }
+      : {})
+  }
 }
 
 /** Set only where the answer holds a page its words leave out; every word of `message` stays. */
-export function pagesBeside(message: string, drawn: string): { messageWithPages?: string } {
+function pagesBeside(message: string, drawn: string): { messageWithPages?: string } {
   if (!drawn.trim() || drawn === message) {
     return {}
   }
@@ -207,7 +227,7 @@ export function resolveRunBackgroundWork(
       outcome,
       // A usage limit is followed from the turn it cut, unless another message shares that turn.
       ...(own ? { turnItemId: entry.itemId } : {}),
-      message: own ? runTurnMessage(items, entry.itemId, outcome) : '',
+      message: own ? runTurnReply(items, entry.itemId, outcome).message : '',
       ...(outcome === 'failure'
         ? {
             error: structuredAgentSessionTurnFailureLine(items, entry.itemId),
@@ -248,9 +268,9 @@ export function resolveRunBackgroundWork(
       if (failure) {
         return failure
       }
-      const text = runTurnMessage(items, entry.itemId, 'success', proseOf)
-      if (text.trim()) {
-        return { outcome: 'success' as const, message: text }
+      const reply = runTurnReply(items, entry.itemId, outcome, proseOf)
+      if (reply.message.trim()) {
+        return { outcome: 'success' as const, ...reply }
       }
     }
     return joined ?? { outcome: 'success' as const, message: '' }
@@ -281,8 +301,10 @@ export function resolveRunBackgroundWork(
   }
   // Pages only add to the run's verdict; they never replace a failure or another message's turn.
   const drawn = success(rootAssistantProseWithPages)
-  const pages = 'outcome' in drawn ? pagesBeside(said.message, drawn.message) : {}
-  const ended = { ...said, ...pages }
+  const ended = {
+    outcome: said.outcome,
+    ...runReplyWithPages(said, 'outcome' in drawn ? drawn : undefined)
+  }
   if (active) {
     return { ...ended, backgroundTimedOut: true as const }
   }

@@ -1,5 +1,6 @@
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { describe, expect, it } from 'vitest'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { OwnerNotice } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 import type { AutomationResultNote } from '#shared/bots/automations/bot-automation-result-note'
@@ -8,12 +9,16 @@ import {
   createBotAutomationDispatcher,
   type BotAutomationSessions
 } from '../../automations/bot-automation-launch'
-import { watchAndDeliverBotRun } from '../../automations/bot-run-watch-delivery'
+import {
+  watchAndDeliverBotRun,
+  type WatchBotRunDelivery
+} from '../../automations/bot-run-watch-delivery'
 import { createAutomationLaunchGate } from '../../automations/launch/automation-launch-gate'
 import type { Automation } from '#shared/automations/automation-definition'
 import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { resolveReattachedBotRunDeliveryTarget } from '../../automations/observation/runtime-bot-run-observer'
 import { automationRunOperationId } from '../../automations/launch/automation-run-operation'
+import { resolveRunBackgroundWork } from './bot-run-background-work'
 import {
   deliverBotRunResult,
   type BotRunDeliveryDependencies,
@@ -84,6 +89,97 @@ function makeResult(overrides?: {
 }
 
 describe('deliverBotRunResult status table', () => {
+  const target = {
+    botId: BOT.id,
+    runsIn: 'new',
+    resultsTo: 'chat',
+    skipNoteOnNoReply: true
+  } as const
+
+  it('keeps a marked summary in history without silencing a separate answer or example', async () => {
+    const h = harness()
+    const deliver = async (...texts: string[]) => {
+      const items = texts.map<AgentJournalRenderItem>((text, sequence) => ({
+        itemId: `reply-${sequence}`,
+        revision: 1,
+        sequence,
+        observedAt: 0,
+        turnScope: { kind: 'turn', turnItemId: 't' },
+        body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
+      }))
+      const ended = resolveRunBackgroundWork(
+        { items, submissions: [], cursor: { epoch: 'e', sequence: items.length } },
+        { itemId: 't', turn: { turnId: 't', state: 'completed', outcome: 'success' } },
+        [],
+        false
+      )
+      if ('waitingSince' in ended) {
+        throw new Error('Expected a settled turn')
+      }
+      return deliverBotRunResult(h.deps, makeResult({ automation: { bot: target }, target, ended }))
+    }
+
+    expect(await deliver('All checks passed.\r\n\r\nNO_REPLY\r\n')).toMatchObject({
+      status: 'completed',
+      outputSnapshot: { content: 'All checks passed.' }
+    })
+    await deliver('The service is down.', 'NO_REPLY')
+    await deliver('Example:\n```text\nNO_REPLY')
+    expect(h.notes.map((note) => note.result)).toEqual([
+      'The service is down.',
+      'Example:\n```text\nNO_REPLY'
+    ])
+  })
+
+  it('keeps a run resumable on shutdown but fails a launch withdrawn during marker parsing', async () => {
+    const h = harness()
+    const message = 'Example:\n~~~text\nNO_REPLY'
+    const { automation, run, sessionId } = makeResult({ automation: { bot: target } })
+    const watch = (guard: Pick<WatchBotRunDelivery, 'signal' | 'isOpen'>, stop?: () => void) =>
+      watchAndDeliverBotRun({
+        ...guard,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch and note use only the result's automation fields.
+        automation: automation as Automation,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: release additionally reads scheduledFor and optional event and rerun.
+        run: { ...run, scheduledFor: run.createdAt } as AutomationRun,
+        bot: BOT,
+        runsIn: 'new',
+        resultsTo: 'chat',
+        ownsConversation: true,
+        send: { sessionId, clientMessageId: 'm-1', fingerprint: 'f' },
+        turns: {
+          next: async () => ({ outcome: 'success', message, markedBotReply: message }),
+          dispose: () => {}
+        },
+        sessions: { release: async () => {} },
+        results: {
+          deliver(result) {
+            const pending = deliverBotRunResult(h.deps, result)
+            stop?.()
+            return pending
+          }
+        }
+      })
+
+    const shutdown = new AbortController()
+    const reason = new Error('Host shutting down')
+    await expect(watch({ signal: shutdown.signal }, () => shutdown.abort(reason))).rejects.toBe(
+      reason
+    )
+
+    expect(h.notes).toEqual([])
+    expect(await watch({})).toMatchObject({
+      status: 'completed',
+      outputSnapshot: { content: message }
+    })
+
+    const gate = createAutomationLaunchGate(() => true)
+    expect(await watch({ isOpen: gate.open }, gate.withdraw)).toMatchObject({
+      status: 'dispatch_failed'
+    })
+    expect(h.notes.map((note) => note.result)).toEqual([message])
+  })
+
   const triggers = [{ id: 'hook-1', source: 'webhook', event: 'call', rev: 0 }]
   const call = {
     triggerId: 'hook-1',

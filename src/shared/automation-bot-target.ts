@@ -43,6 +43,8 @@ export type AutomationBotTarget = {
   /** Results to the bot's Chat start a turn, as a message the bot answers; off, they wait there as a
    *  note it reads with the person's next message. Older hosts drop it and always start one. */
   letBotReact?: boolean
+  /** A scheduled run may keep its summary in history and skip the finished Chat note. */
+  skipNoteOnNoReply?: boolean
   /** Its own agent and launch for runs in a new conversation; absent, the bot's. Kept when the bot
    *  switches agents, since a launch belongs to its agent. Older hosts drop it. */
   agentSetup?: BotAgentSetup
@@ -52,4 +54,14 @@ export type AutomationBotTarget = {
   /** Whom its runs read and start work for, when a turn for someone who may only ask made it; its posts
    *  and results stay the owner's. Host-set only. Older hosts drop it. */
   isFor?: BotRequestAsker
+}
+
+/** The bot can react to words. A page without words always reaches Chat as a note. */
+export function takesBotResultNote(
+  target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo' | 'letBotReact'>,
+  words?: string
+): boolean {
+  return (
+    target.resultsTo === 'chat' && target.runsIn === 'new' && (!target.letBotReact || words === '')
+  )
 }

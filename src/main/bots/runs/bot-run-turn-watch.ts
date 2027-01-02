@@ -27,9 +27,9 @@ import { observeStructuredSend } from '../../native-chat/agent-session-wire/deli
 import type { BackgroundRunPower } from '../automations/bot-background-run'
 import {
   createBackgroundWait,
-  pagesBeside,
   resolveRunBackgroundWork,
-  runTurnMessage,
+  runReplyWithPages,
+  runTurnReply,
   type BackgroundWaitScope
 } from './bot-run-background-work'
 import {
@@ -66,6 +66,8 @@ export type BotTurnEnd = {
       turnItemId?: string
       shared?: boolean
       message: string
+      /** Original summary, before removing a possible last-line marker. */
+      markedBotReply?: string
       /** The answer with its visual directives, for a place that draws the run's pages. */
       messageWithPages?: string
       error?: string
@@ -230,19 +232,18 @@ async function readRunTurn(
       readUsageTurn
     )
   }
-  const message = shared ? '' : runTurnMessage(items, sent.itemId, outcome)
+  const reply = shared ? { message: '' } : runTurnReply(items, sent.itemId, verdict)
   const claudeChatTurn = readUsageTurn()
   return {
     outcome,
     ...(claudeChatTurn ? { claudeChatTurn } : {}),
     ...(outcome === 'failure' ? { turnItemId: sent.itemId, shared } : {}),
-    message,
     ...(outcome === 'success'
-      ? pagesBeside(
-          message,
-          runTurnMessage(items, sent.itemId, outcome, rootAssistantProseWithPages)
+      ? runReplyWithPages(
+          reply,
+          runTurnReply(items, sent.itemId, verdict, rootAssistantProseWithPages)
         )
-      : {}),
+      : reply),
     ...(outcome === 'failure'
       ? {
           error: structuredAgentSessionTurnFailureLine(items, sent.itemId),

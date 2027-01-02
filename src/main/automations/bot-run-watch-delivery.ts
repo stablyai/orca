@@ -24,6 +24,18 @@ export type WatchBotRunDelivery = {
   signal?: AbortSignal
 }
 
+export function botRunWithdrawal({
+  signal,
+  isOpen
+}: Pick<WatchBotRunDelivery, 'signal' | 'isOpen'>): BotRunCompletion | undefined {
+  // A stopped observer leaves the run for restart. Only a withdrawn launch is final.
+  signal?.throwIfAborted()
+  if (isOpen && !isOpen()) {
+    return { status: 'dispatch_failed', error: new AutomationLaunchWithdrawnError().message }
+  }
+  return undefined
+}
+
 /** Watches a bot run's turn to its end, delivers its result, and releases a run-owned chat. */
 export async function watchAndDeliverBotRun({
   turns,
@@ -50,13 +62,9 @@ export async function watchAndDeliverBotRun({
     }
     const outcome = runsIn === 'chat' ? await turns.next(send, true) : await turns.next(send)
     const { claudeChatTurn, ...ended } = outcome
-    signal?.throwIfAborted()
-    // A run that timed out before its prompt landed has already failed; nothing posts for it.
-    if (isOpen && !isOpen()) {
-      return {
-        status: 'dispatch_failed',
-        error: new AutomationLaunchWithdrawnError().message
-      }
+    const withdrawn = botRunWithdrawal({ signal, isOpen })
+    if (withdrawn) {
+      return withdrawn
     }
     const delivered = await results.deliver({
       automation,
@@ -72,6 +80,8 @@ export async function watchAndDeliverBotRun({
         ...(threadPost ? { threadPost } : {})
       },
       sessionId: send.sessionId,
+      isOpen,
+      signal,
       ended
     })
     if (ended.followedLimit) {

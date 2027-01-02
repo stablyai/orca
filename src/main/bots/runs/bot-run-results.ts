@@ -33,6 +33,9 @@ import { requireStructuredHost, runtimeBotChats } from '../chats/bot-chat-sessio
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
 import { isQuietBotResult, quietBotResultText } from '../../../shared/bot-quiet-result'
+import { takesBotResultNote } from '#shared/automation-bot-target'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
+import { botRunWithdrawal } from '../../automations/bot-run-watch-delivery'
 import { structuredAgentSessionRefusalLine } from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
 import * as resultNote from './bot-run-result-note'
@@ -111,6 +114,8 @@ export type BotRunResult = {
   }
   /** The conversation the run went to. */
   sessionId: string
+  isOpen?: () => boolean
+  signal?: AbortSignal
   ended: BotTurnEnd
 }
 
@@ -216,7 +221,17 @@ export async function deliverBotRunResult(
     }
     return completed
   }
-  if (resultNote.takesNote(target, message)) {
+  if (takesBotResultNote(target, message)) {
+    if (ended.markedBotReply && canSkipFinishedNote(result, message)) {
+      const skip = await resultNote.markerInProse(ended.markedBotReply)
+      const withdrawn = botRunWithdrawal(result)
+      if (withdrawn) {
+        return withdrawn
+      }
+      if (skip) {
+        return completed
+      }
+    }
     const noted = await resultNote.leave(deps, result, 'finished', message, pages)
     return noted.error ? failNotDelivered(noted.error, { skipNote: true }) : completed
   }
@@ -290,6 +305,16 @@ export async function deliverBotRunResult(
   }
   await resultNote.noteNotices(deps.noteToRun, result, posted.value?.notices)
   return completed
+}
+
+function canSkipFinishedNote({ run, automation }: BotRunResult, message: string): boolean {
+  // A one-off wait expiring is also recorded as a scheduled trigger.
+  return (
+    message !== '' &&
+    run.trigger === 'scheduled' &&
+    automation.bot?.skipNoteOnNoReply === true &&
+    hasAutomationSchedule(automation)
+  )
 }
 
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {

@@ -8,6 +8,8 @@ import {
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import { hasAutomationSchedule } from '#shared/automation-event-triggers'
+import { takesBotResultNote } from '#shared/automation-bot-target'
+import { loadMarkdownParser } from '#shared/markdown/blank-markdown'
 import {
   automationResultNoteBody,
   automationResultNoteClientMessageId,
@@ -72,12 +74,16 @@ export type BotRunNoteDependencies = {
   homeOf(bot: Bot, target: AutomationBotTarget | undefined): BotHomeOf
 }
 
-/** A run in its own conversation leaves a note in the Chat, unless the bot is to react to its words. */
-export function takesNote(
-  target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo' | 'letBotReact'>,
-  words: string
-): boolean {
-  return target.resultsTo === 'chat' && target.runsIn === 'new' && (!target.letBotReact || !words)
+/** Even a bare last line can continue a quote, list item, or unclosed code block. */
+export async function markerInProse(reply: string): Promise<boolean> {
+  try {
+    const root = (await loadMarkdownParser()).parse(reply)
+    const last = root.type === 'root' && root.children.at(-1)
+    return !!last && last.type === 'paragraph' && last.children.at(-1)?.type === 'text'
+  } catch {
+    // Keep the note if the Markdown cannot be read.
+    return false
+  }
 }
 
 /** Finished notes go only where the target takes a note; couldn't-finish notes go to Home Chat for
@@ -91,7 +97,9 @@ export async function leave(
   resultWithPages?: string
 ): Promise<{ error?: string }> {
   const shouldLeave =
-    outcome === 'couldNotFinish' ? result.target.runsIn === 'new' : takesNote(result.target, text)
+    outcome === 'couldNotFinish'
+      ? result.target.runsIn === 'new'
+      : takesBotResultNote(result.target, text)
   if (!shouldLeave) {
     return {}
   }
