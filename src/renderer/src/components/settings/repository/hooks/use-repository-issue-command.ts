@@ -154,7 +154,7 @@ export function useRepositoryIssueCommand({
         readIpcErrorDetail(error) ??
         translate(
           'auto.components.settings.RepositoryHooksSection.saveIssueCommandFailed',
-          'Failed to save GitHub issue command.'
+          'Failed to save issue command.'
         )
       if (isNewest()) {
         setIssueCommandSaveError(message)

@@ -25,6 +25,7 @@ import {
 import { WorktreeCardAutomationDetailSection } from './WorktreeCardAutomationDetailSection'
 import { WorktreeCardOriginDetailSections } from './WorktreeCardBotDetailSection'
 import { WorktreeCardHoverIdentityHeader } from './WorktreeCardHoverIdentityHeader'
+import { resolveWorkspaceIssueReferenceProps } from './workspace-issue-reference-target'
 import type { WorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import { CommentMarkdownAsync } from '../../../comment-markdown/comment-markdown-lazy'
 import { WslMoveStayedWorkspaceText } from '../../../wsl-move/after-move/WslMoveStayedWorkspaceNotice'
@@ -272,6 +273,7 @@ export function WorktreeCardHoverContent({
               <WorktreeCardDetailSectionContent className="space-y-2">
                 <CommentMarkdownAsync
                   content={comment ?? ''}
+                  {...resolveWorkspaceIssueReferenceProps(workspace, review)}
                   className={COMMENT_MARKDOWN_CLASS_NAME}
                   // Mirrors remark-breaks so the fallback keeps the note's line count.
                   fallbackClassName="whitespace-pre-wrap"
