@@ -210,17 +210,21 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     summary: 'List supervised worker terminal resource accounting',
     rootHelp: { section: 'Orchestration', summary: 'Report worker terminal resource accounting' },
     usage:
-      'orca orchestration worker-list [--run <run_id>] [--terminal-state <active|reclaimable|retained|release_pending|release_unknown|released>] [--include-remote] [--on <server>] [--cursor <cursor>] [--limit <1-100>] [--json]',
+      'orca orchestration worker-list [--run <run_id>] [--live] [--terminal-state <active|reclaimable|retained|release_pending|release_unknown|released>] [--include-remote] [--on <server>] [--cursor <cursor>] [--limit <1-100>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'run',
       'terminal-state',
+      'live',
       'include-remote',
       'on',
       'cursor',
       'limit'
     ],
+    booleanFlags: ['live'],
     notes: [
+      'With --live, list pending or dispatched attempts of dispatched or blocked Tasks (not proof of process liveness). Reuse --live and the same Run and terminal-state flags with any returned cursor.',
+      'Live filtering excludes cached workers owned by paired servers; use --on <server> for that server’s authoritative list. --include-remote adds execution-host observations for matching rows.',
       'Terminal state is process accounting and is reported separately from Task status; a completed Task can still own a live terminal.',
       'A reclaimable worker with resource.autoReleaseAt is released automatically at that time unless it is reused with worker-start --terminal or kept open (worker-keep-open, worker-start --keep-open, or the user).',
       'Context-only Dispatches created by orchestration dispatch are included as unsupervised with terminal state retained.',

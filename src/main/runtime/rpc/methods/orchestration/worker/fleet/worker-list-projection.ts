@@ -30,6 +30,7 @@ import { confirmRestingAgents } from './resting-agent-confirmation'
 export type WorkerListPageParams = {
   run?: string
   terminalState?: WorkerTerminalListState
+  live?: boolean
   includeRemote?: boolean
   paginate?: boolean
 }
