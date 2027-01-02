@@ -14,7 +14,10 @@ import {
 } from '@/components/agent/status/AgentStateDot'
 import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DashboardAgentRowMessage } from './rows/DashboardAgentRowMessage'
 import { DashboardAgentRowTrailingControls } from './rows/DashboardAgentRowTrailingControls'
@@ -102,6 +105,7 @@ function stateDotTooltipLabel(
 type Props = {
   showModel?: boolean
   agent: DashboardAgentRowData
+  executionHostId?: ExecutionHostId
   onDismiss: (paneKey: string) => void
   /** The Unified sidebar uses Mark as done for recorded threads. */
   dismissAs?: RowDismissKind
@@ -135,6 +139,7 @@ type Props = {
 
 const DashboardAgentRow = React.memo(function DashboardAgentRow({
   agent,
+  executionHostId,
   showModel = true,
   onDismiss,
   dismissAs = 'dismiss',
@@ -157,6 +162,10 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
 }: Props) {
   const t = useTranslate()
   const revision = useUiLanguageRevision()
+  const { revision: agentsRevision, statuses } = useHostAgentCatalogRevision(
+    executionHostId,
+    agent.rowSource === 'subagent' ? null : agent.agentType
+  )
   const view = useClaudeAgentRowView(agent)
   const highlighted = view ? view.current && view.focused : isFocusedPane
   const hasChildDisclosure =
@@ -212,18 +221,21 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const isLineageChild = lineage?.depth === 1
   const lineageChildCount = lineage?.childCount ?? 0
   const participatesInLineage = isLineageChild || lineageChildCount > 0
+  const agentLabel = recomputeOn([agentsRevision, statuses], () =>
+    getAgentLabel(agent.agentType, executionHostId, statuses)
+  )
   const identityTitle =
     lineageChildCount > 0
       ? t(
           'auto.components.dashboard.DashboardAgentRow.dispatchedAgents',
           '{{agentType}} - dispatched {{count}} agents',
           {
-            agentType: formatAgentTypeLabel(agent.agentType),
+            agentType: agentLabel,
             count: lineageChildCount,
             defaultValue_one: '{{agentType}} - dispatched {{count}} agent'
           }
         )
-      : [formatAgentTypeLabel(agent.agentType), model].filter(Boolean).join(' · ')
+      : [agentLabel, model].filter(Boolean).join(' · ')
   // Surface failed main-agent outcomes even while subagents continue running.
   const dotState: AgentDotState = dotStateOverride ?? agentRowDisplayDotState(agent)
   const elsewhere = rowHasRoomForElsewhere(dotState, stoppingLabel, presentation)
@@ -376,7 +388,11 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
         {/* Why: subagent rows skip the icon — agentType holds a child's name, which AgentTypeIcon would draw as a misleading letter; nesting conveys identity. */}
         {!hideIdentityIcon && agent.rowSource !== 'subagent' && (
           <span className="inline-flex shrink-0" title={identityTitle}>
-            <AgentTypeIcon agentType={agent.agentType} size={14} />
+            <AgentTypeIcon
+              agentType={agent.agentType}
+              executionHostId={executionHostId}
+              size={14}
+            />
           </span>
         )}
         {(showModel && model) || elsewhere ? (

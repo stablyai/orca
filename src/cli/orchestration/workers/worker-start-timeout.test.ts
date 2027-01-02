@@ -295,7 +295,7 @@ test('worker-start refuses a whitespace-only --spec without sending and keeps su
   }
 })
 
-test('worker-start refuses an empty or blank --item, --for or --agent before sending', async () => {
+test('worker-start refuses empty or blank links and launch options before sending', async () => {
   const client = new RuntimeClient(tmpdir(), 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockImplementation(async (method) => {
     if (method === 'status.get') {
@@ -328,7 +328,7 @@ test('worker-start refuses an empty or blank --item, --for or --agent before sen
     })
 
   try {
-    for (const flag of ['item', 'for', 'agent']) {
+    for (const flag of ['item', 'for', 'agent', 'model', 'effort', 'setup', 'name']) {
       for (const value of ['', '   ']) {
         call.mockClear()
         await expect(run([[flag, value]])).rejects.toThrow(`Missing value for --${flag}`)

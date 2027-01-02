@@ -260,7 +260,8 @@ export function createRichMarkdownEditorConfig(
       current.clearAnnotationTarget()
       current.flushPendingSerialization()
     },
-    onCreate: ({ editor: nextEditor }) => {
+    // Not in onCreate: that comes from a timer, after the keyboard can already be here.
+    onMount: ({ editor: nextEditor }) => {
       const current = readParams()
       // Repair empty lists while keeping hard-wrapped prose in one paragraph for CSS reflow.
       normalizeEmptyListItems(nextEditor)
@@ -272,6 +273,9 @@ export function createRichMarkdownEditorConfig(
       setRichMarkdownCommittedSource(nextEditor, current.content)
       restoreRichMarkdownSelection(nextEditor, current.scrollCacheKey)
       current.isInitializingRef.current = false
+    },
+    onCreate: ({ editor: nextEditor }) => {
+      const current = readParams()
       current.cancelAutoFocusRef.current?.()
       const active = document.activeElement
       if (
@@ -330,7 +334,8 @@ export function createRichMarkdownEditorConfig(
       syncSlashMenu(nextEditor, current.rootRef.current, current.setSlashMenu)
       syncDocLinkMenu(nextEditor, current.rootRef.current, current.setDocLinkMenu)
       current.syncAnnotationTarget(nextEditor)
-      if (current.isEditingLinkRef.current) {
+      // A reload carries the selection along with its text; the address being typed stays.
+      if (current.isEditingLinkRef.current && !current.isApplyingProgrammaticUpdateRef.current) {
         current.setIsEditingLink(false)
         current.setLinkBubble(null)
       }

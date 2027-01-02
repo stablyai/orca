@@ -3,15 +3,20 @@ import {
   nativeChatRangeText,
   readNativeChatQuotableSelection
 } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
+import type { MobileNativeChatSelectionQuote } from './use-mobile-native-chat-selection-quote'
 
 // Read only when the selection changes, not per render: the text depends on layout, and the tab's
 // own mount can squeeze the transcript to zero height, which blanks it and unmounts the tab again.
-let quote: string | null = null
+let quote: MobileNativeChatSelectionQuote | null = null
 let subscriberCount = 0
 
 function subscribe(onChange: () => void): () => void {
   const update = () => {
-    quote = readQuote()
+    const next = readQuote()
+    // The same passage keeps its snapshot, so a nudged handle redraws nothing.
+    if (next?.text !== quote?.text || next?.replyId !== quote?.replyId) {
+      quote = next
+    }
     onChange()
   }
   subscriberCount += 1
@@ -27,11 +32,27 @@ function subscribe(onChange: () => void): () => void {
   }
 }
 
-const readQuote = (): string | null => readNativeChatQuotableSelection(document.body)?.text ?? null
+function readQuote(): MobileNativeChatSelectionQuote | null {
+  const selected = readNativeChatQuotableSelection(document.body)
+  return (
+    selected && {
+      text: selected.text,
+      replyId: selected.source.getAttribute('data-native-chat-reply-id')
+    }
+  )
+}
 
 /** The agent-reply passage the page's selection holds, as desktop's Add to chat reads it; null otherwise. */
-export function useMobileNativeChatSelectionQuote(): string | null {
+export function useMobileNativeChatSelectionQuote(): MobileNativeChatSelectionQuote | null {
   return useSyncExternalStore(subscribe, () => quote)
+}
+
+/** Once a passage is acted on or its chat is left, its handles and the selection bar go. */
+export function clearMobileNativeChatSelection(): void {
+  // Any other selection stays, such as the caret in the message box.
+  if (quote !== null) {
+    document.getSelection()?.removeAllRanges()
+  }
 }
 
 /** Whether anything inside `body` is selected: only that, since a dragged handle fires this constantly. */

@@ -70,7 +70,7 @@ export async function refuseBotShareCall(
         teammateFindsAutomation(
           scope,
           automation,
-          runtime.parts.bots.records.shareRoles.teamOf(scope.botId) !== undefined
+          runtime.parts.bots.records.shareRoles.hasMembers(scope.botId)
         )
         ? null
         : 'Automation not found.'

@@ -12,14 +12,16 @@ async function subscribeStructuredAgentSessionMethod<TEvent>(
   params: unknown,
   onEvent: (event: TEvent, runtimeId?: string) => void,
   onError: (error: unknown) => void,
-  onClose: () => void
+  onClose: () => void,
+  onLost?: () => void
 ): Promise<{ unsubscribe: () => void }> {
   return subscribeRuntimeRpc(target, method, params, {
     // The authenticated runtime travels with each frame, so a reader can pin what it was shown.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each caller names the method whose frames are TEvent; unchecked as before.
     onEvent: (result, runtimeId) => onEvent(result as TEvent, runtimeId),
     onError,
-    onClose
+    onClose,
+    onLost
   })
 }
 
@@ -45,7 +47,8 @@ export function subscribeStructuredAgentSessionStatus(
   target: RuntimeClientTarget,
   onEvent: (event: AgentSessionStatusEvent, runtimeId?: string) => void,
   onError: (error: unknown) => void,
-  onClose: () => void
+  onClose: () => void,
+  onLost?: () => void
 ): Promise<{ unsubscribe: () => void }> {
   return subscribeStructuredAgentSessionMethod(
     target,
@@ -53,7 +56,8 @@ export function subscribeStructuredAgentSessionStatus(
     {},
     onEvent,
     onError,
-    onClose
+    onClose,
+    onLost
   )
 }
 

@@ -54,6 +54,7 @@ export function startLeftQueuedMessagesDrain(args: {
     running,
     sent
   } = args
+  const refused = new Set<string>()
   let cancelled = false
   let timer: ReturnType<typeof setTimeout> | null = null
 
@@ -90,6 +91,7 @@ export function startLeftQueuedMessagesDrain(args: {
                 store,
                 workspaces,
                 sent,
+                refused,
                 mayTidy: (worktreeId) =>
                   getLatest().focused &&
                   !holdsSharedDraftRow(durableDraftRowKey(hostId, 'chat', worktreeId, ''))

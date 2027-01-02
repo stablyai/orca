@@ -6,11 +6,10 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { deleteBot, readBotDeletePlan } from '@/lib/bot-catalog'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botDeleteText, copiesLeftText } from '#shared/bots/deletion/bot-delete-copy'
+import { botDeleteText } from '#shared/bots/deletion/bot-delete-copy'
 import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
@@ -31,21 +30,6 @@ const surelyKept = (error: unknown): boolean =>
   (error.message === UNSAVED_DRAFTS_REMOVAL_REFUSAL ||
     ![undefined, 'deleteUnfinished'].includes(botFailureOf(error)?.code))
 
-/** Only the window that deletes says which agents may keep some chats, once the host is through. */
-function tellCopiesLeft(bot: Bot): () => void {
-  const stop = onBotsChanged((_hostId, { botIds, copiesLeft } = {}) => {
-    if (copiesLeft && botIds?.includes(bot.id)) {
-      stop()
-      showCopiesLeft(bot, copiesLeft)
-    }
-  }, bot.hostId)
-  return stop
-}
-
-const showCopiesLeft = (bot: Bot, agents: readonly string[] = []) =>
-  agents.length > 0 &&
-  toast.info(`${bot.name}: ${copiesLeftText(translate, agents, botAgentNames)}`, { id: bot.id })
-
 /** Deletes one bot as confirmed, and cleans up its home folder workspace. `unclear`: it may be gone. */
 export async function deleteConfirmedBot({
   bot,
@@ -53,10 +37,7 @@ export async function deleteConfirmedBot({
 }: BotToDelete): Promise<BotDeleted & { unclear?: boolean }> {
   let answer: BotDeleted = { deleted: false }
   const remove = async () => {
-    const stop = tellCopiesLeft(bot)
     answer = await deleteBot(bot, plan ? { confirmed: plan } : {})
-    void (answer.changed && stop())
-    showCopiesLeft(bot, answer.copiesLeft)
     if (answer.deleted && answer.googleSetupCleanupUnconfirmed) {
       toast.warning(
         translate(
@@ -115,7 +96,7 @@ export function deleteQuestionText(
   { bot, plan, again }: BotToDelete
 ): string {
   if (plan) {
-    return botDeleteText(t, bot.name, plan, botAgentNames, again)
+    return botDeleteText(t, bot.name, plan, (names) => botAgentNames(names, bot.hostId), again)
   }
   const path =
     homeOf(bot)?.folderPath ??

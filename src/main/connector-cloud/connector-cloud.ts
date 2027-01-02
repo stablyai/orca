@@ -147,6 +147,7 @@ export class ConnectorCloud {
     }
     this.noteAccount()
     this.reconcile()
+    this.options.onAccountChanged?.()
     this.options.onStatusChanged?.()
   }
 

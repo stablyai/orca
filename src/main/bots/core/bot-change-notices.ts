@@ -61,6 +61,11 @@ export class BotChangeNotices {
     }
   }
 
+  /** A bot was saved or removed. The last one may be gone, and whoever shows it has to hear that. */
+  written(): void {
+    this.enqueue({ kinds: ['bot'] })
+  }
+
   /** Connector settings have readers even when this host has no bots. */
   connectorStatusChanged(): void {
     this.enqueue({ kinds: ['settings'] })

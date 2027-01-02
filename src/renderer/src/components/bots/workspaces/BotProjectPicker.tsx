@@ -1,15 +1,12 @@
 import { Suspense, useCallback, useMemo, useState, type RefObject } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Check, Plus, Settings, X } from 'lucide-react'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import { BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Project } from '../../../../../shared/project/project-types'
 import { getProjectHostIds } from '../../../../../shared/project/catalog/project-compatibility-host-merge'
+import { getHostRepo, getReposById } from '#shared/project/catalog/project-compatibility-merge'
 import { composeQuickOpenText } from '../../../../../shared/quick-open/quick-open-path-search'
 import { compareDisplayName } from '#shared/worktree/display-name-order'
 import { useAppStore } from '@/store'
@@ -76,27 +73,25 @@ export function BotHostedAddProjectDialog({
   )
 }
 
-function botHostRepo(project: Project, repos: readonly Repo[], hostId?: ExecutionHostId) {
-  if (!hostId || parseExecutionHostId(hostId)?.kind !== 'runtime') {
-    return null
-  }
-  for (const repoId of project.sourceRepoIds) {
-    const repo = repos.find(
-      (entry) => entry.id === repoId && getRepoExecutionHostId(entry) === hostId
-    )
-    if (repo) {
-      return repo
-    }
-  }
-  return null
+/** The checkout a paired computer lists for the project; other hosts keep their usual lookup. */
+function botHostRepo(
+  project: Pick<Project, 'sourceRepoIds'>,
+  reposById: ReadonlyMap<string, readonly Repo[]>,
+  hostId: ExecutionHostId
+): Repo | null {
+  return parseExecutionHostId(hostId)?.kind === 'runtime'
+    ? getHostRepo(project, reposById, hostId)
+    : null
 }
 
 export function botHostProject(
   project: Project,
-  repos: readonly Repo[],
+  reposById: ReadonlyMap<string, readonly Repo[]>,
   hostId: ExecutionHostId
 ): Project {
-  const name = project.isStandalone ? undefined : botHostRepo(project, repos, hostId)?.displayName
+  const name = project.isStandalone
+    ? undefined
+    : botHostRepo(project, reposById, hostId)?.displayName
   return name && name !== project.displayName ? { ...project, displayName: name } : project
 }
 
@@ -106,14 +101,13 @@ export function useBotHostProjects(hostId: ExecutionHostId): Project[] {
   const projectHostSetups = useAppStoreKey('projectHostSetups')
   const repos = useAppStoreKey('repos')
 
-  return useMemo(
-    () =>
-      projects
-        .filter((project) => getProjectHostIds(project, projectHostSetups, repos).has(hostId))
-        .map((project) => botHostProject(project, repos, hostId))
-        .sort((left, right) => compareDisplayName(left.displayName, right.displayName)),
-    [hostId, projectHostSetups, projects, repos]
-  )
+  return useMemo(() => {
+    const reposById = getReposById(repos)
+    return projects
+      .filter((project) => getProjectHostIds(project, projectHostSetups, repos).has(hostId))
+      .map((project) => botHostProject(project, reposById, hostId))
+      .sort((left, right) => compareDisplayName(left.displayName, right.displayName))
+  }, [hostId, projectHostSetups, projects, repos])
 }
 
 function useBotProjectSelection(
@@ -181,13 +175,14 @@ export function BotProjectMark({
   project,
   hostId
 }: {
-  project: Project
-  hostId?: ExecutionHostId
+  project: Pick<Project, 'id' | 'displayName' | 'badgeColor'> & Partial<Project>
+  hostId: ExecutionHostId
 }): React.JSX.Element {
   const repos = useAppStoreKey('repos')
+  const sourceRepoIds = project.sourceRepoIds ?? []
   const primaryRepo =
-    botHostRepo(project, repos, hostId) ??
-    repos.find((repo) => project.sourceRepoIds.includes(repo.id)) ??
+    botHostRepo({ sourceRepoIds }, getReposById(repos), hostId) ??
+    repos.find((repo) => sourceRepoIds.includes(repo.id)) ??
     (project.members
       ? repos.find((repo) => project.members?.some((member) => member.repoId === repo.id))
       : undefined)
@@ -196,7 +191,7 @@ export function BotProjectMark({
     displayName: project.displayName,
     badgeColor: project.badgeColor,
     repoIcon: project.repoIcon ?? null,
-    addedAt: project.createdAt
+    addedAt: project.createdAt ?? 0
   }
   return <RepoMark repo={markRepo} size="sm" />
 }

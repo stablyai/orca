@@ -12,6 +12,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { getProjectIdentityKey } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
+import { getReposById } from '#shared/project/catalog/project-compatibility-merge'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -52,7 +53,7 @@ export function BotProjectContextChip({
     ) {
       return null
     }
-    return botHostProject(stored, repos, pairedHost)
+    return botHostProject(stored, getReposById(repos), pairedHost)
   }, [projectId, listed, pairedHost, projectHostSetups, projects, repos])
 
   const contextSummary = useMemo(() => {

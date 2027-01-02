@@ -27,6 +27,12 @@ export function startFailureCopy(t: Translate) {
         '{{agent}} stopped before it finished starting.',
         values
       ),
+    providerStoppedWhileStarting: (values) =>
+      t(
+        'session.failure.providerStoppedWhileStarting',
+        '{{agent}} stopped while starting.',
+        values
+      ),
     runCommandAgain: (values) =>
       t('session.failure.runCommandAgain', 'Run /{{command}} again.', values),
     sendToTryAgain: (values) =>
@@ -238,6 +244,8 @@ export function startFailureCopy(t: Translate) {
       t('session.failure.codexSystemHomeMissing', COPY.codexSystemHomeMissing),
     agentCommandNotRunnable: (values) =>
       t('session.failure.agentCommandNotRunnable', COPY.agentCommandNotRunnable, values),
+    agentCommandNotPlain: (values) =>
+      t('session.failure.agentCommandNotPlain', COPY.agentCommandNotPlain, values),
     agentCommandFailed: (values) =>
       t(
         'session.failure.agentCommandFailed',
@@ -274,7 +282,7 @@ export function startFailureCopy(t: Translate) {
     conversationOpenElsewhere: (values) =>
       t(
         'session.failure.conversationOpenElsewhere',
-        'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
+        'This chat is open in another app, terminal or chat. Close it there and try again.',
         values
       ),
     conversationHeldByOrcaServer: () =>

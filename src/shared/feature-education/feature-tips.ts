@@ -142,7 +142,7 @@ export const FEATURE_TIPS = [
       'Search worktrees, switch tabs, tweak settings, or spin up a new worktree, all without leaving the keyboard.',
     action: 'learn-cmd-j-palette',
     ctaLabel: 'Got it',
-    completedByFeatureInteractions: []
+    completedByFeatureInteractions: ['cmd-j']
   },
   {
     id: 'voice-dictation',

@@ -67,7 +67,9 @@ export function MobileBotGoogleConnect(props: {
   const [busy, setBusy] = useState(false)
   const picker = useMediaPicker()
   useBackClaim(() => {
-    props.onClose()
+    if (!busy) {
+      props.onClose()
+    }
     return true
   })
   const status = props.google.status
@@ -93,7 +95,7 @@ export function MobileBotGoogleConnect(props: {
   }
 
   const turnOn = () => {
-    if (!client) {
+    if (!client || busy) {
       return
     }
     setBusy(true)
@@ -212,6 +214,8 @@ export function MobileBotGoogleConnect(props: {
         message={warning}
         confirmLabel={t('bots.google.turnOn.confirm', 'Turn on')}
         destructive
+        // Wait for googleBotSet in place so confirming never runs onClose (which reports google-off).
+        confirmInSheet={{ ready: props.online && client !== null, busy }}
         onCancel={props.onClose}
         onConfirm={turnOn}
       />
@@ -220,11 +224,7 @@ export function MobileBotGoogleConnect(props: {
   const cancelHeader = (
     <SheetHeader
       title={t('bots.google.connect', 'Connect Google')}
-      leading={{
-        label: t('bots.google.cancel', 'Cancel'),
-        symbol: 'close',
-        onPress: props.onClose
-      }}
+      leading={{ label: t('bots.google.cancel', 'Cancel'), onPress: props.onClose }}
     />
   )
   if (host !== 'no-app') {
@@ -258,11 +258,7 @@ export function MobileBotGoogleConnect(props: {
     <>
       <SheetHeader
         title={t('bots.google.connect', 'Connect Google')}
-        leading={{
-          label: t('bots.google.cancel', 'Cancel'),
-          symbol: 'close',
-          onPress: props.onClose
-        }}
+        leading={{ label: t('bots.google.cancel', 'Cancel'), onPress: props.onClose }}
         trailing={{
           label: t('bots.google.hostChoice.continue', 'Continue'),
           disabled: busy || !props.online,

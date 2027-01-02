@@ -13,6 +13,7 @@ import { getRuntimeGitRemoteFileUrl } from '@/runtime/source-control/git/runtime
 import { mapBufferRangeToHead } from '../blame/blame-line-mapping'
 import { formatPathLineReference } from '../contextual-copy/line-copy-path'
 import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { useTranslate } from '@/i18n/use-translate'
@@ -66,7 +67,7 @@ export function MonacoGutterContextMenu({
             const state = useAppStore.getState()
             const file = state.openFiles.find((openFile) => openFile.id === fileId)
             const owner = file ? getOpenFileRevealOwner(state, file) : 'unresolved'
-            void window.api.ui.writeClipboardText(
+            void copyPathText(
               formatPathLineReference(formatClipboardFilePath(filePath, owner), line)
             )
           }}
@@ -75,9 +76,7 @@ export function MonacoGutterContextMenu({
           {t('auto.components.editor.MonacoGutterContextMenu.4eaa991bde', 'Copy Path to Line')}
         </DropdownMenuItem>
         <DropdownMenuItem
-          onSelect={() =>
-            window.api.ui.writeClipboardText(formatPathLineReference(relativePath, line))
-          }
+          onSelect={() => void copyPathText(formatPathLineReference(relativePath, line))}
         >
           <Copy className="w-3.5 h-3.5 mr-1.5" />
           {t('auto.components.editor.MonacoGutterContextMenu.2e0b1cdc05', 'Copy Rel. Path to Line')}

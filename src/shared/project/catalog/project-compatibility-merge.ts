@@ -144,7 +144,7 @@ export function projectWithCurrentSourceRepoIds(
 }
 
 export function getHostRepo(
-  project: Project,
+  project: Pick<Project, 'sourceRepoIds'>,
   reposById: ReadonlyMap<string, readonly Repo[]>,
   hostId: string
 ): Repo | null {

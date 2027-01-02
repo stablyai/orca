@@ -49,9 +49,13 @@ export const MANAGED_MCP_DISALLOWED_TOOLS: readonly string[] = [
 export function claudeBackgroundArgs(strictMcp = true, userArgs: readonly string[] = []): string[] {
   // A literal option value also preserves existing hooks; never interpret user argument grammar.
   const hasSettings = userArgs.some((arg) => arg === '--settings' || arg.startsWith('--settings='))
+  const hasSettingSources = userArgs.some(
+    (arg) => arg === '--setting-sources' || arg.startsWith('--setting-sources=')
+  )
   return [
     ...(strictMcp ? ['--strict-mcp-config'] : []),
-    ...(hasSettings ? [] : ['--settings', '{"disableAllHooks":true}'])
+    ...(hasSettings ? [] : ['--settings', '{"disableAllHooks":true}']),
+    ...(hasSettingSources ? [] : ['--setting-sources', 'user'])
   ]
 }
 

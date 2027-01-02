@@ -1,3 +1,5 @@
+import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import { PLUGIN_MANIFEST_FILENAME } from '#shared/plugins/manifest/plugin-manifest'
 import { hashPluginTree } from './plugin-content-hash'
 
 type HashAddressedPluginContent = {
@@ -5,7 +7,11 @@ type HashAddressedPluginContent = {
   contentHash: string | null
 }
 
-type PluginContentIntegrityResult = { ok: true } | { ok: false; error: string }
+export type PluginContentEvidence = ReadonlyMap<string, string> | null
+
+type PluginContentIntegrityResult =
+  | { ok: true; fileDigests?: PluginContentEvidence }
+  | { ok: false; error: string }
 
 /** Accept legacy 128-bit SHA-256 directory prefixes alongside current full digests. */
 export function pluginTreeHashMatches(actual: string, expected: string): boolean {
@@ -14,12 +20,14 @@ export function pluginTreeHashMatches(actual: string, expected: string): boolean
 
 /** Dev trees are intentionally mutable; installed hash-addressed trees are not. */
 export async function verifyHashAddressedPluginContent(
-  plugin: HashAddressedPluginContent
+  plugin: HashAddressedPluginContent,
+  fileDigestPaths?: ReadonlySet<string>
 ): Promise<PluginContentIntegrityResult> {
   if (plugin.contentHash === null) {
     return { ok: true }
   }
-  const actual = await hashPluginTree(plugin.rootDir)
+  const fileDigests = fileDigestPaths ? new Map<string, string>() : undefined
+  const actual = await hashPluginTree(plugin.rootDir, { fileDigests, fileDigestPaths })
   if (!actual.ok) {
     return { ok: false, error: actual.error }
   }
@@ -29,7 +37,7 @@ export async function verifyHashAddressedPluginContent(
       error: `content hash mismatch (expected ${plugin.contentHash}, got ${actual.hash})`
     }
   }
-  return { ok: true }
+  return { ok: true, fileDigests: fileDigests ?? null }
 }
 
 // Why no cache: a hash costs ~1 ms for typical plugin trees, and bytes changed after a first
@@ -38,11 +46,23 @@ export class PluginContentVerifier {
   private readonly inFlight = new Map<string, Promise<PluginContentIntegrityResult>>()
 
   /** Re-hashes the tree on every load; concurrent loads of the same tree share one hash. */
-  async verify(plugin: HashAddressedPluginContent & { pluginKey: string }): Promise<void> {
+  async verify(
+    plugin: HashAddressedPluginContent & {
+      pluginKey: string
+    } & Partial<Pick<ValidDiscoveredPlugin, 'manifest' | 'isDev'>>
+  ): Promise<PluginContentEvidence> {
     const identity = JSON.stringify([plugin.pluginKey, plugin.rootDir, plugin.contentHash])
     let verification = this.inFlight.get(identity)
     if (!verification) {
-      verification = verifyHashAddressedPluginContent(plugin).finally(() => {
+      const packs = plugin.manifest?.contributes.languagePacks
+      const targets =
+        plugin.isDev === false && plugin.contentHash !== null && packs?.length
+          ? new Set([
+              PLUGIN_MANIFEST_FILENAME,
+              ...packs.map((pack) => pack.path.replaceAll('\\', '/'))
+            ])
+          : undefined
+      verification = verifyHashAddressedPluginContent(plugin, targets).finally(() => {
         this.inFlight.delete(identity)
       })
       this.inFlight.set(identity, verification)
@@ -51,6 +71,7 @@ export class PluginContentVerifier {
     if (!result.ok) {
       throw new Error(`plugin ${plugin.pluginKey} failed integrity verification: ${result.error}`)
     }
+    return result.fileDigests ?? null
   }
 
   /** Unshared check for code about to run: a hash started before this call must not vouch for it. */

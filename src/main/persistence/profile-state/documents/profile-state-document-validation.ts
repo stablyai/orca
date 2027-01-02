@@ -17,7 +17,12 @@ export class ProfileStateDocumentCorruptionError extends Error {
   readonly code = 'corrupt-document' as const
   readonly domain: string | null
 
-  constructor(message: string, domain: string | null = null) {
+  constructor(
+    message: string,
+    domain: string | null = null,
+    readonly rowRevision?: number,
+    readonly actualRevision?: number
+  ) {
     super(message)
     this.name = 'ProfileStateDocumentCorruptionError'
     this.domain = domain
