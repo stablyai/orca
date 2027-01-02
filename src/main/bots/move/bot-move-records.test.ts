@@ -231,7 +231,14 @@ it('brings the settings, with its chats and events as they are called here', asy
     fallbackAgents: ['codex'],
     fallbackEntries: [{ agent: 'codex', model: 'gpt-5' }],
     fallbackHolds: [
-      { sessionId: 'chat', botAgent: 'claude', to: 'codex' },
+      {
+        sessionId: 'chat',
+        botAgent: 'claude',
+        to: 'codex',
+        entry: { agent: 'codex', model: 'gpt-5' },
+        switchedAtFence: 3,
+        moves: [{ turnItemId: 'turn', clientMessageId: 'sent' }]
+      },
       { sessionId: 'gone', botAgent: 'claude', to: 'codex' }
     ],
     lastFallback: { from: 'claude', to: 'codex', at: 7, sessionId: 'chat' },
@@ -264,7 +271,15 @@ it('brings the settings, with its chats and events as they are called here', asy
     fallbackMode: 'own',
     fallbackAgents: ['codex'],
     fallbackEntries: [{ agent: 'codex', model: 'gpt-5' }],
-    fallbackHolds: [{ sessionId: 'new-chat', botAgent: 'claude', to: 'codex' }],
+    fallbackHolds: [
+      {
+        sessionId: 'new-chat',
+        botAgent: 'claude',
+        to: 'codex',
+        entry: { agent: 'codex', model: 'gpt-5' },
+        moves: [{ turnItemId: 'turn', clientMessageId: 'sent' }]
+      }
+    ],
     lastFallback: { from: 'claude', to: 'codex', at: 7, sessionId: 'new-chat' },
     shares: [{ accountId: 'gus', homeSessionId: 'new-his', homeStartedAt: 5 }, { kind: 'invite' }],
     itemsSeen: event,
@@ -275,6 +290,7 @@ it('brings the settings, with its chats and events as they are called here', asy
   for (const field of ['id', 'name', 'folder', 'folderWorkspaceId', 'google', 'projectId']) {
     expect(settings).not.toHaveProperty(field)
   }
+  expect(settings.fallbackHolds?.[0]?.switchedAtFence).toBeUndefined()
   expect(await bring()).toEqual(settings)
   const lastFallback = { ...sent.settings.lastFallback, sessionId: 'gone' }
   writeFileSync(file, JSON.stringify({ ...sent, settings: { ...sent.settings, lastFallback } }))

@@ -136,7 +136,8 @@ export function settingsHere(
     // Without its hold, a chat on a fallback agent would go back to the one at its limit.
     fallbackHolds: fallbackHolds?.flatMap((hold) => {
       const sessionId = chatHere(hold.sessionId)
-      return sessionId ? [{ ...hold, sessionId }] : []
+      // The chat is new here and never switched, so an old fence would lose its place in the order.
+      return sessionId ? [{ ...hold, sessionId, switchedAtFence: undefined }] : []
     }),
     lastFallback: lastFallback && lastMoved ? { ...lastFallback, sessionId: lastMoved } : undefined,
     shares: shares?.map((share) => {
