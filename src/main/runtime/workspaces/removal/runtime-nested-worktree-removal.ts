@@ -12,6 +12,7 @@ import { composeWorktreeId } from '#shared/worktree/id'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import { assertNoLiveChildWorkerForRuntime } from './live-child-worker-refusal'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import { WorktreePreflightRefusal } from '#shared/worktree/removal/removal'
 import type { WorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import {
   worktreeRemovalTargetHost,
@@ -183,7 +184,12 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     const result = await args.removeTarget(parentCheckout)
     return { ...result, ...children }
   } catch (error) {
-    throw withNestedBranchContext(error, children)
+    // The parent's preflight says nothing about children already removed.
+    const failure =
+      plan.length > 1 && error instanceof WorktreePreflightRefusal
+        ? new Error(error.message, { cause: error })
+        : error
+    throw withNestedBranchContext(failure, children)
   }
 }
 
