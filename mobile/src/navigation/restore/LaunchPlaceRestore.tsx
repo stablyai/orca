@@ -8,6 +8,7 @@ import { isSignInReturn } from '../../account/sign-in-page'
 import { isConnectorReturnLink } from '../../bots/connectors/connector-return-link'
 import { loadStoredHostProfiles, withoutOtherSignIns } from '../../host-catalog/host-metadata-store'
 import { useOpenHostStackRoute } from '../use-open-host-stack-route'
+import { appWindowInfo, isAllowedAppWindowRoute } from '../../platform/multi-window'
 import {
   isAtHome,
   launchPlaceToRestore,
@@ -32,6 +33,7 @@ import {
 const SETTLE_MS = 5000
 
 let started = false
+const currentWindow = appWindowInfo()
 
 // The dev client's launcher link names no screen, nor does coming back from a sign-in in the browser.
 function namesScreen(url: string | null): boolean {
@@ -98,6 +100,18 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
     trackLaunchPlaceState(rootState)
 
     async function restore(): Promise<void> {
+      // A secondary window opens the route it was created with and never owns the saved place.
+      if (currentWindow.secondary) {
+        const route = currentWindow.route
+        if (route === null || !isAllowedAppWindowRoute(route)) {
+          decideLaunchPlace(null)
+          return
+        }
+        const attempt: LaunchPlace = { href: route, tab: 'feed', leftAt: Date.now(), attempts: 0 }
+        reopen(attempt)
+        decideLaunchPlace(attempt)
+        return
+      }
       // Read now: the root layout clears the response once it has routed it.
       const byNotification = openedByNotification()
       await whenForeground()
@@ -137,9 +151,17 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
   }, [container, stored])
 
   // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- addListener returns its own unsubscribe, which is this effect's cleanup.
-  useEffect(() => container.addListener('state', saveLaunchPlace), [container])
+  useEffect(() => {
+    if (currentWindow.secondary) {
+      return
+    }
+    return container.addListener('state', saveLaunchPlace)
+  }, [container])
 
   useEffect(() => {
+    if (currentWindow.secondary) {
+      return
+    }
     const appState = AppState.addEventListener('change', (next) => {
       if (next !== 'active') {
         settleLaunchPlace()

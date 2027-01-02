@@ -58,6 +58,7 @@ import { nativeSessionReturn, nativeStackReturn } from './routing/native-stack-r
 import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
 import { overlayPageRouteHostId } from '../new-workspace/overlay-page-route'
 import { useResponsiveLayout } from '../layout/responsive-layout'
+import { canOpenAppWindow, canOpenAppWindowSplitScreen } from '../platform/multi-window'
 import {
   isBridgeHostFileVerb,
   storageReadParamsSchema,
@@ -302,6 +303,8 @@ export function MobileWebShellScreen({
     colorScheme,
     fontScale,
     uiLocale,
+    windowOpen: canOpenAppWindow(),
+    windowSplit: canOpenAppWindowSplitScreen(),
     pageRoutes,
     ...useSupportedVideoSave({ routeGrants, pageRouteGrants }),
     ownsHostArea,

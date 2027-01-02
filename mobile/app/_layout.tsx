@@ -5,7 +5,7 @@ import {
   notificationViewingOfRoute,
   setNotificationViewingWorkspace
 } from '../src/notifications/delivery-policy/notification-viewing-policy'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Platform, View } from 'react-native'
 import {
   Stack,
@@ -55,6 +55,7 @@ import { SideRailProvider } from '../src/layout/side-rail'
 import { SentWorkspaceVisit } from '../src/new-workspace/sent/SentWorkspaceVisit'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
 import { useReduceMotion } from '../src/platform/accessibility/use-reduced-motion'
+import { appWindowInfo, isSecondaryAppWindow } from '../src/platform/multi-window'
 import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-language-preference'
 import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
 import { FEED_PREVIEW_LAYOUT_KEY, seedFeedPreviewLayout } from '../src/home/feed-preview-layout'
@@ -84,8 +85,27 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 // A link that starts the app opens over Home, so Back goes there and not out of the app.
 export const unstable_settings = { anchor: 'index' }
 
+// A secondary window is another Activity with its own JS runtime; device-wide services stay in the main window.
+const auxiliaryWindow = isSecondaryAppWindow()
+const secondaryLaunchRoute = auxiliaryWindow ? appWindowInfo().route : null
+const secondaryLaunchPath = secondaryLaunchRoute?.split('?')[0] ?? null
+
+// Expo Router may report decoded dynamic segments; accept either spelling of the launch path.
+function launchRouteShown(pathname: string, launchPath: string | null): boolean {
+  if (launchPath === null || pathname === launchPath) {
+    return true
+  }
+  try {
+    return pathname === decodeURIComponent(launchPath)
+  } catch {
+    return false
+  }
+}
+
 // Keep splash visible until React content is ready to avoid a blank frame.
-SplashScreen.preventAutoHideAsync()
+if (!auxiliaryWindow) {
+  SplashScreen.preventAutoHideAsync()
+}
 // Batch splash-blocking appearance and UI language reads into one AsyncStorage.multiGet query.
 const bootPreferences = multiGetAsyncStorage([
   APPEARANCE_STORAGE_KEY,
@@ -109,20 +129,24 @@ seedHomeTabOrder(bootPreferences.then(([, , , tabOrder = null]) => tabOrder))
 seedHomeBotPins(bootPreferences.then((values): string | null | undefined => values[5]))
 const storedLaunchPlace = bootPreferences.then(([, , , , place = null]) => place)
 // Home's page starts loading here, ahead of every screen, so it is close to drawn when Home mounts.
-startHomeLaunch(bootPreferences.then(([, , , , , , page = null]) => page))
+if (!auxiliaryWindow) {
+  startHomeLaunch(bootPreferences.then(([, , , , , , page = null]) => page))
+}
 
-// Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
-void ensureDesktopNotificationChannel().catch(() => {})
-// Channel names show in Android settings; rename them in the active language.
-subscribeMobileUiLanguage(() => {
+if (!auxiliaryWindow) {
+  // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
   void ensureDesktopNotificationChannel().catch(() => {})
-})
-void registerPushDismissalTask().catch(() => {})
+  // Channel names show in Android settings; rename them in the active language.
+  subscribeMobileUiLanguage(() => {
+    void ensureDesktopNotificationChannel().catch(() => {})
+  })
+  void registerPushDismissalTask().catch(() => {})
 
-// Register before scheduling so foreground delivery uses the same suppression policy.
-Notifications.setNotificationHandler({
-  handleNotification: foregroundNotificationBehavior
-})
+  // Register before scheduling so foreground delivery uses the same suppression policy.
+  Notifications.setNotificationHandler({
+    handleNotification: foregroundNotificationBehavior
+  })
+}
 
 publishContainedFaultReporter((error) => recordNativeRenderError(error, 'row'))
 
@@ -182,22 +206,68 @@ export default function RootLayout() {
   const openNotificationRoute = useOpenNotificationRoute()
   usePairingLinks()
   const splashHiddenRef = useRef(false)
+  const routePathname = usePathname()
+  const [secondaryCovered, setSecondaryCovered] = useState(secondaryLaunchRoute !== null)
 
   useEffect(() => {
+    if (!secondaryCovered) {
+      return
+    }
+    if (launchRouteShown(routePathname, secondaryLaunchPath)) {
+      setSecondaryCovered(false)
+      return
+    }
+    // Only an escape hatch: a route that never renders must not leave the window covered forever.
+    const timer = setTimeout(() => setSecondaryCovered(false), 10_000)
+    return () => clearTimeout(timer)
+  }, [routePathname, secondaryCovered])
+
+  useEffect(() => {
+    if (auxiliaryWindow) {
+      return
+    }
     // Reconcile the crash-persistent pairing journal before another scan can replace it.
     void recoverMobileRelayPairing()
   }, [])
 
   // Re-register rolled APNs/FCM tokens with every paired host or delivery silently stops.
-  useEffect(() => startPushTokenSync(), [])
+  useEffect(() => {
+    if (auxiliaryWindow) {
+      return
+    }
+    return startPushTokenSync()
+  }, [])
   // Cold start, then foreground and timer checks on the desktop updater's cadence.
-  useEffect(() => appUpdateChecker.start(), [])
-  useEffect(() => startAndroidForegroundPushPresentation(), [])
-  useEffect(() => startJsStallWatch(), [])
-  useEffect(() => phoneAccount.start(), [])
+  useEffect(() => {
+    if (auxiliaryWindow) {
+      return
+    }
+    return appUpdateChecker.start()
+  }, [])
+  useEffect(() => {
+    if (auxiliaryWindow) {
+      return
+    }
+    return startAndroidForegroundPushPresentation()
+  }, [])
+  useEffect(() => {
+    if (auxiliaryWindow) {
+      return
+    }
+    return startJsStallWatch()
+  }, [])
+  useEffect(() => {
+    if (auxiliaryWindow) {
+      return
+    }
+    return phoneAccount.start()
+  }, [])
 
   // Notification taps arrive through expo-notifications, not Linking; route both cold and warm responses to their host/worktree.
   useEffect(() => {
+    if (auxiliaryWindow) {
+      return
+    }
     let disposed = false
 
     function clearLastNotificationResponse() {
@@ -292,10 +362,12 @@ export default function RootLayout() {
     // Kick off native splash-hide immediately so a startDeviceStore() error can never leave the splash stuck.
     void revealHome(homeInView).catch(() => {})
     const splashHide = SplashScreen.hideAsync().catch(() => {})
-    try {
-      startDeviceStore()
-    } catch (error) {
-      console.warn('[mobile] device store start failed', error)
+    if (!auxiliaryWindow) {
+      try {
+        startDeviceStore()
+      } catch (error) {
+        console.warn('[mobile] device store start failed', error)
+      }
     }
     await splashHide
   }, [])
@@ -305,7 +377,7 @@ export default function RootLayout() {
       <OrcaQueryProvider>
         <NotificationViewingTracker />
         <LaunchPlaceRestore stored={storedLaunchPlace} />
-        <PhoneComputersUpkeep />
+        {auxiliaryWindow ? null : <PhoneComputersUpkeep />}
         <View style={styles.root} onLayout={onNavigatorLayout}>
           <StatusBar style={statusBarStyle} />
           <NativeScreenErrorBoundary>
@@ -389,6 +461,7 @@ export default function RootLayout() {
           </NativeScreenErrorBoundary>
           {/* Outside the boundary: it asks over the recovery screen a failed render leaves. */}
           <MobileCrashReportPrompt />
+          {secondaryCovered ? <View style={styles.windowCover} /> : null}
         </View>
       </OrcaQueryProvider>
     </RpcClientProvider>
@@ -398,6 +471,14 @@ export default function RootLayout() {
 const stylesSheet = themedStyleSheet((colors) => ({
   root: {
     flex: 1,
+    backgroundColor: colors.bgBase
+  },
+  windowCover: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     backgroundColor: colors.bgBase
   }
 }))

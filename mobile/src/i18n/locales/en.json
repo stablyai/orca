@@ -3244,7 +3244,10 @@
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",
       "agentHistoryHint": "Browse and resume agent threads",
-      "checks": "Checks"
+      "checks": "Checks",
+      "openInNewWindow": "Open in new window",
+      "openInSplitScreen": "Open in split screen",
+      "openWindowUnavailable": "Couldn't open a new window"
     },
     "routeScreen": {
       "openingWorkspace": "Opening workspace",

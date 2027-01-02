@@ -1,5 +1,6 @@
 package expo.modules.orcamobilewebshell
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ComponentCallbacks2
 import android.content.Context
@@ -21,6 +22,19 @@ class OrcaMobileWebShellModule : Module() {
   private val main = Handler(Looper.getMainLooper())
   // Kept so teardown unregisters from the same context after React has let go of it.
   private var callbacksContext: Context? = null
+  // This module belongs to one window's React runtime; its spare document lives in that window only.
+  private var windowActivity: Activity? = null
+  private fun spareActivity(): Activity? = windowActivity
+
+  // A secondary window's module must never act on another window's Activity.
+  private fun claimOwnership(activity: Activity): Boolean {
+    val owner = windowActivity
+    if (owner == null) {
+      windowActivity = activity
+      return true
+    }
+    return owner === activity
+  }
 
   // A spare is the first thing to give back: nothing is shown by it. UI_HIDDEN, above RUNNING_LOW, is
   // the app leaving the foreground; an activity pause is not, since a notification tap or deep link
@@ -62,14 +76,17 @@ class OrcaMobileWebShellModule : Module() {
   }
 
   // Callbacks and OnDestroy can run off the main thread, and the pool's WebViews must not.
+  // Only this window's spare is discarded; another window's spare belongs to its own module.
   private fun discardSpare() {
-    main.post { MobileWebShellSparePool.discardAll() }
+    val activity = spareActivity() ?: return
+    main.post { MobileWebShellSparePool.discardFor(activity) }
   }
 
   override fun definition() = ModuleDefinition {
     Name("OrcaMobileWebShell")
 
     OnCreate {
+      windowActivity = appContext.currentActivity
       callbacksContext = appContext.reactContext?.applicationContext?.also {
         it.registerComponentCallbacks(memoryCallbacks)
       }
@@ -110,15 +127,18 @@ class OrcaMobileWebShellModule : Module() {
 
     AsyncFunction("prepareSpareDocument") { directory: String, sessionId: String, pathname: String? ->
       val activity = appContext.currentActivity ?: return@AsyncFunction false
+      if (!claimOwnership(activity)) return@AsyncFunction false
       MobileWebShellSparePool.prepare(activity, directory, sessionId, pathname)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("claimSpareDocument") { directory: String, pathname: String? ->
-      MobileWebShellSparePool.claim(directory, pathname)
+      val activity = appContext.currentActivity ?: return@AsyncFunction null
+      if (!claimOwnership(activity)) return@AsyncFunction null
+      MobileWebShellSparePool.claim(activity, directory, pathname)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("discardSpareDocument") {
-      MobileWebShellSparePool.discardAll()
+      discardSpare()
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("liftLaunchCover") {

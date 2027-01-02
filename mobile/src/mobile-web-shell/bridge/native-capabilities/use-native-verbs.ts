@@ -38,6 +38,11 @@ import {
 import { imageResultSchema, type BridgeImageRunParams } from './bridge-image-verbs'
 import { videoSaveResultSchema } from './bridge-video-save-verb'
 import {
+  BRIDGE_WINDOW_OPEN_VERB,
+  BRIDGE_WINDOW_SPLIT_GRANT,
+  windowOpenResultSchema
+} from './bridge-window-verb'
+import {
   BRIDGE_SPEECH_VERB,
   speechCancelResultSchema,
   speechFinishResultSchema,
@@ -97,6 +102,11 @@ export type NativeVerbs = {
   canAnnounce: boolean
   // True when the shell spoke it.
   announce: (message: string) => Promise<boolean>
+  /** Android shell can open another Orca window for the page's route. */
+  canOpenWindow: boolean
+  /** Android shell can also place that window beside this one in split screen (API 24+). */
+  canOpenWindowSplit: boolean
+  openWindow: (route: string, sideBySide: boolean) => Promise<boolean>
 }
 
 // Expose stable reason codes, including local ungranted and frame refusals. Unknown newer-shell codes floor to unreported so caller switches remain exhaustive.
@@ -192,6 +202,7 @@ export function useNativeVerbs(): NativeVerbs {
     const mime: BridgeClipboardMime = 'text'
     const canWriteClipboardText = has('native.clipboard.write')
     const canReadClipboardText = has('native.clipboard.read')
+    const canOpenWindow = has(BRIDGE_WINDOW_OPEN_VERB)
     return {
       granted: canWriteClipboardText && canReadClipboardText,
       canWriteClipboardText,
@@ -264,7 +275,11 @@ export function useNativeVerbs(): NativeVerbs {
       },
       canAnnounce: has('native.a11y.announce'),
       announce: async (message) =>
-        (await call('native.a11y.announce', { message }, a11yAnnounceResultSchema)).announced
+        (await call('native.a11y.announce', { message }, a11yAnnounceResultSchema)).announced,
+      canOpenWindow,
+      canOpenWindowSplit: canOpenWindow && has(BRIDGE_WINDOW_SPLIT_GRANT),
+      openWindow: async (route, sideBySide) =>
+        (await call(BRIDGE_WINDOW_OPEN_VERB, { route, sideBySide }, windowOpenResultSchema)).opened
     }
   }, [client])
 }

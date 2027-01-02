@@ -1,8 +1,10 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useEffect, useState, type RefObject } from 'react'
+import { useLocalSearchParams } from 'expo-router'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import type { HostInstance } from 'react-native'
 import {
+  AppWindow,
   Columns2,
   Copy,
   FileText,
@@ -29,7 +31,13 @@ import {
   continueMobileTerminalInChat,
   type MobileTerminalChatContinuationScope
 } from './mobile-terminal-chat-continuation'
-import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
+import {
+  useWorkspaceExecutionHost,
+  useWorkspaceOnPairedHost
+} from '../navigation/workspace-execution-host'
+import { firstParam } from '../navigation/route-param-reader'
+import { useNativeVerbs } from '../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
+import { mobileSessionWindowRoute } from './mobile-session-window'
 import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/terminal-phone-display-mode'
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
 import { useSessionThreadActions, type SessionThreadScope } from './use-session-thread-actions'
@@ -80,6 +88,7 @@ export type MobileSessionHeaderMoreMenuController = Pick<
   | 'contentCreate'
   | 'bulkClose'
   | 'panelRoutes'
+  | 'feedback'
   | 'bot'
 > &
   MobileTerminalChatContinuationScope &
@@ -107,6 +116,35 @@ export function MobileSessionHeaderMoreMenu({
   } = controller.panelRoutes
   const { canSplitTerminals, terminalSplitActive } = controller.terminalWebview
   const { activeSessionTab } = controller.selection
+  const routeParams = useLocalSearchParams<{ expectedPeerFingerprint?: string | string[] }>()
+  const executionHost = useWorkspaceExecutionHost()
+  const sessionWindowRoute = mobileSessionWindowRoute({
+    hostId: hostId ?? '',
+    worktreeId,
+    name: controller.route.routeWorktreeName,
+    executionHost,
+    expectedPeerFingerprint: firstParam(routeParams.expectedPeerFingerprint) || undefined,
+    activeTab: activeSessionTab ?? null
+  })
+  const nativeVerbs = useNativeVerbs()
+  const openWindow = (sideBySide: boolean) => {
+    const unavailable = () =>
+      controller.feedback.showToast(
+        t('session.headerMoreActionsSheet.openWindowUnavailable', "Couldn't open a new window")
+      )
+    if (sessionWindowRoute === null || !nativeVerbs.canOpenWindow) {
+      unavailable()
+      return
+    }
+    void nativeVerbs
+      .openWindow(sessionWindowRoute, sideBySide)
+      .then((opened) => {
+        if (!opened) {
+          unavailable()
+        }
+      })
+      .catch(unavailable)
+  }
   const { activeSessionTabId, sessionTabs } = controller.tabState
   const readHistoryAhead = useAgentHistoryReadAhead(
     hostId,
@@ -221,6 +259,31 @@ export function MobileSessionHeaderMoreMenu({
             closeBeforePress: true,
             onPress: () => setShowTerminalLayout(true)
           }
+        ]
+      : []),
+    ...(nativeVerbs.canOpenWindow && sessionWindowRoute !== null
+      ? [
+          {
+            id: 'openInNewWindow',
+            label: t('session.headerMoreActionsSheet.openInNewWindow', 'Open in new window'),
+            icon: AppWindow,
+            closeBeforePress: true,
+            onPress: () => openWindow(false)
+          },
+          ...(nativeVerbs.canOpenWindowSplit
+            ? [
+                {
+                  id: 'openInSplitScreen',
+                  label: t(
+                    'session.headerMoreActionsSheet.openInSplitScreen',
+                    'Open in split screen'
+                  ),
+                  icon: Columns2,
+                  closeBeforePress: true,
+                  onPress: () => openWindow(true)
+                }
+              ]
+            : [])
         ]
       : [])
   ]

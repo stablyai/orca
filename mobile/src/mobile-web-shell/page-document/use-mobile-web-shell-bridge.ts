@@ -105,6 +105,10 @@ export type MobileWebShellBridgeArgs = {
   colorScheme: BridgeColorScheme
   fontScale: number
   uiLocale: BridgeUiLocale
+  /** Shell can open another native Orca window for the page. */
+  windowOpen?: boolean
+  /** Shell can also open that window beside this one in split screen. */
+  windowSplit?: boolean
   /** The route patterns the page keeps for itself; everything else comes back as `navigate`. */
   pageRoutes: readonly string[]
   pageRouteGrants: readonly { pathname: string; grants: readonly string[] }[]
@@ -194,6 +198,8 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       colorScheme: latest.colorScheme,
       fontScale: latest.fontScale,
       uiLocale: latest.uiLocale,
+      windowOpen: latest.windowOpen === true,
+      windowSplit: latest.windowSplit === true,
       pageRoutes: latest.pageRoutes,
       pageRouteGrants: latest.pageRouteGrants,
       routeGrants: latest.routeGrants,

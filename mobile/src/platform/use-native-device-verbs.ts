@@ -26,6 +26,11 @@ import { discardStagedMedia, nativeMediaDeviceDeps } from './media-picking/nativ
 import { recomputeOn } from '../hooks/recompute-on'
 import { BRIDGE_DIRECT_PAIRINGS_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-direct-pairings-verb'
 import { directPairingInstallationIds } from '../host-descriptors/direct-pairing-installations'
+import {
+  BRIDGE_WINDOW_OPEN_VERB,
+  windowOpenParamsSchema
+} from '../mobile-web-shell/bridge/native-capabilities/bridge-window-verb'
+import { canOpenAppWindowSplitScreen, isAllowedAppWindowRoute, openAppWindow } from './multi-window'
 
 export type NativeDeviceVerb = Exclude<
   BridgeNativeVerb,
@@ -87,6 +92,14 @@ export function useNativeDeviceVerbs(
       }
       if (verb === BRIDGE_DIRECT_PAIRINGS_VERB) {
         return Promise.resolve({ installationIds: directPairingInstallationIds(hostId) })
+      }
+      if (verb === BRIDGE_WINDOW_OPEN_VERB) {
+        const { route, sideBySide } = windowOpenParamsSchema.parse(params)
+        return Promise.resolve({
+          opened:
+            isAllowedAppWindowRoute(route) &&
+            openAppWindow(route, sideBySide && canOpenAppWindowSplitScreen())
+        })
       }
       if (verb === 'native.audio.start') {
         return speech.mayCapture().then((may) =>

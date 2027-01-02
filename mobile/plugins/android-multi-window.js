@@ -1,0 +1,356 @@
+const fs = require('fs')
+const path = require('path')
+const { AndroidConfig, withAndroidManifest, withDangerousMod } = require('expo/config-plugins')
+
+// Why: Expo's MainActivity is singleTask, so a second Orca window can only exist as another Activity
+// in its own task. Each window gets its own ReactHost and JS runtime: React Native's shared host
+// assumes one active Activity and its module stores are process singletons.
+const MARKER = 'orca: multi-window'
+const WINDOW_ACTIVITY = '.OrcaWindowActivity'
+
+// Resizing a window, entering split-screen, unfolding and keyboard/density changes must not recreate it.
+const REQUIRED_CONFIG_CHANGES = [
+  'keyboard',
+  'keyboardHidden',
+  'orientation',
+  'screenSize',
+  'screenLayout',
+  'smallestScreenSize',
+  'uiMode',
+  'density',
+  'navigation',
+  'fontScale',
+  'assetsPaths',
+  'locale',
+  'layoutDirection'
+]
+
+const PACKAGE_PATTERN = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/
+
+function ensureConfigChanges(value) {
+  const existing = (value ?? '').split('|').filter(Boolean)
+  const missing = REQUIRED_CONFIG_CHANGES.filter((change) => !existing.includes(change))
+  return missing.length === 0 ? existing : [...existing, ...missing]
+}
+
+function windowActivityElement(packageName, mainActivity) {
+  return {
+    $: {
+      'android:name': WINDOW_ACTIVITY,
+      'android:exported': 'false',
+      'android:launchMode': 'standard',
+      'android:taskAffinity': `${packageName}.window`,
+      'android:resizeableActivity': 'true',
+      'android:configChanges': mainActivity.$['android:configChanges'],
+      // Same lock-respecting rotation as android-respect-rotation-lock sets on MainActivity.
+      'android:screenOrientation': 'fullUser',
+      'android:windowSoftInputMode':
+        mainActivity.$['android:windowSoftInputMode'] ?? 'adjustResize',
+      'android:theme': '@style/AppTheme'
+    }
+  }
+}
+
+function patchManifest(manifest, packageName) {
+  const main = AndroidConfig.Manifest.getMainActivityOrThrow(manifest)
+  main.$['android:resizeableActivity'] = 'true'
+  const configChanges = ensureConfigChanges(main.$['android:configChanges'])
+  if (configChanges.length > 0) {
+    main.$['android:configChanges'] = configChanges.join('|')
+  }
+  const application = manifest.manifest.application?.[0]
+  if (!application) {
+    throw new Error('android-multi-window: AndroidManifest has no application element')
+  }
+  const activities = Array.isArray(application.activity) ? application.activity : []
+  const existing = activities.findIndex(
+    (activity) => activity.$?.['android:name'] === WINDOW_ACTIVITY
+  )
+  const element = windowActivityElement(packageName, main)
+  if (existing !== -1) {
+    activities[existing] = element
+  } else {
+    activities.push(element)
+  }
+  application.activity = activities
+}
+
+function windowActivitySource(packageName) {
+  return `package ${packageName}
+
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.util.DisplayMetrics
+import androidx.core.view.WindowInsetsControllerCompat
+import com.facebook.react.PackageList
+import com.facebook.react.ReactActivity
+import com.facebook.react.ReactActivityDelegate
+import com.facebook.react.ReactHost
+import com.facebook.react.ReactInstanceEventListener
+import com.facebook.react.ReactPackage
+import com.facebook.react.ReactPackageTurboModuleManagerDelegate
+import com.facebook.react.bridge.JSBundleLoader
+import com.facebook.react.bridge.LifecycleEventListener
+import com.facebook.react.bridge.ReactContext
+import com.facebook.react.common.annotations.UnstableReactNativeAPI
+import com.facebook.react.common.build.ReactBuildConfig
+import com.facebook.react.defaults.DefaultComponentsRegistry
+import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
+import com.facebook.react.defaults.DefaultReactActivityDelegate
+import com.facebook.react.defaults.DefaultTurboModuleManagerDelegate
+import com.facebook.react.devsupport.DevSupportManagerFactory
+import com.facebook.react.fabric.ComponentFactory
+import com.facebook.react.runtime.BindingsInstaller
+import com.facebook.react.runtime.JSRuntimeFactory
+import com.facebook.react.runtime.ReactHostDelegate
+import com.facebook.react.runtime.ReactHostImpl
+import com.facebook.react.runtime.hermes.HermesInstance
+import com.facebook.react.uimanager.DisplayMetricsHolder
+import expo.modules.ExpoModulesPackage
+import expo.modules.ReactActivityDelegateWrapper
+import expo.modules.core.interfaces.ReactNativeHostHandler
+import expo.modules.orcamultiwindow.EXTRA_WINDOW_ID
+import expo.modules.orcamultiwindow.EXTRA_WINDOW_ROUTE
+import expo.modules.orcamultiwindow.EXTRA_WINDOW_SECONDARY
+import expo.modules.orcamultiwindow.OrcaWindowBinding
+import expo.modules.orcamultiwindow.OrcaWindowRegistry
+import expo.modules.orcamultiwindow.isValidWindowRoute
+import java.lang.ref.WeakReference
+import java.util.WeakHashMap
+
+// ${MARKER}, generated by plugins/android-multi-window.js.
+// A secondary Orca window: its own task and its own ReactHost, so two windows never share JS state.
+class OrcaWindowActivity : ReactActivity() {
+  init {
+    addOnConfigurationChangedListener { config ->
+      val dark = config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+      WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = !dark
+    }
+  }
+
+  override fun getMainComponentName(): String = "main"
+
+  override fun createReactActivityDelegate(): ReactActivityDelegate =
+    ReactActivityDelegateWrapper(
+      this,
+      BuildConfig.IS_NEW_ARCHITECTURE_ENABLED,
+      object : DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled) {
+        override fun getReactHost(): ReactHost? = OrcaWindowHosts.hostFor(this@OrcaWindowActivity)
+      }
+    )
+
+  // Same pane density correction as MainActivity: Android seeds DisplayMetricsHolder from the
+  // application context, which keeps the full-screen density in a split-screen or freeform pane.
+  override fun onPostCreate(savedInstanceState: Bundle?) {
+    super.onPostCreate(savedInstanceState)
+    window.decorView.viewTreeObserver.addOnPreDrawListener {
+      val held = DisplayMetricsHolder.getScreenDisplayMetrics().densityDpi
+      if (held != resources.displayMetrics.densityDpi) {
+        useWindowDensity()
+        window.decorView.requestLayout()
+      }
+      true
+    }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    useWindowDensity()
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    useWindowDensity()
+    readTextSize()
+  }
+
+  override fun onDestroy() {
+    super.onDestroy()
+    OrcaWindowHosts.release(this)
+  }
+
+  // A secondary window keeps its creation-time route and window binding; later intents never rebind it.
+  override fun onNewIntent(intent: Intent) = Unit
+
+  override fun invokeDefaultOnBackPressed() {
+    if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) {
+      if (!moveTaskToBack(false)) {
+        super.invokeDefaultOnBackPressed()
+      }
+      return
+    }
+    super.invokeDefaultOnBackPressed()
+  }
+
+  // React Native reads the text size again only as the app comes back, and until then JS sizes its
+  // labels for the old one (split screen, Quick Settings). By name: its class is internal.
+  private fun readTextSize() {
+    val deviceInfo = reactHost?.currentReactContext?.getNativeModule("DeviceInfo")
+    (deviceInfo as? LifecycleEventListener)?.onHostResume()
+  }
+
+  @Suppress("DEPRECATION")
+  private fun useWindowDensity() {
+    val pane = resources.displayMetrics
+    val screen = DisplayMetrics().apply {
+      windowManager.defaultDisplay.getRealMetrics(this)
+      density = pane.density
+      densityDpi = pane.densityDpi
+      scaledDensity = pane.scaledDensity
+    }
+    DisplayMetricsHolder.setScreenDisplayMetrics(screen)
+  }
+}
+
+private object OrcaWindowHosts {
+  private val hosts = WeakHashMap<OrcaWindowActivity, ReactHost>()
+
+  fun hostFor(activity: OrcaWindowActivity): ReactHost {
+    hosts[activity]?.let { return it }
+    val host = OrcaWindowReactHostFactory.create(activity)
+    hosts[activity] = host
+    return host
+  }
+
+  fun release(activity: OrcaWindowActivity) {
+    hosts.remove(activity)?.invalidate()
+  }
+}
+
+@OptIn(UnstableReactNativeAPI::class)
+private object OrcaWindowReactHostFactory {
+  private fun bindingFor(activity: OrcaWindowActivity): OrcaWindowBinding {
+    val intent = activity.intent
+    if (intent?.getBooleanExtra(EXTRA_WINDOW_SECONDARY, false) != true) {
+      return OrcaWindowBinding("", null, false)
+    }
+    val route = intent.getStringExtra(EXTRA_WINDOW_ROUTE)?.takeIf { isValidWindowRoute(it) }
+    return OrcaWindowBinding(
+      windowId = intent.getStringExtra(EXTRA_WINDOW_ID) ?: "",
+      route = route,
+      secondary = true
+    )
+  }
+
+  fun create(activity: OrcaWindowActivity): ReactHost {
+    val application = activity.application
+    val context = application.applicationContext
+    val binding = bindingFor(activity)
+    val useDevSupport = ReactBuildConfig.DEBUG
+    val hostHandlers = ExpoModulesPackage.packageList.flatMap {
+      it.createReactNativeHostHandlers(context)
+    }
+    val devSupportManagerFactory =
+      hostHandlers.firstNotNullOfOrNull { it.devSupportManagerFactory as? DevSupportManagerFactory }
+    val packageList = PackageList(application).packages
+    val delegate = OrcaWindowReactHostDelegate(
+      WeakReference(context),
+      packageList,
+      useDevSupport,
+      hostHandlers
+    )
+    val componentFactory = ComponentFactory()
+    DefaultComponentsRegistry.register(componentFactory)
+    hostHandlers.forEach { it.onWillCreateReactInstance(useDevSupport) }
+    val host = ReactHostImpl(
+      context,
+      delegate,
+      componentFactory,
+      true,
+      useDevSupport,
+      devSupportManagerFactory
+    )
+    hostHandlers.forEach { handler ->
+      handler.onDidCreateReactHost(context, host)
+      handler.onDidCreateDevSupportManager(host.devSupportManager)
+    }
+    host.addReactInstanceEventListener(object : ReactInstanceEventListener {
+      override fun onReactContextInitialized(context: ReactContext) {
+        OrcaWindowRegistry.bind(context, binding)
+        hostHandlers.forEach { it.onDidCreateReactInstance(useDevSupport, context) }
+      }
+    })
+    return host
+  }
+}
+
+@OptIn(UnstableReactNativeAPI::class)
+private class OrcaWindowReactHostDelegate(
+  private val weakContext: WeakReference<Context>,
+  private val packageList: List<ReactPackage>,
+  private val useDevSupport: Boolean,
+  private val hostHandlers: List<ReactNativeHostHandler>,
+  override val jsMainModulePath: String = ".expo/.virtual-metro-entry",
+  override val bindingsInstaller: BindingsInstaller? = null,
+  override val turboModuleManagerDelegateBuilder: ReactPackageTurboModuleManagerDelegate.Builder =
+    DefaultTurboModuleManagerDelegate.Builder(),
+  override val jsRuntimeFactory: JSRuntimeFactory = HermesInstance()
+) : ReactHostDelegate {
+  private val hostDelegateJsBundleFilePath: String?
+    get() = hostHandlers.asSequence().mapNotNull { it.getJSBundleFile(useDevSupport) }.firstOrNull()
+  private val hostDelegateJsBundleAssetPath: String?
+    get() = hostHandlers.asSequence().mapNotNull { it.getBundleAssetName(useDevSupport) }.firstOrNull()
+  private val hostDelegateUseDeveloperSupport: Boolean
+    get() =
+      hostHandlers.asSequence().mapNotNull { it.useDeveloperSupport }.firstOrNull() ?: useDevSupport
+
+  override val jsBundleLoader: JSBundleLoader
+    get() {
+      val context = weakContext.get() ?: throw IllegalStateException("Unable to get concrete Context")
+      hostDelegateJsBundleFilePath?.let { jsBundleFile ->
+        if (jsBundleFile.startsWith("assets://")) {
+          return JSBundleLoader.createAssetLoader(context, jsBundleFile, true)
+        }
+        return JSBundleLoader.createFileLoader(jsBundleFile)
+      }
+      return JSBundleLoader.createAssetLoader(
+        context,
+        "assets://" + (hostDelegateJsBundleAssetPath ?: "index.android.bundle"),
+        true
+      )
+    }
+
+  override val reactPackages: List<ReactPackage>
+    get() = packageList
+
+  override fun handleInstanceException(error: Exception) {
+    if (hostHandlers.isEmpty()) {
+      throw error
+    }
+    hostHandlers.forEach { handler ->
+      handler.onReactInstanceException(hostDelegateUseDeveloperSupport, error)
+    }
+  }
+}
+`
+}
+
+function writeWindowActivity(androidRoot, packageName) {
+  const directory = path.join(androidRoot, 'app', 'src', 'main', 'java', ...packageName.split('.'))
+  fs.mkdirSync(directory, { recursive: true })
+  fs.writeFileSync(path.join(directory, 'OrcaWindowActivity.kt'), windowActivitySource(packageName))
+}
+
+module.exports = function withAndroidMultiWindow(config) {
+  const packageName = config.android?.package
+  if (!packageName || !PACKAGE_PATTERN.test(packageName)) {
+    throw new Error('android-multi-window: app.json must declare android.package')
+  }
+  config = withAndroidManifest(config, (cfg) => {
+    patchManifest(cfg.modResults, packageName)
+    return cfg
+  })
+  return withDangerousMod(config, [
+    'android',
+    (cfg) => {
+      writeWindowActivity(cfg.modRequest.platformProjectRoot, packageName)
+      return cfg
+    }
+  ])
+}
+
+module.exports.patchManifest = patchManifest
+module.exports.windowActivitySource = windowActivitySource

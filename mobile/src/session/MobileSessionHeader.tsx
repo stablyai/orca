@@ -69,6 +69,7 @@ export type MobileSessionHeaderController = Pick<
   | 'bulkClose'
   | 'presentation'
   | 'panelRoutes'
+  | 'feedback'
   | 'bot'
 > &
   MobileSessionTabSummariesController &
