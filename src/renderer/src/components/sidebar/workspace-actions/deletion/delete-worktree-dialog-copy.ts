@@ -77,6 +77,55 @@ function getBatchDeleteDescription(
   )
 }
 
+/** The cloud VMs a deletion destroys, and whether every deleted workspace is on one. */
+type CloudVmLoss = { vmCount: number; coversAllTargets: boolean }
+
+export function cloudVmsTooSentence(vmCount: number, t: Translate): string {
+  return t(
+    'worktree.delete.cloudVmsToo',
+    '{{count}} cloud VMs are deleted too. Anything on them you haven’t pushed will be lost.',
+    {
+      count: vmCount,
+      defaultValue_one: 'A cloud VM is deleted too. Anything on it you haven’t pushed will be lost.'
+    }
+  )
+}
+
+function withCloudVmLoss(description: string, { vmCount }: CloudVmLoss, t: Translate): string {
+  return vmCount === 0 ? description : `${description} ${cloudVmsTooSentence(vmCount, t)}`
+}
+
+function getBatchCloudVmDescription(
+  args: { worktreeCount: number; cloudVmLoss: CloudVmLoss },
+  scope: DeleteRemovalScope,
+  t: Translate
+): string | null {
+  const { vmCount, coversAllTargets } = args.cloudVmLoss
+  if (vmCount > 0 && coversAllTargets) {
+    return t(
+      'worktree.delete.cloudVmBatch',
+      'Deletes these workspaces and their cloud VMs. Anything you haven’t pushed will be lost.',
+      {
+        count: vmCount,
+        defaultValue_one:
+          'Deletes these workspaces and their cloud VM. Anything you haven’t pushed will be lost.'
+      }
+    )
+  }
+  if (vmCount === 1 && scope === 'git') {
+    return t(
+      'worktree.delete.cloudVmMixed',
+      'Deletes {{count}} worktrees and a cloud VM, with anything on it you haven’t pushed. Other branches are kept if unmerged.',
+      {
+        count: args.worktreeCount,
+        defaultValue_one:
+          'Deletes {{count}} worktree and a cloud VM, with anything on it you haven’t pushed. Other branches are kept if unmerged.'
+      }
+    )
+  }
+  return null
+}
+
 function taskDeletionDescription(multiple: boolean, t: Translate): string {
   return multiple
     ? t(
@@ -89,13 +138,14 @@ function taskDeletionDescription(multiple: boolean, t: Translate): string {
       )
 }
 
-export function getDeleteWorktreeDialogCopy(
+function getDeleteWorktreeDialogCopy(
   args: {
     isBatchDelete: boolean
     worktreeCount: number
     folderWorkspaceDeleteCount: number
     isFolderWorkspaceDelete: boolean
     hasTaskFolder?: boolean
+    cloudVmLoss: CloudVmLoss
   },
   t: Translate = translate
 ): {
@@ -103,27 +153,34 @@ export function getDeleteWorktreeDialogCopy(
   description: string
   mainWorktreeBlocker: string
 } {
+  const { cloudVmLoss } = args
+  const batchScope = getDeleteRemovalScope(args.worktreeCount, args.folderWorkspaceDeleteCount)
+  const cloudVmDescription = args.isBatchDelete
+    ? getBatchCloudVmDescription(args, args.hasTaskFolder ? 'mixed' : batchScope, t)
+    : cloudVmLoss.vmCount > 0
+      ? t(
+          'worktree.delete.cloudVmSingle',
+          'Deletes this workspace and its cloud VM. Anything you haven’t pushed will be lost.'
+        )
+      : null
+  const description = args.hasTaskFolder
+    ? taskDeletionDescription(args.isBatchDelete, t)
+    : args.isBatchDelete
+      ? getBatchDeleteDescription(args.worktreeCount, batchScope, t)
+      : args.isFolderWorkspaceDelete
+        ? t(
+            'auto.components.sidebar.DeleteWorktreeDialog.removeSingleFolderFromOrca',
+            'Removes it from Orca. The folder on disk is kept.'
+          )
+        : t(
+            'auto.components.sidebar.DeleteWorktreeDialog.deleteSingleWorktreeAndBranch',
+            'Deletes this workspace from disk. Merged branches are deleted too.'
+          )
   return {
     targetClassName: args.isBatchDelete
       ? 'font-medium text-foreground'
       : 'break-all font-medium text-foreground',
-    description: args.hasTaskFolder
-      ? taskDeletionDescription(args.isBatchDelete, t)
-      : args.isBatchDelete
-        ? getBatchDeleteDescription(
-            args.worktreeCount,
-            getDeleteRemovalScope(args.worktreeCount, args.folderWorkspaceDeleteCount),
-            t
-          )
-        : args.isFolderWorkspaceDelete
-          ? t(
-              'auto.components.sidebar.DeleteWorktreeDialog.removeSingleFolderFromOrca',
-              'Removes it from Orca. The folder on disk is kept.'
-            )
-          : t(
-              'auto.components.sidebar.DeleteWorktreeDialog.deleteSingleWorktreeAndBranch',
-              'Deletes this workspace from disk. Merged branches are deleted too.'
-            ),
+    description: cloudVmDescription ?? withCloudVmLoss(description, cloudVmLoss, t),
     mainWorktreeBlocker: args.isFolderWorkspaceDelete
       ? t(
           'auto.components.sidebar.DeleteWorktreeDialog.removeFolderProjectInstead',
@@ -136,17 +193,36 @@ export function getDeleteWorktreeDialogCopy(
   }
 }
 
-export function getDeleteWorktreeLineageDialogDescription(
-  args: {
-    childWorkspaceCount: number
-    keepChildren: boolean
-    isFolderWorkspaceDelete: boolean
-    hasTaskFolder?: boolean
-    deleteTargetCount: number
-    folderWorkspaceDeleteCount: number
-  },
+type LineageDeleteArgs = {
+  childWorkspaceCount: number
+  keepChildren: boolean
+  isFolderWorkspaceDelete: boolean
+  hasTaskFolder?: boolean
+  deleteTargetCount: number
+  folderWorkspaceDeleteCount: number
+}
+
+function getDeleteWorktreeLineageDialogDescription(
+  args: LineageDeleteArgs & { cloudVmLoss: CloudVmLoss },
   t: Translate = translate
 ): string | null {
+  const { cloudVmLoss } = args
+  if (!args.keepChildren && cloudVmLoss.vmCount === 1 && cloudVmLoss.coversAllTargets) {
+    return t(
+      'worktree.delete.cloudVmChildren',
+      'Also deletes {{count}} child workspaces and their cloud VM. Anything you haven’t pushed will be lost.',
+      {
+        count: args.childWorkspaceCount,
+        defaultValue_one:
+          'Also deletes {{count}} child workspace and its cloud VM. Anything you haven’t pushed will be lost.'
+      }
+    )
+  }
+  const description = getLineageDeleteDescription(args, t)
+  return description && withCloudVmLoss(description, cloudVmLoss, t)
+}
+
+function getLineageDeleteDescription(args: LineageDeleteArgs, t: Translate): string | null {
   const count = args.childWorkspaceCount
   if (args.keepChildren) {
     // Folder and task parents keep their own single-delete copy.
@@ -192,6 +268,28 @@ export function getDeleteWorktreeLineageDialogDescription(
     'Also deletes {{count}} child workspaces.',
     { count, defaultValue_one: 'Also deletes {{count}} child workspace.' }
   )
+}
+
+type DeleteCopyArgs = Omit<Parameters<typeof getDeleteWorktreeDialogCopy>[0], 'cloudVmLoss'>
+
+/** One copy for each number of cloud VMs that can go, from none to all. */
+export function getDeleteQuestionCopies(
+  args: DeleteCopyArgs,
+  /** Null when the children aren't part of the question. */
+  lineage: LineageDeleteArgs | null,
+  atRisk: CloudVmLoss,
+  t: Translate
+): ReturnType<typeof getDeleteWorktreeDialogCopy>[] {
+  return Array.from({ length: atRisk.vmCount + 1 }, (_, vmCount) => {
+    const cloudVmLoss = {
+      vmCount,
+      coversAllTargets: atRisk.coversAllTargets && vmCount === atRisk.vmCount
+    }
+    const copy = getDeleteWorktreeDialogCopy({ ...args, cloudVmLoss }, t)
+    const lineageDescription =
+      lineage && getDeleteWorktreeLineageDialogDescription({ ...lineage, cloudVmLoss }, t)
+    return { ...copy, description: lineageDescription || copy.description }
+  })
 }
 
 export function getDeleteWorktreeDialogTitle(

@@ -3786,11 +3786,11 @@
       "archiveHookOnlyInCheckout": "Le script d’archivage ne s’exécutera pas : il se trouve dans le fichier orca.yaml du checkout, mais la racine du projet n’a pas de fichier orca.yaml.",
       "ignoredUnchecked": "Les fichiers ignorés n'ont pas pu être entièrement vérifiés",
       "removeTitle": "Retirer l'espace de travail",
-      "removeFolderMessage": "Retirer « {{name}} » d'Orca ? Le dossier sur le disque est conservé."
+      "removeFolderMessage": "Retirer « {{name}} » d'Orca ? Le dossier sur le disque est conservé.",
+      "cloudVmLost": "Cela supprime aussi sa VM cloud. Tout ce que vous n’avez pas poussé sera perdu."
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "Supprimer « {{name}} » ({{branch}}) ?",
-      "deleteDestroysEnvironment": "Cela détruit aussi l’environnement « {{environment}} » qu’Orca a créé pour lui, avec les modifications non validées et les terminaux en cours qui s’y trouvent.",
       "deleteKeepsEnvironment": "L’environnement « {{environment}} » qu’Orca a créé pour lui continue de tourner : sa recette n’a pas d’étape de destruction.",
       "pin": "Épingler",
       "removeHost": "Supprimer l'hôte",

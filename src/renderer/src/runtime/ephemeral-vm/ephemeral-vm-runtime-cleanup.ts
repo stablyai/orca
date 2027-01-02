@@ -68,6 +68,13 @@ function vmWorkspaceDeletion(
   return { workspaceId, lastSeenWorkspaceId: lastSeen?.id }
 }
 
+const destroyedVmHostIds = new Set<ExecutionHostId>()
+
+/** Whatever was only on this VM is gone with it, including branches Git kept. */
+export function wasVmDestroyed(hostId: ExecutionHostId | undefined): boolean {
+  return hostId !== undefined && destroyedVmHostIds.has(hostId)
+}
+
 export async function cleanupEphemeralVmRuntimesForDeleted(args: {
   /** Workspace deletes only: keeps a VM not proven empty. Project removal destroys it. */
   deletedWorkspace?: DeletedWorkspace
@@ -130,6 +137,11 @@ export async function cleanupEphemeralVmRuntimesForDeleted(args: {
             : undefined,
           deletion: args.deletedWorkspace && vmWorkspaceDeletion(args.deletedWorkspace, runtime)
         })
+        if (cleaned.cleanupStatus === 'succeeded') {
+          for (const hostId of vmExecutionHostIds(runtime)) {
+            destroyedVmHostIds.add(hostId)
+          }
+        }
         releasedServer ||=
           runtime.runtimeEnvironmentId !== undefined || runtime.sshTargetId !== undefined
         if (runtime.sshTargetId) {

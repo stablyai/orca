@@ -3788,7 +3788,6 @@
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "Удалить «{{name}}» ({{branch}})?",
-      "deleteDestroysEnvironment": "Также будет уничтожено окружение «{{environment}}», созданное для него Orca, вместе с незакоммиченными изменениями и запущенными терминалами.",
       "deleteKeepsEnvironment": "Окружение «{{environment}}», созданное для него Orca, продолжит работать: в его рецепте нет шага уничтожения.",
       "pin": "Закрепить",
       "removeHost": "Удалить компьютер",
@@ -3911,6 +3910,7 @@
       "ignoredUnchecked": "Не удалось полностью проверить игнорируемые файлы",
       "removeTitle": "Убрать рабочее пространство",
       "removeFolderMessage": "Убрать «{{name}}» из Orca? Папка на диске сохранится.",
+      "cloudVmLost": "Облачная ВМ тоже будет удалена. Всё неотправленное будет потеряно.",
       "archiveHookOnlyInCheckout": "Скрипт архивации не запустится: он задан в orca.yaml этой рабочей копии, но в корне проекта нет orca.yaml."
     },
     "hostBottomBar": {

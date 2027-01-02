@@ -9751,6 +9751,7 @@
           "removeDescriptionVmRecipe": "這會從 Orca 中移除 {{name}}。其虛擬機器環境範本決定是否永久刪除環境及其檔案。",
           "linkedWorkspaceWarning_other": "此專案中的 {{count}} 個工作區也會從 Orca 中移除。",
           "openTerminalWarning_other": "此專案中開啟的 {{count}} 個終端機將會關閉。",
+          "removeDescriptionCloudVm": "這會從 Orca 中移除 {{name}} 並刪除其雲端虛擬機器。所有未推送的內容都將遺失。",
           "linkedWorkspaceWarning_one": "此專案中的 {{count}} 個工作區也會從 Orca 中移除。",
           "openTerminalWarning_one": "此專案中開啟的 {{count}} 個終端機將會關閉。"
         },
@@ -26302,6 +26303,8 @@
           "deletePermanently": "永久刪除",
           "retryDescription": "這會永久刪除 {{name}} 及其本機檔案。",
           "showMore": "再顯示 {{count}} 個",
+          "cloudVmSection": "雲端虛擬機器和未推送的工作將遺失",
+          "retryCloudVmDescription": "這會永久刪除 {{name}}、其本機檔案及其雲端虛擬機器。所有未推送的內容都將遺失。",
           "title_one": "刪除 {{count}} 個工作區？"
         },
         "review": {
@@ -29656,7 +29659,16 @@
       "taskBatchDescription": "從 Orca 移除這些工作區，並刪除其 Git 工作樹（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
       "taskDescription": "從磁碟刪除此工作區中的所有工作樹（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
       "taskChanges": "刪除前請先提交或貯存每個存放庫中的變更。",
-      "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的簽出目錄還原到原始路徑後重試。"
+      "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的簽出目錄還原到原始路徑後重試。",
+      "cloudVmsToo_one": "同時會刪除一台雲端虛擬機器。其中所有未推送的內容都將遺失。",
+      "cloudVmsToo_other": "同時會刪除 {{count}} 台雲端虛擬機器。其中所有未推送的內容都將遺失。",
+      "cloudVmBatch_one": "刪除這些工作區及其雲端虛擬機器。所有未推送的內容都將遺失。",
+      "cloudVmBatch_other": "刪除這些工作區及其雲端虛擬機器。所有未推送的內容都將遺失。",
+      "cloudVmMixed_one": "刪除 {{count}} 個工作樹和一台雲端虛擬機器，包括其中所有未推送的內容。其他未合併的分支會保留。",
+      "cloudVmMixed_other": "刪除 {{count}} 個工作樹和一台雲端虛擬機器，包括其中所有未推送的內容。其他未合併的分支會保留。",
+      "cloudVmSingle": "刪除此工作區及其雲端虛擬機器。所有未推送的內容都將遺失。",
+      "cloudVmChildren_one": "同時刪除 {{count}} 個子工作區及其雲端虛擬機器。所有未推送的內容都將遺失。",
+      "cloudVmChildren_other": "同時刪除 {{count}} 個子工作區及其雲端虛擬機器。所有未推送的內容都將遺失。"
     },
     "archiveTrust": {
       "changedKept": "封存指令碼未執行：orca.yaml 在你核准後已變更。工作區已保留。再次刪除即可檢閱新指令碼。",

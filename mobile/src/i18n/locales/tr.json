@@ -3616,7 +3616,6 @@
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "“{{name}}” ({{branch}}) silinsin mi?",
-      "deleteDestroysEnvironment": "Orca'nın bunun için oluşturduğu \"{{environment}}\" ortamı da, içindeki commit edilmemiş değişiklikler ve çalışan terminallerle birlikte yok edilir.",
       "deleteKeepsEnvironment": "Orca'nın bunun için oluşturduğu \"{{environment}}\" ortamı çalışmaya devam eder: tarifinde yok etme adımı yok.",
       "pin": "Sabitle",
       "removeHost": "Sunucuyu Kaldır",
@@ -3737,7 +3736,8 @@
       "archiveHookOnlyInCheckout": "Arşiv betiği çalışmayacak: checkout klasöründeki orca.yaml dosyasında tanımlı, ancak proje kökünde orca.yaml yok.",
       "ignoredUnchecked": "Yok sayılan dosyalar tam olarak kontrol edilemedi",
       "removeTitle": "Çalışma alanını kaldır",
-      "removeFolderMessage": "“{{name}}” Orca’dan kaldırılsın mı? Diskteki klasör korunur."
+      "removeFolderMessage": "“{{name}}” Orca’dan kaldırılsın mı? Diskteki klasör korunur.",
+      "cloudVmLost": "Bulut sanal makinesi de silinir. Push etmediğiniz her şey kaybolur."
     },
     "hostBottomBar": {
       "workspaceOptions": "Çalışma alanı seçenekleri",

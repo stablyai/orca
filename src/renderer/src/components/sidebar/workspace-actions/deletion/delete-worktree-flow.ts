@@ -34,6 +34,7 @@ import {
   wslOfflineWorkspaceDistro
 } from './wsl-offline-workspace-forget'
 import { collectRemovalUnsavedFiles } from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
+import { runUnlessCloudVmLost } from './cloud-vm-loss'
 import { runUnlessUnsavedInOtherWindow } from './other-window-unsaved-files'
 
 function refuseMissingWorktree(worktreeId: string): void {
@@ -138,10 +139,21 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
     (state.settings?.skipDeleteWorktreeConfirm ?? false) &&
     collectRemovalUnsavedFiles(useAppStore.getState, [target]).length === 0
   if (skipConfirm && !hasLineageChildren) {
-    runUnlessUnsavedInOtherWindow(
+    const askAfterAll = (lostVmHosts?: ReadonlySet<ExecutionHostId>): void =>
+      void runWorktreeBatchDelete(
+        toWorktreeDeleteIdentities([target]),
+        { forceConfirm: true },
+        lostVmHosts
+      )
+    runUnlessCloudVmLost(
       [target],
-      () => void runWorktreeDeletesInParallel([target]),
-      () => runWorktreeBatchDelete(toWorktreeDeleteIdentities([target]), { forceConfirm: true })
+      () =>
+        runUnlessUnsavedInOtherWindow(
+          [target],
+          () => void runWorktreeDeletesInParallel([target]),
+          () => askAfterAll()
+        ),
+      askAfterAll
     )
     return
   }
@@ -163,7 +175,9 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
 
 export function runWorktreeBatchDelete(
   requestedWorktrees: readonly string[] | readonly WorktreeDeleteIdentity[],
-  options: WorktreeBatchDeleteOptions = {}
+  options: WorktreeBatchDeleteOptions = {},
+  /** Cloud VMs already known to go, so the question doesn't ask them again. */
+  lostVmHosts?: ReadonlySet<ExecutionHostId>
 ): boolean {
   const state = useAppStore.getState()
   const targets = resolveWorktreeBatchDeleteTargets(requestedWorktrees, (worktreeId, hostId) =>
@@ -221,8 +235,12 @@ export function runWorktreeBatchDelete(
           options.onDeleted?.(deletedTargets)
         }
       })
-    runUnlessUnsavedInOtherWindow(targets, deleteNow, () =>
-      runWorktreeBatchDelete(requestedWorktrees, { ...options, forceConfirm: true })
+    const askAfterAll = (lost?: ReadonlySet<ExecutionHostId>): void =>
+      void runWorktreeBatchDelete(requestedWorktrees, { ...options, forceConfirm: true }, lost)
+    runUnlessCloudVmLost(
+      targets,
+      () => runUnlessUnsavedInOtherWindow(targets, deleteNow, () => askAfterAll()),
+      askAfterAll
     )
     return true
   }
@@ -245,6 +263,7 @@ export function runWorktreeBatchDelete(
       ...(options.forceConfirm || singleTargetHasLineageChildren
         ? { allowSkipConfirm: false }
         : {}),
+      ...(lostVmHosts ? { lostVmHosts } : {}),
       ...(options.onDeleted ? { onDeleted: options.onDeleted } : {}),
       ...(options.forceOnConfirm === false ? { forceOnConfirm: false } : {})
     })

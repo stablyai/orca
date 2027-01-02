@@ -8375,7 +8375,8 @@
           "linkedWorkspaceWarning_one": "이 프로젝트의 워크스페이스 {{count}}개도 Orca에서 제거됩니다.",
           "linkedWorkspaceWarning_other": "이 프로젝트의 워크스페이스 {{count}}개도 Orca에서 제거됩니다.",
           "openTerminalWarning_one": "이 프로젝트에서 열려 있는 터미널 {{count}}개가 닫힙니다.",
-          "openTerminalWarning_other": "이 프로젝트에서 열려 있는 터미널 {{count}}개가 닫힙니다."
+          "openTerminalWarning_other": "이 프로젝트에서 열려 있는 터미널 {{count}}개가 닫힙니다.",
+          "removeDescriptionCloudVm": "이렇게 하면 Orca에서 {{name}}이(가) 제거되고 해당 클라우드 VM이 삭제됩니다. 푸시하지 않은 것은 모두 사라집니다."
         },
         "SetupScriptCodeBlock": {
           "showLess": "간략히 보기",
@@ -24962,7 +24963,9 @@
           "back": "뒤로",
           "deletePermanently": "영구 삭제",
           "retryDescription": "{{name}} 및 해당 로컬 파일이 영구적으로 삭제됩니다.",
-          "showMore": "{{count}}개 더 보기"
+          "showMore": "{{count}}개 더 보기",
+          "cloudVmSection": "클라우드 VM과 푸시하지 않은 작업이 사라집니다",
+          "retryCloudVmDescription": "{{name}}, 해당 로컬 파일 및 클라우드 VM이 영구적으로 삭제됩니다. 푸시하지 않은 것은 모두 사라집니다."
         },
         "review": {
           "scannedJustNow": "방금 스캔함",
@@ -29600,7 +29603,16 @@
       "taskBatchDescription": "이 워크스페이스들을 Orca에서 제거하고 무시된 파일을 포함한 Git 워크트리를 삭제합니다. 원본 저장소와 연결된 폴더는 유지됩니다.",
       "taskDescription": "무시된 파일을 포함하여 이 워크스페이스의 모든 워크트리를 디스크에서 삭제합니다. 원본 저장소와 연결된 폴더는 유지됩니다.",
       "taskChanges": "삭제하기 전에 각 저장소의 변경 사항을 커밋하거나 스태시하세요.",
-      "taskUnavailable": "Orca가 모든 저장소를 확인하지 못했습니다. 누락된 체크아웃을 원래 경로로 복원한 후 다시 시도하세요."
+      "taskUnavailable": "Orca가 모든 저장소를 확인하지 못했습니다. 누락된 체크아웃을 원래 경로로 복원한 후 다시 시도하세요.",
+      "cloudVmsToo_one": "클라우드 VM 1개도 삭제됩니다. 그 VM에서 푸시하지 않은 것은 모두 사라집니다.",
+      "cloudVmsToo_other": "클라우드 VM {{count}}개도 삭제됩니다. 그 VM들에서 푸시하지 않은 것은 모두 사라집니다.",
+      "cloudVmBatch_one": "이 워크스페이스들과 해당 클라우드 VM을 삭제합니다. 푸시하지 않은 것은 모두 사라집니다.",
+      "cloudVmBatch_other": "이 워크스페이스들과 해당 클라우드 VM들을 삭제합니다. 푸시하지 않은 것은 모두 사라집니다.",
+      "cloudVmMixed_one": "워크트리 {{count}}개와 클라우드 VM 1개를 그 VM에서 푸시하지 않은 것까지 모두 삭제합니다. 병합되지 않은 다른 브랜치는 유지됩니다.",
+      "cloudVmMixed_other": "워크트리 {{count}}개와 클라우드 VM 1개를 그 VM에서 푸시하지 않은 것까지 모두 삭제합니다. 병합되지 않은 다른 브랜치는 유지됩니다.",
+      "cloudVmSingle": "이 워크스페이스와 해당 클라우드 VM을 삭제합니다. 푸시하지 않은 것은 모두 사라집니다.",
+      "cloudVmChildren_one": "하위 워크스페이스 {{count}}개와 해당 클라우드 VM도 삭제합니다. 푸시하지 않은 것은 모두 사라집니다.",
+      "cloudVmChildren_other": "하위 워크스페이스 {{count}}개와 해당 클라우드 VM도 삭제합니다. 푸시하지 않은 것은 모두 사라집니다."
     },
     "archiveTrust": {
       "changedKept": "아카이브 스크립트가 실행되지 않았습니다. 승인한 후 orca.yaml이 변경되었습니다. 워크스페이스는 유지되었습니다. 새 스크립트를 검토하려면 다시 삭제하세요.",

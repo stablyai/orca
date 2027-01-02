@@ -9771,7 +9771,8 @@
           "linkedWorkspaceWarning_one": "{{count}} workspace in this project will also be removed from Orca.",
           "linkedWorkspaceWarning_other": "{{count}} workspaces in this project will also be removed from Orca.",
           "openTerminalWarning_one": "{{count}} open terminal in this project will be closed.",
-          "openTerminalWarning_other": "{{count}} open terminals in this project will be closed."
+          "openTerminalWarning_other": "{{count}} open terminals in this project will be closed.",
+          "removeDescriptionCloudVm": "This removes {{name}} from Orca and deletes its cloud VM. Anything you haven’t pushed will be lost."
         },
         "SetupScriptCodeBlock": {
           "showLess": "Show less",
@@ -26323,7 +26324,9 @@
           "back": "Back",
           "deletePermanently": "Delete permanently",
           "retryDescription": "This permanently deletes {{name}} and its local files.",
-          "showMore": "Show {{count}} more"
+          "showMore": "Show {{count}} more",
+          "cloudVmSection": "Cloud VM and unpushed work will be lost",
+          "retryCloudVmDescription": "This permanently deletes {{name}}, its local files and its cloud VM. Anything you haven’t pushed will be lost."
         },
         "review": {
           "title": "Review workspaces",
@@ -29725,7 +29728,16 @@
       "taskBatchDescription": "Removes these workspaces from Orca and deletes their Git worktrees, including ignored files. Original repositories and linked folders are kept.",
       "taskDescription": "Deletes all worktrees in this workspace from disk, including ignored files. Original repositories and linked folders are kept.",
       "taskChanges": "Commit or stash changes in each repository before deleting.",
-      "taskUnavailable": "Orca couldn’t check every repository. Restore missing checkouts to their original paths and try again."
+      "taskUnavailable": "Orca couldn’t check every repository. Restore missing checkouts to their original paths and try again.",
+      "cloudVmsToo_one": "A cloud VM is deleted too. Anything on it you haven’t pushed will be lost.",
+      "cloudVmsToo_other": "{{count}} cloud VMs are deleted too. Anything on them you haven’t pushed will be lost.",
+      "cloudVmBatch_one": "Deletes these workspaces and their cloud VM. Anything you haven’t pushed will be lost.",
+      "cloudVmBatch_other": "Deletes these workspaces and their cloud VMs. Anything you haven’t pushed will be lost.",
+      "cloudVmMixed_one": "Deletes {{count}} worktree and a cloud VM, with anything on it you haven’t pushed. Other branches are kept if unmerged.",
+      "cloudVmMixed_other": "Deletes {{count}} worktrees and a cloud VM, with anything on it you haven’t pushed. Other branches are kept if unmerged.",
+      "cloudVmSingle": "Deletes this workspace and its cloud VM. Anything you haven’t pushed will be lost.",
+      "cloudVmChildren_one": "Also deletes {{count}} child workspace and its cloud VM. Anything you haven’t pushed will be lost.",
+      "cloudVmChildren_other": "Also deletes {{count}} child workspaces and their cloud VM. Anything you haven’t pushed will be lost."
     }
   },
   "projectBoard": {

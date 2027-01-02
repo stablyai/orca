@@ -1,7 +1,6 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
-import { showNestedWorktreePreservedBranchesToast } from '@/store/slices/worktrees/teardown/nested-worktree-preserved-branches-toast'
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
@@ -109,7 +108,6 @@ export async function dispatchWorktreeRemoval(args: {
   if (result?.replacementCheckoutAtPath === true) {
     args.onRefused?.()
   }
-  showNestedWorktreePreservedBranchesToast(result?.nestedPreservedBranches)
   warnIfDetachedCommitsNotSaved(result)
   warnIfWorktreeBranchRecovery(result, recoveryScope)
   // An older relay can reconnect to a new runtime without checking which one receives the request.

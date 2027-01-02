@@ -5,6 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { wasVmDestroyed } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { Button } from '@/components/ui/button'
 import {
   preservedBranchCleanupKey,
@@ -132,8 +133,10 @@ function PreservedBranchBatchToastCard({
 
 export function showPreservedBranchBatchToast(
   workspaceCount: number,
-  branches: readonly PreservedBranchCleanup[]
+  preserved: readonly PreservedBranchCleanup[]
 ): void {
+  // An earlier delete in the batch can keep a branch on a VM that a later one destroys.
+  const branches = preserved.filter((branch) => !wasVmDestroyed(branch.hostId))
   if (branches.length === 0) {
     return
   }

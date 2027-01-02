@@ -1260,11 +1260,11 @@
       "archiveHookOnlyInCheckout": "The archive script won't run: it's in the checkout's orca.yaml, but the project root has no orca.yaml.",
       "ignoredUnchecked": "Ignored files could not be fully checked",
       "removeTitle": "Remove workspace",
-      "removeFolderMessage": "Remove \"{{name}}\" from Orca? The folder on disk is kept."
+      "removeFolderMessage": "Remove \"{{name}}\" from Orca? The folder on disk is kept.",
+      "cloudVmLost": "This also deletes its cloud VM. Anything you haven’t pushed will be lost."
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "Delete \"{{name}}\" ({{branch}})?",
-      "deleteDestroysEnvironment": "This also destroys the environment \"{{environment}}\" that Orca created for it, with any uncommitted work and running terminals on it.",
       "deleteKeepsEnvironment": "The environment \"{{environment}}\" that Orca created for it keeps running: its recipe has no destroy step.",
       "sleep": "Sleep",
       "unpin": "Unpin",

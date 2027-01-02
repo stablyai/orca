@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { destroysVm } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
 import type { EphemeralVmHostLifecycle } from '#shared/execution-host/execution-host-health'
 import type { EphemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
@@ -18,9 +19,14 @@ export type EphemeralVmWorkspaceRuntime = Pick<
   canSuspend: boolean
 }
 
+/** A VM that goes with its last workspace. */
+type DestroyableVm = Pick<EphemeralVmRuntimeRecord, 'workspaceId' | 'runtimeEnvironmentId'>
+
 export type EphemeralVmLifecycleSlice = {
   /** Live (not cleaned up) VM runtimes by the workspace they back. */
   ephemeralVmRuntimesByWorkspaceId: Record<string, EphemeralVmWorkspaceRuntime>
+  /** A list, because two VMs can share a workspace id. */
+  destroyableVms: readonly DestroyableVm[]
   /** Workspaces whose VM resume is in flight; the record only flips when it finishes. */
   wakingEphemeralVmWorkspaceIds: Record<string, true>
   refreshEphemeralVmRuntimes: () => Promise<void>
@@ -106,6 +112,14 @@ function sameRuntimes(
   })
 }
 
+function projectDestroyableVms(records: readonly EphemeralVmRuntimeRecord[]): DestroyableVm[] {
+  return records
+    .filter(
+      (record) => record.workspaceId && !RETIRED_STATUSES.has(record.status) && destroysVm(record)
+    )
+    .map(({ workspaceId, runtimeEnvironmentId }) => ({ workspaceId, runtimeEnvironmentId }))
+}
+
 let refreshSequence = 0
 let latestRefresh: Promise<void> = Promise.resolve()
 
@@ -116,6 +130,7 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
   EphemeralVmLifecycleSlice
 > = (set) => ({
   ephemeralVmRuntimesByWorkspaceId: {},
+  destroyableVms: [],
   wakingEphemeralVmWorkspaceIds: {},
   refreshEphemeralVmRuntimes: () => {
     const listRuntimes = window.api?.ephemeralVm?.listRuntimes
@@ -124,16 +139,19 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
     }
     const sequence = ++refreshSequence
     const refresh = (async (): Promise<void> => {
-      const next = projectEphemeralVmWorkspaceRuntimes(await listRuntimes())
+      const records = await listRuntimes()
+      const next = projectEphemeralVmWorkspaceRuntimes(records)
+      const destroyableVms = projectDestroyableVms(records)
       // Out-of-order replies must not roll a newer lifecycle status back; a superseded caller
       // settles with the newer read, so it never acts on a store that has not caught up.
       if (sequence !== refreshSequence) {
         return latestRefresh
       }
       set((state) =>
-        sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
+        sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next) &&
+        JSON.stringify(state.destroyableVms) === JSON.stringify(destroyableVms)
           ? state
-          : { ephemeralVmRuntimesByWorkspaceId: next }
+          : { ephemeralVmRuntimesByWorkspaceId: next, destroyableVms }
       )
     })()
     latestRefresh = refresh

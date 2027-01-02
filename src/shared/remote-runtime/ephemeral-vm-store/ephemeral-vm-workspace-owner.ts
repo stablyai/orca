@@ -52,3 +52,12 @@ export function isProvisionedRootRuntime(runtime: EphemeralVmRuntimeRecord): boo
     getEphemeralVmRecipeResultCheckoutMode(runtime.recipeResult) === 'provisioned-root'
   )
 }
+
+/** False when the recipe has no destroy step or switches it off: cleanup leaves the VM running. */
+export function destroysVm(runtime: EphemeralVmRuntimeRecord): boolean {
+  if (runtime.cleanupDisabled === true || runtime.recipe?.destroyDisabled === true) {
+    return false
+  }
+  // Older records carry no recipe snapshot; the destroy then reads orca.yaml, so assume it has one.
+  return runtime.recipe ? Boolean(runtime.recipe.destroy) : true
+}

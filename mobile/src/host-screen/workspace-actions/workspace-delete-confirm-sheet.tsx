@@ -10,6 +10,7 @@ import {
   useWorkspaceDeleteLoss,
   type WorkspaceDeleteLoss
 } from './workspace-delete-loss'
+import { useCloudVmLoss } from './workspace-cloud-vm-loss'
 import { spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
@@ -85,6 +86,7 @@ export function WorkspaceDeleteConfirmSheet(props: {
   const { row, onCancel, onDelete } = props
   const t = useMobileTranslation()
   const loss = useWorkspaceDeleteLoss(props)
+  const cloudVm = useCloudVmLoss(props)
   const name = row.displayName || row.repo
   const isFolder = isFolderWorkspaceRemoval(row)
   const line = lossLine(loss, t)
@@ -109,22 +111,28 @@ export function WorkspaceDeleteConfirmSheet(props: {
               { name, branch: shortBranchName(row.branch) }
             ),
         props.computer ?? '',
-        row.recipeEnvironment
-          ? row.recipeEnvironment.destroys === false
-            ? t(
-                'hostScreen.hostScreenOverlays.deleteKeepsEnvironment',
-                'The environment "{{environment}}" that Orca created for it keeps running: its recipe has no destroy step.',
-                { environment: row.recipeEnvironment.name }
-              )
-            : t(
-                'hostScreen.hostScreenOverlays.deleteDestroysEnvironment',
-                'This also destroys the environment "{{environment}}" that Orca created for it, with any uncommitted work and running terminals on it.',
-                { environment: row.recipeEnvironment.name }
-              )
+        row.recipeEnvironment?.destroys === false
+          ? t(
+              'hostScreen.hostScreenOverlays.deleteKeepsEnvironment',
+              'The environment "{{environment}}" that Orca created for it keeps running: its recipe has no destroy step.',
+              { environment: row.recipeEnvironment.name }
+            )
           : ''
       ]}
       details={
         <>
+          {cloudVm === 'none' ? null : (
+            // Its place is kept while it isn't said, so the sheet keeps its size.
+            <Text
+              style={[styles.cloudVm, cloudVm !== 'lost' && styles.unsaid]}
+              aria-hidden={cloudVm !== 'lost'}
+            >
+              {t(
+                'hostScreen.deleteConfirm.cloudVmLost',
+                'This also deletes its cloud VM. Anything you haven’t pushed will be lost.'
+              )}
+            </Text>
+          )}
           {line ? <Text style={styles.loss}>{line}</Text> : null}
           {detail ? (
             <Text style={styles.detail} numberOfLines={2}>
@@ -141,9 +149,9 @@ export function WorkspaceDeleteConfirmSheet(props: {
           ) : null}
         </>
       }
-      detailsId={`${loss.kind}\n${line}\n${detail}`}
+      detailsId={`${cloudVm}\n${loss.kind}\n${line}\n${detail}`}
       confirmLabel={isFolder ? t('common.remove', 'Remove') : t('common.delete', 'Delete')}
-      confirmInSheet={{ ready: loss.kind !== 'checking', busy: false }}
+      confirmInSheet={{ ready: loss.kind !== 'checking' && cloudVm !== 'checking', busy: false }}
       destructive
       onConfirm={() => onDelete(deleteLossAllowsForce(loss, row))}
       onCancel={onCancel}
@@ -152,6 +160,14 @@ export function WorkspaceDeleteConfirmSheet(props: {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  // Reads on from the question above it.
+  cloudVm: {
+    ...type.footnote,
+    color: colors.textSecondary,
+    marginTop: spacing.xs,
+    paddingHorizontal: spacing.lg
+  },
+  unsaid: { opacity: 0 },
   // Desktop's amber loss line, as plain text: what deleting throws away.
   loss: {
     ...type.footnote,

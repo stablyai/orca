@@ -3698,11 +3698,11 @@
       "archiveHookOnlyInCheckout": "아카이브 스크립트가 실행되지 않습니다: 체크아웃의 orca.yaml에 있지만 프로젝트 루트에는 orca.yaml이 없습니다.",
       "ignoredUnchecked": "무시된 파일을 모두 확인하지 못했습니다",
       "removeTitle": "워크스페이스 제거",
-      "removeFolderMessage": "Orca에서 \"{{name}}\"을(를) 제거하시겠습니까? 디스크의 폴더는 그대로 유지됩니다."
+      "removeFolderMessage": "Orca에서 \"{{name}}\"을(를) 제거하시겠습니까? 디스크의 폴더는 그대로 유지됩니다.",
+      "cloudVmLost": "클라우드 VM도 삭제됩니다. 푸시하지 않은 것은 모두 사라집니다."
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "\"{{name}}\" ({{branch}})을(를) 삭제하시겠습니까?",
-      "deleteDestroysEnvironment": "Orca가 이 워크스페이스용으로 만든 환경 \"{{environment}}\"도 함께 삭제되며, 그 안의 커밋되지 않은 작업과 실행 중인 터미널도 모두 사라집니다.",
       "deleteKeepsEnvironment": "Orca가 이 워크스페이스용으로 만든 환경 \"{{environment}}\"은(는) 계속 실행됩니다. 레시피에 삭제 단계가 없습니다.",
       "pin": "고정",
       "removeHost": "호스트 제거",
