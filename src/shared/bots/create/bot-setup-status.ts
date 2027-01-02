@@ -3,6 +3,7 @@
 // with the agent's words.
 import type { NativeChatMessage, NativeChatTextBlock } from '../../native-chat/native-chat-types'
 import { agentSessionFailureDetails } from '../../agent-session/failures/agent-session-start-problem-words'
+import type { AgentSessionFailureFact } from '../../agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountKind } from '../../agent-session/failures/agent-session-availability'
 
 /** Why the host refused the kickoff before any turn opened, with the agent's own words when it has
@@ -12,6 +13,7 @@ export type BotSetupRefusal = {
   providerDetail?: string
   /** The refusal's failure kind, which picks the action that fixes it. */
   kind?: string
+  failure?: AgentSessionFailureFact
   notSignedIn?: { account?: AgentSessionAccountKind }
 }
 

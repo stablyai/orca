@@ -86,7 +86,7 @@ export function nativeChatKickoffRefusal(session: KickoffSession): BotSetupRefus
   return {
     reason: latest.reason ?? '',
     ...(providerDetail ? { providerDetail } : {}),
-    ...(fact ? { kind: fact.kind } : {}),
+    ...(fact ? { kind: fact.kind, failure: fact } : {}),
     ...(fact?.kind === 'notSignedIn'
       ? { notSignedIn: fact.account ? { account: fact.account } : {} }
       : {})

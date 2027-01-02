@@ -4530,6 +4530,7 @@
     "failure": {
       "accountSwitchInProgress": "이 호스트에서 {{agent}} 설정을 변경하는 중입니다. 완료된 후 다시 시도하세요.",
       "agentCommandNotRunnable": "설정 → 에이전트에서 {{agent}}의 명령은 Orca가 찾을 수 있는 프로그램으로 시작해야 합니다. 변수, 파이프 및 기타 셸 구문은 지원되지 않습니다. 변수는 환경 설정을 사용하세요. 명령을 변경하거나 초기화하세요.",
+      "agentCommandNeedsProgram": "설정 → 에이전트에서 {{agent}}의 명령은 Orca가 찾을 수 있는 프로그램으로 시작해야 합니다.",
       "agentCommandFailed": "설정 → 에이전트에서 {{agent}}의 명령이 {{agent}}을(를) 시작하지 못했습니다: {{detail}}. 명령을 변경하거나 초기화하세요.",
       "antigravityAccountTypeUnsupported": "Antigravity는 선택한 계정 유형을 지원하지 않습니다. Antigravity를 업데이트하거나 설정에서 계정 유형을 변경하세요.",
       "antigravityCloudProjectMissing": "Google Agent Platform에는 Google Cloud 프로젝트가 필요합니다. `gcloud config set project <id>`를 실행하거나 설정에서 프로젝트를 입력하세요.",
@@ -4642,6 +4643,7 @@
       "providerRetrying": "{{agent}}에 일시적인 문제가 발생하여 다시 시도하고 있습니다.",
       "providerRetryingQuoted": "{{agent}}이(가) 다시 시도하고 있습니다: {{detail}}.",
       "providerStartFailed": "{{agent}}이(가) 시작을 마치기 전에 중지되었습니다.",
+      "providerStoppedWhileStarting": "{{agent}}이(가) 시작 중에 중지되었습니다.",
       "savedConversationMissing": "{{agent}}에서 이 채팅의 저장된 대화를 찾을 수 없습니다.",
       "claudeBackgroundSessionOwned": "Claude가 이미 백그라운드 세션에서 이 대화를 진행하고 있습니다. 여기에서 계속하려면 `claude agents`로 해당 세션을 찾아 중지하세요. 중지하면 진행 중인 작업이 중단됩니다.",
       "queueFull": "에이전트를 기다리는 메시지가 너무 많아 이 메시지는 전송되지 않았습니다.",

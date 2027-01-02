@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, Copy, RotateCcw } from 'lucide-react'
+import { Check, ChevronRight, Copy, RotateCcw } from 'lucide-react'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { botTarget } from '@/lib/bot-hosts'
 import { toast } from 'sonner'
@@ -27,7 +27,7 @@ import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/nativ
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { BotAvatar } from '../avatars/BotAvatar'
 import type { NativeChatComposerNotice } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
-import { NativeChatDetailsDisclosure } from '@/components/native-chat/messages/diagnostics/NativeChatProviderDetails'
+import { NativeChatDetailsBody } from '@/components/native-chat/messages/diagnostics/NativeChatProviderDetails'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import { useStructuredAgentSessionHostExecutionPhase } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import { NativeChatLiveSweep } from '@/components/native-chat/conversation/turns/NativeChatLiveClock'
@@ -36,6 +36,9 @@ import { NativeChatInstallStrip } from '@/components/native-chat/host-access/Nat
 import { NativeChatSignInStrip } from '@/components/native-chat/host-access/NativeChatSignInStrip'
 import { useBotSetupInstall } from './BotSetupInstall'
 import { useBotSignInWhere } from '../hosts/bot-sign-in-where'
+import { selectBotComputerLabel } from '../hosts/use-bot-host-label'
+import { nativeChatFailureNoticeText } from '@/components/native-chat/messages/notices/native-chat-failure-notice-text'
+import { useAppStore } from '@/store'
 
 async function tryAgain(bot: Bot): Promise<void> {
   try {
@@ -55,16 +58,26 @@ function RetryIcon(): React.JSX.Element {
   return slow ? <LoadingSpinner className="size-3.5" /> : <RotateCcw className="size-3.5" />
 }
 
-const actionClass =
-  'h-auto min-h-7 max-w-full whitespace-normal [overflow-wrap:anywhere] @max-[17rem]/actions:w-full'
+/** Short even lines. Chromium balances six at most; pretty still keeps a last word from hanging alone. */
+const reasonClass = (reason: string): string =>
+  cn(
+    'max-w-64 text-sm text-chat-foreground-faint [overflow-wrap:anywhere]',
+    reason.length > 150 ? 'text-pretty' : 'text-balance'
+  )
+
+const actionClass = 'h-auto min-h-7 max-w-full whitespace-normal [overflow-wrap:anywhere]'
+// Beside Try again there is no room for it in a narrow pane.
+const mainActionClass = cn(actionClass, '@max-[17rem]/actions:w-full')
 
 function TryAgain({
   bot,
   commandSetting,
   signIn,
-  signInWhere
+  signInWhere,
+  detail
 }: {
   bot: Bot
+  detail: string | undefined
   /** The agent's Command setting is why it failed, so its fix is one press away. */
   commandSetting: boolean
   signIn: NativeChatSignInNoticeView | null
@@ -77,11 +90,9 @@ function TryAgain({
   const button = signIn?.button ?? null
   const hint = signIn?.steps ?? signInWhere
   return (
-    <div className="@container/actions flex w-full flex-col gap-2">
-      {hint ? (
-        <p className="text-sm text-chat-foreground-faint [overflow-wrap:anywhere]">{hint}</p>
-      ) : null}
-      <div className="flex flex-wrap items-center justify-center gap-2">
+    <>
+      {hint ? <p className={reasonClass(hint)}>{hint}</p> : null}
+      <SetupFailureActions detail={detail}>
         <Button
           variant="ghost"
           size="sm"
@@ -97,14 +108,14 @@ function TryAgain({
           {t('bots.firstScreen.tryAgain', 'Try again')}
         </Button>
         {commandSetting ? (
-          <Button size="sm" className={actionClass} onClick={settingsAction.onClick}>
+          <Button size="sm" className={mainActionClass} onClick={settingsAction.onClick}>
             {settingsAction.label}
           </Button>
         ) : null}
         {button ? (
           <Button
             size="sm"
-            className={actionClass}
+            className={mainActionClass}
             disabled={button.busy || asked}
             aria-description={button.description}
             onClick={button.onClick}
@@ -112,27 +123,59 @@ function TryAgain({
             {button.label}
           </Button>
         ) : null}
+      </SetupFailureActions>
+    </>
+  )
+}
+
+/** The screen's actions, then Details, in one row. Opened, it hangs under the row, so nothing moves. */
+function SetupFailureActions({
+  detail,
+  children
+}: {
+  detail: string | undefined
+  children?: React.ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="@container/actions relative w-full">
+      <div className="flex flex-wrap items-center justify-center gap-x-1 gap-y-2">
+        {children}
+        {detail ? (
+          <Button
+            variant="ghost-muted"
+            size="sm"
+            className={actionClass}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {t('components.native-chat.notices.details', 'Details')}
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                'size-3.5 transition-transform motion-reduce:transition-none',
+                open && 'rotate-90'
+              )}
+            />
+          </Button>
+        ) : null}
       </div>
+      {detail && open ? <SetupFailureDetails detail={detail} /> : null}
     </div>
   )
 }
 
+const showWhole = (element: HTMLElement | null): void =>
+  element?.scrollIntoView({ block: 'nearest' })
+
 function SetupFailureDetails({ detail }: { detail: string }): React.JSX.Element {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
   const { canCopy, copyText, status } = useClipboardTextCopyFeedback(detail)
   return (
-    <div className="max-w-full text-left">
-      <NativeChatDetailsDisclosure
-        open={open}
-        onOpenChange={setOpen}
-        summaryClassName="font-sans"
-        bodyClassName="[overflow-wrap:anywhere]"
-        summary={t('components.native-chat.notices.details', 'Details')}
-      >
-        {detail}
-      </NativeChatDetailsDisclosure>
-      {open && canCopy ? (
+    <div ref={showWhole} className="absolute inset-x-0 top-full pt-2 text-left">
+      <NativeChatDetailsBody className="[overflow-wrap:anywhere]">{detail}</NativeChatDetailsBody>
+      {canCopy ? (
         <div className="mt-1 flex justify-end">
           <Button size="xs" variant="ghost-muted" onClick={() => void copyText()}>
             {status === 'copied' ? <Check aria-hidden /> : <Copy aria-hidden />}
@@ -186,18 +229,21 @@ function SetupFailure({
   return (
     <>
       {recovery && !install && !signIn ? <SignInHelp failure={recovery} /> : null}
-      {detail ? <SetupFailureDetails detail={detail} /> : null}
       {install || signIn ? (
-        <div className="w-full text-left">
-          {install ? (
-            <NativeChatInstallStrip slot={install} agentLabel={agent} />
-          ) : signIn ? (
-            <NativeChatSignInStrip state={signIn} agentLabel={agent} />
-          ) : null}
-        </div>
+        <>
+          <div className="w-full text-left">
+            {install ? (
+              <NativeChatInstallStrip slot={install} agentLabel={agent} />
+            ) : signIn ? (
+              <NativeChatSignInStrip state={signIn} agentLabel={agent} />
+            ) : null}
+          </div>
+          {detail ? <SetupFailureActions detail={detail} /> : null}
+        </>
       ) : (
         <TryAgain
           bot={bot}
+          detail={detail}
           commandSetting={firstScreen.refused?.kind === 'agentCommandNotRunnable'}
           signIn={
             owed
@@ -249,27 +295,37 @@ function NewBot({
   const saidByRow =
     (needs.install !== null && kind === 'cliMissing') ||
     (needs.signIn !== null && kind === 'notSignedIn')
-  const why = startFailure ? startFailure.text : status.detail
+  const hostLabel = useAppStore((s) => (failed ? selectBotComputerLabel(s, bot.hostId) : null))
+  const why = startFailure
+    ? startFailure.text
+    : status.detail &&
+      nativeChatFailureNoticeText({
+        text: status.detail,
+        failure: firstScreen.refused?.failure ?? status.notice?.failure,
+        agentName: botAgentLabel(bot.agent),
+        view: 'firstScreen',
+        hostLabel,
+        remoteHost: hostLabel !== null,
+        t
+      })
   const line = botSetupLine(status, area, botAgentLabel(bot.agent), t)
   return (
     <div className="scrollbar-sleek absolute inset-0 flex flex-col items-center justify-center-safe overflow-y-auto px-4 py-5">
       <div className="flex w-96 max-w-full shrink-0 flex-col items-center gap-2 text-center">
         <BotAvatar bot={bot} size="large" className="size-14 rounded-2xl text-3xl" />
-        <h2 className="max-w-full text-xl font-semibold text-chat-foreground-strong [overflow-wrap:anywhere]">
+        <h2 className="max-w-full text-xl font-semibold text-balance text-chat-foreground-strong [overflow-wrap:anywhere]">
           {bot.name}
         </h2>
         <div
           role="status"
           aria-atomic
-          className="flex max-w-full flex-col gap-2 text-sm [overflow-wrap:anywhere]"
+          className="flex max-w-full flex-col items-center gap-2 text-sm [overflow-wrap:anywhere]"
         >
           <p className={cn('relative', failed ? 'text-destructive' : 'text-muted-foreground')}>
             {line}
             {failed ? null : <NativeChatLiveSweep words={line} />}
           </p>
-          {failed && why ? (
-            <p className={saidByRow ? 'sr-only' : 'text-chat-foreground-faint'}>{why}</p>
-          ) : null}
+          {failed && why ? <p className={saidByRow ? 'sr-only' : reasonClass(why)}>{why}</p> : null}
         </div>
         {failed ? (
           <SetupFailure

@@ -236,7 +236,8 @@ export function useNativeChatStructuredPaneNotices({
     phase: hostPhase,
     agentName: agentLabel,
     host: continuation.view,
-    fork
+    fork,
+    onFirstScreen: firstScreen !== null
   })
   if (startFailure && !installing && !firstScreen) {
     notices.push(startFailure)

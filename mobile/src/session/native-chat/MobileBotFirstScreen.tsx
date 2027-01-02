@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, ScrollView, Text, View } from 'react-native'
+import { Platform, ScrollView, Text, View, type TextStyle } from 'react-native'
 import type { NativeChatMessage, NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
 import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import {
@@ -109,7 +109,12 @@ export function MobileBotFirstScreen({
   const owed = nativeChatFirstScreenSignIn(firstScreen)
   const started = startFailure?.blocks.find((block) => block.type === 'text')
   const notice = started ?? status.notice ?? null
-  const why = notice ? noticeLineText(notice, notices, t) : status.detail
+  const said: NativeChatTextBlock | null =
+    notice ??
+    (status.detail
+      ? { type: 'text', text: status.detail, failure: firstScreen.refused?.failure }
+      : null)
+  const why = said ? noticeLineText(said, { ...notices, view: 'firstScreen' }, t) : undefined
   const details = notice ? noticeDetails(notice, why, t) : status.providerDetail
   // Its card names the limit itself and keeps the transcript row's own recovery.
   const limited = readWholeAgentSessionFailureFact(notice?.failure)?.kind === 'usageLimitReached'
@@ -148,7 +153,7 @@ export function MobileBotFirstScreen({
         {failed ? (
           <>
             <Text style={[styles.line, styles.failed]}>{line}</Text>
-            {why && !limited ? <Text style={styles.line}>{why}</Text> : null}
+            {why && !limited ? <Text style={[styles.line, styles.reason]}>{why}</Text> : null}
           </>
         ) : (
           <ShimmerText style={styles.line} numberOfLines={0} surfaceColor={colors.chatCanvas}>
@@ -163,7 +168,6 @@ export function MobileBotFirstScreen({
               <MobileNativeChatUsageLimitCard notice={notice} fontScale={1} />
             </View>
           ) : null}
-          {details ? <MobileStateDetails details={details} /> : null}
           <LiveWords words={retryError}>
             {retryError ? <Text style={[styles.line, styles.failed]}>{retryError}</Text> : null}
           </LiveWords>
@@ -184,11 +188,13 @@ export function MobileBotFirstScreen({
               onPress={() => runInTerminal(signInCommand)}
             />
           ) : null}
-          <MobileStateButton
-            label={t('bots.firstScreen.tryAgain', 'Try again')}
-            disabled={!client || asking}
-            onPress={tryAgain}
-          />
+          <MobileStateDetails details={details}>
+            <MobileStateButton
+              label={t('bots.firstScreen.tryAgain', 'Try again')}
+              disabled={!client || asking}
+              onPress={tryAgain}
+            />
+          </MobileStateDetails>
         </>
       ) : null}
     </ScrollView>
@@ -244,6 +250,13 @@ function LiveWords({
   )
 }
 
+// The page breaks lines evenly; native has no such setting.
+const EVEN_LINES: TextStyle | null =
+  Platform.OS === 'web'
+    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes this through as CSS; guarded by Platform.OS === 'web'.
+      ({ textWrap: 'balance' } as unknown as TextStyle)
+    : null
+
 const stylesSheet = themedStyleSheet((colors) => ({
   root: { flex: 1 },
   content: {
@@ -260,9 +273,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     textAlign: 'center'
   },
   card: { alignSelf: 'stretch' },
-  lineBox: { maxWidth: '100%', gap: spacing.sm },
+  lineBox: { maxWidth: '100%', alignItems: 'center', gap: spacing.sm },
   // Takes back the gap an empty line would leave.
   silent: { marginTop: -spacing.sm },
-  line: { ...type.emptyBody, color: colors.textSecondary, textAlign: 'center' },
+  line: {
+    ...type.emptyBody,
+    ...EVEN_LINES,
+    color: colors.textSecondary,
+    textAlign: 'center'
+  },
+  reason: { maxWidth: 280 },
   failed: { color: colors.statusRed }
 }))

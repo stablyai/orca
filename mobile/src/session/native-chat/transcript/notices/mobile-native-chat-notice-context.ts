@@ -1,3 +1,4 @@
+import type { AgentSessionFailureView } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { AgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
 import type { ChatAccountSignIn } from '../../../../accounts/sign-in/use-chat-account-sign-in'
 import { createContext } from 'react'
@@ -10,7 +11,7 @@ export type MobileNativeChatNoticeView = {
   hostName: string | null
   agentName?: string
   /** A group room has no /clear, so some notices say another way out there. */
-  view?: 'chat' | 'group'
+  view?: AgentSessionFailureView
   continuation?: Pick<
     MobileStructuredInterruptedContinue,
     'continueAvailable' | 'offeredTurnItemId' | 'continueNow'

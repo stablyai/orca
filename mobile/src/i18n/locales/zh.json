@@ -4455,6 +4455,7 @@
     "failure": {
       "accountSwitchInProgress": "正在此主机上更改 {{agent}} 的设置。请在完成后重试",
       "agentCommandNotRunnable": "设置 → 智能体中{{agent}}的“命令”必须以 Orca 能找到的程序开头。不支持变量、管道或其他 shell 语法；请在“环境”设置中配置变量。请修改或重置命令",
+      "agentCommandNeedsProgram": "设置 → 智能体中{{agent}}的“命令”必须以 Orca 能找到的程序开头",
       "agentCommandFailed": "设置 → 智能体中{{agent}}的“命令”未能启动 {{agent}}：{{detail}}。请修改或重置命令",
       "antigravityAccountTypeUnsupported": "Antigravity 不支持所选的账户类型。请更新 Antigravity，或在设置中更改账户类型。",
       "antigravityCloudProjectMissing": "Google Agent Platform 需要一个 Google Cloud 项目。请运行 `gcloud config set project <id>`，或在设置中输入项目。",
@@ -4567,6 +4568,7 @@
       "providerRetrying": "{{agent}} 遇到临时问题，正在重试",
       "providerRetryingQuoted": "{{agent}} 正在重试：{{detail}}",
       "providerStartFailed": "{{agent}} 在完成启动前已停止",
+      "providerStoppedWhileStarting": "{{agent}} 在启动时停止",
       "savedConversationMissing": "{{agent}} 找不到此聊天已保存的对话",
       "claudeBackgroundSessionOwned": "Claude 已在后台会话中运行此对话；要在此继续，请使用 `claude agents` 找到并停止该会话，这会中断其工作。",
       "queueFull": "等待智能体处理的消息过多，因此此消息未发送",

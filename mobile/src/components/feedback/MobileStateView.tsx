@@ -7,7 +7,13 @@ import {
   type StyleProp,
   type TextStyle
 } from 'react-native'
-import { CircleAlert, SearchX, type LucideIcon } from 'lucide-react-native'
+import {
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  SearchX,
+  type LucideIcon
+} from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii, spacing, type, typography, pressedStyle } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -203,28 +209,52 @@ const detailsTarget = {
   marginHorizontal: -12
 } as const
 
+/** The raw text behind Details; `children`, the state's buttons, stand before it in one row. */
 export function MobileStateDetails({
   details,
-  style
+  style,
+  children
 }: {
-  details: string
+  details: string | null | undefined
   style?: StyleProp<TextStyle>
+  children?: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
-  return (
-    <>
+  if (!details) {
+    return <>{children}</>
+  }
+  const Chevron = open ? ChevronDown : ChevronRight
+  const toggle = children ? (
+    <View style={styles.actionsWithDetails}>
+      {children}
       <Pressable
-        style={({ pressed }) => [detailsTarget, pressed && pressedStyle]}
+        style={({ pressed }) => [styles.detailsInRow, pressed && pressedStyle]}
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
       >
-        <Text style={styles.detailsToggle}>
-          {open ? t('common.hideDetails', 'Hide details') : t('common.details', 'Details')}
-        </Text>
+        <Text style={styles.detailsToggle}>{t('common.details', 'Details')}</Text>
+        <Chevron size={14} color={colors.textMuted} />
       </Pressable>
+    </View>
+  ) : (
+    <Pressable
+      style={({ pressed }) => [detailsTarget, pressed && pressedStyle]}
+      onPress={() => setOpen(!open)}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+    >
+      <Text style={styles.detailsToggle}>
+        {open ? t('common.hideDetails', 'Hide details') : t('common.details', 'Details')}
+      </Text>
+    </Pressable>
+  )
+  return (
+    <>
+      {toggle}
       {open ? (
         <Text style={[styles.details, style]} selectable>
           {details}
@@ -373,6 +403,20 @@ const stylesSheet = themedStyleSheet((colors) => ({
     lineHeight: 15,
     fontFamily: typography.monoFamily,
     textAlign: 'center'
+  },
+  actionsWithDetails: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    columnGap: spacing.sm
+  },
+  detailsInRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minHeight: 44,
+    paddingHorizontal: spacing.md
   },
   detailsInLine: { maxWidth: undefined, textAlign: 'left' },
   action: {

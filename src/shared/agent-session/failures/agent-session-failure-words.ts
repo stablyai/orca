@@ -63,6 +63,9 @@ export const ANTIGRAVITY_RESTART = {
   unknown: 'This chat continues in a new Antigravity conversation.'
 } as const
 
+/** `firstScreen`: a new bot's setup screen, a short line over its own Try again. */
+export type AgentSessionFailureView = 'chat' | 'group' | 'firstScreen'
+
 export type AgentSessionFailureWordsContext = {
   antigravityRestart?: keyof typeof ANTIGRAVITY_RESTART
   /** The chat's agent, when the writer knows it. */
@@ -81,7 +84,7 @@ export type AgentSessionFailureWordsContext = {
   /** The chat runs on this WSL distro's host; desktop-only, since the host can't name itself so. */
   wslDistro?: string
   /** The view saying this, when what helps differs: a group room has no /clear. The host leaves it out. */
-  view?: 'chat' | 'group'
+  view?: AgentSessionFailureView
   /** Where the chat runs as this reader names it ("this computer", a server's name); desktop-only. */
   hostName?: string
   /** How this reader says a usage limit's reset; without it the words name no time. */
@@ -203,7 +206,12 @@ const quoteRetry = quotingForAgent('providerRetrying', 'providerRetryingQuoted')
 const FAILURE_SENTENCES = {
   ...SETUP_REFUSAL_SENTENCES,
   providerStartFailed: (context, _fact, _surface, say) =>
-    joinSentences([say('providerStartFailed', agent(say, context)), ...startRetry(say, context)]),
+    context.view === 'firstScreen'
+      ? say('providerStoppedWhileStarting', agent(say, context))
+      : joinSentences([
+          say('providerStartFailed', agent(say, context)),
+          ...startRetry(say, context)
+        ]),
   savedConversationMissing: (context, _fact, _surface, say) =>
     joinSentences([say('savedConversationMissing', agent(say, context)), say('startNewChat')]),
   claudeBackgroundSessionOwned: (context, _fact, _surface, say) =>
@@ -216,7 +224,11 @@ const FAILURE_SENTENCES = {
   historyTooLarge: (_context, _fact, _surface, say) =>
     joinSentences([say('historyTooLarge'), say('startNewChat')]),
   // A Command that failed names the program it ran and what it said.
-  agentCommandNotRunnable: quotingForAgent('agentCommandNotRunnable', 'agentCommandFailed'),
+  agentCommandNotRunnable: (context, fact, surface, say) =>
+    quotingForAgent(
+      context.view === 'firstScreen' ? 'agentCommandNeedsProgram' : 'agentCommandNotRunnable',
+      'agentCommandFailed'
+    )(context, fact, surface, say),
   launchPreparationFailed: (context, { wslOffline }, _surface, say) =>
     wslOfflineSentence(wslOffline, say) ??
     joinSentences([
@@ -332,7 +344,8 @@ export function agentSessionFailureSentence(
   say: AgentSessionFailureSay = sayAgentSessionFailureEnglish
 ): string {
   const sentence: Sentence = FAILURE_SENTENCES[fact.kind]
-  return sentence(context, fact, surface, say)
+  const words = context.view === 'firstScreen' ? { ...context, retryControl: true } : context
+  return sentence(words, fact, surface, say)
 }
 
 /** Preserve markers released clients hide. A write failure keeps the bare marker; its error stays in the log. */

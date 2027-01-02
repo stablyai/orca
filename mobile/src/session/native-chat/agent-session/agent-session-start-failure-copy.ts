@@ -27,6 +27,12 @@ export function startFailureCopy(t: Translate) {
         '{{agent}} stopped before it finished starting.',
         values
       ),
+    providerStoppedWhileStarting: (values) =>
+      t(
+        'session.failure.providerStoppedWhileStarting',
+        '{{agent}} stopped while starting.',
+        values
+      ),
     runCommandAgain: (values) =>
       t('session.failure.runCommandAgain', 'Run /{{command}} again.', values),
     sendToTryAgain: (values) =>
@@ -238,6 +244,8 @@ export function startFailureCopy(t: Translate) {
       t('session.failure.codexSystemHomeMissing', COPY.codexSystemHomeMissing),
     agentCommandNotRunnable: (values) =>
       t('session.failure.agentCommandNotRunnable', COPY.agentCommandNotRunnable, values),
+    agentCommandNeedsProgram: (values) =>
+      t('session.failure.agentCommandNeedsProgram', COPY.agentCommandNeedsProgram, values),
     agentCommandFailed: (values) =>
       t(
         'session.failure.agentCommandFailed',
