@@ -18,6 +18,7 @@ vi.mock('../../../native-chat/chat-deletion/orca-chat-delete', () => ({
   readBotChats: async () => ({ host: {}, chats: mocks.chats() })
 }))
 vi.mock('./bot-move-copy', () => ({ changedInMovingBot: mocks.changed }))
+vi.mock('./bot-move-driver', () => ({}))
 vi.mock('./structured-sessions/subscriptions/structured-agent-session-status-stream', () => ({
   bindStructuredAgentSessionStream: (_ctx: unknown, _id: string, closed: () => void) =>
     mocks.held(closed)
@@ -37,7 +38,8 @@ const move = {
   moveId: '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01',
   botId,
   installationId,
-  targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
+  targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1',
+  account: 'ada'
 }
 
 function start() {
@@ -62,7 +64,7 @@ function start() {
     let answer: unknown
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step reads only the bots' records
     const ctx = { runtime: { parts: { bots: { records } } } } as never
-    await BOT_MOVE_METHODS[0]!.handler(step, ctx, (said: unknown) => (answer = said))
+    await BOT_MOVE_METHODS[0].handler(step, ctx, (said: unknown) => (answer = said))
     return answer
   }
   return { ask, done, departures, bots }
@@ -138,7 +140,11 @@ it('does nothing for another computer, and never takes a fault for an answer', a
   expect(await ask({ action: 'take', move })).toEqual({ reason: 'wrong-host' })
   expect(done).toEqual([])
   expect(await ask({ action: 'take', move: other })).toEqual({ refused: 'bot_move_changed' })
-  expect(await ask({ action: 'open', move })).toEqual({ reason: 'offline' })
+  expect(await ask({ action: 'open', move })).toEqual({ refused: 'bot_move_unreachable' })
+  departures.open = async () => {
+    throw Object.assign(new Error('no room'), { code: 'ENOSPC' })
+  }
+  expect(await ask({ action: 'open', move })).toEqual({ reason: 'disk' })
   departures.open = async () => {
     throw new Error('disk full')
   }

@@ -2580,6 +2580,7 @@
             "pr_opened": "Pull request opened",
             "pr_pushed": "Push",
             "pr_ready": "Ready for review",
+            "release_published": "Release published",
             "review": "Review",
             "review_comment": "Review comment",
             "review_requested": "Review requested",

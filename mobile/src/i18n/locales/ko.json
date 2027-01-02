@@ -10005,7 +10005,8 @@
         "issueClosed": "이슈가 닫힐 때",
         "deployFinished": "배포가 끝날 때",
         "securityAlert": "보안 알림이 올 때",
-        "workflowFinished": "워크플로 실행이 끝날 때"
+        "workflowFinished": "워크플로 실행이 끝날 때",
+        "releasePublished": "릴리스가 게시될 때"
       },
       "linear": {
         "assigned": "Linear에서 할당될 때",

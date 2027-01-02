@@ -143,7 +143,8 @@ const moveOf = (botId: string) => ({
   moveId: '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01',
   botId,
   installationId: 'a3726ef1-0613-47a4-831c-ce0764261a9e',
-  targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
+  targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1',
+  account: 'ada'
 })
 
 async function locked(cloud = fakeCloud()) {
@@ -630,8 +631,10 @@ describe('a bot that moves away', () => {
     cloud.refusal = { status: 404, error: null }
     await expect(here.departures.lock(moveOf(id))).rejects.toThrow('bot_move_unreachable')
     cloud.refusal = undefined
-    cloud.account = null
-    await expect(here.departures.lock(moveOf(id))).rejects.toThrow('bot_move_unreachable')
+    for (const account of [null, 'grace']) {
+      cloud.account = account
+      await expect(here.departures.lock(moveOf(id))).rejects.toThrow('bot_move_unreachable')
+    }
     cloud.account = 'ada'
     await here.departures.lock(moveOf(id))
     cloud.account = null
