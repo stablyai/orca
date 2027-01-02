@@ -23,6 +23,15 @@ export type ProcessCommitMetric = 'private-bytes'
 
 export type HostAvailableMemorySource = 'memory-pressure' | 'proc-meminfo' | 'free-memory'
 
+/** Where the container CPU denominator came from; `unavailable` means the guest limit could not be proven.
+ *  A `cpuset` basis is the visible CPU count only: under LXCFS an invisible host-side quota may exist above. */
+export type ContainerCpuLimitBasis =
+  | 'cgroup-v2-quota'
+  | 'cgroup-v2-cpuset'
+  | 'cgroup-v1-quota'
+  | 'cgroup-v1-cpuset'
+  | 'unavailable'
+
 /** The top-level cpu/memory are the sum of main + renderer + other. */
 export type AppMemory = UsageValues & {
   main: UsageValues
@@ -87,6 +96,16 @@ export type HostMemory = {
   memoryUsagePercent: number
   cpuCoreCount: number
   loadAverage1m: number
+  /** Host-wide busy time over the 100ms diagnostics sample from `os.cpus()`; null when unmeasurable; absent on older hosts. */
+  cpuUsagePercent?: number | null
+  /** Linux container guest-root CPU busy time as a percent of `containerCpuLimitCores`, sampled in the same
+   *  100ms window as `cpuUsagePercent`. Omitted outside a Linux container; null when membership, scope,
+   *  counters, clock or limit cannot be proven for the whole window (never 0 for unknown). */
+  containerCpuUsagePercent?: number | null
+  /** Effective container CPU allocation in cores (fractional quotas allowed) used as the denominator; null when unknown. */
+  containerCpuLimitCores?: number | null
+  /** Provenance of `containerCpuLimitCores`: a finite quota, or only the visible cpuset (LXCFS may hide a parent quota). */
+  containerCpuLimitBasis?: ContainerCpuLimitBasis
 }
 
 export type MemorySnapshot = {

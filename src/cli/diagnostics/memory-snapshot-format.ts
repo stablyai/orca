@@ -15,6 +15,8 @@ export function formatMemorySnapshot(snapshot: RpcResultByMethod['diagnostics.me
     `processMemoryMetric: ${formatProcessMemoryMetric(snapshot.processMemoryMetric)}`,
     ...formatCommitLines(snapshot),
     `totalCpu: ${formatCpu(snapshot.totalCpu)}`,
+    ...formatHostCpuLine(snapshot.host),
+    ...formatContainerCpuLine(snapshot.host),
     [
       `hostUsed: ${formatByteCount(snapshot.host.usedMemory)}`,
       `/ ${formatByteCount(snapshot.host.totalMemory)}`,
@@ -60,6 +62,42 @@ export function formatMemorySnapshot(snapshot: RpcResultByMethod['diagnostics.me
     lines.push(`... ${more} more worktree${more === 1 ? '' : 's'}`)
   }
   return lines.join('\n')
+}
+
+/** A usable percent is a finite, non-negative number; anything else prints unavailable. */
+function isUsablePercent(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+// Absent (old host) omits the line; measured null or an unusable value means unavailable.
+function formatHostCpuLine(host: RpcResultByMethod['diagnostics.memory']['host']): string[] {
+  const cpu = host.cpuUsagePercent
+  if (cpu === undefined) {
+    return []
+  }
+  return [`hostCpu: ${isUsablePercent(cpu) ? formatCpu(cpu) : 'unavailable'}`]
+}
+
+// Omitted outside a Linux container; null inside one means unmeasurable, never 0.
+function formatContainerCpuLine(host: RpcResultByMethod['diagnostics.memory']['host']): string[] {
+  const usage = host.containerCpuUsagePercent
+  if (usage === undefined) {
+    return []
+  }
+  if (!isUsablePercent(usage)) {
+    return ['containerCpu: unavailable']
+  }
+  const limit = host.containerCpuLimitCores
+  const basis = host.containerCpuLimitBasis
+  const details = [
+    ...(typeof limit === 'number' && Number.isFinite(limit) && limit > 0
+      ? [`${limit} ${limit === 1 ? 'core' : 'cores'}`]
+      : []),
+    ...(basis === undefined ? [] : [basis])
+  ]
+  // Positive usage below the 0.1% display floor stays visible as <0.1%, never 0.0%.
+  const displayed = usage > 0 && usage < 0.1 ? '<0.1%' : formatCpu(usage)
+  return [`containerCpu: ${displayed}${details.length === 0 ? '' : ` (${details.join(', ')})`}`]
 }
 
 function formatWorktreeMemoryLine(worktree: WorktreeMemory): string {
