@@ -79,7 +79,7 @@ export function sourceControlFileOpenActions({
           language: detectLanguage(relativePath),
           mode: 'edit'
         },
-        placementWorkspaceId ? { placementWorkspaceId } : undefined
+        { executionHostId, placementWorkspaceId }
       )
     }
   }

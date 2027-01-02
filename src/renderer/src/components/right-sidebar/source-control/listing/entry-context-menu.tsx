@@ -36,6 +36,7 @@ type SourceControlEntryContextMenuProps = {
   relativePath?: string
   /** False for a deleted entry: there is no file for the OS file manager to show. */
   hasWorkingTreeFile: boolean
+  isSubmodule?: boolean
   onView?: () => void
   conflictResolutions?: readonly ConflictResolution[]
   onResolveConflict?: (resolution: ConflictResolution) => void
@@ -49,6 +50,7 @@ export function SourceControlEntryContextMenu({
   absolutePath,
   relativePath,
   hasWorkingTreeFile,
+  isSubmodule,
   onView,
   conflictResolutions,
   onResolveConflict,
@@ -123,7 +125,7 @@ export function SourceControlEntryContextMenu({
           <Eye className="size-3.5" />
           {t('auto.components.right.sidebar.SourceControlEntryContextMenu.a1f2c8d901', 'View')}
         </ContextMenuItem>
-        {hasWorkingTreeFile ? (
+        {hasWorkingTreeFile && !isSubmodule ? (
           <ContextMenuItem onSelect={handleOpenFile} disabled={!absolutePath || !relativePath}>
             <ChangedFileOpenIcon target="editor" className="size-3.5" />
             {changedFileOpenLabel('editor', t)}
