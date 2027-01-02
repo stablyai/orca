@@ -38,8 +38,8 @@ export function resolveUsageLimitReadState(args: {
   const record = deps.host.store.getRecord(id)
   return disp.resolvePublishedUsageLimitState({
     cut,
-    // Keep the stored reset on published state: early tries never free queued sends.
-    hold: holds.verdict(id, cut, now, { noEarly: true }),
+    // Keep the stored reset only while Orca will continue this chat; otherwise publish room.
+    hold: (noEarly) => holds.verdict(id, cut, now, noEarly ? { noEarly: true } : undefined),
     cancel: record?.usageLimitContinueCancel,
     attempt: attempts.get(id),
     isEligible: () => !deps.host.chatPaused?.(id) && eligible(id, cut),

@@ -704,7 +704,9 @@ it.each(['off', 'cancelled', 'enabled'])(
     clock += 120_000
     await controller.tick()
     const state = controller.readState(SESSION, cut)
-    expect.soft(state?.continueAt ?? state?.resetsAt).toBe(resetsAt)
+    expect
+      .soft(state?.continueAt ?? state?.resetsAt)
+      .toBe(mode === 'enabled' ? resetsAt : NOW + 60_000)
     if (mode !== 'enabled') {
       expect(journal.queuedMessages.releasedMailTurn).toBe(cut.turnItemId)
       await eventually(async () =>

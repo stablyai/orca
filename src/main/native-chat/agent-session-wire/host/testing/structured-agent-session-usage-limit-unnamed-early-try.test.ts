@@ -789,7 +789,7 @@ it.each(['claude', 'codex'] as const)(
   }
 )
 
-it('keeps the stored reset date and holds queued sends for an unnamed stop when continue is off, cancelled, or scheduled', async () => {
+it('publishes room when continue is off or cancelled and keeps the stored date and queue hold while scheduled', async () => {
   const resetsAt = NOW + 24 * HOUR_MS
   let enabled = false
   const { current, pass, actions } = await sameAccountLimitedChat({
@@ -804,35 +804,26 @@ it('keeps the stored reset date and holds queued sends for an unnamed stop when 
     { session: rateWindow(10, NOW + 2 * HOUR_MS, 300), weekly: rateWindow(10, resetsAt, 10_080) },
     'claude'
   )
-  const checkHeld = async (state: string) => {
-    const info = await current.host.readUsageLimitContinue(SESSION)
-    expect(info).toMatchObject({ state, resetsAt })
-    expect(info?.continueAt).toBeUndefined()
-    expect([await actions.send(first), await actions.sendAll(), await actions.resume()]).toEqual([
-      LIMITED,
-      LIMITED,
-      LIMITED
-    ])
-  }
 
+  const read = () => current.host.readUsageLimitContinue(SESSION)
   expect(await pass(NOW + 30_000, fresh)).toEqual([])
-  await checkHeld('off')
+  expect(await read()).toMatchObject({ state: 'off', resetsAt, continueAt: NOW + 10_000 })
 
   enabled = true
   const cut = (await (await current.host.conversation(SESSION)).journal.reads.usageLimitCut())!
-  await current.host.usageLimitContinue.cancel({
-    sessionId: SESSION,
-    turnItemId: cut.turnItemId,
-    resetsAt
-  })
+  const key = { sessionId: SESSION, turnItemId: cut.turnItemId, resetsAt }
+  await current.host.usageLimitContinue.cancel(key)
   expect(await pass(NOW + 30_000, fresh)).toEqual([])
-  await checkHeld('cancelled')
+  expect(await read()).toMatchObject({ state: 'cancelled', resetsAt, continueAt: NOW + 10_000 })
 
-  await current.host.usageLimitContinue.resume({
-    sessionId: SESSION,
-    turnItemId: cut.turnItemId,
-    resetsAt
-  })
-  await checkHeld('scheduled')
+  await current.host.usageLimitContinue.resume(key)
+  const scheduled = await read()
+  expect(scheduled).toMatchObject({ state: 'scheduled', resetsAt })
+  expect(scheduled?.continueAt).toBeUndefined()
+  expect([await actions.send(first), await actions.sendAll(), await actions.resume()]).toEqual([
+    LIMITED,
+    LIMITED,
+    LIMITED
+  ])
   expect(await pass(NOW + 30_000, fresh)).toHaveLength(1)
 })
