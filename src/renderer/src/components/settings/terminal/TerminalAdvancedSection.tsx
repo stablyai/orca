@@ -29,6 +29,7 @@ import { useResetUndo } from '@/components/settings/form-controls/reset-undo'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useSaveNumberBeforeWindowClose } from '../form-controls/use-save-number-before-window-close'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 
 type TerminalAdvancedSectionProps = {
   hostScope?: SettingsHostScope
@@ -203,7 +204,9 @@ export function TerminalAdvancedSection({
                     step={100}
                     value={scrollbackRowsDraft}
                     onChange={(e) => setScrollbackRowsDraft(e.target.value)}
-                    onBlur={() => void commitScrollbackRowsDraft()}
+                    onBlur={(e) =>
+                      runOnFieldLeave(e.currentTarget, () => void commitScrollbackRowsDraft())
+                    }
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         void commitScrollbackRowsDraft()

@@ -306,6 +306,8 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   /** On a person's message typed on a paired computer under a named account; drawn only when that is
    *  not the viewer (`typistOtherThanViewer`). */
   typist?: PersonTypist
+  /** On a person's message surely typed at the chat's own computer. */
+  typedAtHost?: true
   /** Owning bot preserved when an item-mail card was edited before sending. */
   itemOwner?: BotItemOwner
   /** What the chat draws in place of its text, which stays the readable form copy and titles use:

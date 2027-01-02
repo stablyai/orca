@@ -15,6 +15,7 @@ export function hostWorkerTurnStopDeps(
   WorkerTurnStopReportDeps,
   | 'chatWaitsOnBackground'
   | 'chatRunsInTurnBackgroundCommand'
+  | 'chatHasQueuedMessages'
   | 'chatSleepingUntil'
   | 'backgroundStopRequestedSince'
   | 'usageLimitStall'
@@ -27,6 +28,8 @@ export function hostWorkerTurnStopDeps(
     chatRunsInTurnBackgroundCommand: (id) =>
       background.chatRunsInTurnBackgroundCommand?.(id) === true ||
       helperCommand(id)?.running === true,
+    chatHasQueuedMessages: (id) =>
+      getStructuredAgentSessionHost()?.reads.hasQueuedMessages(id) === true,
     chatSleepingUntil: (id) => {
       const sleep = getStructuredAgentSessionHost()?.reads.sleepingUntil(id)
       const commandEnd =

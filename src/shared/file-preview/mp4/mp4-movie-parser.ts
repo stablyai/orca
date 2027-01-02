@@ -222,6 +222,67 @@ function trackEndSec(track: Mp4Track, end: number): number {
     : (track.sampleDts[end - 1]! + track.sampleDurations[end - 1]!) / track.timescale
 }
 
+/**
+ * Where the video segment starting at `start` ends, and where the audio played beside it ends.
+ * The byte and duration budgets are soft: one sample always fits, so large 4K keyframes still stream.
+ */
+function videoSegmentEnd(
+  { video, audio }: { video: Mp4Track; audio: Mp4Track | null },
+  keyframes: ReadonlySet<number> | null,
+  start: number,
+  audioStart: number
+): { videoEnd: number; audioEnd: number } {
+  const isFirst = start === 0
+  const maxBytes = isFirst ? FIRST_SEGMENT_MAX_BYTES : SEGMENT_MAX_BYTES
+  const maxDurSec = isFirst ? FIRST_SEGMENT_MIN_DURATION_SEC : SEGMENT_MAX_DURATION_SEC
+  const startSec = video.sampleDts[start]! / video.timescale
+  let bytes = 0
+  let audioEnd = audioStart
+  let end = start
+  while (end < video.sampleCount) {
+    if (end > start && keyframes?.has(end)) {
+      break
+    }
+    bytes += video.sampleSizes[end]!
+    const sampleEndTick = video.sampleDts[end]! + video.sampleDurations[end]!
+    let nextAudioEnd = audioEnd
+    if (audio) {
+      const cutTick = end + 1 < video.sampleCount ? video.sampleDts[end + 1]! : sampleEndTick
+      while (
+        nextAudioEnd < audio.sampleCount &&
+        tickLessThan(audio.sampleDts[nextAudioEnd]!, audio.timescale, cutTick, video.timescale)
+      ) {
+        bytes += audio.sampleSizes[nextAudioEnd++]!
+      }
+    }
+    const durSec = sampleEndTick / video.timescale - startSec
+    if (end > start && (bytes > maxBytes || durSec > maxDurSec)) {
+      break
+    }
+    audioEnd = nextAudioEnd
+    end += 1
+  }
+  return { videoEnd: end, audioEnd }
+}
+
+function audioSegmentEnd(audio: Mp4Track, start: number, isFirst: boolean): number {
+  const maxBytes = isFirst ? FIRST_SEGMENT_MAX_BYTES : SEGMENT_MAX_BYTES
+  const maxDurSec = isFirst ? 1 : SEGMENT_MAX_DURATION_SEC
+  const startSec = audio.sampleDts[start]! / audio.timescale
+  let bytes = 0
+  let end = start
+  while (end < audio.sampleCount) {
+    bytes += audio.sampleSizes[end]!
+    const durSec =
+      (audio.sampleDts[end]! + audio.sampleDurations[end]!) / audio.timescale - startSec
+    if (end > start && (bytes > maxBytes || durSec > maxDurSec)) {
+      break
+    }
+    end += 1
+  }
+  return end
+}
+
 /** Splits the movie into byte-bounded, keyframe-indexed segments for instant startup and seeking. */
 export function planMp4Segments(movie: Mp4Movie): Mp4Segment[] {
   const { video, audio } = movie
@@ -231,104 +292,46 @@ export function planMp4Segments(movie: Mp4Movie): Mp4Segment[] {
     if (video.keyframes.length > 0 && video.keyframes[0] !== 0) {
       return []
     }
-    const keyframeSet = video.keyframes.length > 0 ? new Set(video.keyframes) : null
-    let sample = 0
-    let currentKeyframeSeg = 0
-    while (sample < video.sampleCount) {
-      const segIndex = segments.length
-      const startsWithKeyframe = keyframeSet === null || keyframeSet.has(sample)
+    const keyframes = video.keyframes.length > 0 ? new Set(video.keyframes) : null
+    let keyframeSegmentIndex = 0
+    for (let videoStart = 0; videoStart < video.sampleCount;) {
+      const index = segments.length
+      const startsWithKeyframe = keyframes === null || keyframes.has(videoStart)
       if (startsWithKeyframe) {
-        currentKeyframeSeg = segIndex
+        keyframeSegmentIndex = index
       }
-      const isFirst = segIndex === 0
-      // Soft byte/duration budget: always include at least one sample so large 4K keyframes still stream.
-      const maxBytes = isFirst ? FIRST_SEGMENT_MAX_BYTES : SEGMENT_MAX_BYTES
-      const maxDurSec = isFirst ? FIRST_SEGMENT_MIN_DURATION_SEC : SEGMENT_MAX_DURATION_SEC
-      const startSec = video.sampleDts[sample]! / video.timescale
-      let bytes = 0
-      let audioEnd = audioCursor
-      let end = sample
-      while (end < video.sampleCount) {
-        if (end > sample && keyframeSet !== null && keyframeSet.has(end)) {
-          break
-        }
-        let nextBytes = bytes + video.sampleSizes[end]!
-        let nextAudioEnd = audioEnd
-        if (audio) {
-          const cutTick =
-            end + 1 < video.sampleCount
-              ? video.sampleDts[end + 1]!
-              : video.sampleDts[end]! + video.sampleDurations[end]!
-          while (
-            nextAudioEnd < audio.sampleCount &&
-            tickLessThan(audio.sampleDts[nextAudioEnd]!, audio.timescale, cutTick, video.timescale)
-          ) {
-            nextBytes += audio.sampleSizes[nextAudioEnd++]!
-          }
-        }
-        const durSec =
-          (video.sampleDts[end]! + video.sampleDurations[end]!) / video.timescale - startSec
-        if (
-          end > sample &&
-          (nextBytes > maxBytes ||
-            (durSec > maxDurSec && (!isFirst || durSec >= FIRST_SEGMENT_MIN_DURATION_SEC)))
-        ) {
-          break
-        }
-        bytes = nextBytes
-        audioEnd = nextAudioEnd
-        end += 1
-      }
+      const ends = videoSegmentEnd({ video, audio }, keyframes, videoStart, audioCursor)
       segments.push({
-        index: segIndex,
-        keyframeSegmentIndex: currentKeyframeSeg,
+        index,
+        keyframeSegmentIndex,
         startsWithKeyframe,
-        startSec,
-        endSec: trackEndSec(video, end),
-        videoStart: sample,
-        videoEnd: end,
+        startSec: video.sampleDts[videoStart]! / video.timescale,
+        endSec: trackEndSec(video, ends.videoEnd),
+        videoStart,
+        videoEnd: ends.videoEnd,
         audioStart: audioCursor,
-        audioEnd
+        audioEnd: ends.audioEnd
       })
-      audioCursor = audioEnd
-      sample = end
-    }
-    if (!audio || audioCursor >= audio.sampleCount) {
-      return segments
+      audioCursor = ends.audioEnd
+      videoStart = ends.videoEnd
     }
   }
-  if (!audio) {
-    return segments
-  }
-  for (let sample = audioCursor; sample < audio.sampleCount;) {
-    const segIndex = segments.length
-    const startSec = audio.sampleDts[sample]! / audio.timescale
-    const maxBytes = segIndex === 0 ? FIRST_SEGMENT_MAX_BYTES : SEGMENT_MAX_BYTES
-    const maxDurSec = segIndex === 0 ? 1 : SEGMENT_MAX_DURATION_SEC
-    let bytes = 0
-    let end = sample
-    while (end < audio.sampleCount) {
-      const nextBytes = bytes + audio.sampleSizes[end]!
-      const durSec =
-        (audio.sampleDts[end]! + audio.sampleDurations[end]!) / audio.timescale - startSec
-      if (end > sample && (nextBytes > maxBytes || durSec > maxDurSec)) {
-        break
-      }
-      bytes = nextBytes
-      end += 1
-    }
+  // Audio that goes on after the video, or a file with audio only.
+  while (audio && audioCursor < audio.sampleCount) {
+    const index = segments.length
+    const audioEnd = audioSegmentEnd(audio, audioCursor, index === 0)
     segments.push({
-      index: segIndex,
-      keyframeSegmentIndex: segIndex,
+      index,
+      keyframeSegmentIndex: index,
       startsWithKeyframe: true,
-      startSec,
-      endSec: trackEndSec(audio, end),
+      startSec: audio.sampleDts[audioCursor]! / audio.timescale,
+      endSec: trackEndSec(audio, audioEnd),
       videoStart: 0,
       videoEnd: 0,
-      audioStart: sample,
-      audioEnd: end
+      audioStart: audioCursor,
+      audioEnd
     })
-    sample = end
+    audioCursor = audioEnd
   }
   return segments
 }

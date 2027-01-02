@@ -29,6 +29,7 @@ import { recordManagedSourceCooldowns } from './automatic-switch-source-recordin
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { standingRefusals } from './account-refusals'
 import { recheckCoolingDownLogins, resolveNextHostAccount } from './next-account-resolution'
+import { codexModelRanking } from './codex-model-catalog'
 import { logNoAccountOnce } from './next-account-skip-log'
 import {
   MANAGED_ACCOUNT_LANES,
@@ -230,6 +231,9 @@ export async function switchAccountAfterLimit(
       active && router && !('managedHomePath' in active)
         ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
         : false
+    const activeAccount = { id, home: launch.path, coveredBySystemDefault: covered }
+    const affectedChats = affected.map(recoverySubject)
+    const rankModels = codexModelRanking({ provider, settings, activeAccount, affectedChats, now })
     const search = async () => {
       const now = deps.now()
       const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
@@ -254,10 +258,11 @@ export async function switchAccountAfterLimit(
           observations: obs,
           cooldowns: settings.accountCooldowns?.[provider],
           launchEnv,
-          activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
-          affectedChats: affected.map(recoverySubject),
+          activeAccount,
+          affectedChats,
           skipHistoryCheck: true,
           recordsRenewed: true,
+          rankModels,
           now,
           assertCurrent
         })

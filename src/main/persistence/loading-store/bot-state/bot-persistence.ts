@@ -98,6 +98,13 @@ export class BotPersistence {
     return this.botOfferRows('botArrival').flatMap(([, row]) => (row.path ? [row] : []))
   }
 
+  /** The moves that brought this bot here. */
+  getArrivedMoves(botId: string): BotArrivalState[] {
+    return this.botOfferRows('botArrival').flatMap(([, row]) =>
+      row.move.botId === botId && row.state === 'arrived' ? [row] : []
+    )
+  }
+
   /** By bot. */
   getBotMarks(): [string, BotMark][] {
     return this.botOfferRows('botMark')

@@ -5285,7 +5285,8 @@
           "antigravityCliTooOld": "Antigravity 用量需要 agy {{minVersion}} 或更新版本（目前為 {{detectedVersion}}）。請更新 agy CLI，以在狀態列中顯示配額。",
           "antigravityCliVersionUnreadable": "無法取得 Antigravity 用量，因為無法讀取 agy CLI 版本。請將 agy 更新至 {{minVersion}} 或更新版本。",
           "antigravityUnifiedSessionCliTooOld": "目前作用中的統一工作階段需要 agy {{minVersion}} 或更新版本才能查詢 Antigravity 用量（目前為 {{detectedVersion}}）。請執行 `agy update` 以顯示準確配額。",
-          "zcodeAccountChanged": "重新整理期間 ZCode Coding Plan 帳戶已變更"
+          "zcodeAccountChanged": "重新整理期間 ZCode Coding Plan 帳戶已變更",
+          "zcodeUnsupportedRules": "ZCode 中的自訂規則讓 Orca 無法讀取您的方案。請在下方儲存方案 API 金鑰。"
         }
       },
       "workspacePortBrowserOpen": {
@@ -33507,6 +33508,8 @@
       "delete": "刪除 bot",
       "runsOn": "在 {{host}} 上執行",
       "noLongerShared": "已停止分享",
+      "belongsTo": "屬於 {{name}}",
+      "notReady": "尚未就緒",
       "disconnected": "已中斷連線",
       "hostFull": "已達到連線上限",
       "idle": "閒置",
@@ -36671,6 +36674,7 @@
         "account": "{{name}} 無法移動：{{from}} 和 {{to}} 登入的是不同的 Orca 帳戶。",
         "signedOut": "{{name}} 無法移動：{{computer}} 尚未登入 Orca。請在該電腦上登入，然後再試一次。",
         "absent": "{{name}} 無法移動：找不到它的 {{file}}。",
+        "unreadable": "{{name}} 無法移動。Orca 無法讀取檔案 {{file}}。",
         "size": "{{name}} 無法移動：它的資料夾超過 200 MB。",
         "update": "{{name}} 無法移動：請先更新 {{computer}} 上的 Orca。",
         "offline": "{{name}} 無法移動：{{computer}} 沒有回應。",
@@ -36819,11 +36823,10 @@
   "agentPicker": {
     "refreshModels": "重新整理模型",
     "catalogUnsupportedLaunch": "此主機上無法使用 {{agent}} 模型。目前的選擇仍會套用。",
-    "catalogLoadFailed": "無法載入 {{agent}} 模型。",
+    "catalogLoadFailed": "無法載入模型",
     "catalogLoading": "正在載入模型…",
     "catalogSignInToLoad": "請登入 {{agent}} 以載入其模型。",
     "catalogInstallToLoad": "請在此主機上安裝 {{agent}} 以載入其模型。",
-    "catalogNotLoaded": "{{agent}} 模型尚未載入。",
     "retryModels": "重試",
     "catalogEmpty": "{{agent}} 沒有可用模型。",
     "setByArguments": "由引數設定",
@@ -38346,9 +38349,13 @@
     "checksPassed": "{{count}} 項通過",
     "couldNotLoadChanges": "無法載入已變更的檔案",
     "couldNotLoadChecks": "無法載入檢查",
+    "couldNotLoadDescription": "無法載入描述",
+    "couldNotLoadLabels": "無法載入標籤",
+    "couldNotUpdateLabels": "無法更新標籤",
     "hiddenLines_other": "已隱藏 {{lines}} 行",
     "loadingChangedFiles": "正在載入已變更的檔案",
     "loadingChecks": "正在載入檢查",
+    "loadingDescription": "正在載入描述",
     "noChangedFiles": "沒有已變更的檔案",
     "noChecksYet": "尚無檢查",
     "noTextChanges": "沒有文字變更",
@@ -38376,7 +38383,8 @@
     "linkCopied": "已複製連結",
     "notLinked": "這個 {{review}} 未連結至這個工作區。",
     "openedAt": "建立於 {{date}}",
-    "refreshing": "重新整理中…"
+    "refreshing": "重新整理中…",
+    "searchLabels": "搜尋標籤"
   },
   "announcements": {
     "dismiss": "關閉",

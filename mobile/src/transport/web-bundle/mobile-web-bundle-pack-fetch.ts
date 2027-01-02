@@ -6,6 +6,7 @@ import { MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD } from '#shared/mobile-web-bundle/
 import {
   MobileWebBundlePackEncoding,
   MobileWebBundlePackRecordReader,
+  type MobileWebBundlePackCutRecord,
   type MobileWebBundlePackFrame,
   type MobileWebBundlePackRecord
 } from '#shared/mobile-web-bundle/pack-stream-protocol'
@@ -67,6 +68,8 @@ type MobileWebBundlePackFetchArgs = {
   onActivity: () => void
   onFrameBytes: (bytes: number) => void
   onAssetVerified: (entry: MobileWebBundleAssetRead, bytes: Uint8Array) => void
+  // The record the stream stopped inside, if any, before the fetch rejects.
+  onCut: (record: MobileWebBundlePackCutRecord) => void
 }
 
 async function verifyPackedRecordAsset(
@@ -234,6 +237,10 @@ export function fetchMobileWebBundlePackStream(args: MobileWebBundlePackFetchArg
       if (!settled) {
         settled = true
         cleanup()
+        const cut = recordReader.cutRecord()
+        if (cut !== null) {
+          args.onCut(cut)
+        }
         reject(error)
       }
     }

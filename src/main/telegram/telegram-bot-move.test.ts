@@ -3,10 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '#shared/bot-types'
+import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { forgetMovedTelegramBots, keepTelegramBots, telegramBotsToMove } from './telegram-bot-move'
 import { defaultTelegramCredentialStorePath } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
+import { commitTelegramLink } from './telegram-link-record'
+import { emptyTelegramBotState } from './telegram-state-codec'
 
 const TOKEN = ['777001', `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
 const ID = '777001'
@@ -51,7 +54,7 @@ async function computer(name: string) {
   hosts.push(host)
   await host.start()
   const update = async (_: string, edit: (saved: Bot) => Partial<Bot>) => {
-    bot = { ...bot, ...edit(bot) }
+    bot = applyBotUpdates(bot, edit(bot))
   }
   return { host, update, bot: () => bot }
 }
@@ -116,6 +119,101 @@ it.each([false, true])(
     expect(await next.host.credentialStore.getBot(ID)).not.toBeNull()
   }
 )
+
+// Who may write to the one that comes second would have to be added again by hand.
+it('keeps the people of each of two Telegram bots', async () => {
+  const [old, next] = [await computer('old'), await computer('new')]
+  const members = [ID, '777002'].map((workspaceId) => ({
+    id: '9',
+    name: 'Cleo',
+    source: 'telegram' as const,
+    workspaceId
+  }))
+  await next.update('', () => ({ members }))
+  await old.host.attachBot(CREDENTIAL)
+  const [sent] = await telegramBotsToMove(old.host, 'bot-scout', false)
+  const second = { ...CREDENTIAL, telegramBotId: '777002', botToken: TOKEN.replace(ID, '777002') }
+  const both = [sent!, { credential: second }]
+  expect(await keepTelegramBots(next.host, next.update, next.bot(), both)).toEqual([ID, '777002'])
+  expect(next.bot().telegramBots?.map((each) => each.telegramBotId)).toEqual([ID, '777002'])
+  expect(next.bot().members).toEqual(members)
+})
+
+// Its own people would lose it, and its messages would go to the bot that came.
+it('takes no Telegram bot that another bot connects to meanwhile, and leaves no half move', async () => {
+  const next = await computer('new')
+  const second = { ...CREDENTIAL, telegramBotId: '777002', botToken: TOKEN.replace(ID, '777002') }
+  const both = [{ credential: CREDENTIAL }, { credential: second }]
+  const owner = async () => (await next.host.credentialStore.getBot('777002'))?.botId
+  // From an earlier stay: nothing listens to it, and it has a place and a person of its own.
+  const older = { ...CREDENTIAL, ownerUserId: '4', installationId: 'earlier' }
+  const place = (updateOffset: number) =>
+    JSON.stringify({ version: 1, bots: { [ID]: { ...emptyTelegramBotState(), updateOffset } } })
+  await next.host.credentialStore.saveBot(older)
+  await next.host.stateStore.restoreBot(ID, place(5))
+  const { credentialStore, poller, stateStore } = next.host
+  const now = () => [
+    stateStore.getOffset(ID),
+    poller.getState(ID),
+    next.host.getCredential(ID),
+    next.bot().telegramBots ?? []
+  ]
+  const coming = [{ credential: CREDENTIAL, state: place(9) }, both[1]!]
+  const save = credentialStore.saveBot.bind(credentialStore)
+  const saving = vi.spyOn(credentialStore, 'saveBot')
+  saving.mockImplementationOnce(save).mockRejectedValueOnce(new Error('disk full'))
+  await expect(keepTelegramBots(next.host, next.update, next.bot(), coming)).rejects.toThrow('disk')
+  expect(now()).toEqual([5, 'disconnected', null, []])
+  expect(await credentialStore.listBots()).toEqual([older])
+  const broken = () => Promise.reject(new Error('disk full'))
+  await expect(keepTelegramBots(next.host, broken, next.bot(), coming)).rejects.toThrow('disk')
+  expect(now()).toEqual([5, 'disconnected', null, []])
+  await next.host.attachBot(older)
+  await expect(keepTelegramBots(next.host, broken, next.bot(), coming)).rejects.toThrow('disk')
+  expect(next.host.getCredential(ID)).toMatchObject({ ownerUserId: '4' })
+  expect([stateStore.getOffset(ID), poller.getState(ID)]).toEqual([
+    5,
+    expect.not.stringMatching('disconnected')
+  ])
+
+  // The disk fails while that is put back, too.
+  saving.mockImplementationOnce(save).mockRejectedValue(new Error('disk full'))
+  const flushing = vi.spyOn(stateStore, 'flush')
+  const fails: typeof next.update = async () => {
+    flushing.mockRejectedValue(new Error('disk full'))
+    throw new Error('disk full')
+  }
+  const one = [{ credential: CREDENTIAL, state: place(9) }]
+  await expect(keepTelegramBots(next.host, fails, next.bot(), one)).rejects.toThrow('disk')
+  expect(next.host.getCredential(ID)).toMatchObject({ ownerUserId: '4' })
+  expect([stateStore.getOffset(ID), poller.getState(ID)]).toEqual([
+    5,
+    expect.not.stringMatching('disconnected')
+  ])
+  saving.mockRestore()
+  flushing.mockRestore()
+  await next.host.credentialStore.saveBot(older)
+
+  const theirs = { ...second, botId: 'bot-robin' }
+  const taking = commitTelegramLink(next.host, async () => {}, theirs, undefined)
+  expect(await keepTelegramBots(next.host, next.update, next.bot(), both)).toEqual([ID])
+  await taking
+  expect(await owner()).toBe('bot-robin')
+  expect(next.bot().telegramBots?.map((each) => each.telegramBotId)).toEqual([ID])
+})
+
+// The old computer deletes it once it hears that it was kept here.
+it('keeps the sign-in when Telegram is switched off just as it starts to listen', async () => {
+  const next = await computer('new')
+  const live = vi.spyOn(next.host, 'isLive')
+  const update: typeof next.update = async (botId, edit) => {
+    await next.update(botId, edit)
+    live.mockReturnValueOnce(true).mockReturnValueOnce(true).mockReturnValue(false)
+  }
+  const sent = [{ credential: CREDENTIAL }]
+  expect(await keepTelegramBots(next.host, update, next.bot(), sent)).toEqual([ID])
+  expect(await next.host.credentialStore.getBot(ID)).toMatchObject({ botToken: TOKEN })
+})
 
 // Its token would be on neither computer.
 it('stays on the old computer when the bot has no room for it on the new one', async () => {

@@ -121,6 +121,13 @@ describe('a bot that moves here', () => {
     }
   )
 
+  it('goes on when this computer opens its first chat only for the files of the bot', async () => {
+    const first = start()
+    await arrive(first)
+    await first.arrivals.resume()
+    expect(await first.arrivals.open(move)).toBe('arrived')
+  })
+
   it('leaves the folder alone that another bot has made in its place after a stop', async () => {
     const first = start()
     await arrive(first)
