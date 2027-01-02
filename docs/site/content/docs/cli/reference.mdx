@@ -609,9 +609,11 @@ orca automations create --name "Daily review" --trigger daily --time 09:00 --pro
 orca automations run <automationId> --json
 ```
 
-Use `--metadata-only` to read IDs, enabled state, schedules, event kinds and execution targets. For a bot, `bot.runsIn` identifies a new chat or an existing one. With `runsIn: "chat"`, an absent `bot.chat.sessionId` means Home Chat. Project runs identify the repository and workspace or project host setup.
+Use `--metadata-only` to read IDs, enabled state, schedules, event kinds and saved execution targets. Project runs identify the repository and workspace or project host setup.
 
-The response omits `bot.resultsTo`, which controls where the bot sends results. The host also leaves out prompts, precheck commands, launch arguments, event filters and run history. A target written only in the prompt cannot be checked this way. If the host lacks support, the command fails without requesting full records.
+For bots, `bot.runsIn` shows the saved chat setting. With `"chat"`, an absent `bot.chat.sessionId` means Home Chat. With `"new"`, an event that replies in its originating thread can still run in the chat that already owns that thread. The response omits `bot.resultsTo` and cannot always tell you which chat a particular run will use.
+
+The host leaves out prompts, precheck commands, launch arguments, event filters and run history. A target written only in the prompt cannot be checked this way. If the host lacks support, the command fails without requesting full records.
 
 `--extra-agent-args` sets a model or effort for one automation's fresh runs without changing the host's defaults; see [Scheduled automations](/docs/cli/automations#extra-agent-arguments).
 
