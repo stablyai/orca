@@ -1,4 +1,8 @@
-import { isFinalAutomationRunStatus, type AutomationRun } from './automation-run'
+import {
+  isFinalAutomationRunStatus,
+  runFailedBeforeDelivery,
+  type AutomationRun
+} from './automation-run'
 import { MAX_START_ATTEMPTS } from '../scheduling/automation-start-retry'
 
 export const MAX_AUTOMATION_RUNS_PER_AUTOMATION = 100
@@ -43,11 +47,7 @@ export function pruneAutomationRuns(
     for (const run of automationRuns) {
       if (
         run.status === 'completed' ||
-        (run.status === 'dispatch_failed' &&
-          run.notStarted !== true &&
-          run.retryableStartFailure !== true &&
-          (run.launchedAt !== undefined ||
-            Boolean(run.chatSessionId || run.terminalSessionId || run.terminalPaneKey)))
+        (run.status === 'dispatch_failed' && !runFailedBeforeDelivery(run))
       ) {
         latestDeliveredAt = Math.max(latestDeliveredAt, run.createdAt)
       }
@@ -57,8 +57,7 @@ export function pruneAutomationRuns(
         (run) =>
           run.trigger !== 'manual' &&
           run.createdAt > latestDeliveredAt &&
-          (run.retryableStartFailure === true ||
-            (run.status === 'dispatch_failed' && run.notStarted === true))
+          (run.retryableStartFailure === true || runFailedBeforeDelivery(run))
       )
       .sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
       .slice(0, MAX_START_ATTEMPTS)

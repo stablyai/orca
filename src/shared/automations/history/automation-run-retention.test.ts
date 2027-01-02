@@ -67,4 +67,16 @@ describe('pruneAutomationRuns', () => {
     expect(pruned).toHaveLength(100)
     expect(pruned.slice(0, 5)).toEqual(failedStarts)
   })
+
+  it('protects flagless undelivered dispatch_failed runs from being evicted by manual refusals', () => {
+    const [flaglessFailure] = makeRuns('dispatch_failed', 1, 100)
+    const manualRefusals = makeRuns('skipped_unavailable', 100, 1000).map((run) => ({
+      ...run,
+      trigger: 'manual' as const
+    }))
+
+    const pruned = pruneAutomationRuns([flaglessFailure!, ...manualRefusals])
+    expect(pruned).toHaveLength(100)
+    expect(pruned[0]).toEqual(flaglessFailure)
+  })
 })

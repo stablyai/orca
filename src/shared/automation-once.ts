@@ -1,6 +1,7 @@
 // A wait: an automation that runs at most once, on its first event or at its deadline, then is deleted.
 import {
   isFinalAutomationRunStatus,
+  runFailedBeforeDelivery,
   type AutomationRun
 } from './automations/history/automation-run'
 import type { Automation } from './automations/automation-definition'
@@ -82,22 +83,6 @@ type WaitRun = RunTimes &
       'notStarted' | 'launchedAt' | 'chatSessionId' | 'terminalSessionId' | 'terminalPaneKey'
     >
   >
-
-/** Whether a finalized run failed before its prompt was ever delivered to an agent or chat. */
-function runFailedBeforeDelivery(run: WaitRun): boolean {
-  if (run.status !== 'dispatch_failed') {
-    return false
-  }
-  if (run.notStarted === true || run.retryableStartFailure === true) {
-    return true
-  }
-  return (
-    run.launchedAt === undefined &&
-    !run.chatSessionId &&
-    !run.terminalSessionId &&
-    !run.terminalPaneKey
-  )
-}
 
 /** Whether an existing run on a run-once wait never claimed its run and must not dedupe a retry. */
 export function onceRunAllowsRetryRow(
