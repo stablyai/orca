@@ -8,7 +8,7 @@ const { Term, say, check, need, sleep, until, j, Orca, newProfile, LAB, APP, RUN
 const TRIAL = process.env.TRIAL === '1', ROUND = Number(process.env.ROUND ?? 1), DEFENDER = process.env.DEFENDER === 'on'
 const OUT = 'C:\\wd3\\out', HOOK = fs.readFileSync(join(import.meta.dirname, 'hook.js'), 'utf8')
 fs.mkdirSync(OUT, { recursive: true })
-const limit = setTimeout(() => { say('FAIL the case ran out of time'); process.exit(3) }, (TRIAL ? 90 : 160) * 60000); limit.unref()
+const limit = setTimeout(() => { say('FAIL the case ran out of time'); process.exit(3) }, (TRIAL ? 150 : 160) * 60000); limit.unref()
 const rows = {}, keep = (k, v) => { (rows[k] ??= []).push(v); fs.writeFileSync(join(OUT, `${process.argv[2]}.json`), JSON.stringify(rows)) }
 const kindOf = (arm) => (arm.startsWith('bun') ? 'bun' : 'node')
 const rotate = (a, n) => a.map((_, i) => a[(i + n) % a.length])
@@ -49,7 +49,7 @@ const oneStart = async (o, arm, step, memo) => {
 }
 // Starts as people have them: several terminals come back by themselves, or none and the first is asked for at once.
 const realStart = async (o, arm, step, count) => {
-  await o.openTimed(HOOK.replace('MEMO', 'null').replace('MODE', () => JSON.stringify(/^bun(big|worker|par|early)$/.exec(arm)?.[1] ?? '')))
+  await o.openTimed(HOOK.replace('MEMO', 'null').replace('MODE', () => JSON.stringify(/^bun(nowait|wait)$/.exec(arm)?.[1] ?? '')))
   const shells = []
   if (step === 'nothing open') { const t = await o.create('cmd.exe', 120000); shells.push(t.askedAt + t.promptMs - o.runningAt) } else {
     // An answer, not a prompt: the text of a restored terminal already holds its old prompt.
@@ -66,21 +66,22 @@ const realStart = async (o, arm, step, count) => {
     need(seen.size >= count, `${seen.size} of ${count} terminals came back`)
     shells.push(...[...seen.values()].toSorted((a, b) => a - b))
   }
-  const { marks, reads } = await o.ev('globalThis.__lab'), at = Object.fromEntries(marks.toReversed().map(([n, k]) => [k, Math.round(n - o.runningAt)]))
-  right(o, arm)
-  const v = { arm, step, defender: DEFENDER, runner: ROUND, first: shells[0], last: shells.at(-1), shells, marks: at, answers: o.answersAt - o.runningAt, big: reads.filter((r) => /orca-runtime.*\.(exe|tmp)/i.test(r.p)).map((r) => ({ what: r.how ?? (/Programs/i.test(r.p) ? 'installed' : 'copy'), at: Math.round(r.at - o.runningAt), ms: Math.round(r.end - r.at), busy: r.busy, thread: r.thread })) }
+  const { marks, reads, late } = await o.ev('globalThis.__lab'), at = Object.fromEntries(marks.toReversed().map(([n, k]) => [k, Math.round(n - o.runningAt)]))
+  const d = o.daemon(); need(d.live === 1 && (arm.startsWith('bun') || d.kind === 'node'), `daemon ${j(d)}`) // a Bun arm may fall back; which one ran is part of the result
+  const v = { arm, step, kind: d.kind, threads: o.threads, lookedAt: late && Math.round(late - o.runningAt), spawnCall: at.spawned - at.spawn, defender: DEFENDER, runner: ROUND, first: shells[0], last: shells.at(-1), shells, marks: at, answers: o.answersAt - o.runningAt, big: reads.filter((r) => /orca-runtime.*\.(exe|tmp)/i.test(r.p)).map((r) => ({ what: r.how ?? (/Programs/i.test(r.p) ? 'installed' : 'copy'), at: Math.round(r.at - o.runningAt), ms: Math.round(r.end - r.at), busy: r.busy, thread: r.thread })) }
   keep('real', v); say(j(v, 2500))
 }
 const real = async () => {
-  const ARMS = (process.env.ARMS ?? 'node bun bunpar bunearly node2').split(' '), N = TRIAL ? 1 : 5, COUNT = 5
+  const ARMS = (process.env.ARMS ?? 'node bun bunnowait bunwait node2').split(' '), N = TRIAL ? 3 : 5, COUNT = 5
   need(protection() === (DEFENDER ? 'True' : 'False'), 'Defender is not in the wanted state')
   for (let i = 0; i < N; i++) for (const arm of rotate(ARMS, i + ROUND)) {
     const o = new Orca(newProfile(kindOf(arm), { terminalWindowsShell: 'cmd.exe' }))
     await check(`real ${i} ${arm}`, async () => {
       await o.open(); for (let k = 0; k < COUNT; k++) await o.create('cmd.exe', 120000)
+      if (arm.startsWith('bun')) await until('the copy is ready', () => ready(o), 180000); else await sleep(20000)
       await sleep(2000); await o.quit(); await o.stopDaemons()
       for (const step of ['several come back', 'several come back', 'after a restart']) {
-        if (step === 'after a restart') script('purge.ps1')
+        if (step === 'after a restart') { if (DEFENDER) { ps('Set-MpPreference -DisableRealtimeMonitoring $true; Start-Sleep 3; Set-MpPreference -DisableRealtimeMonitoring $false; Start-Sleep 5'); need(protection() === 'True', 'protection did not come back') } script('purge.ps1') }
         await realStart(o, arm, step, COUNT); await sleep(2000); need(!(await o.quit()).forced, 'the app had to be killed'); await o.stopDaemons()
       }
       await o.open(); for (const t of (await o.rpc('terminal.list', {})).terminals) await o.rpc('terminal.close', { terminal: t.handle })

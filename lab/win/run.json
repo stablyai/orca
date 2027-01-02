@@ -6,19 +6,27 @@
  "from": "53256312997",
  "jobs": [
   {
-   "cases": "fixfirst",
+   "cases": "real",
    "round": 1,
    "defender": "on",
    "trial": "1",
-   "tag": "fixfirst",
+   "tag": "real",
    "setup": "fix"
   },
   {
-   "cases": "fixfirst",
+   "cases": "real",
+   "round": 2,
+   "defender": "on",
+   "trial": "1",
+   "tag": "real",
+   "setup": "fix"
+  },
+  {
+   "cases": "real",
    "round": 1,
    "defender": "off",
    "trial": "1",
-   "tag": "fixfirst",
+   "tag": "real",
    "setup": "fix"
   }
  ]
