@@ -35,7 +35,7 @@ export type PullRequestAction =
       kind: 'delete-workspace' | 'resolve-conflicts' | 'fix-checks' | 'resolve-comments' | 'queued'
     }
 
-export type PullRequestMenuRow =
+type PullRequestMenuRow =
   | { action: PullRequestAction; label: string; disabled: boolean }
   | { kind: 'separator'; id: string }
 
@@ -50,13 +50,13 @@ export type PullRequestPrimary = {
   menu: PullRequestMenuRow[] | null
 }
 
-export type PullRequestAgentAction = {
+type PullRequestAgentAction = {
   busy: boolean
   disabledReason?: string
   run: () => void
 }
 
-export type PullRequestMergeOptions = Pick<
+type PullRequestMergeOptions = Pick<
   HostedReviewActionModel,
   'mergePresentation' | 'mergeMethods' | 'stackUsesMergeQueue'
 > & { isStack: boolean; viewerDenied: boolean }

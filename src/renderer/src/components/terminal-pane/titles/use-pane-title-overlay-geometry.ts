@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect } from 'react'
-import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
+import { watchDevicePixelRatio } from '@/lib/dom/device-pixel-ratio-watch'
 import {
   arePaneTitleOverlayRectsEqual,
   clearPaneTitleOverlayRects,

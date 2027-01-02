@@ -127,7 +127,7 @@ function codexLimitsFor(accountId: string | null) {
   }
 }
 
-export function getMockCodexResetScope(): CodexResetCreditExpectedScope | null {
+function getMockCodexResetScope(): CodexResetCreditExpectedScope | null {
   const account = CODEX_ACCOUNTS.find((candidate) => candidate.id === activeCodexAccountId) ?? null
   return buildCodexResetCreditExpectedScope({
     target: { runtime: 'host', wslDistro: null },

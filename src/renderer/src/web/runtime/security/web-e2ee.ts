@@ -1,5 +1,5 @@
 import nacl from 'tweetnacl'
-import { decodeBase64Bytes } from '@/lib/base64-bytes'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 
 if (globalThis.crypto?.getRandomValues) {
   nacl.setPRNG((bytes, count) => {

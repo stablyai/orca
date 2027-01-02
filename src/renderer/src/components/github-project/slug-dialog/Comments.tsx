@@ -23,6 +23,7 @@ import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import { rejectedProjectEdit } from '../auth-errors/rejected-project-edit'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useCountUnsavedEdit } from './use-count-unsaved-edit'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 export function CommentsList({
   owner,
@@ -159,6 +160,7 @@ function CommentRow({
         <div className="flex flex-col gap-2">
           <textarea
             autoFocus
+            data-project-item-editor
             disabled={saving}
             aria-label={t(
               'auto.components.github.project.slug.dialog.Comments.editCommentLabel',
@@ -166,6 +168,12 @@ function CommentRow({
             )}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !isImeOwnedKeyboardEvent(e) && !saving) {
+                e.preventDefault()
+                setEditing(false)
+              }
+            }}
             className="min-h-[80px] w-full rounded border border-border/50 bg-background p-2 text-sm"
           />
           <div className="flex gap-2">

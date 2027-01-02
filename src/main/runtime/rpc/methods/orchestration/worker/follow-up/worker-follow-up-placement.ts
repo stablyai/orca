@@ -42,6 +42,9 @@ export type WorkerFollowUp = {
   /** Continuing a closed terminal worker, which stays a terminal whatever new workers now use. */
   reopensTerminal?: true
   retainedChat?: RetainedWorkerTerminal
+  /** Asked once more when the chat is claimed: its person may have gone on in it meanwhile. `isAway`: this
+   *  work may not use the computer's GitHub sign-in, whatever the earlier one could. */
+  assertReusable?: (isAway: boolean) => void
   /** The send this follow-up answers, whose pending receipt names the Dispatch it accepted. */
   acceptedBy?: { callerFingerprint: string; requestId: string }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
@@ -57,6 +60,7 @@ export type ReopenedWorker = {
   handle: string
   chat: boolean
   userOpened: boolean
+  startupPromptCarried?: true
   /** A reopened chat's custody identity; a resumed terminal's comes from its new pane. */
   authority?: { paneKey: string; processIncarnation: string; hostScope: string }
   /** A reopened chat's saved model and effort, which its next turn runs on. */
@@ -67,7 +71,7 @@ export type ReopenedWorker = {
 export async function reopenWorkerTerminal(
   mobileTerminals: Pick<MobileTerminals, 'resumeAgentSessionInWorkspace'>,
   worktreeId: string,
-  session: WorkerResumeSession,
+  session: WorkerResumeSession & { workerDispatchId?: string },
   dispatchId: string,
   launchPreferences?: AgentLaunchPreferences,
   expectedCheckout?: ExpectedCheckoutIdentity
@@ -82,7 +86,12 @@ export async function reopenWorkerTerminal(
     mutationId: dispatchId
   })
   if (resumed.ok) {
-    return { handle: resumed.handle, chat: false, userOpened: false }
+    return {
+      handle: resumed.handle,
+      chat: false,
+      userOpened: false,
+      startupPromptCarried: resumed.startupPromptCarried
+    }
   }
   switch (resumed.reason) {
     case 'window_owns_wake':

@@ -2150,6 +2150,7 @@
       "pairingTemporarilyUnavailable": "配對暫時無法使用",
       "unlockHint": "解鎖手機後，點一下以重試",
       "worktreeAccessibilitySummary": "{{summary}}，{{activeCount}} 個使用中",
+      "tapToConnect": "點一下以連線",
       "tapToPairAgain": "點一下重新配對",
       "serverTooLarge": "{{name}}：工作區過多，無法列出"
     },
@@ -4618,6 +4619,7 @@
       "startNoAnswerStep": "請檢查它是否負載過高，然後重新傳送你的訊息。",
       "startNoAnswerHint": "如果是 Linux，可能是其使用者服務 (systemd) 沒有回應。",
       "startServiceRestarted": "此聊天啟動時，Orca 的背景服務重新啟動了。",
+      "startModelProviderMissing": "{{agent}} 找不到此聊天的模型供應商。請將其重新加入 config.toml，或開始新的聊天。",
       "startServerLog": "更多資訊請查看該電腦上 Orca 資料目錄中的伺服器記錄 logs/orcad.trace.ndjson。",
       "mcpServerFailed": "{{server}} MCP 伺服器連線失敗。請重新連線或將其移除。",
       "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 「Codex CLI 登入」的資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
@@ -8432,6 +8434,7 @@
     },
     "list": {
       "updateOrcaOn": "更新 {{host}} 上的 Orca",
+      "openInFeed": "在「動態」中開啟 {{host}} 即可連線。",
       "cantReach": "無法連線至 {{host}}。恢復連線後會顯示其 bots。",
       "waitingFor": "正在等待 {{host}}…",
       "notConnected": "{{host}} 未連線。請在電腦上檢查。",
@@ -10286,7 +10289,9 @@
         "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 gh auth login，即可讓它以你的身分工作。",
         "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。",
         "connected": "以 @{{name}} 的身分工作。",
-        "stopped": "@{{name}} 的登入已失效。重新連線之前，{{bot}} 不會在 GitHub 中工作。"
+        "stopped": "@{{name}} 的登入已失效。重新連線之前，{{bot}} 不會在 GitHub 中工作。",
+        "appTeam": "以 orca-bots 的身分工作。",
+        "none": "{{bot}} 目前還無法在 {{host}} 上使用 GitHub。"
       },
       "connectAccount": {
         "title": "連接 GitHub 帳戶",
@@ -10325,6 +10330,7 @@
       "turnOnShort": "啟用"
     },
     "google": {
+      "cleanupUnconfirmed": "已刪除機器人。主機上可能仍保留部分 Google 設定資料。",
       "isOn": "{{name}} 已啟用 Google",
       "continuesInChat": "Google 的設定會在 {{name}} 的聊天中繼續。",
       "file": {

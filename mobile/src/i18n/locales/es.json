@@ -2289,6 +2289,7 @@
       "pairingTemporarilyUnavailable": "Emparejamiento no disponible temporalmente",
       "unlockHint": "Desbloquea tu teléfono y toca para reintentar.",
       "worktreeAccessibilitySummary": "{{summary}}, activos: {{activeCount}}",
+      "tapToConnect": "Toca para conectar",
       "tapToPairAgain": "Toca para volver a emparejar",
       "serverTooLarge": "{{name}}: demasiados espacios de trabajo para listar"
     },
@@ -4819,6 +4820,7 @@
       "startNoAnswerStep": "Comprueba si está sobrecargado y vuelve a enviar tu mensaje.",
       "startNoAnswerHint": "En Linux, puede que su servicio de usuario (systemd) no responda.",
       "startServiceRestarted": "El servicio en segundo plano de Orca se reinició mientras se iniciaba este chat.",
+      "startModelProviderMissing": "{{agent}} no encuentra el proveedor de modelos de este chat. Vuelve a añadirlo a config.toml o inicia un chat nuevo.",
       "startServerLog": "El registro del servidor tiene más información: logs/orcad.trace.ndjson en la carpeta de datos de Orca de ese equipo.",
       "mcpServerFailed": "El servidor MCP {{server}} no pudo conectarse. Vuelve a conectarlo o quítalo.",
       "codexSystemHomeMissing": "Faltaba la carpeta del inicio de sesión de Codex CLI cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
@@ -10568,7 +10570,9 @@
         "app": "Trabaja como orca-bots. Ejecuta gh auth login en {{host}} para que trabaje como tú.",
         "appNoGh": "Trabaja como orca-bots. Necesita gh en {{host}} para abrir pull requests.",
         "connected": "Trabaja como @{{name}}.",
-        "stopped": "La sesión de @{{name}} dejó de funcionar. {{bot}} no trabaja en GitHub hasta que se vuelva a conectar."
+        "stopped": "La sesión de @{{name}} dejó de funcionar. {{bot}} no trabaja en GitHub hasta que se vuelva a conectar.",
+        "appTeam": "Trabaja como orca-bots.",
+        "none": "{{bot}} todavía no puede trabajar en GitHub en {{host}}."
       },
       "connectAccount": {
         "title": "Conectar una cuenta de GitHub",
@@ -10607,6 +10611,7 @@
       "turnOnShort": "Activar"
     },
     "google": {
+      "cleanupUnconfirmed": "Se eliminó el bot. Es posible que algunos datos de configuración de Google sigan guardados en el host.",
       "isOn": "Google está activado para {{name}}",
       "continuesInChat": "La configuración de Google continúa en el chat de {{name}}.",
       "file": {
@@ -10703,6 +10708,7 @@
     },
     "list": {
       "updateOrcaOn": "Actualiza Orca en {{host}}",
+      "openInFeed": "Abre {{host}} en Feed para conectarte.",
       "cantReach": "No se puede conectar con {{host}}. Sus bots aparecerán cuando vuelva.",
       "waitingFor": "Esperando a {{host}}…",
       "notConnected": "{{host}} no está conectado. Revísalo en tu equipo.",

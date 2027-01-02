@@ -166,6 +166,7 @@
     },
     "loadingActivity": "Loading activity…",
     "loadingBots": "Loading bots…",
+    "loadingThreads": "Loading threads…",
     "startupWorktreeRefresh": {
       "loading": "Loading workspaces…"
     },
@@ -1555,9 +1556,9 @@
         "hostTarget": "Host",
         "launchCommand": "Command",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "Verified from .sha256 sidecar",
+        "checksumSidecar": "Verified from .sha256 file or GitHub release",
         "pinnedPackage": "Package",
-        "checksumSidecarNotice": "This publisher does not list an inline SHA-256 in the registry. Orca will check for a .sha256 sidecar before adding and cancel if none is published.",
+        "checksumSidecarNotice": "This publisher does not list an inline SHA-256 in the registry. Orca will check for a .sha256 file or a GitHub release digest before adding and cancel if neither is published.",
         "managedPackageTrustNotice": "Installs an isolated managed {{runner}} package on {{host}} pinned to v{{version}}. Only add packages from publishers you trust.",
         "envHint": "Optional KEY=value pairs passed on launch. Leave empty if the agent uses its own sign-in.",
         "adding": "Adding…",
@@ -4135,6 +4136,9 @@
     "waitForSettings": "Wait again for settings",
     "waitAgain": "Wait again",
     "taskSearchLoading": "Searching tasks…",
+    "taskAndChatSearchLoading": "Searching tasks and chats…",
+    "chatSearchLoading": "Searching chats…",
+    "messageSearchSlow": "Searching messages…",
     "taskSearchFailed": "Some task sources could not be searched",
     "taskSearchRetry": "Retry",
     "noMatches": "No matches",
@@ -16336,6 +16340,9 @@
           "updating": "Updating Orca on {{host}}…",
           "starting": "Starting Orca on {{host}}…",
           "notServing": "Orca couldn’t confirm that its server on {{host}} is answering.",
+          "programMissing": "Orca’s server isn’t running on {{host}} because its files there are missing or can’t be read. Connect to install them again.",
+          "hostDiskFull": "Orca’s server isn’t running on {{host}} because the disk there is full. Free up space on it, then connect again.",
+          "hostNoWrite": "Orca’s server isn’t running on {{host}} because Orca can’t write to its folder there. Give your account write access to it. If the server doesn’t start by itself, connect again.",
           "hostNewer": "Runs a newer version of Orca’s server than this app; it keeps that version.",
           "failureDetails": "Details",
           "cause": {
@@ -16885,13 +16892,14 @@
           "typeIconTheme": "File icon theme",
           "typeSyntax": "Syntax highlighting",
           "typeInstructions": "Agent instructions",
-          "typePanel": "Sidebar panel",
+          "typePanel": "Panel",
           "typeWorker": "Background code",
           "adds": "Adds to Orca",
           "replaces": "Replaces your shortcut for {{value0}}",
           "changeShortcuts": "Change in Shortcuts",
           "command": "Command",
           "panel": "Sidebar panel",
+          "page": "Full page",
           "recipe": "Machine recipe",
           "mcpServer": "MCP server",
           "chatApp": "Chat app",
@@ -17108,6 +17116,8 @@
         "PluginContributionActionPanel": {
           "open": "Open panel",
           "openName": "Open panel: {{value0}}",
+          "openPage": "Open page",
+          "openPageName": "Open page: {{value0}}",
           "needsWorkspace": "Needs an open workspace"
         },
         "PluginContributionActionLanguage": {
@@ -23653,6 +23663,7 @@
         "startNoAnswerStep": "Check whether it is overloaded, then send your message again.",
         "startNoAnswerHint": "On Linux, its user service (systemd) may not be answering.",
         "startServiceRestarted": "Orca's background service restarted while this chat was starting.",
+        "startModelProviderMissing": "{{agent}} can't find this chat's model provider. Add it back to config.toml, or start a new chat.",
         "startServerLog": "The server's log has more: logs/orcad.trace.ndjson in Orca's data folder on that computer.",
         "mcpServerFailed": "The {{server}} MCP server failed to connect. Reconnect it or remove it.",
         "cliTooOld": "Your {{agent}} CLI on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer.",
@@ -29079,8 +29090,19 @@
       "signInCodex": "Sign in with Codex",
       "loadError": "Could not load accounts",
       "openBrowser": "Open browser",
-      "approveAccess": "Orca adds the account after you approve access.",
-      "googleCode": "Enter the code from Google"
+      "approveAccess": "Orca adds the account after you approve access."
+    },
+    "googleSignIn": {
+      "title": "Sign in to Antigravity",
+      "openDetail": "Sign in with Google, then paste the code it gives you.",
+      "continue": "Continue with Google",
+      "opening": "Opening Google…",
+      "pasteTitle": "Paste your code",
+      "pasteDetail": "Google shows it once you're signed in.",
+      "verifyDetail": "Antigravity is checking your code.",
+      "openAgain": "Open Google again",
+      "failedTitle": "Sign-in didn't finish",
+      "retry": "Try again"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} is out of usage. Orca couldn't find another saved {{agent}} account to switch to.",
@@ -33063,7 +33085,10 @@
         "stoppedStatus": "Sign-in stopped working",
         "stoppedConnect": "The sign-in of @{{name}} stopped working. {{bot}} does no GitHub work until it is connected again. <action>Connect again</action>",
         "stopped": "The sign-in of @{{name}} stopped working. {{bot}} does no GitHub work until it is connected again.",
-        "connected": "Works as @{{name}}."
+        "connected": "Works as @{{name}}.",
+        "appTeam": "Works as orca-bots.",
+        "appConnect": "Works as orca-bots. <action>Connect an account</action>",
+        "none": "{{bot}} can’t work on GitHub on {{host}} yet."
       },
       "connectAccount": {
         "disconnectMenu": "Disconnect @{{login}}…",
@@ -33644,6 +33669,7 @@
       "needsTwoBots": "A group needs at least two bots."
     },
     "google": {
+      "cleanupUnconfirmed": "Bot deleted. Some Google setup details may still be saved on the host.",
       "turnOn": {
         "title": "Turn on Google for {{name}}?",
         "confirm": "Turn on"
@@ -36719,6 +36745,13 @@
       "wordsGo": "{{name}}’s “{{words}}” goes away.",
       "today": "Today’s line",
       "declines": "{{name}}’s wish is declined."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "Shared with everyone who has {{name}}",
+      "everyone": "Everyone who has {{name}}",
+      "note": "They can read all of it and write in it.",
+      "share": "Share chat",
+      "failed": "Couldn't change who this chat is shared with"
     }
   },
   "plugins": {
@@ -37275,6 +37308,12 @@
       "workerOwed": "An orchestration still waits on this chat",
       "home": "A managed agent's Home Chat can't be deleted"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Plugin pages",
+    "more": "More plugin pages",
+    "moveOutOfMore": "Move out of More",
+    "description": "{{name}} plugin page"
   },
   "activityBar": {
     "moveUp": "Move up",

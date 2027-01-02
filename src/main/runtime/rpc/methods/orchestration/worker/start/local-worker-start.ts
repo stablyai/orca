@@ -1,5 +1,10 @@
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { refuseAgentWorkerInStoppedDistro } from './admission/agent-worker-stopped-distro'
+import {
+  cannotKeepGitHubApart,
+  keepsGitHubApart
+} from '../../../../../orchestration/workers/launch/worker-without-github-mark'
+import { startsAwayFromComputersGitHub } from '../../../../../../bots/github/worker-without-github'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
@@ -119,6 +124,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   })
   let { mode } = preflight
   const { warning: retryLaunchWarning } = preflight
+  const isAway = await admitAwayFromComputersGitHub(args, mode.mode, workerAgent)
   if (followUp?.retainedChat) {
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
@@ -136,7 +142,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     resolvedWorktreeId: resolvedWorktree?.id,
     repoSelector: creationTarget?.repoSelector,
     agent: workerAgent,
-    launchReceipt: launch.receipt
+    launchReceipt: launch.receipt,
+    isAway
   })
   releaseRetriedWorkerTerminal(runtime, db, params)
   if (params.terminal) {
@@ -244,7 +251,9 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         : undefined
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
+    const briefOnResume = placement.reopened?.startupPromptCarried
     const bindTerminal = createWorkerTerminalBinder({
+      briefOnResume,
       runtime,
       setupStage,
       authority,
@@ -283,6 +292,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         bindReusedTerminal: reusedProcess && bindTerminal,
         wokenAgent: slept?.agent,
         ...carriedDelivery(),
+        briefOnResume,
         setupReceipt,
         launchReceipt: placement.launch,
         mode,
@@ -305,6 +315,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       readinessDeadline,
       launchedAt,
       receipt: awaitingReceipt,
+      briefOnResume,
       onSetupFailed: () => onStage('setup_wait'),
       handOver,
       bindTerminal,
@@ -316,4 +327,23 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   }
   recordOutcome(result)
   return result
+}
+
+/** Whether the work may not use this computer's GitHub sign-in; refused where it could only start with it. */
+async function admitAwayFromComputersGitHub(
+  { runtime, params, callerSession, followUp }: LocalWorkerStartRequest,
+  mode: 'structured' | 'terminal',
+  agent: string | undefined
+): Promise<boolean> {
+  const continuesItsChat = followUp?.assertReusable !== undefined
+  if (!continuesItsChat && !params.terminal && keepsGitHubApart(mode, agent)) {
+    return false
+  }
+  const isAway = await startsAwayFromComputersGitHub(runtime, params.from, {
+    orchestrationCaller: callerSession
+  })
+  if (isAway && !continuesItsChat) {
+    throw cannotKeepGitHubApart(agent, params.terminal)
+  }
+  return isAway
 }

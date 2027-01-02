@@ -32,7 +32,7 @@ import {
 } from '../../../shared/bot-memory-lines'
 import { fenceQuotedText } from '../../../shared/quoted-text-fence'
 import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
-import { BOT_ITEMS_UI_READY } from '../../../shared/bot-items-ui'
+import { BOT_ITEMS_UI_READY } from '#shared/bots/items/bot-items-ui'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   BOT_SHELL_QUOTING,
@@ -78,9 +78,11 @@ function workLine(names?: BotOwnNames): string {
           ? `as ${itself} `
           : who === 'stopped'
             ? '(its sign-in no longer works) '
-            : who.stopped
-              ? `(the sign-in of ${who.account} no longer works) `
-              : `as ${who.account} `
+            : who === 'none'
+              ? '(you are not able to work there on this computer yet) '
+              : who.stopped
+                ? `(the sign-in of ${who.account} no longer works) `
+                : `as ${who.account} `
   const linear =
     names?.linear === 'bot'
       ? `\`${LINEAR_OWN_NAME_COMMANDS}\`, nothing else`

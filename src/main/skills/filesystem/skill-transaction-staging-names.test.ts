@@ -30,6 +30,8 @@ describe('findSkillFiles with Codex plugin cache leftovers', () => {
     await writeSkill(...cache, 'plugin-install-abc123', ...staged)
     await writeSkill(...marketplace, 'plugin-install-abc123', ...staged)
     await writeSkill(...marketplace, '.plugin-install-dEf456', ...staged)
+    await writeSkill(...marketplace, 'plugin-backup-aB3xY1', ...staged)
+    await writeSkill(...marketplace, '.plugin-backup-Zk20Q1', ...staged)
     await writeSkill(
       ...marketplace,
       '.remote-plugin-install-staging',
@@ -40,7 +42,9 @@ describe('findSkillFiles with Codex plugin cache leftovers', () => {
       'staged'
     )
     const installed = [
+      await writeSkill(...marketplace, 'Plugin-backup-abc123', '1.0.0', 'skills', 'capital'),
       await writeSkill(...marketplace, 'demo', '1.0.0', 'skills', 'plugin-install-helper'),
+      await writeSkill(...marketplace, 'plugin-backup-abc12\u212A', '1.0.0', 'skills', 'kelvin'),
       await writeSkill(...marketplace, 'plugin-install-guide', '1.0.0', 'skills', 'guide')
     ]
 

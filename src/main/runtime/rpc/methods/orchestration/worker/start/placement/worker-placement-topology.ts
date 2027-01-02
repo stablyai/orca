@@ -285,6 +285,7 @@ export function createWorkerTerminalBinder(args: {
   retained: { assertStarting: (dispatchId: string) => void } | undefined
   /** The process a reused terminal ran when this start took it; only that one may be bound. */
   reusedProcess?: AgentPromptExpectedBinding
+  briefOnResume?: true
 }): () => void {
   const { db, dispatchId, worktreeId, worktreeInstanceId, terminalHandle, setup, effects } =
     args.setupStage
@@ -307,8 +308,8 @@ export function createWorkerTerminalBinder(args: {
         worktreeInstanceId: worktreeInstanceId ?? null,
         effects,
         setupState: setup.state,
-        // A reused terminal is taken as its brief is typed: a restart from here on may have cut that.
-        stage: args.reusedProcess && 'dispatch_input',
+        // A restart from here can interrupt a typed brief or an argv pointer's first fetch.
+        stage: (args.reusedProcess || args.briefOnResume) && 'dispatch_input',
         terminalOwnership: args.external ? 'external' : 'created',
         sleptProcessIncarnation: args.sleptProcessIncarnation
       })

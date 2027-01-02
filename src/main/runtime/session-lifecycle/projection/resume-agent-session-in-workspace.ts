@@ -38,7 +38,7 @@ type AgentSessionResumeRefusal =
   | 'windows_only_cli'
 
 type AgentSessionResumeResult =
-  | { ok: true; handle: string; paneKey: string; ptyId: string }
+  | { ok: true; handle: string; paneKey: string; ptyId: string; startupPromptCarried?: true }
   | { ok: false; reason: Exclude<AgentSessionResumeRefusal, 'windows_only_cli'>; message?: string }
   /** A WSL host found only a Windows copy of the agent CLI; message says how to fix it. */
   | { ok: false; reason: 'windows_only_cli'; message: string }
@@ -83,6 +83,7 @@ export class WorkspaceAgentSessionResume {
       launchPreferences?: AgentLaunchPreferences
       /** Refuse before spawning if the resolved checkout no longer matches this durable identity. */
       expectedCheckout?: ExpectedCheckoutIdentity
+      workerDispatchId?: string
       signal?: AbortSignal
     }
   ): Promise<AgentSessionResumeResult> {
@@ -139,6 +140,7 @@ export class WorkspaceAgentSessionResume {
       launchConfig?: SleepingAgentLaunchConfig | null
       launchPreferences?: AgentLaunchPreferences
       expectedCheckout?: ExpectedCheckoutIdentity
+      workerDispatchId?: string
       signal?: AbortSignal
     },
     create: {
@@ -204,6 +206,7 @@ export class WorkspaceAgentSessionResume {
     try {
       resume = this.host.resolveResumeCommand(workspace, {
         ...session,
+        workerDispatchId: request.workerDispatchId,
         launchConfig:
           request.launchConfig === undefined
             ? record?.launchConfig
@@ -256,6 +259,7 @@ export class WorkspaceAgentSessionResume {
     return {
       ok: true,
       handle: tab.terminal,
+      startupPromptCarried: resume.startupPromptCarried,
       paneKey: makePaneKey(tab.parentTabId, tab.leafId),
       ptyId: tab.ptyId
     }

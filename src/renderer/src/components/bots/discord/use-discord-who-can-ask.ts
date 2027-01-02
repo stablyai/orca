@@ -3,7 +3,7 @@ import type { IntegrationCardStatusTone } from '@/components/integrations/presen
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { botDiscordCalls } from '@/lib/bot-connector-host-calls'
-import { useBotDiscordRead, type BotDiscordView } from '@/lib/bot-discord-state'
+import { useBotDiscordRead, type BotDiscordView } from '@/lib/bots/connectors/bot-discord-state'
 import { discordMembersOf, type BotDiscordServer } from '#shared/bot-types'
 import { BOT_DISCORD_OFF, type ConnectorDiscordRole } from '#shared/connector-bot-discord-contract'
 import { discordPeopleFound, discordServerRoles } from '#shared/bots/access/bot-people-found'
