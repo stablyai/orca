@@ -1,6 +1,6 @@
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printBrowserResult } from './browser-result-output'
-import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalPositiveIntegerFlag, getPresentNonBlankStringFlag } from '../arguments/flags'
 import { getBrowserCommandTarget } from './browser-command-target'
 import {
   readConsoleEntries,
@@ -11,7 +11,7 @@ import {
 export const BROWSER_CAPTURE_HANDLERS: Record<string, CommandHandler> = {
   'intercept enable': async ({ flags, client, cwd, json }) => {
     const params: Record<string, unknown> = {}
-    const patternsStr = getOptionalStringFlag(flags, 'patterns')
+    const patternsStr = getPresentNonBlankStringFlag(flags, 'patterns')
     if (patternsStr) {
       params.patterns = patternsStr.split(',').map((p) => p.trim())
     }

@@ -11,7 +11,10 @@ import {
 } from 'react-native'
 import { ChevronRight, CircleAlert, CircleCheck, Clock } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { AutomationResultNote } from '../../../../../../src/shared/bots/automations/bot-automation-result-note'
+import {
+  automationResultWords,
+  type AutomationResultNote
+} from '../../../../../../src/shared/bots/automations/bot-automation-result-note'
 import { nativeChatBotUpdateLine } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
@@ -87,7 +90,7 @@ function RunRow({
   const t = useMobileTranslation()
   const unfinished = run.result?.outcome === 'couldNotFinish'
   const said = run.result
-    ? mobileNativeChatFirstLine(run.result.result)
+    ? mobileNativeChatFirstLine(automationResultWords(run.result))
     : nativeChatBotUpdateLine(run.row, t).line
   // Without a result nothing says how it ended, only that it ran.
   const Icon = unfinished ? CircleAlert : run.result ? CircleCheck : Clock

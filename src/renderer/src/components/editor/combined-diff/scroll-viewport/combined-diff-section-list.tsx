@@ -124,7 +124,8 @@ export function CombinedDiffSectionList({
       <div
         {...combinedDiffViewportAttributes}
         ref={setScrollContainerRef}
-        className="combined-diff-scroll-container h-full overflow-auto pr-5 scrollbar-editor"
+        tabIndex={-1}
+        className="combined-diff-scroll-container h-full overflow-auto pr-5 outline-none scrollbar-editor"
         onWheel={markDirectScrollInput}
         onTouchMove={markDirectScrollInput}
       >
@@ -164,7 +165,7 @@ export function CombinedDiffSectionList({
                   toggleSection={toggleSection}
                   openSection={openSection}
                   openSectionTitle={
-                    isAllMode || isBranchMode || isCommitMode
+                    isAllMode || isBranchMode || isCommitMode || section.status === 'deleted'
                       ? t('auto.components.editor.CombinedDiffViewer.openDiff', 'Open diff')
                       : t(
                           'auto.components.editor.CombinedDiffViewer.openInEditor',

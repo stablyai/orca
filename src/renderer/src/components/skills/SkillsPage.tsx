@@ -96,6 +96,7 @@ export default function SkillsPage(): React.JSX.Element {
   const [managementOpen, setManagementOpen] = useState(false)
   const [filters, setFilters] = useState<SkillsFilterState>(NO_FILTERS)
   const [view, setView] = useState<SkillsPageView>('skills')
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const ownedShares = useOwnedSkillShares()
   const mountedRef = useMountedRef()
   const scanGenerationRef = useRef(0)
@@ -370,7 +371,11 @@ export default function SkillsPage(): React.JSX.Element {
         <SkillsRemoteShareNotice hostLabel={hostLabel} />
       ) : null}
 
-      <RailPageScroll as="section" className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">
+      <RailPageScroll
+        ref={setScrollElement}
+        as="section"
+        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto"
+      >
         <div className="py-2" data-skills-page-list="true">
           {view === 'shared' ? (
             <div className="rail-page-row-gutter">
@@ -392,6 +397,7 @@ export default function SkillsPage(): React.JSX.Element {
                   sourceLabels={sourceLabels}
                   selectedIds={selectedSkillIds}
                   selectionMode={selectionMode}
+                  scrollElement={scrollElement}
                   deleteSupported={deleteFlow.supported}
                   deleteUnsupportedReason={deleteFlow.unsupportedReason}
                   onSelectedChange={(skillId, selected) =>

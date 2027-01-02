@@ -1,3 +1,10 @@
+import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
+import { hostedAutomationId } from '../runtime/browser/client-pages/hosted-automation-id'
+import type { BrowserClientHostViewer } from '#shared/browser/client-hosting/browser-client-host-placement'
+import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
+import { BrowserClientHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
+import type { PlacementHost } from '../runtime/environments/browser-hosting/prepare-browser-placement'
 import { randomUUID } from 'node:crypto'
 import { backendBrowserGrab } from './backend-browser-grab'
 import { guestDocumentViewers, startBackendBrowserScreencast } from './backend-browser-screencast'
@@ -30,7 +37,16 @@ import { currentRpcCallRecord, type RpcCallRecord } from '../runtime/rpc/callers
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import { readBrowserHostSnapshot, type BrowserHostSnapshot } from './backend-browser-host'
 
+export type HostedAutomation = {
+  op: 'automation'
+  id: string
+  method: string
+  args: unknown
+  caller: RpcCallerIdentity
+}
+
 export type BrowserCommandRequest = {
+  automationId?: string
   viewer?: { id: string; pairedDeviceId?: string; isBotShare?: boolean }
   snapshot?: BrowserHostSnapshot
   command: BrowserCommandName
@@ -40,6 +56,13 @@ export type BrowserCommandRequest = {
 
 type Extensions = NonNullable<RuntimeBrowserCommandsFactoryOptions['extensions']>
 type BrowserServices = {
+  startHost: (
+    input: Parameters<PlacementHost['startHost']>[0],
+    viewHost: string | undefined,
+    viewer: BrowserClientHostViewer
+  ) => ReturnType<PlacementHost['startHost']>
+  closeHost: (id: string, message?: string) => Promise<boolean>
+  retireHost: (id: string) => Promise<void>
   'browser.pagePromptAnswer': NonNullable<RuntimeBrowserCommandsFactoryOptions['answerPagePrompt']>
   'browser.screencast.ack': (
     subscriptionId: string,
@@ -85,6 +108,31 @@ async function sendBrowserCommand(
     throw new BrowserError(reply.code, reply.message, reply.data)
   }
   return reply.value
+}
+
+export function backendPlacementHost(control: BackendPortRpc, shutdown: AbortSignal) {
+  const call = (request: BrowserServiceRequest) =>
+    sendBrowserCommand(control, BACKEND_BROWSER_COMMAND, request, shutdown)
+  return {
+    startHost: async (input) =>
+      BrowserClientHostLeaseAuthority.parse(
+        await call({
+          service: 'startHost',
+          args: [
+            input,
+            pairedTeammateViewHost(input.environment.id) ?? undefined,
+            sharedHostKey(input.environment.id) ? 'teammate' : 'own-computer'
+          ]
+        })
+      ),
+    closeHost: async (id, error) =>
+      (await call({ service: 'closeHost', args: [id, error?.message] })) === true,
+    retireBrowserClientHost: async (id) => {
+      await call({ service: 'retireHost', args: [id] }).catch((error) => {
+        console.warn('[runtime-environments] browser client host retirement failed:', error)
+      })
+    }
+  } satisfies PlacementHost & { retireBrowserClientHost(id: string): Promise<void> }
 }
 
 export function backendBrowserServices(
@@ -211,11 +259,23 @@ export function backendBrowserCommands(
       : kind === 'admit' || command === 'browserStop' || command === 'browserGrabCancel'
         ? BACKEND_BROWSER_ANSWER
         : BACKEND_BROWSER_COMMAND
-    const request: BrowserCommandRequest = { command, args, caller: currentRpcCallRecord() }
+    const request: BrowserCommandRequest = {
+      command,
+      args,
+      caller: currentRpcCallRecord(),
+      automationId: hostedAutomationId.getStore()
+    }
     const lifetime = signal ? AbortSignal.any([shutdown, signal]) : shutdown
     if (host) {
       throwIfSignalAborted(lifetime)
-      request.snapshot = await readBrowserHostSnapshot(host, command, args[0], livePages, lifetime)
+      request.snapshot = await readBrowserHostSnapshot(
+        host,
+        command,
+        args[0],
+        livePages,
+        lifetime,
+        request.automationId !== undefined
+      )
       throwIfSignalAborted(lifetime)
     }
     if (!watch) {

@@ -229,6 +229,104 @@ function findListedFileLine(
   return namesListedFile ? found : null
 }
 
+function absolutePathOptions(
+  query: string,
+  context: TabEntryOptionsContext,
+  limit: number,
+  t: Translate
+): TabEntryOption[] {
+  if (!context.allowAbsolutePaths) {
+    return [blockedOption('absolute-path-blocked', getTabEntryAbsolutePathRemoteBlockedMessage(t))]
+  }
+  try {
+    const target = parseQuickOpenQueryTarget(query)
+    const filePath = validateNewTabEntryAbsolutePath(target.pathQuery, context.localPlatform, t)
+    return toOptions([{ kind: 'absolute-file', filePath, ...locationOf(target) }], limit)
+  } catch (error) {
+    return [blockedOption('invalid-absolute-path', errorMessage(error))]
+  }
+}
+
+/** Files that the text names come first; a search slot stays even when they fill the list. */
+function namedFilesBeforeSearch(
+  files: readonly ExistingFileMatch[],
+  isNamed: (file: ExistingFileMatch) => boolean,
+  search: TabEntryActionClassification,
+  limit: number
+): TabEntryActionClassification[] {
+  const namedFiles = files.filter(isNamed)
+  const otherFiles = files.filter((file) => !namedFiles.includes(file))
+  return [...namedFiles.slice(0, Math.max(limit - 1, 1)), search, ...otherFiles]
+}
+
+// Why: `std::vector` looks like a URL, `Foo::bar.baz` like a new file and `T::new` like a Windows drive.
+function scopedNameOptions(
+  query: string,
+  search: TabEntryActionClassification,
+  fileList: RuntimeFileListState,
+  limit: number,
+  t: Translate
+): TabEntryOption[] {
+  const status = fileListStatusOption(fileList, t)
+  const { target, existingFiles } = findFilesAtTarget(query, status ? [] : fileList.files, limit)
+  const scopedName = lowerQuickOpenText(query)
+  // `std::max(1,2)` may be a call, so only a file that the text really names comes before the search.
+  const isNamed = (file: ExistingFileMatch) =>
+    isFileNamedBy(target.pathQuery, file) ||
+    lowerQuickOpenText(basename(file.relativePath)).includes(scopedName)
+  return toOptions(namedFilesBeforeSearch(existingFiles, isNamed, search, limit), limit, status)
+}
+
+function readNewFile(
+  query: string,
+  context: TabEntryOptionsContext,
+  t: Translate
+): { newFile: TabEntryActionClassification | null; pathError: unknown } {
+  try {
+    const relativePath = validateNewTabEntryRelativePath(query, t)
+    const outsideGit =
+      context.taskMembers &&
+      !context.taskMembers.some(
+        (member) =>
+          member.kind === 'git' &&
+          relativePath.startsWith(`${member.relativePath.replaceAll('\\', '/')}/`)
+      )
+    const newFile: TabEntryActionClassification = {
+      kind: 'new-file',
+      relativePath,
+      ...(outsideGit ? { outsideGit: true } : {})
+    }
+    return { newFile, pathError: null }
+  } catch (error) {
+    return { newFile: null, pathError: error }
+  }
+}
+
+/** The order of search, listed files and "create file" for text that is neither a URL nor a listed file. */
+function orderByIntent(
+  query: string,
+  search: TabEntryActionClassification,
+  files: readonly ExistingFileMatch[],
+  createFile: readonly TabEntryActionClassification[],
+  limit: number
+): TabEntryActionClassification[] {
+  if (isLikelyNewFileIntent(query)) {
+    return [...createFile, search, ...files]
+  }
+  // Treat extensionless phrases as search so accidental creation cannot leave an empty file that permanently outranks it.
+  if (/\s/.test(query)) {
+    return [search, ...files]
+  }
+  // Short Latin tokens match too many filenames to imply file intent; CJK words can be short.
+  if (/^[\p{Script=Latin}\p{Nd}]{1,2}$/u.test(query.normalize('NFC'))) {
+    return [search, ...files, ...createFile]
+  }
+  const literalFiles = files.filter((file) => file.matchKind === 'literal-basename')
+  const fuzzyFiles = files.filter((file) => file.matchKind === 'fuzzy')
+  // Reserve a search slot even when literal filename matches fill the list.
+  return [...literalFiles.slice(0, Math.max(limit - 1, 1)), search, ...fuzzyFiles, ...createFile]
+}
+
 export function classifyTabEntryQuery(
   query: string,
   fileList: RuntimeFileListState,
@@ -271,42 +369,10 @@ export function getTabEntryOptions(
   }
 
   if (isTabEntryAbsolutePathLike(trimmed)) {
-    if (!context.allowAbsolutePaths) {
-      return [
-        blockedOption('absolute-path-blocked', getTabEntryAbsolutePathRemoteBlockedMessage(t))
-      ]
-    }
-    try {
-      const target = parseQuickOpenQueryTarget(trimmed)
-      const filePath = validateNewTabEntryAbsolutePath(target.pathQuery, context.localPlatform, t)
-      return toOptions([{ kind: 'absolute-file', filePath, ...locationOf(target) }], limit)
-    } catch (error) {
-      return [blockedOption('invalid-absolute-path', errorMessage(error))]
-    }
+    return absolutePathOptions(trimmed, context, limit, t)
   }
-
   if (SCOPED_CODE_NAME.test(trimmed)) {
-    // Why: `std::vector` looks like a URL, `Foo::bar.baz` like a new file and `T::new` like a Windows drive.
-    const status = fileListStatusOption(fileList, t)
-    const { target, existingFiles } = findFilesAtTarget(
-      trimmed,
-      status ? [] : fileList.files,
-      limit
-    )
-    const scopedName = lowerQuickOpenText(trimmed)
-    // `std::max(1,2)` may be a call, so only a file that the text really names comes before the search.
-    const namedFiles = existingFiles.filter(
-      (file) =>
-        isFileNamedBy(target.pathQuery, file) ||
-        lowerQuickOpenText(basename(file.relativePath)).includes(scopedName)
-    )
-    const otherFiles = existingFiles.filter((file) => !namedFiles.includes(file))
-    // Reserve a search slot even when file names fill the list.
-    return toOptions(
-      [...namedFiles.slice(0, Math.max(limit - 1, 1)), search, ...otherFiles],
-      limit,
-      status
-    )
+    return scopedNameOptions(trimmed, search, fileList, limit, t)
   }
 
   const explicitUrl = classifyExplicitUrl(withoutPastedUrlWrapping(trimmed), t)
@@ -325,21 +391,7 @@ export function getTabEntryOptions(
   const domainReadiness = getHostClassificationReadiness(trimmed)
   const domainParserUnready = domainReadiness !== 'ready'
   const hostUrl = domainParserUnready ? null : classifyHostUrl(trimmed, undefined, t)
-  let newFile: TabEntryActionClassification | null = null
-  let pathError: unknown = null
-  try {
-    const relativePath = validateNewTabEntryRelativePath(trimmed, t)
-    const outsideGit =
-      context.taskMembers &&
-      !context.taskMembers.some(
-        (member) =>
-          member.kind === 'git' &&
-          relativePath.startsWith(`${member.relativePath.replaceAll('\\', '/')}/`)
-      )
-    newFile = { kind: 'new-file', relativePath, ...(outsideGit ? { outsideGit: true } : {}) }
-  } catch (error) {
-    pathError = error
-  }
+  const { newFile, pathError } = readNewFile(trimmed, context, t)
 
   const fileStatus = fileListStatusOption(fileList, t)
   if (fileStatus) {
@@ -421,10 +473,9 @@ export function getTabEntryOptions(
   }
   if (namesLine && existingFiles.length > 0) {
     // `max(1,2)` may be a call, so only a file that the text really names comes before the search.
-    const namedFiles = existingFiles.filter((file) => isFileNamedBy(target.pathQuery, file))
-    const otherFiles = existingFiles.filter((file) => !namedFiles.includes(file))
+    const isNamed = (file: ExistingFileMatch) => isFileNamedBy(target.pathQuery, file)
     return toOptions(
-      [...namedFiles.slice(0, Math.max(actionLimit - 1, 1)), search, ...otherFiles],
+      namedFilesBeforeSearch(existingFiles, isNamed, search, actionLimit),
       actionLimit
     )
   }
@@ -434,22 +485,8 @@ export function getTabEntryOptions(
       ? toOptions(existingFiles, actionLimit)
       : [invalidPathOption(pathError)]
   }
-  if (isLikelyNewFileIntent(trimmed)) {
-    return toOptions([...createFile, search, ...existingFiles], actionLimit)
-  }
-  // Treat extensionless phrases as search so accidental creation cannot leave an empty file that permanently outranks it.
-  if (/\s/.test(trimmed)) {
-    return toOptions([search, ...existingFiles], actionLimit)
-  }
-  // Short Latin tokens match too many filenames to imply file intent; CJK words can be short.
-  if (/^[\p{Script=Latin}\p{Nd}]{1,2}$/u.test(trimmed.normalize('NFC'))) {
-    return toOptions([search, ...existingFiles, ...createFile], actionLimit)
-  }
-  const literalFiles = existingFiles.filter((file) => file.matchKind === 'literal-basename')
-  const fuzzyFiles = existingFiles.filter((file) => file.matchKind === 'fuzzy')
-  // Reserve a search slot even when literal filename matches fill the list.
   return toOptions(
-    [...literalFiles.slice(0, Math.max(actionLimit - 1, 1)), search, ...fuzzyFiles, ...createFile],
+    orderByIntent(trimmed, search, existingFiles, createFile, actionLimit),
     actionLimit
   )
 }

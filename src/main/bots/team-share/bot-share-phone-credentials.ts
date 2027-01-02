@@ -4,7 +4,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as z from 'zod'
-import { shareDevicePath, UNKNOWN_SHARE_REFUSAL } from '#shared/connector-share-contract'
+import { shareDevicePath, UNKNOWN_SHARE_REFUSAL } from '#shared/connectors/connector-share-contract'
 import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'

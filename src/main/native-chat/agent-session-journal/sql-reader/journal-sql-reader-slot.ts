@@ -38,8 +38,8 @@ import type {
 import { reportSlowReaderReply } from './journal-read-snapshot-span'
 import type { ReaderSlotRequestOptions } from './journal-sql-reader-coalescing'
 
-/** An idle reader closes in milliseconds; one that doesn't answer is terminated after this. */
-const IDLE_CLOSE_TIMEOUT_MS = 2_000
+/** A reader closes in milliseconds; one that doesn't answer is terminated after this. */
+const READER_CLOSE_TIMEOUT_MS = 2_000
 
 export class ReaderSlot {
   private readonly worker: JournalSqlReaderWorker
@@ -52,6 +52,7 @@ export class ReaderSlot {
   conversions = 0
   private readonly ready = Promise.withResolvers<void>()
   private readonly exited = Promise.withResolvers<void>()
+  private workerExited = false
   private closing?: Promise<void>
   private readonly credit: JournalReaderReplyCreditClaim | undefined
 
@@ -154,6 +155,7 @@ export class ReaderSlot {
     })
     this.worker.on('error', (error) => this.fail(error))
     this.worker.once('exit', (code) => {
+      this.workerExited = true
       if (!this.closing) {
         this.fail(new Error(`journal SQL reader exited (${code})`))
       }
@@ -307,28 +309,35 @@ export class ReaderSlot {
     releaseJournalReaderRecord(this)
     this.running.release()
     return (this.closing ??= Promise.resolve().then(async () => {
-      const idle = !this.opening && !this.failed && this.pendingCount === 0
+      const shouldRequestClose = !this.failed && !this.workerExited
       const error = new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
       this.ready.reject(error)
       this.rejectPending(error)
-      if (idle) {
-        await this.closeIdleWorker()
+      const closedGracefully = shouldRequestClose ? await this.closeWorker() : false
+      if (!closedGracefully && !this.workerExited) {
+        await this.worker.terminate()
       }
-      await this.worker.terminate()
       await this.exited.promise
     }))
   }
 
   /** Bun checkpoints a database still open at exit, even a readonly one, holding the write lock. */
-  private async closeIdleWorker(): Promise<void> {
-    const timedOut = Promise.withResolvers<void>()
-    const timeout = setTimeout(timedOut.resolve, IDLE_CLOSE_TIMEOUT_MS)
+  private async closeWorker(): Promise<boolean> {
+    this.credit?.close()
+    let timedOut = false
+    const deadline = Promise.withResolvers<void>()
+    const timeout = setTimeout(() => {
+      timedOut = true
+      deadline.resolve()
+    }, READER_CLOSE_TIMEOUT_MS)
     this.worker.ref()
     try {
       this.worker.postMessage({ type: 'close' } satisfies JournalSqlReaderClose)
-      await Promise.race([this.exited.promise, timedOut.promise])
+      await Promise.race([this.exited.promise, deadline.promise])
+      return !timedOut || this.workerExited
     } catch {
       // The caller terminates it either way.
+      return false
     } finally {
       clearTimeout(timeout)
     }

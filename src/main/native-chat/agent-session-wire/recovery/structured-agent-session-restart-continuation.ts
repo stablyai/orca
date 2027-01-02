@@ -226,6 +226,7 @@ export async function startStructuredAgentSessionContinuation(
   marker: Pick<AgentSessionResumeMarker, 'activity'> & {
     accountMove?: true
     chatMove?: MoveDestination
+    claudeUpdate?: true
   },
   continuationId: string
 ): Promise<StartedStructuredAgentSessionContinuation> {

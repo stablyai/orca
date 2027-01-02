@@ -5,7 +5,7 @@ import type { PRCommentGroup } from './pr-comment-groups'
 // A few rows of ordinary code fit; a row of a minified file does not.
 const DIFF_HUNK_PROMPT_LIMIT = 4_000
 
-export type PRCommentsResolutionReviewKind = 'PR' | 'MR'
+type PRCommentsResolutionReviewKind = 'PR' | 'MR'
 
 type SerializablePRComment = {
   id: number
@@ -33,7 +33,7 @@ type SerializablePRCommentGroup =
       replies: SerializablePRComment[]
     }
 
-export type ResolvablePRCommentGroup = Extract<PRCommentGroup, { kind: 'thread' }> & {
+type ResolvablePRCommentGroup = Extract<PRCommentGroup, { kind: 'thread' }> & {
   root: PRComment & { threadId: string; isResolved: false }
 }
 

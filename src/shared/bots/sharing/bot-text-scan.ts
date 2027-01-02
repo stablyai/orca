@@ -35,6 +35,15 @@ const CJK_TOKEN_COUNT = new RegExp(
   String.raw`(?:\u30c8\u30fc\u30af\u30f3|\ud1a0\ud070)${LABEL_END}(?:${CJK_IS}(?:[:=\uff1a\uff1d]\s*)?|[:=\uff1a\uff1d]\s*)(?:\d{1,5}|\d{1,3}(?:,\d{3})+)(?:\.\d+)?[kKmM]?(?=[,;\uff0c\u3002\uff1b\u3001\uff01\uff1f\u2026\uff08\uff09\u201d\u2019\u300d\u300f]?(?:[\s\u3040-\u9fff\uac00-\ud7a3]|$))`,
   'gu'
 )
+// Russian for password, passphrase, token, secret, PIN and API, access or private key, only as a label:
+// "ошибка пароля" and "токены: 1200" are other forms. No \b, which knows only ASCII letters.
+const RU_SECRET_WORD = String.raw`(?:\u043f\u0430\u0440\u043e\u043b[\u044c\u0438]|(?:\u043f\u0430\u0440\u043e\u043b\u044c\u043d\u0430\u044f|\u043a\u043e\u0434\u043e\u0432\u0430\u044f|\u0441\u0435\u043a\u0440\u0435\u0442\u043d\u0430\u044f)\s\u0444\u0440\u0430\u0437\u0430|\u0442\u043e\u043a\u0435\u043d|\u0441\u0435\u043a\u0440\u0435\u0442(?:\u043d\u044b\u0439\s\u043a\u043b\u044e\u0447)?|(?:api|\u0430\u043f\u0438)\P{L}?\u043a\u043b\u044e\u0447|\u043a\u043b\u044e\u0447\s(?:api|\u0430\u043f\u0438|\u0434\u043e\u0441\u0442\u0443\u043f\u0430)|\u043a\u043e\u0434\s\u0434\u043e\u0441\u0442\u0443\u043f\u0430|(?:\u043f\u0440\u0438\u0432\u0430\u0442\u043d|\u0437\u0430\u043a\u0440\u044b\u0442)\u044b\u0439\s\u043a\u043b\u044e\u0447|(?<!\p{L})(?:pin|\u043f\u0438\u043d)(?:\P{L}?\u043a\u043e\u0434)?)(?!\p{L})`
+// What it opens comes after the word ("password for 10.0.0.1:5432: x"), so the clause may go on to its own
+// colon, past one in a URL, a time or auth.ts:42 (no Cyrillic before it). The value must start in ASCII.
+const RU_SECRET_LINE = new RegExp(
+  String.raw`${RU_SECRET_WORD}(?:${LABEL_END}[:=]|(?:(?![.!?]\s)(?:[^:=,;]|[:=](?=[\p{L}\p{N}/]))){1,60}(?:[:=](?![\p{L}\p{N}/])|(?<=[\u0400-\u04ff])[:=]))[^\p{L}]*[a-z0-9]`,
+  'iu'
+)
 // Shapes keys have even where no word names them, shorter than the shared list's: a share is only held back.
 const SECRET_SHAPE =
   /\b(sk-[\w-]{8,}|sk-ant-[\w-]{8,}|xox[abprse]-[\w-]{8,}|xapp-[\w-]{8,}|gh[opsu]_[\w]{8,}|github_pat_\w{8,}|AKIA[0-9A-Z]{12,}|AIza[\w-]{20,}|(?:xai-|lin_api_)(?=[A-Za-z0-9]{0,39}[a-z])(?=[A-Za-z0-9]{0,39}[A-Z])[A-Za-z0-9]{40}|tvly-[\w-]{8,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,})/
@@ -74,7 +83,8 @@ function namesSecret(line: string): boolean {
     matchesAsWords(SECRET_LINE, line) ||
     // Split into words, "123Abc" would read as the length 123.
     CJK_SECRET_LINE.test(withoutCounts) ||
-    matchesAsWords(CJK_SECRET_LINE, withoutCounts)
+    matchesAsWords(CJK_SECRET_LINE, withoutCounts) ||
+    RU_SECRET_LINE.test(line)
   )
 }
 

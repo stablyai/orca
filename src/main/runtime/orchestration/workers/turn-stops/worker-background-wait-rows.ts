@@ -17,7 +17,7 @@ type ChildWorkRows = {
 }
 
 /** A chat whose turn its own background tasks (or a pending self-wake fallback) hold open. */
-export function chatWaitsOnBackground(
+function chatWaitsOnBackground(
   rows: StatusRows,
   sessionId: string,
   hasPendingFallback?: (paneKey: string) => boolean

@@ -1,7 +1,7 @@
 import { retryWindowsFileOperationAsync } from '#shared/file-write/windows-retry-file-operations'
 import { foldDurableHistorySnapshot } from './daemon-durable-history-snapshot'
 import { DaemonHeldHistoryOutput } from './daemon-held-history-output'
-import { joinLiveOnFiles, withOverflowTail } from './daemon-slept-screen-fold'
+import { joinLiveOnFiles, withOverflowTail, type SleptScreen } from './daemon-slept-screen-fold'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
 import type { DeepSaveSlot } from './daemon-deep-save-slot'
 import { recordsOrPlaceholder, takeOutput } from './daemon-take-output'
@@ -34,6 +34,21 @@ type CheckpointPersistenceParts = {
   deepSaves: DeepSaveSlot
   sessions: Pick<DaemonPtySessions, 'wslDistros'>
   markSessionDirty: (sessionId: string) => void
+}
+
+/** One session's output as the daemon handed it over, and what a save can build on. */
+type TakenScreen = {
+  take: TakePendingOutputResult & { snapshot: TerminalSnapshot }
+  /** The live screen, behind what an overflow left of the output before it. */
+  live: TerminalSnapshot
+  held: SleptScreen | undefined
+  /** The save starts the files over and holds nothing in their place. */
+  lacksFiles: boolean
+  wasUnsaved: boolean
+  missesOutput: boolean
+  joinsFiles: boolean
+  lastClearSeq: number | undefined
+  resizeModel: string | null | undefined
 }
 
 function isOwed(checkpoint: HistoryCheckpointResult): boolean {
@@ -254,7 +269,8 @@ export class DaemonPtyCheckpointPersistence {
     sessionId: string,
     opts: FullSaveOptions
   ): Promise<SnapshotCheckpointResult> {
-    const wasUnsaved = this.parts.historyManager?.hasUnsavedOutput(sessionId) === true
+    const { historyManager } = this.parts
+    const wasUnsaved = historyManager?.hasUnsavedOutput(sessionId) === true
     if (!wasUnsaved) {
       this.held.dropStaleScreens(sessionId)
     }
@@ -266,146 +282,168 @@ export class DaemonPtyCheckpointPersistence {
       return { checkpoint: 'not-written', snapshot: null }
     }
     const lacksFiles = read.startsOver && !this.held.owesSave(sessionId)
-    const take = await takeOutput(this.parts, {
+    const taken = await takeOutput(this.parts, {
       sessionId,
       includeSnapshot: true,
       teardownSnapshot: opts.teardown,
       overflowTail: true
     })
-    if (take?.snapshot && this.parts.historyManager) {
-      // Missing drainedRecords on older daemons cannot mean empty: snapshotting still drained their queue.
-      // Teardown records repeat held bytes already emitted; use drainedRecords to avoid replaying them twice.
-      const resizeModel = this.parts.historyManager.hostingResizeModel()
-      const live = await withOverflowTail(
-        { ...take, snapshot: take.snapshot },
-        sessionId,
-        resizeModel
-      )
-      const held = wasUnsaved
-        ? await this.held.screenFor(sessionId, read, {
-            seq: take.seq,
-            lastClearSeq: take.lastClearSeq,
-            snapshot: take.snapshot
-          })
-        : this.parts.needs.sleptScreens.get(sessionId)
-      const missesOutput = opts.forceLiveSnapshot === true || take.overflowed
-      const depth = historyDepthRows()
-      // Short rows fill the default depth on their own; wide ones do not.
-      const joinsFiles =
-        missesOutput &&
-        (isDeepHistory(depth) ||
-          (live.scrollbackLines < depth && Date.now() <= (opts.joinsUntil ?? Infinity)))
-      // An older daemon cannot say whether the lost output cleared the scrollback.
-      const lastClearSeq = take.lastClearSeq ?? (joinsFiles ? Infinity : undefined)
-      let durable: TerminalSnapshot | null
-      try {
-        durable = lacksFiles
-          ? await this.held.foldWithoutFiles(sessionId, held, { ...take, snapshot: live })
-          : held || this.parts.historyManager.keepsDamagedFiles(sessionId)
-            ? await this.held.fold(sessionId, held, { ...take, snapshot: live })
-            : take.drainedRecords === undefined || missesOutput
-              ? joinsFiles
-                ? await joinLiveOnFiles(
-                    await this.held.readFiles(sessionId),
-                    { ...take, snapshot: live, lastClearSeq },
-                    sessionId,
-                    resizeModel
-                  )
-                : live
-              : await this.buildDurableHistorySnapshot(
-                  sessionId,
-                  take.snapshot,
-                  take.drainedRecords,
-                  {
-                    isFirstTake: take.seq === 1,
-                    // Compaction keeps the log instead.
-                    joinsOverGap: !opts.keepLogUnlessDurable,
-                    retryLocked: opts.teardown,
-                    lastClearSeq,
-                    ...(opts.requireContinuityProof === true &&
-                    !(take.seq === 1 && this.parts.needs.seeded.has(sessionId))
-                      ? { requiredPreviousPendingOutputSeq: take.seq - 1 }
-                      : {})
-                  }
-                )
-      } catch (error) {
-        if (!(error instanceof TerminalHistoryLockedError)) {
-          throw error
-        }
-        this.held.keepUntilUnlocked(sessionId, take, error, {
-          joining: joinsFiles ? { snapshot: live, seq: take.seq, lastClearSeq } : null,
-          refusedBefore: wasUnsaved
-        })
-        this.parts.markSessionDirty(sessionId)
-        return { checkpoint: 'not-written', snapshot: take.snapshot }
-      }
-      if (!durable) {
-        // The old files hold more than this save would.
-        this.parts.historyManager.suspendSession(sessionId)
-        this.parts.needs.forget(sessionId)
-        return { checkpoint: 'unavailable', snapshot: take.snapshot }
-      }
-      // Every failed rebuild returns the live snapshot itself.
-      if (opts.keepLogUnlessDurable && !take.overflowed && durable === take.snapshot) {
-        return await this.keepHistoryLog(sessionId, { ...take, snapshot: take.snapshot })
-      }
-      const joined = await this.held.foldBehindReadableFiles(sessionId, read, {
-        snapshot: durable,
-        seq: take.seq,
-        lastClearSeq
-      })
-      const snapshot = await this.withProbedCwd(sessionId, joined)
-      const checkpoint = await this.parts.historyManager.checkpoint(sessionId, snapshot, {
-        pendingOutputSeq: take.seq,
-        tryOnce: opts.tryOnce,
-        startsOver: read.startsOver
-      })
-      if (
-        (checkpoint === 'not-written' || checkpoint === 'unavailable') &&
-        !this.parts.historyManager.hasWriter(sessionId)
-      ) {
-        // The tab closed meanwhile; nothing saves or frees these any more.
-        this.parts.needs.forget(sessionId)
-        return { checkpoint, snapshot: take.snapshot }
-      }
-      if (checkpoint === 'not-written') {
-        this.held.holdRefusedSave(sessionId, {
-          snapshot: durable,
-          seq: take.seq,
-          lastClearSeq,
-          lacksFiles,
-          alreadyHeld: held !== undefined,
-          joinedFiles: durable !== live,
-          refusedBefore: wasUnsaved
-        })
-        this.parts.markSessionDirty(sessionId)
-        return { checkpoint, snapshot: take.snapshot }
-      }
-      if (checkpoint === 'retryable') {
-        if (opts.keepLogUnlessDurable && !take.overflowed) {
-          return await this.keepHistoryLog(sessionId, { ...take, snapshot: take.snapshot })
-        }
-        this.parts.needs.full.add(sessionId)
-        this.parts.needs.live.add(sessionId)
-        this.parts.needs.continuity.delete(sessionId)
-        this.parts.markSessionDirty(sessionId)
-        return { checkpoint, snapshot: take.snapshot }
-      }
-      if (checkpoint === 'unavailable') {
-        this.parts.needs.dropOwed(sessionId)
-        return { checkpoint, snapshot: take.snapshot }
-      }
-      this.parts.needs.lastFullAt.set(sessionId, Date.now())
-      this.parts.needs.savedRows.set(sessionId, snapshot.scrollbackLines + snapshot.rows)
-      this.parts.needs.dropHeldScreens(sessionId)
-      this.parts.needs.otherShellFiles.delete(sessionId)
-      this.parts.needs.unreadableFiles.delete(sessionId)
-      this.parts.needs.live.delete(sessionId)
-      this.parts.needs.continuity.delete(sessionId)
-      return { checkpoint: 'committed', snapshot }
+    if (!taken?.snapshot || !historyManager) {
+      this.parts.needs.dropOwed(sessionId)
+      return { checkpoint: 'unavailable', snapshot: taken?.snapshot ?? null }
     }
-    this.parts.needs.dropOwed(sessionId)
-    return { checkpoint: 'unavailable', snapshot: take?.snapshot ?? null }
+    const take = { ...taken, snapshot: taken.snapshot }
+    // Missing drainedRecords on older daemons cannot mean empty: snapshotting still drained their queue.
+    // Teardown records repeat held bytes already emitted; use drainedRecords to avoid replaying them twice.
+    const resizeModel = historyManager.hostingResizeModel()
+    const live = await withOverflowTail(take, sessionId, resizeModel)
+    const held = wasUnsaved
+      ? await this.held.screenFor(sessionId, read, {
+          seq: take.seq,
+          lastClearSeq: take.lastClearSeq,
+          snapshot: take.snapshot
+        })
+      : this.parts.needs.sleptScreens.get(sessionId)
+    const missesOutput = opts.forceLiveSnapshot === true || take.overflowed
+    const depth = historyDepthRows()
+    // Short rows fill the default depth on their own; wide ones do not.
+    const joinsFiles =
+      missesOutput &&
+      (isDeepHistory(depth) ||
+        (live.scrollbackLines < depth && Date.now() <= (opts.joinsUntil ?? Infinity)))
+    // An older daemon cannot say whether the lost output cleared the scrollback.
+    const lastClearSeq = take.lastClearSeq ?? (joinsFiles ? Infinity : undefined)
+    const save = {
+      take,
+      live,
+      held,
+      lacksFiles,
+      wasUnsaved,
+      missesOutput,
+      joinsFiles,
+      lastClearSeq,
+      resizeModel
+    }
+    let durable: TerminalSnapshot | null
+    try {
+      durable = await this.durableSnapshot(sessionId, save, opts, historyManager)
+    } catch (error) {
+      if (!(error instanceof TerminalHistoryLockedError)) {
+        throw error
+      }
+      this.held.keepUntilUnlocked(sessionId, take, error, {
+        joining: joinsFiles ? { snapshot: live, seq: take.seq, lastClearSeq } : null,
+        refusedBefore: wasUnsaved
+      })
+      this.parts.markSessionDirty(sessionId)
+      return { checkpoint: 'not-written', snapshot: take.snapshot }
+    }
+    if (!durable) {
+      // The old files hold more than this save would.
+      historyManager.suspendSession(sessionId)
+      this.parts.needs.forget(sessionId)
+      return { checkpoint: 'unavailable', snapshot: take.snapshot }
+    }
+    // Every failed rebuild returns the live snapshot itself.
+    if (opts.keepLogUnlessDurable && !take.overflowed && durable === take.snapshot) {
+      return await this.keepHistoryLog(sessionId, take)
+    }
+    const joined = await this.held.foldBehindReadableFiles(sessionId, read, {
+      snapshot: durable,
+      seq: take.seq,
+      lastClearSeq
+    })
+    const snapshot = await this.withProbedCwd(sessionId, joined)
+    const checkpoint = await historyManager.checkpoint(sessionId, snapshot, {
+      pendingOutputSeq: take.seq,
+      tryOnce: opts.tryOnce,
+      startsOver: read.startsOver
+    })
+    if (checkpoint === 'retryable' && opts.keepLogUnlessDurable && !take.overflowed) {
+      return await this.keepHistoryLog(sessionId, take)
+    }
+    return this.settleCheckpoint(sessionId, checkpoint, { ...save, durable, snapshot })
+  }
+
+  /** The live screen with every older row that can still be joined to it; null when the files hold more. */
+  private async durableSnapshot(
+    sessionId: string,
+    save: TakenScreen,
+    opts: FullSaveOptions,
+    historyManager: HistoryManager
+  ): Promise<TerminalSnapshot | null> {
+    const { take, live, held, lastClearSeq } = save
+    if (save.lacksFiles) {
+      return await this.held.foldWithoutFiles(sessionId, held, { ...take, snapshot: live })
+    }
+    if (held || historyManager.keepsDamagedFiles(sessionId)) {
+      return await this.held.fold(sessionId, held, { ...take, snapshot: live })
+    }
+    if (take.drainedRecords !== undefined && !save.missesOutput) {
+      const isSeededFirstTake = take.seq === 1 && this.parts.needs.seeded.has(sessionId)
+      return await this.buildDurableHistorySnapshot(sessionId, take.snapshot, take.drainedRecords, {
+        isFirstTake: take.seq === 1,
+        // Compaction keeps the log instead.
+        joinsOverGap: !opts.keepLogUnlessDurable,
+        retryLocked: opts.teardown,
+        lastClearSeq,
+        ...(opts.requireContinuityProof === true && !isSeededFirstTake
+          ? { requiredPreviousPendingOutputSeq: take.seq - 1 }
+          : {})
+      })
+    }
+    if (!save.joinsFiles) {
+      return live
+    }
+    return await joinLiveOnFiles(
+      await this.held.readFiles(sessionId),
+      { ...take, snapshot: live, lastClearSeq },
+      sessionId,
+      save.resizeModel
+    )
+  }
+
+  /** What the disk's answer to a save means for the next one. */
+  private settleCheckpoint(
+    sessionId: string,
+    checkpoint: HistoryCheckpointResult,
+    save: TakenScreen & { durable: TerminalSnapshot; snapshot: TerminalSnapshot }
+  ): SnapshotCheckpointResult {
+    const { needs } = this.parts
+    const unsaved = { checkpoint, snapshot: save.take.snapshot }
+    if (
+      (checkpoint === 'not-written' || checkpoint === 'unavailable') &&
+      !this.parts.historyManager?.hasWriter(sessionId)
+    ) {
+      // The tab closed meanwhile; nothing saves or frees these any more.
+      needs.forget(sessionId)
+      return unsaved
+    }
+    if (checkpoint === 'not-written') {
+      this.held.holdRefusedSave(sessionId, {
+        snapshot: save.durable,
+        seq: save.take.seq,
+        lastClearSeq: save.lastClearSeq,
+        lacksFiles: save.lacksFiles,
+        alreadyHeld: save.held !== undefined,
+        joinedFiles: save.durable !== save.live,
+        refusedBefore: save.wasUnsaved
+      })
+      this.parts.markSessionDirty(sessionId)
+      return unsaved
+    }
+    if (checkpoint === 'retryable') {
+      this.deferLiveCheckpoint(sessionId)
+      needs.continuity.delete(sessionId)
+      this.parts.markSessionDirty(sessionId)
+      return unsaved
+    }
+    if (checkpoint === 'unavailable') {
+      needs.dropOwed(sessionId)
+      return unsaved
+    }
+    needs.noteSaved(sessionId, save.snapshot.scrollbackLines + save.snapshot.rows)
+    return { checkpoint: 'committed', snapshot: save.snapshot }
   }
 
   private async withProbedCwd(

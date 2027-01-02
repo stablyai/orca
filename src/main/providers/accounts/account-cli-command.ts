@@ -1,3 +1,4 @@
+import { access } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { structuredAgentCommandPlan } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
 import { resolveExecutableCommandAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
@@ -11,7 +12,10 @@ import {
   launchReleasesPending,
   managedAgentCommand
 } from '../../managed-agent-cli/managed-agent-cli-registry'
-import { resolveAgainAfterRefreshOnMissingProgram } from '../../native-chat/agent-launch/structured-agent-command-resolution'
+import {
+  bareCommandAbsentFromSpawnPath,
+  resolveAgainAfterRefreshOnMissingProgram
+} from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { refreshHostAgentBaseEnvironmentAfterMiss } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
   isUnderWindowsDriveMount,
@@ -67,4 +71,36 @@ export async function recoverAccountCommand(
     !isUnderWindowsDriveMount(path, await readGuestWindowsDriveMountsAsync())
     ? { command: path, env: result.env ?? initial }
     : null
+}
+
+/** Whether starting `command` could still reach a program where no lookup finds one, so the start
+ *  itself answers. POSIX entries are read as the system reads them: relative, empty, through a
+ *  symlink, or holding a file that cannot run. */
+export async function startFindsAccountCommand(
+  agent: AccountAgent,
+  command: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (command !== agent) {
+    return false
+  }
+  const path = process.env.PATH ?? process.env.Path
+  if (process.platform === 'win32') {
+    for (const name of [agent, `${agent}.ps1`, `${agent}.com`]) {
+      if (!(await bareCommandAbsentFromSpawnPath(name, path, process.cwd(), signal))) {
+        return true
+      }
+    }
+    return false
+  }
+  for (const directory of path?.split(':') ?? []) {
+    const found = await access(`${directory || '.'}/${agent}`).then(
+      () => true,
+      () => false
+    )
+    if (found) {
+      return true
+    }
+  }
+  return false
 }

@@ -244,6 +244,32 @@
   opacity: 0.4 !important;
 }
 
+.pane-preview-rim,
+.pane-preview-flash::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--terminal-pane-locate) 60%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pane-preview-flash::after {
+    animation: pane-preview-fade 1s ease-out forwards;
+  }
+}
+
+@keyframes pane-preview-fade {
+  0%,
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 .pane-focus-rim-flash::before {
   content: '';
   position: absolute;
@@ -411,11 +437,10 @@
   --orca-pane-title-inverse-fg: var(--terminal-pane-title-on-dark-button-hover-fg);
 }
 
-/* Reserve title-strip height so the terminal’s first row remains visible. */
+/* Keep the wrapper unstretched without a z-index so Chromium skips a full-pane Overlap layer above WebGL canvases. */
 .pane-title-overlay-layer {
   position: absolute;
-  inset: 0;
-  z-index: 20;
+  inset: 0 0 auto;
   pointer-events: none;
 }
 
@@ -423,6 +448,7 @@
   position: absolute;
   top: 0;
   left: 0;
+  z-index: 20;
   width: 100%;
   height: var(--orca-pane-title-height);
   box-sizing: border-box;
@@ -673,21 +699,22 @@
 }
 
 /* Keep the transcript scrollbar outside the actions' hit area even when the thumb is hidden. */
-.pane-title-bar[data-chromeless] .pane-title-actions:has(> [data-chat-settings]) {
+.pane-title-bar[data-chromeless] .pane-title-actions[data-pane-header-surface='chat'] {
   margin-right: 12px;
+  max-width: calc(100% - 12px);
 }
 
 .pane-title-bar[data-chromeless] .pane-title-split-trigger,
 .pane-title-bar[data-chromeless] .pane-title-close {
   position: relative;
-  width: 18px;
-  min-width: 18px;
+  min-width: 0;
+  flex-shrink: 1;
   height: var(--orca-pane-title-height);
   padding: 0;
 }
 
 .pane-title-bar[data-chromeless] .pane-title-close {
-  margin-left: -1px;
+  margin-left: 0;
 }
 
 .pane-title-bar[data-chromeless] .pane-title-split-trigger::before,
@@ -727,7 +754,9 @@
 .pane-title-split-trigger {
   color: var(--orca-pane-title-button-fg, rgb(255 255 255 / 0.3));
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition:
+    opacity 120ms ease,
+    color 120ms ease;
 }
 
 .pane-title-bar[data-chromeless] .pane-title-split-trigger svg,
@@ -735,9 +764,103 @@
   /* Why: chromeless controls overlap row-one terminal text; the rounded backing
      clears text inside open glyphs without adding one shared toolbar fill. */
   position: relative;
-  stroke-width: 2.75px;
 }
 
+.pane-tab-close .lucide-x {
+  width: 13px;
+  height: 13px;
+}
+
+.pane-title-close:is(:hover, :focus-visible) .pane-close-icon {
+  color: var(--orca-pane-title-button-hover-fg);
+  background-color: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.pane-tab-close:is(:hover, :focus-visible) {
+  background-color: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.pane-title-close, .pane-tab-close) .lucide-x {
+    transition: scale 160ms ease-out;
+  }
+
+  :is(.pane-title-close, .pane-tab-close):active .lucide-x {
+    scale: 0.9;
+    transition-duration: 80ms;
+  }
+}
+
+.pane-expansion-icon {
+  display: inline-grid;
+  place-items: center;
+  pointer-events: none;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.pane-expansion-icon > svg {
+  grid-area: 1 / 1;
+}
+
+.pane-expansion-icon[data-expanded='true'] > svg:first-child,
+.pane-expansion-icon[data-expanded='false'] > svg:last-child {
+  opacity: 0;
+}
+
+button:not(.tab-pane-restore) > .pane-expansion-icon[data-expanded='true'] {
+  color: var(--tab-active-foreground, var(--foreground));
+  background-color: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.pane-title-split-trigger > .pane-expansion-icon[data-expanded='true'] {
+  color: var(--orca-pane-title-button-hover-fg);
+}
+
+button:enabled:is(:hover, :focus-visible) > .pane-expansion-icon[data-expanded='true'] {
+  background-color: color-mix(in srgb, currentColor 24%, transparent);
+}
+
+@media (forced-colors: active) {
+  button > .pane-expansion-icon[data-expanded='true'] {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pane-expansion-icon {
+    transition:
+      color 140ms ease-out,
+      background-color 140ms ease-out,
+      opacity 140ms ease-out;
+  }
+
+  .pane-expansion-icon > svg {
+    transition:
+      opacity 140ms ease-in-out,
+      scale 160ms ease-out;
+  }
+
+  :where(button:enabled:is(:hover, :focus-visible), [role='menuitem'][data-highlighted])
+    > .pane-expansion-icon[data-expanded='true']
+    > svg {
+    scale: 0.92;
+  }
+
+  button:enabled:active > .pane-expansion-icon > svg {
+    scale: 0.84;
+    transition-duration: 80ms;
+  }
+
+  @starting-style {
+    :is([data-tab-id], .titlebar-icon-button) .pane-expansion-icon {
+      opacity: 0;
+    }
+  }
+}
+
+.pane-title-actions[data-state='open'] :is(.pane-title-split-trigger, .pane-title-close),
 .pane-title-bar[data-active-pane] .pane-title-split-trigger,
 .pane-title-bar[data-active-pane] .pane-title-close,
 .pane-title-bar:hover .pane-title-split-trigger,

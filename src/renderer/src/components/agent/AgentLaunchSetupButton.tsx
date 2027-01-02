@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { AgentLaunchSetupSubmenu } from './AgentLaunchSetupSubmenu'
+import { AgentLaunchSetupSubmenu } from './launch-setup/AgentLaunchSetupSubmenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchCard, preloadAgentLaunchPrompt } from './AgentLaunchCard'
 import type {
