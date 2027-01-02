@@ -71,9 +71,11 @@ export function LinearProjectOverviewContent({
                 </h2>
               </div>
               {body ? (
-                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
-                  {body}
-                </p>
+                <CommentMarkdown
+                  content={body}
+                  variant="document"
+                  className="mt-4 text-sm leading-relaxed [&_h1]:text-[15px] [&_h2]:text-sm [&_h3]:text-sm"
+                />
               ) : (
                 <p className="mt-3 text-sm text-muted-foreground">
                   {t(
