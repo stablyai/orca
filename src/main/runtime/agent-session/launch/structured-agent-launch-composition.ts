@@ -24,6 +24,9 @@ import {
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
 import type { GitHubEnvResolver, SessionEnvResolver } from './structured-session-env-resolver'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+
+const EXTERNAL_A2A_ENV_TO_DELETE = ['GH_TOKEN', 'GITHUB_TOKEN'] as const
 
 /** Where a launch's shared inputs come from. */
 export type StructuredAgentLaunchSources = {
@@ -302,12 +305,12 @@ export function composeStructuredLaunch<L>(
         prepareSelectedCodexHomeForChat: sources.prepareSelectedCodexHomeForChat,
         logger: sources.logger
       })
-      const gitHubEnv =
-        resolved.readOnly === 'external-a2a'
-          ? {}
-          : ((await sources.resolveGitHubEnv?.(record, child.env)) ?? {})
+      const external = resolved.readOnly === 'external-a2a'
+      const gitHubEnv = external
+        ? {}
+        : ((await sources.resolveGitHubEnv?.(record, child.env)) ?? {})
       admittedRecord(definition, sources.store, identity.sessionId)
-      return {
+      const launch = {
         ...resolved.launch,
         cwd: resolved.cwd,
         env: { ...child.env, ...gitHubEnv },
@@ -315,6 +318,12 @@ export function composeStructuredLaunch<L>(
         // PATH too: Codex starts each command from the login shell's, which puts the real gh first.
         commandEnv: { ...resolved.commandEnv, ...child.commandEnv, ...gitHubEnv }
       }
+      if (external) {
+        deleteEnvKeys(launch.env, EXTERNAL_A2A_ENV_TO_DELETE)
+        deleteEnvKeys(launch.commandEnv, EXTERNAL_A2A_ENV_TO_DELETE)
+        launch.envToDelete.push(...EXTERNAL_A2A_ENV_TO_DELETE)
+      }
+      return launch
     } catch (error) {
       await resolved.launch.release?.().catch(() => undefined)
       throw error

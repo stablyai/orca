@@ -716,8 +716,7 @@ describe('whom a turn is for, in its reads and its posts', () => {
 
 describe('the person a read names', () => {
   beforeEach(() => {
-    postConnectorAction.mockReset()
-    postConnectorAction.mockResolvedValue({ ok: true, value: { ok: true, result: {} } })
+    postConnectorAction.mockReset().mockResolvedValue({ ok: true, value: { ok: true, result: {} } })
   })
 
   const DANA_THERE = { source: 'slack', workspaceId: 'T1', userId: 'U_DANA' }
@@ -795,6 +794,7 @@ describe('the person a read names', () => {
     runningTurn(mailOf('req-1'), false, [], typed)
     journal.actsFor = [{ ...DANA, viaAccount: ROWAN.userId }]
     expect(await says('read')).toEqual([undefined, undefined])
+    expect(postConnectorAction).toHaveBeenCalledTimes(1)
   })
 
   it('is the Orca account of a Member whose automation runs', async () => {
