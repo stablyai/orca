@@ -5,10 +5,11 @@ import {
 } from '../../../../../shared/bot-avatar'
 import { BOT_AVATAR_TOO_SMALL } from '../../../../../shared/bots/avatars/bot-avatar-square'
 import { avatarPngFromIcns, hasIcnsMagic } from './bot-avatar-icns'
+import { BOT_AVATAR_ANIMATED_TOO_LARGE } from '@/lib/bots/avatars/apng-encoder'
 import { squareAvatarPng } from '@/lib/bots/avatars/bot-avatar-upload'
 
 /** Why a pasted or dropped picture was not used. */
-export type BotAvatarIntakeError = 'too_big' | 'type' | 'too_small'
+export type BotAvatarIntakeError = 'too_big' | 'type' | 'too_small' | 'animated_too_big'
 
 export class BotAvatarIntakeFailure extends Error {
   constructor(readonly error: BotAvatarIntakeError) {
@@ -48,8 +49,13 @@ export async function avatarPngFromBlob(blob: Blob): Promise<string> {
     }
     return await squareAvatarPng(source)
   } catch (error) {
-    const tooSmall = error instanceof Error && error.message === BOT_AVATAR_TOO_SMALL
-    throw new BotAvatarIntakeFailure(tooSmall ? 'too_small' : 'type')
+    if (error instanceof Error && error.message === BOT_AVATAR_TOO_SMALL) {
+      throw new BotAvatarIntakeFailure('too_small')
+    }
+    if (error instanceof Error && error.message === BOT_AVATAR_ANIMATED_TOO_LARGE) {
+      throw new BotAvatarIntakeFailure('animated_too_big')
+    }
+    throw new BotAvatarIntakeFailure('type')
   }
 }
 

@@ -30,6 +30,11 @@ export function useIntakeErrorMessage(): (error: BotAvatarIntakeError) => string
         return t('bots.avatar.intake.type', "Orca can't read that image. Try PNG or JPEG.")
       case 'too_small':
         return t('bots.avatar.intake.tooSmall', 'Too small. Use an image at least 128 px.')
+      case 'animated_too_big':
+        return t(
+          'bots.avatar.intake.animatedTooBig',
+          'That animated image is over 2 MB once converted. Try a smaller GIF.'
+        )
     }
   }
 }
