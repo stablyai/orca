@@ -3,6 +3,7 @@ import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID as WORKTREE_A
 } from '../terminal/layout/orca-runtime-layout-owner-start-fixture'
+import { readBrowserTabBar } from '../browser/tabs/browser-tab-listing'
 import { registerBoundPty, storeOf } from '../terminal/layout/bind-first-pane.test-fixture'
 
 const WORKTREE_B = 'repo-1::/workspace-b'
@@ -186,5 +187,52 @@ describe('multi-window graph merge', () => {
       paneTitle: 'Dest Active'
     })
     expect(readLeaf(runtime, TAB_A, LEAF_A)?.parked).toBeUndefined()
+  })
+
+  it('drops a closed last browser tab whose window never withdraws its view', async () => {
+    const { runtime } = setupLayoutOwnerRuntime()
+    const { graph, layout, tabs } = runtime.parts
+    graph.attachWindow(1)
+    await layout.applyLayoutCommand({
+      type: 'openBrowserTab',
+      workspace: WORKTREE_A,
+      tabId: 'tab-1',
+      browserTabId: 'browser-1',
+      pageId: 'page-1'
+    })
+    await graph.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      viewByWorkspace: {
+        [WORKTREE_A]: {
+          activeGroupId: null,
+          browserPageInventory: [
+            {
+              browserPageId: 'page-1',
+              browserWorkspaceId: 'browser-1',
+              title: 'Example',
+              url: 'https://example.com/',
+              profileId: null,
+              loadError: null,
+              certificateFailure: null
+            }
+          ]
+        }
+      }
+    })
+    const pageIds = () =>
+      readBrowserTabBar(tabs.mobileSessionTabsByWorktree, WORKTREE_A, () => true).map(
+        (entry) => entry.browserPageId
+      )
+    expect(pageIds()).toEqual(['page-1'])
+
+    await layout.applyLayoutCommand({
+      type: 'closeTabs',
+      workspace: WORKTREE_A,
+      tabIds: ['tab-1']
+    })
+    await Promise.resolve()
+
+    expect(pageIds()).toEqual([])
   })
 })

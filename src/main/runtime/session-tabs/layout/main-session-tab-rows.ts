@@ -131,7 +131,11 @@ export function withMainRowFacts(
       ![row.id, ...browserIds(row)].some((id) => listed.has(id)) &&
       facts.keepsRuntimePage(row)
   )
-  const inventory = facts.windowView?.browserPageInventory
+  // A window never withdraws its view of a workspace it stopped showing, which can name closed tabs.
+  const inventory = facts.windowView?.browserPageInventory?.filter(
+    ({ browserWorkspaceId: id }) =>
+      listed.has(id) || kept.some((row) => row.browserWorkspaceId === id)
+  )
   const rows = { ...projected, tabs, ...(inventory ? { browserPageInventory: inventory } : {}) }
   return kept.length > 0 && facts.held ? withRuntimePages(rows, facts.held, kept) : rows
 }
