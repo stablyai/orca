@@ -1727,12 +1727,7 @@
       "signInFailedDetail": "Tu navegador la abrió de todos modos. Inicia sesión allí para continuar."
     },
     "mobile": {
-      "teamDisabledRelay": "Tu equipo desactivó Orca Relay. Usa LAN.",
-      "viewsBanner": {
-        "title": "Los hilos llegarán pronto al móvil",
-        "body": "Los espacios de trabajo y los bots ya funcionan en el móvil. Los hilos llegarán en la próxima actualización de la app.",
-        "eta": "Previsto: {{date}}"
-      }
+      "teamDisabledRelay": "Tu equipo desactivó Orca Relay. Usa LAN."
     },
     "computerUse": {
       "teamDisabled": "Tu equipo desactivó Computer Use."

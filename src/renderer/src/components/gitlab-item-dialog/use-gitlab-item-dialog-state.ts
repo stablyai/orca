@@ -13,7 +13,6 @@ import {
   movedGitLabCommentLine
 } from '#shared/gitlab/mr-inline-comment-position'
 import { inlineCommentLineNumber } from './inline-comment-line'
-import type { JobTraceState } from './gitlab-item-dialog-parts'
 
 type InlineCommentDraft = {
   filePath: string
@@ -72,13 +71,6 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
   const inlineCommentKey = `gitlab\0${detailsOwner}\0inline`
   const inlineComment = useUnsentReviewText(inlineCommentKey)
   const [resolvingThreadId, setResolvingThreadId] = useState<string | null>(null)
-  const [editingDetails, setEditingDetails] = useState(false)
-  const [titleDraft, setTitleDraft] = useState('')
-  const [bodyDraft, setBodyDraft] = useState('')
-  const [labelDraft, setLabelDraft] = useState('')
-  const [labelOptions, setLabelOptions] = useState<string[] | null>(null)
-  const [labelOptionsLoading, setLabelOptionsLoading] = useState(false)
-  const [detailsSaving, setDetailsSaving] = useState(false)
   const [reviewerOptions, setReviewerOptions] = useState<GitLabAssignableUser[] | null>(null)
   const [reviewerOptionsLoading, setReviewerOptionsLoading] = useState(false)
   const [reviewerUpdating, setReviewerUpdating] = useState(false)
@@ -155,36 +147,24 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
       inlineCommentDrafts.delete(detailsOwner)
     }
   }, [detailsOwner, inlineCommentDraft, inlineCommentFilePath, inlineCommentLine])
-  const [expandedJobId, setExpandedJobId] = useState<number | null>(null)
-  const [jobTraceById, setJobTraceById] = useState<Record<number, JobTraceState>>({})
-  const [retryingJobId, setRetryingJobId] = useState<number | null>(null)
   const [actionInFlight, setActionInFlight] = useState<'close' | 'reopen' | 'merge' | null>(null)
 
   return {
     actionInFlight,
-    bodyDraft,
     claimDetailsOwner: ownerTracker.claim,
     clearInlineCommentTarget,
     commentDraft: comment.body,
     commentSubmitting: comment.sending,
     details,
-    detailsSaving,
-    editingDetails,
     error,
-    expandedJobId,
     inlineCommentBody: inlineComment.body,
     inlineCommentFilePath,
     inlineCommentLine,
     inlineCommentSubmitting: inlineComment.sending,
-    jobTraceById,
-    labelDraft,
-    labelOptions,
-    labelOptionsLoading,
     loading,
     mountedRef,
     refreshNonce,
     resolvingThreadId,
-    retryingJobId,
     reviewerDraftId,
     reviewerOptions,
     reviewerOptionsLoading,
@@ -192,30 +172,19 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
     sendComment: comment.send,
     sendInlineComment: inlineComment.send,
     setActionInFlight,
-    setBodyDraft,
     setDetails,
-    setDetailsSaving,
-    setEditingDetails,
     setError,
-    setExpandedJobId,
     setInlineCommentBody: inlineComment.setBody,
     setInlineCommentFilePath: (path: string) => setInlineTarget(path, inlineCommentLine),
     setInlineCommentLine: (line: string) =>
       setInlineTarget(inlineCommentDraft?.filePath ?? '', line),
-    setJobTraceById,
-    setLabelDraft,
-    setLabelOptions,
-    setLabelOptionsLoading,
     setLoading,
     setRefreshNonce,
     setResolvingThreadId,
-    setRetryingJobId,
     setReviewerDraftId,
     setReviewerOptions,
     setReviewerOptionsLoading,
     setReviewerUpdating,
-    setTitleDraft,
-    titleDraft,
     updateCommentDraft: comment.setBody
   }
 }

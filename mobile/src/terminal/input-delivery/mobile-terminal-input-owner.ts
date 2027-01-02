@@ -1,4 +1,5 @@
 import { getTerminalInputByteLength } from '#shared/terminal/input/terminal-input'
+import { writeUnverifiable } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
@@ -50,6 +51,7 @@ export type Owner = {
   seq: number
   pending: Batch[]
   active: Set<Batch>
+  activePaste: number
   opening: boolean
   preparation?: AbortController
   failed: boolean
@@ -63,6 +65,19 @@ export const refused = (terminal: string): RpcResponse => ({
   id: 'terminal-input-retired',
   ok: true,
   result: { send: { handle: terminal, accepted: false, bytesWritten: 0 } }
+})
+const LOST_REPLY_SETTLEMENT = writeUnverifiable('transport_settlement_lost', true)
+export const unverifiable = (terminal: string): RpcResponse => ({
+  id: 'terminal-input-unverifiable',
+  ok: true,
+  result: {
+    send: {
+      handle: terminal,
+      accepted: false,
+      bytesWritten: 0,
+      writeSettlement: LOST_REPLY_SETTLEMENT
+    }
+  }
 })
 export const epoch = (client: RpcClient) =>
   `${client.getGeneration?.() ?? 0}:${client.getLastConnectedAt() ?? 0}`
@@ -191,6 +206,7 @@ export function acquireTerminalInputOwner(
       seq: 0,
       pending: [],
       active: new Set(),
+      activePaste: 0,
       opening: false,
       failed: false
     }

@@ -1,5 +1,4 @@
 import React, { useEffect, useId, useState } from 'react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useAppStore } from '@/store/index'
 import {
@@ -16,50 +15,36 @@ import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership
 import { getWindowMoveDestinations } from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
 import { orderHoldListOf } from '../../worktree-list/listing/use-order-hold'
-import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
+import type { WorktreeContextMenuProps } from './use-worktree-context-menu-model'
+import { useWorktreeContextMenuTrigger } from './use-worktree-context-menu-trigger'
+import { WorktreeContextMenuSession } from './WorktreeContextMenuSession'
 import {
   WORKTREE_CONTEXT_MENU_SCOPE_ATTR,
   WorktreeContextMenuPortalScope,
   isFromWorkspaceAgentRow,
   isOwnedWorktreeContextMenuPortal,
   shouldIgnoreNestedWorktreeContextMenuScope,
-  shouldUseNativeContextMenu
+  shouldUseNativeContextMenu,
+  suppressContextMenuFollowUpClick
 } from './worktree-context-menu-policy'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { AgentRowMenuTargetContext, type AgentRowMenuTarget } from './agent-row-menu-target'
 
 const AGENT_ROW_MENU_OPEN_ATTR = 'data-agent-row-menu-open'
 
-const LazyWorktreeContextMenuPopup = lazyWithRetry(
-  () =>
-    import('./WorktreeContextMenuPopup').then((module) => ({
-      default: module.WorktreeContextMenuPopup
-    })),
-  { reloadKey: 'worktree-context-menu-popup' }
-)
-
-export default function WorktreeContextMenuView({
-  model,
-  windowMarker = false
-}: {
-  model: WorktreeContextMenuModel
-  windowMarker?: boolean
-}) {
+export default function WorktreeContextMenuView(props: WorktreeContextMenuProps) {
+  const { children, onContextMenuSelect, selectedWorktrees, windowMarker = false, worktree } = props
+  const trigger = useWorktreeContextMenuTrigger(props)
   const {
-    children,
     contextMenuOpenedAtRef,
-    effectiveSelectedWorktrees,
     menuOpen,
-    onContextMenuSelect,
-    repo,
     scopeRef,
     setContextWorktrees,
     setDeveloperMenuRevealed,
     setMenuOpenState,
-    setMenuPoint,
-    suppressOpeningPointerEvent,
-    worktree
-  } = model
+    setMenuPoint
+  } = trigger
   const portalScope = useId()
   const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
   const [openedWorkspaceClaim, setOpenedWorkspaceClaim] = useState<WorkspaceWindowClaim | null>(
@@ -78,9 +63,7 @@ export default function WorktreeContextMenuView({
     row?.setAttribute(AGENT_ROW_MENU_OPEN_ATTR, '')
     return () => row?.removeAttribute(AGENT_ROW_MENU_OPEN_ATTR)
   }, [agentRow])
-  const hasOpenedPopup = useLatchedOpen(
-    menuOpen || model.createGroupDialogOpen || Boolean(model.parentPicker)
-  )
+  const hasOpened = useLatchedOpen(menuOpen)
 
   function handleMenuOpenChange(open: boolean): void {
     if (!open) {
@@ -95,7 +78,7 @@ export default function WorktreeContextMenuView({
     window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
     const nextWorktrees = fromPortal
       ? [worktree]
-      : (onContextMenuSelect?.(event) ?? effectiveSelectedWorktrees)
+      : (onContextMenuSelect?.(event) ?? selectedWorktrees ?? [worktree])
     setDeveloperMenuRevealed(event.altKey)
     setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
     setOpenEvent(event.nativeEvent)
@@ -114,6 +97,7 @@ export default function WorktreeContextMenuView({
     }
 
     const state = useAppStore.getState()
+    const repo = findRepoOfTwinSafeWorktree(state.repos, worktree)
     const hostId =
       normalizeExecutionHostId(worktree.hostId) ??
       (repo ? getRepoExecutionHostId(repo) : null) ??
@@ -165,7 +149,7 @@ export default function WorktreeContextMenuView({
         }
       }}
       onClickCapture={(event) => {
-        suppressOpeningPointerEvent(event)
+        suppressContextMenuFollowUpClick(contextMenuOpenedAtRef, event)
       }}
     >
       <WorktreeContextMenuPortalScope.Provider value={portalScope}>
@@ -173,20 +157,19 @@ export default function WorktreeContextMenuView({
           {children}
         </AgentRowMenuTargetContext.Provider>
       </WorktreeContextMenuPortalScope.Provider>
-      {hasOpenedPopup ? (
-        <React.Suspense fallback={null}>
-          <LazyWorktreeContextMenuPopup
-            model={model}
-            openedFromAgentRow={openedFromAgentRow}
-            agentRow={matchedRow}
-            // Keyboard-opened contextmenu events carry no pointer type.
-            openedFromKeyboard={openEvent instanceof PointerEvent && openEvent.pointerType === ''}
-            workspaceClaim={openedWorkspaceClaim}
-            windowDestinations={windowDestinations}
-            windowMarker={windowMarker}
-            onMenuOpenChange={handleMenuOpenChange}
-          />
-        </React.Suspense>
+      {hasOpened ? (
+        <WorktreeContextMenuSession
+          menu={props}
+          trigger={trigger}
+          openedFromAgentRow={openedFromAgentRow}
+          agentRow={matchedRow}
+          // Keyboard-opened contextmenu events carry no pointer type.
+          openedFromKeyboard={openEvent instanceof PointerEvent && openEvent.pointerType === ''}
+          workspaceClaim={openedWorkspaceClaim}
+          windowDestinations={windowDestinations}
+          windowMarker={windowMarker}
+          onMenuOpenChange={handleMenuOpenChange}
+        />
       ) : null}
     </div>
   )

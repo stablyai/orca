@@ -1,5 +1,5 @@
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
@@ -20,31 +20,30 @@ function withoutLabels(labels: readonly string[], excluded: readonly string[]): 
 }
 
 export function useGitLabDetailsEditing(
+  detailsOwner: string | null,
   item: GitLabWorkItem | null,
   repoSelector: GitLabDialogRepoSelector | null,
   state: GitLabItemDialogState,
   handleRefresh: () => void,
   onItemChanged: () => void
 ) {
-  const {
-    bodyDraft,
-    claimDetailsOwner,
-    details,
-    editingDetails,
-    labelDraft,
-    labelOptions,
-    labelOptionsLoading,
-    mountedRef,
-    setBodyDraft,
-    setDetails,
-    setDetailsSaving,
-    setEditingDetails,
-    setLabelDraft,
-    setLabelOptions,
-    setLabelOptionsLoading,
-    setTitleDraft,
-    titleDraft
-  } = state
+  const { claimDetailsOwner, details, mountedRef, setDetails } = state
+  const [editingDetails, setEditingDetails] = useState(false)
+  const [titleDraft, setTitleDraft] = useState('')
+  const [bodyDraft, setBodyDraft] = useState('')
+  const [labelDraft, setLabelDraft] = useState('')
+  const [labelOptions, setLabelOptions] = useState<string[] | null>(null)
+  const [labelOptionsLoading, setLabelOptionsLoading] = useState(false)
+  const [detailsSaving, setDetailsSaving] = useState(false)
+  useEffect(() => {
+    setEditingDetails(false)
+    setDetailsSaving(false)
+    setTitleDraft('')
+    setBodyDraft('')
+    setLabelDraft('')
+    setLabelOptions(null)
+    setLabelOptionsLoading(false)
+  }, [detailsOwner])
   // Why: the form keeps its drafts across rereads, so only the values it opened with show what the user changed.
   const editStartRef = useRef<{
     title: string
@@ -74,14 +73,7 @@ export function useGitLabDetailsEditing(
         setLabelOptionsLoading(false)
       }
     }
-  }, [
-    claimDetailsOwner,
-    labelOptions,
-    labelOptionsLoading,
-    repoSelector,
-    setLabelOptions,
-    setLabelOptionsLoading
-  ])
+  }, [claimDetailsOwner, labelOptions, labelOptionsLoading, repoSelector])
 
   const handleStartDetailsEdit = useCallback((): void => {
     if (!item || !details || item.type !== 'mr') {
@@ -95,22 +87,14 @@ export function useGitLabDetailsEditing(
     setLabelDraft(formatGitLabLabelDraft(labels))
     setEditingDetails(true)
     void loadGitLabLabelOptions()
-  }, [
-    details,
-    item,
-    loadGitLabLabelOptions,
-    setBodyDraft,
-    setEditingDetails,
-    setLabelDraft,
-    setTitleDraft
-  ])
+  }, [details, item, loadGitLabLabelOptions])
 
   const handleCancelDetailsEdit = useCallback((): void => {
     setEditingDetails(false)
     setTitleDraft('')
     setBodyDraft('')
     setLabelDraft('')
-  }, [setBodyDraft, setEditingDetails, setLabelDraft, setTitleDraft])
+  }, [])
 
   const handleSaveDetails = useCallback(async (): Promise<void> => {
     const editStart = editStartRef.current
@@ -229,13 +213,7 @@ export function useGitLabDetailsEditing(
     mountedRef,
     onItemChanged,
     repoSelector,
-    setBodyDraft,
     setDetails,
-    setDetailsSaving,
-    setEditingDetails,
-    setLabelDraft,
-    setLabelOptions,
-    setTitleDraft,
     titleDraft
   ])
 
@@ -252,11 +230,20 @@ export function useGitLabDetailsEditing(
   }
 
   return {
+    bodyDraft,
+    detailsSaving,
+    editingDetails,
     handleCancelDetailsEdit,
     handleSaveDetails,
     handleStartDetailsEdit,
     hasUnsavedChanges,
-    loadGitLabLabelOptions
+    labelDraft,
+    labelOptions,
+    labelOptionsLoading,
+    setBodyDraft,
+    setLabelDraft,
+    setTitleDraft,
+    titleDraft
   }
 }
 

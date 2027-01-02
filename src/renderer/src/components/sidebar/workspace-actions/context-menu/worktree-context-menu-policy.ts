@@ -97,13 +97,27 @@ export function shouldIgnoreNestedWorktreeContextMenuScope(
   return closestScope != null && closestScope !== currentTarget
 }
 
-export function shouldSuppressContextMenuFollowUpClick(
-  contextMenuOpenedAt: number,
-  now: number
-): boolean {
+function shouldSuppressContextMenuFollowUpClick(contextMenuOpenedAt: number, now: number): boolean {
   return (
     now - contextMenuOpenedAt >= 0 && now - contextMenuOpenedAt <= CONTEXT_MENU_CLICK_SUPPRESSION_MS
   )
+}
+
+/** The click that ends the opening press must not act on the card or the menu. */
+export function suppressContextMenuFollowUpClick(
+  openedAtRef: React.RefObject<number | null>,
+  event: React.SyntheticEvent
+): void {
+  const openedAt = openedAtRef.current
+  if (openedAt == null || !shouldSuppressContextMenuFollowUpClick(openedAt, Date.now())) {
+    openedAtRef.current = null
+    return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  if (event.type === 'click') {
+    openedAtRef.current = null
+  }
 }
 
 export function getWorktreeParentPickerLabel(

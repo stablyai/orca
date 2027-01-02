@@ -1895,12 +1895,7 @@
       "signInFailedDetail": "浏览器仍然打开了控制台，请在其中登录后继续"
     },
     "mobile": {
-      "teamDisabledRelay": "你的团队已关闭 Orca Relay，请使用局域网",
-      "viewsBanner": {
-        "title": "移动端即将推出“对话”",
-        "body": "工作区和 Bots 现已可在移动端使用。“对话”将随下次应用更新推出",
-        "eta": "预计 {{date}}"
-      }
+      "teamDisabledRelay": "你的团队已关闭 Orca Relay，请使用局域网"
     },
     "computerUse": {
       "teamDisabled": "你的团队已关闭“计算机控制”"

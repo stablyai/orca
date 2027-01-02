@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import { PipelineJobRow } from './gitlab-item-dialog-parts'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
-import type { GitLabPipelineActions } from './use-gitlab-pipeline-actions'
+import type { GitLabPipelineJobs } from './use-gitlab-pipeline-jobs'
 import { gitLabPipelineToPRCheck } from '#shared/source-control/checks/gitlab/gitlab-pipeline-checks'
 import { getCheckStatusLabel } from '@/components/github/pr-check-presentation'
 import {
@@ -16,15 +16,16 @@ import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-lin
 type Props = {
   item: GitLabWorkItem
   state: GitLabItemDialogState
-  pipelineActions: GitLabPipelineActions
+  pipelineJobs: GitLabPipelineJobs
 }
 
-export function GitLabPipelineTab({ item, state, pipelineActions }: Props) {
+export function GitLabPipelineTab({ item, state, pipelineJobs }: Props) {
   const t = useTranslate()
   if (item.type !== 'mr') {
     return null
   }
-  const { details, error, expandedJobId, jobTraceById, loading, retryingJobId } = state
+  const { details, error, loading } = state
+  const { expandedJobId, jobTraceById, retryingJobId } = pipelineJobs
   const pipelineCheck = details?.pipeline
     ? gitLabPipelineToPRCheck(
         details.pipeline,
@@ -70,8 +71,8 @@ export function GitLabPipelineTab({ item, state, pipelineActions }: Props) {
                   expanded={expandedJobId === job.id}
                   traceState={jobTraceById[job.id]}
                   retrying={retryingJobId === job.id}
-                  onToggleTrace={(row) => void pipelineActions.handleToggleJobTrace(row)}
-                  onRetry={(row) => void pipelineActions.handleRetryJob(row)}
+                  onToggleTrace={(row) => void pipelineJobs.handleToggleJobTrace(row)}
+                  onRetry={(row) => void pipelineJobs.handleRetryJob(row)}
                 />
               ))}
             </div>

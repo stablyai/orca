@@ -44,12 +44,12 @@ export default function OnboardingFlow({
   const flow = useOnboardingFlow(onboarding, onOnboardingChange)
   const stepFades = useScrollEdgeFades<HTMLDivElement>()
   const continueShortcutModifierLabel = getScreenSubmitModifierLabel()
-  const { currentStep, stepIndex, busyLabel } = flow
-  const { canNavigate, waitingForSettings } = flow
+  const { canNavigate, waitingForSettings, busyLabel, steps, agent, theme } = flow
+  const { currentStep, stepIndex } = steps
   const noChatAgentDetected =
-    !flow.isDetectingAgents && flow.chatDetected !== null && flow.chatDetected.length === 0
+    !agent.isDetectingAgents && agent.chatDetected !== null && agent.chatDetected.length === 0
   const copy =
-    currentStep.id === 'agent' && flow.agentSurface === 'chat'
+    currentStep.id === 'agent' && agent.agentSurface === 'chat'
       ? stepCopy.agent_chat
       : stepCopy[currentStep.id]
   const shouldShowSetUpLater = currentStep.id !== 'notifications'
@@ -177,10 +177,10 @@ export default function OnboardingFlow({
 
             <div className="mt-10 flex items-center gap-2 [@media(max-height:620px)]:mt-3 transition-[margin-top] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none">
               <OnboardingStepper
-                progressSteps={flow.progressSteps}
+                progressSteps={steps.progressSteps}
                 stepIndex={stepIndex}
-                progressStepIndex={flow.progressStepIndex}
-                onJump={flow.jumpToStep}
+                progressStepIndex={steps.progressStepIndex}
+                onJump={steps.jumpToStep}
               />
             </div>
 
@@ -212,34 +212,34 @@ export default function OnboardingFlow({
             >
               {currentStep.id === 'agent_surface' && (
                 <AgentSurfaceStep
-                  agentSurface={flow.agentSurface}
-                  onSelect={flow.setAgentSurface}
+                  agentSurface={agent.agentSurface}
+                  onSelect={agent.setAgentSurface}
                   noChatAgentDetected={noChatAgentDetected}
                 />
               )}
               {currentStep.id === 'agent' && (
                 <AgentStep
-                  agentSurface={flow.agentSurface}
-                  onAgentSurfaceChange={flow.setAgentSurface}
-                  chatAgents={flow.chatAgents}
-                  chatDetected={flow.chatDetected}
+                  agentSurface={agent.agentSurface}
+                  onAgentSurfaceChange={agent.setAgentSurface}
+                  chatAgents={agent.chatAgents}
+                  chatDetected={agent.chatDetected}
                   nativeChatProviders={flow.settings?.nativeChatProviders}
-                  selectedAgent={flow.selectedAgent}
-                  onSelect={flow.setSelectedAgent}
-                  detectedSet={flow.detectedSet}
-                  isDetecting={flow.isDetectingAgents}
-                  yoloPermissions={flow.yoloPermissions}
-                  onYoloPermissionsChange={flow.setYoloPermissions}
+                  selectedAgent={agent.selectedAgent}
+                  onSelect={agent.pickAgent}
+                  detectedSet={agent.detectedSet}
+                  isDetecting={agent.isDetectingAgents}
+                  yoloPermissions={agent.yoloPermissions}
+                  onYoloPermissionsChange={agent.setYoloPermissions}
                 />
               )}
               {currentStep.id === 'theme' && (
                 <ThemeStep
-                  theme={flow.theme}
-                  onThemeChange={flow.setTheme}
+                  theme={theme.theme}
+                  onThemeChange={theme.pickTheme}
                   settings={flow.settings}
                   updateSettings={flow.updateSettings}
-                  lookBaseline={flow.themeLookBaseline}
-                  onLookBaselineChange={flow.setThemeLookBaseline}
+                  lookBaseline={theme.lookBaseline}
+                  onLookBaselineChange={theme.setLookBaseline}
                 />
               )}
               {currentStep.id === 'notifications' && (
@@ -259,7 +259,7 @@ export default function OnboardingFlow({
               busyLabel={busyLabel}
               onSetUpLater={() => void flow.setUpLater()}
               stepIndex={stepIndex}
-              onBack={flow.back}
+              onBack={steps.back}
               showPrimary
               primaryBusy={shouldShowFooterBusy}
               primaryLabel={footerPrimaryLabel}
