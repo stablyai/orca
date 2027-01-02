@@ -65,6 +65,8 @@ export type GoogleClientKeyState = 'works' | 'gone' | 'unknown'
 
 export type GoogleStatusView = {
   client: GoogleClientView | null
+  /** Why this computer's saved client couldn't be read (e.g. another Orca process or damaged). */
+  clientUnreadable?: string
   /** The last check of the key, when it was this key (`check` runs a fresh one). */
   clientKey?: GoogleClientKeyState
   accounts: GoogleAccountView[]

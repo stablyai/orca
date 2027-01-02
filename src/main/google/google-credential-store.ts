@@ -112,11 +112,18 @@ export async function saveImportedGoogleClient(config: GoogleClientConfig): Prom
   })
 }
 
+export type GoogleClientRead = Read<GoogleClientConfig>
+
+/** The saved Google client, or why this host can't read it. */
+export async function readGoogleClient(): Promise<GoogleClientRead> {
+  return inCredentialFileOrder(`${clientPath()}.mutation`, () =>
+    readJson(clientPath(), GoogleClientConfigSchema)
+  )
+}
+
 /** The client new sign-ins use: the file imported on this host (one this host can't read is none; import it again). */
 export async function resolveGoogleClient(): Promise<GoogleClientConfig | null> {
-  return inCredentialFileOrder(`${clientPath()}.mutation`, async () =>
-    valueOf(await readJson(clientPath(), GoogleClientConfigSchema))
-  )
+  return valueOf(await readGoogleClient())
 }
 
 export async function saveGoogleAccount(

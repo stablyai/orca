@@ -36,6 +36,7 @@ vi.mock('../../../../google/google-connect-slot', () => ({
     exportClient: vi.fn(),
     accounts: async () => [hostAccount('me@work.com'), hostAccount('Me@Gmail.com')],
     client: async () => ({ clientId: 'client' }),
+    clientStatus: async () => ({ client: { clientId: 'client' } }),
     clientCheck: async () => null,
     checkClient: async () => null,
     checkAccounts,

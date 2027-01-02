@@ -12,12 +12,20 @@ import {
   type BotGoogleAccess
 } from '#shared/google/google-bot-accounts'
 
+type StatusRuntime = {
+  parts: {
+    bots: {
+      records: Pick<OrcaRuntimeService['parts']['bots']['records'], 'enabled' | 'list'>
+    }
+  }
+}
+
 async function statusView(
-  runtime: OrcaRuntimeService,
+  runtime: StatusRuntime,
   connect: GoogleConnect
 ): Promise<Omit<GoogleStatusView, 'accounts'>> {
   return {
-    client: await connect.client(),
+    ...(await connect.clientStatus()),
     bots: runtime.parts.bots.records.enabled()
       ? runtime.parts.bots.records
           .list()
@@ -43,7 +51,7 @@ async function botDefaultAccount(access: BotGoogleAccess): Promise<string | null
 export async function readGoogleStatus(
   connect: GoogleConnect,
   { check }: { check?: boolean },
-  runtime: OrcaRuntimeService,
+  runtime: StatusRuntime,
   caller: ReturnType<typeof botOfToken>
 ): Promise<GoogleStatusView> {
   const access = caller.kind === 'bot' ? botGoogleAccess(caller.bot) : null

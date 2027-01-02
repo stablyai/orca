@@ -11,12 +11,17 @@ vi.mock('node:os', async (actual) => ({
 }))
 
 const {
+  readGoogleClient,
   removeGoogleAccount,
+  resolveGoogleClient,
   resolveGoogleDefaultAccount,
   saveGoogleAccount,
-  saveGoogleDefaultAccount
+  saveGoogleDefaultAccount,
+  saveImportedGoogleClient
 } = await import('./google-credential-store')
 const { resolveGoogleAccount } = await import('./google-api-client')
+const { GoogleConnect } = await import('./google-connect')
+const { readGoogleStatus } = await import('../runtime/rpc/methods/google/google-status-read')
 
 async function connect(email: string, connectedAt: number): Promise<void> {
   await saveGoogleAccount({
@@ -100,5 +105,71 @@ describe('the Google account used without --account', () => {
     )
     writeFileSync(accountFile, '{"email":')
     expect(await resolveGoogleAccount(undefined)).toBe('b@acme.com')
+  })
+})
+
+describe('the saved Google client', () => {
+  const CLIENT = {
+    clientId: 'team-client.apps.googleusercontent.com',
+    clientSecret: 'client-secret',
+    projectId: 'team-project',
+    source: 'imported' as const,
+    savedAt: 1_000
+  }
+  const statusRuntime = {
+    parts: { bots: { records: { enabled: () => false, list: () => [] } } }
+  }
+
+  it('distinguishes an absent client from an unreadable or damaged file in status', async () => {
+    const connect = new GoogleConnect()
+    expect(await readGoogleClient()).toEqual({ value: null })
+    expect(await resolveGoogleClient()).toBeNull()
+    expect(await readGoogleStatus(connect, {}, statusRuntime, { kind: 'owner' })).toEqual({
+      client: null,
+      accounts: [],
+      defaultAccount: null,
+      bots: []
+    })
+
+    await saveImportedGoogleClient(CLIENT)
+    expect(await readGoogleClient()).toEqual({ value: CLIENT })
+    expect(await resolveGoogleClient()).toEqual(CLIENT)
+    const savedStatus = await readGoogleStatus(connect, {}, statusRuntime, { kind: 'owner' })
+    expect(savedStatus.client).toEqual({
+      clientId: CLIENT.clientId,
+      projectId: CLIENT.projectId,
+      source: 'imported',
+      savedAt: CLIENT.savedAt
+    })
+    expect(savedStatus.clientUnreadable).toBeUndefined()
+
+    const path = join(home.dir, '.orca', 'google', 'client.enc')
+    const foreignBytes = Buffer.from([0xff, 0x00, 0xfe])
+    writeFileSync(path, foreignBytes)
+    const decryptMessage =
+      'Could not decrypt saved Google credential. Approve Keychain access or reconnect Google.'
+    expect(await readGoogleClient()).toEqual({ unreadable: decryptMessage })
+    expect(await resolveGoogleClient()).toBeNull()
+    for (const check of [false, true]) {
+      const unreadableStatus = await readGoogleStatus(connect, { check }, statusRuntime, {
+        kind: 'owner'
+      })
+      expect(unreadableStatus.client).toBeNull()
+      expect(unreadableStatus.clientUnreadable).toBe(decryptMessage)
+    }
+    const kept = readFileSync(path)
+    expect(kept.length).toBe(foreignBytes.length)
+    expect(kept.equals(foreignBytes)).toBe(true)
+
+    writeFileSync(path, '{"clientId":')
+    expect(await readGoogleClient()).toEqual({ unreadable: 'The saved file is damaged.' })
+    expect(
+      (await readGoogleStatus(connect, {}, statusRuntime, { kind: 'owner' })).clientUnreadable
+    ).toBe('The saved file is damaged.')
+
+    await saveImportedGoogleClient(CLIENT)
+    const recovered = await readGoogleStatus(connect, {}, statusRuntime, { kind: 'owner' })
+    expect(recovered.client?.clientId).toBe(CLIENT.clientId)
+    expect(recovered.clientUnreadable).toBeUndefined()
   })
 })

@@ -7,7 +7,8 @@ import type {
   GoogleAccountView,
   GoogleClientKeyState,
   GoogleSignInPrompt,
-  GoogleSignInStatus
+  GoogleSignInStatus,
+  GoogleStatusView
 } from '../../shared/google/google-connect-types'
 import {
   GOOGLE_SERVICE_CHOICES,
@@ -26,6 +27,7 @@ import {
   hasGoogleAccount,
   listGoogleAccounts,
   readGoogleAccount,
+  readGoogleClient,
   removeGoogleAccount,
   resolveGoogleClient,
   resolveGoogleDefaultAccount,
@@ -75,9 +77,11 @@ export class GoogleConnect {
     GoogleSignInOptions
   >
   private readonly deps: GoogleSignInDeps
+  private readonly hasCustomClient: boolean
   private keyCheck: { key: string; state: GoogleClientKeyState } | null = null
 
   constructor(deps: Partial<GoogleSignInDeps> = {}) {
+    this.hasCustomClient = deps.client !== undefined
     this.deps = {
       http: deps.http ?? defaultGoogleHttp,
       now: deps.now ?? Date.now,
@@ -137,6 +141,18 @@ export class GoogleConnect {
   async client(): Promise<GoogleClientView | null> {
     const client = await this.deps.client()
     return client ? googleClientView(client) : null
+  }
+
+  async clientStatus(): Promise<Pick<GoogleStatusView, 'client' | 'clientUnreadable'>> {
+    if (this.hasCustomClient) {
+      const client = await this.deps.client()
+      return { client: client ? googleClientView(client) : null }
+    }
+    const read = await readGoogleClient()
+    if ('unreadable' in read) {
+      return { client: null, clientUnreadable: read.unreadable }
+    }
+    return { client: read.value ? googleClientView(read.value) : null }
   }
 
   async importClient(fileText: string): Promise<GoogleClientView> {
