@@ -39,6 +39,7 @@ import {
   directPairingsParamsSchema,
   directPairingsResultSchema
 } from './bridge-direct-pairings-verb'
+import { BRIDGE_HOME_SHORTCUT_VERB, homeShortcutVerbSpec } from './bridge-home-shortcut-verb'
 import { PAGE_STORAGE_MAX_KEY_CHARS } from '../../page-storage/page-storage-keys'
 import {
   isOfficeDocumentMime,
@@ -74,6 +75,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.link.open',
   BRIDGE_SHARED_AGENTS_VERB,
   BRIDGE_DIRECT_PAIRINGS_VERB,
+  BRIDGE_HOME_SHORTCUT_VERB,
   ...APP_PAGE_VERB_NAMES
 ] as const
 
@@ -292,6 +294,7 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     params: directPairingsParamsSchema,
     result: directPairingsResultSchema
   },
+  [BRIDGE_HOME_SHORTCUT_VERB]: homeShortcutVerbSpec,
   ...APP_PAGE_VERBS
 }
 

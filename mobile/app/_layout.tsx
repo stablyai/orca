@@ -51,6 +51,7 @@ import { PhoneComputersUpkeep } from '../src/account/computers/PhoneComputersUpk
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { NavigatorSideArea, screenSideAreaLayout } from '../src/layout/screen-side-area'
 import { BotLinkRouter } from '../src/bots/links/BotLinkRouter'
+import { BotShortcutRefresh } from '../src/bots/home-shortcut/BotShortcutRefresh'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { SentWorkspaceVisit } from '../src/new-workspace/sent/SentWorkspaceVisit'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
@@ -382,6 +383,7 @@ export default function RootLayout() {
                 </NavigatorSideArea>
                 {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
                 <BotLinkRouter />
+                <BotShortcutRefresh />
                 <SentWorkspaceVisit />
               </SideRailProvider>
             </ThemeProvider>
