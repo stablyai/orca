@@ -11,7 +11,7 @@ export type NativeChatAgentProfile = {
   skillPrefix: '$' | '/'
   /** The chat picker inserts slash skill references while the agent still accepts its own sigil. */
   slashSkillPicker?: true
-  /** OpenClaude reads Claude-owned roots, so this can differ from the agent. */
+  /** OpenCode 2 reads OpenCode's folders, so this can differ from the agent. */
   skillSourceOwner: AgentType
   /** The agent reports and invokes each skill under this prefix, e.g. Pi's `skill:<name>`. */
   skillNamePrefix?: string
@@ -66,7 +66,8 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   },
   openclaude: {
     skillPrefix: '/',
-    skillSourceOwner: 'claude',
+    skillSourceOwner: 'openclaude',
+    readsSkillFoldersOf: ['claude'],
     expandsSlashCommandsFromText: true
   },
   opencode: OPENCODE_PROFILE,
@@ -188,7 +189,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
   },
-  // Qoder CN reports skills as commands and reads project `.qoder/skills`; its `~/.qoder-cn/skills` is not scanned.
+  // Qoder CN reports skills as commands, reads project `.qoder/skills`, and loads global skills from `~/.qoder-cn/skills`.
   'qoder-cn': {
     skillPrefix: '/',
     skillSourceOwner: 'qoder-cn',

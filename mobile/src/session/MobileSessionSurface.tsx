@@ -19,6 +19,7 @@ import {
   BotItemOpenContext,
   BotPanelOpenContext
 } from '../bots/items/bot-item-open'
+import { useMobilePausedBot } from './native-chat/use-mobile-paused-bot'
 import { openBotChatTab, type BotChatTabScope } from './bot-chat-tab-open'
 import { KeyboardYieldingHeader } from '../components/nav-bar/KeyboardYieldingHeader'
 import { useNavRail } from '../layout/nav-rail'
@@ -111,6 +112,7 @@ export function MobileSessionSurface({
       closeSidebar()
     }
   }, [paneRequest])
+  const pausedBot = useMobilePausedBot(controller)
   const connectionIssue =
     controller.presentation.presentedConnState !== 'connected' ||
     controller.presentation.connectionEscalated ||
@@ -183,6 +185,7 @@ export function MobileSessionSurface({
                 sidebar={sidebar}
                 motion={motion}
                 connectionIssue={connectionIssue}
+                paused={pausedBot !== null}
               />
             </TerminalRailScheme>
           </KeyboardYieldingHeader>
@@ -201,6 +204,7 @@ export function MobileSessionSurface({
                         margin={margin}
                         motion={motion}
                         connectionIssue={connectionIssue}
+                        pausedBot={pausedBot}
                       />
                     </MobileSessionTabSummariesContext.Provider>
                   </SidebarPageDragContext.Provider>

@@ -2,7 +2,7 @@ import React from 'react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '#shared/bot-types'
-import type { ConnectorWorksAs } from '#shared/connectors/connector-works-as'
+import type { GitHubWorksAs } from '#shared/connectors/connector-works-as'
 import { ConnectorWorksAsLine } from '../connectors/ConnectorWorksAsLine'
 import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { useBotComputerLabel } from '../hosts/use-bot-host-label'
@@ -14,7 +14,7 @@ export function GitHubWorksAsLine({
   onConnect
 }: {
   bot: Pick<Bot, 'hostId' | 'name'>
-  worksAs: ConnectorWorksAs
+  worksAs: GitHubWorksAs
   /** Connects an account; none where this person can't. */
   onConnect?: () => void
 }): React.JSX.Element {
@@ -64,6 +64,31 @@ export function GitHubWorksAsLine({
       />
     )
   }
+  if (worksAs.kind === 'none') {
+    return (
+      <ConnectorWorksAsLine
+        text={t('bots.github.worksAs.none', '{{bot}} can’t work on GitHub on {{host}} yet.', {
+          bot: bot.name,
+          ...values
+        })}
+      />
+    )
+  }
+  if (worksAs.onTeam) {
+    return (
+      <ConnectorWorksAsLine
+        text={
+          onConnect
+            ? t(
+                'bots.github.worksAs.appConnect',
+                'Works as orca-bots. <action>Connect an account</action>'
+              )
+            : t('bots.github.worksAs.appTeam', 'Works as orca-bots.')
+        }
+        onAction={onConnect}
+      />
+    )
+  }
   if (!worksAs.canSignIn) {
     return (
       <ConnectorWorksAsLine
@@ -78,11 +103,18 @@ export function GitHubWorksAsLine({
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       <ConnectorWorksAsLine
-        text={t(
-          'bots.github.worksAs.app',
-          'Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.',
-          values
-        )}
+        text={
+          computer
+            ? t(
+                'bots.github.worksAs.app',
+                'Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.',
+                values
+              )
+            : t(
+                'bots.github.worksAs.appHere',
+                'Works as orca-bots. Run <code>gh auth login</code> to work as you.'
+              )
+        }
       />
       <CopyTextButton
         text={GH_AUTH_LOGIN}

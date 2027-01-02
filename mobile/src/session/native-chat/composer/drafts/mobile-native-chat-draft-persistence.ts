@@ -354,7 +354,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
 }
 
 // Only tab scopes (`host\0worktree\0tab`) are saved; queued-message edits stay in memory.
-function tabOf(scope: string): { workspace: Workspace; tabId: string } | null {
+export function tabOf(scope: string): { workspace: Workspace; tabId: string } | null {
   const [hostId, worktreeId, tabId, ...rest] = scope.split('\0')
   return hostId && worktreeId && tabId && rest.length === 0
     ? { workspace: workspaceFor(hostId, worktreeId), tabId }
@@ -420,7 +420,7 @@ function restore(workspace: Workspace, value: unknown): void {
   moveReopened(workspace)
 }
 
-function liveDrafts(workspace: Workspace, only?: readonly string[]) {
+export function liveDrafts(workspace: Workspace, only?: readonly string[]) {
   const drafts = new Map<string, MobileNativeChatSavedDraft>()
   for (const [scope, draft] of source?.saved(only) ?? []) {
     const tab = tabOf(scope)

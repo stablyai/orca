@@ -189,8 +189,23 @@ export function SplitPaneLanding({
     }
   }
 
+  // Why: cmdk scrolls before the new highlight renders, so it reveals the previous row; correct it next frame.
+  const revealHighlight = (): void => {
+    requestAnimationFrame(() => {
+      const list = listRef.current
+      const row = list?.querySelector('[cmdk-item][aria-selected="true"]')
+      if (row && row === list?.querySelector('[cmdk-item]')) {
+        list.scrollTo({ top: 0 })
+      } else {
+        row?.scrollIntoView({ block: 'nearest' })
+      }
+    })
+  }
+
   const changeQuery = (next: string): void => {
     highlightMovedRef.current = false
+    // Why: a list left scrolled would hide the top matches, where agents are.
+    requestAnimationFrame(() => listRef.current?.scrollTo({ top: 0 }))
     setQuery(next)
   }
 
@@ -232,6 +247,7 @@ export function SplitPaneLanding({
             event.target.closest('[data-slot="command"]')
           ) {
             recordHighlightMove()
+            revealHighlight()
           }
         }
       }}

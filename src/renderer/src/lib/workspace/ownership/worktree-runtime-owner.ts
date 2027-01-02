@@ -159,12 +159,13 @@ export function resolveOwnerOrLocal(
  */
 export function runtimeEnvironmentIdOrLocalUnlessTwin(
   state: WorktreeRuntimeOwnerState,
-  workspaceId: string | null | undefined
+  workspaceId: string | null | undefined,
+  hostId?: ExecutionHostId | null
 ): string | null {
   if (!workspaceId) {
     return null
   }
-  const match = resolveOwnerOrLocal(state, { workspaceId })
+  const match = resolveOwnerOrLocal(state, { workspaceId, ...(hostId ? { hostId } : {}) })
   return match.kind === 'resolved' && match.owner.endpoint.kind === 'environment'
     ? match.owner.endpoint.environmentId
     : null

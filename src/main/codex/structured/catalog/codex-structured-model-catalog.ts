@@ -19,6 +19,8 @@ import {
   applyCodexConfiguredLaunchDefaults,
   readCodexConfiguredLaunchDefaults
 } from '../launch/codex-configured-launch-defaults'
+import { parseCodexModelId } from '#shared/agent-session/options/model-catalog/codex-provider-model'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { readCodexProviderModels } from './codex-configured-provider-models'
 
 const MODEL_PAGE_LIMIT = 100
@@ -97,6 +99,8 @@ export type CodexModelCatalogListing = {
   complete?: boolean
   canPersistVerification?: false
   usesLocalModelCatalog?: true
+  /** What still runs while OpenAI is signed out. */
+  signedOutModels?: AgentSessionModelOption[]
   configured?: { model?: string; effort?: string; serviceTier?: string }
   /** Retain installed tiers when the current child's model row overrides its controls. */
   listedServiceTiers?: readonly string[]
@@ -159,6 +163,8 @@ export async function fetchCodexModelCatalogListing(input: {
   deadlineMs?: number
   cwd?: string
   modelProfileFiles?: readonly string[]
+  /** What Codex reads its providers' keys from. */
+  env?: NodeJS.ProcessEnv
   operation?: StructuredAgentResolutionOperation
   publish?: (listing: CodexModelCatalogListing) => void
 }): Promise<CodexModelCatalogListing> {
@@ -210,6 +216,14 @@ export async function fetchCodexModelCatalogListing(input: {
     ],
     configured
   )
+  // No prototype: a key may be named like a built-in property.
+  const env: NodeJS.ProcessEnv = Object.assign(Object.create(null), input.env)
+  const runsSignedOut = (id: string): boolean => {
+    // A plain id runs on the provider Codex starts on.
+    const named = providerModels.some((row) => row.id === id) && parseCodexModelId(id).provider
+    const key = configured?.signedOutProviders?.get(named || (configured.ownProvider ?? ''))
+    return key ? Boolean(readEnvironmentVariable(env, key)?.trim()) : key === null
+  }
   if (models.length === 0) {
     return { models, complete: false }
   }
@@ -219,6 +233,7 @@ export async function fetchCodexModelCatalogListing(input: {
     ...(configured?.authCredentialStore && configured.authCredentialStore !== 'file'
       ? { canPersistVerification: false }
       : {}),
+    signedOutModels: models.filter(({ id }) => runsSignedOut(id)),
     ...(configured?.usesLocalModelCatalog ? { usesLocalModelCatalog: true as const } : {}),
     ...(configured
       ? {

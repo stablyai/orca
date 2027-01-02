@@ -4,7 +4,8 @@ import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNot
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { mobileStructuredAgentSessionWorking } from '../../agent-session/mobile-structured-agent-session-working'
 import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
-import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import { useMobileAgentHostScope } from '../../../../agents/mobile-agent-host-context'
 import {
   hasLeadingSkill,
   type StructuredAgentSessionSendControl,
@@ -41,6 +42,7 @@ import type { MobileStructuredSendsOut } from './use-mobile-structured-stop-offe
 import { structuredSessionOperationId } from '../../agent-session/structured-session-operation-id'
 import * as sendCopy from './use-mobile-native-chat-unconfirmed-sends'
 import { timeoutForDeadline } from '../../agent-session/mobile-structured-agent-session-rpc'
+import { reportMobileMessageTooLong } from './mobile-message-too-long'
 import {
   mobileStructuredMessageText,
   prepareMobileStructuredSendBody,
@@ -140,7 +142,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   preserveHostStagedTarget?: boolean
   hostSupport?: Pick<
     StructuredAgentSessionHostSupport,
-    'sendSkills' | 'sendsWithoutFence' | 'switchProvider'
+    'sendBehindTurn' | 'sendSkills' | 'sendsWithoutFence' | 'switchProvider'
   > | null
 }): (
   text: string,
@@ -151,6 +153,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   intent?: MobileNativeChatSendIntent
 ) => Promise<MobileNativeChatSendOutcome> {
   const hostUpdate = useHostUpdateToast().message
+  const contextHost = useMobileAgentHostScope()
   const { client: originClient, sessionId: originSessionId } = args
   const argsRef = useRef(args)
   useLayoutEffect(() => {
@@ -262,7 +265,9 @@ export function useMobileStructuredSendWithOutcome(args: {
           fence,
           pending: commandPending,
           controller: { agent: agent ?? undefined, ...controller, sessionCommands },
-          agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined,
+          agentName: agent
+            ? mobileTuiAgentLabel(agent, client?.getHostScope?.() ?? contextHost)
+            : undefined,
           holds: () =>
             mobileStructuredCommandHolds(stateRef.current, queueSendsNext, sendsOut.sending()),
           startFailures: () => agentSessionVisibleFailureFacts(stateRef.current.items),
@@ -305,7 +310,7 @@ export function useMobileStructuredSendWithOutcome(args: {
             )
           )
         } else if (prepared.reason === 'too-large') {
-          onSendError(prepared.error)
+          reportMobileMessageTooLong(onSendError)
         }
         return 'rejected'
       }
@@ -321,6 +326,7 @@ export function useMobileStructuredSendWithOutcome(args: {
       const sendControl = resolveMobileStructuredSendControl({
         ...a,
         switchCapable,
+        behindTurnSupported: hostSupport?.sendBehindTurn === true,
         state: stateRef.current,
         alternate: intent?.alternate,
         isWorking: mobileStructuredAgentSessionWorking(stateRef.current) || queueSendsNext,
@@ -369,6 +375,6 @@ export function useMobileStructuredSendWithOutcome(args: {
       }
       return outcome
     },
-    [hostUpdate, originClient, originSessionId]
+    [contextHost, hostUpdate, originClient, originSessionId]
   )
 }

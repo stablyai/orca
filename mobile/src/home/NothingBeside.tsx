@@ -62,7 +62,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: 124,
     justifyContent: 'space-between',
     padding: spacing.md,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: colors.composerBorder,

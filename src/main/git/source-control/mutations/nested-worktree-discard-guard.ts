@@ -15,13 +15,14 @@ import { ignoreAbsence, worktreeHostPaths } from './tracked-restore-guard'
 const GUARD_CONCURRENCY = 16
 
 /**
- * Selected folders that are or contain a worktree of this repository. The doubled -f that lets Git
- * clean nested repositories would also delete those worktrees.
+ * Selected folders that are or contain a worktree of this repository or another Orca project. The
+ * doubled -f that lets Git clean nested repositories would also delete those.
  */
 export async function findNestedWorktreeRefusals(
   worktreePath: string,
   filePaths: readonly string[],
-  options: GitRuntimeOptions
+  options: GitRuntimeOptions,
+  otherProjects: readonly string[] = []
 ): Promise<RefusedDiscard[]> {
   const { toHostPath } = worktreeHostPaths(worktreePath, options)
   const folders = new Map<string, string>()
@@ -40,7 +41,11 @@ export async function findNestedWorktreeRefusals(
     includeCreatePreparations: true
   })
   const selectedFolders = new Set(folders.values())
-  const holders = await mapWithConcurrency(listed, GUARD_CONCURRENCY, async (worktree) => {
+  const guarded = [
+    ...listed,
+    ...otherProjects.map((project) => ({ path: project, isMainWorktree: true }))
+  ]
+  const holders = await mapWithConcurrency(guarded, GUARD_CONCURRENCY, async (worktree) => {
     const realPath = await realpath(worktree.path).catch(() => worktree.path)
     const holdingFolders = ancestorDirectories(canonicalWorktreePath(realPath)).filter((folder) =>
       selectedFolders.has(folder)
@@ -61,7 +66,8 @@ export async function findNestedWorktreeRefusals(
     if (heldWorktree !== undefined) {
       refused.push({
         path: filePath,
-        reason: `Cannot discard "${filePath}" because a Git worktree is checked out at "${heldWorktree}". Remove that worktree first.`
+        // A project removed from Orca loses this guard, so its refusal must not advise that.
+        reason: `Cannot discard "${filePath}" because a Git worktree is checked out at "${heldWorktree}".${otherProjects.includes(heldWorktree) ? '' : ' Remove that worktree first.'}`
       })
     }
   }

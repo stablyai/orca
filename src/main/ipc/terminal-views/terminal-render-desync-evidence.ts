@@ -39,7 +39,7 @@ export function registerTerminalRenderDesyncEvidenceHandler(
   )
 }
 
-export async function writeTerminalRenderDesyncEvidence(
+async function writeTerminalRenderDesyncEvidence(
   userDataPath: string,
   args: WriteTerminalRenderDesyncEvidenceArgs
 ): Promise<WriteTerminalRenderDesyncEvidenceResult> {

@@ -23,13 +23,13 @@ export type FocusTerminalPaneDetail = {
   /** Optional paneKey to ack only after the target leaf resolves and focuses. */
   ackPaneKeyOnSuccess?: string
   /** Briefly lights the resolved pane rim after focus for click-to-locate flows. */
-  flashFocusedPane?: boolean
+  flashFocusedPane?: boolean | 'preview'
   /** Follow live agent output when activation is explicitly about that agent. */
   scrollToBottomIfOutputSinceLastView?: boolean
   /** Collapse another expanded pane first, so the target is not hidden behind it. */
   collapseExpandedPane?: boolean
-  /** Transfer local expansion to the selected leaf without revealing sibling groups. */
-  followExpansion?: boolean
+  /** Expand the target in place of any other expanded pane. */
+  expandPane?: boolean
 }
 
 export type PasteTerminalTextDetail = {

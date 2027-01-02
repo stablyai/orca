@@ -32,6 +32,10 @@ import { botRequestsTurnAnswered } from '../../../../../bots/requests/bot-turn-a
 import { readChatRequestFailure } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
 import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  chatRequestError,
+  withGatewayRefusalDetail
+} from '../../../../orchestration/workers/turn-stops/chat-worker-error-words'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { PROVIDER_EXIT_ROW_PREFIX } from '#shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
@@ -123,7 +127,7 @@ export async function settleBotRequestFailure(
       ? `Usage limit reached. Orca continues at ${formatUsageLimitResetClock(notice)}.`
       : await failureNamingHostCap(db, failure, error)
   // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
-  const reason = text ? redactFailure(text) : undefined
+  const reason = text ? redactFailure(withGatewayRefusalDetail(text, error)) : undefined
   noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
   // A send never handed to the agent never reached it: the request is still open, and Orca hands it
   // over again on the chat's next turn that starts (or its Retry card does), so its sender hears
@@ -272,10 +276,12 @@ class BotRequestChat {
       }
       turn = next.itemId
     }
-    const { items } = await reads.requestFailure('turn', turn)
+    const snapshot = await reads.requestFailure('turn', turn)
+    const line = structuredAgentSessionTurnFailureLine(snapshot.items, turn) ?? ''
+    const error = chatRequestError(snapshot, { kind: 'turn', id: turn })
     await settleFrom(turn, {
       why: 'failed',
-      reason: redactFailure(structuredAgentSessionTurnFailureLine(items, turn) ?? '')
+      reason: redactFailure(withGatewayRefusalDetail(line, error))
     })
   }
 }

@@ -216,7 +216,7 @@ function DeleteWorktreeFailureToastBody({
   return (
     <div className="flex w-full min-w-0 flex-col gap-3">
       {description ? (
-        <p className="min-w-0 max-w-full break-words text-sm leading-5 text-popover-foreground/80">
+        <p className="scrollbar-sleek -mx-1 max-h-[min(13.125rem,100vh-9rem)] min-w-0 overflow-y-auto rounded-sm px-1 text-sm leading-5 break-words whitespace-pre-wrap text-popover-foreground/80 outline-none select-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
           {description}
         </p>
       ) : null}
