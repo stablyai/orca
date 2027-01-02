@@ -9,12 +9,17 @@ import {
 } from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { resolveInactiveClaudeAccounts } from '../inactive-claude-accounts'
 import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
+import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-managed-account-usage'
 import { UsageReadingsStore } from '../readings/usage-readings-store'
 import { RateLimitService } from './rate-limit-service'
+import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import { applyStalePolicy } from './service-result-policy'
 
 vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
   fetchActiveClaudeRateLimits: vi.fn()
+}))
+vi.mock('../providers/claude/claude-managed-account-usage', () => ({
+  fetchInactiveClaudeAccountUsage: vi.fn()
 }))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
@@ -111,7 +116,9 @@ it('keeps a small live lead for five minutes from the change even across repeats
 it('keeps only spent dated future Claude windows past the stale threshold', () => {
   vi.useFakeTimers()
   vi.setSystemTime(START)
-  onTestFinished(() => vi.useRealTimers())
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
 
   const slot = { accountId: 'acct-a', runtime: 'host' as const, wslDistro: null }
   const win = (usedPercent: number, windowMinutes: number, resetsAt: number | null) => ({
@@ -166,6 +173,20 @@ it('keeps only spent dated future Claude windows past the stale threshold', () =
   })
   // Without a spent dated future window, extraUsage cannot keep stale data.
   expect(applyStalePolicy(failure, { ...previous, weekly: null })).toEqual(failure)
+  // Working overage carries turns; nulling extraUsage must not turn it into a spent veto.
+  expect(
+    applyStalePolicy(failure, {
+      ...previous,
+      extraUsage: {
+        enabled: true,
+        disabledReason: null,
+        resetsAt: null,
+        unit: 'credits',
+        balance: 50,
+        unlimited: false
+      }
+    })
+  ).toEqual(failure)
   // Hard-clear auth errors still drop spent windows immediately.
   const signedOut: ProviderRateLimits = {
     ...failure,
@@ -306,4 +327,70 @@ it('hydrates eligible inactive Claude accounts from persisted readings on start'
       hydrated: true
     }
   })
+
+  // A live fetch started before hydration must win when hydration lands mid-flight.
+  const raceService = new RateLimitService()
+  const raceStore = new UsageReadingsStore(filePath, { now: () => START })
+  onTestFinished(() => raceService.stop())
+  const snap = await store.getSnapshot(LOCAL_USAGE_READINGS_HOST_ID)
+  const hydrateDeferred = Promise.withResolvers<typeof snap>()
+  vi.spyOn(raceStore, 'getSnapshot').mockImplementationOnce(() => hydrateDeferred.promise)
+  const fetchStarted = Promise.withResolvers<void>()
+  const fetchDeferred = Promise.withResolvers<ProviderRateLimits>()
+  vi.mocked(fetchInactiveClaudeAccountUsage).mockImplementationOnce(async () => {
+    fetchStarted.resolve()
+    return fetchDeferred.promise
+  })
+  raceService.setProviderUsagePolicyResolver((provider) =>
+    provider === 'claude' ? 'enabled' : 'disabled'
+  )
+  raceService.setReadingsStore(raceStore)
+  raceService.setInactiveClaudeAccountsResolver(() => [acct('acct-host')])
+  const raceHydrated = new Promise<void>((resolve) => {
+    const off = raceService.onUsageRevision(() => {
+      off()
+      resolve()
+    })
+  })
+  raceService.start({ fetchImmediately: false })
+  const livePass = raceService.fetchInactiveClaudeAccountsOnOpen(false, true)
+  await fetchStarted.promise
+  hydrateDeferred.resolve(snap)
+  await raceHydrated
+  const readHost = async () => {
+    const s = await raceService.getState()
+    return s.inactiveClaudeAccounts.find((a) => a.accountId === 'acct-host')?.rateLimits ?? null
+  }
+  const hostHydrated = await readHost()
+  expect(hostHydrated?.usageMetadata?.hydrated).toBe(true)
+  if (!hostHydrated) {
+    throw new Error('expected hydrated host reading')
+  }
+  expect(
+    isIdenticalClaudeObservation(hostHydrated, {
+      ...hostHydrated,
+      usageMetadata: { ...hostHydrated.usageMetadata, hydrated: undefined }
+    })
+  ).toBe(false)
+  fetchDeferred.resolve({
+    ...hostHydrated,
+    session: {
+      usedPercent: 40,
+      windowMinutes: 300,
+      resetsAt: START + 7_200_000,
+      resetDescription: null
+    },
+    usageMetadata: {
+      source: 'oauth',
+      readingAccount: { accountId: 'acct-host', runtime: 'host', wslDistro: null },
+      authProvenance: 'profile:acct-host'
+    }
+  })
+  await livePass
+  const afterRace = await readHost()
+  expect(afterRace).toMatchObject({
+    session: { usedPercent: 40 },
+    usageMetadata: { source: 'oauth' }
+  })
+  expect(afterRace?.usageMetadata?.hydrated).toBeUndefined()
 })

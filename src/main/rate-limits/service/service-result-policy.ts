@@ -3,6 +3,7 @@ import type {
   RateLimitWindow
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { validResetAt } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { overageCarriesTurns } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
@@ -143,7 +144,7 @@ function retainPreviousForError(
     const current = withoutResetWindows(previous, now)
     return hasUsageData(current) ? current : null
   }
-  if (fresh.provider !== 'claude') {
+  if (fresh.provider !== 'claude' || overageCarriesTurns(previous.extraUsage)) {
     return null
   }
   const session = spentFutureWindow(previous.session, now)

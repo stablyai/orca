@@ -89,16 +89,7 @@ export class UsageLifecycle {
       }
     }
     polling.sync()
-    if (this.deps.history.store) {
-      void this.deps.inactiveClaude
-        .hydrateFromReadings(
-          this.deps.history.store,
-          () => claude.isOAuthEnabled(),
-          () => this.stopped,
-          () => this.deps.publisher.push()
-        )
-        .catch(() => {})
-    }
+    void this.deps.inactiveClaude.hydrateFromReadings().catch(() => {})
   }
 
   stop(): void {

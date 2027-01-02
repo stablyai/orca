@@ -194,8 +194,9 @@ export class LiveClaudeUsage {
       return
     }
     clearOutdatedNoPlanHolds(login.holdKey, usedAt)
-    // Kept snapshots can outlive a reset; never relabel a past-reset window as live.
-    const inherited = previous ? withoutResetWindows(previous, now) : null
+    // Kept snapshots can outlive a reset; never relabel a past-reset or hydrated window as live.
+    const inherited =
+      previous && !previous.usageMetadata?.hydrated ? withoutResetWindows(previous, now) : null
     // Partial statusline payloads leave unreported windows unchanged.
     const session = fresh.session ?? inherited?.session ?? null
     const weekly = fresh.weekly ?? inherited?.weekly ?? null

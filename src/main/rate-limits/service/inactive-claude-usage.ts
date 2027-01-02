@@ -1,4 +1,3 @@
-import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { validResetAt } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
 import type {
@@ -64,11 +63,14 @@ function readHydratedWindow(
   }
 }
 
-function hydrateAccountFromSnapshot(
-  account: InactiveClaudeAccount,
-  snapshot: UsageReadingsSnapshot,
-  now: number
-): ProviderRateLimits | null {
+type HydrationTarget = {
+  accountKey: string
+  lastAuthenticatedAt: number
+  readingAccount: UsageReadingAccount
+  authProvenance: string
+}
+
+function resolveHydrationTarget(account: InactiveClaudeAccount): HydrationTarget | null {
   const accountKey = normalizeUsageReadingAccountKey(account.id)
   const { lastAuthenticatedAt, signedOutAt } = account
   if (
@@ -78,24 +80,44 @@ function hydrateAccountFromSnapshot(
   ) {
     return null
   }
-  let readingAccount: UsageReadingAccount
-  let authProvenance: string
   if (account.managedAuthRuntime === 'wsl') {
     const wslDistro = account.wslDistro?.trim()
     if (!wslDistro) {
       return null
     }
-    readingAccount = { accountId: account.id, runtime: 'wsl', wslDistro }
-    authProvenance = `profile:${account.id}:wsl:${wslDistro}`
-  } else {
-    readingAccount = { accountId: account.id, runtime: 'host', wslDistro: null }
-    authProvenance = `profile:${account.id}`
+    return {
+      accountKey,
+      lastAuthenticatedAt,
+      readingAccount: { accountId: account.id, runtime: 'wsl', wslDistro },
+      authProvenance: `profile:${account.id}:wsl:${wslDistro}`
+    }
   }
+  return {
+    accountKey,
+    lastAuthenticatedAt,
+    readingAccount: { accountId: account.id, runtime: 'host', wslDistro: null },
+    authProvenance: `profile:${account.id}`
+  }
+}
+
+function hydrateAccountFromSnapshot(
+  account: InactiveClaudeAccount,
+  snapshot: UsageReadingsSnapshot,
+  now: number
+): ProviderRateLimits | null {
+  const target = resolveHydrationTarget(account)
+  if (!target) {
+    return null
+  }
+  const { accountKey, lastAuthenticatedAt, readingAccount, authProvenance } = target
   const read = (k: HydratedWindowKey) =>
     readHydratedWindow(snapshot, accountKey, k, lastAuthenticatedAt, now)
   const [s, w, f, m] = [read('session'), read('weekly'), read('fableWeekly'), read('monthly')]
+  if (!s && !w && !f && !m) {
+    return null
+  }
   const updatedAt = Math.max(s?.at ?? 0, w?.at ?? 0, f?.at ?? 0, m?.at ?? 0)
-  const limits: ProviderRateLimits = {
+  return {
     provider: 'claude',
     session: s?.window ?? null,
     weekly: w?.window ?? null,
@@ -106,7 +128,6 @@ function hydrateAccountFromSnapshot(
     status: 'ok',
     usageMetadata: { readingAccount, authProvenance, hydrated: true }
   }
-  return hasUsageData(limits) ? limits : null
 }
 
 /** Usage of the saved Claude accounts other than the one the poll reads. */
@@ -116,7 +137,7 @@ export class InactiveClaudeUsage {
   private accountsResolver: (() => InactiveClaudeAccount[]) | null = null
   private generation = 0
   private lastFetchAt = 0
-  private readonly hydratedStores = new WeakSet<Pick<UsageReadingsStore, 'getSnapshot'>>()
+  private readonly hydratedStores = new WeakSet<UsageReadingsStore>()
 
   constructor(
     private readonly deps: {
@@ -196,19 +217,22 @@ export class InactiveClaudeUsage {
     this.fetching.clear()
   }
 
-  async hydrateFromReadings(
-    readingsStore: Pick<UsageReadingsStore, 'getSnapshot'> | null,
-    isOAuthEnabled: () => boolean,
-    isStopped: () => boolean,
-    onHydrated: () => void
-  ): Promise<void> {
+  async hydrateFromReadings(): Promise<void> {
+    const { history, claude, isStopped, push } = this.deps
+    const readingsStore = history.store
     if (
       !readingsStore ||
       !this.accountsResolver ||
       this.hydratedStores.has(readingsStore) ||
       isStopped() ||
-      !isOAuthEnabled()
+      !claude.isOAuthEnabled()
     ) {
+      return
+    }
+    const hasEligible = this.accountsResolver().some(
+      (account) => !this.cache.has(account.id) && resolveHydrationTarget(account) !== null
+    )
+    if (!hasEligible) {
       return
     }
     const startGen = this.generation
@@ -220,7 +244,7 @@ export class InactiveClaudeUsage {
       this.hydratedStores.delete(readingsStore)
       throw error
     }
-    if (isStopped() || !isOAuthEnabled() || this.generation !== startGen) {
+    if (isStopped() || !claude.isOAuthEnabled() || this.generation !== startGen) {
       this.hydratedStores.delete(readingsStore)
       return
     }
@@ -237,7 +261,7 @@ export class InactiveClaudeUsage {
       }
     }
     if (hydratedAny) {
-      onHydrated()
+      push()
     }
   }
 
@@ -269,8 +293,8 @@ export class InactiveClaudeUsage {
     current: ProviderRateLimits | null,
     startedAt: number
   ): ProviderRateLimits {
-    if (!current || current === before) {
-      return applyStalePolicy(fresh, before)
+    if (!current || current === before || current.usageMetadata?.hydrated) {
+      return applyStalePolicy(fresh, current ?? before)
     }
     const liveAccount = current.usageMetadata?.readingAccount
     const fetchedAccount = fresh.usageMetadata?.readingAccount

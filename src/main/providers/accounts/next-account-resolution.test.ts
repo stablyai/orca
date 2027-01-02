@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import {
   demandReadingShowsRoom,
   evaluatePayerDemand
-} from '../../../shared/agent-accounts/next-account-in-order'
+} from '#shared/agent-accounts/next-account-in-order'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -463,6 +463,9 @@ it('vetoes Claude kept-error spent readings and never treats hydrated as room', 
   ).toEqual({ status: 'spent', freesAt: NOW + 3 * HOUR, knownResetAt: NOW + 3 * HOUR })
 
   await withClaudeAccounts(['a', 'b', 'c'], ['a', 'b', 'c'], async ({ homeOf, settings }) => {
+    for (const account of settings.claudeManagedAccounts) {
+      account.lastAuthenticatedAt = NOW - 5 * HOUR
+    }
     const resolved = await resolveNextHostAccount({
       provider: 'claude',
       settings,
@@ -478,5 +481,30 @@ it('vetoes Claude kept-error spent readings and never treats hydrated as room', 
     })
     expect(resolved).toMatchObject({ candidate: { id: 'c' } })
     expect('unread' in resolved ? [...(resolved.unread ?? [])] : []).toContain('c')
+
+    // Young non-spent hydrated candidate blocked by cooldown still enters unread; spent does not.
+    const hydratedSpentA: ProviderRateLimits = {
+      ...sessionReading('a', 100, 3, NOW - 60_000),
+      usageMetadata: {
+        readingAccount: { accountId: 'a', runtime: 'host', wslDistro: null },
+        hydrated: true
+      }
+    }
+    const cooledDown = await resolveNextHostAccount({
+      provider: 'claude',
+      settings,
+      observations: indexAccountUsageObservations(null, [
+        { accountId: 'a', rateLimits: hydratedSpentA },
+        { accountId: 'c', rateLimits: hydratedRoom }
+      ]),
+      cooldowns: { 'v1:m:c:c.5h': NOW + HOUR },
+      launchEnv: {},
+      activeAccount: { id: 'b', home: homeOf('b') },
+      affectedChats: [],
+      skipHistoryCheck: true,
+      now: NOW
+    })
+    expect(cooledDown).toMatchObject({ reason: 'all-cooling-down' })
+    expect('unread' in cooledDown ? [...(cooledDown.unread ?? [])] : []).toEqual(['c'])
   })
 })
