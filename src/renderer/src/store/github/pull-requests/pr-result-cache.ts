@@ -8,6 +8,7 @@ import type { LinkedReviewClearScope } from './linked-review-clear'
 import type { AppState } from '../../types'
 import type { RuntimeFocusSettings } from '#shared/github/cache/github-cache-key'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { PRRefreshOutcome } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { getHostedReviewCacheKey } from '../../slices/hosted-review/hosted-review-cache-identity'
 import type { GitHubPRFallbackSource } from '../cache/cache-model'
@@ -25,6 +26,9 @@ import { findWorktreeById } from '../refresh/worktree-refresh'
 
 const PR_REFRESH_STARTED_HOSTED_REVIEW_ENTRY_MAX = 128
 
+/** What a lookup that got through found out about a branch's pull request. */
+export type PRRefreshAnswer = Exclude<PRRefreshOutcome, { kind: 'upstream-error' }>
+
 type GitHubPRResultCacheArgs = {
   prCacheKey: string
   repoPath: string
@@ -34,12 +38,10 @@ type GitHubPRResultCacheArgs = {
   connectionId?: string | null
   executionHostId?: string | null
   hasRepoOwner?: boolean
-  pr: PRInfo | null
-  checkContract?: PRCheckContract
+  outcome: PRRefreshAnswer
+  checkContract: PRCheckContract
   checksProof?: boolean
-  overlayChecks?: boolean
-  fetchedAt: number
-  rejectedPRUrls?: readonly string[]
+  overlayChecks: boolean
   worktreeId?: string
   linkedPRNumber?: number | null
   fallbackPRNumber?: number | null
@@ -169,10 +171,9 @@ type ApplyGitHubPRResultArgs = GitHubPRResultCacheArgs & {
 function acceptObservedPR(
   args: ApplyGitHubPRResultArgs,
   pr: PRInfo,
-  checkContract: PRCheckContract,
   currentPR: PRInfo | null | undefined
 ): { pr: PRInfo; suppliedChecksTrusted: boolean } {
-  const publication = checkContract.publicationContext()
+  const publication = args.checkContract.publicationContext()
   const scope = `${publication.scope}:${args.prCacheKey}`
   const complete = publication.complete || completePRCheckOwnerScope(currentPR ?? {}) === scope
   const trusted = publication.trusted && args.checksProof !== false
@@ -190,7 +191,7 @@ function acceptObservedPR(
             args.state,
             { cacheKey: args.prCacheKey, ...args },
             accepted,
-            args.fetchedAt,
+            args.outcome.fetchedAt,
             getRepoExecutionHostId(args)
           ),
     suppliedChecksTrusted:
@@ -235,28 +236,26 @@ export function applyGitHubPRResultToCaches(args: ApplyGitHubPRResultArgs): {
   )
   const hostedReviewEntry = args.hostedReviewCache[hostedReviewCacheKey]
   const current = args.prCache[args.prCacheKey]
-  let suppliedChecksTrusted = true
-  if (args.checkContract) {
-    if (!args.checkContract.sourceCurrent()) {
-      return { prCache: args.prCache, hostedReviewCache: args.hostedReviewCache }
-    }
-    if (args.pr) {
-      const observed = acceptObservedPR(args, args.pr, args.checkContract, current?.data)
-      suppliedChecksTrusted = observed.suppliedChecksTrusted
-      args = { ...args, pr: observed.pr }
-    }
+  if (!args.checkContract.sourceCurrent()) {
+    return { prCache: args.prCache, hostedReviewCache: args.hostedReviewCache }
   }
-  if (isResultAlreadyCached(args.pr, args.fetchedAt, current, hostedReviewEntry)) {
+  const { outcome } = args
+  const { fetchedAt } = outcome
+  const foundPR = outcome.kind === 'found' ? outcome.pr : null
+  const { pr, suppliedChecksTrusted } = foundPR
+    ? acceptObservedPR(args, foundPR, current?.data)
+    : { pr: foundPR, suppliedChecksTrusted: true }
+  if (isResultAlreadyCached(pr, fetchedAt, current, hostedReviewEntry)) {
     return { prCache: args.prCache, hostedReviewCache: args.hostedReviewCache }
   }
   const preserveExistingPRForFallbackMiss = shouldPreserveExistingPRForFallbackMiss({
     currentPR: current?.data,
-    nextPR: args.pr,
+    nextPR: pr,
     state: args.state,
     worktreeId: args.worktreeId,
     executionHostId: args.hasRepoOwner ? getRepoExecutionHostId(args) : undefined,
     linkedPRNumber: args.linkedPRNumber,
-    rejectedPRUrls: args.rejectedPRUrls
+    rejectedPRUrls: outcome.kind === 'no-pr' ? outcome.rejectedPRUrls : undefined
   })
   const hostedReviewSync = syncHostedReviewCacheFromGitHubPRResult({
     cache: args.hostedReviewCache,
@@ -267,8 +266,8 @@ export function applyGitHubPRResultToCaches(args: ApplyGitHubPRResultArgs): {
     connectionId: args.connectionId,
     executionHostId: args.executionHostId,
     hasRepoOwner: args.hasRepoOwner,
-    pr: args.pr,
-    fetchedAt: args.fetchedAt,
+    pr,
+    fetchedAt,
     linkedPRNumber: args.linkedPRNumber,
     fallbackPRNumber: args.fallbackPRNumber,
     fallbackPRSource: args.fallbackPRSource,
@@ -283,12 +282,12 @@ export function applyGitHubPRResultToCaches(args: ApplyGitHubPRResultArgs): {
         : applyPRCacheResult(
             args.prCache,
             args.prCacheKey,
-            args.pr,
-            args.fetchedAt,
+            pr,
+            fetchedAt,
             shouldWritePRCacheForHostedReviewSync({
               hostedReviewSyncAccepted: hostedReviewSync.accepted,
               hostedReviewEntry,
-              pr: args.pr,
+              pr,
               linkedPRNumber: args.linkedPRNumber,
               fallbackPRNumber: args.fallbackPRNumber
             }),

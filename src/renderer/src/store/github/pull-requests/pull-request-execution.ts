@@ -17,7 +17,6 @@ import {
 
 import type {
   GitHubPRRefreshCandidate,
-  PRRefreshOutcome,
   PRSnapshotReply
 } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import {
@@ -36,7 +35,11 @@ import {
   refetchPRByBranch
 } from './pr-refresh-cached-candidate-fields'
 import { lookupPRForBranchOverIpc } from './pr-for-branch-ipc-fallback'
-import { setGitHubPRResultCaches, shouldPreserveExistingPRForFallbackMiss } from './pr-result-cache'
+import {
+  setGitHubPRResultCaches,
+  shouldPreserveExistingPRForFallbackMiss,
+  type PRRefreshAnswer
+} from './pr-result-cache'
 import { findWorktreeById, isStaleExactLinkedPRLookup } from '../refresh/worktree-refresh'
 import { getWorktreeGitHubPRUrl } from '#shared/worktree/github-linked-item-url'
 import {
@@ -156,7 +159,7 @@ async function askForPR(
 function cacheLookedUpPR(
   lookup: PullRequestLookup,
   start: LookupStart,
-  outcome: Exclude<PRRefreshOutcome, { kind: 'upstream-error' }>,
+  outcome: PRRefreshAnswer,
   checkContract: PRCheckContract,
   overlayChecks: boolean
 ): { stale: boolean; acceptedPR: PRInfo | null } {
@@ -179,11 +182,9 @@ function cacheLookedUpPR(
       connectionId: repo?.connectionId,
       executionHostId: repo?.executionHostId,
       hasRepoOwner: repo !== undefined,
-      pr: outcome.kind === 'found' ? outcome.pr : null,
+      outcome,
       checkContract,
       overlayChecks,
-      fetchedAt: outcome.fetchedAt,
-      rejectedPRUrls: outcome.kind === 'no-pr' ? outcome.rejectedPRUrls : undefined,
       fetchedHeadOid: start.headOid,
       worktreeId: options?.worktreeId,
       linkedPRNumber,
