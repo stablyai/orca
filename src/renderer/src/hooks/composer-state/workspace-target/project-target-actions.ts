@@ -4,7 +4,7 @@ import type { ProjectGroup } from '../../../../../shared/project/groups/project-
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../shared/new-workspace/workspace-source'
+import { getWorkspaceSourceRepoChangePlan } from '#shared/new-workspace/workspace-source'
 import {
   getProjectGroupIdFromNewWorkspaceOptionId,
   getProjectRowHostSetups,
@@ -81,18 +81,23 @@ export function useProjectTargetActions(
       sourceGroups: readonly ProjectGroup[]
     ): void => {
       const nextSourceRepo = getFolderSourceRepos(sourceRepos, sourceGroups, group)[0]
+      const sourceReset = getWorkspaceSourceRepoChangePlan(linkedWorkItem)
       smartSourceSelectionRef.current = null
       setSelectedProjectGroupId(group.id)
       setProjectError(null)
       setCreateError(null)
       setRepoId(nextSourceRepo?.id ?? '')
-      setLinkedIssue('')
+      if (!sourceReset.preserveLinkedIssueNumber) {
+        setLinkedIssue('')
+      }
       setLinkedPR(null)
       setLinkedGitLabIssue(null)
       setLinkedGitLabMR(null)
-      if (!shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)) {
+      if (!sourceReset.preserveLinkedWorkItem) {
         setLinkedWorkItem(null)
         setLinkedTaskSourceContext(null)
+      }
+      if (sourceReset.clearAutoFilledText) {
         clearAutoFilledText()
       }
       resetSparseCheckout()

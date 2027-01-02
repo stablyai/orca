@@ -25,6 +25,21 @@ export function createDirectWorkItemWorktree(args: {
   readonly agent: TuiAgent | null
 }) {
   const { store, item, itemType, itemNumber, reviewStart } = args
+  // Preserve canonical cross-repo GitHub issue identity when direct launch targets a default project.
+  const linkedWorkItem =
+    itemType === 'issue' &&
+    itemNumber !== null &&
+    item.url &&
+    (!item.provider || item.provider === 'github')
+      ? {
+          provider: 'github' as const,
+          type: 'issue' as const,
+          number: itemNumber,
+          title: item.title,
+          url: item.url,
+          ...(item.repoId ? { repoId: item.repoId } : {})
+        }
+      : undefined
   return store.createWorktree({
     repoId: args.repoId,
     name: args.workspaceName,
@@ -44,6 +59,7 @@ export function createDirectWorkItemWorktree(args: {
     compareBaseRef: reviewStart?.compareBaseRef,
     options: {
       executionHostId: args.executionHostId,
+      ...(linkedWorkItem ? { linkedWorkItem } : {}),
       ...(args.agent ? { agentStartedLater: args.agent } : {}),
       ...pickCheckedSetupApproval(args.confirmedSetup)
     }

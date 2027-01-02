@@ -2673,6 +2673,27 @@
       "newChatsStartIn": "新对话启动位置",
       "newChatsStartInDescription": "“上次工作区”会打开你上次所在的位置。“新工作区”始终使用独立副本启动。",
       "lastWorkspace": "上次工作区"
+    },
+    "tasks": {
+      "defaultGitHubIssueProject": {
+        "title": "启动任务的默认项目",
+        "description": "从 GitHub Issue 启动工作区时预选此项目。Pull Request 始终使用其所属仓库。",
+        "keywordDefaultProject": "默认项目",
+        "keywordHomeRepo": "主仓库",
+        "keywordStartedTasks": "启动的任务",
+        "keywordIssues": "问题",
+        "keywordWorkspace": "工作区",
+        "keywordRepository": "仓库",
+        "unavailableNamed": "{{name}}（不可用）",
+        "unavailable": "不可用的项目",
+        "fallsBackToIssueRepo": "使用 Issue 所属仓库",
+        "issueOwnRepo": "Issue 所属仓库",
+        "searchPlaceholder": "搜索项目…"
+      },
+      "githubIssuesGroup": {
+        "title": "GitHub Issue",
+        "description": "选择从 GitHub Issue 启动的工作区默认在哪个项目中打开。"
+      }
     }
   },
   "menu": {

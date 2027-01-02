@@ -4244,6 +4244,27 @@
       "newChatsStartIn": "Новые чаты начинаются в",
       "newChatsStartInDescription": "«Последнее рабочее пространство» открывает там, где вы остановились. «Новое рабочее пространство» всегда начинается с собственной копии.",
       "lastWorkspace": "Последнее рабочее пространство"
+    },
+    "tasks": {
+      "defaultGitHubIssueProject": {
+        "title": "Проект по умолчанию для запускаемых задач",
+        "description": "Предварительно выбирает этот проект при запуске рабочего пространства из задачи GitHub. Pull Request всегда используют собственный репозиторий.",
+        "keywordDefaultProject": "проект по умолчанию",
+        "keywordHomeRepo": "домашний репозиторий",
+        "keywordStartedTasks": "запускаемые задачи",
+        "keywordIssues": "задачи",
+        "keywordWorkspace": "рабочее пространство",
+        "keywordRepository": "репозиторий",
+        "unavailableNamed": "{{name}} (недоступен)",
+        "unavailable": "Недоступный проект",
+        "fallsBackToIssueRepo": "Используется репозиторий самой задачи",
+        "issueOwnRepo": "Собственный репозиторий задачи",
+        "searchPlaceholder": "Поиск проектов…"
+      },
+      "githubIssuesGroup": {
+        "title": "Задачи GitHub",
+        "description": "Выберите, в каком проекте по умолчанию открываются рабочие пространства, запущенные из задач GitHub."
+      }
     }
   },
   "menu": {

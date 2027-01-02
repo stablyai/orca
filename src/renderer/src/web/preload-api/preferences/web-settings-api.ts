@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/app-lifecycle/computer-awake-mode'
 import { normalizeTerminalCursorStyleDefault } from '../../../../../shared/terminal/appearance/terminal-cursor-style-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
+import { normalizeDefaultGitHubIssueRepoId } from '#shared/work-items/default-github-issue-project'
 import {
   isPerfNoticeOff,
   withPerfNoticeOff
@@ -106,6 +107,11 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         if ('defaultWorktreeHostId' in sanitizedUpdates) {
           sanitizedUpdates.defaultWorktreeHostId = normalizeDefaultWorktreeHostId(
             sanitizedUpdates.defaultWorktreeHostId
+          )
+        }
+        if ('defaultGitHubIssueRepoId' in sanitizedUpdates) {
+          sanitizedUpdates.defaultGitHubIssueRepoId = normalizeDefaultGitHubIssueRepoId(
+            sanitizedUpdates.defaultGitHubIssueRepoId
           )
         }
         Object.assign(sanitizedUpdates, legacyMatchTerminalSidebarWrite(stored, sanitizedUpdates))

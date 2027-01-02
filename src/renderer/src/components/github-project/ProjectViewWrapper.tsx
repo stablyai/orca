@@ -1,6 +1,8 @@
 import React, { useCallback, useMemo } from 'react'
 import GitHubItemDialog from '@/components/github-item-dialog/open-dialog/github-item-dialog'
 import { launchWorkItemDirect } from '@/lib/workspace/creation/work-item/launch-work-item-direct'
+import { resolveGitHubWorkItemDirectStartRepoId } from '@/lib/work-items/github/github-issue-start-target'
+import { useAppStore } from '@/store/index'
 import { projectViewCacheKeyTarget } from '@/store/github/cache/cache-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import ProjectViewList from './table/ProjectViewList'
@@ -156,10 +158,17 @@ function ProjectViewBody({
         )}
         onUse={(item) => {
           rowActions.setDialogRepoItem(null)
+          const state = useAppStore.getState()
+          const targetRepoId = resolveGitHubWorkItemDirectStartRepoId({
+            item: { ...item, repoId: dialogItem.workItem.repoId },
+            repos: state.repos,
+            projectHostSetups: state.projectHostSetups,
+            settings: state.settings
+          })
           // Project actions start work immediately; TaskPage’s background creation flow does not apply.
           void launchWorkItemDirect({
             item,
-            repoId: dialogItem.workItem.repoId,
+            repoId: targetRepoId,
             launchSource: 'task_page',
             telemetrySource: 'sidebar',
             openModalFallback: () => {

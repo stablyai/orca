@@ -4004,6 +4004,27 @@
       "newChatsStartIn": "Neue Chats starten in",
       "newChatsStartInDescription": "„Letzter Arbeitsbereich“ öffnet dort, wo du zuletzt warst. „Neuer Arbeitsbereich“ startet immer mit einer eigenen Kopie.",
       "lastWorkspace": "Letzter Arbeitsbereich"
+    },
+    "tasks": {
+      "defaultGitHubIssueProject": {
+        "title": "Standardprojekt für gestartete Aufgaben",
+        "description": "Wählt dieses Projekt voraus, wenn ein Arbeitsbereich aus einem GitHub-Issue gestartet wird. Pull Requests verwenden immer ihr eigenes Repository.",
+        "keywordDefaultProject": "Standardprojekt",
+        "keywordHomeRepo": "Home-Repo",
+        "keywordStartedTasks": "gestartete Aufgaben",
+        "keywordIssues": "Issues",
+        "keywordWorkspace": "Arbeitsbereich",
+        "keywordRepository": "Repository",
+        "unavailableNamed": "{{name}} (nicht verfügbar)",
+        "unavailable": "Nicht verfügbares Projekt",
+        "fallsBackToIssueRepo": "Verwendet das eigene Repository des Issues",
+        "issueOwnRepo": "Das eigene Repository des Issues",
+        "searchPlaceholder": "Projekte suchen…"
+      },
+      "githubIssuesGroup": {
+        "title": "GitHub-Issues",
+        "description": "Lege fest, in welchem Projekt Arbeitsbereiche aus GitHub-Issues standardmäßig geöffnet werden."
+      }
     }
   },
   "menu": {

@@ -18,6 +18,7 @@ import { useAppStore } from '@/store/index'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
 import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
 import { buildLinearIssueComposerData } from '@/lib/work-items/linear/linear-linked-work-item'
+import { resolveGitHubWorkItemComposerStartTarget } from '@/lib/work-items/github/github-issue-start-target'
 import {
   CREATE_WORKTREE_ITEM_ID,
   isWorktreePaletteCreateActivationAllowed
@@ -152,11 +153,28 @@ export function createWorktreeJumpPaletteWorktreeHandler({
             url: item.url,
             ...(item.repoId ? { repoId: item.repoId } : {})
           }
+          const state = useAppStore.getState()
+          const startTarget = resolveGitHubWorkItemComposerStartTarget({
+            item: {
+              type: item.type,
+              number: item.number,
+              repoId: preview.initialRepoId ?? item.repoId ?? '',
+              repoHostId: preview.sourceContext?.hostId,
+              url: item.url
+            },
+            repos: state.repos,
+            projectHostSetups: state.projectHostSetups,
+            settings: state.settings
+          })
+          const targetRepoId = startTarget.initialRepoId || preview.initialRepoId
           openComposer({
             prefilledName: getLinkedWorkItemWorkspaceName(linkedWorkItem).seedName,
             linkedWorkItem,
             initialGitHubWorkItem: item,
-            ...(preview.initialRepoId ? { initialRepoId: preview.initialRepoId } : {}),
+            ...(targetRepoId ? { initialRepoId: targetRepoId } : {}),
+            ...(startTarget.initialWorkspaceTarget
+              ? { initialWorkspaceTarget: startTarget.initialWorkspaceTarget }
+              : {}),
             ...(preview.sourceContext ? { taskSourceContext: preview.sourceContext } : {})
           })
         } else {

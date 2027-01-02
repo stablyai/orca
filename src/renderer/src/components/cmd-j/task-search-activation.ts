@@ -20,6 +20,9 @@ import {
 } from '#shared/work-items/task-source-context'
 import type { CmdJTaskSearchResult } from './task-search-results'
 import { getJiraIssueWorkspaceSeed } from '../task-page/task-page-source-context'
+import { useAppStore } from '@/store/index'
+import { resolveGitHubWorkItemComposerStartTarget } from '@/lib/work-items/github/github-issue-start-target'
+import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 
 function sourceMatches(source: TaskSourceContext, target: TaskSourceContext): boolean {
   if (source.provider !== target.provider || source.hostId !== target.hostId) {
@@ -93,11 +96,31 @@ export function openCmdJTask(result: CmdJTaskSearchResult, createWorkspace = fal
         : task.provider === 'jira'
           ? getJiraIssueWorkspaceSeed(task.issue)
           : getLinkedWorkItemWorkspaceName(linkedWorkItem).seedName
+    let initialRepoId = result.initialRepoId
+    let initialWorkspaceTarget: WorkspaceCreationTargetHint | undefined
+    if (task.provider === 'github') {
+      const state = useAppStore.getState()
+      const startTarget = resolveGitHubWorkItemComposerStartTarget({
+        item: {
+          type: 'issue',
+          number: task.issue.number,
+          repoId: result.initialRepoId ?? '',
+          repoHostId: result.sourceContext.hostId,
+          url: task.issue.url
+        },
+        repos: state.repos,
+        projectHostSetups: state.projectHostSetups,
+        settings: state.settings
+      })
+      initialRepoId = startTarget.initialRepoId || result.initialRepoId
+      initialWorkspaceTarget = startTarget.initialWorkspaceTarget
+    }
     queueMicrotask(() =>
       appStoreActions.openModal('new-workspace-composer', {
         linkedWorkItem,
         prefilledName,
-        initialRepoId: result.initialRepoId,
+        initialRepoId,
+        ...(initialWorkspaceTarget ? { initialWorkspaceTarget } : {}),
         taskSourceContext: result.sourceContext,
         telemetrySource: 'command_palette'
       })

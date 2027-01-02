@@ -71,6 +71,7 @@ import type {
 import type { WslMoveKeptEditsSetting } from '../wsl-move/wsl-move-kept-edit'
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
+import type { DefaultGitHubIssueProjectSettings } from '../work-items/default-github-issue-project'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
 import type { CustomAcpAgentsSettings } from '../acp/custom-acp-agents'
 import type { CustomCliAgentsSettings } from '../agent-launch/custom-cli-agents'
@@ -89,6 +90,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   PinnedWebsiteSettings &
   PairingInterfaceSettings &
   DefaultWorktreeHostSettings &
+  DefaultGitHubIssueProjectSettings &
   UncHostGlobalSettings &
   TerminalDividerSettings &
   TerminalPredictiveEchoGlobalSettings &

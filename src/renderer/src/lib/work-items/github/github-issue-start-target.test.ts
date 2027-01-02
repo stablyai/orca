@@ -1,0 +1,363 @@
+import { describe, expect, it } from 'vitest'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toSshExecutionHostId
+} from '#shared/execution-host/execution-host'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { withoutRemovedProject } from '@/components/start-page/start-page-resume'
+import { resolveInitialWorkspaceRunSeed } from '@/hooks/composer-state/composer-decisions'
+import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
+import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
+import {
+  buildDefaultGitHubIssueProjectOptions,
+  resolveGitHubWorkItemComposerStartTarget,
+  resolveGitHubWorkItemDirectStartRepoId
+} from './github-issue-start-target'
+
+const SSH_HOST = toSshExecutionHostId('devbox')
+
+function makeRepo(overrides: Partial<Repo> & Pick<Repo, 'id' | 'path'>): Repo {
+  return {
+    displayName: overrides.id,
+    badgeColor: '#666666',
+    addedAt: 1,
+    ...overrides
+  }
+}
+
+function makeSetup(
+  overrides: Partial<ProjectHostSetup> &
+    Pick<ProjectHostSetup, 'id' | 'projectId' | 'hostId' | 'repoId' | 'path'>
+): ProjectHostSetup {
+  return {
+    displayName: overrides.repoId,
+    setupState: 'ready',
+    setupMethod: 'imported-existing-folder',
+    createdAt: 1,
+    updatedAt: 1,
+    ...overrides
+  }
+}
+
+describe('resolveGitHubWorkItemComposerStartTarget', () => {
+  const homeRepo = makeRepo({
+    id: 'repo-home',
+    path: '/Users/dev/home-repo',
+    displayName: 'Home Repo',
+    executionHostId: LOCAL_EXECUTION_HOST_ID,
+    gitRemoteIdentity: {
+      canonicalKey: 'github.com/acme/home-repo',
+      remoteName: 'origin',
+      remoteUrl: 'https://github.com/acme/home-repo.git'
+    }
+  })
+  const apiRepo = makeRepo({
+    id: 'repo-api',
+    path: '/Users/dev/api',
+    displayName: 'API',
+    executionHostId: LOCAL_EXECUTION_HOST_ID,
+    gitRemoteIdentity: {
+      canonicalKey: 'github.com/acme/api',
+      remoteName: 'origin',
+      remoteUrl: 'https://github.com/acme/api.git'
+    }
+  })
+  const projects: Project[] = [
+    {
+      id: 'github:acme/home-repo',
+      displayName: 'Home Repo',
+      badgeColor: '#111111',
+      providerIdentity: { provider: 'github', owner: 'acme', repo: 'home-repo' },
+      sourceRepoIds: [homeRepo.id],
+      createdAt: 1,
+      updatedAt: 1
+    },
+    {
+      id: 'github:acme/api',
+      displayName: 'API',
+      badgeColor: '#222222',
+      providerIdentity: { provider: 'github', owner: 'acme', repo: 'api' },
+      sourceRepoIds: [apiRepo.id],
+      createdAt: 1,
+      updatedAt: 1
+    }
+  ]
+  const setups: ProjectHostSetup[] = [
+    makeSetup({
+      id: 'setup-home',
+      projectId: 'github:acme/home-repo',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      repoId: homeRepo.id,
+      path: homeRepo.path
+    }),
+    makeSetup({
+      id: 'setup-api',
+      projectId: 'github:acme/api',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      repoId: apiRepo.id,
+      path: apiRepo.path
+    })
+  ]
+
+  it('preselects the configured Home Repo over the issue taskSourceContext when opening the composer for a GitHub issue', () => {
+    const issue = {
+      type: 'issue' as const,
+      number: 103598,
+      repoId: apiRepo.id,
+      url: 'https://github.com/acme/api/issues/103598'
+    }
+    const taskSourceContext = getTaskPageRepoSourceContext(apiRepo, 'github')
+    const startTarget = resolveGitHubWorkItemComposerStartTarget({
+      item: issue,
+      repos: [homeRepo, apiRepo],
+      projectHostSetups: setups,
+      settings: { defaultGitHubIssueRepoId: homeRepo.id }
+    })
+
+    expect(startTarget.initialRepoId).toBe(homeRepo.id)
+    expect(startTarget.initialWorkspaceTarget).toEqual({
+      projectId: 'github:acme/home-repo',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      projectHostSetupId: 'setup-home'
+    })
+
+    // Confirm composer initialization picks Home Repo instead of the issue's own taskSourceContext repo.
+    const initialRunSeed = resolveInitialWorkspaceRunSeed({
+      initialWorkspaceTarget: startTarget.initialWorkspaceTarget,
+      initialTaskSourceContext: taskSourceContext
+    })
+    const resolution = resolveWorkspaceCreationTarget({
+      eligibleRepos: [homeRepo, apiRepo],
+      projects,
+      projectHostSetups: setups,
+      initialRepoId: startTarget.initialRepoId,
+      projectId: initialRunSeed.projectId,
+      hostId: initialRunSeed.hostId,
+      projectHostSetupId: initialRunSeed.projectHostSetupId,
+      projectHostSetupHostId: initialRunSeed.hostId
+    })
+
+    expect(resolution.status).toBe('ready')
+    if (resolution.status === 'ready') {
+      expect(resolution.target.repoId).toBe(homeRepo.id)
+      expect(resolution.target.projectId).toBe('github:acme/home-repo')
+    }
+  })
+
+  it('keeps pull requests on their own repository even when a default project is configured', () => {
+    const pr = {
+      type: 'pr' as const,
+      number: 99,
+      repoId: apiRepo.id,
+      url: 'https://github.com/acme/api/pull/99'
+    }
+    const startTarget = resolveGitHubWorkItemComposerStartTarget({
+      item: pr,
+      repos: [homeRepo, apiRepo],
+      projectHostSetups: setups,
+      settings: { defaultGitHubIssueRepoId: homeRepo.id }
+    })
+
+    expect(startTarget).toEqual({
+      initialRepoId: apiRepo.id,
+      initialWorkspaceTarget: undefined
+    })
+  })
+
+  it('falls back cleanly to the issue own repository when the configured default project was removed', () => {
+    const issue = {
+      type: 'issue' as const,
+      number: 103598,
+      repoId: apiRepo.id,
+      url: 'https://github.com/acme/api/issues/103598'
+    }
+    const startTarget = resolveGitHubWorkItemComposerStartTarget({
+      item: issue,
+      repos: [apiRepo],
+      projectHostSetups: [setups[1]],
+      settings: { defaultGitHubIssueRepoId: homeRepo.id }
+    })
+
+    expect(startTarget).toEqual({
+      initialRepoId: apiRepo.id,
+      initialWorkspaceTarget: undefined
+    })
+  })
+})
+
+describe('buildDefaultGitHubIssueProjectOptions', () => {
+  it('lists visible eligible repos sorted alphabetically, deduplicates host twins, and classifies unavailable saved ids', () => {
+    const localHome = makeRepo({
+      id: 'home-twin',
+      path: '/Users/dev/home',
+      displayName: 'Home Repo',
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+    const remoteHome = makeRepo({
+      id: 'home-twin',
+      path: '/srv/home',
+      displayName: 'Home Repo',
+      executionHostId: SSH_HOST
+    })
+    const alphaRepo = makeRepo({
+      id: 'repo-alpha',
+      path: '/Users/dev/alpha',
+      displayName: 'Alpha',
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+    const hiddenRepo = makeRepo({
+      id: 'repo-hidden',
+      path: '/Users/dev/hidden',
+      displayName: 'Secret Repo',
+      hiddenAt: 1_700_000_000_000,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+
+    const withMissing = buildDefaultGitHubIssueProjectOptions({
+      repos: [remoteHome, localHome, alphaRepo, hiddenRepo],
+      savedRepoId: 'deleted-id'
+    })
+    expect(withMissing.options.map((entry) => entry.repo.id)).toEqual(['repo-alpha', 'home-twin'])
+    expect(withMissing.options[1].repo).toBe(localHome)
+    expect(withMissing.unavailableSavedRepo).toEqual({
+      id: 'deleted-id',
+      displayName: null
+    })
+
+    const withHidden = buildDefaultGitHubIssueProjectOptions({
+      repos: [remoteHome, localHome, alphaRepo, hiddenRepo],
+      savedRepoId: hiddenRepo.id
+    })
+    expect(withHidden.unavailableSavedRepo).toEqual({
+      id: hiddenRepo.id,
+      displayName: 'Secret Repo'
+    })
+
+    const withValid = buildDefaultGitHubIssueProjectOptions({
+      repos: [remoteHome, localHome, alphaRepo, hiddenRepo],
+      savedRepoId: 'home-twin'
+    })
+    expect(withValid.unavailableSavedRepo).toBeNull()
+  })
+})
+
+describe('resolveGitHubWorkItemDirectStartRepoId', () => {
+  it('uses the default project when uniquely owned and falls back for host twins or pull requests', () => {
+    const homeRepo = makeRepo({
+      id: 'repo-home',
+      path: '/Users/dev/home',
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+    const apiRepo = makeRepo({
+      id: 'repo-api',
+      path: '/Users/dev/api',
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+    const remoteHomeTwin = makeRepo({
+      id: 'repo-home',
+      path: '/srv/home',
+      executionHostId: SSH_HOST
+    })
+    const issue = {
+      type: 'issue' as const,
+      number: 5,
+      repoId: apiRepo.id,
+      url: 'https://github.com/acme/api/issues/5'
+    }
+    const pr = {
+      type: 'pr' as const,
+      number: 6,
+      repoId: apiRepo.id,
+      url: 'https://github.com/acme/api/pull/6'
+    }
+
+    expect(
+      resolveGitHubWorkItemDirectStartRepoId({
+        item: issue,
+        repos: [homeRepo, apiRepo],
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: homeRepo.id }
+      })
+    ).toBe(homeRepo.id)
+
+    expect(
+      resolveGitHubWorkItemDirectStartRepoId({
+        item: pr,
+        repos: [homeRepo, apiRepo],
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: homeRepo.id }
+      })
+    ).toBe(apiRepo.id)
+
+    expect(
+      resolveGitHubWorkItemDirectStartRepoId({
+        item: issue,
+        repos: [homeRepo, remoteHomeTwin, apiRepo],
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: homeRepo.id }
+      })
+    ).toBe(apiRepo.id)
+  })
+})
+
+describe('withoutRemovedProject', () => {
+  it('keeps a linked GitHub issue and drops a linked GitHub PR when the saved project is removed', () => {
+    const apiRepo = makeRepo({
+      id: 'repo-api',
+      path: '/Users/dev/api',
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+    const issueContext = getTaskPageRepoSourceContext(apiRepo, 'github')
+    const baseResumed = {
+      places: {},
+      command: '',
+      projectless: false,
+      choices: { note: '', autoName: true, autoNote: false }
+    }
+
+    const issueDraft = withoutRemovedProject(
+      {
+        initialRepoId: 'removed-home-repo',
+        prefilledName: 'fix-auth',
+        linkedWorkItem: {
+          provider: 'github',
+          type: 'issue',
+          number: 42,
+          title: 'Fix auth',
+          url: 'https://github.com/acme/api/issues/42',
+          repoId: apiRepo.id
+        },
+        taskSourceContext: issueContext,
+        resumed: baseResumed
+      },
+      [apiRepo]
+    )
+    expect(issueDraft.linkedWorkItem).toMatchObject({
+      provider: 'github',
+      type: 'issue',
+      number: 42
+    })
+    expect(issueDraft.taskSourceContext).toEqual(issueContext)
+
+    const prDraft = withoutRemovedProject(
+      {
+        initialRepoId: 'removed-home-repo',
+        prefilledName: 'review-pr',
+        linkedWorkItem: {
+          provider: 'github',
+          type: 'pr',
+          number: 99,
+          title: 'Review PR',
+          url: 'https://github.com/acme/api/pull/99',
+          repoId: apiRepo.id
+        },
+        taskSourceContext: issueContext,
+        resumed: baseResumed
+      },
+      [apiRepo]
+    )
+    expect(prDraft.linkedWorkItem).toBeUndefined()
+    expect(prDraft.taskSourceContext).toBeUndefined()
+  })
+})

@@ -2673,6 +2673,27 @@
       "newChatsStartIn": "新しいチャットの開始先",
       "newChatsStartInDescription": "「前回のワークスペース」は直前にいた場所を開きます。「新規ワークスペース」は常に独自のコピーで開始します。",
       "lastWorkspace": "前回のワークスペース"
+    },
+    "tasks": {
+      "defaultGitHubIssueProject": {
+        "title": "開始したタスクのデフォルトプロジェクト",
+        "description": "GitHub Issue からワークスペースを開始する際に、このプロジェクトを事前選択します。プルリクエストは常に自身のリポジトリを使用します。",
+        "keywordDefaultProject": "デフォルトプロジェクト",
+        "keywordHomeRepo": "ホームリポジトリ",
+        "keywordStartedTasks": "開始したタスク",
+        "keywordIssues": "Issue",
+        "keywordWorkspace": "ワークスペース",
+        "keywordRepository": "リポジトリ",
+        "unavailableNamed": "{{name}}（利用不可）",
+        "unavailable": "利用できないプロジェクト",
+        "fallsBackToIssueRepo": "Issue 自身のリポジトリを使用",
+        "issueOwnRepo": "Issue 自身のリポジトリ",
+        "searchPlaceholder": "プロジェクトを検索…"
+      },
+      "githubIssuesGroup": {
+        "title": "GitHub Issue",
+        "description": "GitHub Issue から開始したワークスペースをデフォルトで開くプロジェクトを選択します。"
+      }
     }
   },
   "menu": {

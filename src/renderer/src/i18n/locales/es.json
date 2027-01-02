@@ -2727,6 +2727,27 @@
       "newChatsStartIn": "Los nuevos chats empiezan en",
       "newChatsStartInDescription": "Último espacio de trabajo abre donde estabas. Nuevo espacio de trabajo siempre empieza con su propia copia.",
       "lastWorkspace": "Último espacio de trabajo"
+    },
+    "tasks": {
+      "defaultGitHubIssueProject": {
+        "title": "Proyecto predeterminado para tareas iniciadas",
+        "description": "Preselecciona este proyecto al iniciar un espacio de trabajo desde un issue de GitHub. Los pull requests siempre usan su propio repositorio.",
+        "keywordDefaultProject": "proyecto predeterminado",
+        "keywordHomeRepo": "repositorio principal",
+        "keywordStartedTasks": "tareas iniciadas",
+        "keywordIssues": "issues",
+        "keywordWorkspace": "espacio de trabajo",
+        "keywordRepository": "repositorio",
+        "unavailableNamed": "{{name}} (no disponible)",
+        "unavailable": "Proyecto no disponible",
+        "fallsBackToIssueRepo": "Usa el repositorio propio del issue",
+        "issueOwnRepo": "El repositorio propio del issue",
+        "searchPlaceholder": "Buscar proyectos…"
+      },
+      "githubIssuesGroup": {
+        "title": "Issues de GitHub",
+        "description": "Elige dónde se abren de forma predeterminada los espacios de trabajo iniciados desde issues de GitHub."
+      }
     }
   },
   "menu": {

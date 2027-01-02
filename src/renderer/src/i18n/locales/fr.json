@@ -3511,6 +3511,27 @@
       "newChatsStartIn": "Les nouveaux chats démarrent dans",
       "newChatsStartInDescription": "Dernier espace de travail ouvre là où vous étiez. Nouvel espace de travail démarre toujours avec sa propre copie.",
       "lastWorkspace": "Dernier espace de travail"
+    },
+    "tasks": {
+      "defaultGitHubIssueProject": {
+        "title": "Projet par défaut pour les tâches démarrées",
+        "description": "Présélectionne ce projet lors du démarrage d’un espace de travail depuis un ticket GitHub. Les pull requests utilisent toujours leur propre dépôt.",
+        "keywordDefaultProject": "projet par défaut",
+        "keywordHomeRepo": "dépôt principal",
+        "keywordStartedTasks": "tâches démarrées",
+        "keywordIssues": "tickets",
+        "keywordWorkspace": "espace de travail",
+        "keywordRepository": "dépôt",
+        "unavailableNamed": "{{name}} (indisponible)",
+        "unavailable": "Projet indisponible",
+        "fallsBackToIssueRepo": "Utilise le dépôt propre au ticket",
+        "issueOwnRepo": "Le dépôt propre au ticket",
+        "searchPlaceholder": "Rechercher des projets…"
+      },
+      "githubIssuesGroup": {
+        "title": "Tickets GitHub",
+        "description": "Choisissez où les espaces de travail démarrés depuis des tickets GitHub s’ouvrent par défaut."
+      }
     }
   },
   "menu": {

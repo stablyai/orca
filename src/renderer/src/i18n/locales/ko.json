@@ -2673,6 +2673,27 @@
       "newChatsStartIn": "새 채팅 시작 위치",
       "newChatsStartInDescription": "마지막 워크스페이스는 이전 위치에서 엽니다. 새 워크스페이스는 항상 자체 사본으로 시작합니다.",
       "lastWorkspace": "마지막 워크스페이스"
+    },
+    "tasks": {
+      "defaultGitHubIssueProject": {
+        "title": "시작된 작업의 기본 프로젝트",
+        "description": "GitHub 이슈에서 워크스페이스를 시작할 때 이 프로젝트를 미리 선택합니다. Pull Request는 항상 자체 저장소를 사용합니다.",
+        "keywordDefaultProject": "기본 프로젝트",
+        "keywordHomeRepo": "홈 저장소",
+        "keywordStartedTasks": "시작된 작업",
+        "keywordIssues": "이슈",
+        "keywordWorkspace": "워크스페이스",
+        "keywordRepository": "저장소",
+        "unavailableNamed": "{{name}} (사용 불가)",
+        "unavailable": "사용할 수 없는 프로젝트",
+        "fallsBackToIssueRepo": "이슈의 자체 저장소 사용",
+        "issueOwnRepo": "이슈의 자체 저장소",
+        "searchPlaceholder": "프로젝트 검색…"
+      },
+      "githubIssuesGroup": {
+        "title": "GitHub 이슈",
+        "description": "GitHub 이슈에서 시작한 워크스페이스가 기본적으로 열릴 프로젝트를 선택합니다."
+      }
     }
   },
   "menu": {
